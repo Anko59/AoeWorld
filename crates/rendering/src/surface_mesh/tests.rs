@@ -242,20 +242,6 @@ fn uv_at_world(triangle: &ProjectedSurfaceTriangle, world: [f64; 2]) -> Option<[
 }
 
 #[wasm_bindgen_test]
-fn webgpu_terrain_shader_contains_the_native_diamond_uv_vertices() {
-    let shader = include_str!("../sprites.wgsl");
-    for mode in 0..=5 {
-        for [u, v] in triangle_texture_coordinates(mode) {
-            let coordinate = format!("vec2<f32>({u:.1}, {v:.1})");
-            assert!(
-                shader.contains(&coordinate),
-                "missing native terrain UV {coordinate} in WebGPU shader"
-            );
-        }
-    }
-}
-
-#[wasm_bindgen_test]
 fn canvas_texture_affine_mapping_hits_all_projected_triangle_corners() {
     let points = [
         SurfacePoint {

@@ -218,31 +218,17 @@ fn click(shared: &Rc<RefCell<Client>>, point: [f64; 2]) {
 }
 
 #[wasm_bindgen_test]
-async fn native_fishing_ship_hull_below_its_anchor_is_selectable_on_water() {
+async fn native_fishing_ship_is_selectable_below_its_anchor_and_across_its_width() {
     let shared = ship_on_water().await;
-    // The visible hull extends eight native pixels below its water contact.
-    click(&shared, [256.0, 262.0]);
-    let selected = shared.borrow().selected.units.clone();
+    for (point, reason) in [
+        ([256.0, 262.0], "flat water must not occlude the hull"),
+        ([296.0, 236.0], "visible native hull must be selectable"),
+    ] {
+        shared.borrow_mut().selected = Default::default();
+        click(&shared, point);
+        assert_eq!(shared.borrow().selected.units, [EntityId(1)], "{reason}");
+    }
     shared.borrow().canvas.remove();
-    assert_eq!(
-        selected,
-        vec![EntityId(1)],
-        "flat water must not occlude the hull"
-    );
-}
-
-#[wasm_bindgen_test]
-async fn native_fishing_ship_selection_uses_its_wide_body_bounds() {
-    let shared = ship_on_water().await;
-    // The native body is wider than the old 32-pixel selection half-width.
-    click(&shared, [296.0, 236.0]);
-    let selected = shared.borrow().selected.units.clone();
-    shared.borrow().canvas.remove();
-    assert_eq!(
-        selected,
-        vec![EntityId(1)],
-        "visible native hull must be selectable"
-    );
 }
 
 #[wasm_bindgen_test]

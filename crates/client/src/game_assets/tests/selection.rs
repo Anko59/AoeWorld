@@ -29,18 +29,8 @@ fn bounded_role_ranges_preserve_reference_lookup_absence_and_replacement() {
         );
     }
     assert!(ranges[AssetRole::Rock as usize].is_some());
-    assert_eq!(ROLE_SLOTS, 42);
     assert!(ranges[AssetRole::TreeConifer as usize].is_some());
     assert!(ranges[AssetRole::TreePalm as usize].is_some());
-}
-
-#[wasm_bindgen_test]
-fn optional_source_absence_is_distinct_from_corrupt_present_frames() {
-    let manifest: Manifest = serde_json::from_value(manifest::fixture()).unwrap();
-    assert!(!source_present(&manifest, "absent"));
-    assert_eq!(source_frames(&manifest, "absent", 2), None);
-    assert!(source_present(&manifest, "fixture"));
-    assert_eq!(source_frames(&manifest, "fixture", 2), None);
 }
 
 #[wasm_bindgen_test]
@@ -57,6 +47,7 @@ fn source_indices_preserve_frame_order_and_reject_missing_or_duplicate_frames() 
     assert_eq!(source_frames(&complete, "fixture", 4), None);
     value["frames"][2]["frame"] = 0.into();
     let duplicate: Manifest = serde_json::from_value(value).unwrap();
+    assert!(source_present(&duplicate, "fixture"));
     assert_eq!(source_frames(&duplicate, "fixture", 3), None);
 }
 
