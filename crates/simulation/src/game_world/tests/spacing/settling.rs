@@ -331,16 +331,30 @@ fn default_village_hunter_clears_traffic_and_delivers_sheep() {
         .find(|a| a.kind == crate::AnimalKind::Sheep)
         .unwrap()
         .id;
-    w.issue_hunt(PlayerId(0), &[worker], sheep).unwrap();
+    let owner = PlayerId(0);
+    assert_eq!(
+        w.food_upkeep(owner),
+        (1, false),
+        "only the scout is supplied"
+    );
+    let initial_food = w.player_economy(owner).unwrap().stockpile.food;
+    let ticks_per_minute = u64::from(w.config().tick_hz) * 60;
+    let delivered = |w: &GameWorld| {
+        // The starting scout consumes one food each game minute.
+        let scout_upkeep = (w.tick().0 / ticks_per_minute) as i64;
+        i64::from(w.player_economy(owner).unwrap().stockpile.food) + scout_upkeep
+            - i64::from(initial_food)
+    };
+    w.issue_hunt(owner, &[worker], sheep).unwrap();
     for _ in 0..10_000 {
         w.advance();
-        if w.player_economy(PlayerId(0)).unwrap().stockpile.food == 300 {
+        if delivered(&w) == 100 {
             break;
         }
     }
     assert_eq!(
-        w.player_economy(PlayerId(0)).unwrap().stockpile.food,
-        300,
+        delivered(&w),
+        100,
         "worker={:?} order={:?} error={:?} hunt={:?} sheep={:?} obstruction={:?}",
         w.unit(worker),
         w.movement_order(worker),

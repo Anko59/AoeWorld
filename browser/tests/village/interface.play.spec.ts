@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { isolatedTest as test } from "../../server.js";
 import { forceCanvas } from "../rendering/backends.js";
 import { gameAssets } from "../game-assets.js";
+import { foodBeforeScoutUpkeep } from "./fixtures/food.js";
 import {
   centerVillage,
   frameResource,
@@ -43,7 +44,6 @@ test("server stockpile and population; Q queues and cancels a villager", async (
   await start(page);
   for (const [resource, amount] of [
     ["wood", 200],
-    ["food", 200],
     ["gold", 100],
     ["stone", 200],
   ] as const) {
@@ -51,6 +51,8 @@ test("server stockpile and population; Q queues and cancels a villager", async (
       String(amount),
     );
   }
+  await expect(page.locator("#food-upkeep")).toHaveText("−1/min");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(200);
   await expect(page.locator("#population")).toHaveText("4/5");
   await clickActor(page, "TownCenter");
   await expect(page.locator("#selection-name")).toHaveText("Town Center");
@@ -64,16 +66,16 @@ test("server stockpile and population; Q queues and cancels a villager", async (
     input.focus();
   });
   await page.keyboard.press("q");
-  await expect(page.locator("#stockpile-food")).toHaveText("200");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(200);
   await page.evaluate(() =>
     document.getElementById("command-text-input")?.remove(),
   );
   await page.locator("#grid").focus();
   await page.keyboard.press("q");
-  await expect(page.locator("#stockpile-food")).toHaveText("150");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(150);
   await expect(page.locator("#training-progress")).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator("#stockpile-food")).toHaveText("200");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(200);
   await expect(page.locator("#training-progress")).toBeHidden();
 });
 
@@ -127,7 +129,7 @@ test("gatherers deposit wood while the Town Center trains; full housing queues Q
   // Real gathering continues during the unchanged twenty-five-second training.
   await centerVillage(page, true);
   await page.keyboard.press("q");
-  await expect(page.locator("#stockpile-food")).toHaveText("150");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(150);
   await expect(page.locator("#population")).toHaveText("5/5", {
     timeout: 32_000,
   });
@@ -136,7 +138,7 @@ test("gatherers deposit wood while the Town Center trains; full housing queues Q
   ).toBeEnabled();
   await page.keyboard.press("q");
   // Orders beyond the space are prepaid and wait for housing.
-  await expect(page.locator("#stockpile-food")).toHaveText("100");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(100);
   await expect(page.locator("#training-label")).toContainText(
     "Waiting for housing",
   );
@@ -151,7 +153,7 @@ test("gatherers deposit wood while the Town Center trains; full housing queues Q
       { timeout: 60_000 },
     )
     .toBeGreaterThan(200);
-  await expect(page.locator("#stockpile-food")).toHaveText("100");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(100);
   await expect(page.locator("#population")).toHaveText("5/5");
   await expect(page.locator("#training-label")).toContainText(
     "Waiting for housing",
@@ -218,7 +220,7 @@ test("Canvas replacement keeps village selection, drag feedback and training con
   await expect(scene).toHaveAttribute("data-order-mode", "");
   await clickActor(page, "TownCenter");
   await page.getByRole("button", { name: /Train Villager/ }).click();
-  await expect(page.locator("#stockpile-food")).toHaveText("150");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(150);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator("#stockpile-food")).toHaveText("200");
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(200);
 });
