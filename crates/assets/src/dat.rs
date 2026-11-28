@@ -9,6 +9,7 @@
 //! names where each stage began, so a layout drift is visible, not silent.
 mod building;
 mod composition;
+pub mod de_civ;
 pub mod de_survey;
 pub mod de_units;
 mod reader;
