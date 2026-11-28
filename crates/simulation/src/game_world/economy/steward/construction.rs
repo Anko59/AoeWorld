@@ -232,7 +232,7 @@ impl GameWorld {
         let candidates: Vec<_> = camps
             .iter()
             .filter(|b| {
-                b.research.is_none()
+                b.production_queue.is_empty()
                     && camps.iter().any(|new| {
                         new.id > b.id
                             && s.home.connects(

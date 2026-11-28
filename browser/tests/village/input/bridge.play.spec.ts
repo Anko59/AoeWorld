@@ -41,11 +41,10 @@ for (const queued of [false, true]) {
             ...uint(1200),
             ...uint(1200),
             4,
-            0,
-            0,
-            0,
-            0,
-            1,
+            0, // Farm food.
+            0, // Production queue.
+            0, // Last hit.
+            1, // Feudal Age.
             0,
             0,
             0,

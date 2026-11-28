@@ -201,26 +201,30 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
     {
         return Some("building.food_remaining_farm_only");
     }
-    if !complete && !building.training_queue.is_empty() {
-        return Some("building.queue_needs_complete");
-    }
-    if building.research.is_some_and(|research| {
-        building.kind != research.tech.building()
-            || !complete
-            || !building.training_queue.is_empty()
-            || research.total_ticks == 0
-            || research.progress_ticks > research.total_ticks
-    }) {
-        return Some("building.research");
-    }
-    if building.training_queue.len() > MAX_TRAINING_QUEUE
-        || building.training_queue.iter().any(|entry| {
-            !trains(building.kind, entry.kind)
+    let queue = &building.production_queue;
+    let mut previous_id = 0;
+    let mut technologies = 0;
+    if queue.len() > MAX_PRODUCTION_QUEUE
+        || (!complete && !queue.is_empty())
+        || queue.iter().enumerate().any(|(index, entry)| {
+            let valid_kind = match entry.kind {
+                ProductionKind::Unit(unit) => trains(building.kind, unit),
+                ProductionKind::Technology(tech) => {
+                    let unique = technologies & tech.bit() == 0;
+                    technologies |= tech.bit();
+                    unique && building.kind == tech.building()
+                }
+            };
+            let ordered = entry.id > previous_id;
+            previous_id = entry.id;
+            !valid_kind
+                || !ordered
                 || entry.total_ticks == 0
                 || entry.progress_ticks > entry.total_ticks
+                || (index > 0 && entry.progress_ticks != 0)
         })
     {
-        return Some("building.training_queue");
+        return Some("building.production_queue");
     }
     None
 }

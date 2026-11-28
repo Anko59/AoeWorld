@@ -32,9 +32,11 @@ pub enum ClientMessage {
         building_id: EntityId,
         kind: UnitKind,
     },
-    CancelTrainingOrder {
+    /// Cancel one specific prepaid entry and refund its cost.
+    CancelProductionOrder {
         sequence: u64,
         building_id: EntityId,
+        entry_id: u64,
     },
     /// Attack another player's unit or building: walk into melee range, then
     /// hit until the target dies. Cancelled by a later move or gather order.
@@ -92,10 +94,11 @@ pub enum ClientMessage {
         building_id: EntityId,
         tech: Tech,
     },
-    /// Cancel the building's research and refund its full cost.
-    CancelResearch {
+    /// Refund up to five waiting units matching the clicked entry's kind.
+    CancelProductionBatchOrder {
         sequence: u64,
         building_id: EntityId,
+        entry_id: u64,
     },
     HuntOrder {
         sequence: u64,

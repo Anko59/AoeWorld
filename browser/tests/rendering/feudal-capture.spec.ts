@@ -224,12 +224,12 @@ test("capture the native Feudal economy and prepare the live showcase", async ({
     try {
       await actor(kind);
       await click(`#research-${tech}`);
-      await wait("#research-status:not(:empty)");
-      await expect(page.locator("#research-status")).toHaveText("", {
+      await wait("#production-label:not(:empty)");
+      await expect(page.locator("#production-label")).toHaveText("", {
         timeout: 20_000,
       });
       steps.push({
-        wait_for: { selector: "#building-panel:has(#research-status:empty)" },
+        wait_for: { selector: "#production[hidden]" },
       });
     } catch (error) {
       steps.length = mark;

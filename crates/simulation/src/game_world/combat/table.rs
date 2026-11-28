@@ -11,7 +11,7 @@ pub enum DamageKind {
 }
 
 /// Resources paid when a unit is queued. Refunded on cancellation.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UnitCost {
     pub food: u32,
     pub wood: u32,

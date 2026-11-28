@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../../wire/handshake.js";
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { gameAssets } from "../../game-assets.js";
 import { position, sint, uint } from "../../village/input/fixture.js";
@@ -72,7 +73,7 @@ const building = ({ id, x, y, player = 0, ...state }: Building) => [
     state.unfinished
       ? [0, ...uint(200), ...townCenterState.slice(3)]
       : townCenterState,
-    11,
+    10,
     state.hit,
   ),
 ];
@@ -111,7 +112,7 @@ export async function battle(
   let revision: number[] = [];
   let socket: WebSocketRoute | undefined;
   const welcome = Buffer.from([
-    ...[0, 36, 1, 0, 0],
+    ...[0, gameplayVersion, 1, 0, 0],
     ...uint(32_768),
     ...uint(32_768),
     ...uint(1_024),

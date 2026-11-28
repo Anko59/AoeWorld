@@ -125,7 +125,7 @@ fn browser_building_combat_fragment_matches_the_current_codec() {
         player: PlayerId(0),
         kind: aoe_protocol::BuildingKind::TownCenter,
         footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(9, 9)),
-        training_queue: vec![],
+        production_queue: vec![],
         hp: 2400,
         max_hp: 2400,
         last_hit: None,
@@ -139,7 +139,6 @@ fn browser_building_combat_fragment_matches_the_current_codec() {
         progress_permille: 1000,
         los: 8,
         food_remaining: None,
-        research: None,
     };
     let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18];
     expected.extend(hex(include_str!(
@@ -161,7 +160,7 @@ fn browser_dock_fragment_matches_current_codec() {
         garrison: Vec::new(),
         bridge_span: None,
         footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(8, 8)),
-        training_queue: vec![],
+        production_queue: vec![],
         hp: 1800,
         max_hp: 1800,
         last_hit: None,
@@ -169,7 +168,6 @@ fn browser_dock_fragment_matches_current_codec() {
         progress_permille: 1000,
         los: 8,
         food_remaining: None,
-        research: None,
     };
     let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 9, 10, 10, 16, 16];
     expected.extend(hex(include_str!("../../../browser/tests/wire/dock.hex")));
@@ -190,7 +188,7 @@ fn upgraded_tower_kinds_have_current_wire_encodings() {
             hp: 1000,
             max_hp: 1000,
             los: 10,
-            training_queue: vec![],
+            production_queue: vec![],
             last_hit: None,
             gate_open: false,
             rally_point: None,
@@ -198,7 +196,6 @@ fn upgraded_tower_kinds_have_current_wire_encodings() {
             garrison: vec![],
             bridge_span: None,
             food_remaining: None,
-            research: None,
         };
         let message = combat_snapshot(vec![], vec![tower]);
         let bytes = encode_gameplay_server(&message).unwrap();
@@ -243,8 +240,8 @@ fn snapshot() -> GameplayServerMessage {
             max_hp: 2400,
             los: 8,
             food_remaining: None,
-            research: None,
-            training_queue: vec![],
+
+            production_queue: vec![],
             last_hit: None,
             age: aoe_protocol::Age::Dark,
             gate_open: false,

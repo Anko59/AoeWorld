@@ -110,7 +110,7 @@ async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
         trained |= world.buildings().any(|building| {
             building.player == ai
                 && building.kind == BuildingKind::TownCenter
-                && !building.training_queue.is_empty()
+                && building.queued_units().next().is_some()
         });
     }
     let world = gameplay.world.read().await;

@@ -49,6 +49,7 @@ mod tick;
 pub use gathering::GatherWork;
 pub(crate) use state::Economy;
 pub use tick::TickPhase;
+pub use training::production::{ProductionEntry, ProductionKind};
 pub(crate) mod training;
 #[path = "economy/state/upkeep.rs"]
 mod upkeep;
@@ -243,12 +244,6 @@ pub struct PlayerEconomy {
     /// The player's Market commodity prices, in gold per 100 units.
     pub market_prices: MarketPrices,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct TrainingEntry {
-    pub kind: UnitKind,
-    pub progress_ticks: u64,
-    pub total_ticks: u64,
-}
 #[path = "economy/construction/building.rs"]
 mod building_state;
 pub use building_state::GameBuilding;
@@ -267,7 +262,7 @@ pub struct VillageRules {
     pub starting_stockpile: Stockpile,
     pub villager_food_cost: u32,
     pub villager_training_seconds: u32,
-    pub training_queue_limit: usize,
+    pub production_queue_limit: usize,
     pub replacement_radius_tiles: i32,
     pub start_search_radius_tiles: i32,
 }
@@ -286,7 +281,7 @@ pub const VILLAGE_RULES: VillageRules = VillageRules {
     },
     villager_food_cost: 50,
     villager_training_seconds: 25,
-    training_queue_limit: 15,
+    production_queue_limit: 15,
     replacement_radius_tiles: 10,
     start_search_radius_tiles: 32,
 };
@@ -317,7 +312,7 @@ pub enum EconomyError {
     InsufficientFood,
     #[error("population space is full")]
     PopulationCap,
-    #[error("town center training queue is full")]
+    #[error("production queue is full")]
     TrainingQueueFull,
     #[error("attack target is unknown, dead or friendly")]
     InvalidTarget,
@@ -341,7 +336,7 @@ pub enum EconomyError {
     NotResearchable,
     #[error("the technology is already researched")]
     AlreadyResearched,
-    #[error("this building or technology is already busy researching")]
+    #[error("the player already has this technology queued")]
     ResearchBusy,
     #[error("the technology requirements are not met")]
     TechRequirementMissing,

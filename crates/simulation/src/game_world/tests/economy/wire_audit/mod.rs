@@ -91,9 +91,7 @@ fn audit(w: &GameWorld) -> Vec<String> {
         if b.gate_open && !(b.kind == BuildingKind::PalisadeGate && complete) {
             note("building.gate_open");
         }
-        if !complete
-            && (!b.training_queue.is_empty() || b.research.is_some() || !b.garrison.is_empty())
-        {
+        if !complete && (!b.production_queue.is_empty() || !b.garrison.is_empty()) {
             note("building.queue_needs_complete");
         }
     }

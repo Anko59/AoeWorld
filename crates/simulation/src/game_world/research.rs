@@ -2,7 +2,7 @@
 //! whose effect is applied on completion. Work per tick is bounded by the
 //! building count (`WorldLimits::buildings`); only buildings that research are
 //! touched.
-use super::{EconomyError, GameWorld, UnitKind};
+use super::{EconomyError, GameWorld, ProductionKind, UnitCost, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId};
 
 mod castle;
@@ -37,14 +37,6 @@ pub use table::{
     TechTarget,
 };
 
-/// The technology a building is researching, in game ticks.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ResearchEntry {
-    pub tech: Tech,
-    pub progress_ticks: u64,
-    pub total_ticks: u64,
-}
-
 impl GameWorld {
     pub(crate) fn require_age(&self, player: PlayerId, age: Age) -> Result<(), EconomyError> {
         if self.player_economy(player).is_some_and(|p| p.age >= age) {
@@ -64,8 +56,7 @@ impl GameWorld {
             .is_some_and(|state| state.researched & tech.bit() != 0)
     }
 
-    /// Queue `tech` at `building`. The cost is paid now; the building does
-    /// nothing else (no training) until the research ends or is cancelled.
+    /// Pay for a technology and append it to the building's production queue.
     pub fn issue_research(
         &mut self,
         player: PlayerId,
@@ -91,78 +82,38 @@ impl GameWorld {
             return Err(EconomyError::AlreadyResearched);
         }
         self.require_age(player, rules.age)?;
-        let busy = site.research.is_some() || !site.training_queue.is_empty();
-        let duplicate = self
+        if self
             .economy
-            .active_research
-            .iter()
-            .filter_map(|id| self.economy.buildings.get(id))
-            .any(|b| b.player == player && b.research.is_some_and(|r| r.tech == tech));
-        if busy || duplicate {
+            .queued_technologies
+            .contains(&(player, tech as u8))
+        {
             return Err(EconomyError::ResearchBusy);
+        }
+        if site.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
+            return Err(EconomyError::TrainingQueueFull);
         }
         if !self.requirement_met(player, rules.requires) {
             return Err(EconomyError::TechRequirementMissing);
         }
-        let state = self
-            .economy
-            .players
-            .get_mut(&player)
-            .ok_or(EconomyError::NotOwner)?;
-        let stock = &mut state.stockpile;
         let need = rules.cost;
-        if stock.food < need.food
-            || stock.wood < need.wood
-            || stock.gold < need.gold
-            || stock.stone < need.stone
-        {
-            return Err(EconomyError::InsufficientResources);
-        }
-        stock.food -= need.food;
-        stock.wood -= need.wood;
-        stock.gold -= need.gold;
-        stock.stone -= need.stone;
-        let total_ticks = u64::from(self.config.tick_hz) * u64::from(rules.seconds);
-        if let Some(site) = self.building_mut(building) {
-            site.research = Some(ResearchEntry {
-                tech,
-                progress_ticks: 0,
-                total_ticks,
-            });
-            self.economy.active_research.insert(building);
-            self.economy.queues.research.awake.insert(building);
-        }
-        Ok(())
-    }
-
-    /// Cancel the active research and refund all of its cost. Cancelling an
-    /// idle building changes nothing.
-    pub fn issue_cancel_research(
-        &mut self,
-        player: PlayerId,
-        building: EntityId,
-    ) -> Result<(), EconomyError> {
-        let site = self
-            .building_mut(building)
-            .ok_or(EconomyError::UnknownEntity)?;
-        if site.player != player {
-            return Err(EconomyError::NotOwner);
-        }
-        let Some(entry) = site.research.take() else {
-            return Ok(());
+        let paid = UnitCost {
+            food: need.food,
+            wood: need.wood,
+            gold: need.gold,
+            stone: need.stone,
         };
-        self.economy.active_research.remove(&building);
-        self.economy.queues.research.awake.remove(&building);
-        let refund = entry.tech.rules().cost;
-        if let Some(state) = self.economy.players.get_mut(&player) {
-            let stock = &mut state.stockpile;
-            stock.food = stock.food.saturating_add(refund.food);
-            stock.wood = stock.wood.saturating_add(refund.wood);
-            stock.gold = stock.gold.saturating_add(refund.gold);
-            stock.stone = stock.stone.saturating_add(refund.stone);
-            state.clear_funded_shortage();
-        }
-        Ok(())
+        let total_ticks = u64::from(self.config.tick_hz) * u64::from(rules.seconds);
+        self.enqueue_production(
+            building,
+            player,
+            ProductionKind::Technology(tech),
+            total_ticks,
+            paid,
+        )
+        .map_err(|error| match error {
+            EconomyError::InsufficientFood => EconomyError::InsufficientResources,
+            other => other,
+        })
     }
 
     fn requirement_met(&self, player: PlayerId, requirement: TechRequirement) -> bool {
@@ -186,7 +137,7 @@ impl GameWorld {
     }
 
     /// Advance every research by one tick and apply those that finish.
-    pub(super) fn advance_research(&mut self, changed: &mut Vec<EntityId>) {
+    pub(super) fn advance_research(&mut self, changed: &mut Vec<EntityId>) -> Vec<EntityId> {
         let active = self.begin_queues(false);
         #[cfg(test)]
         {
@@ -197,7 +148,11 @@ impl GameWorld {
             let Some(building) = self.building_mut(id) else {
                 continue;
             };
-            let Some(entry) = &mut building.research else {
+            let player = building.player;
+            let Some(entry) = building.production_queue.front_mut() else {
+                continue;
+            };
+            let ProductionKind::Technology(tech) = entry.kind else {
                 continue;
             };
             entry.progress_ticks = entry
@@ -205,18 +160,31 @@ impl GameWorld {
                 .saturating_add(1)
                 .min(entry.total_ticks);
             if entry.progress_ticks == entry.total_ticks {
-                finished.push((id, building.player, entry.tech));
-                building.research = None;
-                self.economy.active_research.remove(&id);
-                self.economy.queues.research.awake.remove(&id);
+                finished.push((id, player, tech));
+                building.production_queue.pop_front();
+                self.stop_production_head(id);
+                self.release_production_reservation(player, ProductionKind::Technology(tech));
             } else {
                 self.sleep_research(id);
             }
         }
         self.economy.queues.research.tick = self.tick.0;
-        for (_, player, tech) in finished {
+        let mut training_next = Vec::new();
+        for (id, player, tech) in finished {
             self.complete_research(player, tech, changed);
+            if self
+                .economy
+                .buildings
+                .get(&id)
+                .is_some_and(|b| b.training_head().is_some())
+            {
+                // A building that researched this tick has spent its production time.
+                training_next.push(id);
+            } else {
+                self.start_production_head(id);
+            }
         }
+        training_next
     }
 
     /// Maximum hit points a new unit of `kind` starts with for `player`.

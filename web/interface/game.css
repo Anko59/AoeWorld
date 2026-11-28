@@ -79,14 +79,20 @@ kbd { font:10px system-ui; position:absolute; right:3px; top:1px; color:#f5e1a5;
 .crest span { position:absolute; font-size:25px; left:35px; top:30px; }
 .unit-token { width:38px; height:38px; display:grid; place-items:center; border:1px solid #7793a1; background:linear-gradient(#465c5a,#253730); }
 .unit-token .icon { width:29px; height:29px; }
-#training { margin-top:8px; max-width:430px; }
+#production { margin-top:8px; max-width:430px; }
 .queue-heading { display:flex; align-items:center; justify-content:space-between; font-size:11px; margin-bottom:4px; }
 progress { width:100%; height:9px; display:block; border:1px solid #9b8b61; background:#19231b; accent-color:#bba15e; }
 progress::-webkit-progress-bar { background:#19231b; }
 progress::-webkit-progress-value { background:linear-gradient(90deg,#8b9b62,#dec58b); }
-#training-queue { display:flex; flex-wrap:nowrap; gap:1px; margin-top:5px; }
-#training-queue .unit-token { flex:1 1 0; min-width:0; max-width:30px; width:28px; height:28px; }
-#training-queue .icon { width:23px; height:23px; }
+#production-queue { display:flex; flex-wrap:wrap; gap:2px; margin-top:5px; }
+#bottom-panel:not([data-frame=native]) #production-queue > .production-slot { flex:0 0 clamp(24px,calc((100% - 28px) / 15),28px); aspect-ratio:1; }
+#bottom-panel:not([data-frame=native]) #production-queue .unit-token { width:100%; height:100%; }
+.production-slot { position:relative; display:inline-flex; }
+.production-slot .unit-token { position:relative; min-width:0; width:28px; height:28px; padding:0; cursor:pointer; }
+.production-slot .unit-token > .art-icon { position:absolute; inset:1px; width:auto; height:auto; }
+.production-slot .unit-token:focus-visible { outline:2px solid #e4ca92; outline-offset:-2px; }
+.production-slot .icon { width:23px; height:23px; }
+.production-slot progress { position:absolute; bottom:1px; left:1px; width:calc(100% - 2px); height:5px; pointer-events:none; }
 #minimap { position:relative; padding-left:16px; border-left:1px solid #86826688; min-width:0; }
 #minimap-title { position:relative; height:12px; margin:0 0 4px; font-size:9px; line-height:12px; color:#c0c5ab; }
 #minimap-map { display:block; width:100%; height:139px; cursor:crosshair; touch-action:none; filter:drop-shadow(0 2px 3px #000a); }
@@ -185,10 +191,6 @@ html:is([data-lod=map],[data-lod=markers]) #construction-labels { display:none; 
 .unit-token>.art-icon { width:100%; height:100%; }
 #top-bar .worker-count .art-icon { width:12px; height:12px; }
 .load-badge .art-icon { width:14px; height:14px; }
-#research-status { display:flex; align-items:center; gap:5px; }
-#research-status:empty { display:none; }
-#research-icon:empty { display:none; }
-#research-progress { width:65px; }
 
 /* Native AoK compartments, cropped from the imported 1024×768 HUD frame. */
 html[data-interface-art=original] #commands h2 { height:13px; margin:0 0 7px; letter-spacing:.06em; color:#eee0af; text-shadow:0 1px 2px #000; }
@@ -211,10 +213,8 @@ html[data-interface-art=original] #selection-load { color:#675126; font-size:10p
 html[data-interface-art=original] #unit-hp, html[data-interface-art=original] #unit-combat { color:#3c3323; font-size:10px; }
 html[data-interface-art=original] .unit-token { width:36px; height:36px; border:1px solid #5c4c30; background:#48483b; box-shadow:inset 1px 1px #e0cf9d; }
 html[data-interface-art=original] #selection[data-count]:not([data-count="1"]) #selection-task { display:none; }
-html[data-interface-art=original] #training-progress { height:7px; }
 html[data-interface-art=original] .queue-heading { font-size:10px; margin-bottom:3px; }
 html[data-interface-art=original] #building-panel { font-size:10px; gap:3px 8px; margin-top:3px; }
-html[data-interface-art=original] #research-icon .art-icon { width:24px; height:24px; }
 html[data-interface-art=original] #selection-empty { padding:0; color:#685532; }
 html[data-interface-art=original] #selection-empty h2 { color:#4c3a24; }
 html[data-interface-art=original] .crest { display:none; }

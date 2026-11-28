@@ -73,10 +73,12 @@ test("server stockpile and population; Q queues and cancels a villager", async (
   await page.locator("#grid").focus();
   await page.keyboard.press("q");
   await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(150);
-  await expect(page.locator("#training-progress")).toBeVisible();
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator("#production-progress")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Cancel Villager", exact: true })
+    .click();
   await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(200);
-  await expect(page.locator("#training-progress")).toBeHidden();
+  await expect(page.locator("#production-progress")).toBeHidden();
 });
 
 test("gatherers deposit wood while the Town Center trains; full housing queues Q", async ({
@@ -139,7 +141,7 @@ test("gatherers deposit wood while the Town Center trains; full housing queues Q
   await page.keyboard.press("q");
   // Orders beyond the space are prepaid and wait for housing.
   await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(100);
-  await expect(page.locator("#training-label")).toContainText(
+  await expect(page.locator("#production-label")).toContainText(
     "Waiting for housing",
   );
   await expect(page.locator("#selection-task")).toHaveText(
@@ -155,7 +157,7 @@ test("gatherers deposit wood while the Town Center trains; full housing queues Q
     .toBeGreaterThan(200);
   await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(100);
   await expect(page.locator("#population")).toHaveText("5/5");
-  await expect(page.locator("#training-label")).toContainText(
+  await expect(page.locator("#production-label")).toContainText(
     "Waiting for housing",
   );
   await expect(page.locator("#connection")).toHaveText("connected");
@@ -221,6 +223,8 @@ test("Canvas replacement keeps village selection, drag feedback and training con
   await clickActor(page, "TownCenter");
   await page.getByRole("button", { name: /Train Villager/ }).click();
   await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(150);
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Cancel Villager", exact: true })
+    .click();
   await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(200);
 });

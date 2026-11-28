@@ -187,7 +187,7 @@ pub fn wants_loom(ctx: &Context<'_>) -> bool {
 fn researching_age(ctx: &Context<'_>, tech: Tech) -> bool {
     ctx.center
         .as_ref()
-        .is_some_and(|c| c.researching == Some(tech))
+        .is_some_and(|c| c.queued_technologies.contains(&tech))
 }
 
 fn barracks_placed(ctx: &Context<'_>) -> bool {

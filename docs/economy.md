@@ -91,20 +91,31 @@ A deposit or a new order clears the trip's failed choices. Changing resource
 kind discards the carried load; a plain Move cancels the job while keeping the
 load.
 
-Train commands require an owned, completed building that trains the unit,
-enough resources and space in its fifteen-unit queue. Acceptance pays the unit
-cost; population counts living units. Orders may fill the queue even without
-housing space; training pauses until space is available.
-Only the front entry advances. A completed entry waits for a free passable perimeter tile without paying
-again. New villagers use the shared entity allocator. Cancelling the active
-entry refunds its cost; cancelling an empty queue cannot create resources.
+### Production queue
+
+Train and research require a completed, owned building that offers the order.
+Each building has one queue of up to 15 entries for units and technologies.
+Acceptance prepays the cost. Only the head advances, and a unit at the head can
+wait for housing or a free passable exit tile. A technology at the head needs
+no population space. Cancelling an entry refunds its original cost, including
+any discount that applied when it was queued. Cancellation names the entry by
+its stable ID within the building.
+
+The Rust SDK exposes `Building.state.production_queue` and accepts
+`Order::CancelProduction` with the building and entry IDs. Python exposes
+`Building.production_queue` as ordered tuples of
+`(entry_id, unit_kind, technology, progress_ticks, total_ticks)`. Each entry has
+either a unit kind or a technology. Call `client.cancel_production(building,
+entry_id)` for one entry, or set `batch=True` to remove up to five matching
+waiting units. `queue_length` counts both kinds.
+
 New workers follow the production building's rally point. An exhausted resource
 node falls back to the nearest node of the same object kind within ten tiles,
 then uses ordinary gather admission and its work-slot reservations. Animal
 rallies retain their food profession after the carcass disappears and search
 the same bounded wildlife cells; shepherds and hunters do not switch professions.
 
-Gameplay protocol 2 is the only current wire. Gather, Train and CancelTraining share Move's
+Gather, Train, Research and CancelProduction share Move's
 bounded per-session/global command queue, sequencing and role checks. Snapshot
 and tick subscription revisions also cover player stockpile/population and
 building footprint/queue/progress. Per-session residents produce sparse changes;
@@ -274,7 +285,7 @@ Every technology lives in one table,
 [`TECH_RULES`](../crates/simulation/src/game_world/research/table.rs): the
 researching building, cost, seconds, requirement and effect. A player's `age`
 (Dark, Feudal) and `researched` bitset (`1 << tech`) are player state on the wire;
-each building carries its `research` (tech, progress, total ticks).
+technology entries carry their identity and ticks in the production queue.
 
 | Tech | Building | Cost | Time | Effect |
 |---|---|---|---|---|
@@ -282,12 +293,11 @@ each building carries its `research` (tech, progress, total ticks).
 | Town Watch | Town Center | 75 food | 25 s | requires Feudal; building line of sight +4 (`los`) |
 | Feudal Age | Town Center | 500 food | 130 s | age becomes Feudal; needs 2 completed types of Barracks, Mill, Lumber Camp, Mining Camp |
 
-`ResearchOrder { building_id, tech }` pays the cost at once and occupies the
-building: it must be complete, owned, able to research the tech, with an empty
-training queue and no research; a building researching refuses training. A
-technology is researched once, and a player runs one research of it at a time
-(a second Town Center is refused the same tech meanwhile). `CancelResearch`
-refunds the whole cost. Houses, walls and outposts never count for the Feudal
+Research checks age, completed technology prerequisites, required buildings,
+the shared queue limit and available resources when accepted. A technology can
+be queued only once per player, even when several buildings offer it.
+Cancelling it releases the reservation and refunds its cost.
+Houses, walls and outposts never count for the Feudal
 Age; Docks count alongside the other economic and military buildings. Loom raises `max_hp` and
 `hp` together, so a damaged villager keeps the damage taken; new villagers
 start with it, and `GameWorld::unit_armour` adds it to the combat table's armour.

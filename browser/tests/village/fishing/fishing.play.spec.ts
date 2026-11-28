@@ -293,7 +293,7 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
     /Fishing Ship/,
   );
   await page.locator("#train-villager").click();
-  await expect(page.locator("#training-label")).toContainText("Fishing Ship");
+  await expect(page.locator("#production-label")).toContainText("Fishing Ship");
   await shot("dock-training");
   await expect
     .poll(

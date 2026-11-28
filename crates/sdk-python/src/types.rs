@@ -106,6 +106,8 @@ pub struct Building {
     pub visible: bool,
     pub queue_length: usize,
     pub queued_units: Vec<UnitKind>,
+    pub queued_technologies: Vec<Tech>,
+    pub production_queue: Vec<(u64, Option<UnitKind>, Option<Tech>, u64, u64)>,
     pub farm_reseeds: u8,
     pub garrison_capacity: u8,
     /// Occupants as (id, kind, hp, max_hp), visible to the owner only.
@@ -149,8 +151,16 @@ impl From<aoe_sdk::Building> for Building {
             hp: building.state.hp,
             max_hp: building.state.max_hp,
             visible: building.visible,
-            queue_length: building.state.training_queue.len(),
-            queued_units: building.state.training_queue.iter().map(|unit| unit.kind.into()).collect(),
+            queue_length: building.state.production_queue.len(),
+            queued_units: building.state.queued_units().map(Into::into).collect(),
+            queued_technologies: building.state.queued_technologies().map(Into::into).collect(),
+            production_queue: building.state.production_queue.iter().map(|entry| (
+                entry.id,
+                entry.kind.unit().map(Into::into),
+                entry.kind.technology().map(Into::into),
+                entry.progress_ticks,
+                entry.total_ticks,
+            )).collect(),
             farm_reseeds: building.state.farm_reseeds,
             garrison_capacity: building.kind().garrison_capacity(),
             garrison: building.state.garrison.iter().map(|u| (u.id.0, u.kind.into(), u.hp, u.max_hp)).collect(),
@@ -170,7 +180,7 @@ impl From<aoe_sdk::Building> for Building {
                 aoe_sdk::RallyTarget::Animal(id) => Some(id.0),
                 _ => None,
             }),
-            researching: building.state.research.map(|r| r.tech.into()),
+            researching: building.state.researching().map(Into::into),
             idle: building.idle(),
         }
     }

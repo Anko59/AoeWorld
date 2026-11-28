@@ -37,7 +37,7 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     };
     let stage = buildorder::stage(ctx);
-    if stage == Stage::ImperialAdvance && center.researching.is_none() {
+    if stage == Stage::ImperialAdvance && center.queued_technologies.is_empty() {
         // Everything for the age stands: hold villagers and soldiers until it
         // is bought, then resume while it researches.
         ctx.saving_castle = true;
@@ -80,8 +80,11 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
 
 fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool> {
     let key = format!("research:{tech:?}");
-    if ctx.buildings.iter().any(|b| b.researching == Some(tech))
-        || building.researching.is_some()
+    if ctx
+        .buildings
+        .iter()
+        .any(|b| b.queued_technologies.contains(&tech))
+        || !building.queued_technologies.is_empty()
         || ctx.board.cooling(&key, ctx.tick)
     {
         return Ok(false);
@@ -113,7 +116,11 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     };
     let researched = &eco.researched;
-    let mut active: Vec<Tech> = ctx.buildings.iter().filter_map(|b| b.researching).collect();
+    let mut active: Vec<Tech> = ctx
+        .buildings
+        .iter()
+        .flat_map(|b| b.queued_technologies.iter().copied())
+        .collect();
     let mut pending_buildings = BTreeSet::new();
     for tracked in ctx.board.tracked.values() {
         if let Order::Research { building, tech } = &tracked.order {
@@ -128,7 +135,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         if !complete.contains(&building.kind) {
             complete.push(building.kind);
         }
-        if building.researching.is_none() && !pending_buildings.contains(&building.id) {
+        if building.queued_technologies.is_empty() && !pending_buildings.contains(&building.id) {
             match available(&mut sites, building.kind) {
                 Some(list) => list.push(building.clone()),
                 None => sites.push((building.kind, vec![building.clone()])),

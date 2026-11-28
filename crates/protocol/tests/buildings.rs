@@ -36,8 +36,8 @@ fn building() -> GameplayBuildingState {
         max_hp: 2400,
         los: 8,
         food_remaining: None,
-        research: None,
-        training_queue: vec![],
+
+        production_queue: vec![],
         last_hit: None,
         gate_open: false,
         rally_point: None,
@@ -59,7 +59,7 @@ fn farm(construction: ConstructionState, permille: u16) -> GameplayBuildingState
         max_hp: 480,
         los: 2,
         food_remaining: Some(175),
-        training_queue: vec![],
+        production_queue: vec![],
         ..building()
     }
 }
@@ -205,7 +205,7 @@ fn every_building_kind_round_trips_with_its_construction_state() {
             hp: 20,
             max_hp: 600,
             food_remaining: (*kind == BuildingKind::Farm).then_some(175),
-            training_queue: vec![],
+            production_queue: vec![],
             ..building()
         })
         .collect::<Vec<_>>();
@@ -264,8 +264,9 @@ fn inconsistent_building_state_is_rejected() {
         GameplayBuildingState {
             construction: ConstructionState::UnderConstruction,
             progress_permille: 10,
-            training_queue: vec![TrainingState {
-                kind: UnitKind::Villager,
+            production_queue: vec![ProductionState {
+                id: 1,
+                kind: aoe_protocol::ProductionKind::Unit(UnitKind::Villager),
                 progress_ticks: 0,
                 total_ticks: 500,
             }],
@@ -275,7 +276,7 @@ fn inconsistent_building_state_is_rejected() {
     cases.push(GameplayBuildingState {
         kind: BuildingKind::Outpost,
         footprint: TileRect::new(TileCoord::new(0, 0), TileCoord::new(2, 2)),
-        training_queue: vec![],
+        production_queue: vec![],
         ..building()
     });
     for building in cases {

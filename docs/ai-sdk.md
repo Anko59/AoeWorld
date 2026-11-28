@@ -279,7 +279,7 @@ until_tick=None, max_decisions=None) -> RunSummary`, `world`, `closed`, `close_r
 `close()`, and the orders `move(unit, x, y)`, `stop(unit)`, `gather(unit, resource_id)`,
 `build(builders, kind, x, y)`, `build_wall(builders, x1, y1, x2, y2, kind=PALISADE_WALL)`,
 `construct(builders, building)`, `cancel_construction(b)`, `farm(unit, farm)`, `train(building, kind)`,
-`cancel_training(b)`, `research(building, tech)`, `cancel_research(b)`, `attack(unit, target)`,
+`research(building, tech)`, [`cancel_production(building, entry_id, batch=False)`](economy.md#production-queue), `attack(unit, target)`,
 `hunt(units, animal)`, `market_buy(building, resource)`, `market_sell(...)`, and
 `market_trade(building, resource, buy, lots)` (100 units per lot, priced consecutively).
 

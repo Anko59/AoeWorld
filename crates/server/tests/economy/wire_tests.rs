@@ -138,7 +138,7 @@ async fn economy_updates_reach_both_pages_and_resync_is_complete() {
     let first = drain_without_holdings(&mut controller);
     let second = drain_without_holdings(&mut observer);
     for messages in [first, second] {
-        assert!(messages.iter().any(|message| matches!(message, GameplayServerMessage::Tick { revision:1, changed_players, changed_buildings, .. } if changed_players[0].stockpile.food == 150 && changed_buildings[0].training_queue[0].progress_ticks == 1)));
+        assert!(messages.iter().any(|message| matches!(message, GameplayServerMessage::Tick { revision:1, changed_players, changed_buildings, .. } if changed_players[0].stockpile.food == 150 && changed_buildings[0].production_queue[0].progress_ticks == 1)));
     }
     service
         .queue_train(id, 2, buildings[0].id, UnitKind::Villager)
@@ -160,7 +160,7 @@ async fn economy_updates_reach_both_pages_and_resync_is_complete() {
     );
     drain_without_holdings(&mut observer);
     service.resync(other, 2).await;
-    assert!(drain_without_holdings(&mut observer).iter().any(|message| matches!(message, GameplayServerMessage::Snapshot { revision:2, units, players, buildings, .. } if units.len() == 4 && players[0].stockpile.food == 100 && buildings[0].training_queue.len() == 2 && buildings[0].training_queue[0].progress_ticks == 2 && buildings[0].training_queue[1].progress_ticks == 0)));
+    assert!(drain_without_holdings(&mut observer).iter().any(|message| matches!(message, GameplayServerMessage::Snapshot { revision:2, units, players, buildings, .. } if units.len() == 4 && players[0].stockpile.food == 100 && buildings[0].production_queue.len() == 2 && buildings[0].production_queue[0].progress_ticks == 2 && buildings[0].production_queue[1].progress_ticks == 0)));
 }
 
 /// Drains `rx` between ticks until a delta carries the changed economy, so a

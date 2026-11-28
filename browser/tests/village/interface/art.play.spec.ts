@@ -306,7 +306,12 @@ for (const available of [false, true]) {
             hp: number;
             maxHp: number;
           }[];
-          queue: { elapsed: number; total: number; units: number[] };
+          queue: {
+            id: number;
+            elapsed: number;
+            total: number;
+            entries: number[][];
+          };
           trainingRows: [];
         }): void;
         update(values: Float64Array): void;
@@ -318,17 +323,9 @@ for (const available of [false, true]) {
       };
       hud.numeric = () => {};
       const values = new Float64Array(
-        34 + techKinds.length + buildingKinds.length + trainingKinds.length,
+        32 + techKinds.length + buildingKinds.length + trainingKinds.length,
       );
-      values.set([
-        0,
-        buildingKinds.indexOf("Barracks"),
-        1000,
-        1000,
-        1000,
-        -1,
-        -1,
-      ]);
+      values.set([0, buildingKinds.indexOf("Barracks"), 1000, 1000, 1000, -1]);
       const militia = trainingKinds.indexOf("Militia");
       buildings.selection({
         selected: [
@@ -341,20 +338,28 @@ for (const available of [false, true]) {
             maxHp: 1000,
           },
         ],
-        queue: { elapsed: 5, total: 10, units: [militia, militia] },
+        queue: {
+          id: 1,
+          elapsed: 5,
+          total: 10,
+          entries: [
+            [1, 0, militia],
+            [2, 0, militia],
+          ],
+        },
         trainingRows: [],
       });
       update(values);
     });
-    await expect(page.locator("#training-label")).toHaveText(
+    await expect(page.locator("#production-label")).toHaveText(
       "Training Militia · 50%",
     );
-    await expect(page.locator('#training-queue [data-ui-id="74"]')).toHaveCount(
-      2,
-    );
-    await expect(page.locator('#training-queue [data-ui-id="83"]')).toHaveCount(
-      0,
-    );
+    await expect(
+      page.locator('#production-queue [data-ui-id="74"]'),
+    ).toHaveCount(2);
+    await expect(
+      page.locator('#production-queue [data-ui-id="83"]'),
+    ).toHaveCount(0);
   });
 }
 
@@ -402,7 +407,11 @@ test("mixed Archery Range queue keeps each authoritative unit icon", async ({
   );
   await page.locator("#train-archer").click();
   await page.locator("#train-skirmisher").click();
-  await expect(page.locator("#training-queue .unit-token")).toHaveCount(2);
-  await expect(page.locator('#training-queue [data-ui-id="4"]')).toHaveCount(1);
-  await expect(page.locator('#training-queue [data-ui-id="7"]')).toHaveCount(1);
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(2);
+  await expect(page.locator('#production-queue [data-ui-id="4"]')).toHaveCount(
+    1,
+  );
+  await expect(page.locator('#production-queue [data-ui-id="7"]')).toHaveCount(
+    1,
+  );
 });

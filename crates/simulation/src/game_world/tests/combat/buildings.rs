@@ -76,6 +76,15 @@ fn a_building_at_zero_hit_points_is_destroyed_and_frees_its_tiles() {
 #[test]
 fn militia_cost_is_paid_all_or_nothing_and_refunded_on_cancel() {
     let (mut world, _, _) = two_centers();
+    let player = PlayerId(0);
+    let barracks = world
+        .insert_building(
+            player,
+            BuildingKind::Barracks,
+            aoe_core::TileRect::from_xywh(70, 70, 3, 3),
+            true,
+        )
+        .unwrap();
     let set = |world: &mut GameWorld, food, gold| {
         let stock = &mut world
             .economy
@@ -90,12 +99,12 @@ fn militia_cost_is_paid_all_or_nothing_and_refunded_on_cancel() {
     assert_eq!(training.seconds, 21);
     set(&mut world, 49, 100);
     assert!(matches!(
-        world.pay_unit_cost(PlayerId(0), UnitKind::Militia),
+        world.issue_train(player, barracks, UnitKind::Militia),
         Err(EconomyError::InsufficientFood)
     ));
     set(&mut world, 100, 19);
     assert!(matches!(
-        world.pay_unit_cost(PlayerId(0), UnitKind::Militia),
+        world.issue_train(player, barracks, UnitKind::Militia),
         Err(EconomyError::InsufficientResources)
     ));
     assert_eq!(
@@ -103,16 +112,21 @@ fn militia_cost_is_paid_all_or_nothing_and_refunded_on_cancel() {
         100
     );
     set(&mut world, 100, 25);
-    world.pay_unit_cost(PlayerId(0), UnitKind::Militia).unwrap();
+    world
+        .issue_train(player, barracks, UnitKind::Militia)
+        .unwrap();
     let stock = world.player_economy(PlayerId(0)).unwrap().stockpile;
     assert_eq!((stock.food, stock.gold), (50, 5));
-    world.refund_unit_cost(PlayerId(0), UnitKind::Militia);
+    let entry = world.building(barracks).unwrap().production_queue[0].id;
+    world
+        .issue_cancel_production(player, barracks, entry, false)
+        .unwrap();
     let stock = world.player_economy(PlayerId(0)).unwrap().stockpile;
     assert_eq!((stock.food, stock.gold), (100, 25));
-    assert!(matches!(
-        world.pay_unit_cost(PlayerId(0), UnitKind::Villager),
+    assert_eq!(
+        world.issue_train(player, barracks, UnitKind::Villager),
         Err(EconomyError::WrongUnitKind)
-    ));
+    );
 }
 
 #[test]
@@ -148,7 +162,7 @@ fn population_may_exceed_the_space_after_a_town_center_falls_and_training_waits(
         .unwrap();
     advance(&mut world, 500);
     assert_eq!(world.units().filter(|u| u.player == PlayerId(0)).count(), 7);
-    let queue = &world.building(second).unwrap().training_queue;
+    let queue = &world.building(second).unwrap().production_queue;
     assert_eq!(queue.len(), 1);
     assert_eq!(queue[0].progress_ticks, 0);
 }

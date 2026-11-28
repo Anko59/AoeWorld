@@ -117,7 +117,7 @@ fn rejected_unknown_building_orders_do_not_accumulate_dirty_ids_on_idle_ticks() 
     let before = w.canonical_hash();
     for id in 1000..2024 {
         assert_eq!(
-            w.issue_cancel_training(PlayerId(0), EntityId(id)),
+            w.cancel_production_head_for_test(PlayerId(0), EntityId(id)),
             Err(crate::EconomyError::UnknownEntity)
         );
         w.advance();

@@ -116,11 +116,11 @@ test("capture real Feudal military and prepare its narrated showcase", async ({
   await page.screenshot({ path: "../.cache/military-shots/training.png" });
   await select("Blacksmith");
   await click("#research-fletching");
-  await wait('#research-status:has-text("Fletching")');
+  await wait('#production-label:has-text("Fletching")');
   await page.screenshot({ path: "../.cache/military-shots/fletching.png" });
   await wait("#research-forging:enabled");
   await click("#research-forging");
-  await wait('#research-status:has-text("Forging")');
+  await wait('#production-label:has-text("Forging")');
   await wait("#research-scale-mail-armor:enabled");
   await wait('#scene[data-actors*="Skirmisher"]');
   await select("Skirmisher");

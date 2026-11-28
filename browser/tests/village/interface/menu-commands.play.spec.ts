@@ -251,8 +251,11 @@ test("Shift batch training keeps the Barracks grid under the pointer", async ({
     .poll(() => commands.filter((bytes) => bytes[0] !== 1).length)
     .toBeGreaterThan(0);
   await expect(grid.locator("#train-steward")).toHaveCount(0);
-  // The queue adds Cancel in its own cell; no existing button moves.
-  await expect(grid.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect(
+    page
+      .locator("#production-queue")
+      .getByRole("button", { name: "Cancel Militia" }),
+  ).toHaveCount(5);
   expect(await layout()).toEqual(expect.arrayContaining(original));
   await page.keyboard.up("Shift");
   await expect(train.locator(".train-batch")).toBeHidden();

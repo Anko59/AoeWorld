@@ -16,6 +16,7 @@ from test_logic import play
 def advancing_village(wood, barracks=None):
     units, buildings = base(21)
     buildings[0].researching = Tech.FEUDAL_AGE
+    buildings[0].queued_technologies = [Tech.FEUDAL_AGE]
     buildings += [building(901, BuildingKind.MILL), building(902, BuildingKind.LUMBER_CAMP)]
     if barracks is not None:
         buildings.append(barracks)
@@ -36,6 +37,7 @@ def test_farms_cannot_spend_the_first_barracks_budget_while_feudal_researches():
 def test_first_barracks_budget_accumulates_before_the_age_is_clicked():
     world = advancing_village(100)
     world._buildings[0].researching = None
+    world._buildings[0].queued_technologies = []
     _, client = play(world)
     assert not [args for args in client.named("build") if args[1] == BuildingKind.FARM]
     assert client.named("gather")
@@ -184,6 +186,7 @@ def test_an_age_up_camp_resumes_once_the_first_barracks_is_paid():
         world, brain = distant_wood_village(100), Brain()
         world.economy.age = Age.DARK
         world._buildings[0].researching = Tech.FEUDAL_AGE
+        world._buildings[0].queued_technologies = [Tech.FEUDAL_AGE]
         if planned:
             world._buildings = [b for b in world._buildings if b.kind != BuildingKind.BARRACKS]
             brain.board.plans.append(Plan(BuildingKind.BARRACKS, (60, 60), world.tick))

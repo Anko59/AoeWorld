@@ -13,7 +13,14 @@ test("kingdom activity groups all owned queues, focuses a producer, and clears c
     { id: 40, kind: 0, x: 8187, y: 8190, queue: [0, 0], progress: 125 },
     { id: 41, kind: 0, x: 8250, y: 8250, queue: [0], progress: 250 },
     { id: 42, kind: 0, x: 8180, y: 8190, player: 1, queue: [0] },
-    { id: 43, kind: 0, x: 8195, y: 8195, research: 0, progress: 100 },
+    {
+      id: 43,
+      kind: 0,
+      x: 8195,
+      y: 8195,
+      production: [{ id: 1, tech: 0 }],
+      progress: 100,
+    },
   ];
   const { update } = await productionFixture(page, buildings);
   const panel = page.locator("#kingdom-activity");
@@ -42,7 +49,7 @@ test("kingdom activity groups all owned queues, focuses a producer, and clears c
   await expect(villagers.locator("progress")).toHaveAttribute("value", "750");
   for (const b of buildings) {
     b.queue = [];
-    delete b.research;
+    delete b.production;
   }
   update();
   await expect(panel).toBeHidden();

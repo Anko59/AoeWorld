@@ -22,7 +22,7 @@ fn train_at(w: &mut GameWorld, center: EntityId, exit: TileCoord) {
     w.issue_train(PlayerId(0), center, UnitKind::Villager)
         .unwrap();
     advance(w, VILLAGE_RULES.villager_training_seconds);
-    assert!(w.building(center).unwrap().training_queue.is_empty());
+    assert!(w.building(center).unwrap().production_queue.is_empty());
     let unit = w.units().next().unwrap();
     assert_eq!(unit.kind, UnitKind::Villager);
     assert_eq!(unit.position.tile_floor(), exit);

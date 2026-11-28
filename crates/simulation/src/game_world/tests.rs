@@ -477,3 +477,17 @@ mod aoe2_model;
 
 #[path = "tests/real_terrain/mod.rs"]
 mod real_terrain_formations;
+
+impl GameWorld {
+    fn cancel_production_head_for_test(
+        &mut self,
+        player: PlayerId,
+        building: EntityId,
+    ) -> Result<(), crate::EconomyError> {
+        let entry = self
+            .building(building)
+            .and_then(|b| b.production_queue.front().map(|entry| entry.id))
+            .unwrap_or(0);
+        self.issue_cancel_production(player, building, entry, false)
+    }
+}

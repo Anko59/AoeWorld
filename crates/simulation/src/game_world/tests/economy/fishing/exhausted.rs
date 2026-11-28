@@ -107,7 +107,7 @@ fn a_frozen_boat_stops_the_dock_from_training_more_ships() {
     let mut queued = 0;
     for _ in 0..20 * 30 {
         w.advance();
-        queued = queued.max(w.building(dock).unwrap().training_queue.len());
+        queued = queued.max(w.building(dock).unwrap().production_queue.len());
         // Keep the boat frozen: this is the situation under test.
         let index = w.lookup[&boat];
         w.units[index].state.task = UnitTask::Moving;

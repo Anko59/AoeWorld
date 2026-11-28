@@ -13,6 +13,7 @@ fn advancing_village(wood: u32, barracks: Option<Building>) -> FakeWorld {
     let (units, mut buildings) = base(21);
     buildings[0] = Building {
         researching: Some(Tech::FeudalAge),
+        queued_technologies: vec![Tech::FeudalAge],
         idle: false,
         ..buildings[0].clone()
     };
@@ -53,6 +54,7 @@ fn test_first_barracks_budget_accumulates_before_the_age_is_clicked() {
     let mut world = advancing_village(100, None);
     world.buildings[0] = Building {
         researching: None,
+        queued_technologies: Vec::new(),
         idle: true,
         ..world.buildings[0].clone()
     };

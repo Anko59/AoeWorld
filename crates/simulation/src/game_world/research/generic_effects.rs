@@ -365,7 +365,11 @@ impl crate::GameWorld {
         for b in self.economy.buildings.values_mut().filter(|b| {
             b.player == player && training_speed_percent(b.kind, Tech::Conscription.bit()) != 100
         }) {
-            for entry in &mut b.training_queue {
+            for entry in b
+                .production_queue
+                .iter_mut()
+                .filter(|entry| entry.kind.unit().is_some())
+            {
                 entry.progress_ticks = entry.progress_ticks * 100 / 133;
                 entry.total_ticks = (entry.total_ticks * 100 / 133).max(1);
             }

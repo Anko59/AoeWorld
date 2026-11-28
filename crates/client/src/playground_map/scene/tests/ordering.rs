@@ -18,8 +18,8 @@ fn building(id: u32) -> GameplayBuildingState {
         max_hp: 550,
         los: 4,
         food_remaining: None,
-        research: None,
-        training_queue: Vec::new(),
+
+        production_queue: Vec::new(),
         last_hit: None,
         gate_open: false,
         rally_point: None,

@@ -27,8 +27,6 @@ impl GameWorld {
             self.wake_construction(id);
             self.forget_queues(id);
             self.cancel_general_recruit(id);
-            self.economy.active_training.remove(&id);
-            self.economy.active_research.remove(&id);
             self.economy.town_bells.remove(&id);
             self.economy.dispatch.sites.remove(&id);
             self.combat.tower_targets.remove(&id);
@@ -56,8 +54,7 @@ impl GameWorld {
             };
             building.player = to;
             building.last_hit = None;
-            building.training_queue.clear();
-            building.research = None;
+            building.production_queue.clear();
             building.rally_point = None;
             let occupants = building
                 .garrison

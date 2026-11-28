@@ -43,24 +43,18 @@ pub(crate) fn summarize(buildings: &[GameplayBuildingState], owner: PlayerId) ->
     for b in buildings.iter().filter(|b| {
         b.player == owner && b.hp > 0 && b.construction == aoe_protocol::ConstructionState::Complete
     }) {
-        for (i, queued) in b.training_queue.iter().enumerate() {
+        for (i, entry) in b.production_queue.iter().enumerate() {
+            let (research, kind) = match entry.kind {
+                aoe_protocol::ProductionKind::Unit(unit) => (false, unit as u8),
+                aoe_protocol::ProductionKind::Technology(tech) => (true, tech as u8),
+            };
             add(
-                false,
-                queued.kind as u8,
-                if i == 0 { queued.progress_ticks } else { 0 },
-                queued.total_ticks,
+                research,
+                kind,
+                if i == 0 { entry.progress_ticks } else { 0 },
+                entry.total_ticks,
                 b.id,
                 i == 0,
-            );
-        }
-        if let Some(r) = b.research {
-            add(
-                true,
-                r.tech as u8,
-                r.progress_ticks,
-                r.total_ticks,
-                b.id,
-                true,
             );
         }
     }

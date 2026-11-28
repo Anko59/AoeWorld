@@ -2,7 +2,7 @@
 //! plain value, and the way back into a freshly built world of the same map.
 //!
 //! A snapshot keeps the tick, every player's economy, every building (progress,
-//! training queue, research, rally point, garrison), every living unit (place,
+//! production queue, rally point, garrison), every living unit (place,
 //! health, load, stance) with the job it was doing, and the map's resource
 //! changes. Restoring rebuilds the world through the ordinary placement and
 //! order paths, so every derived index is built by the code that owns it and
@@ -15,6 +15,7 @@
 mod general;
 mod orders;
 mod phase;
+mod production;
 mod rate;
 mod records;
 use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError};
@@ -205,6 +206,9 @@ impl GameWorld {
         if !snapshot.entity_ids_fit() {
             return Err(SnapshotError::EntityIds);
         }
+        if !snapshot.production_is_valid() {
+            return Err(SnapshotError::Production);
+        }
         let players = snapshot
             .players
             .iter()
@@ -369,7 +373,8 @@ impl GameWorld {
             return;
         };
         building.age = record.age;
-        building.training_queue = record.training_queue.iter().copied().collect();
+        building.production_queue = record.production_queue.iter().copied().collect();
+        building.last_production_id = record.last_production_id;
         building.last_hit = record.last_hit;
         building.work_done = record.work_done;
         building.work_total = record.work_total;
@@ -381,20 +386,18 @@ impl GameWorld {
             building.los = record.los;
         }
         building.food_remaining = record.food_remaining;
-        building.research = record.research;
         building.gate_open = record.gate_open;
         building.gate_locked = record.gate_locked;
         building.rally_point = record.rally_point;
         building.farm_reseeds = record.farm_reseeds;
-        if !record.training_queue.is_empty() {
-            self.economy.active_training.insert(id);
-            self.economy.queues.training.awake.insert(id);
-            self.economy.queues.register_training(id, record.player);
+        for entry in &record.production_queue {
+            if let Some(tech) = entry.kind.technology() {
+                self.economy
+                    .queued_technologies
+                    .insert((record.player, tech as u8));
+            }
         }
-        if record.research.is_some() {
-            self.economy.active_research.insert(id);
-            self.economy.queues.research.awake.insert(id);
-        }
+        self.start_production_head(id);
         if complete && record.kind.is_gate() {
             self.restore_gate(id, record.gate_open);
         }

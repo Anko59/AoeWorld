@@ -394,20 +394,18 @@ impl Client {
             kind: kind.into(),
         })
     }
-    fn cancel_training(&self, building: u32) -> u64 {
-        self.order(Order::CancelTraining {
+    #[pyo3(signature = (building, entry_id, batch=false))]
+    fn cancel_production(&self, building: u32, entry_id: u64, batch: bool) -> u64 {
+        self.order(Order::CancelProduction {
             building: EntityId(building),
+            entry_id,
+            batch,
         })
     }
     fn research(&self, building: u32, tech: Tech) -> u64 {
         self.order(Order::Research {
             building: EntityId(building),
             tech: tech.into(),
-        })
-    }
-    fn cancel_research(&self, building: u32) -> u64 {
-        self.order(Order::CancelResearch {
-            building: EntityId(building),
         })
     }
     fn attack(&self, unit: u32, target: u32) -> u64 {

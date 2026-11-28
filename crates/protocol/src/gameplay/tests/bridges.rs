@@ -14,8 +14,8 @@ fn bridge_snapshots_accept_only_bounded_single_lane_footprints() {
         max_hp: 1200,
         los: 4,
         food_remaining: None,
-        training_queue: vec![],
-        research: None,
+        production_queue: vec![],
+
         last_hit: None,
         age: Age::Feudal,
         gate_open: false,

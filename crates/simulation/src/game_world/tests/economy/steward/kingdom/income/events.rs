@@ -41,7 +41,7 @@ fn an_equal_stock_training_refund_cycle_does_not_create_income_or_change_priorit
             .unwrap();
         refunded
             .w
-            .issue_cancel_training(PlayerId(0), center)
+            .cancel_production_head_for_test(PlayerId(0), center)
             .unwrap();
     }
     assert_eq!(
@@ -57,7 +57,7 @@ fn an_equal_stock_training_refund_cycle_does_not_create_income_or_change_priorit
             .w
             .building(center)
             .unwrap()
-            .training_queue
+            .production_queue
             .is_empty()
     );
     first_joint_pass(&mut plain, &mut refunded);

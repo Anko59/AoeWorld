@@ -260,7 +260,7 @@ pub(in super::super) fn update(client: &Client) {
             x,
             y,
             flag(selected),
-            if building.training_queue.is_empty() {
+            if building.production_queue.is_empty() {
                 5.0
             } else {
                 6.0
@@ -359,9 +359,10 @@ pub(in super::super) fn update(client: &Client) {
                 && if group {
                     building.hp > 0
                         && client.selected.has_building(building.id)
-                        && UnitKind::ALL.iter().any(|kind| {
-                            crate::building_ui::rules(building.kind).trains(*kind as u8)
-                        })
+                        && (!building.production_queue.is_empty()
+                            || UnitKind::ALL.iter().any(|kind| {
+                                crate::building_ui::rules(building.kind).trains(*kind as u8)
+                            }))
                 } else {
                     Some(building.id) == client.selected.building_id
                 }
@@ -369,7 +370,7 @@ pub(in super::super) fn update(client: &Client) {
         .collect();
     producers.sort_unstable_by_key(|building| building.id);
     for building in producers {
-        let queue = &building.training_queue;
+        let queue = &building.production_queue;
         let (elapsed, total) = queue.first().map_or((0.0, 0.0), |entry| {
             (entry.progress_ticks as f64, entry.total_ticks as f64)
         });
@@ -380,7 +381,17 @@ pub(in super::super) fn update(client: &Client) {
             elapsed,
             total,
         ]);
-        values.extend(queue.iter().map(|entry| entry.kind as u8 as f64));
+        for entry in queue {
+            let kind = match entry.kind {
+                aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u8),
+                aoe_protocol::ProductionKind::Technology(tech) => -1.0 - f64::from(tech as u8),
+            };
+            values.extend([
+                f64::from(entry.id as u32),
+                f64::from((entry.id >> 32) as u32),
+                kind,
+            ]);
+        }
     }
     let details = super::presentation::values(client);
     village_update(&values, map::feedback::connection_label(client), &details);

@@ -40,7 +40,7 @@ test("Town Center queued villagers and garrison portraits remain visible and cli
   await page.evaluate(async () => {
     await Reflect.get(window, "__h").tc(15, 15, true);
   });
-  const queue = page.locator("#training-queue .unit-token");
+  const queue = page.locator("#production-queue .unit-token");
   await expect(queue).toHaveCount(15);
   for (const token of await queue.all()) {
     await expect(token).toBeVisible();

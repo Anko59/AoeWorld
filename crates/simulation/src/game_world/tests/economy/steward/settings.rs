@@ -25,8 +25,8 @@ fn houses(w: &mut GameWorld, count: i32) {
 }
 fn villager_orders(w: &GameWorld) -> usize {
     w.buildings()
-        .flat_map(|b| b.training_queue.iter().copied().collect::<Vec<_>>())
-        .filter(|e| e.kind == UnitKind::Villager)
+        .flat_map(|b| b.queued_units().collect::<Vec<_>>())
+        .filter(|&kind| kind == UnitKind::Villager)
         .count()
 }
 fn managed(w: &GameWorld, steward: EntityId) -> usize {

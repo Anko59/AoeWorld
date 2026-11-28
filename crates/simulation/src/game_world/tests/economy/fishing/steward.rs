@@ -87,7 +87,7 @@ fn coastal_steward_builds_one_real_dock_and_trains_and_employs_a_fishing_ship() 
         docks[0].is_complete(),
         "ordinary builders must finish the Dock"
     );
-    assert!(docks[0].training_queue.is_empty());
+    assert!(docks[0].production_queue.is_empty());
     assert!(!w.units().any(|u| u.kind == UnitKind::FishingShip));
     w.issue_steward_settings(
         PlayerId(0),
@@ -244,7 +244,7 @@ fn steward_adopts_own_busy_and_idle_fishing_ships_but_preserves_manual_and_forei
     assert_eq!(w.steward_controller(outside), None);
     assert!(w.unit(manual).unwrap().moving || w.unit(manual).unwrap().planning);
     assert!(
-        w.building(dock).unwrap().training_queue.is_empty(),
+        w.building(dock).unwrap().production_queue.is_empty(),
         "training defaults off"
     );
     assert_eq!(
@@ -305,14 +305,14 @@ fn fishing_training_obeys_food_priority_and_naval_management_replays() {
         bounded(&w);
         bounded(&replay);
         assert!(
-            w.building(dock).unwrap().training_queue.is_empty(),
+            w.building(dock).unwrap().production_queue.is_empty(),
             "Wood priority must not train fishing ships"
         );
         assert!(
             replay
                 .building(replay_dock)
                 .unwrap()
-                .training_queue
+                .production_queue
                 .is_empty()
         );
     }

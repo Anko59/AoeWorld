@@ -2,14 +2,14 @@
 use crate::game_world::economy::MarketCommodity;
 use crate::game_world::{
     Age, BuildingKind, ConstructionState, GameBuilding, GameUnit, GameWorldError, HitRecord,
-    PlayerEconomy, RallyPoint, ResearchEntry, TrainingEntry,
+    PlayerEconomy, ProductionEntry, RallyPoint,
 };
 use crate::game_world::{AnimalKind, Facing, StewardSettings, VassalFocus};
 use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 40;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 41;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -133,7 +133,8 @@ pub struct BuildingRecord {
     pub age: Age,
     pub state: ConstructionState,
     pub bridge_span: Option<aoe_core::BridgeSpan>,
-    pub training_queue: Vec<TrainingEntry>,
+    pub production_queue: Vec<ProductionEntry>,
+    pub last_production_id: u64,
     /// The General that reserved the front training entry, and its bought kind.
     pub general_recruit: Option<(EntityId, crate::UnitKind)>,
     pub last_hit: Option<HitRecord>,
@@ -143,7 +144,6 @@ pub struct BuildingRecord {
     pub max_hp: u16,
     pub los: u8,
     pub food_remaining: Option<u16>,
-    pub research: Option<ResearchEntry>,
     pub gate_open: bool,
     pub gate_locked: bool,
     pub rally_point: Option<RallyPoint>,
@@ -160,7 +160,8 @@ impl From<&GameBuilding> for BuildingRecord {
             age: building.age,
             state: building.state,
             bridge_span: building.bridge_span,
-            training_queue: building.training_queue.iter().copied().collect(),
+            production_queue: building.production_queue.iter().copied().collect(),
+            last_production_id: building.last_production_id,
             general_recruit: None,
             last_hit: building.last_hit,
             work_done: building.work_done,
@@ -169,7 +170,6 @@ impl From<&GameBuilding> for BuildingRecord {
             max_hp: building.max_hp,
             los: building.los,
             food_remaining: building.food_remaining,
-            research: building.research,
             gate_open: building.gate_open,
             gate_locked: building.gate_locked,
             rally_point: building.rally_point,
@@ -188,7 +188,8 @@ impl BuildingRecord {
             age: self.age,
             state: self.state,
             bridge_span: self.bridge_span,
-            training_queue: self.training_queue.iter().copied().collect(),
+            production_queue: self.production_queue.iter().copied().collect(),
+            last_production_id: self.last_production_id,
             last_hit: self.last_hit,
             work_done: self.work_done,
             work_total: self.work_total,
@@ -196,7 +197,6 @@ impl BuildingRecord {
             max_hp: self.max_hp,
             los: self.los,
             food_remaining: self.food_remaining,
-            research: self.research,
             gate_open: self.gate_open,
             gate_locked: self.gate_locked,
             rally_point: self.rally_point,
@@ -266,6 +266,8 @@ pub enum SnapshotError {
     Diplomacy,
     #[error("invalid saved entity identities")]
     EntityIds,
+    #[error("invalid saved production queue")]
+    Production,
     #[error("the world already holds units or buildings")]
     NotEmpty,
     #[error("the snapshot does not fit this map: {0}")]

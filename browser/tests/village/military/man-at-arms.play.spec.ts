@@ -91,12 +91,14 @@ test("Barracks explains the upgrade gate and researches existing and future Men-
   await train.click();
   await train.click();
   await train.click();
-  await expect(upgrade).toBeDisabled();
-  await expect(upgrade).toHaveAttribute("aria-description", /training queue/);
   await expect(upgrade).toBeEnabled();
   await upgrade.click();
-  await expect(train).toBeDisabled();
-  await expect(train).toHaveAttribute("title", /Research in progress/);
+  await expect(
+    page
+      .locator("#production-queue")
+      .getByRole("button", { name: "Cancel Man-at-Arms" }),
+  ).toBeVisible();
+  await expect(train).toBeEnabled();
   await expect
     .poll(
       async () =>

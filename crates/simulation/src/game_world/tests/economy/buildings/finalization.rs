@@ -36,7 +36,13 @@ fn barracks_accepts_only_militia_and_requires_completion() {
         Err(EconomyError::UnderConstruction)
     );
     finish(&mut world, barracks, 1200);
-    assert!(world.building(barracks).unwrap().training_queue.is_empty());
+    assert!(
+        world
+            .building(barracks)
+            .unwrap()
+            .production_queue
+            .is_empty()
+    );
     assert_eq!(
         world.issue_train(PlayerId(0), barracks, UnitKind::Villager),
         Err(EconomyError::WrongUnitKind)

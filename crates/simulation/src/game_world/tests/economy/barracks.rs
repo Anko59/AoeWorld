@@ -63,16 +63,24 @@ fn a_barracks_trains_a_militia_end_to_end() {
         (before.0 - 50, before.1, before.2 - 20, before.3)
     );
     // Cancelling refunds exactly and queues nothing.
-    world.issue_cancel_training(PlayerId(0), barracks).unwrap();
+    world
+        .cancel_production_head_for_test(PlayerId(0), barracks)
+        .unwrap();
     assert_eq!(stock(&world), before);
     world
         .issue_train(PlayerId(0), barracks, UnitKind::Militia)
         .unwrap();
     let ticks = 21 * world.config().tick_hz;
     advance(&mut world, ticks - 1);
-    assert_eq!(world.building(barracks).unwrap().training_queue.len(), 1);
+    assert_eq!(world.building(barracks).unwrap().production_queue.len(), 1);
     advance(&mut world, 1);
-    assert!(world.building(barracks).unwrap().training_queue.is_empty());
+    assert!(
+        world
+            .building(barracks)
+            .unwrap()
+            .production_queue
+            .is_empty()
+    );
     let militia = world
         .units()
         .find(|unit| unit.kind == UnitKind::Militia)
@@ -143,16 +151,13 @@ fn dark_age_militia_research_in_feudal_and_train_men_at_arms() {
     );
     w.issue_train(PlayerId(0), barracks, UnitKind::Militia)
         .unwrap();
-    assert_eq!(
-        w.issue_research(PlayerId(0), barracks, Tech::ManAtArms),
-        Err(EconomyError::ResearchBusy)
-    );
-    w.issue_cancel_training(PlayerId(0), barracks).unwrap();
     set_stock(&mut w, 99, 0, 40, 0);
     assert_eq!(
         w.issue_research(PlayerId(0), barracks, Tech::ManAtArms),
         Err(EconomyError::InsufficientResources)
     );
+    w.cancel_production_head_for_test(PlayerId(0), barracks)
+        .unwrap();
     set_stock(&mut w, 500, 0, 200, 0);
     let before = stock(&w);
     w.issue_research(PlayerId(0), barracks, Tech::ManAtArms)
@@ -176,11 +181,12 @@ fn dark_age_militia_research_in_feudal_and_train_men_at_arms() {
     assert_eq!(
         w.building(barracks)
             .unwrap()
-            .training_queue
+            .production_queue
             .front()
             .unwrap()
-            .kind,
-        UnitKind::ManAtArms
+            .kind
+            .unit(),
+        Some(UnitKind::ManAtArms)
     );
     advance(&mut w, 21 * 20);
     assert_eq!(

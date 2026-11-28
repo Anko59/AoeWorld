@@ -94,8 +94,10 @@ pub(super) enum PendingAction {
         entity_id: EntityId,
         resource_id: u64,
     },
-    CancelTraining {
+    CancelProduction {
         building_id: EntityId,
+        entry_id: u64,
+        batch: bool,
     },
     Attack {
         entity_id: EntityId,
@@ -138,9 +140,6 @@ pub(super) enum PendingAction {
     Research {
         building_id: EntityId,
         tech: aoe_protocol::Tech,
-    },
-    CancelResearch {
-        building_id: EntityId,
     },
     /// Single trades are one lot; bulk orders carry up to `MARKET_MAX_LOTS`.
     MarketTrade {

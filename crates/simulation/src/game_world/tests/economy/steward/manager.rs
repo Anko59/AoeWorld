@@ -47,8 +47,10 @@ fn a_steward_builds_a_house_when_population_space_runs_out() {
             .next()
             .unwrap()
             .id;
-        while !world.building(center).unwrap().training_queue.is_empty() {
-            world.issue_cancel_training(PlayerId(0), center).unwrap();
+        while !world.building(center).unwrap().production_queue.is_empty() {
+            world
+                .cancel_production_head_for_test(PlayerId(0), center)
+                .unwrap();
         }
         for index in 0..extra {
             let tile = TileCoord::new(120 + 2 * (index % 5), 120 + 2 * (index / 5));
@@ -62,7 +64,7 @@ fn a_steward_builds_a_house_when_population_space_runs_out() {
         );
         pass(&mut world);
         assert_eq!(
-            world.building(center).unwrap().training_queue.is_empty(),
+            world.building(center).unwrap().production_queue.is_empty(),
             extra == 25
         );
         assert!(
@@ -84,7 +86,7 @@ fn economy_waits_for_home_garrison_and_releases_control_on_ejection() {
         .collect();
     pass(&mut w);
     assert!(workers.iter().all(|id| w.steward_controller(*id).is_none()));
-    assert!(w.buildings().all(|b| b.training_queue.is_empty()));
+    assert!(w.buildings().all(|b| b.production_queue.is_empty()));
     w.issue_garrison(PlayerId(0), id, town_center).unwrap();
     pass(&mut w);
     assert!(
@@ -185,8 +187,8 @@ fn training_counts_existing_workers_all_tc_queues_and_sheltered_villagers() {
     pass(&mut w);
     let queued = |w: &GameWorld| {
         w.buildings()
-            .flat_map(|b| b.training_queue.iter().copied().collect::<Vec<_>>())
-            .filter(|e| e.kind == UnitKind::Villager)
+            .flat_map(|b| b.queued_units().collect::<Vec<_>>())
+            .filter(|&kind| kind == UnitKind::Villager)
             .count()
     };
     assert_eq!(
@@ -194,7 +196,7 @@ fn training_counts_existing_workers_all_tc_queues_and_sheltered_villagers() {
         2,
         "98 residents plus two reserved births, across both TCs"
     );
-    assert_eq!(w.building(second).unwrap().training_queue.len(), 1);
+    assert_eq!(w.building(second).unwrap().production_queue.len(), 1);
     advance(&mut w, 600);
     assert_eq!(
         w.units().filter(|u| u.kind == UnitKind::Villager).count(),

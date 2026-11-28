@@ -372,8 +372,8 @@ async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() 
         max_hp: 400,
         los: 6,
         food_remaining: None,
-        training_queue: vec![],
-        research: None,
+        production_queue: vec![],
+
         last_hit: None,
         age: Age::Feudal,
         gate_open: true,

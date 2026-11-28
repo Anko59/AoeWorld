@@ -28,7 +28,7 @@
     O["aoeVassal.update"]([], "", "", "");
     for (const id of [
       "building-panel",
-      "training",
+      "production",
       "garrison-panel",
       "steward-status",
       "steward-controls",
@@ -37,15 +37,9 @@
     ])
       $("#" + id).hidden = true;
     $("#selected-icons").replaceChildren();
-    $("#training-queue").replaceChildren();
-    for (const id of [
-      "farm-reseed-queue",
-      "construction-progress",
-      "research-progress",
-    ])
+    $("#production-queue").replaceChildren();
+    for (const id of ["farm-reseed-queue", "construction-progress"])
       $("#" + id).hidden = true;
-    $("#research-icon").replaceChildren();
-    $("#research-label").textContent = "";
     $("#market-prices").textContent = "";
     $("#unit-hp").hidden = true;
     $("#unit-combat").hidden = true;
@@ -169,16 +163,12 @@
     $("#building-panel").hidden = false;
     $("#building-hp").textContent = "2400 / 2400 HP";
     $("#building-status").textContent = "Complete";
-    $("#research-label").textContent = "Wheelbarrow · 40%";
-    $("#research-progress").hidden = false;
-    $("#research-progress").value = 40;
-    $("#research-icon").innerHTML = ui.icon("technologies", 1, "technology");
-    $("#training").hidden = false;
-    $("#training-label").textContent = "Training Villager · 40%";
-    $("#training-queue").innerHTML = Array.from(
+    $("#production").hidden = false;
+    $("#production-label").textContent = "Training Villager · 40%";
+    $("#production-queue").innerHTML = Array.from(
       { length: queue },
-      () =>
-        `<span class="unit-token" title="queued">${ui.entityIcon("Villager")}</span>`,
+      (_, i) =>
+        `<span class="production-slot"><button class="unit-token" title="queued">${i === 1 ? ui.icon("technologies", 1, "technology") : ui.entityIcon("Villager")}</button>${i === 0 ? '<progress max="100" value="40"></progress>' : ""}</span>`,
     ).join("");
     const g = [];
     for (let i = 0; i < garrison; i++)
@@ -190,7 +180,6 @@
       );
     O["aoeGarrison.update"]([15, 1, 1, 1, ...g]);
     if (steward) {
-      $("#research-status").hidden = true;
       O["aoeSteward.update"](
         [],
         "Steward domain active · 15/20 villagers managed · 18 in territory · waiting: villager training is off",
@@ -207,10 +196,11 @@
     $("#building-panel").hidden = false;
     $("#building-hp").textContent = "4800 / 4800 HP";
     $("#building-status").textContent = "Complete";
-    $("#training").hidden = false;
-    $("#training-queue").innerHTML = Array.from(
+    $("#production").hidden = false;
+    $("#production-queue").innerHTML = Array.from(
       { length: 15 },
-      () => `<span class="unit-token">${ui.entityIcon("Archer")}</span>`,
+      () =>
+        `<span class="production-slot"><button class="unit-token">${ui.entityIcon("Archer")}</button></span>`,
     ).join("");
     const g = [];
     for (let i = 0; i < 20; i++) g.push(i + 1, 0, 25, 25);
@@ -265,8 +255,8 @@
       "#general-panel",
       "#steward-controls",
       "#vassal-panel",
-      "#training",
-      "#training-queue",
+      "#production",
+      "#production-queue",
       "#building-panel",
     ]) {
       const el = $(sel);

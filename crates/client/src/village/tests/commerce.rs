@@ -1,7 +1,7 @@
 use super::super::commerce::report;
 use super::buildings::building;
 use aoe_core::PlayerId;
-use aoe_protocol::{Age, GameplayPlayerState, Stockpile, Tech, TrainingState, UnitKind};
+use aoe_protocol::{Age, GameplayPlayerState, ProductionState, Stockpile, Tech, UnitKind};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 fn player() -> GameplayPlayerState {
@@ -27,9 +27,10 @@ fn player() -> GameplayPlayerState {
     }
 }
 
-fn training(kind: UnitKind) -> TrainingState {
-    TrainingState {
-        kind,
+fn training(kind: UnitKind) -> ProductionState {
+    ProductionState {
+        id: 1,
+        kind: aoe_protocol::ProductionKind::Unit(kind),
         progress_ticks: 0,
         total_ticks: 420,
     }
@@ -46,7 +47,7 @@ fn feudal_slot() -> usize {
 #[wasm_bindgen_test]
 fn research_goes_to_the_idle_town_center_not_the_first_busy_one() {
     let mut busy = building(1);
-    busy.training_queue = vec![training(UnitKind::Villager)];
+    busy.production_queue = vec![training(UnitKind::Villager)];
     let idle = building(2);
     let player = player();
     for buildings in [vec![busy.clone(), idle.clone()], vec![idle, busy]] {
@@ -64,9 +65,12 @@ fn unit_report_is_independent_of_selection_and_names_missing_producers() {
     let units = &v[v.len() - UnitKind::ALL.len()..];
     assert_eq!(units[UnitKind::Villager as usize], 1.0);
     // Nothing owned trains Militia.
-    assert_eq!(units[UnitKind::Militia as usize], 12.0);
+    assert_eq!(
+        units[UnitKind::Militia as usize],
+        crate::building_ui::availability::Availability::Requirement.number()
+    );
     let mut occupied = tc;
-    occupied.training_queue = vec![training(UnitKind::Steward)];
+    occupied.production_queue = vec![training(UnitKind::Steward)];
     let v = report(&[occupied], Some(&player), PlayerId(0), u32::MAX);
     assert_ne!(
         v[v.len() - UnitKind::ALL.len() + UnitKind::Steward as usize],
@@ -79,7 +83,7 @@ fn training_report_uses_a_free_producer_and_reports_only_the_current_upgrade() {
     use aoe_protocol::{BuildingKind, ConstructionState};
     let mut full = building(1);
     full.kind = BuildingKind::Barracks;
-    full.training_queue = vec![training(UnitKind::Militia); aoe_protocol::MAX_TRAINING_QUEUE];
+    full.production_queue = vec![training(UnitKind::Militia); aoe_protocol::MAX_PRODUCTION_QUEUE];
     let mut free = building(2);
     free.kind = BuildingKind::Barracks;
     let mut future = building(3);
@@ -92,5 +96,8 @@ fn training_report_uses_a_free_producer_and_reports_only_the_current_upgrade() {
     let units = &data[data.len() - UnitKind::ALL.len()..];
     assert_eq!(units[UnitKind::ManAtArms as usize], 1.0);
     assert_eq!(units[UnitKind::Militia as usize], 0.0);
-    assert_eq!(units[UnitKind::Archer as usize], 12.0);
+    assert_eq!(
+        units[UnitKind::Archer as usize],
+        crate::building_ui::availability::Availability::Requirement.number()
+    );
 }

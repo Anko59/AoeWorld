@@ -109,7 +109,7 @@ impl Building {
         TileCoord::new((f.min.x + f.max.x) / 2, (f.min.y + f.max.y) / 2)
     }
     pub fn idle(&self) -> bool {
-        self.complete() && self.state.training_queue.is_empty() && self.state.research.is_none()
+        self.complete() && self.state.production_queue.is_empty()
     }
 }
 

@@ -119,10 +119,10 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   const wood = Number(await page.locator("#stockpile-wood").textContent());
   await page.locator("#research-double-bit-axe").click();
   await expect(page.locator("#stockpile-wood")).toHaveText(String(wood - 50));
-  await expect(page.locator("#research-status")).toContainText(
+  await expect(page.locator("#production-label")).toContainText(
     "Double-Bit Axe",
   );
-  await expect(page.locator("#research-status")).toHaveText("", {
+  await expect(page.locator("#production-label")).toHaveText("", {
     timeout: 10_000,
   });
   await expect(page.locator("#research-double-bit-axe")).toBeDisabled();

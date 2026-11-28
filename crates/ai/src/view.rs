@@ -108,6 +108,7 @@ pub struct Building {
     pub rally_building: Option<u32>,
     pub rally_animal: Option<u32>,
     pub researching: Option<Tech>,
+    pub queued_technologies: Vec<Tech>,
     pub idle: bool,
 }
 
@@ -135,13 +136,8 @@ impl From<aoe_sdk::Building> for Building {
             hp: building.state.hp,
             max_hp: building.state.max_hp,
             visible: building.visible,
-            queue_length: building.state.training_queue.len(),
-            queued_units: building
-                .state
-                .training_queue
-                .iter()
-                .map(|unit| unit.kind)
-                .collect(),
+            queue_length: building.state.production_queue.len(),
+            queued_units: building.state.queued_units().collect(),
             farm_reseeds: building.state.farm_reseeds,
             garrison_capacity: building.kind().garrison_capacity(),
             garrison: building
@@ -166,7 +162,8 @@ impl From<aoe_sdk::Building> for Building {
                 aoe_sdk::RallyTarget::Animal(id) => Some(id.0),
                 _ => None,
             }),
-            researching: building.state.research.map(|r| r.tech),
+            researching: building.state.researching(),
+            queued_technologies: building.state.queued_technologies().collect(),
             idle: building.idle(),
         }
     }

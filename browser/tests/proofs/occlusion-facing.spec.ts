@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../wire/handshake.js";
 import { expect, type Page } from "@playwright/test";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { test } from "../../server.js";
@@ -146,7 +147,7 @@ async function occlusionFixture(page: Page) {
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             0,
             0,

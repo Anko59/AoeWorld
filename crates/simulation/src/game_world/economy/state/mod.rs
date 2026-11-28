@@ -77,6 +77,7 @@ pub(crate) struct Economy {
     pub(crate) queues: super::training::timers::QueueTimers,
     pub(crate) active_training: BTreeSet<EntityId>,
     pub(crate) active_research: BTreeSet<EntityId>,
+    pub(crate) queued_technologies: BTreeSet<(PlayerId, u8)>,
     /// Every building per player and kind, ascending by id: drop-off
     /// candidates and requirements read one player's buildings
     /// without scanning the world. Maintained as buildings are placed and

@@ -133,6 +133,7 @@ pub fn building(id: u32, kind: BuildingKind, tile: Tile) -> Building {
         rally_building: None,
         rally_animal: None,
         researching: None,
+        queued_technologies: Vec::new(),
         idle: true,
     }
 }

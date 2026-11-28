@@ -50,17 +50,19 @@ own building repairs it, charging half its original cost over a full HP bar.
 Click the Town Center footprint (or press H to select and center it), then press
 Q or click Train Villager. The cost is fifty food and the authoritative training
 time is twenty-five seconds.
-The panel shows the queue and current progress. Cancel removes the active
-entry and refunds food. Refusals explain ownership and resource failures in
-plain words. The current rules start three villagers plus the scout. The HUD
-shows living population / building space. Up to fifteen units can be queued per
-building even at full space; training waits until more housing completes.
-There is no global maximum population.
+The selection panel shows units and technologies in one ordered queue with
+progress on the first icon. Click an icon to cancel that entry and refund what
+you paid. Shift-click a unit icon to cancel up to five matching waiting units
+from the back of that building's queue while preserving the active entry.
+The building holds up to fifteen entries. Units can be queued at full
+population and wait at the head until more housing completes. The current
+rules start three villagers plus the scout. There is no global maximum
+population.
 
-The top-left kingdom activity panel groups training queues and research from
+The top-left kingdom activity panel groups production entries from
 all owned buildings, including those outside the camera view. Each row uses
 the existing unit/technology art, a queued count and the furthest advanced
-active producer's progress. Waiting units count but do not advance the bar.
+active producer's progress. Waiting entries count but do not advance the bar.
 Clicking a row selects and centres that producer; a tie prefers an active
 producer, then the lowest building ID. The panel disappears when no work is
 queued. It shows at most six types (fewer on short viewports), with "+N more"
@@ -185,8 +187,7 @@ food, and research. Q trains a Villager at the Town Center or Militia at the
 Barracks. Town Center buttons research Loom, Town Watch and Feudal Age, with
 costs and prerequisites enforced by the server. Camps and the Mill offer the
 [Feudal economy technologies](economy/feudal.md), and the Town Center adds
-Wheelbarrow. Construction and research can
-be cancelled from the panel. Building art is described in
+Wheelbarrow. Construction can be cancelled from the panel. Building art is described in
 [Dark Age building art](assets/buildings.md).
 
 Production lines show one current training entry. Research replaces the lesser
@@ -198,5 +199,5 @@ leaves the panel when its line is complete.
 
 Double-click an owned building to select its kind throughout the visible play
 area. Group training uses the eligible selected building with the fewest queued
-units, with entity ID breaking ties. Pending clicks count until acknowledged
+entries, with entity ID breaking ties. Pending clicks count until acknowledged
 state arrives, so a burst of clicks also spreads work between buildings.

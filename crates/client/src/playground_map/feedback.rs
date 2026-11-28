@@ -147,7 +147,7 @@ pub(crate) fn order_message(result: CommandResult, blocker: Option<ObjectKind>) 
         RejectedInvalidResource => "Cannot gather: the resource is unknown or exhausted.",
         RejectedInsufficientFood => "Cannot train: not enough food.",
         RejectedPopulationCap => "Cannot train: more housing is needed.",
-        RejectedTrainingQueueFull => "Cannot train: the training queue is full.",
+        RejectedTrainingQueueFull => "The building’s production queue is full.",
         RejectedInvalidTarget => {
             "Cannot attack: that target is unavailable, friendly or out of range."
         }
@@ -161,7 +161,7 @@ pub(crate) fn order_message(result: CommandResult, blocker: Option<ObjectKind>) 
         RejectedAlreadyComplete => "That building is already complete.",
         RejectedNotResearchable => "That building cannot research that technology.",
         RejectedAlreadyResearched => "That technology is already researched.",
-        RejectedResearchBusy => "That research is already underway or the building is busy.",
+        RejectedResearchBusy => "You already have that technology queued.",
         RejectedRequiresCastleAge => "Requires Castle Age.",
         RejectedRequiresImperialAge => "Requires Imperial Age.",
         RejectedRequiresFeudalAge => "Requires Feudal Age.",

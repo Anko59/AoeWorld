@@ -58,8 +58,8 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
         max_hp: 4800,
         los: 11,
         food_remaining: None,
-        training_queue: vec![],
-        research: None,
+        production_queue: vec![],
+
         last_hit: None,
         age: Age::Castle,
         gate_open: false,

@@ -8,8 +8,8 @@ mod vassal;
 use aoe_core::{EntityId, PlayerId, TileRect};
 use aoe_protocol::{
     Age, BuildingKind, CarriedResource, ConstructionState, GameplayBuildingState,
-    GameplayPlayerState, GameplayUnitState, HitState, MAX_SUBSCRIBED_UNITS, ResearchState,
-    ResourceKind, Stockpile, Tech, TradeResource, TrainingState, UnitKind, UnitTask,
+    GameplayPlayerState, GameplayUnitState, HitState, MAX_SUBSCRIBED_UNITS, ProductionKind,
+    ProductionState, ResourceKind, Stockpile, Tech, TradeResource, UnitKind, UnitTask,
 };
 use aoe_simulation::{GameUnit, GameWorld};
 pub(super) use kinds::{native_building, native_kind, native_tech};
@@ -379,16 +379,19 @@ pub(super) fn wire_building_state(
             })
             .collect(),
         last_hit: state.last_hit.map(wire_hit),
-        research: state.research.map(|entry| ResearchState {
-            tech: wire_tech(entry.tech),
-            progress_ticks: entry.progress_ticks,
-            total_ticks: entry.total_ticks,
-        }),
-        training_queue: state
-            .training_queue
+        production_queue: state
+            .production_queue
             .iter()
-            .map(|entry| TrainingState {
-                kind: wire_kind(entry.kind),
+            .map(|entry| ProductionState {
+                id: entry.id,
+                kind: match entry.kind {
+                    aoe_simulation::ProductionKind::Unit(unit) => {
+                        ProductionKind::Unit(wire_kind(unit))
+                    }
+                    aoe_simulation::ProductionKind::Technology(tech) => {
+                        ProductionKind::Technology(wire_tech(tech))
+                    }
+                },
                 progress_ticks: entry.progress_ticks,
                 total_ticks: entry.total_ticks,
             })

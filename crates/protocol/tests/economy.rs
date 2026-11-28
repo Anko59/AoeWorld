@@ -41,9 +41,10 @@ fn building() -> GameplayBuildingState {
         max_hp: 2400,
         los: 8,
         food_remaining: None,
-        research: None,
-        training_queue: vec![TrainingState {
-            kind: UnitKind::Villager,
+
+        production_queue: vec![ProductionState {
+            id: 1,
+            kind: aoe_protocol::ProductionKind::Unit(UnitKind::Villager),
             progress_ticks: 3,
             total_ticks: 500,
         }],
@@ -104,11 +105,12 @@ fn economy_commands_have_current_golden_wire_and_roundtrip() {
     // Current build orders append the Shift queue flag; ordinary orders pin false.
     for (message, bytes) in [
         (
-            GameplayClientMessage::CancelTrainingOrder {
+            GameplayClientMessage::CancelProductionOrder {
                 sequence: 8,
                 building_id: EntityId(5),
+                entry_id: 129,
             },
-            vec![6, 8, 5],
+            vec![6, 8, 5, 129, 1],
         ),
         (
             GameplayClientMessage::BuildOrder {
@@ -210,7 +212,7 @@ fn full_economy_snapshot_and_delta_roundtrip() {
             100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18, 1, 232, 7, 224, 18,
-            224, 18, 8, 0, 1, 0, 3, 244, 3, 0, 0, 0, 0, 0, 0, 0, 0
+            224, 18, 8, 0, 1, 1, 0, 0, 3, 244, 3, 0, 0, 0, 0, 0, 0, 0
         ]
     );
     assert_eq!(decode_gameplay_server(&bytes).unwrap(), snapshot);
@@ -247,7 +249,7 @@ fn full_economy_snapshot_and_delta_roundtrip() {
 }
 
 #[test]
-fn oversized_players_buildings_and_training_queues_fail_encode_and_decode() {
+fn oversized_players_buildings_and_production_queues_fail_encode_and_decode() {
     for message in [
         GameplayServerMessage::Snapshot {
             revision: 1,
@@ -269,13 +271,14 @@ fn oversized_players_buildings_and_training_queues_fail_encode_and_decode() {
             units: vec![],
             players: vec![],
             buildings: vec![GameplayBuildingState {
-                training_queue: vec![
-                    TrainingState {
-                        kind: UnitKind::Villager,
+                production_queue: vec![
+                    ProductionState {
+                        id: 1,
+                        kind: aoe_protocol::ProductionKind::Unit(UnitKind::Villager),
                         progress_ticks: 0,
                         total_ticks: 500
                     };
-                    MAX_TRAINING_QUEUE + 1
+                    MAX_PRODUCTION_QUEUE + 1
                 ],
                 ..building()
             }],
@@ -292,7 +295,7 @@ fn invalid_load_progress_and_footprint_are_rejected() {
     // Hand Cart plus Heavy Plow permits 21; 22 remains invalid.
     load.carried.as_mut().unwrap().amount = 22;
     let mut progress = building();
-    progress.training_queue[0].progress_ticks = 501;
+    progress.production_queue[0].progress_ticks = 501;
     let mut footprint = building();
     footprint.footprint.max.x -= 1;
     for message in [
@@ -354,14 +357,14 @@ fn maximum_combined_frame_fits_and_rejects_one_more_building_removal() {
         changed_buildings: (0..MAX_ECONOMY_BUILDINGS)
             .map(|i| GameplayBuildingState {
                 id: EntityId(i as u32),
-                training_queue: vec![
-                    TrainingState {
-                        kind: UnitKind::Villager,
-                        progress_ticks: 1,
-                        total_ticks: 500
-                    };
-                    MAX_TRAINING_QUEUE
-                ],
+                production_queue: (1..=MAX_PRODUCTION_QUEUE as u64)
+                    .map(|id| ProductionState {
+                        id,
+                        kind: aoe_protocol::ProductionKind::Unit(UnitKind::Villager),
+                        progress_ticks: u64::from(id == 1),
+                        total_ticks: 500,
+                    })
+                    .collect(),
                 ..building()
             })
             .collect(),
@@ -443,7 +446,7 @@ fn castle_age_production_buildings_round_trip_rallies() {
         let mut b = building();
         b.kind = kind;
         b.age = Age::Castle;
-        b.training_queue.clear();
+        b.production_queue.clear();
         b.footprint = TileRect::from_xywh(5, 5, kind.side(), kind.depth());
         let position = WorldPosition::new(3000, 3000);
         b.rally_point = Some(RallyPoint {

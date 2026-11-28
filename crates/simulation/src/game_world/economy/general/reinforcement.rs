@@ -82,8 +82,7 @@ impl GameWorld {
                 if let Some(b) = self.building(building)
                     && b.is_complete()
                     && b.hp > 0
-                    && b.training_queue.is_empty()
-                    && b.research.is_none()
+                    && b.production_queue.is_empty()
                     && super::super::placement::position(b.footprint.min)
                         .is_ok_and(|p| in_influence(centre, p))
                 {
@@ -123,8 +122,7 @@ impl GameWorld {
                     {
                         let Some(actual) = self
                             .building(building)
-                            .and_then(|b| b.training_queue.back().copied())
-                            .map(|e| e.kind)
+                            .and_then(|b| b.production_queue.back()?.kind.unit())
                         else {
                             return;
                         };

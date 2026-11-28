@@ -46,13 +46,9 @@ impl WorldSnapshot {
             // Construction and repair work is priced in the world's ticks.
             record.work_done = at(record.work_done);
             record.work_total = at(record.work_total).max(1);
-            for entry in &mut record.training_queue {
+            for entry in &mut record.production_queue {
                 entry.progress_ticks = at(entry.progress_ticks);
                 entry.total_ticks = at(entry.total_ticks).max(1);
-            }
-            if let Some(research) = &mut record.research {
-                research.progress_ticks = at(research.progress_ticks);
-                research.total_ticks = at(research.total_ticks).max(1);
             }
         }
         self

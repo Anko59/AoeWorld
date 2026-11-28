@@ -11,8 +11,8 @@ const buildSlots = {
     Castle: 'C', Road: 'R', Wonder: 'T' },
 };
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
-  'Research in progress', 'Wait for the training queue to finish', 'Not enough food', 'Not enough wood',
-  'Not enough gold', 'Not enough stone', 'Training queue is full', 'Building is under construction',
+  'Technology already queued', 'Not enough food', 'Not enough wood',
+  'Not enough gold', 'Not enough stone', 'Production queue is full', 'Building is under construction',
   'Requires prerequisite buildings or technology', 'Select your own building', 'requires Castle Age',
   'A Steward is queued or garrisoned in this Town Center', 'requires Imperial Age'];
 
@@ -27,7 +27,7 @@ const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 
-export function describeCommands(card, state, shelter, rules, { page, stance, formation, training }) {
+export function describeCommands(card, state, shelter, rules, { page, stance, formation }) {
   const militaryCommand = state.scouts ? [command('auto-scout',
     state.scouting === state.scouts ? 'Stop auto-scout' : 'Auto-scout', ['auto-scout', 'scout'],
     [0, buildableKinds.length + techKinds.length + 4], 'E', {
@@ -77,10 +77,6 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
   const end = buildableKinds.length + techKinds.length;
   if (state.progress < 1000) return [...general,
     command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], '', { place: [13, 11] })];
-  if (state.researching >= 0) general.push(command('cancel-research', 'Cancel research',
-    ['cancel', 'delete'], [0, end + 1], '', { place: [13, 11] }));
-  if (training) general.push(command('cancel-training', 'Cancel',
-    ['cancel', 'delete'], [3, 3], '', { title: 'Cancel active training and refund its cost', place: [13, 11] }));
   const train = state.training.flatMap((code, index) => {
     if (!code) return [];
     const kind = trainingKinds[index];

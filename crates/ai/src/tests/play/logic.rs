@@ -211,18 +211,22 @@ fn test_no_unit_is_trained_in_the_dark_age() {
 }
 
 #[test]
-fn test_the_barracks_is_raised_while_feudal_age_researches() {
-    let (units, mut buildings) = base(22);
-    buildings[0] = Building {
-        researching: Some(Tech::FeudalAge),
-        idle: false,
-        ..buildings[0].clone()
-    };
-    buildings.push(building(600, BuildingKind::Mill, (54, 50)));
-    buildings.push(building(601, BuildingKind::LumberCamp, (58, 50)));
-    let economy = with_age(eco(100, 400, 100, 23, 40), Age::Dark, &[Tech::Loom]);
-    let (_, seat) = play_fresh(&world_with((units, buildings), economy));
-    assert!(built_kinds(&seat).contains(&BuildingKind::Barracks));
+fn test_the_barracks_is_raised_when_feudal_age_is_queued_or_active() {
+    for active in [false, true] {
+        let (units, mut buildings) = base(22);
+        buildings[0] = Building {
+            researching: active.then_some(Tech::FeudalAge),
+            queued_technologies: vec![Tech::FeudalAge],
+            queue_length: if active { 1 } else { 2 },
+            idle: false,
+            ..buildings[0].clone()
+        };
+        buildings.push(building(600, BuildingKind::Mill, (54, 50)));
+        buildings.push(building(601, BuildingKind::LumberCamp, (58, 50)));
+        let economy = with_age(eco(100, 400, 100, 23, 40), Age::Dark, &[Tech::Loom]);
+        let (_, seat) = play_fresh(&world_with((units, buildings), economy));
+        assert!(built_kinds(&seat).contains(&BuildingKind::Barracks));
+    }
 }
 
 #[test]

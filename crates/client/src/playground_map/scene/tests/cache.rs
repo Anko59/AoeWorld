@@ -106,8 +106,8 @@ async fn stationary_wall_corner_projections_reuse_the_prepared_foundation_key() 
             max_hp: 550,
             los: 4,
             food_remaining: None,
-            research: None,
-            training_queue: Vec::new(),
+
+            production_queue: Vec::new(),
             last_hit: None,
             gate_open: false,
             rally_point: None,
@@ -200,8 +200,8 @@ fn building_family_uses_its_observed_age_including_construction() {
             max_hp: 100,
             los: 4,
             food_remaining: None,
-            research: None,
-            training_queue: Vec::new(),
+
+            production_queue: Vec::new(),
             last_hit: None,
             gate_open: false,
             rally_point: None,

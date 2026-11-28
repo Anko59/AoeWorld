@@ -272,7 +272,7 @@ test("train one Steward per Town Center and activate its visible economic domain
   await expect(page.locator("#selection-name")).toHaveText("Town Center");
   // Turning automation off keeps prepaid villagers. The Steward now shares
   // their Town Center queue, so drain it before testing one manual entry.
-  await expect(page.locator("#training")).toBeHidden({ timeout: 45_000 });
+  await expect(page.locator("#production")).toBeHidden({ timeout: 45_000 });
   await freshHud(page);
   // Wildlife has its own ID range. Compare the owned villager roster directly.
   const beforeTraining = new Set(
@@ -324,10 +324,10 @@ test("train one Steward per Town Center and activate its visible economic domain
     .toBe(true);
   await train.click();
   await expect(
-    page.locator('#training-queue [title="Steward queued"]'),
+    page.getByRole("button", { name: "Cancel Steward" }),
   ).toBeVisible();
   await expect(train).toBeDisabled();
-  await page.locator("#cancel-training").click();
-  await expect(page.locator("#training")).toBeHidden();
+  await page.getByRole("button", { name: "Cancel Steward" }).click();
+  await expect(page.locator("#production")).toBeHidden();
   await expect(train).toBeEnabled();
 });

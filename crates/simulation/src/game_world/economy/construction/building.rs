@@ -1,5 +1,5 @@
 //! Persistent building state, including gate admission and construction.
-use super::{BuildingKind, ConstructionState, GarrisonedUnit, RallyPoint, TrainingEntry};
+use super::{BuildingKind, ConstructionState, GarrisonedUnit, ProductionEntry, RallyPoint};
 use aoe_core::{EntityId, PlayerId, TileRect};
 use std::collections::VecDeque;
 
@@ -11,7 +11,8 @@ pub struct GameBuilding {
     pub player: PlayerId,
     pub kind: BuildingKind,
     pub footprint: TileRect,
-    pub training_queue: VecDeque<TrainingEntry>,
+    pub production_queue: VecDeque<ProductionEntry>,
+    pub(crate) last_production_id: u64,
     pub last_hit: Option<crate::game_world::HitRecord>,
     pub state: ConstructionState,
     /// Work done and work needed; one builder adds 3 per tick, n add n + 2.
@@ -22,7 +23,6 @@ pub struct GameBuilding {
     pub los: u8,
     /// Food left on a farm; `Some(0)` is an exhausted farm.
     pub food_remaining: Option<u16>,
-    pub research: Option<crate::game_world::ResearchEntry>,
     /// Authoritative gate state, also retained in fog observations.
     pub gate_open: bool,
     /// A lock blocks planning even while a unit holds the physical gate open.
@@ -34,6 +34,42 @@ pub struct GameBuilding {
     pub bridge_span: Option<aoe_core::BridgeSpan>,
 }
 impl GameBuilding {
+    pub(crate) fn training_head(&self) -> Option<&ProductionEntry> {
+        self.production_queue
+            .front()
+            .filter(|entry| entry.kind.unit().is_some())
+    }
+
+    pub(crate) fn training_head_mut(&mut self) -> Option<&mut ProductionEntry> {
+        self.production_queue
+            .front_mut()
+            .filter(|entry| entry.kind.unit().is_some())
+    }
+
+    pub(crate) fn research_head(&self) -> Option<&ProductionEntry> {
+        self.production_queue
+            .front()
+            .filter(|entry| entry.kind.technology().is_some())
+    }
+
+    pub(crate) fn research_head_mut(&mut self) -> Option<&mut ProductionEntry> {
+        self.production_queue
+            .front_mut()
+            .filter(|entry| entry.kind.technology().is_some())
+    }
+
+    pub fn queued_units(&self) -> impl Iterator<Item = crate::UnitKind> + '_ {
+        self.production_queue
+            .iter()
+            .filter_map(|entry| entry.kind.unit())
+    }
+
+    pub fn queued_technologies(&self) -> impl Iterator<Item = crate::Tech> + '_ {
+        self.production_queue
+            .iter()
+            .filter_map(|entry| entry.kind.technology())
+    }
+
     /// Construction progress in thousandths, 1000 once complete.
     pub fn progress_permille(&self) -> u16 {
         if self.state == ConstructionState::Complete || self.work_total == 0 {

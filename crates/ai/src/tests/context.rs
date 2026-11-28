@@ -77,11 +77,14 @@ fn home_is_the_town_center_then_the_first_villager_then_what_the_board_remembers
 }
 
 #[test]
-fn queued_units_count_against_free_population() {
+fn only_queued_units_count_against_free_population() {
     let (units, mut buildings) = base(3);
-    buildings[0].queue_length = 2;
+    buildings[0].queue_length = 3;
+    buildings[0].queued_units = vec![UnitKind::Villager; 2];
+    buildings[0].queued_technologies = vec![aoe_sdk::Tech::Loom];
     buildings.push(building(600, BuildingKind::Barracks, (60, 50)));
     buildings[1].queue_length = 1;
+    buildings[1].queued_units = vec![UnitKind::Militia];
     let world = FakeWorld::new(units, buildings);
     let mut board = Blackboard::default();
     let (free, _) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {

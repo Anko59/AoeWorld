@@ -96,7 +96,7 @@ async function prepare(page: Page, url: string) {
   await click(page, await actor(page, "Barracks"));
   await expect(page.locator("#selection-name")).toHaveText("Barracks");
   await page.keyboard.press("q");
-  await expect(page.locator("#training-label")).toContainText("Militia");
+  await expect(page.locator("#production-label")).toContainText("Militia");
   await expect
     .poll(async () => (await actors(page)).some((a) => a.kind === "Militia"), {
       timeout: 35_000,
@@ -274,7 +274,7 @@ export async function captureUnits(page: Page, url: string) {
           ...opening,
           stepClick(fresh.barracks),
           { key: "q" },
-          { wait_for: { selector: '#training-label:has-text("Militia")' } },
+          { wait_for: { selector: '#production-label:has-text("Militia")' } },
           focusStep(fresh.barracks),
         ],
       },

@@ -16,7 +16,7 @@ units continuously between those lattice waypoints.
 
 Gameplay starts with an owned Town Center, three villagers and the scout.
 The simulation owns integer stockpiles, population, gathering jobs and a serial
-villager training queue. Building footprints block authoritative navigation.
+production queue for units and technologies in each building. Building footprints block authoritative navigation.
 Gathering uses the resource overlay transaction and owned Town Center drop-off
 points. Snapshot and tick messages carry bounded player/building state alongside
 unit kinds, tasks and carried loads. Socket reads and writes progress

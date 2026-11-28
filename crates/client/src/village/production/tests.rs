@@ -1,6 +1,6 @@
 use super::*;
 use aoe_core::TileRect;
-use aoe_protocol::{Age, BuildingKind, ConstructionState, Stockpile, TrainingState};
+use aoe_protocol::{Age, BuildingKind, ConstructionState, ProductionState, Stockpile};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[path = "tests/here.rs"]
@@ -18,15 +18,14 @@ fn barracks(id: u32, count: usize) -> GameplayBuildingState {
         max_hp: 1200,
         los: 6,
         food_remaining: None,
-        training_queue: vec![
-            TrainingState {
-                kind: UnitKind::Militia,
+        production_queue: (1..=count as u64)
+            .map(|id| ProductionState {
+                id,
+                kind: aoe_protocol::ProductionKind::Unit(UnitKind::Militia),
                 progress_ticks: 0,
-                total_ticks: 420
-            };
-            count
-        ],
-        research: None,
+                total_ticks: 420,
+            })
+            .collect(),
         last_hit: None,
         age: Age::Dark,
         gate_open: false,
@@ -95,7 +94,7 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
         pending.record(sequence as u64, target.id, UnitKind::Militia);
     }
     for building in &mut buildings[..3] {
-        building.training_queue = barracks(0, 15).training_queue;
+        building.production_queue = barracks(0, 15).production_queue;
     }
     assert!(
         shortest(
@@ -192,7 +191,7 @@ fn full_queues_do_not_reintroduce_locked_or_superseded_training_buttons() {
         ),
         Availability::QueueFull
     ));
-    building.training_queue.clear();
+    building.production_queue.clear();
     for sequence in 0..aoe_protocol::MAX_PENDING_COMMANDS_PER_CONNECTION as u64 {
         pending.record(sequence, building.id, UnitKind::Militia);
     }

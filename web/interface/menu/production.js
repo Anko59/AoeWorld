@@ -1,4 +1,4 @@
-import { entityIcon, icon } from '/interface/ui-art.js';
+import { artReady, entityIcon, icon } from '/interface/ui-art.js';
 import { autoFit } from '/interface/selection-grid.js';
 import { buildingKinds, names, techIds, techKinds, techName, trainingKinds } from './catalog.js';
 import { byId, renderFields, show } from './render.js';
@@ -32,20 +32,29 @@ export function shelterRows(send) {
   return () => state;
 }
 
-const queueIcon = unit => {
-  const kind = trainingKinds[unit];
-  return `<span class="unit-token" title="${names[kind]} queued">${entityIcon(kind)}</span>`;
-};
+function entryName(kind) {
+  return kind < 0 ? techName(techKinds[-kind - 1]) : names[trainingKinds[kind]];
+}
+
+function queueIcon([low, high, kind], building, progressId) {
+  const name = entryName(kind);
+  const art = kind < 0 ? icon('technologies', techIds[-kind - 1], 'technology') : entityIcon(trainingKinds[kind]);
+  const progress = progressId ? `<progress id="${progressId}" max="100" value="0" aria-label="${name} progress"></progress>` : '';
+  return `<span class="production-slot"><button type="button" class="unit-token" data-production="${low},${high},${building}"
+    title="Cancel ${name}${kind >= 0 ? ' · Shift-click cancels up to five waiting units of this type' : ''}"
+    aria-label="Cancel ${name}">${art}</button>${progress}</span>`;
+}
+
+const percentDone = queue => Math.floor((queue?.elapsed ?? 0) / Math.max(1, queue?.total ?? 0) * 100);
 
 function productionFields(state, card, queue) {
-  const { progress, researching, researchProgress, waiting, food, hp, maxHp, market, reseed } = state;
+  const { progress, waiting, food, hp, maxHp, market, reseed } = state;
   const complete = progress >= 1000;
-  const researchPercent = Math.floor(researchProgress * 100);
-  const { elapsed, total, units } = queue ?? { units: [] };
-  const trainee = names[trainingKinds[units[0]]];
-  const percent = Math.floor(elapsed / Math.max(1, total) * 100);
-  card.task = !complete ? 'Under construction' : waiting ? 'Waiting for housing' :
-    researching >= 0 ? 'Researching' : trainee ? 'Training ' + trainee : 'Ready';
+  const head = queue?.entries[0];
+  const name = head && entryName(head[2]);
+  const percent = percentDone(queue);
+  const task = head && (head[2] < 0 ? 'Researching ' : 'Training ') + name;
+  card.task = !complete ? 'Under construction' : waiting && head ? 'Waiting for housing' : task || 'Ready';
   if (card.owned) {
     if (!complete) card.hint = 'Right-click this foundation with villagers to resume construction';
     if (card.kind === 'Farm') card.hint = 'Right-click this Farm with a villager to work it';
@@ -55,60 +64,74 @@ function productionFields(state, card, queue) {
     'building-status': { textContent: !complete ? `Constructing · ${Math.floor(progress / 10)}%` :
       food >= 0 ? `Complete · ${food} food remaining` : 'Complete' },
     'construction-progress': { hidden: complete, value: progress },
-    'research-icon': { innerHTML: researching >= 0 ? icon('technologies', techIds[researching], 'technology') : '' },
-    'research-label': { textContent: researching >= 0 ? `${techName(techKinds[researching])} · ${researchPercent}%` : '' },
-    'research-progress': { hidden: researching < 0, value: researchPercent },
     'market-prices': { textContent: card.owned && market ?
       `Prices per 100: wood ${market[0]} · food ${market[1]} · stone ${market[2]} gold` : '' },
     'farm-reseed-queue': { hidden: !card.owned || !reseed },
     'farm-reseed-count': { textContent: reseed?.count },
-    'training-label': trainee ? { textContent: `${waiting ? 'Waiting for housing · ' : 'Training '}${trainee} · ${percent}%` } : {},
-    'training-progress': trainee ? { value: percent, 'aria-label': trainee + ' training progress' } : {},
+    'production-label': { textContent: head ? `${waiting ? 'Waiting for housing · ' + name : task} · ${percent}%` : '' },
+    ...(head ? { 'production-progress': { value: percent, 'aria-label': task + ' progress' } } : {}),
   };
 }
 
-export function productionRows() {
+export function productionRows(send) {
   const list = byId('training-multi');
   const [host, pager] = list.children;
-  const queue = byId('training-queue');
+  const queue = byId('production-queue');
   autoFit(queue);
+  const cancel = event => {
+    const button = event.target.closest('button[data-production]');
+    if (!button) return;
+    const [low, high, building] = button.dataset.production.split(',').map(Number);
+    send(25, low, building, high, Number(event.shiftKey));
+  };
+  queue.addEventListener('click', cancel);
+  host.addEventListener('click', cancel);
   let page = 0, queueKey = '', groupsKey = '', groups = [];
+  artReady.then(() => { queueKey = ''; groupsKey = ''; });
+  const visibleGroups = () => groups.slice(page * 3, page * 3 + 3);
+  function groupProgress() {
+    for (const group of visibleGroups()) {
+      if (group.entries.length) renderFields({ ['production-progress-' + group.id]: { value: percentDone(group) } });
+    }
+  }
   function drawGroups() {
     const pages = Math.ceil(groups.length / 3);
     page = Math.min(page, Math.max(0, pages - 1));
     pager.hidden = pages <= 1;
     pager.textContent = `${page + 1} / ${pages} ›`;
-    host.innerHTML = groups.slice(page * 3, page * 3 + 3).map(([id, kind, units], i) => {
+    host.innerHTML = visibleGroups().map(({ id, kind, entries }, i) => {
       const site = names[buildingKinds[kind]];
-      const remaining = units.length > 6 ? ` +${units.length - 6}` : '';
       return `<div class="training-row">
         <span class="training-site" title="${site} · ${id}">${site} ${page * 3 + i + 1}</span>
-        <span class="training-tokens" aria-label="${units.map(unit => names[trainingKinds[unit]]).join(', ')}">${units.slice(0, 6).map(queueIcon).join('') || 'Empty'}${remaining}</span>
+        <span class="training-tokens">${entries.map((entry, index) => queueIcon(entry, id, index === 0 ? "production-progress-" + id : "")).join('') || 'Empty'}</span>
       </div>`;
     }).join('');
+    groupProgress();
   }
   pager.addEventListener('click', () => {
     page = (page + 1) % Math.ceil(groups.length / 3);
     drawGroups();
   });
-  return (state, card, { queue: training, trainingRows }) => {
+  return (state, card, { queue: production, trainingRows }) => {
     const building = state.kind >= 0 && card.building;
     const single = building && card.count === 1;
-    const activeQueue = single && card.owned ? training : null;
+    const activeQueue = single && card.owned ? production : null;
     show('building-panel', single);
-    show('training', Boolean(activeQueue?.units.length));
-    if (single) renderFields(productionFields(state, card, activeQueue));
-    const units = activeQueue?.units ?? [], key = units.join(',');
+    show('production', Boolean(activeQueue?.entries.length));
+    const entries = activeQueue?.entries ?? [], key = JSON.stringify([activeQueue?.id, entries]);
     if (queueKey !== key) {
       queueKey = key;
-      queue.innerHTML = units.map(queueIcon).join('');
+      queue.innerHTML = entries.map((entry, i) => queueIcon(entry, activeQueue.id, i === 0 ? "production-progress" : "")).join('');
     }
+    if (single) renderFields(productionFields(state, card, activeQueue));
     groups = building && card.owned && card.count > 1 ? trainingRows : [];
     show('training-multi', groups.length > 0);
-    const groupKey = JSON.stringify(groups);
+    const groupKey = JSON.stringify(groups.map(({ id, kind, entries }) => [id, kind, entries]));
     if (groupsKey !== groupKey) {
       groupsKey = groupKey;
       drawGroups();
+    } else {
+      groupProgress();
     }
   };
 }

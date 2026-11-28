@@ -63,8 +63,8 @@ fn building(last_hit: Option<HitState>) -> GameplayBuildingState {
         max_hp: 1200,
         los: 6,
         food_remaining: None,
-        training_queue: vec![],
-        research: None,
+        production_queue: vec![],
+
         last_hit,
         age: aoe_protocol::Age::Dark,
         gate_open: false,

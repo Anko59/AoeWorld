@@ -4,6 +4,7 @@
 use super::*;
 use crate::{Age, BuildingKind, Stockpile, Tech};
 
+mod production;
 mod volleys;
 
 struct Fleet {
@@ -77,7 +78,9 @@ fn the_dock_trains_each_ship_line_in_its_age() {
             Ok(()),
             "{kind:?}"
         );
-        f.world.issue_cancel_training(PlayerId(0), f.dock).unwrap();
+        f.world
+            .cancel_production_head_for_test(PlayerId(0), f.dock)
+            .unwrap();
     }
     // Second tier needs Castle Age and Medium Warships; training a base ship
     // after the upgrade queues the upgraded one.
@@ -97,9 +100,11 @@ fn the_dock_trains_each_ship_line_in_its_age() {
     finish(&mut f.world, Tech::WarGalley);
     for (queued, trained) in [(Galley, WarGalley), (FireGalley, FireShip), (Hulk, WarHulk)] {
         f.world.issue_train(PlayerId(0), f.dock, queued).unwrap();
-        let queue = &f.world.building(f.dock).unwrap().training_queue;
-        assert_eq!(queue.back().unwrap().kind, trained);
-        f.world.issue_cancel_training(PlayerId(0), f.dock).unwrap();
+        let queue = &f.world.building(f.dock).unwrap().production_queue;
+        assert_eq!(queue.back().unwrap().kind.unit(), Some(trained));
+        f.world
+            .cancel_production_head_for_test(PlayerId(0), f.dock)
+            .unwrap();
     }
     assert_eq!(
         f.world.issue_train(PlayerId(0), f.dock, Galleon),
@@ -118,9 +123,11 @@ fn the_dock_trains_each_ship_line_in_its_age() {
         (Hulk, Carrack),
     ] {
         f.world.issue_train(PlayerId(0), f.dock, queued).unwrap();
-        let queue = &f.world.building(f.dock).unwrap().training_queue;
-        assert_eq!(queue.back().unwrap().kind, trained);
-        f.world.issue_cancel_training(PlayerId(0), f.dock).unwrap();
+        let queue = &f.world.building(f.dock).unwrap().production_queue;
+        assert_eq!(queue.back().unwrap().kind.unit(), Some(trained));
+        f.world
+            .cancel_production_head_for_test(PlayerId(0), f.dock)
+            .unwrap();
     }
     // Cannon Galleon needs no Chemistry after the overhaul; Catapult Galleon
     // is the same slot for civilisations without it.
@@ -130,7 +137,9 @@ fn the_dock_trains_each_ship_line_in_its_age() {
             Ok(()),
             "{kind:?}"
         );
-        f.world.issue_cancel_training(PlayerId(0), f.dock).unwrap();
+        f.world
+            .cancel_production_head_for_test(PlayerId(0), f.dock)
+            .unwrap();
     }
     assert_eq!(
         f.world.issue_train(PlayerId(0), f.dock, EliteCannonGalleon),
@@ -192,7 +201,9 @@ fn naval_techs_need_their_building_age_and_predecessor() {
     let research =
         |f: &mut Fleet, building, tech| f.world.issue_research(PlayerId(0), building, tech);
     assert_eq!(research(&mut f, dock, Tech::FishingLines), Ok(()));
-    f.world.issue_cancel_research(PlayerId(0), dock).unwrap();
+    f.world
+        .cancel_production_head_for_test(PlayerId(0), dock)
+        .unwrap();
     assert_eq!(
         research(&mut f, dock, Tech::Gillnets),
         Err(EconomyError::RequiresCastleAge)
@@ -209,7 +220,7 @@ fn naval_techs_need_their_building_age_and_predecessor() {
     );
     assert_eq!(research(&mut f, university, Tech::Careening), Ok(()));
     f.world
-        .issue_cancel_research(PlayerId(0), university)
+        .cancel_production_head_for_test(PlayerId(0), university)
         .unwrap();
     assert_eq!(
         research(&mut f, university, Tech::DryDock),
@@ -459,11 +470,13 @@ fn shipwright_cuts_ship_wood_and_build_time_but_not_land_units() {
             .world
             .building(f.dock)
             .unwrap()
-            .training_queue
+            .production_queue
             .back()
             .unwrap()
             .total_ticks;
-        f.world.issue_cancel_training(PlayerId(0), f.dock).unwrap();
+        f.world
+            .cancel_production_head_for_test(PlayerId(0), f.dock)
+            .unwrap();
         (spent, ticks / 20)
     };
     assert_eq!(cost(&mut f), (90, 45));

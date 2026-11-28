@@ -10,15 +10,24 @@ fn cancellation_refunds_food_releases_population_and_checks_owner() {
     world
         .issue_train(PlayerId(0), center, UnitKind::Villager)
         .unwrap();
-    assert!(world.issue_cancel_training(PlayerId(1), center).is_err());
+    let entry = world.building(center).unwrap().production_queue[0].id;
     assert!(
         world
-            .issue_cancel_training(PlayerId(0), EntityId(u32::MAX))
+            .issue_cancel_production(PlayerId(1), center, entry, false)
             .is_err()
     );
-    world.issue_cancel_training(PlayerId(0), center).unwrap();
-    world.issue_cancel_training(PlayerId(0), center).unwrap();
-    assert!(world.building(center).unwrap().training_queue.is_empty());
+    assert!(
+        world
+            .issue_cancel_production(PlayerId(0), EntityId(u32::MAX), entry, false)
+            .is_err()
+    );
+    world
+        .issue_cancel_production(PlayerId(0), center, entry, false)
+        .unwrap();
+    world
+        .issue_cancel_production(PlayerId(0), center, entry, false)
+        .unwrap();
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
         food

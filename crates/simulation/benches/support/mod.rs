@@ -132,7 +132,7 @@ pub fn setup_late_game() -> GameWorld {
     assert_eq!(
         world
             .buildings()
-            .filter(|b| !b.training_queue.is_empty())
+            .filter(|b| b.queued_units().next().is_some())
             .count(),
         200
     );
@@ -153,8 +153,9 @@ pub fn setup_late_game() -> GameWorld {
         world
             .buildings()
             .filter(|b| b
-                .training_queue
+                .production_queue
                 .front()
+                .filter(|entry| entry.kind.unit().is_some())
                 .is_some_and(|e| e.progress_ticks == e.total_ticks))
             .count()
             >= 15

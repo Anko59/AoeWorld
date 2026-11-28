@@ -258,7 +258,7 @@ fn build(players: u16, scale: u16) -> Result<GameWorld, Box<dyn std::error::Erro
                 .economy
                 .buildings
                 .get_mut(&building)
-                .and_then(|b| b.training_queue.front_mut())
+                .and_then(|b| b.training_head_mut())
                 .ok_or(EconomyError::UnknownEntity)?;
             entry.progress_ticks = if index == 1 && seat.is_multiple_of(4) {
                 // A completed queue really retries its occupied exits each tick.
@@ -273,7 +273,7 @@ fn build(players: u16, scale: u16) -> Result<GameWorld, Box<dyn std::error::Erro
             .economy
             .buildings
             .get_mut(&research)
-            .and_then(|b| b.research.as_mut())
+            .and_then(|b| b.research_head_mut())
             .ok_or(EconomyError::UnknownEntity)?;
         entry.progress_ticks = u64::from(seat);
         if seat == 0 {

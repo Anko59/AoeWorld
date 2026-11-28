@@ -65,9 +65,9 @@ fn housing_lifecycle() -> [u8; 32] {
     );
     advance(&mut world, 500);
     assert_eq!(world.unit_count(), 5);
-    assert_eq!(world.building(center).unwrap().training_queue.len(), 15);
+    assert_eq!(world.building(center).unwrap().production_queue.len(), 15);
     assert_eq!(
-        world.building(center).unwrap().training_queue[0].progress_ticks,
+        world.building(center).unwrap().production_queue[0].progress_ticks,
         0
     );
     let house = world
@@ -89,13 +89,15 @@ fn housing_lifecycle() -> [u8; 32] {
     assert_eq!(world.unit_count(), 6);
     advance(&mut world, 500);
     assert_eq!(world.unit_count(), 6);
-    assert_eq!(world.building(center).unwrap().training_queue.len(), 14);
+    assert_eq!(world.building(center).unwrap().production_queue.len(), 14);
     assert_eq!(
-        world.building(center).unwrap().training_queue[0].progress_ticks,
+        world.building(center).unwrap().production_queue[0].progress_ticks,
         0
     );
-    world.issue_cancel_training(PlayerId(0), center).unwrap();
-    assert_eq!(world.building(center).unwrap().training_queue.len(), 13);
+    world
+        .cancel_production_head_for_test(PlayerId(0), center)
+        .unwrap();
+    assert_eq!(world.building(center).unwrap().production_queue.len(), 13);
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
         250 - 1 // One whole minute of upkeep for the starting Scout.
@@ -133,11 +135,11 @@ fn training_continues_beyond_the_former_five_thousand_match_ceiling() {
     let entry = world
         .building_mut(center)
         .unwrap()
-        .training_queue
+        .production_queue
         .front_mut()
         .unwrap();
     entry.progress_ticks = entry.total_ticks - 1;
     world.advance();
     assert_eq!(world.unit_count(), 6_005);
-    assert!(world.building(center).unwrap().training_queue.is_empty());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
 }

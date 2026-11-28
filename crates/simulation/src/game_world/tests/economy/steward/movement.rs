@@ -56,7 +56,8 @@ fn leaving_releases_the_town_center_and_workers_and_a_distant_town_center_takes_
     // Leaving also frees the original Town Center's production reservation.
     w.issue_train(PlayerId(0), first, UnitKind::Steward)
         .unwrap();
-    w.issue_cancel_training(PlayerId(0), first).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), first)
+        .unwrap();
     let beyond_birth_radius = WorldPosition::from_tile_center(TileCoord::new(208, 92)).unwrap();
     assert_eq!(w.issue_move(steward, beyond_birth_radius), Ok(true));
     w.issue_garrison(PlayerId(0), steward, second).unwrap();
@@ -129,7 +130,8 @@ fn a_town_center_admits_only_one_steward_including_arrivals_and_training() {
         Err(EconomyError::StewardExists)
     );
     assert_eq!(w.canonical_hash(), hash);
-    w.issue_cancel_training(PlayerId(0), second).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), second)
+        .unwrap();
     w.issue_garrison(PlayerId(0), b, second).unwrap();
     advance(&mut w, 40);
     assert!(

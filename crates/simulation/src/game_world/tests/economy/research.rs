@@ -107,20 +107,17 @@ fn research_without_the_resources_is_refused_and_changes_nothing() {
         );
     }
     assert_eq!(world.canonical_hash(), before);
-    assert!(world.building(center).unwrap().research.is_none());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     set_stock(&mut world, 75, 0, 50, 0);
     research(&mut world, center, Tech::Loom).unwrap();
-    research_blocked_by_busy(&mut world, center);
-}
-
-fn research_blocked_by_busy(world: &mut GameWorld, center: EntityId) {
+    research(&mut world, center, Tech::TownWatch).unwrap();
     assert_eq!(
-        research(world, center, Tech::TownWatch),
-        Err(EconomyError::ResearchBusy)
-    );
-    assert_eq!(
-        world.issue_train(PlayerId(0), center, UnitKind::Villager),
-        Err(EconomyError::TrainingQueueFull)
+        world
+            .building(center)
+            .unwrap()
+            .queued_technologies()
+            .collect::<Vec<_>>(),
+        [Tech::Loom, Tech::TownWatch]
     );
 }
 
@@ -195,14 +192,18 @@ fn cancelling_research_refunds_the_whole_cost_and_frees_the_queue() {
     set_stock(&mut world, 75, 0, 50, 0);
     research(&mut world, center, Tech::Loom).unwrap();
     run_ticks(&mut world, 10);
-    world.issue_cancel_research(PlayerId(0), center).unwrap();
+    world
+        .cancel_production_head_for_test(PlayerId(0), center)
+        .unwrap();
     assert_eq!(stock(&world), (75, 0, 50, 0));
-    assert!(world.building(center).unwrap().research.is_none());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     // Cancelling an idle building cannot create resources.
-    world.issue_cancel_research(PlayerId(0), center).unwrap();
+    world
+        .cancel_production_head_for_test(PlayerId(0), center)
+        .unwrap();
     assert_eq!(stock(&world), (75, 0, 50, 0));
     assert_eq!(
-        world.issue_cancel_research(PlayerId(1), center),
+        world.cancel_production_head_for_test(PlayerId(1), center),
         Err(EconomyError::NotOwner)
     );
     run_ticks(&mut world, 30);
@@ -211,7 +212,7 @@ fn cancelling_research_refunds_the_whole_cost_and_frees_the_queue() {
 }
 
 #[test]
-fn a_technology_is_researched_once_and_one_at_a_time_per_player() {
+fn a_technology_is_researched_once_per_player() {
     let (mut world, _, center) = village();
     feudal(&mut world);
     rich(&mut world);
@@ -232,13 +233,14 @@ fn a_technology_is_researched_once_and_one_at_a_time_per_player() {
         research(&mut world, second, Tech::Loom),
         Err(EconomyError::AlreadyResearched)
     );
-    // Training waits out neither: a queue holding villagers refuses research.
+    // A different technology can be queued behind a unit.
     world
         .issue_train(PlayerId(0), center, UnitKind::Villager)
         .unwrap();
+    research(&mut world, center, Tech::Wheelbarrow).unwrap();
     assert_eq!(
-        research(&mut world, center, Tech::Wheelbarrow),
-        Err(EconomyError::ResearchBusy)
+        world.building(center).unwrap().queued_technologies().next(),
+        Some(Tech::Wheelbarrow)
     );
 }
 
@@ -285,7 +287,9 @@ fn research_replays_deterministically() {
         world.units[world.lookup[&hurt]].state.hp = 7;
         research(&mut world, center, Tech::Loom).unwrap();
         run_ticks(&mut world, 12);
-        world.issue_cancel_research(PlayerId(0), center).unwrap();
+        world
+            .cancel_production_head_for_test(PlayerId(0), center)
+            .unwrap();
         research(&mut world, center, Tech::Loom).unwrap();
         run_ticks(&mut world, 26);
         research(&mut world, center, Tech::TownWatch).unwrap();
