@@ -172,7 +172,7 @@ impl<'a> Context<'a> {
             board.home = Some(v.tile());
         }
         let home = center.as_ref().map(Building::center).or(board.home);
-        let queued = buildings.iter().map(|b| b.queue_length as u32).sum();
+        let queued = buildings.iter().map(|b| b.queued_units.len() as u32).sum();
         let centers: Vec<Tile> = buildings
             .iter()
             .filter(|b| b.kind == BuildingKind::TownCenter && b.complete)

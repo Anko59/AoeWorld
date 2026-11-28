@@ -10,7 +10,7 @@ use aoe_protocol::{
 /// Market id (-1 none), wood/food/stone prices, then per technology its
 /// availability code and the building that would research it (-1 none), then
 /// per unit kind (`UnitKind` order) the best availability code over all owned
-/// buildings that can train it: 1 when one could train it now, 12 when no owned
+/// buildings that can train it: 1 when one could train it now, 11 when no owned
 /// building can. One candidate per building kind keeps the research part bounded
 /// by the technology table, not by how many buildings a kingdom owns.
 pub(super) fn report(

@@ -26,14 +26,6 @@ def army_moves(client):
         for args in client.named("formation_move") for unit in args[0]]
 
 
-def test_the_town_center_queue_is_kept_full_while_food_lasts():
-    units, buildings = base(5)
-    world = FakeWorld(units, buildings, eco=economy(food=500, population=6, cap=15))
-    _, client = play(world)
-    trained = client.named("train")
-    assert len(trained) == 2 and all(args == (500, UnitKind.VILLAGER) for args in trained)
-
-
 def test_idle_villagers_follow_the_wood_and_food_shares():
     units, buildings = base(6)
     nodes = [node(1, ResourceKind.WOOD, (56, 52)), node(2, ResourceKind.FOOD, (44, 52))]

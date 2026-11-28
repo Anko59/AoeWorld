@@ -15,7 +15,7 @@ def train_villagers(ctx):
     centers = [b for b in ctx.buildings if b.kind == BuildingKind.TOWN_CENTER and b.complete]
     if not centers:
         return
-    queued = sum(c.queue_length for c in centers)
+    queued = sum(len(c.queued_units) for c in centers)
     target = buildorder.villager_target(ctx)
     if len(ctx.villagers) + queued >= target:
         return

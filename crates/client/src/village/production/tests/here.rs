@@ -116,6 +116,45 @@ fn units_here_split_reserves_resources_and_population_for_queued_and_unobserved_
 }
 
 #[wasm_bindgen_test]
+fn units_here_reserves_population_only_for_queued_units() {
+    use aoe_protocol::{ProductionKind, ProductionState, Tech};
+
+    let mut center = barracks(1, 0);
+    center.kind = BuildingKind::TownCenter;
+    center.production_queue.push(ProductionState {
+        id: 1,
+        kind: ProductionKind::Technology(Tech::Loom),
+        progress_ticks: 0,
+        total_ticks: 25,
+    });
+    let mut p = player();
+    p.population_used = 9;
+    p.population_cap = 10;
+    let request = HereRequest {
+        kind: UnitKind::Villager,
+        ..request(2)
+    };
+    let choose = |center: &GameplayBuildingState| {
+        plan(
+            std::slice::from_ref(center),
+            Some(&p),
+            PlayerId(0),
+            request,
+            &PendingTraining::default(),
+            |_| false,
+        )
+    };
+    assert_eq!(choose(&center), vec![center.id]);
+    center.production_queue.push(ProductionState {
+        id: 2,
+        kind: ProductionKind::Unit(UnitKind::Villager),
+        progress_ticks: 0,
+        total_ticks: 25,
+    });
+    assert!(choose(&center).is_empty());
+}
+
+#[wasm_bindgen_test]
 fn units_here_split_bounds_a_burst_including_one_rally_per_producer() {
     let buildings: Vec<_> = (1..=40).map(|id| barracks(id, 0)).collect();
     let p = player();

@@ -1,9 +1,26 @@
-"""A Feudal opening must fund its first army producer."""
-from aoeworld import Age, BuildingKind, ResourceKind, Tech, UnitTask, building_cost
+"""Villager production and the first Feudal army producer."""
+from aoeworld import Age, BuildingKind, ResourceKind, Tech, UnitKind, UnitTask, building_cost
 
 from aoe_ai.play import buildorder
-from fakes import building
+from fakes import FakeWorld, base, building, economy
 from test_kingdom import kingdom
+from test_logic import play
+
+
+def test_the_town_center_queue_is_kept_full_while_food_lasts():
+    units, buildings = base(5)
+    world = FakeWorld(units, buildings, eco=economy(food=500, population=6, cap=15))
+    _, client = play(world)
+    trained = client.named("train")
+    assert len(trained) == 2 and all(args == (500, UnitKind.VILLAGER) for args in trained)
+
+
+def test_research_at_another_town_center_keeps_the_last_population_slot_available():
+    units, buildings = base(5)
+    buildings.append(building(600, BuildingKind.TOWN_CENTER, (58, 50), queue=1, researching=Tech.LOOM))
+    world = FakeWorld(units, buildings, eco=economy(food=500, gold=0, population=6, cap=7))
+    _, client = play(world)
+    assert client.named("train") == [(500, UnitKind.VILLAGER)]
 
 
 def test_an_unbuilt_feudal_barracks_keeps_its_own_wood_budget():
@@ -18,7 +35,6 @@ def test_an_unbuilt_feudal_barracks_keeps_its_own_wood_budget():
 
 
 def test_a_small_feudal_settlement_can_raise_defenders_during_a_raid():
-    from aoeworld import UnitKind
     from aoe_ai.play.military import MilitaryManager
 
     ctx = kingdom(villagers=11, centers=1, age=Age.FEUDAL, food=400, wood=400,
@@ -44,7 +60,6 @@ def test_feudal_barracks_can_start_at_its_exact_price():
 
 
 def test_a_feudal_barracks_trains_militia_when_local_wood_runs_out():
-    from aoeworld import UnitKind
     from aoe_ai.play.military import MilitaryManager
 
     ctx = kingdom(villagers=28, centers=1, age=Age.FEUDAL, food=1000, wood=0, gold=350,
@@ -57,7 +72,6 @@ def test_a_feudal_barracks_trains_militia_when_local_wood_runs_out():
 
 def test_known_replacement_forest_keeps_camp_wood_between_gathering_trips():
     from aoe_ai import Brain
-    from test_logic import play
     from test_worker_recovery import distant_wood_village
 
     world, brain = distant_wood_village(80), Brain()

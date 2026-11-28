@@ -100,7 +100,7 @@ impl ManagementManager {
         let queued = ctx
             .buildings
             .iter()
-            .filter(|b| b.kind == BuildingKind::Castle && b.queue_length > 0)
+            .filter(|b| b.kind == BuildingKind::Castle && !b.queued_units.is_empty())
             .count();
         let frontier_castles = ctx
             .buildings

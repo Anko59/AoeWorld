@@ -25,7 +25,7 @@ pub fn train_villagers(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted
     if centers.is_empty() {
         return Ok(());
     }
-    let mut queued: usize = centers.iter().map(|c| c.queue_length).sum();
+    let mut queued: usize = centers.iter().map(|c| c.queued_units.len()).sum();
     let target = buildorder::villager_target(ctx);
     if ctx.villagers.len() + queued >= target {
         return Ok(());

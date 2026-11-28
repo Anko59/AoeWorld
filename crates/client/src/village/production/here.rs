@@ -49,7 +49,7 @@ pub(super) fn plan(
     let queued: usize = buildings
         .iter()
         .filter(|b| b.player == owner && b.hp > 0)
-        .map(|b| b.production_queue.len())
+        .map(|b| b.queued_units().count())
         .sum();
     population = population.saturating_add(queued as u32);
     let mut rally_count = 0;

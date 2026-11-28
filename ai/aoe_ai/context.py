@@ -61,7 +61,7 @@ class Context:
         elif self.villagers:
             board.home = self.villagers[0].tile
         self.home: Optional[Tile] = self.center.center if self.center else board.home
-        self.queued = sum(b.queue_length for b in self.buildings)
+        self.queued = sum(len(b.queued_units) for b in self.buildings)
         self.spent = [0, 0, 0, 0]
         #: Set by a manager that needs the Town Center's queue to drain.
         self.hold_town_center = False
