@@ -37,7 +37,7 @@ test("Barracks explains the upgrade gate and researches existing and future Men-
   await page.mouse.wheel(0, 288);
   await freshHud(page);
   await select(page, "Villager");
-  await page.keyboard.press("b");
+  await page.keyboard.press("q");
   await page.keyboard.press("q");
   let placed = false;
   for (const [x, y] of [

@@ -17,7 +17,7 @@ moves the group. Move in the command panel arms a destination click; Stop
 cancels each unit's current job and queued destinations. Carried loads remain
 governed by the simulation's Stop rules.
 
-Arrow keys pan the camera; alphabetic keys are reserved for commands. B opens
+Arrow keys pan the camera; alphabetic keys are reserved for commands. Q opens
 economic buildings, then A places a Farm when a completed Mill is available.
 Ctrl+0–9 assigns owned living units to a local control group; 0–9 recalls it,
 a second tap within 350 ms centers its centroid, and Shift+number adds the
@@ -170,12 +170,11 @@ Grid remains available through its minimap button and G. Selection ellipses use
 a continuous constant-pixel stroke across all renderers and zoom levels.
 
 
-Select villagers and press B for economic buildings or V for military buildings.
-The DE grid keys are House Q, Mill W, Mining Camp E, Lumber Camp R, Farm A,
-Blacksmith S and Market D; military keys are Barracks Q, Range W, Stable E,
-Outpost A, Palisade S, Tower F, Palisade Gate X, Stone Wall Z and Stone Gate G. Costs and availability are
-visible; Feudal entries are grey with a "requires Feudal Age" tooltip in Dark
-Age. Farms require a completed Mill.
+Select villagers and press Q for economic buildings or W for military buildings.
+Press V to switch build pages and B or Escape to return to the villager card.
+The [DE command grid](ui/de-command-card.md) lists the fixed cells. Commands
+show their costs and availability. Feudal entries are grey with a "requires
+Feudal Age" tooltip in Dark Age. Farms require a completed Mill.
 Choose a building and click a green footprint to place it. Drag a palisade or stone wall
 line from its first to last tile (or click its two endpoints); red previews
 are refused locally. Escape or

@@ -19,6 +19,12 @@ test("river Dock offers Feudal ships and Castle research requirements", async ({
   const dock = screen(8189.5, 8191.5);
   await page.mouse.click(dock.x, dock.y);
   await expect(page.locator("#selection-name")).toHaveText("Dock");
+  const grid = page.locator("#command-grid").locator(":scope > *");
+  await expect(grid.nth(0)).toHaveAttribute("id", "train-villager");
+  await expect(grid.nth(1)).toHaveAttribute("id", "train-transport-ship");
+  await expect(grid.nth(3)).toHaveAttribute("id", "train-galley");
+  await expect(grid.nth(8)).toHaveAttribute("id", "research-war-galley");
+  await expect(grid.nth(10)).toHaveAttribute("id", "research-fishing-lines");
   for (const kind of [
     "galley",
     "fire-galley",

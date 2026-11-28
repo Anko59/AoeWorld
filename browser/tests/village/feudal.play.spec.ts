@@ -88,7 +88,7 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await select(page, "Villager");
   await page.locator("#build-menu").click();
   await expect(page.locator("#build-blacksmith")).toBeEnabled();
-  await page.keyboard.press("s"); // DE economic grid: B, S = Blacksmith
+  await page.keyboard.press("s"); // DE economic grid: Q, S = Blacksmith
   const scene = page.locator("#scene");
   await expect(scene).toHaveAttribute("data-order-mode", "build");
   // The east side of this scenario has room for the Blacksmith, clear of

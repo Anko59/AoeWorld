@@ -68,7 +68,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       ],
       [30, 480, 500, 0, 31, 25, 27, 4],
       [],
-      [8, 530, 500],
+      [8, 530, 500, 23],
       jobs,
       [7, 520, 500],
     );
@@ -106,7 +106,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
     strategic.update([], [], []);
     strategic.frame(state);
     const threats = canvas.dataset.threats;
-    strategic.update([], [], [], [8, NaN, NaN]);
+    strategic.update([], [], [], [8, NaN, NaN, 23]);
     strategic.frame(state);
     const deadThreats = canvas.dataset.threats;
     strategic.reset();
@@ -362,4 +362,64 @@ test("far view keeps buildings and resource markers beyond the former row limits
     ];
   });
   expect(counts).toEqual(["2500", "500", "3000"]);
+});
+
+test("crowded last sightings show four type counts and a remaining unit total", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.route("**/strategic-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<link rel="stylesheet" href="/interface/game.css"><canvas id="scene" style="width:1280px;height:720px"></canvas>',
+    }),
+  );
+  await page.goto("/strategic-test");
+  const counts = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { initStrategic } = await import("/navigation/strategic.js");
+    const strategic = initStrategic(
+      { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
+      { records: () => [], revision: () => 0 },
+    );
+    const seen = Array.from({ length: 2000 }, (_, i) => [
+      i + 1,
+      500 + (i % 30),
+      500 + (i % 30),
+      i % 5,
+    ]).flat();
+    const state = [16000, 16000, 500, 500, 1280, 720, 0.03, 2];
+    strategic.update([], [], [], seen);
+    strategic.frame(state);
+    strategic.update([], [], [], [1, NaN, NaN, 0]);
+    strategic.frame(state);
+    const count = () =>
+      document.getElementById("strategic-scene")?.dataset.threats;
+    const kingdom = count();
+    state[6] = 0.06;
+    state[7] = 1;
+    strategic.frame(state);
+    return [kingdom, count()];
+  });
+  expect(counts).toEqual(["1999", "1999"]);
+  const panel = page.getByRole("region", { name: "Units last seen" });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator("li")).toHaveCount(4);
+  await expect(panel.getByText("+399 more units")).toBeVisible();
+  await expect(page.locator("#strategic-scene")).toHaveAttribute(
+    "data-threats",
+    "1999",
+  );
+  await page.keyboard.press("F4");
+  await expect(panel).toBeHidden();
+  await page.keyboard.press("F4");
+  await expect(panel).toBeVisible();
+  await page.clock.fastForward(120_001);
+  await page.keyboard.press("F4");
+  await page.keyboard.press("F4");
+  await expect(panel).toBeHidden();
+  await expect(page.locator("#strategic-scene")).toHaveAttribute(
+    "data-threats",
+    "0",
+  );
 });
