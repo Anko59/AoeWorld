@@ -24,6 +24,8 @@ fn player() -> GameplayPlayerState {
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: aoe_protocol::MarketPrices::default(),
     }
 }
@@ -196,8 +198,7 @@ fn economy_commands_have_current_golden_wire_and_roundtrip() {
 
 #[test]
 fn full_economy_snapshot_and_delta_roundtrip() {
-    // The combined bundle appends water bridge spans and Steward home/control
-    // IDs. This pin is regenerated from the current codec; retain both roundtrips.
+    // Pin the complete current snapshot including the appended upkeep fields.
     let snapshot = snapshot();
     let bytes = encode_gameplay_server(&snapshot).unwrap();
     assert_eq!(
@@ -208,8 +209,8 @@ fn full_economy_snapshot_and_delta_roundtrip() {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 200, 1, 200, 1, 100, 200, 1, 4, 5, 0, 0, 100, 100,
             100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18, 1, 232, 7, 224, 18, 224, 18,
-            8, 0, 1, 0, 3, 244, 3, 0, 0, 0, 0, 0, 0, 0, 0
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18, 1, 232, 7, 224, 18,
+            224, 18, 8, 0, 1, 0, 3, 244, 3, 0, 0, 0, 0, 0, 0, 0, 0
         ]
     );
     assert_eq!(decode_gameplay_server(&bytes).unwrap(), snapshot);

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { isolatedTest as test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { activatePackage } from "../../start/package.js";
+import { foodBeforeScoutUpkeep } from "../fixtures/food.js";
 import {
   centerVillage,
   frameResource,
@@ -324,12 +325,10 @@ test("coastal village builds a Dock, trains a Fishing Ship, and deposits fish fo
   );
   await expect(page.locator("#selection-load")).toContainText("/15 food");
   await shot("deep-fishing");
-  const initial = Number(await page.locator("#stockpile-food").textContent());
+  await expect(page.locator("#food-upkeep")).toHaveText("−1/min");
+  const initial = await foodBeforeScoutUpkeep(page);
   await expect
-    .poll(
-      async () => Number(await page.locator("#stockpile-food").textContent()),
-      { timeout: 100_000 },
-    )
+    .poll(() => foodBeforeScoutUpkeep(page), { timeout: 100_000 })
     .toBeGreaterThanOrEqual(initial + 15);
   await frame(page, scene.dock);
   await shot("ship-return");

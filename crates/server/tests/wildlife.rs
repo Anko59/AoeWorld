@@ -18,7 +18,10 @@ async fn wildlife_hunting_scenario_over_the_wire() {
     let service = GameplayService::new(Seed(1));
     service.set_fog_disabled(true).await;
     let (tx, mut rx) = mpsc::channel(256);
-    let (id, _) = service.register(None, tx).await;
+    let (id, welcome) = service.register(None, tx).await;
+    let GameplayServerMessage::Welcome { tick_hz, .. } = welcome else {
+        panic!("welcome");
+    };
     let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
     service.subscribe(id, 1, region, true).await;
     let initial = drain(&mut rx);
@@ -27,6 +30,19 @@ async fn wildlife_hunting_scenario_over_the_wire() {
         .find_map(|m| match m {
             GameplayServerMessage::Snapshot { units, .. } => Some(units),
             _ => None,
+        })
+        .unwrap();
+    let initial_food = initial
+        .iter()
+        .find_map(|message| match message {
+            GameplayServerMessage::Snapshot { players, .. } => {
+                players.iter().find(|p| p.player == PlayerId(0))
+            }
+            _ => None,
+        })
+        .map(|p| {
+            assert_eq!(p.food_upkeep_per_minute, 1, "only the scout is supplied");
+            p.stockpile.food
         })
         .unwrap();
     let animals = initial
@@ -82,7 +98,9 @@ async fn wildlife_hunting_scenario_over_the_wire() {
         unreachable!()
     };
     service.queue_hunt(id, sequence, unit_ids, animal_id).await;
-    let mut log = vec!["village: 8 sheep, 3 boar, 6 deer; food 200".to_owned()];
+    let mut log = vec![format!(
+        "village: 8 sheep, 3 boar, 6 deer; food {initial_food}"
+    )];
     let (mut owned, mut dead, mut gathered, mut delivered) = (false, false, false, false);
     let mut accepted = false;
     for tick in 1..=10_000 {
@@ -121,11 +139,14 @@ async fn wildlife_hunting_scenario_over_the_wire() {
                     }
                 }
                 GameplayServerMessage::Tick {
-                    changed_players, ..
+                    tick: world_tick,
+                    changed_players,
+                    ..
                 } => {
                     if let Some(p) = changed_players.iter().find(|p| p.player == PlayerId(0)) {
                         log.push(format!("tick {tick}: food {}", p.stockpile.food));
-                        delivered = p.stockpile.food == 300;
+                        let scout_upkeep = (world_tick.0 / (u64::from(tick_hz) * 60)) as u32;
+                        delivered = p.stockpile.food + scout_upkeep == initial_food + 100;
                     }
                 }
                 _ => {}

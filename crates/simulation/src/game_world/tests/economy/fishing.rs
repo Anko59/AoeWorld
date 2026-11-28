@@ -276,6 +276,7 @@ fn shore_fisher_and_deep_fishing_ship_gather_and_deliver_at_dat_rates() {
             }
         }
         let id = worker.expect("gather approach");
+        assert_eq!(world.food_upkeep(PlayerId(0)), (0, false));
         world.issue_gather(PlayerId(0), id, node.id).unwrap();
         advance(&mut world, 20 * 11);
         let worker_tile = world.unit(id).unwrap().position.tile_floor();
