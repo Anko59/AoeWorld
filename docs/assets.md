@@ -214,6 +214,8 @@ The overlay also includes [Feudal building and age-up art](economy/feudal.md).
 The Stable uses the measured 14-byte SLD header; other selected SLDs use 16.
 `make assets-dat-table-de` surveys licensed DE numeric rules into ignored local
 output, separately from the trial sprite table.
+`make assets-de-civ-roster` audits civilisation records and effect coverage from
+the same install. See the [civilisation import plan](content/de-civ-import.md).
 
 Atlas PNG decoding lives in the [browser runtime decoder](../crates/client/src/png_page/decoder.js).
 It keeps the 32 MiB input limit, fixed 2048-square RGBA8 dimensions, chunk CRCs,

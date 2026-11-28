@@ -169,7 +169,7 @@ fn count(r: &mut Reader, max: usize, label: &str) -> Result<usize, Error> {
     let n = usize::from(r.u16()?);
     r.bounded(n, max, label)
 }
-fn debug(r: &mut Reader) -> Result<String, Error> {
+pub(super) fn debug(r: &mut Reader) -> Result<String, Error> {
     if r.u16()? != 0x0a60 {
         return Err(r.fail("missing DE debug string marker"));
     }
@@ -330,15 +330,20 @@ fn technology(bytes: &[u8], id: i16, language: i32) -> Result<Technology, Error>
 
 fn effect(bytes: &[u8], at: usize) -> Result<(Effect, usize), Error> {
     let mut r = Reader::new(bytes, at);
-    let name = debug(&mut r)?;
-    let n = count(&mut r, 4096, "effect commands")?;
+    let effect = read_effect(&mut r)?;
+    Ok((effect, r.pos))
+}
+
+pub(super) fn read_effect(r: &mut Reader<'_>) -> Result<Effect, Error> {
+    let name = debug(r)?;
+    let n = count(r, 4096, "effect commands")?;
     let commands = (0..n)
         .map(|_| Ok((r.u8()?, r.i16()?, r.i16()?, r.i16()?, r.f32()?)))
         .collect::<Result<Vec<_>, Error>>()?;
     if commands.iter().any(|c| !c.4.is_finite()) {
         return Err(r.fail("non-finite effect"));
     }
-    Ok((Effect { name, commands }, r.pos))
+    Ok(Effect { name, commands })
 }
 
 pub fn survey(bytes: &[u8]) -> Result<Survey, Error> {
