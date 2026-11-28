@@ -132,7 +132,7 @@ fn a_vassal_calls_only_the_nearby_general_on_reachable_land() {
     world.advance();
     world.advance();
     world
-        .issue_vassal_development(PlayerId(0), vassal, false)
+        .issue_vassal_settings(PlayerId(0), vassal, crate::VassalSettings::new(50, 50, 0))
         .unwrap();
     let castle = world
         .player_buildings_of(PlayerId(0), BuildingKind::Castle)
@@ -230,7 +230,7 @@ fn walking_zones_expand_after_a_river_crossing_opens() {
     world.advance();
     world.advance();
     world
-        .issue_vassal_development(PlayerId(0), vassal, false)
+        .issue_vassal_settings(PlayerId(0), vassal, crate::VassalSettings::new(50, 50, 0))
         .unwrap();
     let (tc, rect) = world
         .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)

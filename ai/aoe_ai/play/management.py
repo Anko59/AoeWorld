@@ -363,10 +363,10 @@ class ManagementManager:
                         ctx.order("steward_settings", unit, list(weights), 100, training)
                         ctx.board.manager_settings[unit] = desired
                 elif kind == UnitKind.VASSAL:
-                    enabled = threatened(ctx, b.center)
-                    desired = (enabled,)
+                    desired = (ctx.config.vassal_threatened_settings if threatened(ctx, b.center)
+                               else ctx.config.vassal_peacetime_settings)
                     if ctx.board.manager_settings.get(unit) != desired:
-                        ctx.order("vassal_development", unit, enabled)
+                        ctx.order("vassal_settings", unit, desired)
                         ctx.board.manager_settings[unit] = desired
 
     # ----- Generals ----------------------------------------------------------

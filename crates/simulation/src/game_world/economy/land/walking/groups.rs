@@ -1,7 +1,7 @@
 //! Source membership and refresh phases for one branch of management.
 use super::{Walking, ZoneCache};
 use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
-use aoe_core::{EntityId, PlayerId, REFERENCE_HZ, TileRect};
+use aoe_core::{EntityId, PlayerId, REFERENCE_HZ, TileCoord, TileRect};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -75,6 +75,18 @@ impl Groups {
                     Some((id, shape.clone()))
                 })
             })
+    }
+
+    pub(in super::super::super) fn owner(
+        &self,
+        player: PlayerId,
+        tile: TileCoord,
+    ) -> Option<EntityId> {
+        self.0
+            .get(&Self::key(player))?
+            .walking
+            .as_ref()?
+            .owner(tile)
     }
 
     pub(super) fn key(player: PlayerId) -> Key {

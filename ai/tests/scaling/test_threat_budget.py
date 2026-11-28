@@ -103,7 +103,7 @@ def test_peaceful_vassal_stops_development_and_releases_reserved_workers():
     manager = ManagementManager()
     manager.settings(ctx)
     manager.defenders(ctx)
-    assert ctx.client.named('vassal_development') == [(951, False)]
+    assert ctx.client.named('vassal_settings') == [(951, (50, 50, 0))]
     assert not ctx.reserved_workers & workers
     assert not ctx.board.vassal_workers
     assert not ctx.client.named('move')
@@ -126,7 +126,7 @@ def test_nearby_enemy_enables_only_the_frontier_castles_vassal():
     ctx.buildings.append(rear)
     ctx.world._enemy_buildings = [building(999, BuildingKind.BARRACKS, tile=(130, 80), mine=False)]
     ManagementManager().settings(ctx)
-    assert ctx.client.named('vassal_development') == [(951, True), (961, False)]
+    assert ctx.client.named('vassal_settings') == [(951, (50, 50, 50)), (961, (50, 50, 0))]
     ManagementManager().defenders(ctx)
     assert first.id in ctx.board.vassal_workers and rear.id not in ctx.board.vassal_workers
 
@@ -177,7 +177,7 @@ def test_lost_own_building_uses_its_last_observed_position():
     brain.absorb(ctx)
     seated_vassal(ctx)
     ManagementManager().settings(ctx)
-    assert ctx.client.named('vassal_development') == [(951, True)]
+    assert ctx.client.named('vassal_settings') == [(951, (50, 50, 50))]
 
 
 def test_damage_without_a_loss_funds_local_defences_and_alert_memory_is_bounded():
@@ -188,7 +188,7 @@ def test_damage_without_a_loss_funds_local_defences_and_alert_memory_is_bounded(
     Brain().absorb(ctx)
     assert len(ctx.board.defence_alerts) <= ctx.config.fort_alert_limit
     ManagementManager().settings(ctx)
-    assert ctx.client.named('vassal_development') == [(951, True)]
+    assert ctx.client.named('vassal_settings') == [(951, (50, 50, 50))]
 
 
 def test_remote_camp_under_attack_gets_its_own_tower_without_a_threatened_town_center():

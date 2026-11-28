@@ -1,6 +1,7 @@
 import { attribute, set } from '/interface/dom/update.js';
 import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
 import { sliders } from '/interface/menu/slider.js';
+import { bindResearchTooltip } from '/interface/dom/research-tooltip.js';
 import { entityIcon } from '/interface/ui-art.js';
 
 const send = code => window.aoeBuildings?.command?.(18, code);
@@ -91,28 +92,40 @@ export function initSteward() {
   }
 }
 
-const focuses = ['Fortify', 'Roads'];  // Defences (towers, walls) first, or roads first.
 const jobGroups = ['Current', 'Planned', 'Finished'];
 
 export function initVassal() {
   const panel = mountPanel('vassal-panel', `
-    <label id="vassal-chooser" hidden>Vassal <select aria-label="Vassal"></select></label>
-    <p id="vassal-status" role="status"></p>
-    <ul id="vassal-jobs" aria-label="Vassal jobs"></ul>
-    <button id="vassal-development" type="button"></button>
-    <ul id="vassal-squads" aria-label="Defence squads" hidden></ul>`);
+    <div id="vassal-heading">
+      <p id="vassal-status" role="status"></p>
+      <label id="vassal-chooser" hidden>Vassal <select aria-label="Vassal"></select></label>
+    </div>
+    <div id="vassal-controls"></div>
+    <div id="vassal-activity">
+      <ul id="vassal-jobs" aria-label="Vassal jobs"></ul>
+      <ul id="vassal-squads" aria-label="Defence squads" hidden></ul>
+    </div>`);
   const select = panel.querySelector('select');
-  const [focus] = sliders(panel, [{
-    label: 'Builds first', name: 'Development priority', max: 1,
-    hint: 'Choose what the Vassal builds first: defences or roads.', format: value => focuses[value], change: value => send(3 + value),
-  }]);
-  byId('vassal-status').after(focus.row);
+  const controls = sliders(byId('vassal-controls'), [
+    ['Fortification strength', 'Plan more towers, wall tiles and gates and extend the wall ring farther from the Castle. Age, terrain and exploration affect where defences fit.', 'Fortification'],
+    ['Road density', 'Connect more gates and work sites to the Castle. Above 50%, add secondary roads along building entrances. Terrain controls where routes fit.'],
+    ['Building speed', 'Raise the limits on shared builders and open foundations and keep less of the stockpile and the last minute of local gathered income in reserve. At 0%, no new foundations start and paid work can still finish.'],
+  ].map(([name, hint, label = name], i) => ({ label, name, hint, id: `vassal-setting-${i}`, suffix: '%' })));
+  const effects = controls.map((control, i) => {
+    bindResearchTooltip(control.input);
+    control.row.removeAttribute('title');
+    const effect = document.createElement('p');
+    effect.id = `vassal-effect-${i}`;
+    effect.className = 'vassal-effect';
+    return effect;
+  });
+  controls.forEach((control, i) => control.row.after(effects[i]));
   const details = Object.assign(document.createElement('div'), { id: 'vassal-job-details', hidden: true });
   details.setAttribute('role', 'tooltip');
   document.body.append(details);
   const list = byId('vassal-jobs');
   const squadList = byId('vassal-squads');
-  let current, signature, roster, hovered, focused;
+  let current, signature, roster, hovered, focused, pending, synced;
   const showDetails = () => {
     const row = hovered ?? focused;
     details.hidden = panel.hidden || !row?.dataset.details;
@@ -133,18 +146,26 @@ export function initVassal() {
     list.append(row);
     return row;
   });
-  byId('vassal-development').addEventListener('click', () => send(2));
+  const settings = () => Uint8Array.from(controls.map(control => control.input.value));
+  for (const { input } of controls) {
+    input.addEventListener('change', () => {
+      if (Number(select.value) !== current) return;
+      pending = { values: settings().join(','), at: performance.now() };
+      send(2);
+    });
+  }
   window.aoeVassal = {
     selected() { return panel.hidden ? 0 : Number(select.value); },
-    update(values, label, jobs = '', squads = '') {
+    settings,
+    update(values, label, jobs = '', squads = '', effectText = '') {
       renderFields({ 'vassal-panel': { hidden: !values.length } });
       if (!values.length) {
-        current = signature = hovered = focused = undefined;
+        current = signature = hovered = focused = pending = synced = undefined;
         details.hidden = true;
         return;
       }
-      const [id, enabled, alert, focusValue, ...rest] = values;
-      const counts = rest.slice(0, 3), occupants = rest.slice(3);
+      const [id, alert, ...rest] = values;
+      const counts = rest.slice(0, 3), tuning = rest.slice(3, 6), occupants = rest.slice(6);
       const next = occupants.join(',');
       if (roster !== next) {
         roster = next;
@@ -152,17 +173,22 @@ export function initVassal() {
       }
       renderFields({ 'vassal-chooser': { hidden: occupants.length <= 1 } });
       if (select.value !== String(id)) select.value = String(id);
-      focus.sync(focusValue, id !== current);
+      const actual = `${id}:${tuning}`;
+      if (pending && (id !== current || tuning.join(',') === pending.values
+        || performance.now() - pending.at > 3000)) pending = synced = undefined;
+      if (!pending && actual !== synced) {
+        controls.forEach((control, i) => control.sync(tuning[i], true));
+        synced = actual;
+      }
       current = id;
-      const key = `${id}:${enabled}:${alert}:${label}:${counts}:${jobs}:${squads}`;
+      const key = `${id}:${alert}:${label}:${counts}:${jobs}:${squads}:${effectText}`;
       if (signature === key) return;
       signature = key;
       renderFields({
         'vassal-panel': { 'data-alert': alert === 1 },
         'vassal-status': { textContent: label },
-        'vassal-development': { textContent: enabled === 1 ? 'Stop development' : 'Resume development',
-          'aria-pressed': enabled === 0 },
       });
+      effectText.split('\n').forEach((text, i) => set(effects[i], 'textContent', text));
       const lines = jobs.split('\n');
       rows.forEach((row, i) => {
         const entries = (lines[i] || '').split('\t').filter(Boolean);

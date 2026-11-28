@@ -297,8 +297,8 @@ impl Client {
     fn steward_settings(&self, unit: u32, weights: [u8; 4], cap: u8, training: bool) -> u64 {
         self.order(Order::StewardSettings { unit: EntityId(unit), weights, cap, training })
     }
-    fn vassal_development(&self, unit: u32, enabled: bool) -> u64 {
-        self.order(Order::VassalDevelopment { unit: EntityId(unit), enabled })
+    fn vassal_settings(&self, unit: u32, settings: [u8; 3]) -> u64 {
+        self.order(Order::VassalSettings { unit: EntityId(unit), settings })
     }
     fn set_rally_resource(&self, building: u32, resource: u64) -> u64 {
         self.order(Order::SetRally {

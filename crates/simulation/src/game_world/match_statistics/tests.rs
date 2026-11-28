@@ -85,7 +85,8 @@ fn villager_deliveries_share_the_actual_stock_credit() {
         crate::CarriedResource {
             kind: aoe_map::ResourceKind::Food,
             amount: 50
-        }
+        },
+        None,
     ));
     let result = world.take_match_statistics();
     assert_eq!(result.realms[0].deliveries, [5, 0, 0, 0]);
@@ -163,6 +164,7 @@ fn collection_is_observational_at_every_worker_count() {
                             kind: aoe_map::ResourceKind::Food,
                             amount: 1,
                         },
+                        None,
                     );
                 }
                 (

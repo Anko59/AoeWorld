@@ -9,14 +9,15 @@ mod hash;
 mod plan;
 mod ring;
 mod road_cache;
-mod road_demo;
 mod road_job;
 mod road_search;
 mod roads;
+mod settings;
 mod threat;
 mod work;
 use development::FoundationProgress;
-pub use work::{VassalFocus, VassalJob, VassalJobs};
+pub use settings::{VassalEffects, VassalSettings};
+pub use work::{VassalJob, VassalJobs};
 
 pub const VASSAL_LIMIT: usize = 20;
 /// The domain a Vassal develops, fortifies and defends: a Steward's circle.
@@ -47,7 +48,6 @@ pub struct VassalStatus {
     pub military: u8,
     /// Infantry, archers, cavalry, siege and scouts, in that order.
     pub squads: [VassalSquad; 5],
-    pub development: bool,
     pub developed: bool,
     pub alert: bool,
     pub next: Option<BuildingKind>,
@@ -55,7 +55,8 @@ pub struct VassalStatus {
     pub completed: u16,
     pub total: u16,
     pub responding: u16,
-    pub focus: VassalFocus,
+    pub settings: VassalSettings,
+    pub effects: VassalEffects,
     pub current: VassalJobs,
     pub planned: VassalJobs,
     pub finished: VassalJobs,
@@ -71,7 +72,6 @@ pub(crate) struct Domain {
     members: BTreeSet<EntityId>,
     census: bool,
     soldiers: BTreeSet<EntityId>,
-    development: bool,
     cursor: usize,
     refused: BTreeMap<TileCoord, u64>,
     /// Last foundation probed and the exclusive building-ID limit of this sweep.
@@ -87,15 +87,11 @@ pub(crate) struct Domain {
     /// Earliest explicit rebuild deadline, independent of road completion.
     replan_at: Option<u64>,
     pending: Option<road_job::Planner>,
+    network_dirty: bool,
     /// Where the latest raider was seen: the threatened side is walled first.
     hot: Option<TileCoord>,
 }
 
-impl Domain {
-    fn request_replan(&mut self, at: u64) {
-        self.replan_at = Some(self.replan_at.map_or(at, |earlier| earlier.min(at)));
-    }
-}
 #[derive(Clone, Copy, Debug)]
 struct Recall {
     vassal: EntityId,
@@ -114,6 +110,7 @@ pub(crate) struct Manager {
     recalls: BTreeMap<EntityId, Recall>,
     returns: BTreeMap<EntityId, WorldPosition>,
     planning: BTreeSet<EntityId>,
+    income: BTreeMap<EntityId, super::state::Income>,
     /// The domains each tracked unit stands in.
     member_of: BTreeMap<EntityId, Vec<EntityId>>,
 }
@@ -158,7 +155,6 @@ impl GameWorld {
                 members: BTreeSet::new(),
                 census: false,
                 soldiers: BTreeSet::new(),
-                development: true,
                 cursor: 0,
                 refused: BTreeMap::new(),
                 reach_scan: None,
@@ -169,11 +165,9 @@ impl GameWorld {
                 planned: 0,
                 replan_at: None,
                 pending: None,
+                network_dirty: false,
                 hot: None,
-                status: VassalStatus {
-                    development: true,
-                    ..Default::default()
-                },
+                status: VassalStatus::default(),
             },
         );
     }
@@ -200,19 +194,9 @@ impl GameWorld {
         Ok(d)
     }
 
-    pub fn issue_vassal_development(
-        &mut self,
-        player: PlayerId,
-        id: EntityId,
-        enabled: bool,
-    ) -> Result<(), EconomyError> {
-        let d = self.owned_vassal(player, id)?;
-        d.development = enabled;
-        d.status.development = enabled;
-        Ok(())
-    }
     pub(crate) fn deactivate_vassal(&mut self, id: EntityId) {
         self.economy.vassals.planning.remove(&id);
+        self.economy.vassals.income.remove(&id);
         if let Some(d) = self.economy.vassals.domains.remove(&id) {
             for unit in &d.members {
                 if let Some(list) = self.economy.vassals.member_of.get_mut(unit) {

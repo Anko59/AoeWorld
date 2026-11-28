@@ -206,10 +206,11 @@
     for (let i = 0; i < 20; i++) g.push(i + 1, 0, 25, 25);
     O["aoeGarrison.update"]([20, 1, 0, 1, ...g]);
     O["aoeVassal.update"](
-      [1, 1, 1, 0, 20, 550, 183, 1, 2],
+      [1, 1, 20, 550, 183, 50, 60, 75, 1, 2],
       "20/20 military · UNDER ATTACK · 1 General(s) responding\nworking",
       "StoneWall at 92, 92\tWatchTower at 98, 97\tBridge at 83, 21\nStoneWall at 77, 32\tRoad at 20, 12\tRoad at 30, 39\nRoad at 20, 40\tStoneGate at 14, 20",
       "Infantry · 8 attacking\nArchers · 3 moving, 5 holding\nCavalry · 4 attacking",
+      "6 towers planned, 3 built · 22/40 wall tiles · 2/3 gates · 49-tile radius\n40 road tiles left\n8 builders · cap 10 · 36 new foundations",
     );
     await frames();
   };

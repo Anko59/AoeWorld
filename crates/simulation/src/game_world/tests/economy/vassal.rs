@@ -10,6 +10,8 @@ mod help;
 mod ownership;
 #[path = "vassal/roads.rs"]
 mod roads;
+#[path = "vassal/planning/settings.rs"]
+mod settings;
 #[path = "vassal/staffing.rs"]
 mod staffing;
 #[path = "vassal/towers.rs"]
@@ -94,7 +96,11 @@ fn vassal_fortification_replay_agrees_with_one_and_four_workers() {
                     w.buildings()
                         .any(|b| b.kind == BuildingKind::Road && b.is_complete())
                 );
-                w.canonical_hash()
+                let before = w.canonical_hash();
+                w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::new(66, 84, 34))
+                    .unwrap();
+                advance(&mut w, 300);
+                [before, w.canonical_hash()]
             })
     };
     assert_eq!(

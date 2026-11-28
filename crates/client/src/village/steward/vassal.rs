@@ -1,12 +1,13 @@
 use super::*;
-use aoe_protocol::{VassalFocus, VassalJobs};
+use aoe_protocol::VassalJobs;
 
 #[wasm_bindgen(
-    inline_js = "export function vassal_update(v, label, jobs, squads) { window.aoeVassal?.update(v, label, jobs, squads); } export function vassal_selected() { return window.aoeVassal?.selected() ?? 0; }"
+    inline_js = "export function vassal_update(v, label, jobs, squads, effects) { window.aoeVassal?.update(v, label, jobs, squads, effects); } export function vassal_selected() { return window.aoeVassal?.selected() ?? 0; } export function vassal_settings() { return window.aoeVassal?.settings() ?? new Uint8Array(); }"
 )]
 extern "C" {
-    fn vassal_update(v: &[u32], label: &str, jobs: &str, squads: &str);
+    fn vassal_update(v: &[u32], label: &str, jobs: &str, squads: &str, effects: &str);
     fn vassal_selected() -> u32;
+    fn vassal_settings() -> Vec<u8>;
 }
 
 fn occupants(client: &Client) -> impl Iterator<Item = &aoe_protocol::GarrisonUnitState> {
@@ -62,7 +63,7 @@ fn squads_text(squads: [[u8; 3]; 5]) -> String {
 
 pub(super) fn present(client: &Client) {
     let Some((g, r)) = selected(client).and_then(|g| g.vassal.map(|r| (g, r))) else {
-        vassal_update(&[], "", "", "");
+        vassal_update(&[], "", "", "", "");
         return;
     };
     let why = [
@@ -80,56 +81,60 @@ pub(super) fn present(client: &Client) {
     let alert = if r.alert {
         format!(" · UNDER ATTACK · {} General(s) responding", r.responding)
     } else {
-        "\nholding territory".to_owned()
+        " · holding territory".to_owned()
     };
-    let label = format!("{}/20 military{alert}\n{why}", r.military);
+    let label = format!("{}/20 military{alert} · {why}", r.military);
     let mut values = vec![
         g.id.0,
-        u32::from(r.development),
         u32::from(r.alert),
-        r.focus as u32,
         r.current.count,
         r.planned.count,
         r.finished.count,
     ];
+    values.extend(r.settings.map(u32::from));
     values.extend(occupants(client).map(|g| g.id.0));
     vassal_update(
         &values,
         &label,
         &jobs_text([r.current, r.planned, r.finished]),
         &squads_text(r.squads),
+        &effects_text(r.effects),
     );
 }
 
 pub(super) fn hide() {
-    vassal_update(&[], "", "", "");
+    vassal_update(&[], "", "", "", "");
 }
 
-/// Menu command 2 toggles development; 3 and 4 choose the Fortify or Roads focus.
-pub(super) fn order(client: &mut Client, code: u32) {
-    let Some((vassal_id, development)) =
-        selected(client).and_then(|g| g.vassal.map(|r| (g.id, r.development)))
-    else {
+fn effects_text(effects: aoe_protocol::VassalEffects) -> String {
+    let [
+        [towers, towers_built],
+        [walls, walls_built],
+        [gates, gates_built],
+    ] = effects.fortifications;
+    let radius = effects.ring_radius;
+    let road = if effects.surveying_roads {
+        "Surveying road routes…".to_owned()
+    } else {
+        format!("{} road tiles left", effects.road_tiles_left)
+    };
+    format!(
+        "{towers} towers planned, {towers_built} built · {walls_built}/{walls} wall tiles · {gates_built}/{gates} gates · {radius}-tile radius\n{road}\n{} builders · cap {} · {} new foundations",
+        effects.builders, effects.builder_limit, effects.foundation_limit
+    )
+}
+
+pub(super) fn order(client: &mut Client) {
+    let Some(vassal_id) = selected(client).map(|g| g.id) else {
         return;
     };
-    let sequence = client.next_sequence;
-    use aoe_protocol::GameplayClientMessage as Message;
-    let message = match code {
-        2 => Message::VassalDevelopmentOrder {
-            sequence,
-            vassal_id,
-            enabled: !development,
-        },
-        3 | 4 => Message::VassalFocusOrder {
-            sequence,
-            vassal_id,
-            focus: if code == 3 {
-                VassalFocus::Fortify
-            } else {
-                VassalFocus::Roads
-            },
-        },
-        _ => return,
+    let Ok(settings) = vassal_settings().try_into() else {
+        return;
+    };
+    let message = aoe_protocol::GameplayClientMessage::VassalSettingsOrder {
+        sequence: client.next_sequence,
+        vassal_id,
+        settings,
     };
     super::super::orders::send(client, message);
 }

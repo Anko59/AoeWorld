@@ -11,13 +11,8 @@ pub(super) fn wire_vassal(v: aoe_simulation::VassalStatus) -> aoe_protocol::Vass
                 })
         }),
     };
-    let focus = match v.focus {
-        aoe_simulation::VassalFocus::Fortify => aoe_protocol::VassalFocus::Fortify,
-        aoe_simulation::VassalFocus::Roads => aoe_protocol::VassalFocus::Roads,
-    };
     aoe_protocol::VassalReport {
         military: v.military,
-        development: v.development,
         developed: v.developed,
         alert: v.alert,
         next: v.next.map(wire_building),
@@ -25,7 +20,16 @@ pub(super) fn wire_vassal(v: aoe_simulation::VassalStatus) -> aoe_protocol::Vass
         completed: v.completed,
         total: v.total,
         responding: v.responding,
-        focus,
+        settings: v.settings.percentages(),
+        effects: aoe_protocol::VassalEffects {
+            fortifications: v.effects.fortifications,
+            ring_radius: v.effects.ring_radius,
+            road_tiles_left: v.effects.road_tiles_left,
+            surveying_roads: v.effects.surveying_roads,
+            builders: v.effects.builders,
+            builder_limit: v.effects.builder_limit,
+            foundation_limit: v.effects.foundation_limit,
+        },
         current: jobs(v.current),
         planned: jobs(v.planned),
         finished: jobs(v.finished),

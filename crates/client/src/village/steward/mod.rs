@@ -202,8 +202,8 @@ pub(super) fn present(client: &Client, scale: f64) {
 }
 
 pub(super) fn menu_order(client: &mut Client, code: u32) {
-    if (2..=4).contains(&code) {
-        vassal::order(client, code);
+    if code == 2 {
+        vassal::order(client);
         return;
     }
     let Some(steward_id) = super::production::selected(client)

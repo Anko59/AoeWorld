@@ -1,11 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
+import { patrolSelectionOrder } from "../../wire/handshake.js";
 import { fiveVillagerFixture } from "../fixtures/village.js";
 
 const stopOrder = 16;
 const patrolOrder = 40;
-const patrolSelectionOrder = 46;
 
 async function selection(page: Page, kind: string, group: boolean) {
   const orders: Buffer[] = [];

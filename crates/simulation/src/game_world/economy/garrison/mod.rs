@@ -259,7 +259,7 @@ impl GameWorld {
             };
             if let Some(load) = unit.carried
                 && self.accepts_delivery(dropoff_player, dropoff, load.kind)
-                && self.record_worker_delivery(unit.player, unit.kind, load)
+                && self.record_worker_delivery(unit.player, unit.kind, load, None)
             {
                 unit.carried = None;
             }

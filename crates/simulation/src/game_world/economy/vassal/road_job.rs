@@ -37,6 +37,10 @@ pub(super) struct Planner {
     tail: Vec<(TileCoord, u8, bool)>,
     tail_at: usize,
     search: Option<Search>,
+    trunk_slots: std::ops::Range<usize>,
+    frontage: Vec<TileCoord>,
+    frontage_at: usize,
+    frontage_slots: std::ops::Range<usize>,
 }
 impl std::fmt::Debug for Planner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -59,7 +63,11 @@ impl Planner {
         center: TileCoord,
         player: PlayerId,
         planned: &[Site],
+        density: u8,
     ) -> Option<Self> {
+        if density == 0 {
+            return None;
+        }
         let castle = w
             .player_buildings_of(player, BuildingKind::Castle)
             .find(|b| b.footprint.contains(center))?;
@@ -176,7 +184,9 @@ impl Planner {
             .collect();
 
         let mut tail = Vec::new();
-        for (c, (ox, oy)) in stubs {
+        let share = usize::from(density.min(50));
+        let stub_count = (stubs.len() * share).div_ceil(50);
+        for (c, (ox, oy)) in stubs.into_iter().take(stub_count) {
             for n in 1..1 + STUB {
                 tail.push((
                     TileCoord::new(c.x + ox * n, c.y + oy * n),
@@ -186,8 +196,27 @@ impl Planner {
             }
         }
         tail.extend(unfinished.into_iter().map(|tile| (tile, TIER_ROAD, true)));
+        // Slots describe the size of this domain's blueprint over the entire
+        // survey. Polls still use the same work quantum at every density.
+        let trunk_slots = 0..(nodes.len() * share).div_ceil(50);
+        let frontage_slots = 0..usize::from(density.saturating_sub(50)) * nodes.len() / 20;
+        let frontage = if frontage_slots.is_empty() {
+            Vec::new()
+        } else {
+            nodes
+                .iter()
+                .filter(|(_, out, _)| out.is_none())
+                .flat_map(|(rect, _, _)| perimeter(*rect))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        };
         Some(Self {
             net,
+            trunk_slots,
+            frontage,
+            frontage_at: 0,
+            frontage_slots,
             remaining: nodes
                 .into_iter()
                 .map(|(node, out, tier)| {
@@ -228,12 +257,12 @@ impl Planner {
                     }
                     self.search = None;
                 }
-            } else if let Some((index, _)) = self
-                .remaining
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, e)| (e.tier, e.nearest, e.center.y, e.center.x))
-            {
+            } else if let Some((index, _)) = self.trunk_slots.next().and_then(|_| {
+                self.remaining
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, e)| (e.tier, e.nearest, e.center.y, e.center.x))
+            }) {
                 let Endpoint {
                     node, out, tier, ..
                 } = self.remaining.swap_remove(index);
@@ -253,6 +282,22 @@ impl Planner {
                 } else {
                     view.lay(tile, tier);
                 }
+            } else if !self.frontage_slots.is_empty() && self.frontage_at < self.frontage.len() * 4
+            {
+                let tile = self.frontage[self.frontage_at % self.frontage.len()];
+                self.frontage_at += 1;
+                if !view.goals.contains(&tile)
+                    && view.free(tile)
+                    && [(0, -1), (-1, 0), (1, 0), (0, 1)]
+                        .into_iter()
+                        .any(|(dx, dy)| {
+                            let neighbour = TileCoord::new(tile.x + dx, tile.y + dy);
+                            view.goals.contains(&neighbour) && view.crossable(neighbour, tile)
+                        })
+                {
+                    view.lay(tile, TIER_GATE_ROAD);
+                    let _ = self.frontage_slots.next();
+                }
             } else {
                 return Some(std::mem::take(&mut view.out));
             }
@@ -265,7 +310,16 @@ impl Planner {
         h.update(
             format!(
                 "{:?}",
-                (&self.net, &self.remaining, &self.tail, self.tail_at)
+                (
+                    &self.net,
+                    &self.remaining,
+                    &self.tail,
+                    self.tail_at,
+                    &self.trunk_slots,
+                    &self.frontage,
+                    self.frontage_at,
+                    &self.frontage_slots
+                )
             )
             .as_bytes(),
         );

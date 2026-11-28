@@ -9,7 +9,8 @@ fn vassal_domains_are_spread_and_each_is_visited_every_period() {
     }
     advance(&mut w, 2);
     for &id in &ids {
-        w.issue_vassal_development(PlayerId(0), id, false).unwrap();
+        w.issue_vassal_settings(PlayerId(0), id, crate::VassalSettings::new(50, 50, 0))
+            .unwrap();
     }
     let mut visited = Vec::new();
     for tick in 20..60 {
@@ -60,7 +61,8 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
         w.spawn_villager(PlayerId(0), pos).unwrap();
         w.spawn_kind(PlayerId(0), UnitKind::Militia, pos).unwrap();
     }
-    w.issue_vassal_development(PlayerId(0), v, false).unwrap();
+    w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::new(50, 50, 0))
+        .unwrap();
     advance(&mut w, 40);
     let s = w.vassal_status(v).unwrap();
     assert_eq!(s.military, 20);
@@ -76,7 +78,8 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
     advance(&mut w, 40);
     before.food -= upkeep(w.tick().0) - paid;
     assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
-    w.issue_vassal_development(PlayerId(0), v, true).unwrap();
+    w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::default())
+        .unwrap();
     advance(&mut w, 20);
     assert!(!w.economy.dispatch.sites.is_empty());
     for _ in 0..60_000 {
@@ -116,7 +119,7 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
     assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, after);
     assert!(w.buildings().any(|b| b.kind.is_gate() && b.is_complete()));
     assert_eq!(
-        w.issue_vassal_development(PlayerId(1), v, false),
+        w.issue_vassal_settings(PlayerId(1), v, crate::VassalSettings::new(50, 50, 0)),
         Err(EconomyError::NotOwner)
     );
 }

@@ -15,7 +15,8 @@ mod validation;
 pub use aoe_core::CombatStance;
 pub use aoe_core::Formation;
 pub use garrison::{
-    GarrisonUnitState, StewardReport, StewardWait, VassalFocus, VassalJob, VassalJobs, VassalReport,
+    GarrisonUnitState, StewardReport, StewardWait, VassalEffects, VassalJob, VassalJobs,
+    VassalReport,
 };
 #[cfg(feature = "server-repair")]
 pub use sanitize::sanitize_server;
@@ -39,7 +40,7 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 39;
+pub const VERSION: u16 = 40;
 pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
 /// Coordinates in 32-tile chunks, then one row of x bits per local y.
 pub type OfficeZoneChunk = (TileCoord, [u32; 32]);

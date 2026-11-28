@@ -385,3 +385,8 @@ impl Default for Config {
         }
     }
 }
+
+/// Keep the economy free in peace. Under threat, widen defences and staff them
+/// faster while connecting fewer roads.
+pub(crate) const VASSAL_PEACE: [u8; 3] = [50, 50, 0];
+pub(crate) const VASSAL_THREAT: [u8; 3] = [65, 35, 65];

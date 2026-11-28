@@ -262,7 +262,7 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
     let mem = &mut *ctx.board;
     let name = tracked.name.as_str();
     match &tracked.order {
-        Order::StewardSettings { unit, .. } | Order::VassalDevelopment { unit, .. } => {
+        Order::StewardSettings { unit, .. } | Order::VassalSettings { unit, .. } => {
             mem.manager_settings.remove(&unit.0);
         }
         Order::GeneralTrain { unit, .. } => {

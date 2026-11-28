@@ -4,12 +4,12 @@ use crate::game_world::{
     Age, BuildingKind, ConstructionState, GameBuilding, GameUnit, GameWorldError, HitRecord,
     PlayerEconomy, ProductionEntry, RallyPoint,
 };
-use crate::game_world::{AnimalKind, Facing, StewardSettings, VassalFocus};
+use crate::game_world::{AnimalKind, Facing, StewardSettings, VassalSettings};
 use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 45;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 46;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -33,6 +33,7 @@ pub struct WorldSnapshot {
     pub buildings: Vec<BuildingRecord>,
     pub(crate) dispatch_sites: Vec<(EntityId, Option<EntityId>)>,
     pub(crate) dispatch_cursor: Option<EntityId>,
+    pub(crate) vassal_income: Vec<(EntityId, super::super::economy::Income)>,
     pub units: Vec<UnitRecord>,
     pub formations: Vec<FormationRecord>,
     pub animals: Vec<AnimalRecord>,
@@ -103,10 +104,7 @@ pub enum Management {
         /// Presence marks an owner march, and the flag records attack-move.
         owner_march: Option<bool>,
     },
-    Vassal {
-        development: bool,
-        focus: VassalFocus,
-    },
+    Vassal(VassalSettings),
 }
 
 impl WorldSnapshot {

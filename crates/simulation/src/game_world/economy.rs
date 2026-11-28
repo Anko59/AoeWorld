@@ -43,6 +43,7 @@ mod start_site;
 mod starting_kit;
 #[path = "economy/state/mod.rs"]
 mod state;
+pub(crate) use state::Income;
 mod tick;
 pub use gathering::GatherWork;
 pub(crate) use state::Economy;
@@ -64,8 +65,8 @@ pub use steward::{
 mod vassal;
 mod wall;
 pub use vassal::{
-    VASSAL_LIMIT, VASSAL_RADIUS, VassalFocus, VassalJob, VassalJobs, VassalSquad, VassalStatus,
-    VassalWait,
+    VASSAL_LIMIT, VASSAL_RADIUS, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad,
+    VassalStatus, VassalWait,
 };
 
 pub use buildings::{BUILDING_RULES, BuildingRules, trainable_units};
@@ -199,6 +200,8 @@ pub enum EconomyError {
     StewardExists,
     #[error("Steward settings are outside their allowed ranges")]
     InvalidStewardSettings,
+    #[error("Vassal slider values must be between 0 and 100")]
+    InvalidVassalSettings,
     #[error("entity does not exist")]
     UnknownEntity,
     #[error("the building garrison is full")]

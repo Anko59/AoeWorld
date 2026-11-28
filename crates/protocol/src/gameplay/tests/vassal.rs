@@ -1,21 +1,18 @@
 use super::*;
 
 #[test]
-fn vassal_development_order_appends_the_wire_discriminant() {
-    let order = ClientMessage::VassalDevelopmentOrder {
-        sequence: 1,
-        vassal_id: EntityId(2),
-        enabled: false,
-    };
-    let wire = encode_client(&order).unwrap();
-    assert_eq!(wire, [35, 1, 2, 0]);
-    assert_eq!(decode_client(&wire).unwrap(), order);
-}
-
-#[test]
 fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     let report = crate::VassalReport {
-        focus: crate::VassalFocus::Fortify,
+        settings: [45, 50, 65],
+        effects: crate::VassalEffects {
+            fortifications: [[6, 3], [40, 22], [5, 2]],
+            ring_radius: 70,
+            road_tiles_left: 40,
+            surveying_roads: true,
+            builders: 8,
+            builder_limit: 10,
+            foundation_limit: 24,
+        },
         current: crate::VassalJobs::default(),
         planned: crate::VassalJobs {
             count: 76,
@@ -31,7 +28,6 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
         finished: crate::VassalJobs::default(),
         military: 20,
         squads: [[6, 0, 0], [0, 0, 7], [0, 7, 0], [0; 3], [0; 3]],
-        development: true,
         developed: false,
         alert: true,
         next: Some(BuildingKind::WatchTower),
@@ -43,8 +39,9 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     assert_eq!(
         postcard::to_allocvec(&report).unwrap(),
         [
-            20, 1, 0, 1, 1, 14, 0, 1, 77, 1, 0, 0, 0, 0, 0, 76, 1, 14, 40, 42, 0, 0, 0, 0, 0, 0, 6,
-            0, 0, 0, 0, 7, 0, 7, 0, 0, 0, 0, 0, 0, 0,
+            20, 0, 1, 1, 14, 0, 1, 77, 1, 45, 50, 65, 6, 3, 40, 22, 5, 2, 70, 40, 1, 8, 10, 24, 0,
+            0, 0, 0, 76, 1, 14, 40, 42, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 7, 0, 7, 0, 0, 0, 0, 0, 0,
+            0,
         ]
     );
     let mut b = GameplayBuildingState {
@@ -92,19 +89,30 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     assert!(encode_server(&msg(b.clone())).is_err());
     let report = b.garrison[0].vassal.as_mut().unwrap();
     report.squads[0][0] = 6;
+    report.settings[1] = 101;
+    assert!(encode_server(&msg(b.clone())).is_err());
+    let report = b.garrison[0].vassal.as_mut().unwrap();
+    report.settings[1] = 50;
+    report.effects.fortifications[0][1] = 7;
+    assert!(encode_server(&msg(b.clone())).is_err());
+    let report = b.garrison[0].vassal.as_mut().unwrap();
+    report.effects.fortifications[0][1] = 3;
     report.planned.count = 0;
     assert!(encode_server(&msg(b)).is_err());
 }
 
 #[test]
-fn vassal_focus_order_has_the_current_golden_wire_form() {
-    let order = ClientMessage::VassalFocusOrder {
+fn vassal_settings_order_has_the_current_golden_wire_form() {
+    let order = ClientMessage::VassalSettingsOrder {
         sequence: 1,
         vassal_id: EntityId(2),
-        focus: crate::VassalFocus::Roads,
+        settings: [0, 73, 100],
     };
     let wire = encode_client(&order).unwrap();
-    assert_eq!(wire, [44, 1, 2, 1]);
+    assert_eq!(wire, [35, 1, 2, 0, 73, 100]);
     assert_eq!(decode_client(&wire).unwrap(), order);
-    assert!(decode_client(&[44, 1, 2, 2]).is_err());
+    for settings in [[101, 50, 50], [50, 101, 50], [50, 50, 101]] {
+        let [a, b, c] = settings;
+        assert!(decode_client(&[35, 1, 2, a, b, c]).is_err());
+    }
 }

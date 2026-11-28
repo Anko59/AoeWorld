@@ -2,7 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { nativeMenu } from "../fixtures/native-menu.js";
 
-test("General and Steward ranges share art, values and keyboard and pointer input", async ({
+test("General, Steward and Vassal ranges share art, values and keyboard and pointer input", async ({
   page,
 }) => {
   test.setTimeout(90_000);
@@ -18,12 +18,12 @@ test("General and Steward ranges share art, values and keyboard and pointer inpu
   const inputs = page.locator(
     "#selection .menu-slider input[type=range]:visible",
   );
-  for (const section of ["general", "steward"]) {
+  for (const section of ["general", "steward", "castle"]) {
     await page.evaluate(
       (section) => Reflect.get(window, "__h")[section]("trainer", 0),
       section,
     );
-    await expect(inputs).toHaveCount(5);
+    await expect(inputs).toHaveCount(section === "castle" ? 3 : 5);
     for (const slider of await inputs.all()) {
       await expect(slider).toHaveCSS("appearance", "none");
       const before = Number(await slider.inputValue());
@@ -32,7 +32,7 @@ test("General and Steward ranges share art, values and keyboard and pointer inpu
       const value = before + (before === 100 ? -step : step);
       await expect(slider).toHaveValue(String(value));
       await expect(slider.locator("+ output")).toHaveText(
-        section === "general" ? `${value}%` : String(value),
+        section === "steward" ? String(value) : `${value}%`,
       );
       const box = await slider.boundingBox();
       if (!box) throw new Error("Slider missing");

@@ -1,8 +1,9 @@
 use super::{Deserialize, Serialize, WorldSnapshot};
 use crate::gameplay_match::history::SavedHistory;
 
-/// Save envelope with imported roster effects, native projectiles and match history.
-pub const SAVE_VERSION: u16 = 39;
+/// Save envelope with civilisation rules, imported roster effects, native
+/// projectiles, Vassal development, match history, match statistics and a sealed journal cursor.
+pub const SAVE_VERSION: u16 = 40;
 #[derive(Serialize, Deserialize)]
 pub(super) struct SaveSeat {
     pub(super) primary_unit_id: u32,
