@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../../wire/handshake.js";
 import {
   darkAgeState,
   playerEconomyTail,
@@ -35,7 +36,7 @@ export async function workerFixture(
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             0,
             0,

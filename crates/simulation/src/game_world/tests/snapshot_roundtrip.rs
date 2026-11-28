@@ -71,8 +71,8 @@ fn view(world: &GameWorld) -> String {
             b.hp,
             b.work_done,
             b.work_total,
-            b.training_queue.len(),
-            b.research
+            b.production_queue.len(),
+            b.research_head()
         );
     }
     text
@@ -396,7 +396,7 @@ fn a_save_resumes_at_the_same_game_time_at_another_rate() {
         5,
         "ten ticks at 20 Hz"
     );
-    let entry = |w: &GameWorld| w.building(center).unwrap().training_queue[0];
+    let entry = |w: &GameWorld| w.building(center).unwrap().production_queue[0];
     let (before, after) = (entry(&saved), entry(&restored));
     assert_eq!(after.total_ticks * 2, before.total_ticks);
     assert_eq!(after.progress_ticks * 2, before.progress_ticks);
@@ -404,7 +404,7 @@ fn a_save_resumes_at_the_same_game_time_at_another_rate() {
     assert_eq!(again.tick, snapshot.tick);
     let queue = |s: &WorldSnapshot| {
         let b = s.buildings.iter().find(|b| b.id == center).unwrap();
-        b.training_queue.clone()
+        b.production_queue.clone()
     };
     assert_eq!(queue(&again), queue(&snapshot));
 }

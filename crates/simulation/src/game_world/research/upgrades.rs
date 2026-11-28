@@ -213,9 +213,9 @@ impl GameWorld {
             .filter(|b| b.player == player)
         {
             self.vision.dirty_buildings.insert(b.id);
-            for e in &mut b.training_queue {
-                if e.kind == from {
-                    e.kind = to;
+            for e in &mut b.production_queue {
+                if e.kind.unit() == Some(from) {
+                    e.kind = crate::ProductionKind::Unit(to);
                     if let Some(training) = crate::unit_combat(to).training {
                         let total =
                             u64::from(training.seconds) * u64::from(self.config.tick_hz) * 100

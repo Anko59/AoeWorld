@@ -72,9 +72,8 @@ impl GameWorld {
                 b.player == owner
                     && b.hp > 0
                     && b.is_complete()
-                    && b.training_queue
-                        .front()
-                        .is_some_and(|entry| entry.kind == kind)
+                    && b.training_head()
+                        .is_some_and(|entry| entry.kind.unit() == Some(kind))
             }) {
                 continue;
             }

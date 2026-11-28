@@ -57,7 +57,6 @@ pub(crate) enum Availability {
     RequiresFeudal,
     Researched,
     ResearchBusy,
-    TrainingBusy,
     Food,
     Wood,
     Gold,
@@ -138,11 +137,11 @@ pub(crate) fn research(
             Availability::RequiresFeudal
         };
     }
-    if b.research.is_some() || duplicate {
+    if duplicate {
         return Availability::ResearchBusy;
     }
-    if !b.training_queue.is_empty() {
-        return Availability::TrainingBusy;
+    if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
+        return Availability::QueueFull;
     }
     if (completed & r.building_kinds).count_ones() < u32::from(r.building_count) {
         return Availability::Requirement;
@@ -182,10 +181,7 @@ pub(crate) fn training(
             Availability::RequiresFeudal
         };
     }
-    if b.research.is_some() {
-        return Availability::ResearchBusy;
-    }
-    if b.training_queue.len() >= aoe_protocol::MAX_TRAINING_QUEUE {
+    if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
     }
     let Some(need) = training_cost(kind) else {

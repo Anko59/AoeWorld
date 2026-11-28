@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../../wire/handshake.js";
 import type { Page, WebSocketRoute } from "@playwright/test";
 import {
   scoutCombat,
@@ -43,7 +44,7 @@ export async function fiveVillagerFixture(
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             0,
             0,

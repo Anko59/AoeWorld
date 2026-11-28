@@ -102,10 +102,12 @@ export function initInterface() {
     while (at < values.length) {
       const [id, kind, length, elapsed, total] = values.subarray(at, at + 5);
       at += 5;
-      const units = Array.from(values.subarray(at, at + length));
-      if (state.selected.length === 1) state.queue = { elapsed, total, units };
-      else state.trainingRows.push([id, kind, units]);
-      at += length;
+      const entries = [];
+      for (let i = 0; i < length; i++, at += 3) {
+        entries.push(Array.from(values.subarray(at, at + 3)));
+      }
+      if (state.selected.length === 1) state.queue = { id, elapsed, total, entries };
+      else state.trainingRows.push({ id, kind, entries, elapsed, total });
     }
     update(state);
   }};

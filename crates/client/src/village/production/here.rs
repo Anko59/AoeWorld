@@ -49,7 +49,7 @@ pub(super) fn plan(
     let queued: usize = buildings
         .iter()
         .filter(|b| b.player == owner && b.hp > 0)
-        .map(|b| b.training_queue.len())
+        .map(|b| b.production_queue.len())
         .sum();
     population = population.saturating_add(queued as u32);
     let mut rally_count = 0;
@@ -61,7 +61,7 @@ pub(super) fn plan(
             break;
         }
         let queued = |b: &GameplayBuildingState| {
-            b.training_queue.len()
+            b.production_queue.len()
                 + pending.count(b.id)
                 + result.iter().filter(|id| **id == b.id).count()
         };
@@ -69,7 +69,7 @@ pub(super) fn plan(
             .iter()
             .filter(|b| {
                 b.hp > 0
-                    && queued(b) < aoe_protocol::MAX_TRAINING_QUEUE
+                    && queued(b) < aoe_protocol::MAX_PRODUCTION_QUEUE
                     && (request.kind != UnitKind::Steward
                         || (!occupied(b) && pending.count(b.id) == 0 && !result.contains(&b.id)))
                     && matches!(

@@ -118,8 +118,11 @@ impl GameWorld {
         let gathered = changed.len();
         self.advance_gathering(sink, &mut changed);
         probe(TickPhase::Gathering);
-        self.advance_research(&mut changed);
+        let training_next = self.advance_research(&mut changed);
         self.advance_training(&mut changed);
+        for building in training_next {
+            self.start_production_head(building);
+        }
         probe(TickPhase::ResearchTraining);
         self.with_order_issuer(crate::OrderIssuer::Vassal, |w| {
             w.advance_vassals(&mut changed)

@@ -91,13 +91,13 @@ impl QueueTimers {
 
     pub(crate) fn project<'a>(&self, mut b: Cow<'a, GameBuilding>) -> Cow<'a, GameBuilding> {
         // Nothing queued or researched: nothing to bring up to date.
-        if b.training_queue.is_empty() && b.research.is_none() {
+        if b.production_queue.is_empty() {
             return b;
         }
         let train = self.training.elapsed(b.id, self.training.tick);
         let research = self.research.elapsed(b.id, self.research.tick);
         if train > 0
-            && let Some(entry) = b.to_mut().training_queue.front_mut()
+            && let Some(entry) = b.to_mut().training_head_mut()
         {
             entry.progress_ticks = entry
                 .progress_ticks
@@ -105,7 +105,7 @@ impl QueueTimers {
                 .min(entry.total_ticks);
         }
         if research > 0
-            && let Some(entry) = &mut b.to_mut().research
+            && let Some(entry) = b.to_mut().research_head_mut()
         {
             entry.progress_ticks = entry
                 .progress_ticks

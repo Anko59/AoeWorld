@@ -169,8 +169,8 @@ fn farming_showcase_starts_with_twenty_four_workers_and_empty_farmland() {
     );
     assert_eq!(
         w.player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
-            .flat_map(|b| b.training_queue.iter().copied().collect::<Vec<_>>())
-            .filter(|entry| entry.kind == UnitKind::Villager)
+            .flat_map(|b| b.queued_units().collect::<Vec<_>>())
+            .filter(|&kind| kind == UnitKind::Villager)
             .count(),
         0,
         "the capture must not add newly trained villagers"

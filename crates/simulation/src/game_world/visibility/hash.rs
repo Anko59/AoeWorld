@@ -48,17 +48,7 @@ impl Vision {
                 }
                 hash.update(&b.food_remaining.map_or(u32::MAX, u32::from).to_le_bytes());
                 crate::game_world::combat::hash_hit(hash, b.last_hit);
-                hash.update(&[b.research.map_or(255, |r| r.tech as u8)]);
-                if let Some(r) = b.research {
-                    hash.update(&r.progress_ticks.to_le_bytes());
-                    hash.update(&r.total_ticks.to_le_bytes());
-                }
-                hash.update(&(b.training_queue.len() as u64).to_le_bytes());
-                for e in &b.training_queue {
-                    hash.update(&[e.kind as u8]);
-                    hash.update(&e.progress_ticks.to_le_bytes());
-                    hash.update(&e.total_ticks.to_le_bytes());
-                }
+                super::super::economy::training::production::hash_production(hash, b);
             }
             hash.update(&(player.ghost_order.len() as u64).to_le_bytes());
             for id in &player.ghost_order {

@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../wire/handshake.js";
 import { expect, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { syntheticChunk } from "../synthetic-map.js";
@@ -70,9 +71,8 @@ export async function bundleProof(page: Page, url: string, film = false) {
     ...uint(hp),
     8,
     ...(kind === 5 ? [1, ...uint(375)] : [0]),
-    0,
-    0,
-    0,
+    0, // Production queue
+    0, // Last hit
     2,
     0,
     0,
@@ -113,7 +113,7 @@ export async function bundleProof(page: Page, url: string, film = false) {
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             0,
             0,

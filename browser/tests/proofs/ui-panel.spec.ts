@@ -246,6 +246,6 @@ test("local original panel proof with real selection and training", async ({
     timeout: 85_000,
   });
   await page.locator("#train-villager").click();
-  await expect(page.locator("#training-queue .unit-token")).toHaveCount(1);
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(1);
   await capture("barracks-queue");
 });

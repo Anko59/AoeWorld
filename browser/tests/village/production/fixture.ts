@@ -11,11 +11,13 @@ export type ProductionBuilding = {
   constructionProgress?: number;
   queue?: number[];
   progress?: number;
-  research?: number;
+  production?: ({ id: number; unit: number } | { id: number; tech: number })[];
 };
 export function productionBuilding(b: ProductionBuilding) {
   const side = b.kind === 0 ? 4 : b.kind === 2 ? 2 : 3;
-  const queue = b.queue ?? [];
+  const queue =
+    b.production ??
+    (b.queue ?? []).map((unit, index) => ({ id: index + 1, unit }));
   return [
     b.id,
     b.player ?? 0,
@@ -31,14 +33,12 @@ export function productionBuilding(b: ProductionBuilding) {
     8,
     0,
     queue.length,
-    ...queue.flatMap((kind, i) => [
-      kind,
+    ...queue.flatMap((entry, i) => [
+      ...uint(entry.id),
+      ...("unit" in entry ? [0, entry.unit] : [1, entry.tech]),
       ...uint(i === 0 ? (b.progress ?? 0) : 0),
       ...uint(500),
     ]),
-    ...(b.research === undefined
-      ? [0]
-      : [1, b.research, ...uint(b.progress ?? 0), ...uint(500)]),
     0,
     0,
     0,

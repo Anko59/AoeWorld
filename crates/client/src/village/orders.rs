@@ -18,23 +18,6 @@ pub(super) fn send(client: &mut Client, message: Message) -> bool {
     }
 }
 
-pub(super) fn cancel_training(client: &mut Client) {
-    let Some(building) =
-        super::production::selected(client).filter(|building| building.player == owner(client))
-    else {
-        return;
-    };
-    let building_id = building.id;
-    let sequence = client.next_sequence;
-    send(
-        client,
-        Message::CancelTrainingOrder {
-            sequence,
-            building_id,
-        },
-    );
-}
-
 pub(in super::super) fn cancel_move_mode(client: &mut Client) {
     client.village.clear_move_cursor();
     let _ = client.canvas.set_attribute("data-order-mode", "");

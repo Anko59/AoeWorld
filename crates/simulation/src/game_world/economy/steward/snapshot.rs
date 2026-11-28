@@ -237,18 +237,18 @@ impl GameWorld {
         }
         let queued = buildings
             .iter()
-            .flat_map(|b| &b.training_queue)
-            .filter(|entry| entry.kind == UnitKind::Villager)
+            .flat_map(|b| b.queued_units())
+            .filter(|&kind| kind == UnitKind::Villager)
             .count();
         let villagers = units.len() + garrisoned;
         // Pending population is player-wide and changes while a census runs.
         let global_queued = self
             .economy
             .active_training
-            .iter()
+            .union(&self.economy.active_research)
             .filter_map(|id| stored.get(id))
             .filter(|b| b.player == player)
-            .map(|b| b.training_queue.len())
+            .map(|b| b.queued_units().count())
             .sum();
         buildings.sort_unstable_by_key(|b| b.id);
         Some(Snapshot {

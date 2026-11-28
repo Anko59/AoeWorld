@@ -125,7 +125,8 @@ fn military_research_enforces_age_cost_cancellation_site_and_exact_duration() {
             (paid.food, paid.gold),
             (before.food - food, before.gold - gold)
         );
-        w.issue_cancel_research(PlayerId(0), site).unwrap();
+        w.cancel_production_head_for_test(PlayerId(0), site)
+            .unwrap();
         assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
         w.issue_research(PlayerId(0), site, tech).unwrap();
         advance(&mut w, seconds * 20 - 1);

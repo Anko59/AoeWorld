@@ -206,12 +206,12 @@ for (const bug of [18, 14, 9, 8, 6, 16, 12]) {
           await page
             .locator("#train-villager")
             .click({ clickCount: 15, delay: 25 });
-          await expect(page.locator("#training-label")).toContainText(
+          await expect(page.locator("#production-label")).toContainText(
             "Waiting for housing",
             { timeout: 20_000 },
           );
           await expect(
-            page.locator("#training-queue .unit-token"),
+            page.locator("#production-queue .unit-token"),
           ).not.toHaveCount(0);
         }
         if (stoppedSite) {
@@ -415,7 +415,7 @@ for (const bug of [18, 14, 9, 8, 6, 16, 12]) {
                 document.querySelectorAll(".dock-btn kbd"),
               ).map((n) => n.getBoundingClientRect().toJSON()),
               queue: Array.from(
-                document.querySelectorAll("#training-queue .unit-token"),
+                document.querySelectorAll("#production-queue .unit-token"),
               ).map((n) => n.getBoundingClientRect().toJSON()),
               garrison: Array.from(
                 document.querySelectorAll("#garrison-units button"),

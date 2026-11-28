@@ -19,6 +19,13 @@ impl GameplayService {
             | GameplayClientMessage::TributeOrder { .. } => {
                 super::diplomacy::dispatch(service, session_id, message).await
             }
+            GameplayClientMessage::TrainOrder { .. }
+            | GameplayClientMessage::TrainBatchOrder { .. }
+            | GameplayClientMessage::ResearchOrder { .. }
+            | GameplayClientMessage::CancelProductionOrder { .. }
+            | GameplayClientMessage::CancelProductionBatchOrder { .. } => {
+                super::production::dispatch(service, session_id, message).await
+            }
             GameplayClientMessage::RelicOrder { sequence, action } => {
                 service
                     .queue_command(session_id, sequence, super::PendingAction::Relic(action))
@@ -112,15 +119,6 @@ impl GameplayService {
                         entity_ids,
                         destination,
                     )
-                    .await
-            }
-            GameplayClientMessage::TrainBatchOrder {
-                sequence,
-                kind,
-                building_ids,
-            } => {
-                service
-                    .queue_train_batch(session_id, sequence, building_ids, kind)
                     .await
             }
             GameplayClientMessage::FormationOrder {
@@ -226,14 +224,6 @@ impl GameplayService {
                     .queue_gather(session_id, sequence, entity_id, resource_id)
                     .await
             }
-            GameplayClientMessage::CancelTrainingOrder {
-                sequence,
-                building_id,
-            } => {
-                service
-                    .queue_cancel_training(session_id, sequence, building_id)
-                    .await
-            }
             GameplayClientMessage::TradeOrder {
                 sequence,
                 entity_id,
@@ -334,15 +324,6 @@ impl GameplayService {
                     .queue_farm_reseed(session_id, sequence, building_id, add)
                     .await
             }
-            GameplayClientMessage::TrainOrder {
-                sequence,
-                building_id,
-                kind,
-            } => {
-                service
-                    .queue_train(session_id, sequence, building_id, kind)
-                    .await
-            }
             GameplayClientMessage::AttackOrder {
                 sequence,
                 entity_id,
@@ -410,23 +391,6 @@ impl GameplayService {
             } => {
                 service
                     .queue_farm(session_id, sequence, entity_id, farm_id)
-                    .await
-            }
-            GameplayClientMessage::ResearchOrder {
-                sequence,
-                building_id,
-                tech,
-            } => {
-                service
-                    .queue_research(session_id, sequence, building_id, tech)
-                    .await
-            }
-            GameplayClientMessage::CancelResearch {
-                sequence,
-                building_id,
-            } => {
-                service
-                    .queue_cancel_research(session_id, sequence, building_id)
                     .await
             }
             GameplayClientMessage::HuntOrder {

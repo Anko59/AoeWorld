@@ -84,7 +84,7 @@ fn training_charges_food_on_acceptance_completes_at_twenty_five_seconds() {
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
         150
     );
-    assert_eq!(world.building(center).unwrap().training_queue.len(), 1);
+    assert_eq!(world.building(center).unwrap().production_queue.len(), 1);
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().population_used,
         4
@@ -92,7 +92,7 @@ fn training_charges_food_on_acceptance_completes_at_twenty_five_seconds() {
     advance(&mut world, 499);
     assert_eq!(world.unit_count(), 4);
     assert_eq!(
-        world.building(center).unwrap().training_queue[0].progress_ticks,
+        world.building(center).unwrap().production_queue[0].progress_ticks,
         499
     );
     world.advance();
@@ -101,7 +101,7 @@ fn training_charges_food_on_acceptance_completes_at_twenty_five_seconds() {
         world.player_economy(PlayerId(0)).unwrap().population_used,
         5
     );
-    assert!(world.building(center).unwrap().training_queue.is_empty());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     let new_unit = world.units().max_by_key(|unit| unit.id).unwrap();
     assert_eq!(new_unit.kind, UnitKind::Villager);
     assert!(world.tile_passable(new_unit.position.tile_floor()));
@@ -151,7 +151,7 @@ fn queued_training_finishes_and_refusals_are_atomic_and_typed() {
     advance(&mut world, 1000);
     assert_eq!(world.unit_count(), 5);
     assert_eq!(
-        world.building(center).unwrap().training_queue[0].progress_ticks,
+        world.building(center).unwrap().production_queue[0].progress_ticks,
         0
     );
     world
@@ -164,7 +164,7 @@ fn queued_training_finishes_and_refusals_are_atomic_and_typed() {
         .unwrap();
     advance(&mut world, 500);
     assert_eq!(world.unit_count(), 6);
-    assert!(world.building(center).unwrap().training_queue.is_empty());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn food_queue_and_serial_training_limits_use_one_rules_table() {
             .issue_train(PlayerId(0), center, UnitKind::Villager)
             .unwrap();
     }
-    assert_eq!(VILLAGE_RULES.training_queue_limit, 15);
+    assert_eq!(VILLAGE_RULES.production_queue_limit, 15);
     let before = world.canonical_hash();
     assert_eq!(
         world.issue_train(PlayerId(0), center, UnitKind::Villager),
@@ -187,14 +187,14 @@ fn food_queue_and_serial_training_limits_use_one_rules_table() {
     assert_eq!(world.canonical_hash(), before);
     advance(&mut world, 500);
     assert_eq!(world.unit_count(), 5);
-    assert_eq!(world.building(center).unwrap().training_queue.len(), 14);
+    assert_eq!(world.building(center).unwrap().production_queue.len(), 14);
     assert_eq!(
-        world.building(center).unwrap().training_queue[0].progress_ticks,
+        world.building(center).unwrap().production_queue[0].progress_ticks,
         0
     );
     advance(&mut world, 7000);
     assert_eq!(world.unit_count(), 19);
-    assert!(world.building(center).unwrap().training_queue.is_empty());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
         50 - 6 // Six game minutes of upkeep for the starting Scout.
@@ -240,7 +240,7 @@ fn blocked_spawn_waits_without_losing_the_completed_villager_or_food() {
     advance(&mut world, 600);
     assert_eq!(world.unit_count(), count);
     assert_eq!(
-        world.building(center).unwrap().training_queue[0].progress_ticks,
+        world.building(center).unwrap().production_queue[0].progress_ticks,
         500
     );
     assert_eq!(
@@ -450,6 +450,7 @@ fn rally_accepts_a_remembered_resource_but_rejects_an_unexplored_one() {
     );
 }
 
+mod mixed;
 mod population;
 mod queues;
 mod timers;

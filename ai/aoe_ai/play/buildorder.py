@@ -109,7 +109,7 @@ def wants_loom(ctx: Context) -> bool:
 def unpaid_age_up_barracks(ctx: Context) -> bool:
     """The age-up's first Barracks must precede discretionary wood drop-offs."""
     return ((ctx.feudal and not ctx.castle or
-             ctx.center is not None and ctx.center.researching == Tech.FEUDAL_AGE)
+             ctx.center is not None and Tech.FEUDAL_AGE in ctx.center.queued_technologies)
             and not any(b.kind == BuildingKind.BARRACKS for b in ctx.buildings)
             and not any(p.kind == BuildingKind.BARRACKS for p in ctx.board.plans))
 
@@ -125,7 +125,7 @@ def farm_wood_reserve(ctx: Context) -> int:
         p.kind == BuildingKind.BARRACKS for p in ctx.board.plans
     )
     advancing = (ctx.feudal or len(ctx.villagers) >= ctx.config.feudal_villagers
-                 or (ctx.center is not None and ctx.center.researching == Tech.FEUDAL_AGE))
+                 or (ctx.center is not None and Tech.FEUDAL_AGE in ctx.center.queued_technologies))
     return ctx.config.wood_reserve + (building_cost(BuildingKind.BARRACKS)[1]
                                       if advancing and not placed else 0)
 
@@ -199,7 +199,7 @@ def wanted_buildings(ctx: Context) -> list[tuple[BuildingKind, int]]:
     resources, see :class:`Constructor`."""
     if not ctx.feudal:
         # The Barracks is a Dark Age building: raise it while the age researches.
-        if ctx.center is not None and ctx.center.researching == Tech.FEUDAL_AGE:
+        if ctx.center is not None and Tech.FEUDAL_AGE in ctx.center.queued_technologies:
             return [(BuildingKind.BARRACKS, 1)]
         return []
     if unpaid_age_up_barracks(ctx):
@@ -215,7 +215,7 @@ def wanted_buildings(ctx: Context) -> list[tuple[BuildingKind, int]]:
     urgent_market = wants_urgent_market(ctx)
     if urgent_market:
         wants.append((BuildingKind.MARKET, 1))
-    if ctx.castle or (ctx.center is not None and ctx.center.researching == Tech.CASTLE_AGE):
+    if ctx.castle or (ctx.center is not None and Tech.CASTLE_AGE in ctx.center.queued_technologies):
         wants.insert(2, (BuildingKind.STABLE, max(1, ctx.count(BuildingKind.TOWN_CENTER, complete=True) // 2)))
     # The Imperial Age buildings come before the second Barracks and Range:
     # they are the age's prerequisite, the extra production is not.

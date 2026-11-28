@@ -31,16 +31,16 @@ test("connected pages both control the human seat and closing one keeps the othe
 
   await page.locator("#train-villager").click();
   for (const view of [page, second]) {
-    await expect(view.locator("#training-queue .unit-token")).toHaveCount(1);
+    await expect(view.locator("#production-queue .unit-token")).toHaveCount(1);
   }
   await second.locator("#train-villager").click();
   for (const view of [page, second]) {
-    await expect(view.locator("#training-queue .unit-token")).toHaveCount(2);
+    await expect(view.locator("#production-queue .unit-token")).toHaveCount(2);
     await expect(view.locator("#connection")).toHaveText("connected");
   }
   await page.close();
   await second.locator("#train-villager").click();
-  await expect(second.locator("#training-queue .unit-token")).toHaveCount(3);
+  await expect(second.locator("#production-queue .unit-token")).toHaveCount(3);
   await expect(second.locator("#stockpile-food")).toHaveText("50");
   await expect(second.locator("#connection")).toHaveText("connected");
 });

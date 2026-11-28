@@ -65,3 +65,38 @@ test("the original DE pack resolves every research and unit portrait", async ({
   expect(icons.missingUnits).toEqual([]);
   expect(icons.fishTrap).toBe(true);
 });
+
+test("mixed selection queue shows head progress and cancels the clicked entry", async ({
+  page,
+}) => {
+  const center = {
+    id: 40,
+    kind: 0,
+    x: 8187,
+    y: 8190,
+    progress: 125,
+    production: [
+      { id: 4, unit: 0 },
+      { id: 9, tech: 0 },
+      { id: 10, unit: 0 },
+    ],
+  };
+  const { commands } = await productionFixture(page, [center]);
+  await page.keyboard.press("h");
+  const queue = page.locator("#production-queue");
+  const items = queue.getByRole("button");
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toHaveAccessibleName(/Cancel Villager/);
+  await expect(items.nth(1)).toHaveAccessibleName(/Cancel Loom/);
+  await expect(items.nth(2)).toHaveAccessibleName(/Cancel Villager/);
+  await expect(queue.getByRole("progressbar")).toHaveJSProperty("value", 25);
+  await expect(page.locator("#train-villager")).toBeEnabled();
+  await items.nth(1).click();
+  await expect
+    .poll(() => commands.find((command) => command[0] === 6)?.slice(2))
+    .toEqual([40, 9]);
+  await items.nth(2).click({ modifiers: ["Shift"] });
+  await expect
+    .poll(() => commands.find((command) => command[0] === 14)?.slice(2))
+    .toEqual([40, 10]);
+});

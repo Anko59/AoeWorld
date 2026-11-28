@@ -28,8 +28,6 @@ impl GameWorld {
         if building.kind == BuildingKind::Road && building.is_complete() {
             self.economy.roads.remove(&building.footprint.min);
         }
-        self.economy.active_training.remove(&id);
-        self.economy.active_research.remove(&id);
         if building.is_unstarted() {
             self.remove_foundation_reservation(
                 id,

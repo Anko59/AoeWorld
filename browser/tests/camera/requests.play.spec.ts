@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../wire/handshake.js";
 import { expect } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
@@ -51,7 +52,7 @@ test("camera demand aborts a full old window without backoff or exceeding 64", a
   const center = unsigned((8192 * 1024 + 512) * 2);
   const welcome = Buffer.from([
     0,
-    36,
+    gameplayVersion,
     1,
     1,
     ...Array<number>(32).fill(2),

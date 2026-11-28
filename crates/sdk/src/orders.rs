@@ -165,15 +165,14 @@ pub enum Order {
         building: EntityId,
         kind: UnitKind,
     },
-    CancelTraining {
+    CancelProduction {
         building: EntityId,
+        entry_id: u64,
+        batch: bool,
     },
     Research {
         building: EntityId,
         tech: Tech,
-    },
-    CancelResearch {
-        building: EntityId,
     },
     /// Attack a visible foreign unit or building.
     Attack {
@@ -412,18 +411,29 @@ impl Order {
                 building_id: building,
                 kind,
             },
-            Order::CancelTraining { building } => M::CancelTrainingOrder {
-                sequence,
-                building_id: building,
-            },
+            Order::CancelProduction {
+                building,
+                entry_id,
+                batch,
+            } => {
+                if batch {
+                    M::CancelProductionBatchOrder {
+                        sequence,
+                        building_id: building,
+                        entry_id,
+                    }
+                } else {
+                    M::CancelProductionOrder {
+                        sequence,
+                        building_id: building,
+                        entry_id,
+                    }
+                }
+            }
             Order::Research { building, tech } => M::ResearchOrder {
                 sequence,
                 building_id: building,
                 tech,
-            },
-            Order::CancelResearch { building } => M::CancelResearch {
-                sequence,
-                building_id: building,
             },
             Order::Attack { unit, target } => M::AttackOrder {
                 sequence,

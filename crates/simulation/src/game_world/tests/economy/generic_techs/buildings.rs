@@ -268,16 +268,16 @@ fn conscription_shortens_military_training_but_not_siege_or_villagers() {
     let workshop = place(&mut w, BuildingKind::SiegeWorkshop, 1);
     w.issue_train(PlayerId(0), barracks, UnitKind::Militia)
         .unwrap();
-    let queued = w.building(barracks).unwrap().training_queue[0].total_ticks;
+    let queued = w.building(barracks).unwrap().production_queue[0].total_ticks;
     learn(&mut w, Tech::Conscription);
     assert_eq!(
-        w.building(barracks).unwrap().training_queue[0].total_ticks,
+        w.building(barracks).unwrap().production_queue[0].total_ticks,
         queued * 100 / 133
     );
     w.issue_train(PlayerId(0), barracks, UnitKind::Militia)
         .unwrap();
     assert_eq!(
-        w.building(barracks).unwrap().training_queue[1].total_ticks,
+        w.building(barracks).unwrap().production_queue[1].total_ticks,
         queued * 100 / 133
     );
     w.issue_train(PlayerId(0), workshop, UnitKind::BatteringRam)
@@ -287,12 +287,12 @@ fn conscription_shortens_military_training_but_not_siege_or_villagers() {
         .unwrap()
         .seconds;
     assert_eq!(
-        w.building(workshop).unwrap().training_queue[0].total_ticks,
+        w.building(workshop).unwrap().production_queue[0].total_ticks,
         u64::from(ram) * u64::from(w.config().tick_hz)
     );
     w.issue_train(PlayerId(0), tc, UnitKind::Villager).unwrap();
     assert_eq!(
-        w.building(tc).unwrap().training_queue[0].total_ticks,
+        w.building(tc).unwrap().production_queue[0].total_ticks,
         u64::from(crate::VILLAGE_RULES.villager_training_seconds) * u64::from(w.config().tick_hz)
     );
 }

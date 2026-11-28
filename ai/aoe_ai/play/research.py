@@ -25,7 +25,7 @@ class ResearchManager:
         if stage == buildorder.IMPERIAL_ADVANCE:
             # Everything for the age stands: hold villagers and soldiers until
             # it is bought, then resume while it researches.
-            if center.researching is None:
+            if not center.queued_technologies:
                 ctx.saving_castle = True
                 ctx.hold_military_training = True
                 ctx.hold_town_center = True
@@ -56,7 +56,8 @@ class ResearchManager:
 
     def research(self, ctx: Context, tech: Tech, building) -> bool:
         key = "research:" + str(tech)
-        if any(b.researching == tech for b in ctx.buildings) or building.researching is not None or ctx.board.cooling(key, ctx.tick):
+        if (any(tech in b.queued_technologies for b in ctx.buildings)
+                or building.queued_technologies or ctx.board.cooling(key, ctx.tick)):
             return False
         cost = research_price(tech)
         if ctx.can_afford(cost):
@@ -73,7 +74,7 @@ class ResearchManager:
 
     def upgrades(self, ctx: Context) -> None:
         researched = set(ctx.economy.researched)
-        active = {b.researching for b in ctx.buildings if b.researching is not None}
+        active = {tech for b in ctx.buildings for tech in b.queued_technologies}
         pending = [order for order in ctx.board.tracked.values() if order.name == "research"]
         active.update(order.args[1] for order in pending)
         pending_buildings = {order.args[0] for order in pending}
@@ -83,7 +84,7 @@ class ResearchManager:
         for building in ctx.buildings:
             if building.complete:
                 complete.add(building.kind)
-                if building.researching is None and building.id not in pending_buildings:
+                if not building.queued_technologies and building.id not in pending_buildings:
                     sites[building.kind].append(building)
                 else:
                     researching_kinds.add(building.kind)

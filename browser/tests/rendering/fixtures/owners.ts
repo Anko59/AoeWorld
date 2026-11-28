@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../../wire/handshake.js";
 import type { Page } from "@playwright/test";
 import { scoutCombat, villagerCombat } from "../../wire/combat.js";
 import {
@@ -42,7 +43,7 @@ export async function ownersFixture(page: Page, awayFromPlace = 0) {
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             0,
             0,

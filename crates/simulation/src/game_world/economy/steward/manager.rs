@@ -277,7 +277,7 @@ impl GameWorld {
                 continue;
             }
             wait = StewardWait::Growing;
-            if b.research.is_some() || !b.training_queue.is_empty() {
+            if !b.production_queue.is_empty() {
                 continue;
             }
             let Some(p) = self.player_economy(s.player) else {

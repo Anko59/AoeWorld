@@ -395,7 +395,7 @@ fn training_can_spawn_on_an_embarked_passengers_vacated_bank_tile() {
         .issue_train(PlayerId(0), center, UnitKind::Villager)
         .unwrap();
     advance(&mut world, 25 * 20);
-    assert!(world.building(center).unwrap().training_queue.is_empty());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().population_used,
         population + 1

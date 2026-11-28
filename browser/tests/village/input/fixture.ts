@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../../wire/handshake.js";
 import { expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
@@ -58,9 +59,8 @@ export function building(
     ...uint(900),
     4,
     ...(food === undefined ? [0] : [1, ...uint(food)]),
-    0,
-    0,
-    0,
+    0, // Production queue
+    0, // Last hit
     age,
     0,
     0,
@@ -123,7 +123,7 @@ export async function inputFixture(
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             0,
             0,

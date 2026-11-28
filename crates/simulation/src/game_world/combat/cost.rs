@@ -21,18 +21,11 @@ impl GameWorld {
         Some(training)
     }
 
-    /// Pay the full cost of `kind` or change nothing. Call when queueing.
-    pub fn pay_unit_cost(&mut self, player: PlayerId, kind: UnitKind) -> Result<(), EconomyError> {
-        let cost = self
-            .player_unit_training(player, kind)
-            .ok_or(EconomyError::WrongUnitKind)?
-            .cost;
-        let state = self
-            .economy
-            .players
-            .get_mut(&player)
-            .ok_or(EconomyError::NotOwner)?;
-        let stock = &mut state.stockpile;
+    /// Pay the full prepaid cost or change nothing.
+    pub(crate) fn pay_production_cost(
+        stock: &mut crate::Stockpile,
+        cost: UnitCost,
+    ) -> Result<(), EconomyError> {
         if stock.food < cost.food {
             return Err(EconomyError::InsufficientFood);
         }
@@ -46,22 +39,13 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Return the cost paid by `pay_unit_cost`, for a cancelled queue entry.
-    pub fn refund_unit_cost(&mut self, player: PlayerId, kind: UnitKind) {
-        let UnitCost {
-            food,
-            wood,
-            gold,
-            stone,
-        } = self
-            .player_unit_training(player, kind)
-            .map_or_else(UnitCost::default, |training| training.cost);
+    pub(crate) fn refund_production_cost(&mut self, player: PlayerId, cost: UnitCost) {
         if let Some(state) = self.economy.players.get_mut(&player) {
             let stock = &mut state.stockpile;
-            stock.food = stock.food.saturating_add(food);
-            stock.wood = stock.wood.saturating_add(wood);
-            stock.gold = stock.gold.saturating_add(gold);
-            stock.stone = stock.stone.saturating_add(stone);
+            stock.food = stock.food.saturating_add(cost.food);
+            stock.wood = stock.wood.saturating_add(cost.wood);
+            stock.gold = stock.gold.saturating_add(cost.gold);
+            stock.stone = stock.stone.saturating_add(cost.stone);
             state.clear_funded_shortage();
         }
     }

@@ -333,13 +333,14 @@ fn production_queues_pay_refund_train_and_enforce_age_and_roster() {
         for &kind in kinds {
             let before = w.player_economy(PlayerId(0)).unwrap().stockpile;
             w.issue_train(PlayerId(0), site, kind).unwrap();
-            assert_eq!(w.building(site).unwrap().training_queue.len(), 1);
-            w.issue_cancel_training(PlayerId(0), site).unwrap();
+            assert_eq!(w.building(site).unwrap().production_queue.len(), 1);
+            w.cancel_production_head_for_test(PlayerId(0), site)
+                .unwrap();
             assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
             w.issue_train(PlayerId(0), site, kind).unwrap();
             let seconds = unit_combat(kind).training.unwrap().seconds;
             advance(&mut w, seconds * 20);
-            assert!(w.building(site).unwrap().training_queue.is_empty());
+            assert!(w.building(site).unwrap().production_queue.is_empty());
             assert!(w.units().any(|u| u.kind == kind && u.position.x >= position(rect.min).unwrap().x - 1024));
         }
         assert!(

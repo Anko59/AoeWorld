@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../wire/handshake.js";
 import { expect, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { syntheticChunk } from "../synthetic-map.js";
@@ -106,7 +107,7 @@ export async function pressureProof(page: Page, url: string, phase: string) {
   );
   const welcome = [
     0,
-    36,
+    gameplayVersion,
     1,
     0,
     0,

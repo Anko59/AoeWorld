@@ -52,8 +52,9 @@ async fn subscribe_and_resync_keep_land_scalars_and_send_independent_boundaries_
                         .issue_train(PlayerId(0), town_center, aoe_simulation::UnitKind::Villager)
                         .unwrap();
                 } else {
+                    let entry = world.building(town_center).unwrap().production_queue[0].id;
                     world
-                        .issue_cancel_training(PlayerId(0), town_center)
+                        .issue_cancel_production(PlayerId(0), town_center, entry, false)
                         .unwrap();
                 }
             }

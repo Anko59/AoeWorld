@@ -22,7 +22,7 @@ test("Shift-click and Shift+Q each queue five units up to available slots", asyn
   if (!actor) throw new Error("Town Center missing");
   await page.mouse.click(actor.x, actor.y);
   const train = page.locator("#train-villager");
-  const tokens = page.locator("#training-queue .unit-token");
+  const tokens = page.locator("#production-queue .unit-token");
   await expect(train).toBeEnabled();
   await train.click({ modifiers: ["Shift"] });
   await expect(tokens).toHaveCount(7);
@@ -64,7 +64,7 @@ test("Shift-click on a secondary training button fills only affordable slots", a
   await page.mouse.click(actor.x, actor.y);
   await expect(page.locator("#stockpile-food")).toHaveText("70");
   await page.locator("#train-spearman").click({ modifiers: ["Shift"] });
-  await expect(page.locator("#training-queue .unit-token")).toHaveCount(2);
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(2);
   expect(commands.filter((c) => c[0] === 43).map((c) => c.slice(2))).toEqual([
     [6, 2, 40, 40],
   ]);
@@ -91,12 +91,12 @@ test("a population-blocked building accepts fifteen units and explains housing",
   await expect(page.locator("#selection-name")).toHaveText("Town Center");
   const train = page.locator("#train-villager");
   await expect(train).toBeEnabled();
-  await expect(page.locator("#training-label")).toContainText(
+  await expect(page.locator("#production-label")).toContainText(
     "Waiting for housing",
   );
   for (let count = 2; count <= 15; count++) {
     await train.click();
-    await expect(page.locator("#training-queue .unit-token")).toHaveCount(
+    await expect(page.locator("#production-queue .unit-token")).toHaveCount(
       count,
     );
   }
@@ -104,8 +104,8 @@ test("a population-blocked building accepts fifteen units and explains housing",
   await expect(train).toHaveAttribute("title", /queue is full/);
   expect(commands.filter((c) => c[0] === 5)).toHaveLength(14);
   await page.setViewportSize({ width: 900, height: 720 });
-  await expect(page.locator("#training-queue .unit-token")).toHaveCount(15);
-  const fits = await page.locator("#training-queue").evaluate((queue) => {
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(15);
+  const fits = await page.locator("#production-queue").evaluate((queue) => {
     const bounds = queue.getBoundingClientRect();
     return Array.from(queue.children).every((token) => {
       const rect = token.getBoundingClientRect();

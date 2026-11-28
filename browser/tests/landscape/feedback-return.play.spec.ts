@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../wire/handshake.js";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
@@ -123,7 +124,7 @@ async function feedbackWorld(
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             1,
             ...Array<number>(32).fill(2),

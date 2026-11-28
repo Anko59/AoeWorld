@@ -109,7 +109,7 @@ fn imperial_age_is_refused_before_castle_age_and_cancelling_refunds_it() {
     let before = w.player_economy(PlayerId(0)).unwrap().stockpile;
     w.issue_research(PlayerId(0), tc, Tech::ImperialAge)
         .unwrap();
-    w.issue_cancel_research(PlayerId(0), tc).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), tc).unwrap();
     assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
 }
 
@@ -190,8 +190,10 @@ fn each_line_trains_its_newest_identity_and_upgrades_living_units() {
     w.issue_train(PlayerId(0), barracks, UnitKind::Militia)
         .unwrap();
     assert_eq!(
-        w.building(barracks).unwrap().training_queue[0].kind,
-        UnitKind::TwoHandedSwordsman
+        w.building(barracks).unwrap().production_queue[0]
+            .kind
+            .unit(),
+        Some(UnitKind::TwoHandedSwordsman)
     );
     let id = spawn(&mut w, UnitKind::TwoHandedSwordsman);
     let index = w.lookup[&id];
@@ -204,12 +206,15 @@ fn each_line_trains_its_newest_identity_and_upgrades_living_units() {
         (stats.attack, stats.melee_armour, stats.pierce_armour),
         (14, 1, 1)
     );
-    w.issue_cancel_training(PlayerId(0), barracks).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), barracks)
+        .unwrap();
     w.issue_train(PlayerId(0), barracks, UnitKind::Spearman)
         .unwrap();
     assert_eq!(
-        w.building(barracks).unwrap().training_queue[0].kind,
-        UnitKind::Spearman,
+        w.building(barracks).unwrap().production_queue[0]
+            .kind
+            .unit(),
+        Some(UnitKind::Spearman),
         "Pikeman is not yet researched"
     );
 }
@@ -284,8 +289,8 @@ fn imperial_units_cannot_be_trained_before_their_age_or_technology() {
     w.issue_train(PlayerId(0), stable, UnitKind::Knight)
         .unwrap();
     assert_eq!(
-        w.building(stable).unwrap().training_queue[0].kind,
-        UnitKind::Cavalier
+        w.building(stable).unwrap().production_queue[0].kind.unit(),
+        Some(UnitKind::Cavalier)
     );
 }
 
@@ -304,9 +309,9 @@ fn siege_lines_keep_ram_and_artillery_behaviour() {
     let queue: Vec<_> = w
         .building(shop)
         .unwrap()
-        .training_queue
+        .production_queue
         .iter()
-        .map(|e| e.kind)
+        .filter_map(|e| e.kind.unit())
         .collect();
     assert_eq!(queue, [UnitKind::SiegeRam, UnitKind::Onager]);
     let ram = spawn(&mut w, UnitKind::SiegeRam);

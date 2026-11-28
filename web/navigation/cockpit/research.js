@@ -5,7 +5,7 @@ import { iconGrid } from './grid.js';
 
 // Research from the far view. Rust reports, for every technology, an availability
 // code and the owned building that would research it; this panel only shows it.
-const reasons = ['', 'Ready', 'Feudal Age', 'Done', 'In progress', 'Training', 'Food', 'Wood', 'Gold', 'Stone', 'Queue full', 'Building', 'Needs buildings', '', 'Castle Age', '', 'Imperial Age'];
+const reasons = ['', 'Ready', 'Feudal Age', 'Done', 'Already queued', '', 'Food', 'Wood', 'Gold', 'Stone', 'Queue full', 'Building', 'Needs buildings', '', 'Castle Age', '', 'Imperial Age'];
 export function initResearch(host) {
   const root = document.createElement('div');
   root.innerHTML = '<p class="far-hint" data-empty>Research becomes available here as soon as you own the building that teaches it.</p><p class="far-status" role="status"></p>';

@@ -80,16 +80,26 @@ fn castle_roster_and_tech_prerequisites_are_authoritative() {
     w.issue_train(PlayerId(0), stable, UnitKind::Knight)
         .unwrap();
     assert_eq!(
-        w.building(stable).unwrap().training_queue[0].total_ticks,
+        w.building(stable).unwrap().production_queue[0].total_ticks,
         30 * u64::from(w.config().tick_hz)
     );
-    assert_eq!(
-        w.issue_research(PlayerId(0), stable, Tech::LightCavalry),
-        Err(EconomyError::ResearchBusy)
-    );
-    w.issue_cancel_training(PlayerId(0), stable).unwrap();
     w.issue_research(PlayerId(0), stable, Tech::LightCavalry)
         .unwrap();
+    assert_eq!(
+        w.building(stable).unwrap().queued_technologies().next(),
+        Some(Tech::LightCavalry)
+    );
+    w.cancel_production_head_for_test(PlayerId(0), stable)
+        .unwrap();
+    assert_eq!(
+        w.building(stable)
+            .unwrap()
+            .research_head()
+            .unwrap()
+            .kind
+            .technology(),
+        Some(Tech::LightCavalry)
+    );
 }
 
 #[test]
@@ -262,18 +272,18 @@ fn crossbow_upgrade_rewrites_queues_preserves_progress_and_changes_future_traini
     )
     .unwrap();
     w.issue_train(PlayerId(0), range, UnitKind::Archer).unwrap();
-    let before = w.building(range).unwrap().training_queue[0].total_ticks / 2;
-    w.building_mut(range).unwrap().training_queue[0].progress_ticks = before;
+    let before = w.building(range).unwrap().production_queue[0].total_ticks / 2;
+    w.building_mut(range).unwrap().production_queue[0].progress_ticks = before;
     w.complete_research(PlayerId(0), Tech::CastleAge, &mut Vec::new());
     w.complete_research(PlayerId(0), Tech::Crossbowman, &mut Vec::new());
-    let entry = &w.building(range).unwrap().training_queue[0];
-    assert_eq!(entry.kind, UnitKind::Crossbowman);
+    let entry = &w.building(range).unwrap().production_queue[0];
+    assert_eq!(entry.kind.unit(), Some(UnitKind::Crossbowman));
     assert_eq!(entry.total_ticks, 27 * u64::from(w.config().tick_hz));
     assert_eq!(entry.progress_ticks, entry.total_ticks / 2);
     w.issue_train(PlayerId(0), range, UnitKind::Archer).unwrap();
     assert_eq!(
-        w.building(range).unwrap().training_queue[1].kind,
-        UnitKind::Crossbowman
+        w.building(range).unwrap().production_queue[1].kind.unit(),
+        Some(UnitKind::Crossbowman)
     );
 }
 

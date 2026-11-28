@@ -131,12 +131,12 @@ fn reinforcements_balance_available_production_and_reserve_the_cap() {
         .flat_map(|id| {
             w.building(*id)
                 .unwrap()
-                .training_queue
+                .production_queue
                 .iter()
                 .copied()
                 .collect::<Vec<_>>()
         })
-        .map(|e| e.kind)
+        .filter_map(|e| e.kind.unit())
         .collect();
     for kind in [
         UnitKind::Militia,
@@ -153,10 +153,12 @@ fn reinforcements_balance_available_production_and_reserve_the_cap() {
             .any(|u| u.kind != UnitKind::General && w.general_controller(u.id) == Some(g))
     );
     w.economy.players.get_mut(&PlayerId(0)).unwrap().stockpile = Stockpile::default();
-    let before: usize = w.buildings().map(|b| b.training_queue.len()).sum();
+    let before: usize = w.buildings().map(|b| b.production_queue.len()).sum();
     decide(&mut w);
     assert_eq!(
-        w.buildings().map(|b| b.training_queue.len()).sum::<usize>(),
+        w.buildings()
+            .map(|b| b.production_queue.len())
+            .sum::<usize>(),
         before
     );
 }
@@ -325,29 +327,30 @@ fn cancelled_recruitment_releases_reservations_and_never_overfills() {
     let g = soldier(&mut w, UnitKind::General, 105, 105);
     w.issue_general_training(PlayerId(0), g, true).unwrap();
     decide(&mut w);
-    assert_eq!(w.building(barracks).unwrap().training_queue.len(), 1);
+    assert_eq!(w.building(barracks).unwrap().production_queue.len(), 1);
     decide(&mut w);
-    assert_eq!(w.building(barracks).unwrap().training_queue.len(), 1);
+    assert_eq!(w.building(barracks).unwrap().production_queue.len(), 1);
     assert!(
         !w.general_status(g).unwrap().training,
         "full army: switched off"
     );
-    w.issue_cancel_training(PlayerId(0), barracks).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), barracks)
+        .unwrap();
     decide(&mut w);
-    assert!(w.building(barracks).unwrap().training_queue.is_empty());
+    assert!(w.building(barracks).unwrap().production_queue.is_empty());
     w.issue_general_training(PlayerId(0), g, true).unwrap();
     decide(&mut w);
-    assert_eq!(w.building(barracks).unwrap().training_queue.len(), 1);
+    assert_eq!(w.building(barracks).unwrap().production_queue.len(), 1);
     advance(&mut w, 500);
     assert_eq!(
         w.general_status(g).unwrap().army_size,
         200,
         "queue {:?}, general {:?}, hz {}",
-        w.building(barracks).unwrap().training_queue,
+        w.building(barracks).unwrap().production_queue,
         w.unit(g),
         w.config.tick_hz
     );
-    assert!(w.building(barracks).unwrap().training_queue.is_empty());
+    assert!(w.building(barracks).unwrap().production_queue.is_empty());
 }
 
 #[test]
@@ -438,6 +441,6 @@ fn economic_buildings_cannot_hide_available_military_production() {
     let g = soldier(&mut w, UnitKind::General, 105, 100);
     w.issue_general_training(PlayerId(0), g, true).unwrap();
     decide(&mut w);
-    assert_eq!(w.building(barracks).unwrap().training_queue.len(), 1);
+    assert_eq!(w.building(barracks).unwrap().production_queue.len(), 1);
     assert!(w.general_work().building_visits <= 625 + 128);
 }

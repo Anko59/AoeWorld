@@ -42,8 +42,8 @@ impl GameWorld {
             let queued: usize = s
                 .buildings
                 .iter()
-                .flat_map(|b| &b.training_queue)
-                .filter(|e| e.kind == UnitKind::FishingShip)
+                .flat_map(|b| b.queued_units())
+                .filter(|&kind| kind == UnitKind::FishingShip)
                 .count();
             let Some(player) = self.player_economy(s.player) else {
                 return;
@@ -55,8 +55,7 @@ impl GameWorld {
                 && s.boats.len() + queued < STEWARD_RULES.max_villagers
                 // Boats that cannot fish are no food supply: never add more.
                 && !s.boats.iter().any(|b| self.steward_boat_unproductive(b.id))
-                && dock.training_queue.is_empty()
-                && dock.research.is_none()
+                && dock.production_queue.is_empty()
                 && player.stockpile.wood >= 75
                 && budget.order(work)
             {

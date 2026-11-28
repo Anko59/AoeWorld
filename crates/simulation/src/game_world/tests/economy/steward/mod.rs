@@ -70,13 +70,15 @@ fn steward_cost_and_one_per_town_center_include_queue_and_garrison() {
         hash,
         "refusal must not charge or mutate"
     );
-    w.issue_cancel_training(PlayerId(0), town_center).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), town_center)
+        .unwrap();
     assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
     let id = trained(&mut w, town_center);
     assert_eq!(w.steward_town_center(id), None);
     w.issue_train(PlayerId(0), town_center, UnitKind::Steward)
         .unwrap();
-    w.issue_cancel_training(PlayerId(0), town_center).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), town_center)
+        .unwrap();
     w.issue_garrison(PlayerId(0), id, town_center).unwrap();
     advance(&mut w, 2);
     assert!(w.unit(id).is_none());
@@ -131,7 +133,7 @@ fn many_completed_houses_do_not_limit_training_or_change_the_population_count() 
     let entry = w
         .building_mut(tc)
         .unwrap()
-        .training_queue
+        .production_queue
         .front_mut()
         .unwrap();
     entry.progress_ticks = entry.total_ticks - 1;
@@ -143,7 +145,7 @@ fn many_completed_houses_do_not_limit_training_or_change_the_population_count() 
     for _ in 0..600 {
         w.advance();
     }
-    let queue = &w.building(tc).unwrap().training_queue;
+    let queue = &w.building(tc).unwrap().production_queue;
     assert!(queue.is_empty());
     assert_eq!(
         w.player_economy(PlayerId(0)).unwrap().population_used,

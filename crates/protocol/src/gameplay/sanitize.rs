@@ -37,8 +37,7 @@ fn repair_building(rule: &str, b: &mut GameplayBuildingState) -> bool {
         "building.gate_open" => b.gate_open = false,
         "building.hp_at_most_max_hp" => b.hp = b.max_hp,
         "building.garrison" => garrison::repair(b),
-        "building.training_queue" | "building.queue_needs_complete" => b.training_queue.clear(),
-        "building.research" => b.research = None,
+        "building.production_queue" => b.production_queue.clear(),
         "building.farm_reseeds" => b.farm_reseeds = 0,
         _ => return false,
     }

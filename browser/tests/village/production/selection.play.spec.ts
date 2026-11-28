@@ -73,13 +73,12 @@ test("double-click selects on-screen owned production buildings and balances que
   const rows = page.locator("#training-multi .training-row");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0).locator(".unit-token")).toHaveCount(2);
-  await expect(rows.nth(0).locator(".unit-token").first()).toHaveAttribute(
-    "title",
-    "Man-at-Arms queued",
+  await expect(rows.nth(0).getByRole("button").first()).toHaveAccessibleName(
+    "Cancel Man-at-Arms",
   );
   await expect(rows.nth(1)).toContainText("Empty");
   await expect(rows.nth(2).locator(".unit-token")).toHaveCount(1);
-  await expect(page.locator("#training-queue")).toBeHidden();
+  await expect(page.locator("#production-queue")).toBeHidden();
   for (const width of [1280, 900]) {
     await page.setViewportSize({ width, height: 720 });
     expect(

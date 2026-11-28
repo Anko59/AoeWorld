@@ -289,7 +289,7 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         0, // last hostile ticks
         0, // market recovery
         0, // resources
-        0, // buildings
+        0, // buildings (no production queues in the empty snapshot)
         0, // dispatch sites
         0, // dispatch cursor
         0, // units

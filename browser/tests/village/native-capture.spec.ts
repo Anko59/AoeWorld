@@ -176,7 +176,7 @@ test("private native-art interface capture: start, wood, training and five-villa
   await centerVillage(page, true);
   await expect(page.locator("#selection-name")).toHaveText("Town Center");
   await page.keyboard.press("q");
-  await expect(page.locator("#training-progress")).toBeVisible();
+  await expect(page.locator("#production-progress")).toBeVisible();
   await page.waitForTimeout(3500);
   await shots(page, "training-villager");
   // Five villagers cannot exist under the current five-total-population start.

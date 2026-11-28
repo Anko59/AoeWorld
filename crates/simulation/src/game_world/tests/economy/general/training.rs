@@ -25,9 +25,9 @@ fn production(w: &mut GameWorld) -> (EntityId, EntityId) {
 fn queued(w: &GameWorld, building: EntityId) -> Vec<UnitKind> {
     w.building(building)
         .unwrap()
-        .training_queue
+        .production_queue
         .iter()
-        .map(|e| e.kind)
+        .filter_map(|e| e.kind.unit())
         .collect()
 }
 

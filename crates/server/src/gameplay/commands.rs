@@ -40,6 +40,8 @@ pub(crate) use formations::SelectionMove;
 mod garrison;
 #[path = "commands/navy.rs"]
 mod navy;
+#[path = "commands/production.rs"]
+mod production;
 #[path = "commands/queue.rs"]
 pub(super) mod queue;
 pub(super) use apply::apply;
@@ -320,52 +322,6 @@ impl GameplayService {
             },
         )
         .await;
-    }
-    pub async fn queue_train(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-        kind: aoe_protocol::UnitKind,
-    ) {
-        self.queue_command(
-            session_id,
-            sequence,
-            PendingAction::Train { building_id, kind },
-        )
-        .await;
-    }
-    pub async fn queue_cancel_training(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-    ) {
-        self.queue_command(
-            session_id,
-            sequence,
-            PendingAction::CancelTraining { building_id },
-        )
-        .await;
-    }
-    pub async fn queue_research(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-        tech: aoe_protocol::Tech,
-    ) {
-        let action = PendingAction::Research { building_id, tech };
-        self.queue_command(session_id, sequence, action).await;
-    }
-    pub async fn queue_cancel_research(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-    ) {
-        let action = PendingAction::CancelResearch { building_id };
-        self.queue_command(session_id, sequence, action).await;
     }
     pub async fn queue_build(
         &self,

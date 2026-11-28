@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../wire/handshake.js";
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { gameAssets } from "../game-assets.js";
 import { syntheticChunk } from "../synthetic-map.js";
@@ -31,7 +32,7 @@ export async function explorationFixture(
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             1,
             ...Array<number>(32).fill(2),

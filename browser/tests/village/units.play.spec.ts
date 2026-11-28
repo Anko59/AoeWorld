@@ -163,7 +163,7 @@ test("train Militia, attack a sheep, and hunt and butcher a deer through right-c
     timeout: 70_000,
   });
   await page.keyboard.press("q");
-  await expect(page.locator("#training-label")).toContainText("Militia");
+  await expect(page.locator("#production-label")).toContainText("Militia");
   await expect
     .poll(async () => (await actors(page)).some((a) => a.kind === "Militia"), {
       timeout: 35_000,

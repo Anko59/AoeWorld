@@ -337,7 +337,7 @@ async fn shift_training_uses_the_last_tick_slot_and_updates_the_whole_queue() {
             .await
             .building(building)
             .unwrap()
-            .training_queue
+            .production_queue
             .is_empty()
     );
     service.tick().await;
@@ -348,7 +348,7 @@ async fn shift_training_uses_the_last_tick_slot_and_updates_the_whole_queue() {
             .await
             .building(building)
             .unwrap()
-            .training_queue
+            .production_queue
             .len(),
         5
     );

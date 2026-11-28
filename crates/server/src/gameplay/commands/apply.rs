@@ -248,9 +248,11 @@ pub(in crate::gameplay) fn apply(
             entity_id,
             target_id,
         } => selections::attack_selection(world, player, &[entity_id], target_id),
-        PendingAction::CancelTraining { building_id } => {
-            world.issue_cancel_training(player, building_id)
-        }
+        PendingAction::CancelProduction {
+            building_id,
+            entry_id,
+            batch,
+        } => world.issue_cancel_production(player, building_id, entry_id, batch),
         PendingAction::Train { building_id, kind } => world.issue_train(
             player,
             building_id,
@@ -307,9 +309,6 @@ pub(in crate::gameplay) fn apply(
             building_id,
             crate::gameplay::economy::native_tech(tech),
         ),
-        PendingAction::CancelResearch { building_id } => {
-            world.issue_cancel_research(player, building_id)
-        }
         PendingAction::MarketTrade {
             building_id,
             resource,

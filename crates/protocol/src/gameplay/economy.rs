@@ -22,7 +22,7 @@ pub const MAX_ECONOMY_BUILDINGS: usize = 16_384;
 pub const MAX_RETAINED_BUILDINGS: usize = MAX_ECONOMY_PLAYERS * 8_192;
 /// Villagers one build order may name.
 pub const MAX_BUILD_GROUP: usize = 16_384;
-pub const MAX_TRAINING_QUEUE: usize = 15;
+pub const MAX_PRODUCTION_QUEUE: usize = 15;
 
 /// A Market commodity; wood, food and stone trade for gold.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -143,15 +143,32 @@ pub struct HitState {
     pub tick: aoe_core::Tick,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct TrainingState {
-    pub kind: UnitKind,
-    pub progress_ticks: u64,
-    pub total_ticks: u64,
+pub enum ProductionKind {
+    Unit(UnitKind),
+    Technology(Tech),
 }
-/// The technology a building is researching; it occupies the building's queue.
+
+impl ProductionKind {
+    pub fn unit(self) -> Option<UnitKind> {
+        match self {
+            Self::Unit(kind) => Some(kind),
+            Self::Technology(_) => None,
+        }
+    }
+
+    pub fn technology(self) -> Option<Tech> {
+        match self {
+            Self::Unit(_) => None,
+            Self::Technology(tech) => Some(tech),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ResearchState {
-    pub tech: Tech,
+pub struct ProductionState {
+    /// Stable within this building even while older entries leave the queue.
+    pub id: u64,
+    pub kind: ProductionKind,
     pub progress_ticks: u64,
     pub total_ticks: u64,
 }
@@ -171,9 +188,8 @@ pub struct GameplayBuildingState {
     pub los: u8,
     /// Food left on a farm (`Some(0)` is exhausted); `None` for other kinds.
     pub food_remaining: Option<u16>,
-    #[serde(deserialize_with = "bounded_training")]
-    pub training_queue: Vec<TrainingState>,
-    pub research: Option<ResearchState>,
+    #[serde(deserialize_with = "bounded_production")]
+    pub production_queue: Vec<ProductionState>,
     /// A building at 0 HP is destroyed and reported in `building_removals`.
     pub last_hit: Option<HitState>,
     /// Age at the last observation; fog memory must not use the owner's live age.
@@ -188,6 +204,22 @@ pub struct GameplayBuildingState {
 }
 
 impl GameplayBuildingState {
+    pub fn queued_units(&self) -> impl Iterator<Item = UnitKind> + '_ {
+        self.production_queue
+            .iter()
+            .filter_map(|entry| entry.kind.unit())
+    }
+
+    pub fn queued_technologies(&self) -> impl Iterator<Item = Tech> + '_ {
+        self.production_queue
+            .iter()
+            .filter_map(|entry| entry.kind.technology())
+    }
+
+    pub fn researching(&self) -> Option<Tech> {
+        self.production_queue.first()?.kind.technology()
+    }
+
     pub fn contains_tile(&self, tile: aoe_core::TileCoord) -> bool {
         self.bridge_span
             .map_or_else(|| self.footprint.contains(tile), |span| span.contains(tile))

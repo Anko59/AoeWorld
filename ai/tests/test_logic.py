@@ -230,14 +230,18 @@ def test_no_unit_is_trained_in_the_dark_age():
     assert [a for a in client.named("train") if a[0] == 600] == []
 
 
-def test_the_barracks_is_raised_while_feudal_age_researches():
-    units, buildings = base(22)
-    buildings[0] = building(500, BuildingKind.TOWN_CENTER, tile=(50, 50), researching=Tech.FEUDAL_AGE)
-    buildings += [building(600, BuildingKind.MILL, tile=(54, 50)),
-                  building(601, BuildingKind.LUMBER_CAMP, tile=(58, 50))]
-    eco = economy(food=100, wood=400, population=23, cap=40, researched=[Tech.LOOM])
-    _, client = play(FakeWorld(units, buildings, eco=eco))
-    assert [a for a in client.named("build") if a[1] == BuildingKind.BARRACKS]
+def test_the_barracks_is_raised_when_feudal_age_is_queued_or_active():
+    for active in (False, True):
+        units, buildings = base(22)
+        buildings[0] = building(500, BuildingKind.TOWN_CENTER, tile=(50, 50),
+                                queue=1 if active else 2,
+                                researching=Tech.FEUDAL_AGE if active else None)
+        buildings[0].queued_technologies = [Tech.FEUDAL_AGE]
+        buildings += [building(600, BuildingKind.MILL, tile=(54, 50)),
+                      building(601, BuildingKind.LUMBER_CAMP, tile=(58, 50))]
+        eco = economy(food=100, wood=400, population=23, cap=40, researched=[Tech.LOOM])
+        _, client = play(FakeWorld(units, buildings, eco=eco))
+        assert [a for a in client.named("build") if a[1] == BuildingKind.BARRACKS]
 
 
 def test_feudal_age_adds_a_range_then_a_blacksmith_and_economy_upgrades():

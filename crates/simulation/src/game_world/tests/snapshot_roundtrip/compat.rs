@@ -55,6 +55,16 @@ fn schema() -> String {
 fn busy() -> GameWorld {
     let (mut world, start) = flat();
     world.initialize_village(PlayerId(0), start).unwrap();
+    let center = world.buildings().next().unwrap().id;
+    world
+        .issue_train(PlayerId(0), center, crate::UnitKind::Villager)
+        .unwrap();
+    world
+        .issue_research(PlayerId(0), center, crate::Tech::Loom)
+        .unwrap();
+    world
+        .issue_train(PlayerId(0), center, crate::UnitKind::Villager)
+        .unwrap();
     world
         .insert_building(
             PlayerId(1),

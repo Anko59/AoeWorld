@@ -70,6 +70,7 @@ async fn the_town_center_researches_loom_and_gates_town_watch_over_the_wire() {
     let (mut gold, mut food, mut age) = (100_u32, 200_u32, Age::Dark);
     let (mut hp, mut los, mut researched) = (vec![(25, 25); 3], 8_u8, 0_u128);
     let mut stage = 0;
+    let mut loom_entry = None;
     let mut rejected = Vec::new();
     for tick in 1..=2400_u32 {
         service.tick().await;
@@ -117,12 +118,14 @@ async fn the_town_center_researches_loom_and_gates_town_watch_over_the_wire() {
                             log.push(format!("tick {tick}: town center sight {los} -> {}", b.los));
                             los = b.los;
                         }
-                        if let Some(r) = b.research
-                            && r.progress_ticks == 1
+                        if let Some(entry) = b.production_queue.first()
+                            && let Some(tech) = entry.kind.technology()
+                            && entry.progress_ticks == 1
                         {
+                            loom_entry = Some(entry.id);
                             log.push(format!(
-                                "tick {tick}: researching {:?}, {} ticks",
-                                r.tech, r.total_ticks
+                                "tick {tick}: researching {tech:?}, {} ticks",
+                                entry.total_ticks
                             ));
                         }
                     }
@@ -147,7 +150,9 @@ async fn the_town_center_researches_loom_and_gates_town_watch_over_the_wire() {
         if stage == 0 && tick == cancel_at {
             stage = 1;
             let n = send("cancel Loom");
-            service.queue_cancel_research(id, n, center).await;
+            service
+                .queue_cancel_production(id, n, center, loom_entry.unwrap(), false)
+                .await;
             let n = send("Loom after the refund");
             service.queue_research(id, n, center, Tech::Loom).await;
         }

@@ -8,7 +8,7 @@ import { byId, commandGrid, renderFields, selectionCard, show, text } from './me
 import { productionRows, shelterRows } from './menu/production.js';
 
 const techCount = techKinds.length, buildCount = buildableKinds.length;
-const buildStart = 8 + techCount, foundationCount = buildStart + buildCount;
+const buildStart = 6 + techCount, foundationCount = buildStart + buildCount;
 const ageNames = ['Dark', 'Feudal', 'Castle', 'Imperial'];
 
 function readCatalog(values) {
@@ -35,14 +35,14 @@ function readCatalog(values) {
 }
 
 function readBuildingState(v, tower) {
-  const [age, kind, hp, maxHp, progress, food, researching, researchProgress] = v;
+  const [age, kind, hp, maxHp, progress, food] = v;
   const current = v[foundationCount] ?? 0;
   const from = foundationCount + 1;
   const train = from + current * 3, market = train + trainingKinds.length + 1;
   const reseed = market + 15;
   return {
-    age, kind, tower: Array.from(tower), hp, maxHp, progress, food, researching, researchProgress,
-    researchAvailability: Array.from(v.subarray(8, buildStart)),
+    age, kind, tower: Array.from(tower), hp, maxHp, progress, food,
+    researchAvailability: Array.from(v.subarray(6, buildStart)),
     build: v.subarray(buildStart, foundationCount),
     foundations: v.subarray(from, train),
     training: Array.from(v.subarray(train, market - 1)),
@@ -97,7 +97,7 @@ export function initBuildings() {
     }
     render();
   };
-  const grid = commandGrid(dispatch), rows = productionRows();
+  const grid = commandGrid(dispatch), rows = productionRows(send);
   // Holding Shift trains a batch: the hint is an overlay on the same cells, so
   // no button moves while the key is down.
   const batch = held => { document.documentElement.toggleAttribute('data-batch', held); };
@@ -128,7 +128,7 @@ export function initBuildings() {
     if (state.cargo !== null) card.load = state.cargo + '/5 passengers';
     drawCard(card, selected);
     const commands = describeCommands(card, state, garrison, rules,
-      { page, formation, stance, training: card.count === 1 && queue?.units.length });
+      { page, formation, stance });
     commandPage = grid.update(commands, commandPage);
     const open = page !== 'closed';
     text('command-context', open ? (page === 'military' ? 'Military buildings' : 'Economic buildings')

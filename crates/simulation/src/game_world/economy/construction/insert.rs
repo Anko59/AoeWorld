@@ -97,7 +97,8 @@ impl GameWorld {
                 player,
                 kind,
                 footprint,
-                training_queue: VecDeque::new(),
+                production_queue: VecDeque::new(),
+                last_production_id: 0,
                 last_hit: None,
                 state: if complete {
                     ConstructionState::Complete
@@ -121,7 +122,6 @@ impl GameWorld {
                             0
                         },
                     ),
-                research: None,
                 gate_open: false,
                 gate_locked: false,
                 rally_point: None,

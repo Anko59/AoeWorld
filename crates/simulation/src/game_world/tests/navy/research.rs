@@ -186,9 +186,9 @@ fn castle_age_enables_war_galley_and_upgrades_existing_queued_and_future_ships()
     );
     assert_eq!(world.unit(enemy).unwrap().kind, UnitKind::Galley);
     assert_eq!(world.unit(fishing).unwrap().kind, UnitKind::FishingShip);
-    let queue = &world.building(training_dock).unwrap().training_queue;
+    let queue = &world.building(training_dock).unwrap().production_queue;
     assert_eq!(queue.len(), 1);
-    assert_eq!(queue[0].kind, UnitKind::WarGalley);
+    assert_eq!(queue[0].kind.unit(), Some(UnitKind::WarGalley));
     assert!(
         world
             .units()
@@ -200,7 +200,7 @@ fn castle_age_enables_war_galley_and_upgrades_existing_queued_and_future_ships()
         world
             .building(training_dock)
             .unwrap()
-            .training_queue
+            .production_queue
             .is_empty()
     );
     assert_eq!(
@@ -214,8 +214,10 @@ fn castle_age_enables_war_galley_and_upgrades_existing_queued_and_future_ships()
         .issue_train(PlayerId(0), training_dock, UnitKind::Galley)
         .unwrap();
     assert_eq!(
-        world.building(training_dock).unwrap().training_queue[0].kind,
-        UnitKind::WarGalley
+        world.building(training_dock).unwrap().production_queue[0]
+            .kind
+            .unit(),
+        Some(UnitKind::WarGalley)
     );
     advance(&mut world, 28 * 20);
     assert_eq!(

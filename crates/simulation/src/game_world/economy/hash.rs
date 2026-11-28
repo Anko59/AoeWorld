@@ -166,20 +166,7 @@ impl Economy {
                     .map_or(u32::MAX, u32::from)
                     .to_le_bytes(),
             );
-            match building.research {
-                None => hash.update(&[0]),
-                Some(entry) => {
-                    hash.update(&[1, entry.tech as u8]);
-                    hash.update(&entry.progress_ticks.to_le_bytes());
-                    hash.update(&entry.total_ticks.to_le_bytes())
-                }
-            };
-            hash.update(&(building.training_queue.len() as u64).to_le_bytes());
-            for entry in &building.training_queue {
-                hash.update(&[entry.kind as u8]);
-                hash.update(&entry.progress_ticks.to_le_bytes());
-                hash.update(&entry.total_ticks.to_le_bytes());
-            }
+            super::training::production::hash_production(hash, &building);
         }
         hash.update(&(self.gatherers.len() as u64).to_le_bytes());
         for (id, task) in &self.gatherers {

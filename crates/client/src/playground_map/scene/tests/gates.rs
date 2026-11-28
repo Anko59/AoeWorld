@@ -43,8 +43,8 @@ async fn zoomed_gate_culling_keeps_overlapping_sprite_and_skips_offscreen_sprite
         max_hp: 400,
         los: 6,
         food_remaining: None,
-        training_queue: vec![],
-        research: None,
+        production_queue: vec![],
+
         last_hit: None,
         age: Age::Feudal,
         gate_open: false,

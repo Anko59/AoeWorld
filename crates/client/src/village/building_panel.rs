@@ -33,9 +33,9 @@ pub(super) fn age_research_progress(
     buildings
         .iter()
         .filter(|b| b.player == owner)
-        .filter_map(|b| b.research)
+        .filter_map(|b| b.production_queue.first())
         .find_map(|r| {
-            let age = match r.tech {
+            let age = match r.kind.technology()? {
                 Tech::FeudalAge => 1,
                 Tech::CastleAge => 2,
                 Tech::ImperialAge => 3,
@@ -59,13 +59,12 @@ pub(super) fn update(client: &Client, scale: f64) {
         .iter()
         .find(|p| p.player == owner(client));
     let completed = construction::completed(client);
-    // age, selected kind, hp, max hp, construction, food, research kind/progress,
+    // Age, selected kind, HP, max HP, construction, farm food,
     // research availability, build availability and viewport foundations.
-    let mut v = vec![0.0; 8 + Tech::ALL.len()];
+    let mut v = vec![0.0; 6 + Tech::ALL.len()];
     v[1] = -1.0;
     v[4] = 1000.0;
     v[5] = -1.0;
-    v[6] = -1.0;
     if let Some(p) = player {
         v[0] = p.age as u8 as f64;
     }
@@ -76,19 +75,19 @@ pub(super) fn update(client: &Client, scale: f64) {
         v[3] = f64::from(b.max_hp);
         v[4] = f64::from(b.progress_permille);
         v[5] = b.food_remaining.map_or(-1.0, f64::from);
-        if let Some(r) = b.research {
-            v[6] = r.tech as u8 as f64;
-            v[7] = r.progress_ticks as f64 / (r.total_ticks as f64).max(1.0);
-        }
+        let queued = client
+            .village
+            .buildings
+            .iter()
+            .filter(|site| site.player == owner(client))
+            .flat_map(|site| site.queued_technologies())
+            .fold(0, |mask, tech| mask | tech.bit());
         for (i, r) in building_ui::content::rules().techs.iter().enumerate() {
             if r.building != b.kind as u8 {
                 continue;
             }
-            let duplicate = client.village.buildings.iter().any(|b| {
-                b.player == owner(client)
-                    && b.research.is_some_and(|entry| entry.tech as usize == i)
-            });
-            v[8 + i] =
+            let duplicate = queued & (1 << i) != 0;
+            v[6 + i] =
                 availability::research(b, player, owner(client), completed, duplicate, r).number();
         }
     }
@@ -168,7 +167,8 @@ pub(super) fn update(client: &Client, scale: f64) {
     super::garrison::present(client);
     v.extend(super::navy::state(client, scale));
     v.push(f64::from(u8::from(
-        b.is_some_and(|b| !b.training_queue.is_empty())
+        b.and_then(|b| b.production_queue.first())
+            .is_some_and(|entry| entry.kind.unit().is_some())
             && player.is_some_and(|p| p.population_used >= p.population_cap),
     )));
     let tower = b.and_then(|b| building_ui::tower_base_defence(b.kind));
@@ -316,10 +316,22 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
 // All menu controls, portraits and idle buttons enter through this callback.
 #[inline(never)]
 pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
-    let callback =
-        Closure::<dyn FnMut(u32, u32, u32, u32)>::new(move |action, code, target, lots| {
-            menu_order(&mut shared.borrow_mut(), action, code, target, lots);
-        });
+    let callback = Closure::<dyn FnMut(u32, u32, u32, u32, u32)>::new(
+        move |action, code, target, lots, shift| {
+            let mut client = shared.borrow_mut();
+            if action == 25 {
+                let entry_id = (u64::from(lots) << 32) | u64::from(code);
+                super::production::cancel(
+                    &mut client,
+                    aoe_core::EntityId(target),
+                    entry_id,
+                    shift != 0,
+                );
+            } else {
+                menu_order(&mut client, action, code, target, lots);
+            }
+        },
+    );
     buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values())?;
     callback.forget();
     Ok(())
@@ -341,7 +353,6 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         }
         (3, 1) => super::orders::stop(client),
         (3, 2) => arm_move(client, "move"),
-        (3, 3) => super::orders::cancel_training(client),
         (3, 4) => super::orders::delete(client),
         (4, _) => super::navy::arm_unload(client),
         (5, _) => super::orders::formation(client, code),
@@ -422,10 +433,6 @@ fn selected_building_order(client: &mut Client, action: u32, code: usize) {
             tech: Tech::ALL[i - build_count],
         },
         (0, i) if i == research_end => Message::CancelConstructionOrder {
-            sequence,
-            building_id,
-        },
-        (0, i) if i == research_end + 1 => Message::CancelResearch {
             sequence,
             building_id,
         },

@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../../wire/handshake.js";
 import { expect, type Page } from "@playwright/test";
 import { playerEconomyTail, feudalAgeState } from "../../wire/buildings.js";
 import { scoutCombat } from "../../wire/combat.js";
@@ -36,9 +37,8 @@ export async function barrierArt(page: Page, url: string) {
       ...uint(1800),
       6,
       0,
-      0,
-      0,
-      0,
+      0, // Production queue
+      0, // Last hit
       1,
       Number(open),
       0,
@@ -73,7 +73,7 @@ export async function barrierArt(page: Page, url: string) {
         socket.send(
           Buffer.from([
             0,
-            36,
+            gameplayVersion,
             1,
             0,
             0,

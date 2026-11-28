@@ -1,6 +1,6 @@
 use super::*;
 use aoe_core::TileRect;
-use aoe_protocol::{Age, BuildingKind, ConstructionState, ResearchState, TrainingState};
+use aoe_protocol::{Age, BuildingKind, ConstructionState, ProductionKind, ProductionState};
 
 fn producer(id: u32, queue: &[UnitKind]) -> GameplayBuildingState {
     GameplayBuildingState {
@@ -14,15 +14,17 @@ fn producer(id: u32, queue: &[UnitKind]) -> GameplayBuildingState {
         max_hp: 1000,
         los: 6,
         food_remaining: None,
-        training_queue: queue
+        production_queue: queue
             .iter()
-            .map(|&kind| TrainingState {
-                kind,
+            .enumerate()
+            .map(|(index, &kind)| ProductionState {
+                id: index as u64 + 1,
+                kind: ProductionKind::Unit(kind),
                 progress_ticks: 0,
                 total_ticks: 100,
             })
             .collect(),
-        research: None,
+
         last_hit: None,
         age: Age::Castle,
         gate_open: false,
@@ -41,11 +43,12 @@ fn kingdom_activity_groups_all_owned_work_and_chooses_the_leading_active_produce
         producer(9, &[UnitKind::Villager]),
         producer(10, &[]),
     ];
-    buildings[0].training_queue[0].progress_ticks = 25;
-    buildings[1].training_queue[0].progress_ticks = 50;
+    buildings[0].production_queue[0].progress_ticks = 25;
+    buildings[1].production_queue[0].progress_ticks = 50;
     buildings[2].player = PlayerId(1);
-    buildings[3].research = Some(ResearchState {
-        tech: Tech::Loom,
+    buildings[3].production_queue.push(ProductionState {
+        id: 1,
+        kind: ProductionKind::Technology(Tech::Loom),
         progress_ticks: 20,
         total_ticks: 100,
     });
@@ -83,9 +86,9 @@ fn kingdom_activity_keeps_all_types_and_ignores_destroyed_or_unfinished_building
 #[test]
 fn kingdom_activity_only_advances_queue_heads_and_clamps_progress() {
     let mut first = producer(1, &[UnitKind::Villager, UnitKind::Archer]);
-    first.training_queue[1].progress_ticks = 90;
+    first.production_queue[1].progress_ticks = 90;
     let mut second = producer(2, &[UnitKind::Archer]);
-    second.training_queue[0].progress_ticks = 10;
+    second.production_queue[0].progress_ticks = 10;
     let summary = summarize(&[first, second], PlayerId(0));
     let archers = summary
         .iter()
@@ -108,8 +111,8 @@ fn kingdom_activity_only_advances_queue_heads_and_clamps_progress() {
         "an active producer wins over waiting work at zero progress"
     );
     let mut full = producer(3, &[UnitKind::Villager]);
-    full.training_queue[0].progress_ticks = u64::MAX;
+    full.production_queue[0].progress_ticks = u64::MAX;
     assert_eq!(summarize(&[full.clone()], PlayerId(0))[0].progress, 1000);
-    full.training_queue[0].total_ticks = 0;
+    full.production_queue[0].total_ticks = 0;
     assert_eq!(summarize(&[full], PlayerId(0))[0].progress, 0);
 }

@@ -17,21 +17,24 @@ fn late_game_workload_keeps_real_jobs_and_full_queues() {
     assert_eq!(world.players().count(), 2);
     assert!(world.animals().count() >= 16);
     assert_eq!(
-        world.buildings().filter(|b| b.research.is_some()).count(),
+        world
+            .buildings()
+            .filter(|b| b.research_head().is_some())
+            .count(),
         2
     );
     assert_eq!(
         world
             .buildings()
-            .filter(|b| !b.training_queue.is_empty())
+            .filter(|b| b.queued_units().next().is_some())
             .count(),
         4
     );
     assert!(
         world
             .buildings()
-            .filter(|b| !b.training_queue.is_empty())
-            .all(|b| b.training_queue.len() == 5)
+            .filter(|b| b.queued_units().next().is_some())
+            .all(|b| b.production_queue.len() == 5)
     );
     let initial = world.canonical_hash();
     assert_eq!(initial, reference.canonical_hash());
@@ -64,7 +67,7 @@ fn late_game_workload_keeps_real_jobs_and_full_queues() {
     assert_eq!(
         world
             .buildings()
-            .filter(|b| !b.training_queue.is_empty())
+            .filter(|b| b.queued_units().next().is_some())
             .count(),
         4
     );
@@ -142,7 +145,7 @@ fn late_game_exercises_exploration_marches_and_backlogged_production() {
     let blocked = world
         .buildings()
         .filter(|b| {
-            b.training_queue
+            b.production_queue
                 .front()
                 .is_some_and(|e| e.progress_ticks == e.total_ticks)
         })

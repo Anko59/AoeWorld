@@ -263,7 +263,10 @@ fn production_buildings_train_the_new_lines_behind_their_requirements() {
     // The upgrade replaces the line identity, queued and future alike.
     w.issue_train(p, stable, UnitKind::CamelRider).unwrap();
     w.complete_research(p, Tech::HeavyCamelRider, &mut Vec::new());
-    let queued = w.building(stable).unwrap().training_queue[0].kind;
+    let queued = w.building(stable).unwrap().production_queue[0]
+        .kind
+        .unit()
+        .unwrap();
     assert_eq!(queued, UnitKind::HeavyCamelRider);
     assert_eq!(
         UnitKind::Onager.upgraded(Tech::Onager.bit() | Tech::SiegeOnager.bit()),
