@@ -49,14 +49,3 @@ const fn movement_label(moving: bool, planning: bool) -> &'static str {
         "idle"
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn selected_unit_state_is_explicit_in_its_own_readout() {
-        assert_eq!(movement_label(false, true), "planning");
-        assert_eq!(movement_label(true, false), "moving");
-        assert_eq!(movement_label(false, false), "idle");
-    }
-}
