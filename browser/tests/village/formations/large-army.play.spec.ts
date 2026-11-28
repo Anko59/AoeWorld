@@ -23,7 +23,8 @@ test("300 soldiers attack-move through a wall on the way to open ground", async 
   ).toBe(204);
   await gameAssets(page);
   const renderer = info.project.name === "firefox-webgl2" ? "webgl2" : "webgpu";
-  await page.goto(`/?play=1#x=115&y=127&zoom=.38&renderer=${renderer}`);
+  // Leave room for both the full army and the ground past the wall above the HUD.
+  await page.goto(`/?play=1#x=115&y=128&zoom=.34&renderer=${renderer}`);
   await expect(page.locator("#connection")).toHaveText("connected", {
     timeout: 60_000,
   });
