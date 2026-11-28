@@ -92,38 +92,45 @@ test("the menu describes every card shape and limits commands to owned selection
     ]);
 });
 
-test("command pages keep all commands reachable with unique displayed shortcuts", async ({
+test("fixed command pages preserve empty cells and reuse shortcuts across pages", async ({
   page,
 }) => {
   await page.goto("/");
   const pages = await page.evaluate(async () => {
     const source = "/interface/menu/render.js";
     const { commandSlots } = await import(source);
-    const commands = Array.from({ length: 27 }, (_, index) => ({
-      id: `order-${index}`,
-      key: index < 2 ? "Q" : "",
-    }));
-    return [0, 1, 2].map(
-      (page) =>
-        commandSlots(commands, page).slots.filter(Boolean) as {
-          id: string;
-          key: string;
-        }[],
-    );
+    const commands = [
+      { id: "research-masonry", page: 0, cell: "Q", key: "Q" },
+      { id: "research-careening", page: 1, cell: "Q", key: "Q" },
+      { id: "more-commands", page: 0, cell: "V", key: "V" },
+      { id: "previous-commands", page: 1, cell: "V", key: "V" },
+      { id: "delete-units", page: 1, cell: "B", key: "Delete" },
+    ];
+    return [undefined, 1, 2].map((page) => {
+      const layout = commandSlots(commands, page);
+      return {
+        page: layout.page,
+        slots: (layout.slots as ({ id: string } | undefined)[]).map(
+          (command) => command?.id ?? null,
+        ),
+      };
+    });
   });
-  for (const page of pages) {
-    const keys = page.map((command) => command.key);
-    expect(keys.every(Boolean)).toBe(true);
-    expect(new Set(keys).size).toBe(keys.length);
-  }
-  expect(pages[0]?.[0]).toMatchObject({ id: "order-0", key: "Q" });
-  expect(
-    pages
-      .flatMap((page) =>
-        page.filter(({ id }) => id.startsWith("order-")).map(({ id }) => id),
-      )
-      .sort(),
-  ).toEqual(Array.from({ length: 27 }, (_, index) => `order-${index}`).sort());
+  const empty = Array<null>(12).fill(null);
+  const first = {
+    page: 0,
+    slots: ["research-masonry", ...empty, "more-commands", null],
+  };
+  const second = {
+    page: 1,
+    slots: [
+      "research-careening",
+      ...empty,
+      "previous-commands",
+      "delete-units",
+    ],
+  };
+  expect(pages).toEqual([first, second, second]);
 });
 
 test("Watch Tower is the only tower foundation in the build grid", async ({

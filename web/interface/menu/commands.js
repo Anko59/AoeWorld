@@ -47,7 +47,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     'move-units': [command('move-units', 'Move · choose a destination', ['move', 'move'], [3, 2], move)],
     'stop-units': [command('stop-units', 'Stop selected units', ['stop', 'stop'], [3, 1], 'G')],
     'delete-units': [deleteCommand(second ? '1C' : 'B')],
-    'attack-move-units': [command('attack-move-units', 'Attack move', ['attack_move', 'soldier'], [6, 0], 'R')],
+    'attack-move-units': [command('attack-move-units', 'Attack move', ['attack-move', 'soldier'], [6, 0], 'R')],
     'patrol-units': [command('patrol-units', 'Patrol between this position and the destination', ['patrol', 'move'], [6, 1], card.villagers ? '1Q' : 'Q')],
     'general-only-move': [entity('general-only-move', 'General only · move without the army', 'General', [8, 0], 'E')],
     formation: formations.map((name, index) =>
@@ -73,7 +73,7 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
 }
 
 function deleteCommand(cell) {
-  return command('delete-units', 'Delete', ['delete', 'delete'], [3, 4], cell, { key: 'Delete' });
+  return command('delete-units', 'Delete', ['delete', 'delete'], [3, 4], cell, { key: 'Delete', title: 'Delete (Del)' });
 }
 
 function pageLinks(cell) {

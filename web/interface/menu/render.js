@@ -66,7 +66,7 @@ export function selectionCard() {
   };
 }
 
-function commandSlots(commands, page) {
+export function commandSlots(commands, page = 0) {
   const last = commands.some(command => command.page === 1) ? 1 : 0;
   page = Math.min(page, last);
   const slots = Array.from(gridKeys, cell => commands.find(command =>
