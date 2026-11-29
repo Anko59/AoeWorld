@@ -292,6 +292,65 @@ fn everything_but_an_opted_in_ship_command_still_runs_in_the_vm() {
 }
 
 #[test]
+fn ssh_failure_reports_the_cause_on_stop_and_denies_pre_tool_use() {
+    let mac = Mac::new();
+    script(
+        &mac.home.join("bin/ssh"),
+        r#"#!/bin/sh
+for arg in "$@"; do case "$arg" in -q|*LogLevel=QUIET) exit 255 ;; esac; done
+echo 'ssh: Operation not permitted' >&2
+exit 255
+"#,
+    );
+    for (event, code) in [("stop", 1), ("pre-tool-use", 2)] {
+        let output = mac.run(&["codex", event]);
+        assert_eq!(output.status.code(), Some(code), "{event}: {output:?}");
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("ssh: Operation not permitted"), "{error}");
+        assert_eq!(error.contains("incomplete"), event == "stop", "{error}");
+        assert!(!error.contains("colima start"), "{error}");
+    }
+}
+
+#[test]
+fn a_missing_vm_reports_an_error_on_stop_and_denies_pre_tool_use() {
+    let mac = Mac::new();
+    fs::remove_file(mac.home.join(".colima/_lima/colima/ssh.config")).unwrap();
+    script(&mac.home.join("bin/orb"), "#!/bin/sh\nexit 1\n");
+    for (event, code) in [("stop", 1), ("pre-tool-use", 2)] {
+        let output = mac.run(&["codex", event]);
+        assert_eq!(output.status.code(), Some(code), "{event}: {output:?}");
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains("Colima"), "{error}");
+        assert!(error.contains("OrbStack"), "{error}");
+        assert_eq!(error.contains("incomplete"), event == "stop", "{error}");
+    }
+}
+
+#[test]
+fn stop_preserves_a_remote_judge_rejection() {
+    let mac = Mac::new();
+    let verdict = r#"{"decision":"block","reason":"check failed"}"#;
+    script(
+        &mac.home.join("bin/ssh"),
+        &format!("#!/bin/sh\nprintf '%s' '{verdict}'\n"),
+    );
+    let output = mac.run(&["codex", "stop"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, verdict.as_bytes());
+
+    script(
+        &mac.home.join("bin/ssh"),
+        "#!/bin/sh\necho 'check failed' >&2\nexit 2\n",
+    );
+    let output = mac.run(&["codex", "stop"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert_eq!(output.stderr, b"check failed\n");
+}
+
+#[test]
 fn every_native_command_is_one_the_launcher_and_make_know() {
     let mac = Mac::new();
     let judge = mac.root.join(".agents/hooks/mac-judge.sh");
