@@ -78,12 +78,12 @@ fn changed_branch() -> Value {
 #[test]
 fn the_section_is_one_block_of_the_comment_that_names_its_run_and_both_commits() {
     let (section, _) = pages(Some(&standard()), &changed_branch(), &hit());
-    assert!(section.starts_with(&format!("{MARKER}\n### Game score (informational)\n")));
+    assert!(section.starts_with(&format!("{MARKER}\n### Real-map games (informational)\n")));
     assert!(section.ends_with(&format!("{GAME_END}\n")));
     assert_eq!(section.matches(MARKER).count(), 1);
     assert!(
         section.contains(&format!(
-            "The `game-score` job of {LINK}: merge base bbbbbbbbbbbb against this branch aaaaaaaaaaaa on map ce1c8d7e."
+            "The real-map games of {LINK}: merge base bbbbbbbbbbbb against this branch aaaaaaaaaaaa on map ce1c8d7e."
         )),
         "{section}"
     );
@@ -127,7 +127,7 @@ fn the_same_game_has_no_table_of_moves() {
 }
 
 #[test]
-fn every_row_of_the_file_is_visible_costs_first_with_both_values_and_bold_beyond_its_spread() {
+fn every_row_of_the_file_is_visible_timings_last_with_both_values_and_bold_beyond_its_spread() {
     let mut branch = changed_branch();
     set(
         &mut branch,
@@ -145,16 +145,22 @@ fn every_row_of_the_file_is_visible_costs_first_with_both_values_and_bold_beyond
         section.contains("| number | early | middle | whole |"),
         "{section}"
     );
-    let cost = section
-        .find("| seconds inside the ticks | 6.748 | 6.748 | 6.748 |")
-        .expect("a cost row, one value when both sides agree");
     let moved = section
         .find("| share of orders arrived | **97.1% → 90.0%** | 97.1% | 97.1% |")
         .expect("a moved row: both values, bold beyond its spread");
     let units = section
         .find("| units alive at the end |")
         .expect("an unchanged effect row");
-    assert!(cost < units && units < moved, "costs first: {section}");
+    let label = section
+        .find(rows::TIMINGS)
+        .expect("runner timings under their label");
+    let timing = section
+        .find("| seconds inside the ticks | 6.748 | 6.748 | 6.748 |")
+        .expect("a timing row, one value when both sides agree");
+    assert!(
+        units < moved && moved < label && label < timing,
+        "effects, then runner timings last: {section}"
+    );
     assert!(
         !section.contains("planning.approached"),
         "a hidden number stays out of the comment: {section}"
@@ -317,4 +323,26 @@ fn the_timing_list_closes_the_section() {
 #[test]
 fn a_bar_in_a_cell_cannot_break_the_table() {
     assert_eq!(cell("a | b\nc"), "a \\| b c");
+}
+
+#[test]
+fn the_instruction_note_says_the_slice_and_whether_a_count_repeats() {
+    let with = |again: u64| {
+        json!({"scenarios": [{"windows": [{"cost": {"counted": {
+            "slice_ticks": 20, "instructions": 1000, "per_tick": 50, "again": again
+        }}}]}]})
+    };
+    assert!(rows::counted_note(None, None).contains("left no report"));
+    assert!(rows::counted_note(None, Some(&json!({"scenarios": []}))).contains("no Valgrind"));
+    let same = rows::counted_note(None, Some(&with(1000)));
+    assert!(same.contains("first 20 ticks"), "{same}");
+    assert!(
+        same.contains("1 of 1 windows gave the same count"),
+        "{same}"
+    );
+    let apart = rows::counted_note(Some(&with(1001)), Some(&with(1000)));
+    assert!(
+        apart.contains("1 of 2 windows") && apart.contains("0.100%"),
+        "{apart}"
+    );
 }

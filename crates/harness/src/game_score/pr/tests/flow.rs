@@ -141,6 +141,7 @@ fn a_miss_plays_both_sides_stores_both_entries_and_compares() {
 fn the_branch_is_played_at_one_worker_and_four_not_at_every_core() {
     let flags = real::branch_flags(
         &run_for(Path::new("/h")),
+        Path::new("/nonexistent/aoe-harness"),
         Path::new("/o/report.json"),
         real::Real::LOCAL.workers,
     );

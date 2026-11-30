@@ -5,7 +5,9 @@ extend; the comment shows every row with both values (#1109, step 2).
 
 The game section of the performance comment prints one table per scenario.
 Its rows are the lines of [`gates/benchmark/rows.json`](../../gates/benchmark/rows.json),
-in the file's order: costs first (`"kind": "cost"`), then effects. Every row is
+in the file's order: costs first (`"kind": "cost"`, led by the instructions
+Callgrind counts), then effects, then runner timings (`"kind": "timing"`: wall
+time and memory, under a label that says they are not comparable). Every row is
 always visible. A cell holds the `dev` value (the merge base) then this pull
 request's, `dev → PR`, or one value when they are the same. A cell is **bold**
 when the move is beyond the row's usual spread
@@ -26,7 +28,8 @@ when the move is beyond the row's usual spread
 
    - `path`: the field's path in a window, without `service.` (`cost.*` and
      `efficiency.*` keep their prefix).
-   - `kind`: `cost` or `effect`. Keep the costs before the effects.
+   - `kind`: `cost`, `effect` or `timing`, in that order in the file. A
+     timing is wall time or memory on a shared runner.
    - `better`: `higher`, `lower` or `neither`.
    - `declare`: give it when `better` is not `neither`. It is the name a
      pull request description uses to explain a move
@@ -43,7 +46,7 @@ The check fails in these cases:
 - The game exposes a number that the file neither shows nor hides.
 - A row or a hidden entry names a number the game does not expose.
 - A path or a declaration name is listed twice.
-- A cost comes after an effect.
+- The rows are not in the order costs, effects, timings.
 
 The same tests run in the unit job of CI.
 
