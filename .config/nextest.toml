@@ -1,0 +1,7 @@
+# One hung test ends after 20 x 60 s = 1200 s and is reported as TIMEOUT with its name.
+# This is a guard against a hang, not a speed limit: the slowest passing test measured on CI
+# is aoe-server gameplay_match ... a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish
+# (511-516 s on three passing runs of 2026-11-30, still running past 540 s in the runs killed
+# by the old unit deadline), so the limit stays above twice that.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 20 }

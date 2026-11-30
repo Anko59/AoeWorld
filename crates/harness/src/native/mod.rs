@@ -18,10 +18,15 @@ const ARGS: &[&str] = &[
     "never",
 ];
 const BUDGET: Duration = Duration::from_secs(600);
-/// The workspace suite compiles and runs ~3,400 tests in one cargo call; cold
-/// four-core CI runners need ~10-14 minutes for both, so 600 s failed every run.
-/// The test set is unchanged; only the wall-clock allowance grows.
-const UNIT_BUDGET: Duration = Duration::from_secs(1200);
+/// Wall-clock allowance of the unit leg's cargo call (build and run of the whole workspace):
+/// a guard against a hang, never a judge of runner speed. A passing `static (unit)` job took
+/// 15.9 min at the median and 21.6 min at most over 120 `ci.yml` runs (2026-11-30), and five
+/// runs were killed by the former 1200 s allowance while still finishing tests, three of them
+/// at their last test. 2700 s is twice the slowest passing job and ends before the job's
+/// 60 min timeout. A single hung test is ended by the per-test limit of
+/// `.config/nextest.toml` (1200 s, above twice the slowest passing test, 516 s), and a
+/// deadline names the tests still running.
+const UNIT_BUDGET: Duration = Duration::from_secs(2700);
 
 /// Preserve the existing test set and deadline. Explicit reporter arguments
 /// override inherited Nextest reporter settings, without increasing capture size.

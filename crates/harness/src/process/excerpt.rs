@@ -20,7 +20,18 @@ pub(super) fn excerpt_for(captured: &Captured, log: &str) -> Option<String> {
     let mut text = String::from_utf8_lossy(&captured.stdout).into_owned();
     text.push('\n');
     text.push_str(&String::from_utf8_lossy(&captured.stderr));
-    let lines = select(&text);
+    let running = if matches!(captured.exit, CaptureExit::Deadline) {
+        still_running(&text)
+    } else {
+        Vec::new()
+    };
+    let lines = if running.is_empty() {
+        select(&text)
+    } else {
+        let mut lines = vec![format!("tests still running: {}", running.join(", "))];
+        lines.extend(failure_blocks(&text));
+        lines
+    };
     if lines.is_empty() {
         return None;
     }
@@ -119,6 +130,15 @@ fn status_names(text: &str, statuses: &[&str], libtest_suffix: &str) -> Vec<Stri
     names
 }
 
+/// Tests a runner reported as slow (nextest `SLOW [..] name`) and has not reported ending.
+fn still_running(text: &str) -> Vec<String> {
+    let ended: Vec<String> = [passed_test_names(text), failed_test_names(text)].concat();
+    status_names(text, &["SLOW "], "\u{0}")
+        .into_iter()
+        .filter(|name| !ended.contains(name))
+        .collect()
+}
+
 /// A line that only reports one passing test; a summary never embeds these.
 pub(crate) fn is_passing_line(line: &str) -> bool {
     let line = line.trim();
@@ -136,6 +156,7 @@ fn trimmed<'a>(block: &[&'a str]) -> Vec<&'a str> {
 fn is_failure_line(line: &str) -> bool {
     line.starts_with("test result: FAILED")
         || line.starts_with("FAIL [")
+        || line.starts_with("TIMEOUT [")
         || (line.starts_with("test ") && (line.ends_with(" FAIL") || line.ends_with(" FAILED")))
 }
 

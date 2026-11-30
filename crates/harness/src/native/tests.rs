@@ -349,3 +349,57 @@ fn the_harness_test_targets_run_one_process_per_test() {
         assert!(!body.contains("cargo test"), "{recipe}: {body}");
     }
 }
+
+/// The unit leg's budgets guard a hang; they never judge runner speed. Measured on 120 runs
+/// of `ci.yml` (2026-11-30): the whole unit job took at most 21.6 min when it passed, and
+/// five runs were killed by a 1200 s cargo deadline while still making progress.
+#[test]
+fn the_unit_budget_exceeds_every_measured_passing_run_and_fits_the_job_timeout() {
+    const SLOWEST_PASSING_JOB_SECONDS: u64 = 21 * 60 + 36;
+    let budget = UNIT_BUDGET.as_secs();
+    assert!(budget >= 2 * SLOWEST_PASSING_JOB_SECONDS, "{budget}");
+    let workflow = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
+    )
+    .unwrap();
+    let job = workflow.split_once("\n  static:").expect("static job").1;
+    let timeout: u64 = job
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("timeout-minutes:"))
+        .expect("static timeout")
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(
+        budget < timeout * 60,
+        "{budget} s must end before the job's {timeout} min"
+    );
+}
+
+/// One hung test ends and is named after its own limit, long before the overall budget,
+/// and the limit leaves room over the slowest passing test (the AI relic skirmish: 516 s).
+#[test]
+fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_budget() {
+    let config = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.config/nextest.toml"),
+    )
+    .unwrap();
+    let value: toml::Table = toml::from_str(&config).unwrap();
+    let slow = &value["profile"]["default"]["slow-timeout"];
+    let period = slow["period"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches('s')
+        .parse::<u64>()
+        .unwrap();
+    let after = slow["terminate-after"].as_integer().unwrap() as u64;
+    let limit = period * after;
+    assert!(
+        limit >= 2 * 516,
+        "{limit} s leaves too little room over a 516 s test"
+    );
+    assert!(
+        limit * 2 <= UNIT_BUDGET.as_secs(),
+        "{limit} s is too close to the budget"
+    );
+}
