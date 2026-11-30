@@ -22,6 +22,18 @@ pub fn scene_building_hit(
     animation: usize,
     point: aoe_core::ScreenPoint,
 ) -> bool {
+    if unit.kind.is_imported() {
+        if !unit.kind.imported_building() {
+            return false;
+        }
+        if village::frames(art, unit).is_some() {
+            return scene_unit_bounds(art, unit, camera, animation).is_some_and(
+                |[left, top, right, bottom]| {
+                    point.x >= left && point.x <= right && point.y >= top && point.y <= bottom
+                },
+            );
+        }
+    }
     let ndc = [
         point.x / camera.viewport[0] * 2.0 - 1.0,
         1.0 - point.y / camera.viewport[1] * 2.0,
@@ -55,7 +67,11 @@ pub fn scene_unit_bounds(
         0
     };
     let (index, mirrored) = unit_frame_index(unit, stride, phase, frames.len() / stride);
-    let mut frame = world_frame(*frames.get(index)?);
+    let mut frame = world_frame(if unit.kind.imported_building() {
+        art.resident_animation(frames, index, stride)?
+    } else {
+        *frames.get(index)?
+    });
     if mirrored {
         frame.anchor[0] = frame.size[0] - frame.anchor[0];
     }

@@ -257,3 +257,43 @@ fn imported_actor_uses_the_ninth_facing_and_mirrors_the_opposite_heading() {
     let draw = world_sprite_frames(&art, &[], &[], &[back], camera(), 0);
     assert_eq!(draw.last().unwrap().1.atlas, art.actors[slot][26].atlas);
 }
+
+#[wasm_bindgen_test]
+fn imported_building_hit_follows_the_displayed_native_cell() {
+    let mut art = art();
+    let slot = 600;
+    art.actors.resize(slot + 1, Vec::new());
+    art.actor_rows.resize(slot + 1, 1);
+    art.actors[slot] = vec![
+        GameFrame {
+            stream: 1,
+            atlas: crate::AtlasAddress::WHITE,
+            size: [96.0, 100.0],
+            anchor: [48.0, 96.0],
+        },
+        GameFrame {
+            stream: 2,
+            atlas: crate::AtlasAddress::WHITE,
+            size: [30.0, 20.0],
+            anchor: [15.0, 20.0],
+        },
+    ];
+    art.resident = vec![Some(crate::AtlasAddress::WHITE), None];
+    let building = SceneUnitKind::imported_actor(slot as u16, false, true).unwrap();
+    let overlay = SceneUnitKind::imported_actor(slot as u16, false, false).unwrap();
+    let hit = |art: &GameArt, kind, x, y| {
+        crate::scene_building_hit(
+            art,
+            unit(kind).with_actor_frame(1 << 4),
+            camera(),
+            0,
+            aoe_core::ScreenPoint { x, y },
+        )
+    };
+    assert!(hit(&art, building, 430.0, 230.0), "resident roof");
+    assert!(!hit(&art, building, 500.0, 230.0), "outside sprite");
+    assert!(!hit(&art, overlay, 430.0, 230.0), "damage overlay");
+    art.resident[1] = Some(crate::AtlasAddress::WHITE);
+    assert!(!hit(&art, building, 430.0, 230.0), "smaller next cell");
+    assert!(hit(&art, building, 400.0, 290.0));
+}
