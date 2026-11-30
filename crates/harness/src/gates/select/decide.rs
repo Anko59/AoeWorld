@@ -1,5 +1,6 @@
 //! The decision: which jobs, which unit tests and which static checks a change needs.
 use super::{
+    e2e::E2eScope,
     graph::Graph,
     inputs,
     rules::{Class, HARNESS, Rules},
@@ -44,6 +45,7 @@ pub(crate) enum PerfScope {
 pub(crate) struct Scopes {
     pub(crate) browser: BrowserScope,
     pub(crate) perf: PerfScope,
+    pub(crate) e2e: E2eScope,
 }
 
 impl Scopes {
@@ -62,7 +64,7 @@ impl Scopes {
 
     /// The scopes that are not `full`, for the summary line.
     pub(crate) fn line(&self) -> Option<String> {
-        let mut parts = Vec::new();
+        let mut parts: Vec<&str> = Vec::new();
         if self.browser == BrowserScope::Check {
             parts.push("browser: browser-check only (no WebAssembly test)");
         }
@@ -71,6 +73,8 @@ impl Scopes {
                 "performance: bundle size only (no instruction kernel, workload or pressure run)",
             );
         }
+        let e2e = self.e2e.line();
+        parts.extend(e2e.as_deref());
         (!parts.is_empty()).then(|| format!("scopes: {}", parts.join("; ")))
     }
 }
@@ -289,6 +293,7 @@ fn listed(bumps: &[Bump]) -> String {
 /// (the npm files name the browser tooling), and no test. The push to `dev` and the daily full
 /// run test the new versions.
 fn bump_decision(
+    rules: &Rules,
     registry: &Registry,
     eligible: &BTreeSet<String>,
     bumps: &[Bump],
@@ -356,6 +361,7 @@ fn bump_decision(
         scopes: Scopes {
             browser,
             perf: PerfScope::Full,
+            e2e: rules.e2e.full(),
         },
     }
 }
@@ -374,7 +380,7 @@ pub(crate) fn decide(
 ) -> Decision {
     let total = graph.workspace().len();
     if let Some(bumps) = bumps(rules, graph, paths) {
-        return bump_decision(registry, eligible, &bumps, total);
+        return bump_decision(rules, registry, eligible, &bumps, total);
     }
     let found = gather(rules, graph, paths);
     let (unit, affected) = match &found.everything {
@@ -438,6 +444,15 @@ pub(crate) fn decide(
             "; the bundle-size check only: no simulation, protocol, asset or server crate changed, so the instruction kernels, the network workloads and the pressure report wait for the push to dev",
         );
     }
+    let e2e = if jobs.get("e2e") == Some(&true) {
+        let (scope, note) = rules.e2e.decide(paths, found.everything.is_some());
+        if let Some(reason) = reasons.get_mut("e2e") {
+            reason.push_str(&format!("; {note}"));
+        }
+        scope
+    } else {
+        rules.e2e.full()
+    };
     let full = found.everything.is_some() || found.rust || found.checks.is_some();
     let mut static_parts = vec![if full { "checks" } else { "light" }.to_owned()];
     if affected > 0 {
@@ -468,6 +483,7 @@ pub(crate) fn decide(
         scopes: Scopes {
             browser: BrowserScope::Full,
             perf,
+            e2e,
         },
     }
 }

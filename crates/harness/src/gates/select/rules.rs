@@ -100,6 +100,9 @@ pub(crate) struct Rules {
     /// First match wins.
     pub(crate) paths: Vec<PathRule>,
     pub(crate) harness_modules: Vec<ModuleRule>,
+    /// The e2e tiers of `gates/e2e-tiers.json`, loaded beside this file.
+    #[serde(skip)]
+    pub(crate) e2e: super::e2e::Tiers,
 }
 
 /// What a changed path is, before the crate graph is consulted.
@@ -134,7 +137,9 @@ pub(super) fn any(globs: &[String], path: &str) -> bool {
 
 impl Rules {
     pub(crate) fn load(root: &Path, registry: &Registry) -> Result<Self> {
-        Self::parse(&fs::read(root.join("gates/ci-rules.json"))?, Some(registry))
+        let mut rules = Self::parse(&fs::read(root.join("gates/ci-rules.json"))?, Some(registry))?;
+        rules.e2e = super::e2e::Tiers::load(root)?;
+        Ok(rules)
     }
 
     /// A hash of the rules, bound into the manifest next to the registry's.
@@ -142,6 +147,7 @@ impl Rules {
         let mut hash = blake3::Hasher::new();
         hash.update(b"aoe-ci-rules-v1\0");
         hash.update(&serde_json::to_vec(self)?);
+        hash.update(&serde_json::to_vec(&self.e2e)?);
         Ok(format!("blake3:ci-rules-v1:{}", hash.finalize().to_hex()))
     }
 

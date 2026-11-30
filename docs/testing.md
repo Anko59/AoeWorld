@@ -310,9 +310,11 @@ that contract locally when supplied the manifest and job results.
 
 **Sharded browser suite (#388).** The Playwright suite ran on one serial worker
 and took 19.5 of 20 minutes on the 4-core runner, behind `browser-check` and
-`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of four
-parallel jobs, `AOE_E2E_SHARD=1/4` to `4/4`, beside the `browser` job
-(`browser-check`, `test-wasm`). The registry's `e2e` job holds `test-e2e`, so it
+`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of
+parallel jobs, `AOE_E2E_SHARD=i/n`, beside the `browser` job (`browser-check`, `test-wasm`).
+A push to `dev` and the daily run run every test on four shards; a pull request runs the tier
+`select` chose on two to four ([e2e tiers](ci-selection.md#the-e2e-tiers), handed over as
+`AOE_E2E_SCOPE`: the harness drops the tests of every other spec from the shard plan). The registry's `e2e` job holds `test-e2e`, so it
 is selected exactly when that gate is, and `required` takes the matrix result,
 which is success only when every shard passed. Each shard builds its own server
 and WASM bundle, then runs `make test-e2e`. The harness discovers the tests,
@@ -326,11 +328,9 @@ and CI uploads `e2e-i-diagnostics`. On a `dev` push each shard also uploads
 `e2e-evidence-i`, and the `e2e-evidence` job runs `make e2e-evidence`, which
 refuses unless every shard 1..n is present, passed and names one revision, then
 writes `pass.json` and uploads `release-e2e-evidence`. The shards together run
-every discovered project/file/title identity once.
-`make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
-`pass.json`. `make coverage` is native-only and runs no browser suite.
-`AOE_E2E_SHARD` must be
-`i/n` with `1 <= i <= n <= 16`; it does not apply to the duel's focused specs.
+every identity of their scope once. `make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
+`pass.json`. `make coverage` is native-only and runs no browser suite. `AOE_E2E_SHARD` must be
+`i/n` with `1 <= i <= n <= 16` (and n is the scope's count); it does not apply to the duel's focused specs.
 
 Regenerate `crates/harness/src/e2e/shard/durations.json` with
 `make e2e-durations E2E_DURATION_ARGS='path/to/shard-1.json path/to/shard-2.json path/to/shard-3.json path/to/shard-4.json'`

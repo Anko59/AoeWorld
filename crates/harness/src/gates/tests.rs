@@ -152,6 +152,12 @@ fn documentation_gate_rejects_drift_and_missing_local_links() {
         include_bytes!("../../../../gates/ci-rules.json"),
     )
     .expect("fixture ci rules");
+    fs::write(
+        root.join("gates/e2e-tiers.json"),
+        include_bytes!("../../../../gates/e2e-tiers.json"),
+    )
+    .expect("fixture e2e tiers");
+    fs::create_dir_all(root.join("browser/tests")).expect("browser tests");
     let registry =
         parse(&fs::read(root.join("gates/registry.json")).expect("registry")).expect("parsed");
     fs::write(root.join("docs/gates.md"), table(&registry)).expect("generated docs");

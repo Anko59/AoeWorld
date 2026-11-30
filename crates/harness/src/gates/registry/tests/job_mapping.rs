@@ -129,23 +129,15 @@ fn the_e2e_job_runs_each_shard_of_one_split_and_nothing_else_runs_the_suite_ther
     let workflow = workflow();
     assert_eq!(registry.jobs["e2e"], ["test-e2e"]);
     let block = workflow_job(&workflow, "e2e");
-    let matrix = block
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("shard: ["))
-        .and_then(|rest| rest.strip_suffix(']'))
-        .expect("shard matrix");
-    let shards: Vec<&str> = matrix.split(", ").collect();
-    let count = shards.len();
-    assert!(count > 1);
-    for (offset, shard) in shards.iter().enumerate() {
-        assert_eq!(
-            shard.parse::<usize>().ok(),
-            Some(offset + 1),
-            "shards are 1..n"
-        );
-    }
+    // The selection decides how many shards run and which specs (docs/ci-selection.md).
+    assert!(block.contains("shard: '${{ fromJSON(needs.select.outputs.scopes).e2e.shards }}'"));
+    assert!(block.contains(
+        "AOE_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(needs.select.outputs.scopes).e2e.count }}"
+    ));
+    assert!(
+        block.contains("AOE_E2E_SCOPE: ${{ toJSON(fromJSON(needs.select.outputs.scopes).e2e) }}")
+    );
     assert!(block.contains("run: make test-e2e"));
-    assert!(block.contains(&format!("AOE_E2E_SHARD: ${{{{ matrix.shard }}}}/{count}")));
     assert!(block.contains("name: 'e2e-${{ matrix.shard }}-diagnostics'"));
     assert!(block.contains("fail-fast: false"));
     // The browser job keeps its checks but no longer runs the suite, and the
