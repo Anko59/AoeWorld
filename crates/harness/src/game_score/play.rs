@@ -145,10 +145,17 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     })
     .await;
     let mut tick_time = Duration::ZERO;
+    // Every window of the scenario: a counted play stops after its last slice.
+    let mut slices = super::counted::Slices::new(
+        scenario.spans_for(u64::MAX).iter().map(|span| span.from),
+        plan.count_slice,
+    );
     for n in 1..=plan.ticks {
+        slices.before(n);
         let begun = Instant::now();
         let hits = game.tick().await;
         let spent = begun.elapsed();
+        slices.after(n);
         tick_time += spent;
         recorder.blows(hits);
         let hash = n % hash_every == 0 || n == plan.ticks;

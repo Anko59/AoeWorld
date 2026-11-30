@@ -17,13 +17,15 @@ pub(super) enum Better {
     Neither,
 }
 
-/// A cost (what the game spent: time, memory, cost per unit of service) or an effect (what it
-/// did). Costs come first in the comment.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+/// A cost (instructions the game spent, counted, or a cost per unit of service), an effect (what
+/// it did) or a timing (wall time and memory of a shared runner: never comparable between runs).
+/// They come in that order in the comment.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Kind {
     Cost,
     Effect,
+    Timing,
 }
 
 #[derive(Debug, Deserialize)]

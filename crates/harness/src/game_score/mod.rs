@@ -10,6 +10,7 @@
 pub(crate) mod balance;
 mod children;
 mod choke;
+mod counted;
 mod counters;
 mod judge;
 mod measure;
@@ -100,6 +101,13 @@ pub struct Options {
     /// Internal: play one scenario once and write its measurement here.
     #[arg(long, hide = true)]
     child: Option<PathBuf>,
+    /// Count the instructions of this many ticks from the start of each window, in one more play
+    /// of each scenario under Callgrind at one worker (`valgrind` must be installed); 0: none.
+    #[arg(long, default_value_t = 0)]
+    count_slice: u64,
+    /// Count every slice twice, in two separate plays, to show that a count repeats.
+    #[arg(long)]
+    count_twice: bool,
 }
 
 impl Options {
@@ -123,6 +131,7 @@ impl Options {
             hash_every: self.hash_every.unwrap_or(scenario.hash_every),
             sample_every: self.sample_every.unwrap_or(scenario.sample_every),
             record_orders: !self.no_orders,
+            count_slice: 0,
         }
     }
 
@@ -372,7 +381,11 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
             .as_deref()
             .ok_or("game-score: a child plays one named scenario")?;
         let hash = resolve_hash(&options.package_directory(), options.map_hash.as_deref())?;
-        return play::run(&options.plan(scenarios::find(id)?, &hash, workers), out);
+        let plan = Plan {
+            count_slice: options.count_slice,
+            ..options.plan(scenarios::find(id)?, &hash, workers)
+        };
+        return play::run(&plan, out);
     }
     let hash = resolve_hash(&options.package_directory(), options.map_hash.as_deref())?;
     if options.survey_chokes {
@@ -410,6 +423,14 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         played.push(conclude(
             &options, scenario, &hash, counts, runs, &directory,
         )?);
+    }
+    if options.count_slice > 0 {
+        counted::count(
+            &mut played,
+            options.count_slice,
+            options.count_twice,
+            &directory,
+        )?;
     }
     let title = format!(
         "game score: {} seats, seed {}, map {}",

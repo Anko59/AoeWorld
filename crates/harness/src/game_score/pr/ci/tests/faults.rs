@@ -91,6 +91,6 @@ fn the_section_names_the_run_that_played_it() {
     run.notes.push("a note the caller adds".to_owned());
     let outcome =
         execute(&run, &Scripted::new(worse(), standard()), &spread(1.0)).expect("outcome");
-    assert!(outcome.section.contains("The `game-score` job of [run 9]"));
+    assert!(outcome.section.contains("The real-map games of [run 9]"));
     assert!(outcome.section.contains("- note: a note the caller adds"));
 }

@@ -75,7 +75,7 @@ fn state(jobs: &[Job], job: &str) -> Option<String> {
 pub(super) fn game_placeholder(jobs: &[Job]) -> Option<String> {
     let state = state(jobs, GAME_JOB)?;
     Some(format!(
-        "{GAME_BEGIN}\n### Game score (informational)\n\nThe `{GAME_JOB}` job {state}.\n{GAME_END}"
+        "{GAME_BEGIN}\n### Real-map games (informational)\n\nThe real-map games job {state}.\n{GAME_END}"
     ))
 }
 

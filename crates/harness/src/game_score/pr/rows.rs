@@ -9,6 +9,10 @@ use super::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The label above the wall-time and memory rows.
+pub(super) const TIMINGS: &str =
+    "Runner timings: wall time and memory on shared CI runners, not comparable between runs";
+
 /// Where the rows come from and how to add one, for the section's last line.
 pub(super) const RECIPE: &str =
     "https://github.com/Anko59/AoeWorld/blob/dev/docs/scale/benchmark-rows.md";
@@ -66,13 +70,21 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
             .join(" | "),
         "---|".repeat(diff.windows.len())
     );
+    let mut timings = false;
     for known in numbers::known() {
         let path = known.path.as_str();
-        if (!wall && path.starts_with("cost."))
+        if (!wall && known.kind == numbers::Kind::Timing)
             || (staged && VILLAGE.iter().any(|prefix| path.starts_with(prefix)))
             || windows.iter().all(|rows| !rows.contains_key(path))
         {
             continue;
+        }
+        if known.kind == numbers::Kind::Timing && !timings {
+            timings = true;
+            out.push_str(&format!(
+                "| *{TIMINGS}* |{}\n",
+                " |".repeat(diff.windows.len())
+            ));
         }
         let cells: Vec<String> = diff
             .windows
@@ -90,4 +102,58 @@ pub(super) fn table(diff: &ScenarioDiff, verdicts: &Verdicts, wall: bool) -> Str
         ));
     }
     out
+}
+
+/// The `cost.counted` blocks of every window of `report`.
+fn counted(report: &serde_json::Value) -> Vec<&serde_json::Value> {
+    report["scenarios"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|scenario| scenario["windows"].as_array().into_iter().flatten())
+        .map(|window| &window["cost"]["counted"])
+        .filter(|counted| counted.is_object())
+        .collect()
+}
+
+/// One line on the instruction rows: the slice they count, and whether a count repeats (a push to
+/// `dev` counts twice, so the merge base says it).
+pub(super) fn counted_note(
+    base: Option<&serde_json::Value>,
+    branch: Option<&serde_json::Value>,
+) -> String {
+    let Some(branch) = branch.filter(|branch| !counted(branch).is_empty()) else {
+        return "instructions: not counted (Valgrind is not installed where this ran)".to_owned();
+    };
+    let slice = counted(branch)
+        .first()
+        .and_then(|counted| counted["slice_ticks"].as_u64())
+        .unwrap_or(0);
+    let mut line = format!(
+        "instructions: Callgrind counts the first {slice} ticks of each window at one worker, the \
+         ticks alone; they are the cost rows that compare"
+    );
+    let twice: Vec<(u64, u64)> = [Some(branch), base]
+        .into_iter()
+        .flatten()
+        .flat_map(counted)
+        .filter_map(|counted| {
+            Some((
+                counted["instructions"].as_u64()?,
+                counted["again"].as_u64()?,
+            ))
+        })
+        .collect();
+    if !twice.is_empty() {
+        let same = twice.iter().filter(|(a, b)| a == b).count();
+        let worst = twice
+            .iter()
+            .map(|&(a, b)| a.abs_diff(b) as f64 / a.max(1) as f64 * 100.0)
+            .fold(0.0, f64::max);
+        line.push_str(&format!(
+            "; counted twice, {same} of {} windows gave the same count (largest difference {worst:.3}%)",
+            twice.len()
+        ));
+    }
+    line
 }

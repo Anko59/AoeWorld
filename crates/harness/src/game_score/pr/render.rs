@@ -380,10 +380,10 @@ fn beyond_table(verdicts: &Verdicts) -> Table {
 
 fn body(page: &Page<'_>, fold: Fold) -> String {
     let job = page.run_link.map_or_else(String::new, |link| {
-        format!("The `game-score` job of {link}: ")
+        format!("The real-map games of {link}: ")
     });
     let mut out = format!(
-        "{MARKER}\n### Game score (informational)\n\n{job}{}. Nothing here gates the pull request: the \
+        "{MARKER}\n### Real-map games (informational)\n\n{job}{}. Nothing here gates the pull request: the \
          job fails only when the game crashes or when two runs of one game differ.\n\n**Verdict**\n\n",
         title(page)
     );

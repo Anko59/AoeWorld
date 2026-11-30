@@ -58,7 +58,7 @@ fn without_a_map_the_section_says_so_and_stays_one_block_of_the_comment() {
     );
     assert!(section.starts_with(GAME_BEGIN));
     assert!(section.ends_with(&format!("{GAME_END}\n")));
-    assert!(section.contains("The `game-score` job of [run 7]"));
+    assert!(section.contains("The real-map games of [run 7]"));
     assert!(section.contains("**map unavailable**"));
     assert!(section.contains("(no cache)"));
     assert!(
@@ -66,5 +66,5 @@ fn without_a_map_the_section_says_so_and_stays_one_block_of_the_comment() {
         "the other writer finds its run in it"
     );
     let alone = unavailable(None, "no cache");
-    assert!(alone.contains("The `game-score` job: **map unavailable**"));
+    assert!(alone.contains("The real-map games: **map unavailable**"));
 }

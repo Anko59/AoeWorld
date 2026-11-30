@@ -28,14 +28,37 @@ impl Real {
     };
 }
 
-/// The flags every game score child takes to find the map.
+/// Ticks counted by Callgrind from the start of every window (`game_score::counted`): about a
+/// minute of Valgrind per counted window on a late game, the rest of the play at its slow pace.
+pub(super) const COUNT_SLICE: u64 = 20;
+
+/// The counting flags where Valgrind is installed (the image of the CI job). A push to `dev`
+/// counts twice: the merge-base column of every pull request then shows that a count repeats.
+fn count_flags() -> Vec<String> {
+    let valgrind = std::process::Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !valgrind {
+        return Vec::new();
+    }
+    let mut flags = vec!["--count-slice".to_owned(), COUNT_SLICE.to_string()];
+    if std::env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "push") {
+        flags.push("--count-twice".to_owned());
+    }
+    flags
+}
+
+/// The flags every game score child takes to find the map, and to count where it can.
 fn map_flags(run: &Run) -> Vec<String> {
-    vec![
+    let mut flags = vec![
         "--package-directory".to_owned(),
         run.package_directory.display().to_string(),
         "--map-hash".to_owned(),
         run.map_hash.clone(),
-    ]
+    ];
+    flags.extend(count_flags());
+    flags
 }
 
 /// The flags of the branch's run: every scenario at every count, all at once. The numbers of the
@@ -89,7 +112,7 @@ impl Runner for Real {
         // A run that differs between worker counts still writes its report and says so in it.
         let crash = report.is_none().then(|| {
             format!(
-                "the game score of this branch did not finish: {}",
+                "the real-map games of this branch did not finish: {}",
                 played.fault_text()
             )
         });

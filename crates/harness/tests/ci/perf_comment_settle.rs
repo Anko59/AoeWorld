@@ -28,9 +28,9 @@ case "$1 $2" in
 esac
 "#;
 
-const GAME: &str = "<!-- aoe-game-score -->\n### Game score (informational)\n\nThe `game-score` job of [run 999](https://github.com/o/r/actions/runs/999): same game.\n<!-- /aoe-game-score -->";
+const GAME: &str = "<!-- aoe-game-score -->\n### Real-map games (informational)\n\nThe real-map games of [run 999](https://github.com/o/r/actions/runs/999): same game.\n<!-- /aoe-game-score -->";
 
-const GAME_PLACEHOLDER: &str = "<!-- aoe-game-score -->\n### Game score (informational)\n\nThe `game-score` job is still running; it writes its part of this comment when it ends.\n<!-- /aoe-game-score -->";
+const GAME_PLACEHOLDER: &str = "<!-- aoe-game-score -->\n### Real-map games (informational)\n\nThe real-map games job is still running; it writes its part of this comment when it ends.\n<!-- /aoe-game-score -->";
 
 #[test]
 fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {

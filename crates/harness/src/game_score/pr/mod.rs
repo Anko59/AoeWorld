@@ -380,7 +380,7 @@ fn base_side(
 /// that moved is never one.
 fn fault(verdicts: &verdict::Verdicts, crash: Option<&str>) -> Option<String> {
     if let Some(crash) = crash {
-        return Some(format!("the game score crashed on this branch: {crash}"));
+        return Some(format!("a real-map game crashed on this branch: {crash}"));
     }
     (!verdicts.determinism_holds)
         .then(|| "two runs of the same game played different games".to_owned())
@@ -410,6 +410,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         Some(branch) => compare::compare(base.as_ref(), branch),
         None => Vec::new(),
     };
+    notes.push(rows::counted_note(base.as_ref(), branch.as_ref()));
     let (declarations, unreadable) = declare::parse(&run.description);
     let verdicts = verdict::verdicts(&verdict::Facts {
         branch: branch.as_ref(),
