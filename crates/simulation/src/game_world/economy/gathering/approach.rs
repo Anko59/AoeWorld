@@ -311,10 +311,13 @@ impl GameWorld {
                     Ok(_) => return Ok(()),
                     Err(error) => {
                         failure = error;
+                        // A ship's spots are adjacent water tiles: one proven
+                        // unreachable puts the fish in another body of water.
                         if matches!(
                             error,
                             GameWorldError::PathBudgetExceeded | GameWorldError::Environment(_)
-                        ) {
+                        ) || (unit.kind.is_naval() && error == GameWorldError::Unreachable)
+                        {
                             return Err(error.into());
                         }
                     }
