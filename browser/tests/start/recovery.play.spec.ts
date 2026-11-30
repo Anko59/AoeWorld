@@ -61,10 +61,15 @@ for (const { saved, status } of cases) {
       "data-connected",
       "true",
     );
+    // Start Game stays disabled until the stale-request probe settles, which a
+    // loaded runner can take longer than the 5 s default (28 failed expects on CI).
     await expect(
       page.getByRole("button", { name: "Start Game", exact: true }),
-    ).toBeEnabled();
-    await expect(page.locator("#setup-status")).not.toContainText("Connecting");
+    ).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator("#setup-status")).not.toContainText(
+      "Connecting",
+      { timeout: 30_000 },
+    );
     expect(keys).toEqual("submission" in saved ? [saved.submission.key] : []);
     expect(jobReads).toBe("id" in saved ? 1 : 0);
     expect(

@@ -8,7 +8,7 @@
     { "paths": ["crates/client/src/village/diplomacy/**", "web/interface/diplomacy/**"], "specs": ["tests/village/diplomacy/**"] },
     { "paths": ["crates/client/src/village/relics/**", "web/interface/relics/**"], "specs": ["tests/village/relics/**"] },
     { "paths": ["crates/client/src/village/hud/**", "crates/client/src/village/hud.rs", "web/interface/activity/**", "web/interface/dom/**", "web/interface/hud.js"], "specs": ["tests/village/hud/**", "tests/village/interface/**"] },
-    { "paths": ["crates/client/src/village/construction/**", "crates/client/src/village/construction.rs", "crates/client/src/village/building_panel/**", "crates/client/src/village/building_panel.rs", "crates/client/src/building_ui/**"], "specs": ["tests/village/construction/**", "tests/village/construction-input.play.spec.ts", "tests/village/buildings.play.spec.ts", "tests/village/interface/**"] },
+    { "paths": ["crates/client/src/village/construction/**", "crates/client/src/village/construction.rs", "crates/client/src/village/building_panel/**", "crates/client/src/village/building_panel.rs", "crates/client/src/building_ui/**"], "specs": ["tests/village/construction-input.play.spec.ts", "tests/village/buildings.play.spec.ts", "tests/village/interface/**"] },
     { "paths": ["crates/client/src/village/production/**", "crates/client/src/village/rally.rs", "crates/client/src/village/automation.rs", "crates/client/src/village/commerce.rs"], "specs": ["tests/village/production/**", "tests/village/market*.play.spec.ts"] },
     { "paths": ["crates/client/src/village/selection/**", "crates/client/src/village/selection.rs", "crates/client/src/village/picking.rs", "crates/client/src/village/orders.rs", "crates/client/src/village/garrison.rs", "crates/client/src/village/waypoints.rs", "crates/client/src/village/navy.rs", "web/interface/navy/**", "web/interface/selection-grid.js", "web/interface/cursor*.svg", "web/interface/cursors.svg"], "specs": ["tests/village/input/**", "tests/village/formations/**", "tests/village/selection-density.play.spec.ts"] },
     { "paths": ["crates/client/src/village/**", "crates/client/src/unit_visuals/**"], "specs": ["tests/village/**"] },
@@ -143,7 +143,6 @@
     "tests/tooling/quarantine-reporter.spec.ts",
     "tests/village/buildings.play.spec.ts",
     "tests/village/castle/advancement.play.spec.ts",
-    "tests/village/construction/corpses.play.spec.ts",
     "tests/village/content/roster.play.spec.ts",
     "tests/village/diplomacy/diplomacy.play.spec.ts",
     "tests/village/feudal.play.spec.ts",
@@ -193,7 +192,6 @@
     "tests/village/military/man-at-arms.play.spec.ts",
     "tests/village/native-capture.spec.ts",
     "tests/village/production/auto-scout.play.spec.ts",
-    "tests/village/production/farm-staffing.play.spec.ts",
     "tests/village/production/here.play.spec.ts",
     "tests/village/production/rally.play.spec.ts",
     "tests/village/production/reseed.play.spec.ts",
@@ -202,7 +200,6 @@
     "tests/village/selection-density.play.spec.ts",
     "tests/village/steward/steward.play.spec.ts",
     "tests/village/units.play.spec.ts",
-    "tests/village/video-prepare.spec.ts",
-    "tests/village/wildlife/next-animal.play.spec.ts"
+    "tests/village/video-prepare.spec.ts"
   ]
 }

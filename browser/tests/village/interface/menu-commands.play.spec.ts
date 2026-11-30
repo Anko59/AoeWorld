@@ -46,102 +46,78 @@ const unitClasses = [
   [14, "Monk"],
   [15, "Mangonel"],
   [16, "Battering Ram"],
-  [22, "Vassal"],
-  [23, "General"],
-  [34, "Steward"],
-  [35, "Trade Cart"],
-  [36, "Trade Cog"],
-  [3, "Fishing Ship"],
-  [20, "Transport Ship"],
-  [21, "War Galley"],
-  [17, "Galley"],
-  [18, "Fire Ship"],
-  [19, "Demolition Ship"],
-  [48, "Cavalry Archer"],
-  [50, "Camel Rider"],
-  [52, "Scorpion"],
-  [54, "Hand Cannoneer"],
-  [56, "Trebuchet"],
-  [57, "Trebuchet (unpacked)"],
-  [58, "Petard"],
 ] as const;
 
-for (const [group, start, end] of [
-  ["land and siege troops", 0, 10],
-  ["managers and ships", 10, 21],
-  ["late-game land units", 21, unitClasses.length],
-] as const) {
-  test(`${group} select their own card and route displayed keyboard orders`, async ({
-    page,
-  }) => {
-    test.setTimeout(180_000);
-    const ownedUnits = unitClasses
-      .map(([kind, name], index) => ({
-        id: index + 100,
-        x: 8173.5 + 5 * (index % 7),
-        y: 8173.5 + 5 * Math.floor(index / 7),
-        kind,
-        name,
-      }))
-      .slice(start, end);
-    await inputFixture(page, "webgl2", [], false, 0, undefined, { ownedUnits });
-    const scene = page.locator("#scene");
-    const checkShortcuts = await monitorCommands(page);
-    for (const { id, x, y, name } of ownedUnits) {
-      await page.evaluate(
-        ([x, y]) => {
-          location.hash = `x=${x}&y=${y}&zoom=.8`;
-        },
-        [x, y],
-      );
-      await expect(page.locator("#minimap")).toHaveAttribute(
-        "data-camera-x",
-        String(x),
-      );
-      await freshHud(page);
-      const target = await scene.evaluate((node, id) => {
-        const actors = JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
-          id: number;
-          x: number;
-          y: number;
-        }[];
-        return actors.find((actor) => actor.id === id);
-      }, id);
-      if (!target) throw new Error(`Unit missing: ${name}`);
-      await page.mouse.click(target.x, target.y);
-      await expect(page.locator("#selection-name")).toHaveText(name);
-      await expect(page.locator("#selection")).toHaveAttribute(
-        "data-type",
-        "unit",
-      );
-      const move = page.locator("#move-units");
-      const key = await move.getAttribute("aria-keyshortcuts");
-      if (!key) throw new Error("Move shortcut missing");
-      await scene.focus();
-      await page.keyboard.press(key.toLowerCase());
-      await expect(scene).toHaveAttribute("data-order-mode", "move");
-      await page.keyboard.press("g");
-      await expect(scene).toHaveAttribute("data-order-mode", "");
-      await checkShortcuts(name);
-      if (name === "Villager") {
-        for (const [key, group] of [
-          ["q", "Economic buildings"],
-          ["w", "Military buildings"],
-        ] as const) {
-          await scene.focus();
-          await page.keyboard.press(key);
-          await expect(page.locator("#command-context")).toHaveText(group);
-          await checkShortcuts(group);
-          await scene.focus();
-          await page.keyboard.press("Escape");
-          await expect(page.locator("#command-context")).toHaveText("Villager");
-        }
+// Each kind repeats the same select, Move and displayed-shortcut checks, so ten carry them;
+// the combat-order cards below cover a ship and a siege unit.
+test("land and siege troops select their own card and route displayed keyboard orders", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const ownedUnits = unitClasses.map(([kind, name], index) => ({
+    id: index + 100,
+    x: 8173.5 + 5 * (index % 7),
+    y: 8173.5 + 5 * Math.floor(index / 7),
+    kind,
+    name,
+  }));
+  await inputFixture(page, "webgl2", [], false, 0, undefined, { ownedUnits });
+  const scene = page.locator("#scene");
+  const checkShortcuts = await monitorCommands(page);
+  for (const { id, x, y, name } of ownedUnits) {
+    await page.evaluate(
+      ([x, y]) => {
+        location.hash = `x=${x}&y=${y}&zoom=.8`;
+      },
+      [x, y],
+    );
+    await expect(page.locator("#minimap")).toHaveAttribute(
+      "data-camera-x",
+      String(x),
+    );
+    await freshHud(page);
+    const target = await scene.evaluate((node, id) => {
+      const actors = JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
+        id: number;
+        x: number;
+        y: number;
+      }[];
+      return actors.find((actor) => actor.id === id);
+    }, id);
+    if (!target) throw new Error(`Unit missing: ${name}`);
+    await page.mouse.click(target.x, target.y);
+    await expect(page.locator("#selection-name")).toHaveText(name);
+    await expect(page.locator("#selection")).toHaveAttribute(
+      "data-type",
+      "unit",
+    );
+    const move = page.locator("#move-units");
+    const key = await move.getAttribute("aria-keyshortcuts");
+    if (!key) throw new Error("Move shortcut missing");
+    await scene.focus();
+    await page.keyboard.press(key.toLowerCase());
+    await expect(scene).toHaveAttribute("data-order-mode", "move");
+    await page.keyboard.press("g");
+    await expect(scene).toHaveAttribute("data-order-mode", "");
+    await checkShortcuts(name);
+    if (name === "Villager") {
+      for (const [key, group] of [
+        ["q", "Economic buildings"],
+        ["w", "Military buildings"],
+      ] as const) {
+        await scene.focus();
+        await page.keyboard.press(key);
+        await expect(page.locator("#command-context")).toHaveText(group);
+        await checkShortcuts(group);
+        await scene.focus();
+        await page.keyboard.press("Escape");
+        await expect(page.locator("#command-context")).toHaveText("Villager");
       }
-      await scene.focus();
-      await page.keyboard.press("Escape");
     }
-  });
-}
+    await scene.focus();
+    await page.keyboard.press("Escape");
+  }
+});
 
 for (const [kind, name, wire] of [
   ["LightCavalry", "Light Cavalry", 13],

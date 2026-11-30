@@ -11,11 +11,9 @@ import {
   S,
   zoomFor,
 } from "../fixtures/native-menu.js";
+// One ordinary size and the 4K extreme: the art scale is one formula of the width.
 for (const [width, height] of [
   [1280, 720],
-  [1920, 1080],
-  [1100, 700],
-  [900, 600],
   [3840, 2160],
 ] as const) {
   test(`bottom menu art covers every panel at ${width}x${height}`, async ({

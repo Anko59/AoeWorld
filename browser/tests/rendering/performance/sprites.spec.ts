@@ -1,8 +1,7 @@
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type BrowserContext } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { activateSyntheticMap } from "../../synthetic-map.js";
-import { forceWebGl } from "../backends.js";
 import { overviewTerrain, sampleFrames, zoom } from "../fixtures/bigview.js";
 import { populationFixture } from "../fixtures/population.js";
 import { profileGpu, readProfile, sampleOneSubmission } from "./trace.js";
@@ -11,27 +10,16 @@ test.use({ trace: "off", screenshot: "off" });
 
 // Informational shared-host timings. API counts are deterministic diagnostics;
 // neither these samples nor SwiftShader qualify the owner's physical GPU.
-for (const backend of ["webgpu", "webgl2"] as const) {
+// The WebGL2 twin asserted nothing and only logged timings, so it is gone.
+const backend = "webgpu";
+{
   test(`${backend} population and village frame profile`, async ({
-    page: gpuPage,
-    playwright,
+    page,
     baseURL,
   }, info) => {
     test.setTimeout(180_000);
-    const fallback =
-      backend === "webgl2"
-        ? await playwright.chromium.launch({ args: [] })
-        : undefined;
-    const context = fallback
-      ? await fallback.newContext({
-          baseURL,
-          viewport: { width: 1280, height: 720 },
-        })
-      : undefined;
-    const page: Page = context ? await context.newPage() : gpuPage;
     let villageContext: BrowserContext | undefined;
     try {
-      if (backend === "webgl2") await forceWebGl(page);
       await profileGpu(page);
       const assets = await gameAssets(page);
       const population = await populationFixture(page);
@@ -64,7 +52,7 @@ for (const backend of ["webgpu", "webgl2"] as const) {
         "data-renderer",
         backend,
       );
-      if (backend === "webgpu") {
+      {
         for (const operation of [
           "GPUDevice.createBuffer",
           "GPUDevice.createBindGroup",
@@ -91,7 +79,7 @@ for (const backend of ["webgpu", "webgl2"] as const) {
       const markers = await sample();
       await zoom(page, 10000, "map");
       const map = await sample();
-      const villageBrowser = fallback ?? gpuPage.context().browser();
+      const villageBrowser = page.context().browser();
       if (!villageBrowser) throw new Error("Benchmark browser is unavailable");
       villageContext = await villageBrowser.newContext({
         baseURL,
@@ -99,7 +87,6 @@ for (const backend of ["webgpu", "webgl2"] as const) {
       });
       const villagePage = await villageContext.newPage();
       await page.close();
-      if (backend === "webgl2") await forceWebGl(villagePage);
       await profileGpu(villagePage);
       await gameAssets(villagePage);
       await villagePage.request.post("/maps/reset");
@@ -140,8 +127,6 @@ for (const backend of ["webgpu", "webgl2"] as const) {
       });
     } finally {
       await villageContext?.close();
-      await context?.close();
-      await fallback?.close();
     }
   });
 }
