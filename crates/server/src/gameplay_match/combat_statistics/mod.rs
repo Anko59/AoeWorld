@@ -29,6 +29,8 @@ struct Report {
     world: String,
     records: Vec<SelectedCombatRecord>,
     deaths: Vec<(EntityId, CombatRecord)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pending_deaths: Vec<EntityId>,
     selected_battle: Option<BattleStatistics>,
     alert_battle: Option<BattleStatistics>,
 }
@@ -71,7 +73,8 @@ async fn report(
         Report {
             world,
             records: game.selected_combat_records(viewer, &selected),
-            deaths: game.death_combat_records(viewer, &selected),
+            deaths: game.death_combat_records(viewer, &request.fallen),
+            pending_deaths: game.pending_combat_deaths(viewer, &request.fallen),
             selected_battle: game.battle_statistics(viewer, &selected, None).pop(),
             alert_battle: alert.and_then(|at| game.battle_statistics(viewer, &[], Some(at)).pop()),
         }

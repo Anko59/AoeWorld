@@ -20,8 +20,9 @@ governed by the simulation's Stop rules.
 Owned selections show lifetime kills, structures razed and Monk conversions.
 Group selections sum the records by current kind. Projectile credit stays with
 the launching entity even if it dies before impact. A fallen shooter's final
-record is available to its owner for 30 simulation seconds after the last shot
-resolves. Current living records survive saving and loading.
+record stays in the selection panel for 30 simulation seconds after the last
+shot resolves. Saving preserves living records and credit for projectiles
+that are still in flight.
 
 Arrow keys pan the camera; alphabetic keys are reserved for commands. Q opens
 economic buildings, then A places a Farm when a completed Mill is available.

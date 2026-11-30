@@ -46,11 +46,7 @@ pub struct WorldSnapshot {
     pub(crate) resource_memory: Vec<(PlayerId, Vec<(u64, u16)>)>,
     pub(crate) next_projectile: u64,
     pub(crate) projectiles: Vec<crate::Projectile>,
-    pub(crate) combat_records: Vec<(
-        EntityId,
-        PlayerId,
-        super::super::match_statistics::RecordedCredit,
-    )>,
+    pub(crate) combat_records: super::super::match_statistics::CombatCheckpoint,
 }
 
 /// A player's last sight of foreign buildings, including unseen destruction.
@@ -125,10 +121,7 @@ impl WorldSnapshot {
             && self.next_entity_id == self.hp_quarters.len() as u64
             && self.units.iter().all(|u| ordinary_id(u.unit.id))
             && self.buildings.iter().all(|b| ordinary_id(b.id))
-            && self
-                .combat_records
-                .iter()
-                .all(|(id, _, _)| ordinary_id(*id))
+            && self.combat_records.valid_ids(ordinary_id)
             && self.animals.iter().all(|a| {
                 a.hp_quarters < 4
                     && (ordinary_id(a.id) || (HERD_RECRUIT_ID_START..recruit_end).contains(&a.id.0))

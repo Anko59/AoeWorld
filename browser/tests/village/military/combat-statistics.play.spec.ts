@@ -3,7 +3,7 @@ import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { freshHud } from "../fixtures/resources.js";
 
-type Actor = { id: number; kind: string; owned: boolean; x: number; y: number };
+type Actor = { id: number; kind: string; owned: boolean; x: number; y: number; hp: number };
 const actors = async (page: Page): Promise<Actor[]> =>
   JSON.parse((await page.locator("#scene").getAttribute("data-actors")) ?? "[]");
 
@@ -107,4 +107,32 @@ test("the far-view alert keeps its fight summary when jumping to it", async ({
   await expect(battle).toContainText("Visible enemy");
   await page.locator("#strategic-views [data-alert]").click();
   await expect(battle).toContainText("Your side");
+});
+
+test("a fallen selection gets the final kill from its projectile", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  expect(
+    (await request.post("/maps/reset?scenario=combat-statistics-projectile")).status(),
+  ).toBe(204);
+  await gameAssets(page, true);
+  await page.goto("/?play=1#x=64&y=64&zoom=.65");
+  await expect(page.locator("#connection")).toHaveText("connected", { timeout: 60_000 });
+  await freshHud(page);
+  const cannon = (await actors(page)).find(actor => actor.owned && actor.kind === "BombardCannon");
+  if (!cannon) throw new Error("Combat scenario cannon missing");
+  await page.mouse.click(cannon.x, cannon.y);
+  await expect(page.locator("#unit-record")).toContainText("0 kills");
+  await page.keyboard.press("p");
+  await expect(page.locator("#scene")).toHaveAttribute("data-projectiles", /^[1-9]/);
+  await page.keyboard.press("Delete");
+  await expect.poll(async () =>
+    (await actors(page)).find(actor => actor.id === cannon.id)?.hp ?? 0
+  ).toBe(0);
+  await expect(page.locator("#scene")).toHaveAttribute("data-projectiles", /^[1-9]/);
+  await page.mouse.click(100, 150);
+
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "0");
+  await expect(page.locator("#fallen-record")).toBeVisible();
+  await expect(page.locator("#fallen-record")).toContainText("Bombard Cannon lost");
+  await expect(page.locator("#fallen-record")).toContainText("1 kills");
 });

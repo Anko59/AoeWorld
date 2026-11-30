@@ -113,7 +113,7 @@ impl GameWorld {
                 }
                 self.combat
                     .records
-                    .landed((ship, player), self.statistics_tick());
+                    .finish_attack((ship, player), self.statistics_tick());
             }
         }
     }

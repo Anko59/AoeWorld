@@ -9,7 +9,7 @@ use std::{
 };
 
 const INLINE_IDS: usize = 64;
-const REPORT_BYTES: usize = MAX_SUBSCRIBED_UNITS * 11 + 512;
+const REPORT_BYTES: usize = MAX_SUBSCRIBED_UNITS * 22 + 512;
 
 pub(crate) fn body_limit() -> DefaultBodyLimit {
     DefaultBodyLimit::max(REPORT_BYTES)
@@ -21,6 +21,8 @@ pub(crate) struct Request {
     #[serde(default)]
     selected: Vec<EntityId>,
     selection: Option<String>,
+    #[serde(default)]
+    pub(crate) fallen: Vec<EntityId>,
     pub(crate) alert: Option<[i32; 2]>,
     pub(crate) world: Option<String>,
 }
@@ -31,9 +33,11 @@ impl Request {
         world: u64,
         viewer: PlayerId,
     ) -> Result<(Arc<[EntityId]>, Option<u64>), StatusCode> {
-        if self.selected.len() > MAX_SUBSCRIBED_UNITS {
+        if self.selected.len() > MAX_SUBSCRIBED_UNITS || self.fallen.len() > MAX_SUBSCRIBED_UNITS {
             return Err(StatusCode::BAD_REQUEST);
         }
+        self.fallen.sort_unstable();
+        self.fallen.dedup();
         if let Some(key) = &self.selection {
             if !self.selected.is_empty() {
                 return Err(StatusCode::BAD_REQUEST);

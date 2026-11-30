@@ -14,6 +14,8 @@ fn delayed_lethal_shot_finishes_dead_shooters_record() {
     w.launch_projectile(shooter, victim, (10_000, 0), ProjectileKind::Melee, false);
     let impact = w.projectiles().next().unwrap().impact;
     w.kill_unit(w.lookup[&shooter]);
+    assert_eq!(w.pending_combat_deaths(own, &[shooter]), vec![shooter]);
+    assert!(w.pending_combat_deaths(enemy, &[shooter]).is_empty());
     assert!(w.death_combat_records(own, &[shooter]).is_empty());
     w.tick = impact;
     w.advance_projectiles(&mut vec![]);
@@ -60,4 +62,90 @@ fn pending_projectile_credit_does_not_reveal_a_death_in_fog() {
     w.advance_projectiles(&mut vec![]);
     assert!(!w.has_live_combat_record(shooter, own));
     assert!(w.death_combat_records(own, &[shooter]).is_empty());
+}
+
+#[test]
+fn surrender_reclaims_a_dead_shooters_cancelled_attack() {
+    let mut w = GameWorld::new(Default::default()).unwrap();
+    w.set_fog_disabled(true);
+    let loser = PlayerId(0);
+    let winner = PlayerId(1);
+    for (seat, x) in [(loser, 8), (winner, 16)] {
+        w.insert_building(
+            seat,
+            crate::BuildingKind::House,
+            aoe_core::TileRect::from_xywh(x, 8, 2, 2),
+            true,
+        )
+        .unwrap();
+    }
+    w.set_diplomacy_ai_seats(&[loser]);
+    let from = WorldPosition::new(512, 512);
+    let archer = w.spawn_kind(loser, crate::UnitKind::Archer, from).unwrap();
+    let casualty = w
+        .spawn_kind(winner, crate::UnitKind::Militia, from)
+        .unwrap();
+    let survivor = w
+        .spawn_kind(winner, crate::UnitKind::Militia, from)
+        .unwrap();
+    w.resolve_hit(
+        (archer, loser),
+        casualty,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    w.launch_projectile(archer, survivor, (10_000, 0), ProjectileKind::Arrow, false);
+    assert_eq!(w.projectiles().count(), 1);
+    w.kill_unit(w.lookup[&archer]);
+    assert!(w.death_combat_records(loser, &[archer]).is_empty());
+    w.town_center_conquered(loser, winner);
+    w.advance_surrender(&mut Vec::new());
+    assert_eq!(w.surrendered_to(loser), Some(winner));
+    assert_eq!(w.projectiles().count(), 0);
+    assert!(!w.has_live_combat_record(archer, loser));
+    assert_eq!(w.death_combat_records(loser, &[archer])[0].1.kills, 1);
+}
+
+#[test]
+fn a_saved_shot_preserves_credit_for_its_dead_shooter() {
+    let mut w = GameWorld::new(Default::default()).unwrap();
+    w.set_fog_disabled(true);
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let at = |x| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, 32)).unwrap();
+    let shooter = w.spawn_kind(own, crate::UnitKind::Archer, at(32)).unwrap();
+    let first = w
+        .spawn_kind(enemy, crate::UnitKind::Villager, at(34))
+        .unwrap();
+    let last = w
+        .spawn_kind(enemy, crate::UnitKind::Villager, at(36))
+        .unwrap();
+    w.resolve_hit(
+        (shooter, own),
+        first,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    w.launch_projectile(shooter, last, (10_000, 0), ProjectileKind::Melee, false);
+    w.kill_unit(w.lookup[&shooter]);
+    let snapshot = w.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(w.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(
+        restored.pending_combat_deaths(own, &[shooter]),
+        vec![shooter]
+    );
+    for game in [&mut w, &mut restored] {
+        let impact = game.projectiles().next().unwrap().impact;
+        game.tick = impact;
+        game.advance_projectiles(&mut Vec::new());
+        assert!(game.pending_combat_deaths(own, &[shooter]).is_empty());
+        assert_eq!(game.death_combat_records(own, &[shooter])[0].1.kills, 2);
+    }
 }

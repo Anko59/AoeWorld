@@ -437,3 +437,30 @@ fn recent_entries_expire_on_their_own_clock_and_can_be_reopened() {
     assert_eq!(recent.get(id, 2 * QUIET), Some((&9, 2 * QUIET - 1)));
     assert_eq!(recent.get(EntityId(2), 2 * QUIET), None);
 }
+
+#[test]
+fn a_civilian_that_delivered_the_lethal_hit_stays_in_the_fight() {
+    let mut w = GameWorld::new(Default::default()).unwrap();
+    w.set_fog_disabled(true);
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let at = WorldPosition::new(512, 512);
+    let civilian = w.spawn_kind(own, UnitKind::Villager, at).unwrap();
+    let victim = w.spawn_kind(enemy, UnitKind::Militia, at).unwrap();
+    w.resolve_hit(
+        (civilian, own),
+        victim,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    let civilian_state = w.unit(civilian).unwrap();
+    assert_eq!(civilian_state.attack_target, None);
+    assert_eq!(civilian_state.last_hit, None);
+    let price = u64::from(crate::VILLAGE_RULES.villager_food_cost);
+    let rows = w.battle_statistics(own, &[civilian], None);
+    assert_eq!(rows[0].own.committed, price);
+    assert_eq!(rows[0].own.hp, 4 * u64::from(civilian_state.hp));
+    assert_eq!(rows[0].own.max_hp, 4 * u64::from(civilian_state.max_hp));
+}

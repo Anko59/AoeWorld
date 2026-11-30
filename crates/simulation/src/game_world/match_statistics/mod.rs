@@ -10,8 +10,8 @@ mod recent;
 mod records;
 pub(crate) use battles::{BattleImpact, Battles};
 pub use battles::{BattleSide, BattleStatistics};
+pub(crate) use records::{CombatCheckpoint, CombatRecords, Credit};
 pub use records::{CombatRecord, SelectedCombatRecord};
-pub(crate) use records::{CombatRecords, Credit, RecordedCredit};
 #[cfg(test)]
 mod tests;
 

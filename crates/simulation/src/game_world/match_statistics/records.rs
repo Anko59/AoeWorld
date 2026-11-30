@@ -1,11 +1,11 @@
 //! Credit follows the launching entity and owner, including in-flight attacks.
 use super::recent::Recent;
-use crate::{GameWorld, building_combat};
+use crate::{GameWorld, Projectile, building_combat};
 use aoe_core::{EntityId, PlayerId};
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
 };
 
 type Source = (EntityId, PlayerId);
@@ -18,7 +18,7 @@ pub struct CombatRecord {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
-pub(crate) struct RecordedCredit {
+struct RecordedCredit {
     exact: CombatRecord,
     observed: CombatRecord,
 }
@@ -65,6 +65,20 @@ struct Pending {
     retired: Option<bool>,
 }
 
+/// Records and source dispositions that can still earn credit after load.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub(crate) struct CombatCheckpoint {
+    records: Vec<(EntityId, PlayerId, RecordedCredit)>,
+    retired: Vec<(EntityId, PlayerId, bool)>,
+}
+
+impl CombatCheckpoint {
+    pub(crate) fn valid_ids(&self, valid: impl Fn(EntityId) -> bool) -> bool {
+        self.records.iter().all(|&(id, _, _)| valid(id))
+            && self.retired.iter().all(|&(id, _, _)| valid(id))
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct CombatRecords {
     live: HashMap<Source, RecordedCredit>,
@@ -77,7 +91,7 @@ impl CombatRecords {
         self.pending.entry(source).or_default().attacks += 1;
     }
 
-    pub(crate) fn landed(&mut self, source: Source, now: u64) {
+    pub(crate) fn finish_attack(&mut self, source: Source, now: u64) {
         let Some(pending) = self.pending.get_mut(&source) else {
             return;
         };
@@ -105,22 +119,47 @@ impl CombatRecords {
         }
     }
 
-    pub(crate) fn checkpoint(&self) -> Vec<(EntityId, PlayerId, RecordedCredit)> {
-        let mut rows: Vec<_> = self
+    pub(crate) fn checkpoint<'a>(
+        &self,
+        projectiles: impl Iterator<Item = &'a Projectile>,
+    ) -> CombatCheckpoint {
+        let mut retired: Vec<_> = projectiles
+            .filter_map(|shot| {
+                let source = (shot.attacker, shot.player);
+                let died = self.pending.get(&source)?.retired?;
+                Some((source.0, source.1, died))
+            })
+            .collect();
+        retired.sort_unstable();
+        retired.dedup();
+        let active: HashSet<_> = retired.iter().map(|&(id, owner, _)| (id, owner)).collect();
+        let mut records: Vec<_> = self
             .live
             .iter()
-            .filter(|(source, _)| self.pending.get(source).is_none_or(|p| p.retired.is_none()))
+            .filter(|(source, _)| {
+                self.pending.get(source).is_none_or(|p| p.retired.is_none())
+                    || active.contains(source)
+            })
             .map(|(&(id, owner), record)| (id, owner, record.clone()))
             .collect();
-        rows.sort_unstable_by_key(|(id, owner, _)| (*id, *owner));
-        rows
+        records.sort_unstable_by_key(|(id, owner, _)| (*id, *owner));
+        CombatCheckpoint { records, retired }
     }
 
-    pub(crate) fn restore(&mut self, records: &[(EntityId, PlayerId, RecordedCredit)]) {
-        self.live = records
+    pub(crate) fn restore(&mut self, checkpoint: &CombatCheckpoint, projectiles: &[Projectile]) {
+        self.live = checkpoint
+            .records
             .iter()
             .map(|(id, owner, record)| ((*id, *owner), record.clone()))
             .collect();
+        for shot in projectiles {
+            self.launch((shot.attacker, shot.player));
+        }
+        for &(id, owner, died) in &checkpoint.retired {
+            if let Some(pending) = self.pending.get_mut(&(id, owner)) {
+                pending.retired = Some(died);
+            }
+        }
     }
 }
 
@@ -182,6 +221,20 @@ impl GameWorld {
         let mut rows: Vec<_> = kinds.into_values().collect();
         rows.sort_unstable_by(|a, b| a.kind.cmp(&b.kind));
         rows
+    }
+
+    pub fn pending_combat_deaths(&self, viewer: PlayerId, selection: &[EntityId]) -> Vec<EntityId> {
+        selection
+            .iter()
+            .copied()
+            .filter(|&id| {
+                self.combat
+                    .records
+                    .pending
+                    .get(&(id, viewer))
+                    .is_some_and(|p| p.retired == Some(true))
+            })
+            .collect()
     }
 
     pub fn death_combat_records(

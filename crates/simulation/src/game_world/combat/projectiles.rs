@@ -242,7 +242,7 @@ impl GameWorld {
                 }
                 self.combat
                     .records
-                    .landed((p.attacker, p.player), self.statistics_tick());
+                    .finish_attack((p.attacker, p.player), self.statistics_tick());
             }
         }
     }

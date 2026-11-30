@@ -4,7 +4,7 @@ use super::{army, recent::Recent};
 use crate::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const RADIUS: i32 = 24;
 // A bucket's diagonal is shorter than the radius. At most one active centre
@@ -43,6 +43,7 @@ struct Region {
     centre: TileCoord,
     own: BattleSide,
     enemy: BattleSide,
+    civilians: HashSet<EntityId>,
 }
 
 #[derive(Debug, Default)]
@@ -80,6 +81,7 @@ impl Regions {
             centre: at,
             own: BattleSide::default(),
             enemy: BattleSide::default(),
+            civilians: HashSet::new(),
         })
     }
 }
@@ -100,38 +102,55 @@ pub(crate) struct BattleImpact {
 
 impl GameWorld {
     pub(crate) fn record_battle_impact(&mut self, impact: BattleImpact) {
-        let BattleImpact {
-            source: (attacker, from),
-            victim: (target, to),
-            at,
-            lost,
-        } = impact;
+        let (attacker, from) = impact.source;
+        let (target, to) = impact.victim;
         if from == to {
             return;
         }
         let now = self.statistics_tick();
+        let civilian = |id| {
+            let index = *self.lookup.get(&id)?;
+            let unit = &self.units[index].state;
+            (unit.hp > 0 && army::class(unit.kind).is_none()).then_some(id)
+        };
+        let source_civilian = civilian(attacker);
+        let target_civilian = civilian(target);
         // A realm always knows about a hit on one of its entities. Outgoing
         // hits on hidden targets do not establish or extend a reportable fight.
         if self.unit_visible_to(from, target) || self.building_entity_visible_to(from, target) {
-            let loss = lost.map(|(kind, hp)| (enemy_value(kind), hp));
-            self.battle_view_impact(from, attacker, at, now, loss, false);
+            self.battle_view_impact(
+                from,
+                attacker,
+                now,
+                &impact,
+                [source_civilian, target_civilian],
+            );
         }
-        let loss = lost.map(|(kind, hp)| (own_value(self, to, kind), hp));
-        self.battle_view_impact(to, target, at, now, loss, true);
+        let observed_source = source_civilian.filter(|&id| self.unit_visible_to(to, id));
+        self.battle_view_impact(to, target, now, &impact, [observed_source, target_civilian]);
     }
 
     fn battle_view_impact(
         &mut self,
         viewer: PlayerId,
         owned: EntityId,
-        at: TileCoord,
         now: u64,
-        lost: Option<(u64, u16)>,
-        own_loss: bool,
+        impact: &BattleImpact,
+        civilians: [Option<EntityId>; 2],
     ) {
         let general = self.general_controller(owned);
+        let own_loss = viewer == impact.victim.1;
+        let lost = impact.lost.map(|(kind, hp)| {
+            let cost = if own_loss {
+                own_value(self, viewer, kind)
+            } else {
+                enemy_value(kind)
+            };
+            (cost, hp)
+        });
         let regions = self.combat.battles.viewers.entry(viewer).or_default();
-        let region = regions.impact(at, now);
+        let region = regions.impact(impact.at, now);
+        region.civilians.extend(civilians.into_iter().flatten());
         if let Some((cost, hp)) = lost {
             let side = if own_loss {
                 &mut region.own
@@ -209,7 +228,8 @@ impl GameWorld {
             if near(region.centre, unit.position.tile_floor())
                 && (army::class(unit.kind).is_some()
                     || recently_hit
-                    || unit.attack_target.is_some())
+                    || unit.attack_target.is_some()
+                    || region.civilians.contains(&unit.id))
             {
                 self.add_battle_unit(viewer, unit, &mut row);
             }
