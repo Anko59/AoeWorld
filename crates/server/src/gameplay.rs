@@ -260,6 +260,7 @@ impl GameplayService {
         let fog_state = fog::state(&world, player, revision, region);
         session.resident_fog = Some(fog_state.clone());
         session.rebuild_buildings = more_buildings;
+        session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
         let vision_revision = world.player_vision_revision(player);
         let wildlife = GameplayServerMessage::WildlifeState {

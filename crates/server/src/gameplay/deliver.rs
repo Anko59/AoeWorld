@@ -442,12 +442,18 @@ pub(super) fn deliver_on(
         failed.extend(lost);
     }
     // The tick's building changes were taken from the world once. A session
-    // that did not apply them (skipped, superseded by a subscription that
-    // raced the tick, or not even in this tick's views) rebuilds its building
-    // baseline from the full view on its next delivery.
+    // that did not apply them rebuilds next time unless its retained
+    // subscription snapshot already covers this tick. A newer subscription
+    // can supersede a build while the tick holds the world read lock.
+    // Keep existing recovery requests, including truncated snapshots.
     // An AI session the view cadence left out lost nothing (its changes wait).
     for (id, session) in sessions.iter_mut() {
-        if !applied.contains(id) && (built.frame.ai_due() || !session.ai) {
+        if !applied.contains(id)
+            && (built.frame.ai_due() || !session.ai)
+            && session
+                .subscription_tick
+                .is_none_or(|tick| tick < built.tick)
+        {
             session.rebuild_buildings = true;
         }
     }

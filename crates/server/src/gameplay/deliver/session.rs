@@ -2,7 +2,7 @@
 //! budget and the baselines its deltas are diffed against.
 use super::super::commands::queue::QueuedCommand;
 use super::super::fanout;
-use aoe_core::{EntityId, PlayerId, TileRect};
+use aoe_core::{EntityId, PlayerId, Tick, TileRect};
 use aoe_protocol::GameplayServerMessage;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -21,6 +21,8 @@ pub(crate) struct Session {
     pub(crate) sender: mpsc::Sender<GameplayServerMessage>,
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,
+    /// World tick covered by the latest subscription's retained snapshot.
+    pub(crate) subscription_tick: Option<Tick>,
     pub(crate) last_sequence: Option<u64>,
     pub(crate) acknowledgements: VecDeque<u64>,
     /// Acks (one-shot verdicts) waiting for room in the outgoing queue.
