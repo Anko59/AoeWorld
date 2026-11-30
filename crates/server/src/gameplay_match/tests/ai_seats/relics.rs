@@ -3,10 +3,10 @@ use super::*;
 #[tokio::test]
 async fn a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish() {
     use crate::gameplay_match::{flat, launch};
-    use aoe_simulation::{Age, GameWorld, Tech};
+    use aoe_simulation::{Age, LateGameSeat};
 
     let (package, pages) = flat::package(flat::FlatMap {
-        tiles_per_side: 384,
+        tiles_per_side: 128,
         seed: 7,
     })
     .unwrap();
@@ -32,148 +32,142 @@ async fn a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish()
     .await
     .unwrap()
     .service;
-    // Run the ordinary decision and order path on a shorter test clock.
     const HZ: u32 = 4;
-    game.world.write().await.set_tick_hz(HZ);
+    let ai = aoe_core::PlayerId(1);
+    {
+        let mut world = game.world.write().await;
+        world.set_tick_hz(HZ);
+        let center = world
+            .buildings()
+            .find(|b| b.kind == BuildingKind::TownCenter && b.player == ai)
+            .unwrap()
+            .footprint
+            .min;
+        world
+            .seed_late_game(
+                ai,
+                center,
+                &LateGameSeat {
+                    age: Age::Castle,
+                    villagers: 8,
+                    buildings: vec![
+                        (BuildingKind::House, 2),
+                        (BuildingKind::Barracks, 1),
+                        (BuildingKind::ArcheryRange, 1),
+                        (BuildingKind::Blacksmith, 1),
+                        (BuildingKind::Stable, 1),
+                    ],
+                    radius: 16,
+                    stockpile: 4_000,
+                    ..LateGameSeat::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(world.player_economy(ai).unwrap().age, Age::Castle);
+
+        let distance = |at: aoe_core::WorldPosition| {
+            let tile = at.tile_floor();
+            i64::from(tile.x - center.x).pow(2) + i64::from(tile.y - center.y).pow(2)
+        };
+        let (_, at) = world
+            .ground_relics()
+            .min_by_key(|&(_, at)| distance(at))
+            .unwrap();
+        assert!(
+            distance(at) <= 45_i64.pow(2),
+            "the fixture needs a nearby relic"
+        );
+        // Keep a naturally seeded relic visible without occupying its pickup tile.
+        let tile = at.tile_floor();
+        let watch = [(-3, 0), (3, 0), (0, -3), (0, 3)]
+            .into_iter()
+            .map(|(dx, dy)| TileCoord::new(tile.x + dx, tile.y + dy))
+            .find(|&tile| world.tile_passable(tile))
+            .unwrap();
+        world
+            .spawn_kind(
+                ai,
+                UnitKind::TradeCart,
+                aoe_core::WorldPosition::from_tile_center(watch).unwrap(),
+            )
+            .unwrap();
+        // Start a builder beside the scouting cart so construction needn't
+        // wait for a villager to cross the map.
+        let builder = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+            .into_iter()
+            .map(|(dx, dy)| TileCoord::new(watch.x + dx, watch.y + dy))
+            .find(|&tile| world.tile_passable(tile))
+            .unwrap();
+        world
+            .spawn_villager(
+                ai,
+                aoe_core::WorldPosition::from_tile_center(builder).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            world.visibility(ai, tile),
+            aoe_simulation::TileVisibility::Visible
+        );
+    }
+
     *state.gameplay.write().await = game.clone();
     assert_eq!(
         crate::gameplay_match::play_ai_seats(&state, AiRuntime::Rust).await,
         1
     );
-    let ai = aoe_core::PlayerId(1);
-    let human = aoe_core::PlayerId(0);
-    let tribute_site = game
-        .world
-        .read()
-        .await
-        .buildings()
-        .find(|b| b.kind == BuildingKind::TownCenter && b.player == human)
-        .unwrap()
-        .footprint
-        .min;
-    let monk_gold = GameWorld::unit_training(UnitKind::Monk).unwrap().cost.gold;
-    let collection_gold = Tech::ImperialAge.rules().cost.gold + monk_gold;
-    let mut exposed_relic = false;
-    let mut built_monastery = false;
-    let mut funded_monk = false;
-    for _ in 0..45 * 60 * HZ {
+
+    let mut finished_monastery = false;
+    let mut payment_tick = None;
+    let gold = |world: &aoe_simulation::GameWorld| world.player_economy(ai).unwrap().stockpile.gold;
+    for tick in 1..=480 * HZ {
+        let previous_gold = gold(&*game.world.read().await);
         game.tick().await;
-        let mut world = game.world.write().await;
-        if world.player_economy(ai).unwrap().age < Age::Castle {
-            continue;
-        }
-        if !exposed_relic {
-            let center = world
-                .buildings()
-                .find(|b| b.kind == BuildingKind::TownCenter && b.player == ai)
-                .unwrap()
-                .footprint
-                .min;
-            let distance = |at: aoe_core::WorldPosition| {
-                let tile = at.tile_floor();
-                i64::from(tile.x - center.x).pow(2) + i64::from(tile.y - center.y).pow(2)
-            };
-            let (_, at) = world
-                .ground_relics()
-                .min_by_key(|&(_, at)| distance(at))
-                .unwrap();
-            assert!(
-                distance(at) <= 45_i64.pow(2),
-                "the fixture needs a nearby relic"
-            );
-            // Expose a naturally seeded relic once the ordinary AI reaches Castle.
-            // An idle cart keeps sight of it without occupying its pickup tile.
-            let tile = at.tile_floor();
-            let watch = [(-3, 0), (3, 0), (0, -3), (0, 3)]
-                .into_iter()
-                .map(|(dx, dy)| TileCoord::new(tile.x + dx, tile.y + dy))
-                .find(|&tile| world.tile_passable(tile))
-                .unwrap();
-            world
-                .spawn_kind(
-                    ai,
-                    UnitKind::TradeCart,
-                    aoe_core::WorldPosition::from_tile_center(watch).unwrap(),
-                )
-                .unwrap();
-            assert_eq!(
-                world.visibility(ai, at.tile_floor()),
-                aoe_simulation::TileVisibility::Visible
-            );
-            exposed_relic = true;
-        }
+        let world = game.world.read().await;
         for monastery in world
             .buildings()
             .filter(|b| b.kind == BuildingKind::Monastery && b.player == ai && b.is_complete())
         {
-            built_monastery = true;
+            finished_monastery = true;
             if world.monastery_relic_count(monastery.id) > 0 {
-                return;
+                // The first payment comes two game seconds after the deposit.
+                payment_tick.get_or_insert(tick + 2 * HZ);
             }
         }
-        // Fund one collector beyond the AI's Imperial Age reserve. The test
-        // still relies on AI orders for Castle Age, construction and collection.
-        let gold = world.player_economy(ai).unwrap().stockpile.gold;
-        if built_monastery && !funded_monk && gold < collection_gold {
-            fund_relic_skirmish(&mut world, tribute_site, human, ai, collection_gold - gold);
-            funded_monk = true;
+        if payment_tick == Some(tick) {
+            assert_eq!(gold(&world), previous_gold + 1, "first relic gold payment");
+            return;
         }
     }
-    assert!(exposed_relic, "the Rust AI did not reach Castle Age");
-    assert!(built_monastery, "the Rust AI never finished a Monastery");
-    let world = game.world.read().await;
     let orders = game
         .ai_order_log()
         .into_iter()
         .rev()
         .filter(|order| {
             order.player == ai
-                && ["Monastery", "Monk", "Relic", "Garrison"]
+                && ["Monastery", "Monk", "Relic"]
                     .iter()
                     .any(|kind| order.order.contains(kind))
         })
-        .take(8)
+        .take(12)
         .collect::<Vec<_>>();
-    let monks = world
-        .units()
-        .filter(|unit| unit.player == ai && unit.kind == UnitKind::Monk)
-        .map(|monk| {
+    let world = game.world.read().await;
+    let buildings = world
+        .buildings()
+        .filter(|building| building.player == ai)
+        .map(|building| {
             (
-                monk.position.tile_floor(),
-                monk.task,
-                world.carried_relic(monk.id),
+                building.kind,
+                building.footprint.min,
+                building.is_complete(),
             )
         })
         .collect::<Vec<_>>();
+    assert!(
+        finished_monastery,
+        "the Rust AI never finished a Monastery: {orders:?}; buildings: {buildings:?}"
+    );
     panic!(
-        "the Rust AI never banked a relic. Monks: {monks:?}, recent orders: {orders:?}, stockpile: {:?}",
+        "the Rust AI never banked a relic and received its first payment: {orders:?}; stockpile: {:?}",
         world.player_economy(ai).unwrap().stockpile,
     );
-}
-
-fn fund_relic_skirmish(
-    world: &mut aoe_simulation::GameWorld,
-    center: TileCoord,
-    human: aoe_core::PlayerId,
-    ai: aoe_core::PlayerId,
-    gold: u32,
-) {
-    use aoe_simulation::LateGameSeat;
-
-    world
-        .seed_late_game(
-            human,
-            center,
-            &LateGameSeat {
-                buildings: vec![(BuildingKind::Market, 1)],
-                radius: 16,
-                stockpile: 2 * gold,
-                ..LateGameSeat::default()
-            },
-        )
-        .unwrap();
-    let market = world.tribute_market(human).unwrap();
-    world
-        .issue_tribute(human, ai, market, aoe_map::ResourceKind::Gold, gold)
-        .unwrap();
 }

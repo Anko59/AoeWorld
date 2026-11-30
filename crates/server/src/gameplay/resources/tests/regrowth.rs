@@ -1,5 +1,8 @@
 use super::*;
 
+// The tests need exact game-second boundaries and real checkpoint writes.
+const RECOVERY_TEST_HZ: u32 = 4;
+
 #[tokio::test]
 async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_growth() {
     use aoe_core::{PlayerId, TileCoord, TileRect, WorldPosition};
@@ -9,10 +12,11 @@ async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_grow
     let directory = tempfile::tempdir().unwrap();
     let package = package();
     let reopen = || {
-        GameplayService::from_stored_map(
+        GameplayService::from_stored_map_at_hz(
             package.clone(),
             Some(Arc::new(Flat)),
             Some(directory.path().to_owned()),
+            RECOVERY_TEST_HZ,
             &|| false,
         )
         .unwrap()
@@ -207,10 +211,11 @@ async fn map_recreation_resumes_a_hunted_herd_and_keeps_an_extinct_herd_gone() {
     let directory = tempfile::tempdir().unwrap();
     let package = package();
     let reopen = || {
-        GameplayService::from_stored_map(
+        GameplayService::from_stored_map_at_hz(
             package.clone(),
             Some(Arc::new(Flat)),
             Some(directory.path().to_owned()),
+            RECOVERY_TEST_HZ,
             &|| false,
         )
         .unwrap()
