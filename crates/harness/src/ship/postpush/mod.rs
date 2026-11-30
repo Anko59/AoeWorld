@@ -1,7 +1,6 @@
 //! What happens to a pull request after `make ship` pushed it (docs/post-push.md).
-//! The shared review publisher records what was approved ([`marker`]); while the pull request
-//! waits for CI, a workflow merges dev into it when `dev` moves ([`update`]) and carries
-//! `harness/review` to the updated head when the patch and the review policy
+//! The shared review publisher records what was approved ([`marker`]); a workflow carries
+//! `harness/review` to an updated head when the patch and the review policy
 //! are unchanged ([`carry`]). Nothing here merges or approves a pull request.
 use super::{Result, git, github::gh};
 use serde::Deserialize;
@@ -12,9 +11,7 @@ pub(super) mod ci;
 pub(super) mod cleanup;
 pub(super) mod draft;
 pub(super) mod marker;
-mod replay;
 pub(super) mod reship;
-pub(super) mod update;
 
 #[cfg(test)]
 mod tests;

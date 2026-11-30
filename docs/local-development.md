@@ -84,7 +84,7 @@ selects a VM other than `default`.
 
 With Colima, `AOE_NATIVE_SHIP=1` (exported, or on the `make` command line) runs
 `make ship`, `ship-status`, `describe-check`, `review`, `review-floor`,
-`review-pr`, `issue`, `next`, `carry-review` and `update-prs` on the Mac, with its
+`review-pr`, `issue`, `next` and `carry-review` on the Mac, with its
 own `gh`, `claude`, Git, SSH and commit signing, so the VM needs no login. A
 `make` command that also names another goal runs in the VM. It is opt-in: a person
 may be logged in inside the VM with another account. OrbStack ignores it, since

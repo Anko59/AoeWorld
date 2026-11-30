@@ -8,9 +8,11 @@ pub(crate) mod review;
 pub(crate) mod runner;
 pub(crate) mod scopes;
 pub(crate) mod select;
+pub(crate) mod trigger;
 pub(crate) mod worker;
 use registry::{Cadence, Registry};
 use select::{Graph, Rules, Scopes, UnitScope};
+use trigger::Trigger;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -233,17 +235,13 @@ fn selection(
     revision: String,
     base: Option<String>,
     paths: Vec<String>,
-    pull_request: bool,
+    trigger: Trigger,
 ) -> Result<Selection, Box<dyn Error>> {
-    // A pull request runs the `pr` cadence even when its base cannot be
-    // resolved; a push to dev or main runs `ci`, which adds the slow gates
-    // that need not block a merge.
-    let cadence = if pull_request {
-        Cadence::Pr
-    } else {
-        Cadence::Ci
-    };
-    let eligible = select::eligible(registry, cadence);
+    // A pull request runs the `pr` cadence even when its base cannot be resolved; the other
+    // events run `ci`, which adds the slow gates that need not block a merge. A push to dev
+    // leaves out the jobs that run after merge only (docs/ci-selection.md).
+    let cadence = trigger.cadence();
+    let eligible = trigger.eligible(registry);
     let decision = select::decide(rules, graph, registry, &eligible, &paths);
     let gates = executed_gates(registry, rules, cadence, &decision)?;
     Ok(Selection {
@@ -263,7 +261,7 @@ fn selection(
 }
 
 /// The selection for the current branch against `base`.
-fn current_selection(base: Option<&str>) -> Result<Selection, Box<dyn Error>> {
+fn current_selection(base: Option<&str>, trigger: Trigger) -> Result<Selection, Box<dyn Error>> {
     let root = repository_root()?;
     let registry = Registry::load(&root)?;
     let rules = Rules::load(&root, &registry)?;
@@ -283,15 +281,7 @@ fn current_selection(base: Option<&str>) -> Result<Selection, Box<dyn Error>> {
     };
     let sources = paths.iter().any(|path| rules.reads(path));
     let graph = Graph::load(&root, &rules, sources)?;
-    let mut manifest = selection(
-        &registry,
-        &rules,
-        &graph,
-        revision,
-        base,
-        paths,
-        requested_base.is_some(),
-    )?;
+    let mut manifest = selection(&registry, &rules, &graph, revision, base, paths, trigger)?;
     manifest.requested_base = requested_base;
     Ok(manifest)
 }
@@ -325,7 +315,7 @@ fn requested_ci_base() -> Option<String> {
 
 pub fn ci_select() -> Result<(), Box<dyn Error>> {
     let base = requested_ci_base();
-    let selection = current_selection(base.as_deref())?;
+    let selection = current_selection(base.as_deref(), Trigger::current(base.is_some()))?;
     let json = serde_json::to_string(&selection)?;
     fs::create_dir_all("reports/gates")?;
     fs::write("reports/gates/selection.json", format!("{json}\n"))?;
@@ -376,9 +366,9 @@ fn explain(selection: &Selection, markdown: bool) -> String {
 
 /// What CI will run for the current branch against `base`, job by job, and why.
 pub fn ci_explain(base: &str) -> Result<(), Box<dyn Error>> {
-    let selection = current_selection(Some(base))?;
+    let selection = current_selection(Some(base), Trigger::PullRequest)?;
     println!(
-        "CI for {} against {} ({} changed paths); a push to dev or the daily full run runs every job",
+        "CI for {} against {} ({} changed paths); a push to dev runs every job but the three that run after merge only, the daily full run runs every job",
         selection.revision,
         selection.base.as_deref().unwrap_or("an unavailable base"),
         selection.paths.len()
@@ -436,7 +426,7 @@ pub fn ci_check() -> Result<(), Box<dyn Error>> {
     let manifest = std::env::var("AOE_SELECTION_JSON")?;
     let results = std::env::var("AOE_JOB_RESULTS_JSON")?;
     let base = requested_ci_base();
-    let expected = current_selection(base.as_deref())?;
+    let expected = current_selection(base.as_deref(), Trigger::current(base.is_some()))?;
     check_selection(&manifest, &results, &expected)?;
     println!(
         "CI selection and all selected jobs passed for {}",

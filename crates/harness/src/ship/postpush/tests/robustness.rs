@@ -1,7 +1,4 @@
-use super::{
-    stub::{World, comment},
-    update::{listing, node},
-};
+use super::stub::{World, comment};
 use crate::ship::{
     git, ship_with,
     tests::{offline, run},
@@ -93,24 +90,6 @@ fn next_cli_prioritizes_only_current_head_latest_carry_refusals() {
         assert!(!out.contains(absent), "{out}");
     }
     assert!(!world.calls().contains("<POST>"));
-}
-
-#[test]
-fn updater_cli_uses_merge_wording() {
-    let world = World::new();
-    let mut pr = node(5, true, false);
-    pr["headRefOid"] = "old".into();
-    listing(&world, &[pr]);
-    world.answer("compare-old.json", "{\"behind_by\":1}");
-    let head = world.head();
-    world.answer("head-5.json", &super::dispatch::head_json(&head));
-    world.publish_pull(5, &head);
-    world.answer("pull-5.json", &super::stub::pull_json("open", "dev", &head));
-    let output = world.cli("update-prs");
-    assert!(output.status.success(), "{output:?}");
-    let out = String::from_utf8_lossy(&output.stdout);
-    assert!(out.contains("updated (dev merged in)"), "{out}");
-    assert!(!out.contains("rebased"), "{out}");
 }
 
 pub(super) fn remote_commit(world: &World, parents: &[&str], name: &str, email: &str) -> String {

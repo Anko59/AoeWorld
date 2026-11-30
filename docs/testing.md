@@ -81,7 +81,7 @@ workspace; a change under `web/`, `browser/` and `docs/` only runs no Rust unit
 tests and says so. The first and last lines of the run, and so the gate
 evidence, show `test-unit: N of M crates (changed: a, b; dependents: c, d)`.
 CI selects for itself: a pull request's unit leg runs the crates the `select` job
-named (`AOE_UNIT_SCOPE`, [CI selection](ci-selection.md)); a push to dev, a plain
+named (`AOE_UNIT_SCOPE`, [CI selection](ci-selection.md)); a push to dev, the daily run, a plain
 `make test-unit` and `AOE_TEST_ALL=1` run the full suite.
 
 For local iteration, `make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation
@@ -136,8 +136,8 @@ movers near 209 on a small world whatever the unit count or seat count, so a
 cheap navigation test cannot reach that threshold, and their cross-worker
 property is checked post-merge only.
 
-The tier is a `qualification` gate (`gates/registry.json`), so it must run
-post-merge; a PR that changes walkability, pathing or source
+The tier is a `qualification` gate (`gates/registry.json`), so it runs
+post-merge, on the daily full run, not on the push to `dev`; a PR that changes walkability, pathing or source
 qualification should also run it locally. The tests stay byte-identical.
 
 **Exhaustive tier (#388).** `make test-unit` also excludes, and
@@ -146,7 +146,7 @@ qualification should also run it locally. The tests stay byte-identical.
 full 1024-axis geodata preparations and round-trips. The `exhaustive` gate has
 the `ci` cadence (it blocks it, like `coverage`; it is not
 source qualification, so it has no `qualification` cadence) and a CI job like
-`qualification` (pushes to `dev` and `main`, never pull requests); a
+`qualification` (the daily full run, a run started by hand, a push to `main` and a pull request into `main`; never a pull request into `dev` and never a push to `dev`); a
 harness test checks every listed name is a real `#[test]` function. Where a
 test sweeps seeds or axes, a fast variant of the same assertion stays in
 `make test-unit`, so a gate change or a regression visible on two seeds is

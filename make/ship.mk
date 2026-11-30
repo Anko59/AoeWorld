@@ -13,7 +13,7 @@ override REVIEW_PR := $(or $(PR),$(REVIEW_PR))
 # Video paths are data, including literal Make/shell metacharacters.
 override SHIP_VIDEO := $(value SHIP_VIDEO)
 export DUEL_TASK DUEL_RUNTIME DUEL_MODEL DUEL_EFFORT DUEL_ROUNDS DUEL_CHECK DUEL_BUDGET_MINUTES DUEL_QUALIFY DUEL_QUALIFY_MINUTES DUEL_QUALIFY_ATTEMPTS
-export SHIP_TITLE SHIP_BODY SHIP_FORCE SHIP_BASE SHIP_TIER SHIP_RUNTIME SHIP_VIDEO SHOWCASE_STORYBOARD SHOWCASE_OUT NARRATE_VIDEO NARRATE_LINES NARRATE_VOICE REVIEW_TIER REVIEW_RUNTIME REVIEW_TASK REVIEW_PR NIGHTLY_RESULTS CARRY_PR UPDATE_MAX_PRS METRICS_REV
+export SHIP_TITLE SHIP_BODY SHIP_FORCE SHIP_BASE SHIP_TIER SHIP_RUNTIME SHIP_VIDEO SHOWCASE_STORYBOARD SHOWCASE_OUT NARRATE_VIDEO NARRATE_LINES NARRATE_VOICE REVIEW_TIER REVIEW_RUNTIME REVIEW_TASK REVIEW_PR NIGHTLY_RESULTS CARRY_PR METRICS_REV
 export COMPARE_ASSET_PACK COMPARE_BOOKMARKS COMPARE_VIEWS COMPARE_BEFORE COMPARE_AFTER COMPARE_BEFORE_PACKAGES COMPARE_AFTER_PACKAGES COMPARE_BASE COMPARE_OUT COMPARE_VIEW_TIMEOUT_SECONDS COMPARE_BUDGET_MINUTES
 export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
 .PHONY: \
@@ -38,7 +38,6 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
   roadmap-check \
   usage \
   carry-review \
-  update-prs \
   metrics \
   video-probe \
   ship-tools \
@@ -116,13 +115,10 @@ roadmap-check:
 usage:
 	@.agents/hooks/harness.sh exec usage
 
-# The post-push workflow (docs/post-push.md): CARRY_PR names the pull request,
-# UPDATE_MAX_PRS bounds one update run; both reach the harness through the environment.
+# The post-push workflow (docs/post-push.md): CARRY_PR names the pull request;
+# it reaches the harness through the environment.
 carry-review:
 	@.agents/hooks/harness.sh exec carry-review
-
-update-prs:
-	@.agents/hooks/harness.sh exec update-prs
 
 # The metrics snapshot of HEAD, or of METRICS_REV (docs/shipping.md); read-only.
 metrics:

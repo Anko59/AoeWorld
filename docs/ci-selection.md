@@ -5,7 +5,7 @@ different tests. So everything doesn't run all the time."
 
 A pull request runs the jobs, the unit tests and the static checks its change can break, and the `select` job says why.
 Owner, 2026-11-30: "To make the CI faster, we can implement different tracks for dependency bumps, roadmap changes, and other simple changes that don't require all the tests like the performance tests. Actually, they should require much less tests. Just linters maybe." So three [tracks](#tracks) run far fewer tests than the crate rule.
-A push to `dev` and the daily full run (04:13 UTC, `schedule` in `ci.yml`) run everything; the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
+The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push to `dev` runs everything but three slow jobs that feed nothing the dev build reads (see [the safety net](#safety-net)); the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
 [`gates/ci-rules.json`](../gates/ci-rules.json); `make ci-select` writes the manifest and
 [testing](testing.md) describes the jobs.
 
@@ -71,7 +71,7 @@ Unit scope is the changed crates plus every crate that depends on them, edges of
 | `browser/tests/**` only | browser, e2e | target-performance, fuzz-smoke | harness (its tests read the directory) | light, unit |
 | `deny.toml` | none | all | none | checks |
 
-`native-coverage`, `qualification` and `exhaustive` run on pushes to `dev` and on the daily full run, never on a pull request (the skip reason says so).
+`native-coverage`, `qualification` and `exhaustive` run on the daily full run, on a run started by hand (`workflow_dispatch` on `dev` or `main`) and on a pull request into `main` (the release candidate), never on a pull request into `dev` and never on a push to `dev` (the skip reason says so).
 
 The **static legs** are the matrix of the `static` job: `light` (`make preflight-light`: format, structure, architecture
 and documentation checks, no compile), `checks` (`make preflight-checks`: those plus `deny`, the wasm build and
@@ -85,9 +85,9 @@ A track is a change whose every path is of one kind; one other path takes the ch
 
 - **Documentation** (Markdown under `docs/`, `README.md`, `LICENSE`, `THIRD_PARTY.md`, Markdown anywhere that no instruction or gate rule claims): the `light` leg only (format, structure, architecture, `docs-check`). No unit test runs, even when a harness test names the file. `docs-check` also checks the roadmap tables (`docs/roadmap`): a known status on every row and a pull request number on every DONE row; whether those pull requests are merged is `make roadmap-check`, which needs GitHub. Instruction files (`AGENTS.md`, `docs/agent-*.md`, skills) are inputs of the harness tests and keep running them; a file under `docs/` that is not Markdown is data some code reads (`docs/geodata/*.json` feed the e2e matrix), so it keeps the mention rule.
 - **A dependency bump**: Cargo files (`Cargo.toml`, `Cargo.lock`, `crates/*/Cargo.toml`, the manifests and locks of `fuzz` and `crates/sdk-python`), `rust-toolchain.toml` and the tool images (`docker/*.Dockerfile`) run the `checks` leg: format, clippy on every target, `deny` and the wasm build, so the tree still compiles natively and for the browser and passes the audit. `browser/package.json` and `browser/package-lock.json` run the `light` leg and the `browser` job in its `check` scope: `make browser-check` (the tooling installs and type-checks), no WebAssembly test. `ai/pyproject.toml` and `.github/dependabot.yml` run the `light` leg. No unit, e2e, performance or fuzz job runs.
-- **Inert workflows**: `nightly.yml`, `weekly.yml`, `game-map.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `post-push.yml`, `dev-status.yml`, `CODEOWNERS` and the templates run the `light` leg and the harness unit tests, and no other job. A pull request's CI does not execute them (the schedule, the dispatch or `dev`'s own copy does), but harness tests read them, some as guards (only `cache-trim.yml` and `post-push.yml` may hold `actions: write`; the nightly holds no copy of a push job), so those tests keep running. `ci.yml`, `.github/actions/**`, `docker/**` that is no tool image and any workflow nobody listed select everything.
+- **Inert workflows**: `nightly.yml`, `weekly.yml`, `game-map.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `post-push.yml`, `dev-status.yml`, `CODEOWNERS` and the templates run the `light` leg and the harness unit tests, and no other job. A pull request's CI does not execute them (the schedule, the dispatch or `dev`'s own copy does), but harness tests read them, some as guards (only `cache-trim.yml` may hold `actions: write`; the nightly holds no copy of a push job), so those tests keep running. `ci.yml`, `.github/actions/**`, `docker/**` that is no tool image and any workflow nobody listed select everything.
 
-**What the tracks no longer catch before the merge.** A behaviour change inside a new dependency version (the bump compiles and passes `deny` but no test runs against it); a Markdown file that a test reads (the test fails on the push to `dev` instead). The push to `dev` and the daily full run run every job on every revision, so each of these is caught after the merge, on the next run; when it fails, the tracking issue of CI on `dev` ([issues](issues.md#ci-on-dev-one-tracking-issue)) names the failed job and step and the commits since the last green run.
+**What the tracks no longer catch before the merge.** A behaviour change inside a new dependency version (the bump compiles and passes `deny` but no test runs against it); a Markdown file that a test reads (the test fails on the push to `dev` instead). The push to `dev` runs every job but three and the daily full run runs every job, so each of these is caught after the merge, on the next run; when it fails, the tracking issue of CI on `dev` ([issues](issues.md#ci-on-dev-one-tracking-issue)) names the failed job and step and the commits since the last green run.
 
 **Scopes.** The manifest carries what the narrowed jobs run (`scopes`, the `select` output of the same name): `browser` is `check` for the npm bump and `full` otherwise; `perf` is `size` when `target-performance` runs only because a client crate changed and no simulation, protocol, asset or server crate did (`kernels` of the job in the rules file), `full` otherwise. At `size`, `make perf-ci` measures the optimized bundle against its baseline and skips the instruction kernels and the network workloads, and the pressure step does not run; the report says so in its notes and the pull request comment keeps its bundle rows. `e2e` is the [tier](#the-e2e-tiers) the `e2e` job runs, its shard count and its spec files (`full` when the job does not run). `required` compares the scopes with the rest of the manifest.
 
@@ -131,18 +131,22 @@ changes the base); it counts commits only, so commit before reading it.
 
 ## Safety net
 
-Pushes to `dev` and the daily full run select everything: with no base there is no changed path, and no changed path selects
-everything. The push runs of a busy day replace each other while they wait, so the daily run is the one complete run
+The daily full run, a run started by hand on `dev` or `main` and a push to `main` select everything: with no base there is no changed path, and no changed path selects
+everything. A push to `dev` selects everything but `native-coverage`, `qualification` and `exhaustive`
+(owner, 2026-11-26: "You can also defer to nightly tests that are useful but not critical and slow"; 2026-11-30: "I want faster delivery overall, not just CI."):
+they were 65 of the 256 runner-minutes of a push (35, 18 and 11.5) and none feeds `dev-artifacts`, which reads the e2e evidence and the performance report of its own revision. A pull request into `main` runs them, with the `ci` cadence narrowed by its changed paths (a release candidate changes most paths), so a release stays as tested as it was when the push to `dev` ran them.
+
+**What a push to `dev` no longer catches, and where it is caught instead.** A coverage drop or a failure of the instrumented suite (`native-coverage`), a failure of the slow source-qualification tests (`qualification`) and of the 16-seed and full-axis sweeps (`exhaustive`) appear on the next daily full run, at most 24 hours after the merge, or on the pull request into `main` that promotes the revision. `make dev-ci-status` handles it: a push run whose three jobs are skipped ends in success, so it reads green; a failure of one of the three on the daily run turns the tracking issue red (it names the job) and stays red through green pushes, because a push proves nothing about jobs it left out, until a later daily run passes. The push runs of a busy day replace each other while they wait, so the daily run is the one complete run
 nothing replaces: it has its own concurrency group (a push neither cancels nor waits for it), and `dev-artifacts`,
 `release-candidate` and `main-promotion` never run on it. After a push or the daily run ends, `make dev-ci-status`
-(`dev-status.yml`) rewrites the tracking issue of CI on dev ([issues](issues.md#ci-on-dev-one-tracking-issue)). `required` keeps its name and its rule: it recomputes the manifest at the checked-out revision, compares
+(`dev-status.yml`) rewrites the tracking issue of CI on dev ([issues](issues.md#ci-on-dev-one-tracking-issue)). `required` keeps its name and its rule: it recomputes the manifest at the checked-out revision from the event (`GITHUB_EVENT_NAME`, `GITHUB_REF_NAME`, `GITHUB_BASE_REF`), compares
 it field by field (reasons, legs and unit scope included) and accepts a skipped job only when the manifest
-deselected it. `AOE_TEST_ALL=1` forces the whole workspace in any leg, and an unreadable `AOE_UNIT_SCOPE` is an error.
+deselected it: the three jobs skipped on a push to `dev`, and demanded (`success`) on the daily run, a run started by hand on `dev` or `main`, a push to `main` and a pull request into `main`. `AOE_TEST_ALL=1` forces the whole workspace in any leg, and an unreadable `AOE_UNIT_SCOPE` is an error.
 
 ## Known limits
 
 - The registry's suite globs still drive the edit, stop, commit and preflight cadences (`make ship`), which hold
   only the checks that compile nothing; only CI's job selection uses the crate graph. `make ci-explain` is the
   truth for CI.
-- The mention rule reads source text, so a path built at run time from pieces is invisible to it; the push to `dev`
-  runs the whole suite and catches that.
+- The mention rule reads source text, so a path built at run time from pieces is invisible to it; the daily full
+  run runs the whole suite and catches that.

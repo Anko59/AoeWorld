@@ -367,7 +367,7 @@ fn bump_decision(
 }
 
 fn after_merge_reason() -> String {
-    "skipped because it runs after merge only (pushes to dev and the daily full run of ci.yml on dev)".to_owned()
+    "skipped because it runs after merge only: on the daily full run of ci.yml, on a run started by hand on dev or main and on a pull request into main, not on a pull request into dev or a push to dev".to_owned()
 }
 
 /// Decide from the changed `paths`. `eligible` are the jobs the run's cadence can run.

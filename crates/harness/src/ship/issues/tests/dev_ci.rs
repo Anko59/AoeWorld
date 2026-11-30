@@ -119,10 +119,14 @@ fn bodies_carry_the_marker_the_next_run_compares() {
 }
 
 fn jobs() -> String {
+    jobs_failing("native-coverage")
+}
+
+fn jobs_failing(job: &str) -> String {
     serde_json::json!({"jobs": [
         {"id": 11, "name": "static (unit)", "conclusion": "success",
          "html_url": "https://github.com/project/checkout/actions/runs/42/job/11", "steps": []},
-        {"id": 22, "name": "native-coverage", "conclusion": "failure",
+        {"id": 22, "name": job, "conclusion": "failure",
          "html_url": "https://github.com/project/checkout/actions/runs/42/job/22",
          "steps": [{"name": "Run make coverage", "number": 6, "conclusion": "failure"}]},
         {"id": 33, "name": "required", "conclusion": "failure",
@@ -218,6 +222,7 @@ fn the_same_state_is_not_written_twice_and_a_closed_issue_reopens_when_red() {
 #[test]
 fn a_green_dev_says_so_and_the_job_needs_the_main_session() {
     let mut stub = red_stub();
+    stub.set("GH_JOBS_JSON", &jobs_failing("e2e"));
     stub.set(
         "GH_RUNS_JSON",
         &runs(&[
@@ -228,10 +233,7 @@ fn a_green_dev_says_so_and_the_job_needs_the_main_session() {
     execute(&stub.root).unwrap();
     let calls = stub.calls();
     assert!(calls.contains("<CI on dev: green>"), "{calls}");
-    assert!(
-        !calls.contains("/compare/") && !calls.contains("/jobs"),
-        "{calls}"
-    );
+    assert!(!calls.contains("/compare/"), "{calls}");
     assert!(stub.bodies().contains("<!-- aoe-dev-ci: 44 green -->"));
     stub.set("AOE_AGENT_ROLE", "tester");
     assert!(
@@ -342,4 +344,78 @@ fn a_red_run_that_lists_no_failed_job_is_written_without_its_marker() {
     // A second job for the same run writes it again, now that nothing marks it as done.
     execute(&stub.root).unwrap();
     assert_eq!(stub.calls().matches("<edit>").count(), 2);
+}
+
+/// A push to dev leaves `native-coverage`, `qualification` and `exhaustive` out (docs/ci-selection.md):
+/// a green push is not a green dev for a daily run that failed in one of them, and it is for any other job.
+fn daily_red_then_green_push(failing: &str) -> Stub {
+    let mut stub = red_stub();
+    stub.set(
+        "GH_RUNS_JSON",
+        &runs(&[
+            run(44, 144, "push", "success"),
+            run(43, 143, "push", "success"),
+            run(42, 142, "schedule", "failure"),
+            run(41, 141, "push", "success"),
+        ]),
+    );
+    stub.set("GH_JOBS_JSON", &jobs_failing(failing));
+    stub
+}
+
+#[test]
+fn a_green_push_does_not_clear_a_daily_run_that_failed_in_a_job_the_push_skips() {
+    for job in ["native-coverage", "qualification", "exhaustive"] {
+        let stub = daily_red_then_green_push(job);
+        execute(&stub.root).unwrap();
+        let calls = stub.calls();
+        assert!(calls.contains("<CI on dev: red>"), "{job}: {calls}");
+        assert!(!calls.contains("<CI on dev: green>"), "{job}: {calls}");
+        let body = stub.bodies();
+        assert!(
+            body.contains("<!-- aoe-dev-ci: 42 red -->"),
+            "{job}: {body}"
+        );
+        assert!(body.contains(&format!("`{job}` failed")), "{job}: {body}");
+        // The range runs from the last green run before the daily run, not from the push.
+        assert!(
+            calls.contains(&format!("/compare/{:040x}...{:040x}?per_page=", 141, 142)),
+            "{job}: {calls}"
+        );
+    }
+}
+
+#[test]
+fn a_green_push_clears_a_daily_run_that_failed_in_a_job_the_push_runs() {
+    let stub = daily_red_then_green_push("e2e");
+    execute(&stub.root).unwrap();
+    assert!(
+        stub.calls().contains("<CI on dev: green>"),
+        "{}",
+        stub.calls()
+    );
+    assert!(stub.bodies().contains("<!-- aoe-dev-ci: 44 green -->"));
+}
+
+#[test]
+fn a_green_daily_run_clears_it_and_a_skipped_job_never_reads_as_red() {
+    let mut stub = daily_red_then_green_push("native-coverage");
+    stub.set(
+        "GH_RUNS_JSON",
+        &runs(&[
+            run(46, 146, "push", "success"),
+            run(45, 145, "schedule", "success"),
+            run(42, 142, "schedule", "failure"),
+        ]),
+    );
+    execute(&stub.root).unwrap();
+    let calls = stub.calls();
+    assert!(calls.contains("<CI on dev: green>"), "{calls}");
+    assert!(
+        !calls.contains("/jobs"),
+        "no jobs are read for a clean run: {calls}"
+    );
+    // A push whose run ended in success is green whatever its jobs skipped: only the conclusion counts.
+    let skipped = parsed(&[run(50, 150, "push", "success")]);
+    assert!(matches!(status(&skipped), Some(Status::Green { .. })));
 }
