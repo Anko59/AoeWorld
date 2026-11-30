@@ -338,13 +338,20 @@ impl GameWorld {
     /// The sight and range window within which an idle unit looks for enemies.
     pub(super) fn acquisition_area(&self, u: &crate::GameUnit) -> Option<TargetArea> {
         let (_, _, los) = self.unit_observer(u)?;
-        let stats = self.unit_state_stats(u);
-        let (min, range) = self.native_attack_ranges(u.player, &stats);
         let sight = i64::from(los) * MELEE_RANGE_SUBUNITS;
-        let max = if u.stance == CombatStance::StandGround {
-            range.min(sight)
+        let (min, max) = if u.stance == CombatStance::StandGround {
+            let (min, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(u));
+            (min, range.min(sight))
         } else {
-            sight
+            // Ordinary looks use sight and the profile's unmodified minimum range.
+            let min = if u.kind.is_imported()
+                && let Some(native) = self.imported_unit_stats(u.player, u.kind)
+            {
+                i64::from(native.range_hundredths[0]) * MELEE_RANGE_SUBUNITS / 100
+            } else {
+                i64::from(self.base_unit_stats(u.player, u.kind).min_range) * MELEE_RANGE_SUBUNITS
+            };
+            (min, sight)
         };
         Some(TargetArea {
             player: u.player,
