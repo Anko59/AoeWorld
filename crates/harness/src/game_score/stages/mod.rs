@@ -1,0 +1,211 @@
+//! The nightly benchmark game (#1109, step 5): 99 AIs and the scripted person play on the place of
+//! the day, and the game is kept at the ticks of `gates/benchmark/stages.json` as stage lists.
+//!
+//! A GitHub job lasts six hours at most, so the game runs as a chain of jobs. A job that reaches
+//! its time budget writes a checkpoint, a stage list of where it stopped, and the next job lays the
+//! checkpoint and plays on. The AIs start again from what they own, exactly as a pull request does
+//! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
+#[cfg(test)]
+mod tests;
+
+use super::pool::{Locations, Pool};
+use aoe_server::{HeadlessMatch, HeadlessPlan};
+use aoe_simulation::StageList;
+use clap::Args;
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub(crate) const STAGES: &str = "gates/benchmark/stages.json";
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Stage {
+    pub(crate) id: String,
+    pub(crate) tick: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Stages {
+    #[allow(dead_code)]
+    doc: String,
+    pub(crate) stages: Vec<Stage>,
+    /// Ticks a pull request plays from a stage before it measures, then ticks it measures.
+    pub(crate) settle: u64,
+    pub(crate) measure: u64,
+    pub(crate) seats: usize,
+    /// Chained jobs at most, and the minutes each may play.
+    pub(crate) jobs: u32,
+    pub(crate) job_minutes: u64,
+}
+
+impl Stages {
+    pub(crate) fn parse(text: &str) -> std::result::Result<Self, String> {
+        let stages: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        if stages.stages.is_empty()
+            || stages
+                .stages
+                .windows(2)
+                .any(|pair| pair[0].tick >= pair[1].tick)
+        {
+            return Err("stages: at least one, in growing tick order".to_owned());
+        }
+        Ok(stages)
+    }
+
+    pub(crate) fn read(root: &Path) -> Result<Self> {
+        Ok(Self::parse(&fs::read_to_string(root.join(STAGES))?)?)
+    }
+}
+
+/// One stage list as stored: where and from which code it was played.
+#[derive(Debug, Deserialize, Serialize)]
+pub(crate) struct Stored {
+    pub(crate) place: String,
+    pub(crate) package_hash: String,
+    pub(crate) commit: String,
+    /// The stage's id, or `checkpoint` for where a job stopped.
+    pub(crate) stage: String,
+    /// The game's tick (the list's own tick restarts with each laid match).
+    pub(crate) tick: u64,
+    pub(crate) list: StageList,
+}
+
+/// The place of the day: the good places of the pool in the order of the locations file, one a
+/// day by the number of days since 1970.
+pub(crate) fn place_of_the_day(locations: &Locations, pool: &Pool, day: u64) -> Option<String> {
+    let good: Vec<&str> = locations
+        .places
+        .iter()
+        .map(|place| place.id.as_str())
+        .filter(|id| pool.places.iter().any(|p| p.id == *id && p.good))
+        .collect();
+    (!good.is_empty()).then(|| good[(day % good.len() as u64) as usize].to_owned())
+}
+
+#[derive(Args, Debug, Clone)]
+pub(crate) struct Options {
+    /// The place to play; omitted, the place of the day.
+    #[arg(long)]
+    place: Option<String>,
+    /// The checkpoint to resume from (a stored list); omitted, a fresh start.
+    #[arg(long)]
+    from: Option<PathBuf>,
+    /// Minutes this job may play before it writes a checkpoint; omitted, the stages file's.
+    #[arg(long)]
+    budget_minutes: Option<u64>,
+    /// The package directory; omitted, the shared home's.
+    #[arg(long)]
+    package_directory: Option<PathBuf>,
+    #[arg(long, default_value = ".cache/benchmark/stages")]
+    out: PathBuf,
+}
+
+fn days_since_1970() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() / 86_400)
+}
+
+fn write(out: &Path, name: &str, stored: &Stored) -> Result<()> {
+    fs::create_dir_all(out)?;
+    fs::write(
+        out.join(format!("{name}.json")),
+        serde_json::to_vec(stored)?,
+    )?;
+    eprintln!(
+        "benchmark-stages: wrote {name} at tick {} ({} units)",
+        stored.tick,
+        stored.list.units.len()
+    );
+    Ok(())
+}
+
+pub(crate) fn run(options: Options) -> Result<()> {
+    let root = std::env::current_dir()?;
+    let stages = Stages::read(&root)?;
+    let (locations, pool) = (Locations::read(&root)?, Pool::read(&root)?);
+    let resumed: Option<Stored> = match &options.from {
+        Some(path) => Some(serde_json::from_slice(&fs::read(path)?)?),
+        None => None,
+    };
+    let place = match (&resumed, &options.place) {
+        (Some(stored), _) => stored.place.clone(),
+        (None, Some(place)) => place.clone(),
+        (None, None) => place_of_the_day(&locations, &pool, days_since_1970())
+            .ok_or("benchmark-stages: the pool has no good place")?,
+    };
+    let package_hash = pool
+        .places
+        .iter()
+        .find(|pooled| pooled.id == place)
+        .map(|pooled| pooled.package_hash.clone())
+        .ok_or_else(|| format!("benchmark-stages: {place} is not in the pool"))?;
+    let package_directory = options
+        .package_directory
+        .clone()
+        .unwrap_or_else(super::pr::home::default_packages);
+    let plan = HeadlessPlan {
+        package_directory,
+        map_hash: package_hash.clone(),
+        seats: stages.seats,
+        seed: 1,
+        late_game_percent: None,
+        record_orders: false,
+        human: true,
+    };
+    let budget = Duration::from_secs(60 * options.budget_minutes.unwrap_or(stages.job_minutes));
+    let commit = super::revision();
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let (game, start) = match &resumed {
+            Some(stored) => (HeadlessMatch::from_stage(&plan, &stored.list).await?.0, stored.tick),
+            None => (HeadlessMatch::start(&plan).await?, 0),
+        };
+        let began = Instant::now();
+        let last = stages.stages.last().map_or(0, |stage| stage.tick);
+        let mut tick = start;
+        while tick < last {
+            game.tick().await;
+            let _ = game.take_delivered().await;
+            tick += 1;
+            let stage = stages.stages.iter().find(|stage| stage.tick == tick);
+            let out_of_time = began.elapsed() >= budget;
+            if stage.is_none() && !out_of_time {
+                continue;
+            }
+            let list = game
+                .gameplay()
+                .inspect_scale_world(|world| world.stage_list())
+                .await;
+            let name = stage.map_or("checkpoint", |stage| stage.id.as_str());
+            let stored = Stored {
+                place: place.clone(),
+                package_hash: package_hash.clone(),
+                commit: commit.clone(),
+                stage: name.to_owned(),
+                tick,
+                list,
+            };
+            write(&options.out, name, &stored)?;
+            if out_of_time && tick < last {
+                eprintln!(
+                    "benchmark-stages: out of time at tick {tick} after {:.0} min; the next job resumes from checkpoint.json",
+                    began.elapsed().as_secs_f64() / 60.0
+                );
+                return Ok(());
+            }
+        }
+        let _ = fs::remove_file(options.out.join("checkpoint.json"));
+        eprintln!("benchmark-stages: {place} reached tick {last}");
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })
+}

@@ -1,0 +1,57 @@
+# Benchmark stages: the nightly game and its stage lists
+
+Owner, 2026-11-30: nightly long games on real places that change every day,
+used as benchmarks so they never get old (#1109, step 5).
+
+The nightly game seats 99 Rust AIs and the scripted person
+([game score](game-score.md#the-scripted-person)) on the place of the day.
+That place comes from the good places of the pool
+([locations](benchmark-locations.md)), one a day in the order of the
+locations file. The game is kept at the ticks named in
+[`gates/benchmark/stages.json`](../../gates/benchmark/stages.json):
+
+| Stage | Tick |
+|---|---|
+| early | 18,000 |
+| middle | 72,000 |
+| late | 216,000 |
+
+A pull request plays from a stage (step 6): 1,200 ticks to settle, then 600
+measured.
+
+## A stage is a list, not a save
+
+A stage is a list of what is on the map: each player's age and stockpile, each
+finished building, each unit (`StageList`,
+`crates/simulation/src/game_world/snapshot/stage.rs`). A save holds the
+engine's whole state in a format whose version changes with the code. A list
+can be laid on the map again by later code: `GameWorld::apply_stage_list` on
+the bare map, then `HeadlessMatch::from_stage`. That gives one seat to each
+player that still has a unit, and the first seat to the person. The AIs start
+again from what they own; their thinking is not stored. A unit or building
+that finds no room is counted as skipped.
+
+## The chain of jobs
+
+A GitHub job lasts six hours at most. `make benchmark-stages` plays until the
+last stage, or until its budget runs out (`job_minutes`, 340). In that case it
+writes `checkpoint.json`, a stage list of where it stopped, and the next job
+resumes from it with `BENCHMARK_STAGES_ARGS='--from <checkpoint.json>'`. There
+are four jobs at most (`jobs`). The lists go to `.cache/benchmark/stages`.
+Each one records the place, the map's hash, the commit and the game's tick.
+They lie on a map that carries a CC BY-SA 4.0 layer, so they stay as private
+as the maps ([licences](../geodata/licences.md)).
+
+Measured on the owner's Mac (OrbStack, release build) on Anatolia:
+
+- **From the start:** 15 minutes reached tick 42,446. It took the early stage
+  at tick 18,000 (5,073 units, a 589 KB list) and a checkpoint at 42,446
+  (9,284 units, 1.3 MB).
+- **Resumed from that checkpoint:** 3 more minutes reached tick 49,280 (9,119
+  units).
+
+That is about 40 ticks a second at this size, so the 216,000 ticks need hours,
+not days.
+
+The workflow that runs this chain every night, only after game code merged,
+and writes the morning summary, comes in the next pull request.

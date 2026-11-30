@@ -18,12 +18,14 @@ mod phase;
 mod production;
 mod rate;
 mod records;
+mod stage;
 mod unit;
 use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, REFERENCE_HZ};
 
 pub use phase::RestorePhase;
 pub use records::*;
+pub use stage::{STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit};
 use std::collections::BTreeMap;
 
 impl GameWorld {

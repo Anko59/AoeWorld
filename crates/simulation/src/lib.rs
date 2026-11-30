@@ -12,6 +12,9 @@ pub use game_world::civilisation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use game_world::parallel::meter as parallel_meter;
 pub use game_world::snapshot::RestorePhase;
+pub use game_world::snapshot::{
+    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit,
+};
 #[cfg(feature = "bench-fixtures")]
 pub use game_world::terrain_fixtures;
 pub use game_world::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
