@@ -382,3 +382,28 @@ fn test_an_attack_march_takes_the_edge_of_known_land_before_the_unknown() {
         "the reachable edge, not a point in the unknown"
     );
 }
+
+#[test]
+fn test_an_attack_march_at_the_edge_of_known_land_goes_on_into_the_unknown() {
+    let army = spearmen(300, 4, (170, 170));
+    let (mut units, buildings) = base(3);
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    world.known_fn = Some(Box::new(|tile| tile.0 <= 180));
+    world.route_fn = Some(Box::new(|from, to| {
+        (to.0 <= 180).then(|| FakeWorld::straight(from, to))
+    }));
+    // The edge it already stands on is the nearest known land to the goal.
+    world.frontier_fn = Some(Box::new(|_, _| Some((171, 170))));
+    let mut board = Blackboard::default();
+    let (done, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        march(ctx, &army, (170, 170), (215, 215), Purpose::Attack)
+    });
+    done.expect("within budget");
+    let sent: Vec<(i32, i32)> = seat.formation_moves().into_iter().map(|g| g.1).collect();
+    assert_eq!(
+        sent,
+        vec![(215, 215)],
+        "past its own edge, into the unknown"
+    );
+}

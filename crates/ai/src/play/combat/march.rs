@@ -103,9 +103,12 @@ pub fn march(
         // The edge of known land the army can reach comes before a point in
         // the unknown: the server found 26k of S2's attack-moves unreachable
         // (#1202), each costing a frontier walk on its side.
+        // An army already standing at that edge goes on into the unknown,
+        // or it would be sent to the edge it stands on for ever.
         if target == origin
             && purpose != Purpose::Rally
             && let Some(reachable) = ctx.land_frontier(origin, goal)
+            && dist(origin, reachable) > f64::from(side) / 2.0
         {
             target = ctx.land_hop(origin, reachable);
         }
