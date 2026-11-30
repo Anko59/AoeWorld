@@ -120,12 +120,15 @@ const fn is_masonry_kind(kind: BuildingKind) -> bool {
 /// a tenth of the building's age-adjusted value. Fortified Wall adds 1920 HP
 /// to Stone Walls and Hoardings adds 1000 HP to Castles.
 pub fn building_max_hp(kind: BuildingKind, age: Age, researched: TechMask) -> u16 {
-    let base = kind.age_stats(age).0;
+    building_hp_from_base(kind, kind.age_stats(age).0, researched)
+}
+
+pub(crate) fn building_hp_from_base(kind: BuildingKind, base: u16, researched: TechMask) -> u16 {
     let has = |t: Tech| researched & t.bit() != 0;
     let mut hp = base;
     if is_masonry_kind(kind) {
-        hp += base / 10 * u16::from(has(Tech::Masonry));
-        hp += base / 10 * u16::from(has(Tech::Architecture));
+        hp = hp.saturating_add(base / 10 * u16::from(has(Tech::Masonry)));
+        hp = hp.saturating_add(base / 10 * u16::from(has(Tech::Architecture)));
     }
     hp.saturating_add(match kind {
         BuildingKind::StoneWall if has(Tech::FortifiedWall) => 1920,
@@ -243,10 +246,13 @@ impl crate::GameWorld {
             return;
         };
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let hp = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial].map(|age| {
+            building_hp_from_base(to, self.building_age_stats(player, to, age).0, researched)
+        });
         for &id in &ids {
             if let Some(building) = self.economy.buildings.get_mut(&id) {
                 building.kind = to;
-                refresh_hit_points(building, researched);
+                refresh_hit_points(building, hp[building.age as usize]);
                 self.vision.dirty_buildings.insert(id);
             }
         }
@@ -257,13 +263,19 @@ impl crate::GameWorld {
 
     pub(super) fn refresh_building_hp(&mut self, player: aoe_core::PlayerId) {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let hp = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial].map(|age| {
+            crate::BUILDING_RULES.map(|rule| {
+                let base = self.building_age_stats(player, rule.kind, age).0;
+                building_hp_from_base(rule.kind, base, researched)
+            })
+        });
         for b in self
             .economy
             .buildings
             .values_mut()
             .filter(|b| b.player == player)
         {
-            if refresh_hit_points(b, researched) {
+            if refresh_hit_points(b, hp[b.age as usize][b.kind as usize]) {
                 self.vision.dirty_buildings.insert(b.id);
             }
         }
@@ -272,8 +284,7 @@ impl crate::GameWorld {
 
 /// Preserve damage taken. Incomplete buildings gain only the share of the
 /// increase they have earned through construction.
-fn refresh_hit_points(b: &mut crate::GameBuilding, researched: TechMask) -> bool {
-    let target = building_max_hp(b.kind, b.age, researched);
+fn refresh_hit_points(b: &mut crate::GameBuilding, target: u16) -> bool {
     if target <= b.max_hp {
         return false;
     }

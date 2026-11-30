@@ -201,7 +201,16 @@ impl GameWorld {
             .building(target)
             .filter(|b| !b.is_unstarted() && !self.allied_seats(attacker_player, b.player))
         {
-            let armour = super::table::age_armour(building.kind, building.age);
+            let mut armour = super::table::age_armour(building.kind, building.age);
+            if let Some(base) = self.building_baseline(building.player, building.kind) {
+                let generic = super::table::age_armour(building.kind, building.kind.rules().age);
+                armour.melee_armour =
+                    base.melee_armour + armour.melee_armour - generic.melee_armour;
+                armour.pierce_armour = (i32::from(base.pierce_armour)
+                    + i32::from(armour.pierce_armour)
+                    - i32::from(generic.pierce_armour))
+                .clamp(0, i32::from(u16::MAX)) as u16;
+            }
             let masonry = self.building_has_masonry(&building);
             let (research_melee, research_pierce) =
                 crate::game_world::research::building_armour_bonus(

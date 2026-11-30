@@ -15,6 +15,8 @@ pub(super) struct CivInfo {
     pub tech_tree_name: String,
     pub era: String,
     pub name_string_id: i32,
+    pub emblem_image_path: Option<String>,
+    pub tech_tree_description_string_id: Option<i32>,
     pub unique_unit_id: Option<usize>,
     pub elite_unique_unit_id: Option<usize>,
     pub unique_tech_id_1: Option<usize>,
@@ -38,28 +40,34 @@ impl CivInfo {
 #[derive(Deserialize, Serialize)]
 pub(super) struct Tree {
     civ_id: String,
-    civ_techs_buildings: Vec<Node>,
-    civ_techs_units: Vec<Node>,
+    pub(super) civ_techs_buildings: Vec<Node>,
+    pub(super) civ_techs_units: Vec<Node>,
 }
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct Node {
     #[serde(rename(deserialize = "Node ID"))]
     pub id: usize,
+    #[serde(rename(deserialize = "Name"))]
+    pub(super) name: Option<String>,
+    #[serde(rename(deserialize = "Name String ID"))]
+    pub(super) name_string_id: Option<i32>,
+    #[serde(rename(deserialize = "Link Node Type"))]
+    pub(super) link_kind: Option<String>,
     #[serde(rename(deserialize = "Node Type"))]
-    kind: Option<String>,
+    pub(super) kind: Option<String>,
     #[serde(rename(deserialize = "Use Type"))]
-    use_type: String,
+    pub(super) use_type: String,
     #[serde(rename(deserialize = "Node Status"))]
-    status: String,
+    pub(super) status: String,
     #[serde(rename(deserialize = "Age ID"))]
-    age: Option<i16>,
+    pub(super) age: Option<i16>,
     #[serde(rename(deserialize = "Building ID"))]
-    building: Option<i16>,
+    pub(super) building: Option<i16>,
     #[serde(rename(deserialize = "Link ID"))]
-    link: Option<i16>,
+    pub(super) link: Option<i16>,
     #[serde(rename(deserialize = "Trigger Tech ID"))]
-    trigger_tech: Option<i16>,
+    pub(super) trigger_tech: Option<i16>,
 }
 
 impl Tree {

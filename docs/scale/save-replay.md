@@ -140,6 +140,12 @@ Replay uses a private `.cache/save-replay/target` per worktree even when
 metadata from selecting a stale simulation library through the normalized source
 alias. The content-addressed compiler object cache can still be reused.
 
+## Current save format
+
+Save envelope 36 retains the match statistics checkpoint and sealed journal
+cursor. World snapshot 42 stores the selected civilisation and compiled
+baseline rules for each seat. The gameplay WebSocket protocol is version 38.
+
 ## Measured reference
 
 These figures describe runtime revision

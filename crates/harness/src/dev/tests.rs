@@ -142,7 +142,12 @@ fn development_lifecycle_uses_checkout_name_and_cleans_stale_container() {
     assert!(run.contains(&"AOE_SCENARIO=smoke".to_owned()));
     assert!(run.contains(&"AOE_BUILD_SHA=revision".to_owned()));
     assert!(run.contains(&"AOE_ASSET_PACK=local-assets/packs/example".to_owned()));
-    for forwarded in ["AOE_FOG_DISABLED", "AOE_FOG_SHOWCASE", "AOE_MATCH_TOKEN"] {
+    for forwarded in [
+        "AOE_CIVILISATIONS",
+        "AOE_FOG_DISABLED",
+        "AOE_FOG_SHOWCASE",
+        "AOE_MATCH_TOKEN",
+    ] {
         assert!(run.contains(&forwarded.to_owned()));
     }
     assert!(run.contains(&format!(

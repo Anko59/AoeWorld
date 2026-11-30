@@ -8,6 +8,7 @@ mod game_waypoints;
 mod game_world;
 pub use aoe_core::DiplomaticStance;
 pub use game_world::apply_research_stats;
+pub use game_world::civilisation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use game_world::parallel::meter as parallel_meter;
 pub use game_world::snapshot::RestorePhase;
@@ -25,7 +26,7 @@ pub use game_world::relics::RelicVictory;
 pub use game_world::{HumanView, StateCensus, TileVisibility};
 pub use game_world::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-pub use game_world::{browser_content, browser_research_tooltips};
+pub use game_world::{browser_content, browser_content_for, browser_research_tooltips};
 mod movement_speed;
 mod navigation_cache;
 mod terrain;

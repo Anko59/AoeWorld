@@ -151,6 +151,17 @@ impl GameWorld {
                 .to_le_bytes(),
         );
         hash.update(&self.tick.0.to_le_bytes());
+        for (index, seat) in self
+            .economy
+            .civilisations
+            .iter()
+            .enumerate()
+            .filter_map(|(index, seat)| Some((index, seat.as_ref()?)))
+        {
+            hash.update(b"civilisation");
+            hash.update(&(index as u16).to_le_bytes());
+            hash.update(&seat.digest);
+        }
         hash.update(&(self.planning_cursor as u64).to_le_bytes());
         self.idle_spacing.update_hash(&mut hash);
         hash.update(&(self.active_planner_count as u64).to_le_bytes());

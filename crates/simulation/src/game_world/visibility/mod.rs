@@ -313,11 +313,12 @@ impl GameWorld {
         if self.embarked(u.id) {
             return None;
         }
-        Self::unit_observer_with(u, self.player_economy(u.player))
+        self.unit_observer_with(u, self.player_economy(u.player))
     }
 
     /// `unit_observer` for an already fetched owner economy.
     pub(crate) fn unit_observer_with(
+        &self,
         u: &GameUnit,
         economy: Option<super::PlayerEconomy>,
     ) -> Option<(PlayerId, TileCoord, u8)> {
@@ -326,7 +327,7 @@ impl GameWorld {
         }
         let researched = economy.map_or(0, |p| p.researched);
         let los = match u.kind {
-            UnitKind::Scout => {
+            UnitKind::Scout if self.civilisation_rules(u.player).is_none() => {
                 if researched & super::Tech::CastleAge.bit() != 0 {
                     8
                 } else if researched & super::Tech::FeudalAge.bit() != 0 {
@@ -337,6 +338,7 @@ impl GameWorld {
             }
             _ => super::combat::military::researched_los(
                 u.kind,
+                self.base_unit_stats(u.player, u.kind).los,
                 economy.is_some_and(|p| p.age >= super::Age::Feudal),
                 researched,
             ),
@@ -358,11 +360,13 @@ impl GameWorld {
         if self.vision.disabled {
             return false;
         }
-        let observer = Self::unit_observer_with(u, economy).map(|(player, center, los)| Observer {
-            player,
-            center,
-            los,
-        });
+        let observer = self
+            .unit_observer_with(u, economy)
+            .map(|(player, center, los)| Observer {
+                player,
+                center,
+                los,
+            });
         self.vision.observers.get(&u.id) != observer
     }
 

@@ -16,13 +16,12 @@ impl GameBuilding {
     }
 
     /// Bridges pay per water tile; all other buildings pay once.
-    pub(super) fn construction_cost(&self) -> Stockpile {
+    pub(super) fn construction_cost(&self, cost: Stockpile) -> Stockpile {
         let count = if self.kind == BuildingKind::Bridge {
             (self.footprint.width().max(self.footprint.height()) - 2) as u32
         } else {
             1
         };
-        let cost = self.kind.rules().cost;
         Stockpile {
             food: cost.food * count,
             wood: cost.wood * count,

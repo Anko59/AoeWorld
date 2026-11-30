@@ -5,6 +5,7 @@ import { initNavigation } from '/navigation.js';
 import { initStartSequence } from '/start/sequence.js';
 import { initMapJobs } from '/map-jobs.js';
 import { initSkirmish } from '/start/skirmish.js';
+import { initCivilisations } from '/start/civilisations.js';
 import { initSaves } from '/start/saves.js';
 import { initDevTools } from '/dev/tools.js';
 // The game module downloads and compiles behind the cinematic or the resume
@@ -27,6 +28,7 @@ const tokenHeaders = () => {
 };
 const sequence = initStartSequence({ readJson, start: request => jobs.start(request),
   cancel: () => (skirmish.running() ? skirmish.cancel() : jobs.cancel()) });
+const civilisations = initCivilisations(readJson);
 const skirmish = initSkirmish({ readJson, tokenHeaders,
   onStatus: value => { sequence.cancelable(!['ready', 'cancelled'].includes(value.phase)); sequence.match(value); } });
 const menu = sequence.menu;
@@ -37,7 +39,11 @@ initSaves({ readJson, tokenHeaders, sequence, skirmish });
 skirmish.status().then(value => { sequence.aiAvailable(value.ai_available, value.max_opponents); sequence.resume(value); })
   .catch(() => { sequence.aiAvailable(false); sequence.resume(null); });
 const jobs = initMapJobs({ readJson, tokenHeaders,
-  activate: hash => (sequence.opponents() > 0 ? skirmish.run(hash, sequence.opponents()) : undefined),
+  activate: async hash => {
+    const opponents = sequence.opponents();
+    const seats = await civilisations.selection(opponents);
+    if (opponents > 0 || seats) return skirmish.run(hash, opponents, undefined, seats);
+  },
   onStart: sequence.begin, onProgress: sequence.progress, onActivated: sequence.activated,
   onError: sequence.error, onSettled: () => { sequence.recover(jobs.pending()); sequence.settled(); },
   onCancelable: sequence.cancelable, onCancelled: sequence.cancelled,

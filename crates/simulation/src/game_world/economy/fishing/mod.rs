@@ -49,12 +49,12 @@ impl GameWorld {
         kind: BuildingKind,
         origin: TileCoord,
     ) -> Result<(), EconomyError> {
-        let side = kind.rules().side;
+        let [side, depth] = self.building_footprint(player, kind);
         let footprint = TileRect::new(
             origin,
             TileCoord::new(
                 origin.x.saturating_add(side),
-                origin.y.saturating_add(kind.rules().depth),
+                origin.y.saturating_add(depth),
             ),
         );
         if kind == BuildingKind::Bridge {

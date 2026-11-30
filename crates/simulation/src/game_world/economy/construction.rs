@@ -99,7 +99,11 @@ impl GameWorld {
         segments: u32,
     ) -> Result<Stockpile, EconomyError> {
         let rules = kind.rules();
-        if !rules.buildable {
+        if !rules.buildable
+            || self
+                .civilisation_rules(player)
+                .is_some_and(|rules| !rules.building_available(kind))
+        {
             return Err(EconomyError::NotBuildable);
         }
         self.require_age(player, rules.age)?;
@@ -120,7 +124,7 @@ impl GameWorld {
         {
             return Err(EconomyError::Capacity);
         }
-        let cost = scaled(rules.cost, segments);
+        let cost = scaled(self.building_cost(player, kind), segments);
         let state = self
             .economy
             .players
@@ -159,12 +163,12 @@ impl GameWorld {
         let builders = self.placement_builders(player, builders, kind == BuildingKind::FishTrap)?;
         self.validate_build_queue(&builders, 1, queued)?;
         let cost = self.check_buildable(player, kind, 1)?;
-        let side = kind.rules().side;
+        let [side, depth] = self.building_footprint(player, kind);
         let footprint = TileRect::new(
             origin,
             TileCoord::new(
                 origin.x.saturating_add(side),
-                origin.y.saturating_add(kind.rules().depth),
+                origin.y.saturating_add(depth),
             ),
         );
         self.validate_explored_footprint(player, footprint)?;
@@ -237,7 +241,7 @@ impl GameWorld {
             return Err(EconomyError::AlreadyComplete);
         }
         let (done, total) = (u128::from(state.work_done), u128::from(state.work_total));
-        let cost = state.construction_cost();
+        let cost = state.construction_cost(self.building_cost(player, state.kind));
         let refund = |amount: u32| (u128::from(amount) * (total - done) / total.max(1)) as u32;
         let refund = Stockpile {
             food: refund(cost.food),

@@ -3,6 +3,11 @@ use super::*;
 /// Native asset generation only; keep every balance number in its owning table.
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub fn browser_content() -> Vec<i32> {
+    browser_content_for(None)
+}
+
+/// Project the active seat's queue rules using the same format as generic content.
+pub fn browser_content_for(profile: Option<&crate::civilisation::CivilisationRules>) -> Vec<i32> {
     use crate::{TechEffect, TechRequirement};
     let mut data = vec![
         MAGIC,
@@ -14,24 +19,33 @@ pub fn browser_content() -> Vec<i32> {
     let price = |c: Stockpile| [c.food as i32, c.wood as i32, c.gold as i32, c.stone as i32];
     for r in crate::BUILDING_RULES {
         data.push(r.kind as i32);
-        data.extend(price(r.cost));
-        let trainable = r.trainable.iter().fold(0_u64, |m, k| m | (1 << *k as u8));
+        let baseline = profile.and_then(|profile| profile.building(r.kind));
+        data.extend(price(baseline.map_or(r.cost, |base| base.cost)));
+        let trainable = r
+            .trainable
+            .iter()
+            .filter(|&&kind| profile.is_none_or(|profile| profile.unit_available(kind)))
+            .fold(0_u64, |m, k| m | (1 << *k as u8));
+        let footprint = baseline.map_or([r.side, r.depth], |base| base.footprint.map(i32::from));
         data.extend([
-            r.side,
-            r.depth,
+            footprint[0],
+            footprint[1],
             r.age as i32,
-            i32::from(r.buildable),
+            i32::from(
+                r.buildable && profile.is_none_or(|profile| profile.building_available(r.kind)),
+            ),
             r.requires.map_or(0, |k| k as i32 + 1),
             trainable as i32,
             (trainable >> 32) as i32,
             i32::from(r.blocks),
-            i32::from(r.max_hp),
+            i32::from(baseline.map_or(r.max_hp, |base| base.hp)),
             i32::from(r.population_support),
         ]);
     }
     for r in crate::TECH_RULES {
         data.extend([r.tech as i32, r.building as i32, r.age as i32]);
-        data.extend(price(r.cost));
+        let baseline = profile.and_then(|profile| profile.tech(r.tech));
+        data.extend(price(baseline.map_or(r.cost, |base| base.cost)));
         let (tech, kinds, count) = match r.requires {
             TechRequirement::Technology(t) => (t as i32 + 1, 0, 0),
             TechRequirement::BuildingKinds { kinds, count } => (
@@ -47,9 +61,27 @@ pub fn browser_content() -> Vec<i32> {
             } => capacity_permyriad,
             _ => 0,
         };
-        data.extend([tech, kinds, count, r.seconds as i32, capacity as i32]);
+        let requirement = baseline.and_then(|base| base.requirement);
+        let mask = requirement.map_or(0, |req| req.technologies);
+        data.extend([
+            tech,
+            kinds,
+            count,
+            baseline.map_or(r.seconds, |base| base.seconds) as i32,
+            capacity as i32,
+            i32::from(profile.is_none_or(|profile| profile.tech_available(r.tech))),
+            requirement.map_or(0, |req| i32::from(req.required)),
+            mask as i32,
+            (mask >> 32) as i32,
+            (mask >> 64) as i32,
+            (mask >> 96) as i32,
+        ]);
     }
     for r in crate::UNIT_COMBAT {
+        let r = profile
+            .and_then(|profile| profile.unit(r.kind))
+            .copied()
+            .unwrap_or(r);
         let training = r.training.unwrap_or(UnitTraining {
             cost: UnitCost::default(),
             seconds: 0,
@@ -57,7 +89,12 @@ pub fn browser_content() -> Vec<i32> {
         let c = training.cost;
         let upgrades = crate::TECH_RULES
             .iter()
-            .filter(|t| r.kind.upgraded(t.tech.bit()) != r.kind)
+            .filter(|t| {
+                profile.map_or_else(
+                    || r.kind.upgraded(t.tech.bit()),
+                    |profile| profile.upgrade_unit(r.kind, t.tech.bit()),
+                ) != r.kind
+            })
             .fold(0_u128, |m, t| m | t.tech.bit());
         data.extend([
             r.kind as i32,

@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 41;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 42;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -19,6 +19,7 @@ pub struct WorldSnapshot {
     pub fog_disabled: bool,
     pub hp_quarters: Vec<u8>,
     pub players: Vec<PlayerEconomy>,
+    pub(crate) civilisations: Vec<(PlayerId, crate::civilisation::CivilisationRules)>,
     pub(crate) stances: Vec<super::super::diplomacy::StanceRecord>,
     pub(crate) diplomacy_history: super::super::diplomacy::History,
     pub(crate) conquests: super::super::diplomacy::Conquests,
@@ -264,6 +265,8 @@ pub enum SnapshotError {
     Recovery,
     #[error("invalid saved diplomacy records")]
     Diplomacy,
+    #[error("invalid saved civilisation rules")]
+    Civilisation,
     #[error("invalid saved entity identities")]
     EntityIds,
     #[error("invalid saved production queue")]

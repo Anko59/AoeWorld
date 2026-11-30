@@ -2,7 +2,7 @@ use super::{
     EconomyError, ProductionKind, UnitKind, VILLAGE_RULES,
     placement::{distance_squared, perimeter, position},
 };
-use crate::{GameWorld, UnitCost};
+use crate::GameWorld;
 use aoe_core::{ChunkCoord, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
 
 pub(crate) mod production;
@@ -17,7 +17,7 @@ impl GameWorld {
         kind: UnitKind,
     ) -> Result<(), EconomyError> {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let kind = kind.upgraded(researched);
+        let kind = self.upgrade_unit_kind(player, kind, researched);
         let building = self
             .economy
             .buildings
@@ -29,7 +29,11 @@ impl GameWorld {
         if !building.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if !super::trainable_units(building.kind).contains(&kind) {
+        if !super::trainable_units(building.kind).contains(&kind)
+            || self
+                .civilisation_rules(player)
+                .is_some_and(|rules| !rules.unit_available(kind))
+        {
             return Err(EconomyError::WrongUnitKind);
         }
         if kind == UnitKind::Steward && self.steward_reserved(building, None) {
@@ -51,29 +55,18 @@ impl GameWorld {
         if kind.needs_food_upkeep() && self.food_upkeep(player).1 {
             return Err(EconomyError::InsufficientFood);
         }
-        let (paid, seconds) = if kind == UnitKind::Villager {
-            (
-                UnitCost {
-                    food: VILLAGE_RULES.villager_food_cost,
-                    ..UnitCost::default()
-                },
-                VILLAGE_RULES.villager_training_seconds,
-            )
-        } else {
-            let training = self
-                .player_unit_training(player, kind)
-                .ok_or(EconomyError::WrongUnitKind)?;
-            (training.cost, training.seconds)
-        };
+        let training = self
+            .player_unit_training(player, kind)
+            .ok_or(EconomyError::WrongUnitKind)?;
         let percent = crate::training_speed_percent(building.kind, researched);
         let total_ticks =
-            (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
+            (u64::from(self.config.tick_hz) * u64::from(training.seconds) * 100 / percent).max(1);
         self.enqueue_production(
             center,
             player,
             ProductionKind::Unit(kind),
             total_ticks,
-            paid,
+            training.cost,
         )
     }
 
@@ -172,7 +165,8 @@ impl GameWorld {
             let Ok(position) = position(tile) else {
                 continue;
             };
-            let kind = kind.upgraded(self.player_economy(player).map_or(0, |p| p.researched));
+            let researched = self.player_economy(player).map_or(0, |p| p.researched);
+            let kind = self.upgrade_unit_kind(player, kind, researched);
             let spawned = self.spawn_kind(player, kind, position);
             if let Ok(unit) = spawned {
                 if kind == UnitKind::General {

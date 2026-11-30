@@ -50,7 +50,7 @@ pub(super) fn report(
         f64::from(prices.food),
         f64::from(prices.stone),
     ];
-    for r in building_ui::content::rules().techs.iter() {
+    for r in building_ui::content::menu_rules().techs.iter() {
         let duplicate = researching & (1 << r.tech) != 0;
         match candidate[(r.building as usize) & 31] {
             Some(b) => {

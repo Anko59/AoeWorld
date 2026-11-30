@@ -52,8 +52,8 @@ impl GameWorld {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let kind = crate::game_world::research::researched_building_kind(kind, researched);
         let rules = kind.rules();
-        let los = kind.age_stats(age).1;
-        let max_hp = crate::building_max_hp(kind, age, researched);
+        let (base_hp, los) = self.building_age_stats(player, kind, age);
+        let max_hp = crate::game_world::research::building_hp_from_base(kind, base_hp, researched);
         if complete {
             self.install_building_collision(kind, footprint, true, bridge_span)?;
         }
@@ -79,7 +79,10 @@ impl GameWorld {
             researched: 0,
             market_prices: MarketPrices::default(),
         });
-        let work_total = u64::from(rules.build_seconds)
+        let seconds = self
+            .building_baseline(player, kind)
+            .map_or(rules.build_seconds, |base| base.seconds);
+        let work_total = u64::from(seconds)
             * u64::from(self.config.tick_hz)
             * super::buildings::BUILD_WORK_PER_BASE_TICK
             * if kind == BuildingKind::Bridge {

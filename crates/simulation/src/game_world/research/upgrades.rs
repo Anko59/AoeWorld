@@ -188,10 +188,18 @@ impl GameWorld {
         to: UnitKind,
         changed: &mut Vec<EntityId>,
     ) {
+        if self
+            .civilisation_rules(player)
+            .is_some_and(|rules| !rules.unit_available(to))
+        {
+            return;
+        }
         let mut upgraded = 0;
-        let bonus = crate::unit_combat(to)
+        let bonus = self
+            .base_unit_stats(player, to)
             .hp
-            .saturating_sub(crate::unit_combat(from).hp);
+            .saturating_sub(self.base_unit_stats(player, from).hp);
+        let training = self.base_unit_stats(player, to).training;
         let mut vision = Vec::new();
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         for u in &mut self.units {
@@ -216,7 +224,7 @@ impl GameWorld {
             for e in &mut b.production_queue {
                 if e.kind.unit() == Some(from) {
                     e.kind = crate::ProductionKind::Unit(to);
-                    if let Some(training) = crate::unit_combat(to).training {
+                    if let Some(training) = training {
                         let total =
                             u64::from(training.seconds) * u64::from(self.config.tick_hz) * 100
                                 / crate::training_speed_percent(b.kind, researched);

@@ -10,6 +10,7 @@
   <link rel="apple-touch-icon" href="/art/icon-180.png" sizes="180x180">
   <link rel="icon" type="image/png" href="/art/icon-512.png" sizes="512x512">
   <link rel="stylesheet" href="/start/start.css">
+  <link rel="stylesheet" href="/start/civilisations.css">
 </head>
 <body data-start-state="intro">
   <div id="start-sequence" aria-label="AoeWorld start sequence"></div>
@@ -30,6 +31,7 @@
         <div class="button-group" role="group" aria-label="Game panels">
           <button class="unavailable-panel" type="button" disabled>Objectives</button><button class="unavailable-panel" type="button" disabled>Chat</button>
           <button id="diplomacy-toggle" type="button" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
+          <button id="civilisation-tree" type="button" aria-label="Civilisation tech tree" aria-haspopup="dialog" aria-controls="civilisation-dialog" hidden>Tech tree</button>
           <button id="menu-toggle" class="button-primary" type="button" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
         </div>
         <time id="game-clock">00:00</time>
@@ -163,6 +165,16 @@
     <p id="unsupported" role="alert"></p>
     <pre id="performance-overlay" aria-label="Client performance" hidden></pre>
   </main>
+  <dialog id="civilisation-dialog" aria-labelledby="civilisation-title">
+    <header><h2 id="civilisation-title">Civilisation tech tree</h2><form method="dialog"><button>Close</button></form></header>
+    <div class="civilisation-toolbar">
+      <label>Compare civilisation <select id="tree-civilisation"></select></label>
+      <label>Show <select id="tree-kind"><option value="">All</option><option value="unit">Units</option><option value="tech">Technologies</option><option value="building">Buildings</option></select></label>
+      <label>Search tree <input id="tree-search" type="search" maxlength="80" autocomplete="off"></label>
+      <label class="civilisation-unavailable"><input id="tree-unavailable" type="checkbox"> Show unavailable</label>
+    </div>
+    <div class="civilisation-sheet" id="civilisation-sheet" aria-live="polite"></div>
+  </dialog>
   <script type="module" src="/start/bootstrap.js"></script>
   <div id="construction-labels"></div>
 </body>

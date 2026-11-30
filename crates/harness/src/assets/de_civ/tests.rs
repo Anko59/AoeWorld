@@ -1,6 +1,81 @@
 use super::*;
 
 #[test]
+fn game_tree_keeps_disabled_nodes_and_upgrade_links() {
+    let tree: Tree = serde_json::from_value(json!({
+        "civ_id": "EXAMPLE",
+        "civ_techs_buildings": [],
+        "civ_techs_units": [
+            {"Name": "Synthetic scout", "Name String ID": 900, "Node ID": 17,
+             "Node Type": "UnitUpgrade", "Use Type": "Unit", "Node Status": "NotAvailable",
+             "Age ID": 3, "Building ID": 12, "Link ID": 16, "Trigger Tech ID": 23},
+            {"Name": "Synthetic inspector", "Node ID": 17,
+             "Node Type": "Research", "Use Type": "Tech", "Node Status": "ResearchedCompleted"}
+        ]
+    }))
+    .unwrap();
+    let labels = BTreeMap::from([(900, "Localised scout")]);
+    let nodes = game_pack::tree_view(&tree, &labels).unwrap();
+    assert_eq!(nodes.len(), 2);
+    assert_eq!(nodes[0].name, "Localised scout");
+    assert!(!nodes[0].available);
+    assert_eq!(nodes[0].trigger_tech, Some(23));
+    assert_eq!(nodes[0].link, Some(16));
+    assert!(nodes[1].available);
+    assert_ne!(nodes[0].kind, nodes[1].kind);
+}
+
+#[test]
+fn game_import_decodes_bonus_text_and_checks_emblem_path() {
+    assert_eq!(
+        game_pack::bonus_text(r"Skill &amp; training\n<b>Team Bonus:<b>\nFaster work"),
+        "Skill & training\nTeam Bonus:\nFaster work"
+    );
+    assert_eq!(
+        game_pack::emblem_name("/resources/civ_emblems/example.png").unwrap(),
+        "example.png"
+    );
+    for invalid in [
+        "/resources/civ_emblems/../outside.png",
+        "/tmp/example.png",
+        "/resources/civ_emblems/example.svg",
+    ] {
+        assert!(game_pack::emblem_name(invalid).is_err());
+    }
+}
+
+#[test]
+fn game_import_rounds_finite_stats_and_reads_only_enabled_stockpile_costs() {
+    use aoe_assets::dat::Cost;
+    let costs = [
+        Cost {
+            resource: 3,
+            amount: 13,
+            enabled: 1,
+        },
+        Cost {
+            resource: 2,
+            amount: 19,
+            enabled: 1,
+        },
+        Cost {
+            resource: 0,
+            amount: 25,
+            enabled: 0,
+        },
+    ];
+    let cost = game_pack::stockpile(costs).unwrap();
+    assert_eq!(
+        (cost.food, cost.wood, cost.stone, cost.gold),
+        (0, 0, 19, 13)
+    );
+    assert_eq!(game_pack::hundredths(1.375).unwrap(), 138);
+    assert_eq!(game_pack::hundredths(-0.375).unwrap(), -38);
+    assert!(game_pack::hundredths(f32::INFINITY).is_err());
+    assert!(game_pack::hundredths(f32::MAX).is_err());
+}
+
+#[test]
 fn effective_unique_nodes_include_variants_but_exclude_unavailable_nodes() {
     let tree: Tree = serde_json::from_value(json!({
         "civ_id": "SAMPLE",

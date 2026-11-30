@@ -69,6 +69,7 @@ async fn play_save_and_resume() -> (String, BTreeMap<&'static str, u64>) {
             opponents: 0,
             relic_victory: false,
             save,
+            civilisations: None,
         })
     };
     let _ = start(State(state.clone()), headers.clone(), request(None))

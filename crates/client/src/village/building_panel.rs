@@ -13,12 +13,13 @@ use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 mod catalog;
 
 #[wasm_bindgen(
-    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); }"
+    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
 )]
 extern "C" {
     fn buildings_update(v: &[f64], tower: &[f64]);
     fn placement_update(v: &[f64]);
     fn age_progress_update(age: f64, fraction: f64);
+    fn buildings_catalog(catalog: &[f64]);
     #[wasm_bindgen(catch)]
     fn buildings_bind(callback: &js_sys::Function, catalog: &[f64]) -> Result<(), JsValue>;
 }
@@ -82,7 +83,7 @@ pub(super) fn update(client: &Client, scale: f64) {
             .filter(|site| site.player == owner(client))
             .flat_map(|site| site.queued_technologies())
             .fold(0, |mask, tech| mask | tech.bit());
-        for (i, r) in building_ui::content::rules().techs.iter().enumerate() {
+        for (i, r) in building_ui::content::menu_rules().techs.iter().enumerate() {
             if r.building != b.kind as u8 {
                 continue;
             }
@@ -403,6 +404,10 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (18, 0..=4) => super::steward::menu_order(client, code),
         _ => (),
     }
+}
+
+pub(in super::super) fn refresh_catalog() {
+    buildings_catalog(&catalog::values());
 }
 
 fn arm_move(client: &mut Client, mode: &str) {

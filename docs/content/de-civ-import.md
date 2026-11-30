@@ -26,6 +26,36 @@ entries in the report resolved English labels on this install.
 The scope is the AoE II ruleset in `empires2_x2_p1.dat`. Return of Rome's
 AoE I ruleset has its own DAT and a separate roster.
 
+## Use the civilisation rules in a local skirmish
+
+```sh
+make assets-de-civilisations
+AOE_CIVILISATIONS=1 make dev
+```
+
+The import writes `local-assets/civilisations.json` and digest-named PNGs in
+`local-assets/civilisation-emblems/`. It reads the installed base-era records,
+the English civilisation and team bonus descriptions, and each playable
+tech tree. Gaia and the antiquity roster are outside the skirmish selection.
+Keep these files local alongside the sprite pack. The server loads the
+catalogue once at startup when requested. It can run without it.
+
+Choose a civilisation for yourself and each opponent in Game Setup. Random
+uses the match seed and seat order. Saves keep the choice and compiled numeric
+rules, so restoring gameplay does not require the import files. The in-game
+tech tree uses the local catalogue for emblems, descriptions and the full
+availability list. The gameplay menu uses the saved or newly compiled
+rules for its own seat's costs and valid commands.
+
+The runtime binds imported data to the current simulation kinds. Native
+unique and regional objects appear in the tree and have local numeric rows.
+Their playable identities and artwork are slice 2. When a replacement
+building has no gameplay binding, the current House, drop-off building or
+Monastery still supplies that service. The existing Scout fills starting
+scout positions that later slices will fill with regional units. Team and
+civilisation bonuses appear as imported text. Applying their effects and
+hidden triggers belongs to slice 3.
+
 [genieutils-py 0.1.2](https://pypi.org/project/genieutils-py/0.1.2/) read the
 local file independently and provided the layout reference. It is LGPLv3
 and the full Python object graph used about 1.04 GiB RSS on this file. The

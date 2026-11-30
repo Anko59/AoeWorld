@@ -12,7 +12,7 @@ pub(crate) fn apply_movement_speed(
     researched: u128,
 ) -> Option<u32> {
     let base = if kind == UnitKind::Scout && feudal {
-        Some(155)
+        Some(base.unwrap_or(120).saturating_add(35))
     } else {
         base
     };
@@ -55,12 +55,11 @@ fn is_missile(kind: UnitKind) -> bool {
 }
 
 /// `researched_stats(..).los` alone: fog asks it for every body that moves.
-pub(crate) fn researched_los(kind: UnitKind, feudal: bool, researched: u128) -> u8 {
+pub(crate) fn researched_los(kind: UnitKind, base: u8, feudal: bool, researched: u128) -> u8 {
     let has = |t: Tech| u8::from(researched & t.bit() != 0);
     if kind == UnitKind::Scout && feudal {
-        return if has(Tech::CastleAge) == 1 { 8 } else { 6 };
+        return base + if has(Tech::CastleAge) == 1 { 4 } else { 2 };
     }
-    let base = unit_combat(kind).los;
     if researched == 0 {
         return base;
     }
@@ -129,7 +128,7 @@ pub fn apply_research_stats(mut s: UnitCombat, feudal: bool, researched: u128) -
     }
     if kind == UnitKind::Scout && feudal {
         s.attack += 2;
-        s.los = if has(Tech::CastleAge) { 8 } else { 6 };
+        s.los = researched_los(kind, s.los, feudal, researched);
     }
     if has(Tech::Forging) && (infantry || cavalry) {
         s.attack += 1;
@@ -215,15 +214,17 @@ impl GameWorld {
     }
     pub(super) fn unit_state_stats(&self, unit: &crate::GameUnit) -> UnitCombat {
         let economy = self.economy.players.get(&unit.player);
-        researched_stats(
-            unit.kind,
+        apply_research_stats(
+            *self.base_unit_stats(unit.player, unit.kind),
             economy.is_some_and(|p| p.age >= crate::Age::Feudal),
             economy.map_or(0, |p| p.researched),
         )
     }
 
     pub fn building_attack(&self, player: PlayerId, kind: BuildingKind) -> Option<BuildingAttack> {
-        let mut s = if kind == BuildingKind::TownCenter {
+        let mut s = if let Some(base) = self.building_baseline(player, kind) {
+            base.attack?
+        } else if kind == BuildingKind::TownCenter {
             // The firepower calculation supplies zero arrows without a garrison.
             BuildingAttack {
                 attack: 5,

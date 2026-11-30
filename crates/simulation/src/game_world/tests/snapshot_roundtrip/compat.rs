@@ -54,6 +54,14 @@ fn schema() -> String {
 /// an army in formation on an attack-move, and a scout with a queued leg.
 fn busy() -> GameWorld {
     let (mut world, start) = flat();
+    let mut civilisation = crate::civilisation::CivilisationRules::new(9);
+    let mut scout = *crate::unit_combat(crate::UnitKind::Scout);
+    scout.hp = 53;
+    civilisation.set_unit(scout);
+    civilisation.set_tech_available(crate::Tech::TownWatch, false);
+    world
+        .set_civilisation_rules(PlayerId(0), civilisation)
+        .unwrap();
     world.initialize_village(PlayerId(0), start).unwrap();
     let center = world.buildings().next().unwrap().id;
     world

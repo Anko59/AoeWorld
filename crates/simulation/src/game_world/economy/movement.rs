@@ -206,7 +206,11 @@ impl GameWorld {
                 self.config.move_speed_subunits_per_tick_denominator,
             );
         }
-        if kind == UnitKind::FishingShip {
+        let stats = economy.map_or_else(
+            || crate::unit_combat(kind),
+            |seat| self.base_unit_stats(seat.player, kind),
+        );
+        if kind == UnitKind::FishingShip && stats.speed_hundredths.is_none() {
             return (
                 u64::from(super::super::combat::FISHING_SHIP_SPEED_HUNDREDTHS)
                     * FIXED_SUBUNITS_PER_TILE as u64,
@@ -216,7 +220,7 @@ impl GameWorld {
         let researched = economy.map_or(0, |p| p.researched);
         let hundredths = super::super::combat::military::apply_movement_speed(
             kind,
-            super::super::combat::unit_combat(kind).speed_hundredths,
+            stats.speed_hundredths,
             economy.is_some_and(|p| p.age >= crate::Age::Feudal),
             researched,
         );

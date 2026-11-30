@@ -1,5 +1,6 @@
 //! Local-only roster and generic rule comparison from the licensed install.
 mod comparison;
+mod game_pack;
 mod metadata;
 #[cfg(test)]
 mod tests;
@@ -21,7 +22,7 @@ type Counters = BTreeMap<u8, usize>;
 const STRINGS_DIR: &str = "resources/en/strings/key-value";
 const REPORT: &str = "de-civ-roster.json";
 
-pub(super) fn run(install: &Path) -> Result<(), Failure> {
+pub(super) fn run(install: &Path, game_rules: bool) -> Result<(), Failure> {
     let install = install.canonicalize()?;
     let path = install.join(DAT_PATH);
     let compressed = read(&path, 64)?;
@@ -47,6 +48,9 @@ pub(super) fn run(install: &Path) -> Result<(), Failure> {
     };
     let mut labels = strings(&base);
     labels.extend(strings(&chronicles));
+    if game_rules {
+        return game_pack::import(&install, &dat, &roster, &trees, &labels, source_hash);
+    }
     let (civs, counts) = roster_report(&dat, &roster, &trees, &labels)?;
     let franks = roster
         .civilization_list
@@ -92,25 +96,39 @@ fn read(path: &Path, max_mib: u64) -> Result<Vec<u8>, Failure> {
 }
 
 fn write_report(root: &Path, data: &Value) -> Result<std::path::PathBuf, Failure> {
-    let local = root.join("local-assets");
-    match fs::create_dir(&local) {
+    let local = local_directory(&root.join("local-assets"))?;
+    let path = local.join(REPORT);
+    write_json(&path, data, true)?;
+    Ok(path)
+}
+
+fn local_directory(path: &Path) -> Result<std::path::PathBuf, Failure> {
+    match fs::create_dir(path) {
         Ok(()) => {}
         Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(err) => return Err(err.into()),
     }
-    if !fs::symlink_metadata(&local)?.is_dir() {
-        return Err("local-assets must be a real directory inside the checkout".into());
+    if !fs::symlink_metadata(path)?.is_dir() {
+        return Err(format!("{} must be a real directory", path.display()).into());
     }
-    let path = local.join(REPORT);
-    let mut file = tempfile::NamedTempFile::new_in(local)?;
+    Ok(path.to_owned())
+}
+
+fn write_json(path: &Path, data: &impl Serialize, pretty: bool) -> Result<(), Failure> {
+    let mut file =
+        tempfile::NamedTempFile::new_in(path.parent().ok_or("missing output directory")?)?;
     {
         let mut writer = BufWriter::new(file.as_file_mut());
-        serde_json::to_writer_pretty(&mut writer, data)?;
+        if pretty {
+            serde_json::to_writer_pretty(&mut writer, data)?;
+        } else {
+            serde_json::to_writer(&mut writer, data)?;
+        }
         writer.write_all(b"\n")?;
         writer.flush()?;
     }
-    file.persist(&path)?;
-    Ok(path)
+    file.persist(path)?;
+    Ok(())
 }
 
 #[derive(Default, Serialize)]
@@ -128,6 +146,17 @@ fn roster_report(
     labels: &BTreeMap<i32, &str>,
 ) -> Result<(Vec<Value>, Coverage), Failure> {
     let mut counts = Coverage::default();
+    let rows = matched_civs(dat, roster, trees)?
+        .map(|(id, info, tree)| civ_report(dat, id, info, tree, labels, &mut counts))
+        .collect::<Result<Vec<_>, Failure>>()?;
+    Ok((rows, counts))
+}
+
+fn matched_civs<'a>(
+    dat: &Dat<impl AsRef<[u8]>>,
+    roster: &'a Roster,
+    trees: &'a BTreeMap<String, Tree>,
+) -> Result<impl Iterator<Item = (usize, &'a CivInfo, Option<&'a Tree>)>, Failure> {
     if roster.civilization_list.len() != dat.civs.len() || trees.len() + 1 != dat.civs.len() {
         return Err("DAT, civilisation metadata and playable tech-tree counts disagree".into());
     }
@@ -144,10 +173,10 @@ fn roster_report(
             if (id == 0) != tree.is_none() {
                 return Err(format!("unexpected tech-tree presence for civilisation {id}").into());
             }
-            civ_report(dat, id, info, tree, labels, &mut counts)
+            Ok((id, info, tree))
         })
         .collect::<Result<Vec<_>, Failure>>()?;
-    Ok((rows, counts))
+    Ok(rows.into_iter())
 }
 
 fn civ_report(

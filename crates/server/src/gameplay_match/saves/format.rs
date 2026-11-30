@@ -1,8 +1,8 @@
 use super::{Deserialize, Serialize, WorldSnapshot};
 use crate::gameplay_match::history::SavedHistory;
 
-/// Save envelope with observational counters and a sealed journal cursor.
-pub const SAVE_VERSION: u16 = 35;
+/// Save envelope with civilisation rules, observational counters and a sealed journal cursor.
+pub const SAVE_VERSION: u16 = 36;
 #[derive(Serialize, Deserialize)]
 pub(super) struct SaveSeat {
     pub(super) primary_unit_id: u32,

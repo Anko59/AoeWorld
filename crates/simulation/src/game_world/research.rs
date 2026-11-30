@@ -20,7 +20,7 @@ mod upgrades;
 
 pub use content::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-pub use content::{browser_content, browser_research_tooltips};
+pub use content::{browser_content, browser_content_for, browser_research_tooltips};
 
 pub use effects::villager_capacity;
 pub(crate) use effects::{carry_capacity, villager_speed_percent};
@@ -29,7 +29,7 @@ pub use generic_effects::{
     training_speed_percent, tribute_fee_permyriad,
 };
 pub(crate) use generic_effects::{
-    building_armour_bonus, tower_attack, unit_hp_bonus, unit_speed_percent,
+    building_armour_bonus, building_hp_from_base, tower_attack, unit_hp_bonus, unit_speed_percent,
 };
 pub use rule_effect::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
 pub use table::{
@@ -75,7 +75,11 @@ impl GameWorld {
         if !site.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if site.kind != rules.building {
+        if site.kind != rules.building
+            || self
+                .civilisation_rules(player)
+                .is_some_and(|rules| !rules.tech_available(tech))
+        {
             return Err(EconomyError::NotResearchable);
         }
         if self.has_researched(player, tech) {
@@ -92,17 +96,30 @@ impl GameWorld {
         if site.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
             return Err(EconomyError::TrainingQueueFull);
         }
-        if !self.requirement_met(player, rules.requires) {
+        let baseline = self.research_baseline(player, tech);
+        let meets_requirement = baseline.requirement.map_or_else(
+            || self.requirement_met(player, rules.requires),
+            |requires| {
+                let researched = self
+                    .player_economy(player)
+                    .map_or(0, |state| state.researched);
+                (researched & requires.technologies).count_ones() >= u32::from(requires.required)
+            },
+        );
+        if !meets_requirement
+            || (matches!(rules.requires, TechRequirement::BuildingKinds { .. })
+                && !self.requirement_met(player, rules.requires))
+        {
             return Err(EconomyError::TechRequirementMissing);
         }
-        let need = rules.cost;
+        let need = baseline.cost;
         let paid = UnitCost {
             food: need.food,
             wood: need.wood,
             gold: need.gold,
             stone: need.stone,
         };
-        let total_ticks = u64::from(self.config.tick_hz) * u64::from(rules.seconds);
+        let total_ticks = u64::from(self.config.tick_hz) * u64::from(baseline.seconds);
         self.enqueue_production(
             building,
             player,

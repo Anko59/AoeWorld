@@ -14,6 +14,7 @@ mod unit_access;
 pub(crate) type ChunkNodes = Arc<Vec<ResourceNode>>;
 #[path = "game_world/changes/mod.rs"]
 mod changes;
+pub mod civilisation;
 #[path = "terrain/clearance.rs"]
 mod clearance;
 mod combat;
@@ -426,38 +427,6 @@ impl GameWorld {
         requested: u16,
     ) -> Result<Depletion, ResourceOverlayError> {
         Ok(self.prepare_resource_depletion(id, requested)?.commit())
-    }
-
-    pub fn query(&self, rect: TileRect) -> (Vec<GameUnit>, GameQueryStats) {
-        let mut stats = GameQueryStats::default();
-        if !rect.valid(self.config.width_tiles, self.config.height_tiles) {
-            return (Vec::new(), stats);
-        }
-        let Ok(world_rect) = WorldRect::from_tiles(rect) else {
-            return (Vec::new(), stats);
-        };
-        let first_x = rect.min.x.div_euclid(SPATIAL_CHUNK_TILES);
-        let last_x = (rect.max.x - 1).div_euclid(SPATIAL_CHUNK_TILES);
-        let first_y = rect.min.y.div_euclid(SPATIAL_CHUNK_TILES);
-        let last_y = (rect.max.y - 1).div_euclid(SPATIAL_CHUNK_TILES);
-        let mut candidates = BTreeSet::new();
-        for y in first_y..=last_y {
-            for x in first_x..=last_x {
-                stats.visited_chunks += 1;
-                if let Some(bucket) = self.chunks.get(&ChunkCoord { x, y }) {
-                    stats.candidate_units += bucket.len() as u32;
-                    candidates.extend(bucket.iter().copied());
-                }
-            }
-        }
-        let result = candidates
-            .into_iter()
-            .filter_map(|id| self.unit(id))
-            .filter(|unit| !self.embarked(unit.id))
-            .filter(|unit| world_rect.contains(unit.position))
-            .collect::<Vec<_>>();
-        stats.returned_units = result.len() as u32;
-        (result, stats)
     }
 
     pub(crate) fn move_bucket(&mut self, index: usize, bucket: ChunkCoord) {
