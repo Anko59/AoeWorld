@@ -4,7 +4,13 @@
 use super::*;
 
 /// The jobs a pull request can narrow. `static` always runs; the post-merge jobs never do.
-const NARROWED: [&str; 4] = ["browser", "e2e", "target-performance", "fuzz-smoke"];
+const NARROWED: [&str; 5] = [
+    "browser",
+    "e2e",
+    "target-performance",
+    "fuzz-smoke",
+    "game-score",
+];
 
 pub(super) struct Row {
     pub(super) change: &'static str,
@@ -71,7 +77,7 @@ const ROWS: &[Row] = &[
     Row {
         change: "crates/ai (the Rust AI) only",
         paths: &["crates/ai/src/lib.rs"],
-        jobs: &["e2e", "target-performance", "fuzz-smoke"],
+        jobs: &["e2e", "target-performance", "fuzz-smoke", "game-score"],
         unit: Some(&["aoe-ai", "aoe-server", "aoe-sdk", "aoe-harness"]),
         parts: &["checks", "unit"],
         perf_smoke: true,
@@ -79,7 +85,7 @@ const ROWS: &[Row] = &[
     Row {
         change: "crates/server (the bindings' tests run a built server)",
         paths: &["crates/server/src/lib.rs"],
-        jobs: &["e2e", "target-performance", "fuzz-smoke"],
+        jobs: &["e2e", "target-performance", "fuzz-smoke", "game-score"],
         unit: Some(&["aoe-server", "aoe-sdk", "aoe-ai", "aoe-harness"]),
         parts: &["checks", "unit"],
         perf_smoke: true,
@@ -128,7 +134,7 @@ const ROWS: &[Row] = &[
     Row {
         change: "crates/assets",
         paths: &["crates/assets/src/lib.rs"],
-        jobs: ALL_NARROWED,
+        jobs: &["browser", "e2e", "target-performance", "fuzz-smoke"],
         unit: Some(&["aoe-assets", "aoe-client", "aoe-harness"]),
         parts: &["checks", "unit"],
         perf_smoke: false,
@@ -150,12 +156,28 @@ const ROWS: &[Row] = &[
         perf_smoke: false,
     },
     Row {
-        change: "harness perf_comment",
+        change: "harness perf_comment (both jobs write the comment)",
         paths: &["crates/harness/src/perf_comment/render.rs"],
+        jobs: &["target-performance", "game-score"],
+        unit: Some(&["aoe-harness"]),
+        parts: &["checks", "unit"],
+        perf_smoke: true,
+    },
+    Row {
+        change: "harness perf (the other performance modules)",
+        paths: &["crates/harness/src/perf/network.rs"],
         jobs: &["target-performance"],
         unit: Some(&["aoe-harness"]),
         parts: &["checks", "unit"],
         perf_smoke: true,
+    },
+    Row {
+        change: "harness game_score",
+        paths: &["crates/harness/src/game_score/pr/ci/mod.rs"],
+        jobs: &["game-score"],
+        unit: Some(&["aoe-harness"]),
+        parts: &["checks", "unit"],
+        perf_smoke: false,
     },
     Row {
         change: "harness e2e module",

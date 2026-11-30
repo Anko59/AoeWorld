@@ -397,21 +397,21 @@ heavy, so its slot and load wait come before its deadline. `make perf-wasm-size`
 alone only measures, so `make perf-baseline-propose` still works when the size
 grew.
 
-On pull requests whose `target-performance` job ran, CI posts one informational
-performance comment and rewrites it in place on later runs (`make perf-comment`); `make ci-report` charts those numbers over time ([CI report page](ci-report.md)).
-It shows the optimized WASM size as `baseline …, cap …` (the cap is the size
-gate's own comparison threshold applied to `baselines/perf/wasm.json`) and the
-pinned kernels' instruction counts as deterministic rows with the gate's warning, failure or refresh note. Tick and
-protocol-pressure timings appear only when the PR value falls outside the band
-`dev` itself spans across its latest runs whose `target-performance` job passed
-and which have a `performance-report` artifact — their `[min, max]` widened by
-the factor in `crates/harness/src/perf_comment/noise.json` (25% of the range
-over up to 5 runs); with fewer than 3 such runs no timing rows show at all.
-The search pages through at most 50 recent `dev` push runs of `ci.yml`, stopping
-once enough reports are found. Cancelled or failed runs qualify when their
-performance job passed. The CI job durations of the run close the table. The
-comment never gates a merge, and it does not measure real frame rate: CI renders
-in software and the 1080p check is dedicated-hardware qualification only.
+On every pull request, CI posts one informational performance comment and rewrites it in place on later
+runs; `make ci-report` charts its numbers over time ([CI report page](ci-report.md)). It starts with the
+[game score](scale/game-score.md#in-ci), written by the `game-score` job (`make game-score-ci`): the verdict
+("same game", or "different game: N numbers moved, M beyond their usual spread"), the numbers beyond their
+spread and the full table folded. The `target-performance` job (`make perf-comment`) writes the rest: the
+optimized WASM size as `baseline …, cap …` (the size gate's own comparison threshold applied to
+`baselines/perf/wasm.json`) and the pinned kernels' instruction counts as deterministic rows with the gate's
+warning, failure or refresh note. Tick and protocol-pressure timings appear only when the PR value falls outside
+the band `dev` itself spans across its latest runs whose `target-performance` job passed and which have a
+`performance-report` artifact — their `[min, max]` widened by the factor in
+`crates/harness/src/perf_comment/noise.json` (25% of the range over up to 5 runs); with fewer than 3 such runs no
+timing rows show at all. The search pages through at most 50 recent `dev` push runs of `ci.yml`. Each job writes its
+part when it ends and keeps the other's part of the same run, or says why it is missing (a write lost to the other
+job's is redone 5 s later). The CI job durations of the run close the performance part. The comment never gates a merge, and it does not measure real frame rate: CI
+renders in software and the 1080p check is dedicated-hardware qualification only.
 
 `AOE_MAP_SAMPLES=15 make map-perf` benchmarks a fixed synthetic chunk in release
 mode; adding `AOE_MAP_PACKAGE=/path/to/hash.json` selects its prepared center

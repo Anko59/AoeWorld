@@ -1,15 +1,20 @@
-//! The local checks of `make ship`: the game score runs when the change can affect the game
-//! and says why, and it is never a CI job. Real crate graph, real rules.
+//! The `game-score` job: it runs when a change can affect the game and says why, and the lists that
+//! decide it are the lists its results cache hashes. Real crate graph, real rules.
 use super::*;
 
-fn decision(items: &[&str]) -> LocalDecision {
-    decide_local(&rules(), graph(), &paths(items))
-        .remove("game-score")
-        .expect("the rules name the game score")
+const JOB: &str = "game-score";
+
+fn runs(items: &[&str]) -> (bool, String) {
+    let decision = pull_request(items);
+    (decision.jobs[JOB], decision.reasons[JOB].clone())
+}
+
+fn inputs() -> JobInputs {
+    job_inputs(&rules(), graph(), JOB).expect("the rules name the game score job")
 }
 
 #[test]
-fn a_change_in_the_build_closure_of_the_server_runs_the_game_score() {
+fn a_change_in_the_build_closure_of_the_server_runs_the_job() {
     for path in [
         "crates/simulation/src/lib.rs",
         "crates/ai/src/lib.rs",
@@ -20,29 +25,27 @@ fn a_change_in_the_build_closure_of_the_server_runs_the_game_score() {
         "crates/sdk/src/lib.rs",
         "crates/server/src/lib.rs",
     ] {
-        let decision = decision(&[path]);
-        assert!(decision.runs, "{path}: {}", decision.reason);
+        let (runs, reason) = runs(&[path]);
+        assert!(runs, "{path}: {reason}");
         assert!(
-            decision.reason.starts_with("runs because aoe-server"),
-            "{path}: {}",
-            decision.reason
+            reason.starts_with("runs because aoe-server"),
+            "{path}: {reason}"
         );
-        assert!(decision.reason.contains(path), "{}", decision.reason);
+        assert!(reason.contains(path), "{reason}");
     }
 }
 
 #[test]
 fn the_reason_names_the_crate_the_server_builds_on() {
-    let decision = decision(&["crates/simulation/src/lib.rs"]);
     assert_eq!(
-        decision.reason,
+        runs(&["crates/simulation/src/lib.rs"]).1,
         "runs because aoe-server builds on aoe-simulation, which changed \
          (crates/simulation/src/lib.rs)"
     );
 }
 
 #[test]
-fn a_change_the_game_cannot_feel_skips_it_and_says_why() {
+fn a_change_the_game_cannot_feel_skips_the_job_and_says_why() {
     for path in [
         "crates/client/src/lib.rs",
         "crates/rendering/src/lib.rs",
@@ -52,18 +55,12 @@ fn a_change_the_game_cannot_feel_skips_it_and_says_why() {
         "ai/aoe_ai/client.py",
         "browser/tests/smoke.spec.ts",
         "baselines/perf/micro.json",
-        ".github/workflows/ci.yml",
-        "gates/registry.json",
-        "crates/harness/src/ship/mod.rs",
-        "crates/harness/src/perf_comment/mod.rs",
+        "crates/harness/src/review/trusted.rs",
+        "crates/harness/src/ci_report/page.rs",
     ] {
-        let decision = decision(&[path]);
-        assert!(!decision.runs, "{path}: {}", decision.reason);
-        assert!(
-            decision.reason.starts_with("skipped because"),
-            "{path}: {}",
-            decision.reason
-        );
+        let (runs, reason) = runs(&[path]);
+        assert!(!runs, "{path}: {reason}");
+        assert!(reason.starts_with("skipped because"), "{path}: {reason}");
     }
 }
 
@@ -75,51 +72,60 @@ fn tests_benchmarks_examples_and_notes_of_a_game_crate_do_not_run_it() {
         "crates/ai/examples/demo.rs",
         "crates/simulation/README.md",
     ] {
-        assert!(!decision(&[path]).runs, "{path}");
+        assert!(!runs(&[path]).0, "{path}");
     }
-    let mixed = decision(&["crates/simulation/tests/replay.rs", "crates/ai/src/lib.rs"]);
-    assert!(
-        mixed.runs,
-        "one path that counts is enough: {}",
-        mixed.reason
-    );
+    let (mixed, reason) = runs(&["crates/simulation/tests/replay.rs", "crates/ai/src/lib.rs"]);
+    assert!(mixed, "one path that counts is enough: {reason}");
 }
 
 #[test]
-fn the_game_score_itself_runs_it_and_the_rest_of_the_harness_does_not() {
+fn the_game_score_itself_and_the_comment_it_writes_run_it_and_the_rest_of_the_harness_does_not() {
     for path in [
         "crates/harness/src/game_score/scenarios/mod.rs",
         "crates/harness/src/game_score/counters/arrival.rs",
-        "crates/harness/Cargo.toml",
+        "crates/harness/src/perf_comment/render.rs",
     ] {
-        let decision = decision(&[path]);
-        assert!(decision.runs, "{path}: {}", decision.reason);
+        let (runs, reason) = runs(&[path]);
+        assert!(runs, "{path}: {reason}");
         assert_eq!(
-            decision.reason,
-            format!("runs because {path} is an input of the game score")
+            reason,
+            format!("runs because {path} is one of its inputs or plumbing")
         );
     }
 }
 
 #[test]
-fn the_lock_the_workspace_manifest_and_the_toolchain_run_it() {
-    for path in ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml"] {
-        assert!(decision(&[path]).runs, "{path}");
+fn the_workflow_the_makefile_and_a_bump_with_a_source_file_run_it() {
+    for items in [
+        &[".github/workflows/ci.yml"][..],
+        &["Makefile"],
+        &["Cargo.lock", "crates/ai/src/lib.rs"],
+        &["rust-toolchain.toml", "crates/ai/src/lib.rs"],
+    ] {
+        assert!(runs(items).0, "{items:?}");
     }
 }
 
 #[test]
-fn no_changed_path_skips_it() {
-    let decision = decision(&[]);
-    assert!(!decision.runs);
-    assert_eq!(decision.reason, "skipped because no path changed");
+fn a_dependency_bump_alone_is_a_track_of_its_own_and_runs_no_job() {
+    // The lock, the manifests and the toolchain are inputs of the result (they are in its key), but
+    // a change to them and to nothing else runs the `checks` leg only (docs/ci-selection.md).
+    for path in ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml"] {
+        let (runs, reason) = runs(&[path]);
+        assert!(!runs, "{path}: {reason}");
+    }
 }
 
 #[test]
-fn a_local_check_is_not_a_ci_job() {
+fn a_push_to_dev_runs_it_whatever_changed() {
+    let push = decide_for(Cadence::Ci, &[]);
+    assert!(push.jobs[JOB]);
+    assert!(push.reasons[JOB].starts_with("runs because everything is selected"));
+}
+
+#[test]
+fn the_job_is_one_of_the_ci_jobs_and_ci_explain_lists_it() {
     let decision = pull_request(&["crates/simulation/src/lib.rs"]);
-    assert!(!decision.jobs.contains_key("game-score"));
-    assert!(!decision.reasons.contains_key("game-score"));
     let explained = explain::text(
         &decision.jobs,
         &decision.reasons,
@@ -127,12 +133,12 @@ fn a_local_check_is_not_a_ci_job() {
         &decision.unit,
         &decision.scopes,
     );
-    assert!(!explained.contains("game score"), "{explained}");
+    assert!(explained.contains("game-score: runs because aoe-server builds on aoe-simulation"));
 }
 
 #[test]
 fn the_inputs_are_the_closure_of_the_server_and_the_rules_own_list() {
-    let inputs = decision(&["Cargo.lock"]).inputs;
+    let inputs = inputs().paths;
     for expected in [
         "crates/server",
         "crates/simulation",
@@ -158,8 +164,8 @@ fn the_inputs_are_the_closure_of_the_server_and_the_rules_own_list() {
 }
 
 #[test]
-fn the_decision_carries_the_ignored_files_so_the_key_of_a_result_leaves_them_out() {
-    let decision = decision(&["crates/ai/src/lib.rs"]);
+fn the_inputs_carry_the_ignored_files_so_the_key_of_a_result_leaves_them_out() {
+    let inputs = inputs();
     for path in [
         "crates/ai/tests/it.rs",
         "crates/simulation/benches/speed.rs",
@@ -167,7 +173,7 @@ fn the_decision_carries_the_ignored_files_so_the_key_of_a_result_leaves_them_out
         "crates/ai/README.md",
         "crates/ai/src/notes.md",
     ] {
-        assert!(decision.ignores(path), "{path}");
+        assert!(inputs.ignores(path), "{path}");
     }
     for path in [
         "crates/ai/src/lib.rs",
@@ -175,14 +181,14 @@ fn the_decision_carries_the_ignored_files_so_the_key_of_a_result_leaves_them_out
         "Cargo.lock",
         "crates/harness/src/game_score/mod.rs",
     ] {
-        assert!(!decision.ignores(path), "{path}");
+        assert!(!inputs.ignores(path), "{path}");
     }
 }
 
 #[test]
 fn the_rule_names_workspace_crates_and_tracked_inputs() {
     let rules = rules();
-    let rule = &rules.local_checks["game-score"];
+    let rule = &rules.jobs[JOB];
     for name in &rule.crates {
         assert!(graph().is_workspace(name), "{name}");
     }
@@ -200,21 +206,22 @@ fn the_rule_names_workspace_crates_and_tracked_inputs() {
 }
 
 #[test]
-fn ci_explain_prints_the_local_checks_after_the_jobs() {
-    let decisions = decide_local(&rules(), graph(), &paths(&["crates/ai/src/lib.rs"]));
-    let text = explain::local(&decisions);
-    assert_eq!(
-        text,
-        "game-score (make ship, not a CI job): runs because aoe-server builds on aoe-ai, \
-         which changed (crates/ai/src/lib.rs)\n"
-    );
+fn only_the_game_score_reads_the_changed_paths_itself() {
+    for (name, rule) in &rules().jobs {
+        assert_eq!(
+            !rule.inputs.is_empty() || !rule.ignore.is_empty(),
+            name == JOB,
+            "{name}"
+        );
+    }
 }
 
 #[test]
-fn rules_reject_a_local_check_with_a_bad_glob_or_an_unknown_field() {
+fn rules_reject_a_job_with_a_bad_glob_or_an_unknown_field() {
     let registry = registry();
     let text = std::fs::read_to_string(root().join("gates/ci-rules.json")).expect("rules");
     let parse = |text: &str| Rules::parse(text.as_bytes(), Some(&registry));
     assert!(parse(&text.replace("crates/*/tests/**", "crates/*/tests[1]/**")).is_err());
-    assert!(parse(&text.replace("\"local_checks\"", "\"local_checkz\"")).is_err());
+    assert!(parse(&text.replace("\"ignore\"", "\"ignorez\"")).is_err());
+    assert!(parse(&text.replace("\"inputs\"", "\"inputz\"")).is_err());
 }

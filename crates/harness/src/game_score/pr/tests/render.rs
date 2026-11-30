@@ -8,6 +8,7 @@ use serde_json::json;
 
 const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const BASE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const LINK: &str = "[run 7](https://github.com/o/r/actions/runs/7)";
 
 fn hit() -> Source {
     Source::Cached {
@@ -27,8 +28,13 @@ fn miss() -> Source {
     }
 }
 
-/// The section and the terminal text of `branch` against `base`.
-fn pages(base: Option<&Value>, branch: &Value, base_source: &Source) -> (String, String) {
+/// The section and the terminal text of `branch` against `base`, played by run 7.
+fn pages_of(
+    base: Option<&Value>,
+    branch: &Value,
+    base_source: &Source,
+    base_commit: Option<&str>,
+) -> (String, String) {
     let diffs = compare(base, branch);
     let verdicts = verdicts(&Facts {
         branch: Some(branch),
@@ -40,10 +46,10 @@ fn pages(base: Option<&Value>, branch: &Value, base_source: &Source) -> (String,
     });
     let page = Page {
         head: HEAD,
-        base: Some(BASE),
+        base: base_commit,
         map_hash: MAP,
+        run_link: Some(LINK),
         branch: Some(branch),
-        base_report: base,
         diffs: &diffs,
         verdicts: &verdicts,
         notes: &["a note".to_owned()],
@@ -53,6 +59,10 @@ fn pages(base: Option<&Value>, branch: &Value, base_source: &Source) -> (String,
     (section(&page), terminal(&page))
 }
 
+fn pages(base: Option<&Value>, branch: &Value, base_source: &Source) -> (String, String) {
+    pages_of(base, branch, base_source, Some(BASE))
+}
+
 fn changed_branch() -> Value {
     let mut branch = standard();
     set(
@@ -60,29 +70,60 @@ fn changed_branch() -> Value {
         "natural",
         "early",
         "service.arrival.arrived_permille",
-        json!(940),
+        json!(900),
     );
     branch
 }
 
 #[test]
-fn the_comment_starts_with_the_marker_and_a_hidden_line_naming_both_commits() {
+fn the_section_is_one_block_of_the_comment_that_names_its_run_and_both_commits() {
     let (section, _) = pages(Some(&standard()), &changed_branch(), &hit());
-    let mut lines = section.lines();
-    assert_eq!(lines.next(), Some(MARKER));
-    let hidden = lines.next().expect("hidden line");
-    let json = hidden
-        .strip_prefix("<!-- ")
-        .and_then(|rest| rest.strip_suffix(" -->"))
-        .expect("a hidden comment");
-    let parsed: Value = serde_json::from_str(json).expect("json");
-    assert_eq!(
-        (parsed["head"].as_str(), parsed["base"].as_str()),
-        (Some(HEAD), Some(BASE))
+    assert!(section.starts_with(&format!("{MARKER}\n### Game score (informational)\n")));
+    assert!(section.ends_with(&format!("{GAME_END}\n")));
+    assert_eq!(section.matches(MARKER).count(), 1);
+    assert!(
+        section.contains(&format!(
+            "The `game-score` job of {LINK}: merge base bbbbbbbbbbbb against this branch aaaaaaaaaaaa on map ce1c8d7e."
+        )),
+        "{section}"
     );
-    assert_eq!(parsed["schema"], 1);
-    assert!(section.contains("## Game score (informational)"));
-    assert!(section.contains("Nothing here gates the pull request."));
+    assert!(section.contains("Nothing here gates the pull request"));
+}
+
+#[test]
+fn the_verdict_comes_first_then_the_numbers_beyond_their_spread_then_the_folded_table() {
+    let (section, _) = pages(Some(&standard()), &changed_branch(), &hit());
+    let verdict = section.find("**Verdict**").expect("verdict");
+    let beyond = section
+        .find("**Moved beyond their usual spread**")
+        .expect("the numbers that moved beyond their spread");
+    let row = section
+        .find("| natural/early | share of orders arrived | 97.1% | 90.0% | -7.3% | worse |")
+        .expect("their row");
+    let full = section
+        .find("<details><summary>Full table: every scenario, every number that moved</summary>")
+        .expect("the full table is folded");
+    let timing = section.find("**How long it took**").expect("timing");
+    assert!(
+        verdict < beyond && beyond < row && row < full && full < timing,
+        "{section}"
+    );
+    assert!(
+        section.contains("- **different game**: 1 numbers moved, 1 beyond their usual spread"),
+        "{section}"
+    );
+    let verdict_lines = &section[verdict..beyond];
+    assert!(
+        !verdict_lines.contains("moved beyond its usual spread"),
+        "the number is in the table, not in a line too: {verdict_lines}"
+    );
+}
+
+#[test]
+fn the_same_game_has_no_table_of_moves() {
+    let (section, _) = pages(Some(&standard()), &standard(), &hit());
+    assert!(section.contains("- **same game**: every number of every compared window"));
+    assert!(!section.contains("Moved beyond their usual spread"));
 }
 
 #[test]
@@ -139,30 +180,6 @@ fn the_numbers_the_table_does_not_name_are_collapsed_under_the_ones_it_does() {
     );
 }
 
-#[test]
-fn the_comment_carries_the_whole_report_in_a_collapsed_json_block() {
-    let (section, _) = pages(Some(&standard()), &changed_branch(), &hit());
-    let start = section.find("```json\n").expect("a json block") + "```json\n".len();
-    let end = section[start..].find("\n```").expect("closed") + start;
-    let parsed: Value = serde_json::from_str(&section[start..end]).expect("valid json");
-    assert_eq!(parsed["head"], HEAD);
-    let natural = &parsed["scenarios"][0];
-    assert_eq!(natural["id"], "natural");
-    assert_eq!(
-        natural["branch"]["windows"][0]["service"]["arrival"]["arrived_permille"],
-        940
-    );
-    assert_eq!(
-        natural["base"]["windows"][0]["service"]["arrival"]["arrived_permille"],
-        971
-    );
-    assert_eq!(
-        natural["branch"]["resources_delivered_per_game_minute"],
-        json!([100, 250])
-    );
-    assert!(section.contains("<details><summary>Full report (JSON)</summary>"));
-}
-
 fn heavy() -> Value {
     let windows = (0..20)
         .map(|index| window(&format!("w{index}"), index, index + 1))
@@ -170,34 +187,99 @@ fn heavy() -> Value {
     report(vec![scenario("natural", 100, windows)])
 }
 
+/// Every whole number of the windows of `report` raised: every number moved, every cost too.
+fn raised(report: &Value) -> Value {
+    fn raise(value: &mut Value) {
+        match value {
+            Value::Object(map) => map.values_mut().for_each(raise),
+            Value::Number(number) => {
+                if let Some(whole) = number.as_u64() {
+                    *value = json!(whole + 7);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut raised = report.clone();
+    for window in raised["scenarios"][0]["windows"]
+        .as_array_mut()
+        .expect("windows")
+    {
+        raise(&mut window["service"]);
+        raise(&mut window["cost"]);
+    }
+    raised
+}
+
+/// The text of the section's body at one fold, for `branch` against `base`.
+fn folded(base: &Value, branch: &Value, fold: Fold) -> String {
+    let diffs = compare(Some(base), branch);
+    let verdicts = verdicts(&Facts {
+        branch: Some(branch),
+        crash: None,
+        diffs: &diffs,
+        declarations: &[],
+        unreadable: &[],
+        spread: &spread(1.0),
+    });
+    body(
+        &Page {
+            head: HEAD,
+            base: Some(BASE),
+            map_hash: MAP,
+            run_link: Some(LINK),
+            branch: Some(branch),
+            diffs: &diffs,
+            verdicts: &verdicts,
+            notes: &[],
+            branch_source: &miss(),
+            base_source: &hit(),
+        },
+        fold,
+    )
+}
+
 #[test]
-fn a_comment_too_long_for_github_drops_the_merge_bases_side_then_the_report() {
+fn a_section_too_long_for_the_comment_drops_the_wall_times_then_the_full_table() {
     let heavy = heavy();
     let (section, _) = pages(Some(&heavy), &heavy, &hit());
+    assert!(section.chars().count() <= SECTION_LIMIT);
+    assert!(section.contains("Full table"));
+
+    // Every number of twenty windows moved: the section is more than the comment can hold.
+    let moved = raised(&heavy);
+    let everything = folded(&heavy, &moved, Fold::Everything);
+    let without_costs = folded(&heavy, &moved, Fold::WithoutCosts);
+    assert!(everything.contains("Wall time and memory (noisy, never judged)"));
+    assert!(!without_costs.contains("Wall time and memory (noisy"));
     assert!(
-        section.chars().count() <= 60_000,
+        without_costs.contains("more numbers changed"),
+        "the table is still there"
+    );
+    assert!(without_costs.chars().count() < everything.chars().count());
+    assert!(
+        everything.chars().count() > SECTION_LIMIT,
+        "{}",
+        everything.chars().count()
+    );
+    assert!(
+        without_costs.chars().count() > SECTION_LIMIT,
+        "{}",
+        without_costs.chars().count()
+    );
+
+    let (section, _) = pages(Some(&heavy), &moved, &hit());
+    assert!(
+        section.chars().count() <= SECTION_LIMIT,
         "{}",
         section.chars().count()
     );
-    assert!(section.contains("```json"));
-    let start = section.find("```json\n").expect("block") + 8;
-    let end = section[start..].find("\n```").expect("end") + start;
-    let parsed: Value = serde_json::from_str(&section[start..end]).expect("json");
+    assert!(section.ends_with(&format!("{GAME_END}\n")));
     assert!(
-        parsed["scenarios"][0]["base"].is_null(),
-        "the base's side went first"
+        section
+            .contains("The full table is too long for a comment: `make game-score-pr` prints it.")
     );
-    assert!(!parsed["scenarios"][0]["branch"].is_null());
-
-    let mut vast = heavy.clone();
-    for index in 0..20 {
-        vast["scenarios"][0]["windows"][index]["service"]["management"]["orders_by_issuer"]["padding"] =
-            json!({"text": "x".repeat(3_000)});
-    }
-    let (section, _) = pages(Some(&vast), &vast, &hit());
-    assert!(section.chars().count() <= 60_000);
-    assert!(!section.contains("```json"));
-    assert!(section.contains("too long for a comment"));
+    assert!(section.contains("**Verdict**"), "the verdict stays");
 }
 
 #[test]
@@ -217,16 +299,30 @@ fn without_a_merge_base_the_branch_stands_alone_and_says_why() {
 }
 
 #[test]
-fn the_timing_list_ends_with_the_place_ship_writes_what_the_check_added() {
-    let (section, terminal) = pages(Some(&standard()), &changed_branch(), &hit());
+fn a_reference_run_has_no_merge_base_to_name() {
+    let (section, _) = pages_of(
+        None,
+        &standard(),
+        &Source::Unavailable("nothing to compare with".to_owned()),
+        None,
+    );
     assert!(
-        section.contains(&format!("\n- this branch: built in 143 s, played in 71 s, stored as entry cdcdcdcdcdcd\n{ADDED}\n")),
+        section.contains("this branch aaaaaaaaaaaa on map ce1c8d7e, with nothing to compare with."),
         "{section}"
     );
+    assert!(!section.contains("merge base (none)"));
+}
+
+#[test]
+fn the_timing_list_closes_the_section() {
+    let (section, terminal) = pages(Some(&standard()), &changed_branch(), &hit());
     assert!(
-        !terminal.contains(ADDED),
-        "the terminal has no place for it"
+        section.contains(&format!(
+            "\n- this branch: built in 143 s, played in 71 s, stored as entry cdcdcdcdcdcd\n{GAME_END}\n"
+        )),
+        "{section}"
     );
+    assert!(!terminal.contains(GAME_END));
 }
 
 #[test]

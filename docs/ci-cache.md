@@ -12,9 +12,9 @@ below the limit.
 
 | cache | key | written by | read by |
 |---|---|---|---|
-| Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e`, `perf` | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new (`e2e`: shard 1 only) | the same job on every run; a new lock file falls back to the newest entry of the leg |
+| Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e`, `perf` (the `game-score` job reads it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new (`e2e`: shard 1 only) | the same job on every run; a new lock file falls back to the newest entry of the leg |
 | Docker layers, one scope per Dockerfile | BuildKit `buildkit-blob-…`, `index-<scope>-…` | every job on a push to dev (`DOCKER_BUILD_CACHE_SAVE`) | every job |
-| game map package | `game-map-<request>-<generator>` | `game-map.yml` | the game map actions |
+| game map package | `game-map-<request>-<generator>` | `game-map.yml`, by hand, from a private draft release | the `game-score` job (`game-map-restore`) |
 
 Sizes, compressed, measured with `gh cache list` on 2026-11-27 after the first dev push that saved the
 legs and the first `cache-trim` run: `perf` 464 MiB, `e2e` 342, `browser` 279 (saved by the pruning
@@ -32,4 +32,5 @@ layers about 2.4 GB, game map 66 MiB. The repository cache went from 10.13 GB to
   the older generations (`.github/actions/cache-trim`). It runs no pull request code; with
   `post-push.yml` (dev's code too) it is one of the two workflows with `actions: write`, and
   `ci.yml`, which runs pull request code, has none. It never lists `game-map-…` or the Docker layers.
-- A new leg needs a line in the table above and a measured size.
+- A new leg needs a line in the table above and a measured size. The `game-score` job has none: it builds the
+  harness in release as `perf-ci` does, so it restores the `perf` leg and never saves.

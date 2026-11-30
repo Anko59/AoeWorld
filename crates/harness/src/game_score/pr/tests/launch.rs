@@ -93,3 +93,52 @@ fn each_checkout_builds_into_its_own_target_directory() {
         Path::new("/a/base/target/release/aoe-harness")
     );
 }
+
+#[test]
+fn a_game_score_child_never_sees_the_token_that_reads_github() {
+    let command = game_score(
+        Path::new("/checkout/target/release/aoe-harness"),
+        Path::new("/checkout"),
+        Path::new("/checkout/target"),
+        &[],
+    );
+    for token in ["GITHUB_TOKEN", "GH_TOKEN"] {
+        let removed = command
+            .get_envs()
+            .any(|(name, value)| name == token && value.is_none());
+        assert!(
+            removed,
+            "{token} must be removed from the child's environment"
+        );
+    }
+}
+
+#[test]
+fn the_fault_text_says_each_error_once_and_never_more_than_a_comment_line() {
+    let finished = Finished {
+        success: false,
+        tail: vec![
+            "game score: late, 100 seats".to_owned(),
+            "error: headless match: invalid stored map package".to_owned(),
+            "error: headless match: invalid stored map package".to_owned(),
+            "error: game-score: the child at 1 workers failed".to_owned(),
+        ],
+        seconds: 1.0,
+    };
+    assert_eq!(
+        finished.fault_text(),
+        "error: headless match: invalid stored map package | error: game-score: the child at 1 workers failed"
+    );
+    let quiet = Finished {
+        success: false,
+        tail: vec!["killed after 1200 s".to_owned()],
+        seconds: 1.0,
+    };
+    assert_eq!(quiet.fault_text(), "killed after 1200 s");
+    let long = Finished {
+        success: false,
+        tail: vec![format!("error: {}", "x".repeat(2_000))],
+        seconds: 1.0,
+    };
+    assert_eq!(long.fault_text().chars().count(), 600);
+}

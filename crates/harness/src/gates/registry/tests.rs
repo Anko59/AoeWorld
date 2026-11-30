@@ -71,6 +71,7 @@ fn valid_registry_roundtrips_and_keeps_catalog_entries() {
             "e2e",
             "target-performance",
             "fuzz-smoke",
+            "game-score",
             "qualification",
             "exhaustive"
         ])

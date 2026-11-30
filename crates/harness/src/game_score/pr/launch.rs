@@ -29,6 +29,23 @@ impl Finished {
             .collect::<Vec<_>>()
             .join(" | ")
     }
+
+    /// What went wrong, for a sentence in the comment: the error lines (each once, eight children
+    /// that fail the same way say it once), else the last lines. At most 600 characters.
+    pub(super) fn fault_text(&self) -> String {
+        let mut errors: Vec<&str> = Vec::new();
+        for line in self.tail.iter().map(|line| line.trim()) {
+            if line.contains("error") && !errors.contains(&line) {
+                errors.push(line);
+            }
+        }
+        let text = if errors.is_empty() {
+            self.tail_text()
+        } else {
+            errors.join(" | ")
+        };
+        text.chars().take(600).collect()
+    }
 }
 
 /// Runs `command` to its end or to `deadline`; both streams are echoed to the standard error.
@@ -97,13 +114,20 @@ pub(super) fn target(root: &Path) -> PathBuf {
     root.join("target")
 }
 
-/// The release build of the harness in `root`, into its own `target/`.
-pub(super) fn build(root: &Path) -> Result<Finished, BoxError> {
+/// What the children of a run never see: the token that lets the orchestrator read GitHub. A build
+/// script or a game of the code under test has no use for it.
+const TOKENS: [&str; 2] = ["GITHUB_TOKEN", "GH_TOKEN"];
+
+/// The release build of the harness in `root`, into `target`.
+pub(super) fn build(root: &Path, target: &Path) -> Result<Finished, BoxError> {
     let mut command = Command::new("cargo");
     command
         .args(["build", "--release", "--locked", "-p", "aoe-harness"])
         .current_dir(root)
-        .env("CARGO_TARGET_DIR", target(root));
+        .env("CARGO_TARGET_DIR", target);
+    for token in TOKENS {
+        command.env_remove(token);
+    }
     run(command, BUILD_DEADLINE)
 }
 
@@ -115,6 +139,9 @@ pub(super) fn game_score(binary: &Path, root: &Path, target: &Path, flags: &[Str
         .args(flags)
         .current_dir(root)
         .env("CARGO_TARGET_DIR", target);
+    for token in TOKENS {
+        command.env_remove(token);
+    }
     command
 }
 

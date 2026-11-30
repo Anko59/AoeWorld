@@ -85,8 +85,68 @@ fn the_performance_comment_is_the_last_step_of_the_performance_job() {
 }
 
 #[test]
-fn the_workflow_leaves_room_for_the_game_score_job() {
-    // The score job needs about 15 lines and the file stays within 500.
+fn the_workflow_stays_within_the_budget_the_game_score_job_left_it() {
+    // 480 lines on dev, 13 for the job, and 4 that a pull request of another worker adds: 497.
     let lines = read(".github/workflows/ci.yml").lines().count();
-    assert!(lines <= 480, "ci.yml has {lines} lines");
+    assert!(lines <= 497, "ci.yml has {lines} lines");
+}
+
+#[test]
+fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_for_it() {
+    let workflow = read(".github/workflows/ci.yml");
+    let block = job(&workflow, "game-score");
+    assert!(block.contains("if: ${{ needs.select.outputs.game_score == 'true' }}"));
+    assert!(workflow.contains("game_score: ${{ steps.manifest.outputs.game_score }}"));
+    let required = job(&workflow, "required");
+    assert!(required.contains("game-score, qualification, exhaustive]"));
+    assert!(required.contains(r#""game-score":"${{ needs['game-score'].result }}""#));
+}
+
+#[test]
+fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
+    let workflow = read(".github/workflows/ci.yml");
+    let block = job(&workflow, "game-score");
+    // The comment and the reference need the token; the checkout does not keep it.
+    assert!(block.contains("permissions: { contents: read, actions: read, pull-requests: write }"));
+    assert!(block.contains("persist-credentials: false"));
+    // One step runs the game, with the token in its environment; the harness removes it from the
+    // environment of the build and of the games (`launch::TOKENS`).
+    assert_eq!(block.matches("github.token").count(), 1, "{block}");
+    assert!(block.contains("run: make game-score-ci"));
+    let launch = read("crates/harness/src/game_score/pr/launch.rs");
+    assert!(launch.contains(r#"["GITHUB_TOKEN", "GH_TOKEN"]"#));
+    // The map comes from the cache; a missing map is not a failure of the job.
+    assert!(block.contains("id: map, uses: ./.github/actions/game-map-restore"));
+    assert!(block.contains(r#"AOE_MAP_EXACT: "${{ steps.map.outputs.exact }}""#));
+}
+
+#[test]
+fn only_a_push_to_dev_leaves_the_reference_and_the_job_uploads_nothing_else() {
+    let workflow = read(".github/workflows/ci.yml");
+    let block = job(&workflow, "game-score");
+    // The harness names the artifact only for the entry a push to dev played itself.
+    assert_eq!(block.matches("upload-artifact").count(), 1);
+    assert!(block.contains(r#"if: "steps.score.outputs.artifact != ''""#));
+    assert!(block.contains("name: '${{ steps.score.outputs.artifact }}'"));
+    assert!(block.contains("path: reports/game-score/entry.json"));
+    // The map package is never an artifact (docs/geodata/licences.md).
+    assert!(!block.contains("packages"));
+}
+
+#[test]
+fn the_game_score_build_never_has_the_token_and_the_run_does() {
+    let make = read("make/profiling.mk");
+    let goal: Vec<&str> = make
+        .lines()
+        .skip_while(|line| !line.starts_with("game-score-ci:"))
+        .skip(1)
+        .take(2)
+        .collect();
+    assert_eq!(goal.len(), 2, "{goal:?}");
+    // A build script of the code under test runs in the first container, the games in the second.
+    assert!(goal[0].contains("cargo build --release --locked -p aoe-harness"));
+    assert!(!goal[0].contains("GITHUB_TOKEN"), "{}", goal[0]);
+    assert!(goal[1].contains("-e GITHUB_TOKEN"));
+    assert!(goal[1].contains("target/release/aoe-harness game-score-ci"));
+    assert!(!goal[1].contains("cargo "), "{}", goal[1]);
 }

@@ -10,7 +10,6 @@ mod describe;
 mod duel;
 pub(crate) use duel::output::JsonOutput;
 pub(crate) mod evidence;
-mod game_score;
 pub(crate) mod git;
 mod github;
 mod issues;
@@ -355,7 +354,6 @@ pub(crate) fn ship_with(
         push_tip
     };
     let started = playtest::start(root, &base, &evidence.head);
-    let score = game_score::start(root, &evidence, options);
     let reviewed = if options.no_review {
         Ok(None)
     } else {
@@ -374,9 +372,6 @@ pub(crate) fn ship_with(
         }
         (_, started) => started.and_then(playtest::Started::finish),
     };
-    // The game score is informational and ends on its own: a failed review waits for it too, so
-    // the agent reads its numbers before it fixes and ships again.
-    let score = score.and_then(game_score::Started::finish);
     let applicable = git::changed_between(root, &base, &evidence.head)
         .is_ok_and(|paths| paths.iter().any(|p| playtest::gameplay(p)));
     let review = match reviewed {
@@ -390,7 +385,6 @@ pub(crate) fn ship_with(
                 applicable,
             );
             playtest::announce(playtest.as_ref(), &evidence.head);
-            game_score::publish_draft(root, &evidence, score.as_ref());
             let grade = postpush::ci::recorded_grade(root, &evidence.branch, &evidence.head);
             return postpush::ci::outcome(root, &evidence.head, grade, Err(error));
         }
@@ -435,7 +429,6 @@ pub(crate) fn ship_with(
                 options.body_file = Some(path);
             }
             let url = github::pull_request(root, &evidence, &options)?;
-            game_score::publish(root, &url, &evidence.head, score.as_ref());
             github::attach_video(root, &url, &options)?;
             if let Some(report) = &review {
                 let publish = || {
