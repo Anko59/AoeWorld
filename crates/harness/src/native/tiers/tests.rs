@@ -183,3 +183,38 @@ fn coverage_runs_what_test_unit_runs_minus_benchmark_and_timing_tests() {
     );
     assert!(coverage.starts_with("not ("), "{coverage}");
 }
+
+/// `test(=name)` matches by name in every crate: each member must be one test, in one
+/// crate, so a same-named test elsewhere cannot join the tier or leave it unrun.
+#[test]
+fn every_source_qualification_member_is_one_test_in_one_crate() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for name in SOURCE_QUALIFICATION {
+        let (module, function) = name.rsplit_once("::").unwrap();
+        let owners = fs::read_dir(&crates)
+            .unwrap()
+            .flatten()
+            .filter(|entry| {
+                let base = entry.path().join("src").join(module.replace("::", "/"));
+                [base.with_extension("rs"), base.join("mod.rs")]
+                    .iter()
+                    .filter_map(|file| fs::read_to_string(file).ok())
+                    .any(|source| source.matches(&format!("fn {function}(")).count() == 1)
+            })
+            .count();
+        assert_eq!(owners, 1, "{name}");
+    }
+}
+
+/// The two slowest unit-job tests leave pull requests for the tier (#1209): they took 511-516 s
+/// and 70-96 s on CI, and the unit job's per-test limit would not fit the tier's slowest member.
+#[test]
+fn the_two_slowest_unit_tests_run_in_the_tier_not_in_test_unit() {
+    for name in [
+        "gameplay_match::tests::ai_seats::relics::a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish",
+        "game_world::tests::scale_hooks::passes::idle::movement_tables_do_not_revisit_all_jobs_in_the_late_game",
+    ] {
+        assert!(SOURCE_QUALIFICATION.contains(&name), "{name}");
+        assert!(exclude().contains(&format!("test(={name})")), "{name}");
+    }
+}

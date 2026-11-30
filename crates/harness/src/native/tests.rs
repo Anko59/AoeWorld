@@ -376,8 +376,10 @@ fn the_unit_budget_exceeds_every_measured_passing_run_and_fits_the_job_timeout()
     );
 }
 
-/// One hung test ends and is named after its own limit, long before the overall budget,
-/// and the limit leaves room over the slowest passing test (the AI relic skirmish: 516 s).
+/// One hung test ends and is named after its own limit, before the overall budget. The limit
+/// leaves room over the slowest test of the source-qualification tier, which runs under the same
+/// file (the AI relic skirmish: 516 s); the tier's benchmark and timing tests, one of them
+/// observed at 1244 s, have a longer limit that stays under the tier's budget.
 #[test]
 fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_budget() {
     let config = fs::read_to_string(
@@ -402,6 +404,16 @@ fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_bud
         limit * 2 <= UNIT_BUDGET.as_secs(),
         "{limit} s is too close to the budget"
     );
+    let tier = &value["profile"]["default"]["overrides"][0];
+    assert_eq!(
+        tier["filter"].as_str(),
+        Some("test(/::benchmark::/) | test(/::performance::/)")
+    );
+    let tier_limit = 60
+        * tier["slow-timeout"]["terminate-after"]
+            .as_integer()
+            .unwrap() as u64;
+    assert!(tier_limit > 1244 && tier_limit <= 3600, "{tier_limit}");
     let coverage = &value["profile"]["coverage"]["slow-timeout"];
     assert!(
         coverage.get("terminate-after").is_none(),

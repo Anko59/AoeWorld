@@ -1,10 +1,17 @@
 # One hung test ends after 20 x 60 s = 1200 s and is reported as TIMEOUT with its name.
-# This is a guard against a hang, not a speed limit: the slowest passing test measured on CI
-# is aoe-server gameplay_match ... a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish
-# (511-516 s on three passing runs of 2026-11-30, still running past 540 s in the runs killed
-# by the old unit deadline), so the limit stays above twice that.
+# This is a guard against a hang, not a speed limit. The slowest test that runs on pull requests
+# took 62 s on CI (2026-11-30). The slowest of the source-qualification tier, which runs under
+# this same file, is aoe-server gameplay_match ... a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish
+# (511-516 s on CI, over 540 s on the runs killed by the old unit deadline), so the limit stays
+# above twice that.
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 20 }
+
+# The tier's benchmark and timing measurements: the navigation static measurement was observed
+# at 20 m 44 s (1244 s), over the limit above. The tier's own budget (3600 s) is their guard.
+[[profile.default.overrides]]
+filter = "test(/::benchmark::/) | test(/::performance::/)"
+slow-timeout = { period = "60s", terminate-after = 60 }
 
 # The instrumented coverage run is slower than any measured timing and has no per-test limit:
 # its job timeout is the guard.
