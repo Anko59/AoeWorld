@@ -23,7 +23,7 @@ A push to `dev` runs everything; the nightly runs its own long jobs and does not
    change rebuild the Python bindings.
 3. **Paths outside crates have explicit rules.** `browser/**` and `web/**` run `browser` and `e2e`;
    `baselines/**` runs `target-performance`; `ai/**` runs the static checks only; `qa/**` and `reports/**` are
-   inputs some tests read; instruction files and skills are inputs of the harness tests; `.github/**`, `make/**`,
+   inputs some tests read; instruction files and skills are inputs of the harness tests; `.github/**`, `.config/**` (how nextest runs every test), `make/**`,
    `gates/**` (except `gates/movement-caps.json`, which only the architecture lint and its tests read, so it runs the
    harness tests), `docker/**` (but the tool images), the Makefile and `.dockerignore` select everything; `deny.toml` runs the static checks that
    compile. Documentation, dependency files and inert workflows take a [track](#tracks).
@@ -60,7 +60,7 @@ Unit scope is the changed crates plus every crate that depends on them, edges of
 | `crates/harness/src/game_score` | game-score | browser, e2e, target-performance, fuzz-smoke | harness | checks, unit |
 | `crates/harness/src/review` | none | all | harness | checks, unit |
 | `crates/harness/src/ship` | all | none | whole workspace | checks, unit |
-| `.github/**` but the inert files below, `make/**`, `gates/**` but the caps file | all | none | whole workspace | checks, unit |
+| `.github/**` but the inert files below, `.config/**`, `make/**`, `gates/**` but the caps file | all | none | whole workspace | checks, unit |
 | `gates/movement-caps.json` | none | all | harness (its sources name the file) | light, unit |
 | a bump of Cargo files, the toolchain or `docker/**` (and nothing else) | none | all | none | checks |
 | a bump of `browser/package*.json` | browser (`browser-check` only) | all others | none | light |
