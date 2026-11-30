@@ -155,12 +155,10 @@ pub(super) fn run(
         Command::QaServe { budget } => qa_mcp::serve(&budget)?,
         Command::GateRun(options) => gates::runner::execute(Path::new("."), options, slots)?,
         Command::ReviewSubject(options) => gates::review::execute(Path::new("."), options)?,
-        Command::PreCommit => {
-            gates::scopes::static_checks(Path::new("."), gates::scopes::Kind::Index)?
-        }
+        Command::PreCommit => gates::scopes::pre_commit(Path::new("."))?,
         Command::Preflight { part } => {
             if part.runs_checks() {
-                gates::scopes::static_checks(Path::new("."), gates::scopes::Kind::Working)?;
+                gates::scopes::static_checks(Path::new("."))?;
             }
             if part.runs_light() {
                 gates::scopes::static_checks_without_compilers(Path::new("."))?;

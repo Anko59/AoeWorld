@@ -258,9 +258,9 @@ State lives in `.cache/agent-hook/state.json` under a file lock.
   then receives the same autonomous recovery instructions. It never waits for a
   person to resolve a red task. See [review splitting](review.md#when-reviews-do-not-converge).
 
-check-fast is feedback, not the handoff gate: `make pre-commit`, `make
-preflight` and CI remain mandatory, and build-wasm, unit tests and the rest of
-the stop cadence run there.
+check-fast is feedback, not the handoff gate: it runs the light checks only (format, structure,
+architecture, documentation); clippy, `deny`, the wasm build and the unit tests run in CI
+([local gates](local-gates.md)).
 
 ## Threat model and limits
 

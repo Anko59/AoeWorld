@@ -32,7 +32,7 @@ follow it rather than rephrasing the command to get past it.
 
 Commit on a feature branch (the pre-commit hook runs `make pre-commit`), then
 publish with `make ship SHIP_TITLE=… SHIP_BODY=<description file> SHIP_TIER=<tier>`:
-it runs the preflight gates at that exact commit, records evidence, runs the
+it runs the light preflight gates at that exact commit (CI compiles and tests), records evidence, runs the
 tiered [adversarial review](docs/review.md) (choose the tier; `make
 review-floor` prints the minimum), renders the two-part description from your
 `SHIP_BODY` (see `.github/pull_request_template.md`) with `SHIP_VIDEO`, and only at 7/10 or more, with no confirmed major or critical finding, pushes, opens the

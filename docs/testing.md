@@ -61,13 +61,12 @@ On a disk-constrained shared checkout, `CARGO_PROFILE_DEV_DEBUG=0` also omits
 development symbols. Make forwards these optional Cargo profile settings;
 use the normal target directory.
 
-Before committing, use `make fmt-check`, `make structure-check`, `make lint`,
-focused tests for each touched crate, and `make perf-wasm-cap` for client changes.
-`make lint` also compiles the test targets of the wasm32 packages `make test-wasm`
-runs; clippy is not denied for wasm32 yet. `make pre-commit` checks the staged index with formatting, structure, architecture,
-docs and clippy (including WASM test-target compilation). The agent Stop hook
-runs only static stop-cadence gates, not the non-static build or test gates.
-Neither hook runs a full suite or benchmark.
+Before committing, use `make fmt-check`, `make structure-check` and focused tests for each
+touched crate; run `make lint` and `make perf-wasm-cap` yourself when you want clippy's or the
+wasm size's answer before CI's (`make lint` also compiles the test targets of the wasm32
+packages `make test-wasm` runs; clippy is not denied for wasm32 yet). `make pre-commit` checks
+the staged index with formatting, structure, architecture and docs, and compiles nothing. The
+agent Stop hook and `make ship` run the same light checks ([local gates](local-gates.md)).
 Standalone `make preflight` also builds WASM and runs native tests through pinned
 cargo-nextest, separate doctests, and a smoke benchmark. The test profile optimizes map, simulation, server, and procedural
 hashing (BLAKE3) code for the
@@ -417,7 +416,7 @@ For red/green work, `make test-harness-focused HARNESS_TEST_FILTER=<substring>`
 selects matching test names; it does not replace the full gate.
 Unknown paths and unavailable CI comparison bases select every job. CI's job
 selection reads `gates/ci-rules.json` and the crate graph, not the registry's
-suite globs (those still drive the edit, stop, commit and preflight cadences).
+suite globs (those still drive the edit, stop, commit and preflight cadences, which hold only light checks).
 The manifest retains the requested and resolved base, the registry and rules
 hashes, the jobs with their reasons, the static legs, the unit scope and the
 dependency-first list of gates the selected jobs execute; aggregate validation

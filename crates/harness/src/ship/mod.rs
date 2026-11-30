@@ -51,6 +51,8 @@ pub(crate) enum Commands {
     Ship(Options),
     /// Print the evidence recorded for HEAD, if any.
     ShipStatus,
+    /// Poll CI of HEAD until a job fails (exit 1, naming the job, step and log tail) or all pass.
+    ShipWatch,
     /// Review an existing same-repository pull request without opening it.
     ReviewPr,
     /// File an out-of-scope task as a deduplicated GitHub issue.
@@ -218,6 +220,10 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
             }
             lock::print_status(&root)?;
             crate::jobs::print_status(&root, slots)
+        }
+        Commands::ShipWatch => {
+            let head = git::git(&root, &["rev-parse", "HEAD"])?;
+            postpush::ci::watch(&root, &head, postpush::ci::POLL, postpush::ci::LIMIT)
         }
         Commands::ReviewPr => review_pr::execute(&root),
         Commands::Issue => issues::issue(&root),

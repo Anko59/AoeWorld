@@ -125,7 +125,8 @@ deselected it. `AOE_TEST_ALL=1` forces the whole workspace in any leg, and an un
 
 ## Known limits
 
-- The registry's suite globs still drive the edit, stop, commit and preflight cadences (`make ship`); only CI's job
-  selection uses the crate graph. `make ci-explain` is the truth for CI.
+- The registry's suite globs still drive the edit, stop, commit and preflight cadences (`make ship`), which hold
+  only the checks that compile nothing; only CI's job selection uses the crate graph. `make ci-explain` is the
+  truth for CI.
 - The mention rule reads source text, so a path built at run time from pieces is invisible to it; the push to `dev`
   runs the whole suite and catches that.

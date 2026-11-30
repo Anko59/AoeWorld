@@ -17,6 +17,7 @@
 - [Testing](testing.md)
 - [CI selection](ci-selection.md): which jobs and tests a pull request runs, and why
 - [Gate registry](gates.md)
+- [Local gates](local-gates.md): what an agent's Mac runs, what CI runs, and how a CI failure reaches the agent
 - [Performance](performance.md)
 - [CI report page](ci-report.md): `make ci-report`
 - [CI caches and their budget](ci-cache.md)
