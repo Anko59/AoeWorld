@@ -32,14 +32,19 @@ impl Real {
 /// minute of Valgrind per counted window on a late game, the rest of the play at its slow pace.
 pub(super) const COUNT_SLICE: u64 = 20;
 
-/// The counting flags where Valgrind is installed (the image of the CI job). A push to `dev`
-/// counts twice: the merge-base column of every pull request then shows that a count repeats.
-fn count_flags() -> Vec<String> {
+/// The counting flags where Valgrind is installed (the image of the CI job) and `binary` knows
+/// them: a merge base from before counting has no such flag. A push to `dev` counts twice: the
+/// merge-base column of every pull request then shows that a count repeats.
+fn count_flags(binary: &Path) -> Vec<String> {
     let valgrind = std::process::Command::new("valgrind")
         .arg("--version")
         .output()
         .is_ok_and(|output| output.status.success());
-    if !valgrind {
+    let knows = std::process::Command::new(binary)
+        .args(["game-score", "--help"])
+        .output()
+        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("--count-slice"));
+    if !valgrind || !knows {
         return Vec::new();
     }
     let mut flags = vec!["--count-slice".to_owned(), COUNT_SLICE.to_string()];
@@ -49,22 +54,22 @@ fn count_flags() -> Vec<String> {
     flags
 }
 
-/// The flags every game score child takes to find the map, and to count where it can.
-fn map_flags(run: &Run) -> Vec<String> {
+/// The flags every game score child takes to find the map, and to count where `binary` can.
+fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
     let mut flags = vec![
         "--package-directory".to_owned(),
         run.package_directory.display().to_string(),
         "--map-hash".to_owned(),
         run.map_hash.clone(),
     ];
-    flags.extend(count_flags());
+    flags.extend(count_flags(binary));
     flags
 }
 
 /// The flags of the branch's run: every scenario at every count, all at once. The numbers of the
 /// game do not depend on the count: two different counts are the determinism check.
-pub(super) fn branch_flags(run: &Run, out: &Path, workers: &str) -> Vec<String> {
-    let mut flags = map_flags(run);
+pub(super) fn branch_flags(run: &Run, binary: &Path, out: &Path, workers: &str) -> Vec<String> {
+    let mut flags = map_flags(run, binary);
     flags.extend([
         "--workers".to_owned(),
         workers.to_owned(),
@@ -105,9 +110,11 @@ impl Runner for Real {
             });
         }
         let out = directory.join("game-score.json");
-        let flags = branch_flags(run, &out, self.workers);
-        let command = launch::game_score(&launch::binary(&target), &run.root, &target, &flags);
-        let played = launch::run(command, launch::PLAY_DEADLINE)?;
+        let binary = launch::binary(&target);
+        let flags = branch_flags(run, &binary, &out, self.workers);
+        let deadline = launch::deadline(&flags);
+        let command = launch::game_score(&binary, &run.root, &target, &flags);
+        let played = launch::run(command, deadline)?;
         let report = read(&out);
         // A run that differs between worker counts still writes its report and says so in it.
         let crash = report.is_none().then(|| {
@@ -149,14 +156,15 @@ impl Runner for Real {
                 .iter()
                 .map(|id| {
                     let out = directory.join(format!("{id}.json"));
-                    let mut flags = map_flags(run);
+                    let mut flags = map_flags(run, &binary);
                     flags.extend(["--scenario".to_owned(), id.clone()]);
                     flags.extend(["--workers".to_owned(), "1".to_owned(), "--out".to_owned()]);
                     flags.push(out.display().to_string());
+                    let deadline = launch::deadline(&flags);
                     let command = launch::game_score(&binary, &checkout, &target, &flags);
                     scope.spawn(move || -> Result<Option<Value>, String> {
-                        let finished = launch::run(command, launch::PLAY_DEADLINE)
-                            .map_err(|error| error.to_string())?;
+                        let finished =
+                            launch::run(command, deadline).map_err(|error| error.to_string())?;
                         if let Some(report) = read(&out) {
                             return Ok(Some(report));
                         }

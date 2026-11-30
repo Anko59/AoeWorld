@@ -151,6 +151,10 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
         plan.count_slice,
     );
     for n in 1..=plan.ticks {
+        if slices.opens(n) {
+            let units = game.look(|world| world.unit_count() as u64).await;
+            slices.units(units);
+        }
         slices.before(n);
         let begun = Instant::now();
         let hits = game.tick().await;

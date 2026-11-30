@@ -324,3 +324,25 @@ fn the_timing_list_closes_the_section() {
 fn a_bar_in_a_cell_cannot_break_the_table() {
     assert_eq!(cell("a | b\nc"), "a \\| b c");
 }
+
+#[test]
+fn the_instruction_note_says_the_slice_and_whether_a_count_repeats() {
+    let with = |again: u64| {
+        json!({"scenarios": [{"windows": [{"cost": {"counted": {
+            "slice_ticks": 20, "instructions": 1000, "per_tick": 50, "again": again
+        }}}]}]})
+    };
+    assert!(rows::counted_note(None, None).contains("left no report"));
+    assert!(rows::counted_note(None, Some(&json!({"scenarios": []}))).contains("no Valgrind"));
+    let same = rows::counted_note(None, Some(&with(1000)));
+    assert!(same.contains("first 20 ticks"), "{same}");
+    assert!(
+        same.contains("1 of 1 windows gave the same count"),
+        "{same}"
+    );
+    let apart = rows::counted_note(Some(&with(1001)), Some(&with(1000)));
+    assert!(
+        apart.contains("1 of 2 windows") && apart.contains("0.100%"),
+        "{apart}"
+    );
+}

@@ -122,9 +122,14 @@ pub(super) fn counted_note(
     base: Option<&serde_json::Value>,
     branch: Option<&serde_json::Value>,
 ) -> String {
-    let Some(branch) = branch.filter(|branch| !counted(branch).is_empty()) else {
-        return "instructions: not counted (Valgrind is not installed where this ran)".to_owned();
+    let Some(branch) = branch else {
+        return "instructions: not counted (this branch left no report)".to_owned();
     };
+    if counted(branch).is_empty() {
+        return "instructions: not counted (no Valgrind where this ran, or the counted play \
+                failed: its log says why)"
+            .to_owned();
+    }
     let slice = counted(branch)
         .first()
         .and_then(|counted| counted["slice_ticks"].as_u64())

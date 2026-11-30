@@ -424,13 +424,16 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
             &options, scenario, &hash, counts, runs, &directory,
         )?);
     }
-    if options.count_slice > 0 {
-        counted::count(
+    // A failed count costs the instruction rows, never the numbers already played.
+    if options.count_slice > 0
+        && let Err(error) = counted::count(
             &mut played,
             options.count_slice,
             options.count_twice,
             &directory,
-        )?;
+        )
+    {
+        eprintln!("game score: instructions not counted: {error}");
     }
     let title = format!(
         "game score: {} seats, seed {}, map {}",
