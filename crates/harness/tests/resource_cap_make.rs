@@ -6,11 +6,12 @@ use std::process::Command;
 fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
     let workspace = make_fixture::workspace_named("resource-cap-");
     assert!(!workspace.path().join("target").exists());
-    for target in [
-        "test-unit-steps",
-        "build-wasm-steps",
-        "fuzz-smoke-steps",
-        "map-generate-steps",
+    for (target, cargo_command) in [
+        ("job-bootstrap", Some("cargo build")),
+        ("test-unit-steps", Some("cargo run")),
+        ("build-wasm-steps", None),
+        ("fuzz-smoke-steps", None),
+        ("map-generate-steps", None),
     ] {
         for inherited in [false, true] {
             let mut command = Command::new("make");
@@ -45,9 +46,9 @@ fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
             );
             assert!(text.contains("resource-runner' --run"), "{target}: {text}");
             assert!(!text.contains("--cpus"), "{target}: {text}");
-            if target == "test-unit-steps" {
+            if let Some(cargo_command) = cargo_command {
                 assert!(
-                    text.contains("env 'CARGO_BUILD_JOBS=1' cargo run"),
+                    text.contains(&format!("env 'CARGO_BUILD_JOBS=1' {cargo_command}")),
                     "{text}"
                 );
             }

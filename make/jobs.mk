@@ -3,12 +3,13 @@ JOB_BINARY := $(HARNESS_TARGET_CACHE)/debug/aoe-harness
 JOB_TARGET := $(subst :,\:,$(JOB_BINARY))
 JOB_SOURCES := $(shell rg --files crates -g '*.rs' -g Cargo.toml) Cargo.toml Cargo.lock
 JOB_RUN = env $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE)) $(call MOUNT_QUOTE,HARNESS_TARGET_CACHE=$(HARNESS_TARGET_CACHE)) '$(JOB_BINARY)' job
+JOB_CARGO_ENV = $(if $(CARGO_BUILD_JOBS),env $(call MOUNT_QUOTE,CARGO_BUILD_JOBS=$(CARGO_BUILD_JOBS)))
 .PHONY: job-bootstrap perf-wasm-cap
 job-bootstrap: $(JOB_TARGET)
 
 $(JOB_TARGET): .EXTRA_PREREQS :=
 $(JOB_TARGET): $(JOB_SOURCES) | resource-bootstrap cache-mount-points
-	@$(DOCKER_RUN) cargo build --locked -p aoe-harness
+	@$(DOCKER_RUN) $(JOB_CARGO_ENV) cargo build --locked -p aoe-harness
 	@touch $(call MOUNT_QUOTE,$(JOB_BINARY))
 
 export AOE_DISK_FLOOR_GIB
@@ -169,7 +170,7 @@ test-harness-steps:
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail
 
 test-unit-steps:
-	@$(DOCKER_RUN) $(if $(CARGO_BUILD_JOBS),env $(call MOUNT_QUOTE,CARGO_BUILD_JOBS=$(CARGO_BUILD_JOBS))) cargo run --locked -p aoe-harness -- test-unit
+	@$(DOCKER_RUN) $(JOB_CARGO_ENV) cargo run --locked -p aoe-harness -- test-unit
 
 # Focused iteration; the full test-unit gate remains unchanged.
 .PHONY: test-game-focused test-game-focused-steps
