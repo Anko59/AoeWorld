@@ -64,6 +64,7 @@ fn building_damage_chooses_the_latest_crossed_damage_threshold() {
         civ: 2,
         id: 15,
         idle: Some(11),
+        open: Some(15),
         construction: Some(12),
         death: Some(13),
         rubble: Some(14),

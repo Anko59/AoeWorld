@@ -1,7 +1,9 @@
 //! Private graphic bindings for the civilisation asset category.
 mod codec;
 
-pub const MAX_SOURCES: usize = 2_048;
+/// Covers the shared unit clips plus distinct DAT building states across all civs.
+/// The streamed pack still enforces its separate frame and byte limits.
+pub const MAX_SOURCES: usize = 6_144;
 pub const MAX_CATALOGUE_BYTES: usize = 2 * 1024 * 1024;
 pub const CATALOGUE_FILE: &str = "catalogue.bin";
 const MAX_BINDINGS: usize = 128 * 256;
@@ -83,6 +85,7 @@ pub struct BuildingArt {
     pub civ: u16,
     pub id: u16,
     pub idle: Option<u16>,
+    pub open: Option<u16>,
     pub construction: Option<u16>,
     pub death: Option<u16>,
     pub rubble: Option<u16>,
@@ -169,7 +172,7 @@ impl CivilisationArt {
                     && b.damaged
                         .iter()
                         .all(|stage| stage.percent <= 100 && has(stage.graphic))
-                    && [b.idle, b.construction, b.death, b.rubble]
+                    && [b.idle, b.open, b.construction, b.death, b.rubble]
                         .into_iter()
                         .flatten()
                         .all(has)

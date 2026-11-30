@@ -72,13 +72,15 @@ category to the base pack. It streams native colour and mask cells through
 the existing visible-frame cache. Idle, movement, work, attack, death and
 decay animations use native timing and up to 16 facings. Long poses sample
 a bounded set of source cells and switch on the original cell boundaries.
-Projectiles use their native graphics and arcs. Buildings use construction,
-damage, collapse and rubble graphics where the DAT supplies them.
-
-The overlay has 384 unit bindings, 17 building bindings and 57 projectile
-bindings. It holds 986 animations in 225,453 logical cells and 1,633 chunks.
-The private pack is 1,743,531,012 bytes on disk, including 1,688,671,995
-compressed chunk bytes and a 22,854-byte catalogue.
+Imported dimensions and hotspots use the same 1× coordinate space as stock
+actors. Directional projectiles select the nearest heading in the isometric
+sprite sheet, and untimed arrow sheets use the level-flight pitch. Building
+graphics come from the owner's DAT rows for the building's current age, including
+architecture-specific annexes, construction, damage, collapse and rubble.
+The command card loads imported unit icons from the installed DE DDS sheets
+using the DAT's icon indices. The measured overlay includes 4,047 building
+bindings and 213 unit icons. Its 241,393 streamed cells use 2,972,229,191
+compressed bytes. Rerun the art command after changing the local art catalogue.
 
 Slice 3 still covers passive team and civilisation modifiers and exceptional
 abilities. Slice 4 covers deliberate use of native production by AI planners.

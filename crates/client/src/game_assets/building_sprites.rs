@@ -51,12 +51,18 @@ pub(super) fn merge(
         return Err(error("Too many native chunks"));
     }
     if prefix == "civilisations"
-        && (extra.pages.len() != 1
-            || !extra.terrains.is_empty()
+        && (!extra.terrains.is_empty()
             || extra.building_data != "00"
-            || extra.frames.iter().any(|frame| frame.native.is_none()))
+            || extra
+                .frames
+                .iter()
+                .any(|frame| frame.native.is_none() && !frame.source.starts_with("de/interface/")))
     {
         return Err(error("Invalid streamed civilisation pack"));
+    }
+    if prefix == "civilisations" {
+        // UI icons are read by the command card, outside the world atlas.
+        extra.frames.retain(|frame| frame.native.is_some());
     }
     for chunk in &mut extra.chunks {
         if chunk.file.contains('/')

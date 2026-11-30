@@ -71,16 +71,26 @@ pub(super) fn resolve(art: &mut GameArt, mut records: &[GameFrame], catalogue: &
     for clip in &catalogue.animations {
         let (cells, remaining) = records.split_at(clip.frame_count() as usize);
         records = remaining;
-        let scale = 2.0 / f32::from(clip.scale);
         let frames = cells
             .iter()
-            .map(|frame| GameFrame {
-                size: frame.size.map(|px| px * scale),
-                anchor: frame.anchor.map(|px| px * scale),
-                ..*frame
-            })
+            .map(|frame| geometry(*frame, clip.scale))
             .collect();
         art.actor_rows.push(usize::from(clip.rows));
         art.actors.push(frames);
     }
 }
+
+fn geometry(frame: GameFrame, resolution: u8) -> GameFrame {
+    // Stock world sprites already use 1x DE pixels. The shared renderer
+    // applies the world and camera scales after this projection.
+    let scale = 1.0 / f32::from(resolution);
+    GameFrame {
+        size: frame.size.map(|px| px * scale),
+        anchor: frame.anchor.map(|px| px * scale),
+        ..frame
+    }
+}
+
+#[path = "civilisations/tests.rs"]
+#[cfg(test)]
+mod tests;

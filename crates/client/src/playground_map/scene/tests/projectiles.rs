@@ -166,3 +166,58 @@ fn a_zero_length_flight_is_drawn_level_facing_south() {
     let packed = flight_facing([3.0, 3.0], [3.0, 3.0]);
     assert_eq!(unpack(packed).0, 0);
 }
+
+#[wasm_bindgen_test]
+fn owner_review_native_projectiles_face_the_projected_flight() {
+    // The DE arrow and bolt shafts appear at about 0°, 12°, 27°, 50° and
+    // 90° over the first five headings. The other quadrants reflect those.
+    for (to, row) in [
+        ([4.0, -4.0], 0),
+        ([4.0, -0.77], 1),
+        ([4.0, 0.0], 2),
+        ([4.0, 2.75], 3),
+        ([4.0, 4.0], 4),
+        ([0.0, 4.0], 6),
+        ([-4.0, 4.0], 8),
+        ([-4.0, 0.0], 10),
+        ([-4.0, -4.0], 12),
+        ([0.0, -4.0], 14),
+    ] {
+        assert_eq!(native_heading([0.0, 0.0], to), row, "flight to {to:?}");
+    }
+}
+
+#[wasm_bindgen_test]
+async fn owner_review_arrow_and_bolt_scene_actors_use_the_same_mapped_flight() {
+    use aoe_core::{Tick, TileRect, WorldPosition};
+    let scene = PreparedScene::new(Camera::new([10.0; 2], [512.0; 2]), Vec::new());
+    let mut client = super::super::review_tests::client(&scene).await;
+    client.village.tick = 105;
+    assert!(client.fog.apply(aoe_protocol::FogState {
+        revision: 1,
+        tick: Tick(100),
+        region: TileRect::from_xywh(0, 0, 16, 16),
+        disabled: false,
+        tiles: vec![2; 256],
+        overview: vec![],
+    }));
+    for (id, kind, phase) in [
+        (477, SceneUnitKind::NativeArrow, 5),
+        (372, SceneUnitKind::ScorpionBolt, 0),
+    ] {
+        client.village.projectiles = vec![aoe_protocol::ProjectileState {
+            id: 1,
+            attacker: None,
+            from: WorldPosition::new(10_000, 10_000),
+            to: WorldPosition::new(12_000, 10_000),
+            launched: Tick(100),
+            impact: Tick(110),
+            kind: ProjectileKind::Native(id),
+        }];
+        let mut units = Vec::new();
+        append(&client, &scene, &mut units);
+        let shot = units.iter().find(|unit| unit.kind == kind).unwrap();
+        assert_eq!(shot.facing, (phase << 4) | 2);
+    }
+    client.canvas.remove();
+}

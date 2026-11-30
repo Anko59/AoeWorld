@@ -181,13 +181,12 @@ pub(in super::super::super) fn units(
             facing,
             elevation_meters: height,
         };
-        if civilisations::append_building(client, building, unit, false, &mut units) {
-            continue;
-        }
+        let first = units.len();
+        let native = civilisations::append_building(client, building, unit, false, &mut units);
         if building.kind.is_gate() {
             if !aoe_rendering::scene_building_visible(
                 &client.art,
-                unit,
+                units.get(first).copied().unwrap_or(unit),
                 SceneCamera {
                     center: client.camera.center,
                     zoom: client.camera.zoom,
@@ -196,6 +195,7 @@ pub(in super::super::super) fn units(
                 },
                 0,
             ) {
+                units.truncate(first);
                 continue;
             }
             client.village.gate_art.borrow_mut().observe(
@@ -205,7 +205,9 @@ pub(in super::super::super) fn units(
                 true,
             );
         }
-        units.push(unit);
+        if !native {
+            units.push(unit);
+        }
     }
     for (building, expiry) in &client.village.rubble {
         if *expiry <= client.village.tick || building.kind == aoe_protocol::BuildingKind::Bridge {

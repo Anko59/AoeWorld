@@ -1,6 +1,8 @@
 use super::invalid;
 use crate::de::{unit_catalog::Selected, unit_frames};
 mod effects;
+#[cfg(test)]
+mod tests;
 use crate::{
     Error,
     catalog::civilisations::NativeAnimation,
@@ -100,10 +102,23 @@ impl<'a, B: AsRef<[u8]>> SourceCatalog<'a, B> {
         }
     }
 
-    pub(super) fn resolve(&mut self, id: u16, samples: u16) -> Result<Option<Source>, Error> {
+    pub(super) fn resolve(
+        &mut self,
+        id: u16,
+        samples: u16,
+        assembly: Option<&[super::architecture::Root]>,
+    ) -> Result<Option<Source>, Error> {
         let mut parts = Vec::new();
         let mut particles = Vec::new();
-        self.walk(id, [0, 0], &mut BTreeSet::new(), &mut parts, &mut particles)?;
+        for &(root, offset) in assembly.unwrap_or(&[(id, [0, 0])]) {
+            self.walk(
+                root,
+                offset,
+                &mut BTreeSet::new(),
+                &mut parts,
+                &mut particles,
+            )?;
+        }
         let effects = Effects::load(self.install, particles)?;
         if parts.is_empty() {
             let Some(sheet) = effects.sheets.first() else {
@@ -283,19 +298,15 @@ impl<'a, B: AsRef<[u8]>> SourceCatalog<'a, B> {
             self.cells.insert(path.to_owned(), count);
             count
         };
-        let frames = g.frames.max(1);
-        let inferred_rows = count / frames;
-        let angles = g.angles.clamp(1, inferred_rows.max(1));
-        if !(1..=64).contains(&angles)
-            || u32::from(angles) * u32::from(frames) > u32::from(count)
-            || !valid_timing(g.seconds_per_frame, g.replay_delay)
-        {
-            return Err(invalid(
-                "DE civilisation art",
-                usize::from(id),
-                "invalid native cells or timing",
-            ));
-        }
+        let (frames, angles) = animation_layout(g.frames, g.angles, count)
+            .filter(|_| valid_timing(g.seconds_per_frame, g.replay_delay))
+            .ok_or_else(|| {
+                invalid(
+                    "DE civilisation art",
+                    usize::from(id),
+                    "invalid native cells or timing",
+                )
+            })?;
         Ok(Animation {
             sprite: g.sprite,
             file: path.to_owned(),
@@ -305,6 +316,21 @@ impl<'a, B: AsRef<[u8]>> SourceCatalog<'a, B> {
             replay_delay: g.replay_delay,
         })
     }
+}
+
+fn animation_layout(declared: u16, angles: u16, cells: u16) -> Option<(u16, u16)> {
+    let mut frames = declared.max(1);
+    // Some DE collapse records declare a longer terminal animation than
+    // their single-direction SLD actually stores. Its real frames are whole.
+    if angles <= 1 {
+        frames = frames.min(cells);
+    }
+    if frames == 0 {
+        return None;
+    }
+    let rows = angles.clamp(1, (cells / frames).max(1));
+    (rows <= 64 && u32::from(rows) * u32::from(frames) <= u32::from(cells))
+        .then_some((frames, rows))
 }
 
 fn valid_timing(seconds: f32, replay: f32) -> bool {

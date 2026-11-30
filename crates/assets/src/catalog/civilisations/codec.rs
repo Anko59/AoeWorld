@@ -62,7 +62,7 @@ impl Read<'_> {
     }
 
     fn building(&mut self) -> Option<BuildingArt> {
-        let [civ, id, idle, construction, death, rubble] = self.words::<6, 12>()?;
+        let [civ, id, idle, open, construction, death, rubble] = self.words::<7, 14>()?;
         let damaged = self.rows(32, 4, |input| {
             let [percent, replace, lo, hi] = input.array()?;
             (replace <= 1).then_some(DamageArt {
@@ -75,6 +75,7 @@ impl Read<'_> {
             civ,
             id,
             idle: graphic(idle),
+            open: graphic(open),
             construction: graphic(construction),
             death: graphic(death),
             rubble: graphic(rubble),
@@ -100,7 +101,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<CivilisationArt> {
         dat_blake3: std::str::from_utf8(&digest).ok()?.to_owned(),
         animations: input.rows(MAX_SOURCES, 16, Read::animation)?,
         units: input.rows(MAX_BINDINGS, 16, Read::unit)?,
-        buildings: input.rows(MAX_BINDINGS, 14, Read::building)?,
+        buildings: input.rows(MAX_BINDINGS, 16, Read::building)?,
         projectiles: input.rows(MAX_BINDINGS, 8, Read::projectile)?,
     };
     input.0.is_empty().then_some(art)
@@ -142,7 +143,8 @@ pub(super) fn encode(art: &CivilisationArt) -> Vec<u8> {
         words(&mut bytes, [row.civ, row.id]);
         words(
             &mut bytes,
-            [row.idle, row.construction, row.death, row.rubble].map(|id| id.unwrap_or(u16::MAX)),
+            [row.idle, row.open, row.construction, row.death, row.rubble]
+                .map(|id| id.unwrap_or(u16::MAX)),
         );
         words(&mut bytes, [row.damaged.len() as u16]);
         for stage in &row.damaged {

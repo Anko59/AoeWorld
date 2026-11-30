@@ -36,7 +36,7 @@ async function panelUrl(role) {
   return blob && URL.createObjectURL(blob);
 }
 const fallback = name => `<svg class="icon fallback-icon" aria-hidden="true"><use href="/interface/icons.svg#${name}"></use></svg>`;
-const validArt = art => art && /^(?:buildings\/)?[\w-]+\.(png|svg)$/.test(art.page)
+const validArt = art => art && /^(?:(?:buildings|civilisations)\/)?[\w-]+\.(png|svg)$/.test(art.page)
   && ['x','y','width','height','page_width','page_height'].every(key => Number.isInteger(art[key]) && art[key]>=0)
   && art.width>0 && art.height>0 && art.page_width<=2048 && art.page_height<=2048
   && art.x+art.width<=art.page_width && art.y+art.height<=art.page_height;
@@ -104,15 +104,18 @@ export function initArt() {
   for (const [selector,kind] of [['#idle-villagers>.icon','Villager'],['#idle-military>.icon','Militia'],['#town-center>.icon','TownCenter']]) {
     const node=document.querySelector(selector);if(node)node.outerHTML=entityIcon(kind);
   }
-  Promise.all(['interface.json','buildings/interface.json'].map(path =>
+  Promise.all(['interface.json','buildings/interface.json','civilisations/interface.json'].map(path =>
     fetch(`/asset-pack/${path}`).then(response => response.ok?response.json():null).catch(() => null)
-  )).then(async ([base, overlay]) => {
-    if (!base && !overlay) return;
+  )).then(async ([base, overlay, civilisations]) => {
+    if (!base && !overlay && !civilisations) return;
     const data=base ?? {};
-    for (const group of ['units','technologies','commands','resources','panels']) if (overlay?.[group])
-      data[group]={...data[group],...Object.fromEntries(
-        Object.entries(overlay[group]).map(([id,art]) => [id,{...art,page:`buildings/${art.page}`}])
-      )};
+    for (const [pack, prefix, groups] of [
+      [overlay, 'buildings', ['units','technologies','commands','resources','panels']],
+      [civilisations, 'civilisations', ['units']],
+    ]) for (const group of groups) if (pack?.[group])
+        data[group]={...data[group],...Object.fromEntries(
+          Object.entries(pack[group]).map(([id,art]) => [id,{...art,page:`${prefix}/${art.page}`}])
+        )};
     const arts=Object.values(data).flatMap(group => Object.values(group));
     if (!arts.length || !arts.every(validArt)) return;
     await Promise.all([...new Set(arts.map(art=>art.page))].map(page=>new Promise((resolve,reject)=>{

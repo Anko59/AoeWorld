@@ -16,6 +16,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod architecture;
 mod sources;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -38,6 +39,7 @@ pub fn import(
     dat: &Dat<impl AsRef<[u8]>>,
     dat_blake3: &str,
     objects: &[Object],
+    playable: &[u16],
 ) -> Result<ArtReport, Error> {
     let output_root = pack::output_path(output_root)?;
     let install = install.canonicalize()?;
@@ -54,57 +56,71 @@ pub fn import(
     };
     let mut needed = BTreeMap::new();
     let mut projectiles = BTreeMap::new();
-    let requests: BTreeSet<_> = objects.iter().copied().collect();
+    let mut icon_units = BTreeMap::new();
+    let mut assemblies = architecture::Assemblies::new(&dat.graphics);
+    let architecture = playable.iter().flat_map(|&civ| {
+        crate::catalog::GAMEPLAY_BUILDING_IDS
+            .iter()
+            .filter(|&&id| !matches!(id, 50 | 199)) // Farm ground and Fish Trap water layers.
+            .map(move |&id| Object {
+                civ,
+                id: id as u16,
+                building: true,
+            })
+    });
+    let requests: BTreeSet<_> = objects.iter().copied().chain(architecture).collect();
     for object in requests {
-        let unit = dat
-            .unit(usize::from(object.civ), usize::from(object.id))?
-            .ok_or_else(|| {
-                invalid(
+        let stock_building = object.building
+            && crate::catalog::GAMEPLAY_BUILDING_IDS.contains(&i32::from(object.id));
+        let unit = match dat.unit(usize::from(object.civ), usize::from(object.id))? {
+            Some(unit) if !stock_building || unit.building.is_some() => unit,
+            _ if stock_building => continue,
+            _ => {
+                return Err(invalid(
                     "DE civilisation art",
                     0,
                     format!("missing object {} for civ {}", object.id, object.civ),
-                )
-            })?;
+                ));
+            }
+        };
         if object.building {
-            let states = unit
-                .building
-                .as_ref()
-                .map(|b| b.graphics)
-                .unwrap_or([-1; 6]);
-            let damaged = unit
-                .damage_graphics
-                .into_iter()
-                .filter_map(|(graphic, threshold, mode)| {
-                    Some(DamageArt {
-                        percent: u8::try_from(threshold).ok()?,
-                        graphic: reference(graphic)?,
-                        replace: mode == 2,
-                    })
-                })
-                .collect::<Vec<_>>();
-            let entry = BuildingArt {
-                civ: object.civ,
-                id: object.id,
-                idle: reference(unit.standing[0]),
-                construction: reference(states[0]),
-                death: reference(states[2]),
-                rubble: reference(states[3]),
-                damaged,
+            let entry = assemblies.building(dat, object, &unit)?;
+            let (standing, lifecycle, rubble) = if stock_building {
+                (4, 8, 1)
+            } else {
+                (24, 32, 8)
             };
             record_graphics(
                 &mut needed,
                 [
-                    (entry.idle, 24),
-                    (entry.construction, 32),
-                    (entry.death, 32),
-                    (entry.rubble, 8),
+                    (entry.idle, standing),
+                    (entry.open, standing),
+                    (entry.construction, lifecycle),
+                    (entry.death, lifecycle),
+                    (entry.rubble, rubble),
                 ]
                 .into_iter()
-                .chain(entry.damaged.iter().map(|stage| (Some(stage.graphic), 24))),
+                .chain(
+                    entry
+                        .damaged
+                        .iter()
+                        .map(|stage| (Some(stage.graphic), standing)),
+                ),
             );
             catalogue.buildings.push(entry);
         } else {
             let entry = unit_art(dat, object, &unit)?;
+            if unit.icon >= 0
+                && icon_units
+                    .insert(unit.id, unit.icon)
+                    .is_some_and(|old| old != unit.icon)
+            {
+                return Err(invalid(
+                    "DE civilisation art",
+                    0,
+                    format!("conflicting icon indices for unit {}", unit.id),
+                ));
+            }
             // Bound the roster's cells while keeping its native pose lengths.
             record_graphics(
                 &mut needed,
@@ -159,10 +175,10 @@ pub fn import(
     let mut selected = Vec::new();
     let mut sprites = Vec::new();
     let mut hasher = blake3::Hasher::new();
-    hasher.update(b"local streamed civilisation art 2\0");
+    hasher.update(b"local streamed civilisation art and architecture 3\0");
     hasher.update(dat_blake3.as_bytes());
     for (id, samples) in needed {
-        if let Some(resolved) = source.resolve(id, samples)? {
+        if let Some(resolved) = source.resolve(id, samples, assemblies.roots(id))? {
             let hash = resolved.hash(&install)?;
             hasher.update(hash.as_bytes());
             sprites.push(SpriteRef {
@@ -200,8 +216,9 @@ pub fn import(
         );
     }
     for row in &mut catalogue.buildings {
-        (row.idle, row.construction, row.death, row.rubble) = (
+        (row.idle, row.open, row.construction, row.death, row.rubble) = (
             available(row.idle),
+            available(row.open),
             available(row.construction),
             available(row.death),
             available(row.rubble),
@@ -242,6 +259,9 @@ pub fn import(
         sprites.iter().map(|s| s.frames).sum::<usize>()
     );
     hasher.update(&catalogue_bytes);
+    let icons = super::icons::resolve_imported(&install, icon_units, &mut hasher)?;
+    let streamed = sprites.len();
+    sprites.extend(icons.refs());
     let mut decoded = None::<(usize, sources::Decoder)>;
     let pack = write_pack_streamed(
         &output_root,
@@ -249,13 +269,17 @@ pub fn import(
         &sprites,
         Vec::new(),
         Vec::new(),
-        |_, _| true,
+        |index, _| index < streamed,
         |index, frame| {
+            if index >= streamed {
+                return icons.frame(index - streamed);
+            }
             let source = &selected[index];
             let decoder = decoder(&mut decoded, index, &install, source)?;
             source.frame(decoder, frame)
         },
     )?;
+    icons.write(&pack)?;
     // The content-addressed directory is immutable once linked to a base pack.
     let path = pack.join(crate::catalog::civilisations::CATALOGUE_FILE);
     if !path.exists() {
@@ -268,8 +292,8 @@ pub fn import(
     })?;
     Ok(ArtReport {
         pack,
-        animations: sprites.len(),
-        frames: sprites.iter().map(|s| s.frames).sum(),
+        animations: streamed,
+        frames: sprites[..streamed].iter().map(|s| s.frames).sum(),
         bytes,
     })
 }

@@ -25,11 +25,16 @@ pub(super) fn flight_facing(from: [f64; 2], to: [f64; 2]) -> u8 {
 }
 
 fn native_heading(from: [f64; 2], to: [f64; 2]) -> u16 {
+    // The DE cells step by 22.5° before isometric projection. These are the
+    // tangents of the midpoints between their first-quadrant screen angles
+    // (0°, 11.7°, 26.6°, 50.4°, 90°). Use the nearest projected sprite.
+    const BOUNDARIES: [f64; 4] = [0.102466, 0.346926, 0.794379, 2.774623];
     let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
-    let angle = (dx + dy).atan2(dx - dy);
-    (angle * 8.0 / std::f64::consts::PI)
-        .round()
-        .rem_euclid(16.0) as u16
+    let east = (dx - dy) * aoe_core::ISO_TILE_WIDTH;
+    let south = (dx + dy) * aoe_core::ISO_TILE_HEIGHT;
+    let row = BOUNDARIES.partition_point(|slope| south.abs() > east.abs() * slope) as u16;
+    let row = if east < 0.0 { 8 - row } else { row };
+    if south < 0.0 { (16 - row) % 16 } else { row }
 }
 
 /// The animation clock of `unit` in `pose`; see `unit_visuals::pose_clock`.

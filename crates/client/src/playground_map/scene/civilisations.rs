@@ -99,31 +99,45 @@ pub(super) fn unit(
     )
 }
 
-fn building_art(state: &GameplayBuildingState) -> Option<(std::rc::Rc<CivilisationArt>, usize)> {
-    if !state.kind.is_imported() {
-        return None;
-    }
+fn building_art(
+    state: &GameplayBuildingState,
+    stock: Option<i32>,
+) -> Option<(std::rc::Rc<CivilisationArt>, usize)> {
     let roster = crate::building_ui::content::native_roster()?;
+    let imported = if state.kind.is_imported() {
+        let kind = aoe_simulation::BuildingKind::from_code(state.kind as u8)?;
+        Some(roster.building(state.player, kind)?.native_id)
+    } else {
+        None
+    };
     let rows = civilisation_art()?;
-    let kind = aoe_simulation::BuildingKind::from_code(state.kind as u8)?;
-    let native = roster.building(state.player, kind)?;
-    let index = roster
-        .player_civilisation(state.player)
-        .and_then(|civ| {
-            rows.buildings
-                .binary_search_by_key(&(civ, native.native_id), |b| (b.civ, b.id))
-                .ok()
-        })
-        .or_else(|| {
-            rows.buildings
-                .iter()
-                .position(|art| art.id == native.native_id)
-        })?;
+    let index = building_binding(
+        &rows,
+        roster.player_civilisation(state.player),
+        imported,
+        stock,
+    )?;
     Some((rows, index))
 }
 
+fn building_binding(
+    rows: &CivilisationArt,
+    civilisation: Option<u16>,
+    imported: Option<u16>,
+    stock: Option<i32>,
+) -> Option<usize> {
+    let id = imported.or_else(|| u16::try_from(stock?).ok())?;
+    civilisation
+        .and_then(|civ| {
+            rows.buildings
+                .binary_search_by_key(&(civ, id), |b| (b.civ, b.id))
+                .ok()
+        })
+        .or_else(|| imported.and_then(|id| rows.buildings.iter().position(|art| art.id == id)))
+}
+
 pub(super) fn rubble_millis(state: &GameplayBuildingState) -> Option<u64> {
-    let (catalogue, index) = building_art(state)?;
+    let (catalogue, index) = building_art(state, super::building_kind(state).building_id())?;
     let art = &catalogue.buildings[index];
     let seconds = art
         .death
@@ -139,7 +153,13 @@ pub(super) fn append_building(
     destroyed: bool,
     units: &mut Vec<SceneUnit>,
 ) -> bool {
-    let Some((catalogue, index)) = building_art(state) else {
+    let stock = if destroyed {
+        super::building_kind(state)
+    } else {
+        body.kind
+    };
+    let Some((catalogue, index)) = building_art(state, stock.oriented_building_id(body.facing))
+    else {
         return false;
     };
     let art = &catalogue.buildings[index];
@@ -189,9 +209,17 @@ pub(super) fn append_building(
                 false,
             )
         });
+        let idle = if state.kind.is_gate() && state.gate_open {
+            if art.open.is_none() {
+                return false;
+            }
+            art.open
+        } else {
+            art.idle
+        };
         let graphic = stage
             .filter(|stage| stage.replace)
-            .map_or(art.idle, |stage| Some(stage.graphic));
+            .map_or(idle, |stage| Some(stage.graphic));
         sprite(&catalogue, graphic, (clock, true), 0, body, false, true)
     };
     let Some(front) = front else { return false };
@@ -209,7 +237,21 @@ pub(super) fn projectile(id: u16, travelled_seconds: f64) -> Option<(SceneUnitKi
     let kind = SceneUnitKind::imported_actor(slot, false, false)?;
     Some((
         kind,
-        art.phase(travelled_seconds, true),
+        projectile_phase(art, travelled_seconds),
         f64::from(shot.arc),
     ))
 }
+
+fn projectile_phase(clip: NativeAnimation, seconds: f64) -> u16 {
+    if clip.rows > 1 && clip.frame_seconds == 0.0 {
+        // Untimed cells in a directional projectile are pitch variants,
+        // with level flight in the middle of each heading.
+        clip.frames / 2
+    } else {
+        clip.phase(seconds, true)
+    }
+}
+
+#[path = "civilisations/tests.rs"]
+#[cfg(test)]
+mod tests;

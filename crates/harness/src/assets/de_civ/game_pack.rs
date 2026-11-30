@@ -92,17 +92,20 @@ pub(super) fn art(install: &Path, base: &Path) -> Result<(), Failure> {
         .native_art_objects()
         .map(|(civ, id, building)| Object { civ, id, building })
         .collect();
+    let playable: Vec<_> = pack.civilisations.iter().map(|civ| civ.id).collect();
     let report = civilisations::import(
         install,
         &local.join("packs"),
         &dat,
         &pack.dat_blake3,
         &objects,
+        &playable,
     )?;
     crate::assets::overlay::attach_civilisations(base, &report.pack)?;
     println!(
-        "Imported {} civilisation object bindings, {} animations, {} streamed cells and {} bytes to {}",
+        "Imported {} roster objects and building art for {} civilisations ({} animations, {} streamed cells, {} bytes) to {}",
         objects.len(),
+        playable.len(),
         report.animations,
         report.frames,
         report.bytes,
