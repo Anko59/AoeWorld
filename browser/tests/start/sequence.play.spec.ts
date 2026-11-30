@@ -313,12 +313,21 @@ test("skirmish offers bounded AoE map sizes and persists the selection", async (
     "Giant · 1,920 km square",
   ]);
   await expect(page.locator("#skirmish-estimate")).toContainText(
-    "compressed to 16 km in game",
+    "8,000 × 8,000 tiles",
   );
   await size.selectOption("30");
   await expect(page.locator("#skirmish-estimate")).toContainText(
-    "compressed to 1 km in game",
+    "500 × 500 tiles",
   );
+  await expect(page.locator("#map-crossing")).toHaveText(
+    "Villager crossing: 10 min 25 s",
+  );
+  const compression = page.getByLabel("Map compression");
+  await compression.fill("234.375");
+  await expect(page.locator("#map-crossing")).toHaveText(
+    "Villager crossing: 1 min 20 s",
+  );
+  await compression.fill("30");
   await size.selectOption("1920");
   await expect(page.locator("#skirmish-estimate")).toContainText("1,920 km");
   await page.reload();

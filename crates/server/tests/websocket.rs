@@ -472,3 +472,6 @@ async fn malformed_handshakes_resync_and_scenario_change_are_visible() {
     server.abort();
     ticker.abort();
 }
+
+#[path = "websocket/setup_estimate.rs"]
+mod setup_estimate;

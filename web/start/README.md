@@ -118,10 +118,15 @@ Country size, 960 km at 30:1 (16,000 tiles a side): the map of
 server holds it and was started with that request in `AOE_PRESET_MAPS`;
 otherwise the server prepares it like any other request.
 
-Map size is a fixed choice rather than a free number. At the default 30:1
-compression, Large covers 480 km of real landscape (16 km / 8,000 tiles in game);
-Country covers 960 km (32 km / 16,000 tiles); Giant covers 1,920 km (64 km / 32,000 tiles). The estimate reflects custom
-compression. Tiny retains the 30 km preset used for geographic regressions.
+Click the locator map to place a square, drag its centre to move it, or
+pull a corner to resize it. World view and the zoom controls change the view
+without changing the request. The map size menu still offers the standard
+sizes, including the 30 km Tiny preset used by geographic regressions.
+The readout shows rounded map dimensions, a straight crossing at the base
+villager speed, and the mean nearest-enemy distance of the ideal village
+positions. Terrain and the match seed can move the actual starts. The solid
+projected outline comes from the geographic worker; an approximate outline
+remains usable when that worker is unavailable.
 
 On load, a saved submission is resent once after the controller connects, using
 its original idempotency key and body. Acceptance is adopted for Start/Resume;
