@@ -1,8 +1,8 @@
 import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
-import { test } from "../../server.js";
-import { gameAssets } from "../game-assets.js";
-import { completedJob, setup, skirmish } from "./skirmish.js";
+import { test } from "../../../server.js";
+import { gameAssets } from "../../game-assets.js";
+import { completedJob, setup, skirmish } from "../skirmish.js";
 
 test("compares the two chosen civilisations", async ({ page, request }) => {
   expect((await request.post("/maps/reset")).status()).toBe(204);

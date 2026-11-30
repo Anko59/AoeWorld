@@ -133,7 +133,7 @@
     "tests/source-creator.spec.ts",
     "tests/source-geographic-visuals.spec.ts",
     "tests/start/cancellation.play.spec.ts",
-    "tests/start/civilisations.play.spec.ts",
+    "tests/start/civilisations/setup.play.spec.ts",
     "tests/start/intro.play.spec.ts",
     "tests/start/loading-art.play.spec.ts",
     "tests/start/minimap-retry.play.spec.ts",
