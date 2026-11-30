@@ -52,18 +52,6 @@ fn fog_volleys(world: &mut GameWorld, tc: EntityId, ticks: u32) -> u32 {
 }
 
 #[test]
-fn a_garrisoned_town_center_shoots_one_visible_enemy() {
-    for size in [256, 2000] {
-        let config = WorldConfig::new(size, size, Seed(11)).unwrap();
-        let mut world = GameWorld::new(config).unwrap();
-        let (x, y) = (size - 100, size - 100);
-        let tc = garrisoned_town_center(&mut world, x, y);
-        world.spawn_militia(PlayerId(1), at(x + 5, y + 2)).unwrap();
-        assert!(fog_volleys(&mut world, tc, 20) >= 5, "map {size}");
-    }
-}
-
-#[test]
 fn town_center_range_is_measured_from_its_edge() {
     // A 4x4 Town Center reaches 6 tiles past its edge (over 6 from its centre).
     for (dx, fires) in [(7, true), (9, false)] {

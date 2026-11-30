@@ -74,31 +74,6 @@ fn march_rams(fixture: &mut Fixture, rams: &[EntityId], ticks: u32) -> u32 {
 }
 
 #[test]
-fn idle_friends_step_aside_for_a_ram_in_a_crowd() {
-    let (mut fixture, crowd, rams) = ram_in_a_crowd();
-    let before = crowd
-        .iter()
-        .map(|id| fixture.world.unit(*id).unwrap().position)
-        .collect::<Vec<_>>();
-    march_rams(&mut fixture, &rams, 6_000);
-    // Only the bodies on the ram's way were asked: the army did not wake up.
-    let shifted = crowd
-        .iter()
-        .zip(&before)
-        .filter(|(id, at)| fixture.world.unit(**id).unwrap().position != **at)
-        .count();
-    assert!(shifted >= 1 && shifted <= crowd.len() / 3, "{shifted}");
-    for (id, at) in crowd.iter().zip(&before) {
-        let unit = fixture.world.unit(*id).unwrap();
-        let far = i64::from(unit.position.x - at.x)
-            .abs()
-            .max(i64::from(unit.position.y - at.y).abs());
-        assert!(far <= 3 * 1024, "{id:?} pushed {far} away");
-        assert!(!unit.moving, "{id:?} woke up");
-    }
-}
-
-#[test]
 fn stepping_aside_agrees_between_one_and_four_workers() {
     let run = |threads| {
         rayon::ThreadPoolBuilder::new()

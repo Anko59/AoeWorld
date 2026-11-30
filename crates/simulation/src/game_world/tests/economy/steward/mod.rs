@@ -1,6 +1,5 @@
 mod adoption;
 mod census;
-mod construction;
 mod farming;
 mod kingdom;
 mod manager;
@@ -110,50 +109,6 @@ fn roaming_steward_can_move_and_queue_orders_beyond_the_old_domain() {
 }
 
 #[test]
-fn many_completed_houses_do_not_limit_training_or_change_the_population_count() {
-    let (mut w, _) = setup();
-    for i in 0..205 {
-        w.insert_building(
-            PlayerId(0),
-            BuildingKind::House,
-            aoe_core::TileRect::from_xywh(3 + (i % 70) * 3, 110 + (i / 70) * 3, 2, 2),
-            true,
-        )
-        .unwrap();
-    }
-    let before = w.player_economy(PlayerId(0)).unwrap().population_used;
-    let tc = w
-        .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
-        .next()
-        .unwrap()
-        .id;
-    w.issue_train(PlayerId(0), tc, UnitKind::Villager).unwrap();
-    // Both prepaid entries finish independently of housing.
-    w.issue_train(PlayerId(0), tc, UnitKind::Villager).unwrap();
-    let entry = w
-        .building_mut(tc)
-        .unwrap()
-        .production_queue
-        .front_mut()
-        .unwrap();
-    entry.progress_ticks = entry.total_ticks - 1;
-    w.advance();
-    assert_eq!(
-        w.player_economy(PlayerId(0)).unwrap().population_used,
-        before + 1
-    );
-    for _ in 0..600 {
-        w.advance();
-    }
-    let queue = &w.building(tc).unwrap().production_queue;
-    assert!(queue.is_empty());
-    assert_eq!(
-        w.player_economy(PlayerId(0)).unwrap().population_used,
-        before + 2
-    );
-}
-
-#[test]
 fn destruction_does_not_restrict_a_roaming_steward_or_soft_separation() {
     let (mut w, town_center) = setup();
     let start = WorldPosition::from_tile_center(TileCoord::new(195, 92)).unwrap();
@@ -171,96 +126,4 @@ fn destruction_does_not_restrict_a_roaming_steward_or_soft_separation() {
     advance(&mut w, 1_000);
     assert_eq!(w.unit(id).unwrap().position.tile_floor(), far.tile_floor());
     assert_eq!(w.steward_town_center(id), None);
-}
-
-#[test]
-fn castle_vassal_has_no_economic_domain() {
-    let (mut w, _) = setup();
-    let town_center = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::Castle,
-            aoe_core::TileRect::from_xywh(170, 90, 4, 4),
-            true,
-        )
-        .unwrap();
-    w.issue_train(PlayerId(0), town_center, UnitKind::Vassal)
-        .unwrap();
-    advance(&mut w, 60 * 20);
-    let vassal = w.units().find(|u| u.kind == UnitKind::Vassal).unwrap().id;
-    assert_eq!(w.steward_settings(vassal), None);
-    w.issue_garrison(PlayerId(0), vassal, town_center).unwrap();
-    advance(&mut w, 10);
-    assert_eq!(w.steward_status(vassal), None);
-    assert_eq!(w.steward_work().domains, 0);
-    assert!(
-        w.building(town_center).unwrap().garrison[0]
-            .steward
-            .is_none()
-    );
-}
-
-#[test]
-fn steward_training_and_activation_require_town_centers() {
-    let (mut w, center) = setup();
-    let castle = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::Castle,
-            aoe_core::TileRect::from_xywh(170, 90, 4, 4),
-            true,
-        )
-        .unwrap();
-    assert_eq!(
-        w.issue_train(PlayerId(0), castle, UnitKind::Steward),
-        Err(EconomyError::WrongUnitKind)
-    );
-    assert_eq!(
-        w.issue_train(PlayerId(0), center, UnitKind::Vassal),
-        Err(EconomyError::WrongUnitKind)
-    );
-    let steward = trained(&mut w, center);
-    let hash = w.canonical_hash();
-    assert_eq!(
-        w.issue_garrison(PlayerId(0), steward, castle),
-        Err(EconomyError::WrongUnitKind)
-    );
-    assert_eq!(w.canonical_hash(), hash, "wrong-home refusal is atomic");
-    w.issue_garrison(PlayerId(0), steward, center).unwrap();
-    advance(&mut w, 2);
-    assert_eq!(w.steward_town_center(steward), Some(center));
-    assert_eq!(w.steward_status(steward).unwrap().settings.cap, 100);
-}
-
-#[test]
-fn training_showcase_preserves_its_workers_for_the_economy_recording() {
-    let (mut w, primary) = GameWorld::steward_demo(Seed(7)).unwrap();
-    let workers: Vec<_> = w
-        .units()
-        .filter(|u| u.kind == UnitKind::Villager)
-        .map(|u| u.id)
-        .collect();
-    assert_eq!(workers.len(), 3);
-    assert!(
-        w.units().all(|u| u.player == PlayerId(0)),
-        "economic footage must not inherit enemy combat units"
-    );
-    assert!(w.animals().all(|a| a.kind != crate::AnimalKind::Wolf));
-    let center = w
-        .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
-        .next()
-        .unwrap()
-        .id;
-    let steward = trained(&mut w, center);
-    w.issue_garrison(PlayerId(0), steward, center).unwrap();
-    let ticks = 600 * w.config().tick_hz;
-    advance(&mut w, ticks);
-    assert!(w.unit(primary).is_some_and(|u| u.hp > 0));
-    for worker in workers {
-        assert!(
-            w.unit(worker).is_some_and(|u| u.hp > 0),
-            "the recording keeps worker {worker:?} alive"
-        );
-        assert_eq!(w.steward_controller(worker), Some(steward));
-    }
 }

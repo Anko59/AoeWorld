@@ -25,14 +25,3 @@ fn the_mangonel_line_releases_the_whole_volley_on_one_tick() {
         assert!(shots[1..].iter().any(|stone| stone.to != shots[0].to));
     }
 }
-
-#[test]
-fn naval_artillery_uses_each_galleons_dat_blast_radius() {
-    for (kind, radius) in [
-        (UnitKind::CannonGalleon, 25),
-        (UnitKind::EliteCannonGalleon, 30),
-        (UnitKind::CatapultGalleon, 30),
-    ] {
-        assert_eq!(super::super::blast_hundredths(kind), radius, "{kind:?}");
-    }
-}

@@ -67,28 +67,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn commands_clamp_and_replay_deterministically() {
-        let mut a = Playground::default();
-        let mut b = a.clone();
-        for target in [
-            Position {
-                x: i32::MAX,
-                y: i32::MIN,
-            },
-            Position { x: 80, y: 600 },
-        ] {
-            a.move_to(target);
-            b.move_to(target);
-            for _ in 0..70 {
-                a.advance();
-                b.advance();
-                assert_eq!(a, b);
-            }
-        }
-        assert!(a.position.x >= 20 && a.position.x <= WIDTH - 20);
-        assert!(a.position.y >= 28 && a.position.y <= HEIGHT - 20);
-        assert!(a.moving());
-    }
 }

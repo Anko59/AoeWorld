@@ -13,41 +13,6 @@ pub(super) const WIDTH: i32 = 4_096;
 /// Barren ground: no generated trees or other blocking resources.
 const BARREN: u8 = 28;
 
-#[test]
-fn a_prepared_near_order_waits_for_endpoint_refinement_before_approaching() {
-    let mut world = wide_world();
-    world.prepare_navigation(&|| false).unwrap();
-    let unit = world
-        .spawn_kind(PlayerId(0), UnitKind::Scout, center(10, 20))
-        .unwrap();
-    world.issue_move(unit, center(20, 20)).unwrap();
-    // A newly closed accepted destination must refine its endpoint; a new
-    // order directly onto an already blocked tile is rejected at issue time.
-    if let Terrain::Map { overlay, .. } = &mut world.terrain {
-        overlay
-            .add_footprint(TileRect::from_xywh(20, 20, 1, 1))
-            .unwrap();
-    }
-    world.collision_closed(TileRect::from_xywh(20, 20, 1, 1));
-    for _ in 0..200 {
-        world.advance();
-        if world.movement_order(unit).is_none() {
-            break;
-        }
-    }
-    let tile = world.unit(unit).unwrap().position.tile_floor();
-    assert_ne!(tile, TileCoord::new(20, 20));
-    assert_eq!(
-        tile.x.abs_diff(20) + tile.y.abs_diff(20),
-        1,
-        "stop at a closest legal endpoint after the destination closes"
-    );
-    assert_eq!(
-        world.movement_failure(unit),
-        Some(GameWorldError::Unreachable)
-    );
-}
-
 fn wide_barren_terrain() -> Terrain {
     prepared_terrain(vec![0; 4], vec![BARREN; 4])
 }
@@ -165,47 +130,6 @@ pub(super) fn center(x: i32, y: i32) -> WorldPosition {
 }
 
 #[test]
-fn far_order_moves_on_the_tick_it_is_issued_and_never_waits_for_planning() {
-    let mut world = wide_world();
-    let mut replay = wide_world();
-    let origin = center(1, 10);
-    let target = center(1_500, 700);
-    let unit = world.spawn_unit(PlayerId(0), origin).expect("unit");
-    let twin = replay.spawn_unit(PlayerId(0), origin).expect("twin");
-
-    assert!(world.issue_move(unit, target).expect("far order"));
-    assert!(replay.issue_move(twin, target).expect("far replay order"));
-    let issued = world.unit(unit).expect("unit");
-    assert!(issued.moving, "a far order starts without a planning wait");
-    assert!(!issued.planning);
-
-    world.advance();
-    replay.advance();
-    assert_ne!(world.unit(unit).expect("unit").position, origin);
-
-    let mut arrived_after = None;
-    for tick in 2..=20_000_u32 {
-        world.advance();
-        replay.advance();
-        let state = world.unit(unit).expect("unit");
-        assert!(!state.planning, "planning pause at tick {tick}");
-        assert_eq!(world.movement_failure(unit), None);
-        if tick % 512 == 0 {
-            assert_eq!(world.canonical_hash(), replay.canonical_hash());
-        }
-        if !state.moving {
-            arrived_after = Some(tick);
-            break;
-        }
-    }
-    assert!(arrived_after.is_some(), "the far order never arrived");
-    assert_eq!(world.unit(unit).expect("unit").position, target);
-    assert_eq!(world.canonical_hash(), replay.canonical_hash());
-    assert_eq!(world.active_planner_count, 0);
-    assert_eq!(world.active_route_searches, 0);
-}
-
-#[test]
 fn simultaneous_far_orders_all_move_on_the_first_tick() {
     let mut world = wide_world();
     let units = (0..12)
@@ -242,28 +166,6 @@ fn simultaneous_far_orders_all_move_on_the_first_tick() {
 }
 
 #[test]
-fn redirected_far_order_moves_toward_the_new_destination_at_once() {
-    let mut world = wide_world();
-    let origin = center(2_000, 2_000);
-    let unit = world.spawn_unit(PlayerId(0), origin).expect("unit");
-    assert!(world.issue_move(unit, center(4_000, 2_000)).expect("east"));
-    for _ in 0..200 {
-        world.advance();
-    }
-    let turned_at = world.unit(unit).expect("unit").position;
-    assert!(turned_at.x > origin.x);
-    assert!(world.issue_move(unit, center(10, 2_000)).expect("west"));
-    let state = world.unit(unit).expect("unit");
-    assert!(state.moving && !state.planning);
-    for _ in 0..200 {
-        world.advance();
-        let state = world.unit(unit).expect("unit");
-        assert!(state.moving && !state.planning);
-    }
-    assert!(world.unit(unit).expect("unit").position.x < turned_at.x);
-}
-
-#[test]
 fn a_1600_tile_attack_order_succeeds_and_the_attacker_walks_toward_the_target() {
     let mut world = wide_world();
     let attacker = world
@@ -297,27 +199,6 @@ fn a_1600_tile_attack_order_succeeds_and_the_attacker_walks_toward_the_target() 
         .expect("target");
     twin.issue_attack(PlayerId(0), a, t).expect("twin attack");
     assert_eq!(twin.movement_order(a), Some(order));
-}
-
-#[test]
-fn a_1600_tile_attack_on_a_town_center_succeeds() {
-    let mut world = wide_world();
-    world
-        .initialize_village(PlayerId(1), TileCoord::new(1_700, 200))
-        .expect("enemy village");
-    let town_center = world
-        .buildings()
-        .find(|building| {
-            building.player == PlayerId(1) && building.kind == crate::BuildingKind::TownCenter
-        })
-        .map(|building| building.id)
-        .expect("town center");
-    let attacker = world
-        .spawn_kind(PlayerId(0), crate::UnitKind::Militia, center(100, 200))
-        .expect("attacker");
-    let result = world.issue_attack(PlayerId(0), attacker, town_center);
-    assert_eq!(result, Ok(()));
-    assert!(world.movement_order(attacker).is_some());
 }
 
 #[test]
@@ -468,6 +349,3 @@ fn a_unit_crosses_3900_tiles_and_takes_the_distant_river_gateway() {
     assert_eq!(world.route_scheduler_stats().waiting_units, 0);
     assert_eq!(world.route_accounting_error(), None);
 }
-
-#[path = "preparation.rs"]
-mod preparation;

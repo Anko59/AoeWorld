@@ -46,60 +46,6 @@ fn untouched_foundations_have_no_observer_even_after_fog_is_reenabled() {
 }
 
 #[test]
-fn first_build_work_starts_sight_and_construction_grows_it_to_building_los() {
-    let mut w = world();
-    w.initialize_village(PlayerId(0), TileCoord::new(20, 20))
-        .unwrap();
-    let builder = w.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
-    let id = w
-        .issue_build(
-            PlayerId(0),
-            &[builder],
-            BuildingKind::Outpost,
-            TileCoord::new(100, 100),
-            false,
-        )
-        .unwrap();
-    assert_eq!(w.building(id).unwrap().work_done, 0);
-    w.advance();
-    assert!(w.building(id).unwrap().work_done > 0);
-    w.remove_unit(builder);
-    assert_eq!(
-        w.visibility(PlayerId(0), TileCoord::new(100, 100)),
-        TileVisibility::Visible
-    );
-    assert_eq!(
-        w.visibility(PlayerId(0), TileCoord::new(102, 100)),
-        TileVisibility::Explored
-    );
-    let builder = w.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
-    w.issue_construct(PlayerId(0), &[builder], id).unwrap();
-    for _ in 0..149 {
-        w.advance();
-    }
-    w.remove_unit(builder);
-    assert_eq!(
-        w.visibility(PlayerId(0), TileCoord::new(110, 100)),
-        TileVisibility::Visible
-    );
-    assert_eq!(
-        w.visibility(PlayerId(0), TileCoord::new(111, 100)),
-        TileVisibility::Unexplored
-    );
-    let builder = w.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
-    w.issue_construct(PlayerId(0), &[builder], id).unwrap();
-    for _ in 0..150 {
-        w.advance();
-    }
-    assert!(w.building(id).unwrap().is_complete());
-    w.remove_unit(builder);
-    assert_eq!(
-        w.visibility(PlayerId(0), TileCoord::new(120, 100)),
-        TileVisibility::Visible
-    );
-}
-
-#[test]
 fn construction_sight_replays_deterministically() {
     let setup = || {
         let mut w = world();

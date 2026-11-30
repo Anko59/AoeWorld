@@ -21,8 +21,6 @@ pub use rules::STEWARD_SPANS;
 pub use rules::{STEWARD_RULES, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
-#[cfg(test)]
-pub(crate) use watchdog::steward_stall;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Home {
@@ -110,9 +108,12 @@ pub(crate) struct Manager {
     pub(super) member_of: BTreeMap<EntityId, (Option<EntityId>, aoe_core::TileCoord)>,
 }
 impl GameWorld {
-    pub(crate) fn register_steward(&mut self, id: EntityId) {
-        let unit = self.unit(id).expect("newly spawned Steward");
-        let player = unit.player;
+    pub(crate) fn register_steward(
+        &mut self,
+        id: EntityId,
+        player: PlayerId,
+        center: WorldPosition,
+    ) {
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -120,7 +121,7 @@ impl GameWorld {
                 player,
                 rivals: Vec::new(),
                 town_center: None,
-                center: unit.position,
+                center,
                 workers: BTreeSet::new(),
                 unemployed: BTreeMap::new(),
                 worker_after: None,

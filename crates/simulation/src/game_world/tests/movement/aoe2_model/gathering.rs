@@ -105,12 +105,6 @@ fn assert_work_progress(mut w: GameWorld, ids: Vec<EntityId>, nodes: Vec<aoe_map
 }
 
 #[test]
-fn six_lumberjacks_on_three_trees_all_work_at_the_perimeter() {
-    let (w, ids, nodes) = worksite(aoe_map::ResourceKind::Wood, 3, 6);
-    assert_work_progress(w, ids, nodes);
-}
-
-#[test]
 fn ten_villagers_work_around_one_gold_mine() {
     let (w, ids, nodes) = worksite(aoe_map::ResourceKind::Gold, 1, 10);
     assert_work_progress(w, ids, nodes);

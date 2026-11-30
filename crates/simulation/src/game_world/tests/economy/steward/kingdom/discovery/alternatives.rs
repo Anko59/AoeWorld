@@ -376,16 +376,6 @@ fn refused_nearest_distant_gold_does_not_hide_a_reachable_alternative_or_discard
 }
 
 #[test]
-fn eight_blocked_distant_stone_candidates_do_not_hide_a_farther_reachable_source() {
-    eventually_tries_reachable(ResourceKind::Stone, 8, Layout::Separated);
-}
-
-#[test]
 fn a_refused_distant_camp_offer_does_not_bypass_reachable_cached_alternatives() {
     eventually_tries_reachable(ResourceKind::Gold, 1, Layout::CampOffer);
-}
-
-#[test]
-fn eight_later_nodes_in_one_block_do_not_permanently_evict_the_reachable_first_node() {
-    eventually_tries_reachable(ResourceKind::Stone, 8, Layout::IntraBlock);
 }

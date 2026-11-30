@@ -166,24 +166,6 @@ impl GameWorld {
     }
 }
 
-/// Test hook: a stall record with the given avoidance.
-#[cfg(test)]
-pub(crate) fn steward_stall(
-    at: WorldPosition,
-    since: u64,
-    strikes: u8,
-    avoid_tile: Option<TileCoord>,
-    avoid_kind: Option<ResourceKind>,
-) -> Stall {
-    Stall {
-        at,
-        since,
-        strikes,
-        avoid_tile,
-        avoid_kind,
-    }
-}
-
 #[cfg(test)]
 impl GameWorld {
     pub(crate) fn gather_tile(&self, id: EntityId) -> Option<TileCoord> {

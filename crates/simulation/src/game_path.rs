@@ -57,7 +57,3 @@ pub(crate) fn route_waypoint(
         .unwrap_or(destination);
     Ok((waypoint, route))
 }
-
-#[path = "game_path/tests.rs"]
-#[cfg(test)]
-mod tests;

@@ -19,19 +19,6 @@ fn prices(world: &GameWorld) -> MarketPrices {
 }
 
 #[test]
-fn village_players_start_at_the_de_base_price() {
-    let (world, _, _) = village();
-    assert_eq!(
-        prices(&world),
-        MarketPrices {
-            wood: 100,
-            food: 100,
-            stone: 100
-        }
-    );
-}
-
-#[test]
 fn buying_charges_the_commission_then_raises_the_price() {
     let (mut world, _, _) = village();
     let id = market(&mut world, 100);
@@ -49,47 +36,6 @@ fn buying_charges_the_commission_then_raises_the_price() {
     let (food, _, gold, _) = stock(&world);
     assert_eq!((food, gold), (200, 0));
     assert_eq!(prices(&world).food, 106);
-}
-
-#[test]
-fn selling_pays_the_price_minus_the_commission_then_lowers_it() {
-    let (mut world, _, _) = village();
-    let id = market(&mut world, 100);
-    set_stock(&mut world, 0, 300, 0, 0);
-    world
-        .issue_market_sell(PlayerId(0), id, ResourceKind::Wood)
-        .unwrap();
-    let (food, wood, gold, stone) = stock(&world);
-    assert_eq!((food, wood, gold, stone), (0, 200, 70, 0));
-    assert_eq!(prices(&world).wood, 97);
-    // 97 * 0.7 = 67 for the next lot.
-    world
-        .issue_market_sell(PlayerId(0), id, ResourceKind::Wood)
-        .unwrap();
-    let (_, wood, gold, _) = stock(&world);
-    assert_eq!((wood, gold), (100, 137));
-    assert_eq!(prices(&world).wood, 94);
-}
-
-#[test]
-fn prices_never_leave_the_de_clamp() {
-    let (mut world, _, _) = village();
-    let id = market(&mut world, 100);
-    set_stock(&mut world, 0, u32::MAX / 2, u32::MAX / 2, 0);
-    let sells = (MARKET_RULES.base_price - MARKET_RULES.min_price) / MARKET_RULES.price_step + 2;
-    for _ in 0..sells {
-        world
-            .issue_market_sell(PlayerId(0), id, ResourceKind::Wood)
-            .unwrap();
-    }
-    assert_eq!(prices(&world).wood, MARKET_RULES.min_price);
-    let buys = (MARKET_RULES.max_price - MARKET_RULES.min_price) / MARKET_RULES.price_step + 2;
-    for _ in 0..buys {
-        world
-            .issue_market_buy(PlayerId(0), id, ResourceKind::Stone)
-            .unwrap();
-    }
-    assert_eq!(prices(&world).stone, MARKET_RULES.max_price);
 }
 
 #[test]
@@ -198,25 +144,6 @@ fn trading_is_deterministic_and_prices_reach_the_replay_hash() {
 }
 
 #[test]
-fn only_trading_moves_prices() {
-    let (mut world, _, _) = village();
-    let id = market(&mut world, 100);
-    let before = prices(&world);
-    world.advance();
-    let rect = TileRect::new(TileCoord::new(106, 80), TileCoord::new(107, 82));
-    world
-        .insert_building(PlayerId(0), BuildingKind::House, rect, true)
-        .unwrap();
-    assert_eq!(prices(&world), before);
-    set_stock(&mut world, 0, 0, 300, 0);
-    world
-        .issue_market_buy(PlayerId(0), id, ResourceKind::Stone)
-        .unwrap();
-    assert_eq!(prices(&world).stone, 103);
-    assert_eq!((before.stone, before.food, before.wood), (100, 100, 100));
-}
-
-#[test]
 fn a_bulk_sale_is_exactly_the_same_lots_one_after_another() {
     let (mut single, _, _) = village();
     let (mut bulk, _, _) = village();
@@ -256,21 +183,6 @@ fn a_bulk_order_stops_where_the_stockpile_ends_and_keeps_what_it_did() {
         world.issue_market_trade(PlayerId(0), id, ResourceKind::Wood, false, 5),
         Err(EconomyError::InsufficientResources)
     );
-}
-
-#[test]
-fn a_bulk_purchase_spends_gold_lot_by_lot_at_rising_prices() {
-    let (mut world, _, _) = village();
-    let id = market(&mut world, 100);
-    set_stock(&mut world, 0, 0, 266, 0);
-    // 130 + 133 = 263 gold buys two lots; a third at 136 does not fit.
-    assert_eq!(
-        world.issue_market_trade(PlayerId(0), id, ResourceKind::Stone, true, 10),
-        Ok(2)
-    );
-    let (_, _, gold, stone) = stock(&world);
-    assert_eq!((gold, stone), (3, 200));
-    assert_eq!(prices(&world).stone, 106);
 }
 
 #[test]

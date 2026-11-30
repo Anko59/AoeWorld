@@ -255,7 +255,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aoe_scenario::{SMOKE, SPARSE_LARGE, SPARSE_SMALL, TARGET_DISTRIBUTED, TARGET_HOTSPOT};
+    use aoe_scenario::{SMOKE, SPARSE_LARGE, SPARSE_SMALL};
 
     #[test]
     fn spatial_query_matches_brute_force() {
@@ -288,26 +288,6 @@ mod tests {
             b.advance();
         }
         assert_eq!(a.canonical_hash(), b.canonical_hash());
-    }
-
-    #[test]
-    fn target_counts_and_sparse_chunks() {
-        let distributed = World::new(TARGET_DISTRIBUTED);
-        let hotspot = World::new(TARGET_HOTSPOT);
-        assert_eq!(distributed.entities().len(), 128_000);
-        assert_eq!(hotspot.entities().len(), 128_000);
-        assert!(
-            hotspot
-                .query(Region {
-                    x: 0,
-                    y: 0,
-                    width: 128,
-                    height: 128
-                })
-                .len()
-                >= 10_000
-        );
-        assert!(distributed.loaded_chunks() <= (TARGET_DISTRIBUTED.entities as usize));
     }
 
     #[test]

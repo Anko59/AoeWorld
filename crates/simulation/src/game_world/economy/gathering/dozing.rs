@@ -157,11 +157,6 @@ impl Gatherers {
             .copied()
             .find(|id| self.dozes.fresh.as_ref().is_none_or(|f| !f.contains(id)))
     }
-
-    #[cfg(test)]
-    pub(super) fn clear_dozes(&mut self) {
-        self.dozes = Dozes::default();
-    }
 }
 
 impl GameWorld {

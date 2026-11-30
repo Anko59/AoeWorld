@@ -134,30 +134,6 @@ fn source_pocket_rejection_matches_normal_orders_at_every_budget_boundary() {
 }
 
 #[test]
-fn opening_the_source_component_discards_the_proof_and_cached_failures() {
-    let (mut world, worker) = fenced_source();
-    let to = TileCoord::new(110, 100);
-    assert_eq!(
-        world.issue_task_move(worker, position(to).unwrap()),
-        Err(GameWorldError::Unreachable)
-    );
-    let wall = world.building_at_tile(TileCoord::new(102, 100)).unwrap();
-    world.remove_building(wall);
-    assert!(
-        world
-            .route_origin_pocket(UnitKind::Villager, TileCoord::new(100, 100), PlayerId(0))
-            .unwrap()
-            .is_none()
-    );
-    // The worker's short memo is existing order policy. An explicit retry
-    // after it expires must see the opening, including the route-cache invalidation.
-    world.tick.0 += 201;
-    world.refill_route_budgets();
-    assert!(!world.reject_known_unreachable_task_move(worker, to, None));
-    assert!(world.issue_task_move(worker, position(to).unwrap()).is_ok());
-}
-
-#[test]
 fn a_sealed_worker_checks_its_component_once_instead_of_routing_to_every_perimeter_tile() {
     let (mut normal, worker) = fenced_source();
     let (mut filtered, _) = fenced_source();

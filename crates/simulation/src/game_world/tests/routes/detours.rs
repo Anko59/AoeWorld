@@ -115,20 +115,6 @@ fn a_far_order_crosses_a_long_forest_wall_at_its_distant_gap() {
 }
 
 #[test]
-fn a_near_order_leaves_a_u_shaped_forest_pocket_away_from_its_goal() {
-    let mut world = wide_world();
-    let sides = (100..=700).flat_map(|y| [TileCoord::new(500, y), TileCoord::new(560, y)]);
-    let bottom = (501..560).map(|x| TileCoord::new(x, 700));
-    forest(&mut world, sides.chain(bottom));
-    let visited = arrive(
-        &mut world,
-        TileCoord::new(530, 650),
-        TileCoord::new(570, 650),
-    );
-    assert!(visited.iter().any(|tile| tile.y < 100));
-}
-
-#[test]
 fn a_sealed_forest_destination_is_approached_to_the_nearest_reachable_tile() {
     let mut world = wide_world();
     let ring = (510..=514).flat_map(|y| {

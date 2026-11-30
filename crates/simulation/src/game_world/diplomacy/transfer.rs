@@ -37,7 +37,7 @@ impl GameWorld {
             self.change_unit_census(to, None, Some(unit.kind), 1);
             match unit.kind {
                 UnitKind::General => self.register_general(id),
-                UnitKind::Steward => self.register_steward(id),
+                UnitKind::Steward => self.register_steward(id, to, unit.position),
                 _ => {}
             }
             changed.push(id);

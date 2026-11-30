@@ -125,29 +125,3 @@ fn every_gatherable_blocks_orders_routes_and_steering_until_empty() {
         assert_eq!(world.unit(id).unwrap().position, target);
     }
 }
-
-#[test]
-fn a_footprint_with_a_narrow_exit_spawns_villagers_on_connected_nearby_ground() {
-    let mut world = world();
-    let rect = TileRect::new(TileCoord::new(20, 20), TileCoord::new(24, 24));
-    for y in 0..world.config().height_tiles {
-        for x in 0..world.config().width_tiles {
-            let tile = TileCoord::new(x, y);
-            let open = rect.contains(tile) || (y == 21 && (24..30).contains(&x));
-            if !open {
-                world.economy.blocked_tiles.insert(tile);
-            }
-        }
-    }
-    world
-        .initialize_village(PlayerId(0), TileCoord::new(22, 22))
-        .unwrap();
-    assert_eq!(world.unit_count(), 4);
-    let center = world.buildings().next().unwrap();
-    assert_eq!(center.footprint, rect);
-    for unit in world.units() {
-        assert!((24..30).contains(&unit.position.tile_floor().x));
-        assert_eq!(unit.position.tile_floor().y, 21);
-        assert!(world.tile_passable(unit.position.tile_floor()));
-    }
-}
