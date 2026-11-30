@@ -38,7 +38,7 @@ summary:focus-visible { outline:2px solid #efd18d; outline-offset:3px; }
 #age-progress>small { margin-left:8px; font:13px Georgia,serif; color:#e3cda0; letter-spacing:.03em; font-variant-numeric:tabular-nums; }
 #top-bar nav { display:flex; justify-content:flex-end; align-items:center; }
 #game-clock { color:#e2d8b9; font-size:13px; font-variant-numeric:tabular-nums; }
-#bottom-panel { position:fixed; inset:auto 0 0; height:var(--bottom); display:grid; grid-template-columns:304px minmax(240px,1fr) 250px; gap:22px; padding:16px 20px 10px; z-index:3; border-top:5px ridge #a58b5d; background:repeating-linear-gradient(0deg,#ffffff02 0px,#ffffff02 1px,transparent 1px,transparent 4px),linear-gradient(105deg,#464632,#2b3027 38%,#34392d); box-shadow:0 -4px 18px #0008,inset 0 2px 0 #c9b17d55; }
+#bottom-panel { --bottom-top-padding:16px; position:fixed; inset:auto 0 0; height:var(--bottom); display:grid; grid-template-columns:304px minmax(240px,1fr) 250px; gap:22px; padding:var(--bottom-top-padding) 20px 10px; z-index:3; border-top:5px ridge #a58b5d; background:repeating-linear-gradient(0deg,#ffffff02 0px,#ffffff02 1px,transparent 1px,transparent 4px),linear-gradient(105deg,#464632,#2b3027 38%,#34392d); box-shadow:0 -4px 18px #0008,inset 0 2px 0 #c9b17d55; }
 #bottom-panel::before { content:""; position:absolute; inset:4px 6px; border:1px solid #96825b66; pointer-events:none; }
 h1,h2,p { margin:0; }
 #commands { position:relative; border-right:1px solid #86826688; padding-right:22px; }
@@ -246,7 +246,7 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 #selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); column-gap:12px; align-items:start; }
 #selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden])) > :not(#steward-controls,#general-panel,#vassal-panel) { grid-column:1; }
 #selection-content :is(#steward-controls,#general-panel,#vassal-panel) { grid-column:2; grid-row:1 / span 12; margin-top:0; }
-#steward-controls button { font-size:11px; padding:4px 6px; }
+#steward-controls button { --button-height:22px; font-size:11px; padding:3px 6px; }
 
 html:has(#scene[data-order-mode=build]) #strategic-tokens button { pointer-events:none; }
 /* A selected Castle's defensive domain is part of the selection panel. */

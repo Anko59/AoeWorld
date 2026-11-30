@@ -1,6 +1,27 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
+import { stillMap } from "../../camera/still-map.js";
 import { box, nativeMenu } from "../fixtures/native-menu.js";
+
+test("fallback minimap keeps its full map and both rows of controls in the HUD", async ({
+  page,
+}) => {
+  await stillMap(page, "square");
+  for (const width of [1280, 900]) {
+    await page.setViewportSize({ width, height: 720 });
+    const panel = await box(page, "#bottom-panel");
+    const map = await box(page, "#minimap-map");
+    const navigation = await box(page, "#map-navigation");
+    expect(panel.height).toBe(208);
+    expect(map.height).toBe(139);
+    expect(map.y).toBeGreaterThanOrEqual(panel.y);
+    expect(navigation.y).toBeGreaterThanOrEqual(map.y + map.height);
+    expect(navigation.y + navigation.height).toBeLessThanOrEqual(
+      panel.y + panel.height,
+    );
+    await expect(page.locator("#fullscreen")).toBeInViewport();
+  }
+});
 
 test("HUD buttons share their frame and keep map controls outside the map", async ({
   page,

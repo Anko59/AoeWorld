@@ -38,7 +38,9 @@
 #minimap-zoom { flex:none; width:44px; padding-inline:3px; }
 #map-navigation .art-icon, #map-navigation .icon { width:17px; height:17px; }
 #map-navigation .button-corner-key { top:0; right:0; font-size:7px; line-height:8px; }
-#minimap:not(.expanded) #minimap-map { height:105px; }
+/* Use the fallback HUD's top padding to keep both control rows under the full map. */
+#bottom-panel:not([data-frame=native]) #minimap:not(.expanded) { margin-top:calc(-1 * var(--bottom-top-padding)); }
+#minimap:not(.expanded) #minimap-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 #minimap:not(.expanded) #minimap-close { display:none; }
 #minimap.expanded #map-navigation { display:flex; justify-content:center; flex-wrap:wrap; gap:12px; margin-top:8px; }
 

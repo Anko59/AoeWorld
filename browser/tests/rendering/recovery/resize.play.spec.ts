@@ -18,28 +18,41 @@ test("minimap reports the camera used by a 100 ms pan frame", async ({
     "webgl2",
   );
   await freshHud(page);
-  const { camera, rendered, pan, expected } = await page.evaluate(async () => {
+  const result = await page.evaluate(async () => {
     const navigation = Reflect.get(window, "aoeNavigation") as {
       frame(state: Float64Array): Float64Array;
     };
     const frame = navigation.frame;
-    let pan = 0;
-    let expected: [number, number] = [NaN, NaN];
-    // CI can reach the 100 ms frame-delta cap. At 1600 px/s this pans
-    // exactly 160 px, regardless of the machine's real frame cadence.
+    type PanFrame = {
+      firstPan: number;
+      pan: number;
+      expected: [number, number];
+    };
+    let firstPan: number | undefined;
+    let finish!: (result: PanFrame) => void;
+    const heldFrame = new Promise<PanFrame>((resolve) => {
+      finish = resolve;
+    });
+    // At the 100 ms cap, the first frame includes the keydown impulse.
+    // Sample the next frame for the steady 160 px pan at 1600 px/s.
     navigation.frame = (state) => {
       state[9] = 100;
       const output = frame(state);
-      pan = output[0] ?? 0;
-      expected = [(state[2] ?? NaN) + pan / 128, (state[3] ?? NaN) - pan / 128];
+      const pan = output[0] ?? 0;
+      const expected: [number, number] = [
+        (state[2] ?? NaN) + pan / 128,
+        (state[3] ?? NaN) - pan / 128,
+      ];
+      // Both DOM readouts are published before the frame callback returns.
+      if (firstPan === undefined) firstPan = pan;
+      else finish({ firstPan, pan, expected });
       return output;
     };
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
     );
     try {
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
+      const held = await heldFrame;
       const minimap = document.getElementById("minimap");
       const position = document.getElementById("world-position");
       if (!minimap || !position) throw new Error("Missing camera readouts");
@@ -49,8 +62,7 @@ test("minimap reports the camera used by a 100 ms pan frame", async ({
           Number(minimap.dataset.cameraY),
         ] as const,
         rendered: (position.textContent ?? "").split(",").map(Number),
-        pan,
-        expected,
+        ...held,
       };
     } finally {
       document.dispatchEvent(
@@ -59,6 +71,8 @@ test("minimap reports the camera used by a 100 ms pan frame", async ({
       navigation.frame = frame;
     }
   });
+  const { camera, rendered, firstPan, pan, expected } = result;
+  expect(firstPan).toBe(176);
   expect(pan).toBe(160);
   const offset = (camera[0] - expected[0] - (camera[1] - expected[1])) * 64;
   expect(Math.abs(offset)).toBeLessThan(1.5);

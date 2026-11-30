@@ -53,7 +53,8 @@ export function initButtonTooltips() {
   });
   document.addEventListener('focusin', event => {
     const button = buttonAt(event.target);
-    if (button?.matches(':focus-visible')) show(button);
+    // Detailed hints also follow focus in panels opened with the pointer.
+    if (button && (button.matches(':focus-visible') || button.dataset.buttonDetail === 'true')) show(button);
   });
   document.addEventListener('focusout', event => { if (event.target === anchor) hide(); });
   document.addEventListener('click', hide, true);
