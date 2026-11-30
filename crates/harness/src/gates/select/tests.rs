@@ -107,6 +107,132 @@ fn a_path_no_rule_covers_selects_everything() {
 }
 
 #[test]
+fn the_reason_names_the_glob_that_matched_not_the_first_glob_of_its_rule() {
+    for (path, glob) in [
+        ("Makefile", "Makefile"),
+        ("make/ship.mk", "make/**"),
+        ("gates/registry.json", "gates/**"),
+        (".github/workflows/ci.yml", ".github/**"),
+        (".dockerignore", ".dockerignore"),
+    ] {
+        let reason = &pull_request(&[path]).reasons["e2e"];
+        assert!(
+            reason.contains(&format!("{path} (protected path {glob})")),
+            "{path}: {reason}"
+        );
+    }
+}
+
+#[test]
+fn only_the_cap_allowlist_is_narrowed_among_the_gates_files() {
+    // `gates/movement-caps.json` changed in 11 commits of two weeks, and `gates/**` made each one a
+    // full run; only the architecture lint and its tests read it (the table pins its row).
+    // The registry, the rules and the container arguments steer every job: they stay protected.
+    for path in [
+        "gates/registry.json",
+        "gates/ci-rules.json",
+        "gates/container.args",
+    ] {
+        assert!(
+            matches!(pull_request(&[path]).unit.selection, Selection::All { .. }),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn what_runs_in_pull_requests_still_selects_everything() {
+    // The workflow a pull request executes, its actions and any workflow nobody listed as inert.
+    for path in [
+        ".github/workflows/ci.yml",
+        ".github/actions/docker-setup/action.yml",
+        ".github/workflows/a-new-workflow.yml",
+    ] {
+        assert!(
+            matches!(pull_request(&[path]).unit.selection, Selection::All { .. }),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_bump_says_what_it_runs_and_what_waits_for_the_push() {
+    let decision = pull_request(&["Cargo.lock", "crates/geodata/Cargo.toml"]);
+    assert_eq!(decision.static_parts, ["checks"]);
+    let why = &decision.reasons["static"];
+    assert!(
+        why.starts_with("runs checks because this change only bumps dependencies (Cargo.lock, crates/geodata/Cargo.toml)"),
+        "{why}"
+    );
+    for job in ["browser", "e2e", "target-performance", "fuzz-smoke"] {
+        let reason = &decision.reasons[job];
+        assert!(
+            reason.starts_with("skipped because this change only bumps dependencies")
+                && reason.contains("the push to dev tests the new versions"),
+            "{job}: {reason}"
+        );
+    }
+    let npm = pull_request(&["browser/package.json"]);
+    assert_eq!(
+        npm.reasons["browser"],
+        "runs because browser/package.json is a dependency file of its tooling: its cheap scope only (install and type-check)"
+    );
+    assert!(npm.reasons["static"].starts_with("runs light because this change only bumps"));
+}
+
+#[test]
+fn the_narrowed_jobs_take_the_cheap_scope_only_when_nothing_needs_more() {
+    use super::decide::{BrowserScope as B, PerfScope as P};
+    let scopes = |paths: &[&str]| {
+        let scopes = pull_request(paths).scopes;
+        (scopes.browser, scopes.perf)
+    };
+    // A client change reaches the performance job through the client alone: bundle size only.
+    assert_eq!(scopes(&["crates/client/src/lib.rs"]), (B::Full, P::Size));
+    assert_eq!(scopes(&["crates/rendering/src/lib.rs"]), (B::Full, P::Size));
+    // A kernel or workload crate, the job's plumbing or its baselines, or everything: the whole job.
+    for path in [
+        "crates/simulation/src/lib.rs",
+        "crates/protocol/src/lib.rs",
+        "crates/assets/src/lib.rs",
+        "crates/server/src/lib.rs",
+        "crates/core/src/lib.rs",
+        "crates/harness/src/perf/network.rs",
+        "baselines/performance.json",
+        "make/jobs.mk",
+    ] {
+        assert_eq!(scopes(&[path]).1, P::Full, "{path}");
+    }
+    let mixed = scopes(&["crates/client/src/lib.rs", "crates/protocol/src/lib.rs"]);
+    assert_eq!(mixed.1, P::Full);
+    // The npm bump type-checks the browser tooling and runs no WebAssembly test.
+    assert_eq!(scopes(&["browser/package-lock.json"]), (B::Check, P::Full));
+    // A job that does not run says `full`, so the value follows the paths alone.
+    assert_eq!(scopes(&["docs/new-guide.md"]), (B::Full, P::Full));
+    assert_eq!(scopes(&["Cargo.lock"]), (B::Full, P::Full));
+    assert_eq!(decide_for(Cadence::Ci, &[]).scopes.perf, P::Full);
+}
+
+#[test]
+fn the_summary_names_the_scopes_that_are_not_full() {
+    let client = pull_request(&["crates/client/src/lib.rs"]);
+    assert!(client.scopes.line().unwrap().contains("bundle size only"));
+    assert!(
+        client.reasons["target-performance"].contains("the bundle-size check only"),
+        "{}",
+        client.reasons["target-performance"]
+    );
+    let npm = pull_request(&["browser/package.json"]);
+    assert!(npm.scopes.line().unwrap().contains("browser-check only"));
+    assert_eq!(
+        pull_request(&["crates/simulation/src/lib.rs"])
+            .scopes
+            .line(),
+        None
+    );
+}
+
+#[test]
 fn no_changed_path_selects_everything_the_cadence_runs() {
     let decision = pull_request(&[]);
     assert!(matches!(decision.unit.selection, Selection::All { .. }));
@@ -131,6 +257,9 @@ fn post_merge_jobs_skip_pull_requests_and_run_on_pushes() {
     for job in post_merge {
         assert!(!docs.jobs[job], "{job} must not run on a docs pull request");
         assert!(docs.reasons[job].contains("after merge only"), "{job}");
+        // The nightly no longer runs these jobs; only the push to dev does.
+        assert!(!docs.reasons[job].contains("nightly"), "{job}");
+        assert!(docs.reasons[job].ends_with("(on pushes to dev)"), "{job}");
         assert!(push.jobs[job], "{job} must run on a push to dev");
     }
     assert!(

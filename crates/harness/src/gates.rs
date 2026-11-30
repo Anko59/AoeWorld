@@ -10,7 +10,7 @@ pub(crate) mod scopes;
 pub(crate) mod select;
 pub(crate) mod worker;
 use registry::{Cadence, Registry};
-use select::{Graph, Rules, UnitScope};
+use select::{Graph, Rules, Scopes, UnitScope};
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -116,6 +116,7 @@ pub fn docs_check(root: &Path) -> Result<(), Box<dyn Error>> {
     flaky::Policy::load(root)?;
     let registry = Registry::load(root)?;
     Rules::load(root, &registry)?;
+    crate::roadmap::check_format(root)?;
     let expected = table(&registry);
     let actual = fs::read_to_string(root.join("docs/gates.md"))?;
     if actual != expected {
@@ -159,6 +160,8 @@ struct Selection {
     /// The legs of the `static` job: `light` or `checks`, then `unit` when tests run.
     static_parts: Vec<String>,
     unit: UnitScope,
+    /// What the browser and performance jobs run when they run (`docs/ci-selection.md`).
+    scopes: Scopes,
 }
 
 fn git_output(args: &[&str]) -> Result<String, Box<dyn Error>> {
@@ -201,6 +204,7 @@ fn executed_gates(
         }
         _ => true,
     };
+    let left_out = decision.scopes.left_out();
     let mut seeds = BTreeSet::new();
     for (job, members) in &registry.jobs {
         if decision.jobs.get(job) != Some(&true) {
@@ -211,6 +215,9 @@ fn executed_gates(
                 .gates
                 .iter()
                 .any(|g| &g.id == id && g.cadences.contains(&cadence));
+            if left_out.contains(&id.as_str()) {
+                continue;
+            }
             if in_cadence && (job != "static" || leg(id)) {
                 seeds.insert(id.clone());
             }
@@ -240,7 +247,7 @@ fn selection(
     let decision = select::decide(rules, graph, registry, &eligible, &paths);
     let gates = executed_gates(registry, rules, cadence, &decision)?;
     Ok(Selection {
-        version: 3,
+        version: 4,
         revision,
         requested_base: base.clone(),
         base,
@@ -251,6 +258,7 @@ fn selection(
         reasons: decision.reasons,
         static_parts: decision.static_parts,
         unit: decision.unit,
+        scopes: decision.scopes,
     })
 }
 
@@ -351,6 +359,11 @@ pub fn ci_select() -> Result<(), Box<dyn Error>> {
             "unit_scope={}",
             serde_json::to_string(&selection.unit)?
         )?;
+        writeln!(
+            output,
+            "scopes={}",
+            serde_json::to_string(&selection.scopes)?
+        )?;
     }
     if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
         let mut summary = OpenOptions::new().append(true).open(path)?;
@@ -371,6 +384,7 @@ fn explain(selection: &Selection, markdown: bool) -> String {
         &selection.reasons,
         &selection.static_parts,
         &selection.unit,
+        &selection.scopes,
     )
 }
 
@@ -378,7 +392,7 @@ fn explain(selection: &Selection, markdown: bool) -> String {
 pub fn ci_explain(base: &str) -> Result<(), Box<dyn Error>> {
     let (selection, local) = current(Some(base))?;
     println!(
-        "CI for {} against {} ({} changed paths); a push to dev or the nightly runs every job",
+        "CI for {} against {} ({} changed paths); a push to dev runs every job",
         selection.revision,
         selection.base.as_deref().unwrap_or("an unavailable base"),
         selection.paths.len()

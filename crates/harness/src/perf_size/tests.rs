@@ -77,3 +77,16 @@ fn both_browser_apps_must_exist_and_stay_under_the_same_jump_cap() {
     fs::write(&game, [0; 126]).unwrap();
     assert!(check_at(root.path()).is_err());
 }
+
+#[test]
+fn the_performance_scope_asks_for_the_bundle_size_alone_or_everything() {
+    for full in [None, Some(""), Some("full")] {
+        assert!(!scope_is_size(full.map(str::to_owned)).unwrap(), "{full:?}");
+    }
+    assert!(scope_is_size(Some("size".to_owned())).unwrap());
+    // A value nobody sends is an error, never less measurement.
+    for bad in ["Size", "none", "kernels"] {
+        let error = scope_is_size(Some(bad.to_owned())).unwrap_err().to_string();
+        assert!(error.contains(bad), "{error}");
+    }
+}

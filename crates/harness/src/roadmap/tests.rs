@@ -1,4 +1,4 @@
-use super::{parse_merged, problems, report, table};
+use super::{check_format, parse_merged, problems, report, table};
 use std::collections::BTreeSet;
 
 const TEXT: &str = "# Area\n\n| item | asked | status | evidence | next step |\n| --- | --- | --- | --- | --- |\n| a | 1 | DONE | #10, #11 | |\n| b | 1 | DONE | no number | |\n| c | 1 | IN FLIGHT | branch | ship it |\n| d | 1 | DONE | #12 | |\n| e | 1 | maybe | | |\n\nprose | not a table\n\n| rule | since |\n| --- | --- |\n| ignored | 1 |\n";
@@ -46,4 +46,26 @@ fn merged_numbers_come_from_gh_json() {
 #[test]
 fn pull_request_numbers_are_deduplicated() {
     assert_eq!(table::pull_requests("#1, #2 and #1; issue 3"), vec![1, 2]);
+}
+
+#[test]
+fn the_format_check_needs_no_github_and_skips_a_checkout_without_a_roadmap() {
+    let root = tempfile::tempdir().unwrap();
+    check_format(root.path()).unwrap();
+    std::fs::create_dir_all(root.path().join("docs/roadmap")).unwrap();
+    std::fs::write(root.path().join("docs/roadmap/x.md"), TEXT).unwrap();
+    // The text has a DONE row without a number and a row with no status: both fail,
+    // the named pull requests (#10, #11, #12) are not asked about.
+    let error = check_format(root.path()).unwrap_err().to_string();
+    assert!(
+        error.contains("no pull request number") && error.contains("status must start"),
+        "{error}"
+    );
+    assert!(!error.contains("not a merged"), "{error}");
+    std::fs::write(
+        root.path().join("docs/roadmap/x.md"),
+        "| item | status | evidence |\n| --- | --- | --- |\n| a | DONE | #10 |\n| b | PLANNED | |\n",
+    )
+    .unwrap();
+    check_format(root.path()).unwrap();
 }
