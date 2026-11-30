@@ -22,15 +22,22 @@
 <div class="counter" title="Gold"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#gold"></use></svg><span><b id="stockpile-gold">—</b><small>Gold</small></span><span class="worker-count" title="Villagers working gold"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-gold">0</span></span></div>
 <div class="counter" title="Stone"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#stone"></use></svg><span><b id="stockpile-stone">—</b><small>Stone</small></span><span class="worker-count" title="Villagers working stone"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span id="workers-stone">0</span></span></div><div class="counter population"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><span><b id="population">—/—</b><small>Population</small></span></div></div>
       <div id="age"><b id="age-name"><span>I</span> Dark Age</b><div id="age-progress" role="progressbar" aria-label="Age advance research" aria-valuemin="0" aria-valuemax="100" hidden><i></i><small></small></div></div>
-      <nav aria-label="Game menus">
+      <nav aria-label="Game controls">
+        <div class="button-group" role="group" aria-label="Idle units">
         <button id="idle-villagers" type="button" aria-label="Find next idle villager" aria-keyshortcuts="." title="Idle villagers (.)" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#villager"></use></svg><b id="idle-villager-count">0</b></button>
         <button id="idle-military" type="button" aria-label="Find next idle military unit" aria-keyshortcuts="," title="Idle military (,)" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#soldier"></use></svg><b id="idle-military-count">0</b></button>
-        <button disabled>Objectives</button><button disabled>Chat</button><button id="diplomacy-toggle" type="button" disabled>Diplomacy</button><button id="menu-toggle" type="button">Menu</button><time id="game-clock">00:00</time>
+        </div>
+        <div class="button-group" role="group" aria-label="Game panels">
+          <button class="unavailable-panel" type="button" disabled>Objectives</button><button class="unavailable-panel" type="button" disabled>Chat</button>
+          <button id="diplomacy-toggle" type="button" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
+          <button id="menu-toggle" class="button-primary" type="button" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
+        </div>
+        <time id="game-clock">00:00</time>
       </nav>
     </header>
     <details id="scoreboard" hidden><summary>Scoreboard</summary><ul id="scoreboard-players"></ul></details>
     <dialog id="diplomacy-panel" aria-labelledby="diplomacy-title">
-      <header><h2 id="diplomacy-title">Diplomacy</h2><button id="diplomacy-close" type="button">Close diplomacy</button></header>
+      <header><h2 id="diplomacy-title">Diplomacy</h2><button id="diplomacy-close" class="button-icon" type="button" aria-label="Close diplomacy" title="Close diplomacy"><span aria-hidden="true">×</span></button></header>
       <div class="diplomacy-table">
         <table><thead><tr><th scope="col">Player</th><th scope="col">Stance</th><th scope="col">Tribute</th></tr></thead>
           <tbody id="diplomacy-rows"></tbody>
@@ -113,20 +120,44 @@
         <g id="minimap-pings"></g><g id="minimap-alerts"></g>
       </svg>
       <svg id="minimap-marker" width="100" height="100" aria-hidden="true"></svg>
-      <button id="minimap-zoom" type="button" aria-label="Reset minimap zoom" title="Minimap zoom · click to reset and follow camera">1×</button>
-      <button id="minimap-close" type="button" aria-label="Close map overview">Close</button>
       <nav id="map-navigation" aria-label="Map controls">
-        <button id="town-center" type="button" aria-label="Center on Town Center" title="Town Center (H)"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#towncenter"></use></svg></button>
-        <button id="recenter" type="button" aria-label="Center on primary unit" title="Center on scout (Home)">⌾</button>
-        <button id="grid" type="button" aria-label="Toggle isometric grid" aria-pressed="false" title="Grid (G)">▦</button>
-        <button id="carry-indicators" type="button" aria-label="Show carried resource indicators" aria-pressed="true" aria-keyshortcuts="L" title="Carried resource indicators (L)">Loads</button>
-        <button id="overview-toggle" type="button" aria-label="Show whole map" aria-expanded="false" title="Whole map (M)">Map</button>
-        <button id="fullscreen" type="button" aria-label="Toggle fullscreen" title="Fullscreen">⛶</button>
+        <div class="button-group map-jumps" role="group" aria-label="Camera jumps">
+          <button id="town-center" class="button-icon button-compact" type="button" aria-label="Center on Town Center" aria-keyshortcuts="H" title="Town Center (H)"><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#towncenter"></use></svg><kbd class="button-corner-key" aria-hidden="true">H</kbd></button>
+          <button id="recenter" class="button-icon button-compact" type="button" aria-label="Center on primary unit" aria-keyshortcuts="Home" title="Center on scout (Home)">⌾</button>
+        </div>
+        <div class="button-group map-view" role="group" aria-label="Map scale">
+          <button id="minimap-zoom" class="button-compact" type="button" aria-label="Reset minimap zoom" title="Minimap zoom · click to reset and follow camera">1×</button>
+          <button id="overview-toggle" class="button-compact" data-button-toggle type="button" aria-label="Show whole map" aria-expanded="false" aria-keyshortcuts="M" title="Whole map (M)">Map</button>
+        </div>
+        <div class="button-group map-layers" role="group" aria-label="Map overlays">
+          <button id="grid" class="button-icon button-compact" type="button" aria-label="Toggle isometric grid" aria-pressed="false" aria-keyshortcuts="G" title="Grid (G)">▦</button>
+          <button id="carry-indicators" class="button-compact" type="button" aria-label="Show carried resource indicators" aria-pressed="true" aria-keyshortcuts="L" title="Carried resource indicators (L)">Loads</button>
+        </div>
+        <div class="button-group map-display" role="group" aria-label="Display">
+          <button id="fullscreen" class="button-icon button-compact" type="button" aria-label="Enter fullscreen" title="Fullscreen">⛶</button>
+          <button id="minimap-close" class="button-compact" type="button" aria-label="Close map overview">Close</button>
+        </div>
       </nav>
     </section>
 
     </section>
-    <dialog id="game-menu" aria-labelledby="game-menu-title"><p class="eyebrow">AOEWORLD</p><h1 id="game-menu-title">Game menu</h1><button id="resume-game" type="button">Resume</button><button id="pause-game" type="button" aria-pressed="false" aria-keyshortcuts="P Pause">Pause game</button><form id="save-form"><input id="save-name" type="text" maxlength="60" autocomplete="off" aria-label="Save name" placeholder="Name this saved game"><button id="save-game" type="submit">Save game</button><p id="save-status" role="status"></p></form><button type="button" disabled>Settings</button><button id="quit-game" type="button">Quit to Main Menu</button><section class="menu-tools"><button id="reconnect" type="button" aria-label="Reconnect to server">Reconnect</button></section></dialog>
+    <dialog id="game-menu" aria-labelledby="game-menu-title">
+      <h1 id="game-menu-title">Game menu</h1>
+      <div class="menu-actions" role="group" aria-label="Match controls">
+        <button id="resume-game" class="button-large button-primary" type="button" autofocus>Resume</button>
+        <button id="pause-game" type="button" aria-pressed="false" aria-keyshortcuts="P Pause" title="Pause or resume the match (P)"><span>Pause game</span><kbd aria-hidden="true">P</kbd></button>
+      </div>
+      <form id="save-form">
+        <input id="save-name" type="text" maxlength="60" autocomplete="off" aria-label="Save name" placeholder="Name this saved game">
+        <button id="save-game" type="submit">Save game</button>
+        <p id="save-status" role="status"></p>
+      </form>
+      <div class="menu-actions menu-tools" role="group" aria-label="Session controls">
+        <button type="button" disabled>Settings</button>
+        <button id="reconnect" type="button" aria-label="Reconnect to server">Reconnect</button>
+        <button id="quit-game" type="button">Quit to Main Menu</button>
+      </div>
+    </dialog>
     <div class="diagnostics" aria-hidden="true"><span id="unit-state">no unit selected</span><span id="world-position">8192.0, 8192.0</span><span id="terrain-cache"></span><span id="tile-inspection"></span></div>
     <div id="game-paused" role="status" hidden><strong>Game paused</strong><button id="unpause-game" type="button">Resume game</button></div>
     <p id="unsupported" role="alert"></p>

@@ -3,6 +3,7 @@ import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
 import { ownersFixture } from "../rendering/fixtures/owners.js";
 import { fiveVillagerFixture } from "../village/fixtures/village.js";
+import { stillMap, type Still } from "./still-map.js";
 
 /** The actors of the live client's minimap, once it knows a building. */
 async function liveActors(page: Page) {
@@ -52,4 +53,45 @@ test("the client leaves a rival's building without the mark of its own", async (
   // Its town centre belongs to player 3, its scout to the local player 0.
   await ownersFixture(page);
   expect(await liveActors(page)).toEqual([{ own: false, local: false }]);
+});
+
+test("the marker is above the map and below the buttons over it", async ({
+  page,
+}) => {
+  await stillMap(page, "native");
+  const buttons = ["carry-indicators", "fullscreen", "minimap-zoom"];
+  const stacks = await page.evaluate(async (buttons) => {
+    const still = Reflect.get(window, "still") as Still;
+    // The order of hits is the order of painting, once the marker takes them.
+    const style = document.createElement("style");
+    style.textContent =
+      "#minimap-marker, #minimap-marker * { pointer-events: all !important; }";
+    document.head.append(style);
+    const stacks = [];
+    for (const id of buttons) {
+      const button = document.getElementById(id);
+      if (!button) throw new Error(`#${id} is missing`);
+      const box = button.getBoundingClientRect();
+      const { left, top, width, height } = still.map;
+      const x = left + width / 2;
+      const y = top + height / 2;
+      // The controls live outside the diamond. Introduce an overlap to test
+      // the paint order independently of their production positions.
+      button.style.translate = `${x - box.left - box.width / 2}px ${y - box.top - box.height / 2}px`;
+      still.present(...still.at(0, 0));
+      await still.frames(2);
+      const hits = document
+        .elementsFromPoint(x, y)
+        .map(
+          (node) =>
+            node.closest("#minimap-marker,#minimap-map,button")?.id ?? "",
+        );
+      stacks.push([...new Set(hits)].filter((hit) => hit !== ""));
+      button.style.removeProperty("translate");
+    }
+    return stacks;
+  }, buttons);
+  expect(stacks.map((stack) => stack.slice(0, 3))).toEqual(
+    buttons.map((id) => [id, "minimap-marker", "minimap-map"]),
+  );
 });

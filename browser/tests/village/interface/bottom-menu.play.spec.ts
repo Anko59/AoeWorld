@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { freshHud } from "../fixtures/resources.js";
-import { box, nativeMenu } from "../fixtures/native-menu.js";
+import { box, nativeMenu, zoomFor } from "../fixtures/native-menu.js";
 test("the minimap map keeps filling the diamond rectangle at far zoom", async ({
   page,
 }) => {
@@ -82,3 +82,47 @@ test("an enemy portrait uses the colour its sprites are rendered with", async ({
 });
 
 // Evidence with the owner's local pack: skipped on public CI where it is absent.
+
+test("native minimap button groups fit at every HUD scale", async ({
+  page,
+}) => {
+  await nativeMenu(page);
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+    [1100, 700],
+    [900, 600],
+    [3840, 2160],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const minimap = await box(page, "#minimap");
+    const zoom = zoomFor(width);
+    const tolerance = 1.2;
+    // The four groups remain within the frame across native HUD scale steps.
+    for (const id of [
+      "town-center",
+      "recenter",
+      "overview-toggle",
+      "grid",
+      "carry-indicators",
+      "fullscreen",
+      "minimap-zoom",
+    ]) {
+      const rect = await box(page, `#${id}`);
+      expect(rect.x).toBeGreaterThanOrEqual(minimap.x - tolerance);
+      expect(rect.y).toBeGreaterThanOrEqual(minimap.y - tolerance);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(
+        minimap.x + minimap.width + tolerance,
+      );
+      expect(rect.y + rect.height).toBeLessThanOrEqual(
+        minimap.y + minimap.height + tolerance,
+      );
+    }
+    const townCenter = await box(page, "#town-center");
+    const recenter = await box(page, "#recenter");
+    expect(Math.abs(townCenter.y - recenter.y)).toBeLessThan(tolerance);
+    expect(
+      Math.abs(recenter.x - (townCenter.x + townCenter.width + 4 * zoom)),
+    ).toBeLessThan(tolerance);
+  }
+});

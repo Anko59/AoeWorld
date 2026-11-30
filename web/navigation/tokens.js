@@ -211,7 +211,7 @@ export function initTokens() {
           const portrait = document.createElement('canvas'); portrait.width = portrait.height = 64;
           portrait.className = 'army-portrait';
           drawPortraitToken(portrait.getContext('2d'), 32, 31, 56, 0, colour, art);
-          node.style.borderColor = colour;
+          node.style.setProperty('--army-colour', colour);
           const bar = document.createElement('span'); bar.className = 'army-mix';
           counts.forEach((count, i) => {
             const part = document.createElement('i');

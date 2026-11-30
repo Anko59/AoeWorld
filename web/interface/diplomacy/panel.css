@@ -13,7 +13,7 @@
 #diplomacy-panel::backdrop { background: #120e08aa; }
 #diplomacy-panel header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 #diplomacy-panel h2 { margin: 0; color: #ffedb8; font: 700 26px Georgia, serif; }
-#diplomacy-panel button, #diplomacy-panel select, #diplomacy-panel input {
+#diplomacy-panel :is(select, input) {
   border: 1px solid #9e8052;
   background: #322719;
   color: #fff1d1;
@@ -22,8 +22,6 @@
   min-height: 32px;
   padding: 4px 8px;
 }
-#diplomacy-panel button:not(:disabled) { cursor: pointer; }
-#diplomacy-panel button:disabled { opacity: .5; }
 #diplomacy-panel .diplomacy-table { margin: 14px 0; max-height: 31vh; overflow: auto; }
 #diplomacy-panel table { border-collapse: collapse; width: 100%; }
 #diplomacy-panel :is(td, th) { text-align: left; padding: 7px 6px; border-bottom: 1px solid #c39d594a; }

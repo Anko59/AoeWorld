@@ -178,6 +178,7 @@
     "tests/village/interface.play.spec.ts",
     "tests/village/interface/art.play.spec.ts",
     "tests/village/interface/bottom-menu.play.spec.ts",
+    "tests/village/interface/button-system.play.spec.ts",
     "tests/village/interface/farm-art.play.spec.ts",
     "tests/village/interface/fire.play.spec.ts",
     "tests/village/interface/general-squads.play.spec.ts",

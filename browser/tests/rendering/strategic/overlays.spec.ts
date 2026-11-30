@@ -77,9 +77,12 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
     strategic.frame(state);
     const pick = strategic.entity(640, 360);
     const unchanged = strategic.frame(state);
-    const buttons = [...document.querySelectorAll(".army-token")].map(
-      (e) => e.textContent,
-    );
+    const armies = [...document.querySelectorAll(".army-token")];
+    const buttons = armies.map((e) => e.textContent);
+    const rims = armies.map((e) => {
+      const style = getComputedStyle(e);
+      return [style.borderTopColor, style.borderBottomColor];
+    });
     const cardNode = document.querySelector<HTMLElement>(".steward-card");
     const card = `${cardNode?.textContent} ${cardNode?.title}`;
     const bounds = [
@@ -115,6 +118,7 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
       pick,
       unchanged,
       buttons,
+      rims,
       card,
       bounds,
       gold,
@@ -131,6 +135,11 @@ test("strategic tokens retain identity, layers and fog-safe reports", async ({
   expect(result.unchanged).toBe(false);
   expect(result.buttons[0]).toContain("42");
   expect(result.buttons[1]).toContain("?");
+  expect(result.rims.map(([, bottom]) => bottom)).toEqual([
+    "rgb(65, 145, 245)",
+    "rgb(245, 65, 65)",
+  ]);
+  for (const [top, bottom] of result.rims) expect(top).not.toBe(bottom);
   expect(result.card).toContain("25");
   expect(result.card).toContain("Food shortage");
   expect(result.card).toContain("2 idle");

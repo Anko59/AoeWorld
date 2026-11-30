@@ -2,7 +2,7 @@
 #cockpit-reveal .reveal-heading { font:small-caps 15px Georgia,serif; letter-spacing:.22em; }
 #cockpit-reveal h2 { font:small-caps 36px Georgia,serif; letter-spacing:.03em; margin:7px 0; }
 #cockpit-reveal p { font:italic 16px Georgia,serif; margin:6px; }
-#cockpit-reveal button { pointer-events:auto; position:absolute; right:20px; bottom:20px; color:#f9e8bc; border-color:#cbb478; background:#1f2b28e6; padding:8px 24px; text-shadow:none; }
+#cockpit-reveal button { pointer-events:auto; position:absolute; right:20px; bottom:20px; --button-padding:8px 24px; }
 html[data-cockpit-reveal=pullback] #cockpit-reveal h2,html[data-cockpit-reveal=pullback] #cockpit-reveal p { opacity:0; }
 html[data-cockpit-reveal=land] #cockpit-reveal h2,html[data-cockpit-reveal=land] #cockpit-reveal p { animation:land-arrives .8s ease-out both; }
 html[data-cockpit-reveal=cockpit] #cockpit-reveal { animation:land-departs 1.4s ease-in both; }

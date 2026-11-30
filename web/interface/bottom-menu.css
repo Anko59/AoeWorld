@@ -30,22 +30,8 @@
 
 /* The minimap art is a 2:1 rhombus flanked by four button sockets. */
 #bottom-panel[data-frame=native] #minimap:not(.expanded) { margin-left:-31px; width:var(--frame-width); height:var(--frame-height); padding:0; border:0; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 #bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-map { position:absolute; left:53.5px; top:8.5px; width:339.5px; height:184px; clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); filter:none; }
 #bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-border { display:inline; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation { display:contents; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation button { position:absolute; width:34px; height:34px; padding:0; border:0; border-radius:50%; background:none; box-shadow:none; color:#e9cf8f; font-size:19px; line-height:34px; text-shadow:0 1px 2px #000; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation button:hover { background:#d9bd7d33; box-shadow:0 0 0 1px #d9bd7d; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation .icon,#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation .art-icon { width:24px; height:24px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #town-center { left:59px; top:41.5px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #recenter { left:59px; top:135.5px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) button#overview-toggle { left:354px; top:41.5px; font-size:10px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #grid { left:354px; top:135.5px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) button#carry-indicators,#bottom-panel[data-frame=native] #minimap:not(.expanded) button#fullscreen,#bottom-panel[data-frame=native] #minimap:not(.expanded) button#minimap-zoom { z-index:2; height:16px; line-height:16px; padding:0 3px; border-radius:3px; font-size:9px; background:#0009; border:1px solid #d9bd7d88; width:auto; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) button#carry-indicators { left:108px; top:93px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) button#fullscreen { left:330px; top:93px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) button#minimap-zoom { left:50%; top:22px; right:auto; transform:translateX(-50%); position:absolute; }
-
 /* Text on parchment. */
 #bottom-panel[data-frame=native] #selection { color:#302418; }
 #bottom-panel[data-frame=native] #selection-content { display:block; }
@@ -82,10 +68,6 @@
 #bottom-panel[data-frame=native] .submode { border-color:#6a5632; color:#6a5632; }
 #bottom-panel[data-frame=native] .submode[aria-current=true] { color:#2b1d0c; border-color:#2b1d0c; background:#e0b96655; }
 
-/* Brass buttons are shared by the selection's embedded controls. */
-#bottom-panel[data-frame=native] :is(#general-modes button,#general-train,#steward-controls button,#vassal-panel button) { color:#f1deb0; background:linear-gradient(#7a6742,#3d3322); border:1px solid #1e160a; border-radius:2px; box-shadow:inset 0 1px #d9c48a80,inset 0 -1px #0006; text-shadow:0 1px 1px #000; padding:2px 6px; font-size:10px; }
-#bottom-panel[data-frame=native] :is(#general-modes button,#general-train,#steward-controls button,#vassal-panel button):hover { background:linear-gradient(#8f7a4c,#4b3f28); }
-#bottom-panel[data-frame=native] :is(#general-modes button[aria-selected=true],#general-train[aria-pressed=true]) { background:linear-gradient(#4a2d1a,#7d4a2a); border-color:#e6c36d; color:#ffe9a8; }
 /* The five crops come from the private DE interface atlas. Browser ranges
    keep their native input semantics, hit area and keyboard handling. */
 .menu-slider input { height:18px; margin:0; cursor:pointer; min-width:0; }
@@ -118,7 +100,7 @@
 #selection[data-count]:not([data-count="1"]) #selection-name { font-size:15px; }
 #selection[data-count]:not([data-count="1"]) #selected-icons { position:absolute; left:164px; right:0; top:0; bottom:0; overflow:hidden; display:flex; flex-wrap:wrap; align-content:flex-start; gap:3px; }
 #selection[data-count]:not([data-count="1"]) #selection-content>:not(#selected-icons,#training-multi) { max-width:152px; }
-#selected-icons .unit-token { position:relative; overflow:hidden; flex:none; width:var(--token,36px); height:var(--token,36px); }
+#selected-icons .unit-token { min-height:0; padding:0; position:relative; overflow:hidden; flex:none; width:var(--token,36px); height:var(--token,36px); }
 #selected-icons .token-count { position:absolute; right:2px; bottom:1px; font:700 clamp(11px,calc(var(--token,36px) * .3),20px)/1 sans-serif; color:#fff; text-shadow:0 0 2px #000,0 0 2px #000,1px 1px #000; pointer-events:none; }
 
 /* A building uses the same slots with or without the management controls. */
@@ -159,13 +141,14 @@
   >#steward-controls input[type=range] { min-width:40px; width:50px; height:14px; }
   >#steward-controls output { width:18px; }
   >#steward-controls input[type=checkbox] { margin:0; }
-  >#steward-controls button { font-size:9px; line-height:10px; padding:1px 2px; }
+  >#steward-controls button { --button-height:16px; font-size:9px; line-height:10px; padding:1px 2px; }
 }
 #bottom-panel[data-frame=native] #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) >#steward-status { grid-area:report; align-self:start; }
 #bottom-panel[data-frame=native] #selection-content:has(>#steward-status:not([hidden])):has(>#steward-controls[hidden]) >#building-panel { padding-bottom:12px; }
 #bottom-panel[data-frame=native] #selection[data-type=enemy] #selection-content #selection-heading .eyebrow { display:block; }
 #bottom-panel[data-frame=native] #selection-content:has(>#production[hidden]):not(:has(>#steward-controls:not([hidden]))) >#building-panel { grid-row:1 / 3; }
 #bottom-panel[data-frame=native] #vassal-panel { font-size:10px; line-height:11px; }
+#bottom-panel[data-frame=native] #vassal-development { --button-height:20px; --button-padding:2px 6px; --button-font-size:10px; }
 #bottom-panel[data-frame=native] #vassal-squads { margin:0; line-height:11px; }
 #bottom-panel[data-frame=native] #vassal-panel input[type=range], #bottom-panel[data-frame=native] #vassal-chooser select { height:14px; }
 #bottom-panel[data-frame=native] #vassal-chooser select { font:inherit; padding:0; }
@@ -200,10 +183,10 @@
 .training-row { display:flex; align-items:center; gap:6px; min-height:25px; font-size:11px; }
 #training-multi:has(.training-page:not([hidden])) .training-row { min-height:22px; }
 #training-multi:has(.training-page:not([hidden])) { padding-right:40px; }
-.training-page { position:absolute; right:0; bottom:0; padding:1px 4px; font-size:10px; }
+.training-page { --button-height:20px; position:absolute; right:0; bottom:0; padding:1px 4px; font-size:10px; }
 .training-site { flex:0 1 108px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .training-tokens { display:flex; align-items:center; gap:2px; flex:1; min-width:0; overflow-x:auto; }
-#training-multi .unit-token { display:inline-flex; flex:none; width:18px; height:18px; padding:0; }
+#training-multi .unit-token { min-height:0; display:inline-flex; flex:none; width:18px; height:18px; padding:0; }
 .training-row .unit-token :is(.art-icon,.icon) { width:100%; height:100%; }
 /* Wide windows give the management controls room in the middle of the panel. */
 @media(min-width:1600px) {

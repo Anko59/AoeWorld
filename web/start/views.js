@@ -29,15 +29,15 @@ export function views() {
       <div class="intro-shade"></div>
       <div class="intro-caption"><span class="eyebrow">A WORLD AWAITS</span><p id="intro-line">Every story begins with a place.</p></div>
       <div class="intro-title">${logo}${rule}<p>A world to discover. A history to shape.</p></div>
-      <button id="skip-cinematic" class="quiet-button" type="button">Skip intro <span>· any key or click</span></button>
+      <button id="skip-cinematic" class="button-compact" type="button">Skip intro <span>· any key or click</span></button>
     </section>
     <section id="main-menu" class="entry-screen" aria-label="Main menu" hidden>
       <div class="menu-rail">
         ${logo}<p class="eyebrow menu-subtitle">A WORLD TO DISCOVER</p>${rule}
         <nav aria-label="Game modes">
-          <button id="single-player" class="gold-button primary" type="button"><span aria-hidden="true">⚔</span> Single Player <span aria-hidden="true">›</span></button>
-          <button id="load-game" class="gold-button" type="button"><span aria-hidden="true">⚑</span> Load Game <span aria-hidden="true">›</span></button>
-          ${['Multiplayer', 'Campaign', 'Settings'].map(name => `<button class="gold-button" type="button" disabled>${name}<small>Coming later</small></button>`).join('')}
+          <button id="single-player" class="button-large button-primary" type="button"><span aria-hidden="true">⚔</span> Single Player <span aria-hidden="true">›</span></button>
+          <button id="load-game" class="button-large" type="button"><span aria-hidden="true">⚑</span> Load Game <span aria-hidden="true">›</span></button>
+          ${['Multiplayer', 'Campaign', 'Settings'].map(name => `<button class="button-large" type="button" disabled>${name}<small>Coming later</small></button>`).join('')}
         </nav>
         ${rule}<p class="menu-note">Choose your colours.<br>Chart your corner of the world.</p>
       </div>
@@ -65,14 +65,14 @@ export function views() {
             </div>
           </section>
         </div>
-        <div class="setup-actions"><button id="setup-back" class="quiet-button" type="button">‹ Back to menu</button><p id="setup-status" role="status">Connecting to your world…</p><button id="start-game" class="gold-button primary" type="submit" disabled>Start Game <span aria-hidden="true">›</span></button></div>
+        <div class="setup-actions"><button id="setup-back" class="button-compact" type="button">‹ Back to menu</button><p id="setup-status" role="status">Connecting to your world…</p><button id="start-game" class="button-large button-primary" type="submit" disabled>Start Game <span aria-hidden="true">›</span></button></div>
       </form>
       <footer class="start-footer"><span>CHART A REAL PLACE. BEGIN YOUR STORY.</span><span>AOEWORLD</span></footer>
     </section>
     <section id="load-menu" class="entry-screen" aria-labelledby="load-title" hidden>
       <header class="setup-heading">${logo}<span class="eyebrow">SINGLE PLAYER · SAVED GAMES</span><h1 id="load-title">Load Game</h1></header>
       <div class="walnut-panel saves-panel"><p id="saves-status" role="status"></p><ul id="saves-list"></ul>
-        <div class="setup-actions"><button id="load-back" class="quiet-button" type="button">‹ Back to menu</button></div></div>
+        <div class="setup-actions"><button id="load-back" class="button-compact" type="button">‹ Back to menu</button></div></div>
       <footer class="start-footer"><span>RESUME WHERE YOU LEFT OFF.</span><span>AOEWORLD</span></footer>
     </section>
     <section id="loading-screen" class="entry-screen" aria-labelledby="loading-title" hidden>
@@ -81,8 +81,8 @@ export function views() {
         <p id="loading-location"></p><div id="loading-progress" role="progressbar" aria-label="Map preparation progress"><span></span></div>
         <p id="loading-estimate" aria-hidden="true"></p>
         <p id="loading-phase" role="status" aria-live="polite">Submitting your map request…</p>
-        <button id="loading-cancel" class="gold-button" type="button" disabled>Cancel</button>
-        <p id="loading-error" role="alert" hidden></p><button id="loading-back" class="gold-button" type="button" hidden>Back to setup</button>
+        <button id="loading-cancel" class="button-large" type="button" disabled>Cancel</button>
+        <p id="loading-error" role="alert" hidden></p><button id="loading-back" class="button-large" type="button" hidden>Back to setup</button>
       </div>
       <div class="loading-tip">${rule}<span class="eyebrow">FIELD NOTES</span><p id="loading-tip">Use the minimap to find your way across the landscape.</p></div>
     </section>`;

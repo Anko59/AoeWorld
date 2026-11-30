@@ -28,6 +28,13 @@ export function kindSprite(kind, size = 64) {
 }
 
 export const panelCrop = (role, region) => cropCanvas(catalog?.panels?.[role], region)?.toDataURL() ?? '';
+
+async function panelUrl(role) {
+  const canvas = cropCanvas(catalog?.panels?.[role]);
+  if (!canvas) return null;
+  const blob = await new Promise(resolve => canvas.toBlob(resolve));
+  return blob && URL.createObjectURL(blob);
+}
 const fallback = name => `<svg class="icon fallback-icon" aria-hidden="true"><use href="/interface/icons.svg#${name}"></use></svg>`;
 const validArt = art => art && /^(?:buildings\/)?[\w-]+\.(png|svg)$/.test(art.page)
   && ['x','y','width','height','page_width','page_height'].every(key => Number.isInteger(art[key]) && art[key]>=0)
@@ -111,6 +118,8 @@ export function initArt() {
       const image=new Image(); image.onload=()=>{pageImages.set(page,image);resolve();}; image.onerror=reject; image.src=`/asset-pack/${page}`;
     })));
     catalog=data;
+    const buttonFace = await panelUrl('button');
+    if (buttonFace) document.documentElement.style.setProperty('--ui-button-image', `url('${buttonFace}')`);
     hydrate();
     const sliders = ['track', 'fill', 'thumb', 'thumb-hover', 'thumb-active'];
     const crops = sliders.map(role => panelCrop('slider-' + role));
@@ -119,12 +128,8 @@ export function initArt() {
       document.getElementById('bottom-panel').dataset.sliderArt = 'native';
     }
     artDone();
-    const menu = cropCanvas(catalog.panels?.['menu-background']);
-    if (menu) {
-      // The full crop exceeds Chromium's CSS custom-property text limit.
-      const blob = await new Promise(resolve => menu.toBlob(resolve));
-      if (blob) document.documentElement.style.setProperty('--ui-menu-image', `url('${URL.createObjectURL(blob)}')`);
-    }
+    const menu = await panelUrl('menu-background');
+    if (menu) document.documentElement.style.setProperty('--ui-menu-image', `url('${menu}')`);
     for (const [role, key] of [['attack','attack'],['build','build-cursor'],['garrison','garrison']]) {
       const art = catalog.commands?.[key];
       if (art?.width > 64 || art?.height > 64) continue;
@@ -144,12 +149,6 @@ export function initArt() {
     // The native minimap frame is a 2:1 rhombus, the isometric projection itself.
     if (native && !document.getElementById('minimap').classList.contains('expanded')) document.getElementById('minimap-map').setAttribute('preserveAspectRatio','none');
     paintBackground('selection-portrait', catalog.panels?.portrait);
-    const button=catalog.panels?.button;
-    if (validArt(button)) {
-      const crop=background(button), style=document.documentElement.style;
-      style.setProperty('--ui-button-image',crop.image); style.setProperty('--ui-button-size',crop.size);
-      style.setProperty('--ui-button-position',crop.position);
-    }
     document.documentElement.dataset.interfaceArt=native && hasTop ? 'original' : 'icons';
   }).catch(()=>{ /* A missing local pack retains the complete SVG interface. */ });
 }

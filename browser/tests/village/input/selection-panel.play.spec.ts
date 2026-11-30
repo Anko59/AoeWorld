@@ -40,3 +40,20 @@ test("building portraits keep building selection when narrowing a group", async 
     path: `../.cache/showcase/building-portrait-${info.project.name}.png`,
   });
 });
+
+test("Enter on a unit portrait narrows the group", async ({ page }, info) => {
+  await inputFixture(
+    page,
+    info.project.name === "webgpu" ? "webgpu" : "webgl2",
+  );
+  await page.mouse.move(600, 330);
+  await page.mouse.down();
+  await page.mouse.move(760, 500, { steps: 3 });
+  await page.mouse.up();
+  const selection = page.locator("#selection");
+  await expect(selection).toHaveAttribute("data-count", "3");
+  await token(page, 3).press("Enter");
+  await expect(selection).toHaveAttribute("data-count", "1");
+  await expect(page.locator("#selection-name")).toHaveText("Villager");
+  await expect(page.locator("#selected-icons .unit-token")).toHaveCount(0);
+});

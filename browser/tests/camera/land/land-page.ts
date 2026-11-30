@@ -64,6 +64,7 @@ export type Land = {
 export async function landPage(
   page: Page,
   layout: Layout = "square",
+  { showControls = false } = {},
 ): Promise<Land["map"]> {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/pkg/aoe_client.js", (route) =>
@@ -92,11 +93,13 @@ export async function landPage(
   await expect
     .poll(() => page.evaluate(() => Reflect.has(window, "aoeNavigation")))
     .toBe(true);
-  // HTML buttons and text above the map are not what these tests look at.
-  await page.addStyleTag({
-    content:
-      "#map-navigation,#map-navigation button,#minimap-zoom,#minimap-title,#minimap-close{visibility:hidden!important}",
-  });
+  if (!showControls) {
+    // Exclude the controls from the land and fog pixel samples.
+    await page.addStyleTag({
+      content:
+        "#map-navigation,#map-navigation button,#minimap-zoom,#minimap-title,#minimap-close{visibility:hidden!important}",
+    });
+  }
   return page.evaluate(async (layout) => {
     const element = (id: string) => {
       const node = document.getElementById(id);

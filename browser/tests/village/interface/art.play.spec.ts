@@ -156,29 +156,37 @@ for (const available of [false, true]) {
           new RegExp(`/asset-pack/buildings/ui-de-${role}\\.svg|blob:`),
         );
       }
-      await expect(page.locator("html")).toHaveCSS(
-        "--ui-button-image",
-        /\/asset-pack\/buildings\/ui-de\.svg/,
+      await expect(page.locator("#research-loom")).toHaveCSS(
+        "background-image",
+        /blob:/,
       );
       await expect(page.locator("html")).toHaveCSS(
         "--ui-menu-image",
         /^url\(["']?(?:blob:|data:image\/png;base64,)/,
       );
-      const menuPixel = await page.evaluate(async () => {
-        const value = getComputedStyle(document.documentElement)
-          .getPropertyValue("--ui-menu-image")
-          .trim();
-        const image = new Image();
-        image.src = value.replace(/^url\(["']?/, "").replace(/["']?\)$/, "");
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1;
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("No menu crop canvas");
-        context.drawImage(image, 0, 0);
-        return Array.from(context.getImageData(0, 0, 1, 1).data);
+      const pixels = await page.evaluate(async () => {
+        const style = getComputedStyle(document.documentElement);
+        return Promise.all(
+          ["--ui-button-image", "--ui-menu-image"].map(async (name) => {
+            const value = style.getPropertyValue(name).trim();
+            const image = new Image();
+            image.src = value
+              .replace(/^url\(["']?/, "")
+              .replace(/["']?\)$/, "");
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("No interface crop canvas");
+            context.drawImage(image, 0, 0);
+            return Array.from(context.getImageData(0, 0, 1, 1).data);
+          }),
+        );
       });
-      expect(menuPixel).toEqual([221, 68, 51, 255]);
+      expect(pixels).toEqual([
+        [221, 68, 51, 255],
+        [221, 68, 51, 255],
+      ]);
       await expect(page.locator("#research-feudal-age")).toBeDisabled();
       await expect(page.locator("#research-feudal-age")).toHaveCSS(
         "filter",
