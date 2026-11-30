@@ -1,10 +1,14 @@
 const number = value => value.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
 function duration(seconds) {
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.round(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const remainder = seconds % 60;
+  const parts = [];
+  if (hours) parts.push(`${hours} h`);
+  if (minutes) parts.push(`${minutes} min`);
+  if (remainder || !parts.length) parts.push(`${remainder} s`);
+  return parts.join(' ');
 }
 
 export function createMapEstimate(el, readJson, picker) {
