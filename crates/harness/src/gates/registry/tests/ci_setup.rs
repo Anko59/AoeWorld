@@ -131,3 +131,21 @@ fn only_a_push_to_dev_leaves_the_reference_and_the_job_uploads_nothing_else() {
     // The map package is never an artifact (docs/geodata/licences.md).
     assert!(!block.contains("packages"));
 }
+
+#[test]
+fn the_game_score_build_never_has_the_token_and_the_run_does() {
+    let make = read("make/profiling.mk");
+    let goal: Vec<&str> = make
+        .lines()
+        .skip_while(|line| !line.starts_with("game-score-ci:"))
+        .skip(1)
+        .take(2)
+        .collect();
+    assert_eq!(goal.len(), 2, "{goal:?}");
+    // A build script of the code under test runs in the first container, the games in the second.
+    assert!(goal[0].contains("cargo build --release --locked -p aoe-harness"));
+    assert!(!goal[0].contains("GITHUB_TOKEN"), "{}", goal[0]);
+    assert!(goal[1].contains("-e GITHUB_TOKEN"));
+    assert!(goal[1].contains("target/release/aoe-harness game-score-ci"));
+    assert!(!goal[1].contains("cargo "), "{}", goal[1]);
+}

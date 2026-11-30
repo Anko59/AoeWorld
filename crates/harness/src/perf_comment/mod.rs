@@ -269,8 +269,9 @@ fn jobs(root: &Path, repo: &str, run: u64, running: Option<&Running>) -> Result<
 /// with the hidden marker. Anyone can quote the marker in a comment; only the
 /// bot's own comment is ever edited. `pages` is `gh api --paginate` output: one
 /// JSON array per page, concatenated (the image's gh 2.23 has no `--slurp`).
-/// Its id and its body.
-pub(crate) fn own_comment(pages: &str) -> Result<Option<(u64, String)>> {
+/// Every such comment (id and body), oldest first. There is one unless two writers created one at
+/// once.
+fn own_comments(pages: &str) -> Result<Vec<(u64, String)>> {
     #[derive(Deserialize)]
     struct User {
         login: String,
@@ -282,23 +283,27 @@ pub(crate) fn own_comment(pages: &str) -> Result<Option<(u64, String)>> {
         body: String,
         user: Option<User>,
     }
+    let mut found = Vec::new();
     for page in serde_json::Deserializer::from_str(pages).into_iter::<Vec<Comment>>() {
         let page = page.map_err(|error| format!("comments: {error}"))?;
-        let own = page.into_iter().find(|comment| {
-            comment
-                .user
-                .as_ref()
-                .is_some_and(|user| user.login == "github-actions[bot]")
-                && comment.body.starts_with(render::MARKER)
-        });
-        if let Some(comment) = own {
-            return Ok(Some((comment.id, comment.body)));
-        }
+        found.extend(
+            page.into_iter()
+                .filter(|comment| {
+                    comment
+                        .user
+                        .as_ref()
+                        .is_some_and(|user| user.login == "github-actions[bot]")
+                        && comment.body.starts_with(render::MARKER)
+                })
+                .map(|comment| (comment.id, comment.body)),
+        );
     }
-    Ok(None)
+    found.sort_by_key(|(id, _)| *id);
+    Ok(found)
 }
 
-fn existing_comment(root: &Path, repo: &str, pr: u64) -> Result<Option<(u64, String)>> {
+/// The workflow's own comments of the pull request, oldest first.
+fn existing_comments(root: &Path, repo: &str, pr: u64) -> Result<Vec<(u64, String)>> {
     let pages = gh_text(
         root,
         &[
@@ -307,7 +312,7 @@ fn existing_comment(root: &Path, repo: &str, pr: u64) -> Result<Option<(u64, Str
             &format!("repos/{repo}/issues/{pr}/comments?per_page=100"),
         ],
     )?;
-    own_comment(&pages)
+    own_comments(&pages)
 }
 
 /// The `gh` arguments that update the existing comment in place, or create
@@ -339,13 +344,47 @@ pub(crate) fn comment_args(
     }
 }
 
-fn upsert(root: &Path, repo: &str, pr: u64, existing: Option<u64>, body: &str) -> Result<()> {
+/// Writes the body into the comment `existing`, or into a new one; the id of the comment written,
+/// when `gh` says it (a new comment is named by the URL `gh pr comment` prints).
+fn upsert(
+    root: &Path,
+    repo: &str,
+    pr: u64,
+    existing: Option<u64>,
+    body: &str,
+) -> Result<Option<u64>> {
     let dir = tempfile::tempdir().map_err(|error| format!("temporary directory: {error}"))?;
     let file = dir.path().join("comment.md");
     fs::write(&file, body).map_err(|error| format!("{}: {error}", file.display()))?;
     let args = comment_args(existing, repo, pr, &file);
     let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-    gh_text(root, &argv).map(|_| ())
+    let printed = gh_text(root, &argv)?;
+    Ok(existing.or_else(|| comment_id(&printed)))
+}
+
+/// The id in `https://github.com/o/r/pull/7#issuecomment-123`, the last line `gh pr comment` prints.
+fn comment_id(printed: &str) -> Option<u64> {
+    printed
+        .lines()
+        .last()?
+        .rsplit_once("#issuecomment-")?
+        .1
+        .trim()
+        .parse()
+        .ok()
+}
+
+fn delete_comment(root: &Path, repo: &str, id: u64) -> Result<()> {
+    gh_text(
+        root,
+        &[
+            "api",
+            "--method",
+            "DELETE",
+            &format!("repos/{repo}/issues/comments/{id}"),
+        ],
+    )
+    .map(|_| ())
 }
 
 pub(crate) fn run() -> Result<()> {
@@ -381,8 +420,11 @@ pub(crate) fn run() -> Result<()> {
     // The game section is the `game-score` job's: keep it as it stands.
     let own = blocks::numbers_of(&numbers);
     settle::write_twice(
-        &mut || existing_comment(root, &repo, pr),
-        &mut |id, body| upsert(root, &repo, pr, id, body),
+        settle::Comments {
+            read: &mut || existing_comments(root, &repo, pr),
+            write: &mut |id, body| upsert(root, &repo, pr, id, body),
+            delete: &mut |id| delete_comment(root, &repo, id),
+        },
         &|existing| blocks::for_numbers_writer(&numbers, existing, run, &job_list),
         &|body| blocks::perf_of_run(body, run) == Some(own),
         settle::wait(),
@@ -408,8 +450,11 @@ pub(crate) fn publish_game(root: &Path, game: &str) -> Result<()> {
     }
     let own = game.trim();
     settle::write_twice(
-        &mut || existing_comment(root, &repo, pr),
-        &mut |id, body| upsert(root, &repo, pr, id, body),
+        settle::Comments {
+            read: &mut || existing_comments(root, &repo, pr),
+            write: &mut |id, body| upsert(root, &repo, pr, id, body),
+            delete: &mut |id| delete_comment(root, &repo, id),
+        },
         &|existing| blocks::for_game_writer(game, existing, run, &job_list),
         &|body| blocks::game_of_run(body, run) == Some(own),
         settle::wait(),

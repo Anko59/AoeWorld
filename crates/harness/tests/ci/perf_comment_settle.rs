@@ -1,13 +1,15 @@
 //! The performance comment has two writers (this command and the `game-score` job). A write that
-//! lands over the other writer's part is corrected: the command reads the comment again a moment
-//! after it writes, and writes once more when its own part is gone. Real command, scripted `gh`.
+//! lands over the other writer's part is corrected: the command reads the comments again a moment
+//! after it writes, drops the comment it created when an older one exists, and writes once more
+//! when its own part is gone. Real command, scripted `gh`.
 use super::{command, proof};
 use serde_json::json;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
-/// The first read of the comments finds none, the second finds the comment as the game writer
-/// left it when it composed before this writer's numbers existed: its own section of run 999 and
-/// a sentence where the numbers should be. Every write is kept in `writes/`.
+/// The first read of the comments finds none; the second finds two: the comment the game writer
+/// created (3), as it left it when it composed before this writer's numbers existed (its own
+/// section of run 999 and a sentence where the numbers should be), and the one this writer
+/// created (9). Every write is kept in `writes/`.
 const GH: &str = r#"#!/bin/sh
 printf '%s\n' "$*" >> "$F/calls"
 save() { n=$(ls "$F/writes" | wc -l); cp "$1" "$F/writes/$((n + 1))"; }
@@ -20,17 +22,15 @@ case "$1 $2" in
   'api --paginate')
     n=$(cat "$F/reads" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$F/reads"
     cat "$F/comments-$n.json" ;;
-  'api --method') save "${6#body=@}" ;;
-  'pr comment') save "$7" ;;
+  'api --method') [ "$3" = DELETE ] || save "${6#body=@}" ;;
+  'pr comment') save "$7"; echo 'https://github.com/o/r/pull/7#issuecomment-9' ;;
   *) echo "unexpected gh request: $*" >&2; exit 2 ;;
 esac
 "#;
 
 const GAME: &str = "<!-- aoe-game-score -->\n### Game score (informational)\n\nThe `game-score` job of [run 999](https://github.com/o/r/actions/runs/999): same game.\n<!-- /aoe-game-score -->";
 
-fn bot_comment(body: &str) -> String {
-    json!([{"id": 3, "user": {"login": "github-actions[bot]"}, "body": body}]).to_string()
-}
+const GAME_PLACEHOLDER: &str = "<!-- aoe-game-score -->\n### Game score (informational)\n\nThe `game-score` job is still running; it writes its part of this comment when it ends.\n<!-- /aoe-game-score -->";
 
 #[test]
 fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {
@@ -76,7 +76,14 @@ fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {
     let overwritten = format!(
         "<!-- aoe-perf-comment -->\n## CI performance numbers (informational)\n\n{GAME}\n\nThe `target-performance` job is still running; it writes its part of this comment when it ends.\n"
     );
-    fs::write(root.join("comments-2.json"), bot_comment(&overwritten)).unwrap();
+    let created = format!(
+        "<!-- aoe-perf-comment -->\n## CI performance numbers (informational)\n\n{GAME_PLACEHOLDER}\n\nThe `target-performance` job of [run 999](https://github.com/o/r/actions/runs/999) measured revision `revision-999`.\n"
+    );
+    let comments = json!([
+        {"id": 3, "user": {"login": "github-actions[bot]"}, "body": overwritten},
+        {"id": 9, "user": {"login": "github-actions[bot]"}, "body": created},
+    ]);
+    fs::write(root.join("comments-2.json"), comments.to_string()).unwrap();
 
     let output = proof(
         command(root, "perf-comment")
@@ -112,6 +119,11 @@ fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {
     );
     assert!(
         calls.find("pr comment").unwrap() < calls.find("--method PATCH").unwrap(),
+        "{calls}"
+    );
+    // The comment this writer created is the newer of the two: it goes, the older one stays.
+    assert!(
+        calls.contains("api --method DELETE repos/o/r/issues/comments/9"),
         "{calls}"
     );
     let last = &writes[1];

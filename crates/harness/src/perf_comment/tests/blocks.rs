@@ -7,7 +7,7 @@ use crate::perf_comment::{
         game_placeholder, numbers_of, perf_of_run, perf_placeholder, with_game,
     },
     render::HEADER,
-    settle::write_twice,
+    settle::{Comments, write_twice},
 };
 use std::{cell::RefCell, time::Duration};
 
@@ -135,35 +135,62 @@ fn placeholder_over_numbers() -> String {
     compose(&game(7), &perf_placeholder(&jobs))
 }
 
-/// What a read of the comments gives: nothing, a comment (id and body) or an error.
-type Read = Result<Option<(u64, String)>, String>;
+/// What a read of the comments gives: the workflow's own comments (id and body), or an error.
+type Read = Result<Vec<(u64, String)>, String>;
 
+/// The comments as the other writer and GitHub leave them, read by read.
 struct Script {
     reads: RefCell<Vec<Read>>,
     writes: RefCell<Vec<(Option<u64>, String)>>,
+    deleted: RefCell<Vec<u64>>,
+    /// The id GitHub gives a comment that a write creates.
+    created: u64,
 }
 
 impl Script {
     fn new(reads: Vec<Read>) -> Self {
+        Self::creating(reads, 100)
+    }
+
+    fn creating(reads: Vec<Read>, created: u64) -> Self {
         Self {
             reads: RefCell::new(reads.into_iter().rev().collect()),
             writes: RefCell::new(Vec::new()),
+            deleted: RefCell::new(Vec::new()),
+            created,
         }
+    }
+
+    fn settle(
+        &self,
+        compose: &dyn Fn(Option<&str>) -> String,
+        own: &dyn Fn(&str) -> bool,
+    ) -> Result<usize, String> {
+        write_twice(
+            Comments {
+                read: &mut || self.reads.borrow_mut().pop().expect("a scripted read"),
+                write: &mut |id, body| {
+                    self.writes.borrow_mut().push((id, body.to_owned()));
+                    Ok(Some(id.unwrap_or(self.created)))
+                },
+                delete: &mut |id| {
+                    self.deleted.borrow_mut().push(id);
+                    Ok(())
+                },
+            },
+            compose,
+            own,
+            Duration::from_millis(1),
+        )
     }
 
     /// Plays the game writer against the script and says how often it wrote.
     fn game_writer(&self) -> Result<usize, String> {
         let jobs = [job("target-performance", None)];
         let own = game(7);
-        write_twice(
-            &mut || self.reads.borrow_mut().pop().expect("a scripted read"),
-            &mut |id, body| {
-                self.writes.borrow_mut().push((id, body.to_owned()));
-                Ok(())
-            },
+        self.settle(
             &|existing| for_game_writer(&own, existing, 7, &jobs),
             &|body| game_of_run(body, 7) == Some(own.trim()),
-            Duration::from_millis(1),
         )
     }
 
@@ -171,17 +198,15 @@ impl Script {
         let jobs = [job("game-score", None)];
         let comment = format!("{HEADER}{}", numbers(7));
         let own = numbers_of(&comment).to_owned();
-        write_twice(
-            &mut || self.reads.borrow_mut().pop().expect("a scripted read"),
-            &mut |id, body| {
-                self.writes.borrow_mut().push((id, body.to_owned()));
-                Ok(())
-            },
+        self.settle(
             &|existing| for_numbers_writer(&comment, existing, 7, &jobs),
             &|body| perf_of_run(body, 7) == Some(own.as_str()),
-            Duration::from_millis(1),
         )
     }
+}
+
+fn one(id: u64, body: String) -> Read {
+    Ok(vec![(id, body)])
 }
 
 #[test]
@@ -189,8 +214,8 @@ fn a_game_part_written_over_by_a_placeholder_is_written_again_with_both_parts() 
     // The performance writer composed before the game section existed and wrote after it: the
     // second read shows the placeholder where the game section was.
     let script = Script::new(vec![
-        Ok(Some((5, format!("{HEADER}{}", numbers(7))))),
-        Ok(Some((5, placeholder_over_game()))),
+        one(5, format!("{HEADER}{}", numbers(7))),
+        one(5, placeholder_over_game()),
     ]);
     assert_eq!(script.game_writer(), Ok(2));
     let writes = script.writes.borrow();
@@ -205,8 +230,8 @@ fn a_game_part_written_over_by_a_placeholder_is_written_again_with_both_parts() 
 #[test]
 fn a_performance_part_written_over_by_a_placeholder_is_written_again_with_both_parts() {
     let script = Script::new(vec![
-        Ok(Some((5, compose(&game(7), "nothing yet")))),
-        Ok(Some((5, placeholder_over_numbers()))),
+        one(5, compose(&game(7), "nothing yet")),
+        one(5, placeholder_over_numbers()),
     ]);
     assert_eq!(script.numbers_writer(), Ok(2));
     let last = script.writes.borrow()[1].1.clone();
@@ -218,31 +243,30 @@ fn a_performance_part_written_over_by_a_placeholder_is_written_again_with_both_p
 #[test]
 fn a_part_that_is_still_there_is_written_once() {
     let script = Script::new(vec![
-        Ok(Some((5, format!("{HEADER}{}", numbers(7))))),
-        Ok(Some((5, both()))),
+        one(5, format!("{HEADER}{}", numbers(7))),
+        one(5, both()),
     ]);
     assert_eq!(script.game_writer(), Ok(1));
     assert_eq!(script.writes.borrow().len(), 1);
+    assert!(script.deleted.borrow().is_empty());
 }
 
 #[test]
 fn a_comment_created_by_the_first_write_is_found_by_the_second_read() {
-    let script = Script::new(vec![Ok(None), Ok(Some((9, both())))]);
+    let script = Script::new(vec![Ok(vec![]), one(100, both())]);
     assert_eq!(script.game_writer(), Ok(1));
     assert_eq!(
         script.writes.borrow()[0].0,
         None,
         "the first write creates it"
     );
+    assert!(script.deleted.borrow().is_empty());
 }
 
 #[test]
 fn a_second_read_that_fails_leaves_the_first_write_standing() {
-    for second in [Err("gh: 502".to_owned()), Ok(None)] {
-        let script = Script::new(vec![
-            Ok(Some((5, format!("{HEADER}{}", numbers(7))))),
-            second,
-        ]);
+    for second in [Err("gh: 502".to_owned()), Ok(vec![])] {
+        let script = Script::new(vec![one(5, format!("{HEADER}{}", numbers(7))), second]);
         assert_eq!(script.game_writer(), Ok(1));
         assert_eq!(script.writes.borrow().len(), 1);
     }
@@ -254,8 +278,8 @@ fn the_second_write_comes_from_what_is_read_then_and_not_from_the_first_read() {
     let placeholder = game_placeholder(&[job("game-score", None)]).expect("placeholder");
     let newer = compose(&placeholder, &numbers(8));
     let script = Script::new(vec![
-        Ok(Some((5, format!("{HEADER}{}", numbers(7))))),
-        Ok(Some((5, newer))),
+        one(5, format!("{HEADER}{}", numbers(7))),
+        one(5, newer),
     ]);
     assert_eq!(script.game_writer(), Ok(2));
     let last = script.writes.borrow()[1].1.clone();
@@ -266,4 +290,68 @@ fn the_second_write_comes_from_what_is_read_then_and_not_from_the_first_read() {
         "numbers of another run are not kept"
     );
     assert!(last.contains("The `target-performance` job is still running"));
+}
+
+#[test]
+fn two_writers_that_each_create_a_comment_leave_the_oldest_with_both_parts() {
+    // Both read no comment. The numbers writer created 40, this game writer created 41; the later
+    // one deletes its own and writes its part into the oldest.
+    let first = compose(
+        &game_placeholder(&[job("game-score", None)]).expect("p"),
+        &numbers(7),
+    );
+    let script = Script::creating(vec![Ok(vec![]), Ok(vec![(40, first), (41, both())])], 41);
+    assert_eq!(script.game_writer(), Ok(2));
+    assert_eq!(*script.deleted.borrow(), [41]);
+    let writes = script.writes.borrow();
+    assert_eq!(writes[0].0, None);
+    assert_eq!(
+        writes[1].0,
+        Some(40),
+        "the older comment is the one that stays"
+    );
+    assert_eq!(game_of_run(&writes[1].1, 7), Some(game(7).as_str()));
+    assert_eq!(perf_of_run(&writes[1].1, 7), Some(numbers(7).trim()));
+}
+
+#[test]
+fn the_writer_of_the_older_of_two_comments_keeps_it_and_leaves_the_other_to_its_writer() {
+    let script = Script::creating(
+        vec![
+            Ok(vec![]),
+            Ok(vec![(40, both()), (41, placeholder_over_game())]),
+        ],
+        40,
+    );
+    assert_eq!(script.game_writer(), Ok(1));
+    assert!(
+        script.deleted.borrow().is_empty(),
+        "the other writer deletes its own"
+    );
+    assert_eq!(script.writes.borrow().len(), 1);
+}
+
+#[test]
+fn a_writer_that_updated_a_comment_never_deletes_one() {
+    let script = Script::new(vec![
+        one(5, format!("{HEADER}{}", numbers(7))),
+        Ok(vec![(5, both()), (6, placeholder_over_game())]),
+    ]);
+    assert_eq!(script.game_writer(), Ok(1));
+    assert!(script.deleted.borrow().is_empty());
+}
+
+#[test]
+fn the_comment_a_new_write_made_is_named_by_the_url_gh_prints() {
+    use crate::perf_comment::comment_id;
+    assert_eq!(
+        comment_id("https://github.com/o/r/pull/7#issuecomment-4567\n"),
+        Some(4567)
+    );
+    assert_eq!(
+        comment_id("warning\nhttps://github.com/o/r/pull/7#issuecomment-9"),
+        Some(9)
+    );
+    assert_eq!(comment_id("https://github.com/o/r/pull/7"), None);
+    assert_eq!(comment_id(""), None);
 }

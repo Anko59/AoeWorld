@@ -1,7 +1,7 @@
 //! Fixture artifact directories, rendered tables and the in-place comment
 //! arguments. All `gh` and download flows stay behind pure seams.
 use super::reports::{self, Report, WasmRule};
-use super::{comment_args, epoch_seconds, format_duration, own_comment, parse_jobs_at, render};
+use super::{comment_args, epoch_seconds, format_duration, own_comments, parse_jobs_at, render};
 use std::{fs, path::Path};
 use tempfile::tempdir;
 
@@ -419,10 +419,10 @@ fn the_comment_is_updated_in_place_through_its_id() {
            [{{"id": 3, "body": "{marker}\n## CI", "user": {{"login": "github-actions[bot]"}}}},
             {{"id": 4, "body": "{marker}\n## CI", "user": {{"login": "github-actions[bot]"}}}}]"#
     );
-    assert_eq!(own_comment(&pages).unwrap().map(|(id, _)| id), Some(3));
-    assert_eq!(own_comment("[]").unwrap(), None);
-    assert_eq!(own_comment("").unwrap(), None);
-    assert!(own_comment("{").is_err());
+    let found = own_comments(&pages).unwrap();
+    assert_eq!(found.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [3, 4]);
+    assert!(own_comments("[]").unwrap().is_empty() && own_comments("").unwrap().is_empty());
+    assert!(own_comments("{").is_err());
     let body = Path::new("/scratch/comment.md");
     assert_eq!(
         comment_args(Some(42), "o/r", 7, body),

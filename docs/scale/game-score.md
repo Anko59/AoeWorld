@@ -292,7 +292,9 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    more from what it now reads (`settle.rs`, `AOE_COMMENT_SETTLE_MS`). The job summary of a run shows the section and the terminal table too.
 
 The job's token reaches the orchestrating process (the reference, the comment) and not the build or
-the games of the code under test.
+the games of the code under test: the build runs in a container that has no token, and the orchestrator takes
+the token out of the environment of every child it starts. Only a run of the repository's own `dev` makes a
+reference.
 
 ### What it costs
 

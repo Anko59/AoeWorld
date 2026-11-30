@@ -7,7 +7,10 @@ fn listing(items: &[(&str, bool, u64, &str)]) -> String {
         .map(|(name, expired, run, branch)| {
             json!({
                 "name": name, "expired": expired,
-                "workflow_run": {"id": run, "head_branch": branch}
+                "workflow_run": {
+                    "id": run, "head_branch": branch,
+                    "repository_id": 77, "head_repository_id": 77
+                }
             })
         })
         .collect();
@@ -53,9 +56,27 @@ fn an_artifact_without_its_run_is_skipped_and_a_broken_listing_is_an_error() {
     let name = "game-score-0123456789abcdef";
     let text = json!({"artifacts": [
         {"name": name, "expired": false, "workflow_run": null},
-        {"name": name, "expired": false, "workflow_run": {"id": 9, "head_branch": "dev"}}
+        {"name": name, "expired": false, "workflow_run": {
+            "id": 9, "head_branch": "dev", "repository_id": 77, "head_repository_id": 77
+        }}
     ]})
     .to_string();
     assert_eq!(dev_run(&text, name).expect("listing"), Some(9));
     assert!(dev_run("{", name).is_err());
+}
+
+#[test]
+fn a_fork_with_a_branch_named_dev_is_not_the_repositorys_dev() {
+    let name = "game-score-0123456789abcdef";
+    let text = json!({"artifacts": [
+        {"name": name, "expired": false, "workflow_run": {
+            "id": 50, "head_branch": "dev", "repository_id": 77, "head_repository_id": 4321
+        }},
+        {"name": name, "expired": false, "workflow_run": {"id": 40, "head_branch": "dev"}},
+        {"name": name, "expired": false, "workflow_run": {
+            "id": 30, "head_branch": "dev", "repository_id": 77, "head_repository_id": 77
+        }}
+    ]})
+    .to_string();
+    assert_eq!(dev_run(&text, name).expect("listing"), Some(30));
 }

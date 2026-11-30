@@ -30,11 +30,22 @@ struct Artifact {
 struct WorkflowRun {
     id: u64,
     head_branch: Option<String>,
+    repository_id: Option<u64>,
+    head_repository_id: Option<u64>,
+}
+
+impl WorkflowRun {
+    /// A run of the repository's own `dev`: a fork's branch named `dev` is not one.
+    fn is_dev(&self) -> bool {
+        self.head_branch.as_deref() == Some("dev")
+            && self.repository_id.is_some()
+            && self.repository_id == self.head_repository_id
+    }
 }
 
 /// The newest run of `dev` whose artifact `name` has not expired, from the answer of GitHub's
-/// artifact listing (newest first). Only `dev` is trusted: a pull request's own entry is the
-/// result of code nobody has merged.
+/// artifact listing (newest first). Only the repository's own `dev` is trusted: a pull request's own
+/// entry is the result of code nobody has merged, and a fork can name a branch `dev`.
 pub(super) fn dev_run(listing: &str, name: &str) -> Result<Option<u64>, BoxError> {
     let listing: Listing = serde_json::from_str(listing)?;
     Ok(listing
@@ -42,7 +53,7 @@ pub(super) fn dev_run(listing: &str, name: &str) -> Result<Option<u64>, BoxError
         .into_iter()
         .filter(|artifact| artifact.name == name && !artifact.expired)
         .filter_map(|artifact| artifact.workflow_run)
-        .find(|run| run.head_branch.as_deref() == Some("dev"))
+        .find(|run| run.is_dev())
         .map(|run| run.id))
 }
 
