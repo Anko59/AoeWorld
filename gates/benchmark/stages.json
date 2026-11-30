@@ -1,0 +1,13 @@
+{
+ "doc": "The stages of the nightly benchmark game (#1109, step 5): the tick each is taken at, as a list of what is on the map. Pull requests start from a stage, let it settle, then measure. Recipe: docs/scale/benchmark-stages.md.",
+ "stages": [
+  {"id": "early", "tick": 18000},
+  {"id": "middle", "tick": 72000},
+  {"id": "late", "tick": 216000}
+ ],
+ "settle": 1200,
+ "measure": 600,
+ "seats": 100,
+ "jobs": 4,
+ "job_minutes": 340
+}

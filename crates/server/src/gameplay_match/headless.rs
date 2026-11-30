@@ -7,6 +7,7 @@
 //! wants it. Every slot is an AI seat played by the Rust AI in process, except
 //! slot 0 when the plan asks for a person (`human`).
 mod human;
+mod stage;
 
 use super::{MatchRules, StartUnits, install, launch};
 use crate::{AiRuntime, AppState, Config, GameplayService};

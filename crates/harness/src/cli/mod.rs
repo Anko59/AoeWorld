@@ -51,6 +51,8 @@ enum Command {
     BenchmarkPool(game_score::pool::MakeOptions),
     /// Say whether gates/benchmark/pool.json still matches the map generator (`make benchmark-pool-check`); never fails for that.
     BenchmarkPoolCheck,
+    /// Play the nightly benchmark game on the place of the day and keep its stages (`make benchmark-stages`).
+    BenchmarkStages(game_score::stages::Options),
     ScopeCheck {
         #[arg(long)]
         revision: Option<String>,

@@ -19,6 +19,7 @@ pub(crate) mod pool;
 pub(crate) mod pr;
 mod report;
 mod scenarios;
+pub(crate) mod stages;
 mod staging;
 #[cfg(test)]
 mod tests;

@@ -71,6 +71,12 @@ benchmark-pool-steps:
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-geodata --bin aoe-map-worker
 	@$(GEODATA_RUN) cargo run --release --locked -p aoe-harness -- benchmark-pool $(BENCHMARK_POOL_ARGS)
 
+# The nightly benchmark game (gates/benchmark/stages.json): plays the place of the day and writes its
+# stage lists into .cache/benchmark/stages. BENCHMARK_STAGES_ARGS: --place <id>, --from <checkpoint>,
+# --budget-minutes <n>. Heavy: run it through the memory broker.
+benchmark-stages: job-bootstrap
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
+
 # Says whether gates/benchmark/pool.json still matches the map generator; fails nothing.
 benchmark-pool-check: job-bootstrap
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- benchmark-pool-check

@@ -59,6 +59,7 @@ pub(super) fn run(
         Command::GatesDocs => gates::docs_generate(Path::new("."))?,
         Command::GameMap(options) => game_map::run(options)?,
         Command::BenchmarkPool(options) => game_score::pool::make(options)?,
+        Command::BenchmarkStages(options) => game_score::stages::run(options)?,
         Command::BenchmarkPoolCheck => game_score::pool::check(&std::env::current_dir()?)?,
         Command::ScopeCheck { revision } => {
             gates::scopes::inspect(Path::new("."), revision.as_deref())?

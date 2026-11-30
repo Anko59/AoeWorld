@@ -267,3 +267,42 @@ async fn without_a_person_nothing_is_delivered_and_the_viewer_work_drains() {
     let _ = game.take_viewer_micros();
     assert_eq!(game.take_viewer_micros(), ViewerMicros::default());
 }
+
+#[tokio::test]
+async fn a_match_laid_from_its_stage_list_seats_the_same_players_and_their_units() {
+    let (directory, hash) = stored_package();
+    let plan = HeadlessPlan {
+        human: true,
+        ..plan(&directory, &hash, 7)
+    };
+    let game = HeadlessMatch::start(&plan).await.expect("a headless match");
+    for _ in 0..50 {
+        game.tick().await;
+    }
+    let list = game
+        .gameplay()
+        .inspect_scale_world(|world| world.stage_list())
+        .await;
+    let (laid, applied) = HeadlessMatch::from_stage(&plan, &list)
+        .await
+        .expect("a match laid from the list");
+    assert_eq!(applied.units_skipped, 0, "{applied:?}");
+    assert_eq!(applied.units_placed, list.units.len());
+    let humans: Vec<bool> = laid
+        .gameplay()
+        .slot_infos()
+        .await
+        .iter()
+        .map(|slot| slot.human)
+        .collect();
+    assert_eq!(humans, [true, false, false]);
+    let again = laid
+        .gameplay()
+        .inspect_scale_world(|world| world.stage_list())
+        .await;
+    assert_eq!(again.units, list.units, "the same units on the same tiles");
+    for _ in 0..20 {
+        laid.tick().await;
+    }
+    assert!(laid.human_orders().await == 0, "no order before tick 300");
+}
