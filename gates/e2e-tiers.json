@@ -25,17 +25,7 @@
     { "paths": ["web/map-jobs.js"], "specs": ["tests/map-jobs.play.spec.ts", "tests/camera/land/**"] },
     { "paths": ["web/start/**", "web/art/**"], "specs": ["tests/start/**", "tests/village/interface/**"] },
     { "paths": ["web/dev/**", "browser/bench/**"], "specs": ["tests/rendering/performance/**", "tests/tooling/**"] },
-    { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] },
-    { "paths": ["browser/tests/camera/**"], "specs": ["tests/camera/**"] },
-    { "paths": ["browser/tests/country/**"], "specs": ["tests/country/**"] },
-    { "paths": ["browser/tests/landscape/**"], "specs": ["tests/landscape/**"] },
-    { "paths": ["browser/tests/memory/**"], "specs": ["tests/memory/**"] },
-    { "paths": ["browser/tests/proofs/**"], "specs": ["tests/proofs/**"] },
-    { "paths": ["browser/tests/rendering/**"], "specs": ["tests/rendering/**"] },
-    { "paths": ["browser/tests/showcase/**"], "specs": ["tests/showcase/**"] },
-    { "paths": ["browser/tests/start/**"], "specs": ["tests/start/**"] },
-    { "paths": ["browser/tests/tooling/**"], "specs": ["tests/tooling/**"] },
-    { "paths": ["browser/tests/village/**"], "specs": ["tests/village/**"] }
+    { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
   ],
   "pull_request": [
     "tests/play.spec.ts",

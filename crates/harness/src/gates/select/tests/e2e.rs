@@ -293,3 +293,21 @@ fn the_fingerprint_changes_with_the_tiers() {
     changed.e2e.pull_request.pop();
     assert_ne!(before, changed.fingerprint().unwrap());
 }
+
+#[test]
+fn a_helper_or_fixture_under_browser_tests_runs_every_spec_because_other_directories_import_it() {
+    for path in [
+        "browser/tests/village/fixtures/resources.ts",
+        "browser/tests/rendering/fixtures/owners.ts",
+        "browser/tests/synthetic-map.ts",
+    ] {
+        let (tier, count, specs) = e2e(&[path]);
+        assert_eq!((tier, count, specs.len()), (E2eTier::Full, 4, 0), "{path}");
+    }
+    // The wire goldens are read by Rust protocol tests, not by a spec.
+    let (tier, _, specs) = e2e(&["browser/tests/wire/combat.ts"]);
+    assert_eq!(
+        (tier, specs.len()),
+        (E2eTier::PullRequest, tiers().pull_request.len())
+    );
+}

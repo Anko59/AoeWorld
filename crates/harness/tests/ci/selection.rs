@@ -30,6 +30,12 @@ fn dispatch_base_and_cadence_are_recomputed_by_both_cli_commands() {
         include_bytes!("../../../../gates/ci-rules.json"),
     )
     .unwrap();
+    fs::write(
+        root.join("gates/e2e-tiers.json"),
+        include_bytes!("../../../../gates/e2e-tiers.json"),
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("browser/tests")).unwrap();
     // The selection reads the crate graph: a one-crate workspace is enough.
     fs::create_dir_all(root.join("crates/fixture/src")).unwrap();
     fs::write(
