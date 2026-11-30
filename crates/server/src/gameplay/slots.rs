@@ -123,7 +123,7 @@ impl GameplayService {
         mut names: BTreeMap<PlayerId, String>,
         checkpoint: Option<(
             crate::gameplay_match::history::SavedHistory,
-            std::path::PathBuf,
+            Option<Arc<tempfile::TempDir>>,
         )>,
     ) -> Self {
         let primary_unit_id = setups.first().map_or(EntityId(0), |s| s.primary_unit_id);
@@ -173,7 +173,7 @@ impl GameplayService {
         }
         let history = Arc::new(match checkpoint {
             Some((saved, directory)) => {
-                crate::gameplay_match::history::History::restored(&mut world, saved, &directory)
+                crate::gameplay_match::history::History::restored(&mut world, saved, directory)
             }
             None => crate::gameplay_match::history::History::new(&mut world),
         });

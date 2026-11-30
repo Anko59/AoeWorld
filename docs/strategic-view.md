@@ -143,8 +143,10 @@ The server publishes an initial sample, a sample every five simulation seconds
 and a final partial interval. Deaths, deposits and villager-count changes
 update counters as they occur. A bounded queue feeds the journal writer outside
 the tick loop. Saving seals a journal prefix and saves its cursor with the
-counters. Restoring an earlier save starts a new journal after that prefix.
-A save moved without its journal starts reporting at the restored tick.
+counters. The save owns its adjacent `.statistics` directory. Restoring an
+earlier save starts a new journal and retains its own links to the sealed
+files. Deleting a save releases its links. A save moved without its
+statistics directory starts reporting at the restored tick.
 
 The drawer requests only the open view and subscribes to its tail while
 visible. Each player receives their own realm's data and witnessed encounters.

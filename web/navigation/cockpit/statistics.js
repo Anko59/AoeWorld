@@ -132,7 +132,8 @@ export function initStatistics(body) {
         if (zoom === 'beginning') {
           query.set('from', page * PAGE_SECONDS * hz);
           query.set('until', (page + 1) * PAGE_SECONDS * hz);
-        } else if (!initial && through != null) query.set('after', through);
+        }
+        if (!initial && through != null) query.set('after', through);
         else if (zoom === 'recent') query.set('recent', PAGE_SECONDS);
         const response = await fetch(`/match/history?${query}`, { signal, headers: { 'X-AoeWorld-Controller-Token': token } });
         if (response.status === 409 || response.status === 401) {
@@ -145,13 +146,15 @@ export function initStatistics(body) {
         const data = await response.json();
         if (signal.aborted) return;
         if (localStorage.getItem('aoeworld.resume-token') !== token) continue;
-        const redraw = initial || data.rows.length || data.now - now >= 5 * hz;
+        const pageEnd = (page + 1) * PAGE_SECONDS * data.hz;
+        const hasNextPage = zoom === 'beginning' && now <= pageEnd && data.now > pageEnd;
+        const redraw = initial || data.rows.length || data.now - now >= 5 * hz || hasNextPage;
         ({ world, now, hz, opponents, available_through: through } = data);
         rows = initial ? data.rows : [...rows, ...data.rows];
         if (zoom === 'recent') rows = rows.filter(row => row.tick >= now - PAGE_SECONDS * hz);
         if (rows.length >= CLIENT_ROWS) { initial = true; continue; }
         if (redraw) render();
-        if (zoom === 'beginning') return;
+        if (zoom === 'beginning' && now > pageEnd && through >= pageEnd) return;
         initial = false;
         if (through == null || data.rows.length === 0) await pause(750);
       } catch (error) {

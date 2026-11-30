@@ -43,8 +43,35 @@ pub(crate) struct SavedHistory {
 }
 
 struct Imported {
-    folder: PathBuf,
+    folder: Arc<TempDir>,
     segments: Vec<Prefix>,
+}
+
+impl SavedHistory {
+    pub(crate) fn pin(&self, directory: &Path) -> io::Result<Option<Arc<TempDir>>> {
+        let Some(parent) = directory.parent().filter(|_| directory.is_dir()) else {
+            return Ok(None);
+        };
+        let make = || {
+            tempfile::Builder::new()
+                .prefix(".loaded-history-")
+                .tempdir_in(parent)
+        };
+        let pinned = make().or_else(|_| tempfile::tempdir())?;
+        copy_segments(directory, pinned.path(), &self.segments, false)?;
+        Ok(Some(Arc::new(pinned)))
+    }
+}
+
+fn copy_segments(source: &Path, target: &Path, segments: &[Prefix], sync: bool) -> io::Result<()> {
+    for prefix in segments {
+        if let Some(path) = seal::resolve(source, prefix).filter(|path| path.is_dir())
+            && let Some(output) = seal::resolve(target, prefix)
+        {
+            seal::copy(&path, &output, sync)?;
+        }
+    }
+    Ok(())
 }
 
 enum Job {
@@ -53,7 +80,7 @@ enum Job {
         _pair_space: Option<OwnedSemaphorePermit>,
     },
     Seal {
-        folder: PathBuf,
+        folder: Arc<TempDir>,
         through: u64,
         complete: oneshot::Sender<io::Result<Option<Prefix>>>,
         admission: tokio::sync::OwnedMutexGuard<()>,
@@ -96,18 +123,22 @@ impl History {
         Self::with_prefix(world, None, None)
     }
 
-    pub(crate) fn restored(world: &mut GameWorld, saved: SavedHistory, save_dir: &Path) -> Self {
-        let folder = seal::directory(save_dir);
-        let segments = saved
-            .segments
-            .into_iter()
-            .filter(|prefix| seal::resolve(&folder, prefix).is_some_and(|path| path.is_dir()))
-            .collect();
-        Self::with_prefix(
-            world,
-            Some(saved.counters),
-            Some(Imported { folder, segments }),
-        )
+    pub(crate) fn restored(
+        world: &mut GameWorld,
+        saved: SavedHistory,
+        folder: Option<Arc<TempDir>>,
+    ) -> Self {
+        let imported = folder.map(|folder| {
+            let segments = saved
+                .segments
+                .into_iter()
+                .filter(|prefix| {
+                    seal::resolve(folder.path(), prefix).is_some_and(|path| path.is_dir())
+                })
+                .collect();
+            Imported { folder, segments }
+        });
+        Self::with_prefix(world, Some(saved.counters), imported)
     }
 
     fn with_prefix(
@@ -230,7 +261,7 @@ impl History {
     pub(crate) async fn seal(
         &self,
         checkpoint: Option<(StatisticsCheckpoint, Option<u64>)>,
-        folder: PathBuf,
+        folder: Arc<TempDir>,
     ) -> io::Result<Option<SavedHistory>> {
         let Some((counters, through)) = checkpoint else {
             return Ok(None);
@@ -239,6 +270,14 @@ impl History {
         if let Some(journal) = &self.journal {
             if let Some(imported) = &journal.imported {
                 segments.clone_from(&imported.segments);
+                let prefixes = segments.clone();
+                let source = imported.folder.clone();
+                let target = folder.clone();
+                tokio::task::spawn_blocking(move || {
+                    copy_segments(source.path(), target.path(), &prefixes, true)
+                })
+                .await
+                .map_err(io::Error::other)??;
             }
             if let Some(through) = through {
                 let admission = journal.seals.clone().lock_owned().await;
@@ -310,7 +349,7 @@ impl Journal {
                     }
                     Job::Seal { folder, through, complete, admission } => {
                         let committed = *committed_tx.borrow();
-                        let result = committed.map(|at| seal::prefix(worker_root.path(), &folder, at.min(through))).transpose();
+                        let result = committed.map(|at| seal::prefix(worker_root.path(), folder.path(), at.min(through))).transpose();
                         let _ = complete.send(result);
                         drop(admission);
                     }
@@ -332,11 +371,9 @@ impl Journal {
     fn segments(&self) -> Vec<(PathBuf, u64)> {
         let mut segments = Vec::new();
         if let Some(imported) = &self.imported {
-            segments.extend(
-                imported.segments.iter().filter_map(|p| {
-                    seal::resolve(&imported.folder, p).map(|path| (path, p.through))
-                }),
-            );
+            segments.extend(imported.segments.iter().filter_map(|p| {
+                seal::resolve(imported.folder.path(), p).map(|path| (path, p.through))
+            }));
         }
         if let Some(through) = *self.committed.borrow() {
             segments.push((self.root.path().to_owned(), through));

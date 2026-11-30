@@ -142,7 +142,7 @@ async fn encounter_backpressure_marks_a_gap_and_keeps_the_final_sample() {
 
 #[tokio::test]
 async fn a_sealed_cut_excludes_the_future_of_the_live_branch() {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = Arc::new(tempfile::tempdir().unwrap());
     let (mut world, _) = GameWorld::default_with_village(aoe_core::Seed(5));
     let history = History::new(&mut world);
     let step_to = |world: &mut GameWorld, at: u64| {
@@ -154,7 +154,7 @@ async fn a_sealed_cut_excludes_the_future_of_the_live_branch() {
     step_to(&mut world, STEP + STEP / 2);
     let snapshot = history.checkpoint(&world);
     let saved = history
-        .seal(snapshot, directory.path().to_owned())
+        .seal(snapshot, directory.clone())
         .await
         .unwrap()
         .unwrap();
@@ -171,7 +171,7 @@ async fn a_sealed_cut_excludes_the_future_of_the_live_branch() {
     .unwrap()
     .unwrap();
     let prefix = &saved.segments[0];
-    let path = seal::resolve(&seal::directory(directory.path()), prefix).unwrap();
+    let path = seal::resolve(directory.path(), prefix).unwrap();
     let windows = archive::read(&path, PlayerId(0), 0, prefix.through, 20).unwrap();
     assert_eq!(
         windows.iter().map(|w| w.tick).collect::<Vec<_>>(),

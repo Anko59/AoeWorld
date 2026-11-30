@@ -18,13 +18,13 @@ test("whole-match statistics use simulation time, page the opening and subscribe
   await forceWebGl(page);
   await gameAssets(page);
   const requests: URL[] = [];
+  let now = 4_800;
   await page.route("**/match/history?**", async (route) => {
     const url = new URL(route.request().url());
     requests.push(url);
     const view = url.searchParams.get("view");
-    const after = url.searchParams.has("after");
-    const now = 48_000;
-    const until = Number(url.searchParams.get("until") ?? now);
+    const after = url.searchParams.get("after");
+    const until = Math.min(now, Number(url.searchParams.get("until") ?? now));
     const opponent = url.searchParams.get("opponent");
     const row = (start: number, tick: number, gap: boolean) => ({
       tick,
@@ -43,13 +43,16 @@ test("whole-match statistics use simulation time, page the opening and subscribe
         now,
         available_through: now,
         opponents: view === "military" ? [[2, "Known realm"]] : [],
-        rows: after
-          ? []
-          : [
-              row(0, 0, false),
-              row(600, 700, true),
-              row(until - 100, until, false),
-            ],
+        rows:
+          after !== null
+            ? Number(after) < until
+              ? [row(Number(after), until, false)]
+              : []
+            : [
+                row(0, 0, false),
+                row(600, 700, true),
+                row(until - 100, until, false),
+              ],
       },
     });
   });
@@ -85,6 +88,25 @@ test("whole-match statistics use simulation time, page the opening and subscribe
   }
   expect((await actual()).now).toBe(read.now);
   await openTab(page, "stats");
+  await page.getByRole("button", { name: "Beginning", exact: true }).click();
+  await expect(page.locator("[data-history-range]")).toHaveText("0:00 – 4:00");
+  now = 6_000;
+  await expect(page.locator("[data-history-range]")).toHaveText("0:00 – 5:00");
+  expect(
+    requests.some(
+      (url) =>
+        url.searchParams.has("until") &&
+        url.searchParams.get("after") === "4800",
+    ),
+  ).toBe(true);
+  now = 24_000;
+  await expect(page.locator("[data-history-range]")).toHaveText("0:00 – 20:00");
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await expect(next).toBeHidden();
+  now = 24_040;
+  await expect(next).toBeEnabled();
+  now = 48_000;
+  await page.getByRole("button", { name: "Whole match", exact: true }).click();
   await expect(page.locator("[data-history-range]")).toHaveText("0:00 – 40:00");
   await expect(page.locator("[data-history-status]")).toContainText("gap");
   await page.getByRole("button", { name: "Beginning", exact: true }).click();
