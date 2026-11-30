@@ -103,6 +103,7 @@
     "tests/memory/process.spec.ts",
     "tests/memory/source-route.shared-surfaces.spec.ts",
     "tests/proofs/building-village.spec.ts",
+    "tests/proofs/hill-depth.spec.ts",
     "tests/proofs/hover-options.spec.ts",
     "tests/proofs/imperial/overlay.play.spec.ts",
     "tests/proofs/imperial/trial.play.spec.ts",
