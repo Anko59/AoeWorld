@@ -30,7 +30,8 @@ AoE I ruleset has its own DAT and a separate roster.
 
 ```sh
 make assets-de-civilisations
-AOE_CIVILISATIONS=1 make dev
+make assets-de-civilisations-art AOE_ASSET_PACK=local-assets/packs/<base-pack-hash>
+AOE_CIVILISATIONS=1 AOE_ASSET_PACK=local-assets/packs/<base-pack-hash> make dev
 ```
 
 The import writes `local-assets/civilisations.json` and digest-named PNGs in
@@ -65,8 +66,19 @@ The measured rules pack is 8,540,723 bytes for 62 civilisations. It defines
 192 additional unit IDs and 10 building IDs in the standard era, and 23
 additional unit IDs and one building ID in Chronicles. The DAT audit found
 matching stat commands for imported units in 34 mapped technologies.
-Imported units and buildings use stock stand-in sprites in this part of slice 2.
-The native animations, building graphics and projectile art are the next change.
+The art command checks the rule pack's DAT fingerprint, follows the playable
+objects' graphic references, and attaches a separate, content-addressed
+category to the base pack. It streams native colour and mask cells through
+the existing visible-frame cache. Idle, movement, work, attack, death and
+decay animations use native timing and up to 16 facings. Long poses sample
+a bounded set of source cells and switch on the original cell boundaries.
+Projectiles use their native graphics and arcs. Buildings use construction,
+damage, collapse and rubble graphics where the DAT supplies them.
+
+The overlay has 384 unit bindings, 17 building bindings and 57 projectile
+bindings. It holds 986 animations in 225,453 logical cells and 1,633 chunks.
+The private pack is 1,743,531,012 bytes on disk, including 1,688,671,995
+compressed chunk bytes and a 22,854-byte catalogue.
 
 Slice 3 still covers passive team and civilisation modifiers and exceptional
 abilities. Slice 4 covers deliberate use of native production by AI planners.

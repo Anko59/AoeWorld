@@ -44,7 +44,7 @@ fn native_identity_keeps_every_pixel_input_and_first_semantic_number() {
         .collect::<Vec<_>>();
     let native = prepare(
         &manifest,
-        &selected,
+        (&selected, &[]),
         &[true, true, true, true, true, true, true, false, true],
         &ranges,
         [65, 145, 245],
@@ -78,7 +78,7 @@ fn native_selection_shares_payloads_without_merging_semantic_geometry_or_mask_mo
         .collect::<Vec<_>>();
     let native = prepare(
         &manifest,
-        &[0, 1],
+        (&[0, 1], &[]),
         &[true, true],
         &[],
         [65, 145, 245],
@@ -93,7 +93,7 @@ fn native_selection_shares_payloads_without_merging_semantic_geometry_or_mask_mo
     assert_eq!(records[1].anchor, [80.0, 2.0]);
     let native = prepare(
         &manifest,
-        &[0, 1],
+        (&[0, 1], &[]),
         &[true, false],
         &[],
         [65, 145, 245],

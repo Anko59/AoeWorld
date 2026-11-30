@@ -236,3 +236,24 @@ fn relic_and_carrier_poses_have_distinct_native_render_slots() {
         assert_eq!(kind.actor_slot(), Some(usize::from(slot)));
     }
 }
+
+#[wasm_bindgen_test]
+fn imported_actor_uses_the_ninth_facing_and_mirrors_the_opposite_heading() {
+    let mut art = art();
+    let slot = 600;
+    art.actors.resize(slot + 1, Vec::new());
+    art.actor_rows.resize(slot + 1, 1);
+    art.actor_rows[slot] = 9;
+    art.actors[slot] = sequence(&art, 9 * 3);
+    let kind = SceneUnitKind::imported_actor(slot as u16, false, false).unwrap();
+    let east = unit(kind).with_actor_frame(1 | (2 << 4));
+    let west = unit(kind).with_actor_frame(15 | (2 << 4));
+    let a = world_sprite_frames(&art, &[], &[], &[east], camera(), 0);
+    let b = world_sprite_frames(&art, &[], &[], &[west], camera(), 0);
+    assert_eq!(a.last().unwrap().1.atlas, b.last().unwrap().1.atlas);
+    assert!(a.last().unwrap().0.uv[2] > 0.0);
+    assert!(b.last().unwrap().0.uv[2] < 0.0);
+    let back = unit(kind).with_actor_frame(8 | (2 << 4));
+    let draw = world_sprite_frames(&art, &[], &[], &[back], camera(), 0);
+    assert_eq!(draw.last().unwrap().1.atlas, art.actors[slot][26].atlas);
+}

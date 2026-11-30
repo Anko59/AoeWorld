@@ -16,6 +16,7 @@ use std::{
 pub mod buildings;
 mod cache;
 mod categories;
+pub mod civilisations;
 mod compose;
 mod icons;
 mod native;

@@ -66,24 +66,33 @@ impl<'a, T> IntoIterator for &'a mut IndexedFrames<T> {
 impl<T: FrameIdentity> IndexedFrames<T> {
     pub(crate) fn sources(&self) -> &FrameIndex {
         self.sources.get_or_init(|| {
-            let mut groups = HashMap::<String, Vec<(u32, usize)>>::new();
-            for (index, row) in self.rows.iter().enumerate() {
-                let value = (row.frame(), index);
+            let mut groups = HashMap::<String, Vec<usize>>::new();
+            for row in &self.rows {
                 if let Some(group) = groups.get_mut(row.source()) {
-                    group.push(value);
+                    group.push(MISSING);
                 } else {
-                    groups.insert(row.source().to_owned(), vec![value]);
+                    groups.insert(row.source().to_owned(), vec![MISSING]);
                 }
             }
-            for group in groups.values_mut() {
-                group.sort_unstable_by_key(|row| row.0);
+            // Only prefixes up to the source's row count can be complete.
+            // Numbered slots retain duplicates and holes without sorting.
+            for (index, row) in self.rows.iter().enumerate() {
+                if let Some(slot) = groups
+                    .get_mut(row.source())
+                    .and_then(|group| group.get_mut(row.frame() as usize))
+                {
+                    *slot = if *slot == MISSING { index } else { DUPLICATE };
+                }
             }
             FrameIndex(groups)
         })
     }
 }
 
-pub(crate) struct FrameIndex(HashMap<String, Vec<(u32, usize)>>);
+const MISSING: usize = usize::MAX;
+const DUPLICATE: usize = MISSING - 1;
+
+pub(crate) struct FrameIndex(HashMap<String, Vec<usize>>);
 
 impl FrameIndex {
     pub(crate) fn contains(&self, source: &str) -> bool {
@@ -98,17 +107,11 @@ impl FrameIndex {
         if count == 0 {
             return Some(Vec::new());
         }
-        let rows = self.0.get(source)?;
-        let rows = &rows[..rows.partition_point(|row| row.0 < count)];
-        if rows.len() != count as usize
-            || rows
-                .iter()
-                .enumerate()
-                .any(|(number, row)| row.0 != number as u32)
-        {
-            return None;
-        }
-        Some(rows.iter().map(|row| row.1).collect())
+        let prefix = self.0.get(source)?.get(..count as usize)?;
+        prefix
+            .iter()
+            .all(|&index| index < DUPLICATE)
+            .then(|| prefix.to_vec())
     }
 }
 

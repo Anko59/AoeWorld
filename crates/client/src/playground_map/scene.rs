@@ -3,6 +3,8 @@ use super::*;
 use aoe_rendering::{ProjectedSurfaceTriangle, SceneCamera, WorldKeyIndex};
 #[path = "scene/actors.rs"]
 mod actors;
+#[path = "scene/civilisations.rs"]
+mod civilisations;
 #[path = "scene/units.rs"]
 mod unit_scene;
 pub(in super::super) use unit_scene::units;
@@ -428,6 +430,11 @@ pub(in super::super) fn rubble_ticks(
     client: &Client,
     building: &aoe_protocol::GameplayBuildingState,
 ) -> u64 {
+    if let Some(millis) = civilisations::rubble_millis(building) {
+        return (millis + 3000)
+            .saturating_mul(u64::from(client.config.tick_hz))
+            .div_ceil(1000);
+    }
     let kind = aoe_rendering::SceneUnitKind::building(crate::building_ui::age_sprite_slot(
         building.kind,
         1000,

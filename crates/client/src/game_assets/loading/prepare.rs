@@ -12,7 +12,11 @@ pub(super) struct Prepared {
     pub pages: u32,
 }
 #[inline(never)]
-pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared, JsValue> {
+pub(super) fn prepare(
+    mut manifest: Manifest,
+    team: [u8; 3],
+    civ_art: Option<&aoe_assets::catalog::civilisations::CivilisationArt>,
+) -> Result<Prepared, JsValue> {
     if manifest.version != 1 {
         return Err(JsValue::from_str("Unsupported asset pack version"));
     }
@@ -108,6 +112,10 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
     let actor_ranges = actors::select(&manifest, &mut selected, &mut domains)?;
     let building_start = selected.len();
     buildings::select(&manifest, &mut selected, &mut domains)?;
+    let civilisation = civ_art
+        .map(|catalogue| super::civilisations::select(&manifest, catalogue))
+        .transpose()?
+        .unwrap_or_default();
     let mut maskable = vec![false; selected.len()];
     for (index, range) in actor_ranges.iter().enumerate() {
         if aoe_assets::catalog::runtime::actor_maskable(index)
@@ -128,14 +136,20 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
     // team mask and may use unused terrain space inside the same five pages.
     let placements = placement::plan(&manifest, &selected, &domains)?;
     drop(domains);
+    // The optional cells share the resident cache and stay outside startup
+    // atlas placement.
     let mut records = selected
         .iter()
-        .zip(&placements)
-        .map(|(&index, &placed)| placement::record(&manifest.frames[index], placed))
+        .chain(&civilisation)
+        .enumerate()
+        .map(|(semantic, &index)| {
+            let placed = placements.get(semantic).copied().unwrap_or_default();
+            placement::record(&manifest.frames[index], placed)
+        })
         .collect::<Vec<_>>();
     let native = native::prepare(
         &manifest,
-        &selected,
+        (&selected, &civilisation),
         &maskable,
         &actor_ranges,
         team,
@@ -147,7 +161,7 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
         |native| u32::from(native.layer_count()),
     );
     atlas_budget(selected.len());
-    let art = art::resolve(art::Input {
+    let mut art = art::resolve(art::Input {
         manifest: &manifest,
         selected: &selected,
         records: &records,
@@ -159,6 +173,10 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
         depth_topology,
         residents: native.as_ref().map_or(0, NativeFrames::len),
     })?;
+
+    if let Some(catalogue) = civ_art {
+        super::civilisations::resolve(&mut art, &records[selected.len()..], catalogue);
+    }
 
     Ok(Prepared {
         manifest,

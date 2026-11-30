@@ -14,21 +14,14 @@ pub(super) async fn overlay(manifest: &mut Manifest) -> Result<(), JsValue> {
     Ok(())
 }
 
-async fn append_category(manifest: &mut Manifest, prefix: &str) -> Result<bool, JsValue> {
-    let response: Response = JsFuture::from(
-        web_sys::window()
-            .ok_or("No window")?
-            .fetch_with_str(&format!("/asset-pack/{prefix}/manifest.json")),
-    )
-    .await?
-    .dyn_into()?;
-    if response.status() == 404 {
+pub(super) async fn append_category(
+    manifest: &mut Manifest,
+    prefix: &str,
+) -> Result<bool, JsValue> {
+    let path = format!("/asset-pack/{prefix}/manifest.json");
+    let Some(bytes) = fetch_optional(&path).await? else {
         return Ok(false);
-    }
-    if !response.ok() {
-        return Err(JsValue::from_str("Building pack unavailable"));
-    }
-    let bytes = Uint8Array::new(&JsFuture::from(response.array_buffer()?).await?).to_vec();
+    };
     merge(manifest, decode_manifest(&bytes)?, prefix)?;
     Ok(true)
 }
@@ -47,8 +40,23 @@ pub(super) fn merge(
     }
     let offset = manifest.pages.len() as u16;
     let chunk_offset = u16::try_from(manifest.chunks.len()).map_err(error)?;
-    if manifest.chunks.len() + extra.chunks.len() > aoe_assets::pack::frame_chunks::MAX_CHUNKS {
+    let old_chunks = if prefix == "civilisations" {
+        0
+    } else {
+        manifest.chunks.len()
+    };
+    if old_chunks + extra.chunks.len() > aoe_assets::pack::frame_chunks::MAX_CHUNKS
+        || manifest.chunks.len() + extra.chunks.len() > usize::from(u16::MAX)
+    {
         return Err(error("Too many native chunks"));
+    }
+    if prefix == "civilisations"
+        && (extra.pages.len() != 1
+            || !extra.terrains.is_empty()
+            || extra.building_data != "00"
+            || extra.frames.iter().any(|frame| frame.native.is_none()))
+    {
+        return Err(error("Invalid streamed civilisation pack"));
     }
     for chunk in &mut extra.chunks {
         if chunk.file.contains('/')

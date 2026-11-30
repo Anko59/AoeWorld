@@ -4,10 +4,10 @@ use aoe_assets::{
     catalog::packing::residency::FrameCache,
     pack::{
         compressed,
-        frame_chunks::{FrameChunk, FrameLocation},
+        frame_chunks::{FrameChunk, FrameLocation, MAX_CHUNKS},
     },
 };
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -53,7 +53,7 @@ pub(crate) struct NativeFrames {
     cells: Vec<Cell>,
     cache: FrameCache,
     encoded: Vec<Option<Encoded>>,
-    inflight: BTreeSet<u16>,
+    inflight: Vec<u16>,
     retries: Vec<Retry>,
     clock: u64,
     completed: Rc<RefCell<Vec<(u16, Result<Vec<u8>, JsValue>)>>>,
@@ -66,6 +66,7 @@ fn valid_name(name: &str) -> bool {
     let file = name
         .strip_prefix("buildings/actors/")
         .or_else(|| name.strip_prefix("buildings/"))
+        .or_else(|| name.strip_prefix("civilisations/"))
         .unwrap_or(name);
     !file.is_empty()
         && !file.contains('/')
@@ -82,15 +83,16 @@ impl NativeFrames {
         cells: Vec<Cell>,
         base: u16,
     ) -> Result<Self, JsValue> {
-        use aoe_assets::pack::frame_chunks::{MAX_CHUNKS, MAX_TOTAL_BYTES};
-        if chunks.len() > MAX_CHUNKS || cells.len() > MAX_SELECTED_FRAMES {
+        use aoe_assets::pack::frame_chunks::MAX_TOTAL_BYTES;
+        if chunks.len() > 2 * MAX_CHUNKS || cells.len() > 2 * MAX_SELECTED_FRAMES {
             return Err(error("Native metadata exceeds bounds"));
         }
-        let mut names = BTreeSet::new();
-        let mut total = 0_u64;
+        let mut names = HashSet::new();
+        let mut category = [(0_usize, 0_u64); 2];
+        let mut chunk_categories = Vec::with_capacity(chunks.len());
         for chunk in &chunks {
             if !valid_name(&chunk.file)
-                || !names.insert(&chunk.file)
+                || !names.insert(chunk.file.as_str())
                 || chunk.bytes == 0
                 || chunk.bytes as usize > compressed::MAX_ENCODED_FRAME_BYTES
                 || chunk.hash.len() != 64
@@ -98,11 +100,19 @@ impl NativeFrames {
             {
                 return Err(error("Invalid native chunk metadata"));
             }
-            total += u64::from(chunk.bytes);
+            let index = usize::from(chunk.file.starts_with("civilisations/"));
+            chunk_categories.push(index);
+            let (count, bytes) = &mut category[index];
+            *count += 1;
+            *bytes += u64::from(chunk.bytes);
         }
-        if total > MAX_TOTAL_BYTES as u64 {
+        if category
+            .into_iter()
+            .any(|(count, bytes)| count > MAX_CHUNKS || bytes > MAX_TOTAL_BYTES as u64)
+        {
             return Err(error("Native chunks exceed byte budget"));
         }
+        let mut frame_counts = [0_usize; 2];
         for cell in &cells {
             let chunk = chunks
                 .get(usize::from(cell.location.chunk))
@@ -117,6 +127,13 @@ impl NativeFrames {
             {
                 return Err(error("Invalid native cell metadata"));
             }
+            frame_counts[chunk_categories[usize::from(cell.location.chunk)]] += 1;
+        }
+        if frame_counts
+            .into_iter()
+            .any(|count| count > MAX_SELECTED_FRAMES)
+        {
+            return Err(error("Native frames exceed their category budget"));
         }
         // Total colour/mask storage, including startup layers, stays within
         // 512 MiB; growth temporarily retains at most one previous texture.
@@ -132,7 +149,7 @@ impl NativeFrames {
             cells,
             cache,
             encoded,
-            inflight: BTreeSet::new(),
+            inflight: Vec::with_capacity(MAX_REQUESTS),
             retries,
             clock: 0,
             completed: Rc::default(),
@@ -184,7 +201,7 @@ impl NativeFrames {
                 .map(|c| c.file.capacity() + c.hash.capacity())
                 .sum::<usize>()
             + self.encoded.capacity() * size_of::<Option<Encoded>>()
-            + self.inflight.len() * size_of::<u16>()
+            + self.inflight.capacity() * size_of::<u16>()
             + self.retries.capacity() * size_of::<Retry>()
             + completed.capacity() * size_of::<(u16, Result<Vec<u8>, JsValue>)>()
             + art.resident.capacity() * size_of::<Option<AtlasAddress>>()
@@ -212,16 +229,22 @@ impl NativeFrames {
             .sum()
     }
     pub(crate) fn requests(&mut self, required: &[u32]) -> Result<Vec<u16>, JsValue> {
-        let mut wanted = BTreeSet::new();
+        let mut wanted = [0_u32; (2 * MAX_CHUNKS).div_ceil(32)];
         let mut order = Vec::new();
         for &id in required {
             let chunk = self.cell(id)?.location.chunk;
-            if wanted.insert(chunk) {
+            let index = usize::from(chunk);
+            let seen = &mut wanted[index / 32];
+            let mask = 1 << (index % 32);
+            if *seen & mask == 0 {
+                *seen |= mask;
                 order.push(chunk);
             }
         }
         let mut requests = Vec::new();
         let now = retry::now();
+        let mut inflight = self.inflight_bytes();
+        let mut cached = self.cached_bytes();
         for &id in &order {
             if self.encoded[id as usize].is_some()
                 || self.inflight.contains(&id)
@@ -230,27 +253,29 @@ impl NativeFrames {
                 continue;
             }
             let bytes = self.chunks[id as usize].bytes as usize;
-            if self.inflight.len() >= MAX_REQUESTS || self.inflight_bytes() + bytes > INFLIGHT_BYTES
-            {
+            if self.inflight.len() >= MAX_REQUESTS || inflight + bytes > INFLIGHT_BYTES {
                 break;
             }
-            while self.cached_bytes() + self.inflight_bytes() + bytes > ENCODED_BYTES {
+            while cached + inflight + bytes > ENCODED_BYTES {
                 let victim = self
                     .encoded
                     .iter()
                     .enumerate()
-                    .filter_map(|(id, e)| e.as_ref().map(|e| (id, e.touched)))
-                    .min_by_key(|&(id, touched)| (touched, id))
-                    .map(|(id, _)| id);
-                let Some(victim) = victim else {
+                    .filter_map(|(id, entry)| {
+                        entry.as_ref().map(|e| (id, e.touched, e.bytes.len()))
+                    })
+                    .min_by_key(|&(id, touched, _)| (touched, id));
+                let Some((victim, _, removed)) = victim else {
                     break;
                 };
                 self.encoded[victim] = None;
+                cached -= removed;
             }
-            if self.cached_bytes() + self.inflight_bytes() + bytes > ENCODED_BYTES {
+            if cached + inflight + bytes > ENCODED_BYTES {
                 continue;
             }
-            self.inflight.insert(id);
+            self.inflight.push(id);
+            inflight += bytes;
             requests.push(id);
         }
         Ok(requests)
@@ -262,7 +287,7 @@ impl NativeFrames {
         self.chunks[id as usize]
             .verify_payload(&bytes)
             .map_err(error)?;
-        self.inflight.remove(&id);
+        self.finish_request(id);
         self.retries[id as usize] = Retry::default();
         self.clock += 1;
         self.encoded[id as usize] = Some(Encoded {
@@ -270,6 +295,13 @@ impl NativeFrames {
             touched: self.clock,
         });
         Ok(())
+    }
+    fn finish_request(&mut self, id: u16) -> bool {
+        let Some(index) = self.inflight.iter().position(|&request| request == id) else {
+            return false;
+        };
+        self.inflight.swap_remove(index);
+        true
     }
     fn decode(&mut self, id: u32) -> Result<Option<[Vec<u8>; 3]>, JsValue> {
         let cell = *self.cell(id)?;

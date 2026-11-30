@@ -59,6 +59,9 @@ pub(in super::super::super) fn units(
                 elevation_meters: height,
             }
             .with_actor_frame(facing);
+            if let Some(body) = civilisations::unit(client, unit, travelled, body) {
+                return [Some(body), None];
+            }
             // DAT unit 440 has a detonation effect and no corpse unit.
             let has_body = unit.kind != aoe_protocol::UnitKind::Petard || unit.death_tick.is_none();
             [
@@ -178,6 +181,9 @@ pub(in super::super::super) fn units(
             facing,
             elevation_meters: height,
         };
+        if civilisations::append_building(client, building, unit, false, &mut units) {
+            continue;
+        }
         if building.kind.is_gate() {
             if !aoe_rendering::scene_building_visible(
                 &client.art,
@@ -232,7 +238,9 @@ pub(in super::super::super) fn units(
             ),
             elevation_meters: height,
         };
-        units.push(unit);
+        if !civilisations::append_building(client, building, unit, true, &mut units) {
+            units.push(unit);
+        }
     }
     order(&mut units);
     projectiles::append(client, scene, &mut units);
@@ -240,8 +248,55 @@ pub(in super::super::super) fn units(
     units
 }
 
-/// One stable sort avoids shifting the growing actor tail for every building.
-/// Equal-ID bridge pieces retain their native span order.
+/// Equal-ID art layers retain their submission order. Scene identities are
+/// integers, so unsorted large scenes use four stable byte passes.
+#[inline(never)]
 pub(super) fn order(units: &mut [aoe_rendering::SceneUnit]) {
-    units.sort_by_key(|unit| unit.id);
+    if units.windows(2).all(|pair| pair[0].id <= pair[1].id) {
+        return;
+    }
+    if units.len() < 24 {
+        for index in 1..units.len() {
+            let unit = units[index];
+            let mut slot = index;
+            while slot > 0 && units[slot - 1].id > unit.id {
+                units[slot] = units[slot - 1];
+                slot -= 1;
+            }
+            units[slot] = unit;
+        }
+        return;
+    }
+    let mut scratch = units.to_vec();
+    let mut in_scratch = false;
+    for shift in [0, 8, 16, 24] {
+        let (source, target) = if in_scratch {
+            (&scratch[..], &mut units[..])
+        } else {
+            (&units[..], &mut scratch[..])
+        };
+        let bucket = |unit: &aoe_rendering::SceneUnit| ((unit.id.0 >> shift) & 255) as usize;
+        let mut offsets = [0; 256];
+        for unit in source {
+            offsets[bucket(unit)] += 1;
+        }
+        if offsets[bucket(&source[0])] == source.len() {
+            continue;
+        }
+        let mut start = 0;
+        for offset in &mut offsets {
+            let count = *offset;
+            *offset = start;
+            start += count;
+        }
+        for unit in source {
+            let offset = &mut offsets[bucket(unit)];
+            target[*offset] = *unit;
+            *offset += 1;
+        }
+        in_scratch = !in_scratch;
+    }
+    if in_scratch {
+        units.copy_from_slice(&scratch);
+    }
 }

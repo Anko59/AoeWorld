@@ -74,6 +74,43 @@ fn starting_scout(dat: &Dat<impl AsRef<[u8]>>, civ: usize) -> Option<u16> {
     (id.fract() == 0.0 && (1.0..=f32::from(u16::MAX)).contains(&id)).then_some(id as u16)
 }
 
+pub(super) fn art(install: &Path, base: &Path) -> Result<(), Failure> {
+    use aoe_assets::de::civilisations::{self, Object};
+    let local = local_directory(&std::env::current_dir()?.join("local-assets"))?;
+    let pack: CivilisationPack = serde_json::from_slice(&read(&local.join(PACK), 16)?)?;
+    let compressed = read(&install.join(DAT_PATH), 64)?;
+    let actual = blake3::hash(&compressed);
+    if actual.to_hex().as_str() != pack.dat_blake3 {
+        return Err(
+            "the skirmish pack and art use different DAT builds; rerun assets-de-civilisations"
+                .into(),
+        );
+    }
+    let dat = decode(&compressed)?;
+    drop(compressed);
+    let objects: Vec<_> = pack
+        .native_art_objects()
+        .map(|(civ, id, building)| Object { civ, id, building })
+        .collect();
+    let report = civilisations::import(
+        install,
+        &local.join("packs"),
+        &dat,
+        &pack.dat_blake3,
+        &objects,
+    )?;
+    crate::assets::overlay::attach_civilisations(base, &report.pack)?;
+    println!(
+        "Imported {} civilisation object bindings, {} animations, {} streamed cells and {} bytes to {}",
+        objects.len(),
+        report.animations,
+        report.frames,
+        report.bytes,
+        report.pack.display()
+    );
+    Ok(())
+}
+
 pub(super) fn tree_view(
     tree: &Tree,
     labels: &BTreeMap<i32, &str>,

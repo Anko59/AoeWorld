@@ -87,55 +87,72 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
             continue;
         }
         let distance = (to[0] - from[0]).hypot(to[1] - from[1]);
-        let pose = match shot.kind {
-            ProjectileKind::Stone => Pose::Stone,
-            ProjectileKind::Arrow => Pose::Arrow,
-            ProjectileKind::Bolt => Pose::Bolt,
-            ProjectileKind::Javelin => Pose::Javelin,
-            ProjectileKind::Native(id) => {
-                aoe_assets::catalog::units::projectile_pose(id).unwrap_or(Pose::Arrow)
+        let native = match shot.kind {
+            ProjectileKind::Native(id)
+                if aoe_assets::catalog::units::projectile_pose(id).is_none() =>
+            {
+                civilisations::projectile(id, elapsed / f64::from(client.config.tick_hz.max(1)))
             }
+            _ => None,
         };
-        if pose == Pose::FireStream {
-            continue;
-        }
-        let frame = if matches!(pose, Pose::Arrow | Pose::Javelin | Pose::Bolt) {
-            u16::from(flight_facing(from, to))
-        } else if matches!(
-            pose,
-            Pose::GalleyArrow
-                | Pose::NativeArrow
-                | Pose::ScorpionBolt
-                | Pose::HeavyScorpionBolt
-                | Pose::BoardingHook
-        ) {
-            let source = aoe_assets::catalog::units::SPRITES[pose as usize];
-            // The DAT direction rows for the arrow and hook contain pitch
-            // cells with level flight in the center. Bolts use one cell.
-            native_heading(from, to) | (u16::from(source.stride / 2) << 4)
-        } else {
-            crate::unit_visuals::packed_frame(
-                pose,
-                0,
-                elapsed * 1000.0 / f64::from(client.config.tick_hz.max(1)),
-                None,
-                now,
-                client.config.tick_hz,
+        let (kind, frame, rise) = if let Some((kind, phase, arc)) = native {
+            (
+                kind,
+                native_heading(from, to) | phase << 4,
+                4.0 * fraction * (1.0 - fraction) * distance * arc,
             )
-        };
-        let rise = match shot.kind {
-            ProjectileKind::Native(id) => {
-                4.0 * fraction
-                    * (1.0 - fraction)
-                    * distance
-                    * aoe_assets::catalog::units::projectile_arc(id)
+        } else {
+            let pose = match shot.kind {
+                ProjectileKind::Stone => Pose::Stone,
+                ProjectileKind::Arrow => Pose::Arrow,
+                ProjectileKind::Bolt => Pose::Bolt,
+                ProjectileKind::Javelin => Pose::Javelin,
+                ProjectileKind::Native(id) => {
+                    aoe_assets::catalog::units::projectile_pose(id).unwrap_or(Pose::Arrow)
+                }
+            };
+            if pose == Pose::FireStream {
+                continue;
             }
-            _ => arc(fraction, distance),
+            let frame = if matches!(pose, Pose::Arrow | Pose::Javelin | Pose::Bolt) {
+                u16::from(flight_facing(from, to))
+            } else if matches!(
+                pose,
+                Pose::GalleyArrow
+                    | Pose::NativeArrow
+                    | Pose::ScorpionBolt
+                    | Pose::HeavyScorpionBolt
+                    | Pose::BoardingHook
+            ) {
+                let source = aoe_assets::catalog::units::SPRITES[pose as usize];
+                // The DAT direction rows for the arrow and hook contain pitch
+                // cells with level flight in the center. Bolts use one cell.
+                native_heading(from, to) | (u16::from(source.stride / 2) << 4)
+            } else {
+                crate::unit_visuals::packed_frame(
+                    pose,
+                    0,
+                    elapsed * 1000.0 / f64::from(client.config.tick_hz.max(1)),
+                    None,
+                    now,
+                    client.config.tick_hz,
+                )
+            };
+            let rise = match shot.kind {
+                ProjectileKind::Native(id) => {
+                    4.0 * fraction
+                        * (1.0 - fraction)
+                        * distance
+                        * aoe_assets::catalog::units::projectile_arc(id)
+                }
+                _ => arc(fraction, distance),
+            };
+            (SceneUnitKind::actor(pose as u16), frame, rise)
         };
         units.push(
             SceneUnit {
                 id: particles::scene_id(shot.id, false),
-                kind: SceneUnitKind::actor(pose as u16),
+                kind,
                 position,
                 visual: aoe_rendering::SceneUnitVisual::new(true).with_selected(false),
                 facing: 0,
@@ -149,7 +166,7 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
         );
     }
     particles::append(client, scene, units, now);
-    units[start..].sort_unstable_by_key(|u| u.id);
+    super::unit_scene::order(&mut units[start..]);
 }
 
 #[cfg(test)]

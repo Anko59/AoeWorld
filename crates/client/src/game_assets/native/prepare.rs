@@ -3,7 +3,7 @@ use super::*;
 
 pub(in crate::game_assets) fn prepare(
     manifest: &Manifest,
-    selected: &[usize],
+    (selected, civilisation): (&[usize], &[usize]),
     maskable: &[bool],
     ranges: &[Option<std::ops::Range<usize>>],
     team: [u8; 3],
@@ -13,7 +13,7 @@ pub(in crate::game_assets) fn prepare(
     let mut cells = Vec::new();
     // Lookup only: IDs and the cell vector keep first semantic encounter order.
     let mut identities = HashMap::new();
-    for (semantic, &index) in selected.iter().enumerate() {
+    for (semantic, &index) in selected.iter().chain(civilisation).enumerate() {
         let f = &manifest.frames[index];
         let Some(location) = f.native else {
             continue;
@@ -21,7 +21,7 @@ pub(in crate::game_assets) fn prepare(
         let cell = Cell {
             location,
             size: [f.width, f.height],
-            owned: maskable[semantic],
+            owned: maskable.get(semantic).copied().unwrap_or(true),
             team: actors::colour(ranges, semantic, team),
         };
         let id = if let Some(&id) = identities.get(&cell) {

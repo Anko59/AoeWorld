@@ -75,7 +75,7 @@ impl NativeFrames {
             match bytes {
                 Ok(bytes) => self.accept(index, bytes)?,
                 Err(_) => {
-                    if !self.inflight.remove(&index) {
+                    if !self.finish_request(index) {
                         return Err(error("Unexpected native chunk response"));
                     }
                     self.retries[index as usize].fail(retry::now());

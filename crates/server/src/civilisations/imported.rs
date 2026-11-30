@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod effects;
 mod slots;
 pub(super) use slots::Slots;
+use slots::{imported_building, imported_unit};
 
 fn age(node: &CivilisationTreeNode) -> Age {
     match node.age {
@@ -423,6 +424,21 @@ fn primary_attack(native: &NativeCombat) -> (DamageKind, u16) {
 }
 
 impl super::CivilisationPack {
+    /// The art importer uses the same playable identities as the server.
+    pub fn native_art_objects(&self) -> impl Iterator<Item = (u16, u16, bool)> + '_ {
+        self.civilisations.iter().flat_map(|civilisation| {
+            civilisation.tree.iter().filter_map(|node| {
+                let building = match node.kind {
+                    TreeKind::Unit if imported_unit(civilisation, node) => false,
+                    TreeKind::Building if imported_building(node) => true,
+                    _ => return None,
+                };
+                node.available
+                    .then_some((civilisation.id, node.id, building))
+            })
+        })
+    }
+
     pub fn validate_playable_rules(&self) -> Result<(), String> {
         let slots = Slots::by_era(&self.civilisations)?;
         for civilian in &self.civilisations {

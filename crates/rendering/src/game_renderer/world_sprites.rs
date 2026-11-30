@@ -254,7 +254,7 @@ pub(super) fn emit_world_sprite_frames(
             continue;
         }
         let actor_depth = |depth| {
-            if unit.kind.is_corpse() {
+            if unit.kind.is_corpse() || unit.kind.imported_corpse() {
                 depth
             } else {
                 fronts.actor_depth(unit.position, depth)
@@ -309,7 +309,7 @@ pub(super) fn emit_world_sprite_frames(
                 f64::from(frame.anchor[0]) * camera.zoom
             };
         let y = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
-        let sprite = Sprite {
+        let mut sprite = Sprite {
             position: [
                 ((x + width / 2.0) / camera.viewport[0] * 2.0 - 1.0) as f32,
                 (1.0 - (y + height / 2.0) / camera.viewport[1] * 2.0) as f32,
@@ -325,6 +325,9 @@ pub(super) fn emit_world_sprite_frames(
             pages: [frame.atlas.page, 0, 0, 0],
         }
         .with_owner(unit.visual);
+        if unit.kind.imported_building() && !unit.kind.imported_corpse() {
+            sprite.pages[3] |= Sprite::OCCLUDER;
+        }
         let mut scaled_frame = frame;
         scaled_frame.size = scaled_frame.size.map(|value| value * scale);
         scaled_frame.anchor = scaled_frame.anchor.map(|value| value * scale);
