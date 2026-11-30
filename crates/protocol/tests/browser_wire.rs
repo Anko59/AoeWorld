@@ -12,7 +12,8 @@
 use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState,
-    GameplayServerMessage, Stockpile, decode_gameplay_server, encode_gameplay_server,
+    GameplayServerMessage, GameplayUnitState, Stockpile, UnitKind, UnitTask,
+    decode_gameplay_server, encode_gameplay_server,
 };
 
 fn hex(text: &str) -> Vec<u8> {
@@ -21,10 +22,186 @@ fn hex(text: &str) -> Vec<u8> {
         .collect()
 }
 
+fn combat_snapshot(
+    units: Vec<GameplayUnitState>,
+    buildings: Vec<GameplayBuildingState>,
+) -> GameplayServerMessage {
+    GameplayServerMessage::Snapshot {
+        revision: 1,
+        tick: Tick(0),
+        units,
+        players: vec![],
+        buildings,
+    }
+}
+
 fn assert_wire(message: GameplayServerMessage, expected: Vec<u8>) {
     let bytes = encode_gameplay_server(&message).unwrap();
     assert_eq!(bytes, expected, "current codec bytes: {bytes:?}");
     assert_eq!(decode_gameplay_server(&expected).unwrap(), message);
+}
+
+#[test]
+fn browser_unit_combat_fragments_match_the_current_codec() {
+    for (kind, hp, cargo_count, fragment) in [
+        (
+            UnitKind::Villager,
+            25,
+            0,
+            include_str!("../../../browser/tests/wire/villager.hex"),
+        ),
+        (
+            UnitKind::Scout,
+            45,
+            0,
+            include_str!("../../../browser/tests/wire/scout.hex"),
+        ),
+        (
+            UnitKind::FishingShip,
+            50,
+            0,
+            include_str!("../../../browser/tests/wire/fishing-ship.hex"),
+        ),
+        (
+            UnitKind::Militia,
+            40,
+            0,
+            include_str!("../../../browser/tests/wire/militia.hex"),
+        ),
+        (
+            UnitKind::TransportShip,
+            100,
+            0,
+            include_str!("../../../browser/tests/wire/transport-ship-empty.hex"),
+        ),
+        (
+            UnitKind::TransportShip,
+            100,
+            2,
+            include_str!("../../../browser/tests/wire/transport-ship-loaded.hex"),
+        ),
+    ] {
+        let unit = GameplayUnitState {
+            id: EntityId(7),
+            player: PlayerId(1),
+            position: WorldPosition::new(2048, 4096),
+            moving: false,
+            planning: false,
+            facing: 2,
+            kind,
+            task: UnitTask::Idle,
+            carried: None,
+            gathering: None,
+            hp,
+            max_hp: hp,
+            attack_target: None,
+            last_hit: None,
+            death_tick: None,
+            hunt_target: None,
+            death_hunt: None,
+            auto_scout: false,
+            sergeant: false,
+            cargo_count,
+            native_action: None,
+            home_castle: None,
+            managed_by: None,
+            commanded_by: None,
+            general: None,
+            stance: Default::default(),
+        };
+        let mut expected = vec![
+            1, 1, 0, 1, 7, 1, 128, 32, 128, 64, 0, 0, 2, kind as u8, 0, 0, 0,
+        ];
+        expected.extend(hex(fragment));
+        expected.extend([0, 0]); // Players and buildings.
+        assert_wire(combat_snapshot(vec![unit], vec![]), expected);
+    }
+}
+
+#[test]
+fn browser_building_combat_fragment_matches_the_current_codec() {
+    let building = GameplayBuildingState {
+        id: EntityId(1),
+        player: PlayerId(0),
+        kind: aoe_protocol::BuildingKind::TownCenter,
+        footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(9, 9)),
+        production_queue: vec![],
+        hp: 2400,
+        max_hp: 2400,
+        last_hit: None,
+        age: aoe_protocol::Age::Dark,
+        gate_open: false,
+        rally_point: None,
+        farm_reseeds: 0,
+        garrison: Vec::new(),
+        bridge_span: None,
+        construction: ConstructionState::Complete,
+        progress_permille: 1000,
+        los: 8,
+        food_remaining: None,
+    };
+    let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18];
+    expected.extend(hex(include_str!(
+        "../../../browser/tests/wire/town-center.hex"
+    )));
+    assert_wire(combat_snapshot(vec![], vec![building]), expected);
+}
+
+#[test]
+fn browser_dock_fragment_matches_current_codec() {
+    let building = GameplayBuildingState {
+        id: EntityId(1),
+        player: PlayerId(0),
+        kind: BuildingKind::Dock,
+        age: aoe_protocol::Age::Dark,
+        gate_open: false,
+        rally_point: None,
+        farm_reseeds: 0,
+        garrison: Vec::new(),
+        bridge_span: None,
+        footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(8, 8)),
+        production_queue: vec![],
+        hp: 1800,
+        max_hp: 1800,
+        last_hit: None,
+        construction: ConstructionState::Complete,
+        progress_permille: 1000,
+        los: 8,
+        food_remaining: None,
+    };
+    let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 9, 10, 10, 16, 16];
+    expected.extend(hex(include_str!("../../../browser/tests/wire/dock.hex")));
+    assert_wire(combat_snapshot(vec![], vec![building]), expected);
+}
+
+#[test]
+fn upgraded_tower_kinds_have_current_wire_encodings() {
+    for (kind, id) in [(BuildingKind::GuardTower, 26), (BuildingKind::Keep, 27)] {
+        let tower = GameplayBuildingState {
+            id: EntityId(1),
+            player: PlayerId(0),
+            kind,
+            footprint: TileRect::from_xywh(5, 5, 1, 1),
+            construction: ConstructionState::Complete,
+            age: aoe_protocol::Age::Imperial,
+            progress_permille: 1000,
+            hp: 1000,
+            max_hp: 1000,
+            los: 10,
+            production_queue: vec![],
+            last_hit: None,
+            gate_open: false,
+            rally_point: None,
+            farm_reseeds: 0,
+            garrison: vec![],
+            bridge_span: None,
+            food_remaining: None,
+        };
+        let message = combat_snapshot(vec![], vec![tower]);
+        let bytes = encode_gameplay_server(&message).unwrap();
+        assert_eq!(&bytes[..13], &[1, 1, 0, 0, 0, 1, 1, 0, id, 10, 10, 12, 12]);
+        assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
+    }
 }
 
 fn snapshot() -> GameplayServerMessage {
