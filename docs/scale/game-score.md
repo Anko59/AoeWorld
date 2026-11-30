@@ -287,7 +287,9 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    is of the same run (`crates/harness/src/perf_comment/blocks.rs`): a part the other job has not
    written yet is a sentence that says whether the job is running, did not run for this change,
    or ended badly, so a pull request that selects only one of the two jobs still gets its
-   comment. The job summary of a run shows the section and the terminal table too.
+   comment. Two writes within a second of each other can land one over the other: five seconds
+   after its write a job reads the comment again and, when its own part is gone, writes once
+   more from what it now reads (`settle.rs`, `AOE_COMMENT_SETTLE_MS`). The job summary of a run shows the section and the terminal table too.
 
 The job's token reaches the orchestrating process (the reference, the comment) and not the build or
 the games of the code under test.
