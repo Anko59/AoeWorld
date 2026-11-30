@@ -313,11 +313,11 @@ test("skirmish offers bounded AoE map sizes and persists the selection", async (
     "Giant · 1,920 km square",
   ]);
   await expect(page.locator("#skirmish-estimate")).toContainText(
-    "compressed to 16 km in game",
+    "8,000 × 8,000 tiles",
   );
   await size.selectOption("30");
   await expect(page.locator("#skirmish-estimate")).toContainText(
-    "compressed to 1 km in game",
+    "500 × 500 tiles",
   );
   await size.selectOption("1920");
   await expect(page.locator("#skirmish-estimate")).toContainText("1,920 km");

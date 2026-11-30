@@ -118,6 +118,10 @@ test("Single Player setup creates and activates both source preparation profiles
     await page.locator("#start-size").selectOption("30");
     await page.locator("#start-scale").fill("30");
     await expect(page.locator("#skirmish-estimate")).toContainText("30 km");
+    await expect(page.locator("#world-selection-footprint")).toHaveAttribute(
+      "d",
+      /^M.+Z$/,
+    );
     const estimate = await page.locator("#skirmish-estimate").innerText();
     const acknowledgement = page.waitForResponse(
       (response) =>
