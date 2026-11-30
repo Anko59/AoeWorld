@@ -286,8 +286,8 @@ fn listed(bumps: &[Bump]) -> String {
 
 /// The decision for a change made of dependency files alone: the `checks` leg when one of them
 /// compiles into the build, the `light` leg otherwise, the cheap scope of the jobs a file names
-/// (the npm files name the browser tooling), and no test. The push to `dev` tests the new
-/// versions.
+/// (the npm files name the browser tooling), and no test. The push to `dev` and the daily full
+/// run test the new versions.
 fn bump_decision(
     registry: &Registry,
     eligible: &BTreeSet<String>,
@@ -315,7 +315,7 @@ fn bump_decision(
             (
                 false,
                 format!(
-                    "skipped because this change only bumps dependencies ({what}); the push to dev tests the new versions"
+                    "skipped because this change only bumps dependencies ({what}); the push to dev and the daily full run test the new versions"
                 ),
             )
         };
@@ -361,7 +361,7 @@ fn bump_decision(
 }
 
 fn after_merge_reason() -> String {
-    "skipped because it runs after merge only (on pushes to dev)".to_owned()
+    "skipped because it runs after merge only (pushes to dev and the daily full run of ci.yml on dev)".to_owned()
 }
 
 /// Decide from the changed `paths`. `eligible` are the jobs the run's cadence can run.

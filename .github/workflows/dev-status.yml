@@ -1,0 +1,38 @@
+name: AoeWorld dev status
+
+# After a push to dev or the daily full run of ci.yml ends, `make dev-ci-status` rewrites the one
+# tracking issue of CI on dev, in place (docs/issues.md). The workflow file and the harness come
+# from `dev` (`workflow_run` runs the default branch's file); nothing of a pull request runs here.
+on:
+  workflow_run:
+    workflows: [AoeWorld validation]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  dev-ci-status:
+    # Pushes and the scheduled run only: a cancelled run, a dispatch and a pull request say nothing about dev.
+    if: ${{ github.event.workflow_run.head_branch == 'dev' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The run's jobs and their logs name the failed step and lines; the issue is edited, never commented.
+      issues: write
+      actions: read
+    # One at a time, never cancelled halfway; the state is read from GitHub, so a skipped event loses nothing.
+    concurrency:
+      group: dev-ci-status
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: dev
+          fetch-depth: 0
+      - uses: ./.github/actions/docker-setup
+      - run: make tools
+      - run: make dev-ci-status
+        env:
+          GH_TOKEN: ${{ github.token }}

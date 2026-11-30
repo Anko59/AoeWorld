@@ -104,6 +104,7 @@ pub(super) const TRACK_ROWS: &[Row] = &[
         paths: &[
             ".github/workflows/nightly.yml",
             ".github/workflows/post-push.yml",
+            ".github/workflows/dev-status.yml",
             ".github/CODEOWNERS",
             ".github/pull_request_template.md",
         ],

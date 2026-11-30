@@ -170,7 +170,7 @@ fn a_bump_says_what_it_runs_and_what_waits_for_the_push() {
         let reason = &decision.reasons[job];
         assert!(
             reason.starts_with("skipped because this change only bumps dependencies")
-                && reason.contains("the push to dev tests the new versions"),
+                && reason.contains("the push to dev and the daily full run test the new versions"),
             "{job}: {reason}"
         );
     }
@@ -260,9 +260,12 @@ fn post_merge_jobs_skip_pull_requests_and_run_on_pushes() {
     for job in post_merge {
         assert!(!docs.jobs[job], "{job} must not run on a docs pull request");
         assert!(docs.reasons[job].contains("after merge only"), "{job}");
-        // The nightly no longer runs these jobs; only the push to dev does.
+        // The nightly no longer runs these jobs; the push to dev and the daily full run do.
         assert!(!docs.reasons[job].contains("nightly"), "{job}");
-        assert!(docs.reasons[job].ends_with("(on pushes to dev)"), "{job}");
+        assert!(
+            docs.reasons[job].contains("daily full run of ci.yml"),
+            "{job}"
+        );
         assert!(push.jobs[job], "{job} must run on a push to dev");
     }
     assert!(

@@ -7,12 +7,16 @@ on:
   push:
     branches: [dev, main]
   workflow_dispatch:
+  # The one run a day that is complete whatever the pushes did (04:13 UTC, after the nightly's long jobs): with no base,
+  # `select` selects everything. It has its own concurrency group: a push neither cancels nor waits for it, and it waits for no push.
+  schedule:
+    - cron: '13 4 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: validation-${{ github.workflow }}-${{ github.ref }}
+  group: validation-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:

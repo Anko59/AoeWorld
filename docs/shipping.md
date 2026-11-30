@@ -479,7 +479,7 @@ See [delivery timeline](timeline.md) for `make timeline`, stage journals and his
   `perf-ci` gates instruction counts and WASM size, never elapsed time
   ([thresholds](performance.md#instruction-gate)). Coverage is not
   a `pr` gate: it takes 18 to 34 minutes, so it runs on every push to `dev`
-  or `main` and nightly, where a drop is seen within one merge.
+  or `main` and in the daily full run of `ci.yml`, where a drop is seen within one merge.
 - Gates run in the checkout as written (`make <gate>`), not in an exported
   commit snapshot: ignored files and caches take part, and an edit reverted
   between the before and after checks is not seen.

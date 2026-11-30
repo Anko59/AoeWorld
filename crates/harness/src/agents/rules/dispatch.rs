@@ -28,6 +28,8 @@ const PERSON_TARGETS: &[&str] = &[
     "level-stats",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
+    // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.
+    "dev-ci-status",
     // They post a status, comment on and rebase pull requests: CI and the main session.
     "carry-review",
     "update-prs",
