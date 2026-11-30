@@ -92,9 +92,6 @@ export function initStatistics(body) {
       }));
       drawChart(chart.canvas, chart.series, range, chart.metric);
     }
-    const last = rows.at(-1)?.encounter;
-    get('[data-history-readings]').textContent = last
-      ? `${format(last[0] + last[1])} kills · ${format(last[2] + last[3])} losses · ${format(last[5])} cargo losses` : '';
     pointer.min = range.from; pointer.max = range.until;
     pointer.value = cursor ?? displayThrough;
     showCursor();
@@ -103,6 +100,9 @@ export function initStatistics(body) {
   function showCursor() {
     const at = cursor ?? rows.at(-1)?.tick ?? range.from;
     const missing = cursor != null && range.gaps.some(([start, until]) => start < at && at < until);
+    const reached = rows.filter(row => row.encounter && row.tick <= at).at(-1)?.encounter;
+    get('[data-history-readings]').textContent = reached
+      ? `${format(reached[0] + reached[1])} kills · ${format(reached[2] + reached[3])} losses · ${format(reached[5])} cargo losses` : '';
     for (const { canvas, output, series } of plot) {
       const marker = canvas.nextElementSibling;
       marker.hidden = cursor == null;
