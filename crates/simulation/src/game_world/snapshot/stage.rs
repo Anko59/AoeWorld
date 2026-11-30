@@ -9,7 +9,8 @@ use crate::{Age, BuildingKind, GameWorld, PlayerId, Stockpile, Tech, UnitKind};
 use aoe_core::{TileRect, WorldPosition};
 use serde::{Deserialize, Serialize};
 
-/// The version of the list's own shape: a stored stage of another version is made again.
+/// The version of the list's own shape: a reader refuses a stored list of another version, and
+/// the stage is played again.
 pub const STAGE_VERSION: u16 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

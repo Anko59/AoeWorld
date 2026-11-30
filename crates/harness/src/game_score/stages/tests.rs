@@ -79,3 +79,39 @@ fn the_place_of_the_day_turns_through_the_good_places_only() {
     };
     assert_eq!(place_of_the_day(&locations, &none, 0), None);
 }
+
+#[test]
+fn an_archive_is_named_from_its_place_and_hash() {
+    assert_eq!(
+        nightly::archive_name("levant", &"ab".repeat(32)),
+        "levant-abababababababab.tar.gz"
+    );
+}
+
+#[test]
+fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() {
+    let stored = |stage: &str, tick: u64| Stored {
+        place: "levant".to_owned(),
+        package_hash: "cd".repeat(32),
+        commit: "ef".repeat(20),
+        stage: stage.to_owned(),
+        tick,
+        list: aoe_simulation::StageList {
+            version: aoe_simulation::STAGE_VERSION,
+            tick: 0,
+            players: Vec::new(),
+            buildings: Vec::new(),
+            units: Vec::new(),
+        },
+    };
+    let done = nightly::summary(&[stored("early", 18_000), stored("middle", 72_000)]);
+    assert!(done.contains("Place `levant`"), "{done}");
+    assert!(
+        done.contains("| early | 18000 |") && done.contains("| middle | 72000 |"),
+        "{done}"
+    );
+    assert!(!done.contains("ran out of jobs"));
+    let short = nightly::summary(&[stored("early", 18_000), stored("checkpoint", 50_000)]);
+    assert!(short.contains("ran out of jobs"), "{short}");
+    assert!(nightly::summary(&[]).contains("No stage was written"));
+}

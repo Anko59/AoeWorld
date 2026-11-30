@@ -225,6 +225,14 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
     })))
 }
 
+/// The key of the game code at `rev` on the map `map_hash`: what the numbers of a game are a
+/// function of (`key.rs`). The nightly benchmark game skips a night when it is unchanged.
+pub(crate) fn game_key(root: &Path, rev: &str, map_hash: &str) -> Result<String, BoxError> {
+    let inputs = crate::gates::job_inputs(JOB)?;
+    let ignored = |path: &str| inputs.ignores(path);
+    Ok(key::Inputs::read(root, rev, map_hash, &inputs.paths, &ignored)?.key())
+}
+
 fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

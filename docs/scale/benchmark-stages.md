@@ -34,7 +34,7 @@ that finds no room is counted as skipped.
 ## The chain of jobs
 
 A GitHub job lasts six hours at most. `make benchmark-stages` plays until the
-last stage, or until its budget runs out (`job_minutes`, 340). In that case it
+last stage, or until its budget runs out (`job_minutes`, 320: the build, the map and the caches take the rest of six hours). In that case it
 writes `checkpoint.json`, a stage list of where it stopped, and the next job
 resumes from it with `BENCHMARK_STAGES_ARGS='--from <checkpoint.json>'`. There
 are four jobs at most (`jobs`). The lists go to `.cache/benchmark/stages`.
@@ -53,5 +53,35 @@ Measured on the owner's Mac (OrbStack, release build) on Anatolia:
 That is about 40 ticks a second at this size, so the 216,000 ticks need hours,
 not days.
 
-The workflow that runs this chain every night, only after game code merged,
-and writes the morning summary, comes in the next pull request.
+A resumed job says how many buildings and units of the checkpoint found no
+room. A unit sheltered in a building is one of them. A checkpoint of another
+list version, or one played on another map than the pool's, is refused: the
+game is played again from the start.
+
+## Every night
+
+[`benchmark-nightly.yml`](../../.github/workflows/benchmark-nightly.yml) runs
+at 01:30 UTC, and by hand.
+
+- **The plan job** (`make benchmark-nightly-plan`) names the place of the day,
+  its map, the commit of `dev` every leg then plays, and the key of the game
+  code and of `gates/benchmark/stages.json`. That is the same key the
+  results cache of pull requests uses ([game score](game-score.md)). The game
+  is played only when the Actions cache holds no
+  `benchmark-stages-<place>-<key>`. A night with no game-code merge since the
+  last game of that place costs one small job.
+- **Up to four legs**
+  ([`benchmark-leg.yml`](../../.github/workflows/benchmark-leg.yml), six hours
+  each) chain the game. Each leg does the following:
+  - fetches the map from the private draft release `benchmark-pool`
+    (`make benchmark-nightly-fetch`), and refuses it if the release is not a
+    draft;
+  - takes the previous leg's lists from the cache;
+  - plays on with `--resume`;
+  - leaves its lists for the next leg.
+- **The summary job** writes the morning summary to the run's page: the place,
+  the map, the commit, and each stage's tick, players, buildings and units
+  (`make benchmark-nightly-summary`). When the game reached its last stage, it
+  stores the lists under the key, where pull requests find them (step 6).
+
+The lists stay in the Actions cache, never in an artifact.

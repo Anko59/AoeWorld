@@ -53,6 +53,22 @@ enum Command {
     BenchmarkPoolCheck,
     /// Play the nightly benchmark game on the place of the day and keep its stages (`make benchmark-stages`).
     BenchmarkStages(game_score::stages::Options),
+    /// The nightly benchmark game's plan: the place of the day, its map, the key of the game code.
+    BenchmarkNightlyPlan,
+    /// Fetch the map of a place from the private draft release `benchmark-pool`.
+    BenchmarkNightlyFetch {
+        #[arg(long)]
+        place: String,
+        #[arg(long)]
+        package_hash: String,
+        #[arg(long, default_value = ".cache/benchmark/map")]
+        out: std::path::PathBuf,
+    },
+    /// The morning summary of the nightly benchmark game's stage lists.
+    BenchmarkNightlySummary {
+        #[arg(long, default_value = ".cache/benchmark/stages")]
+        directory: std::path::PathBuf,
+    },
     ScopeCheck {
         #[arg(long)]
         revision: Option<String>,
