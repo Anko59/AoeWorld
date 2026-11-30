@@ -115,9 +115,16 @@ impl GameWorld {
             && !(self.tick.0 + u64::from(leader.0))
                 .is_multiple_of(self.config.ticks(self.stride_of(leader)))
             && group.members.iter().filter(|m| !m.detached).all(|m| {
-                self.lookup
-                    .get(&m.id)
-                    .is_some_and(|&index| self.sits_out(index))
+                // A member on this leader's phase has just passed its stride
+                // test above: only its own sight is left to ask (the repeated
+                // test was half of group preparation at 250k units, #978).
+                self.lookup.get(&m.id).is_some_and(|&index| {
+                    if self.units[index].formation == Some(leader) {
+                        self.unseen_bystander(index)
+                    } else {
+                        self.sits_out(index)
+                    }
+                })
             })
     }
 
