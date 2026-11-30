@@ -260,7 +260,7 @@ fn frontmost_surface(
 }
 
 pub(crate) fn surface_depth(world: [f64; 3]) -> f64 {
-    world[0] + world[1] + 2.0 * world[2]
+    crate::ground_contact::depth([world[0], world[1]], world[2])
 }
 
 /// Shared cliff faces lose an exact depth tie to the terrain surface, matching

@@ -31,6 +31,20 @@ pub(crate) const SOURCE_QUALIFICATION: &[&str] = &[
     // timing report. The sleep-on/off identity is kept per-PR by
     // `game_world::economy::benchmark::tests::sleep::work_sleep_replays_hash_for_hash_over_two_game_minutes`.
     "game_world::economy::benchmark::tests::sleep::work_sleep_replays_the_full_late_game_workload",
+    // 511-516 s on CI (2026-11-30: a quarter of the unit job's test time, and the
+    // test that outlasted the old 1200 s deadline in the killed runs): 45 game
+    // minutes of a Rust AI seat through the server to a banked relic. The AI's
+    // relic decisions keep per-PR tests in `aoe-ai` (`tests::relics`: a monk
+    // goes to the nearest relic, a carrier to the nearest monastery, the build
+    // order wants one monastery); the whole path from Castle Age to a banked
+    // relic has no per-PR counterpart and runs post-merge only.
+    "gameplay_match::tests::ai_seats::relics::a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish",
+    // 70-96 s on CI: the late-game workload (14,000 units) advanced 8 ticks. It
+    // asserts that the movement tables visit no sleeping job. No per-PR test
+    // keeps that count on a sleeping economy; `scale_hooks::passes::
+    // the_tick_passes_count_each_tick_and_the_hash_ignores_them` only checks the
+    // pass counters of a busy world.
+    "game_world::tests::scale_hooks::passes::idle::movement_tables_do_not_revisit_all_jobs_in_the_late_game",
 ];
 
 /// Tests that sweep all 16 seeds or prepare and round-trip the full 1024-axis

@@ -98,3 +98,39 @@ fn deadline_and_cancellation_also_get_an_excerpt() {
         assert!(excerpt_for(&captured, "run.log").is_some());
     }
 }
+
+const SLOW_RUN: &str = "\
+        PASS [   2.1s] aoe-map a::fast\n\
+        SLOW [>  60.000s] aoe-simulation b::long_but_finishes\n\
+        SLOW [>  60.000s] aoe-server c::hung\n\
+        SLOW [> 120.000s] aoe-server c::hung\n\
+        PASS [  62.4s] aoe-simulation b::long_but_finishes\n";
+
+#[test]
+fn a_deadline_names_the_tests_that_were_still_running() {
+    let mut captured = failed(SLOW_RUN, "");
+    captured.exit = CaptureExit::Deadline;
+    let text = excerpt_for(&captured, "run.log").expect("excerpt");
+    assert!(text.contains("still running"), "{text}");
+    assert!(text.contains("aoe-server c::hung"), "{text}");
+    assert!(!text.contains("long_but_finishes"), "{text}");
+}
+
+#[test]
+fn only_a_deadline_lists_running_tests() {
+    let text = excerpt(SLOW_RUN, "test a ... FAILED\n");
+    assert!(!text.contains("still running"), "{text}");
+}
+
+#[test]
+fn a_test_ended_by_the_per_test_limit_is_a_failure_line() {
+    let text = excerpt(
+        "        TIMEOUT [ 300.012s] aoe-server c::hung\n        PASS [ 1s] aoe-map a::fast\n",
+        "",
+    );
+    assert!(
+        text.contains("TIMEOUT [ 300.012s] aoe-server c::hung"),
+        "{text}"
+    );
+    assert!(!text.contains("a::fast"), "{text}");
+}

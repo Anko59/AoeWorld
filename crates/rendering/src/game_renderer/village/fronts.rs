@@ -13,14 +13,11 @@ const REACH: f64 = 3.0;
 const CORPSE_REACH: f64 = 1.0;
 /// Tie-break above the building so the actor wins the equal-depth comparison.
 const MARGIN: f64 = 0.01;
-/// Levels apart beyond which a footprint cannot be the thing an actor stands by.
-const LEVEL_TOLERANCE: f64 = 0.5;
 
 #[derive(Clone, Copy)]
 struct Footprint {
     lower: [f64; 2],
     upper: [f64; 2],
-    elevation: f64,
     depth: f64,
     /// A corpse covers every actor standing within its box, not just before it.
     beside: bool,
@@ -40,12 +37,11 @@ impl Fronts {
         let mut fronts = Self::default();
         for unit in units {
             if unit.kind.is_corpse() {
-                let elevation = f64::from(unit.elevation_meters);
-                let base = surface_depth([unit.position[0], unit.position[1], elevation]);
+                let base =
+                    crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
                 fronts.insert(Footprint {
                     lower: unit.position.map(|v| v - CORPSE_REACH),
                     upper: unit.position.map(|v| v + CORPSE_REACH),
-                    elevation,
                     depth: base + super::bounds::CORPSE_CEILING,
                     beside: true,
                 });
@@ -62,7 +58,6 @@ impl Fronts {
             let art = art.compositions.iter().find(|b| Some(b.unit_id) == id);
             fronts.insert_footprint(
                 unit.position,
-                f64::from(unit.elevation_meters),
                 building_half_extent(*unit, art),
                 building_depth(*unit, art),
             );
@@ -73,7 +68,6 @@ impl Fronts {
             }
             fronts.insert_footprint(
                 rock.position,
-                rock.elevation_meters,
                 ROCK_HALF_EXTENT,
                 footprint_depth(rock.position, rock.elevation_meters, ROCK_HALF_EXTENT),
             );
@@ -81,11 +75,10 @@ impl Fronts {
         fronts
     }
 
-    fn insert_footprint(&mut self, center: [f64; 2], elevation: f64, half: [f64; 2], depth: f64) {
+    fn insert_footprint(&mut self, center: [f64; 2], half: [f64; 2], depth: f64) {
         self.insert(Footprint {
             lower: [0, 1].map(|axis| center[axis] - half[axis]),
             upper: [0, 1].map(|axis| center[axis] + half[axis]),
-            elevation,
             depth,
             beside: false,
         });
@@ -104,20 +97,17 @@ impl Fronts {
 
     /// Choose actor order at the ground contact point. Both the near face
     /// and the projected width come from the footprint.
-    pub(super) fn actor_depth(&self, position: [f64; 2], elevation: f64, depth: f64) -> f64 {
+    pub(super) fn actor_depth(&self, position: [f64; 2], depth: f64) -> f64 {
         let Some(list) = self.cells.get(&[cell(position[0]), cell(position[1])]) else {
             return depth;
         };
         let mut floor = f64::NEG_INFINITY;
         let mut ceiling = f64::INFINITY;
         let lateral = position[0] - position[1];
-        let ground_depth = surface_depth([position[0], position[1], elevation]);
         for b in list {
-            if (elevation - b.elevation).abs() > LEVEL_TOLERANCE
-                || (0..2).any(|axis| {
-                    position[axis] < b.lower[axis] - REACH || position[axis] > b.upper[axis] + REACH
-                })
-            {
+            if (0..2).any(|axis| {
+                position[axis] < b.lower[axis] - REACH || position[axis] > b.upper[axis] + REACH
+            }) {
                 continue;
             }
             if b.beside {
@@ -128,13 +118,16 @@ impl Fronts {
                 }
                 continue;
             }
+            // Classify feet against the footprint in the ground plane. Height
+            // changes the two contacts' render depths, but cannot move a foot
+            // across a footprint edge. Include art overhanging the near faces.
             let in_front = (position[0] >= b.upper[0] && position[1] >= b.lower[1])
                 || (position[1] >= b.upper[1] && position[0] >= b.lower[0]);
+            let within_width =
+                (b.lower[0] - b.upper[1]..=b.upper[0] - b.lower[1]).contains(&lateral);
             if in_front {
                 floor = floor.max(b.depth + MARGIN);
-            } else if (b.lower[0] - b.upper[1]..=b.upper[0] - b.lower[1]).contains(&lateral)
-                && ground_depth < b.depth - MARGIN
-            {
+            } else if within_width {
                 ceiling = ceiling.min(b.depth - MARGIN);
             }
         }

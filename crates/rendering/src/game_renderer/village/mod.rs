@@ -275,7 +275,14 @@ pub(super) fn building_select(
         {
             return; // The native farm terrain is the complete visual building.
         }
-        sprite_building(art, unit, camera, animation, emit);
+        sprite_building(art, unit, camera, animation, &mut |(
+            sprite,
+            frame,
+            _,
+            id,
+        )| {
+            emit((sprite, frame, depth, id));
+        });
         return;
     }
     // Import order is shadow layer, then isometric annex depth, preserving

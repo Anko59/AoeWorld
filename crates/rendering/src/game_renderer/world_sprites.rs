@@ -13,7 +13,7 @@ mod village;
 pub use fish::scene_resource_animation_frame;
 
 #[path = "village/bounds.rs"]
-mod bounds;
+pub(super) mod bounds;
 #[path = "village/decks.rs"]
 mod decks;
 #[path = "village/fronts.rs"]
@@ -257,7 +257,7 @@ pub(super) fn emit_world_sprite_frames(
             if unit.kind.is_corpse() {
                 depth
             } else {
-                fronts.actor_depth(unit.position, f64::from(unit.elevation_meters), depth)
+                fronts.actor_depth(unit.position, depth)
             }
         };
         let Some((frames, stride, animated)) = village::frames(art, unit) else {
@@ -328,11 +328,7 @@ pub(super) fn emit_world_sprite_frames(
         let mut scaled_frame = frame;
         scaled_frame.size = scaled_frame.size.map(|value| value * scale);
         scaled_frame.anchor = scaled_frame.anchor.map(|value| value * scale);
-        let base = surface_depth([
-            unit.position[0],
-            unit.position[1],
-            f64::from(unit.elevation_meters),
-        ]);
+        let base = crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
         let clearance = crate::ground_contact::frame_clearance(
             object_depth(object) - base,
             frame.size[1],
