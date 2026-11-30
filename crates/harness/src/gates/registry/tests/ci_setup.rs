@@ -42,13 +42,11 @@ fn only_the_release_build_runs_make_bootstrap() {
 #[test]
 fn goals_that_run_in_an_image_build_it_themselves() {
     let makefile = read("Makefile");
-    for goal in ["perf-dev-reference", "perf-comment"] {
-        let head = makefile
-            .lines()
-            .find(|line| line.starts_with(&format!("{goal}:")))
-            .unwrap_or_else(|| panic!("{goal} rule"));
-        assert!(head.contains("orchestrator-tools"), "{head}");
-    }
+    let head = makefile
+        .lines()
+        .find(|line| line.starts_with("perf-comment:"))
+        .expect("perf-comment rule");
+    assert!(head.contains("orchestrator-tools"), "{head}");
 }
 
 #[test]

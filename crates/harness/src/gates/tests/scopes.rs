@@ -12,14 +12,17 @@ fn gates(paths: &[&str]) -> Selection {
 #[test]
 fn the_performance_job_of_a_client_change_lists_the_bundle_size_alone() {
     let client = gates(&["crates/client/src/lib.rs"]);
-    for gate in ["perf-instructions", "perf-pressure"] {
-        assert!(!client.gates.contains(&gate.to_owned()), "{gate}");
-    }
-    for gate in ["perf-ci", "perf-wasm-size", "test-wasm", "browser-check"] {
+    assert!(!client.gates.contains(&"perf-pressure".to_owned()));
+    for gate in [
+        "perf-bundle",
+        "perf-wasm-size",
+        "test-wasm",
+        "browser-check",
+    ] {
         assert!(client.gates.contains(&gate.to_owned()), "{gate}");
     }
     let simulation = gates(&["crates/simulation/src/lib.rs"]);
-    for gate in ["perf-instructions", "perf-pressure", "perf-ci"] {
+    for gate in ["perf-pressure", "perf-bundle"] {
         assert!(simulation.gates.contains(&gate.to_owned()), "{gate}");
     }
 }

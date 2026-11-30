@@ -250,11 +250,11 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    `dev` and not expired, and uses it. Only when there is none (the merge base's game code is new and
    `dev` has not finished playing it) the job builds the merge base in a scratch worktree, into
    the same `target/`, and plays it at one worker, then compares.
-5. **The comparison.** A table per scenario: number, merge base, this branch, change.
-   `service` numbers are compared exactly. A number that changed is a row (those the table
-   names first, the rest collapsed under them); the others are a count ("93 numbers
-   unchanged"). Wall time and memory sit beside, in a collapsed block labelled noisy, and are
-   never judged: a reference made on another runner has other wall times. A cost per unit of
+5. **The comparison.** A table per scenario, always visible: one line per row of
+   `gates/benchmark/rows.json` (costs first), one column per window, each cell the merge
+   base's value then this branch's ([benchmark rows](benchmark-rows.md)). `service` numbers
+   are compared exactly. Wall time and memory are the cost rows, never judged: a reference made
+   on another runner has other wall times. The terminal lists every number that changed. A cost per unit of
    service (`efficiency`) is judged only when both sides counted instructions
    (`cost.instructions`), which no run does yet. A scenario whose definition differs between the
    two sides (ticks, seats, seed, windows) is not compared, and says why.

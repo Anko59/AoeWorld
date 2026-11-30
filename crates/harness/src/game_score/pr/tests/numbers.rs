@@ -2,23 +2,137 @@ use super::*;
 
 #[test]
 fn every_declared_name_stands_for_one_number_and_every_path_is_listed_once() {
-    let mut names: Vec<&str> = KNOWN.iter().filter_map(|known| known.declare).collect();
+    let mut names: Vec<&str> = known()
+        .iter()
+        .filter_map(|known| known.declare.as_deref())
+        .collect();
     names.sort_unstable();
     let count = names.len();
     names.dedup();
     assert_eq!(names.len(), count, "a declaration name twice");
-    let mut paths: Vec<&str> = KNOWN.iter().map(|known| known.path).collect();
+    let mut paths: Vec<&str> = known().iter().map(|known| known.path.as_str()).collect();
     paths.sort_unstable();
     paths.dedup();
-    assert_eq!(paths.len(), KNOWN.len(), "a path twice");
-    for known in KNOWN {
+    assert_eq!(paths.len(), known().len(), "a path twice");
+    for known in known() {
+        // Wall time and memory have a better side but are never judged: they are noise.
+        let judged = known.better != Better::Neither && !known.path.starts_with("cost.");
         assert_eq!(
             known.declare.is_some(),
-            known.better != Better::Neither,
-            "{}: a number is judged when it has a better side",
+            judged,
+            "{}: a number is judged when it has a better side and is no wall time or memory",
             known.path
         );
     }
+}
+
+#[test]
+fn the_committed_rows_file_parses() {
+    if let Err(error) = parse(ROWS) {
+        panic!("gates/benchmark/rows.json: {error}");
+    }
+    assert!(!known().is_empty());
+}
+
+#[test]
+fn costs_come_before_effects() {
+    let first_effect = known()
+        .iter()
+        .position(|known| known.kind == Kind::Effect)
+        .expect("an effect");
+    assert!(
+        known()[first_effect..]
+            .iter()
+            .all(|known| known.kind == Kind::Effect),
+        "a cost row after the first effect row"
+    );
+}
+
+/// Every number a window of the game report holds, as the comment's paths: a window with a choke,
+/// a battle and every issuer, so no optional part is missing.
+fn exposed() -> Vec<String> {
+    use crate::game_score::{
+        counters::{ISSUERS, IssuerTotals},
+        windows::{Battle, Cost, Crossing, Efficiency, Service},
+    };
+    let mut service = Service {
+        choke: Some(Crossing::default()),
+        battle: Some(Battle::default()),
+        ..Service::default()
+    };
+    for issuer in ISSUERS {
+        service
+            .management
+            .orders_by_issuer
+            .insert((*issuer).to_owned(), IssuerTotals::default());
+    }
+    let window = serde_json::json!({
+        "service": service,
+        "cost": Cost::default(),
+        "efficiency": Efficiency::default(),
+    });
+    let mut paths = Vec::new();
+    for (section, prefix) in [
+        ("service", ""),
+        ("cost", "cost"),
+        ("efficiency", "efficiency"),
+    ] {
+        paths.extend(super::super::compare::numbers_of(&window, section, prefix).into_keys());
+    }
+    paths
+}
+
+#[test]
+fn every_number_the_game_exposes_is_shown_or_hidden_with_a_reason() {
+    let missing: Vec<String> = exposed()
+        .into_iter()
+        .filter(|path| find(path).is_none() && hidden(path).is_none())
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "the game exposes numbers gates/benchmark/rows.json neither shows nor hides; add a row or \
+         a hidden entry for each (docs/scale/benchmark-rows.md): {missing:?}"
+    );
+}
+
+#[test]
+fn every_row_and_every_hidden_entry_names_a_number_the_game_exposes() {
+    let exposed = exposed();
+    for known in known() {
+        assert!(
+            exposed.contains(&known.path),
+            "{}: no such number in the game report",
+            known.path
+        );
+    }
+    for pattern in &table().hidden {
+        assert!(
+            exposed.iter().any(|path| matches(&pattern.path, path)),
+            "{}: hides no number of the game report",
+            pattern.path
+        );
+    }
+}
+
+#[test]
+fn a_star_stands_for_any_run_of_characters() {
+    assert!(matches("management.steward.*", "management.steward.orders"));
+    assert!(matches(
+        "arrival.*.samples",
+        "arrival.order_to_arrival_ticks.samples"
+    ));
+    assert!(!matches(
+        "arrival.*.samples",
+        "arrival.order_to_arrival_ticks.p50"
+    ));
+    assert!(matches("cost.instructions", "cost.instructions"));
+    assert!(!matches("cost.instructions", "cost.instructions.x"));
+}
+
+#[test]
+fn a_hidden_number_must_say_why() {
+    let text = r#"{"doc": "", "rows": [], "hidden": [{"path": "x", "why": " "}]}"#;
+    assert!(parse(text).unwrap_err().contains("says why"));
 }
 
 #[test]
@@ -86,7 +200,7 @@ fn the_floor_of_a_move_is_a_few_ticks_for_a_delay_and_ten_for_the_rest() {
 #[test]
 fn the_names_a_declaration_may_use_are_listed_in_the_order_of_the_table() {
     let names = declarable();
-    assert_eq!(names.first(), Some(&"idle"));
+    assert_eq!(names.first(), Some(&"cost-per-arrival"));
     assert_eq!(names.len(), 22);
     assert!(names.contains(&"cost-per-unit"));
     for staged in [

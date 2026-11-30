@@ -299,6 +299,7 @@ impl GameplayService {
                 sender,
                 subscription_delivery: None,
                 subscription: None,
+                subscription_tick: None,
                 last_sequence: None,
                 acknowledgements: VecDeque::new(),
                 pending_acks: VecDeque::new(),

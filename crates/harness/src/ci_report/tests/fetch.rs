@@ -162,3 +162,25 @@ fn a_file_history_pairs_each_commit_that_touched_it_with_its_text_oldest_first()
         "a commit outside the dev log is skipped"
     );
 }
+
+#[test]
+fn a_file_history_leaves_out_the_commit_that_deleted_the_file() {
+    let commits = vec![Commit {
+        sha: format!("{:040x}", 1),
+        at: String::new(),
+        subject: String::new(),
+    }];
+    // Real git lists the deleting commit unless the log keeps additions and modifications only,
+    // and `git show <sha>:<path>` then fails on it.
+    let git = |args: &[&str]| -> Result<String, String> {
+        match args[0] {
+            "log" if args.contains(&"--diff-filter=AM") => Ok(String::new()),
+            "log" => Ok(format!("{:040x}\n", 1)),
+            _ => Err("fatal: path 'baselines/perf/micro.json' does not exist".to_owned()),
+        }
+    };
+    assert_eq!(
+        file_history(&git, &commits, "baselines/perf/micro.json"),
+        Ok(Vec::new())
+    );
+}

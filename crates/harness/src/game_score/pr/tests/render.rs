@@ -91,7 +91,7 @@ fn the_section_is_one_block_of_the_comment_that_names_its_run_and_both_commits()
 }
 
 #[test]
-fn the_verdict_comes_first_then_the_numbers_beyond_their_spread_then_the_folded_table() {
+fn the_verdict_comes_first_then_the_numbers_beyond_their_spread_then_every_row() {
     let (section, _) = pages(Some(&standard()), &changed_branch(), &hit());
     let verdict = section.find("**Verdict**").expect("verdict");
     let beyond = section
@@ -101,8 +101,8 @@ fn the_verdict_comes_first_then_the_numbers_beyond_their_spread_then_the_folded_
         .find("| natural/early | share of orders arrived | 97.1% | 90.0% | -7.3% | worse |")
         .expect("their row");
     let full = section
-        .find("<details><summary>Full table: every scenario, every number that moved</summary>")
-        .expect("the full table is folded");
+        .find("**Every row**")
+        .expect("the table of every row");
     let timing = section.find("**How long it took**").expect("timing");
     assert!(
         verdict < beyond && beyond < row && row < full && full < timing,
@@ -127,7 +127,7 @@ fn the_same_game_has_no_table_of_moves() {
 }
 
 #[test]
-fn the_numbers_the_table_does_not_name_are_collapsed_under_the_ones_it_does() {
+fn every_row_of_the_file_is_visible_costs_first_with_both_values_and_bold_beyond_its_spread() {
     let mut branch = changed_branch();
     set(
         &mut branch,
@@ -136,52 +136,41 @@ fn the_numbers_the_table_does_not_name_are_collapsed_under_the_ones_it_does() {
         "service.planning.approached",
         json!(4),
     );
-    set(
-        &mut branch,
-        "natural",
-        "early",
-        "service.economy.income_faults",
-        json!(1),
-    );
     let (section, terminal) = pages(Some(&standard()), &branch, &hit());
-    let named = section
-        .find("| early | share of orders arrived |")
-        .expect("named row");
-    let details = section
-        .find("<details><summary>2 more numbers changed")
-        .expect("the tail is collapsed");
-    let tail = section
-        .find("| early | planning.approached | 0 | 4 | new |")
-        .expect("tail row");
-    assert!(named < details && details < tail, "{section}");
+    assert!(
+        !section.contains("<details>"),
+        "nothing is folded: {section}"
+    );
+    assert!(
+        section.contains("| number | early | middle | whole |"),
+        "{section}"
+    );
+    let cost = section
+        .find("| seconds inside the ticks | 6.748 | 6.748 | 6.748 |")
+        .expect("a cost row, one value when both sides agree");
+    let moved = section
+        .find("| share of orders arrived | **97.1% → 90.0%** | 97.1% | 97.1% |")
+        .expect("a moved row: both values, bold beyond its spread");
+    let units = section
+        .find("| units alive at the end |")
+        .expect("an unchanged effect row");
+    assert!(cost < units && units < moved, "costs first: {section}");
+    assert!(
+        !section.contains("planning.approached"),
+        "a hidden number stays out of the comment: {section}"
+    );
     assert!(
         terminal.contains("planning.approached"),
-        "the terminal shows every number: {terminal}"
+        "the terminal shows every number that moved: {terminal}"
     );
-    let one = pages(
-        Some(&standard()),
-        &{
-            let mut one = standard();
-            set(
-                &mut one,
-                "natural",
-                "early",
-                "service.planning.approached",
-                json!(4),
-            );
-            one
-        },
-        &hit(),
-    )
-    .0;
     assert!(
-        one.contains("<details><summary>1 more number changed"),
-        "{one}"
+        section.contains(&format!("[Add a row]({})", rows::RECIPE)),
+        "the footer links the recipe: {section}"
     );
 }
 
 fn heavy() -> Value {
-    let windows = (0..20)
+    let windows = (0..70)
         .map(|index| window(&format!("w{index}"), index, index + 1))
         .collect();
     report(vec![scenario("natural", 100, windows)])
@@ -244,16 +233,16 @@ fn a_section_too_long_for_the_comment_drops_the_wall_times_then_the_full_table()
     let heavy = heavy();
     let (section, _) = pages(Some(&heavy), &heavy, &hit());
     assert!(section.chars().count() <= SECTION_LIMIT);
-    assert!(section.contains("Full table"));
+    assert!(section.contains("**Every row**"));
 
-    // Every number of twenty windows moved: the section is more than the comment can hold.
+    // Every number of seventy windows moved: the section is more than the comment can hold.
     let moved = raised(&heavy);
     let everything = folded(&heavy, &moved, Fold::Everything);
     let without_costs = folded(&heavy, &moved, Fold::WithoutCosts);
-    assert!(everything.contains("Wall time and memory (noisy, never judged)"));
-    assert!(!without_costs.contains("Wall time and memory (noisy"));
+    assert!(everything.contains("| seconds inside the ticks |"));
+    assert!(!without_costs.contains("| seconds inside the ticks |"));
     assert!(
-        without_costs.contains("more numbers changed"),
+        without_costs.contains("| units alive at the end |"),
         "the table is still there"
     );
     assert!(without_costs.chars().count() < everything.chars().count());
@@ -292,7 +281,7 @@ fn without_a_merge_base_the_branch_stands_alone_and_says_why() {
         "{section}"
     );
     assert!(
-        section.contains("| late | share of orders arrived | - | 97.1% | - |"),
+        section.contains("| share of orders arrived | 97.1% | 97.1% |"),
         "{section}"
     );
     assert!(terminal.contains("not compared (no numbers for the merge base); this branch alone:"));

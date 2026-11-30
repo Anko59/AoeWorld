@@ -18,7 +18,7 @@ case "$1 $2" in
     [ "$4 $5 $6 $7 $8" = '--repo o/r --name performance-report --dir' ] || exit 2
     [ -f "$PERF_FIXTURE/report-$id.json" ] || exit 1
     mkdir -p "$9"
-    cp "$PERF_FIXTURE/report-$id.json" "$9/ci.json"
+    cp "$PERF_FIXTURE/report-$id.json" "$9/bundle.json"
     cp "$PERF_FIXTURE/wasm-$id" "$9/optimized.wasm" ;;
   *) echo "unexpected gh request: $*" >&2; exit 2 ;;
 esac
@@ -86,7 +86,7 @@ impl Fixture {
             json!({
                 "version": 1, "revision": format!("revision-{id}"),
                 "workloads": [{"scenario": "smoke", "tick_duration_ns": [id, id]}],
-                "comparisons": [{"metric": "instructions::kernel", "observed": 7}]
+                "comparisons": []
             })
             .to_string(),
         )

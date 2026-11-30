@@ -43,20 +43,6 @@ coverage-steps:
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) -e CARGO_BUILD_JOBS=2 --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov nextest --locked --profile coverage --workspace -E "$$(cat reports/coverage/filter.txt)" --lcov --output-path reports/coverage/native.lcov
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov report --json --output-path reports/coverage/native.json
 
-perf-instructions: resource-bootstrap
-	@$(RESOURCE_LONG) perf-instructions -- $(MAKE) --no-print-directory perf-instructions-admitted
-
-.PHONY: perf-instructions-admitted
-perf-instructions-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-instructions-steps
-
-perf-instructions-steps:
-	@$(MAKE) --no-print-directory analysis-tools
-	@mkdir -p reports/perf
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --bench instructions -- --output-format=json > reports/perf/simulation.ndjson
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-protocol --bench instructions -- --output-format=json > reports/perf/protocol.ndjson
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-assets --bench instructions -- --output-format=json > reports/perf/assets.ndjson
-
 # Headless 100-player, 100,000-unit tick benchmark; PERF_SCALE_ARGS passes harness flags
 # (for example `PERF_SCALE_ARGS="--players 8 --ticks 100" make perf-scale`).
 perf-scale: resource-bootstrap
@@ -114,7 +100,7 @@ perf-wasm-size-steps:
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) wasm-opt -Oz --strip-debug web/diagnostics-pkg/aoe_client_bg.wasm -o reports/perf/diagnostics-optimized.wasm
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) gzip -n -9 -c reports/perf/diagnostics-optimized.wasm > reports/perf/diagnostics-optimized.wasm.gz
 
-# The by-hand cap check (on no cadence; CI's perf-ci compares the same baseline): measure (perf-wasm-size), then compare with baselines/perf/wasm.json
+# The by-hand cap check (on no cadence; CI's perf-bundle compares the same baseline): measure (perf-wasm-size), then compare with baselines/perf/wasm.json
 # under the gate's own rule. It measures in its own gate snapshot: each gate runs in a separate checkout, so it
 # cannot read another gate's artifact. Size analysis is short and uses the normal container caps and
 # immediate memory admission; perf-wasm-size alone stays a measurement.
@@ -332,17 +318,10 @@ perf-late-game-steps:
 	@$(MAKE) --no-print-directory orchestrator-tools
 	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- perf-late-game $(AOE_LATE_GAME_ARGS)
 
-perf-ci: resource-bootstrap
-	@$(RESOURCE_LONG) perf-ci -- $(MAKE) --no-print-directory perf-ci-admitted
-
-.PHONY: perf-ci-admitted
-perf-ci-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-ci-steps
-
-perf-ci-steps:
-	@$(MAKE) --no-print-directory analysis-tools orchestrator-tools
-	@make --no-print-directory perf-wasm-size $(if $(filter size,$(AOE_PERF_SCOPE)),,perf-instructions)
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-ci
+# The performance job's gate: the optimized gzip client bundle against baselines/perf/wasm.json
+# (reports/perf/bundle.json, which the performance comment and release-build read).
+perf-bundle: perf-wasm-size job-bootstrap
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-bundle
 
 perf-full: resource-bootstrap
 	@$(RESOURCE_LONG) perf-full -- $(MAKE) --no-print-directory perf-full-admitted
@@ -352,7 +331,7 @@ perf-full-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory perf-full-steps
 
 perf-full-steps:
-	@$(MAKE) --no-print-directory perf-instructions perf-wasm-size orchestrator-tools
+	@$(MAKE) --no-print-directory perf-wasm-size orchestrator-tools
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-full
 
 perf-pressure: resource-bootstrap
@@ -415,20 +394,18 @@ perf-soak-30-steps:
   fuzz-smoke \
   fuzz-nightly \
   perf-smoke \
-  perf-ci \
+  perf-bundle \
   perf-full \
   perf-pressure \
   perf-stress \
   perf-soak-10 \
   perf-soak-30 \
-  perf-instructions \
   perf-scale \
   perf-scale-smoke \
   perf-groups \
   perf-wasm-size \
   perf-baseline-propose \
   perf-comment \
-  perf-dev-reference \
   perf-hardware-check
 
 .PHONY: test-navigation test-navigation-steps
@@ -489,16 +466,3 @@ test-formations-perf: job-bootstrap
 
 test-formations-perf-steps:
 	@$(DOCKER_RUN) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture
-# One complete late-game tick under Callgrind for focused optimisation work.
-.PHONY: perf-late-game-instructions perf-late-game-instructions-steps
-perf-late-game-instructions: resource-bootstrap
-	@$(RESOURCE_LONG) perf-late-game-instructions -- $(MAKE) --no-print-directory perf-late-game-instructions-admitted
-
-.PHONY: perf-late-game-instructions-admitted
-perf-late-game-instructions-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-late-game-instructions-steps
-
-perf-late-game-instructions-steps:
-	@$(MAKE) --no-print-directory analysis-tools
-	@mkdir -p reports/perf
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --bench late_game_instructions -- --output-format=json > reports/perf/late-game-instructions.ndjson

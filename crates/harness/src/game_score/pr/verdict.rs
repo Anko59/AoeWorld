@@ -24,6 +24,8 @@ const SUMMARY_LIMIT: usize = 140;
 pub(super) struct Beyond {
     pub scenario: String,
     pub window: String,
+    /// The row's path in `gates/benchmark/rows.json`, and its label.
+    pub path: String,
     pub number: String,
     pub base: String,
     pub branch: String,
@@ -216,7 +218,8 @@ impl Tally {
         row: &Row,
         tolerance: Option<f64>,
     ) {
-        let Some(declare) = numbers::find(&row.path).and_then(|known| known.declare) else {
+        let Some(declare) = numbers::find(&row.path).and_then(|known| known.declare.as_deref())
+        else {
             return;
         };
         let rule = match tolerance {
@@ -231,6 +234,7 @@ impl Tally {
             self.beyond.push(Beyond {
                 scenario: scenario.to_owned(),
                 window: window.id.clone(),
+                path: row.path.clone(),
                 number: row.label(),
                 base: numbers::show(&row.path, row.base),
                 branch: numbers::show(&row.path, row.branch),

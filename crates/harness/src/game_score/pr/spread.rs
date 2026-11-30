@@ -143,13 +143,14 @@ fn entry_of(mut values: Vec<f64>) -> Entry {
     }
 }
 
-/// The numbers a pull request is judged on: those the table names with a better side, except the
-/// cost per unit of service (judged exactly on instruction counts, never on a spread).
+/// The numbers a pull request is judged on: the effects the table names with a better side. Costs
+/// are not: wall time is noise, and a cost per unit of service is judged exactly on instruction
+/// counts, never on a spread.
 pub(super) fn judged() -> impl Iterator<Item = &'static str> {
-    numbers::KNOWN
+    numbers::known()
         .iter()
-        .filter(|known| known.better != Better::Neither && !known.path.starts_with("efficiency."))
-        .map(|known| known.path)
+        .filter(|known| known.kind == numbers::Kind::Effect && known.better != Better::Neither)
+        .map(|known| known.path.as_str())
 }
 
 fn value_at(window: &Value, path: &str) -> Option<f64> {

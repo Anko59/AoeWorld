@@ -82,7 +82,7 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
 
 #[test]
 fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_saves_nothing() {
-    // It builds the harness in release, as `perf-ci` does: the leg `perf` holds exactly those
+    // It builds the harness in release, as `perf-bundle` does: the leg `perf` holds exactly those
     // dependencies, so a leg of its own would be a sixth cache of the same files.
     let workflow = read(".github/workflows/ci.yml");
     let block = job(&workflow, "game-score");
@@ -93,7 +93,7 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
     assert!(!block.contains("rust-cache-save"), "{block}");
     let performance = job(&workflow, "target-performance");
     assert!(performance.contains("rust-cache-save, with: { leg: perf }"));
-    assert!(performance.contains("run: make perf-ci"));
+    assert!(performance.contains("run: make perf-bundle"));
 }
 
 #[test]

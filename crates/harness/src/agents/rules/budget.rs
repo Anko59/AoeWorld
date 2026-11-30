@@ -23,7 +23,7 @@ pub(crate) const SUITES: &[&str] = &[
     "test-exhaustive",
     "test-source-qualification",
     "test-geographic-matrix",
-    "perf-ci",
+    "perf-bundle",
     "perf-full",
     "perf-stress",
     "perf-scale",

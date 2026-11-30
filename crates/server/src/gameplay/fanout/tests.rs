@@ -206,6 +206,22 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     // The current-thread runtime therefore cannot poll the worker between
     // queuing revision 2 and delivering changes captured after its snapshot.
     service.subscribe(id, 2, region, true).await;
+    let covered = buildings::capture_buildings(&service, id).await;
+    {
+        let mut sessions = service.sessions.lock().await;
+        assert!(
+            sessions[&id]
+                .subscription_delivery
+                .as_ref()
+                .unwrap()
+                .pending()
+        );
+        assert!(deliver(&mut sessions, &covered, BTreeMap::new()).is_empty());
+        assert!(
+            !sessions[&id].rebuild_buildings,
+            "a pending snapshot already covers building changes from its own tick"
+        );
+    }
     {
         let mut world = service.world.write().await;
         world.set_fog_disabled(true);

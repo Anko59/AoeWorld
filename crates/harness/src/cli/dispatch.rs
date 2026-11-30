@@ -1,9 +1,9 @@
 use super::{Command, DevCommand};
 use crate::{
     agents, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map, game_score,
-    gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware, perf_micro,
-    perf_pressure, perf_scale, perf_size, perf_soak, perf_stress, policy, process, qa, qa_mcp,
-    release, release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
+    gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware, perf_pressure,
+    perf_scale, perf_size, perf_soak, perf_stress, policy, process, qa, qa_mcp, release,
+    release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
 };
 use std::{
     path::{Path, PathBuf},
@@ -116,10 +116,9 @@ pub(super) fn run(
         Command::PerfSmoke => perf::run("smoke")?,
         Command::PerfLateGame {
             check,
-            instructions,
             no_work_sleep,
-        } => perf::late_game(check, instructions, !no_work_sleep)?,
-        Command::PerfCi => perf::run("ci")?,
+        } => perf::late_game(check, !no_work_sleep)?,
+        Command::PerfBundle => perf::run("bundle")?,
         Command::MatchTelemetry { path } => crate::match_telemetry::run(&path)?,
         Command::PerfFull => perf::run("full")?,
         Command::PerfPressure => perf_pressure::run()?,
@@ -140,13 +139,9 @@ pub(super) fn run(
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,
         Command::PerfSoak30 => perf_soak::run(1_800, "soak-30")?,
-        Command::PerfBaselinePropose => {
-            perf_micro::propose()?;
-            perf_size::propose()?;
-        }
+        Command::PerfBaselinePropose => perf_size::propose()?,
         Command::PerfWasmSizeCheck => perf_size::check()?,
         Command::PerfComment => perf_comment::run()?,
-        Command::PerfDevReference => perf_comment::run_reference()?,
         Command::PerfHardwareCheck {
             environment,
             samples,

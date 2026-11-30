@@ -35,8 +35,7 @@ pub struct Comparison {
 }
 
 /// WASM bytes are a trend, not a budget: every run reports them against the
-/// baseline and only a jump of more than this percent blocks. Instruction
-/// counts are tighter (`perf_micro`).
+/// baseline and only a jump of more than this percent blocks.
 pub const THRESHOLD_PERCENT: u8 = 25;
 
 /// `actual` exceeds `reference` by more than `percent`.
@@ -115,8 +114,6 @@ pub struct Report {
     environment: Environment,
     workloads: Vec<WorkloadResult>,
     comparisons: Vec<Comparison>,
-    /// Workload hashes the instruction counts were measured with.
-    instruction_workloads: std::collections::BTreeMap<String, String>,
     notes: Vec<String>,
     hardware_qualification: &'static str,
     verdict: Verdict,
@@ -232,7 +229,7 @@ fn offline(scenario: Scenario) -> Result<OfflineResult, Box<dyn Error>> {
 
 /// Keep a focused check/profile/instruction sequence in its admitted heavy
 /// slot. Child Make targets inherit the validated ticket and CPU allowance.
-pub fn late_game(check: bool, instructions: bool, work_sleep: bool) -> Result<(), Box<dyn Error>> {
+pub fn late_game(check: bool, work_sleep: bool) -> Result<(), Box<dyn Error>> {
     late_game::WORK_SLEEP.store(work_sleep, std::sync::atomic::Ordering::Relaxed);
     if check {
         for (package, filter) in [
@@ -260,25 +257,13 @@ pub fn late_game(check: bool, instructions: bool, work_sleep: bool) -> Result<()
             )?;
         }
     }
-    run("late-game")?;
-    if instructions {
-        crate::process::run(
-            "make",
-            &["perf-instructions"],
-            std::time::Duration::from_secs(1_800),
-        )?;
-    }
-    Ok(())
+    run("late-game")
 }
 
 pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
-    let size_only =
-        mode == "ci" && crate::perf_size::scope_is_size(std::env::var("AOE_PERF_SCOPE").ok())?;
     let scenarios: &[Scenario] = match mode {
-        "late-game" => &[],
+        "late-game" | "bundle" => &[],
         "smoke" => &[SMOKE],
-        "ci" if size_only => &[],
-        "ci" => &[SMOKE, TARGET_DISTRIBUTED, TARGET_HOTSPOT],
         "full" => &[
             SMOKE,
             TARGET_DISTRIBUTED,
@@ -296,17 +281,13 @@ pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
         .enable_all()
         .build()?;
     let mut workloads = Vec::new();
-    // The late-game workload takes three runs of about nine minutes each. CI
-    // measures it in target-performance (`ci`); the smoke gate checks the
-    // network smoke scenario only, so it no longer repeats those 28 minutes.
-    if mode != "smoke" && !size_only {
+    // The late-game workload takes three runs of about nine minutes each: the
+    // nightly `full` mode and `make perf-late-game` measure it, never a pull request.
+    if matches!(mode, "late-game" | "full") {
         workloads.push(late_game::measure()?);
     }
     let mut comparisons = Vec::new();
     let mut notes = Vec::new();
-    if size_only {
-        notes.push(crate::perf_size::SIZE_ONLY_NOTE.to_owned());
-    }
     for scenario in scenarios {
         let start = Instant::now();
         let offline = offline(*scenario)?;
@@ -369,19 +350,7 @@ pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
             return Err("empty-map scaling assertion failed".into());
         }
     }
-    if matches!(mode, "ci" | "full") {
-        if !size_only {
-            match crate::perf_micro::comparisons() {
-                Ok((results, reference_notes)) => {
-                    comparisons.extend(results);
-                    notes.extend(reference_notes);
-                }
-                Err(error) => {
-                    notes.push(format!("instruction measurements unavailable: {error}"));
-                    comparisons.push(compare("instructions", None, Some(1)));
-                }
-            }
-        }
+    if matches!(mode, "bundle" | "full") {
         match crate::perf_size::comparison() {
             Ok(result) => comparisons.push(result),
             Err(error) => {
@@ -426,7 +395,6 @@ pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
         },
         workloads,
         comparisons,
-        instruction_workloads: crate::perf_micro::dev::identity(),
         notes,
         hardware_qualification: "NOT_ESTABLISHED",
         verdict,
@@ -440,7 +408,7 @@ pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
         println!("note: {note}");
     }
     println!("report: reports/perf/{mode}.json ({:?})", report.verdict);
-    if matches!(mode, "ci" | "full") && verdict != Verdict::Pass {
+    if matches!(mode, "bundle" | "full") && verdict != Verdict::Pass {
         return Err(format!("required performance comparisons are {verdict:?}").into());
     }
     Ok(())
