@@ -11,6 +11,7 @@ use super::{
     routing::Config,
     triage::{self, RunJob},
 };
+use crate::gates::{registry::Registry, trigger::after_merge_jobs};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -80,6 +81,40 @@ pub(super) fn status(runs: &[Run]) -> Option<Status<'_>> {
     } else {
         Status::Green { latest, red: other }
     })
+}
+
+/// The daily run a green push does not clear. A push to `dev` leaves out the jobs that run after
+/// merge only (`native-coverage`, `qualification`, `exhaustive`; docs/ci-selection.md), so a green
+/// push proves nothing about a daily run that failed in one of them: that run stays the latest word
+/// until a later daily run passes. A daily run that failed only in
+/// jobs a push runs is cleared by a green push, as before.
+fn held_by_daily<'a>(
+    root: &Path,
+    target: &Target,
+    runs: &'a [Run],
+    status: &Status<'_>,
+) -> Result<Option<&'a Run>> {
+    let Status::Green { latest, .. } = status else {
+        return Ok(None);
+    };
+    let counted = |run: &&Run| {
+        run.event == "schedule" && matches!(run.conclusion.as_deref(), Some("success" | "failure"))
+    };
+    let Some(daily) = runs.iter().filter(counted).max_by_key(|run| run.run_number) else {
+        return Ok(None);
+    };
+    if latest.event != "push"
+        || daily.conclusion.as_deref() != Some("failure")
+        || daily.run_number > latest.run_number
+    {
+        return Ok(None);
+    }
+    let left_out = after_merge_jobs(&Registry::load(root)?);
+    let jobs = triage::fetch_jobs(root, target, &daily.id.to_string())?;
+    Ok(jobs
+        .iter()
+        .any(|job| job.failed() && left_out.contains(&job.name))
+        .then_some(daily))
 }
 
 /// One commit of the range since the last green run.
@@ -321,7 +356,24 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
         "actions/workflows/ci.yml/runs?branch=dev&status=completed&per_page={RUNS_PER_PAGE}"
     );
     let runs: Runs = serde_json::from_str(&triage::api(root, &target, &endpoint)?)?;
-    let Some(status) = status(&runs.workflow_runs) else {
+    let all = &runs.workflow_runs;
+    let held = match status(all) {
+        Some(current) => held_by_daily(root, &target, all, &current)?,
+        None => None,
+    };
+    let earlier: Vec<Run>;
+    let current = match held {
+        Some(daily) => {
+            earlier = all
+                .iter()
+                .filter(|run| run.run_number <= daily.run_number)
+                .cloned()
+                .collect();
+            status(&earlier)
+        }
+        None => status(all),
+    };
+    let Some(status) = current else {
         println!("dev-ci-status: no completed push or scheduled run of ci.yml on dev yet");
         return Ok(());
     };

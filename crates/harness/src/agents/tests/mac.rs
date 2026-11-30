@@ -8,7 +8,7 @@ use std::{
 };
 
 /// Every command a Mac runs itself, in the order the launcher lists them.
-const NATIVE: &str = "ship ship-status ship-watch describe-check review review-floor review-pr issue next carry-review update-prs";
+const NATIVE: &str = "ship ship-status ship-watch describe-check review review-floor review-pr issue next carry-review";
 
 const UNAME: &str = r#"case "$1" in -m) echo arm64 ;; *) echo "$MAC_OS" ;; esac"#;
 

@@ -478,13 +478,13 @@ See [delivery timeline](timeline.md) for `make timeline`, stage journals and his
   target performance gates run in CI, whose `required` check gates the merge.
   `perf-ci` gates instruction counts and WASM size, never elapsed time
   ([thresholds](performance.md#instruction-gate)). Coverage is not
-  a `pr` gate: it takes 18 to 34 minutes, so it runs on every push to `dev`
-  or `main` and in the daily full run of `ci.yml`, where a drop is seen within one merge.
+  a `pr` gate: it takes 18 to 34 minutes, so it runs in the daily full run of `ci.yml`, on a push to `main` and on a pull request into `main`; a drop is seen within a day.
 - Gates run in the checkout as written (`make <gate>`), not in an exported
   commit snapshot: ignored files and caches take part, and an edit reverted
   between the before and after checks is not seen.
-- `dev` moving while CI runs after the push is covered by up-to-date branches
-  and the PR updater ([after the push](post-push.md)). A gate over its deadline
+- `dev` moving while CI runs after the push is not covered: `dev` does not require
+  up-to-date branches and nothing updates a waiting pull request
+  ([after the push](post-push.md)). A gate over its deadline
   reports the machine load and stops ([gates](gates.md)).
 - `gh` is checked for a minimum version, not pinned to an image yet.
 - `make ship` is local feedback with recorded evidence; it is not a protected

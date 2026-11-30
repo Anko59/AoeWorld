@@ -33,6 +33,7 @@ fn registry_evidence_change_invalidates_same_revision_selection() {
         check_selection,
         select::{Graph, Rules},
         selection,
+        trigger::Trigger,
     };
     let original = registry();
     let mut changed = original.clone();
@@ -49,10 +50,19 @@ fn registry_evidence_change_invalidates_same_revision_selection() {
         revision.clone(),
         None,
         paths.clone(),
-        false,
+        Trigger::Full,
     )
     .unwrap();
-    let new = selection(&changed, &rules, &graph, revision, None, paths, false).unwrap();
+    let new = selection(
+        &changed,
+        &rules,
+        &graph,
+        revision,
+        None,
+        paths,
+        Trigger::Full,
+    )
+    .unwrap();
     assert_eq!(old.gates, new.gates);
     assert_ne!(old.registry_hash, new.registry_hash);
     let mut results = BTreeMap::from([("select".to_owned(), "success")]);
