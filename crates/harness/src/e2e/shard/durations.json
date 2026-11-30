@@ -219,7 +219,7 @@
   "[webgpu] › village/selection-density.play.spec.ts › double click excludes villagers hidden by the top bar on a high-DPI canvas": 5,
   "[webgpu] › village/steward/settings.spec.ts › F2: an invalid resource mix cannot poison later cap and training changes": 1, "[webgpu] › village/steward/settings.spec.ts › F4: the last positive weight remains visible after attempting an all-zero mix": 1, "[webgpu] › village/steward/settings.spec.ts › a late echo of an earlier order does not undo a newer edit": 1, "[webgpu] › village/steward/settings.spec.ts › training portraits retain wire slots and append the Steward's real King icon": 2,
   "[webgpu] › village/steward/steward.play.spec.ts › train one Steward per Town Center and activate its visible economic domain": 48,
-  "[webgpu] › village/units.play.spec.ts › a shepherd counts as a food villager from the order on": 5, "[webgpu] › village/units.play.spec.ts › an owned sheep stops herding when Stop is pressed": 9, "[webgpu] › village/units.play.spec.ts › private native gameplay captures and prepares the units showcase": 1,
+
   "[webgpu] › village/vassal/panel.spec.ts › Castle Vassal report and development toggle use the authoritative server": 10, "[webgpu] › village/vassal/panel.spec.ts › Vassal panel shows work, switches Vassals and sends pause/resume": 1, "[webgpu] › village/vassal/panel.spec.ts › attacked Vassal shows its alert while a nearby General arrives and returns": 197,
   "[webgpu] › village/video-prepare.spec.ts › prepare a live berry worker for the narrated village recording": 1
 }

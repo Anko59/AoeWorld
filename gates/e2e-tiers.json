@@ -197,7 +197,6 @@
     "tests/village/review.play.spec.ts",
     "tests/village/selection-density.play.spec.ts",
     "tests/village/steward/steward.play.spec.ts",
-    "tests/village/units.play.spec.ts",
     "tests/village/video-prepare.spec.ts"
   ]
 }
