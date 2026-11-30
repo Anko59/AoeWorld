@@ -3,14 +3,9 @@ use crate::surface_mesh::{ProjectedSurfaceTriangle, SurfacePoint};
 use aoe_core::ScreenPoint;
 
 fn triangle(skirt: bool, height: f64) -> ProjectedSurfaceTriangle {
-    let camera = aoe_core::Camera::new([1.0; 2], [256.0, 128.0]);
-    let point = |x: f64, y: f64| {
-        let screen = ScreenPoint { x, y };
-        let [x, y] = camera.screen_to_world_at_height(screen, height);
-        SurfacePoint {
-            world: [x, y, height],
-            screen,
-        }
+    let point = |x: f64, y: f64| SurfacePoint {
+        world: [1.0, 1.0, height],
+        screen: ScreenPoint { x, y },
     };
     ProjectedSurfaceTriangle {
         appearance: 0,
@@ -35,7 +30,7 @@ fn triangle(skirt: bool, height: f64) -> ProjectedSurfaceTriangle {
 #[wasm_bindgen_test]
 fn only_a_nearer_cliff_face_hides_a_resource_under_the_pointer() {
     let pointer = ScreenPoint { x: 128.0, y: 32.0 };
-    // At this pixel the surface at level 8 crosses the ray ahead of the resource.
+    // Resource depth 4: a cliff face rising to depth 2 + 2 * 8 is in front.
     assert!(crate::surface_mesh::cliff_face_in_front(
         &[triangle(true, 8.0)],
         pointer,

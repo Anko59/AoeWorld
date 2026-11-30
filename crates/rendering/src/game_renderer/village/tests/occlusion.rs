@@ -280,14 +280,57 @@ fn hill_crossings_keep_footprint_order_through_every_building_state() {
 }
 
 #[wasm_bindgen_test]
-fn changing_ground_height_does_not_move_an_objects_sort_key() {
-    let art = art_with_archers();
-    for kind in [SceneUnitKind::ArcherStand, SceneUnitKind::TownCenter] {
-        let mut unit = actor(kind, 1, [10.5; 2]);
-        let low = super::super::scene_unit_depth(&art, unit);
-        unit.elevation_meters += 3.0;
-        assert_eq!(super::super::scene_unit_depth(&art, unit), low);
+fn terrain_contact_occludes_units_and_resources_behind_a_one_level_rise() {
+    let mut art = art_with_archers();
+    art.resources[2] = vec![art.village[1][0]];
+    let position = [10.25, 10.5];
+    let unit = actor(SceneUnitKind::ArcherStand, 11, position);
+    let gold = SceneResource {
+        position,
+        id: 100,
+        kind: 2,
+        visual_variant: 0,
+        visual_family: 0,
+        elevation_meters: 0.0,
+        highlight: 0,
+    };
+    let frames = world_sprite_frames(&art, &[], &[gold], &[unit], camera(), 0);
+    let raised = [10.75, 11.0, 1.0];
+    let projection = aoe_core::Camera::new(camera().center, camera().viewport);
+    assert_eq!(
+        projection.world_to_screen_at_height(position, 0.0),
+        projection.world_to_screen_at_height([raised[0], raised[1]], raised[2])
+    );
+    let raised_depth = crate::surface_mesh::surface_render_depth(raised, false);
+    for id in [11, 100] {
+        let drawn = depths(&frames, id);
+        assert!(!drawn.is_empty());
+        assert!(
+            drawn.iter().all(|d| *d < raised_depth),
+            "{id}: {drawn:?} against {raised_depth}"
+        );
     }
+}
+
+#[wasm_bindgen_test]
+fn terrain_contact_occludes_an_actor_behind_a_one_level_cliff_face() {
+    let art = art_with_archers();
+    let position = [9.75, 10.25];
+    let unit = actor(SceneUnitKind::ArcherStand, 11, position);
+    let frames = world_sprite_frames(&art, &[], &[], &[unit], camera(), 0);
+    let face = [10.0, 10.5, 0.75];
+    let projection = aoe_core::Camera::new(camera().center, camera().viewport);
+    let foot = projection.world_to_screen_at_height(position, 0.0);
+    let edge = projection.world_to_screen_at_height([face[0], face[1]], face[2]);
+    assert_eq!(edge.x, foot.x);
+    assert_eq!(edge.y, foot.y - 8.0);
+    let front = crate::surface_mesh::surface_render_depth(face, true);
+    let drawn = depths(&frames, 11);
+    assert!(!drawn.is_empty());
+    assert!(
+        drawn.iter().all(|d| *d < front),
+        "{drawn:?} against {front}"
+    );
 }
 
 #[wasm_bindgen_test]

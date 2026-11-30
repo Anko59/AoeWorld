@@ -37,7 +37,8 @@ impl Fronts {
         let mut fronts = Self::default();
         for unit in units {
             if unit.kind.is_corpse() {
-                let base = crate::ground_contact::depth(unit.position);
+                let base =
+                    crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
                 fronts.insert(Footprint {
                     lower: unit.position.map(|v| v - CORPSE_REACH),
                     upper: unit.position.map(|v| v + CORPSE_REACH),
@@ -68,7 +69,7 @@ impl Fronts {
             fronts.insert_footprint(
                 rock.position,
                 ROCK_HALF_EXTENT,
-                footprint_depth(rock.position, ROCK_HALF_EXTENT),
+                footprint_depth(rock.position, rock.elevation_meters, ROCK_HALF_EXTENT),
             );
         }
         fronts
@@ -103,7 +104,6 @@ impl Fronts {
         let mut floor = f64::NEG_INFINITY;
         let mut ceiling = f64::INFINITY;
         let lateral = position[0] - position[1];
-        let ground_depth = crate::ground_contact::depth(position);
         for b in list {
             if (0..2).any(|axis| {
                 position[axis] < b.lower[axis] - REACH || position[axis] > b.upper[axis] + REACH
@@ -118,15 +118,16 @@ impl Fronts {
                 }
                 continue;
             }
-            // Use the camera-facing edges of the footprint. Their outward
-            // regions include native art that overhangs the footprint diamond.
+            // Classify feet against the footprint in the ground plane. Height
+            // changes the two contacts' render depths, but cannot move a foot
+            // across a footprint edge. Include art overhanging the near faces.
             let in_front = (position[0] >= b.upper[0] && position[1] >= b.lower[1])
                 || (position[1] >= b.upper[1] && position[0] >= b.lower[0]);
             let within_width =
                 (b.lower[0] - b.upper[1]..=b.upper[0] - b.lower[1]).contains(&lateral);
             if in_front {
                 floor = floor.max(b.depth + MARGIN);
-            } else if within_width && ground_depth < b.depth - MARGIN {
+            } else if within_width {
                 ceiling = ceiling.min(b.depth - MARGIN);
             }
         }

@@ -211,7 +211,7 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
             .find(|b| {
                 b.hp > 0 && b.kind == aoe_protocol::BuildingKind::Road && b.contains_tile(tile)
             })
-            .map(|b| (aoe_rendering::scene_ground_depth(p), b.id))
+            .map(|b| (p[0] + p[1] + 2.0 * scene.height(p).unwrap_or(0.0), b.id))
     });
     client
         .village
@@ -239,7 +239,9 @@ fn building_target(client: &Client, point: ScreenPoint) -> Option<(f64, EntityId
         })
         .filter_map(|(u, ground)| {
             let depth = if ground {
-                world.map_or(0.0, aoe_rendering::scene_ground_depth)
+                world.map_or(0.0, |p| {
+                    p[0] + p[1] + 2.0 * scene.height(p).unwrap_or(f64::from(u.elevation_meters))
+                })
             } else {
                 aoe_rendering::scene_unit_depth(&client.art, u)
             };
@@ -345,13 +347,19 @@ fn resource_target(client: &Client, point: ScreenPoint) -> Option<(f64, u64, Res
     }
     let (id, kind, world) = resource_unchecked(client, point)?;
     let scene = map::scene::prepare(client);
-    let depth = aoe_rendering::scene_ground_depth(world);
+    let height = scene
+        .height(world)
+        .unwrap_or_else(|| map::elevation_at_world(client, world));
     if client.map_content_hash.is_some()
-        && aoe_rendering::cliff_face_in_front(&scene.triangles, point, depth)
+        && aoe_rendering::cliff_face_in_front(
+            &scene.triangles,
+            point,
+            world[0] + world[1] + 2.0 * height,
+        )
     {
         return None;
     }
-    Some((depth + 1.5, id, kind))
+    Some((world[0] + world[1] + height * 2.0 + 1.5, id, kind))
 }
 
 fn resource_unchecked(
@@ -423,7 +431,7 @@ fn resource_unchecked(
                 && (aoe_map::ResourceNode::starting_from_id(r.id).is_none()
                     || starting.binary_search_by_key(&r.id, |node| node.id).is_ok());
             current.then_some((
-                aoe_rendering::scene_ground_depth(r.position),
+                r.position[0] + r.position[1] + r.elevation_meters * 2.0,
                 r.id,
                 r.kind,
                 r.position,

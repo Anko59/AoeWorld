@@ -24,5 +24,5 @@ fn view_ray_depth_increases_from_back_to_front_at_the_same_pixel() {
         camera.world_to_screen_at_height(back, 0.0),
         camera.world_to_screen_at_height(front, 3.0)
     );
-    assert!(depth(front) > depth(back));
+    assert_eq!(depth(front, 3.0) - depth(back, 0.0), 9.0);
 }

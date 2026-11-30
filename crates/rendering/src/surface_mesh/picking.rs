@@ -23,8 +23,11 @@ pub fn pick_surface_point(
                 + triangle.points[1].world[1] * weights[1]
                 + triangle.points[2].world[1] * weights[2],
         ];
+        let elevation = triangle.points[0].world[2] * weights[0]
+            + triangle.points[1].world[2] * weights[1]
+            + triangle.points[2].world[2] * weights[2];
         let hit = (
-            crate::ground_contact::depth(world),
+            surface_render_depth([world[0], world[1], elevation], triangle.skirt),
             triangle.tile,
             triangle.skirt,
             triangle.pickable,

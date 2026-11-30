@@ -239,19 +239,28 @@ fn frontmost_surface(
         .iter()
         .filter_map(|triangle| {
             let weights = barycentric(triangle.points, screen)?;
-            let depth = triangle
-                .points
-                .iter()
-                .zip(weights)
-                .map(|(p, weight)| surface_render_depth(p.world, triangle.skirt) * weight)
-                .sum::<f64>();
-            Some((depth, triangle.skirt, triangle.pickable))
+            let world = [
+                triangle.points[0].world[0] * weights[0]
+                    + triangle.points[1].world[0] * weights[1]
+                    + triangle.points[2].world[0] * weights[2],
+                triangle.points[0].world[1] * weights[0]
+                    + triangle.points[1].world[1] * weights[1]
+                    + triangle.points[2].world[1] * weights[2],
+                triangle.points[0].world[2] * weights[0]
+                    + triangle.points[1].world[2] * weights[1]
+                    + triangle.points[2].world[2] * weights[2],
+            ];
+            Some((
+                surface_render_depth(world, triangle.skirt),
+                triangle.skirt,
+                triangle.pickable,
+            ))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
 }
 
 pub(crate) fn surface_depth(world: [f64; 3]) -> f64 {
-    crate::ground_contact::depth([world[0], world[1]])
+    crate::ground_contact::depth([world[0], world[1]], world[2])
 }
 
 /// Shared cliff faces lose an exact depth tie to the terrain surface, matching

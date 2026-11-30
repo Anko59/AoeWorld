@@ -1,7 +1,5 @@
 #[cfg(any(target_arch = "wasm32", test))]
 mod ground_contact;
-#[cfg(target_arch = "wasm32")]
-pub use ground_contact::depth as scene_ground_depth;
 
 #[cfg(any(not(target_arch = "wasm32"), test, feature = "shader-source"))]
 pub mod shader_data;

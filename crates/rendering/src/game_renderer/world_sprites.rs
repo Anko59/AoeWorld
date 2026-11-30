@@ -328,7 +328,7 @@ pub(super) fn emit_world_sprite_frames(
         let mut scaled_frame = frame;
         scaled_frame.size = scaled_frame.size.map(|value| value * scale);
         scaled_frame.anchor = scaled_frame.anchor.map(|value| value * scale);
-        let base = crate::ground_contact::depth(unit.position);
+        let base = crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
         let clearance = crate::ground_contact::frame_clearance(
             object_depth(object) - base,
             frame.size[1],
@@ -375,6 +375,13 @@ impl WorldObject {
         match self {
             Self::Resource(resource, _, _) => resource.id,
             Self::Unit(unit) => u64::from(unit.id.0),
+        }
+    }
+
+    fn elevation_meters(self) -> f64 {
+        match self {
+            Self::Resource(resource, _, _) => resource.elevation_meters,
+            Self::Unit(unit) => f64::from(unit.elevation_meters),
         }
     }
 }

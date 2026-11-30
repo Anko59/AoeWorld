@@ -142,20 +142,22 @@ pub(super) fn bridge_deck(unit: SceneUnit) -> bool {
         .is_some_and(|slot| (65..=70).contains(&slot))
 }
 
-pub(super) fn footprint_depth(position: [f64; 2], half: [f64; 2]) -> f64 {
-    crate::ground_contact::depth([position[0] + half[0], position[1] + half[1]]) + FOOTPRINT_MARGIN
+pub(super) fn footprint_depth(position: [f64; 2], elevation: f64, half: [f64; 2]) -> f64 {
+    crate::ground_contact::depth([position[0] + half[0], position[1] + half[1]], elevation)
+        + FOOTPRINT_MARGIN
 }
 
 pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> f64 {
+    let elevation = f64::from(unit.elevation_meters);
     if unit.visual.ghost() || bridge_deck(unit) {
         let clearance = if unit.visual.ghost() {
             32.0
         } else {
             super::decks::DECK_CLEARANCE
         };
-        crate::ground_contact::depth(unit.position) + clearance
+        crate::ground_contact::depth(unit.position, elevation) + clearance
     } else {
-        footprint_depth(unit.position, building_half_extent(unit, art))
+        footprint_depth(unit.position, elevation, building_half_extent(unit, art))
     }
 }
 
@@ -180,7 +182,7 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
         // Order feedback stays above a building used as the rally target.
         WorldObject::Resource(r, _, _) if r.kind == SceneResource::RALLY_FLAG => 4.0,
         WorldObject::Resource(r, _, _) if r.kind == SceneResource::ROCK => {
-            return footprint_depth(position, ROCK_HALF_EXTENT);
+            return footprint_depth(position, r.elevation_meters, ROCK_HALF_EXTENT);
         }
         WorldObject::Unit(unit) if unit.kind.building_side().is_some() => {
             return building_depth(unit, None);
@@ -188,7 +190,7 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
         WorldObject::Unit(unit) if unit.kind.is_corpse() => CORPSE_CLEARANCE,
         _ => GROUND_CLEARANCE,
     };
-    crate::ground_contact::depth(position) + clearance
+    crate::ground_contact::depth(position, object.elevation_meters()) + clearance
 }
 
 pub(super) fn animates(art: &GameArt, unit: SceneUnit, camera: SceneCamera) -> bool {
