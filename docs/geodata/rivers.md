@@ -1,32 +1,45 @@
 # River geometry and crossings
 
 The creator defaults to Automatic rivers and landscape overview preparation.
-Preflight includes global HydroLAKES and one pinned regional HydroRIVERS
-release where the whole footprint lies inside that release's extent. Wired
-releases, in selection order: Europe/Middle East (`eu`, 24.47°W–69.52°E,
-12.60°N–81.79°N) and Asia (`as`, 57.64°E–150.47°E, 1.27°N–55.90°N); the
-first release containing the footprint is used. Outside that coverage,
+Preflight includes global HydroLAKES and every pinned HydroRIVERS v1.0
+region intersecting the map. The catalog covers all nine published regions.
+Outside that coverage,
 Automatic prepares the global overview without hydrology and records
 `preparation_notes: ["outside_river_coverage"]` in the package and job result;
 the creator displays the note. With rivers explicitly requires coverage and
 rejects an uncovered footprint. Without rivers explicitly requests an overview.
 Detailed regional elevation is an explicit choice and includes hydrology.
 
+The Whole world picker preset uses the landscape overview and selects all
+nine HydroRIVERS archives. Its 20,000 km square equirectangular projection
+includes both poles and spans 360 degrees of longitude. The projection
+distorts scale with latitude. Elevation uses ETOPO, and detailed regional
+preparation remains limited to regional selections.
+
+The global HYDE overview intersects source and target cells along meridians
+and parallels and weights each contribution by WGS84 surface area. A source
+cell with positive historical land use and zero usable land is recorded as
+unobserved. The pinned HYDE release has one such cell on the Patagonian coast.
+Lake sampling rasterizes bounded batches in source order. The first lake
+covering a sample center takes precedence, including across batch boundaries.
+Regional pages retain small lakes that hit a sample center. The global
+overview keeps lakes at least one-sixteenth of a projected sample's area,
+approximately 24 km². Where a global river page
+exceeds its feature or geometry budget, it keeps the highest-discharge reaches
+that fit. Reach ID and catalog order break ties.
+
 Without a geographic worker, only Automatic terrain preparation without an
 explicit With rivers requirement permits procedural fallback. Its package and
 job record `geographic_worker_unavailable`. Explicit source preparation and
 With rivers requests reject the missing worker instead of changing their mode.
 
-Coverage uses the exact geographic extent recorded from each SHA-pinned river
-archive's shapefile header, inset by 0.01 degrees of query padding. A footprint
-that straddles two releases without fitting inside either is uncovered. The same
-projected-footprint check runs before cache or input access on every hydrology
-path. Its immutable decision is bound to the normalized request and grid and
-reused by execution, including the CLI; sampling does not project it again for
-coverage. The opened layer must match the selected release's pinned extent. Adding a
-region means pinning its archive SHA-256, size and header extent in
-`crates/geodata/src/source_catalog/hydrology.rs`. File coverage does not prove
-uniform completeness of the reach inventory.
+Coverage uses the header extents of the SHA-pinned regional shapefiles.
+Preflight checks each projected page with its channel halo and query padding,
+splitting longitude windows at the antimeridian. The decision is bound to the
+normalized request and grid. Each opened river layer must match its pinned
+extent. Sampling deduplicates reaches by `HYRIV_ID` and prefers a copy with a
+downstream connection. Stable catalog order breaks ties. File coverage does
+not prove uniform completeness of the reach inventory.
 
 Hydrology pages persist projected source line segments in 1/256 tile units.
 The segment tuple is `[start_x, start_y, end_x, end_y, width, station_start,

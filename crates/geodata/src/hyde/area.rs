@@ -8,7 +8,10 @@ use std::cmp::Ordering;
 
 #[path = "area/coverage.rs"]
 mod coverage;
+use coverage::{account_coverage, add_land_quantities, source_quantities};
 mod geometry;
+mod rectangular;
+pub(super) use rectangular::allocate_rectangular;
 
 /// A HYDE cell's explicit coverage state. `OutsideCoverage` is also assigned
 /// to target area left uncovered by the supplied source-cell window.
@@ -200,17 +203,7 @@ pub fn allocate_hyde_area_window(
     }
 
     for (allocation, target) in allocations.iter_mut().zip(&target_polygons) {
-        let covered = allocation.covered_area_square_meters();
-        let tolerance = target.area.max(1.0) * 1.0e-9;
-        if covered > target.area + tolerance {
-            return Err(GeodataError::Preparation(
-                "HYDE source cells overlap within a target cell",
-            ));
-        }
-        let outside = (target.area - covered).max(0.0);
-        if outside > tolerance {
-            allocation.outside_area_square_meters += outside;
-        }
+        account_coverage(allocation, target.area)?;
     }
     if allocations.iter().any(|allocation| !allocation.is_valid()) {
         return Err(GeodataError::Preparation(
@@ -391,66 +384,17 @@ pub(super) fn add_allocation(target: &mut HydeAreaAllocation, source: HydeAreaAl
 fn add_overlap(target: &mut HydeAreaAllocation, source: &SourceCell, overlap_m2: f64) {
     target.add_state_area(source.state, overlap_m2);
     if source.state == HydeAreaState::Land {
-        let share = overlap_m2 / source.polygon.area;
-        target.valid_land_area_square_meters += source.valid_land_km2 * 1_000_000.0 * share;
-        target.crop_area_square_kilometers += source.crop_km2 * share;
-        target.grazing_area_square_kilometers += source.grazing_km2 * share;
-        target.population += source.population * share;
+        add_land_quantities(
+            target,
+            (
+                source.crop_km2,
+                source.grazing_km2,
+                source.population,
+                source.valid_land_km2,
+            ),
+            overlap_m2 / source.polygon.area,
+        );
     }
-}
-
-fn source_quantities(
-    source: &HydeSourceAreaCell,
-    land_area_square_meters: f64,
-) -> Result<(f64, f64, f64, f64), GeodataError> {
-    if source.state != HydeAreaState::Land {
-        if source.crop_area_square_kilometers.is_some()
-            || source.grazing_area_square_kilometers.is_some()
-            || source.population.is_some()
-            || source.valid_land_area_square_kilometers.is_some()
-        {
-            return Err(GeodataError::Preparation(
-                "non-land HYDE cell carries land quantities",
-            ));
-        }
-        return Ok((0.0, 0.0, 0.0, 0.0));
-    }
-    let (Some(crop), Some(grazing), Some(population)) = (
-        source.crop_area_square_kilometers,
-        source.grazing_area_square_kilometers,
-        source.population,
-    ) else {
-        return Err(GeodataError::Preparation(
-            "HYDE land cell lacks a required value",
-        ));
-    };
-    let valid_land_km2 = source
-        .valid_land_area_square_kilometers
-        .unwrap_or(land_area_square_meters / 1_000_000.0);
-    if [crop, grazing, population]
-        .into_iter()
-        .chain([valid_land_km2])
-        .any(|value| !value.is_finite() || value < 0.0)
-    {
-        return Err(GeodataError::Preparation(
-            "HYDE land cell has an invalid quantity",
-        ));
-    }
-    // Decimal source quantities can sum one or two binary ULPs above their
-    // equally rounded denominator. Preserve quantities; tolerate arithmetic
-    // roundoff only, never source-area or material land-use inconsistencies.
-    let capacity = valid_land_km2 + valid_land_km2.max(1.0) * f64::EPSILON * 4.0;
-    if crop > capacity || grazing > capacity {
-        return Err(GeodataError::Preparation(
-            "HYDE land quantity exceeds valid land area",
-        ));
-    }
-    if crop + grazing > capacity {
-        return Err(GeodataError::Preparation(
-            "HYDE crop and grazing quantities exceed source-cell capacity",
-        ));
-    }
-    Ok((crop, grazing, population, valid_land_km2))
 }
 
 fn validate_limits(sources: usize, targets: usize) -> Result<(), GeodataError> {

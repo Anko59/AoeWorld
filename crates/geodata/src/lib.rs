@@ -249,6 +249,25 @@ pub fn local_aeqd_definition(latitude_e7: i32, longitude_e7: i32) -> String {
     )
 }
 
+pub(crate) fn request_projection(request: MapRequest) -> Result<String, GeodataError> {
+    if !request.is_whole_world() {
+        return Ok(local_aeqd_definition(
+            request.center_latitude_e7,
+            request.center_longitude_e7,
+        ));
+    }
+    let side = request
+        .estimate()
+        .map_err(aoe_map::MapPackageError::from)?
+        .effective_side_meters as f64;
+    // The 60° standard parallel makes an equirectangular world square.
+    // Fit the sphere to the tile-rounded side so both poles and meridians are exact edges.
+    let radius = side / std::f64::consts::PI;
+    Ok(format!(
+        "+proj=eqc +lat_ts=60 +lon_0=0 +R={radius:.12} +units=m +over +no_defs"
+    ))
+}
+
 pub fn project_wgs84(
     definition: &str,
     longitude: f64,

@@ -166,7 +166,7 @@ cap are unchanged; the overview axis stays 1024 because hydrology, water,
 vegetation and history are bound to it. The
 explicit [detailed preparation command](detailed-preparation.md) adds regional
 Copernicus elevation and samples modern WorldCover, HydroLAKES, and the pinned
-regional HydroRIVERS release (Europe/Middle East or Asia) covering the footprint while retaining the overview's coarse
+regional HydroRIVERS releases intersecting the footprint while retaining the overview's coarse
 vegetation and historical inputs. Packages persist typed hydrology and modern
 land-cover evidence in bounded, independently verified pages. Terrain consumes
 those observations through the package provider; the optional water coverage

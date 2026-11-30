@@ -144,7 +144,7 @@ fn automatic_worker_requires_rivers_or_the_explicit_outside_coverage_note() {
 }
 
 #[test]
-fn vector_packages_take_lakes_and_exactly_one_regional_river_release() {
+fn vector_packages_require_lakes_and_accept_multiple_regional_river_releases() {
     let package = overview_response(true);
     let relock = |edit: &dyn Fn(&mut Vec<aoe_map::SourceLock>)| {
         let mut locks = package.source_locks.clone();
@@ -169,11 +169,17 @@ fn vector_packages_take_lakes_and_exactly_one_regional_river_release() {
         let index = river(locks);
         locks[index].id = "hydrorivers-v1.0-as-shp".into();
     });
-    let both = relock(&|locks| {
+    let missing_base = relock(&|locks| {
         let index = river(locks);
         let mut extra = locks[index].clone();
         extra.id = "hydrorivers-v1.0-as-shp".into();
         locks[0] = extra;
+    });
+    let both = relock(&|locks| {
+        let index = river(locks);
+        let mut extra = locks[index].clone();
+        extra.id = "hydrorivers-v1.0-af-shp".into();
+        locks.push(extra);
     });
     let no_lakes = relock(&|locks| {
         let index = locks
@@ -187,7 +193,8 @@ fn vector_packages_take_lakes_and_exactly_one_regional_river_release() {
         crate::map_jobs::HydrologyMode::Vectors,
     ] {
         assert!(hydrology::verify(&asia, mode).is_ok());
-        assert!(hydrology::verify(&both, mode).is_err());
+        assert!(hydrology::verify(&both, mode).is_ok());
+        assert!(hydrology::verify(&missing_base, mode).is_err());
         assert!(hydrology::verify(&no_lakes, mode).is_err());
     }
 }

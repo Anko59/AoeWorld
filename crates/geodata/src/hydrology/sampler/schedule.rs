@@ -10,7 +10,7 @@ use std::path::PathBuf;
 pub(super) struct Reopen {
     pub(super) tiles: Vec<Tile>,
     pub(super) lakes: PathBuf,
-    pub(super) rivers: Option<(PathBuf, String)>,
+    pub(super) rivers: Vec<(PathBuf, String)>,
 }
 
 /// Everything a page contributes; merged in page order by the owning sampler.
@@ -29,8 +29,7 @@ pub(super) struct Projections {
 
 impl Projections {
     pub(super) fn new(request: MapRequest) -> Result<Self, GeodataError> {
-        let definition =
-            crate::local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+        let definition = crate::request_projection(request)?;
         let mut target =
             SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
         let mut wgs84 = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;
@@ -68,10 +67,7 @@ impl Sampler {
             reopen.tiles.clone(),
             ocean.to_vec(),
             &reopen.lakes,
-            reopen
-                .rivers
-                .as_ref()
-                .map(|(path, member)| (path.as_path(), member.as_str())),
+            &reopen.rivers,
         )?;
         worker.river_cells = Vec::new();
         Ok(worker)

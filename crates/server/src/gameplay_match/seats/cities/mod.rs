@@ -3,7 +3,13 @@
 use aoe_core::PlayerId;
 use aoe_map::{MapEstimate, MapRequest};
 use aoe_simulation::{BuildingKind, GameWorld};
-use std::{collections::BTreeMap, io::BufRead, path::Path, sync::OnceLock};
+use std::{
+    collections::BTreeMap,
+    f64::consts::{PI, TAU},
+    io::BufRead,
+    path::Path,
+    sync::OnceLock,
+};
 
 #[cfg(test)]
 mod tests;
@@ -60,13 +66,19 @@ struct MapCoordinates {
 }
 
 impl MapCoordinates {
-    /// Invert the local azimuthal equidistant grid on the mean Earth sphere.
-    /// World Y points south. A dot product then ranks great-circle distances.
+    /// Convert a starting tile to a unit direction for great-circle ranking.
     fn location(&self, x: f64, y: f64) -> [f64; 3] {
+        let east_fraction = x / self.side_tiles - 0.5;
+        let north_fraction = 0.5 - y / self.side_tiles;
+        // The global equirectangular square spans 360° east and 180° north.
+        if self.request.is_whole_world() {
+            return direction(north_fraction * PI, east_fraction * TAU);
+        }
+        // Invert the regional azimuthal equidistant grid on the mean Earth sphere.
         let lat = (f64::from(self.request.center_latitude_e7) / 1e7).to_radians();
         let lon = (f64::from(self.request.center_longitude_e7) / 1e7).to_radians();
-        let east = (x / self.side_tiles - 0.5) * self.side_meters;
-        let north = (0.5 - y / self.side_tiles) * self.side_meters;
+        let east = east_fraction * self.side_meters;
+        let north = north_fraction * self.side_meters;
         let distance = east.hypot(north) / EARTH_METERS;
         let bearing = east.atan2(north);
         let (sin_distance, cos_distance) = distance.sin_cos();

@@ -34,7 +34,7 @@ fn fixed_fiji_page_uses_two_bounded_source_windows_across_the_dateline() {
             width: 64,
             height: 64,
         },
-        179.8,
+        request,
     )
     .expect("transformed Fiji target page");
     let longitudes = targets
@@ -305,4 +305,17 @@ fn archive_with_root(
 
 fn scalar_grid(value: &str) -> String {
     format!("ncols 1\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 1\nNODATA_value -9999\n{value}\n")
+}
+
+#[test]
+fn a_zero_denominator_with_positive_crop_is_unobserved() {
+    assert!(incompatible_zero_land_area(
+        0.000_053_630_623_969,
+        0.0,
+        0.186_601_378_568,
+        0.0
+    ));
+    assert!(!incompatible_zero_land_area(0.0, 0.0, 0.0, 0.0));
+    assert!(!incompatible_zero_land_area(2.0, 0.0, 2.0, 1.0));
+    assert!(!incompatible_zero_land_area(2.0, -1.0, 0.0, 0.0));
 }

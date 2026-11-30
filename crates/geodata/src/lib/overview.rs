@@ -456,10 +456,7 @@ fn prepare_overview_fields_from_verified_sources(
             "hyde-3.2.1-release-notes-v1".to_owned(),
         )?,
         projection: ProjectionMetadata {
-            horizontal_crs: local_aeqd_definition(
-                request.center_latitude_e7,
-                request.center_longitude_e7,
-            ),
+            horizontal_crs: crate::request_projection(request)?,
             vertical_datum: VerticalDatum::Egm2008Orthometric,
             tool_version: "GDAL Rust bindings 0.19 / PROJ native".to_owned(),
         },

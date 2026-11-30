@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn world_preset_uses_the_overview_grid_with_the_worker() {
+    let input = CreationRequest {
+        request: MapRequest {
+            requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
+            compression: aoe_map::Ratio::new(240, 1).unwrap(),
+            ..MapRequest::default()
+        },
+        preparation: PreparationPreference::Automatic,
+        hydrology_mode: HydrologyMode::Automatic,
+    };
+    let plan = PreparationPlan::resolve(input, true).unwrap();
+    assert_eq!(plan.mode, PreparationMode::Overview);
+    assert_eq!(plan.hydrology_mode, HydrologyMode::Automatic);
+    assert_eq!(plan.field_axes, Some(OverviewFieldAxes::LANDSCAPE));
+    let detailed = CreationRequest {
+        preparation: PreparationPreference::Detailed,
+        ..input
+    };
+    assert!(
+        PreparationPlan::resolve(detailed, true)
+            .unwrap_err()
+            .contains("use overview")
+    );
+}
+
+#[test]
 fn creator_requests_hydrology_by_default_for_overview_and_finland() {
     for (latitude, longitude, side) in [
         (480_000_000, 20_000_000, 1_200_000),

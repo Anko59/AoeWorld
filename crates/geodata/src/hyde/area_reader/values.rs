@@ -53,6 +53,21 @@ pub(super) fn quantity_value(value: RasterValue) -> Result<Option<f64>, GeodataE
     }
 }
 
+/// The pinned HYDE release contains a coastal cell with modeled crops and
+/// population but zero usable land. Its land-use rates are undefined.
+pub(super) fn incompatible_zero_land_area(
+    crop: f64,
+    grazing: f64,
+    population: f64,
+    valid_area: f64,
+) -> bool {
+    valid_area == 0.0
+        && (crop > 0.0 || grazing > 0.0)
+        && [crop, grazing, population]
+            .into_iter()
+            .all(|value| value.is_finite() && value >= 0.0)
+}
+
 pub(crate) fn validate_target_geography(
     targets: &[HydeTargetAreaCell],
 ) -> Result<(), GeodataError> {
@@ -89,6 +104,9 @@ pub(crate) fn validate_polar_footprint(
     request: MapRequest,
     side_meters: u64,
 ) -> Result<(), GeodataError> {
+    if request.is_whole_world() {
+        return Ok(());
+    }
     let latitude = (f64::from(request.center_latitude_e7) / 10_000_000.0).to_radians();
     let distance_to_nearest_pole =
         EARTH_RADIUS_METERS * (std::f64::consts::FRAC_PI_2 - latitude.abs());

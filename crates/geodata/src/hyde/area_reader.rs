@@ -5,10 +5,10 @@ use super::HydeAreaAllocation;
 use super::{
     HYDE_600_MEMBERS, HYDE_AREA_PREPROCESSING_IDENTITY, HydeAreaState, HydeGeographicPoint,
     HydeSourceAreaCell, HydeTargetAreaCell, PreparedHistoricalLandUse, allocate_hyde_area_window,
-    area_stream::HistoricalPageStream,
+    area::allocate_rectangular, area_stream::HistoricalPageStream,
     geographic_correction::GeographicHistoricalCorrectionDocument,
 };
-use crate::{GeodataError, local_aeqd_definition};
+use crate::GeodataError;
 use aoe_map::{ENVIRONMENT_PAGE_SAMPLES, MapRequest};
 use gdal::spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef};
 use std::path::Path;
@@ -190,11 +190,8 @@ pub(super) fn prepare_hyde_lake_coverage(
 }
 
 pub(super) fn target_to_wgs84(request: MapRequest) -> Result<CoordTransform, GeodataError> {
-    let mut projected = SpatialRef::from_definition(&local_aeqd_definition(
-        request.center_latitude_e7,
-        request.center_longitude_e7,
-    ))
-    .map_err(|_| GeodataError::Projection)?;
+    let mut projected = SpatialRef::from_definition(&crate::request_projection(request)?)
+        .map_err(|_| GeodataError::Projection)?;
     let mut geographic = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;
     projected.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
     geographic.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
@@ -206,7 +203,7 @@ pub(super) fn target_page(
     side_meters: u64,
     axis: u16,
     page: PageBounds,
-    center_longitude_degrees: f64,
+    request: MapRequest,
 ) -> Result<(Vec<HydeTargetAreaCell>, Vec<usize>), GeodataError> {
     let side = side_meters as f64;
     let spacing = side / f64::from(axis);
@@ -224,15 +221,25 @@ pub(super) fn target_page(
             indices.push(usize::from(row) * usize::from(axis) + usize::from(column));
         }
     }
-    transform
-        .transform_coords(&mut east, &mut north, &mut [])
-        .map_err(|_| GeodataError::Coordinate)?;
-    for longitude in &mut east {
-        while *longitude - center_longitude_degrees > 180.0 {
-            *longitude -= 360.0;
+    if request.is_whole_world() {
+        for longitude in &mut east {
+            *longitude = (*longitude / side * 360.0).clamp(-180.0, 180.0);
         }
-        while *longitude - center_longitude_degrees < -180.0 {
-            *longitude += 360.0;
+        for latitude in &mut north {
+            *latitude = clip_world_latitude(*latitude / side * 180.0);
+        }
+    } else {
+        transform
+            .transform_coords(&mut east, &mut north, &mut [])
+            .map_err(|_| GeodataError::Coordinate)?;
+        let center = f64::from(request.center_longitude_e7) / 10_000_000.0;
+        for longitude in &mut east {
+            while *longitude - center > 180.0 {
+                *longitude -= 360.0;
+            }
+            while *longitude - center < -180.0 {
+                *longitude += 360.0;
+            }
         }
     }
     let targets = east
@@ -264,8 +271,7 @@ fn allocate_historical_page(
     axis: u16,
     bounds: PageBounds,
 ) -> Result<Vec<HydeAreaAllocation>, GeodataError> {
-    let center_longitude = f64::from(request.center_longitude_e7) / 10_000_000.0;
-    let (targets, _) = target_page(transform, side_meters, axis, bounds, center_longitude)?;
+    let (targets, _) = target_page(transform, side_meters, axis, bounds, request)?;
     if reader.source_cell_count(&targets)? > MAX_ALLOCATION_SOURCE_CELLS
         && let Some(children) = split_page_bounds(bounds)
     {
@@ -279,12 +285,7 @@ fn allocate_historical_page(
     }
 
     let sources = reader.source_cells(&targets)?;
-    let allocations = allocate_hyde_area_window(
-        &sources,
-        &targets,
-        request.center_latitude_e7,
-        request.center_longitude_e7,
-    )?;
+    let allocations = allocate_page(request, &sources, &targets, bounds.width.into())?;
     for allocation in &allocations {
         if allocation.outside_area_square_meters
             > allocation.covered_area_square_meters().max(1.0) * 1.0e-9
@@ -305,8 +306,7 @@ fn allocate_lake_page(
     axis: u16,
     bounds: PageBounds,
 ) -> Result<Vec<HydeAreaAllocation>, GeodataError> {
-    let center_longitude = f64::from(request.center_longitude_e7) / 10_000_000.0;
-    let (targets, _) = target_page(transform, side_meters, axis, bounds, center_longitude)?;
+    let (targets, _) = target_page(transform, side_meters, axis, bounds, request)?;
     if land_lake.source_cell_count(&targets)? > MAX_ALLOCATION_SOURCE_CELLS
         && let Some(children) = split_page_bounds(bounds)
     {
@@ -355,9 +355,28 @@ fn allocate_lake_page(
             }
         }
     }
+    allocate_page(request, &sources, &targets, bounds.width.into())
+}
+
+// The source window planner uses nonpolar coordinates. The integrated
+// area of the omitted edge is zero at grid precision.
+fn clip_world_latitude(latitude: f64) -> f64 {
+    const LIMIT: f64 = 90.0 - 2.0e-8;
+    latitude.clamp(-LIMIT, LIMIT)
+}
+
+fn allocate_page(
+    request: MapRequest,
+    sources: &[HydeSourceAreaCell],
+    targets: &[HydeTargetAreaCell],
+    width: usize,
+) -> Result<Vec<HydeAreaAllocation>, GeodataError> {
+    if request.is_whole_world() {
+        return allocate_rectangular(sources, targets, width);
+    }
     allocate_hyde_area_window(
-        &sources,
-        &targets,
+        sources,
+        targets,
         request.center_latitude_e7,
         request.center_longitude_e7,
     )
@@ -451,7 +470,7 @@ pub(super) fn allocate_archive_page_for_test(
             width: samples_per_axis,
             height: samples_per_axis,
         },
-        f64::from(request.center_longitude_e7) / 10_000_000.0,
+        request,
     )?;
     let sources = reader.source_cells(&targets)?;
     let allocations = allocate_hyde_area_window(

@@ -1,4 +1,4 @@
-use crate::{GeodataError, local_aeqd_definition};
+use crate::GeodataError;
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, ElevationPage, FieldPyramid, MapRequest, PreparedEnvironment,
     PyramidLevel, ordered_page_root,
@@ -76,7 +76,7 @@ fn prepare_elevation_dataset_bounded(
     let estimate = request
         .estimate()
         .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
-    let definition = local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+    let definition = crate::request_projection(request)?;
     let mut target =
         SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
     let mut source = dataset
@@ -251,11 +251,7 @@ mod tests {
             .unwrap();
         dataset
             .set_spatial_ref(
-                &SpatialRef::from_definition(&local_aeqd_definition(
-                    request.center_latitude_e7,
-                    request.center_longitude_e7,
-                ))
-                .unwrap(),
+                &SpatialRef::from_definition(&crate::request_projection(request).unwrap()).unwrap(),
             )
             .unwrap();
         let side = request.estimate().unwrap().effective_side_meters as f64;

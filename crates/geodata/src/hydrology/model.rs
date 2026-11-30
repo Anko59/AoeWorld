@@ -51,8 +51,7 @@ pub(super) fn prepare_water_model_with_river_topology(
     let mut kinds = original.clone();
     let mut provenance = vec![WaterModelProvenance::EvidenceOnly; original.len()];
     let elevation = ElevationGrid::new(elevation_pages)?;
-    let definition =
-        crate::local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+    let definition = crate::request_projection(request)?;
     let polygons = project_corrections(&corrections, &definition)?;
     let effective_side = request
         .estimate()

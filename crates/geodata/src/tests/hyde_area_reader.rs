@@ -25,7 +25,7 @@ fn fixed_fiji_page_unwraps_target_cells_around_the_request_center() {
             width: 64,
             height: 64,
         },
-        179.8,
+        request,
     )
     .expect("transformed first target page");
 

@@ -57,7 +57,7 @@ fn offline_gdal_overview_composes_typed_vectors_and_roundtrips_all_roots() {
     );
     let composed = overview.with_overview_vector_hydrology(vectors).unwrap();
     composed.validate().unwrap();
-    assert_eq!(composed.package.source_locks.len(), 9);
+    assert_eq!(composed.package.source_locks.len(), 10);
     assert!(
         composed
             .package
@@ -110,7 +110,7 @@ fn offline_gdal_overview_composes_typed_vectors_and_roundtrips_all_roots() {
             .iter()
             .filter(|lock| lock.preprocessing_version.contains("modern-class=0-nodata"))
             .count(),
-        2
+        3
     );
     assert!(
         composed
@@ -191,7 +191,7 @@ fn vector_fixture(
             policy: HydrologyWaterPolicy::HistoricalOverviewWithMappedNaturalWaterV1,
             hydrology_page_root: aoe_map::ordered_hydrology_page_root(&evidence).unwrap(),
             modern_land_cover_page_root: aoe_map::ordered_modern_land_cover_page_root(&modern).unwrap(), water_model: None },
-        source_locks: crate::hydrology_vector_sources(&crate::HYDRORIVERS_REGIONS[0]).iter().map(|source| source.cache_lock().unwrap()
+        source_locks: crate::hydrology_vector_sources(&[&crate::HYDRORIVERS_REGIONS[0], &crate::HYDRORIVERS_REGIONS[2]]).iter().map(|source| source.cache_lock().unwrap()
             .to_map_source_lock("offline-fixture".into(), "modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only".into()).unwrap()).collect(),
         hydrology_pages: evidence, modern_land_cover_pages: modern, river_topology };
     let elevation_context = crate::hydrology::overview_elevation_context(elevation).unwrap();
@@ -266,7 +266,10 @@ fn vector_worker_options_reject_before_overview_acquisition_or_publication() {
             6 => input["request"]["requested_side_meters"] = 10_000_001.into(),
             // Valid but outside the pinned river extent: explicit vectors
             // must still refuse before any acquisition.
-            8 => input["request"]["requested_side_meters"] = 3_000_000.into(),
+            8 => {
+                input["request"]["center_latitude_e7"] = 0.into();
+                input["request"]["center_longitude_e7"] = (-1_500_000_000).into();
+            }
             _ => {
                 input["water_corrections"] =
                     serde_json::to_value(WaterCorrectionDocument::empty(request, 1024).unwrap())

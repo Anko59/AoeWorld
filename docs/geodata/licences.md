@@ -19,7 +19,7 @@ is still to be confirmed by the owner before any package is shared.
 | Potential biome v0.2, Zenodo record 3526620 (raster and class table) | **CC BY-SA 4.0** | credit the authors, link the licence, state changes; **share-alike**: an adaptation is shared under the same licence |
 | HYDE 3.2.1, DANS-25G-GEZ3 (baseline, general supplementary, README) | dataset metadata CC0; release README CC BY 3.0 | credit the HYDE authors and cite the dataset for the README terms |
 | HydroLAKES v1.0 | HydroSHEDS license; CC BY 4.0 product attribution | credit the HydroSHEDS / HydroLAKES authors, link the licence |
-| HydroRIVERS v1.0 Europe and Middle East (the region that holds Anatolia) | HydroSHEDS license for scientific, educational, and commercial use | credit HydroSHEDS as that licence states |
+| HydroRIVERS v1.0 regional archives | HydroSHEDS license for scientific, educational, and commercial use | credit HydroSHEDS as that licence states |
 
 Two more layers exist in the code for small maps only (a footprint of at most 96 one-degree
 tiles; Anatolia needs more): Copernicus GLO-90 ("Copernicus DEM public COG licence") and ESA

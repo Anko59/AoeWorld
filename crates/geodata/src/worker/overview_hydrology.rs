@@ -3,7 +3,7 @@ use crate::{
 };
 use aoe_map::{
     LANDSCAPE_OVERVIEW_SAMPLES_PER_AXIS, LANDSCAPE_OVERVIEW_SOURCE_LOCKS, MapPackage, MapRequest,
-    VECTOR_HYDROLOGY_SOURCE_LOCKS, WaterCorrectionDocument,
+    WaterCorrectionDocument,
 };
 use std::sync::atomic::AtomicBool;
 
@@ -29,11 +29,11 @@ impl OverviewHydrologyPreflight {
         self.footprint.is_some()
     }
     /// The pinned vector inputs this plan acquires: none, or HydroLAKES and
-    /// the HydroRIVERS region whose extent contains the footprint.
+    /// all HydroRIVERS regions intersecting the footprint.
     pub fn vector_sources(&self) -> Result<Vec<crate::KnownSource>, GeodataError> {
         self.footprint
             .as_ref()
-            .map(|footprint| Ok(crate::hydrology_vector_sources(footprint.rivers()?)))
+            .map(|footprint| Ok(crate::hydrology_vector_sources(footprint.rivers())))
             .unwrap_or(Ok(Vec::new()))
     }
     pub(super) fn validate_binding(
@@ -174,7 +174,6 @@ impl GeneratedMap {
             || hydrology.samples_per_axis != VECTOR_SAMPLES_PER_AXIS
             || hydrology.evidence_index.water_model.is_none()
             || hydrology.modern_land_cover_preprocessing().is_none()
-            || hydrology.source_locks.len() != VECTOR_HYDROLOGY_SOURCE_LOCKS
             || aoe_map::overview_base_lock_count(&self.package.source_locks)
                 != LANDSCAPE_OVERVIEW_SOURCE_LOCKS
         {
@@ -182,7 +181,7 @@ impl GeneratedMap {
                 "invalid overview vector composition",
             ));
         }
-        // HydroLAKES plus exactly one wired HydroRIVERS region, each pinned.
+        // HydroLAKES and every selected river region must match the catalog pins.
         let rivers = crate::HYDRORIVERS_REGIONS
             .iter()
             .filter(|region| {
@@ -192,12 +191,12 @@ impl GeneratedMap {
                     .any(|lock| lock.id == region.id())
             })
             .collect::<Vec<_>>();
-        let [rivers] = rivers.as_slice() else {
+        if rivers.is_empty() || hydrology.source_locks.len() != rivers.len() + 1 {
             return Err(GeodataError::Preparation(
                 "vector source lock does not match pinned input",
             ));
-        };
-        for source in crate::hydrology_vector_sources(rivers) {
+        }
+        for source in crate::hydrology_vector_sources(&rivers) {
             let expected = source
                 .cache_lock()
                 .ok_or(GeodataError::Preparation("vector source is not pinned"))?;

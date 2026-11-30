@@ -3,7 +3,7 @@ import { createCinematic } from './cinematic.js';
 import { menuImage } from './art.js';
 import { createLoadingArt } from './loading-art.js';
 import { createLoadingBar } from './loading-bar.js';
-import { createWorldPicker } from './world-picker.js';
+import { createWorldPicker, wholeWorldSide } from './world-picker.js';
 import { createMapEstimate } from './map-estimate.js';
 
 const introKey = 'aoeworld.intro-seen';
@@ -146,6 +146,11 @@ export function initStartSequence({ readJson, start, cancel }) {
   }
 
   function locationName() {
+    if (Number(el('start-size').value) * 1000 === wholeWorldSide) {
+      for (const button of root.querySelectorAll('[data-preset]')) button.setAttribute('aria-pressed', 'false');
+      el('chosen-location').textContent = 'Whole world';
+      return 'Whole world';
+    }
     const match = presets.find(([, , , latitude, longitude]) =>
       Number(el(fields[0]).value) === latitude && Number(el(fields[1]).value) === longitude);
     for (const button of root.querySelectorAll('[data-preset]')) {
@@ -163,14 +168,17 @@ export function initStartSequence({ readJson, start, cancel }) {
   el('start-scale').addEventListener('input', estimateMap);
   el('start-size').addEventListener('change', () => {
     const [lat, lon, size] = fields.map(id => Number(el(id).value));
+    if (size * 1000 === wholeWorldSide) el('start-scale').value = '240';
     picker.place(lat, lon, size);
     estimateMap();
   });
   for (const button of root.querySelectorAll('[data-preset]')) {
     button.addEventListener('click', () => {
       const preset = presets.find(([id]) => id === button.dataset.preset);
-      if (presetSizes[preset[0]]) el('start-scale').value = '30';
-      picker.place(preset[3], preset[4], Number(presetSizes[preset[0]] ?? el('start-size').value));
+      const size = Number(el('start-size').value);
+      const leavingWorld = size * 1000 === wholeWorldSide;
+      if (leavingWorld || presetSizes[preset[0]]) el('start-scale').value = '30';
+      picker.place(preset[3], preset[4], Number(presetSizes[preset[0]] ?? (leavingWorld ? 480 : size)));
       estimateMap();
     });
   }

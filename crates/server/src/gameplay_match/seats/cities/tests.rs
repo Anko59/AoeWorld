@@ -27,6 +27,44 @@ fn names_follow_real_start_coordinates_and_keep_local_spelling() {
 }
 
 #[test]
+fn whole_world_seats_use_global_longitude_and_latitude() {
+    let atlas = read(
+        "1\tEast\tEast\t\t0\t90\tP\tPPL\n\
+         2\tMidway\tMidway\t\t0\t45\tP\tPPL\n\
+         3\tNorth\tNorth\t\t45\t90\tP\tPPL\n\
+         4\tSouth\tSouth\t\t-45\t90\tP\tPPL\n"
+            .as_bytes(),
+    )
+    .unwrap();
+    let request = MapRequest {
+        center_latitude_e7: 0,
+        center_longitude_e7: 0,
+        requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
+        compression: aoe_map::Ratio::new(240, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    let estimate = request.estimate().unwrap();
+    let side = estimate.tiles_per_side as f64;
+    let map = MapCoordinates {
+        request,
+        side_meters: estimate.effective_side_meters as f64,
+        side_tiles: side,
+    };
+    assert_eq!(
+        nearest(&atlas, map.location(side * 0.75, side * 0.50)),
+        Some("East")
+    );
+    assert_eq!(
+        nearest(&atlas, map.location(side * 0.75, side * 0.25)),
+        Some("North")
+    );
+    assert_eq!(
+        nearest(&atlas, map.location(side * 0.75, side * 0.75)),
+        Some("South")
+    );
+}
+
+#[test]
 fn equal_distance_prefers_the_stable_geonames_id() {
     let atlas = read(
         "9\tLater\tLater\t\t48.5\t2.0\tP\tPPL\n\
