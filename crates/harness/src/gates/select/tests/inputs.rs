@@ -95,16 +95,24 @@ fn the_game_score_itself_and_the_comment_it_writes_run_it_and_the_rest_of_the_ha
 }
 
 #[test]
-fn the_lock_the_manifests_the_toolchain_the_workflow_and_the_makefile_run_it() {
-    for path in [
-        "Cargo.lock",
-        "Cargo.toml",
-        "rust-toolchain.toml",
-        "crates/harness/Cargo.toml",
-        ".github/workflows/ci.yml",
-        "Makefile",
+fn the_workflow_the_makefile_and_a_bump_with_a_source_file_run_it() {
+    for items in [
+        &[".github/workflows/ci.yml"][..],
+        &["Makefile"],
+        &["Cargo.lock", "crates/ai/src/lib.rs"],
+        &["rust-toolchain.toml", "crates/ai/src/lib.rs"],
     ] {
-        assert!(runs(&[path]).0, "{path}");
+        assert!(runs(items).0, "{items:?}");
+    }
+}
+
+#[test]
+fn a_dependency_bump_alone_is_a_track_of_its_own_and_runs_no_job() {
+    // The lock, the manifests and the toolchain are inputs of the result (they are in its key), but
+    // a change to them and to nothing else runs the `checks` leg only (docs/ci-selection.md).
+    for path in ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml"] {
+        let (runs, reason) = runs(&[path]);
+        assert!(!runs, "{path}: {reason}");
     }
 }
 

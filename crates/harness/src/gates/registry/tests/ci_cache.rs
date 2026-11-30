@@ -55,7 +55,6 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
         ("browser", "browser"),
         ("e2e", "e2e"),
         ("target-performance", "perf"),
-        ("game-score", "game-score"),
     ] {
         let block = job(&workflow, name);
         let restore = format!("rust-cache-restore, with: {{ leg: {leg} }}");
@@ -79,6 +78,22 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
     let e2e = job(&workflow, "e2e");
     let save_line = e2e.lines().find(|l| l.contains("rust-cache-save")).unwrap();
     assert!(save_line.contains("matrix.shard == 1"), "{save_line}");
+}
+
+#[test]
+fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_saves_nothing() {
+    // It builds the harness in release, as `perf-ci` does: the leg `perf` holds exactly those
+    // dependencies, so a leg of its own would be a sixth cache of the same files.
+    let workflow = read(".github/workflows/ci.yml");
+    let block = job(&workflow, "game-score");
+    assert!(
+        block.contains("rust-cache-restore, with: { leg: perf }"),
+        "{block}"
+    );
+    assert!(!block.contains("rust-cache-save"), "{block}");
+    let performance = job(&workflow, "target-performance");
+    assert!(performance.contains("rust-cache-save, with: { leg: perf }"));
+    assert!(performance.contains("run: make perf-ci"));
 }
 
 #[test]

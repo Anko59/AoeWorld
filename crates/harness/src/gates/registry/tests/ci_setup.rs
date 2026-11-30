@@ -86,6 +86,7 @@ fn the_performance_comment_is_the_last_step_of_the_performance_job() {
 
 #[test]
 fn the_workflow_stays_within_the_budget_the_game_score_job_left_it() {
+    // 480 lines on dev, 13 for the job, and 4 that a pull request of another worker adds: 497.
     let lines = read(".github/workflows/ci.yml").lines().count();
     assert!(lines <= 497, "ci.yml has {lines} lines");
 }
