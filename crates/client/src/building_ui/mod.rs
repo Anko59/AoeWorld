@@ -72,7 +72,19 @@ impl GateArt {
 
 #[inline(never)]
 pub fn rules(kind: BuildingKind) -> aoe_simulation::BrowserBuilding {
-    content::menu_rules().buildings[kind as usize]
+    if kind.is_imported()
+        && let Some(native) = content::native_roster()
+        && let Some(native_kind) = aoe_simulation::BuildingKind::from_code(kind as u8)
+        && let Some(row) = native.owner().and_then(|seat| seat.building(native_kind))
+    {
+        return aoe_simulation::BrowserBuilding::imported(native_kind, row);
+    }
+    let rules = content::menu_rules();
+    rules
+        .buildings
+        .get(kind as usize)
+        .copied()
+        .unwrap_or(rules.buildings[BuildingKind::House as usize])
 }
 pub(crate) fn tower_base_defence(kind: BuildingKind) -> Option<[f64; 3]> {
     use aoe_simulation::BuildingKind as Native;
@@ -197,6 +209,11 @@ fn stone_slot(kind: BuildingKind, progress: u16, rubble: bool) -> Option<usize> 
 /// Standing kinds, four foundation sizes, then rubble kinds.
 #[inline(never)]
 pub fn sprite_slot(kind: BuildingKind, progress: u16, rubble: bool) -> usize {
+    let kind = if kind.is_imported() {
+        BuildingKind::House
+    } else {
+        kind
+    };
     if kind == BuildingKind::FishTrap {
         return if rubble {
             92
@@ -340,6 +357,11 @@ pub fn age_sprite_slot(
     rubble: bool,
     age: aoe_protocol::Age,
 ) -> usize {
+    let kind = if kind.is_imported() {
+        BuildingKind::House
+    } else {
+        kind
+    };
     const LATE: [[u8; 20]; 2] = [
         [
             53, 54, 55, 56, 57, 5, 58, 7, 8, 59, 60, 61, 62, 63, 30, 31, 45, 64, 47, 48,

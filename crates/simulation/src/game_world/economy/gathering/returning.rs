@@ -10,7 +10,7 @@ impl GameWorld {
             .is_some_and(|building| {
                 building.player == unit.player
                     && building.is_complete()
-                    && building.kind.accepts(task.kind)
+                    && self.accepts_delivery(building.player, building.kind, task.kind)
                     && super::super::placement::adjacent(
                         building.footprint,
                         unit.position.tile_floor(),

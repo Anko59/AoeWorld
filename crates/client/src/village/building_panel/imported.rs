@@ -1,0 +1,158 @@
+use super::{Client, availability, building_ui, owner};
+use aoe_protocol::{
+    BuildingKind, ConstructionState, GameplayClientMessage as Message, GameplayPlayerState, Tech,
+    UnitKind,
+};
+use js_sys::Array;
+use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+
+#[wasm_bindgen(
+    inline_js = "export function native_catalog(rows) { window.aoeBuildings?.nativeCatalog(rows); } export function native_actions(rows) { window.aoeBuildings?.nativeActions(rows); }"
+)]
+extern "C" {
+    fn native_catalog(rows: &Array);
+    fn native_actions(rows: &[f64]);
+}
+
+pub(super) fn install_catalog() {
+    let rows = Array::new();
+    let Some(catalogue) = building_ui::content::native_roster() else {
+        native_catalog(&rows);
+        return;
+    };
+    let insert = |category: u8,
+                  code: u8,
+                  name: &str,
+                  id: u16,
+                  prices: aoe_simulation::Stockpile,
+                  naval: bool| {
+        let row = Array::new();
+        for value in [
+            f64::from(category),
+            f64::from(code),
+            f64::from(id),
+            f64::from(prices.food),
+            f64::from(prices.wood),
+            f64::from(prices.gold),
+            f64::from(prices.stone),
+            f64::from(u8::from(naval)),
+        ] {
+            row.push(&JsValue::from_f64(value));
+        }
+        row.push(&JsValue::from_str(name));
+        rows.push(&row);
+    };
+    let Some(mine) = catalogue.owner() else {
+        native_catalog(&rows);
+        return;
+    };
+    for seat in catalogue.civilisations().chain(std::iter::once(mine)) {
+        for (kind, unit) in &seat.units {
+            let stock = unit.combat.training.map(|t| t.cost).unwrap_or_default();
+            insert(
+                0,
+                *kind as u8,
+                &unit.name,
+                unit.native_id,
+                aoe_simulation::Stockpile {
+                    food: stock.food,
+                    wood: stock.wood,
+                    gold: stock.gold,
+                    stone: stock.stone,
+                },
+                kind.is_imported_naval(),
+            );
+        }
+        for (kind, building) in &seat.buildings {
+            insert(
+                1,
+                *kind as u8,
+                &building.name,
+                building.native_id,
+                building.cost,
+                building.attacks,
+            );
+        }
+    }
+    for (tech, r) in &mine.research {
+        insert(2, *tech as u8, &r.name, r.native_id, r.cost, false);
+    }
+    native_catalog(&rows);
+}
+
+pub(super) fn update(
+    client: &Client,
+    player: Option<&GameplayPlayerState>,
+    building: Option<&aoe_protocol::GameplayBuildingState>,
+    builders: bool,
+) {
+    let view = building_ui::content::native_roster();
+    let Some((own, player)) = view.as_ref().and_then(|v| v.owner()).zip(player) else {
+        native_actions(&[]);
+        return;
+    };
+    let mut actions = Vec::new();
+    if builders {
+        for &(kind, _) in &own.buildings {
+            let kind = BuildingKind::from_code(kind as u8).unwrap_or(BuildingKind::TownCenter);
+            let enabled = super::construction::enabled(client, kind, 1);
+            actions.extend([1.0, f64::from(kind as u8), if enabled { 1.0 } else { 11.0 }]);
+        }
+    }
+    if let Some(site) = building.filter(|b| b.player == owner(client)) {
+        for &(kind, _) in &own.units {
+            let kind = UnitKind::from_code(kind as u8).unwrap_or(UnitKind::Villager);
+            let code = super::super::production::availability(client, kind).number();
+            if code > 0.0 {
+                actions.extend([0.0, f64::from(kind as u8), code]);
+            }
+        }
+        let queued = client
+            .village
+            .buildings
+            .iter()
+            .filter(|site| site.player == owner(client))
+            .flat_map(|site| site.queued_technologies())
+            .fold(0, |mask, tech| mask | tech.bit());
+        for (tech, row) in &own.research {
+            if site.kind as u8 != row.site as u8 || player.researched & tech.bit() != 0 {
+                continue;
+            }
+            let r = if site.construction != ConstructionState::Complete {
+                availability::Availability::Construction
+            } else if (player.age as u8) < row.age as u8 {
+                availability::age_reason(row.age as u8)
+            } else if queued & tech.bit() != 0 {
+                availability::Availability::ResearchBusy
+            } else if site.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
+                availability::Availability::QueueFull
+            } else if row.requirement.is_some_and(|required| {
+                (player.researched & required.technologies).count_ones()
+                    < u32::from(required.required)
+            }) {
+                availability::Availability::Requirement
+            } else {
+                availability::cost(player.stockpile, building_ui::stock(row.cost))
+            };
+            actions.extend([2.0, f64::from(*tech as u8), r.number()]);
+        }
+    }
+    native_actions(&actions);
+}
+
+pub(super) fn research(client: &mut Client, code: u8) {
+    let Some(tech) = Tech::from_code(code).filter(|tech| tech.is_imported()) else {
+        return;
+    };
+    let Some(building) =
+        super::super::production::selected(client).filter(|b| b.player == owner(client))
+    else {
+        return;
+    };
+    let message = Message::ResearchOrder {
+        sequence: client.next_sequence,
+        building_id: building.id,
+        tech,
+    };
+    super::send(client, message);
+}

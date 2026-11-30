@@ -88,6 +88,7 @@ pub enum StewardWait {
 impl BuildingKind {
     pub const fn garrison_capacity(self) -> u8 {
         match self {
+            kind if kind.is_imported() => 20,
             Self::TownCenter => 15,
             Self::Castle => 20,
             Self::WatchTower | Self::GuardTower | Self::Keep => 5,
@@ -100,6 +101,7 @@ impl BuildingKind {
             && !kind.is_trader()
             && self.garrison_capacity() > 0
             && (matches!(self, Self::Castle)
+                || self.is_imported()
                 || matches!(
                     kind,
                     UnitKind::Villager

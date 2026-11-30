@@ -1,5 +1,5 @@
 import { frame, FRAME_SPECS } from '/interface/panel-frame.js';
-import { portraitIds, trainingKinds, techIds } from '/interface/menu/catalog.js';
+import { portraitIds, trainingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
@@ -61,11 +61,12 @@ export function icon(group, id, symbol='villager', alt=-1, tint='') {
   return `<span class="art-icon" data-ui-group="${group}" data-ui-id="${id}" data-ui-alt="${alt}"${style}>${validArt(art)?original(art):fallback(symbol)}</span>`;
 }
 export function entityIcon(kind, tint) {
+  if (!kind) return icon('units', -1, 'soldier');
   if (kind==='Bridge') return icon('commands','build','towncenter');
   if (kind === 'Road') return icon('commands', 'repair', 'build');
   const symbol = kind === 'Villager' ? 'villager' : kind.includes('Ship') || kind.includes('Galley') ? 'ship'
-    : trainingKinds.includes(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
-  return icon('units', portraitIds[kind] ?? -1, symbol, -1, trainingKinds.includes(kind) ? (tint ?? playerTint()) : '');
+    : isUnit(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
+  return icon('units', portraitIds[kind] ?? -1, symbol, -1, isUnit(kind) ? (tint ?? playerTint()) : '');
 }
 // Officers use imported hero portraits only; absent art is never substituted.
 export function squadIcon(kind) {

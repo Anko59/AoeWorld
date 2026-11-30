@@ -102,7 +102,15 @@ impl GameWorld {
         if actor.holds_relic && shelter.kind == BuildingKind::Monastery {
             return self.issue_deposit_relic(player, unit, building);
         }
-        if actor.holds_relic || !shelter.kind.admits(actor.kind) {
+        let admitted = if shelter.kind.is_imported() {
+            self.building_garrison_capacity(&shelter) > 0
+                && !actor.kind.is_naval()
+                && !actor.kind.is_trader()
+                && actor.kind != UnitKind::Steward
+        } else {
+            shelter.kind.admits(actor.kind)
+        };
+        if actor.holds_relic || !admitted {
             return Err(EconomyError::WrongUnitKind);
         }
         if actor.kind == UnitKind::Steward && self.steward_reserved(&shelter, Some(unit)) {
@@ -115,7 +123,9 @@ impl GameWorld {
                 .copied()
                 .unwrap_or(0),
         ) - usize::from(self.economy.garrison_orders.get(&unit) == Some(&building));
-        if shelter.garrison.len() + reserved >= usize::from(shelter.kind.garrison_capacity()) {
+        if shelter.garrison.len() + reserved
+            >= usize::from(self.building_garrison_capacity(&shelter))
+        {
             return Err(EconomyError::GarrisonFull);
         }
         let is_steward = actor.kind == UnitKind::Steward;
@@ -235,6 +245,7 @@ impl GameWorld {
                 continue;
             }
             let dropoff = shelter.kind;
+            let dropoff_player = shelter.player;
             let heal_at = self.tick.0 + self.garrison_heal_ticks(shelter.player, shelter.kind);
             let index = self.lookup[&id];
             let next_hit_tick = self.units[index].next_hit_tick;
@@ -247,7 +258,7 @@ impl GameWorld {
                 continue;
             };
             if let Some(load) = unit.carried
-                && dropoff.accepts(load.kind)
+                && self.accepts_delivery(dropoff_player, dropoff, load.kind)
                 && self.record_worker_delivery(unit.player, unit.kind, load)
             {
                 unit.carried = None;

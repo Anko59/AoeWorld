@@ -1,0 +1,111 @@
+import { expect } from "@playwright/test";
+import { test } from "../../../../server.js";
+import { productionFixture } from "../fixture.js";
+
+const inventedUnit = 60;
+
+function nativeCatalog() {
+  const name = Buffer.from("Bog Hunter");
+  const u16 = (value: number) => [value & 255, value >>> 8];
+  const u32 = (value: number) => [...u16(value & 65535), ...u16(value >>> 16)];
+  return Buffer.from([
+    // Owner civ, seat-to-civ rows, one civ with a single unit.
+    ...u16(1),
+    ...u16(1),
+    ...u16(0),
+    ...u16(1),
+    ...u16(1),
+    ...u16(1),
+    ...u16(1),
+    inventedUnit,
+    ...u16(3001),
+    name.length,
+    ...name,
+    2,
+    // Combat stats, then a wood/gold cost and one Castle training site.
+    ...u16(45),
+    ...u16(8),
+    ...u16(0),
+    ...u16(1),
+    ...u32(160),
+    ...u32(115),
+    1,
+    5,
+    0,
+    7,
+    ...u32(18),
+    ...u32(0),
+    ...u32(20),
+    ...u32(35),
+    ...u32(0),
+    ...u16(1),
+    16,
+    255,
+    255,
+    0,
+    ...Buffer.alloc(16),
+    ...u16(0), // No stat upgrades.
+    // No imported buildings, research, or automatic upgrades.
+    ...u16(0),
+    ...u16(0),
+    ...u16(0),
+  ]);
+}
+
+test("trains an imported unit through the Castle command card", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.route("**/civilisations/match/native/*/*", (route) =>
+    route.fulfill({
+      contentType: "application/octet-stream",
+      body: nativeCatalog(),
+    }),
+  );
+  await page.route("**/civilisations/match/rules/*/*", async (route) => {
+    const response = await page.request.get("/pkg/content.json");
+    const { rules } = (await response.json()) as { rules: number[] };
+    const body = Buffer.alloc(rules.length * 4);
+    rules.forEach((word, i) => body.writeInt32LE(word, i * 4));
+    await route.fulfill({ contentType: "application/octet-stream", body });
+  });
+  const buildings = [{ id: 40, kind: 16, x: 8185, y: 8190 }];
+  const { commands } = await productionFixture(
+    page,
+    buildings,
+    2,
+    (1 << 2) | (1 << 14),
+  );
+  const scene = page.locator("#scene");
+  const actor = await scene.evaluate((canvas) =>
+    (
+      JSON.parse(canvas.getAttribute("data-actors") ?? "[]") as {
+        id: number;
+        x: number;
+        y: number;
+      }[]
+    ).find((actor) => actor.id === 40),
+  );
+  if (!actor) throw new Error("Castle missing from the scene");
+  await page.mouse.click(actor.x, actor.y);
+  await expect(page.locator("#selection-name")).toHaveText("Castle");
+  const train = page.getByRole("button", {
+    name: "Train Bog Hunter",
+    exact: true,
+  });
+  await expect(train).toBeEnabled();
+  await train.click();
+  await expect
+    .poll(() =>
+      commands.some(
+        (bytes) =>
+          bytes[0] === 5 && bytes[2] === 40 && bytes[3] === inventedUnit,
+      ),
+    )
+    .toBeTruthy();
+  await expect(
+    page
+      .locator("#production-queue")
+      .getByRole("button", { name: "Cancel Bog Hunter" }),
+  ).toBeVisible();
+});

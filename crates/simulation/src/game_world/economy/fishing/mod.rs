@@ -60,7 +60,12 @@ impl GameWorld {
         if kind == BuildingKind::Bridge {
             return Err(EconomyError::InvalidFootprint);
         }
-        if matches!(kind, BuildingKind::Dock | BuildingKind::FishTrap)
+        let shore = kind == BuildingKind::Dock
+            || (kind.is_imported()
+                && self
+                    .imported_building_stats(player, kind)
+                    .is_some_and(|row| row.shoreline));
+        if (shore || kind == BuildingKind::FishTrap)
             && self
                 .ground_relics()
                 .any(|(_, at)| footprint.contains(at.tile_floor()))
@@ -70,7 +75,7 @@ impl GameWorld {
         if kind == BuildingKind::FishTrap {
             return self.validate_fish_trap_placement(player, footprint);
         }
-        if kind != BuildingKind::Dock {
+        if !shore {
             self.validate_footprint_ground(player, footprint)?;
             // Gates cross fords like the walls they sit in, either orientation.
             if kind.is_gate() {

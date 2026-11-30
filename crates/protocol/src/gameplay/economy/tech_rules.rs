@@ -85,10 +85,10 @@ impl Tech {
             | Self::ScaleBardingArmor
             | Self::Fletching
             | Self::PaddedArcherArmor => BuildingKind::Blacksmith,
+            _ => BuildingKind::Castle,
         }
     }
-    /// The Age a technology needs, for wire validation. Original techs keep
-    /// their index bands; later ones are listed.
+
     pub const fn min_age(self) -> Age {
         match self {
             Self::Arson | Self::Bloodlines | Self::FishingLines => Age::Feudal,

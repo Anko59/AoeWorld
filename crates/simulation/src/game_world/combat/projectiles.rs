@@ -1,8 +1,9 @@
 //! Delayed hits with fixed launch/aim points. No collision or accuracy dice.
-use crate::GameWorld;
+use crate::{BuildingKind, DamageKind, GameWorld};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, WorldPosition};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum ProjectileKind {
     Arrow,
     Javelin,
@@ -16,7 +17,7 @@ mod sources;
 mod volleys;
 pub use sources::{DatProjectile, dat_projectile};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Projectile {
     pub id: u64,
     pub player: PlayerId,
@@ -33,6 +34,9 @@ pub struct Projectile {
     /// The launching unit's kind (`None` for buildings): blast, accuracy,
     /// pass-through and secondary-victim bonuses follow it.
     pub(crate) source: Option<crate::UnitKind>,
+    pub(crate) building: Option<BuildingKind>,
+    /// Native projectile ID, damage kind and the launching unit's research.
+    pub(super) native: Option<(u16, DamageKind, u128)>,
 }
 impl Projectile {
     pub fn source_kind(&self) -> Option<crate::UnitKind> {
@@ -40,11 +44,26 @@ impl Projectile {
     }
 
     pub fn native_projectile_id(&self) -> Option<u16> {
-        if self.is_secondary_stone() {
+        if let Some((id, _, _)) = self.native {
+            Some(id)
+        } else if self.is_secondary_stone() {
             Some(369)
         } else {
             self.source_kind().and_then(dat_projectile).map(|p| p.id)
         }
+    }
+
+    pub(super) fn damage_kind(&self) -> DamageKind {
+        self.native.map_or_else(
+            || {
+                if self.kind == ProjectileKind::Melee {
+                    DamageKind::Melee
+                } else {
+                    DamageKind::Pierce
+                }
+            },
+            |(_, kind, _)| kind,
+        )
     }
 
     pub(super) fn is_secondary_stone(&self) -> bool {
@@ -109,13 +128,31 @@ impl GameWorld {
             return;
         };
         // Licensed DE projectiles 363, 365 and 504 all move at 7 tiles/s.
-        let speed = source.and_then(dat_projectile).map_or(
-            if kind == ProjectileKind::Stone {
-                350
-            } else {
-                700
+        let building = source
+            .is_none()
+            .then(|| self.building(attacker).map(|b| b.kind))
+            .flatten();
+        let native = source
+            .filter(|kind| kind.is_imported())
+            .and_then(|kind| self.imported_unit_stats(player, kind))
+            .and_then(|unit| Some((unit.projectile?, unit.combat.attack_kind)))
+            .or_else(|| {
+                let kind = building.filter(|kind| kind.is_imported())?;
+                let row = self.imported_building_stats(player, kind)?;
+                Some((row.projectile?, row.baseline.attack?.kind))
+            });
+        let speed = native.map_or_else(
+            || {
+                source.and_then(dat_projectile).map_or(
+                    if kind == ProjectileKind::Stone {
+                        350
+                    } else {
+                        700
+                    },
+                    |p| p.speed_hundredths,
+                )
             },
-            |p| p.speed_hundredths,
+            |(shot, _)| shot.speed_hundredths,
         );
         let ticks = flight_ticks(from, to, speed, self.config.tick_hz);
         if !matches!(kind, ProjectileKind::Stone | ProjectileKind::Melee)
@@ -150,6 +187,15 @@ impl GameWorld {
             bonus: damage.1,
             secondary,
             source,
+            building,
+            native: native.map(|(projectile, kind)| {
+                let researched = if source.is_some() {
+                    self.player_economy(player).map_or(0, |p| p.researched)
+                } else {
+                    0
+                };
+                (projectile.id, kind, researched)
+            }),
         };
         if self.insert_projectile(shot) && !secondary {
             self.launch_volley(shot, speed);

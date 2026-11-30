@@ -327,6 +327,7 @@ impl GameWorld {
         }
         let researched = economy.map_or(0, |p| p.researched);
         let los = match u.kind {
+            kind if kind.is_imported() => self.imported_unit_sight(u.player, kind, researched),
             UnitKind::Scout if self.civilisation_rules(u.player).is_none() => {
                 if researched & super::Tech::CastleAge.bit() != 0 {
                     8

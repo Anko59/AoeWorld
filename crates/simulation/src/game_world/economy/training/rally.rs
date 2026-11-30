@@ -35,7 +35,15 @@ impl GameWorld {
         if building.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if super::super::trainable_units(building.kind).is_empty() {
+        if super::super::trainable_units(building.kind).is_empty()
+            && self.civilisation_rules(player).is_none_or(|rules| {
+                rules.imported_units().all(|row| {
+                    row.training_sites
+                        .iter()
+                        .all(|site| site.building != building.kind)
+                })
+            })
+        {
             return Err(EconomyError::WrongUnitKind);
         }
         let point = match target {

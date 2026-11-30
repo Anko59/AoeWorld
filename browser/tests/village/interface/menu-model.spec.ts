@@ -41,3 +41,58 @@ test("fixed command pages preserve empty cells and reuse shortcuts across pages"
   };
   expect(pages).toEqual([first, second, second]);
 });
+
+test("a full building card keeps its standard and native commands reachable", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const pages = await page.evaluate(async () => {
+    const catalogSource = "/interface/menu/catalog.js";
+    const commandsSource = "/interface/menu/commands.js";
+    const renderSource = "/interface/menu/render.js";
+    const { buildableKinds, buildingKinds, installNative } = await import(
+      catalogSource
+    );
+    const { describeCommands } = await import(commandsSource);
+    const { commandSlots } = await import(renderSource);
+    installNative([
+      [1, 28, 3000, 0, 50, 0, 0, 0, "Stockade"],
+      [1, 29, 3001, 0, 50, 0, 0, 0, "Storehouse"],
+    ]);
+    const rules = {
+      buildings: buildingKinds.map(() => ({
+        age: 0,
+        buildable: true,
+        cost: [],
+      })),
+    };
+    const commands = describeCommands(
+      { villagers: true, commands: [] },
+      {
+        age: 0,
+        build: buildableKinds.map(() => 1),
+        native: [1, 28, 1, 1, 29, 1],
+      },
+      {},
+      rules,
+      { page: "economy" },
+    );
+    return [0, 1].map((index) =>
+      (
+        commandSlots(commands, index).slots as ({ id: string } | undefined)[]
+      ).flatMap((command) => (command ? [command.id] : [])),
+    );
+  });
+  expect(pages[0]).toEqual(
+    expect.arrayContaining(["more-commands", "close-build-menu"]),
+  );
+  expect(pages[1]).toEqual(
+    expect.arrayContaining([
+      "previous-commands",
+      "build-stockade-28",
+      "build-storehouse-29",
+    ]),
+  );
+  expect(pages.flat()).toContain("build-bridge");
+  expect(new Set(pages.flat()).size).toBe(19);
+});

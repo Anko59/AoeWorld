@@ -59,7 +59,10 @@ impl GameWorld {
         if kind == BuildingKind::TownCenter {
             self.open_town_center_arches(footprint);
         }
-        if kind.is_tower() || kind == BuildingKind::Castle {
+        if kind.is_tower()
+            || kind == BuildingKind::Castle
+            || (kind.is_imported() && self.building_attack(player, kind).is_some())
+        {
             self.combat.tower_ready.insert(id, 0);
         }
         self.refresh_population_cap(player);

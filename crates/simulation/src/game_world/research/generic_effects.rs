@@ -275,7 +275,9 @@ impl crate::GameWorld {
             .values_mut()
             .filter(|b| b.player == player)
         {
-            if refresh_hit_points(b, hp[b.age as usize][b.kind as usize]) {
+            if let Some(&target) = hp[b.age as usize].get(b.kind as usize)
+                && refresh_hit_points(b, target)
+            {
                 self.vision.dirty_buildings.insert(b.id);
             }
         }

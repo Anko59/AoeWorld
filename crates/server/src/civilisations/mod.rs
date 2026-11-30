@@ -2,6 +2,7 @@
 mod bindings;
 mod catalog;
 mod compile;
+mod imported;
 mod pack;
 mod routes;
 #[cfg(test)]

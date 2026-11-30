@@ -34,27 +34,42 @@ AOE_CIVILISATIONS=1 make dev
 ```
 
 The import writes `local-assets/civilisations.json` and digest-named PNGs in
-`local-assets/civilisation-emblems/`. It reads the installed base-era records,
-the English civilisation and team bonus descriptions, and each playable
-tech tree. Gaia and the antiquity roster are outside the skirmish selection.
-Keep these files local alongside the sprite pack. The server loads the
-catalogue once at startup when requested. It can run without it.
+`local-assets/civilisation-emblems/`. It reads the standard and Chronicles
+records, English civilisation and team bonus descriptions, and each playable
+tech tree. Keep these files local alongside the sprite pack. The server loads
+the catalogue once at startup when requested. It can run without it.
 
 Choose a civilisation for yourself and each opponent in Game Setup. Random
-uses the match seed and seat order. Saves keep the choice and compiled numeric
-rules, so restoring gameplay does not require the import files. The in-game
+uses the match seed and seat order. A match uses one era's rules. Random
+draws within the named seats' era, or from the standard roster if every seat
+is Random. Saves keep the choice and compiled numeric rules, so restoring
+gameplay does not require the import files. The in-game
 tech tree uses the local catalogue for emblems, descriptions and the full
 availability list. The gameplay menu uses the saved or newly compiled
 rules for its own seat's costs and valid commands.
 
-The runtime binds imported data to the current simulation kinds. Native
-unique and regional objects appear in the tree and have local numeric rows.
-Their playable identities and artwork are slice 2. When a replacement
-building has no gameplay binding, the current House, drop-off building or
-Monastery still supplies that service. The existing Scout fills starting
-scout positions that later slices will fill with regional units. Team and
-civilisation bonuses appear as imported text. Applying their effects and
-hidden triggers belongs to slice 3.
+The runtime assigns imported codes in DAT slot order within each era, with
+separate code ranges for land units, ships, and buildings. It uses the
+owner's per-site train times, costs, and upgrade effects in simulation and
+on the command card. Research can replace actors already on the map, in
+garrisons, or in queues. Standard research also applies the DAT's stat commands
+to imported unit IDs and classes. Those commands determine attack, armour,
+health, range, sight, movement speed and reload time. Health upgrades keep
+damage already taken, and attacks in flight keep their launcher's researched
+attack values. The DAT's starting scout
+resource selects regional scouts. Direct attacks and projectile impacts use
+the participants' signed attack and armour classes and the target's default
+armour for absent classes. In-flight projectiles survive a save and restore.
+
+The measured rules pack is 8,540,723 bytes for 62 civilisations. It defines
+192 additional unit IDs and 10 building IDs in the standard era, and 23
+additional unit IDs and one building ID in Chronicles. The DAT audit found
+matching stat commands for imported units in 34 mapped technologies.
+Imported units and buildings use stock stand-in sprites in this part of slice 2.
+The native animations, building graphics and projectile art are the next change.
+
+Slice 3 still covers passive team and civilisation modifiers and exceptional
+abilities. Slice 4 covers deliberate use of native production by AI planners.
 
 [genieutils-py 0.1.2](https://pypi.org/project/genieutils-py/0.1.2/) read the
 local file independently and provided the layout reference. It is LGPLv3

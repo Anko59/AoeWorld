@@ -1,0 +1,360 @@
+//! Bounded, little-endian roster projection. Physics and save data have their own codecs.
+use super::*;
+use crate::{DamageKind, UnitCost, UnitTraining};
+
+struct Input<'a>(&'a [u8]);
+
+impl<'a> Input<'a> {
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let (head, tail) = self.0.split_at_checked(n)?;
+        self.0 = tail;
+        Some(head)
+    }
+
+    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let (head, tail) = self.0.split_first_chunk()?;
+        self.0 = tail;
+        Some(*head)
+    }
+
+    fn u8(&mut self) -> Option<u8> {
+        Some(self.array::<1>()?[0])
+    }
+
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.array()?))
+    }
+
+    fn name(&mut self) -> Option<String> {
+        let n = usize::from(self.u8()?);
+        (1..=128).contains(&n).then_some(())?;
+        Some(std::str::from_utf8(self.take(n)?).ok()?.to_owned())
+    }
+
+    fn age(&mut self) -> Option<Age> {
+        [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial]
+            .get(usize::from(self.u8()?))
+            .copied()
+    }
+
+    fn tech(&mut self) -> Option<Option<Tech>> {
+        let code = self.u8()?;
+        if code == u8::MAX {
+            return Some(None);
+        }
+        Some(Some(Tech::from_code(code)?))
+    }
+
+    fn stock(&mut self) -> Option<Stockpile> {
+        let bytes = self.array::<16>()?;
+        let [food, wood, gold, stone] = bytes.as_chunks::<4>().0 else {
+            unreachable!("four resources")
+        };
+        Some(Stockpile {
+            food: u32::from_le_bytes(*food),
+            wood: u32::from_le_bytes(*wood),
+            gold: u32::from_le_bytes(*gold),
+            stone: u32::from_le_bytes(*stone),
+        })
+    }
+
+    fn requirement(&mut self) -> Option<Option<ResearchPrerequisites>> {
+        let required = self.u8()?;
+        if required == 0 {
+            return Some(None);
+        }
+        let technologies = u128::from_le_bytes(self.array()?);
+        (u32::from(required) <= technologies.count_ones()).then_some(Some(ResearchPrerequisites {
+            technologies,
+            required,
+        }))
+    }
+
+    fn list<T>(
+        &mut self,
+        limit: usize,
+        mut entry: impl FnMut(&mut Self) -> Option<T>,
+    ) -> Option<Vec<T>> {
+        let count = usize::from(self.u16()?);
+        if count > limit || count > self.0.len() {
+            return None;
+        }
+        let mut rows = Vec::with_capacity(count);
+        for _ in 0..count {
+            rows.push(entry(self)?);
+        }
+        Some(rows)
+    }
+
+    fn keyed<K: Ord, T>(
+        &mut self,
+        limit: usize,
+        entry: impl FnMut(&mut Self) -> Option<(K, T)>,
+    ) -> Option<Vec<(K, T)>> {
+        let rows = self.list(limit, entry)?;
+        rows.windows(2).all(|r| r[0].0 < r[1].0).then_some(rows)
+    }
+
+    fn unit(&mut self) -> Option<(UnitKind, NativeBrowserUnit)> {
+        let kind = UnitKind::from_code(self.u8()?).filter(|kind| kind.is_imported())?;
+        let native_id = self.u16()?;
+        let name = self.name()?;
+        let age = self.age()?;
+        let stats = self.array::<24>()?;
+        let [hp, attack, melee_armour, pierce_armour] = stats[..8].as_chunks::<2>().0 else {
+            unreachable!("four combat values")
+        };
+        let [period, speed, _, seconds] = stats[8..].as_chunks::<4>().0 else {
+            unreachable!("four combat words")
+        };
+        let attack_kind = [DamageKind::Melee, DamageKind::Pierce]
+            .get(usize::from(stats[16]))
+            .copied()?;
+        let seconds = u32::from_le_bytes(*seconds);
+        let speed = u32::from_le_bytes(*speed);
+        let training = if seconds == 0 {
+            None
+        } else {
+            let cost = self.stock()?;
+            Some(UnitTraining {
+                cost: UnitCost {
+                    food: cost.food,
+                    wood: cost.wood,
+                    gold: cost.gold,
+                    stone: cost.stone,
+                },
+                seconds,
+            })
+        };
+        let combat = UnitCombat {
+            kind,
+            hp: u16::from_le_bytes(*hp),
+            attack: u16::from_le_bytes(*attack),
+            attack_kind,
+            melee_armour: i16::from_le_bytes(*melee_armour),
+            pierce_armour: u16::from_le_bytes(*pierce_armour),
+            attack_period_centiseconds: u32::from_le_bytes(*period),
+            speed_hundredths: (speed != u32::MAX).then_some(speed),
+            range: stats[17],
+            min_range: stats[18],
+            los: stats[19],
+            training,
+        };
+        let training_sites = self.list(64, |input| {
+            Some((BuildingKind::from_code(input.u8()?)?, input.tech()?))
+        })?;
+        Some((
+            kind,
+            NativeBrowserUnit {
+                native_id,
+                name,
+                age,
+                combat,
+                training_sites,
+                required: self.tech()?,
+                counted_prerequisites: self.requirement()?,
+                superseded_by: u128::from_le_bytes(self.array()?),
+                stat_effects: self.stat_effects()?,
+            },
+        ))
+    }
+
+    fn stat_effects(&mut self) -> Option<Vec<u8>> {
+        let count = self.u16()?;
+        (count <= 128).then_some(())?;
+        Some(self.take(usize::from(count) * 6)?.to_vec())
+    }
+
+    fn building(&mut self) -> Option<(BuildingKind, NativeBrowserBuilding)> {
+        let kind = BuildingKind::from_code(self.u8()?).filter(|kind| kind.is_imported())?;
+        let [width, depth, flags] = self.array()?;
+        if flags > 3 || !(1..=8).contains(&width) || !(1..=8).contains(&depth) {
+            return None;
+        }
+        Some((
+            kind,
+            NativeBrowserBuilding {
+                native_id: self.u16()?,
+                name: self.name()?,
+                age: self.age()?,
+                cost: self.stock()?,
+                footprint: [width, depth],
+                hp: self.u16()?,
+                required: self.tech()?,
+                population_support: self.u16()?,
+                shoreline: flags & 1 != 0,
+                attacks: flags & 2 != 0,
+            },
+        ))
+    }
+
+    fn research(&mut self) -> Option<(Tech, NativeBrowserResearch)> {
+        let tech = Tech::from_code(self.u8()?).filter(|tech| tech.is_imported())?;
+        Some((
+            tech,
+            NativeBrowserResearch {
+                native_id: self.u16()?,
+                name: self.name()?,
+                site: BuildingKind::from_code(self.u8()?)?,
+                age: self.age()?,
+                cost: self.stock()?,
+                requirement: self.requirement()?,
+            },
+        ))
+    }
+
+    fn civilisation(&mut self) -> Option<(u16, NativeBrowserSeat)> {
+        let id = self.u16()?;
+        Some((
+            id,
+            NativeBrowserSeat {
+                units: self.keyed(256, Input::unit)?,
+                buildings: self.keyed(256, Input::building)?,
+                research: self.keyed(128, Input::research)?,
+                automatic: self.list(256, |input| {
+                    let from = UnitKind::from_code(input.u8()?)?;
+                    Some((from, input.requirement()??))
+                })?,
+            },
+        ))
+    }
+}
+
+pub(super) fn decode(bytes: &[u8]) -> Option<NativeBrowserContent> {
+    let mut input = Input(bytes);
+    let content = NativeBrowserContent {
+        owner: input.u16()?,
+        seats: input.keyed(1024, |input| Some((PlayerId(input.u16()?), input.u16()?)))?,
+        civilisations: input.keyed(128, Input::civilisation)?,
+    };
+    (input.0.is_empty() && content.owner().is_some()).then_some(content)
+}
+
+struct Output(Vec<u8>);
+
+impl Output {
+    fn u8(&mut self, value: u8) {
+        self.0.push(value);
+    }
+
+    fn u16(&mut self, value: u16) {
+        self.0.extend(value.to_le_bytes());
+    }
+
+    fn u32(&mut self, value: u32) {
+        self.0.extend(value.to_le_bytes());
+    }
+
+    fn name(&mut self, name: &str) {
+        self.u8(name.len() as u8);
+        self.0.extend(name.as_bytes());
+    }
+
+    fn tech(&mut self, tech: Option<Tech>) {
+        self.u8(tech.map_or(u8::MAX, |tech| tech as u8));
+    }
+
+    fn stock(&mut self, cost: Stockpile) {
+        for value in [cost.food, cost.wood, cost.gold, cost.stone] {
+            self.u32(value);
+        }
+    }
+
+    fn requirement(&mut self, requirement: Option<ResearchPrerequisites>) {
+        self.u8(requirement.map_or(0, |value| value.required));
+        if let Some(requirement) = requirement {
+            self.0.extend(requirement.technologies.to_le_bytes());
+        }
+    }
+
+    fn list<T>(&mut self, rows: &[T], mut entry: impl FnMut(&mut Self, &T)) {
+        self.u16(rows.len() as u16);
+        for row in rows {
+            entry(self, row);
+        }
+    }
+
+    fn unit(&mut self, &(kind, ref row): &(UnitKind, NativeBrowserUnit)) {
+        self.u8(kind as u8);
+        self.u16(row.native_id);
+        self.name(&row.name);
+        self.u8(row.age as u8);
+        let stats = row.combat;
+        self.u16(stats.hp);
+        self.u16(stats.attack);
+        self.0.extend(stats.melee_armour.to_le_bytes());
+        self.u16(stats.pierce_armour);
+        self.u32(stats.attack_period_centiseconds);
+        self.u32(stats.speed_hundredths.unwrap_or(u32::MAX));
+        self.0.extend([
+            stats.attack_kind as u8,
+            stats.range,
+            stats.min_range,
+            stats.los,
+        ]);
+        self.u32(stats.training.map_or(0, |training| training.seconds));
+        if let Some(training) = stats.training {
+            let cost = training.cost;
+            self.stock(Stockpile {
+                food: cost.food,
+                wood: cost.wood,
+                gold: cost.gold,
+                stone: cost.stone,
+            });
+        }
+        self.list(&row.training_sites, |output, &(site, required)| {
+            output.u8(site as u8);
+            output.tech(required);
+        });
+        self.tech(row.required);
+        self.requirement(row.counted_prerequisites);
+        self.0.extend(row.superseded_by.to_le_bytes());
+        self.u16((row.stat_effects.len() / 6) as u16);
+        self.0.extend_from_slice(&row.stat_effects);
+    }
+
+    fn building(&mut self, &(kind, ref row): &(BuildingKind, NativeBrowserBuilding)) {
+        self.u8(kind as u8);
+        self.0.extend(row.footprint);
+        self.u8(u8::from(row.shoreline) | u8::from(row.attacks) << 1);
+        self.u16(row.native_id);
+        self.name(&row.name);
+        self.u8(row.age as u8);
+        self.stock(row.cost);
+        self.u16(row.hp);
+        self.tech(row.required);
+        self.u16(row.population_support);
+    }
+
+    fn research(&mut self, &(tech, ref row): &(Tech, NativeBrowserResearch)) {
+        self.u8(tech as u8);
+        self.u16(row.native_id);
+        self.name(&row.name);
+        self.u8(row.site as u8);
+        self.u8(row.age as u8);
+        self.stock(row.cost);
+        self.requirement(row.requirement);
+    }
+
+    fn civilisation(&mut self, &(id, ref seat): &(u16, NativeBrowserSeat)) {
+        self.u16(id);
+        self.list(&seat.units, Output::unit);
+        self.list(&seat.buildings, Output::building);
+        self.list(&seat.research, Output::research);
+        self.list(&seat.automatic, |output, &(kind, requirement)| {
+            output.u8(kind as u8);
+            output.requirement(Some(requirement));
+        });
+    }
+}
+
+pub(super) fn encode(content: &NativeBrowserContent) -> Vec<u8> {
+    let mut output = Output(Vec::new());
+    output.u16(content.owner);
+    output.list(&content.seats, |output, &(player, id)| {
+        output.u16(player.0);
+        output.u16(id);
+    });
+    output.list(&content.civilisations, Output::civilisation);
+    output.0
+}

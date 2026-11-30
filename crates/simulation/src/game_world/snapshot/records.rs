@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 42;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 44;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -44,6 +44,8 @@ pub struct WorldSnapshot {
     pub(crate) building_memory: Vec<BuildingMemoryRecord>,
     /// Per player, the last seen amount of each changed resource node.
     pub(crate) resource_memory: Vec<(PlayerId, Vec<(u64, u16)>)>,
+    pub(crate) next_projectile: u64,
+    pub(crate) projectiles: Vec<crate::Projectile>,
 }
 
 /// A player's last sight of foreign buildings, including unseen destruction.
@@ -259,6 +261,8 @@ pub struct RestoreReport {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SnapshotError {
+    #[error("the snapshot contains invalid in-flight projectiles")]
+    Projectiles,
     #[error("the snapshot is from an unsupported version")]
     Version,
     #[error("invalid herd recovery records")]
