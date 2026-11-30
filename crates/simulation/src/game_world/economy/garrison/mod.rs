@@ -276,7 +276,7 @@ impl GameWorld {
             // Sheltering removes the map record, but retains the same living
             // identity and its owner's opt-out from Vassal recruitment.
             let vassal_manual = self.economy.vassals.manual.contains(&id);
-            self.remove_unit(id);
+            self.detach_map_unit(id);
             if vassal_manual {
                 self.economy.vassals.manual.insert(id);
             }
@@ -343,7 +343,7 @@ impl GameWorld {
         } else {
             UnitTask::Idle
         };
-        self.remove_unit(id);
+        self.detach_map_unit(id);
         self.change_unit_census(unit.player, None, Some(unit.kind), 1);
         let Some(shelter) = self.building_mut(building) else {
             return false;

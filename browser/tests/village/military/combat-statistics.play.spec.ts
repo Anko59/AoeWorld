@@ -1,0 +1,110 @@
+import { expect, type Page } from "@playwright/test";
+import { test } from "../../../server.js";
+import { gameAssets } from "../../game-assets.js";
+import { freshHud } from "../fixtures/resources.js";
+
+type Actor = { id: number; kind: string; owned: boolean; x: number; y: number };
+const actors = async (page: Page): Promise<Actor[]> =>
+  JSON.parse((await page.locator("#scene").getAttribute("data-actors")) ?? "[]");
+
+test("a real fight reports replacement value and the selected soldier's kills", async ({
+  page,
+  request,
+}, info) => {
+  test.setTimeout(90_000);
+  expect(
+    (await request.post("/maps/reset?scenario=combat-statistics")).status(),
+  ).toBe(204);
+  await gameAssets(page, true);
+  await page.goto("/?play=1#x=64&y=64&zoom=.65");
+  await expect(page.locator("#connection")).toHaveText("connected", {
+    timeout: 60_000,
+  });
+  await freshHud(page);
+  const present = await actors(page);
+  const paladin = present.find((a) => a.owned && a.kind === "Paladin");
+  const general = present.find((a) => a.owned && a.kind === "General");
+  const foe = present.find((a) => !a.owned && a.kind === "Militia");
+  if (!paladin || !foe || !general) throw new Error("Combat scenario actors missing");
+
+  const samples: { request: number; response: number; payload: number; status: number }[] = [];
+  page.on("response", async (response) => {
+    if (new URL(response.url()).pathname !== "/match/combat-statistics") return;
+    const sizes = await response.request().sizes();
+    samples.push({
+      request: sizes.requestHeadersSize + sizes.requestBodySize,
+      response: sizes.responseHeadersSize + sizes.responseBodySize,
+      payload: sizes.responseBodySize,
+      status: response.status(),
+    });
+  });
+  await page.mouse.click(paladin.x, paladin.y);
+  await expect(page.locator("#selection-name")).toHaveText("Paladin");
+  await expect(page.locator("#unit-record")).toBeVisible();
+  await expect(page.locator("#unit-record")).toContainText("0 kills");
+  await page.keyboard.press("p");
+  const battle = page.locator("#selection-battle");
+  await expect(battle).toBeVisible();
+  await expect(battle).toContainText("Your side");
+  await expect(battle).toContainText("Visible enemy");
+  await expect(battle).toContainText(/\d+% HP/);
+  await expect(page.locator("#unit-record")).toContainText(/[1-9]\d* kills/, {
+    timeout: 30_000,
+  });
+  await expect(battle).toContainText(/[1-9]\d* lost/);
+  await page.keyboard.press("p");
+  await expect.poll(() => samples.some((sample) => sample.status === 204)).toBe(true);
+  info.annotations.push({ type: "stats HTTP bytes", description: JSON.stringify(samples) });
+  await freshHud(page);
+  const stoppedGeneral = (await actors(page)).find((actor) => actor.id === general.id);
+  if (!stoppedGeneral) throw new Error("General left the fight");
+  await page.mouse.click(stoppedGeneral.x, stoppedGeneral.y);
+  await expect(page.locator("#general-battle")).toBeVisible();
+  await expect(page.locator("#general-battle")).toContainText("Visible enemy");
+
+  const token = await page.evaluate(() => localStorage.getItem("aoeworld.resume-token"));
+  if (!token) throw new Error("Missing controller token");
+  const endpoint = "/match/combat-statistics";
+  const response = await request.post(endpoint, {
+    headers: { "X-AoeWorld-Controller-Token": token },
+    data: { selected: [foe.id] },
+  });
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ records: [], selected_battle: null });
+  expect((await request.post(endpoint, { data: { selected: [paladin.id] } })).status()).toBe(401);
+  const headers = { "X-AoeWorld-Controller-Token": token };
+  const group = await request.post(endpoint, {
+    headers,
+    data: { selected: Array<number>(4097).fill(paladin.id) },
+  });
+  expect(group.status()).toBe(200);
+  const selection = group.headers()["x-aoeworld-selection"];
+  expect(selection).toBeTruthy();
+  const repeat = await request.post(endpoint, { headers, data: { selection } });
+  expect(repeat.status()).toBe(200);
+  expect(await repeat.json()).toEqual(await group.json());
+  expect((await request.post(endpoint, { headers, data: { selection: "0" } })).status()).toBe(410);
+});
+
+test("the far-view alert keeps its fight summary when jumping to it", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  expect(
+    (await request.post("/maps/reset?scenario=combat-statistics")).status(),
+  ).toBe(204);
+  await gameAssets(page, true);
+  await page.goto("/?play=1#x=12&y=12&zoom=.045");
+  await expect(page.locator("#connection")).toHaveText("connected", {
+    timeout: 60_000,
+  });
+  await freshHud(page);
+  await page.keyboard.press("p");
+  await expect(page.locator("#strategic-views [data-alert]")).toBeEnabled();
+  const battle = page.locator("#alert-battle");
+  await expect(battle).toBeVisible();
+  await expect(battle).toContainText("Visible enemy");
+  await page.locator("#strategic-views [data-alert]").click();
+  await expect(battle).toContainText("Your side");
+});

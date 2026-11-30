@@ -256,6 +256,7 @@ pub(crate) fn routes() -> axum::Router<AppState> {
         .route("/match", post(start_match))
         .route("/match/stats", get(stats::match_stats))
         .merge(history::routes())
+        .merge(combat_statistics::routes())
         .merge(pause::routes())
         .merge(saves::routes())
         .merge(skirmish::routes())
@@ -464,6 +465,7 @@ async fn start_match(
 
 pub(crate) mod admin;
 mod ai_seats;
+mod combat_statistics;
 mod flat;
 mod headless;
 mod late_game;

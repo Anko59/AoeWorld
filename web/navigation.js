@@ -6,6 +6,7 @@ import { initAlerts } from '/navigation/minimap/alerts.js';
 import { initMinimapOrders } from '/navigation/minimap/orders.js';
 import { initFogMap } from '/navigation/fog.js';
 import { initViews } from '/navigation/views.js';
+import { combatStatistics } from '/interface/combat-statistics.js';
 
 const MAX_NUMBER_TEXT = 64;
 
@@ -134,7 +135,7 @@ export function initNavigation() {
   const alerts = initAlerts(document.getElementById('minimap-alerts'), document.getElementById('minimap-news'),
     ([x, y]) => views.alert(++alertCount, x, y));
   const view = initMinimapView(svg, panel, point => { if (point) pending = point; }, orders.press,
-    { alerts, pings: orders });
+    { alerts, pings: orders, inspectAlert: combatStatistics.alert });
   const views = initViews(([x, y, zoom]) => {
     const hash = `x=${x}&y=${y}&zoom=${zoom}`;
     // Panning and H can move the camera while leaving this fragment intact.

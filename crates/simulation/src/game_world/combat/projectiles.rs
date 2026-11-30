@@ -209,6 +209,7 @@ impl GameWorld {
         self.combat.next_projectile = next;
         self.combat.projectiles.insert(shot.id, shot);
         self.combat.impacts.insert((shot.impact, shot.id));
+        self.combat.records.launch((shot.attacker, shot.player));
         true
     }
     pub(super) fn advance_projectiles(&mut self, changed: &mut Vec<EntityId>) {
@@ -239,6 +240,9 @@ impl GameWorld {
                 {
                     self.resolve_projectile_hit(p, changed);
                 }
+                self.combat
+                    .records
+                    .landed((p.attacker, p.player), self.statistics_tick());
             }
         }
     }
@@ -262,3 +266,6 @@ pub(super) fn projectile_roll(id: u64, attacker: EntityId) -> u64 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
 }
+
+#[cfg(test)]
+mod tests;

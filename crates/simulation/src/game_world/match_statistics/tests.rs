@@ -239,4 +239,201 @@ fn tower_damage_counts_unit_deaths_and_leaves_structure_outcomes_separate() {
     assert_eq!(stats.realms[1].losses, 1);
     assert_eq!(stats.pairs[0].kills, 1);
     assert_eq!(stats.realms[1].composition[0], 1);
+    let record = &w.selected_combat_records(owner, &[tower])[0];
+    assert_eq!((record.kills, record.razes), (1, 1));
+}
+
+#[test]
+fn selected_records_are_summed_by_kind_and_keep_razes_separate() {
+    let mut w = GameWorld::new(Default::default()).unwrap();
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    w.set_fog_disabled(true);
+    let pos = WorldPosition::new(512, 512);
+    let a = w.spawn_kind(own, UnitKind::Militia, pos).unwrap();
+    let b = w.spawn_kind(own, UnitKind::Militia, pos).unwrap();
+    let c = w.spawn_kind(own, UnitKind::Archer, pos).unwrap();
+    let ruin = w
+        .insert_building(
+            enemy,
+            crate::BuildingKind::House,
+            aoe_core::TileRect::from_xywh(8, 8, 2, 2),
+            true,
+        )
+        .unwrap();
+    for attacker in [a, b, c] {
+        let target = w.spawn_kind(enemy, UnitKind::Villager, pos).unwrap();
+        w.resolve_hit(
+            (attacker, own),
+            target,
+            10_000,
+            0,
+            crate::DamageKind::Melee,
+            &mut vec![],
+        );
+    }
+    w.resolve_hit(
+        (b, own),
+        ruin,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut vec![],
+    );
+    let rows = w.selected_combat_records(own, &[a, b, b, c]);
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.kind.as_str(), r.kills, r.razes))
+            .collect::<Vec<_>>(),
+        [("Archer", 1, 0), ("Militia", 2, 1)]
+    );
+    assert!(w.selected_combat_records(enemy, &[a, b, c]).is_empty());
+
+    let save = w.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(Default::default()).unwrap();
+    restored
+        .restore_snapshot(&save, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(restored.selected_combat_records(own, &[a, b, c]), rows);
+}
+
+#[test]
+fn battle_membership_visibility_losses_and_quiet_expiry() {
+    use aoe_core::TileCoord;
+    let mut w = GameWorld::new(Default::default()).unwrap();
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let pos = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let a = w.spawn_kind(own, UnitKind::Militia, pos(49, 48)).unwrap();
+    let b = w.spawn_kind(enemy, UnitKind::Militia, pos(50, 48)).unwrap();
+    let near = w.spawn_kind(enemy, UnitKind::Militia, pos(54, 48)).unwrap();
+    w.spawn_kind(enemy, UnitKind::Militia, pos(120, 120))
+        .unwrap();
+    let hidden = w.spawn_kind(enemy, UnitKind::Militia, pos(65, 48)).unwrap();
+    let price = w
+        .player_unit_training(enemy, UnitKind::Militia)
+        .unwrap()
+        .cost;
+    let value = u64::from(price.food + price.wood + price.gold + price.stone);
+    let blow = |w: &mut GameWorld, target, attack| {
+        w.resolve_hit(
+            (a, own),
+            target,
+            attack,
+            0,
+            crate::DamageKind::Melee,
+            &mut vec![],
+        );
+    };
+    blow(&mut w, b, 5);
+    let rows = w.battle_statistics(own, &[a], None);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].enemy.committed, value);
+    assert!(rows[0].enemy.hp < rows[0].enemy.max_hp);
+    assert!(w.battle_statistics(PlayerId(2), &[a], None).is_empty());
+    blow(&mut w, hidden, 10_000);
+    assert_eq!(w.battle_statistics(own, &[a], None)[0].enemy.lost, 0);
+
+    w.set_fog_disabled(true);
+    assert_eq!(
+        w.battle_statistics(own, &[a], None)[0].enemy.committed,
+        2 * value
+    );
+    blow(&mut w, near, 10_000);
+    let rows = w.battle_statistics(own, &[a], None);
+    assert_eq!(rows[0].enemy.lost, value);
+    assert_eq!(rows[0].enemy.committed, 2 * value);
+    let civilian = w
+        .spawn_kind(enemy, UnitKind::Villager, pos(53, 48))
+        .unwrap();
+    blow(&mut w, civilian, 10_000);
+    let civilian_value = u64::from(crate::VILLAGE_RULES.villager_food_cost);
+    let rows = w.battle_statistics(own, &[a], None);
+    assert_eq!(rows[0].enemy.lost, value + civilian_value);
+    assert_eq!(rows[0].enemy.committed, 2 * value + civilian_value);
+    w.tick.0 += 30 * u64::from(w.config.tick_hz);
+    assert!(w.battle_statistics(own, &[a], None).is_empty());
+}
+
+#[test]
+fn concurrent_regions_keep_bursts_local_at_every_worker_count() {
+    use aoe_core::{TileCoord, WorldConfig};
+    fn run(workers: usize) -> (String, Vec<crate::BattleStatistics>) {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let own = PlayerId(0);
+                let enemy = PlayerId(1);
+                let mut w = GameWorld::new(WorldConfig::new(640, 640, Seed(42)).unwrap()).unwrap();
+                w.set_fog_disabled(true);
+                let mut fights = Vec::new();
+                for i in 0..80 {
+                    let at = |dx| {
+                        WorldPosition::from_tile_center(TileCoord::new(
+                            32 + (i % 8) * 56 + dx,
+                            32 + (i / 8) * 56,
+                        ))
+                        .unwrap()
+                    };
+                    let a = w.spawn_kind(own, UnitKind::Paladin, at(0)).unwrap();
+                    let b = w.spawn_kind(enemy, UnitKind::Paladin, at(1)).unwrap();
+                    fights.push((a, b));
+                }
+                for _ in 0..32 {
+                    for &(a, b) in &fights {
+                        for (attacker, player, target) in [(a, own, b), (b, enemy, a)] {
+                            w.resolve_hit(
+                                (attacker, player),
+                                target,
+                                1,
+                                0,
+                                crate::DamageKind::Melee,
+                                &mut Vec::new(),
+                            );
+                        }
+                    }
+                    w.advance();
+                }
+                let reports: Vec<_> = fights
+                    .iter()
+                    .map(|&(a, _)| {
+                        let mut rows = w.battle_statistics(own, &[a], None);
+                        assert_eq!(rows.len(), 1);
+                        let report = rows.pop().unwrap();
+                        assert!(report.own.hp < report.own.max_hp);
+                        assert!(report.enemy.hp < report.enemy.max_hp);
+                        report
+                    })
+                    .collect();
+                assert_eq!(
+                    reports
+                        .iter()
+                        .map(|row| row.at)
+                        .collect::<BTreeSet<_>>()
+                        .len(),
+                    80
+                );
+                (w.canonical_hash_hex(), reports)
+            })
+    }
+    assert_eq!(run(1), run(4));
+}
+
+#[test]
+fn recent_entries_expire_on_their_own_clock_and_can_be_reopened() {
+    use super::recent::{QUIET, Recent};
+    let mut recent = Recent::default();
+    let id = EntityId(1);
+    *recent.touch(id, 0, || 4) += 1;
+    assert_eq!(recent.get(id, QUIET - 1), Some((&5, 0)));
+    recent.touch(id, QUIET - 1, || 9);
+    recent.touch(EntityId(2), QUIET, || 7);
+    assert_eq!(recent.get(id, QUIET), Some((&5, QUIET - 1)));
+    assert_eq!(recent.get(id, 2 * QUIET - 1), None);
+    assert_eq!(*recent.touch(id, 2 * QUIET - 1, || 9), 9);
+    recent.touch(EntityId(3), 2 * QUIET, || 7);
+    assert_eq!(recent.get(id, 2 * QUIET), Some((&9, 2 * QUIET - 1)));
+    assert_eq!(recent.get(EntityId(2), 2 * QUIET), None);
 }

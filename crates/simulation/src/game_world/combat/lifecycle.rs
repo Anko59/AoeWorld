@@ -179,10 +179,14 @@ impl GameWorld {
             if unit.kind.is_fire_line()
                 && self.has_researched(unit.player, crate::Tech::Incendiaries)
             {
+                self.combat.records.launch((unit.id, unit.player));
                 self.combat
                     .blasts
                     .push((unit.id, unit.player, unit.position));
             }
+            self.combat
+                .records
+                .retire((unit.id, unit.player), true, self.statistics_tick());
         }
         self.cancel_auto_scout(self.units[index].state.id);
         self.stop_movement(index);
@@ -260,6 +264,15 @@ impl GameWorld {
 
     /// Removes a unit from every index. Its slot is filled by the last unit.
     pub(crate) fn remove_unit(&mut self, id: EntityId) {
+        if let Some(unit) = self.unit(id).filter(|u| u.hp > 0) {
+            self.combat
+                .records
+                .retire((id, unit.player), false, self.statistics_tick());
+        }
+        self.detach_map_unit(id);
+    }
+
+    pub(in crate::game_world) fn detach_map_unit(&mut self, id: EntityId) {
         self.clear_scalar_march(id);
         self.cancel_patrol(id);
         self.combat.trebuchets_transforming.remove(&id);

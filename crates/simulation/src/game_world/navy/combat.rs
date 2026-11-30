@@ -111,6 +111,9 @@ impl GameWorld {
                         changed,
                     );
                 }
+                self.combat
+                    .records
+                    .landed((ship, player), self.statistics_tick());
             }
         }
     }

@@ -19,7 +19,7 @@ export function initGeneralPanel() {
     <div id="general-captain-view"><div id="general-submodes">
       <span id="general-marching" class="submode">Marching</span>
       <span id="general-fighting" class="submode">Fighting</span></div>
-      <p id="general-army"></p><ul id="general-squads" aria-label="Squads"></ul></div>
+      <p id="general-army"></p><div id="general-battle" class="combat-statistics" hidden></div><ul id="general-squads" aria-label="Squads"></ul></div>
     <div id="general-trainer-view"><div id="general-sliders"></div>
       <button type="button" id="general-train"></button><p id="general-train-note"></p></div>`);
   const mix = sliders(byId('general-sliders'), roles.map((label, role) => ({

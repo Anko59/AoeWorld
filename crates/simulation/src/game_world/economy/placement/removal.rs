@@ -16,6 +16,11 @@ impl GameWorld {
         let Some(building) = self.economy.buildings.remove(&id) else {
             return;
         };
+        self.combat.records.retire(
+            (id, building.player),
+            building.hp == 0,
+            self.statistics_tick(),
+        );
         if !building.is_complete() {
             self.unindex_foundation(id, building.player, building.footprint);
         }

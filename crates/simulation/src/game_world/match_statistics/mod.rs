@@ -5,6 +5,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 
 mod army;
+mod battles;
+mod recent;
+mod records;
+pub(crate) use battles::{BattleImpact, Battles};
+pub use battles::{BattleSide, BattleStatistics};
+pub use records::{CombatRecord, SelectedCombatRecord};
+pub(crate) use records::{CombatRecords, Credit, RecordedCredit};
 #[cfg(test)]
 mod tests;
 
@@ -214,6 +221,16 @@ impl GameWorld {
     }
 
     pub(crate) fn record_unit_outcome(&mut self, target: EntityId, victim: PlayerId, cause: Death) {
+        if let Death::Weapon(id, attacker) = cause
+            && attacker != victim
+            && !self.allied_seats(attacker, victim)
+        {
+            self.credit_combat_record(
+                (id, attacker),
+                Credit::Kill,
+                self.unit_visible_to(attacker, target),
+            );
+        }
         if self.statistics.is_none() {
             return;
         }
