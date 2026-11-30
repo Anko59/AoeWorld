@@ -40,6 +40,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: unit } }
       - run: make tools
       - id: manifest
         env:
@@ -202,6 +203,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: unit } }
       - run: make tools
       - name: Validate selection and selected jobs
         env:

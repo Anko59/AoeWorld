@@ -1,29 +1,16 @@
 use super::*;
 
+/// What the index holds that a gate can see: every entry (mode, object, stage, path) and the
+/// per-entry flags (`ls-files -v`: skip-worktree, assume-unchanged). Never the file's raw bytes:
+/// `git diff` and `git status` refresh the cached stat data of a dirty working tree and rewrite
+/// the index to store it, so raw bytes differ between two probes of an unchanged source.
 pub(super) fn index_fingerprint(root: &Path, index: &Path, entries: &[u8]) -> Result<String> {
+    let flags = git_at(root, Some(index), &["ls-files", "-v", "-z"], None)?;
     let mut hash = blake3::Hasher::new();
     hash.update(index.as_os_str().as_encoded_bytes());
-    for bytes in [fs::read(index)?, entries.to_vec()] {
+    for bytes in [entries, flags.as_slice()] {
         hash.update(&(bytes.len() as u64).to_le_bytes());
-        hash.update(&bytes);
-    }
-    // Split indexes refer to an immutable shared index outside the main file.
-    let shared = line(git_at(
-        root,
-        Some(index),
-        &["rev-parse", "--shared-index-path"],
-        None,
-    )?)?;
-    if !shared.is_empty() {
-        let path = Path::new(&shared);
-        let path = if path.is_absolute() {
-            path.to_owned()
-        } else {
-            root.join(path)
-        };
-        let bytes = fs::read(source_index(root, Some(&path))?)?;
-        hash.update(&(bytes.len() as u64).to_le_bytes());
-        hash.update(&bytes);
+        hash.update(bytes);
     }
     Ok(hash.finalize().to_hex().to_string())
 }
