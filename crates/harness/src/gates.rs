@@ -378,7 +378,7 @@ fn explain(selection: &Selection, markdown: bool) -> String {
 pub fn ci_explain(base: &str) -> Result<(), Box<dyn Error>> {
     let selection = current_selection(Some(base))?;
     println!(
-        "CI for {} against {} ({} changed paths); a push to dev runs every job",
+        "CI for {} against {} ({} changed paths); a push to dev or the daily full run runs every job",
         selection.revision,
         selection.base.as_deref().unwrap_or("an unavailable base"),
         selection.paths.len()

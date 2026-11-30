@@ -1,4 +1,5 @@
-//! Record failing nightly jobs in the configured workstream.
+//! Record failing nightly jobs in the configured workstream. The failed-job description (its first
+//! failed step linked to its log, then its failing lines) is shared with [`super::dev_ci`].
 use super::{
     Result, Target,
     routing::{self, Config},
@@ -77,12 +78,20 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
 }
 
 #[derive(Deserialize)]
-struct RunJob {
+pub(super) struct RunJob {
     id: u64,
-    name: String,
+    pub(super) name: String,
     html_url: String,
     #[serde(default)]
+    conclusion: Option<String>,
+    #[serde(default)]
     steps: Vec<RunStep>,
+}
+
+impl RunJob {
+    pub(super) fn failed(&self) -> bool {
+        self.conclusion.as_deref() == Some("failure")
+    }
 }
 
 #[derive(Deserialize)]
@@ -99,7 +108,7 @@ struct RunJobs {
 
 /// The run's jobs with their steps; none when the run id is missing or GitHub
 /// cannot say, so the comment then keeps its plain line.
-fn run_jobs(root: &Path, target: &Target, run_id: Option<&str>) -> Vec<RunJob> {
+pub(super) fn run_jobs(root: &Path, target: &Target, run_id: Option<&str>) -> Vec<RunJob> {
     let Some(id) = run_id.filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
     else {
         return Vec::new();
@@ -116,7 +125,7 @@ fn run_jobs(root: &Path, target: &Target, run_id: Option<&str>) -> Vec<RunJob> {
     })
 }
 
-fn api(root: &Path, target: &Target, path: &str) -> Result<String> {
+pub(super) fn api(root: &Path, target: &Target, path: &str) -> Result<String> {
     let repository = target
         .repo
         .split_once('/')
@@ -136,7 +145,7 @@ fn api(root: &Path, target: &Target, path: &str) -> Result<String> {
 
 /// One failed job: its first failed step linked to that step's log, then the
 /// failing tests and errors its log names.
-fn describe(root: &Path, target: &Target, job: &RunJob) -> String {
+pub(super) fn describe(root: &Path, target: &Target, job: &RunJob) -> String {
     let failed = job
         .steps
         .iter()

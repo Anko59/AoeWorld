@@ -20,7 +20,9 @@ done
 case "$1" in
   --version) printf 'gh version 2.100.0\n' ;;
   api) case "$*" in
-    *'/actions/workflows/ci.yml/runs?'*) printf '{"workflow_runs":[]}' ;;
+    *'/actions/workflows/ci.yml/runs?'*)
+      if [ -n "${GH_RUNS_JSON-}" ]; then printf '%s' "$GH_RUNS_JSON"; else printf '{"workflow_runs":[]}'; fi ;;
+    */compare/*) printf '%s' "${GH_COMPARE_JSON-}" ;;
     *'/actions/runs/'*'/jobs'*) printf '%s' "${GH_JOBS_JSON-}" ;;
     *'/actions/jobs/'*'/logs'*) printf '%s' "${GH_JOB_LOG-}" ;;
     *) printf '%s' "$GH_LIST_JSON" ;;
@@ -37,7 +39,7 @@ case "$1" in
         cat "$GH_VIEW_RESPONSES/$count"
       else
         case " $* " in
-          *" state "*) printf '%s' "$GH_VIEW_JSON" ;;
+          *" state "*|*" state,body "*) printf '%s' "$GH_VIEW_JSON" ;;
           *" state,body,updatedAt "*) printf '%s' "$GH_VIEW_JSON" ;;
           *" body,updatedAt "*) printf '%s' "$GH_VIEW_JSON" ;;
           *" updatedAt "*) printf '2026-10-14T00:00:00Z' ;;
@@ -127,6 +129,8 @@ impl Stub {
         stub.unset("GH_OPEN_PR");
         stub.unset("GH_JOBS_JSON");
         stub.unset("GH_JOB_LOG");
+        stub.unset("GH_RUNS_JSON");
+        stub.unset("GH_COMPARE_JSON");
         stub.set(
             "GH_VIEW_JSON",
             r#####"{"state":"OPEN","body":"#### Game findings (owned by the game session)\n","updatedAt":"2026-10-14T00:00:00Z"}"#####,

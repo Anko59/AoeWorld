@@ -84,9 +84,9 @@ jobs:
       - run: make bootstrap
       - run: make deny
 
-  # Pushes to dev already run the functional tiers (coverage, exhaustive,
-  # qualification, the Python AI games, the sharded e2e) in ci.yml; the nightly
-  # keeps what no push runs (the long fuzz, scaling and soak) and the advisory audit.
+  # Pushes to dev and the daily full run (04:13 UTC) of ci.yml already run the functional tiers
+  # (coverage, exhaustive, qualification, the Python AI games, the sharded e2e); the nightly
+  # keeps what neither runs (the long fuzz, scaling and soak) and the advisory audit.
   # File one comment for the run’s failures.
   triage:
     if: always()

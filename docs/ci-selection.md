@@ -5,7 +5,7 @@ different tests. So everything doesn't run all the time."
 
 A pull request runs the jobs, the unit tests and the static checks its change can break, and the `select` job says why.
 Owner, 2026-11-30: "To make the CI faster, we can implement different tracks for dependency bumps, roadmap changes, and other simple changes that don't require all the tests like the performance tests. Actually, they should require much less tests. Just linters maybe." So three [tracks](#tracks) run far fewer tests than the crate rule.
-A push to `dev` runs everything; the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
+A push to `dev` and the daily full run (04:13 UTC, `schedule` in `ci.yml`) run everything; the nightly runs its own long jobs and does not use the selection. The code is `crates/harness/src/gates/select/`; the data is
 [`gates/ci-rules.json`](../gates/ci-rules.json); `make ci-select` writes the manifest and
 [testing](testing.md) describes the jobs.
 
@@ -66,12 +66,12 @@ Unit scope is the changed crates plus every crate that depends on them, edges of
 | a bump of `browser/package*.json` | browser (`browser-check` only) | all others | none | light |
 | a bump of `ai/pyproject.toml` or `.github/dependabot.yml` | none | all | none | light |
 | a bump plus any other file | all | none | whole workspace | checks, unit |
-| `nightly.yml`, `weekly.yml`, `game-map.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `post-push.yml`, `CODEOWNERS`, the templates | none | all | harness | light, unit |
+| `nightly.yml`, `weekly.yml`, `game-map.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `post-push.yml`, `dev-status.yml`, `CODEOWNERS`, the templates | none | all | harness | light, unit |
 | a data file under `docs/` that e2e or harness code reads (`docs/geodata/*.json`) | none | all | the crates whose sources name it | light, unit |
 | `browser/tests/**` only | browser, e2e | target-performance, fuzz-smoke | harness (its tests read the directory) | light, unit |
 | `deny.toml` | none | all | none | checks |
 
-`native-coverage`, `qualification` and `exhaustive` run on pushes to `dev` only, never on a pull request (the skip reason says so).
+`native-coverage`, `qualification` and `exhaustive` run on pushes to `dev` and on the daily full run, never on a pull request (the skip reason says so).
 
 The **static legs** are the matrix of the `static` job: `light` (`make preflight-light`: format, structure, architecture
 and documentation checks, no compile), `checks` (`make preflight-checks`: those plus `deny`, the wasm build and
@@ -85,9 +85,9 @@ A track is a change whose every path is of one kind; one other path takes the ch
 
 - **Documentation** (Markdown under `docs/`, `README.md`, `LICENSE`, `THIRD_PARTY.md`, Markdown anywhere that no instruction or gate rule claims): the `light` leg only (format, structure, architecture, `docs-check`). No unit test runs, even when a harness test names the file. `docs-check` also checks the roadmap tables (`docs/roadmap`): a known status on every row and a pull request number on every DONE row; whether those pull requests are merged is `make roadmap-check`, which needs GitHub. Instruction files (`AGENTS.md`, `docs/agent-*.md`, skills) are inputs of the harness tests and keep running them; a file under `docs/` that is not Markdown is data some code reads (`docs/geodata/*.json` feed the e2e matrix), so it keeps the mention rule.
 - **A dependency bump**: Cargo files (`Cargo.toml`, `Cargo.lock`, `crates/*/Cargo.toml`, the manifests and locks of `fuzz` and `crates/sdk-python`), `rust-toolchain.toml` and the tool images (`docker/*.Dockerfile`) run the `checks` leg: format, clippy on every target, `deny` and the wasm build, so the tree still compiles natively and for the browser and passes the audit. `browser/package.json` and `browser/package-lock.json` run the `light` leg and the `browser` job in its `check` scope: `make browser-check` (the tooling installs and type-checks), no WebAssembly test. `ai/pyproject.toml` and `.github/dependabot.yml` run the `light` leg. No unit, e2e, performance or fuzz job runs.
-- **Inert workflows**: `nightly.yml`, `weekly.yml`, `game-map.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `post-push.yml`, `CODEOWNERS` and the templates run the `light` leg and the harness unit tests, and no other job. A pull request's CI does not execute them (the schedule, the dispatch or `dev`'s own copy does), but harness tests read them, some as guards (only `cache-trim.yml` and `post-push.yml` may hold `actions: write`; the nightly holds no copy of a push job), so those tests keep running. `ci.yml`, `.github/actions/**`, `docker/**` that is no tool image and any workflow nobody listed select everything.
+- **Inert workflows**: `nightly.yml`, `weekly.yml`, `game-map.yml`, `e2e-repeat.yml`, `cache-trim.yml`, `post-push.yml`, `dev-status.yml`, `CODEOWNERS` and the templates run the `light` leg and the harness unit tests, and no other job. A pull request's CI does not execute them (the schedule, the dispatch or `dev`'s own copy does), but harness tests read them, some as guards (only `cache-trim.yml` and `post-push.yml` may hold `actions: write`; the nightly holds no copy of a push job), so those tests keep running. `ci.yml`, `.github/actions/**`, `docker/**` that is no tool image and any workflow nobody listed select everything.
 
-**What the tracks no longer catch before the merge.** A behaviour change inside a new dependency version (the bump compiles and passes `deny` but no test runs against it); a Markdown file that a test reads (the test fails on the push to `dev` instead). The push to `dev` runs every job on every revision, so each of these is caught after the merge, on the next push.
+**What the tracks no longer catch before the merge.** A behaviour change inside a new dependency version (the bump compiles and passes `deny` but no test runs against it); a Markdown file that a test reads (the test fails on the push to `dev` instead). The push to `dev` and the daily full run run every job on every revision, so each of these is caught after the merge, on the next run; when it fails, the tracking issue of CI on `dev` ([issues](issues.md#ci-on-dev-one-tracking-issue)) names the failed job and step and the commits since the last green run.
 
 **Scopes.** The manifest carries what the narrowed jobs run (`scopes`, the `select` output of the same name): `browser` is `check` for the npm bump and `full` otherwise; `perf` is `size` when `target-performance` runs only because a client crate changed and no simulation, protocol, asset or server crate did (`kernels` of the job in the rules file), `full` otherwise. At `size`, `make perf-ci` measures the optimized bundle against its baseline and skips the instruction kernels and the network workloads, and the pressure step does not run; the report says so in its notes and the pull request comment keeps its bundle rows. `required` compares the scopes with the rest of the manifest.
 
@@ -116,8 +116,11 @@ changes the base); it counts commits only, so commit before reading it.
 
 ## Safety net
 
-Pushes to `dev` select everything: with no base there is no changed path, and no changed path selects
-everything. `required` keeps its name and its rule: it recomputes the manifest at the checked-out revision, compares
+Pushes to `dev` and the daily full run select everything: with no base there is no changed path, and no changed path selects
+everything. The push runs of a busy day replace each other while they wait, so the daily run is the one complete run
+nothing replaces: it has its own concurrency group (a push neither cancels nor waits for it), and `dev-artifacts`,
+`release-candidate` and `main-promotion` never run on it. After a push or the daily run ends, `make dev-ci-status`
+(`dev-status.yml`) rewrites the tracking issue of CI on dev ([issues](issues.md#ci-on-dev-one-tracking-issue)). `required` keeps its name and its rule: it recomputes the manifest at the checked-out revision, compares
 it field by field (reasons, legs and unit scope included) and accepts a skipped job only when the manifest
 deselected it. `AOE_TEST_ALL=1` forces the whole workspace in any leg, and an unreadable `AOE_UNIT_SCOPE` is an error.
 
