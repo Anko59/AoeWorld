@@ -228,11 +228,16 @@ fn the_command_reads_the_reports_of_each_seed_and_writes_the_spread() {
 
 /// The numbers the verdict reads are those of the scenarios in this code: a scenario, a window or a
 /// judged number added since the spread was measured makes this fail until it is measured again
-/// (`make game-score-spread`, docs/scale/game-score.md).
+/// (`make game-score-spread`, docs/scale/game-score.md). A stage scenario has no spread over seeds:
+/// its list fixes the layout the seed would draw, so every seed plays the same game, and the verdict
+/// judges it with the unmeasured tolerance.
 #[test]
 fn the_committed_spread_covers_every_judged_number_of_every_window_of_every_scenario() {
     let spread = Spread::committed().expect("the committed spread parses");
-    for scenario in scenarios::ALL {
+    let seeded = scenarios::ALL
+        .iter()
+        .filter(|scenario| !matches!(scenario.start, scenarios::Start::Stage(_)));
+    for scenario in seeded {
         for span in scenario.spans {
             for path in judged().filter(|path| scenario.measures(path)) {
                 assert!(

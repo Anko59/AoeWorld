@@ -85,3 +85,12 @@ at 01:30 UTC, and by hand.
   stores the lists under the key, where pull requests find them (step 6).
 
 The lists stay in the Actions cache, never in an artifact.
+
+## Playing from a stage
+
+`make game-score` plays a stage by name: `--scenario stage-early`, `stage-middle` or `stage-late`,
+on the map the list was played on (`--map-hash`), with the lists in `--stage-directory` (default
+`.cache/benchmark/stages`, where `make benchmark-stages` writes them). The list is laid on the bare
+map, every seat's AI starts again from what it owns, the match settles for `settle` ticks, and the
+window `measure` is the `measure` ticks after it. A list played on another map is refused. The
+stages are not in the default set of `make game-score`: they need the nightly game's lists.

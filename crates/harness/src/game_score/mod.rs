@@ -49,8 +49,9 @@ pub struct Options {
     /// The package to play on. Omitted: the only package of the directory.
     #[arg(long)]
     map_hash: Option<String>,
-    /// The scenario to play: `natural`, `late`, `march` or `battle`. Omitted: the pull request set
-    /// (every scenario that is one of the map).
+    /// The scenario to play: `natural`, `late`, `march`, `battle`, or a stage of the nightly game:
+    /// `stage-early`, `stage-middle`, `stage-late`. Omitted: the pull request set (every scenario
+    /// that is one of the map, the stages left out).
     #[arg(long)]
     scenario: Option<String>,
     /// Seats, all played by the Rust AI (the staged scenarios have the seats of their armies).
@@ -91,6 +92,10 @@ pub struct Options {
     parallel: bool,
     #[arg(long, default_value = ".cache/game-score/game-score.json")]
     out: PathBuf,
+    /// The directory of the nightly game's stage lists (`<stage>.json`, written by
+    /// `make benchmark-stages`), read by the `stage-…` scenarios.
+    #[arg(long, default_value = ".cache/benchmark/stages")]
+    stage_directory: PathBuf,
     /// Survey the map for chokes instead of playing it, and write the text to `chokes.txt` beside
     /// `--out` (docs/scale/game-score-chokes.md).
     #[arg(long)]
@@ -133,6 +138,7 @@ impl Options {
             sample_every: self.sample_every.unwrap_or(scenario.sample_every),
             record_orders: !self.no_orders,
             count_slice: 0,
+            stage_directory: self.stage_directory.clone(),
         }
     }
 
@@ -147,7 +153,13 @@ impl Options {
             None => {
                 let set = scenarios::pull_request_set(map_hash);
                 let in_set = |scenario: &Scenario| set.iter().any(|kept| kept.id == scenario.id);
-                for left_out in scenarios::ALL.iter().copied().filter(|s| !in_set(s)) {
+                let staged_elsewhere =
+                    |s: &Scenario| !in_set(s) && !matches!(s.start, scenarios::Start::Stage(_));
+                for left_out in scenarios::ALL
+                    .iter()
+                    .copied()
+                    .filter(|s| staged_elsewhere(s))
+                {
                     eprintln!(
                         "game score: {} is left out, it is staged on another map",
                         left_out.id

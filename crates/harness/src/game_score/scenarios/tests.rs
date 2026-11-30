@@ -1,4 +1,7 @@
-use super::{ALL, BATTLE, LATE, MARCH, NATURAL, Start, find, pull_request_set};
+use super::{
+    ALL, BATTLE, LATE, MARCH, NATURAL, STAGE_EARLY, STAGE_LATE, STAGE_MIDDLE, Start, find,
+    pull_request_set,
+};
 use std::collections::BTreeSet;
 
 #[test]
@@ -195,4 +198,40 @@ fn march_is_one_army_of_militia_and_battle_two_mixed_armies_of_the_same_size() {
         near.units() >= 300 && army.units() >= 300,
         "armies of several hundred"
     );
+}
+
+#[test]
+fn a_stage_scenario_settles_then_measures_each_stage_of_the_nightly_game() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let stages =
+        crate::game_score::stages::Stages::read(&root).expect("gates/benchmark/stages.json");
+    let scenarios = [&STAGE_EARLY, &STAGE_MIDDLE, &STAGE_LATE];
+    let named: Vec<_> = scenarios
+        .iter()
+        .map(|scenario| match scenario.start {
+            Start::Stage(stage) => stage,
+            _ => "",
+        })
+        .collect();
+    let listed: Vec<_> = stages
+        .stages
+        .iter()
+        .map(|stage| stage.id.as_str())
+        .collect();
+    assert_eq!(named, listed, "one scenario per stage, in order");
+    for scenario in scenarios {
+        assert_eq!(scenario.ticks, stages.settle + stages.measure);
+        let [window] = scenario.spans else {
+            panic!("{}: one window", scenario.id);
+        };
+        assert_eq!((window.from, window.to), (stages.settle, scenario.ticks));
+        assert!(find(scenario.id).is_ok());
+        assert!(
+            !pull_request_set("any map")
+                .iter()
+                .any(|kept| kept.id == scenario.id),
+            "{}: played only by name, with the nightly lists",
+            scenario.id
+        );
+    }
 }
