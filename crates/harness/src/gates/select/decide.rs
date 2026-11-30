@@ -57,7 +57,7 @@ impl Scopes {
             gates.push("test-wasm");
         }
         if self.perf == PerfScope::Size {
-            gates.extend(["perf-instructions", "perf-pressure"]);
+            gates.push("perf-pressure");
         }
         gates
     }
@@ -69,9 +69,7 @@ impl Scopes {
             parts.push("browser: browser-check only (no WebAssembly test)");
         }
         if self.perf == PerfScope::Size {
-            parts.push(
-                "performance: bundle size only (no instruction kernel, workload or pressure run)",
-            );
+            parts.push("performance: bundle size only (no pressure run)");
         }
         let e2e = self.e2e.line();
         parts.extend(e2e.as_deref());

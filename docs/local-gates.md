@@ -20,7 +20,7 @@ focused test stay available by hand; only the automatic cadences shrank.
 | edit hook (after each file edit) | UTF-8, 500 lines, 14 files per directory, in the judge process: no container | not applicable |
 | stop hook (`check-fast`) | `fmt-check`, `structure-check`, `architecture-check`, `docs-check`, `browser-check` (browser changes only) | all of them, and the rest |
 | commit hook (`make pre-commit`) | the same checks on the staged index: nothing compiles | `static (checks)` compiles with clippy and the wasm check |
-| `make ship` preflight | the stop hook's checks plus `check-fixtures-report` (local packages CI does not have) | `static (checks)`: clippy (`lint`), `deny`, `build-wasm`; `static (unit)`: `test-unit`, `perf-smoke`; `target-performance`: `perf-ci` with the wasm size cap |
+| `make ship` preflight | the stop hook's checks plus `check-fixtures-report` (local packages CI does not have) | `static (checks)`: clippy (`lint`), `deny`, `build-wasm`; `static (unit)`: `test-unit`, `perf-smoke`; `target-performance`: `perf-bundle`, the wasm size cap |
 | pre-push (without ship evidence) | `make preflight-light` | the same |
 | ship's review | the adversarial review and signing, which need the Mac | `harness/review` status |
 | what ship starts beside the review | nothing: the playtest child (its `make playtest` target never existed) is removed, and the game score moved to CI | the game score, in the performance comment CI writes on the pull request |

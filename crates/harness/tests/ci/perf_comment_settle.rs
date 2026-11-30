@@ -18,7 +18,7 @@ case "$1 $2" in
   'api repos/o/r/actions/runs/'*) cat "$F/jobs.json" ;;
   'run download')
     mkdir -p "$9"
-    cp "$F/report.json" "$9/ci.json" ;;
+    cp "$F/report.json" "$9/bundle.json" ;;
   'api --paginate')
     n=$(cat "$F/reads" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$F/reads"
     cat "$F/comments-$n.json" ;;
@@ -67,7 +67,7 @@ fn the_numbers_writer_writes_again_when_the_game_writer_wrote_over_its_part() {
         root.join("report.json"),
         json!({
             "version": 1, "revision": "revision-999",
-            "comparisons": [{"metric": "instructions::kernel", "observed": 7}]
+            "comparisons": []
         })
         .to_string(),
     )

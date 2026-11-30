@@ -99,7 +99,6 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "flate2",
- "gungraun",
  "png",
  "serde",
  "serde_json",
@@ -212,7 +211,6 @@ version = "0.1.0"
 dependencies = [
  "aoe-core",
  "aoe-protocol",
- "gungraun",
  "postcard",
  "serde",
  "thiserror",

@@ -318,12 +318,8 @@ perf-baseline-propose: resource-bootstrap
 perf-baseline-propose-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory perf-baseline-propose-steps
 
-perf-baseline-propose-steps: perf-instructions perf-wasm-size
+perf-baseline-propose-steps: perf-wasm-size
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-baseline-propose
-
-# The latest passing dev instruction counts for the perf-ci gate (CI, pull requests).
-perf-dev-reference: orchestrator-tools
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- perf-dev-reference
 
 # The pull request's informational performance comment (item 12 of #388).
 # PR and run arrive through the environment; GITHUB_TOKEN authorizes gh.

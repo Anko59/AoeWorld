@@ -158,7 +158,6 @@ fn wasm_note(wasm: Option<WasmRule>, pr_gzip: Option<u64>) -> String {
 fn rows(devs: &[&Report], pr: Option<&Report>, wasm: Option<WasmRule>, noise: &Noise) -> Vec<Row> {
     let mut out = Vec::new();
     let latest = devs.first();
-    let pr_report = pr;
     out.push(deterministic(
         "Optimized WASM raw (bytes)",
         latest.and_then(|r| r.wasm_raw),
@@ -171,35 +170,6 @@ fn rows(devs: &[&Report], pr: Option<&Report>, wasm: Option<WasmRule>, noise: &N
         pr.and_then(|r| r.wasm_gzip),
         &wasm_note(wasm, pr.and_then(|r| r.wasm_gzip)),
     ));
-    let empty: BTreeMap<String, Option<u64>> = BTreeMap::new();
-    let kernels: BTreeMap<&String, (Option<u64>, Option<u64>)> = pr
-        .map(|pr| &pr.instructions)
-        .unwrap_or(&empty)
-        .iter()
-        .map(|(kernel, pr)| {
-            (
-                kernel,
-                (
-                    latest
-                        .and_then(|d| d.instructions.get(kernel))
-                        .and_then(|v| *v),
-                    *pr,
-                ),
-            )
-        })
-        .collect();
-    for (kernel, (dev, pr)) in kernels {
-        let note = match pr_report.and_then(|r| r.instruction_notes.get(kernel)) {
-            Some(gate) => format!("deterministic; {gate}"),
-            None => "deterministic".to_owned(),
-        };
-        out.push(deterministic(
-            &format!("Instructions: {kernel}"),
-            dev,
-            pr,
-            &note,
-        ));
-    }
     let Some(latest) = latest else {
         return out;
     };
@@ -249,22 +219,6 @@ fn rows(devs: &[&Report], pr: Option<&Report>, wasm: Option<WasmRule>, noise: &N
         }
     }
     out
-}
-
-/// The pinned instruction counts dev and this PR observed are identical:
-/// deterministic evidence that the measured code paths did not change.
-fn instructions_unchanged(dev: Option<&Report>, pr: Option<&Report>) -> bool {
-    let (Some(dev), Some(pr)) = (dev, pr) else {
-        return false;
-    };
-    !dev.instructions.is_empty()
-        && dev.instructions.len() == pr.instructions.len()
-        && dev.instructions.iter().all(|(kernel, dev_value)| {
-            match (pr.instructions.get(kernel), dev_value) {
-                (Some(Some(pr_value)), Some(dev_value)) => pr_value == dev_value,
-                _ => false,
-            }
-        })
 }
 
 fn job_rows(jobs: &[super::Job]) -> String {
@@ -343,7 +297,7 @@ artifact: `dev` values are missing below and only this pull request's absolute n
 nothing was measured for this pull request.\n\n"
         )),
     }
-    text.push_str("This comment never gates a merge. `make perf-ci` does: instruction rows warn above +1% of their baseline and fail above +3% (or +10% of the fixed reference); timing rows are informational.\n\n");
+    text.push_str("This comment never gates a merge. `make perf-bundle` does, on the client bundle alone: it fails above +25% of `baselines/perf/wasm.json`; timing rows are informational.\n\n");
     if let Some(measured) = pr.is_some().then(|| {
         let reports: Vec<&Report> = devs.iter().map(|(_, report)| report).collect();
         rows(&reports, pr, wasm, noise)
@@ -379,11 +333,6 @@ A fixed band would flag pure runner noise.\n\n",
                 if devs.len() == 1 { "" } else { "s" },
             )
         });
-        if instructions_unchanged(devs.first().map(|(_, report)| report), pr) {
-            text.push_str(
-                "instruction counts unchanged: timing differences are most likely runner noise\n\n",
-            );
-        }
     }
     let job_table = job_rows(jobs);
     if !job_table.is_empty() {

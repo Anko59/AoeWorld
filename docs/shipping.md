@@ -470,8 +470,7 @@ See [delivery timeline](timeline.md) for `make timeline`, stage journals and his
 - `ship` runs the `preflight` cadence (recorded as `cadence` in the evidence),
   not every `pr`-cadence gate: clippy, `deny`, the wasm build, the tests, browser, fuzz and
   target performance gates run in CI, whose `required` check gates the merge.
-  `perf-ci` gates instruction counts and WASM size, never elapsed time
-  ([thresholds](performance.md#instruction-gate)). Coverage is not
+  `perf-bundle` gates the client bundle size, never elapsed time. Coverage is not
   a `pr` gate: it takes 18 to 34 minutes, so it runs in the daily full run of `ci.yml`, on a push to `main` and on a pull request into `main`; a drop is seen within a day.
 - Gates run in the checkout as written (`make <gate>`), not in an exported
   commit snapshot: ignored files and caches take part, and an edit reverted

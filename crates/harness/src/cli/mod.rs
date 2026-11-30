@@ -123,13 +123,12 @@ enum Command {
     PerfLateGame {
         #[arg(long)]
         check: bool,
-        #[arg(long)]
-        instructions: bool,
         /// Measure with economy sleep off (the replay oracle's other side).
         #[arg(long)]
         no_work_sleep: bool,
     },
-    PerfCi,
+    /// Compare the optimized client bundle with its baseline: the performance job's report.
+    PerfBundle,
     /// Summarize a match telemetry JSONL in ten-minute windows.
     MatchTelemetry {
         path: PathBuf,
@@ -170,12 +169,10 @@ enum Command {
     #[command(name = "perf-soak-30")]
     PerfSoak30,
     PerfBaselinePropose,
-    /// Fail when the optimized gzip WASM is over its baseline cap (the perf-ci rule).
+    /// Fail when the optimized gzip WASM is over its baseline cap (the perf-bundle rule).
     PerfWasmSizeCheck,
     /// Post or rewrite the pull request's one informational CI performance comment.
     PerfComment,
-    /// Write the latest passing dev instruction counts for the perf-ci gate (never fails the job).
-    PerfDevReference,
     PerfHardwareCheck {
         #[arg(long, default_value = "reports/perf/hardware-environment.json")]
         environment: PathBuf,

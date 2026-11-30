@@ -1,9 +1,9 @@
 # Generated late-game performance workload
 
 `make perf-late-game` profiles a generated economy without France packages,
-original game assets, a browser or a listening port. `perf-ci` and `perf-full`
-include the identical workload; `perf-smoke` does not. Shared-machine elapsed time
-is informational; deterministic instructions and allocations gate CI.
+original game assets, a browser or a listening port. `perf-full` (nightly)
+includes the identical workload; pull requests do not run it. Shared-machine elapsed
+time is informational and gates nothing.
 
 ## Recipe and activity
 
@@ -86,10 +86,9 @@ proposal: 240,341,066 instructions, 4,127,477 allocated bytes and 4,733
 allocations. The former late-game values describe a superseded, different
 recipe; they cannot baseline this workload identity. Existing four kernel
 baselines and the 5% allowance stay unchanged.
-`make perf-late-game-instructions` repeats only its Callgrind kernel for focused
-iteration. `make perf-late-game AOE_LATE_GAME_ARGS='--check --instructions'`
-adds focused simulation/server/harness checks and the complete microbenchmarks
-under one inherited long-job lock. No full native suite is run by that option.
+Its Callgrind kernel was deleted with the instruction gate on 2026-11-30.
+`make perf-late-game AOE_LATE_GAME_ARGS='--check'` adds focused
+simulation/server/harness checks under one inherited long-job lock. No full native suite is run by that option.
 
 Raw local before/after evidence lives under ignored `.cache/`; ordinary gate
 reports live under `reports/perf/`. The generated workload does not qualify

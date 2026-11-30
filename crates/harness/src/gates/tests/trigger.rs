@@ -99,7 +99,7 @@ fn a_push_to_dev_leaves_out_the_three_after_merge_jobs_and_keeps_every_other_job
     // What the dev build reads stays: the e2e evidence and the performance report of its revision.
     for gate in [
         "test-e2e",
-        "perf-ci",
+        "perf-bundle",
         "perf-pressure",
         "game-score-ci",
         "fuzz-smoke",
