@@ -55,7 +55,7 @@ pub(super) fn synthetic_art() -> GameArt {
     }
 }
 #[wasm_bindgen_test]
-fn frontmost_surface_depth_includes_elevation_and_cliff_faces() {
+fn frontmost_surface_depth_uses_world_contact_after_height_projection() {
     let camera = SceneCamera {
         center: [1.0, 1.0],
         zoom: 1.0,
@@ -83,7 +83,7 @@ fn frontmost_surface_depth_includes_elevation_and_cliff_faces() {
     };
     let triangles = projected_surface_triangles(&[ground, high], camera);
     let screen = ScreenPoint { x: 128.0, y: 32.0 };
-    assert_eq!(surface_depth_at(&triangles, screen), Some(7.0));
+    assert_eq!(surface_depth_at(&triangles, screen), Some(3.0));
     assert_eq!(pick_surface_point(&triangles, screen), Some([0.5, 0.5]));
 }
 
@@ -210,32 +210,26 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
         x: (f64::from(marker.position[0]) + 1.0) * camera.viewport[0] * 0.5,
         y: (1.0 - f64::from(marker.position[1])) * camera.viewport[1] * 0.5,
     };
+    let projection = Camera::new(camera.center, camera.viewport);
+    let cliff_point = |dx, dy| {
+        let screen = ScreenPoint {
+            x: screen.x + dx,
+            y: screen.y + dy,
+        };
+        let [x, y] = projection.screen_to_world_at_height(screen, 8.0);
+        SurfacePoint {
+            world: [x, y, 8.0],
+            screen,
+        }
+    };
     let cliff = ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
         mix: [0; 6],
         points: [
-            SurfacePoint {
-                world: [0.0, 0.0, 8.0],
-                screen: ScreenPoint {
-                    x: screen.x - 12.0,
-                    y: screen.y - 10.0,
-                },
-            },
-            SurfacePoint {
-                world: [0.0, 0.0, 8.0],
-                screen: ScreenPoint {
-                    x: screen.x + 12.0,
-                    y: screen.y - 10.0,
-                },
-            },
-            SurfacePoint {
-                world: [0.0, 0.0, 8.0],
-                screen: ScreenPoint {
-                    x: screen.x,
-                    y: screen.y + 14.0,
-                },
-            },
+            cliff_point(-12.0, -10.0),
+            cliff_point(12.0, -10.0),
+            cliff_point(0.0, 14.0),
         ],
         color: [0.2, 0.2, 0.2],
         tile: [0, 0],
@@ -287,10 +281,10 @@ fn units_order_behind_and_in_front_of_a_raised_surface_at_contact_height() {
             water: 0,
         },
     };
-    let unit = |id, elevation_meters| SceneUnit {
+    let unit = |id, position, elevation_meters| SceneUnit {
         kind: Default::default(),
         id: EntityId(id),
-        position: [1.8, 1.8],
+        position,
         visual: crate::SceneUnitVisual::new(false).with_selected(false),
         facing: 0,
         elevation_meters,
@@ -301,7 +295,7 @@ fn units_order_behind_and_in_front_of_a_raised_surface_at_contact_height() {
         &synthetic_art(),
         &[raised],
         &[],
-        &[unit(1, 0.0), unit(2, 4.0)],
+        &[unit(1, [-0.2; 2], 0.0), unit(2, [1.8; 2], 4.0)],
         camera,
         0,
     );

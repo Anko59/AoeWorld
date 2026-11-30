@@ -244,3 +244,81 @@ fn contour_coverage_includes_imperial_buildings_and_excludes_decks() {
         );
     }
 }
+
+#[wasm_bindgen_test]
+fn hill_crossings_keep_footprint_order_through_every_building_state() {
+    let mut art = art_with_archers();
+    let part = art.compositions[0].parts[0].clone();
+    art.compositions[0].construction = vec![part.clone()];
+    art.compositions[0].states = vec![(1, vec![part])];
+    for kind in [
+        SceneUnitKind::TownCenter,
+        SceneUnitKind::foundation(109),
+        SceneUnitKind::RubbleTownCenter,
+    ] {
+        let mut building = actor(kind, 1, [10.5; 2]);
+        building.elevation_meters = 2.0;
+        for step in 0..=24 {
+            let rise = f64::from(step) / 8.0;
+            // Travel along the side of the footprint as the terrain rises up
+            // to three levels. Screen Y alone reverses the contacts on this slope.
+            let mut front = actor(SceneUnitKind::ArcherStand, 11, [12.8, 9.2 + rise / 4.0]);
+            front.elevation_meters = (2.0 - rise) as f32;
+            let mut back = actor(SceneUnitKind::ArcherStand, 12, [8.2, 11.8 + rise / 8.0]);
+            back.elevation_meters = (2.0 + rise) as f32;
+            let frames = world_sprite_frames(&art, &[], &[], &[building, front, back], camera(), 0);
+            let building = depths(&frames, 1);
+            let (front, back) = (depths(&frames, 11), depths(&frames, 12));
+            assert!(!building.is_empty() && !front.is_empty() && !back.is_empty());
+            assert!(
+                front.iter().all(|depth| *depth > building[0])
+                    && back.iter().all(|depth| *depth < building[0]),
+                "{kind:?} at {rise} levels: {back:?} < {building:?} < {front:?}"
+            );
+        }
+    }
+}
+
+#[wasm_bindgen_test]
+fn changing_ground_height_does_not_move_an_objects_sort_key() {
+    let art = art_with_archers();
+    for kind in [SceneUnitKind::ArcherStand, SceneUnitKind::TownCenter] {
+        let mut unit = actor(kind, 1, [10.5; 2]);
+        let low = super::super::scene_unit_depth(&art, unit);
+        unit.elevation_meters += 3.0;
+        assert_eq!(super::super::scene_unit_depth(&art, unit), low);
+    }
+}
+
+#[wasm_bindgen_test]
+fn fallback_construction_uses_the_native_rectangular_footprint() {
+    let mut art = art_with_archers();
+    art.compositions[0].footprint = [2.0, 4.0];
+    let site = actor(SceneUnitKind::foundation(109), 1, [10.5; 2]);
+    let frames = world_sprite_frames(&art, &[], &[], &[site], camera(), 0);
+    assert_eq!(
+        depths(&frames, 1),
+        vec![super::super::scene_unit_depth(&art, site)]
+    );
+}
+
+#[wasm_bindgen_test]
+fn gate_fallback_depth_uses_its_oriented_footprint() {
+    let art = art_with_archers();
+    for facing in [0, 16] {
+        let mut gate = actor(SceneUnitKind::PalisadeGate, 1, [10.5; 2]);
+        gate.facing = facing;
+        let near = if facing == 0 {
+            [10.5, 11.3]
+        } else {
+            [11.3, 10.5]
+        };
+        let scout = actor(SceneUnitKind::ArcherStand, 11, near);
+        let frames = world_sprite_frames(&art, &[], &[], &[gate, scout], camera(), 0);
+        let gate = depths(&frames, 1);
+        let scout = depths(&frames, 11);
+        assert_eq!(gate.len(), 1);
+        assert!((23.5..23.6).contains(&gate[0]));
+        assert!(!scout.is_empty() && scout.iter().all(|depth| *depth > gate[0]));
+    }
+}

@@ -251,8 +251,8 @@ fn depth_buffer_encoding_places_the_nearest_world_surface_first() {
 fn surface_instances_preserve_each_projected_vertex_depth() {
     let mut triangle = capacity_surface();
     triangle.points[0].world = [0.0, 0.0, 0.0];
-    triangle.points[1].world = [0.0, 0.0, 1.0];
-    triangle.points[2].world = [0.0, 0.0, 2.0];
+    triangle.points[1].world = [0.75, 1.25, 1.0];
+    triangle.points[2].world = [3.0, 1.0, 2.0];
 
     let instance = surface_instance(&triangle, [64.0, 64.0], 0.0);
 

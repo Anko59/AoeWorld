@@ -323,17 +323,13 @@ fn sprite(x: f32, depth: f32) -> Sprite {
     }
 }
 
-fn triangle(
-    screen: [[f64; 2]; 3],
-    elevation: [f64; 3],
-    color: [f32; 3],
-) -> ProjectedSurfaceTriangle {
+fn triangle(screen: [[f64; 2]; 3], depth: [f64; 3], color: [f32; 3]) -> ProjectedSurfaceTriangle {
     ProjectedSurfaceTriangle {
         appearance: 0,
         floor_strengths: None,
         mix: [0; 6],
         points: std::array::from_fn(|index| SurfacePoint {
-            world: [0.0, 0.0, elevation[index]],
+            world: [depth[index], 0.0, 0.0],
             screen: ScreenPoint {
                 x: screen[index][0],
                 y: screen[index][1],

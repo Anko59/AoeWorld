@@ -392,7 +392,7 @@ async fn nearer_ordinary_ground_hides_a_fishing_ship_from_selection() {
         }
         assert_eq!(scene.height([282.5, 603.5]), Some(0.0));
         let target = aoe_core::ScreenPoint { x: 256.0, y: 256.0 };
-        assert!(aoe_rendering::surface_depth_at(&scene.triangles, target).unwrap() > 890.0);
+        assert!(aoe_rendering::surface_depth_at(&scene.triangles, target).unwrap() > 887.5);
         assert!(!aoe_rendering::cliff_face_in_front(
             &scene.triangles,
             target,

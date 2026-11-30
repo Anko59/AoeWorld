@@ -106,27 +106,34 @@ pub(super) fn frames_visible(
 
 /// Shared minimum depth above the ground. Native actor frames that extend
 /// farther below their hotspot receive additional clearance at emission.
-/// Ordinary frames retain their relative ordering and one-level cliff hiding.
+/// Ordinary frames retain their relative ordering.
 const GROUND_CLEARANCE: f64 = 1.5;
 /// Corpses start flatter than standing actors; the frame below the hotspot
 /// still lifts a tall one clear of the ground (`frame_clearance`).
 pub(super) const CORPSE_CLEARANCE: f64 = 0.5;
-/// Most depth a corpse reaches above its ground: native frames stay below two
-/// depth units so a one-level rise in front of them still hides them.
+/// Clearance for living actors overlapping the native corpse frame.
 pub(super) const CORPSE_CEILING: f64 = 2.0;
 
 const FOOTPRINT_MARGIN: f64 = 0.01;
 
-pub(super) fn building_half_extent(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> [f64; 2] {
-    let side = unit.kind.building_side().unwrap_or(1.0);
-    art.map_or([side / 2.0; 2], |art| {
+pub(in crate::game_renderer) fn building_half_extent(
+    unit: SceneUnit,
+    art: Option<&crate::BuildingArt>,
+) -> [f64; 2] {
+    if let Some(art) = art {
         let [x, y] = art.footprint.map(|value| f64::from(value) / 2.0);
         if matches!(art.unit_id, 792 | 796) {
             [y, x]
         } else {
             [x, y]
         }
-    })
+    } else {
+        match unit.kind.oriented_building_id(unit.facing) {
+            Some(796) => [2.0, 0.5],
+            Some(792) => [0.5, 2.0],
+            _ => [unit.kind.building_side().unwrap_or(1.0) / 2.0; 2],
+        }
+    }
 }
 
 pub(super) fn bridge_deck(unit: SceneUnit) -> bool {
@@ -135,8 +142,8 @@ pub(super) fn bridge_deck(unit: SceneUnit) -> bool {
         .is_some_and(|slot| (65..=70).contains(&slot))
 }
 
-pub(super) fn footprint_depth(position: [f64; 2], elevation: f64, half: [f64; 2]) -> f64 {
-    surface_depth([position[0] + half[0], position[1] + half[1], elevation]) + FOOTPRINT_MARGIN
+pub(super) fn footprint_depth(position: [f64; 2], half: [f64; 2]) -> f64 {
+    crate::ground_contact::depth([position[0] + half[0], position[1] + half[1]]) + FOOTPRINT_MARGIN
 }
 
 pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> f64 {
@@ -146,17 +153,9 @@ pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) 
         } else {
             super::decks::DECK_CLEARANCE
         };
-        surface_depth([
-            unit.position[0],
-            unit.position[1],
-            f64::from(unit.elevation_meters),
-        ]) + clearance
+        crate::ground_contact::depth(unit.position) + clearance
     } else {
-        footprint_depth(
-            unit.position,
-            f64::from(unit.elevation_meters),
-            building_half_extent(unit, art),
-        )
+        footprint_depth(unit.position, building_half_extent(unit, art))
     }
 }
 
@@ -181,7 +180,7 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
         // Order feedback stays above a building used as the rally target.
         WorldObject::Resource(r, _, _) if r.kind == SceneResource::RALLY_FLAG => 4.0,
         WorldObject::Resource(r, _, _) if r.kind == SceneResource::ROCK => {
-            return footprint_depth(position, r.elevation_meters, ROCK_HALF_EXTENT);
+            return footprint_depth(position, ROCK_HALF_EXTENT);
         }
         WorldObject::Unit(unit) if unit.kind.building_side().is_some() => {
             return building_depth(unit, None);
@@ -189,7 +188,7 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
         WorldObject::Unit(unit) if unit.kind.is_corpse() => CORPSE_CLEARANCE,
         _ => GROUND_CLEARANCE,
     };
-    surface_depth([position[0], position[1], object.elevation_meters()]) + clearance
+    crate::ground_contact::depth(position) + clearance
 }
 
 pub(super) fn animates(art: &GameArt, unit: SceneUnit, camera: SceneCamera) -> bool {

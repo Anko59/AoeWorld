@@ -1,4 +1,11 @@
 //! Flat-ground clearance follows the displayed frame below its native hotspot.
+/// Depth along the isometric view ray through a world contact. At any one
+/// pixel, projected Y fixes `x + y - height`, so `x + y` increases toward
+/// the camera for terrain and sprites alike. Height is already in projection.
+pub fn depth([x, y]: [f64; 2]) -> f64 {
+    x + y
+}
+
 /// One world-depth unit spans half a tile vertically. Preserve the ordinary
 /// offset until the frame reaches farther below its hotspot; one pixel of
 /// slack keeps its last raster row ahead of coplanar ground on every backend.

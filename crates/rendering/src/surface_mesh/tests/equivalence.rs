@@ -86,7 +86,12 @@ fn frontmost_cliff_blocks_command_feedback_while_ground_picking_sees_behind_it()
     let mut cliff = ground;
     cliff.pickable = false;
     for p in &mut cliff.points {
-        p.world[2] += 2.0;
+        // One tile nearer on each ground axis and two levels higher share
+        // the same projected pixel with the original surface.
+        p.world
+            .iter_mut()
+            .zip([1.0, 1.0, 2.0])
+            .for_each(|(v, d)| *v += d);
     }
     assert!(pick_surface_point(&[ground, cliff], point).is_some());
     let hit = surface_hit_at(&[ground, cliff], point).unwrap();

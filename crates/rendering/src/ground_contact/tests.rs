@@ -14,3 +14,15 @@ fn ordinary_frames_keep_the_shared_ground_clearance() {
     assert_eq!(frame_clearance(1.5, 45.0, 40.0), 1.5);
     assert_eq!(frame_clearance(1.5, 32.0, 48.0), 1.5);
 }
+
+#[test]
+fn view_ray_depth_increases_from_back_to_front_at_the_same_pixel() {
+    let camera = aoe_core::Camera::new([10.0; 2], [800.0, 600.0]);
+    let back = [9.0; 2];
+    let front = [10.5; 2];
+    assert_eq!(
+        camera.world_to_screen_at_height(back, 0.0),
+        camera.world_to_screen_at_height(front, 3.0)
+    );
+    assert!(depth(front) > depth(back));
+}
