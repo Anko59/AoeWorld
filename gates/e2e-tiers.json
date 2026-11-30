@@ -139,6 +139,7 @@
     "tests/start/recovery.play.spec.ts",
     "tests/start/sharing/pages.play.spec.ts",
     "tests/start/terrain-wait.play.spec.ts",
+    "tests/start/world-picker.play.spec.ts",
     "tests/tooling/quarantine-reporter.spec.ts",
     "tests/village/buildings.play.spec.ts",
     "tests/village/castle/advancement.play.spec.ts",
