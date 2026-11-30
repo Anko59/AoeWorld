@@ -67,12 +67,28 @@ impl GameWorld {
     /// The stride of the unit or group led by `phase`: longer for a group
     /// whose leader waits for its route.
     pub(super) fn stride_of(&self, phase: EntityId) -> u64 {
-        let waits = self.formations.contains_key(&phase)
+        // A group whose route is done only settles into slots round a still
+        // anchor, as one waiting for its route does: 87% of live groups at
+        // 250k units (S3, #1189), every one unseen. It banks its walk.
+        let done = self.formations.contains_key(&phase)
             && self
                 .lookup
                 .get(&phase)
-                .is_some_and(|&index| self.waiting_for_route(index));
-        if waits { WAITING_STRIDE } else { STRIDE }
+                .is_some_and(|&index| self.units[index].order.is_none());
+        if self.waits_for_route(phase) || done {
+            WAITING_STRIDE
+        } else {
+            STRIDE
+        }
+    }
+
+    /// Whether the group led by `phase` waits for its leader's route.
+    pub(super) fn waits_for_route(&self, phase: EntityId) -> bool {
+        self.formations.contains_key(&phase)
+            && self
+                .lookup
+                .get(&phase)
+                .is_some_and(|&index| self.waiting_for_route(index))
     }
 
     /// No person sees the unit at `index` and it is not fighting, attacking
@@ -124,7 +140,7 @@ impl GameWorld {
         };
         // A group waiting for its route holds a still anchor: its members'
         // slots do not move, so their skipped walk is not banked.
-        if self.stride_of(leader) == WAITING_STRIDE {
+        if self.waits_for_route(leader) {
             return;
         }
         let pace = group.pace;
