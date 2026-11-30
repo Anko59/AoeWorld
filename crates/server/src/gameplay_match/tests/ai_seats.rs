@@ -168,19 +168,33 @@ async fn a_server_behind_its_clock_applies_the_same_orders_on_the_same_ticks() {
 }
 
 #[tokio::test]
-async fn orders_from_one_view_land_on_one_fixed_tick_in_seat_order() {
+async fn each_seats_orders_land_on_its_own_fixed_tick_in_seat_order() {
     let (state, _) = play(AiRuntime::Rust, 7, 300, false).await;
     let gameplay = state.gameplay.read().await.clone();
     // A decision every half game second: `tick_hz / 2` ticks apart.
     let period = u64::from(gameplay.world.read().await.config().tick_hz) / 2;
     let log = gameplay.ai_order_log();
     assert!(!log.is_empty());
-    let offsets: std::collections::BTreeSet<_> =
-        log.iter().map(|order| order.tick % period).collect();
-    assert_eq!(
-        offsets.len(),
-        1,
-        "orders applied at offsets {offsets:?} of the decision period"
+    // Each seat decides on its own phase of the period, so the seats' order
+    // bursts are spread over its ticks; one seat always lands on one offset.
+    let mut offsets = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+    for order in &log {
+        offsets
+            .entry(order.player)
+            .or_default()
+            .insert(order.tick % period);
+    }
+    for (player, seen) in &offsets {
+        assert_eq!(
+            seen.len(),
+            1,
+            "player {player:?} landed at offsets {seen:?} of the period"
+        );
+    }
+    let phases: std::collections::BTreeSet<_> = offsets.values().flatten().collect();
+    assert!(
+        phases.len() > 1,
+        "every seat decided on one tick: {phases:?}"
     );
     for pair in log.windows(2) {
         assert!(
