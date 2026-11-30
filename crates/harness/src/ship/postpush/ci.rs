@@ -19,6 +19,8 @@ struct Run {
     id: u64,
     head_sha: String,
     html_url: String,
+    #[serde(default)]
+    status: String,
     conclusion: Option<String>,
 }
 
@@ -165,9 +167,15 @@ impl State {
         }
     }
 
-    /// Every job ended and none failed.
+    /// The run itself completed, every job ended and none failed. The job list alone is not
+    /// enough: jobs that depend on `select` (the `static` matrix) do not exist until it ends.
     fn passed_all(&self) -> bool {
-        self.run.is_some() && self.running == 0 && self.passed > 0 && self.failed.is_empty()
+        self.run
+            .as_ref()
+            .is_some_and(|run| run.status == "completed")
+            && self.running == 0
+            && self.passed > 0
+            && self.failed.is_empty()
     }
 }
 

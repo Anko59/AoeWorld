@@ -170,3 +170,41 @@ fn a_run_still_going_at_the_limit_is_reported_with_its_state() {
         "{error}"
     );
 }
+
+#[test]
+fn jobs_that_passed_do_not_end_the_watch_while_the_run_is_still_going() {
+    // Right after `select` ends the list holds only `select`: the static legs and the e2e
+    // shards are created later, so "every listed job passed" is not "CI passed".
+    let (world, _) = setup();
+    world.answer(
+        "runs",
+        &serde_json::json!({"workflow_runs":[{
+            "id":123, "head_sha":world.head(), "status":"in_progress",
+            "html_url":"https://github.com/project/checkout/actions/runs/123"
+        }]})
+        .to_string(),
+    );
+    jobs(
+        &world,
+        "jobs",
+        serde_json::json!([job(
+            10,
+            "select",
+            "completed",
+            Some("success"),
+            "Run select"
+        )]),
+    );
+    let error = watch(
+        &world.root,
+        &world.head(),
+        Duration::ZERO,
+        Duration::from_millis(50),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        error.contains("still running") && error.contains("1 passed, 0 running"),
+        "{error}"
+    );
+}

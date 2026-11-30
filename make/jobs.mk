@@ -114,7 +114,7 @@ perf-wasm-size-steps:
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) wasm-opt -Oz --strip-debug web/diagnostics-pkg/aoe_client_bg.wasm -o reports/perf/diagnostics-optimized.wasm
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) gzip -n -9 -c reports/perf/diagnostics-optimized.wasm > reports/perf/diagnostics-optimized.wasm.gz
 
-# The local ship's cap check (preflight): measure (perf-wasm-size), then compare with baselines/perf/wasm.json
+# The by-hand cap check (on no cadence; CI's perf-ci compares the same baseline): measure (perf-wasm-size), then compare with baselines/perf/wasm.json
 # under the gate's own rule. It measures in its own gate snapshot: each gate runs in a separate checkout, so it
 # cannot read another gate's artifact. Size analysis is short and uses the normal container caps and
 # immediate memory admission; perf-wasm-size alone stays a measurement.
