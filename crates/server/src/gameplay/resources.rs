@@ -129,6 +129,22 @@ impl GameplayService {
         package_directory: Option<PathBuf>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<Self>, ResourceLifecycleError> {
+        Self::from_stored_map_at_hz(
+            package,
+            provider,
+            package_directory,
+            crate::Config::sim_hz_from_env(),
+            cancelled,
+        )
+    }
+
+    fn from_stored_map_at_hz(
+        package: MapPackage,
+        provider: Option<Arc<dyn EnvironmentPageProvider>>,
+        package_directory: Option<PathBuf>,
+        tick_hz: u32,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<Self>, ResourceLifecycleError> {
         let content_hash = package.content_hash;
         let metadata = crate::gameplay_map::map_metadata(&package);
         let mut world = if let Some(provider) = provider {
@@ -146,7 +162,7 @@ impl GameplayService {
             cancelled,
         )
         .map_err(ResourceLifecycleError::Navigation)?;
-        world.set_tick_hz(crate::Config::sim_hz_from_env());
+        world.set_tick_hz(tick_hz);
         let directory = package_directory.map(|root| root.join("resource-overlays"));
         let mut clock_origin = 0;
         let mut checkpoint_required = false;

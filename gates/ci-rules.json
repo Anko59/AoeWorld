@@ -66,7 +66,7 @@
     {
       "effect": "everything",
       "globs": [
-        ".github/**", "make/**", "gates/**", "Makefile", "GNUmakefile", "docker/**", ".dockerignore"
+        ".github/**", ".config/**", "make/**", "gates/**", "Makefile", "GNUmakefile", "docker/**", ".dockerignore"
       ]
     },
     { "effect": "outside-workspace", "globs": [] },

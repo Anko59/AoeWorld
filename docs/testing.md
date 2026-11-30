@@ -121,10 +121,10 @@ benchmark and timing measurements live here too.
 | `map_store::navigation::tests::performance::large_navigation_static_tick_measurement` | aoe-server | about 20 m 44 s |
 | `game_world::economy::benchmark::tests::late_game_full_population_replays_identically_on_one_and_four_workers` | aoe-simulation | minutes |
 | `game_world::economy::benchmark::tests::sleep::work_sleep_replays_the_full_late_game_workload` | aoe-simulation | about 260 s |
+| `gameplay_match::tests::ai_seats::relics::a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish` | aoe-server | 511-516 s on CI (#1209); per-PR: `aoe-ai` `tests::relics` cover the AI's relic decisions, the full path has none |
+| `game_world::tests::scale_hooks::passes::idle::movement_tables_do_not_revisit_all_jobs_in_the_late_game` | aoe-simulation | 70-96 s on CI (#1209); no per-PR counterpart for the sleeping economy |
 
-The budget is 3600 s (`SOURCE_BUDGET`, and `budget_s` in `gates/registry.json`),
-with the CI job at 75 minutes, sized for that load rather than the three
-original tests.
+The budget is 3600 s (`SOURCE_BUDGET`, `budget_s` in `gates/registry.json`; the CI job 75 minutes). `.config/nextest.toml` ends a hung test after 1200 s (3600 s for the benchmark and timing tests); the unit job's `UNIT_BUDGET` (2400 s) guards a hang, it does not judge runner speed.
 
 The late-game replay keeps a per-PR variant,
 `game_world::tests::scale_hooks::determinism::the_late_game_replay_agrees_across_one_and_four_workers`,
