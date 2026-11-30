@@ -29,6 +29,23 @@ impl Finished {
             .collect::<Vec<_>>()
             .join(" | ")
     }
+
+    /// What went wrong, for a sentence in the comment: the error lines (each once, eight children
+    /// that fail the same way say it once), else the last lines. At most 600 characters.
+    pub(super) fn fault_text(&self) -> String {
+        let mut errors: Vec<&str> = Vec::new();
+        for line in self.tail.iter().map(|line| line.trim()) {
+            if line.contains("error") && !errors.contains(&line) {
+                errors.push(line);
+            }
+        }
+        let text = if errors.is_empty() {
+            self.tail_text()
+        } else {
+            errors.join(" | ")
+        };
+        text.chars().take(600).collect()
+    }
 }
 
 /// Runs `command` to its end or to `deadline`; both streams are echoed to the standard error.
