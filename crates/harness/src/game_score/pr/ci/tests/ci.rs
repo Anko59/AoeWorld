@@ -1,0 +1,70 @@
+use super::*;
+
+fn context(event: &str, branch: &str) -> Context {
+    Context {
+        event: event.to_owned(),
+        branch: branch.to_owned(),
+        ..Context::default()
+    }
+}
+
+#[test]
+fn a_push_to_dev_or_main_is_the_reference_and_compares_with_nothing() {
+    for branch in ["dev", "main"] {
+        let push = context("push", branch);
+        assert!(push.is_reference(), "{branch}");
+        assert_eq!(push.base(None), None, "{branch}");
+    }
+    assert!(!context("push", "feature").is_reference());
+    assert!(!context("workflow_dispatch", "dev").is_reference());
+    assert!(!context("pull_request", "dev").is_reference());
+}
+
+#[test]
+fn a_pull_request_compares_with_its_base_and_a_dispatch_with_dev() {
+    let mut pull_request = context("pull_request", "17/merge");
+    pull_request.base_sha = Some("c".repeat(40));
+    assert_eq!(pull_request.base(None), Some("c".repeat(40)));
+    let dispatch = context("workflow_dispatch", "harness/game-score-ci");
+    assert_eq!(dispatch.base(None).as_deref(), Some("origin/dev"));
+    assert_eq!(
+        dispatch.base(Some("origin/main")).as_deref(),
+        Some("origin/main"),
+        "a flag wins"
+    );
+    assert_eq!(
+        context("push", "dev").base(Some("origin/dev")).as_deref(),
+        Some("origin/dev"),
+        "so does it on a push"
+    );
+}
+
+#[test]
+fn the_run_is_linked_when_the_workflow_names_it() {
+    let mut context = context("push", "dev");
+    assert_eq!(context.run_link("o/r"), None);
+    context.run_id = Some(42);
+    assert_eq!(
+        context.run_link("o/r").as_deref(),
+        Some("[run 42](https://github.com/o/r/actions/runs/42)")
+    );
+}
+
+#[test]
+fn without_a_map_the_section_says_so_and_stays_one_block_of_the_comment() {
+    let section = unavailable(
+        Some("[run 7](https://github.com/o/r/actions/runs/7)"),
+        "no cache",
+    );
+    assert!(section.starts_with(GAME_BEGIN));
+    assert!(section.ends_with(&format!("{GAME_END}\n")));
+    assert!(section.contains("The `game-score` job of [run 7]"));
+    assert!(section.contains("**map unavailable**"));
+    assert!(section.contains("(no cache)"));
+    assert!(
+        section.contains("/actions/runs/7"),
+        "the other writer finds its run in it"
+    );
+    let alone = unavailable(None, "no cache");
+    assert!(alone.contains("The `game-score` job: **map unavailable**"));
+}

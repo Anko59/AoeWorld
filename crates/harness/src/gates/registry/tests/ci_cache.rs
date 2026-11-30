@@ -55,6 +55,7 @@ fn every_compiling_job_restores_a_leg_and_the_green_job_saves_it_last() {
         ("browser", "browser"),
         ("e2e", "e2e"),
         ("target-performance", "perf"),
+        ("game-score", "game-score"),
     ] {
         let block = job(&workflow, name);
         let restore = format!("rust-cache-restore, with: {{ leg: {leg} }}");

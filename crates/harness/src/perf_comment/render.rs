@@ -5,6 +5,9 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 pub(crate) const MARKER: &str = "<!-- aoe-perf-comment -->";
+/// The marker and the heading: what both writers of the comment start it with.
+pub(super) const HEADER: &str =
+    "<!-- aoe-perf-comment -->\n## CI performance numbers (informational)\n\n";
 const NOISE_FILE: &str = "crates/harness/src/perf_comment/noise.json";
 /// Timing rows need at least this many dev reports: fewer cannot describe
 /// dev's own variance, and a fixed band would flag pure runner noise.
@@ -317,7 +320,7 @@ pub(crate) fn comment(input: Input<'_>) -> String {
         noise,
     } = input;
     let dev_run = devs.first().map(|(run, _)| *run);
-    let mut text = format!("{MARKER}\n## CI performance numbers (informational)\n\n");
+    let mut text = HEADER.to_owned();
     match (pr, dev_run) {
         (Some(pr), Some(dev_run)) => text.push_str(&format!(
             "The `target-performance` job of [run {run}](https://github.com/{repository}/actions/runs/{run}) \

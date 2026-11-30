@@ -85,9 +85,9 @@ game-score-admitted: job-bootstrap
 game-score-steps:
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
 
-# The game score of this branch against its merge base, as `make ship` runs it when the change can affect
-# the game: the debug harness decides, then release-builds this checkout (and, on a cache miss, the merge
-# base in the shared home) and plays. GAME_SCORE_PR_ARGS passes harness flags, e.g. "--description <file>".
+# The game score of this branch against its merge base, by hand (CI runs `game-score-ci`): the debug harness
+# decides, then release-builds this checkout (and, on a cache miss, the merge base in the shared home) and
+# plays. GAME_SCORE_PR_ARGS passes harness flags, e.g. "--description <file>".
 game-score-pr: resource-bootstrap
 	@$(RESOURCE_LONG) game-score-pr -- $(MAKE) --no-print-directory game-score-pr-admitted
 
@@ -96,6 +96,13 @@ game-score-pr-admitted: job-bootstrap
 
 game-score-pr-steps:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- game-score-pr $(GAME_SCORE_PR_ARGS)
+
+# The `game-score` job of CI: this commit against its merge base, written into the performance comment. The
+# orchestrator image has `gh` (the reference of `dev`, the comment); the release harness plays, so the
+# harness is built once. The workflow's variables reach it by name, as for `perf-comment` and `ci-select`.
+.PHONY: game-score-ci
+game-score-ci: orchestrator-tools
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_BASE_SHA -e AOE_MAP_EXACT -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- game-score-ci $(GAME_SCORE_CI_ARGS)
 
 # How much each judged number moves across seeds on the same code: the reports of `make game-score` at
 # seeds 1 to 8 (docs/scale/game-score.md) become scenarios/spread.json, which the verdict reads.

@@ -18,9 +18,28 @@ use serde_json::Value;
 /// A status description holds 140 characters.
 const SUMMARY_LIMIT: usize = 140;
 
+/// One judged number that moved beyond its usual spread, or, in the same game, a cost per unit of
+/// service that grew: a row of the section's table.
+#[derive(Debug, PartialEq)]
+pub(super) struct Beyond {
+    pub scenario: String,
+    pub window: String,
+    pub number: String,
+    pub base: String,
+    pub branch: String,
+    pub change: String,
+    pub direction: Direction,
+    /// What a `game-score:` line of the description says about it, if one does.
+    pub explanation: Option<String>,
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Verdicts {
     pub lines: Vec<String>,
+    /// The lines of `lines` that tell a number that moved beyond its usual spread: `beyond` is the
+    /// same in a table.
+    pub moves: Vec<String>,
+    pub beyond: Vec<Beyond>,
     /// Judged numbers that moved beyond their usual spread, for the worse and for the better,
     /// and how many of the worse ones a `game-score:` line of the description explains.
     pub worse: usize,
@@ -154,6 +173,7 @@ struct Tally {
     worse: usize,
     explained: usize,
     improved: Vec<String>,
+    beyond: Vec<Beyond>,
     used: Vec<bool>,
     lines: Vec<String>,
     /// The line a pull request would write to explain the first unexplained move.
@@ -207,6 +227,18 @@ impl Tally {
         };
         let text = describe(scenario, window, row);
         let explanation = self.explain(declarations, (scenario, &window.id, declare), row);
+        if matches!(row.direction(), Direction::Better | Direction::Worse) {
+            self.beyond.push(Beyond {
+                scenario: scenario.to_owned(),
+                window: window.id.clone(),
+                number: row.label(),
+                base: numbers::show(&row.path, row.base),
+                branch: numbers::show(&row.path, row.branch),
+                change: change(row),
+                direction: row.direction(),
+                explanation: explanation.clone(),
+            });
+        }
         match row.direction() {
             Direction::Better => self.improved.push(format!(
                 "{text}{}",
@@ -318,6 +350,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
         worse: 0,
         explained: 0,
         improved: Vec::new(),
+        beyond: Vec::new(),
         used: vec![false; facts.declarations.len()],
         lines: Vec::new(),
         example: None,
@@ -326,6 +359,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     v.worse = tally.worse;
     v.explained = tally.explained;
     v.improved = tally.improved.len();
+    v.beyond = tally.beyond;
     if v.same_game {
         v.lines.push(format!(
             "**same game**: every number of every compared window is the merge base's ({} numbers)",
@@ -352,6 +386,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
             v.lines.push(format!("{}: not compared: {why}", diff.id));
         }
     }
+    v.moves = tally.lines.clone();
     v.lines.extend(tally.lines);
     if !tally.improved.is_empty() {
         let shown: Vec<&str> = tally.improved.iter().take(6).map(String::as_str).collect();
@@ -361,10 +396,12 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
         } else {
             String::new()
         };
-        v.lines.push(format!(
+        let line = format!(
             "better, beyond its usual spread: {}{more}",
             shown.join("; ")
-        ));
+        );
+        v.moves.push(line.clone());
+        v.lines.push(line);
     }
     if let Some(example) = &tally.example {
         v.lines.push(format!(

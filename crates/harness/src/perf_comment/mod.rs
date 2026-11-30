@@ -8,6 +8,10 @@
 //! run whose `target-performance` job passed, renders one compact table, and
 //! creates or rewrites the marked pull request comment. `PERF_COMMENT_PRINT=1`
 //! prints the body instead of posting (local checks).
+//!
+//! The comment has two writers: this one, and the `game-score` job, which writes the game section
+//! that comes first (`blocks`, `publish_game`). Each keeps the other's part as it finds it.
+pub(crate) mod blocks;
 mod reference;
 mod render;
 mod reports;
@@ -264,7 +268,8 @@ fn jobs(root: &Path, repo: &str, run: u64, running: Option<&Running>) -> Result<
 /// with the hidden marker. Anyone can quote the marker in a comment; only the
 /// bot's own comment is ever edited. `pages` is `gh api --paginate` output: one
 /// JSON array per page, concatenated (the image's gh 2.23 has no `--slurp`).
-pub(crate) fn own_comment(pages: &str) -> Result<Option<u64>> {
+/// Its id and its body.
+pub(crate) fn own_comment(pages: &str) -> Result<Option<(u64, String)>> {
     #[derive(Deserialize)]
     struct User {
         login: String,
@@ -286,13 +291,13 @@ pub(crate) fn own_comment(pages: &str) -> Result<Option<u64>> {
                 && comment.body.starts_with(render::MARKER)
         });
         if let Some(comment) = own {
-            return Ok(Some(comment.id));
+            return Ok(Some((comment.id, comment.body)));
         }
     }
     Ok(None)
 }
 
-fn existing_comment(root: &Path, repo: &str, pr: u64) -> Result<Option<u64>> {
+fn existing_comment(root: &Path, repo: &str, pr: u64) -> Result<Option<(u64, String)>> {
     let pages = gh_text(
         root,
         &[
@@ -333,11 +338,11 @@ pub(crate) fn comment_args(
     }
 }
 
-fn upsert(root: &Path, repo: &str, pr: u64, body: &str) -> Result<()> {
+fn upsert(root: &Path, repo: &str, pr: u64, existing: Option<u64>, body: &str) -> Result<()> {
     let dir = tempfile::tempdir().map_err(|error| format!("temporary directory: {error}"))?;
     let file = dir.path().join("comment.md");
     fs::write(&file, body).map_err(|error| format!("{}: {error}", file.display()))?;
-    let args = comment_args(existing_comment(root, repo, pr)?, repo, pr, &file);
+    let args = comment_args(existing, repo, pr, &file);
     let argv: Vec<&str> = args.iter().map(String::as_str).collect();
     gh_text(root, &argv).map(|_| ())
 }
@@ -354,7 +359,7 @@ pub(crate) fn run() -> Result<()> {
     let devs = dev_reports(root, &repo, scratch.path(), noise.dev_runs())?;
     let job_list = jobs(root, &repo, run, Running::from_env().as_ref())?;
     let wasm = reports::wasm_rule_at(Path::new("baselines/perf/wasm.json"));
-    let body = render::comment(render::Input {
+    let numbers = render::comment(render::Input {
         repository: &repo,
         run,
         devs: &devs,
@@ -363,13 +368,54 @@ pub(crate) fn run() -> Result<()> {
         wasm,
         noise: &noise,
     });
+    let placeholder = blocks::game_placeholder(&job_list);
     if print {
+        let body = match placeholder {
+            Some(game) => blocks::with_game(&numbers, &game),
+            None => numbers,
+        };
         println!("{body}");
         return Ok(());
     }
     let pr =
         pr.ok_or("AOE_PR_NUMBER is unset: posting the comment needs the pull request number")?;
-    upsert(root, &repo, pr, &body)?;
+    let existing = existing_comment(root, &repo, pr)?;
+    // The game section is the `game-score` job's: keep it as it stands.
+    let game = existing
+        .as_ref()
+        .and_then(|(_, body)| blocks::game_of_run(body, run).map(str::to_owned))
+        .or(placeholder);
+    let body = match game {
+        Some(game) => blocks::with_game(&numbers, &game),
+        None => numbers,
+    };
+    upsert(root, &repo, pr, existing.map(|(id, _)| id), &body)?;
     println!("perf-comment: posted the performance comment on pull request #{pr}");
+    Ok(())
+}
+
+/// The game section, written by the `game-score` job: the comment of the pull request gets it as
+/// its first part, and keeps the performance numbers as they stand (or says why they are not
+/// there). Without a pull request number (a push, a dispatch) nothing is posted.
+pub(crate) fn publish_game(root: &Path, game: &str) -> Result<()> {
+    let print = std::env::var("PERF_COMMENT_PRINT").ok().as_deref() == Some("1");
+    let Some(pr) = env_number("AOE_PR_NUMBER")? else {
+        return Ok(());
+    };
+    let repo = git::origin_repository(root)?;
+    let run = run_id()?;
+    let job_list = jobs(root, &repo, run, Running::from_env().as_ref())?;
+    let existing = existing_comment(root, &repo, pr)?;
+    let numbers = existing
+        .as_ref()
+        .and_then(|(_, body)| blocks::perf_of_run(body, run))
+        .map_or_else(|| blocks::perf_placeholder(&job_list), str::to_owned);
+    let body = blocks::compose(game, &numbers);
+    if print {
+        println!("{body}");
+        return Ok(());
+    }
+    upsert(root, &repo, pr, existing.map(|(id, _)| id), &body)?;
+    println!("perf-comment: wrote the game section of the comment on pull request #{pr}");
     Ok(())
 }

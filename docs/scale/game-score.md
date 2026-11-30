@@ -14,8 +14,8 @@ of it on real maps that are really in the game". The name is "game score";
 Four scenarios exist. `natural` and `late` are played by the Rust AI; `march` and
 `battle` are staged at a real choke of the map, with no AI seat
 ([the choke scenarios](game-score-chokes.md)). Everything here is informational:
-nothing gates. The Callgrind child comes in a later change. `make ship` writes the
-game score into the pull request ([below](#in-make-ship)).
+nothing gates. The Callgrind child comes in a later change. The `game-score` job of CI
+writes the game score into the pull request's performance comment ([below](#in-ci)).
 
 ## Run it
 
@@ -24,14 +24,15 @@ make game-score                                 # the four scenarios, 1 worker a
 make game-score GAME_SCORE_ARGS='--scenario late --workers 1,4'
 make game-score GAME_SCORE_ARGS='--scenario natural --ticks 3000'
 make game-score GAME_SCORE_ARGS='--package-directory <dir> --map-hash <64 hex digits>'
-make game-score-pr                              # this branch against its merge base, as make ship runs it
+make game-score-pr                              # this branch against its merge base, by hand: the table of the CI comment
 ```
 
 The package is the owner's Anatolia map: centre 39N 34E, 960 km a side,
 compression 240:1, 2,000 tiles, year 600, seed 1, profile `circa600_v1`. It is
 generated from the cached geodata sources (`make game-map`, see
 [the geodata workflow](../geodata/workflow.md#the-owners-pinned-map-make-game-map))
-and never published: one source layer is CC BY-SA 4.0. The default directory is
+and never published: one source layer is CC BY-SA 4.0. CI gets it from the Actions cache, seeded
+from a private draft release ([in CI](#in-ci)). The default directory is
 `packages` in the [shared home](#the-shared-home), which every worktree and every
 container sees. Any other package works too, down to a synthetic one.
 
@@ -152,7 +153,7 @@ children's own files, with the order log of each run, are in
 
 ## The table
 
-The terminal table is the one the pull-request comment will show: a block per
+The terminal table is the one the pull-request comment shows: a block per
 scenario, one line per number, one column per window, in plain words, about
 thirty lines a scenario. The per-minute line under it shows resources
 delivered over the game.
@@ -191,7 +192,7 @@ aoe-game-score/
   packages/            the map package: `make game-map` writes it, `make game-score` reads it
   results/<key>.json   the results cache, one entry per game state (see below)
   base/                the scratch worktree the merge base is built and played in
-  base.lock/           present while a ship uses base/ (see "The merge base" below)
+  base.lock/           present while a run uses base/: one merge base at a time
 ```
 
 `make game-map` and `make game-score` use `packages` by default; `--package-directory`
@@ -199,66 +200,65 @@ and `AOE_MAP_PACKAGE` still name another place. In CI (`GITHUB_ACTIONS` set) the
 stays `.cache/game-map/packages`, where the `game-map` workflow and its restore action
 keep the package. The geodata sources (7 GB) stay in `.cache/geodata` of the checkout.
 
-## In `make ship`
+## In CI
 
 The owner, 2026-11-27: "The performance comment should measure things like arrival,
 movement work, planning, fights, death numbers, ability to cross chokes, resource
 gathered over time, management unit works, amount of work at different scale scenarios
 [...] I want my coding agents to stop fighting the CI and, instead have it work on their
-side and really show if work is going in the right direction."
-
-The real map cannot be generated on GitHub's runners (one data provider refuses them),
-so the game score does not run in CI. It runs on the machine where the agent works, as
-part of `make ship`, and is written into the pull request. The game is deterministic,
-so the `service` numbers do not depend on the machine. It is informational: it never
-fails or blocks a ship, there is no threshold and no baseline file.
+side and really show if work is going in the right direction." And on 2026-11-30, when
+none of the thirty latest pull requests carried a game score: "I am limited by ram and cpu
+on the machine where my agents run. I want you to limit what agents run locally and run
+more on the CI." So the game score runs in GitHub's CI, as the `game-score` job of
+[`ci.yml`](../../.github/workflows/ci.yml), and its result is the first section of the
+performance comment that CI already writes on every pull request. `make ship` does not run it.
+It is informational: there is no threshold and no baseline file. The game is deterministic,
+so the `service` numbers do not depend on the machine.
 
 ```sh
-make game-score-pr          # what ship runs, by hand: decide, play, compare, print
-make ci-explain             # says "game-score (make ship, not a CI job): runs because ..." or "skipped because ..."
+make ci-explain             # says "game-score: runs because ..." or "skipped because ..." for this branch
+make game-score-pr          # by hand: the same table, played on this machine (no comment, no job)
 ```
 
-1. **When it runs.** Only when the change can affect the game: a changed path in the build
-   closure of `aoe-server` (simulation, Rust AI, map, protocol, SDK, core, scenario), or one
-   of the inputs `local_checks` of [`gates/ci-rules.json`](../../gates/ci-rules.json) names
-   ([CI selection](../ci-selection.md#local-checks-the-game-score)). Otherwise ship prints one
-   line (`skipped because ...`) and does nothing else. If the map is not in the shared home
-   (`make game-map`), ship says so in one line and goes on.
-2. **The branch.** Every scenario of the set (the four on the owner's map) at 1 and 4 workers (the determinism check: two different
-   counts, not every core, because several agents ship at once on one machine; one constant,
-   `WORKERS` in `crates/harness/src/game_score/pr/real.rs`), every run in a process of its own
-   and all at once (`--parallel`): 75 to 140 s on the owner's Mac, where the other agents'
-   builds were running (`march` and `battle` take 1 to 6 s each, so the set costs what `natural`
-   costs). The release build of the checkout comes first (39 to 67 s once the dependencies are
-   compiled).
-3. **The merge base, without paying for it every time.** The `service` numbers are a function
-   of the game's code, the map and the scenarios, so a result is stored under a hash of
-   exactly those, not under a commit: every file (path and Git object id) of every crate in the
-   build closure of the server and of `crates/harness/src/game_score` (scenarios, counters,
-   report schema), `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and
-   `crates/harness/Cargo.toml`, the map hash and the report schema, less the files the `ignore`
-   globs of the rule name (tests, benches, examples and `.md` files of a crate): a change to
-   those does not run the check, so it cannot change the key either. Two commits with the same
-   game code share one entry. A run of a branch stores its own entry (unless the working tree
-   differs from HEAD in a file that counts, or the runs disagreed); the merge base is played only
-   when no entry has its key. On that miss the persistent scratch worktree `base/` moves to the
-   merge base (a detached checkout), builds it incrementally and plays it at one worker, both
-   scenarios at once, then stores it. One ship at a time uses `base/`: it holds the lock
-   `base.lock/` (a directory made atomically, with a heartbeat file a live holder touches every
-   5 s; a lock whose heartbeat is 60 s old belongs to a dead process and is taken over). A second
-   ship waits up to 15 min, looks in the cache again when it gets the lock (the first one stored
-   the entry it was after, most of the time) and plays the merge base only if it is still
-   missing. If it waits longer, or the merge base cannot be built, ship says so in one line and
-   shows the branch's numbers alone.
-4. **The comparison.** A table per scenario: number, merge base, this branch, change.
+1. **When it runs.** The job is selected like the others, by the `game-score` rule of
+   [`gates/ci-rules.json`](../../gates/ci-rules.json) ([CI selection](../ci-selection.md)): a changed
+   path in the build closure of `aoe-server` (simulation, Rust AI, map, protocol, SDK, core, scenario),
+   or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
+   `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
+2. **The map.** GitHub's runners cannot generate the real map (one data provider refuses them), and
+   nothing derived from the geodata is published, so the package is seeded by hand: one archive of
+   it is the asset of the private draft release `game-map-seed`, and the
+   [`game-map`](../../.github/workflows/game-map.yml) workflow saves it into the Actions cache under
+   the key `game-map-restore` reads ([the geodata workflow](../geodata/workflow.md#the-owners-pinned-map-make-game-map)
+   says how to re-seed). The job restores that cache and reads the package from it. When the cache
+   holds none, the section says "map unavailable" and the job passes.
+3. **The branch.** Every scenario of the set at 1 and 4 workers (the determinism check: two different
+   counts; `Real::CI` in `crates/harness/src/game_score/pr/real.rs`), every run in a process of its own
+   and all at once (`--parallel`), by the release binary the job built (`make game-score-ci`). The
+   commit is the one the runner checks out: for a pull request, GitHub's merge of the branch into
+   its base.
+4. **The merge base, without paying for it every time.** The `service` numbers are a function of the
+   game's code, the map and the scenarios, so a result is stored under a hash of exactly those, not
+   under a commit: every file (path and Git object id) of every crate in the build closure of the
+   server and of `crates/harness/src/game_score` (scenarios, counters, report schema), `Cargo.toml`,
+   `Cargo.lock`, `rust-toolchain.toml` and `crates/harness/Cargo.toml`, the map hash and the report
+   schema, less the files the rule's `ignore` globs name (tests, benches, examples and `.md` files
+   of a crate): a change to those does not run the job, so it cannot change the key either. Two
+   commits with the same game code share one entry. A push to `dev` plays its game state unless an
+   entry for the key exists, and uploads it as the artifact `game-score-<16 digits of the key>`
+   (30 days). A pull request looks for the artifact of its merge base's key, made by a run of
+   `dev` and not expired, and uses it. Only when there is none (the merge base's game code is new and
+   `dev` has not finished playing it) the job builds the merge base in a scratch worktree, into
+   the same `target/`, and plays it at one worker, then compares.
+5. **The comparison.** A table per scenario: number, merge base, this branch, change.
    `service` numbers are compared exactly. A number that changed is a row (those the table
    names first, the rest collapsed under them); the others are a count ("93 numbers
    unchanged"). Wall time and memory sit beside, in a collapsed block labelled noisy, and are
-   never judged. A cost per unit of service (`efficiency`) is judged only when both sides
-   counted instructions (`cost.instructions`), which no run does yet. A scenario whose
-   definition differs between the two sides (ticks, seats, seed, windows) is not compared, and
-   says why.
-5. **The verdict.** The section's first lines say which case it is.
+   never judged: a reference made on another runner has other wall times. A cost per unit of
+   service (`efficiency`) is judged only when both sides counted instructions
+   (`cost.instructions`), which no run does yet. A scenario whose definition differs between the
+   two sides (ticks, seats, seed, windows) is not compared, and says why.
+6. **The verdict.** The section's first lines say which case it is.
    - **Same game**: every `service` number is the merge base's. Nothing is judged (a cost per
      unit of service on instruction counts will be, exactly, once a run has them).
    - **Different game: N numbers moved, M beyond their usual spread.** A deterministic game is
@@ -267,36 +267,42 @@ make ci-explain             # says "game-score (make ship, not a CI job): runs b
      step p95, movers waiting, wait for a route, route orders stuck or expired, idle
      villagers, resources delivered; in the staged scenarios units across the line, the crossing
      rate, standing still in the neck, units waiting, first blow, units that only queued)
-     gets a line only when it moved beyond what it does across
+     gets a row of the second table only when it moved beyond what it does across
      seeds on the same code ([the usual spread](#the-usual-spread)): by more than twice its
      measured spread, never under 5 percent, and by more than a minimum absolute move (the
      range it showed across the seeds, and for a small count 10, for a delay 3 ticks), so that
-     a count of 2 that becomes 7 is not a finding. Every other move is in the table only.
+     a count of 2 that becomes 7 is not a finding. Every other move is in the full table only.
      Better moves are held to the same tolerance.
    - Determinism (the same at 1 and 4 workers) and crash lines follow either way.
+7. **What fails the job.** Only a crash of the game, and two runs of the same code that differ
+   (determinism). A number that moved never does. Everything around the game (the reference, the
+   comment) is soft: a failure there is one line in the log. When the map is the package of `dev`'s
+   generator and the branch changes map generation, a crash may be that old package: the section
+   says so and the job passes.
+8. **Where it shows.** The performance comment of the pull request
+   (`<!-- aoe-perf-comment -->`, one per pull request, edited in place) starts with the game
+   section: the verdict, the numbers beyond their usual spread, the full table folded, and what the
+   run cost. The `target-performance` job writes the rest of the comment. Each of the two jobs
+   writes its own part when it ends and keeps the other's part as it finds it, when that part
+   is of the same run (`crates/harness/src/perf_comment/blocks.rs`): a part the other job has not
+   written yet is a sentence that says whether the job is running, did not run for this change,
+   or ended badly, so a pull request that selects only one of the two jobs still gets its
+   comment. The job summary of a run shows the section and the terminal table too.
+
+The job's token reaches the orchestrating process (the reference, the comment) and not the build or
+the games of the code under test.
 
 ### What it costs
 
-Measured on 2026-11-27 on the OrbStack machine of the owner's Mac (14 cores, other agents'
-builds and tests running: load average 4 to 5), through `make game-score-pr` at 1 and 4
-workers, in seconds:
+Measured on a runner of GitHub Actions (`ubuntu-24.04`, four cores), through the `game-score` job
+of this change's own runs, in seconds:
 
-| case | merge base | this branch | the whole command |
-| --- | --- | --- | --- |
-| a hit for the merge base, a new game state for the branch: the usual re-ship after a change to the game | lookup 0.0 | build 48, play 78 | 131 |
-| a miss for the merge base (its game state was never played), scratch worktree already there | build 88, play 67 | build 49, play 110 | 349 |
-| both hit: the same game state shipped again (a fix of a review finding, a rebase onto a dev that did not touch the game) | lookup 0.0 | lookup 0.0 | 7 (container, `cargo metadata`, Git) |
-| the change cannot affect the game, or there is no map | not run | not run | 2 to 8 (one line) |
-
-Without a miss, ship's gates (about 300 s) gain at most about 2 minutes, and the game score
-runs beside the review, which takes longer: a ship that waits for its review often gains nothing
-at all (the section says how much it did add). A miss costs about 3.5 more minutes: the merge
-base's release build (88 s here, 125 s on a worktree whose `target/` was empty, the third-party
-crates coming from the shared compile cache; builds recompile only the crates the merge base
-changed) and its two scenarios (67 s, one worker, at once). A miss for the merge base is the usual
-case for the first ship of a branch cut from a `dev` that has game changes nobody played yet;
-every later ship of that branch hits. The scratch worktree takes 0.8 GB, the results 100 KiB
-each (400 kept).
+| case | job | what it did |
+| --- | --- | --- |
+| warm Rust cache, a hit for the merge base | to be measured | release build, then the branch's scenarios at 1 and 4 workers |
+| warm Rust cache, a miss for the merge base | to be measured | the same, then the merge base's build and its scenarios |
+| cold Rust cache | to be measured | the first run after a change of the lock file |
+| no map in the cache | to be measured | the build is skipped: "map unavailable" |
 
 ### Explaining a move that was intended
 
@@ -317,26 +323,10 @@ scenario (`whole` is shown but not judged). The names: `arrived`, `arrival-p95`,
 `cost-per-arrival`, `cost-per-resources`, `cost-per-hit`, `cost-per-unit`. A move with such a
 line is shown as explained, with the reason; one without says "moved beyond its usual spread
 (one seed)" and the line it would take. A line that understates the move says so, one that
-matches no move beyond its spread is listed, and so is one whose name is unknown.
+matches no move beyond its spread is listed, and so is one whose name is unknown. The job reads
+the description of the pull request from GitHub when it runs, so a line added later counts at
+the next run.
 
-### What ship writes
-
-- The terminal prints the same table when the game score ends, before the pull request is
-  made ready. The child runs beside the review. Once the review has ended (passed or failed):
-  a check that never got a long-job slot (every one still busy) is stopped at once, one line
-  says so; a check that is running gets 10 more minutes, then is stopped, one line says so;
-  one that has ended is read. The 40-minute limit of the whole check stays. An informational
-  number never holds a ship.
-- One comment on the pull request, the first line `<!-- aoe-game-score -->`, edited in place
-  on a re-ship: the case and the verdict, the tables, what each side cost and what the whole
-  check added to this ship beyond the review's own time (0 when it ended before the review
-  did), and the whole report in a collapsed JSON block that `make ci-report` can read later
-  (both sides' windows; the merge base's side is dropped, then the block, when GitHub's
-  65,536 characters would be passed).
-- The commit status `harness/game-score` on the pushed commit: always `success` by design
-  (GitHub has no neutral state for a status, and nothing here gates), the summary in 140
-  characters, a link to the comment. A skipped run posts nothing. When dev is merged into the
-  pull request later, the new head has no status: the comment still says what was measured.
 
 ### The usual spread
 
@@ -429,5 +419,4 @@ and cost seconds ([the choke scenarios](game-score-chokes.md)).
 ## What is not here yet
 
 The Callgrind child (instructions per window, memory per unit), which makes the
-cost per unit of service judgeable; a way for the map to reach CI (the owner decides
-it); the gate.
+cost per unit of service judgeable; benchmark states taken from nightly long games; the gate.

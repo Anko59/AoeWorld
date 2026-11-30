@@ -15,3 +15,11 @@ follow it. The job has `pull-requests: write` for it and its checkout keeps no t
 the `perf-dev-reference` step still gets the token in its environment, as the separate job's steps
 did. The job table of the comment times the running job up to the moment the comment is built and
 labels it `(failure)` when a step before the comment failed (`AOE_JOB_STATUS`, from `job.status`).
+
+The `game-score` job writes the other part of the same comment, the game section, from inside `make game-score-ci`
+(its last act, soft: a failed comment is a line in the log). The job has `pull-requests: write` and `actions:
+read` (it finds `dev`'s reference artifact), its checkout keeps no token, and the build and the games of the code
+under test never see it: the orchestrating process removes it from their environment. Each of the two jobs keeps
+the other's part of the comment when that part is of the same run, so one comment holds both whatever order they
+end in, and a pull request that selects only one of them still gets its comment
+([game score](scale/game-score.md#in-ci)).

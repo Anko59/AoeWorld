@@ -5,6 +5,7 @@ use super::{comment_args, epoch_seconds, format_duration, own_comment, parse_job
 use std::{fs, path::Path};
 use tempfile::tempdir;
 
+mod blocks;
 mod notes;
 mod reference;
 mod running;
@@ -418,7 +419,7 @@ fn the_comment_is_updated_in_place_through_its_id() {
            [{{"id": 3, "body": "{marker}\n## CI", "user": {{"login": "github-actions[bot]"}}}},
             {{"id": 4, "body": "{marker}\n## CI", "user": {{"login": "github-actions[bot]"}}}}]"#
     );
-    assert_eq!(own_comment(&pages).unwrap(), Some(3));
+    assert_eq!(own_comment(&pages).unwrap().map(|(id, _)| id), Some(3));
     assert_eq!(own_comment("[]").unwrap(), None);
     assert_eq!(own_comment("").unwrap(), None);
     assert!(own_comment("{").is_err());

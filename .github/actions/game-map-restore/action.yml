@@ -1,10 +1,10 @@
 name: Restore the game map
 description: >-
-  Restore the owner's Anatolia map package from the Actions cache that .github/workflows/game-map.yml
-  warms on dev. The package is keyed by the request file and by a hash of the generator's code. Then
-  run `make game-map GAME_MAP_ARGS='--no-fetch --soft'`: it finds the package, or prints
-  "map unavailable" and exits 0 so a cold cache never fails a pull request. Packages and sources
-  are cached only, never uploaded as artifacts or release assets (docs/geodata/licences.md).
+  Restore the owner's Anatolia map package from the Actions cache that .github/workflows/game-map.yml seeds
+  (from the private draft release `game-map-seed`). The package is keyed by the request file and by a hash of
+  the generator's code. The game-score job reads the package directory it restores; with no package there the
+  job says "map unavailable" and passes, so a cold cache never fails a pull request. Packages and sources are
+  cached only, never uploaded as artifacts or release assets (docs/geodata/licences.md).
 inputs:
   fallback:
     description: >-

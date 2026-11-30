@@ -348,3 +348,77 @@ fn a_judged_number_that_improved_beyond_its_spread_is_good_news_in_one_line() {
         verdicts.summary
     );
 }
+
+#[test]
+fn each_number_beyond_its_spread_is_a_row_with_its_side_and_its_explanation() {
+    let base = standard();
+    let mut branch = standard();
+    worse(&mut branch, "late", "late");
+    set(
+        &mut branch,
+        "natural",
+        "early",
+        "service.arrival.order_to_arrival_ticks.p95",
+        json!(40),
+    );
+    let declared = Declaration {
+        scenario: "late".to_owned(),
+        window: None,
+        number: "arrived".to_owned(),
+        percent: -7.0,
+        reason: "the army waits".to_owned(),
+    };
+    let verdicts = judged(&base, &branch, &[declared]);
+    assert_eq!(verdicts.beyond.len(), 2);
+    let find = |scenario: &str| {
+        verdicts
+            .beyond
+            .iter()
+            .find(|row| row.scenario == scenario)
+            .expect("a row")
+    };
+    let worse = find("late");
+    assert_eq!(
+        (
+            worse.scenario.as_str(),
+            worse.window.as_str(),
+            worse.number.as_str()
+        ),
+        ("late", "late", "share of orders arrived")
+    );
+    assert_eq!(
+        (worse.base.as_str(), worse.branch.as_str()),
+        ("97.1%", "90.0%")
+    );
+    assert_eq!(worse.change, "-7.3%");
+    assert_eq!(
+        worse.explanation.as_deref(),
+        Some("explained: the army waits")
+    );
+    let better = find("natural");
+    assert_eq!(better.number, "order to arrival, p95 (ticks)");
+    assert_eq!(better.explanation, None);
+    // The lines the table replaces in the comment are the ones `moves` names.
+    assert_eq!(verdicts.moves.len(), 2, "{:?}", verdicts.moves);
+    assert!(
+        verdicts
+            .moves
+            .iter()
+            .all(|line| verdicts.lines.contains(line))
+    );
+}
+
+#[test]
+fn a_game_with_no_move_beyond_its_spread_has_no_row() {
+    let base = standard();
+    let mut branch = standard();
+    set(
+        &mut branch,
+        "late",
+        "late",
+        "service.arrival.arrived_permille",
+        json!(960),
+    );
+    let verdicts = judged(&base, &branch, &[]);
+    assert!(verdicts.beyond.is_empty() && verdicts.moves.is_empty());
+}

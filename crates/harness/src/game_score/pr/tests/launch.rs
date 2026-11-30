@@ -93,3 +93,22 @@ fn each_checkout_builds_into_its_own_target_directory() {
         Path::new("/a/base/target/release/aoe-harness")
     );
 }
+
+#[test]
+fn a_game_score_child_never_sees_the_token_that_reads_github() {
+    let command = game_score(
+        Path::new("/checkout/target/release/aoe-harness"),
+        Path::new("/checkout"),
+        Path::new("/checkout/target"),
+        &[],
+    );
+    for token in ["GITHUB_TOKEN", "GH_TOKEN"] {
+        let removed = command
+            .get_envs()
+            .any(|(name, value)| name == token && value.is_none());
+        assert!(
+            removed,
+            "{token} must be removed from the child's environment"
+        );
+    }
+}

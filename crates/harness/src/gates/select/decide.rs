@@ -1,6 +1,7 @@
 //! The decision: which jobs, which unit tests and which static checks a change needs.
 use super::{
     graph::Graph,
+    inputs,
     rules::{Class, HARNESS, Rules},
 };
 use crate::{
@@ -211,7 +212,13 @@ fn graph_reason(rules: &Rules, graph: &Graph, job: &str, found: &Evidence) -> Op
     None
 }
 
-fn job_decision(rules: &Rules, graph: &Graph, job: &str, found: &Evidence) -> (bool, String) {
+fn job_decision(
+    rules: &Rules,
+    graph: &Graph,
+    job: &str,
+    found: &Evidence,
+    paths: &[String],
+) -> (bool, String) {
     if let Some(reason) = &found.everything {
         return (
             true,
@@ -227,7 +234,15 @@ fn job_decision(rules: &Rules, graph: &Graph, job: &str, found: &Evidence) -> (b
             format!("runs because {path} is one of its inputs or plumbing"),
         );
     }
-    if let Some(reason) = graph_reason(rules, graph, job, found) {
+    // A job whose rule lists `inputs` or `ignore` reads the changed paths itself: a path its
+    // `ignore` names is not a change to the crate graph it builds.
+    let rule = &rules.jobs[job];
+    let reason = if inputs::filters(rule) {
+        inputs::reason(rule, graph, paths)
+    } else {
+        graph_reason(rules, graph, job, found)
+    };
+    if let Some(reason) = reason {
         return (true, format!("runs because {reason}"));
     }
     let crates = rules.jobs[job].crates.join(", ");
@@ -406,7 +421,7 @@ pub(crate) fn decide(
         } else if !eligible.contains(job) {
             (false, after_merge_reason())
         } else {
-            job_decision(rules, graph, job, &found)
+            job_decision(rules, graph, job, &found, paths)
         };
         jobs.insert(job.clone(), runs);
         reasons.insert(job.clone(), reason);

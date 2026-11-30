@@ -1,10 +1,32 @@
 //! The runner that builds and plays for real: the branch with its own release binary, the merge
-//! base with the release binary of the scratch worktree (`base`).
+//! base with the release binary of the scratch worktree (`base`). Run by hand on an agent's
+//! machine (`LOCAL`) and by the `game-score` job of CI (`CI`).
 use super::{BasePlayed, BoxError, BranchPlayed, Run, Runner, base, launch};
 use serde_json::{Value, json};
 use std::{fs, path::Path, thread, time::Instant};
 
-pub(super) struct Real;
+pub(super) struct Real {
+    /// The worker counts the branch is played at, `1,4` for instance.
+    pub workers: &'static str,
+    /// The merge base is built into the checkout's own `target/` (CI: the dependencies are there
+    /// and the runner is gone after the job) and not into one of its own that outlives the run
+    /// (the scratch worktree of an agent's machine keeps its build for the next merge base).
+    pub shared_target: bool,
+}
+
+impl Real {
+    /// The agent's machine: 1 against 4 workers, not against every core. Several agents ship at once
+    /// on one machine, and the determinism check needs two different counts, not the widest one.
+    pub const LOCAL: Self = Self {
+        workers: "1,4",
+        shared_target: false,
+    };
+    /// A runner of four cores that plays every run at once.
+    pub const CI: Self = Self {
+        workers: "1,4",
+        shared_target: true,
+    };
+}
 
 /// The flags every game score child takes to find the map.
 fn map_flags(run: &Run) -> Vec<String> {
@@ -16,17 +38,13 @@ fn map_flags(run: &Run) -> Vec<String> {
     ]
 }
 
-/// The worker counts the branch is played at: 1 against 4, not against every core. Several agents
-/// ship at once on one machine, and the determinism check needs two different counts, not the
-/// widest one. The numbers of the game do not depend on the count.
-pub(super) const WORKERS: &str = "1,4";
-
-/// The flags of the branch's run: every scenario at every count, all at once.
-pub(super) fn branch_flags(run: &Run, out: &Path) -> Vec<String> {
+/// The flags of the branch's run: every scenario at every count, all at once. The numbers of the
+/// game do not depend on the count: two different counts are the determinism check.
+pub(super) fn branch_flags(run: &Run, out: &Path, workers: &str) -> Vec<String> {
     let mut flags = map_flags(run);
     flags.extend([
         "--workers".to_owned(),
-        WORKERS.to_owned(),
+        workers.to_owned(),
         "--parallel".to_owned(),
     ]);
     flags.extend(["--out".to_owned(), out.display().to_string()]);
@@ -50,7 +68,8 @@ impl Runner for Real {
     /// Release-builds this checkout, then plays every scenario at every worker count at once.
     fn play_branch(&self, run: &Run) -> Result<BranchPlayed, BoxError> {
         let directory = scratch(run, "branch")?;
-        let built = launch::build(&run.root)?;
+        let target = launch::target(&run.root);
+        let built = launch::build(&run.root, &target)?;
         if !built.success {
             return Ok(BranchPlayed {
                 report: None,
@@ -62,9 +81,8 @@ impl Runner for Real {
                 play_seconds: 0.0,
             });
         }
-        let target = launch::target(&run.root);
         let out = directory.join("game-score.json");
-        let flags = branch_flags(run, &out);
+        let flags = branch_flags(run, &out, self.workers);
         let command = launch::game_score(&launch::binary(&target), &run.root, &target, &flags);
         let played = launch::run(command, launch::PLAY_DEADLINE)?;
         let report = read(&out);
@@ -86,13 +104,21 @@ impl Runner for Real {
     /// Moves the scratch worktree to the merge base, builds it, and plays each scenario of the
     /// branch in a process of its own, at one worker.
     fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError> {
-        let checkout = base::prepare(&run.root, &run.home, &run.base)?;
-        let built = launch::build(&checkout)?;
+        let base = run
+            .base
+            .as_deref()
+            .ok_or("there is no merge base to play")?;
+        let checkout = base::prepare(&run.root, &run.home, base)?;
+        let target = launch::target(if self.shared_target {
+            &run.root
+        } else {
+            &checkout
+        });
+        let built = launch::build(&checkout, &target)?;
         if !built.success {
             return Err(format!("its release build failed: {}", built.tail_text()).into());
         }
         let directory = scratch(run, "base")?;
-        let target = launch::target(&checkout);
         let binary = launch::binary(&target);
         let started = Instant::now();
         let results: Vec<Result<Option<Value>, String>> = thread::scope(|scope| {
