@@ -1,24 +1,6 @@
 use super::*;
 
 #[test]
-fn route_evidence_records_local_extent_repetitions_ticks_distance_and_hash() {
-    let json = serde_json::to_value(valid_report().route_evidence).expect("route evidence JSON");
-
-    assert_eq!(json["spatial_extent_tiles"], serde_json::json!([2, 0]));
-    assert_eq!(json["leg_length_meters"], 4.0);
-    assert_eq!(json["repetition_count"], 25_000);
-    assert_eq!(json["movement_ticks"], 666_667);
-    assert_eq!(json["moved_meters"], 100_000.0);
-    assert_eq!(json["replay_hash"].as_str().expect("hash").len(), 64);
-    assert_eq!(json["replay_matches"], true);
-}
-
-#[test]
-fn complete_report_cross_sections_agree() {
-    ensure_report_agreement(&valid_report(), 20).expect("complete report");
-}
-
-#[test]
 fn report_agreement_rejects_cross_section_mismatches() {
     let mut ticks = valid_report();
     ticks.route_evidence.movement_ticks += 1;

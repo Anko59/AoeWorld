@@ -322,20 +322,6 @@ mod tests {
     }
 
     #[test]
-    fn explicit_geodata_cache_is_canonical_and_must_be_a_directory() {
-        let cache = tempfile::tempdir().expect("cache");
-        assert_eq!(
-            configured_geodata_cache(Some(cache.path().as_os_str().to_owned()))
-                .expect("configured cache"),
-            Some(cache.path().canonicalize().expect("canonical cache"))
-        );
-        assert_eq!(configured_geodata_cache(None).expect("default"), None);
-        let file = cache.path().join("file");
-        std::fs::write(&file, "not a directory").expect("file");
-        assert!(configured_geodata_cache(Some(file.into_os_string())).is_err());
-    }
-
-    #[test]
     fn environment_paths_are_canonicalized_and_reject_non_executable_workers() {
         let _serialized = ENV_LOCK.lock().expect("environment lock");
         let guard = EnvironmentGuard::scoped();

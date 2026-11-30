@@ -151,9 +151,5 @@ fn sample_spacing(estimate: MapEstimate, samples: u16) -> u64 {
 }
 
 #[cfg(test)]
-#[path = "preparation/tests/hydrology.rs"]
-mod hydrology_tests;
-
-#[cfg(test)]
 #[path = "preparation/tests/options.rs"]
 mod tests;

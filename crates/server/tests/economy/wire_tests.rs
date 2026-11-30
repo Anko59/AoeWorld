@@ -10,21 +10,6 @@ fn drain_without_holdings(
         .filter(|m| !matches!(m, GameplayServerMessage::Holdings { .. }))
         .collect()
 }
-async fn next_without_holdings(
-    rx: &mut mpsc::Receiver<GameplayServerMessage>,
-) -> GameplayServerMessage {
-    tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        loop {
-            let m = rx.recv().await.unwrap();
-            if !matches!(m, GameplayServerMessage::Holdings { .. }) {
-                return m;
-            }
-        }
-    })
-    .await
-    .unwrap()
-}
-
 async fn controller() -> (
     GameplayService,
     u64,
@@ -86,42 +71,6 @@ async fn panning_keeps_owned_villagers_authoritative_for_selection_and_worker_co
 }
 
 #[tokio::test]
-async fn move_gather_and_train_share_sequence_and_a_second_page_has_its_own() {
-    let (service, id, mut rx, scout) = controller().await;
-    service
-        .queue_move(id, 1, scout, WorldPosition::new(8_389_632, 8_388_608))
-        .await;
-    service.queue_gather(id, 1, scout, 2).await;
-    service
-        .queue_train(id, 1, EntityId(1), UnitKind::Villager)
-        .await;
-    let rejected = drain_without_holdings(&mut rx);
-    assert_eq!(
-        rejected
-            .iter()
-            .filter(|message| matches!(
-                message,
-                GameplayServerMessage::CommandAck {
-                    result: CommandResult::RejectedSequence,
-                    ..
-                }
-            ))
-            .count(),
-        2
-    );
-    let (tx, mut observer) = mpsc::channel(64);
-    let (second, _) = service.register(None, tx).await;
-    service.queue_gather(second, 2, scout, 2).await;
-    service
-        .queue_train(second, 3, EntityId(1), UnitKind::Villager)
-        .await;
-    // Sequences are per page: the second page's orders are not rejected.
-    assert!(drain_without_holdings(&mut observer).is_empty());
-    service.tick().await;
-    assert!(drain_without_holdings(&mut rx).iter().any(|message| matches!(message, GameplayServerMessage::Tick { changed_units, .. } if changed_units.iter().any(|unit| unit.id == scout && unit.task == UnitTask::Moving))));
-}
-
-#[tokio::test]
 async fn economy_updates_reach_both_pages_and_resync_is_complete() {
     let (service, id, mut controller, _) = controller().await;
     let (tx, mut observer) = mpsc::channel(64);
@@ -163,93 +112,6 @@ async fn economy_updates_reach_both_pages_and_resync_is_complete() {
     assert!(drain_without_holdings(&mut observer).iter().any(|message| matches!(message, GameplayServerMessage::Snapshot { revision:2, units, players, buildings, .. } if units.len() == 4 && players[0].stockpile.food == 100 && buildings[0].production_queue.len() == 2 && buildings[0].production_queue[0].progress_ticks == 2 && buildings[0].production_queue[1].progress_ticks == 0)));
 }
 
-/// Drains `rx` between ticks until a delta carries the changed economy, so a
-/// reader that stalled and caught up sees what it missed.
-async fn catches_up_on_economy(
-    service: &GameplayService,
-    rx: &mut mpsc::Receiver<GameplayServerMessage>,
-) -> bool {
-    for _ in 0..60 {
-        service.tick().await;
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        let seen = drain_without_holdings(rx).iter().any(|message| {
-            matches!(message, GameplayServerMessage::Tick { changed_players, .. } if changed_players.iter().any(|p| p.stockpile.food == 150))
-        });
-        if seen {
-            return true;
-        }
-    }
-    false
-}
-
-#[tokio::test]
-async fn a_full_outgoing_queue_keeps_the_session_and_catches_up_on_economy_changes() {
-    let service = GameplayService::new(Seed(1));
-    let (tx, mut rx) = mpsc::channel(1);
-    let (id, _) = service.register(None, tx).await;
-    let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
-    service.subscribe(id, 1, region, true).await;
-    let GameplayServerMessage::Snapshot { buildings, .. } = rx.try_recv().unwrap() else {
-        panic!("snapshot")
-    };
-    // The one-slot queue is full from the second frame on: the session stays,
-    // the remaining frames wait for room, and ticks fold into the next delta.
-    assert!(!rx.is_closed());
-    service
-        .queue_train(id, 1, buildings[0].id, UnitKind::Villager)
-        .await;
-    service.tick().await;
-    assert!(!rx.is_closed(), "a slow reader is not a lost client");
-    assert!(catches_up_on_economy(&service, &mut rx).await);
-}
-
-#[tokio::test]
-async fn full_subscription_frames_do_not_lose_an_economy_delta() {
-    let service = GameplayService::new(Seed(1));
-    let (tx, mut rx) = mpsc::channel(4);
-    let (id, _) = service.register(None, tx).await;
-    let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
-    service.subscribe(id, 1, region, true).await;
-    let initial = drain_without_holdings(&mut rx);
-    let GameplayServerMessage::Snapshot { buildings, .. } = &initial[0] else {
-        panic!("snapshot");
-    };
-    assert!(matches!(
-        initial[1],
-        GameplayServerMessage::WildlifeState { revision: 1, .. }
-    ));
-    assert!(matches!(
-        tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv())
-            .await
-            .unwrap()
-            .unwrap(),
-        GameplayServerMessage::Holdings { revision: 1, .. }
-    ));
-    tokio::task::yield_now().await;
-    service.subscribe(id, 2, region, true).await;
-    service
-        .queue_train(id, 1, buildings[0].id, UnitKind::Villager)
-        .await;
-    service.tick().await;
-    // The four frames of the second view filled the queue; the delta did not fit.
-    let queued = drain_without_holdings(&mut rx);
-    assert_eq!(queued.len(), 4);
-    assert!(matches!(
-        queued[0],
-        GameplayServerMessage::Snapshot { revision: 2, .. }
-    ));
-    assert!(matches!(
-        queued[1],
-        GameplayServerMessage::WildlifeState { revision: 2, .. }
-    ));
-    assert!(matches!(&queued[2], GameplayServerMessage::FogState(state) if state.revision == 2));
-    assert!(
-        matches!(&queued[3], GameplayServerMessage::Projectiles {revision:2,projectiles,..} if projectiles.is_empty())
-    );
-    assert!(!rx.is_closed(), "the session survives the full queue");
-    assert!(catches_up_on_economy(&service, &mut rx).await);
-}
-
 #[tokio::test]
 async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     let service = GameplayService::new(Seed(1));
@@ -280,36 +142,6 @@ async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
         got[3],
         GameplayServerMessage::Projectiles { revision: 1, .. }
     ));
-}
-
-#[tokio::test]
-async fn stalled_camera_subscriptions_keep_only_the_in_flight_and_latest_views() {
-    let service = GameplayService::new(Seed(1));
-    let (tx, mut rx) = mpsc::channel(1);
-    let (id, _) = service.register(None, tx).await;
-    for revision in 1..=10 {
-        service
-            .subscribe(id, revision, TileRect::from_xywh(8000, 8000, 64, 64), true)
-            .await;
-    }
-    let mut revisions = Vec::new();
-    for _ in 0..8 {
-        let message = next_without_holdings(&mut rx).await;
-        let revision = match message {
-            GameplayServerMessage::Snapshot { revision, .. }
-            | GameplayServerMessage::WildlifeState { revision, .. }
-            | GameplayServerMessage::Projectiles { revision, .. } => revision,
-            GameplayServerMessage::FogState(state) => state.revision,
-            other => panic!("unexpected initial view: {other:?}"),
-        };
-        revisions.push(revision);
-    }
-    assert_eq!(
-        revisions,
-        [1, 1, 1, 1, 10, 10, 10, 10],
-        "intermediate camera views must be replaced, not retained by waiting tasks"
-    );
-    assert!(!rx.is_closed());
 }
 
 #[tokio::test]

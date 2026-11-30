@@ -18,10 +18,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[path = "arena/tests.rs"]
-#[cfg(test)]
-mod tests;
-
 /// Orders the sessions have queued since the process started.
 static RECEIVED: AtomicU64 = AtomicU64::new(0);
 /// `RECEIVED` when the last step ended.

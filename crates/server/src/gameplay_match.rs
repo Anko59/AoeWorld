@@ -474,8 +474,6 @@ pub use headless::{HeadlessError, HeadlessMatch, HeadlessPlan};
 pub use rules::{MatchError, MatchRules, StartUnits};
 pub(crate) use seats::fresh_seed;
 use seats::place_villages;
-#[cfg(test)]
-use seats::ring_tiles;
 pub(crate) use skirmish::Skirmish;
 pub use stats::telemetry::MatchTelemetryRow;
 pub(crate) use stats::telemetry::{MatchTelemetry, append_client};

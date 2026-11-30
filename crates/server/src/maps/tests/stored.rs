@@ -1,10 +1,7 @@
 //! Packages stored on disk and a server over them, for the tests of their opening.
 use super::super::height_bounds;
 use super::{elevation_overview, modeled_source_package};
-use crate::{
-    AppState,
-    map_store::{MapStoreError, PageResidency},
-};
+use crate::AppState;
 use aoe_map::{EnvironmentPage, EnvironmentPageKey, MapPackage};
 use axum::{
     extract::{Path, State},
@@ -105,20 +102,4 @@ pub(super) async fn served_bounds(
     assert_eq!(payload["content_hash"], hash);
     let level = |name: &str| payload[name].as_i64().expect("height level");
     Ok((level("minimum_height_level"), level("maximum_height_level")))
-}
-
-/// Why the package does not open, after checking that the endpoint refuses its
-/// bounds for the same reason and that nothing stays registered.
-pub(super) async fn refused_opening(
-    state: &AppState,
-    directory: &FsPath,
-    package: &MapPackage,
-) -> MapStoreError {
-    let error = PageResidency::open(directory, package, &|| false).expect_err("refused opening");
-    assert_eq!(
-        served_bounds(state, package).await,
-        Err((StatusCode::NOT_FOUND, error.to_string()))
-    );
-    assert_eq!(state.page_residencies.write().await.len(), 0);
-    error
 }

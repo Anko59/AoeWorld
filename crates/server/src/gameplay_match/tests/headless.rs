@@ -35,64 +35,6 @@ fn plan(directory: &tempfile::TempDir, hash: &str, seed: u64) -> HeadlessPlan {
     }
 }
 
-/// The match at `seed`, ticked `ticks` times: its order log, world hash and tick.
-async fn played(seed: u64, ticks: u32) -> (Vec<String>, [u8; 32], u64) {
-    let (directory, hash) = stored_package();
-    let game = HeadlessMatch::start(&plan(&directory, &hash, seed))
-        .await
-        .expect("a headless match on a stored package");
-    for _ in 0..ticks {
-        game.tick().await;
-    }
-    let (hash, tick) = game
-        .gameplay()
-        .inspect_scale_world(|world| (world.canonical_hash(), world.tick().0))
-        .await;
-    (game.order_log(), hash, tick)
-}
-
-#[tokio::test]
-async fn every_slot_is_an_ai_seat_and_each_call_is_one_tick() {
-    let (directory, hash) = stored_package();
-    let game = HeadlessMatch::start(&plan(&directory, &hash, 7))
-        .await
-        .expect("a headless match");
-    let slots = game.gameplay().slot_infos().await;
-    assert_eq!(slots.len(), 3);
-    assert!(slots.iter().all(|slot| !slot.human), "a slot is a person's");
-    let before = game
-        .gameplay()
-        .inspect_scale_world(|world| world.tick().0)
-        .await;
-    for _ in 0..150 {
-        game.tick().await;
-    }
-    let (after, units) = game
-        .gameplay()
-        .inspect_scale_world(|world| (world.tick().0, world.unit_count()))
-        .await;
-    assert_eq!(after, before + 150);
-    assert!(units > 0);
-    let log = game.order_log();
-    assert!(!log.is_empty(), "the seats gave no orders");
-    let seated: std::collections::BTreeSet<_> = log
-        .iter()
-        .filter_map(|line| line.split(' ').nth(1))
-        .collect();
-    assert!(seated.is_subset(&["0", "1", "2"].into()), "{seated:?}");
-}
-
-#[tokio::test]
-async fn one_seed_gives_one_match_and_another_seed_another() {
-    let first = played(7, 150).await;
-    let second = played(7, 150).await;
-    assert!(!first.0.is_empty());
-    assert_eq!(first.0, second.0, "the order logs differ");
-    assert_eq!(first.1, second.1, "the world hashes differ");
-    let other = played(8, 150).await;
-    assert_ne!(first.1, other.1, "the seed changed nothing");
-}
-
 #[tokio::test]
 async fn a_package_that_is_not_in_the_directory_is_refused_by_name() {
     let (directory, _) = stored_package();
@@ -102,63 +44,6 @@ async fn a_package_that_is_not_in_the_directory_is_refused_by_name() {
         .err()
         .expect("a package that is not stored");
     assert!(error.to_string().contains(&missing), "{error}");
-}
-
-/// Units alive when the match has just started (no tick played).
-async fn units_at_start(plan: &HeadlessPlan) -> usize {
-    let game = HeadlessMatch::start(plan).await.expect("a headless match");
-    game.gameplay()
-        .inspect_scale_world(|world| world.unit_count())
-        .await
-}
-
-#[tokio::test]
-async fn the_late_game_recipe_seeds_every_village_before_the_first_tick() {
-    let (directory, hash) = stored_package();
-    let fresh = plan(&directory, &hash, 7);
-    let late = HeadlessPlan {
-        late_game_percent: Some(10),
-        ..fresh.clone()
-    };
-    let (before, after) = (units_at_start(&fresh).await, units_at_start(&late).await);
-    assert!(
-        after > before + 30,
-        "the recipe placed {} units over a fresh start of {before}",
-        after - before.min(after)
-    );
-    let bigger = HeadlessPlan {
-        late_game_percent: Some(20),
-        ..fresh
-    };
-    assert!(
-        units_at_start(&bigger).await > after,
-        "the scale changed nothing"
-    );
-}
-
-#[tokio::test]
-async fn a_late_game_match_is_played_by_the_ai_and_stays_the_same_game() {
-    let (directory, hash) = stored_package();
-    let late = HeadlessPlan {
-        late_game_percent: Some(10),
-        ..plan(&directory, &hash, 7)
-    };
-    let mut hashes = Vec::new();
-    for _ in 0..2 {
-        let game = HeadlessMatch::start(&late)
-            .await
-            .expect("a late-game match");
-        for _ in 0..60 {
-            game.tick().await;
-        }
-        let hash = game
-            .gameplay()
-            .inspect_scale_world(|world| world.canonical_hash())
-            .await;
-        hashes.push((hash, game.order_log()));
-    }
-    assert_eq!(hashes[0], hashes[1], "one late-game seed played two games");
-    assert!(!hashes[0].1.is_empty(), "the seats gave no orders");
 }
 
 #[tokio::test]

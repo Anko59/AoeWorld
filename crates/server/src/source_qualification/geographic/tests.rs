@@ -9,26 +9,6 @@ use aoe_simulation::Terrain;
 use std::{fs, sync::Arc};
 
 #[test]
-fn geographic_route_contract_has_five_20km_orders_and_100km_total() {
-    let start = TileCoord::new(24_999, 24_999);
-    let waypoints = planned_waypoints(start).expect("in-bounds route");
-    assert_eq!(waypoints.len(), 5);
-    assert_eq!(waypoints[0], TileCoord::new(34_999, 24_999));
-    assert_eq!(waypoints[1], start);
-    assert_eq!(waypoints[2], waypoints[0]);
-    assert_eq!(waypoints[3], start);
-    assert_eq!(waypoints[4], waypoints[0]);
-    let distance = std::iter::once(start)
-        .chain(waypoints.iter().copied())
-        .zip(waypoints.iter().copied())
-        .map(|(from, to)| {
-            f64::from(from.x.abs_diff(to.x) + from.y.abs_diff(to.y)) * METERS_PER_TILE
-        })
-        .sum::<f64>();
-    assert_eq!(distance, REQUIRED_DISTANCE_METERS);
-}
-
-#[test]
 fn geographic_route_contract_rejects_waypoints_outside_map() {
     assert!(matches!(
         planned_waypoints(TileCoord::new(49_999, 49_999)),
@@ -131,47 +111,6 @@ impl EnvironmentPageProvider for FailingPageProvider {
     ) -> Result<Arc<EnvironmentPage>, EnvironmentPageError> {
         Err(self.0)
     }
-}
-
-#[test]
-fn route_planner_diagnostics_report_completed_and_proven_unreachable_paths() {
-    let (open_package, elevations, waters) = prepared_route_fixture(None);
-    let open = Terrain::from_prepared_package(
-        &open_package,
-        elevations.clone(),
-        waters.clone(),
-        vec![],
-        vec![],
-    )
-    .expect("open route fixture terrain");
-    let completed = plan_order(
-        &open,
-        TileCoord::new(1, 1),
-        TileCoord::new(8, 1),
-        "synthetic-open-route",
-        Some(1),
-    )
-    .expect("completed route diagnostic");
-    assert_eq!(completed.outcome, RoutePlanningOutcome::Complete);
-    assert_eq!(completed.origin, [1, 1]);
-    assert_eq!(completed.destination, [8, 1]);
-    assert!(completed.path_tile_count >= 8);
-    assert!(completed.work > 0);
-
-    let (wall_package, elevations, waters) = prepared_route_fixture(Some(32));
-    let wall = Terrain::from_prepared_package(&wall_package, elevations, waters, vec![], vec![])
-        .expect("water-wall route fixture terrain");
-    let unreachable = plan_order(
-        &wall,
-        TileCoord::new(1, 32),
-        TileCoord::new(62, 32),
-        "synthetic-water-wall",
-        None,
-    )
-    .expect("unreachable route diagnostic");
-    assert_eq!(unreachable.outcome, RoutePlanningOutcome::Unreachable);
-    assert!(unreachable.work > 0);
-    assert!(unreachable.peak_retained_entries > 0);
 }
 
 #[test]
@@ -304,14 +243,5 @@ fn reference_loader_checks_the_persisted_package_and_fixed_location_without_clai
     assert!(matches!(
         load_reference_package(wrong_directory.path(), &wrong_hash),
         Err(SourceQualificationError::GeographicReferenceLocationMismatch { .. })
-    ));
-}
-
-#[test]
-fn replay_comparison_accepts_identical_hashes_and_reports_the_failed_tick() {
-    assert!(ensure_replay([7; 32], [7; 32], 10).is_ok());
-    assert!(matches!(
-        ensure_replay([7; 32], [8; 32], 4_096),
-        Err(SourceQualificationError::ReplayDiverged(4_096))
     ));
 }

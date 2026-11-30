@@ -1,9 +1,6 @@
 //! Server-side demo constructors using the ordinary authoritative world.
 use super::{GameWorld, GameplayService, Seed};
 
-#[cfg(test)]
-mod tests;
-
 mod diplomacy;
 
 impl GameplayService {

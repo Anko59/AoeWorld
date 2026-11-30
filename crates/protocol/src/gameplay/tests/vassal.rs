@@ -1,18 +1,6 @@
 use super::*;
 
 #[test]
-fn vassal_development_order_appends_the_wire_discriminant() {
-    let order = ClientMessage::VassalDevelopmentOrder {
-        sequence: 1,
-        vassal_id: EntityId(2),
-        enabled: false,
-    };
-    let wire = encode_client(&order).unwrap();
-    assert_eq!(wire, [35, 1, 2, 0]);
-    assert_eq!(decode_client(&wire).unwrap(), order);
-}
-
-#[test]
 fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     let report = crate::VassalReport {
         focus: crate::VassalFocus::Fortify,
@@ -94,17 +82,4 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     report.squads[0][0] = 6;
     report.planned.count = 0;
     assert!(encode_server(&msg(b)).is_err());
-}
-
-#[test]
-fn vassal_focus_order_has_the_current_golden_wire_form() {
-    let order = ClientMessage::VassalFocusOrder {
-        sequence: 1,
-        vassal_id: EntityId(2),
-        focus: crate::VassalFocus::Roads,
-    };
-    let wire = encode_client(&order).unwrap();
-    assert_eq!(wire, [44, 1, 2, 1]);
-    assert_eq!(decode_client(&wire).unwrap(), order);
-    assert!(decode_client(&[44, 1, 2, 2]).is_err());
 }

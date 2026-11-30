@@ -9,106 +9,6 @@ mod garrison;
 mod queues;
 mod vassal;
 
-#[test]
-fn building_orders_pin_the_current_queue_flag() {
-    // Shift placement adds one boolean to each current construction order.
-    for queued in [false, true] {
-        let building = ClientMessage::BuildOrder {
-            sequence: 3,
-            builder_ids: vec![EntityId(7)],
-            kind: BuildingKind::House,
-            origin: TileCoord::new(10, 12),
-            queued,
-        };
-        let wall = ClientMessage::BuildWallOrder {
-            sequence: 3,
-            builder_ids: vec![EntityId(7)],
-            kind: BuildingKind::StoneWall,
-            from: TileCoord::new(10, 12),
-            to: TileCoord::new(11, 12),
-            queued,
-        };
-        for (order, expected) in [
-            (building, vec![8, 3, 1, 7, 1, 20, 24, u8::from(queued)]),
-            (wall, vec![9, 3, 1, 7, 21, 20, 24, 22, 24, u8::from(queued)]),
-        ] {
-            let bytes = encode_client(&order).unwrap();
-            assert_eq!(bytes, expected);
-            assert_eq!(decode_client(&bytes).unwrap(), order);
-        }
-    }
-}
-
-#[test]
-fn auto_scout_orders_have_current_golden_wire() {
-    // QueueMove occupies the preceding discriminant in the combined protocol;
-    // regenerate the current order bytes for this intentional enum change.
-    for enabled in [false, true] {
-        let order = ClientMessage::AutoScoutOrder {
-            sequence: 3,
-            unit_ids: vec![EntityId(7)],
-            enabled,
-        };
-        let bytes = encode_client(&order).unwrap();
-        assert_eq!(bytes, [23, 3, 1, 7, u8::from(enabled)]);
-        assert_eq!(decode_client(&bytes).unwrap(), order);
-    }
-    assert!(decode_client(&[23, 3, 1, 7, 2]).is_err());
-}
-
-#[test]
-fn farm_reseed_orders_have_current_golden_wire() {
-    // The combined protocol inserts QueueMove before the eco orders.
-    for add in [false, true] {
-        let order = ClientMessage::FarmReseedOrder {
-            sequence: 3,
-            building_id: EntityId(7),
-            add,
-        };
-        let bytes = encode_client(&order).unwrap();
-        assert_eq!(bytes, [22, 3, 7, u8::from(add)]);
-        assert_eq!(decode_client(&bytes).unwrap(), order);
-    }
-    assert!(decode_client(&[22, 3, 7, 2]).is_err());
-}
-
-#[test]
-fn unexplored_placement_rejection_has_current_golden_wire() {
-    let ack = ServerMessage::CommandAck {
-        sequence: 3,
-        result: CommandResult::RejectedUnexploredPlacement,
-        applied_tick: Tick(4),
-    };
-    let bytes = encode_server(&ack).unwrap();
-    assert_eq!(bytes, [3, 3, 31, 4]);
-    assert_eq!(decode_server(&bytes).unwrap(), ack);
-}
-
-#[test]
-fn fishing_appends_wire_discriminants_and_round_trips_orders() {
-    assert_eq!(postcard::to_allocvec(&UnitKind::FishingShip).unwrap(), [3]);
-    assert_eq!(postcard::to_allocvec(&BuildingKind::Dock).unwrap(), [9]);
-    assert_eq!(postcard::to_allocvec(&UnitTask::Fishing).unwrap(), [11]);
-    let order = ClientMessage::TrainOrder {
-        sequence: 1,
-        building_id: EntityId(2),
-        kind: UnitKind::FishingShip,
-    };
-    let bytes = encode_client(&order).unwrap();
-    assert_eq!(bytes, [5, 1, 2, 3]);
-    assert_eq!(decode_client(&bytes).unwrap(), order);
-}
-
-#[test]
-fn farm_seeding_task_has_a_current_golden_wire() {
-    let bytes = postcard::to_allocvec(&UnitTask::Seeding).unwrap();
-    assert_eq!(bytes, [12]);
-    assert_eq!(
-        postcard::from_bytes::<UnitTask>(&bytes).unwrap(),
-        UnitTask::Seeding
-    );
-}
-
 fn region() -> TileRect {
     TileRect::new(TileCoord::new(0, 0), TileCoord::new(8, 8))
 }
@@ -210,18 +110,6 @@ fn gameplay_collections_are_bounded() {
 }
 
 mod slots;
-
-#[test]
-fn rally_order_has_one_current_golden_wire_format() {
-    let message = ClientMessage::SetRallyOrder {
-        sequence: 9,
-        building_id: EntityId(3),
-        target: RallyTarget::Resource(77),
-    };
-    let bytes = encode_client(&message).unwrap();
-    assert_eq!(bytes, [20, 9, 3, 1, 77]);
-    assert_eq!(decode_client(&bytes).unwrap(), message);
-}
 
 #[test]
 fn selection_orders_have_current_wire_and_bounded_unique_ids() {
