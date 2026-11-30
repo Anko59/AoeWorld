@@ -96,7 +96,7 @@ pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
             Step::Architecture => checked("architecture", &|root| {
                 crate::architecture::check_with_source(root, &source)
             })?,
-            Step::Docs => checked("docs", &crate::gates::docs_check)?,
+            Step::Docs => checked("docs", &crate::gates::docs_gate)?,
             Step::Clippy => cargo("clippy native", &clippy, 600)?,
             Step::WasmCheck => cargo("wasm check", &crate::native::wasm_check_args(), 600)?,
         }

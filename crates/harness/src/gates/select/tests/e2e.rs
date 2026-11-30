@@ -53,7 +53,7 @@ fn decide_small(items: &[&str]) -> (E2eTier, u32, Vec<String>, String) {
 
 #[test]
 fn every_spec_file_on_disk_has_exactly_one_tier_and_every_listed_path_exists() {
-    let problems = tiers().disk_problems();
+    let problems = crate::gates::pins::e2e_tiers(&root()).expect("pin");
     assert!(
         problems.is_empty(),
         "gates/e2e-tiers.json and browser/tests disagree:\n{}",

@@ -299,24 +299,9 @@ fn every_job_the_registry_runs_on_pull_requests_has_a_rule_or_is_static() {
 
 #[test]
 fn every_tracked_path_has_a_rule() {
-    let output = Command::new("git")
-        .current_dir(root())
-        .args(["ls-files", "-z"])
-        .output()
-        .expect("git");
-    assert!(output.status.success(), "git ls-files failed");
-    let rules = rules();
-    let graph = graph();
-    let mut unknown = BTreeSet::new();
-    for path in String::from_utf8(output.stdout).expect("utf-8").split('\0') {
-        if !path.is_empty() && rules.classify(path, |p| graph.owner(p)) == rules::Class::Unknown {
-            unknown.insert(path.split('/').next().unwrap_or(path).to_owned());
-        }
-    }
-    assert!(
-        unknown.is_empty(),
-        "no gates/ci-rules.json rule covers these top-level paths: {unknown:?}"
-    );
+    // The pin is a light gate (`make docs-check`); the harness tests run the same function.
+    let problems = crate::gates::pins::unruled_paths(&root()).expect("pin");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]

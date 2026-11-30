@@ -223,7 +223,6 @@ impl Tiers {
 
     /// What is wrong between the data and the specs on disk, as one instruction per problem:
     /// the other session that adds or removes a spec edits the data in the same pull request.
-    #[cfg(test)]
     pub(crate) fn disk_problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
         let listed: Vec<&String> = self.pull_request.iter().chain(&self.post_merge).collect();
