@@ -5,6 +5,7 @@ mod ci_setup;
 mod ci_speed;
 mod classification;
 mod job_mapping;
+mod light_gates_make;
 mod local_cadences;
 mod long;
 mod placement;
