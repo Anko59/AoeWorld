@@ -169,7 +169,7 @@ test-harness-steps:
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail
 
 test-unit-steps:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- test-unit
+	@$(DOCKER_RUN) $(if $(CARGO_BUILD_JOBS),env $(call MOUNT_QUOTE,CARGO_BUILD_JOBS=$(CARGO_BUILD_JOBS))) cargo run --locked -p aoe-harness -- test-unit
 
 # Focused iteration; the full test-unit gate remains unchanged.
 .PHONY: test-game-focused test-game-focused-steps

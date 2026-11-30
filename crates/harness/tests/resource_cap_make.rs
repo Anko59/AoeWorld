@@ -16,6 +16,7 @@ fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
             let mut command = Command::new("make");
             command
                 .current_dir(workspace.path())
+                .env("CARGO_BUILD_JOBS", "1")
                 .args(["--dry-run", target]);
             for name in [
                 "MAKEFLAGS",
@@ -44,6 +45,12 @@ fn snapshot_containers_always_have_memory_swap_and_cpu_shares_without_quotas() {
             );
             assert!(text.contains("resource-runner' --run"), "{target}: {text}");
             assert!(!text.contains("--cpus"), "{target}: {text}");
+            if target == "test-unit-steps" {
+                assert!(
+                    text.contains("env 'CARGO_BUILD_JOBS=1' cargo run"),
+                    "{text}"
+                );
+            }
         }
     }
     assert!(!workspace.path().join("target").exists());

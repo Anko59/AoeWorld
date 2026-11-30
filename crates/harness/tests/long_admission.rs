@@ -106,6 +106,8 @@ fn long_lock_does_not_block_short_make_target() {
     let output = Command::new("make")
         .current_dir(root)
         .env("PATH", path)
+        .env_remove("CI")
+        .env_remove("AOE_BRANCH_GATES")
         .args(["--no-print-directory", "fmt-check"])
         .output()
         .unwrap();
