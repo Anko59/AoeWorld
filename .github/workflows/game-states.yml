@@ -1,0 +1,61 @@
+name: AoeWorld game states
+
+# The nightly long game: one game on the owner's real map (restored from the Actions cache that game-map.yml seeds), every
+# seat played by the Rust AI, long enough that the late game happens. It saves three states (early, middle, late) with the
+# game's own save format, plays each one twice and keeps only those that load and replay the same way. The set goes to the
+# Actions cache ONLY (`game-states-<map>-<save format>-<date>-<run>`): a state holds the units and buildings of a game on
+# a map that carries a CC BY-SA 4.0 layer, so it is never an artifact, a release or a commit (docs/scale/game-states.md).
+# The game-score job of ci.yml restores the newest set and plays one scenario per state; cache-trim.yml keeps two sets.
+# With no map in the cache the job says so in its summary and ends green. Started by hand (`gh workflow run game-states.yml`)
+# it also brings the states back after a change of the save format, without waiting for the night.
+on:
+  schedule:
+    - cron: '41 1 * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'Game minutes of the early, middle and late states, comma separated (empty: 10,25,45)'
+        default: ''
+      wall-minutes:
+        description: 'Wall minutes the long game may take (empty: 75)'
+        default: ''
+      seats:
+        description: 'Seats, all the Rust AI (empty: 100)'
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-states
+  cancel-in-progress: false
+
+jobs:
+  long-game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: ./.github/actions/docker-setup
+      - uses: ./.github/actions/rust-cache-restore
+        with:
+          leg: perf
+      - uses: ./.github/actions/game-map-restore
+      - id: play
+        env:
+          MINUTES: ${{ inputs.minutes }}
+          WALL: ${{ inputs.wall-minutes }}
+          SEATS: ${{ inputs.seats }}
+        # The inputs are numbers and commas: nothing else reaches the command line of the container.
+        run: |
+          [[ "$MINUTES$WALL$SEATS" =~ ^[0-9,]*$ ]] || { echo "::error::the inputs are numbers"; exit 1; }
+          make game-states GAME_STATES_ARGS="${MINUTES:+--minutes $MINUTES} ${WALL:+--wall-minutes $WALL} ${SEATS:+--seats $SEATS}"
+      - name: Save the set to the Actions cache
+        if: steps.play.outputs.saved == 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: .cache/game-states
+          key: ${{ steps.play.outputs.key }}

@@ -3,6 +3,7 @@
 //! reported; the runner plays any of them the same way. A new scenario is one
 //! more constant below, plus a `Start` when it needs a different beginning.
 use super::staging::Staging;
+use super::states::Moment;
 use std::collections::BTreeSet;
 
 mod anatolia;
@@ -14,9 +15,9 @@ mod tests;
 pub(super) enum Start {
     /// One village per seat, every seat from the first minute.
     Fresh,
-    /// The owner's late game seeded around every village (`late_game.rs`),
-    /// at this scale in percent.
-    LateGame { percent: u32 },
+    /// A state of last night's long game, resumed from the Actions cache (`states`): the game's
+    /// own save, every seat played by the Rust AI again.
+    State(Moment),
     /// No village and no AI seat: armies placed and ordered by hand at a real choke of the map
     /// (`staging`), played with the clock and nothing else.
     Staged(&'static Staging),
@@ -77,26 +78,49 @@ pub(super) const NATURAL: Scenario = Scenario {
     note: "",
 };
 
-/// The owner's late game seeded on every village (about 9,600 units at the
-/// full recipe), every seat played by the Rust AI. The first game minute is
-/// the warm-up: the 3,800 villagers all walk to work at once and the AI
-/// brains take their first decisions. The Steward and the General start
-/// working and the armies meet in the second minute, which is the window.
-pub(super) const LATE: Scenario = Scenario {
-    id: "late",
-    what: "the late-game recipe on every village, every seat played by the Rust AI",
-    start: Start::LateGame { percent: 100 },
-    ticks: 1_200,
-    spans: &[Span {
-        id: "late",
-        from: 600,
-        to: 1_200,
-    }],
-    hash_every: 10,
-    sample_every: 50,
-    fixed_workers: None,
-    note: "",
-};
+/// A window of play from one state of the nightly long game, every seat played by the Rust AI.
+/// The AI brains start with no memory of their own and read the world again, so the first 100 ticks
+/// (ten game seconds) are the warm-up; the window is the next 400 (forty game seconds).
+const STATE_SPANS: &[Span] = &[Span {
+    id: "window",
+    from: 100,
+    to: 500,
+}];
+
+const fn from_state(id: &'static str, what: &'static str, moment: Moment) -> Scenario {
+    Scenario {
+        id,
+        what,
+        start: Start::State(moment),
+        ticks: 500,
+        spans: STATE_SPANS,
+        hash_every: 10,
+        sample_every: 50,
+        fixed_workers: None,
+        note: "",
+    }
+}
+
+/// The early state of last night's long game (about game minute 10).
+pub(super) const STATE_EARLY: Scenario = from_state(
+    "state-early",
+    "the early state of last night's long game, every seat played by the Rust AI",
+    Moment::Early,
+);
+
+/// The middle state of last night's long game (about game minute 25).
+pub(super) const STATE_MIDDLE: Scenario = from_state(
+    "state-middle",
+    "the middle state of last night's long game, every seat played by the Rust AI",
+    Moment::Middle,
+);
+
+/// The late state of last night's long game (about game minute 45).
+pub(super) const STATE_LATE: Scenario = from_state(
+    "state-late",
+    "the late state of last night's long game, every seat played by the Rust AI",
+    Moment::Late,
+);
 
 /// An army of Militia crosses the real choke of `anatolia::CHOKE`, ordered to the far side as one
 /// formation: the ability to cross a choke, with nothing else going on. The window is the whole
@@ -136,7 +160,14 @@ pub(super) const BATTLE: Scenario = Scenario {
 };
 
 /// Every scenario, in the order of the report.
-pub(super) const ALL: [&Scenario; 4] = [&NATURAL, &LATE, &MARCH, &BATTLE];
+pub(super) const ALL: [&Scenario; 6] = [
+    &NATURAL,
+    &STATE_EARLY,
+    &STATE_MIDDLE,
+    &STATE_LATE,
+    &MARCH,
+    &BATTLE,
+];
 
 pub(super) fn find(id: &str) -> Result<&'static Scenario, String> {
     ALL.iter()
@@ -189,11 +220,11 @@ impl Scenario {
         at
     }
 
-    /// The scale of the late-game recipe, `over` (a flag) taking precedence.
-    pub fn late_percent(&self, over: Option<u32>) -> Option<u32> {
+    /// The moment of the long game a scenario resumes, `None` for any other start.
+    pub fn moment(&self) -> Option<Moment> {
         match self.start {
+            Start::State(moment) => Some(moment),
             Start::Fresh | Start::Staged(_) => None,
-            Start::LateGame { percent } => Some(over.unwrap_or(percent)),
         }
     }
 
@@ -202,7 +233,7 @@ impl Scenario {
     pub fn map(&self) -> Option<&'static str> {
         match self.start {
             Start::Staged(staging) => Some(staging.map),
-            Start::Fresh | Start::LateGame { .. } => None,
+            Start::Fresh | Start::State(_) => None,
         }
     }
 
@@ -220,12 +251,13 @@ impl Scenario {
         }
     }
 
-    /// Seats in the match: `requested` (a flag) for a match played by the AI, the armies' own for
-    /// a staged scenario.
+    /// Seats in the match: `requested` (a flag) for a fresh match played by the AI (a resumed
+    /// state has the seats it was saved with, which the run reports), the armies' own for a staged
+    /// scenario.
     pub fn seats(&self, requested: usize) -> usize {
         match self.start {
             Start::Staged(staging) => staging.seats(),
-            Start::Fresh | Start::LateGame { .. } => requested,
+            Start::Fresh | Start::State(_) => requested,
         }
     }
 

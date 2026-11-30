@@ -5,7 +5,7 @@
 //! `launch` and `install`, and leaves the loop to the caller: every call of
 //! `HeadlessMatch::tick` is one `GameplayService::tick`, whenever the caller
 //! wants it. Every slot is an AI seat played by the Rust AI in process.
-use super::{MatchRules, StartUnits, install, launch};
+use super::{MatchRules, StartUnits, install, launch, saves};
 use crate::{AiRuntime, AppState, Config, GameplayService};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::GameWorld;
@@ -33,6 +33,21 @@ pub struct HeadlessPlan {
     /// costs one serialization per order on the tick path: off, a run is timed
     /// as a live server runs.
     pub record_orders: bool,
+}
+
+/// What `HeadlessMatch::save` wrote. Its type is not exported: a caller reads the fields.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SavedState {
+    pub id: String,
+    /// The tick the game was saved at, counted in reference ticks (ten a game second).
+    pub tick: u64,
+    pub units: usize,
+    pub buildings: usize,
+    pub seats: usize,
+    /// Size of the `.save` file.
+    pub bytes: u64,
+    /// The map package the save is bound to.
+    pub map_hash: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -126,6 +141,66 @@ impl HeadlessMatch {
         Ok(Self {
             _state: state,
             gameplay,
+        })
+    }
+
+    /// Resumes a save the way the game's main menu does (the same restore, the same warm-up) and
+    /// seats every slot with the Rust AI again: the AI brains start with no memory of their own
+    /// and read the world through their view, as after a resume in the game.
+    ///
+    /// `packages` holds the map package the save was made on, `saves` holds `<id>.save` and its
+    /// card `<id>.json`; `record_orders` is as in `HeadlessPlan`.
+    pub async fn resume(
+        packages: &Path,
+        saves: &Path,
+        id: &str,
+        record_orders: bool,
+    ) -> Result<Self, HeadlessError> {
+        let loaded = saves::read_save(saves, id).map_err(|(_, message)| HeadlessError(message))?;
+        let (state, package) = open(packages, &loaded.card.map_hash).await?;
+        let (_guard, cancelled) = crate::maps::request_cancellation();
+        let provider = crate::maps::page_residency(&state, &package, cancelled.clone())
+            .await
+            .map_err(|(_, message)| HeadlessError(message))?;
+        let directory = state.map_package_directory.clone();
+        let (service, _report) = tokio::task::spawn_blocking(move || {
+            saves::resume_service(
+                package,
+                provider.map(|value| value as Arc<dyn EnvironmentPageProvider>),
+                &loaded,
+                &|| cancelled.load(std::sync::atomic::Ordering::Acquire),
+                directory.as_deref(),
+                Config::sim_hz_from_env(),
+            )
+        })
+        .await
+        .map_err(|_| HeadlessError("the resume task failed".to_owned()))?
+        .map_err(|error| HeadlessError(error.to_string()))?;
+        service.ai_seats.record_orders(record_orders);
+        let gameplay = service.clone();
+        install(&state, service, AiRuntime::Rust).await;
+        Ok(Self {
+            _state: state,
+            gameplay,
+        })
+    }
+
+    /// Writes the match as it stands to `directory` with the game's own save format (`saves.rs`),
+    /// under a name that starts with `name`.
+    pub async fn save(&self, directory: &Path, name: &str) -> Result<SavedState, HeadlessError> {
+        let card = self
+            .gameplay
+            .save_game(directory.to_owned(), name.to_owned())
+            .await
+            .map_err(HeadlessError)?;
+        Ok(SavedState {
+            id: card.id,
+            tick: card.tick,
+            units: card.units,
+            buildings: card.buildings,
+            seats: card.opponents,
+            bytes: card.bytes,
+            map_hash: card.map_hash,
         })
     }
 

@@ -1,9 +1,10 @@
 //! The merge base against this branch, number by number. `service` numbers are whole numbers
 //! that depend on the game alone, so they are compared exactly: a number that differs is listed
 //! with both values and its change, the ones that do not are counted. Wall time and memory
-//! (`cost`) sit beside, labelled noisy and never judged; a cost per unit of service (`efficiency`)
-//! joins the compared numbers only when both sides counted instructions, and is left out on wall
-//! time (it is the seconds of `cost` divided by a count).
+//! (`cost`) are not compared at all: two sides on two runners (or under two loads) differ by tens
+//! of percent in a game that is the same in every number. A cost per unit of service
+//! (`efficiency`) joins the compared numbers only when both sides counted instructions, and is
+//! left out on wall time (it is the seconds of `cost` divided by a count).
 use super::numbers::{self, Better};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -66,8 +67,6 @@ pub(super) struct WindowDiff {
     pub changed: Vec<Row>,
     /// How many numbers have the same value on both sides.
     pub unchanged: usize,
-    /// Wall time and memory: noisy, shown, never judged.
-    pub noisy: Vec<Row>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,13 +138,6 @@ fn rows(base: &BTreeMap<String, Option<f64>>, branch: &BTreeMap<String, Option<f
     rows
 }
 
-const NOISY: [&str; 4] = [
-    "cost.tick_seconds",
-    "cost.tick_ms.p95",
-    "cost.peak_memory_mib",
-    "cost.instructions",
-];
-
 fn basis(window: Option<&Value>) -> Option<&str> {
     window?.pointer("/efficiency/basis")?.as_str()
 }
@@ -164,18 +156,9 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         &numbers_of(base_window, "efficiency", "efficiency"),
         &numbers_of(branch, "efficiency", "efficiency"),
     );
-    let cost = rows(
-        &numbers_of(base_window, "cost", "cost"),
-        &numbers_of(branch, "cost", "cost"),
-    );
-    // Wall time and memory, in the order of `NOISY`. A cost per unit of service on wall time is
-    // those seconds divided by a count: it says nothing more, so it is not shown.
-    let noisy: Vec<Row> = NOISY
-        .iter()
-        .filter_map(|path| cost.iter().find(|row| row.path == *path))
-        .filter(|row| row.base.is_some() || row.branch.is_some())
-        .cloned()
-        .collect();
+    // Wall time and memory are not compared: the two sides ran on different runners, or under a
+    // different load, so the rows said +64% on a game that was the same in every number. A cost
+    // per unit of service on wall time is those seconds divided by a count: not shown either.
     if counted {
         service.extend(efficiency);
     }
@@ -187,13 +170,28 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         to_tick: branch["to_tick"].as_u64().unwrap_or(0),
         changed,
         unchanged: same.iter().filter(|row| row.base.is_some()).count(),
-        noisy,
     }
 }
 
 /// What makes a scenario's numbers a different game, as the first difference in words.
 fn definition_difference(base: &Value, branch: &Value) -> Option<String> {
-    for key in ["seats", "seed", "ticks", "sample_every", "start"] {
+    // What a resumed state looked like when it loaded is a reading of the state, not its
+    // definition: the same state read by another census is the same game.
+    let defined = |scenario: &Value| -> Value {
+        let mut start = scenario["start"].clone();
+        if let Some(object) = start.as_object_mut() {
+            object.remove("description");
+        }
+        start
+    };
+    if defined(base) != defined(branch) {
+        return Some(format!(
+            "start is {} on the merge base and {} on this branch",
+            defined(base),
+            defined(branch)
+        ));
+    }
+    for key in ["seats", "seed", "ticks", "sample_every"] {
         if base[key] != branch[key] {
             return Some(format!(
                 "{key} is {} on the merge base and {} on this branch",

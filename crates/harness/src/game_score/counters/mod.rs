@@ -30,6 +30,9 @@ pub(super) struct Recorder {
     max_unit: u32,
     max_building: u32,
     buildings_born: u64,
+    /// The world's tick when the run began: a resumed state does not begin at 0, and the windows
+    /// count ticks of the run.
+    origin: u64,
     /// The watch at the choke of a staged scenario, and the units that fought for the first time
     /// since the last row (told by `blows`, which the driver calls after each tick).
     choke: Option<ChokeWatch>,
@@ -49,6 +52,7 @@ impl Recorder {
             max_unit: 0,
             max_building: 0,
             buildings_born: 0,
+            origin: 0,
             choke: None,
             fighters_new: 0,
             rows: Vec::new(),
@@ -75,6 +79,7 @@ impl Recorder {
     /// The match as it starts, before its first tick: the orders already given
     /// and the highest ids are known, and the first sample is taken.
     pub fn start(&mut self, world: &GameWorld) {
+        self.origin = world.tick().0;
         let _ = self.read(world);
         self.count_new_buildings(world);
         self.buildings_born = 0;
@@ -92,6 +97,7 @@ impl Recorder {
     pub fn sample(&mut self, world: &GameWorld) {
         self.buildings_born += self.count_new_buildings(world);
         let mut sample = sample::capture(world, self.seats, self.buildings_born);
+        sample.tick -= self.origin;
         sample.choke = self.choke.as_ref().map(ChokeWatch::totals);
         self.samples.push(sample);
     }

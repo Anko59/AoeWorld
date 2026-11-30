@@ -84,7 +84,7 @@ fn a_number_that_gains_or_loses_a_value_changes_without_a_direction() {
 }
 
 #[test]
-fn wall_time_and_memory_sit_beside_and_never_among_the_changed_numbers() {
+fn wall_time_and_memory_are_not_compared_at_all_a_game_the_same_in_every_number_is_the_same_game() {
     let base = standard();
     let mut branch = standard();
     set(
@@ -104,17 +104,16 @@ fn wall_time_and_memory_sit_beside_and_never_among_the_changed_numbers() {
     let diffs = compare(Some(&base), &branch);
     let early = find(&diffs, "natural", "early");
     assert!(early.changed.is_empty(), "{:?}", early.changed);
-    let noisy: Vec<&str> = early.noisy.iter().map(|row| row.path.as_str()).collect();
-    for expected in [
-        "cost.tick_seconds",
-        "cost.tick_ms.p95",
-        "cost.peak_memory_mib",
-    ] {
-        assert!(noisy.contains(&expected), "{expected} in {noisy:?}");
-    }
     assert!(
-        !noisy.contains(&"cost.instructions"),
-        "no instruction count on either side: no row"
+        early.unchanged > 0
+            && diffs
+                .iter()
+                .flat_map(|diff| &diff.windows)
+                .all(|window| window
+                    .changed
+                    .iter()
+                    .all(|row| !row.path.starts_with("cost."))),
+        "a cost is neither changed nor counted as unchanged"
     );
 }
 
@@ -132,10 +131,6 @@ fn a_cost_per_unit_of_service_is_judged_on_instructions_and_left_out_on_wall_tim
     let wall = compare(Some(&base), &branch);
     let early = find(&wall, "natural", "early");
     assert!(early.changed.is_empty(), "wall time is never judged");
-    assert!(
-        early.noisy.iter().all(|row| row.path.starts_with("cost.")),
-        "and it is the seconds divided by a count: not shown twice"
-    );
 
     let (mut base, mut branch) = (standard(), standard());
     for report in [&mut base, &mut branch] {
@@ -166,13 +161,6 @@ fn a_cost_per_unit_of_service_is_judged_on_instructions_and_left_out_on_wall_tim
     assert_eq!(paths(early), ["efficiency.per_arrival"]);
     assert_eq!(early.changed[0].direction(), Direction::Worse);
     assert_eq!(early.changed[0].label(), "cost per arrival");
-    assert!(
-        early
-            .noisy
-            .iter()
-            .any(|row| row.path == "cost.instructions"),
-        "the count itself is shown beside"
-    );
 }
 
 #[test]

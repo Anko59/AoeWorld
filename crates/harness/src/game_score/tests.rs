@@ -1,6 +1,6 @@
 use super::judge::{self, Comparison};
 use super::measure::{Digest, Measurement};
-use super::scenarios::{self, LATE, NATURAL};
+use super::scenarios::{self, NATURAL, STATE_LATE};
 use super::windows::{Cost, Efficiency, Minute, Service, WindowReport};
 use super::{Options, Plan, counts_for, resolve_hash, worker_counts};
 use clap::Parser;
@@ -54,6 +54,7 @@ pub(super) fn run(workers: usize, digests: Vec<Digest>) -> Measurement {
         workers,
         ticks: 100,
         seats: 3,
+        description: None,
         setup_seconds: 1.5,
         tick_seconds: 2.0,
         native_seconds: 4.5,
@@ -176,12 +177,12 @@ struct Cli {
 fn plan(scenario: &str) -> Plan {
     Plan {
         package_directory: PathBuf::from("packages here"),
+        states_directory: PathBuf::from("states here"),
         map_hash: "ab".repeat(32),
         scenario: scenario.to_owned(),
         seats: 7,
         ticks: 123,
         seed: 9,
-        late_percent: Some(25),
         workers: 3,
         hash_every: 4,
         sample_every: 5,
@@ -191,7 +192,7 @@ fn plan(scenario: &str) -> Plan {
 
 #[test]
 fn a_childs_plan_comes_back_the_same_through_the_command_line() {
-    for scenario in ["natural", "late"] {
+    for scenario in ["natural", "state-late"] {
         let plan = plan(scenario);
         let out = PathBuf::from("out/run.json");
         let args = plan.child_args(&out);
@@ -211,45 +212,43 @@ fn a_plan_without_flags_takes_everything_from_its_scenario() {
     assert_eq!(cli.options.scenario, None);
     let natural = cli.options.plan(&NATURAL, "hash", 1);
     assert_eq!(
-        (
-            natural.ticks,
-            natural.hash_every,
-            natural.sample_every,
-            natural.late_percent
-        ),
-        (
-            NATURAL.ticks,
-            NATURAL.hash_every,
-            NATURAL.sample_every,
-            None
-        )
+        (natural.ticks, natural.hash_every, natural.sample_every),
+        (NATURAL.ticks, NATURAL.hash_every, NATURAL.sample_every)
     );
-    let late = cli.options.plan(&LATE, "hash", 1);
-    assert_eq!(late.ticks, LATE.ticks);
+    let late = cli.options.plan(&STATE_LATE, "hash", 1);
+    assert_eq!(late.ticks, STATE_LATE.ticks);
     let flags = Cli::try_parse_from([
         "test",
         "--scenario",
-        "late",
+        "state-late",
         "--ticks",
         "99",
-        "--late-percent",
-        "5",
+        "--states-directory",
+        "somewhere",
         "--hash-every",
         "3",
     ])
     .expect("flags parse");
-    let plan = flags.options.plan(&LATE, "hash", 1);
-    assert_eq!(
-        (plan.ticks, plan.late_percent, plan.hash_every),
-        (99, Some(5), 3)
-    );
-    assert_eq!(plan.sample_every, LATE.sample_every);
+    let plan = flags.options.plan(&STATE_LATE, "hash", 1);
+    assert_eq!((plan.ticks, plan.hash_every), (99, 3));
+    assert_eq!(plan.states_directory, PathBuf::from("somewhere"));
+    assert_eq!(plan.sample_every, STATE_LATE.sample_every);
+}
+
+/// A states directory that holds a manifest with the given moments, made in this build's format.
+fn states_with(moments: &[super::states::Moment], map: &str) -> tempfile::TempDir {
+    let directory = tempfile::tempdir().expect("directory");
+    super::states::fixture(directory.path(), map, moments);
+    directory
 }
 
 #[test]
 fn no_scenario_flag_plays_the_pull_request_set_and_a_flag_plays_one() {
+    use super::states::Moment;
     let anatolia = scenarios::MARCH.map().expect("staged on a map");
-    let all = Cli::try_parse_from(["test"]).expect("parse");
+    let held = states_with(&Moment::ALL, anatolia);
+    let directory = held.path().to_str().expect("utf-8");
+    let all = Cli::try_parse_from(["test", "--states-directory", directory]).expect("parse");
     let ids = |options: &Options, map: &str| -> Vec<&'static str> {
         options
             .scenarios(map)
@@ -260,11 +259,35 @@ fn no_scenario_flag_plays_the_pull_request_set_and_a_flag_plays_one() {
     };
     assert_eq!(
         ids(&all.options, anatolia),
-        ["natural", "late", "march", "battle"]
+        [
+            "natural",
+            "state-early",
+            "state-middle",
+            "state-late",
+            "march",
+            "battle"
+        ]
     );
-    assert_eq!(ids(&all.options, "another"), ["natural", "late"]);
-    let one = Cli::try_parse_from(["test", "--scenario", "late"]).expect("parse");
-    assert_eq!(ids(&one.options, anatolia), ["late"]);
+    let other = states_with(&Moment::ALL, "another");
+    let all_elsewhere = Cli::try_parse_from([
+        "test",
+        "--states-directory",
+        other.path().to_str().expect("utf-8"),
+    ])
+    .expect("parse");
+    assert_eq!(
+        ids(&all_elsewhere.options, "another"),
+        ["natural", "state-early", "state-middle", "state-late"]
+    );
+    let one = Cli::try_parse_from([
+        "test",
+        "--states-directory",
+        directory,
+        "--scenario",
+        "state-late",
+    ])
+    .expect("parse");
+    assert_eq!(ids(&one.options, anatolia), ["state-late"]);
     let staged = Cli::try_parse_from(["test", "--scenario", "battle"]).expect("parse");
     assert_eq!(ids(&staged.options, anatolia), ["battle"]);
     let elsewhere = staged
@@ -278,6 +301,52 @@ fn no_scenario_flag_plays_the_pull_request_set_and_a_flag_plays_one() {
         .scenarios(anatolia)
         .expect_err("no such scenario");
     assert!(error.to_string().contains("siege"), "{error}");
+}
+
+#[test]
+fn without_game_states_the_state_scenarios_are_left_out_and_asking_for_one_says_why() {
+    use super::states::Moment;
+    let anatolia = scenarios::MARCH.map().expect("staged on a map");
+    let empty = tempfile::tempdir().expect("directory");
+    let directory = empty.path().to_str().expect("utf-8");
+    let all = Cli::try_parse_from(["test", "--states-directory", directory]).expect("parse");
+    let ids: Vec<_> = all
+        .options
+        .scenarios(anatolia)
+        .expect("the others still play")
+        .iter()
+        .map(|scenario| scenario.id)
+        .collect();
+    assert_eq!(ids, ["natural", "march", "battle"]);
+    let asked = Cli::try_parse_from([
+        "test",
+        "--states-directory",
+        directory,
+        "--scenario",
+        "state-early",
+    ])
+    .expect("parse");
+    let error = asked.options.scenarios(anatolia).expect_err("no state");
+    assert!(
+        error.to_string().contains("no game state for state-early"),
+        "{error}"
+    );
+    // Only some moments were kept: the others play.
+    let some = states_with(&[Moment::Middle], anatolia);
+    let partial = Cli::try_parse_from([
+        "test",
+        "--states-directory",
+        some.path().to_str().expect("utf-8"),
+    ])
+    .expect("parse");
+    let ids: Vec<_> = partial
+        .options
+        .scenarios(anatolia)
+        .expect("scenarios")
+        .iter()
+        .map(|scenario| scenario.id)
+        .collect();
+    assert_eq!(ids, ["natural", "state-middle", "march", "battle"]);
 }
 
 #[test]
@@ -298,7 +367,7 @@ fn a_scenario_that_is_not_the_same_game_at_every_count_is_played_twice_at_its_ow
     assert_eq!(counts_for(&NATURAL, &[1, 4]), vec![1, 4]);
     let fixed = scenarios::Scenario {
         fixed_workers: Some(2),
-        ..scenarios::LATE
+        ..scenarios::STATE_LATE
     };
     assert_eq!(counts_for(&fixed, &[1, 4]), vec![2, 2]);
 }

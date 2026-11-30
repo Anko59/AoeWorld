@@ -165,6 +165,8 @@ enum Command {
     GameScoreCi(game_score::pr::ci::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
+    /// The nightly long game of the real map, and the game states it leaves in the Actions cache for the game score (`make game-states`).
+    GameStates(game_score::states::Options),
     #[command(name = "perf-soak-10")]
     PerfSoak10,
     #[command(name = "perf-soak-30")]

@@ -62,3 +62,7 @@ The report's `queue_series` carries these every 100 ticks, with `movers` and
 restore). Saves do not keep route searches, so the first ~400 ticks of the
 window are a restore transient: waiting falls from 6.4k to a plateau of ~3.7k.
 Route-cache hits were 3,733 of 46,732 orders.
+
+The [game states](game-states.md) of the nightly long game are the benchmark that does not age: the scoreboard's frozen
+save is the one the owner no longer trusts (idle villagers and armies, mixed-up shallows), so a change is judged on the
+states, and the scoreboard is kept only as the historical replay of one frozen workload.

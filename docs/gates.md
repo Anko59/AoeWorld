@@ -77,3 +77,4 @@ CI uses the same caps and immediate admission; each job has its own runner. `mak
 | scale-match | `make scale-match` | — | performance | [] | 3600 | yes | real server, AI hosts and browser scale measurements |
 | perf-baseline-propose | `make perf-baseline-propose` | — | performance | [] | 3600 | yes | benchmark observations and baseline proposal |
 | scale-match-smoke | `make scale-match-smoke` | — | performance | [] | 1800 | yes | bounded real server, AI and browser scale smoke measurement |
+| game-states | `make game-states` | — | performance | [] | 6600 | yes | one long game on the real map played by the Rust AI, three states saved with the game's own save format, each loaded and played twice; the kept set goes to the Actions cache only (.github/workflows/game-states.yml) |

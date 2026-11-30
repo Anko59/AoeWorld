@@ -1,4 +1,8 @@
-use super::{ALL, BATTLE, LATE, MARCH, NATURAL, Start, find, pull_request_set};
+use super::super::states::Moment;
+use super::{
+    ALL, BATTLE, MARCH, NATURAL, STATE_EARLY, STATE_LATE, STATE_MIDDLE, Start, find,
+    pull_request_set,
+};
 use std::collections::BTreeSet;
 
 #[test]
@@ -56,14 +60,37 @@ fn natural_is_the_owners_fresh_game_with_an_early_and_a_middle_window() {
 }
 
 #[test]
-fn late_seeds_the_recipe_and_measures_after_a_warm_up() {
-    assert!(matches!(LATE.start, Start::LateGame { percent } if percent > 0));
-    let [window] = LATE.spans else {
-        panic!("one late window");
-    };
-    assert_eq!(window.id, "late");
-    assert!(window.from > 0, "the fresh AI brains need a warm-up first");
-    assert_eq!(window.to, LATE.ticks, "nothing is played after the window");
+fn a_state_scenario_resumes_one_moment_and_warms_up_before_its_window() {
+    let moments: Vec<_> = [&STATE_EARLY, &STATE_MIDDLE, &STATE_LATE]
+        .iter()
+        .map(|scenario| scenario.moment())
+        .collect();
+    assert_eq!(
+        moments,
+        [
+            Some(Moment::Early),
+            Some(Moment::Middle),
+            Some(Moment::Late)
+        ]
+    );
+    for scenario in [&STATE_EARLY, &STATE_MIDDLE, &STATE_LATE] {
+        assert_eq!(
+            scenario.id,
+            format!("state-{}", scenario.moment().map_or("", Moment::name))
+        );
+        let [window] = scenario.spans else {
+            panic!("one window");
+        };
+        assert!(
+            window.from > 0,
+            "the resumed AI brains need a warm-up first"
+        );
+        assert_eq!(
+            window.to, scenario.ticks,
+            "nothing is played after the window"
+        );
+    }
+    assert_eq!((NATURAL.moment(), MARCH.moment()), (None, None));
 }
 
 #[test]
@@ -76,11 +103,18 @@ fn the_pull_request_set_is_what_make_game_score_plays_by_default() {
     };
     assert_eq!(
         ids(super::anatolia::MAP),
-        ["natural", "late", "march", "battle"]
+        [
+            "natural",
+            "state-early",
+            "state-middle",
+            "state-late",
+            "march",
+            "battle"
+        ]
     );
     assert_eq!(
         ids("another map"),
-        ["natural", "late"],
+        ["natural", "state-early", "state-middle", "state-late"],
         "the staged scenarios are scenarios of one map each"
     );
 }
@@ -100,13 +134,13 @@ fn a_staged_scenario_is_played_on_its_map_and_refused_on_another_by_name() {
         );
     }
     assert_eq!(NATURAL.map(), None);
-    assert_eq!(LATE.applies_to("any map"), Ok(()));
+    assert_eq!(STATE_LATE.applies_to("any map"), Ok(()));
 }
 
 #[test]
 fn the_staged_scenarios_have_the_seats_of_their_armies_and_the_others_what_a_flag_says() {
     assert_eq!((MARCH.seats(100), BATTLE.seats(100)), (1, 2));
-    assert_eq!((NATURAL.seats(100), LATE.seats(3)), (100, 3));
+    assert_eq!((NATURAL.seats(100), STATE_LATE.seats(3)), (100, 3));
     assert!(MARCH.measures("choke.crossed") && !MARCH.measures("battle.queued"));
     assert!(BATTLE.measures("choke.crossed") && BATTLE.measures("battle.queued"));
     assert!(!NATURAL.measures("choke.crossed") && NATURAL.measures("planning.stuck"));
@@ -114,10 +148,10 @@ fn the_staged_scenarios_have_the_seats_of_their_armies_and_the_others_what_a_fla
 
 #[test]
 fn a_scenario_is_found_by_id_and_a_wrong_id_names_the_right_ones() {
-    assert_eq!(find("late").expect("late").id, "late");
+    assert_eq!(find("state-late").expect("late").id, "state-late");
     let error = find("later").expect_err("no such scenario");
     assert!(
-        error.contains("later") && error.contains("natural") && error.contains("late"),
+        error.contains("later") && error.contains("natural") && error.contains("state-late"),
         "{error}"
     );
 }
@@ -144,22 +178,11 @@ fn the_census_is_taken_at_every_edge_of_every_window_and_every_game_minute() {
         }
         assert!(at.iter().all(|tick| *tick <= 10_000));
     }
-    let short = LATE.sample_ticks(33, 10);
+    let short = STATE_LATE.sample_ticks(33, 10);
     assert_eq!(
         short.iter().copied().collect::<Vec<_>>(),
         [0, 10, 20, 30, 33]
     );
-}
-
-#[test]
-fn a_flag_scales_the_late_recipe_and_never_a_fresh_start() {
-    assert_eq!(NATURAL.late_percent(Some(30)), None);
-    assert_eq!(NATURAL.late_percent(None), None);
-    assert_eq!(LATE.late_percent(Some(30)), Some(30));
-    let Start::LateGame { percent } = LATE.start else {
-        panic!("late is a late game");
-    };
-    assert_eq!(LATE.late_percent(None), Some(percent));
 }
 
 #[test]

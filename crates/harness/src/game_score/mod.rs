@@ -19,6 +19,7 @@ pub(crate) mod pr;
 mod report;
 mod scenarios;
 mod staging;
+pub(crate) mod states;
 #[cfg(test)]
 mod tests;
 mod windows;
@@ -46,8 +47,9 @@ pub struct Options {
     /// The package to play on. Omitted: the only package of the directory.
     #[arg(long)]
     map_hash: Option<String>,
-    /// The scenario to play: `natural`, `late`, `march` or `battle`. Omitted: the pull request set
-    /// (every scenario that is one of the map).
+    /// The scenario to play: `natural`, `state-early`, `state-middle`, `state-late`, `march` or
+    /// `battle`. Omitted: the pull request set (every scenario that is one of the map, and every
+    /// state the states directory holds).
     #[arg(long)]
     scenario: Option<String>,
     /// Seats, all played by the Rust AI (the staged scenarios have the seats of their armies).
@@ -60,10 +62,10 @@ pub struct Options {
     /// Seeds the village layout.
     #[arg(long, default_value_t = 1)]
     seed: u64,
-    /// The scale of the late-game recipe in percent (0 keeps the owner's
-    /// shapes). Omitted: the scenario's own.
+    /// The directory that holds the game states of the nightly long game (`manifest.json` and the
+    /// saves). Omitted: the one CI restores from its cache, or the shared home's.
     #[arg(long)]
-    late_percent: Option<u32>,
+    states_directory: Option<PathBuf>,
     /// Worker counts, comma separated, 0 for this machine's cores. Each count
     /// plays the scenario in its own process and every run is compared with
     /// the first, which gives the numbers. Repeating a count compares two
@@ -109,15 +111,22 @@ impl Options {
             .unwrap_or_else(pr::home::default_packages)
     }
 
+    /// The states directory: the flag, else CI's or the shared home's.
+    fn states_directory(&self) -> PathBuf {
+        self.states_directory
+            .clone()
+            .unwrap_or_else(pr::home::default_states)
+    }
+
     fn plan(&self, scenario: &Scenario, map_hash: &str, workers: usize) -> Plan {
         Plan {
             package_directory: self.package_directory(),
+            states_directory: self.states_directory(),
             map_hash: map_hash.to_owned(),
             scenario: scenario.id.to_owned(),
             seats: scenario.seats(self.seats),
             ticks: self.ticks.unwrap_or(scenario.ticks),
             seed: self.seed,
-            late_percent: self.late_percent,
             workers,
             hash_every: self.hash_every.unwrap_or(scenario.hash_every),
             sample_every: self.sample_every.unwrap_or(scenario.sample_every),
@@ -127,22 +136,40 @@ impl Options {
 
     /// The scenarios to play on the map `map_hash`: the one named, or the pull request set.
     fn scenarios(&self, map_hash: &str) -> Result<Vec<&'static Scenario>, BoxError> {
+        let states = states::Status::read(&self.states_directory(), map_hash);
+        let held = |scenario: &Scenario| {
+            scenario
+                .moment()
+                .is_none_or(|moment| states.entry(moment).is_some())
+        };
         match &self.scenario {
             Some(id) => {
                 let scenario = scenarios::find(id)?;
                 scenario.applies_to(map_hash)?;
+                if !held(scenario) {
+                    return Err(format!(
+                        "game-score: no game state for {id} in {}: {}",
+                        self.states_directory().display(),
+                        states
+                            .sentence()
+                            .unwrap_or_else(|| "it is not in the set".to_owned())
+                    )
+                    .into());
+                }
                 Ok(vec![scenario])
             }
             None => {
                 let set = scenarios::pull_request_set(map_hash);
-                let in_set = |scenario: &Scenario| set.iter().any(|kept| kept.id == scenario.id);
+                let in_set = |scenario: &Scenario| {
+                    held(scenario) && set.iter().any(|kept| kept.id == scenario.id)
+                };
                 for left_out in scenarios::ALL.iter().copied().filter(|s| !in_set(s)) {
                     eprintln!(
-                        "game score: {} is left out, it is staged on another map",
+                        "game score: {} is left out, it is staged on another map or has no game state",
                         left_out.id
                     );
                 }
-                Ok(set)
+                Ok(set.into_iter().filter(|scenario| held(scenario)).collect())
             }
         }
     }

@@ -138,6 +138,7 @@ pub(super) fn run(
         Command::GameScorePr(options) => game_score::pr::run(options)?,
         Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
+        Command::GameStates(options) => game_score::states::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,
         Command::PerfSoak30 => perf_soak::run(1_800, "soak-30")?,
         Command::PerfBaselinePropose => {

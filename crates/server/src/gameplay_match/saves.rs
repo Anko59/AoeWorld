@@ -217,7 +217,7 @@ pub(super) fn load_file(state: &AppState, id: &str) -> Result<Loaded, Error> {
     read_save(&directory(state).ok_or_else(missing)?, id)
 }
 
-fn read_save(directory: &FsPath, id: &str) -> Result<Loaded, Error> {
+pub(super) fn read_save(directory: &FsPath, id: &str) -> Result<Loaded, Error> {
     let missing = || (StatusCode::NOT_FOUND, "unknown saved game".to_owned());
     if !valid_id(id) {
         return Err(missing());
@@ -343,7 +343,7 @@ impl Loaded {
 
 /// The saved match as a running service: the same map, the snapshot restored
 /// into it, one seat per saved seat (fresh tokens).
-fn resume_service(
+pub(super) fn resume_service(
     package: MapPackage,
     provider: Option<Arc<dyn EnvironmentPageProvider>>,
     loaded: &Loaded,

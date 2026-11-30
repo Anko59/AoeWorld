@@ -240,32 +240,23 @@ fn folded(base: &Value, branch: &Value, fold: Fold) -> String {
 }
 
 #[test]
-fn a_section_too_long_for_the_comment_drops_the_wall_times_then_the_full_table() {
+fn a_section_too_long_for_the_comment_drops_the_full_table() {
     let heavy = heavy();
     let (section, _) = pages(Some(&heavy), &heavy, &hit());
     assert!(section.chars().count() <= SECTION_LIMIT);
     assert!(section.contains("Full table"));
+    assert!(
+        !section.contains("Wall time and memory"),
+        "wall time and memory are never compared between two runners"
+    );
 
     // Every number of twenty windows moved: the section is more than the comment can hold.
     let moved = raised(&heavy);
     let everything = folded(&heavy, &moved, Fold::Everything);
-    let without_costs = folded(&heavy, &moved, Fold::WithoutCosts);
-    assert!(everything.contains("Wall time and memory (noisy, never judged)"));
-    assert!(!without_costs.contains("Wall time and memory (noisy"));
-    assert!(
-        without_costs.contains("more numbers changed"),
-        "the table is still there"
-    );
-    assert!(without_costs.chars().count() < everything.chars().count());
     assert!(
         everything.chars().count() > SECTION_LIMIT,
         "{}",
         everything.chars().count()
-    );
-    assert!(
-        without_costs.chars().count() > SECTION_LIMIT,
-        "{}",
-        without_costs.chars().count()
     );
 
     let (section, _) = pages(Some(&heavy), &moved, &hit());
@@ -328,4 +319,55 @@ fn the_timing_list_closes_the_section() {
 #[test]
 fn a_bar_in_a_cell_cannot_break_the_table() {
     assert_eq!(cell("a | b\nc"), "a \\| b c");
+}
+
+#[test]
+fn every_state_played_has_a_line_that_says_what_it_is() {
+    use crate::game_score::states::describe::{Description, Layer};
+    let mut report = standard();
+    let description = Description {
+        game_seconds: 1_500,
+        units: 31_204,
+        seats: 100,
+        seats_alive: 87,
+        villagers: 1_000,
+        idle_villagers: 31,
+        soldiers: 500,
+        idle_soldiers: 112,
+        stewards: Layer {
+            seats: 40,
+            units: 52,
+            orders: 900,
+        },
+        ..Description::default()
+    };
+    report["scenarios"]
+        .as_array_mut()
+        .expect("scenarios")
+        .push(json!({
+            "id": "state-late",
+            "start": {"kind": "state", "moment": "late", "description": description},
+            "seats": 100,
+            "ticks": 500,
+            "windows": []
+        }));
+    let (section, terminal) = pages(Some(&standard()), &report, &hit());
+    for text in [&section, &terminal] {
+        for expected in [
+            "state-late: game time 25:00, 31,204 units",
+            "87 of 100 seats alive",
+            "3.1% of 1,000 villagers idle",
+            "22.4% of 500 soldiers idle",
+            "Steward in 40 seats",
+            "no General",
+        ] {
+            assert!(text.contains(expected), "{expected:?} is not in {text}");
+        }
+    }
+    assert!(section.contains("**Game states played**"), "{section}");
+    let (without, _) = pages(Some(&standard()), &standard(), &hit());
+    assert!(
+        !without.contains("Game states played"),
+        "no state, no heading"
+    );
 }

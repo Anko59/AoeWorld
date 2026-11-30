@@ -4,8 +4,13 @@ description: >-
   (from the private draft release `game-map-seed`). The package is keyed by the request file and by a hash of
   the generator's code. The game-score job reads the package directory it restores; with no package there the
   job says "map unavailable" and passes, so a cold cache never fails a pull request. Packages and sources are
-  cached only, never uploaded as artifacts or release assets (docs/geodata/licences.md).
+  cached only, never uploaded as artifacts or release assets (docs/geodata/licences.md). With `states` it also
+  restores the newest set of game states of the nightly long game for that map (`.github/workflows/game-states.yml`,
+  docs/scale/game-states.md), to `.cache/game-states`; with none, the game-score job says so in one sentence.
 inputs:
+  states:
+    description: "'true' also restores the newest set of game states of this map (a cache the nightly `game-states` workflow saves)."
+    default: 'false'
   fallback:
     description: >-
       'true' also accepts the package of an older generator (a pull request that changes map
@@ -21,6 +26,9 @@ outputs:
   cache-key:
     description: The exact cache key of this checkout.
     value: ${{ steps.names.outputs.exact }}
+  states-key:
+    description: The cache key of the set of game states that was restored, empty when none.
+    value: ${{ steps.states.outputs.cache-matched-key }}
 runs:
   using: composite
   steps:
@@ -46,3 +54,25 @@ runs:
       run: |
         echo "game-map cache hit=${{ steps.restore.outputs.cache-hit }} matched=${{ steps.restore.outputs.cache-matched-key }}"
         du -sh .cache/game-map/packages 2>/dev/null || true
+    # The game states are saved by key `game-states-<first 8 digits of the map hash>-<save format>-<date>-<run>`
+    # (`aoe-harness game-states`): the prefix of the map picks the newest set, whatever its save format, and the
+    # harness says whether this build can read it. The key below never exists: only the prefix matches.
+    - id: states-prefix
+      if: inputs.states == 'true'
+      shell: bash
+      run: |
+        manifests=(.cache/game-map/packages/*.json)
+        name="$(basename "${manifests[0]}" .json)"
+        [[ "$name" =~ ^[0-9a-f]{64}$ ]] && echo "prefix=game-states-${name:0:8}-" >> "$GITHUB_OUTPUT" || echo "prefix=" >> "$GITHUB_OUTPUT"
+    - id: states
+      if: inputs.states == 'true' && steps.states-prefix.outputs.prefix != ''
+      uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+      with:
+        path: .cache/game-states
+        key: ${{ steps.states-prefix.outputs.prefix }}none
+        restore-keys: ${{ steps.states-prefix.outputs.prefix }}
+    - if: inputs.states == 'true'
+      shell: bash
+      run: |
+        echo "game-states cache matched=${{ steps.states.outputs.cache-matched-key }}"
+        du -sh .cache/game-states 2>/dev/null || true

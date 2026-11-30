@@ -11,7 +11,8 @@ work at different scale scenarios (early game, middle game, late game ...) all
 of it on real maps that are really in the game". The name is "game score";
 "scoreboard" is the owner-save replay of [scoreboard](scoreboard.md).
 
-Four scenarios exist. `natural` and `late` are played by the Rust AI; `march` and
+Six scenarios exist. `natural` is a fresh game and `state-early`, `state-middle` and `state-late` are states of the
+nightly long game ([game states](game-states.md)), all played by the Rust AI; `march` and
 `battle` are staged at a real choke of the map, with no AI seat
 ([the choke scenarios](game-score-chokes.md)). Everything here is informational:
 nothing gates. The Callgrind child comes in a later change. The `game-score` job of CI
@@ -20,8 +21,8 @@ writes the game score into the pull request's performance comment ([below](#in-c
 ## Run it
 
 ```sh
-make game-score                                 # the four scenarios, 1 worker and this machine's cores
-make game-score GAME_SCORE_ARGS='--scenario late --workers 1,4'
+make game-score                                 # the scenarios (the states only when the states directory holds them), 1 worker and this machine's cores
+make game-score GAME_SCORE_ARGS='--scenario state-late --workers 1,4'
 make game-score GAME_SCORE_ARGS='--scenario natural --ticks 3000'
 make game-score GAME_SCORE_ARGS='--package-directory <dir> --map-hash <64 hex digits>'
 make game-score-pr                              # this branch against its merge base, by hand: the table of the CI comment
@@ -38,13 +39,13 @@ container sees. Any other package works too, down to a synthetic one.
 
 | flag | meaning | default |
 | --- | --- | --- |
-| `--scenario` | `natural`, `late`, `march` or `battle`; one flag, one scenario | every scenario of the map |
+| `--scenario` | `natural`, `state-early`, `state-middle`, `state-late`, `march` or `battle`; one flag, one scenario | every scenario of the map, and every state the states directory holds |
 | `--package-directory` | where `<hash>.json` and its pages are | `packages` of the shared home |
 | `--map-hash` | the package to play on | the only package of the directory |
 | `--seats` | seats, all played by the Rust AI (a staged scenario has the seats of its armies) | 100 |
 | `--ticks` | ticks played (ten ticks are one game second); a window that does not fit is left out | the scenario's own |
 | `--seed` | seeds the village layout | 1 |
-| `--late-percent` | scale of the late-game recipe in percent | the scenario's (100) |
+| `--states-directory` | where the nightly long game's states are (`manifest.json` and the saves, [game states](game-states.md)) | CI: `.cache/game-states`; else `states` of the [shared home](#the-shared-home) |
 | `--workers` | worker counts, 0 for this machine's cores; one process each | `1,0` |
 | `--hash-every` | hash the world every this many ticks | the scenario's (10) |
 | `--sample-every` | take the census every this many ticks | the scenario's (50) |
@@ -64,19 +65,20 @@ The whole run is always reported too, as the window `whole`.
 | scenario | start | ticks | windows (ticks) | why these |
 | --- | --- | --- | --- | --- |
 | `natural` | one village per seat, as `POST /match` places them; 100 seats, seed 1 | 10,000 (16 min 40 s) | `early` 1,000 to 3,000, `middle` 8,000 to 10,000 | 200 ticks show nothing: 400 units, no delivery, no fight. From tick 1,000 on, deliveries and orders fill the early window; the first real fights are in the middle one |
-| `late` | the owner's late game on every village (`late_game.rs`) at 100 percent: about 9,600 units; 100 seats | 1,200 (2 minutes) | `late` 600 to 1,200 | the first minute is the warm-up: 3,800 villagers walk to work at once and the AI brains take their first decisions. The Steward and the General start working and the armies meet in the second minute |
+| `state-early` | the early state of last night's long game (about game minute 10), resumed; every seat the Rust AI again | 500 | `window` 100 to 500 | the first 100 ticks are the warm-up: the AI brains start with no memory and read the world again. The window is the next forty game seconds of a real game |
+| `state-middle` | the middle state (about game minute 25) | 500 | `window` 100 to 500 | the same, in the Feudal and Castle ages |
+| `state-late` | the late state (about game minute 45) | 500 | `window` 100 to 500 | the same, with most seats Imperial and the management layers at work |
 | `march` | 800 Militia on one bank of a real choke (a river ford), one formation move to the other | 2,400 (4 minutes) | `crossing` | the ability to cross a choke, with nothing else going on ([chokes](game-score-chokes.md)) |
 | `battle` | two armies of 400 (melee and ranged) sent across the same choke from opposite banks, attack-moving | 4,500 (7.5 minutes) | `fight` | a fight that always happens, in the narrows |
 
-`late` runs at the full recipe: it starts in 7 s, so the scenario takes under a
-minute at one worker (see the measured times below). Nothing is scaled and no
-nightly copy is needed.
+The state scenarios exist only when the Actions cache holds a set the build can read; without one they are left
+out and the comment says why ([game states](game-states.md#what-a-pull-request-plays)).
 
 The Steward, the General and the Vassal do no work in `natural`: in 16 game
 minutes no seat gets one (each costs a castle and 1,000 food and 1,000 gold, see
-`crates/ai/src/play/management.rs`). `late` shows the Steward and the General.
-The Vassal does nothing in either: the AI sends one only where a castle is
-threatened.
+`crates/ai/src/play/management.rs`). The states show the layers the long game reached: each state's line in the
+comment says which ([game states](game-states.md#which-management-layers-run)). The Vassal does nothing
+where no castle is threatened.
 
 ## The numbers
 
@@ -127,7 +129,7 @@ schema, name, table                    the table is what the terminal shows
 header                                 revision, command, map_hash, cores, load, orders_recorded
 scenarios[]
   id, what, note, seats, seed, ticks, hash_every, sample_every
-  start                                {kind: "fresh"} or {kind: "late_game", percent}
+  start                                {kind: "fresh"}, {kind: "state", moment, description} or {kind: "staged", ...}
   measured_at_workers                  the numbers below come from the first run
   windows[]
     id, from_tick, to_tick             ticks from_tick + 1 through to_tick
@@ -253,8 +255,11 @@ make game-score-pr          # by hand: the same table, played on this machine (n
 5. **The comparison.** A table per scenario: number, merge base, this branch, change.
    `service` numbers are compared exactly. A number that changed is a row (those the table
    names first, the rest collapsed under them); the others are a count ("93 numbers
-   unchanged"). Wall time and memory sit beside, in a collapsed block labelled noisy, and are
-   never judged: a reference made on another runner has other wall times. A cost per unit of
+   unchanged"). Wall time and memory are not compared at all: on PR #1210, which played the same game as its
+   merge base in all 616 numbers, the table said +64% seconds and +35% memory, because the merge base had been
+   played as four processes on the four cores and the branch as eight (1 and 4 workers), and a reference made on
+   another runner has other wall times as well. Like for like would cost a second run of the merge base, so the
+   rows are not in the comment; the report keeps `cost` and the log keeps how long each side took. A cost per unit of
    service (`efficiency`) is judged only when both sides counted instructions
    (`cost.instructions`), which no run does yet. A scenario whose definition differs between the
    two sides (ticks, seats, seed, windows) is not compared, and says why.
@@ -307,7 +312,7 @@ finds them, is shorter than the first build).
 | case | job | its parts |
 | --- | --- | --- |
 | real map, no reference of `dev` for the merge base (run 46339598304) | 12 min 35 s | release build 3 min 59 s; the branch's eight runs 3 min 7 s (`natural` at one worker 187 s, 34 s of them its start; `late` 165 s; `march` 9 s; `battle` 28 s); the merge base's build 2 min 48 s and its two runs 1 min 49 s |
-| a reference exists for the merge base | about 7 min cold, 6 min warm (the parts above less the merge base's build and runs, 4 min 37 s) | release build, the branch's eight runs |
+| a reference exists for the merge base | about 8 min (measured on the runs of 2026-11-30; the parts above less the merge base's build and runs, 4 min 37 s, would be 7 min, and the steps around them take the rest) | release build, the branch's eight runs |
 | no map in the cache (run 46338450755) | 6 min 8 s | the release build, then "map unavailable" |
 
 `natural` keeps its 10,000 ticks: the miss path fits the budget of 12 minutes with a warm cache, and 1 against 4
@@ -319,7 +324,7 @@ Nothing gates, so a move beyond its usual spread is not a failure to clear. When
 one line of the pull request description says why, anywhere in it, one line per number:
 
 ```text
-game-score: late arrived -3% because the AI now waits for its escort before it marches
+game-score: state-late arrived -3% because the AI now waits for its escort before it marches
 game-score: natural/early first-step-p95 +20% because orders go through the new planner queue
 ```
 
@@ -356,21 +361,13 @@ done
 make game-score-spread GAME_SCORE_SPREAD_ARGS="--reports <directory> --commit <sha> --date <YYYY-MM-DD>"
 ```
 
-Measured on 2026-11-27 at `5c5222ff` (a branch of `dev` whose `natural` and `late` are `dev`'s:
-the same numbers as at `a2b432f2`), seeds 1 to 8, one worker. The 100-seat scenarios of this page
-are below; `march` and `battle` are in [the choke scenarios](game-score-chokes.md#the-usual-spread):
+Measured on 2026-11-27 at `5c5222ff` (a branch of `dev` whose `natural` is `dev`'s: the same numbers as at
+`a2b432f2`), seeds 1 to 8, one worker. The `late` scenario that was measured then is gone; the state scenarios
+have no spread ([game states](game-states.md#what-a-pull-request-plays)). The 100-seat scenario of this page
+is below; `march` and `battle` are in [the choke scenarios](game-score-chokes.md#the-usual-spread):
 
 | scenario | window | number | median | spread (MAD / median) | range | tolerance |
 |---|---|---|---|---|---|---|
-| late | late | share of orders arrived | 66.4% | 1.9% | 62.1% to 69.3% | 5% and 7.2% |
-| late | late | order to arrival, p95 (ticks) | 614.5 | 4.2% | 363 to 644 | 8% and 281 |
-| late | late | order to first step, p95 (ticks) | 5.5 | 63.6% | 1 to 16 | 127% and 15 |
-| late | late | resources delivered | 23,245 | 2.4% | 20,812 to 23,914 | 5% and 3,102 |
-| late | late | route orders expired | 0.5 | 100.0% | 0 to 7 | 200% and 10 |
-| late | late | route orders stuck | 6,384 | 18.3% | 5,175 to 9,117 | 37% and 3,942 |
-| late | late | wait for a route, p95 at the worst sample (ticks) | 1,200 | 0.0% | 293 to 1,200 | 5% and 907 |
-| late | late | movers waiting for a route, peak | 51 | 60.8% | 10 to 215 | 122% and 205 |
-| late | late | villagers standing idle | 2.9% | 10.3% | 2.1% to 4.3% | 21% and 2.2% |
 | natural | early | share of orders arrived | 97.0% | 0.3% | 94.0% to 97.5% | 5% and 3.5% |
 | natural | early | order to arrival, p95 (ticks) | 59.5 | 4.2% | 56 to 63 | 8% and 7 |
 | natural | early | order to first step, p95 (ticks) | 1 | 0.0% | 1 to 1 | 5% and 3 |
@@ -396,11 +393,9 @@ resources delivered (0.6 to 2.4 percent); the share of idle villagers is small e
 move under a percentage point is nothing, and in the `early` window it never leaves 0.3
 percent. Not stable at all, so a move of them says little on one seed: the route orders stuck
 (16 to 34 percent, from 608 to 9,330 in `early`), the movers waiting for a route at the worst
-sample (25 to 61 percent) and the p95 of their wait (85 percent in `early`; in `late` it sits at
-the cap of 1,200 ticks on five seeds and is 293 to 566 on three), the route orders expired
-(0 on most seeds, up to 5 in `middle` and 7 in `late`), and in `late` the order to first step
-p95 (1 to 16 ticks). Their tolerance is wide on purpose: the verdict looks at them only for a
-move no seed showed.
+sample (25 to 61 percent) and the p95 of their wait (85 percent in `early`), and the route orders
+expired (0 on most seeds, up to 5 in `middle`). Their tolerance is wide on purpose: the verdict
+looks at them only for a move no seed showed.
 
 
 ## What it measured on the owner's map
@@ -412,12 +407,11 @@ request that added the scenarios.
 | scenario | 1 worker | 4 workers | of which start |
 | --- | --- | --- | --- |
 | `natural`, 10,000 ticks | 54 s | 46 s | 5 to 6 s |
-| `late`, 1,200 ticks | 55 s | 44 s | 7 s |
 | `march`, 2,400 ticks | 1.3 s | 1.4 s | 0.5 s |
 | `battle`, 4,500 ticks | 5.6 s | 5.7 s | 0.8 s and 0.4 s |
 
 These are runs on a quiet machine (load average 2.6 to 4.4). The same scenarios
-took 86 s and 107 s (`natural`) and 91 s and 77 s (`late`) on a machine shared
+took 86 s and 107 s (`natural`) on a machine shared
 with other builds, so wall time moves by half and more, and at 4 workers a busy
 machine can be slower than at 1. The game numbers are the same on a busy and a
 quiet machine; they change when the game changes (the route planning of #1122
@@ -428,4 +422,4 @@ and cost seconds ([the choke scenarios](game-score-chokes.md)).
 ## What is not here yet
 
 The Callgrind child (instructions per window, memory per unit), which makes the
-cost per unit of service judgeable; benchmark states taken from nightly long games; the gate.
+cost per unit of service judgeable, now on windows of the [game states](game-states.md); the gate.

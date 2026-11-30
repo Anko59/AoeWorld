@@ -9,6 +9,7 @@
 //! - `HeadlessMatch::order_log()` has one line per order the seats had applied
 //!   when the plan says `record_orders`.
 use super::*;
+use crate::gameplay_match::headless::SavedState;
 use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
 
 /// A small synthetic package stored in a fresh directory, and its hash.
@@ -193,4 +194,92 @@ async fn a_bare_world_of_a_package_that_is_not_stored_is_refused_by_name() {
         .await
         .expect_err("a package that is not stored");
     assert!(error.to_string().contains(&missing), "{error}");
+}
+
+/// The match at `seed` after `ticks` ticks, saved as `name` into `saves`: what it saved.
+async fn saved_at(
+    directory: &tempfile::TempDir,
+    hash: &str,
+    saves: &std::path::Path,
+    ticks: u32,
+) -> (SavedState, u64) {
+    let game = HeadlessMatch::start(&plan(directory, hash, 5))
+        .await
+        .expect("a headless match");
+    for _ in 0..ticks {
+        game.tick().await;
+    }
+    let tick = game.gameplay().inspect_scale_world(|w| w.tick().0).await;
+    let saved = game
+        .save(saves, "early")
+        .await
+        .expect("the save is written");
+    (saved, tick)
+}
+
+/// The world's tick, unit count and hash after `ticks` more ticks of a resumed save.
+async fn resumed(
+    directory: &tempfile::TempDir,
+    saves: &std::path::Path,
+    id: &str,
+    ticks: u32,
+) -> ((u64, usize), Vec<[u8; 32]>, Vec<String>) {
+    let game = HeadlessMatch::resume(directory.path(), saves, id, true)
+        .await
+        .expect("the save resumes");
+    let start = game
+        .gameplay()
+        .inspect_scale_world(|w| (w.tick().0, w.unit_count()))
+        .await;
+    let mut hashes = Vec::new();
+    for _ in 0..ticks {
+        game.tick().await;
+        hashes.push(
+            game.gameplay()
+                .inspect_scale_world(|w| w.canonical_hash())
+                .await,
+        );
+    }
+    (start, hashes, game.order_log())
+}
+
+#[tokio::test]
+async fn a_saved_match_resumes_where_it_was_saved_and_plays_the_same_game_twice() {
+    let (directory, hash) = stored_package();
+    let saves = tempfile::tempdir().expect("saves");
+    let (saved, tick) = saved_at(&directory, &hash, saves.path(), 40).await;
+    // A save counts reference ticks (twenty a second), whatever the world's rate.
+    assert!(saved.tick >= tick, "{} against {tick}", saved.tick);
+    assert_eq!(saved.seats, 3);
+    assert!(saved.id.ends_with("-early"), "{}", saved.id);
+    assert!(saved.units > 0 && saved.buildings > 0 && saved.bytes > 0);
+    assert_eq!(saved.map_hash, hash);
+    let (start, first, orders) = resumed(&directory, saves.path(), &saved.id, 30).await;
+    assert_eq!(start, (tick, saved.units), "the save comes back whole");
+    let (_, second, again) = resumed(&directory, saves.path(), &saved.id, 30).await;
+    assert_eq!(first, second, "one save played twice gave two games");
+    assert_eq!(orders, again);
+    assert!(!orders.is_empty(), "the resumed seats gave no orders");
+}
+
+/// The error of resuming `id` of `saves` against the package directory `package`.
+async fn refused(package: &tempfile::TempDir, saves: &std::path::Path, id: &str) -> HeadlessError {
+    HeadlessMatch::resume(package.path(), saves, id, false)
+        .await
+        .err()
+        .expect("the save is refused")
+}
+
+#[tokio::test]
+async fn a_save_that_is_not_there_or_belongs_to_another_package_is_refused_by_name() {
+    let (directory, hash) = stored_package();
+    let saves = tempfile::tempdir().expect("saves");
+    let error = refused(&directory, saves.path(), "nothing").await;
+    assert!(error.to_string().contains("unknown saved game"), "{error}");
+    let (saved, _) = saved_at(&directory, &hash, saves.path(), 5).await;
+    let (other, _) = stored_package();
+    std::fs::remove_dir_all(other.path()).expect("emptied");
+    std::fs::create_dir(other.path()).expect("directory");
+    let error = refused(&other, saves.path(), &saved.id).await;
+    assert!(error.to_string().contains(&hash), "{error}");
 }

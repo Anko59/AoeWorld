@@ -1,7 +1,7 @@
 use super::table::describe;
 use super::{Played, json, table};
 use crate::game_score::Plan;
-use crate::game_score::scenarios::{BATTLE, LATE, MARCH, NATURAL, Scenario};
+use crate::game_score::scenarios::{BATTLE, MARCH, NATURAL, STATE_LATE, Scenario};
 use crate::game_score::tests::{hashes, minute, run, verdict, window};
 use crate::game_score::windows::{Battle, Crossing};
 use serde_json::{Value, json as value};
@@ -10,12 +10,12 @@ use std::path::PathBuf;
 fn plan(scenario: &Scenario) -> Plan {
     Plan {
         package_directory: PathBuf::from("packages"),
+        states_directory: PathBuf::from("states"),
         map_hash: "ce1c8d7e".repeat(8),
         scenario: scenario.id.to_owned(),
         seats: 100,
         ticks: scenario.ticks,
         seed: 1,
-        late_percent: None,
         workers: 1,
         hash_every: scenario.hash_every,
         sample_every: scenario.sample_every,
@@ -64,7 +64,7 @@ fn both() -> Vec<Played> {
             ],
             17,
         ),
-        played(&LATE, &[("late", 20, 60), ("whole", 0, 60)], 1),
+        played(&STATE_LATE, &[("window", 20, 60), ("whole", 0, 60)], 1),
     ]
 }
 
@@ -79,7 +79,7 @@ fn the_table_for_the_pull_request_set_is_short_enough_for_a_comment() {
 
 #[test]
 fn a_difference_is_told_in_words_with_its_first_tick() {
-    let mut played = played(&LATE, &[("late", 20, 60)], 1);
+    let mut played = played(&STATE_LATE, &[("window", 20, 60)], 1);
     played.runs[1].digests = hashes(&[(0, "a"), (10, "x")]);
     let (verdict, comparison) = verdict(&played.runs[0], &played.runs[1]);
     played.verdict = verdict;
@@ -96,9 +96,9 @@ fn a_known_difference_of_a_scenario_is_in_the_table() {
     let scenario: &'static Scenario = Box::leak(Box::new(Scenario {
         note: "late differs between 1 and 4 workers: see the issue",
         fixed_workers: Some(4),
-        ..LATE
+        ..STATE_LATE
     }));
-    let text = table("title", &[played(scenario, &[("late", 20, 60)], 1)]);
+    let text = table("title", &[played(scenario, &[("window", 20, 60)], 1)]);
     assert!(
         text.contains("note: late differs between 1 and 4 workers"),
         "{text}"
@@ -117,13 +117,15 @@ fn the_json_has_a_schema_a_header_and_scenarios_with_windows_series_and_determin
         .iter()
         .map(|s| s["id"].as_str().unwrap_or(""))
         .collect();
-    assert_eq!(ids, ["natural", "late"]);
+    assert_eq!(ids, ["natural", "state-late"]);
     let natural = &scenarios[0];
     assert_eq!(natural["ticks"], 10_000);
     assert_eq!(natural["measured_at_workers"], 1);
     assert_eq!(natural["start"]["kind"], "fresh");
-    assert_eq!(scenarios[1]["start"]["kind"], "late_game");
-    assert_eq!(scenarios[1]["start"]["percent"], 100);
+    assert_eq!(scenarios[1]["start"]["kind"], "state");
+    assert_eq!(scenarios[1]["start"]["moment"], "late");
+    // A resumed state has the seats it was saved with: the run says, not the flag.
+    assert_eq!(scenarios[1]["seats"], 3);
     let windows = natural["windows"].as_array().expect("windows");
     let names: Vec<_> = windows
         .iter()

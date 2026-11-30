@@ -5,6 +5,7 @@ use super::{
     numbers,
     verdict::{self, Beyond, Verdicts},
 };
+use crate::game_score::states::describe::Description;
 use crate::perf_comment::blocks::{GAME_BEGIN as MARKER, GAME_END};
 use serde_json::Value;
 
@@ -183,47 +184,6 @@ fn changed_table(diff: &ScenarioDiff, named: Option<bool>) -> Table {
     }
 }
 
-fn noisy_label(path: &str) -> String {
-    match path {
-        "cost.tick_seconds" => "seconds inside the ticks".to_owned(),
-        "cost.tick_ms.p95" => "tick p95 (ms)".to_owned(),
-        "cost.peak_memory_mib" => "peak memory (MiB)".to_owned(),
-        "cost.instructions" => "instructions".to_owned(),
-        other => numbers::label(other),
-    }
-}
-
-fn noisy_table(diff: &ScenarioDiff) -> Table {
-    let mut rows = Vec::new();
-    for window in &diff.windows {
-        for row in &window.noisy {
-            let change = row
-                .percent()
-                .map_or_else(|| "-".to_owned(), |percent| format!("{percent:+.0}%"));
-            let show = |value: Option<f64>| {
-                value.map_or("-".to_owned(), |v| {
-                    if v.fract() == 0.0 {
-                        format!("{v:.0}")
-                    } else {
-                        format!("{v:.1}")
-                    }
-                })
-            };
-            rows.push(vec![
-                window.id.clone(),
-                noisy_label(&row.path),
-                show(row.base),
-                show(row.branch),
-                change,
-            ]);
-        }
-    }
-    Table {
-        header: vec!["window", "cost", "merge base", "this branch", "change"],
-        rows,
-    }
-}
-
 fn unchanged_line(diff: &ScenarioDiff) -> String {
     let total: usize = diff.windows.iter().map(|window| window.unchanged).sum();
     let parts: Vec<String> = diff
@@ -252,6 +212,22 @@ fn scenario_heading(diff: &ScenarioDiff, branch: Option<&Value>) -> String {
         .map(|scenario| format!(", {} seats, {} ticks", scenario["seats"], scenario["ticks"]))
         .unwrap_or_default();
     format!("{}{detail}", diff.id)
+}
+
+/// One line for every state scenario of the branch's report: what the state is, so that nobody
+/// reads numbers of a game of idle units without knowing it (docs/scale/game-states.md).
+fn state_lines(branch: Option<&Value>) -> Vec<String> {
+    branch
+        .and_then(|report| report["scenarios"].as_array())
+        .into_iter()
+        .flatten()
+        .filter(|scenario| scenario["start"]["kind"] == "state")
+        .filter_map(|scenario| {
+            let description: Description =
+                serde_json::from_value(scenario["start"]["description"].clone()).ok()?;
+            Some(description.line(scenario["id"].as_str()?))
+        })
+        .collect()
 }
 
 fn timing_lines(page: &Page<'_>) -> Vec<String> {
@@ -292,6 +268,9 @@ pub(super) fn terminal(page: &Page<'_>) -> String {
     for note in page.notes {
         out.push_str(&format!("  note: {note}\n"));
     }
+    for line in state_lines(page.branch) {
+        out.push_str(&format!("  state {line}\n"));
+    }
     for diff in page.diffs {
         out.push_str(&format!("\n{}\n", scenario_heading(diff, page.branch)));
         if let Status::NoBase(why) | Status::NotComparable(why) = &diff.status {
@@ -304,11 +283,6 @@ pub(super) fn terminal(page: &Page<'_>) -> String {
         let unchanged = unchanged_line(diff);
         if !unchanged.is_empty() {
             out.push_str(&format!("  {unchanged}\n"));
-        }
-        let noisy = noisy_table(diff);
-        if !noisy.rows.is_empty() {
-            out.push_str("  wall time and memory (noisy, never judged):\n");
-            out.push_str(&noisy.text());
         }
     }
     out.push('\n');
@@ -323,13 +297,11 @@ pub(super) fn terminal(page: &Page<'_>) -> String {
 #[derive(Clone, Copy, PartialEq)]
 enum Fold {
     Everything,
-    WithoutCosts,
     Nothing,
 }
 
-/// The tables of every scenario: the numbers that moved (the long tail folded), how many did not,
-/// and wall time and memory.
-fn full_table(page: &Page<'_>, fold: Fold) -> String {
+/// The tables of every scenario: the numbers that moved (the long tail folded) and how many did not.
+fn full_table(page: &Page<'_>) -> String {
     let mut out = String::new();
     for diff in page.diffs {
         out.push_str(&format!(
@@ -359,14 +331,6 @@ fn full_table(page: &Page<'_>, fold: Fold) -> String {
         let unchanged = unchanged_line(diff);
         if !unchanged.is_empty() {
             out.push_str(&format!("{unchanged}\n\n"));
-        }
-        let noisy = noisy_table(diff);
-        if fold == Fold::Everything && !noisy.rows.is_empty() {
-            out.push_str(
-                "<details><summary>Wall time and memory (noisy, never judged)</summary>\n\n",
-            );
-            out.push_str(&noisy.markdown());
-            out.push_str("\n</details>\n");
         }
     }
     out
@@ -428,6 +392,13 @@ fn body(page: &Page<'_>, fold: Fold) -> String {
     for note in page.notes {
         out.push_str(&format!("- note: {note}\n"));
     }
+    let states = state_lines(page.branch);
+    if !states.is_empty() {
+        out.push_str("\n**Game states played** (resumed from the nightly long game)\n\n");
+        for line in states {
+            out.push_str(&format!("- {line}\n"));
+        }
+    }
     let beyond = beyond_table(page.verdicts);
     if !beyond.rows.is_empty() {
         out.push_str("\n**Moved beyond their usual spread**\n\n");
@@ -440,7 +411,7 @@ fn body(page: &Page<'_>, fold: Fold) -> String {
     } else {
         out.push_str(&format!(
             "\n<details><summary>Full table: every scenario, every number that moved</summary>\n{}\n</details>\n",
-            full_table(page, fold)
+            full_table(page)
         ));
     }
     out.push_str("\n**How long it took**\n\n");
@@ -453,14 +424,12 @@ fn body(page: &Page<'_>, fold: Fold) -> String {
 }
 
 /// The block of the performance comment: the marker, the verdict, the numbers that moved beyond
-/// their usual spread, the full table folded, what it cost, and the closing marker. The table loses
-/// its wall times, then itself, when the block would be too long.
+/// their usual spread, the full table folded, what it cost, and the closing marker. The table
+/// loses itself when the block would be too long.
 pub(super) fn section(page: &Page<'_>) -> String {
-    for fold in [Fold::Everything, Fold::WithoutCosts] {
-        let text = body(page, fold);
-        if text.chars().count() <= SECTION_LIMIT {
-            return text;
-        }
+    let text = body(page, Fold::Everything);
+    if text.chars().count() <= SECTION_LIMIT {
+        return text;
     }
     body(page, Fold::Nothing)
 }

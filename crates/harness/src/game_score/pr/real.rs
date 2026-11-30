@@ -42,6 +42,7 @@ fn map_flags(run: &Run) -> Vec<String> {
 /// game do not depend on the count: two different counts are the determinism check.
 pub(super) fn branch_flags(run: &Run, out: &Path, workers: &str) -> Vec<String> {
     let mut flags = map_flags(run);
+    flags.extend(states_flags(run));
     flags.extend([
         "--workers".to_owned(),
         workers.to_owned(),
@@ -49,6 +50,15 @@ pub(super) fn branch_flags(run: &Run, out: &Path, workers: &str) -> Vec<String> 
     ]);
     flags.extend(["--out".to_owned(), out.display().to_string()]);
     flags
+}
+
+/// Where the game states are. Only a run that plays a state scenario takes them: a merge base
+/// older than the states has neither the flag nor the scenario.
+fn states_flags(run: &Run) -> Vec<String> {
+    vec![
+        "--states-directory".to_owned(),
+        run.states_directory.display().to_string(),
+    ]
 }
 
 fn read(path: &Path) -> Option<Value> {
@@ -128,6 +138,9 @@ impl Runner for Real {
                     let out = directory.join(format!("{id}.json"));
                     let mut flags = map_flags(run);
                     flags.extend(["--scenario".to_owned(), id.clone()]);
+                    if id.starts_with("state-") {
+                        flags.extend(states_flags(run));
+                    }
                     flags.extend(["--workers".to_owned(), "1".to_owned(), "--out".to_owned()]);
                     flags.push(out.display().to_string());
                     let command = launch::game_score(&binary, &checkout, &target, &flags);
@@ -137,11 +150,12 @@ impl Runner for Real {
                         if let Some(report) = read(&out) {
                             return Ok(Some(report));
                         }
-                        // A scenario the merge base does not have, or has staged on another map, is
-                        // no reason to refuse the others.
+                        // A scenario the merge base does not have, has staged on another map, or cannot
+                        // resume (it reads another save format), is no reason to refuse the others.
                         if finished.tail.iter().any(|line| {
                             line.contains("no scenario")
                                 || line.contains("is staged at a choke of map")
+                                || line.contains("no game state for")
                         }) {
                             return Ok(None);
                         }

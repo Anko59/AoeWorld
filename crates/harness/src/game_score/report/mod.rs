@@ -52,9 +52,13 @@ fn start(played: &Played) -> Value {
             },
         });
     }
-    match played.scenario.late_percent(played.plan.late_percent) {
+    match played.scenario.moment() {
         None => json!({ "kind": "fresh" }),
-        Some(percent) => json!({ "kind": "late_game", "percent": percent }),
+        Some(moment) => json!({
+            "kind": "state",
+            "moment": moment.name(),
+            "description": played.runs.first().and_then(|run| run.description.as_ref()),
+        }),
     }
 }
 
@@ -79,7 +83,8 @@ fn scenario(played: &Played) -> Value {
         "what": played.scenario.what,
         "note": played.scenario.note,
         "start": start(played),
-        "seats": played.plan.seats,
+        // A resumed state has the seats it was saved with: the run says.
+        "seats": base.map_or(played.plan.seats, |run| run.seats),
         "seed": played.plan.seed,
         "ticks": played.plan.ticks,
         "hash_every": played.plan.hash_every,

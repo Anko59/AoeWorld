@@ -12,12 +12,15 @@
 use super::super::BoxError;
 use std::{path::Path, process::Command};
 
-const VERSION: &str = "aoe-game-score-key-v2";
+const VERSION: &str = "aoe-game-score-key-v3";
 
 /// What the numbers are a function of at one revision.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Inputs {
     pub map_hash: String,
+    /// Which set of game states was played (`states::Status::identity`): the numbers of a state
+    /// scenario are a function of it. Empty when nothing names one.
+    pub states: String,
     /// `(path, object id)` of every input file, sorted by path. An input that does not exist
     /// lists nothing, so a file that appears or goes changes the key all the same.
     pub objects: Vec<(String, String)>,
@@ -70,8 +73,15 @@ impl Inputs {
         objects.dedup();
         Self {
             map_hash: map_hash.to_owned(),
+            states: String::new(),
             objects,
         }
+    }
+
+    /// The same inputs, played from the set of game states `identity` names.
+    pub(super) fn with_states(mut self, identity: &str) -> Self {
+        self.states = identity.to_owned();
+        self
     }
 
     /// Sixty-four hex digits.
@@ -82,6 +92,8 @@ impl Inputs {
         hash.update(super::super::report::SCHEMA.to_string().as_bytes());
         hash.update(b"\0map=");
         hash.update(self.map_hash.as_bytes());
+        hash.update(b"\0states=");
+        hash.update(self.states.as_bytes());
         for (path, id) in &self.objects {
             hash.update(b"\0");
             hash.update(path.as_bytes());

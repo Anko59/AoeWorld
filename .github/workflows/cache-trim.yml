@@ -1,11 +1,12 @@
 name: AoeWorld cache budget
 
-# After every validation run on dev, delete the Rust build caches that a newer one replaced
-# (.github/actions/cache-trim). The token may delete caches, so this workflow runs no code of a pull
-# request: `workflow_run` and the checkout both come from dev.
+# After every validation run on dev and every night's game states, delete the Rust build caches that a newer one
+# replaced and the sets of game states beyond the two newest (.github/actions/cache-trim). The token may
+# delete caches, so this workflow runs no code of a pull request: `workflow_run` and the checkout both
+# come from dev.
 on:
   workflow_run:
-    workflows: [AoeWorld validation]
+    workflows: [AoeWorld validation, AoeWorld game states]
     types: [completed]
     branches: [dev]
   workflow_dispatch:

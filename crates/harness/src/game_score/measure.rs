@@ -1,6 +1,7 @@
 //! What one run of a scenario hands back: the numbers of its windows and of
 //! each game minute, the cost of the run as a whole, and the hashes that let
 //! two runs be compared.
+use super::states::describe::Description;
 use super::windows::{Minute, Service, WindowReport};
 use aoe_simulation::GameWorld;
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,9 @@ pub(super) struct Measurement {
     pub workers: usize,
     pub ticks: u64,
     pub seats: usize,
+    /// What a resumed state is, as it was loaded; `None` for any other start.
+    #[serde(default)]
+    pub description: Option<Description>,
     /// Seconds to load the package, place the villages, seed the recipe and
     /// seat the AIs.
     pub setup_seconds: f64,
@@ -61,10 +65,10 @@ pub(super) fn hex(hash: [u8; 32]) -> String {
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The world's hash and sizes now.
-pub(super) fn digest(world: &GameWorld) -> Digest {
+/// The world's hash and sizes now, at `tick - origin` ticks into the run.
+pub(super) fn digest(world: &GameWorld, origin: u64) -> Digest {
     Digest {
-        tick: world.tick().0,
+        tick: world.tick().0 - origin,
         hash: hex(world.canonical_hash()),
         units: world.unit_count() as u64,
         buildings: world.buildings().count() as u64,

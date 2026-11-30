@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Plan {
     pub package_directory: PathBuf,
+    /// The game states a state scenario resumes (`states`).
+    pub states_directory: PathBuf,
     pub map_hash: String,
     /// The id of the scenario (`scenarios`).
     pub scenario: String,
@@ -13,8 +15,6 @@ pub(super) struct Plan {
     /// Ticks played, the scenario's own length unless a flag changed it.
     pub ticks: u64,
     pub seed: u64,
-    /// The late-game scale a flag asked for, over the scenario's own.
-    pub late_percent: Option<u32>,
     pub workers: usize,
     pub hash_every: u64,
     pub sample_every: u64,
@@ -28,6 +28,8 @@ impl Plan {
             "game-score".to_owned(),
             "--package-directory".into(),
             self.package_directory.display().to_string(),
+            "--states-directory".into(),
+            self.states_directory.display().to_string(),
             "--map-hash".into(),
             self.map_hash.clone(),
             "--scenario".into(),
@@ -47,9 +49,6 @@ impl Plan {
             "--child".into(),
             out.display().to_string(),
         ];
-        if let Some(percent) = self.late_percent {
-            args.extend(["--late-percent".to_owned(), percent.to_string()]);
-        }
         if !self.record_orders {
             args.push("--no-orders".into());
         }

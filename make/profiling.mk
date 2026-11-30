@@ -107,6 +107,16 @@ game-score-ci: orchestrator-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked -p aoe-harness
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_BASE_SHA -e AOE_MAP_EXACT -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-score-ci $(GAME_SCORE_CI_ARGS)
 
+# The nightly long game (`.github/workflows/game-states.yml`, docs/scale/game-states.md): the release harness is
+# built, then plays one game on the real map, saves three states with the game's own save format, plays each
+# twice and keeps those that load and replay the same way, in `.cache/game-states` (an Actions cache entry, never an
+# artifact). No token reaches it: it reads nothing from GitHub. The container may take 12 GiB of the runner's 16
+# (the 100-seat game holds its AI views for the whole game); GAME_STATES_ARGS passes harness flags.
+.PHONY: game-states
+game-states: orchestrator-tools
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked -p aoe-harness
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --memory=12g --memory-swap=12g --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_RUN_ID -e GITHUB_SHA -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-states $(GAME_STATES_ARGS)
+
 # How much each judged number moves across seeds on the same code: the reports of `make game-score` at
 # seeds 1 to 8 (docs/scale/game-score.md) become scenarios/spread.json, which the verdict reads.
 # GAME_SCORE_SPREAD_ARGS: "--reports <directory of seed-<n>.json> --commit <sha> --date <YYYY-MM-DD>".

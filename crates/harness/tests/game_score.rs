@@ -117,34 +117,6 @@ fn game_score_natural_one_worker_and_three_workers_play_the_same_game() {
 }
 
 #[test]
-fn game_score_late_plays_the_recipe_at_a_scale_and_names_its_window() {
-    let (output, report, _directory) = game_score(&[
-        "--scenario",
-        "late",
-        "--late-percent",
-        "5",
-        "--workers",
-        "1,2",
-    ]);
-    assert!(output.status.success(), "{}", stderr(&output));
-    let late = scenario(&report, "late");
-    assert_eq!(late["determinism"]["holds"], true, "{report}");
-    assert_eq!(late["start"]["kind"], "late_game");
-    assert_eq!(late["start"]["percent"], 5);
-    let named = window(late, "late");
-    assert!(named["from_tick"].as_u64().is_some_and(|from| from > 0));
-    assert_eq!(named["to_tick"], late["ticks"]);
-    let (_, fresh, _directory) =
-        game_score(&["--scenario", "natural", "--ticks", "60", "--workers", "1"]);
-    let plain = units_in(window(scenario(&fresh, "natural"), "whole"));
-    assert!(
-        units_in(named) > plain,
-        "the recipe left {} units against {plain} of a fresh start",
-        units_in(named)
-    );
-}
-
-#[test]
 fn game_score_two_runs_at_one_worker_count_agree() {
     let (output, report, _directory) = game_score(&[
         "--scenario",
@@ -202,19 +174,20 @@ fn game_score_a_staged_scenario_is_refused_on_a_map_it_is_not_staged_on() {
 
 #[test]
 fn game_score_the_pull_request_set_leaves_out_what_is_staged_on_another_map_and_says_so() {
-    let (output, report, _directory) =
-        game_score(&["--ticks", "40", "--late-percent", "5", "--workers", "1"]);
+    let (output, report, _directory) = game_score(&["--ticks", "40", "--workers", "1"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let text = stderr(&output);
     assert!(
         text.contains("march is left out") && text.contains("battle is left out"),
         "{text}"
     );
+    // This directory holds no game states: those scenarios are left out too, and the game is played.
+    assert!(text.contains("state-early is left out"), "{text}");
     assert!(
-        !text.contains("natural is left out") && !text.contains("late is left out"),
+        !text.contains("natural is left out"),
         "the scenarios that are played are not said to be left out: {text}"
     );
-    assert_eq!(report["scenarios"].as_array().map(Vec::len), Some(2));
+    assert_eq!(report["scenarios"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -236,7 +209,7 @@ fn game_score_names_the_missing_package() {
 
 #[test]
 fn game_score_parallel_runs_play_the_same_games_as_runs_one_after_the_other() {
-    let flags = ["--ticks", "60", "--late-percent", "5", "--workers", "1,2"];
+    let flags = ["--ticks", "60", "--workers", "1,2"];
     let (one_by_one, sequential, _a) = game_score(&flags);
     let (at_once, parallel, _b) = game_score(&[&flags[..], &["--parallel"]].concat());
     assert!(one_by_one.status.success(), "{}", stderr(&one_by_one));
@@ -249,12 +222,8 @@ fn game_score_parallel_runs_play_the_same_games_as_runs_one_after_the_other() {
             .map(|scenario| scenario["id"].as_str().unwrap_or("").to_owned())
             .collect()
     };
-    assert_eq!(
-        ids(&parallel),
-        ["natural", "late"],
-        "the order of the report"
-    );
-    for id in ["natural", "late"] {
+    assert_eq!(ids(&parallel), ["natural"], "the order of the report");
+    for id in ["natural"] {
         let (a, b) = (scenario(&sequential, id), scenario(&parallel, id));
         assert_eq!(b["determinism"]["holds"], true, "{id}");
         let (before, after) = (

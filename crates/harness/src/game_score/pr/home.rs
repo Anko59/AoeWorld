@@ -5,6 +5,7 @@
 //! ```text
 //! aoe-game-score/
 //!   packages/          the map package (`make game-map`, `make game-score`)
+//!   states/            the game states of the nightly long game, when a run by hand has them
 //!   results/<key>.json one entry of the results cache per game state (see `key`)
 //!   base/              the scratch worktree the merge base is built and played in
 //! ```
@@ -40,6 +41,10 @@ pub(crate) fn packages(home: &Path) -> PathBuf {
     home.join("packages")
 }
 
+pub(crate) fn states(home: &Path) -> PathBuf {
+    home.join("states")
+}
+
 pub(super) fn results(home: &Path) -> PathBuf {
     home.join("results")
 }
@@ -65,6 +70,25 @@ fn packages_default(ci: bool, home: Option<PathBuf>) -> PathBuf {
         Some(home) if !ci => packages(&home),
         _ if ci => PathBuf::from(CI_PACKAGES),
         _ => PathBuf::from(".cache/game-score/packages"),
+    }
+}
+
+/// Where CI keeps the game states: `.github/actions/game-states-restore` restores the Actions cache
+/// there and the nightly `game-states` workflow saves it from there.
+const CI_STATES: &str = ".cache/game-states";
+
+/// The states directory when no flag names one: the home's, in CI the folder its cache is
+/// restored to, and outside a Git checkout a folder of the current directory.
+pub(crate) fn default_states() -> PathBuf {
+    let ci = std::env::var_os("GITHUB_ACTIONS").is_some_and(|value| !value.is_empty());
+    states_default(ci, directory(Path::new(".")).ok())
+}
+
+fn states_default(ci: bool, home: Option<PathBuf>) -> PathBuf {
+    match home {
+        Some(home) if !ci => states(&home),
+        _ if ci => PathBuf::from(CI_STATES),
+        _ => PathBuf::from(".cache/game-score/states"),
     }
 }
 

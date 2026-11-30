@@ -5,6 +5,7 @@ use super::counters::Recorder;
 use super::measure::{self, Measurement};
 use super::scenarios::{self, Scenario, Start};
 use super::staging;
+use super::states::{self, describe};
 use super::windows::{self, Record};
 use super::{BoxError, Plan};
 use crate::perf_scale::stats::memory;
@@ -55,13 +56,33 @@ impl Game {
                 orders: staged.orders,
             });
         }
+        if let Start::State(moment) = scenario.start {
+            let status = states::Status::read(&plan.states_directory, &plan.map_hash);
+            let entry = status.entry(moment).ok_or_else(|| {
+                format!(
+                    "game-score: no game state for {} in {}: {}",
+                    scenario.id,
+                    plan.states_directory.display(),
+                    status.sentence().unwrap_or_default()
+                )
+            })?;
+            return Ok(Self::Match(Box::new(
+                HeadlessMatch::resume(
+                    &plan.package_directory,
+                    &plan.states_directory,
+                    &entry.id,
+                    plan.record_orders,
+                )
+                .await?,
+            )));
+        }
         Ok(Self::Match(Box::new(
             HeadlessMatch::start(&HeadlessPlan {
                 package_directory: plan.package_directory.clone(),
                 map_hash: plan.map_hash.clone(),
                 seats: plan.seats,
                 seed: plan.seed,
-                late_game_percent: scenario.late_percent(plan.late_percent),
+                late_game_percent: None,
                 record_orders: plan.record_orders,
             })
             .await?,
@@ -107,16 +128,27 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     let mut game = Game::start(plan, scenario).await?;
     let setup_seconds = started.elapsed().as_secs_f64();
     let tick_hz = game.look(|world| world.config().tick_hz).await;
-    let mut recorder = Recorder::new(plan.seats, tick_hz);
+    // A resumed state has the seats it was saved with, whatever the flag says.
+    let (seats, description) = match scenario.start {
+        Start::State(_) => {
+            let seats = game.look(|world| world.players().count()).await;
+            let description = game.look(|world| describe::of(world, seats)).await;
+            (seats, Some(description))
+        }
+        Start::Fresh | Start::Staged(_) => (plan.seats, None),
+    };
+    let mut recorder = Recorder::new(seats, tick_hz);
     if let Start::Staged(staging) = scenario.start {
         recorder.stage(staging.choke);
     }
     let sampled = scenario.sample_ticks(plan.ticks, plan.sample_every);
     let hash_every = plan.hash_every.max(1);
     let mut digests = Vec::new();
+    // Ticks are counted from the start of the run, which a resumed state does not begin at 0.
+    let origin = game.look(|world| world.tick().0).await;
     game.look(|world| {
         recorder.start(world);
-        digests.push(measure::digest(world));
+        digests.push(measure::digest(world, origin));
     })
     .await;
     let mut tick_time = Duration::ZERO;
@@ -134,7 +166,7 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
                 if sample {
                     recorder.sample(world);
                 }
-                hash.then(|| measure::digest(world))
+                hash.then(|| measure::digest(world, origin))
             })
             .await;
         digests.extend(digest);
@@ -176,7 +208,8 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
         scenario: scenario.id.to_owned(),
         workers: plan.workers,
         ticks: plan.ticks,
-        seats: plan.seats,
+        seats,
+        description,
         setup_seconds,
         tick_seconds,
         native_seconds: started.elapsed().as_secs_f64(),

@@ -137,6 +137,10 @@ gh workflow run game-map.yml --ref dev                               # its log p
 When the key did not change but the package did, delete the entry first (`gh cache delete <key>`).
 The sources and the package are never workflow artifacts or published release assets: see [licences](licences.md).
 
+A new map hash also means new states: the games the nightly `game-states` workflow saved were played on the old map, and
+the `game-score` job reads only the sets of the map it restores (`game-states-<first 8 digits of the hash>-…`). Start
+`gh workflow run game-states.yml --ref dev` once the new package is in the cache ([game states](../scale/game-states.md)).
+
 ## Terrain, history, and compatibility limits
 
 The current overview pipeline uses ETOPO elevation, Natural Earth coastline,

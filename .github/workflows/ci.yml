@@ -7,8 +7,7 @@ on:
   push:
     branches: [dev, main]
   workflow_dispatch:
-  # The one run a day that is complete whatever the pushes did (04:13 UTC, after the nightly's long jobs): with no base,
-  # `select` selects everything. It has its own concurrency group: a push neither cancels nor waits for it, and it waits for no push.
+  # The one run a day that is complete whatever the pushes did (04:13 UTC, after the nightly's long jobs): with no base, `select` selects everything, in its own concurrency group.
   schedule:
     - cron: '13 4 * * *'
 
@@ -161,12 +160,13 @@ jobs:
     needs: select # The game on the owner's real map against its merge base, in the performance comment (docs/scale/game-score.md): fails on a crash or two runs of one game that differ, never on a number that moved. It reads the release dependencies target-performance saves (leg perf) and saves nothing.
     if: ${{ needs.select.outputs.game_score == 'true' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     permissions: { contents: read, actions: read, pull-requests: write }
     steps:
       - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
-      - { id: map, uses: ./.github/actions/game-map-restore }
+      - { id: map, uses: ./.github/actions/game-map-restore, with: { states: 'true' } }
       - { id: score, run: make game-score-ci, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_BASE_SHA: "${{ github.event.pull_request.base.sha }}", AOE_MAP_EXACT: "${{ steps.map.outputs.exact }}" } }
       - { if: "steps.score.outputs.artifact != ''", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: '${{ steps.score.outputs.artifact }}', path: reports/game-score/entry.json, retention-days: 30 } }
   fuzz-smoke:

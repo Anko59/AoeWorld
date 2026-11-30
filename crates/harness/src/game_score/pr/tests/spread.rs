@@ -232,7 +232,13 @@ fn the_command_reads_the_reports_of_each_seed_and_writes_the_spread() {
 #[test]
 fn the_committed_spread_covers_every_judged_number_of_every_window_of_every_scenario() {
     let spread = Spread::committed().expect("the committed spread parses");
-    for scenario in scenarios::ALL {
+    // The scenarios played from the nightly states are not here: a state is new every night, a
+    // spread across seeds would describe one set only, and the seed does not change a resumed
+    // game. The verdict judges their numbers at its default tolerance (docs/scale/game-states.md).
+    for scenario in scenarios::ALL
+        .iter()
+        .filter(|scenario| scenario.moment().is_none())
+    {
         for span in scenario.spans {
             for path in judged().filter(|path| scenario.measures(path)) {
                 assert!(

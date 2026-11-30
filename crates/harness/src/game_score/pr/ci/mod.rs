@@ -157,6 +157,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         base: base.as_deref(),
         description: None,
         package_directory: options.package_directory.as_deref(),
+        states_directory: None,
         map_hash: None,
     };
     let outcome = match super::plan(&root, &request)? {

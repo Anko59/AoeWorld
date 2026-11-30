@@ -26,7 +26,7 @@ mod render;
 pub(crate) mod spread;
 mod verdict;
 
-use super::BoxError;
+use super::{BoxError, states};
 use clap::Args;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -99,6 +99,8 @@ pub(super) struct Run {
     pub base: Option<String>,
     pub map_hash: String,
     pub package_directory: PathBuf,
+    /// The game states the state scenarios resume; `notes` says when they are not all there.
+    pub states_directory: PathBuf,
     pub branch_key: String,
     pub base_key: Option<String>,
     /// The working tree differs from HEAD in the game's inputs: the result is not the commit's,
@@ -176,6 +178,7 @@ pub(super) struct Request<'a> {
     pub base: Option<&'a str>,
     pub description: Option<&'a Path>,
     pub package_directory: Option<&'a Path>,
+    pub states_directory: Option<&'a Path>,
     pub map_hash: Option<&'a str>,
 }
 
@@ -194,6 +197,12 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         Ok(hash) => hash,
         Err(error) => return Ok(Plan::Skip(format!("map unavailable: {error}"))),
     };
+    let states_directory = root.join(
+        request
+            .states_directory
+            .map_or_else(home::default_states, Path::to_owned),
+    );
+    let states = states::Status::read(&states_directory, &map_hash);
     let head = git(root, &["rev-parse", "HEAD"])?;
     let base = request
         .base
@@ -201,7 +210,8 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         .transpose()?;
     let ignored = |path: &str| inputs.ignores(path);
     let keyed = |rev: &str| -> Result<String, BoxError> {
-        Ok(key::Inputs::read(root, rev, &map_hash, &inputs.paths, &ignored)?.key())
+        let read = key::Inputs::read(root, rev, &map_hash, &inputs.paths, &ignored)?;
+        Ok(read.with_states(&states.identity()).key())
     };
     let description = match request.description {
         Some(path) => fs::read_to_string(path)
@@ -218,9 +228,10 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         base,
         map_hash,
         package_directory,
+        states_directory,
         description,
         run_link: None,
-        notes: Vec::new(),
+        notes: states.sentence().into_iter().collect(),
     })))
 }
 
@@ -460,6 +471,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         base: Some(&options.base),
         description: options.description.as_deref(),
         package_directory: options.package_directory.as_deref(),
+        states_directory: None,
         map_hash: options.map_hash.as_deref(),
     };
     let outcome = match plan(&root, &request)? {
