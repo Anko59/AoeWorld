@@ -20,6 +20,10 @@ pub(super) enum Start {
     /// No village and no AI seat: armies placed and ordered by hand at a real choke of the map
     /// (`staging`), played with the clock and nothing else.
     Staged(&'static Staging),
+    /// A stage of the nightly benchmark game (`gates/benchmark/stages.json`), read from the stage
+    /// directory: its list is laid on its map, every seat's AI starts again from what it owns, the
+    /// match settles, then it is measured.
+    Stage(&'static str),
 }
 
 /// A window of a run: ticks `from + 1` through `to`.
@@ -135,8 +139,57 @@ pub(super) const BATTLE: Scenario = Scenario {
     note: "",
 };
 
+/// Ticks a stage plays before it is measured, and ticks measured: `settle` and `measure` of
+/// `gates/benchmark/stages.json` (a test holds them equal).
+pub(super) const STAGE_SETTLE: u64 = 1_200;
+pub(super) const STAGE_MEASURE: u64 = 600;
+const MEASURED: &[Span] = &[Span {
+    id: "measure",
+    from: STAGE_SETTLE,
+    to: STAGE_SETTLE + STAGE_MEASURE,
+}];
+
+/// A match played from the stage `stage` of the nightly benchmark game, on that game's map.
+const fn from_stage(id: &'static str, stage: &'static str, what: &'static str) -> Scenario {
+    Scenario {
+        id,
+        what,
+        start: Start::Stage(stage),
+        ticks: STAGE_SETTLE + STAGE_MEASURE,
+        spans: MEASURED,
+        hash_every: 10,
+        sample_every: 50,
+        fixed_workers: None,
+        note: "The AIs start again from what the stage list gives each seat: the window opens after two game minutes of settling.",
+    }
+}
+
+pub(super) const STAGE_EARLY: Scenario = from_stage(
+    "stage-early",
+    "early",
+    "the nightly game at its early stage (tick 18,000), every seat played by the Rust AI",
+);
+pub(super) const STAGE_MIDDLE: Scenario = from_stage(
+    "stage-middle",
+    "middle",
+    "the nightly game at its middle stage (tick 72,000), every seat played by the Rust AI",
+);
+pub(super) const STAGE_LATE: Scenario = from_stage(
+    "stage-late",
+    "late",
+    "the nightly game at its late stage (tick 216,000), every seat played by the Rust AI",
+);
+
 /// Every scenario, in the order of the report.
-pub(super) const ALL: [&Scenario; 4] = [&NATURAL, &LATE, &MARCH, &BATTLE];
+pub(super) const ALL: [&Scenario; 7] = [
+    &NATURAL,
+    &LATE,
+    &MARCH,
+    &BATTLE,
+    &STAGE_EARLY,
+    &STAGE_MIDDLE,
+    &STAGE_LATE,
+];
 
 pub(super) fn find(id: &str) -> Result<&'static Scenario, String> {
     ALL.iter()
@@ -149,10 +202,12 @@ pub(super) fn find(id: &str) -> Result<&'static Scenario, String> {
 }
 
 /// The scenarios `make game-score` plays when none is named, on the map `map_hash`: every one that
-/// is a scenario of that map (the staged ones are scenarios of one map each).
+/// is a scenario of that map (the staged ones are scenarios of one map each). The stage scenarios
+/// are played only by name: they need the nightly game's lists.
 pub(super) fn pull_request_set(map_hash: &str) -> Vec<&'static Scenario> {
     ALL.iter()
         .copied()
+        .filter(|scenario| !matches!(scenario.start, Start::Stage(_)))
         .filter(|scenario| scenario.applies_to(map_hash).is_ok())
         .collect()
 }
@@ -192,7 +247,7 @@ impl Scenario {
     /// The scale of the late-game recipe, `over` (a flag) taking precedence.
     pub fn late_percent(&self, over: Option<u32>) -> Option<u32> {
         match self.start {
-            Start::Fresh | Start::Staged(_) => None,
+            Start::Fresh | Start::Staged(_) | Start::Stage(_) => None,
             Start::LateGame { percent } => Some(over.unwrap_or(percent)),
         }
     }
@@ -202,7 +257,7 @@ impl Scenario {
     pub fn map(&self) -> Option<&'static str> {
         match self.start {
             Start::Staged(staging) => Some(staging.map),
-            Start::Fresh | Start::LateGame { .. } => None,
+            Start::Fresh | Start::LateGame { .. } | Start::Stage(_) => None,
         }
     }
 
@@ -225,7 +280,7 @@ impl Scenario {
     pub fn seats(&self, requested: usize) -> usize {
         match self.start {
             Start::Staged(staging) => staging.seats(),
-            Start::Fresh | Start::LateGame { .. } => requested,
+            Start::Fresh | Start::LateGame { .. } | Start::Stage(_) => requested,
         }
     }
 

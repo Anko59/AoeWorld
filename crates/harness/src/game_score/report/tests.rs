@@ -21,6 +21,7 @@ fn plan(scenario: &Scenario) -> Plan {
         sample_every: scenario.sample_every,
         record_orders: true,
         count_slice: 0,
+        stage_directory: std::path::PathBuf::new(),
     }
 }
 

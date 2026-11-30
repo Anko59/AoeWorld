@@ -21,6 +21,8 @@ pub(super) struct Plan {
     pub record_orders: bool,
     /// Ticks counted by Callgrind from the start of each window (`counted`); 0: none.
     pub count_slice: u64,
+    /// The directory of the nightly game's stage lists, for a `stage-…` scenario.
+    pub stage_directory: PathBuf,
 }
 
 impl Plan {
@@ -46,6 +48,8 @@ impl Plan {
             self.hash_every.to_string(),
             "--sample-every".into(),
             self.sample_every.to_string(),
+            "--stage-directory".into(),
+            self.stage_directory.display().to_string(),
             "--child".into(),
             out.display().to_string(),
         ];
