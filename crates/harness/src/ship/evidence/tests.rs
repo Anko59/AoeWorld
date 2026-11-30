@@ -84,18 +84,18 @@ fn a_python_ai_fix_reruns_only_the_static_gates() {
 #[test]
 fn every_fix_reruns_the_repository_wide_static_gates() {
     // Line and directory limits and docs links read the whole tree, so any change
-    // reruns them; a Rust change also reruns the native gates.
+    // reruns them. Clippy is CI's: a fix never reruns it on the Mac.
     let gates = preflight(&["crates/server/src/gameplay.rs"]);
     for gate in [
         "fmt-check",
         "structure-check",
         "docs-check",
         "architecture-check",
-        "lint",
     ] {
         assert!(
             gates.contains(&gate.to_owned()),
             "{gate} not rerun: {gates:?}"
         );
     }
+    assert!(!gates.contains(&"lint".to_owned()), "{gates:?}");
 }

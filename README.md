@@ -257,7 +257,7 @@ make fmt-check         # formatting
 make lint              # clippy
 make structure-check   # file-size and directory-size limits
 make docs-check        # documentation checks
-make preflight         # full local gate before committing
+make preflight-light   # the light checks `make ship` runs; CI compiles and tests
 make test-e2e          # browser suite (run for web or client changes)
 ```
 

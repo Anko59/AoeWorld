@@ -22,10 +22,11 @@ CI uses the same caps and immediate admission; each job has its own runner. `mak
 | structure-check | `make structure-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Nightly, Preflight] | 120 | — | tracked file and directory audit |
 | architecture-check | `make architecture-check` | — | native | [Stop, Commit, Pr, Ci, Nightly, Preflight] | 180 | — | Cargo metadata and source boundary audit |
 | docs-check | `make docs-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Nightly, Preflight] | 120 | — | registry table and local link validation |
-| lint | `make lint` | fmt-check | native | [Stop, Commit, Pr, Ci, Nightly, Preflight] | 600 | — | Clippy exit status |
-| deny | `make deny` | — | native | [Stop, Commit, Pr, Ci, Nightly, Preflight] | 600 | — | Cargo advisory, source, license, and bans audit |
+| lint | `make lint` | fmt-check | native | [Pr, Ci, Nightly] | 600 | — | Clippy exit status |
+| deny | `make deny` | — | native | [Pr, Ci, Nightly] | 600 | — | Cargo advisory, source, license, and bans audit |
 | test-unit | `make test-unit` | lint | native | [Pr, Ci, Nightly] | 900 | — | native unit, integration, and doctest results |
 | coverage | `make coverage` | test-unit, build-wasm | native | [Ci] | 3600 | yes | LCOV production-line counts and JSON report |
+| game-score-ci | `make game-score-ci` | — | performance | [Pr, Ci] | 2400 | — | the game played on the owner's real map and compared with its merge base, written into the performance comment; fails only on a crash or when two runs of one game differ |
 | fuzz-smoke | `make fuzz-smoke` | test-unit | native, assets, release | [Pr, Ci, Nightly] | 1800 | — | 512 bounded libFuzzer runs per parser and JSON report |
 | fuzz-nightly | `make fuzz-nightly` | fuzz-smoke | native, assets, release | [Nightly] | 5400 | — | 300-second libFuzzer campaign per parser and JSON report |
 | browser-check | `make browser-check` | — | browser | [Stop, Commit, Pr, Ci] | 600 | — | TypeScript, ESLint, and Prettier results |
@@ -54,10 +55,10 @@ CI uses the same caps and immediate admission; each job has its own runner. `mak
 | release-rehearse-published | `make release-rehearse-published` | release-verify-published | release | [] | 5400 | — | previous, candidate, and rollback stacks use exact published digests |
 | ci-select | `make ci-select` | — | everything | [] | 120 | — | revision-bound job selection manifest |
 | ci-check | `make ci-check` | ci-select | everything | [] | 120 | — | selected job results and manifest recomputation |
-| build-wasm | `make build-wasm` | — | browser | [Stop, Pr, Ci, Nightly, Preflight] | 900 | — | wasm-release client and wasm-bindgen web package |
+| build-wasm | `make build-wasm` | — | browser | [Pr, Ci, Nightly] | 900 | — | wasm-release client and wasm-bindgen web package |
 | perf-instructions | `make perf-instructions` | — | performance | [Pr, Ci, Nightly] | 1800 | yes | pinned Gungraun/Callgrind kernel NDJSON; late_game counts the 8 ticks from 385, where one cold portal build can still be a third of a tick |
 | perf-wasm-size | `make perf-wasm-size` | build-wasm | performance | [Pr, Ci, Nightly] | 300 | — | optimized and deterministic gzip WASM artifacts |
-| perf-wasm-cap | `make perf-wasm-cap` | perf-wasm-size | performance | [Preflight] | 300 | — | optimized gzip WASM, measured in this gate's snapshot, reported against baselines/perf/wasm.json; blocks only a jump over +25% |
+| perf-wasm-cap | `make perf-wasm-cap` | perf-wasm-size | performance | [] | 300 | — | optimized gzip WASM, measured in this gate's snapshot, reported against baselines/perf/wasm.json; blocks only a jump over +25% |
 | perf-full | `make perf-full` | perf-instructions, perf-wasm-size, perf-smoke | performance | [Nightly] | 3600 | yes | population and sparse-world scaling counts and existing comparisons |
 | test-memory-source | `make test-memory-source` | build-wasm, browser-check | browser, assets | [Qualification] | 3600 | — | activated real-pack source map shared-surface browser route |
 | test-creator-source | `make test-creator-source` | build-wasm, browser-check, test-unit | browser | [Qualification] | 5400 | — | overview and detailed source maps across restart |

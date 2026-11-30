@@ -104,22 +104,38 @@ disk, generation about 20 s from a warm cache, package 66 MiB in 1,901 files.
 The `61633e71` package that scale docs cite was made by the generator before #1036
 (river channel sampling); the same request now gives another hash.
 
-CI cannot cache 7 GB of sources (the repository's 10 GB cache is shared with the
-build caches and already full), so it caches the package. The `game-map` workflow
-generates it on `dev` (started by hand, see below) and saves it under a key made of
-the request file and a hash of that code. A job uses
-`./.github/actions/game-map-restore` and then
-`make game-map GAME_MAP_ARGS='--no-fetch --soft'`. A pull request that changes the
-page-writing code finds no exact key and gets the package of `dev`'s generator
-(`exact` is `false`: say so next to its numbers). Open problem (2026-11-26): the first
-warm run fetched the 6.0 GB overview stack in about 4 minutes, then
-`data.hydrosheds.org` (HydroLAKES, HydroRIVERS) answered HTTP 403 (a Cloudflare challenge) to the GitHub
-runner, so no package was saved and consumers see "map unavailable"; the failure step prints
-what the runner gets from those two URLs. The owner's decision on how the map reaches CI is pending, and
-CI does not attempt provider downloads that the provider refuses: the workflow has only the
-`workflow_dispatch` trigger (no push, no schedule). Start it by hand once the map can be fetched or seeded;
-until then consumers keep `--no-fetch --soft`. Sources and packages are never
-workflow artifacts or release assets: see [licences](licences.md).
+CI cannot generate the map, and it cannot cache 7 GB of sources (the repository's 10 GB cache is
+shared with the build caches): `data.hydrosheds.org` (HydroLAKES, HydroRIVERS) answers the GitHub
+runner HTTP 403, a Cloudflare challenge (the first warm run on 2026-11-26 fetched the 6.0 GB
+overview stack in about 4 minutes and then failed there), and nobody works around that. So the
+package is seeded. A machine that can fetch the sources makes it with `make game-map`, and one
+archive of it is the asset `game-map-package.tar.gz` of the private **draft** release `game-map-seed`
+of the repository (the package of hash `2636a423…`, generation recipe 5, 66 MiB, 1,901 files, 4 MiB compressed). A draft
+is visible only to people with write access. The `game-map` workflow, started by hand, downloads
+that asset with its own token and saves the package into the Actions cache under a key made of the
+request file and a hash of the generator's code. The `game-score` job of CI restores it with
+`./.github/actions/game-map-restore` and reads the package from `.cache/game-map/packages`: without
+it the job says "map unavailable" and passes. A pull request that changes the page-writing code
+finds no exact key and gets the package of `dev`'s generator (`exact` is `false`: the section says
+so next to its numbers).
+
+**Licence.** One source layer is CC BY-SA 4.0, so the package lives in the Actions cache and in
+that draft, and nowhere else: never a public release asset, never a workflow artifact, never a
+published draft ([licences](licences.md)). The workflow refuses a seed whose release is not a draft.
+
+**Re-seeding**, when the map generator changes (the package gets another hash, and the
+scenarios staged on a map name its hash) or when the cache entry is gone (an entry unread for
+seven days is evicted, and every run of the game score reads it):
+
+```sh
+make game-map                    # on a machine that can fetch the sources: prints hash= and directory=
+tar -czf game-map-package.tar.gz -C <directory> <hash>.json pages
+gh release upload game-map-seed game-map-package.tar.gz --clobber    # the draft: never `gh release edit --draft=false`
+gh workflow run game-map.yml --ref dev                               # its log prints the hash, the files, the size, the cache key
+```
+
+When the key did not change but the package did, delete the entry first (`gh cache delete <key>`).
+The sources and the package are never workflow artifacts or published release assets: see [licences](licences.md).
 
 ## Terrain, history, and compatibility limits
 

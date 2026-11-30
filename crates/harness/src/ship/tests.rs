@@ -364,7 +364,7 @@ fn the_push_names_the_evidenced_commit_for_the_pre_push_hook() {
         "{names:?}"
     );
     // The hook's Make target reaches the Rust check with the variable passed
-    // into the container, and falls back to the full preflight.
+    // into the container, and falls back to the light preflight (CI compiles and tests).
     let makefile =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Makefile")).unwrap();
     // The definition is a list continued over lines, one flag per line.
@@ -373,7 +373,7 @@ fn the_push_names_the_evidenced_commit_for_the_pre_push_hook() {
     assert!(run.contains("-e AOE_SHIP_EVIDENCE"), "{run}");
     let recipe = &makefile[makefile.find("\npre-push:").unwrap()..];
     let recipe = &recipe[..=recipe[1..].find("\n\n").unwrap()];
-    assert!(recipe.contains("-- prepush-evidence || $(MAKE) --no-print-directory preflight"));
+    assert!(recipe.contains("-- prepush-evidence || $(MAKE) --no-print-directory preflight-light"));
 }
 
 #[test]

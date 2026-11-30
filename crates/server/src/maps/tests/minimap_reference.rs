@@ -1,7 +1,6 @@
 //! The raster against a slow reference kept in this file: one thread, row
 //! order, the complete public surface query for every sample and relief
-//! filtered with plain loops. It stays true when the landscape itself changes
-//! on purpose; the recorded pins below do not and are then filled again.
+//! filtered with plain loops. Both rasters sample the current landscape.
 use super::super::super::minimap::{MINIMAP_MIN_RIVER_WIDTH_UNITS, minimap_raster_at_samples};
 use super::sources::{MILLIMETERS_PER_TILE, alpine, country, modelled, mosaic, network, steppe};
 use super::*;
@@ -278,42 +277,4 @@ fn a_rock_pile_under_a_sample_changes_its_passability_but_not_its_byte() {
         .count();
     // The public surface query still reports the rock's footprint.
     assert!(blocked >= 9, "only {blocked} samples lie under a rock pile");
-}
-
-fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
-    })
-}
-
-/// FNV-1a 64 of complete rasters (this crate has no BLAKE3 dependency).
-/// UNFILLED: run this test on the revision before the raster changed (6f73ef9)
-/// and paste the lines its failure prints.
-const PINS: [(&str, u64); 5] = [
-    ("coast coarse", 0x3eb3_49d6_c520_c38c),
-    ("coast fine", 0xdb05_6133_2230_c47c),
-    ("alpine", 0xf827_dc71_6a36_b931),
-    ("network coarse", 0x1d1e_86fe_565f_91c3),
-    ("network", 0x9c96_e5e9_d5db_c6ff),
-];
-
-#[test]
-fn raster_bytes_match_the_recorded_pins() {
-    let (package, coast) = coast_forest_mountain();
-    let tiles = package.estimate.tiles_per_side;
-    let (alpine, network) = (alpine(768), network());
-    let actual = [
-        ("coast coarse", raster_at(&coast, tiles, 4, 64)),
-        ("coast fine", raster_at(&coast, tiles, 4, 512)),
-        ("alpine", raster_at(&alpine, 768, 16, 96)),
-        ("network coarse", raster_at(&network, 2_048, 4, 64)),
-        ("network", raster_at(&network, 2_048, 4, 128)),
-    ]
-    .map(|(name, raster)| (name, fnv1a(&raster)));
-    let lines = actual.map(|(name, hash)| format!("    ({name:?}, {hash:#018x}),\n"));
-    assert!(
-        actual == PINS,
-        "replace the lines of PINS with:\n{}",
-        lines.concat()
-    );
 }

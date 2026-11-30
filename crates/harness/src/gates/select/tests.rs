@@ -11,7 +11,7 @@ use std::{
 };
 
 mod e2e;
-mod local;
+mod inputs;
 mod table;
 mod tracks;
 
@@ -250,7 +250,8 @@ fn no_changed_path_selects_everything_the_cadence_runs() {
             "browser",
             "e2e",
             "target-performance",
-            "fuzz-smoke"
+            "fuzz-smoke",
+            "game-score"
         ])
     );
     assert!(decision.reasons["e2e"].starts_with("runs because everything is selected"));

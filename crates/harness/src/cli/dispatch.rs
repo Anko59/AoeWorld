@@ -136,6 +136,7 @@ pub(super) fn run(
         Command::GameScore(options) => game_score::run(options)?,
         Command::BalanceMatch(options) => game_score::balance::run(options)?,
         Command::GameScorePr(options) => game_score::pr::run(options)?,
+        Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
         Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,
         Command::PerfSoak30 => perf_soak::run(1_800, "soak-30")?,
@@ -155,12 +156,10 @@ pub(super) fn run(
         Command::QaServe { budget } => qa_mcp::serve(&budget)?,
         Command::GateRun(options) => gates::runner::execute(Path::new("."), options, slots)?,
         Command::ReviewSubject(options) => gates::review::execute(Path::new("."), options)?,
-        Command::PreCommit => {
-            gates::scopes::static_checks(Path::new("."), gates::scopes::Kind::Index)?
-        }
+        Command::PreCommit => gates::scopes::pre_commit(Path::new("."))?,
         Command::Preflight { part } => {
             if part.runs_checks() {
-                gates::scopes::static_checks(Path::new("."), gates::scopes::Kind::Working)?;
+                gates::scopes::static_checks(Path::new("."))?;
             }
             if part.runs_light() {
                 gates::scopes::static_checks_without_compilers(Path::new("."))?;

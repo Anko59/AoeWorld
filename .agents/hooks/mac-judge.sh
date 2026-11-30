@@ -10,7 +10,7 @@ case ${1:-} in
     # Opt-in: a person may be logged in inside the VM. OrbStack needs no such route.
     [ "${AOE_NATIVE_SHIP:-}" = 1 ] || exit 0
     [ "$("$(dirname -- "$0")/colima.sh" --backend 2>/dev/null)" = colima ] || exit 0
-    echo ship ship-status describe-check review review-floor review-pr issue next carry-review update-prs
+    echo ship ship-status ship-watch describe-check review review-floor review-pr issue next carry-review update-prs
     ;;
   build)
     root=$2 revision=$3 home=$4 key=$5

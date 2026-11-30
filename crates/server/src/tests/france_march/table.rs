@@ -80,16 +80,13 @@ fn cell(pair: Pair, army: Army, general: bool) {
 
 macro_rules! cells {
     ($($pair:ident $name:ident;)*) => {
-        $(mod $name {
-            use super::*;
-            #[test] fn paladins() { cell($pair, Army::Paladins, false); }
-            #[test] fn paladins_g() { cell($pair, Army::Paladins, true); }
-            #[test] fn champions() { cell($pair, Army::Champions, false); }
-            #[test] fn champions_g() { cell($pair, Army::Champions, true); }
-            #[test] fn mixed() { cell($pair, Army::Mixed, false); }
-            #[test] fn mixed_g() { cell($pair, Army::Mixed, true); }
-            #[test] fn rams() { cell($pair, Army::Rams, false); }
-            #[test] fn rams_g() { cell($pair, Army::Rams, true); }
+        $(#[test]
+        fn $name() {
+            for army in [Army::Paladins, Army::Champions, Army::Mixed, Army::Rams] {
+                for general in [false, true] {
+                    cell($pair, army, general);
+                }
+            }
         })*
     };
 }
@@ -106,16 +103,10 @@ cells! {
 }
 
 /// 1,084 tiles: only the armies that matter for the owner's question.
-mod owner {
-    use super::*;
-    #[test]
-    fn paladins_g() {
-        cell(OWNER, Army::Paladins, true);
-    }
-    #[test]
-    fn mixed_g() {
-        cell(OWNER, Army::Mixed, true);
-    }
+#[test]
+fn owner() {
+    cell(OWNER, Army::Paladins, true);
+    cell(OWNER, Army::Mixed, true);
 }
 
 /// A real march over two decks ends in the same world with one and with four

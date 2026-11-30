@@ -161,6 +161,8 @@ enum Command {
     BalanceMatch(game_score::balance::Options),
     /// The game score of a pull request against its merge base, from the results cache or a build of the merge base (`make game-score-pr`).
     GameScorePr(game_score::pr::Options),
+    /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the performance comment (`make game-score-ci`).
+    GameScoreCi(game_score::pr::ci::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
     #[command(name = "perf-soak-10")]

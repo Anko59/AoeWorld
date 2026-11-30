@@ -26,6 +26,7 @@ jobs:
       e2e: ${{ steps.manifest.outputs.e2e }}
       target_performance: ${{ steps.manifest.outputs.target_performance }}
       fuzz_smoke: ${{ steps.manifest.outputs.fuzz_smoke }}
+      game_score: ${{ steps.manifest.outputs.game_score }}
       qualification: ${{ steps.manifest.outputs.qualification }}
       exhaustive: ${{ steps.manifest.outputs.exhaustive }}
       static_parts: ${{ steps.manifest.outputs.static_parts }}
@@ -146,6 +147,18 @@ jobs:
       - { if: "!cancelled() && github.event_name == 'pull_request'", continue-on-error: true, run: make perf-comment, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_JOB_STATUS: "${{ job.status }}" } }
       - { uses: ./.github/actions/rust-cache-save, with: { leg: perf } }
 
+  game-score:
+    needs: select # The game on the owner's real map against its merge base, in the performance comment (docs/scale/game-score.md): fails on a crash or two runs of one game that differ, never on a number that moved. It reads the release dependencies target-performance saves (leg perf) and saves nothing.
+    if: ${{ needs.select.outputs.game_score == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read, pull-requests: write }
+    steps:
+      - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }
+      - uses: ./.github/actions/docker-setup
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      - { id: map, uses: ./.github/actions/game-map-restore }
+      - { id: score, run: make game-score-ci, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_BASE_SHA: "${{ github.event.pull_request.base.sha }}", AOE_MAP_EXACT: "${{ steps.map.outputs.exact }}" } }
+      - { if: "steps.score.outputs.artifact != ''", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: '${{ steps.score.outputs.artifact }}', path: reports/game-score/entry.json, retention-days: 30 } }
   fuzz-smoke:
     needs: select
     if: ${{ needs.select.outputs.fuzz_smoke == 'true' }}
@@ -178,7 +191,7 @@ jobs:
   required:
     permissions: { contents: read, statuses: write }
     if: always()
-    needs: [select, static, native-coverage, browser, e2e, target-performance, fuzz-smoke, qualification, exhaustive]
+    needs: [select, static, native-coverage, browser, e2e, target-performance, fuzz-smoke, game-score, qualification, exhaustive]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -191,7 +204,7 @@ jobs:
           AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           AOE_SELECTION_JSON: ${{ needs.select.outputs.manifest }}
           AOE_JOB_RESULTS_JSON: >-
-            {"select":"${{ needs.select.result }}","static":"${{ needs.static.result }}","native-coverage":"${{ needs['native-coverage'].result }}","browser":"${{ needs.browser.result }}","e2e":"${{ needs.e2e.result }}","target-performance":"${{ needs['target-performance'].result }}","fuzz-smoke":"${{ needs['fuzz-smoke'].result }}","qualification":"${{ needs.qualification.result }}","exhaustive":"${{ needs.exhaustive.result }}"}
+            {"select":"${{ needs.select.result }}","static":"${{ needs.static.result }}","native-coverage":"${{ needs['native-coverage'].result }}","browser":"${{ needs.browser.result }}","e2e":"${{ needs.e2e.result }}","target-performance":"${{ needs['target-performance'].result }}","fuzz-smoke":"${{ needs['fuzz-smoke'].result }}","game-score":"${{ needs['game-score'].result }}","qualification":"${{ needs.qualification.result }}","exhaustive":"${{ needs.exhaustive.result }}"}
         run: make ci-check
       - name: Report dispatched aggregate as a commit status
         if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref_name != 'dev' && github.ref_name != 'main' }}

@@ -7,7 +7,7 @@ use super::super::staging::{Army, Side, Staging};
 use aoe_simulation::UnitKind;
 
 /// The content hash of the package the choke was surveyed on.
-pub(super) const MAP: &str = "ce1c8d7e58352ce6ce98c6c58c05a15b091f2cc151a1f9cc123e338cc2d808e0";
+pub(super) const MAP: &str = "2636a423d42c01b6589d1603f895dad2f7aed48558e0be7796408471d462dc8a";
 
 /// A ford over a river: five tiles of shallows in a river that otherwise blocks, with open land on
 /// both banks. Found by `--survey-chokes` and measured in full with `--survey-at 1213,1395`; see
