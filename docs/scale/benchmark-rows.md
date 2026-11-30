@@ -1,0 +1,62 @@
+# Benchmark rows: adding a number to the comment
+
+Owner, 2026-11-30: rows and stages live in data files that other agents
+extend; the comment shows every row with both values (#1109, step 2).
+
+The game section of the performance comment prints one table per scenario.
+Its rows are the lines of [`gates/benchmark/rows.json`](../../gates/benchmark/rows.json),
+in the file's order: costs first (`"kind": "cost"`), then effects. Every row is
+always visible. A cell holds the `dev` value (the merge base) then this pull
+request's, `dev → PR`, or one value when they are the same. A cell is **bold**
+when the move is beyond the row's usual spread
+([verdict](game-score.md)); a row with no measured spread is never bold.
+
+## Add a row
+
+1. **One counter in the game.** Add a field to the window report:
+   `Service` and its parts in `crates/harness/src/game_score/windows/service.rs`
+   for what the game did, `Cost` in `windows/cost.rs` for what it spent. Fill
+   it from the engine counters the recorder keeps
+   (`crates/harness/src/game_score/counters/`).
+2. **One line in the file.** Add a row under `rows`:
+
+   ```json
+   {"path": "fights.kills", "label": "units killed", "kind": "effect", "better": "neither"}
+   ```
+
+   - `path`: the field's path in a window, without `service.` (`cost.*` and
+     `efficiency.*` keep their prefix).
+   - `kind`: `cost` or `effect`. Keep the costs before the effects.
+   - `better`: `higher`, `lower` or `neither`.
+   - `declare`: give it when `better` is not `neither`. It is the name a
+     pull request description uses to explain a move
+     (`game-score: <scenario>/<window> <name> <change> because <reason>`).
+   - `headline`: optional. When `true`, the row is shown even when nothing
+     is there to compare with.
+
+   Or, to keep a number out of the comment, add it under `hidden` with a
+   `why`. `*` stands for any run of characters.
+
+`make test-harness-focused HARNESS_TEST_FILTER=numbers::` checks the file.
+The check fails in these cases:
+
+- The game exposes a number that the file neither shows nor hides.
+- A row or a hidden entry names a number the game does not expose.
+- A path or a declaration name is listed twice.
+- A cost comes after an effect.
+
+The same tests run in the unit job of CI.
+
+## When a pull request needs a row
+
+A change that adds or changes game behaviour (simulation, AI, map, server or
+protocol) names the row that shows it works at scale, and adds one if none does
+(`AGENTS.md`). The spec reviewer of `make ship` asks the same question.
+
+## When the job runs
+
+The `game-score` job runs when a change touches the crates the server is built
+from (simulation, AI, map, protocol, server and the crates they use), the
+code that plays and compares games (`crates/harness/src/game_score`), or this
+file (`gates/ci-rules.json`). Tests, benches, examples and Markdown inside
+those crates do not run it.

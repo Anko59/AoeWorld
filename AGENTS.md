@@ -44,6 +44,11 @@ ticks/s and 30 FPS on the owner's save (61-75k units), then 250k, 1M and 2M
 units in real time on this machine; 1,000 seats and 10M units stay the ambition
 after R4.
 
+A change that adds or changes game behaviour names the row of
+`gates/benchmark/rows.json` that shows it works at scale, and adds one if none
+does: one counter in the game, one line in the file
+([recipe](docs/scale/benchmark-rows.md)).
+
 Credentials (API keys, tokens) are in the keyring, never in the repository or
 the default environment: look them up with `secret-tool` before concluding you
 lack access ([credentials](docs/credentials.md)).

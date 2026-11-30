@@ -23,6 +23,7 @@ mod launch;
 mod numbers;
 mod real;
 mod render;
+mod rows;
 pub(crate) mod spread;
 mod verdict;
 
