@@ -147,6 +147,20 @@ fn busy() -> GameWorld {
         .issue_vassal_focus(PlayerId(0), vassal, crate::VassalFocus::Roads)
         .unwrap();
     world.set_fog_disabled(true);
+    let casualty = world
+        .spawn_kind(PlayerId(1), crate::UnitKind::Villager, at(32, 33))
+        .unwrap();
+    world
+        .set_diplomatic_stance(PlayerId(0), PlayerId(1), aoe_core::DiplomaticStance::Enemy)
+        .unwrap();
+    world.resolve_hit(
+        (army[0], PlayerId(0)),
+        casualty,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
     world
         .issue_build(
             PlayerId(0),

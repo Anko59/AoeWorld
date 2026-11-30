@@ -1,11 +1,13 @@
 use crate::movement_speed::cavalry_config;
-use crate::{GameQueryStats, navigation_cache::NavigationCache, terrain::Terrain};
+use crate::{navigation_cache::NavigationCache, terrain::Terrain};
 use aoe_core::{
     ChunkCoord, EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, SPATIAL_CHUNK_TILES,
-    TILE_GROUND_RADIUS_SUBUNITS, Tick, TileCoord, TileRect, WorldConfig, WorldPosition, WorldRect,
+    TILE_GROUND_RADIUS_SUBUNITS, Tick, TileCoord, TileRect, WorldConfig, WorldPosition,
 };
 use aoe_map::{Depletion, ResourceNode, ResourceOverlayError, RoutePlanner};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+#[cfg(test)]
+use std::collections::BTreeSet;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 #[cfg(test)]
 #[path = "game_world/tests/scale_hooks/unit_access.rs"]
@@ -27,7 +29,8 @@ mod formation;
 mod hash;
 mod match_statistics;
 pub use match_statistics::{
-    EncounterStatistics, MatchStatistics, RealmStatistics, StatisticsCheckpoint,
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
+    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint,
 };
 #[path = "game_world/orders/queue.rs"]
 mod move_queue;

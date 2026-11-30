@@ -17,6 +17,13 @@ moves the group. Move in the command panel arms a destination click; Stop
 cancels each unit's current job and queued destinations. Carried loads remain
 governed by the simulation's Stop rules.
 
+Owned selections show lifetime kills, structures razed and Monk conversions.
+Group selections sum the records by current kind. Projectile credit stays with
+the launching entity even if it dies before impact. A fallen shooter's final
+record stays in the selection panel for 30 simulation seconds after the last
+shot resolves. Saving preserves living records and credit for projectiles
+that are still in flight.
+
 Arrow keys pan the camera; alphabetic keys are reserved for commands. Q opens
 economic buildings, then A places a Farm when a completed Mill is available.
 Ctrl+0–9 assigns owned living units to a local control group; 0–9 recalls it,

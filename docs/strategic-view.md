@@ -206,6 +206,15 @@ Missing targets stay disabled. Bookmarks and alerts clear when the world resets
 and when the client connects again.
 Typing in a form or opening a dialog suppresses these shortcuts.
 
+The alert and the selected unit or General show the active fight. A reported
+hostile impact starts a fight and subsequent impacts within 24 tiles of its
+first blow keep it active. It expires after 30 quiet simulation seconds.
+The split includes military units nearby and civilians that took or dealt
+hits and are still nearby. It uses living units' current replacement value plus observed
+losses, and current HP over the combined maximum HP of the living and lost
+participants. Value is the unweighted sum of resources. Enemy numbers cover
+visible units and observed losses. Enemy costs use standard prices independent of research.
+
 ## Units here
 
 In the far-view production form, choose a type and a count from 1 to 10,

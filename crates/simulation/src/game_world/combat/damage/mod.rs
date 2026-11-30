@@ -1,6 +1,7 @@
 //! Post-armour elevation and exact quarter-point health, shared by all hits.
 use super::{DamageKind, HitRecord, Projectile};
 use crate::GameWorld;
+use crate::game_world::match_statistics::{BattleImpact, Credit};
 mod native;
 use aoe_core::{EntityId, PlayerId, Tick};
 use native::{TargetClasses, Weapon};
@@ -209,7 +210,14 @@ impl GameWorld {
             let victim = &mut self.units[victim_index].state;
             victim.hp = hp;
             victim.last_hit = Some(hit);
-            let (hp, victim_player, at) = (victim.hp, victim.player, victim.position.tile_floor());
+            let (victim_player, at) = (victim.player, victim.position.tile_floor());
+            let lost = (hp == 0).then_some((victim.kind, victim.max_hp));
+            self.record_battle_impact(BattleImpact {
+                source,
+                victim: (target, victim_player),
+                at,
+                lost,
+            });
             self.combat.healing.notify(at);
             self.record_combat_hit(
                 Some(attacker_player),
@@ -291,6 +299,12 @@ impl GameWorld {
             let completed_center =
                 building_kind == crate::BuildingKind::TownCenter && building.is_complete();
             let (player, killed) = (building.player, building.hp == 0);
+            self.record_battle_impact(BattleImpact {
+                source,
+                victim: (target, player),
+                at: super::tick::Goal::Building(footprint).centre().tile_floor(),
+                lost: None,
+            });
             self.record_combat_hit(
                 Some(attacker_player),
                 player,
@@ -298,6 +312,13 @@ impl GameWorld {
                 killed,
             );
             if killed {
+                if player != attacker_player {
+                    self.credit_combat_record(
+                        source,
+                        Credit::Raze,
+                        self.building_visible_to(attacker_player, footprint),
+                    );
+                }
                 // Ejection restores map units during this hit. Include their
                 // identities in the ordinary delta for simulation consumers.
                 changed.extend(occupants);

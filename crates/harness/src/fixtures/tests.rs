@@ -310,6 +310,8 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         0, // resource memory
         0, // next projectile ID
         0, // in-flight projectiles
+        0, // combat records
+        0, // retired combat sources with in-flight shots
         0, // no statistics checkpoint or journal prefix
     ];
     let byte_count = bytes.len();

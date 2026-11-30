@@ -116,12 +116,16 @@ impl GameWorld {
 
     fn concede(&mut self, loser: PlayerId, winner: PlayerId, changed: &mut Vec<EntityId>) {
         self.transfer_conquered_assets(loser, winner, changed);
+        let now = self.statistics_tick();
         let spent = self
             .combat
             .projectiles
             .extract_if(.., |_, shot| shot.player == loser);
         for (_, shot) in spent {
             self.combat.impacts.remove(&(shot.impact, shot.id));
+            self.combat
+                .records
+                .finish_attack((shot.attacker, shot.player), now);
         }
         self.diplomacy.conquests.surrendered.insert(loser, winner);
         self.diplomacy

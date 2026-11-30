@@ -4,6 +4,7 @@ use super::{GameWorld, GameplayService, Seed};
 #[cfg(test)]
 mod tests;
 
+mod combat_statistics;
 mod diplomacy;
 
 impl GameplayService {

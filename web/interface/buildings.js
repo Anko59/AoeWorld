@@ -1,6 +1,7 @@
 import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
+import { combatStatistics } from '/interface/combat-statistics.js';
 import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds } from './menu/catalog.js';
 import { describeBuilding, describeSelection } from './menu/selection.js';
 import { describeCommands } from './menu/commands.js';
@@ -122,6 +123,7 @@ export function initBuildings() {
       garrison, stance, page, commandPage, formation, scene.dataset.orderMode]);
     if (signature === rendered) return;
     rendered = signature;
+    combatStatistics.select(selected);
     const card = describeSelection(selected, resource, rules.unitRules);
     rows(state, card, selection);
     if (card.building && card.count === 1) card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);

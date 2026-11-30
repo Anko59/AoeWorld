@@ -144,6 +144,8 @@ pub(crate) struct Combat {
     /// combat step: `(ship, owner, position)`.
     pub(crate) blasts: Vec<(EntityId, aoe_core::PlayerId, aoe_core::WorldPosition)>,
     pub(crate) stats: CombatStats,
+    pub(crate) records: super::match_statistics::CombatRecords,
+    pub(crate) battles: super::match_statistics::Battles,
     telemetry: telemetry::Telemetry,
     /// Searches the attacker phase computed side by side on its starting
     /// state, consumed in attacker order and always empty between ticks:

@@ -185,6 +185,7 @@ impl GameWorld {
             next_projectile: self.combat.next_projectile,
             projectiles: self.projectiles().copied().collect(),
             town_bells: self.economy.town_bells.iter().copied().collect(),
+            combat_records: self.combat.records.checkpoint(self.projectiles()),
         };
         Some(snapshot.retimed(self.config.tick_hz, REFERENCE_HZ))
     }
@@ -351,6 +352,9 @@ impl GameWorld {
         self.resume_relic_orders(&mut report);
         self.order_diagnostics.restoring_jobs = false;
         self.rebind_trade_units();
+        self.combat
+            .records
+            .restore(&snapshot.combat_records, &snapshot.projectiles);
         probe(RestorePhase::JobsAndOrders);
         for player in &snapshot.players {
             if let Some(slot) = self.economy.players.get_mut(&player.player) {

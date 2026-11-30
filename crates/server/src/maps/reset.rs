@@ -36,6 +36,19 @@ pub(crate) async fn reset(
             };
             GameplayService::from_world(world, monk, None, None)
         }
+        Some("combat-statistics") => {
+            match GameplayService::combat_statistics_demo(state.diagnostic_scenario.seed) {
+                Ok(service) => service,
+                Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
+            }
+        }
+        Some("combat-statistics-projectile") => {
+            match GameplayService::combat_statistics_projectile_demo(state.diagnostic_scenario.seed)
+            {
+                Ok(service) => service,
+                Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
+            }
+        }
         Some("defensive-volley") => {
             match GameplayService::volley_demo(state.diagnostic_scenario.seed) {
                 Ok(service) => service,

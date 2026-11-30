@@ -24,6 +24,9 @@ impl GameWorld {
             {
                 continue;
             }
+            self.combat
+                .records
+                .retire((id, from), false, self.statistics_tick());
             self.wake_construction(id);
             self.forget_queues(id);
             self.cancel_general_recruit(id);
@@ -68,11 +71,14 @@ impl GameWorld {
                         occupant.steward = None;
                         occupant.vassal = None;
                     }
-                    (old, kind)
+                    (occupant.unit.id, old, kind)
                 })
                 .collect::<Vec<_>>();
-            for (old, kind) in occupants {
+            for (id, old, kind) in occupants {
                 if old == from {
+                    self.combat
+                        .records
+                        .retire((id, from), false, self.statistics_tick());
                     self.change_unit_census(from, Some(kind), None, 1);
                     self.change_unit_census(to, None, Some(kind), 1);
                 }
