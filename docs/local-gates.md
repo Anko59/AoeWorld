@@ -23,10 +23,25 @@ focused test stay available by hand; only the automatic cadences shrank.
 | `make ship` preflight | the stop hook's checks plus `check-fixtures-report` (local packages CI does not have) | `static (checks)`: clippy (`lint`), `deny`, `build-wasm`; `static (unit)`: `test-unit`, `perf-smoke`; `target-performance`: `perf-ci` with the wasm size cap |
 | pre-push (without ship evidence) | `make preflight-light` | the same |
 | ship's review | the adversarial review and signing, which need the Mac | `harness/review` status |
-| what ship starts beside the review | `make playtest`: the target does not exist, so nothing starts; the game score is removed by `harness/game-score-ci` | the performance comment CI writes on the pull request |
+| what ship starts beside the review | nothing: the playtest child (its `make playtest` target never existed) is removed, and the game score moved to CI | the game score, in the performance comment CI writes on the pull request |
 
 `make preflight` (everything, by hand) and `make preflight-checks` / `preflight-unit` are CI's two
 legs: an agent may run them, no hook does.
+
+## Which build runs a light gate
+
+`make fmt-check`, `structure-check`, `architecture-check`, `docs-check`, `check-fixtures-report`,
+`pre-commit` and `preflight-light` run the judge that `.agents/hooks/harness.sh` builds from
+origin/dev (`harness.sh path` prints it, building it if missing). Every worktree shares it, so a
+change to a game crate rebuilds nothing before these checks: each takes under a second plus its own
+work, instead of 40 to 55 seconds and 3 GB to rebuild the harness first. The judge itself is built
+once per change of dev's compiled inputs (26 builds in 4.4 days on this Mac: median 51 s, p90 74 s).
+
+CI, and any run with `AOE_BRANCH_GATES=1`, run this checkout's own build (`cargo run -p aoe-harness`).
+The trade: a branch that changes a gate's own code (a structure limit, the architecture rules, the
+docs-check or the generated `docs/gates.md`) is judged locally by dev's version and in CI by its
+own. Run the gate with `AOE_BRANCH_GATES=1 make <gate>` to test the branch's version. A gate the
+branch adds is unknown to dev's judge until the branch merges.
 
 ## The failure loop
 

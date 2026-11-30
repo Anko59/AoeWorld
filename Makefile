@@ -68,6 +68,19 @@ DOCKER_RUN := \
   $(ROOT_MOUNTS) \
   -w $(ROOT) \
   $(TOOL_IMAGE) $(RESOURCE_OBSERVER)
+# The light gates (docs/local-gates.md) run the judge origin/dev built, shared by every worktree, so a
+# change to a game crate rebuilds nothing before format, structure, architecture and documentation are
+# checked. CI, and AOE_BRANCH_GATES=1 for a change to a gate itself, run this checkout's own build.
+ifneq ($(or $(CI),$(AOE_BRANCH_GATES)),)
+LIGHT_FIND =
+LIGHT_PROGRAM = cargo run --locked -p aoe-harness --
+LIGHT_PREREQ = disk-precheck
+else
+LIGHT_FIND = p=$$(.agents/hooks/harness.sh program) || exit 1;
+LIGHT_PROGRAM = $$p
+LIGHT_PREREQ = resource-bootstrap
+endif
+LIGHT_GATE = $(LIGHT_FIND) $(DOCKER_RUN) $(LIGHT_PROGRAM)
 .PHONY: \
   help \
   bootstrap \
@@ -218,10 +231,10 @@ include make/resources.mk
 include make/agents.mk make/ship.mk make/qualification.mk make/jobs.mk make/phony.mk make/help.mk make/assets.mk make/geodata.mk make/release.mk make/sdk.mk
 
 structure-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- structure-check
+	@$(LIGHT_GATE) structure-check
 
 architecture-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- architecture-check
+	@$(LIGHT_GATE) architecture-check
 
 .PHONY: review-subject
 
@@ -238,10 +251,10 @@ review-subject: tools
 	@$(REVIEW_RUN) cargo run --locked -p aoe-harness -- review-subject --base $(call REVIEW_QUOTE,$(REVIEW_BASE)) $(if $(REVIEW_INDEX),--index) $(if $(REVIEW_CANDIDATE),--candidate $(call REVIEW_QUOTE,$(REVIEW_CANDIDATE))) --output $(call REVIEW_QUOTE,$(REVIEW_OUTPUT)) $(if $(REVIEW_INPUT),--review $(call REVIEW_QUOTE,$(REVIEW_INPUT)))
 
 docs-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- docs-check
+	@$(LIGHT_GATE) docs-check
 
 fmt-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- fmt-check
+	@$(LIGHT_GATE) fmt-check
 
 fmt:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- fmt
@@ -329,7 +342,7 @@ qa-serve:
 	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) -i --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_QA_BASE_URL $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- qa-serve
 
 pre-commit:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- pre-commit
+	@$(LIGHT_GATE) pre-commit
 
 # CI's static job runs these two halves as parallel legs.
 preflight-checks: disk-precheck
@@ -337,8 +350,8 @@ preflight-checks: disk-precheck
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part checks
 
 # The checks that compile nothing: CI's leg for a change without Rust code (docs/ci-selection.md).
-preflight-light: disk-precheck
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part light
+preflight-light: $(LIGHT_PREREQ)
+	@$(LIGHT_GATE) preflight --part light
 
 preflight-unit: resource-bootstrap
 	@$(RESOURCE_LONG) preflight-unit -- $(MAKE) --no-print-directory preflight-unit-admitted

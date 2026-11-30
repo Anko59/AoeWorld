@@ -114,14 +114,8 @@ critical), an incomplete review, or a closing review
    finding path ([issues](issues.md#review-follow-ups-and-nightly-triage)). A
    filing failure warns after publication; ship continues.
 
-Gameplay changes also include a **Playtest (advisory)** report for the gated
-revision when available. If the target exists and the report is missing, ship
-starts `make playtest` as a child process before the review; the child takes its
-normal container resource limits; the review runs alongside it.
-A failed review kills the child and is reported at once; after a passing review
-ship waits up to 30 minutes for the report. Failures, timeouts and missing
-reports do not block shipping. The `BLOCKING` constant in
-`crates/harness/src/ship/playtest/mod.rs` controls that policy.
+Ship starts nothing beside the review: the playtest child (a `make playtest` target that
+never existed) is gone, and the game score is a CI job ([game score](scale/game-score.md)).
 
 ## One ship at a time
 
