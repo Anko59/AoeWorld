@@ -4,12 +4,15 @@ use super::{
     GeodataError, HydrologyPage, MapRequest, ModernLandCoverPage, OpenTile, PAGE,
     RiverTopologyGrid, Tile, WORLD_COVER_NODATA, WORLD_COVER_PERMANENT_WATER, WORLD_COVER_WETLAND,
     hydrology_sampling::{
-        open_vector_source, page_bounds, sample_worldcover_page, vector_features_with,
+        open_vector_source, projected_query_bounds, sample_worldcover_page, vector_features_with,
     },
 };
 use aoe_map::{HydrologyEvidenceMethod, HydrologyKind};
 use gdal::Dataset;
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 #[path = "sampler/channels.rs"]
 mod channels;
@@ -45,7 +48,7 @@ pub(super) struct Sampler {
     tiles: Vec<OpenTile>,
     ocean: Vec<u8>,
     lakes: Dataset,
-    rivers: Option<Dataset>,
+    rivers: Vec<Dataset>,
     river_reaches: BTreeMap<u32, RiverReachMetadata>,
     river_cells: Vec<Option<RiverCellProjection>>,
     river_topology: Option<RiverTopologyGrid>,
@@ -61,7 +64,7 @@ impl Sampler {
         tiles: Vec<Tile>,
         ocean: Vec<u8>,
         lakes_path: &Path,
-        rivers_path: Option<(&Path, &str)>,
+        rivers_path: &[(PathBuf, String)],
     ) -> Result<Self, GeodataError> {
         if tiles.is_empty() {
             return Err(GeodataError::Preparation(
@@ -76,7 +79,7 @@ impl Sampler {
         axis: u16,
         ocean: Vec<u8>,
         lakes_path: &Path,
-        rivers_path: Option<(&Path, &str)>,
+        rivers_path: &[(PathBuf, String)],
     ) -> Result<Self, GeodataError> {
         Self::open(request, axis, Vec::new(), ocean, lakes_path, rivers_path)
     }
@@ -87,7 +90,7 @@ impl Sampler {
         tiles: Vec<Tile>,
         ocean: Vec<u8>,
         lakes_path: &Path,
-        rivers_path: Option<(&Path, &str)>,
+        rivers_path: &[(PathBuf, String)],
     ) -> Result<Self, GeodataError> {
         if ocean.len() != usize::from(axis).pow(2) {
             return Err(GeodataError::Preparation(
@@ -97,7 +100,7 @@ impl Sampler {
         let reopen = Reopen {
             tiles: tiles.clone(),
             lakes: lakes_path.to_path_buf(),
-            rivers: rivers_path.map(|(path, member)| (path.to_path_buf(), member.to_owned())),
+            rivers: rivers_path.to_vec(),
         };
         let tiles = tiles
             .into_iter()
@@ -111,8 +114,9 @@ impl Sampler {
             .collect::<Result<Vec<_>, GeodataError>>()?;
         let lakes = open_vector_source(lakes_path, super::LAKES_MEMBER)?;
         let rivers = rivers_path
+            .iter()
             .map(|(path, member)| open_vector_source(path, member))
-            .transpose()?;
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             request,
             axis,
@@ -207,47 +211,25 @@ impl Sampler {
                 .map_err(|_| GeodataError::Projection)?
                 .tiles_per_side as f64
             * 6.0;
-        let west = east[0] - spacing / 2.0 - halo;
-        let top = north[0] + spacing / 2.0 + halo;
-        let right = east[usize::from(width) - 1] + spacing / 2.0 + halo;
-        let bottom = north[east.len() - 1] - spacing / 2.0 - halo;
-        let mut query_x = Vec::new();
-        let mut query_y = Vec::new();
-        for y in [bottom, (bottom + top) / 2.0, top] {
-            for x in [west, (west + right) / 2.0, right] {
-                query_x.push(x);
-                query_y.push(y);
-            }
-        }
-        transform
-            .transform_coords(&mut query_x, &mut query_y, &mut [])
-            .map_err(|_| GeodataError::Coordinate)?;
-        let page_bounds = page_bounds(&query_x, &query_y)?;
-        let lake_features = vector_features_with(
-            &mut self.lakes,
-            page_bounds,
-            &projections.wgs84_to_local,
-            false,
-        )?;
+        let west = -side / 2.0 + f64::from(x) * spacing - halo;
+        let right = -side / 2.0 + (f64::from(x) + f64::from(width)) * spacing + halo;
+        let top = side / 2.0 - f64::from(y) * spacing + halo;
+        let bottom = side / 2.0 - (f64::from(y) + f64::from(height)) * spacing - halo;
+        let bounds = projected_query_bounds([west, bottom, right, top], transform)?;
+        let lake_features =
+            vector_features_with([&self.lakes], &bounds, &projections.wgs84_to_local, None)?;
         let tiles_per_side = self
             .request
             .estimate()
             .map_err(|_| GeodataError::Preparation("invalid river scale"))?
             .tiles_per_side;
         let river_floor = channels::minimum_discharge(side / tiles_per_side as f64);
-        let river_features = if let Some(rivers) = &mut self.rivers {
-            let mut features =
-                vector_features_with(rivers, page_bounds, &projections.wgs84_to_local, true)?;
-            // Compression-scaled importance cutoff: small streams vanish on coarse maps.
-            features.retain(|f| {
-                f.river_reach
-                    .as_ref()
-                    .is_none_or(|r| r.discharge >= river_floor)
-            });
-            features
-        } else {
-            Vec::new()
-        };
+        let river_features = vector_features_with(
+            &self.rivers,
+            &bounds,
+            &projections.wgs84_to_local,
+            Some(river_floor),
+        )?;
         let reaches = river_features
             .iter()
             .filter_map(|feature| feature.river_reach.as_ref().and_then(reach_metadata))

@@ -1,4 +1,11 @@
 use super::*;
+use crate::hydrology::MAX_PAGE_GEOMETRY_BYTES;
+use aoe_map::HydrologyKind;
+use gdal::{
+    Dataset, DatasetOptions, GdalOpenFlags,
+    spatial_ref::{AxisMappingStrategy, SpatialRef},
+    vector::LayerAccess,
+};
 
 #[test]
 fn file_geodatabase_lake_cursor_is_rewound_after_iterator_count() {
@@ -205,7 +212,7 @@ fn vector_geometry_budget_counts_retained_buffer_and_transient_source() {
 fn hydrology_page_bounds_pad_the_query_without_accepting_empty_or_mismatched_shapes() {
     assert_eq!(
         page_bounds(&[2.0, 3.0], &[48.0, 49.0]).expect("bounds"),
-        (1.99, 47.99, 3.01, 49.01)
+        vec![(1.99, 47.99, 3.01, 49.01)]
     );
     assert!(matches!(
         page_bounds(&[], &[]),

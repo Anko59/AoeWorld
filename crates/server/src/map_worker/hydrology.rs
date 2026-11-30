@@ -28,7 +28,6 @@ pub(super) fn verify(package: &MapPackage, mode: HydrologyMode) -> Result<(), St
     if !package.preparation_notes.is_empty()
         || index.samples_per_axis != aoe_map::LANDSCAPE_OVERVIEW_SAMPLES_PER_AXIS
         || index.water_model.is_none()
-        || aoe_map::overview_base_lock_count(&package.source_locks) != VECTOR_OVERVIEW_SOURCE_LOCKS
         || !vector_locks_are_marked(package)
     {
         return Err("vector worker returned incompatible hydrology metadata".to_owned());
@@ -36,8 +35,7 @@ pub(super) fn verify(package: &MapPackage, mode: HydrologyMode) -> Result<(), St
     Ok(())
 }
 
-/// HydroLAKES and exactly one regional HydroRIVERS lock, both from vector-only
-/// preparation (modern land cover not requested).
+/// Validate the base overview stack and the marked lake and regional river locks.
 fn vector_locks_are_marked(package: &MapPackage) -> bool {
     const MARKER: &str =
         "modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only";
@@ -53,5 +51,9 @@ fn vector_locks_are_marked(package: &MapPackage) -> bool {
         .iter()
         .filter(|lock| aoe_map::is_hydrorivers_lock(&lock.id))
         .collect::<Vec<_>>();
-    lakes == 1 && rivers.len() == 1 && rivers.iter().all(marked)
+    lakes == 1
+        && !rivers.is_empty()
+        && rivers.iter().all(marked)
+        && aoe_map::overview_base_lock_count(&package.source_locks)
+            == aoe_map::LANDSCAPE_OVERVIEW_SOURCE_LOCKS + lakes + rivers.len()
 }

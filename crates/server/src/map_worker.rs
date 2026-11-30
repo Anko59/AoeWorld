@@ -9,11 +9,6 @@ mod scratch;
 use execution::execute;
 pub(super) use scratch::recover as recover_scratch;
 
-/// A vector-hydrology overview carries the landscape overview source locks
-/// plus the pinned HydroLAKES and HydroRIVERS locks.
-const VECTOR_OVERVIEW_SOURCE_LOCKS: usize =
-    aoe_map::LANDSCAPE_OVERVIEW_SOURCE_LOCKS + aoe_map::VECTOR_HYDROLOGY_SOURCE_LOCKS;
-
 #[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 enum WorkerOutput {

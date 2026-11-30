@@ -45,8 +45,8 @@ fn named_lock_counts_match_the_documented_source_lists() {
         LANDSCAPE_OVERVIEW_SOURCE_LOCKS
     );
     assert_eq!(
-        crate::hydrology_vector_sources(&crate::HYDRORIVERS_REGIONS[0]).len(),
-        VECTOR_HYDROLOGY_SOURCE_LOCKS
+        crate::hydrology_vector_sources(&[&crate::HYDRORIVERS_REGIONS[0]]).len(),
+        aoe_map::VECTOR_HYDROLOGY_SOURCE_LOCKS
     );
 }
 
@@ -60,12 +60,20 @@ fn automatic_preflight_covers_rivers_or_explicitly_marks_the_global_overview() {
                 center_longitude_e7: 1_798_000_000,
                 ..MapRequest::default()
             },
-            false,
+            true,
         ),
         (
             MapRequest {
                 center_latitude_e7: 480_000_000,
                 center_longitude_e7: -1_000_000_000,
+                ..MapRequest::default()
+            },
+            true,
+        ),
+        (
+            MapRequest {
+                center_latitude_e7: 0,
+                center_longitude_e7: -1_500_000_000,
                 ..MapRequest::default()
             },
             false,
