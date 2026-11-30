@@ -1,4 +1,5 @@
 import init from '/pkg/aoe_client.js';
+import { initButtonTooltips } from '/interface/controls/tooltip.js';
 import { initInterface } from '/interface/hud.js';
 import { initNavigation } from '/navigation.js';
 import { initStartSequence } from '/start/sequence.js';
@@ -12,6 +13,7 @@ import { initDevTools } from '/dev/tools.js';
 const gameModule = typeof globalThis.WebAssembly?.compileStreaming === 'function'
   ? WebAssembly.compileStreaming(fetch('/pkg/aoe_client_bg.wasm')).catch(() => undefined) : undefined;
 initDevTools();
+initButtonTooltips();
 initInterface();
 initNavigation();
 const readJson = async response => {

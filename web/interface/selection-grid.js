@@ -23,9 +23,10 @@ export function groupUnits(units) {
   return [...groups.values()];
 }
 const states = new WeakMap();
-const token = (unit, html, count) => count
-  ? `<span class="unit-token unit-group" data-unit-id="${unit.id}" data-count="${count}" title="${unit.name} x${count}">${html}<b class="token-count">${count}</b></span>`
-  : `<span class="unit-token" data-unit-id="${unit.id}" title="${unit.name}">${html}</span>`;
+const token = (unit, html, count) => {
+  const label = count ? `${unit.name} x${count}` : unit.name;
+  return `<button type="button" class="unit-token${count ? ' unit-group' : ''}" data-unit-id="${unit.id}"${count ? ` data-count="${count}"` : ''} title="${label}" aria-label="${label}">${html}${count ? `<b class="token-count" aria-hidden="true">${count}</b>` : ''}</button>`;
+};
 function layout(container, state) {
   const width = container.clientWidth, height = container.clientHeight;
   if (!state.units.length) { container.replaceChildren(); state.mode = ''; return; }

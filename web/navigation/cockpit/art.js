@@ -6,7 +6,6 @@ import { artReady, panelCrop } from '/interface/ui-art.js';
 const frames = {
   '--far-parchment': ['western-selection', [0, 50, 1250, 362]],
   '--far-stone': ['western-commands', [0, 50, 541, 362]],
-  '--far-key': ['button', [0, 0, 80, 80]],
 };
 let applied = false;
 export function applyFarArt() {
