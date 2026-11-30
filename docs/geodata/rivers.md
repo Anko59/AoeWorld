@@ -20,8 +20,11 @@ The global HYDE overview intersects source and target cells along meridians
 and parallels and weights each contribution by WGS84 surface area. A source
 cell with positive historical land use and zero usable land is recorded as
 unobserved. The pinned HYDE release has one such cell on the Patagonian coast.
-Global lake sampling keeps lakes at least one-sixteenth of a projected
-overview sample's area, approximately 24 km². Where a global river page
+Lake sampling rasterizes bounded batches in source order. The first lake
+covering a sample center takes precedence, including across batch boundaries.
+Regional pages retain small lakes that hit a sample center. The global
+overview keeps lakes at least one-sixteenth of a projected sample's area,
+approximately 24 km². Where a global river page
 exceeds its feature or geometry budget, it keeps the highest-discharge reaches
 that fit. Reach ID and catalog order break ties.
 

@@ -186,16 +186,14 @@ pub(in crate::hydrology) fn visit_lake_batches(
     dataset: &Dataset,
     bounds: &[VectorBounds],
     transform: &CoordTransform,
-    minimum_area_km2: f64,
+    minimum_area_km2: Option<f64>,
     visit: LakeBatch<'_>,
 ) -> Result<(), GeodataError> {
     let tail = query_vector_features(
         [dataset],
         bounds,
         transform,
-        VectorSelection::Lakes {
-            minimum_area_km2: Some(minimum_area_km2),
-        },
+        VectorSelection::Lakes { minimum_area_km2 },
         Some(&mut *visit),
     )?;
     visit(tail)

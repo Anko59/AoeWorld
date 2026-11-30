@@ -227,43 +227,29 @@ impl Sampler {
             .request
             .is_whole_world()
             .then(|| (spacing / 1_000.0).powi(2) / 16.0);
-        let rasterize = |features| {
-            rasterize_lakes(
-                features,
-                usize::from(width),
-                usize::from(height),
-                east[0] - spacing / 2.0,
-                north[0] + spacing / 2.0,
-                spacing,
-            )
-        };
-        let lake_kinds = if let Some(area) = minimum_area_km2 {
-            let mut merged = vec![None; east.len()];
-            visit_lake_batches(
-                &self.lakes,
-                &bounds,
-                &projections.wgs84_to_local,
-                area,
-                &mut |features| {
-                    for (destination, source) in merged.iter_mut().zip(rasterize(features)?) {
-                        if destination.is_none() {
-                            *destination = source;
-                        }
+        let mut lake_kinds = vec![None; east.len()];
+        visit_lake_batches(
+            &self.lakes,
+            &bounds,
+            &projections.wgs84_to_local,
+            minimum_area_km2,
+            &mut |features| {
+                let sampled = rasterize_lakes(
+                    features,
+                    usize::from(width),
+                    usize::from(height),
+                    east[0] - spacing / 2.0,
+                    north[0] + spacing / 2.0,
+                    spacing,
+                )?;
+                for (destination, source) in lake_kinds.iter_mut().zip(sampled) {
+                    if destination.is_none() {
+                        *destination = source;
                     }
-                    Ok(())
-                },
-            )?;
-            merged
-        } else {
-            rasterize(vector_features_with(
-                [&self.lakes],
-                &bounds,
-                &projections.wgs84_to_local,
-                VectorSelection::Lakes {
-                    minimum_area_km2: None,
-                },
-            )?)?
-        };
+                }
+                Ok(())
+            },
+        )?;
         let tiles_per_side = self
             .request
             .estimate()
