@@ -184,6 +184,8 @@ enum Command {
     GameScorePr(game_score::pr::Options),
     /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the performance comment (`make game-score-ci`).
     GameScoreCi(game_score::pr::ci::Options),
+    /// The `game-score` job of CI after its stage jobs: joins their sections into the performance comment and fails on a stage's fault (`make game-score-join`).
+    GameScoreJoin(game_score::pr::ci::join::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
     #[command(name = "perf-soak-10")]

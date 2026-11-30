@@ -16,7 +16,7 @@ below the limit.
 | Docker layers, one scope per Dockerfile | BuildKit `buildkit-blob-…`, `index-<scope>-…` | every job on a push to dev (`DOCKER_BUILD_CACHE_SAVE`) | every job |
 | game map package | `game-map-<request>-<generator>` | `game-map.yml`, by hand, from a private draft release | the `game-score` job (`game-map-restore`) |
 | the nightly benchmark game's lists while it plays | `benchmark-chain-<run>-<leg>` | each leg of `benchmark-nightly.yml` | the next leg and the summary job ([stages](scale/benchmark-stages.md)) |
-| the nightly benchmark game's stage lists | `benchmark-stages-<place>-<game key>-<stages>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the plan job, to skip a night; pull requests (#1109, step 6) |
+| the nightly benchmark game's stage lists and the map of their place | `benchmark-stages-<place>-<game key>-<stages>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the plan job, to skip a night; the `game-stage` jobs of `ci.yml`, newest entry first |
 
 Sizes, compressed, measured with `gh cache list` on 2026-11-27 after the first dev push that saved the
 legs and the first `cache-trim` run: `perf` 464 MiB, `e2e` 342, `browser` 279 (saved by the pruning

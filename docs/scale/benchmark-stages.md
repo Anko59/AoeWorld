@@ -94,3 +94,16 @@ on the map the list was played on (`--map-hash`), with the lists in `--stage-dir
 map, every seat's AI starts again from what it owns, the match settles for `settle` ticks, and the
 window `measure` is the `measure` ticks after it. A list played on another map is refused. The
 stages are not in the default set of `make game-score`: they need the nightly game's lists.
+
+## Pull requests
+
+The `game-score` rule of `gates/ci-rules.json` runs three `game-stage` jobs, one per stage, each
+15 minutes at most. Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
+lists and their place's map: a job that runs pull request code gets no token that lists the draft
+release), and runs `make game-score-ci GAME_SCORE_CI_ARGS="--stage <id> …"`: its stage against
+the merge base, keyed by the game code, the map, the scenario and the list's hash, so another
+night's list is another game state and a push to `dev` leaves the reference of each. The
+`game-score` job then joins the three sections into the performance comment
+(`make game-score-join`) and fails when a stage crashed, played two different games at two worker
+counts, or left no outcome; never on a number that moved. A stage has no spread over seeds: its
+numbers are judged with the unmeasured tolerance.

@@ -272,14 +272,14 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    path in the build closure of `aoe-server` (simulation, Rust AI, map, protocol, SDK, core, scenario),
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
-2. **The map.** GitHub's runners cannot generate the real map (one data provider refuses them), and
-   nothing derived from the geodata is published, so the package is seeded by hand: one archive of
-   it is the asset of the private draft release `game-map-seed`, and the
-   [`game-map`](../../.github/workflows/game-map.yml) workflow saves it into the Actions cache under
-   the key `game-map-restore` reads ([the geodata workflow](../geodata/workflow.md#the-owners-pinned-map-make-game-map)
-   says how to re-seed). The job restores that cache and reads the package from it. When the cache
-   holds none, the section says "map unavailable" and the job passes.
-3. **The branch.** Every scenario of the set at 1 and 4 workers (the determinism check: two different
+2. **The stages and their map.** Since #1109 step 6 the job is three `game-stage` jobs, one per
+   stage of the nightly benchmark game, 15 minutes at most each, then `game-score`, which joins
+   their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
+   A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
+   and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
+   is published. Without a list its part says so and the job passes. `make game-score` by hand
+   still plays the owner's Anatolia map ([`game-map`](../../.github/workflows/game-map.yml)).
+3. **The branch.** Its stage's scenario (by hand: every scenario of the set) at 1 and 4 workers (the determinism check: two different
    counts; `Real::CI` in `crates/harness/src/game_score/pr/real.rs`), every run in a process of its own
    and all at once (`--parallel`), by the release binary the job built (`make game-score-ci`). The
    commit is the one the runner checks out: for a pull request, GitHub's merge of the branch into

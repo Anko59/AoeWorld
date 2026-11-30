@@ -150,19 +150,20 @@ jobs:
       - { if: "!cancelled() && github.event_name == 'pull_request'", continue-on-error: true, run: make perf-comment, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_JOB_STATUS: "${{ job.status }}" } }
       - { uses: ./.github/actions/rust-cache-save, with: { leg: perf } }
 
-  game-score:
-    needs: select # The game on the owner's real map against its merge base, in the performance comment (docs/scale/game-score.md): fails on a crash or two runs of one game that differ, never on a number that moved. It reads the release dependencies target-performance saves (leg perf) and saves nothing.
+  game-stage:
+    needs: select # One stage of the nightly benchmark game against the merge base (docs/scale/benchmark-stages.md); `game-score` joins them. Reads leg perf, saves nothing; the lists and map come from the nightly cache.
     if: ${{ needs.select.outputs.game_score == 'true' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { stage: [early, middle, late] } }
+    permissions: { contents: read, actions: read }
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }, { uses: 'actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } }, { id: score, run: 'make game-score-ci GAME_SCORE_CI_ARGS="--stage ${{ matrix.stage }} --package-directory .cache/benchmark/map --out reports/game-stages/game-stage-${{ matrix.stage }}"', env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_BASE_SHA: "${{ github.event.pull_request.base.sha }}" } }, { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'game-stage-${{ matrix.stage }}', path: 'reports/game-stages/game-stage-${{ matrix.stage }}/outcome.json', retention-days: 7 } }, { if: "steps.score.outputs.artifact != ''", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: '${{ steps.score.outputs.artifact }}', path: 'reports/game-stages/game-stage-${{ matrix.stage }}/entry.json', retention-days: 30 } }]
+  game-score:
+    needs: [select, game-stage] # Joins the stages into the performance comment: fails on a crash or two runs of one game that differ, never on a number that moved.
+    if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}
+    runs-on: ubuntu-24.04
     permissions: { contents: read, actions: read, pull-requests: write }
-    steps:
-      - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }
-      - uses: ./.github/actions/docker-setup
-      - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
-      - { id: map, uses: ./.github/actions/game-map-restore }
-      - { run: make benchmark-pool-check }
-      - { id: score, run: make game-score-ci, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_BASE_SHA: "${{ github.event.pull_request.base.sha }}", AOE_MAP_EXACT: "${{ steps.map.outputs.exact }}" } }
-      - { if: "steps.score.outputs.artifact != ''", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: '${{ steps.score.outputs.artifact }}', path: reports/game-score/entry.json, retention-days: 30 } }
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } }, { run: make benchmark-pool-check }, { run: make game-score-join, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}" } }]
   fuzz-smoke:
     needs: select
     if: ${{ needs.select.outputs.fuzz_smoke == 'true' }}

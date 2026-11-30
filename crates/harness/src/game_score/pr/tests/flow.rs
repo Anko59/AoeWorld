@@ -67,6 +67,7 @@ pub(super) fn run_for(home: &Path) -> Run {
         description: String::new(),
         run_link: None,
         notes: Vec::new(),
+        stage: None,
     }
 }
 

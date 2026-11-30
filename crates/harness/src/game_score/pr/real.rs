@@ -62,6 +62,12 @@ fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
         "--map-hash".to_owned(),
         run.map_hash.clone(),
     ];
+    if let Some(stage) = &run.stage {
+        flags.extend([
+            "--stage-directory".to_owned(),
+            stage.directory.display().to_string(),
+        ]);
+    }
     flags.extend(count_flags(binary));
     flags
 }
@@ -75,6 +81,9 @@ pub(super) fn branch_flags(run: &Run, binary: &Path, out: &Path, workers: &str) 
         workers.to_owned(),
         "--parallel".to_owned(),
     ]);
+    if let Some(stage) = &run.stage {
+        flags.extend(["--scenario".to_owned(), stage.scenario.clone()]);
+    }
     flags.extend(["--out".to_owned(), out.display().to_string()]);
     flags
 }

@@ -85,7 +85,7 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
     // It builds the harness in release, as `perf-bundle` does: the leg `perf` holds exactly those
     // dependencies, so a leg of its own would be a sixth cache of the same files.
     let workflow = read(".github/workflows/ci.yml");
-    let block = job(&workflow, "game-score");
+    let block = job(&workflow, "game-stage");
     assert!(
         block.contains("rust-cache-restore, with: { leg: perf }"),
         "{block}"

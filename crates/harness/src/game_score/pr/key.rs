@@ -92,6 +92,38 @@ impl Inputs {
     }
 }
 
+/// The output of `git args` in `root`, trimmed; an error with its standard error when it fails.
+pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, BoxError> {
+    let output = Command::new("git").current_dir(root).args(args).output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// The merge base of `base` (a branch of origin, or any ref) and HEAD.
+pub(super) fn merge_base(root: &Path, base: &str) -> Result<String, BoxError> {
+    let reference = match base.strip_prefix("origin/") {
+        Some(tail) => format!("refs/remotes/origin/{tail}"),
+        None => base.to_owned(),
+    };
+    let commit = git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{reference}^{{commit}}"),
+        ],
+    )?;
+    git(root, &["merge-base", &commit, "HEAD"])
+}
+
 /// Whether the working tree differs from HEAD in any file of `paths` that `ignored` does not name
 /// (a modified, deleted, renamed or new file): its result would not be the result of the commit
 /// the key names.

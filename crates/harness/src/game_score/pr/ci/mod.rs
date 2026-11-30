@@ -8,7 +8,9 @@
 //! Informational. The job fails only on a fault: the game crashed, or two runs of one game played
 //! different games. A number that moved never fails it. Everything around the game (the reference,
 //! the comment) is soft: a failure there is one line in the log.
+pub(crate) mod join;
 mod reference;
+pub(crate) mod staged;
 
 use super::{
     BoxError, Outcome, Plan, Request, cache, execute, git, home, real::Real, spread::Spread,
@@ -34,6 +36,12 @@ pub struct Options {
     /// The directory that holds the map package. Omitted: the one CI restores from its cache.
     #[arg(long)]
     package_directory: Option<PathBuf>,
+    /// Play this stage of the nightly benchmark game alone (`early`, `middle`, `late`) from the
+    /// lists of `--stage-directory`, and leave the comment to `game-score-join`.
+    #[arg(long)]
+    stage: Option<String>,
+    #[arg(long, default_value = ".cache/benchmark/stages")]
+    stage_directory: PathBuf,
 }
 
 /// What the workflow tells: the event, the pull request, the base, the run.
@@ -153,16 +161,28 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         .and_then(|repository| context.run_link(repository));
     fs::create_dir_all(&options.out)?;
     let base = context.base(options.base.as_deref());
-    let request = Request {
+    let staged = options
+        .stage
+        .as_deref()
+        .map(|stage| staged::Staged::read(&root.join(&options.stage_directory), stage))
+        .transpose();
+    let request = |stage| Request {
         base: base.as_deref(),
         description: None,
         package_directory: options.package_directory.as_deref(),
         map_hash: None,
+        stage,
     };
-    let outcome = match super::plan(&root, &request)? {
+    let planned = match &staged {
+        Ok(stage) => super::plan(&root, &request(stage.as_ref()))?,
+        Err(reason) => Plan::Skip(format!("{}: {reason}", staged::UNAVAILABLE)),
+    };
+    let outcome = match planned {
         Plan::Skip(reason) => {
             eprintln!("game score: {reason}");
-            let why = if reason.contains("no map package in") {
+            let why = if reason.starts_with(staged::UNAVAILABLE) {
+                "the Actions cache holds no stage list of the nightly benchmark game yet"
+            } else if reason.contains("no map package in") {
                 "the Actions cache holds no package of the owner's map; docs/geodata/workflow.md \
                  says how to seed it"
             } else {
@@ -241,7 +261,10 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     }
     eprintln!("game score: {}", outcome.summary);
     write_summary(&outcome);
-    if let Err(error) = crate::perf_comment::publish_game(&root, &outcome.section) {
+    // A stage job's section is one part of the game section: `game-score-join` writes the comment.
+    if options.stage.is_none()
+        && let Err(error) = crate::perf_comment::publish_game(&root, &outcome.section)
+    {
         eprintln!("game score: the comment was not written ({error})");
     }
     match outcome.fault {
