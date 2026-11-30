@@ -79,7 +79,8 @@ export function initNavigation() {
   }
 
   function overview(value) {
-    const restoreFocus = !value && panel.contains(document.activeElement);
+    const opening = value && !expanded;
+    const restoreFocus = !value && expanded && panel.contains(document.activeElement);
     expanded = value;
     panel.classList.toggle('expanded', value);
     svg.setAttribute('preserveAspectRatio', !value && document.getElementById('bottom-panel').dataset.frame === 'native' ? 'none' : 'xMidYMid meet');
@@ -87,7 +88,7 @@ export function initNavigation() {
     toggle.setAttribute('aria-label', value ? 'Close whole map' : 'Show whole map');
     panel.dataset.rasterSamples = String(samples);
     title.textContent = `${value ? 'Whole map' : 'Minimap'} · ${samples ? panel.dataset.raster === 'coarse' ? 'coarse terrain' : 'terrain' : 'schematic'}`;
-    if (value) svg.focus();
+    if (opening) svg.focus();
     else if (restoreFocus) toggle.focus();
   }
   toggle.addEventListener('click', () => overview(!expanded));
