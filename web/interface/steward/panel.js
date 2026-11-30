@@ -1,7 +1,7 @@
 import { attribute, set } from '/interface/dom/update.js';
 import { byId, mountPanel, renderFields } from '/interface/menu/render.js';
 import { sliders } from '/interface/menu/slider.js';
-import { bindResearchTooltip } from '/interface/dom/research-tooltip.js';
+import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { entityIcon } from '/interface/ui-art.js';
 
 const send = code => window.aoeBuildings?.command?.(18, code);
@@ -112,7 +112,7 @@ export function initVassal() {
     ['Building speed', 'Raise the limits on shared builders and open foundations and keep less of the stockpile and the last minute of local gathered income in reserve. At 0%, no new foundations start and paid work can still finish.'],
   ].map(([name, hint, label = name], i) => ({ label, name, hint, id: `vassal-setting-${i}`, suffix: '%' })));
   const effects = controls.map((control, i) => {
-    bindResearchTooltip(control.input);
+    updateButtonTooltip(control.input, control.input.getAttribute('aria-description'));
     control.row.removeAttribute('title');
     const effect = document.createElement('p');
     effect.id = `vassal-effect-${i}`;
