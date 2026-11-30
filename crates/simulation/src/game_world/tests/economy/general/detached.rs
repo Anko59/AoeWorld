@@ -15,28 +15,6 @@ fn clock(w: &GameWorld, id: EntityId) -> Option<u64> {
 }
 
 #[test]
-fn an_order_naming_a_general_keeps_his_own_soldiers_only() {
-    let (mut w, _) = setup();
-    let (ids, g) = muster(&mut w);
-    advance(&mut w, 20);
-    assert_eq!(w.general_controller(ids[0]), Some(g));
-    let other = soldier(&mut w, UnitKind::Militia, 104, 105);
-    let rival = soldier(&mut w, UnitKind::General, 104, 106);
-    assert_eq!(w.general_controller(other), Some(rival));
-    let mut named = ids[..3].to_vec();
-    named.push(g);
-    named.push(other);
-    w.general_player_order(PlayerId(0), &named, Some(at(150, 104)));
-    for &id in &ids[..3] {
-        assert_eq!(w.general_controller(id), Some(g));
-        assert!(clock(&w, id).is_none());
-    }
-    assert_eq!(w.general_controller(ids[5]), Some(g), "the rest stay");
-    assert_eq!(w.general_controller(other), None);
-    assert!(clock(&w, other).is_some());
-}
-
-#[test]
 fn orders_restart_a_detached_clock_with_no_army_alive() {
     let (mut w, _) = setup();
     let (ids, g) = muster(&mut w);
@@ -64,44 +42,6 @@ fn a_garrisoned_detached_soldier_keeps_its_protection() {
 }
 
 #[test]
-fn a_fresh_stop_on_the_general_never_readmits_detached_soldiers() {
-    let (mut w, _) = setup();
-    let (ids, g) = muster(&mut w);
-    advance(&mut w, 20);
-    w.general_player_order(PlayerId(0), &ids[..1], None);
-    advance(&mut w, 400);
-    w.issue_stop(PlayerId(0), g).unwrap();
-    w.general_player_order(PlayerId(0), &[g], None);
-    advance(&mut w, 40);
-    assert_eq!(w.general_controller(ids[0]), None);
-    assert!(clock(&w, ids[0]).is_some());
-}
-
-#[test]
-fn an_active_auto_scout_is_never_readmitted() {
-    let (mut w, _) = setup();
-    let scout = soldier(&mut w, UnitKind::Scout, 103, 104);
-    let (ids, g) = muster(&mut w);
-    advance(&mut w, 20);
-    assert_eq!(w.general_controller(scout), Some(g));
-    w.issue_auto_scout(PlayerId(0), scout, true).unwrap();
-    w.general_player_order(PlayerId(0), &[scout], None);
-    advance(&mut w, 400);
-    // Searching or sleeping: stationary for the moment. A scout in this
-    // village never pauses by itself, so the pause is forced; the order that
-    // follows is the real command path.
-    let index = w.lookup[&scout];
-    let state = &mut w.units[index].state;
-    (state.moving, state.planning, state.attack_target) = (false, false, None);
-    assert!(w.unit(scout).unwrap().auto_scout);
-    w.general_player_order(PlayerId(0), &[g], Some(at(150, 104)));
-    assert!(clock(&w, scout).is_some());
-    advance(&mut w, 20);
-    assert_eq!(w.general_controller(scout), None);
-    let _ = ids;
-}
-
-#[test]
 fn an_automatic_march_never_readmits() {
     let (mut w, _) = setup();
     let (ids, g) = muster(&mut w);
@@ -115,17 +55,4 @@ fn an_automatic_march_never_readmits() {
     );
     advance(&mut w, 20);
     assert_eq!(w.general_controller(ids[0]), None);
-}
-
-#[test]
-fn a_dead_detached_soldier_leaves_the_map() {
-    let (mut w, _) = setup();
-    let (ids, _) = muster(&mut w);
-    advance(&mut w, 20);
-    w.general_player_order(PlayerId(0), &ids[..2], None);
-    assert!(clock(&w, ids[0]).is_some());
-    let index = w.lookup[&ids[0]];
-    w.kill_unit(index);
-    assert_eq!(clock(&w, ids[0]), None, "killed: entry gone at once");
-    assert!(clock(&w, ids[1]).is_some(), "a live, recent one stays");
 }

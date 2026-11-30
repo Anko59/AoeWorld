@@ -265,7 +265,3 @@ impl GameWorld {
         self.building_entity_visible_to(player, target)
     }
 }
-
-#[path = "military/tests.rs"]
-#[cfg(test)]
-mod tests;

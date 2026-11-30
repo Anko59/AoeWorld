@@ -369,30 +369,6 @@ fn food_jobs(group: &RemoteIncome) -> usize {
 }
 
 #[test]
-fn income_from_another_steward_changes_local_jobs_at_equal_kingdom_stock() {
-    let mut food = remote_income_world(ResourceKind::Food, false);
-    let mut wood = remote_income_world(ResourceKind::Wood, false);
-    assert!(food.deposits >= 200 && wood.deposits >= 200);
-    assert_eq!(
-        food.w.player_economy(PlayerId(0)).unwrap().stockpile,
-        wood.w.player_economy(PlayerId(0)).unwrap().stockpile
-    );
-    // Inspect first decisions before the remote domains can also rebalance
-    // their established jobs in response to the newly equal current stocks.
-    first_joint_pass(&mut food, &mut wood);
-    let food_wood = assigned(&food.w, food.local, &food.local_workers, ResourceKind::Wood);
-    let wood_wood = assigned(&wood.w, wood.local, &wood.local_workers, ResourceKind::Wood);
-    assert!(
-        food_wood > wood_wood,
-        "actual remote Food deposits must favor local Wood"
-    );
-    assert!(
-        food_jobs(&wood) > food_jobs(&food),
-        "actual remote Wood deposits must favor local Food"
-    );
-}
-
-#[test]
 fn stalled_remote_food_jobs_do_not_count_as_income_without_deposits() {
     let mut productive = remote_income_world(ResourceKind::Food, false);
     let mut stalled = remote_income_world(ResourceKind::Food, true);

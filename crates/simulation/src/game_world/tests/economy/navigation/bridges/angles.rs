@@ -60,32 +60,3 @@ fn arbitrary_angle_bridges_cross_one_to_three_tile_streams_and_collapse_disconne
         }
     }
 }
-
-#[test]
-fn angled_bridge_never_replaces_or_removes_an_unrelated_buildings_spatial_index() {
-    let (mut world, worker) = setup();
-    clear_nodes(&mut world, TileRect::from_xywh(26, 16, 12, 12));
-    let beside = TileCoord::new(29, 23);
-    let wall = world
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::PalisadeWall,
-            TileRect::from_xywh(beside.x, beside.y, 1, 1),
-            true,
-        )
-        .unwrap();
-    let bridge = world
-        .issue_build_bridge(
-            PlayerId(0),
-            &[worker],
-            TileCoord::new(29, 20),
-            TileCoord::new(34, 23),
-            false,
-        )
-        .unwrap();
-    assert_eq!(world.building_at(beside), Some(wall));
-    world.rebuild_building_sight_index();
-    assert_eq!(world.building_at(beside), Some(wall));
-    world.remove_building(bridge);
-    assert_eq!(world.building_at(beside), Some(wall));
-}

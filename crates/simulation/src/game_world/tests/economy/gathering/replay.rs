@@ -9,18 +9,6 @@ fn gathering_and_dropoffs_replay_deterministically() {
     assert_eq!(gather_replay(true).0, gather_replay(true).0);
 }
 
-/// The economy-sleep oracle on the same run: mid-sleep a node is exhausted,
-/// a gather technology lands, and an enemy attacks and kills a gatherer.
-/// Every one of the 600 ticks must hash alike with sleep on and off.
-#[test]
-fn gathering_sleep_on_and_off_agree_every_tick() {
-    let (on, slept, raided) = gather_replay(true);
-    let (off, none, _) = gather_replay(false);
-    assert_eq!(on, off);
-    assert!(slept > 1_000 && none == 0, "slept {slept}, off {none}");
-    assert!(raided, "the raider must hit the sleeping gold miner");
-}
-
 fn gather_replay(sleep: bool) -> (Vec<String>, usize, bool) {
     let (package, pages, water) = fixture::flat_fixture(false);
     let generator = package

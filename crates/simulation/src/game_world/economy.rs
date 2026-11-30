@@ -14,8 +14,6 @@ mod dropoff;
 mod farm;
 #[path = "economy/fishing/mod.rs"]
 mod fishing;
-#[cfg(test)]
-pub(crate) use fishing::navigation::NavalNavigation;
 #[path = "economy/garrison/mod.rs"]
 mod garrison;
 pub(crate) use garrison::controls::ShelterIntent;
@@ -59,8 +57,6 @@ pub(crate) mod bridge;
 mod general;
 mod steward;
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
-#[cfg(test)]
-pub(crate) use steward::steward_stall;
 pub use steward::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, StewardRules, StewardSettings,
     StewardStatus, StewardWait, StewardWork,

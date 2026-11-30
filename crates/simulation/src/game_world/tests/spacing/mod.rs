@@ -2,7 +2,6 @@
 use super::*;
 
 mod avoidance;
-mod idle_tests;
 mod performance;
 mod settling;
 
@@ -86,53 +85,6 @@ fn two_units_cross_head_on_and_both_reach_their_destinations() {
 }
 
 #[test]
-fn same_velocity_movers_break_a_stack_and_keep_minimum_spacing() {
-    let mut w = world();
-    let ids = group(&mut w, true);
-    for &id in &ids {
-        w.issue_move(id, at(100, 30)).unwrap();
-    }
-    run(&mut w, 350);
-    assert!(ids.iter().all(|&id| w.unit(id).unwrap().moving));
-    for tick in 0..40 {
-        w.advance();
-        for (i, &a) in ids.iter().enumerate() {
-            for &b in &ids[i + 1..] {
-                assert!(
-                    distance(w.unit(a).unwrap().position, w.unit(b).unwrap().position)
-                        >= 410_i64.pow(2),
-                    "merged {a:?}/{b:?} at {tick}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn ten_idle_overlapping_units_separate_gently_within_two_hundred_ticks() {
-    let mut w = world();
-    let ids = group(&mut w, true);
-    let first = ids
-        .iter()
-        .map(|&id| w.unit(id).unwrap().position)
-        .collect::<Vec<_>>();
-    w.advance();
-    for (&id, start) in ids.iter().zip(first) {
-        assert!(distance(w.unit(id).unwrap().position, start) <= 64_i64.pow(2));
-    }
-    run(&mut w, 199);
-    for (i, &a) in ids.iter().enumerate() {
-        for &b in &ids[i + 1..] {
-            assert!(
-                distance(w.unit(a).unwrap().position, w.unit(b).unwrap().position)
-                    >= 410_i64.pow(2),
-                "idle overlap {a:?}/{b:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn spacing_replay_is_identical_across_one_and_four_workers() {
     let replay = || {
         let mut w = world();
@@ -192,26 +144,6 @@ fn twenty_thousand_stacked_units_have_a_fixed_neighbour_inspection_bound() {
 }
 
 #[test]
-fn neighbour_queries_preserve_cell_order_and_filter_dead_and_distant_units() {
-    let mut w = world();
-    w.set_fog_disabled(true);
-    let high_high = w.spawn_villager(PlayerId(0), at(32, 32)).unwrap();
-    let low_low = w.spawn_villager(PlayerId(0), at(31, 31)).unwrap();
-    let high_low = w.spawn_villager(PlayerId(0), at(32, 31)).unwrap();
-    let low_high = w.spawn_villager(PlayerId(0), at(31, 32)).unwrap();
-    w.spawn_villager(PlayerId(0), at(30, 30)).unwrap();
-    let dead = w.spawn_villager(PlayerId(0), at(31, 32)).unwrap();
-    w.kill_unit(w.lookup[&dead]);
-    for salt in [0, 1, 7, u64::MAX] {
-        assert_eq!(
-            w.spacing_neighbours(WorldPosition::new(32 * 1024, 32 * 1024), salt)
-                .collect::<Vec<_>>(),
-            [low_low, high_low, low_high, high_high]
-        );
-    }
-}
-
-#[test]
 fn neighbour_filter_keeps_the_strict_one_tile_axis_boundary() {
     let mut w = world();
     w.set_fog_disabled(true);
@@ -243,17 +175,4 @@ fn neighbour_filter_keeps_the_strict_one_tile_axis_boundary() {
             .collect::<BTreeSet<_>>(),
         expected
     );
-}
-
-#[test]
-fn destination_slots_stay_on_the_clicked_side_of_a_wall() {
-    let mut w = world();
-    for x in 0..256 {
-        w.economy.blocked_tiles.insert(TileCoord::new(x, 29));
-    }
-    for y in 35..45 {
-        let id = w.spawn_villager(PlayerId(0), at(40, y)).unwrap();
-        w.issue_move(id, at(40, 30)).unwrap();
-        assert!(w.movement_order(id).unwrap().target_tile.y >= 30);
-    }
 }

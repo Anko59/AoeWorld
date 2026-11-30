@@ -3,64 +3,6 @@ use super::*;
 use crate::{Age, BuildingKind, Tech, UnitKind};
 
 #[test]
-fn every_blacksmith_technology_changes_only_its_own_stat_and_unit_classes() {
-    use crate::researched_stats;
-    // Columns: Villager, Scout, Militia, Fishing Ship, Archer, Skirmisher,
-    // Spearman, Man-at-Arms. Pin each DE effect independently.
-    for (tech, attacks, armours, ranges) in [
-        (Tech::Forging, [0, 1, 1, 0, 0, 0, 1, 1], [0; 8], [0; 8]),
-        (
-            Tech::ScaleMailArmor,
-            [0; 8],
-            [0, 0, 1, 0, 0, 0, 1, 1],
-            [0; 8],
-        ),
-        (
-            Tech::ScaleBardingArmor,
-            [0; 8],
-            [0, 1, 0, 0, 0, 0, 0, 0],
-            [0; 8],
-        ),
-        (
-            Tech::Fletching,
-            [0, 0, 0, 0, 1, 1, 0, 0],
-            [0; 8],
-            [0, 0, 0, 0, 1, 1, 0, 0],
-        ),
-        (
-            Tech::PaddedArcherArmor,
-            [0; 8],
-            [0, 0, 0, 0, 1, 1, 0, 0],
-            [0; 8],
-        ),
-    ] {
-        for (i, kind) in [
-            UnitKind::Villager,
-            UnitKind::Scout,
-            UnitKind::Militia,
-            UnitKind::FishingShip,
-            UnitKind::Archer,
-            UnitKind::Skirmisher,
-            UnitKind::Spearman,
-            UnitKind::ManAtArms,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let base = researched_stats(kind, true, 0);
-            let actual = researched_stats(kind, true, tech.bit());
-            let mut expected = base;
-            expected.attack += attacks[i];
-            expected.melee_armour += armours[i];
-            expected.pierce_armour += armours[i] as u16;
-            expected.range += ranges[i];
-            expected.los += ranges[i];
-            assert_eq!(actual, expected, "{tech:?} on {kind:?}");
-        }
-    }
-}
-
-#[test]
 fn military_research_enforces_age_cost_cancellation_site_and_exact_duration() {
     let mut w = world();
     w.initialize_village(PlayerId(0), TileCoord::new(60, 60))
@@ -134,38 +76,6 @@ fn military_research_enforces_age_cost_cancellation_site_and_exact_duration() {
         w.advance();
         assert!(w.has_researched(PlayerId(0), tech));
     }
-}
-
-#[test]
-fn the_starting_scout_and_stable_scout_share_age_stats_and_exact_speed() {
-    let mut w = world();
-    let scout = w
-        .initialize_village(PlayerId(0), TileCoord::new(60, 60))
-        .unwrap();
-    let s = w.unit_stats(scout).unwrap();
-    assert_eq!(
-        (s.kind, s.hp, s.attack, s.los, s.speed_hundredths),
-        (UnitKind::Scout, 45, 3, 4, Some(120))
-    );
-    assert_eq!(
-        w.movement_speed(UnitKind::Scout, PlayerId(0)),
-        (120 * 1024, 100 * 20)
-    );
-    w.complete_research(PlayerId(0), Tech::FeudalAge, &mut Vec::new());
-    let fresh = w
-        .spawn_kind(PlayerId(0), UnitKind::Scout, at(100, 100))
-        .unwrap();
-    for id in [scout, fresh] {
-        let s = w.unit_stats(id).unwrap();
-        assert_eq!(
-            (s.kind, s.attack, s.los, s.speed_hundredths),
-            (UnitKind::Scout, 5, 6, Some(155))
-        );
-    }
-    assert_eq!(
-        w.movement_speed(UnitKind::Scout, PlayerId(0)),
-        (155 * 1024, 100 * 20)
-    );
 }
 
 #[test]

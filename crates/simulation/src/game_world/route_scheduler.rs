@@ -30,8 +30,6 @@ pub use attribution::{
 };
 #[cfg(test)]
 pub(crate) use deadline::NEAR_ROUTE_ANSWER_TICKS;
-#[cfg(test)]
-pub(crate) use fields::FIELD_CHUNK;
 pub(crate) use fields::RouteGuides;
 pub(crate) use metrics::{GroupWork, PlanningMeasurement};
 pub use metrics::{PLANNING_SPANS, PlanningProbe, RouteMetrics};

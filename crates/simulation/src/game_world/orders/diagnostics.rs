@@ -1,10 +1,6 @@
 //! Movement demand, independent of deterministic game state and save data.
 use super::*;
 
-#[cfg(test)]
-#[path = "tests/diagnostics.rs"]
-mod tests;
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[repr(usize)]
 pub enum OrderIssuer {

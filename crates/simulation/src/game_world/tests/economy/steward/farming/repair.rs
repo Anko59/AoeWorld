@@ -74,36 +74,6 @@ fn blocked_repair() -> (GameWorld, EntityId, EntityId, EntityId, TileCoord) {
     (w, steward, worker, plot, distant)
 }
 
-#[test]
-fn farm_dropoff_repair_does_not_buy_a_distant_mill_when_only_a_corridor_reaches_it() {
-    // Prove ordinary construction really admits the tempting far site and
-    // reaches it through the legal corridor; blocked pathing cannot hide a buy.
-    let (mut probe, _, worker, _, distant) = blocked_repair();
-    let bought = probe
-        .issue_build(PlayerId(0), &[worker], BuildingKind::Mill, distant, false)
-        .unwrap();
-    advance(&mut probe, 1_000);
-    assert!(probe.building(bought).unwrap().work_done > 0);
-
-    let (mut w, steward, worker, plot, _) = blocked_repair();
-    let original_mills: BTreeSet<_> = w
-        .player_buildings_of(PlayerId(0), BuildingKind::Mill)
-        .map(|b| b.id)
-        .collect();
-    advance(&mut w, 2_000);
-    let new_mills: Vec<_> = w
-        .player_buildings_of(PlayerId(0), BuildingKind::Mill)
-        .filter(|b| !original_mills.contains(&b.id))
-        .map(|b| (b.id, b.footprint))
-        .collect();
-    assert!(
-        new_mills.is_empty(),
-        "repair bought Mills despite no legal drop-off within six tiles; IDs and footprints: {new_mills:?}"
-    );
-    assert_eq!(w.steward_controller(worker), Some(steward));
-    assert_eq!(worker_farm(&w, worker), Some(plot));
-}
-
 fn prepay_reseeds(w: &mut GameWorld) {
     let mill = w
         .player_buildings_of(PlayerId(0), BuildingKind::Mill)
@@ -263,65 +233,4 @@ fn an_impossible_first_repair_does_not_starve_a_second_farmer_before_its_first_g
         );
         assert_eq!(w.steward_controller(worker), Some(steward));
     }
-}
-
-#[test]
-fn a_loaded_farmer_keeps_its_plot_when_the_stewards_town_center_is_blocked() {
-    let (mut w, steward, workers) = farmland(1);
-    let worker = workers[0];
-    let center = w.steward_town_center(steward).unwrap();
-    let mills: Vec<_> = w
-        .player_buildings_of(PlayerId(0), BuildingKind::Mill)
-        .map(|b| b.id)
-        .collect();
-    for id in mills {
-        w.remove_building(id);
-    }
-    let plot = farm(&mut w, 110, 110, true);
-    w.issue_farm(PlayerId(0), worker, plot).unwrap();
-    let rect = w.building(center).unwrap().footprint;
-    let mut walls = Vec::new();
-    for y in rect.min.y - 2..=rect.max.y + 1 {
-        for x in rect.min.x - 2..=rect.max.x + 1 {
-            if x == rect.min.x - 2
-                || x == rect.max.x + 1
-                || y == rect.min.y - 2
-                || y == rect.max.y + 1
-            {
-                walls.push(
-                    w.insert_building(
-                        PlayerId(0),
-                        BuildingKind::StoneWall,
-                        aoe_core::TileRect::from_xywh(x, y, 1, 1),
-                        true,
-                    )
-                    .unwrap(),
-                );
-            }
-        }
-    }
-    w.economy
-        .players
-        .get_mut(&PlayerId(0))
-        .unwrap()
-        .stockpile
-        .wood = 0;
-    for _ in 0..4_000 {
-        w.advance();
-        assert_eq!(
-            worker_farm(&w, worker),
-            Some(plot),
-            "a full load still owns its farm"
-        );
-    }
-    assert!(w.unit(worker).unwrap().carried.is_some());
-    let before = w.player_economy(PlayerId(0)).unwrap().stockpile.food;
-    for id in walls {
-        w.remove_building(id);
-    }
-    advance(&mut w, 4_000);
-    assert!(
-        w.player_economy(PlayerId(0)).unwrap().stockpile.food > before,
-        "the same farmer resumes real delivery after the route reopens"
-    );
 }

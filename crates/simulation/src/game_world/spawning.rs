@@ -95,7 +95,7 @@ impl GameWorld {
             self.register_general(id);
         }
         if kind == UnitKind::Steward {
-            self.register_steward(id);
+            self.register_steward(id, player, position);
         }
         Ok(id)
     }

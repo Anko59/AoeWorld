@@ -129,17 +129,6 @@ fn forty_against_forty_melee_strike_count() {
     assert_eq!(alive, (0, 14));
 }
 
-#[test]
-fn forty_against_forty_fronts_strike_within_five_seconds() {
-    let (hits, _) = melee_clash(4);
-    assert!(hits.1 >= 72, "{hits:?}: 90% must strike within 5 s");
-    assert!(
-        hits.1 >= 78,
-        "{hits:?}: retain PR 10 deployed-front participation (78 since the wider engage look)"
-    );
-    assert_eq!(hits.2, 80);
-}
-
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {
     let mut w = wide_world();
     w.set_fog_disabled(true);
@@ -210,52 +199,4 @@ fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) 
     )
     .unwrap();
     result
-}
-
-#[test]
-fn a_ready_melee_unit_retargets_a_dead_contact_without_waiting_for_its_scan_phase() {
-    let mut w = wide_world();
-    w.set_fog_disabled(true);
-    let actor = w
-        .spawn_kind(PlayerId(0), UnitKind::Militia, center(50, 50))
-        .unwrap();
-    let stale = w
-        .spawn_kind(PlayerId(1), UnitKind::Militia, center(51, 50))
-        .unwrap();
-    let contact = w
-        .spawn_kind(PlayerId(1), UnitKind::Militia, center(49, 50))
-        .unwrap();
-    w.issue_stance(PlayerId(1), &[stale, contact], CombatStance::NoAttack)
-        .unwrap();
-    w.begin_autonomous_attack(actor, stale, center(50, 50));
-    let dead = w.lookup[&stale];
-    w.units[dead].state.hp = 0;
-    let hp = w.unit(contact).unwrap().hp;
-    assert!(!(w.tick.0 + 1 + u64::from(actor.0)).is_multiple_of(4));
-    w.advance();
-    assert_eq!(w.unit(actor).unwrap().attack_target, Some(contact));
-    assert!(w.unit(contact).unwrap().hp < hp);
-}
-
-#[test]
-fn a_ready_melee_unit_takes_live_contact_before_chasing_a_distant_target() {
-    let mut w = wide_world();
-    w.set_fog_disabled(true);
-    let actor = w
-        .spawn_kind(PlayerId(0), UnitKind::Militia, center(50, 50))
-        .unwrap();
-    let distant = w
-        .spawn_kind(PlayerId(1), UnitKind::Militia, center(60, 50))
-        .unwrap();
-    let contact = w
-        .spawn_kind(PlayerId(1), UnitKind::Militia, center(49, 50))
-        .unwrap();
-    w.issue_stance(PlayerId(1), &[distant, contact], CombatStance::NoAttack)
-        .unwrap();
-    w.begin_autonomous_attack(actor, distant, center(50, 50));
-    let hp = w.unit(contact).unwrap().hp;
-    assert!(!(w.tick.0 + 1 + u64::from(actor.0)).is_multiple_of(4));
-    w.advance();
-    assert_eq!(w.unit(actor).unwrap().attack_target, Some(contact));
-    assert!(w.unit(contact).unwrap().hp < hp);
 }

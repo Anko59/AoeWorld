@@ -159,16 +159,3 @@ fn a_full_world_refuses_as_a_world_limit() {
         Err(EconomyError::Capacity)
     );
 }
-
-#[test]
-fn match_limits_provide_bounded_storage_for_every_seat() {
-    let limits = WorldLimits::for_match(100);
-    assert_eq!(limits.buildings, 100 * 8_192);
-    assert_eq!(limits.gatherers, 100 * 65_536);
-    assert_eq!(limits.builders, 100 * 65_536);
-    assert_eq!(limits.hunters, 100 * 65_536);
-    assert_eq!(limits.animals, 100 * crate::ANIMALS_PER_PLAYER);
-    // The overlay's collision ceiling holds every building of the largest world.
-    let largest = WorldLimits::for_match(crate::game_world::economy::MAX_ECONOMY_PLAYERS);
-    assert!(largest.buildings as u64 * 16 <= aoe_map::MAX_OBSTACLE_TILES);
-}

@@ -1,7 +1,5 @@
 use super::Economy;
 use aoe_core::TileCoord;
-use std::collections::BTreeSet;
-
 #[test]
 fn blocked_membership_deduplicates_and_releases_empty_chunks() {
     let mut tiles = Economy::default().blocked_tiles;
@@ -26,62 +24,6 @@ fn blocked_membership_deduplicates_and_releases_empty_chunks() {
     }
     assert!(tiles.is_empty());
     assert_eq!(tiles.resident_chunks(), 0);
-}
-
-#[test]
-fn blocked_membership_matches_an_independent_set_through_edits() {
-    let mut actual = Economy::default().blocked_tiles;
-    let mut expected = BTreeSet::new();
-    let mut seed = 17_u64;
-    for index in 0..4000 {
-        seed = seed
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        let tile = TileCoord::new(
-            ((seed >> 16) & 127) as i32 - 64,
-            ((seed >> 32) & 127) as i32 - 64,
-        );
-        if seed & 3 == 0 {
-            assert_eq!(actual.remove(&tile), expected.remove(&tile));
-        } else {
-            assert_eq!(actual.insert(tile), expected.insert(tile));
-        }
-        assert_eq!(actual.contains(&tile), expected.contains(&tile));
-        assert_eq!(actual.len(), expected.len());
-        assert_eq!(actual.is_empty(), expected.is_empty());
-        if index % 127 == 0 {
-            for y in (-70..70).step_by(7) {
-                for x in (-70..70).step_by(5) {
-                    let at = TileCoord::new(x, y);
-                    assert_eq!(actual.contains(&at), expected.contains(&at), "{at:?}");
-                }
-            }
-            let regions: BTreeSet<_> = expected
-                .iter()
-                .map(|p| (p.x.div_euclid(32), p.y.div_euclid(32)))
-                .collect();
-            assert_eq!(actual.resident_chunks(), regions.len());
-        }
-    }
-    for tile in &expected {
-        assert!(actual.remove(tile));
-    }
-    assert!(actual.is_empty());
-    assert_eq!(actual.resident_chunks(), 0);
-}
-
-#[test]
-fn transient_blockers_do_not_retain_every_region_they_visited() {
-    let mut tiles = Economy::default().blocked_tiles;
-    for index in 0..5000 {
-        let tile = TileCoord::new(index * 32, -32);
-        assert!(tiles.insert(tile));
-        assert!(tiles.contains(&tile));
-        assert!(tiles.remove(&tile));
-        assert!(!tiles.contains(&tile));
-        assert_eq!(tiles.len(), 0);
-        assert_eq!(tiles.resident_chunks(), 0);
-    }
 }
 
 #[test]

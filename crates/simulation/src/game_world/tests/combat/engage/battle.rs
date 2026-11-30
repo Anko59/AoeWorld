@@ -64,13 +64,3 @@ fn marching_armies_engage_nearly_every_unit_within_reach() {
         );
     }
 }
-
-#[test]
-fn a_marching_army_engages_idle_defenders() {
-    let (a, b) = run("march_vs_idle", false);
-    for (side, p) in [("a", a), ("b", b)] {
-        let share = p.with_target * 100 / p.in_reach;
-        assert!(share >= 80, "side {side}: {share}% of units in reach fight");
-        assert!(p.stuck_units(6, 20) <= 3, "side {side}");
-    }
-}

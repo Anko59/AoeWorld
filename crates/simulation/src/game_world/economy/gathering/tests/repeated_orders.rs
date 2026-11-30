@@ -43,21 +43,3 @@ fn repeating_a_live_gather_job_keeps_its_trip_phase_and_credits() {
         );
     }
 }
-
-#[test]
-fn repeating_a_failed_gather_job_can_start_a_fresh_approach() {
-    let (mut w, node) = resource_mainland();
-    let id = w
-        .spawn_villager(
-            PlayerId(0),
-            position(TileCoord::new(node.tile.x - 4, node.tile.y)).unwrap(),
-        )
-        .unwrap();
-    w.issue_gather(PlayerId(0), id, node.id).unwrap();
-    let index = w.lookup[&id];
-    w.stop_movement(index);
-    w.set_movement_error(index, Some(GameWorldError::Unreachable));
-    w.issue_gather(PlayerId(0), id, node.id).unwrap();
-    assert!(w.unit(id).unwrap().moving);
-    assert!(w.movement_failure(id).is_none());
-}

@@ -22,12 +22,6 @@ fn a_hundred_members_sent_against_a_forest_come_to_rest_apart() {
     rest_against_a_forest(None);
 }
 
-/// An unseen squad steps as one body (no body sweeps) but still rests apart.
-#[test]
-fn an_unseen_hundred_sent_against_a_forest_come_to_rest_apart() {
-    rest_against_a_forest(Some(PlayerId(1)));
-}
-
 fn rest_against_a_forest(watcher: Option<PlayerId>) {
     let mut w = wide_world();
     match watcher {

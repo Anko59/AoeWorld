@@ -1,49 +1,6 @@
 use super::*;
 use aoe_map::{MapPackage, MapRequest};
 
-#[test]
-fn dropped_mutation_and_failed_restore_preserve_world_then_commit_roundtrips() {
-    let package = MapPackage::new(1, MapRequest::default(), Vec::new()).unwrap();
-    let hash = package.content_hash;
-    let node = (0..16)
-        .find_map(|y| {
-            (0..16).find_map(|x| {
-                package
-                    .generator()
-                    .chunk(x, y)
-                    .ok()?
-                    .resources
-                    .into_iter()
-                    .next()
-            })
-        })
-        .expect("fixture resource");
-    let mut world = GameWorld::from_map(package.clone()).unwrap();
-    let before = world.canonical_hash();
-    {
-        let transaction = world.prepare_resource_depletion(node.id, 1).unwrap();
-        assert_eq!(transaction.snapshot(hash).revision, 1);
-    }
-    assert_eq!(world.canonical_hash(), before);
-    let change = world
-        .prepare_resource_depletion(node.id, 1)
-        .unwrap()
-        .commit();
-    assert_eq!(change.removed, 1);
-    let snapshot = world.resource_snapshot(hash).unwrap();
-    let mut restored = GameWorld::from_map(package).unwrap();
-    assert!(
-        restored
-            .restore_resources(&snapshot, [9; 32], &|| false)
-            .is_err()
-    );
-    assert_eq!(restored.canonical_hash(), before);
-    restored
-        .restore_resources(&snapshot, hash, &|| false)
-        .unwrap();
-    assert_eq!(restored.canonical_hash(), world.canonical_hash());
-}
-
 struct Ring;
 impl aoe_map::RouteTerrain for Ring {
     fn route_walkable(

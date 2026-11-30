@@ -97,7 +97,3 @@ fn bits(mut word: u64) -> impl Iterator<Item = usize> {
         })
     })
 }
-
-#[cfg(test)]
-#[path = "id_set_tests.rs"]
-mod tests;

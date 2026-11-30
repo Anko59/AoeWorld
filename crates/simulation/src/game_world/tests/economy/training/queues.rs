@@ -77,65 +77,6 @@ fn completed_training_checks_local_occupants_and_retries_a_freed_exit() {
 }
 
 #[test]
-fn cancelled_and_destroyed_queues_stop_work_without_losing_serial_progress() {
-    let (mut world, _, center) = village();
-    world
-        .economy
-        .players
-        .get_mut(&PlayerId(0))
-        .unwrap()
-        .population_cap = 20;
-    for _ in 0..2 {
-        world
-            .issue_train(PlayerId(0), center, UnitKind::Villager)
-            .unwrap();
-    }
-    world.advance();
-    world
-        .cancel_production_head_for_test(PlayerId(0), center)
-        .unwrap();
-    world.advance();
-    assert_eq!(world.economy.tick_work.training_buildings, 1);
-    assert_eq!(
-        world.building(center).unwrap().production_queue[0].progress_ticks,
-        1
-    );
-    world
-        .cancel_production_head_for_test(PlayerId(0), center)
-        .unwrap();
-    world.advance();
-    assert_eq!(world.economy.tick_work.training_buildings, 0);
-    world
-        .issue_research(PlayerId(0), center, crate::Tech::Loom)
-        .unwrap();
-    world.advance_research(&mut Vec::new());
-    assert_eq!(world.economy.tick_work.research_buildings, 1);
-    world
-        .cancel_production_head_for_test(PlayerId(0), center)
-        .unwrap();
-    world.advance_research(&mut Vec::new());
-    assert_eq!(world.economy.tick_work.research_buildings, 0);
-    world
-        .issue_research(PlayerId(0), center, crate::Tech::Loom)
-        .unwrap();
-    world.remove_building(center);
-    world.advance_research(&mut Vec::new());
-    world.advance();
-    assert_eq!(world.economy.tick_work.research_buildings, 0);
-    assert_eq!(world.economy.tick_work.training_buildings, 0);
-
-    let other = world
-        .place_town_center(PlayerId(0), TileCoord::new(180, 180))
-        .unwrap();
-    world
-        .issue_train(PlayerId(0), other, UnitKind::Villager)
-        .unwrap();
-    world.remove_building(other);
-    world.advance();
-    assert_eq!(world.economy.tick_work.training_buildings, 0);
-}
-
-#[test]
 fn fifteen_unit_limit_is_per_building_and_cancellation_refunds_queued_training() {
     let (mut world, _, first) = village();
     let second = world

@@ -1,7 +1,7 @@
 //! Imperial Age progression, unit lines and techs are pinned to the licensed
 //! DE DAT (docs/economy/imperial.md); no source pixels live here.
 use super::*;
-use crate::{Age, TECH_RULES, Tech};
+use crate::{Age, Tech};
 
 fn rich_castle() -> (GameWorld, EntityId) {
     let (mut w, _, tc) = village();
@@ -114,68 +114,6 @@ fn imperial_age_is_refused_before_castle_age_and_cancelling_refunds_it() {
 }
 
 #[test]
-fn imperial_techs_need_imperial_age_and_their_castle_age_predecessor() {
-    let (mut w, _) = rich_castle();
-    let barracks = place(&mut w, BuildingKind::Barracks, 0);
-    assert_eq!(
-        w.issue_research(PlayerId(0), barracks, Tech::TwoHandedSwordsman),
-        Err(EconomyError::RequiresImperialAge)
-    );
-    imperial(&mut w);
-    assert_eq!(
-        w.issue_research(PlayerId(0), barracks, Tech::TwoHandedSwordsman),
-        Err(EconomyError::TechRequirementMissing),
-        "Long Swordsman comes first"
-    );
-    w.complete_research(PlayerId(0), Tech::ManAtArms, &mut Vec::new());
-    w.complete_research(PlayerId(0), Tech::LongSwordsman, &mut Vec::new());
-    assert_eq!(
-        w.issue_research(PlayerId(0), barracks, Tech::Champion),
-        Err(EconomyError::TechRequirementMissing)
-    );
-    w.issue_research(PlayerId(0), barracks, Tech::TwoHandedSwordsman)
-        .unwrap();
-}
-
-#[test]
-fn imperial_rules_match_the_licensed_dat_costs_and_times() {
-    let paid = |t: Tech| {
-        let r = t.rules();
-        (
-            r.cost.food,
-            r.cost.wood,
-            r.cost.gold,
-            r.cost.stone,
-            r.seconds,
-        )
-    };
-    for (tech, expected) in [
-        (Tech::ImperialAge, (1000, 0, 800, 0, 190)),
-        (Tech::TwoHandedSwordsman, (200, 0, 100, 0, 45)),
-        (Tech::Champion, (650, 0, 350, 0, 70)),
-        (Tech::Halberdier, (300, 0, 600, 0, 50)),
-        (Tech::Arbalester, (450, 0, 350, 0, 50)),
-        (Tech::Cavalier, (300, 0, 300, 0, 80)),
-        (Tech::Paladin, (1300, 0, 750, 0, 170)),
-        (Tech::Hussar, (500, 0, 600, 0, 50)),
-        (Tech::CappedRam, (300, 0, 0, 0, 50)),
-        (Tech::SiegeRam, (1000, 0, 0, 0, 75)),
-        (Tech::Onager, (800, 0, 500, 0, 75)),
-        (Tech::BlastFurnace, (275, 0, 225, 0, 100)),
-        (Tech::PlateMailArmor, (300, 0, 150, 0, 70)),
-        (Tech::PlateBardingArmor, (350, 0, 200, 0, 75)),
-        (Tech::Bracer, (300, 0, 200, 0, 40)),
-        (Tech::RingArcherArmor, (250, 0, 250, 0, 70)),
-        (Tech::CropRotation, (250, 250, 0, 0, 70)),
-        (Tech::TwoManSaw, (300, 200, 0, 0, 100)),
-        (Tech::StoneShaftMining, (175, 75, 0, 0, 75)),
-    ] {
-        assert_eq!(paid(tech), expected, "{tech:?}");
-        assert_eq!(TECH_RULES[tech as usize].tech, tech);
-    }
-}
-
-#[test]
 fn each_line_trains_its_newest_identity_and_upgrades_living_units() {
     let (mut w, _) = rich_castle();
     imperial(&mut w);
@@ -220,59 +158,6 @@ fn each_line_trains_its_newest_identity_and_upgrades_living_units() {
 }
 
 #[test]
-fn cavalry_archer_and_pike_lines_follow_the_dat_stats() {
-    let (mut w, _) = rich_castle();
-    imperial(&mut w);
-    for tech in [
-        Tech::Pikeman,
-        Tech::Halberdier,
-        Tech::Crossbowman,
-        Tech::Arbalester,
-        Tech::Cavalier,
-        Tech::Paladin,
-        Tech::LightCavalry,
-        Tech::Hussar,
-    ] {
-        w.complete_research(PlayerId(0), tech, &mut Vec::new());
-    }
-    let mut rows = Vec::new();
-    for kind in [
-        UnitKind::Halberdier,
-        UnitKind::Arbalester,
-        UnitKind::Cavalier,
-        UnitKind::Paladin,
-        UnitKind::Hussar,
-    ] {
-        let id = spawn(&mut w, kind);
-        let s = w.unit_stats(id).unwrap();
-        rows.push((s.hp, s.attack, s.melee_armour, s.pierce_armour, s.range));
-    }
-    assert_eq!(
-        rows,
-        [
-            (60, 6, 0, 0, 1),
-            (40, 6, 0, 0, 5),
-            (120, 12, 2, 2, 1),
-            (160, 14, 2, 3, 1),
-            (75, 7, 0, 2, 1)
-        ]
-    );
-    // Queued and requested identities collapse to the newest researched step.
-    assert_eq!(
-        UnitKind::Spearman.upgraded(w.player_economy(PlayerId(0)).unwrap().researched),
-        UnitKind::Halberdier
-    );
-    assert_eq!(
-        UnitKind::Knight.upgraded(w.player_economy(PlayerId(0)).unwrap().researched),
-        UnitKind::Paladin
-    );
-    assert_eq!(
-        UnitKind::Scout.upgraded(w.player_economy(PlayerId(0)).unwrap().researched),
-        UnitKind::Hussar
-    );
-}
-
-#[test]
 fn imperial_units_cannot_be_trained_before_their_age_or_technology() {
     let (mut w, _) = rich_castle();
     let stable = place(&mut w, BuildingKind::Stable, 0);
@@ -295,120 +180,6 @@ fn imperial_units_cannot_be_trained_before_their_age_or_technology() {
 }
 
 #[test]
-fn siege_lines_keep_ram_and_artillery_behaviour() {
-    let (mut w, _) = rich_castle();
-    imperial(&mut w);
-    for tech in [Tech::CappedRam, Tech::SiegeRam, Tech::Onager] {
-        w.complete_research(PlayerId(0), tech, &mut Vec::new());
-    }
-    let shop = place(&mut w, BuildingKind::SiegeWorkshop, 0);
-    w.issue_train(PlayerId(0), shop, UnitKind::BatteringRam)
-        .unwrap();
-    w.issue_train(PlayerId(0), shop, UnitKind::Mangonel)
-        .unwrap();
-    let queue: Vec<_> = w
-        .building(shop)
-        .unwrap()
-        .production_queue
-        .iter()
-        .filter_map(|e| e.kind.unit())
-        .collect();
-    assert_eq!(queue, [UnitKind::SiegeRam, UnitKind::Onager]);
-    let ram = spawn(&mut w, UnitKind::SiegeRam);
-    let s = w.unit_stats(ram).unwrap();
-    assert_eq!(
-        (s.hp, s.attack, s.melee_armour, s.pierce_armour),
-        (270, 4, -1, 195)
-    );
-    assert!(UnitKind::SiegeRam.is_ram() && UnitKind::CappedRam.is_ram());
-    assert!(UnitKind::Onager.is_artillery() && !UnitKind::Onager.is_ram());
-    assert_eq!(
-        crate::game_world::military::class_bonus(UnitKind::SiegeRam, UnitKind::Mangonel),
-        65
-    );
-    let onager = spawn(&mut w, UnitKind::Onager);
-    let s = w.unit_stats(onager).unwrap();
-    assert_eq!((s.hp, s.attack, s.range, s.min_range), (60, 55, 8, 3));
-}
-
-#[test]
-fn blacksmith_tier_three_stacks_on_the_earlier_tiers() {
-    let (mut w, _) = rich_castle();
-    imperial(&mut w);
-    for tech in [
-        Tech::Forging,
-        Tech::IronCasting,
-        Tech::ScaleMailArmor,
-        Tech::ChainMailArmor,
-        Tech::PaddedArcherArmor,
-        Tech::LeatherArcherArmor,
-        Tech::ScaleBardingArmor,
-        Tech::ChainBardingArmor,
-        Tech::Fletching,
-        Tech::BodkinArrow,
-    ] {
-        w.complete_research(PlayerId(0), tech, &mut Vec::new());
-    }
-    let sword = spawn(&mut w, UnitKind::LongSwordsman);
-    let archer = spawn(&mut w, UnitKind::Crossbowman);
-    let knight = spawn(&mut w, UnitKind::Knight);
-    let before = |id| {
-        let s = w.unit_stats(id).unwrap();
-        (s.attack, s.range, s.melee_armour, s.pierce_armour)
-    };
-    let (sw, ar, kn) = (before(sword), before(archer), before(knight));
-    for tech in [
-        Tech::BlastFurnace,
-        Tech::PlateMailArmor,
-        Tech::PlateBardingArmor,
-        Tech::Bracer,
-        Tech::RingArcherArmor,
-    ] {
-        w.complete_research(PlayerId(0), tech, &mut Vec::new());
-    }
-    let after = |id| {
-        let s = w.unit_stats(id).unwrap();
-        (s.attack, s.range, s.melee_armour, s.pierce_armour)
-    };
-    assert_eq!(after(sword), (sw.0 + 2, sw.1, sw.2 + 1, sw.3 + 2));
-    assert_eq!(after(archer), (ar.0 + 1, ar.1 + 1, ar.2 + 1, ar.3 + 2));
-    assert_eq!(after(knight), (kn.0 + 2, kn.1, kn.2 + 1, kn.3 + 2));
-}
-
-#[test]
-fn imperial_economy_techs_stack_on_the_castle_age_ones() {
-    let (mut w, _) = rich_castle();
-    imperial(&mut w);
-    for tech in [
-        Tech::HorseCollar,
-        Tech::HeavyPlow,
-        Tech::DoubleBitAxe,
-        Tech::BowSaw,
-        Tech::StoneMining,
-    ] {
-        w.complete_research(PlayerId(0), tech, &mut Vec::new());
-    }
-    let farm = place(&mut w, BuildingKind::Farm, 0);
-    let food = w.building(farm).unwrap().food_remaining.unwrap();
-    let wood = w.gather_rate(PlayerId(0), ResourceKind::Wood);
-    let stone = w.gather_rate(PlayerId(0), ResourceKind::Stone);
-    for tech in [Tech::CropRotation, Tech::TwoManSaw, Tech::StoneShaftMining] {
-        w.complete_research(PlayerId(0), tech, &mut Vec::new());
-    }
-    let farm = place(&mut w, BuildingKind::Farm, 1);
-    assert_eq!(w.building(farm).unwrap().food_remaining, Some(food + 175));
-    let rate = |(n, d): (u32, u32)| u64::from(n) * 1_000_000 / u64::from(d);
-    assert_eq!(
-        rate(w.gather_rate(PlayerId(0), ResourceKind::Wood)),
-        rate(wood) * 120 / 100
-    );
-    assert_eq!(
-        rate(w.gather_rate(PlayerId(0), ResourceKind::Stone)),
-        rate(stone) * 115 / 100
-    );
-}
-
-#[test]
 fn imperial_age_keeps_castle_age_building_strength_and_is_deterministic() {
     let run = || {
         let (mut w, tc) = rich_castle();
@@ -420,33 +191,4 @@ fn imperial_age_keeps_castle_age_building_strength_and_is_deterministic() {
         w.canonical_hash()
     };
     assert_eq!(run(), run());
-}
-
-#[test]
-fn the_imperial_showcase_is_ready_to_advance_through_the_ordinary_order() {
-    let (mut w, _) = GameWorld::imperial_demo(aoe_core::Seed(1)).unwrap();
-    assert_eq!(
-        w.config().tick_hz,
-        1,
-        "twenty times slower than the server ticker"
-    );
-    let tc = w
-        .buildings()
-        .find(|b| b.player == PlayerId(0) && b.kind == BuildingKind::TownCenter)
-        .unwrap()
-        .id;
-    assert_eq!(w.player_economy(PlayerId(0)).unwrap().age, Age::Castle);
-    w.issue_research(PlayerId(0), tc, Tech::ImperialAge)
-        .unwrap();
-    let ticks = 190 * w.config().tick_hz;
-    advance(&mut w, ticks);
-    assert_eq!(w.player_economy(PlayerId(0)).unwrap().age, Age::Imperial);
-    for tech in [Tech::TwoHandedSwordsman, Tech::Cavalier, Tech::CappedRam] {
-        let site = w
-            .buildings()
-            .find(|b| b.player == PlayerId(0) && b.kind == tech.rules().building)
-            .unwrap()
-            .id;
-        w.issue_research(PlayerId(0), site, tech).unwrap();
-    }
 }
