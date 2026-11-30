@@ -88,7 +88,13 @@ fn bodies_carry_the_marker_the_next_run_compares() {
             .collect::<Vec<_>>(),
         30,
     );
-    let body = red_body(latest, Some(green), &range, "- [ ] `e2e (3)` failed\n");
+    let body = red_body(
+        latest,
+        Some(green),
+        &range,
+        "- [ ] `e2e (3)` failed\n",
+        true,
+    );
     assert!(body.contains("the daily full run"), "{body}");
     assert!(body.contains("Last green run: [run 141]"), "{body}");
     assert!(
@@ -99,7 +105,12 @@ fn bodies_carry_the_marker_the_next_run_compares() {
     assert!(body.contains("and 5 more"), "{body}");
     assert!(body.contains("- [ ] `e2e (3)` failed"), "{body}");
     assert_eq!(written_for(&body), Some((42, "red")));
-    let no_green = red_body(latest, None, &(Vec::new(), 0), "- x\n");
+    let no_green = red_body(latest, None, &(Vec::new(), 0), "- x\n", false);
+    assert_eq!(
+        written_for(&no_green),
+        None,
+        "a body without failed jobs is not marked as written"
+    );
     assert!(no_green.contains("range below is unknown"), "{no_green}");
     let cleared = green_body(green, Some(latest));
     assert!(cleared.contains("Last red run: [run 142]"), "{cleared}");
@@ -149,7 +160,7 @@ fn a_red_dev_rewrites_the_tracking_issue_in_place_and_never_comments() {
     let calls = stub.calls();
     assert!(calls.contains("<issue>\n<edit>\n<1141>"), "{calls}");
     assert!(
-        calls.contains(&format!("/compare/{:040x}...{:040x}>", 141, 142)),
+        calls.contains(&format!("/compare/{:040x}...{:040x}?per_page=", 141, 142)),
         "{calls}"
     );
     assert!(
@@ -258,4 +269,77 @@ fn the_route_make_target_and_workflow_reach_the_status() {
     ] {
         assert!(job.contains(line), "{line}");
     }
+}
+
+fn page(first: u32, last: u32, total: u32) -> String {
+    let commits: Vec<_> = (first..=last)
+        .map(|n| {
+            serde_json::json!({
+                "sha": format!("{n:07}aaaa"),
+                "commit": {"message": format!("change {n}"), "author": {"name": "A"}},
+                "author": {"login": "anko"}
+            })
+        })
+        .collect();
+    serde_json::json!({"total_commits": total, "commits": commits}).to_string()
+}
+
+#[test]
+fn a_long_range_lists_its_newest_commits_not_the_first_page() {
+    // 230 commits since the last green run: the compare API lists them oldest first, 100 a page.
+    let mut stub = red_stub();
+    stub.set("GH_COMPARE_FIRST", &page(1, 1, 230));
+    stub.set("GH_COMPARE_P3", &page(201, 230, 230));
+    execute(&stub.root).unwrap();
+    let body = stub.bodies();
+    assert!(
+        body.contains("Commits since the last green run (230):"),
+        "{body}"
+    );
+    assert!(body.contains("- `0000230` change 230"), "{body}");
+    assert!(body.contains("- `0000206` change 206"), "{body}");
+    assert!(!body.contains("change 205"), "{body}");
+    assert!(body.contains("- and 205 more"), "{body}");
+    let calls = stub.calls();
+    assert!(
+        calls.contains("per_page=100&page=3") && !calls.contains("per_page=100&page=1"),
+        "{calls}"
+    );
+}
+
+#[test]
+fn a_last_page_shorter_than_the_list_is_completed_from_the_page_before() {
+    let mut stub = red_stub();
+    stub.set("GH_COMPARE_FIRST", &page(1, 1, 105));
+    stub.set("GH_COMPARE_P2", &page(101, 105, 105));
+    stub.set("GH_COMPARE_P1", &page(1, 100, 105));
+    execute(&stub.root).unwrap();
+    let body = stub.bodies();
+    assert!(body.contains("- `0000105` change 105"), "{body}");
+    assert!(body.contains("- `0000081` change 81"), "{body}");
+    assert!(!body.contains("change 80"), "{body}");
+}
+
+#[test]
+fn jobs_github_cannot_give_fail_the_job_and_write_nothing() {
+    let mut stub = red_stub();
+    stub.set(
+        "GH_FAIL",
+        "repos/project/checkout/actions/runs/42/jobs?per_page=100",
+    );
+    assert!(execute(&stub.root).is_err());
+    assert!(!stub.calls().contains("<edit>"), "{}", stub.calls());
+}
+
+#[test]
+fn a_red_run_that_lists_no_failed_job_is_written_without_its_marker() {
+    let mut stub = red_stub();
+    stub.set("GH_JOBS_JSON", &serde_json::json!({"jobs": []}).to_string());
+    execute(&stub.root).unwrap();
+    let body = stub.bodies();
+    assert!(body.contains("GitHub lists no failed job (yet)"), "{body}");
+    assert!(!body.contains("aoe-dev-ci:"), "{body}");
+    // A second job for the same run writes it again, now that nothing marks it as done.
+    execute(&stub.root).unwrap();
+    assert_eq!(stub.calls().matches("<edit>").count(), 2);
 }

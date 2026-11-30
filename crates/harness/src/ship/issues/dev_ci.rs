@@ -18,6 +18,8 @@ use std::path::Path;
 const RUNS_PER_PAGE: u32 = 60;
 /// Commits listed in the issue, and the characters kept of each subject.
 const COMMIT_LINES: usize = 25;
+/// The compare API's page size for a range: its maximum.
+const PAGE: usize = 100;
 const SUBJECT_CHARS: usize = 100;
 const TITLE_RED: &str = "CI on dev: red";
 const TITLE_GREEN: &str = "CI on dev: green";
@@ -189,6 +191,7 @@ pub(super) fn red_body(
     green: Option<&Run>,
     range: &(Vec<Commit>, usize),
     failed: &str,
+    complete: bool,
 ) -> String {
     let mut body = format!(
         "### CI on dev is red\n\nLatest failed run: {}\n",
@@ -217,9 +220,12 @@ pub(super) fn red_body(
         }
     }
     body.push_str(&format!(
-        "\nFailed jobs of the latest run:\n{failed}\n{FOOTER}\n\n{}\n",
-        marker(latest, "red")
+        "\nFailed jobs of the latest run:\n{failed}\n{FOOTER}\n"
     ));
+    // Without the failed jobs the run is not recorded as written: the next job writes it again.
+    if complete {
+        body.push_str(&format!("\n{}\n", marker(latest, "red")));
+    }
     body
 }
 
@@ -244,12 +250,13 @@ struct Snapshot {
 }
 
 /// The failed jobs of `run`, each described by the nightly triage; the aggregate `required`
-/// job only when nothing else failed, since it fails with every other job.
-fn failed_jobs(root: &Path, target: &Target, run: &Run) -> String {
-    let id = run.id.to_string();
-    let jobs: Vec<RunJob> = triage::run_jobs(root, target, Some(&id))
+/// job only when nothing else failed, since it fails with every other job. A jobs list GitHub
+/// cannot give is an error (the job fails and a retry fills it in); a run that lists no failed
+/// job gets a placeholder and `false`, so the issue is not marked as written for it.
+fn failed_jobs(root: &Path, target: &Target, run: &Run) -> Result<(String, bool)> {
+    let jobs: Vec<RunJob> = triage::fetch_jobs(root, target, &run.id.to_string())?
         .into_iter()
-        .filter(|job| job.failed())
+        .filter(RunJob::failed)
         .collect();
     let others = jobs.iter().any(|job| job.name != "required");
     let mut text = String::new();
@@ -257,9 +264,51 @@ fn failed_jobs(root: &Path, target: &Target, run: &Run) -> String {
         text.push_str(&triage::describe(root, target, job));
     }
     if text.is_empty() {
-        text.push_str("- [ ] the run failed; GitHub does not list a failed job\n");
+        return Ok((
+            "- [ ] the run failed; GitHub lists no failed job (yet)\n".to_owned(),
+            false,
+        ));
     }
-    text
+    Ok((text, true))
+}
+
+/// The commits since the last green run, newest first, from the compare API, which lists a range
+/// oldest first and 30 at a time: one call learns the size, then the last page or two hold the
+/// newest commits (up to the 25 the issue lists).
+fn range_commits(
+    root: &Path,
+    target: &Target,
+    green: &Run,
+    latest: &Run,
+) -> Result<(Vec<Commit>, usize)> {
+    let range = format!("compare/{}...{}", green.head_sha, latest.head_sha);
+    let first = triage::api(root, target, &format!("{range}?per_page=1&page=1"))?;
+    let total = serde_json::from_str::<Compare>(&first)?.total_commits;
+    let pages = total.div_ceil(PAGE).max(1);
+    let mut commits_json: serde_json::Value = serde_json::from_str(&triage::api(
+        root,
+        target,
+        &format!("{range}?per_page={PAGE}&page={pages}"),
+    )?)?;
+    let mut have = commits_json["commits"].as_array().map_or(0, Vec::len);
+    if have < COMMIT_LINES && pages > 1 {
+        let earlier: serde_json::Value = serde_json::from_str(&triage::api(
+            root,
+            target,
+            &format!("{range}?per_page={PAGE}&page={}", pages - 1),
+        )?)?;
+        let mut merged = earlier["commits"].as_array().cloned().unwrap_or_default();
+        merged.extend(
+            commits_json["commits"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+        );
+        have = merged.len();
+        commits_json["commits"] = serde_json::Value::Array(merged);
+    }
+    commits_json["total_commits"] = serde_json::json!(total.max(have));
+    commits(&commits_json.to_string())
 }
 
 pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
@@ -280,17 +329,13 @@ pub(in crate::ship) fn execute(root: &Path) -> Result<()> {
         Status::Green { latest, red } => (TITLE_GREEN, green_body(latest, red), "green", latest),
         Status::Red { latest, green } => {
             let range = match green {
-                Some(green) => commits(&triage::api(
-                    root,
-                    &target,
-                    &format!("compare/{}...{}", green.head_sha, latest.head_sha),
-                )?)?,
+                Some(green) => range_commits(root, &target, green, latest)?,
                 None => (Vec::new(), 0),
             };
-            let failed = failed_jobs(root, &target, latest);
+            let (failed, complete) = failed_jobs(root, &target, latest)?;
             (
                 TITLE_RED,
-                red_body(latest, green, &range, &failed),
+                red_body(latest, green, &range, &failed, complete),
                 "red",
                 latest,
             )

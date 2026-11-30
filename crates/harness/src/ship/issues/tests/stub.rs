@@ -22,7 +22,13 @@ case "$1" in
   api) case "$*" in
     *'/actions/workflows/ci.yml/runs?'*)
       if [ -n "${GH_RUNS_JSON-}" ]; then printf '%s' "$GH_RUNS_JSON"; else printf '{"workflow_runs":[]}'; fi ;;
-    */compare/*) printf '%s' "${GH_COMPARE_JSON-}" ;;
+    */compare/*)
+      case "$*" in
+        *'per_page=1&page=1'*) printf '%s' "${GH_COMPARE_FIRST:-${GH_COMPARE_JSON-}}" ;;
+        *'per_page=100&page=2'*) printf '%s' "${GH_COMPARE_P2:-${GH_COMPARE_JSON-}}" ;;
+        *'per_page=100&page=3'*) printf '%s' "${GH_COMPARE_P3:-${GH_COMPARE_JSON-}}" ;;
+        *) printf '%s' "${GH_COMPARE_P1:-${GH_COMPARE_JSON-}}" ;;
+      esac ;;
     *'/actions/runs/'*'/jobs'*) printf '%s' "${GH_JOBS_JSON-}" ;;
     *'/actions/jobs/'*'/logs'*) printf '%s' "${GH_JOB_LOG-}" ;;
     *) printf '%s' "$GH_LIST_JSON" ;;
@@ -131,6 +137,14 @@ impl Stub {
         stub.unset("GH_JOB_LOG");
         stub.unset("GH_RUNS_JSON");
         stub.unset("GH_COMPARE_JSON");
+        for name in [
+            "GH_COMPARE_FIRST",
+            "GH_COMPARE_P1",
+            "GH_COMPARE_P2",
+            "GH_COMPARE_P3",
+        ] {
+            stub.unset(name);
+        }
         stub.set(
             "GH_VIEW_JSON",
             r#####"{"state":"OPEN","body":"#### Game findings (owned by the game session)\n","updatedAt":"2026-10-14T00:00:00Z"}"#####,

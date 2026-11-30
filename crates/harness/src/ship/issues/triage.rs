@@ -113,16 +113,20 @@ pub(super) fn run_jobs(root: &Path, target: &Target, run_id: Option<&str>) -> Ve
     else {
         return Vec::new();
     };
-    let fetched = api(
-        root,
-        target,
-        &format!("actions/runs/{id}/jobs?per_page=100"),
-    )
-    .and_then(|raw| Ok(serde_json::from_str::<RunJobs>(&raw)?));
-    fetched.map(|run| run.jobs).unwrap_or_else(|error| {
+    fetch_jobs(root, target, id).unwrap_or_else(|error| {
         eprintln!("warning: nightly jobs of run {id} unavailable ({error})");
         Vec::new()
     })
+}
+
+/// The run's jobs with their steps, or the reason GitHub could not say.
+pub(super) fn fetch_jobs(root: &Path, target: &Target, id: &str) -> Result<Vec<RunJob>> {
+    let raw = api(
+        root,
+        target,
+        &format!("actions/runs/{id}/jobs?per_page=100"),
+    )?;
+    Ok(serde_json::from_str::<RunJobs>(&raw)?.jobs)
 }
 
 pub(super) fn api(root: &Path, target: &Target, path: &str) -> Result<String> {
