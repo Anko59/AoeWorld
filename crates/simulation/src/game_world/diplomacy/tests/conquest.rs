@@ -1,5 +1,5 @@
 use super::{FIRST, SECOND, at, world};
-use crate::{BuildingKind, DamageKind};
+use crate::{BuildingKind, DamageKind, Stockpile};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 
 #[test]
@@ -112,5 +112,68 @@ fn lethal_hit(game: &mut crate::GameWorld, source: (EntityId, PlayerId), target:
         0,
         DamageKind::Melee,
         &mut Vec::new(),
+    );
+}
+
+#[test]
+fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
+    use aoe_core::DiplomacyMessage;
+    let mut world = world();
+    world.set_diplomacy_ai_seats(&[SECOND]);
+    let center = world
+        .player_buildings_of(SECOND, BuildingKind::TownCenter)
+        .next()
+        .unwrap()
+        .id;
+    let house = world
+        .insert_building(
+            SECOND,
+            BuildingKind::House,
+            TileRect::from_xywh(200, 40, 2, 2),
+            true,
+        )
+        .unwrap();
+    let survivor = world.spawn_militia(SECOND, at(194, 32)).unwrap();
+    let steward = world
+        .spawn_kind(SECOND, crate::UnitKind::Steward, at(196, 32))
+        .unwrap();
+    let attacker = world.spawn_militia(FIRST, at(189, 32)).unwrap();
+    world
+        .economy
+        .players
+        .get_mut(&SECOND)
+        .unwrap()
+        .stockpile
+        .gold = 75;
+    world.advance();
+    assert_eq!(world.building(house).unwrap().player, SECOND);
+
+    world.resolve_hit(
+        (attacker, FIRST),
+        center,
+        10_000,
+        0,
+        DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    world.advance();
+    assert_eq!(world.building(house).unwrap().player, FIRST);
+    assert_eq!(world.unit(survivor).unwrap().player, FIRST);
+    assert_eq!(world.unit(steward).unwrap().player, FIRST);
+    let settings = world.steward_settings(steward).unwrap();
+    assert!(
+        world
+            .issue_steward_settings(FIRST, steward, settings)
+            .is_ok()
+    );
+    assert_eq!(world.player_economy(FIRST).unwrap().stockpile.gold, 75);
+    assert_eq!(
+        world.player_economy(SECOND).unwrap().stockpile,
+        Stockpile::default()
+    );
+    assert_eq!(world.surrendered_to(SECOND), Some(FIRST));
+    assert_eq!(
+        world.diplomacy_log(FIRST).last().unwrap().message,
+        DiplomacyMessage::Surrender
     );
 }

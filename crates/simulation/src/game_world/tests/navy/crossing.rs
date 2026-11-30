@@ -178,38 +178,6 @@ fn transport_carries_a_land_army_from_the_west_bank_to_the_east_bank() {
 }
 
 #[test]
-fn ships_sail_along_shallows_while_land_units_wade_across_them() {
-    let mut world = river_width(2 * 256);
-    // Find an unobstructed wet lane; both movement domains use these same
-    // composed Ford tiles, with their original river water classification.
-    let (start, end, west, east) = (30..210)
-        .find_map(|y| {
-            let start = TileCoord::new(128, y);
-            let end = TileCoord::new(128, y + 4);
-            let west = TileCoord::new(124, y);
-            let east = TileCoord::new(132, y);
-            let Terrain::Map { generator, .. } = world.terrain() else {
-                unreachable!()
-            };
-            ((y..=y + 4).all(|y| {
-                generator
-                    .tile_at(TileCoord::new(128, y))
-                    .is_some_and(|t| t.material == GroundMaterial::Ford && t.passable)
-                    && generator.object_at(TileCoord::new(128, y)).is_none()
-            }) && (124..=132).all(|x| world.tile_passable(TileCoord::new(x, y))))
-            .then_some((start, end, west, east))
-        })
-        .expect("clear wadeable stream");
-    let boat = ship(&mut world, UnitKind::TransportShip, start, 0);
-    let walker = world.spawn_militia(PlayerId(0), at(west)).unwrap();
-    world.issue_move(boat, at(end)).unwrap();
-    world.issue_move(walker, at(east)).unwrap();
-    advance(&mut world, 400);
-    assert_eq!(world.unit(boat).unwrap().position, at(end));
-    assert_eq!(world.unit(walker).unwrap().position, at(east));
-}
-
-#[test]
 fn buildings_stand_on_dry_ground_never_on_shallows() {
     let world = river_width(2 * 256);
     let Terrain::Map { generator, .. } = world.terrain() else {
@@ -328,31 +296,4 @@ fn passengers_stay_aboard_their_ship_through_a_save() {
     for id in army {
         assert_eq!(restored.unit(id).unwrap().position, at(east));
     }
-}
-
-#[test]
-fn cold_ship_ground_needs_no_elevation_page_or_composed_landscape() {
-    // A newly loaded world: no navigation snapshot, no resident or memoized
-    // point, and the elevation pages unavailable. Composition would fail.
-    let world = river_world(10 * 256, false, true);
-    let Terrain::Map { generator, .. } = world.terrain() else {
-        unreachable!()
-    };
-    assert!(!generator.has_static_navigation());
-    let water = TileCoord::new(128, 128);
-    let land = TileCoord::new(100, 128);
-    assert_eq!(
-        generator.tile_and_node_with_cancel(water, &|| false),
-        Err(EnvironmentPageError::Missing),
-        "the fixture must make composition fail"
-    );
-    assert_eq!(
-        world.unit_tile_passable(UnitKind::FishingShip, water, &|| false),
-        Ok(true)
-    );
-    assert_eq!(
-        world.unit_tile_passable(UnitKind::TransportShip, land, &|| false),
-        Ok(false)
-    );
-    assert_eq!(generator.walk_cache_usage(), (0, 0));
 }

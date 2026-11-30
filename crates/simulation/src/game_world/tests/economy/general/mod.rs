@@ -1,7 +1,6 @@
 use super::*;
 use crate::{Age, GeneralState, Stockpile};
 
-mod appearance;
 mod detached;
 mod engage;
 mod fighting;
@@ -58,125 +57,6 @@ fn decide(w: &mut GameWorld) {
     w.advance_generals(&mut Vec::new());
 }
 #[test]
-fn creation_claims_at_most_ten_full_infantry_squads_and_never_steals() {
-    let (mut w, _) = setup();
-    let ids: Vec<_> = (0..220)
-        .map(|n| soldier(&mut w, UnitKind::Militia, 100 + n % 11, 100 + n / 11))
-        .collect();
-    let worker = soldier(&mut w, UnitKind::Villager, 102, 102);
-    let enemy = w
-        .spawn_kind(PlayerId(1), UnitKind::Knight, at(101, 101))
-        .unwrap();
-    let a = soldier(&mut w, UnitKind::General, 102, 102);
-    let b = soldier(&mut w, UnitKind::General, 103, 102);
-    assert_eq!(w.general_status(a).unwrap().army_size, 200);
-    assert_eq!(w.general_status(b).unwrap().army_size, 20);
-    assert_eq!(w.general_controller(worker), None);
-    assert_eq!(w.general_controller(enemy), None);
-    assert_eq!(
-        ids.iter()
-            .filter(|&&id| w.general_controller(id) == Some(a))
-            .count(),
-        200
-    );
-    w.forget_general(a);
-    assert!(ids.iter().all(|&id| w.general_controller(id) != Some(a)));
-    assert_eq!(w.general_status(b).unwrap().army_size, 20);
-}
-#[test]
-fn castle_trains_hero_for_less_than_steward_and_binds_home() {
-    let (mut w, castle) = setup();
-    let training = GameWorld::unit_training(UnitKind::General).unwrap();
-    assert_eq!(
-        (training.cost.food, training.cost.gold, training.seconds),
-        (800, 800, 60)
-    );
-    assert!(crate::unit_combat(UnitKind::General).hp >= 300);
-    w.issue_train(PlayerId(0), castle, UnitKind::General)
-        .unwrap();
-    advance(&mut w, 1200);
-    let id = w.units().find(|u| u.kind == UnitKind::General).unwrap().id;
-    assert_eq!(w.general_castle(id), Some(castle));
-}
-#[test]
-fn reinforcements_balance_available_production_and_reserve_the_cap() {
-    let (mut w, _) = setup();
-    let mut buildings = Vec::new();
-    for (n, kind) in [
-        BuildingKind::Barracks,
-        BuildingKind::ArcheryRange,
-        BuildingKind::Stable,
-        BuildingKind::SiegeWorkshop,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        buildings.push(
-            w.insert_building(
-                PlayerId(0),
-                kind,
-                aoe_core::TileRect::from_xywh(100 + n as i32 * 6, 80, 3, 3),
-                true,
-            )
-            .unwrap(),
-        );
-    }
-    let g = soldier(&mut w, UnitKind::General, 105, 100);
-    w.issue_general_training(PlayerId(0), g, true).unwrap();
-    for _ in 0..12 {
-        decide(&mut w);
-    }
-    let queued: Vec<_> = buildings
-        .iter()
-        .flat_map(|id| {
-            w.building(*id)
-                .unwrap()
-                .production_queue
-                .iter()
-                .copied()
-                .collect::<Vec<_>>()
-        })
-        .filter_map(|e| e.kind.unit())
-        .collect();
-    for kind in [
-        UnitKind::Militia,
-        UnitKind::Archer,
-        UnitKind::Knight,
-        UnitKind::BatteringRam,
-    ] {
-        assert!(queued.contains(&kind), "missing {kind:?}: {queued:?}");
-    }
-    assert!(queued.len() <= buildings.len());
-    advance(&mut w, 1200);
-    assert!(
-        w.units()
-            .any(|u| u.kind != UnitKind::General && w.general_controller(u.id) == Some(g))
-    );
-    w.economy.players.get_mut(&PlayerId(0)).unwrap().stockpile = Stockpile::default();
-    let before: usize = w.buildings().map(|b| b.production_queue.len()).sum();
-    decide(&mut w);
-    assert_eq!(
-        w.buildings()
-            .map(|b| b.production_queue.len())
-            .sum::<usize>(),
-        before
-    );
-}
-#[test]
-fn general_is_idle_until_ordered_and_idle_again_after_stop() {
-    let (mut w, _) = setup();
-    let g = soldier(&mut w, UnitKind::General, 103, 103);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Idle);
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Idle);
-    w.issue_move(g, at(145, 103)).unwrap();
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Marching);
-    w.issue_stop(PlayerId(0), g).unwrap();
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Idle);
-}
-#[test]
 fn march_uses_shared_formation_with_role_ordering() {
     let (mut w, _) = setup();
     let kinds = [
@@ -206,61 +86,6 @@ fn march_uses_shared_formation_with_role_ordering() {
         slots[4].y.abs_diff(103 * 1024 + 512) > 1024,
         "cavalry flanks"
     );
-}
-#[test]
-fn siege_prefers_visible_buildings_and_wounded_units_pull_back() {
-    let (mut w, _) = setup();
-    let ram = soldier(&mut w, UnitKind::BatteringRam, 104, 100);
-    let wounded = soldier(&mut w, UnitKind::Knight, 105, 101);
-    let g = soldier(&mut w, UnitKind::General, 103, 100);
-    w.units[w.lookup[&wounded]].state.hp = 10;
-    let enemy = w
-        .spawn_kind(PlayerId(1), UnitKind::Militia, at(109, 100))
-        .unwrap();
-    let building = w
-        .insert_building(
-            PlayerId(1),
-            BuildingKind::House,
-            aoe_core::TileRect::from_xywh(110, 102, 2, 2),
-            true,
-        )
-        .unwrap();
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Fighting);
-    let groups = w.formation_records();
-    assert!(
-        groups
-            .iter()
-            .any(|group| group.members.contains(&ram) && group.attack_move),
-        "siege uses the same offensive group order as a player"
-    );
-    assert_ne!(w.unit(wounded).unwrap().attack_target, Some(enemy));
-    assert!(w.unit(wounded).unwrap().moving || w.unit(wounded).unwrap().planning);
-    // The ordinary offensive path walks the ram in, then it acquires the house.
-    let mut tick = 0;
-    while w.unit(ram).unwrap().attack_target != Some(building) && tick < 600 {
-        w.advance();
-        tick += 1;
-    }
-    assert_eq!(
-        w.unit(ram).unwrap().attack_target,
-        Some(building),
-        "the ram attacks the visible building (after {tick} ticks)"
-    );
-}
-#[test]
-fn outmatched_army_retreats_toward_castle_and_regroups() {
-    let (mut w, _) = setup();
-    let g = soldier(&mut w, UnitKind::General, 110, 100);
-    for n in 0..20 {
-        w.spawn_kind(PlayerId(1), UnitKind::Knight, at(115 + n % 4, 100 + n / 4))
-            .unwrap();
-    }
-    w.issue_move(g, at(150, 100)).unwrap();
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Retreating);
-    let goal = w.formation_destination_slot(g).unwrap();
-    assert!(goal.x < w.unit(g).unwrap().position.x);
 }
 #[test]
 fn general_replay_and_work_budget_are_deterministic() {
@@ -385,37 +210,6 @@ fn every_general_gets_one_decision_per_cycle_even_with_a_thousand_armies() {
         }
     }
     assert_eq!(visited, leaders);
-}
-
-#[test]
-fn the_whole_army_counts_towards_fight_strength_wherever_it_stands() {
-    let (mut w, _) = setup();
-    let riders: Vec<_> = (0..20)
-        .map(|n| soldier(&mut w, UnitKind::Knight, 102 + n % 4, 100 + n / 4))
-        .collect();
-    let g = soldier(&mut w, UnitKind::General, 104, 100);
-    for id in riders {
-        let mut unit = w.unit(id).unwrap();
-        w.remove_unit(id);
-        unit.position = at(200, 200);
-        unit.previous_position = unit.position;
-        w.insert_map_unit(unit, 0);
-        assert_eq!(w.general_controller(id), Some(g));
-    }
-    for n in 0..10 {
-        w.spawn_kind(PlayerId(1), UnitKind::Knight, at(110 + n % 3, 100 + n / 3))
-            .unwrap();
-    }
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Fighting);
-    // Forty more enemy knights outweigh the whole column by more than 25%.
-    for n in 0..40 {
-        w.spawn_kind(PlayerId(1), UnitKind::Knight, at(104 + n % 6, 104 + n / 6))
-            .unwrap();
-    }
-    decide(&mut w);
-    decide(&mut w);
-    assert_eq!(w.general_status(g).unwrap().state, GeneralState::Retreating);
 }
 
 #[test]

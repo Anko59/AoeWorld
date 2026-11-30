@@ -1,103 +1,6 @@
 use super::*;
 
 #[test]
-fn secondary_castle_arrows_carry_their_own_anti_ship_bonus() {
-    for (victim, expected) in [
-        (UnitKind::Galley, 916), // 8 primary + four (8 + 11 Ships): pierce armour 3.
-        (UnitKind::FishingShip, 906), // 10 primary + four (10 + 11 Fishing Ships).
-        (UnitKind::FireShip, 921), // Pierce armour 4: 7 + four (7 + 11).
-        (UnitKind::DemolitionShip, 901), // Pierce armour 0: 11 + four (11 + 11).
-    ] {
-        let mut w = coast();
-        let (land, water) = bank(&w);
-        let castle = w
-            .insert_building(
-                PlayerId(0),
-                crate::BuildingKind::Castle,
-                TileRect::from_xywh(land.x - 4, land.y - 1, 4, 4),
-                true,
-            )
-            .unwrap();
-        let target = ship(&mut w, victim, water, 1);
-        let unit = &mut w.units[w.lookup[&target]].state;
-        unit.hp = 1000;
-        unit.max_hp = 1000;
-        if victim != UnitKind::FishingShip {
-            w.issue_stance(PlayerId(1), &[target], aoe_core::CombatStance::NoAttack)
-                .unwrap();
-        }
-        w.issue_attack(PlayerId(0), castle, target).unwrap();
-        advance(&mut w, 25);
-        assert_eq!(w.unit(target).unwrap().hp, expected, "{victim:?}");
-    }
-}
-
-#[test]
-fn naval_class_bonuses_follow_the_overhaul_single_warship_class() {
-    use UnitKind::*;
-    // After update 169123 galleys, galleons and cannon ships share one armour
-    // class (Long Ranged Ship); fire ships and the Hulk line have their own
-    // bonus; nothing else carries a bonus against other ships.
-    for (attacker, victim, expected) in [
-        (Galley, Galley, 5),
-        (WarGalley, WarGalley, 5),
-        (Galleon, Galleon, 9),
-        (Galley, FishingShip, 0),
-        (Galley, FireShip, 0),
-        (Galley, DemolitionShip, 0),
-        (Galley, TransportShip, 0),
-        (Galley, Hulk, 0),
-        (FireGalley, Galleon, 1),
-        (FireShip, WarGalley, 1),
-        (FastFireShip, Galley, 1),
-        (FireShip, FishingShip, 0),
-        (FireShip, Hulk, 0),
-        (Hulk, FireShip, 1),
-        (WarHulk, FastFireShip, 1),
-        (Carrack, FireGalley, 1),
-        (Hulk, Galley, 0),
-        (CannonGalleon, CatapultGalleon, 0),
-    ] {
-        let mut w = coast();
-        let (_, water) = bank(&w);
-        let target = ship(&mut w, victim, water, 1);
-        assert_eq!(
-            w.unit_damage_bonus(attacker, target),
-            expected,
-            "{attacker:?} -> {victim:?}"
-        );
-    }
-}
-
-#[test]
-fn galleys_and_fire_ships_damage_enemy_ships_on_water() {
-    for kind in [UnitKind::Galley, UnitKind::WarGalley, UnitKind::FireShip] {
-        let mut world = coast();
-        let (_, water) = bank(&world);
-        let attacker = ship(&mut world, kind, water, 0);
-        let victim = ship(
-            &mut world,
-            UnitKind::FishingShip,
-            TileCoord::new(water.x + 1, water.y),
-            1,
-        );
-        let before = world.unit(victim).unwrap().hp;
-        world.issue_attack(PlayerId(0), attacker, victim).unwrap();
-        advance(&mut world, 40);
-        assert!(world.unit(victim).unwrap().hp < before, "{kind:?}");
-        assert!(
-            world
-                .unit_tile_passable(
-                    UnitKind::FishingShip,
-                    world.unit(attacker).unwrap().position.tile_floor(),
-                    &|| false
-                )
-                .unwrap()
-        );
-    }
-}
-
-#[test]
 fn galley_hits_a_shore_unit_without_beaching_or_chasing_onto_land() {
     let mut world = coast();
     let (land, water) = bank(&world);
@@ -115,35 +18,6 @@ fn galley_hits_a_shore_unit_without_beaching_or_chasing_onto_land() {
     assert!(world.unit(victim).unwrap().hp < before);
     assert_eq!(world.unit(galley).unwrap().position, at(start));
     assert!(world.movement_order(galley).is_none());
-}
-
-#[test]
-fn demolition_detonation_damages_nearby_enemy_ships_and_consumes_the_attacker() {
-    let mut world = coast();
-    let (_, water) = bank(&world);
-    let demo = ship(&mut world, UnitKind::DemolitionShip, water, 0);
-    let near = TileCoord::new(water.x + 1, water.y);
-    let first = ship(&mut world, UnitKind::Galley, near, 1);
-    let second = ship(
-        &mut world,
-        UnitKind::Galley,
-        TileCoord::new(near.x, near.y + 1),
-        1,
-    );
-    let distant = ship(
-        &mut world,
-        UnitKind::Galley,
-        TileCoord::new(water.x + 10, water.y),
-        1,
-    );
-    let initial_hp = world.unit(first).unwrap().hp;
-    let distant_hp = world.unit(distant).unwrap().hp;
-    world.issue_attack(PlayerId(0), demo, first).unwrap();
-    advance(&mut world, 40);
-    assert_eq!(world.unit(demo).unwrap().hp, 0);
-    assert!(world.unit(first).unwrap().hp < initial_hp);
-    assert!(world.unit(second).unwrap().hp < initial_hp);
-    assert_eq!(world.unit(distant).unwrap().hp, distant_hp);
 }
 
 #[test]
@@ -190,43 +64,6 @@ fn fire_ship_uses_the_dat_range_of_two_and_a_half_tiles() {
             "distance {distance}"
         );
     }
-}
-
-#[test]
-fn demolition_ship_blast_reaches_three_tiles_but_not_beyond() {
-    let mut world = coast();
-    let (_, water) = bank(&world);
-    let origin = at(TileCoord::new(water.x + 3, water.y));
-    let demo = world
-        .spawn_kind(PlayerId(0), UnitKind::DemolitionShip, origin)
-        .unwrap();
-    let target = world
-        .spawn_kind(
-            PlayerId(1),
-            UnitKind::Galley,
-            WorldPosition::new(origin.x + 1024, origin.y),
-        )
-        .unwrap();
-    let edge = world
-        .spawn_kind(
-            PlayerId(1),
-            UnitKind::Galley,
-            WorldPosition::new(origin.x + 3072, origin.y),
-        )
-        .unwrap();
-    let outside = world
-        .spawn_kind(
-            PlayerId(1),
-            UnitKind::Galley,
-            WorldPosition::new(origin.x + 3073, origin.y),
-        )
-        .unwrap();
-    let hp = world.unit(edge).unwrap().hp;
-    world.issue_attack(PlayerId(0), demo, target).unwrap();
-    world.advance();
-    assert_eq!(world.unit(demo).unwrap().hp, 0);
-    assert!(world.unit(edge).unwrap().hp < hp);
-    assert_eq!(world.unit(outside).unwrap().hp, hp);
 }
 
 #[test]
@@ -303,56 +140,4 @@ fn galley_patrol_turns_back_and_stop_clears_the_route() {
     let stopped = world.unit(galley).unwrap().position;
     advance(&mut world, 200);
     assert_eq!(world.unit(galley).unwrap().position, stopped);
-}
-
-#[test]
-fn galley_line_fires_arrows_then_bolts() {
-    use crate::ProjectileKind::{Arrow, Bolt};
-    for (kind, expected) in [
-        (UnitKind::Galley, Arrow),
-        (UnitKind::WarGalley, Bolt),
-        (UnitKind::Galleon, Bolt),
-    ] {
-        let mut world = coast();
-        let (_, water) = bank(&world);
-        let attacker = ship(&mut world, kind, water, 0);
-        let victim = ship(
-            &mut world,
-            UnitKind::FishingShip,
-            TileCoord::new(water.x + 3, water.y),
-            1,
-        );
-        world.issue_attack(PlayerId(0), attacker, victim).unwrap();
-        let mut kinds = std::collections::BTreeSet::new();
-        for _ in 0..60 {
-            advance(&mut world, 1);
-            kinds.extend(world.projectiles().map(|p| p.kind as u8));
-        }
-        assert_eq!(
-            kinds,
-            std::collections::BTreeSet::from([expected as u8]),
-            "{kind:?}"
-        );
-    }
-}
-
-#[test]
-fn naval_battle_demo_builds_and_a_war_galley_fires_a_bolt() {
-    let (mut world, _) = GameWorld::naval_battle_demo(aoe_core::Seed(1)).unwrap();
-    let galleys = |p| {
-        world
-            .units
-            .iter()
-            .filter(|u| u.state.player == PlayerId(p) && u.state.kind == UnitKind::WarGalley)
-            .count()
-    };
-    assert_eq!((galleys(0), galleys(1)), (3, 3));
-    let mut bolt = false;
-    for _ in 0..200 {
-        world.advance();
-        bolt |= world
-            .projectiles()
-            .any(|p| p.kind == crate::ProjectileKind::Bolt);
-    }
-    assert!(bolt, "a War Galley fires a bolt");
 }

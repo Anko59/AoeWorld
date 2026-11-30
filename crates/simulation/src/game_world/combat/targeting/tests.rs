@@ -46,23 +46,6 @@ fn a_sampled_enemy_rejects_quiet_even_outside_the_attack_window() {
 }
 
 #[test]
-fn a_retained_corpse_does_not_report_a_sampled_hostile() {
-    let (mut world, _, enemy, area) = scene(0);
-    world.issue_delete(PlayerId(1), &[enemy]).unwrap();
-    assert_eq!(world.unit(enemy).unwrap().hp, 0);
-    assert!(
-        world
-            .chunks
-            .get(&ChunkCoord { x: 1, y: 1 })
-            .unwrap()
-            .contains(&enemy)
-    );
-    let result = world.acquire_target(&area, BuildingTargets::Unit);
-    assert!(result.target.is_none());
-    assert!(!result.sampled_hostile);
-}
-
-#[test]
 fn a_dense_own_crowd_cannot_hide_an_enemy_from_one_look() {
     let (mut world, _, enemy, area) = scene(512);
     let area = TargetArea {

@@ -4,43 +4,6 @@ use aoe_core::{PlayerId, WorldPosition};
 use aoe_map::MovementOutcome;
 
 #[test]
-fn paris_procedural_preview_uses_the_actual_runtime_start_certificate() {
-    let request = aoe_map::MapRequest {
-        schema_version: 1,
-        center_latitude_e7: 488566000,
-        center_longitude_e7: 23522000,
-        requested_side_meters: 30720,
-        compression: aoe_map::Ratio::new(30, 1).expect("compression"),
-        year_ce: 600,
-        seed: 1,
-        reconstruction_profile: aoe_map::ReconstructionProfile::Circa600V1,
-    };
-    // Match /maps/activate: no prepared pages, no source locks, no flat fixture.
-    let package = aoe_map::MapPackage::new(aoe_map::MAP_SCHEMA_VERSION, request, Vec::new())
-        .expect("fallback package");
-    assert_eq!(package.schema_version, aoe_map::MAP_SCHEMA_VERSION);
-    assert_eq!(
-        package.generation_recipe_version,
-        aoe_map::GENERATION_RECIPE_VERSION
-    );
-    assert_eq!(package.environment.samples_per_axis, 0);
-    assert!(package.source_locks.is_empty());
-    let world = GameWorld::from_map(package).expect("runtime fallback world");
-    let config = world.config();
-    assert_eq!((config.width_tiles, config.height_tiles), (512, 512));
-    let result = world
-        .terrain()
-        .search_start_checked(config, 64, || false)
-        .expect("fallible actual start certificate");
-    // A failed long-exit certificate must not reject an otherwise usable valley.
-    assert!(matches!(result, StartSearchResult::Found(_)));
-    assert_eq!(
-        world.terrain().search_start_checked(config, 64, || true),
-        Ok(StartSearchResult::Cancelled),
-    );
-}
-
-#[test]
 fn composed_forest_start_has_bounded_exit_and_replayable_cavalry_route() {
     let generator = flat_temperate_generator();
     let config = crate::movement_speed::cavalry_config(

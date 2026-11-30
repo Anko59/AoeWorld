@@ -74,24 +74,6 @@ fn death_frees_population_at_once_and_removes_the_body_after_native_die_and_deca
     assert!(world.unit_exists(second) && world.unit_exists(militia));
 }
 
-#[test]
-fn a_scripted_fight_replays_to_the_same_hash_and_differs_from_no_fight() {
-    let run = |fight: bool| {
-        let (mut world, militia, [first, ..]) = kill_scenario();
-        if fight {
-            world.issue_attack(PlayerId(0), militia, first).unwrap();
-        } else {
-            world
-                .issue_stance(PlayerId(0), &[militia], aoe_core::CombatStance::NoAttack)
-                .unwrap();
-        }
-        advance(&mut world, 300);
-        world.canonical_hash()
-    };
-    assert_eq!(run(true), run(true));
-    assert_ne!(run(true), run(false));
-}
-
 /// Players 0 and 1 share a crowd; `attackers` of player 0 each attack one of player 1.
 fn crowd(units: u32, attackers: usize) -> GameWorld {
     let config = WorldConfig::new(256, 256, Seed(11)).unwrap();

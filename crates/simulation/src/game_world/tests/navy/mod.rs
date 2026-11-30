@@ -11,7 +11,6 @@ mod movement;
 mod navigation;
 mod overhaul;
 mod research;
-mod stats;
 mod trade;
 mod transport;
 

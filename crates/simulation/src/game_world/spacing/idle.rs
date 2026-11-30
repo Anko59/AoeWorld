@@ -37,10 +37,6 @@ impl IdleSpacing {
             hash.update(&cursor.map_or(u64::MAX, |id| u64::from(id.0)).to_le_bytes());
         }
     }
-    #[cfg(test)]
-    pub(crate) fn candidates(&self, phase: usize) -> impl Iterator<Item = EntityId> + '_ {
-        self.candidates[phase].iter().copied()
-    }
     pub(crate) fn insert(&mut self, id: EntityId, tile: TileCoord) {
         let at = id.0 as usize;
         if self.slots.get(at).is_some_and(|&slot| slot != usize::MAX) {

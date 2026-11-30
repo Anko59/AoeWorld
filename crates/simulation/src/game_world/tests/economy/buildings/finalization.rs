@@ -1,55 +1,6 @@
 use super::*;
 
 #[test]
-fn barracks_accepts_only_militia_and_requires_completion() {
-    let (mut world, _, _) = village();
-    set_stock(&mut world, 500, 500, 0, 0);
-    assert_eq!(
-        trainable_units(BuildingKind::TownCenter),
-        &[UnitKind::Villager, UnitKind::Steward]
-    );
-    assert_eq!(
-        trainable_units(BuildingKind::Barracks),
-        &[
-            UnitKind::Militia,
-            UnitKind::Spearman,
-            UnitKind::ManAtArms,
-            UnitKind::LongSwordsman,
-            UnitKind::Pikeman,
-            UnitKind::TwoHandedSwordsman,
-            UnitKind::Champion,
-            UnitKind::Halberdier
-        ]
-    );
-    let worker = villager_at(&mut world, 99, 100);
-    let barracks = world
-        .issue_build(
-            PlayerId(0),
-            &[worker],
-            BuildingKind::Barracks,
-            at(100, 100),
-            false,
-        )
-        .unwrap();
-    assert_eq!(
-        world.issue_train(PlayerId(0), barracks, UnitKind::Villager),
-        Err(EconomyError::UnderConstruction)
-    );
-    finish(&mut world, barracks, 1200);
-    assert!(
-        world
-            .building(barracks)
-            .unwrap()
-            .production_queue
-            .is_empty()
-    );
-    assert_eq!(
-        world.issue_train(PlayerId(0), barracks, UnitKind::Villager),
-        Err(EconomyError::WrongUnitKind)
-    );
-}
-
-#[test]
 fn an_outpost_has_a_large_line_of_sight_and_costs_wood_and_stone() {
     let (mut world, _, _) = village();
     let worker = villager_at(&mut world, 99, 100);

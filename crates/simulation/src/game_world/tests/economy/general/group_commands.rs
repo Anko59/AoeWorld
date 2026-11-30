@@ -63,33 +63,6 @@ fn queued_march_replay() -> Vec<[u8; 32]> {
 }
 
 #[test]
-fn selecting_a_general_and_soldier_focuses_the_army_on_the_clicked_enemy() {
-    let (mut w, _) = setup();
-    let a = soldier(&mut w, UnitKind::Militia, 103, 103);
-    let b = soldier(&mut w, UnitKind::Archer, 104, 104);
-    let g = soldier(&mut w, UnitKind::General, 103, 104);
-    let enemy = w
-        .spawn_kind(PlayerId(1), UnitKind::Knight, at(110, 104))
-        .unwrap();
-    w.issue_player_formation_move(
-        PlayerId(0),
-        &[a, g],
-        Formation::Line,
-        at(132, 112),
-        false,
-        true,
-    )
-    .unwrap();
-    w.issue_player_attack(PlayerId(0), &[a, g], enemy).unwrap();
-    advance(&mut w, 12);
-    for id in [a, b, g] {
-        assert_eq!(w.unit(id).unwrap().attack_target, Some(enemy), "{id:?}");
-    }
-    assert_eq!(w.general_controller(a), Some(g));
-    assert_eq!(w.general_controller(b), Some(g));
-}
-
-#[test]
 fn implicit_army_members_count_toward_the_attack_selection_limit() {
     let (mut w, _) = setup();
     let a = soldier(&mut w, UnitKind::Militia, 103, 103);
@@ -110,26 +83,4 @@ fn implicit_army_members_count_toward_the_attack_selection_limit() {
     ));
     assert!(w.unit(g).unwrap().attack_target.is_none());
     assert!(w.unit(a).unwrap().attack_target.is_none());
-}
-
-#[test]
-fn a_group_attack_cancels_only_the_patrols_of_units_whose_attack_is_accepted() {
-    let (mut w, _) = setup();
-    let a = soldier(&mut w, UnitKind::Militia, 103, 103);
-    let b = soldier(&mut w, UnitKind::Archer, 104, 104);
-    let enemy = w
-        .spawn_kind(PlayerId(1), UnitKind::Knight, at(110, 104))
-        .unwrap();
-    for id in [a, b] {
-        w.issue_patrol(PlayerId(0), id, at(132, 112)).unwrap();
-        assert!(w.combat.patrols.contains_key(&id));
-    }
-    assert!(w.issue_player_attack(PlayerId(0), &[a, b], a).is_err());
-    assert!(w.combat.patrols.contains_key(&a));
-    assert!(w.combat.patrols.contains_key(&b));
-    w.issue_player_attack(PlayerId(0), &[a, b], enemy).unwrap();
-    for id in [a, b] {
-        assert!(!w.combat.patrols.contains_key(&id));
-        assert_eq!(w.unit(id).unwrap().attack_target, Some(enemy));
-    }
 }

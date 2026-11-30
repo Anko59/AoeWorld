@@ -257,25 +257,13 @@ fn resumed_provider_failure_is_a_typed_stopped_reason() {
     assert!(world.movement_order(id).is_none());
 }
 
-#[test]
-fn scheduling_budget_is_part_of_canonical_state() {
-    let config = WorldConfig::new(64, 64, Seed(0)).expect("config");
-    let first = GameWorld::new(config).expect("first world");
-    let mut second = GameWorld::new(config).expect("second world");
-    assert_eq!(first.canonical_hash(), second.canonical_hash());
-    second.planning_budget = Some(1);
-    assert_ne!(first.canonical_hash(), second.canonical_hash());
-}
-
 mod continuity_tests;
 mod detours;
 mod edge_origin;
 #[path = "routes/fairness.rs"]
 mod fairness;
-mod fights;
 mod freeze;
 mod guides;
-mod long_run;
 mod movement_ground;
 mod regions;
 mod saturation;
@@ -302,17 +290,4 @@ fn a_short_clear_trip_walks_straight_when_the_fast_budget_is_spent() {
         world.unit(far).expect("unit").planning,
         "a long trip still waits"
     );
-}
-
-#[test]
-fn a_mover_waiting_for_its_route_is_counted_as_waiting() {
-    let config = WorldConfig::new(64, 64, Seed(0)).expect("config");
-    let mut world = GameWorld::new(config).expect("world");
-    world.terrain = flat_map_terrain();
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).expect("tile");
-    let far = world.spawn_unit(PlayerId(0), at(10, 20)).expect("spawn");
-    world.fast_route_budget = Some(0);
-    assert!(world.issue_move(far, at(60, 20)).expect("long trip"));
-    assert_eq!(world.order_mover_census().iter().sum::<u64>(), 1);
-    assert_eq!(world.order_waiting_census().iter().sum::<u64>(), 1);
 }

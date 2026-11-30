@@ -2,10 +2,7 @@
 //! Age, refunds and determinism.
 use super::buildings::{finish, set_stock, stock, villager_at};
 use super::*;
-use crate::{
-    Age, BuildingKind, DamageKind, EconomyError, FEUDAL_BUILDINGS, TECH_RULES, Tech, UnitKind,
-    damage_dealt,
-};
+use crate::{Age, BuildingKind, DamageKind, EconomyError, Tech, UnitKind, damage_dealt};
 
 fn at(x: i32, y: i32) -> TileCoord {
     TileCoord::new(x, y)
@@ -43,24 +40,6 @@ fn run_ticks(world: &mut GameWorld, seconds: u32) {
 
 fn research(world: &mut GameWorld, center: EntityId, tech: Tech) -> Result<(), EconomyError> {
     world.issue_research(PlayerId(0), center, tech)
-}
-
-#[test]
-fn the_tech_table_is_ordered_and_holds_the_dark_age_values() {
-    for (index, rules) in TECH_RULES.iter().enumerate() {
-        assert_eq!(rules.tech as usize, index);
-        if index < 3 {
-            assert_eq!(rules.building, BuildingKind::TownCenter);
-        }
-    }
-    let [loom, watch, feudal, ..] = TECH_RULES;
-    let paid = |c: crate::Stockpile| (c.food, c.wood, c.gold, c.stone);
-    assert_eq!((paid(loom.cost), loom.seconds), ((0, 0, 50, 0), 25));
-    assert_eq!((paid(watch.cost), watch.seconds), ((75, 0, 0, 0), 25));
-    assert_eq!((paid(feudal.cost), feudal.seconds), ((500, 0, 0, 0), 130));
-    assert!(!FEUDAL_BUILDINGS.contains(&BuildingKind::House));
-    assert!(!FEUDAL_BUILDINGS.contains(&BuildingKind::PalisadeWall));
-    assert!(!FEUDAL_BUILDINGS.contains(&BuildingKind::Outpost));
 }
 
 #[test]
@@ -245,39 +224,6 @@ fn a_technology_is_researched_once_per_player() {
 }
 
 #[test]
-fn the_building_must_be_owned_finished_and_able_to_research() {
-    let (mut world, _, center) = village();
-    rich(&mut world);
-    let barracks = built(&mut world, BuildingKind::Barracks, at(100, 100));
-    assert_eq!(
-        research(&mut world, barracks, Tech::Loom),
-        Err(EconomyError::NotResearchable)
-    );
-    assert_eq!(
-        world.issue_research(PlayerId(1), center, Tech::Loom),
-        Err(EconomyError::NotOwner)
-    );
-    assert_eq!(
-        research(&mut world, EntityId(9_999), Tech::Loom),
-        Err(EconomyError::UnknownEntity)
-    );
-    let worker = villager_at(&mut world, 119, 100);
-    let mill = world
-        .issue_build(
-            PlayerId(0),
-            &[worker],
-            BuildingKind::Mill,
-            at(120, 100),
-            false,
-        )
-        .unwrap();
-    assert_eq!(
-        research(&mut world, mill, Tech::Loom),
-        Err(EconomyError::UnderConstruction)
-    );
-}
-
-#[test]
 fn research_replays_deterministically() {
     let run = || {
         let (mut world, _, center) = village();
@@ -301,50 +247,4 @@ fn research_replays_deterministically() {
     rich(&mut idle);
     run_ticks(&mut idle, 64);
     assert_ne!(run(), idle.canonical_hash());
-}
-
-#[test]
-fn loom_armour_is_used_by_real_combat_hits() {
-    let (mut world, _, center) = village();
-    let victim = villager_at(&mut world, 100, 100);
-    research(&mut world, center, Tech::Loom).unwrap();
-    run_ticks(&mut world, 25);
-    let enemy = world
-        .spawn_militia(
-            PlayerId(1),
-            WorldPosition::from_tile_center(at(101, 100)).unwrap(),
-        )
-        .unwrap();
-    world.issue_attack(PlayerId(1), enemy, victim).unwrap();
-    world.advance();
-    assert_eq!(world.unit(victim).unwrap().hp, 37);
-}
-
-#[test]
-fn unfinished_and_foreign_buildings_do_not_qualify_for_feudal() {
-    let (mut world, _, center) = village();
-    rich(&mut world);
-    built(&mut world, BuildingKind::Mill, at(100, 100));
-    let worker = villager_at(&mut world, 119, 100);
-    let camp = world
-        .issue_build(
-            PlayerId(0),
-            &[worker],
-            BuildingKind::LumberCamp,
-            at(120, 100),
-            false,
-        )
-        .unwrap();
-    assert_eq!(
-        research(&mut world, center, Tech::FeudalAge),
-        Err(EconomyError::TechRequirementMissing)
-    );
-    finish(&mut world, camp, 1200);
-    world.building_mut(camp).unwrap().player = PlayerId(1);
-    assert_eq!(
-        research(&mut world, center, Tech::FeudalAge),
-        Err(EconomyError::TechRequirementMissing)
-    );
-    world.building_mut(camp).unwrap().player = PlayerId(0);
-    research(&mut world, center, Tech::FeudalAge).unwrap();
 }

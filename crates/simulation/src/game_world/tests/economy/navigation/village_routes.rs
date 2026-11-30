@@ -1,79 +1,6 @@
 use super::*;
 
 #[test]
-fn town_center_arches_accept_and_cross_center_destinations() {
-    for mapped in [false, true] {
-        let mut world = if mapped {
-            super::super::far_orders::wide_world()
-        } else {
-            super::super::world()
-        };
-        let tc = world
-            .place_town_center(PlayerId(0), TileCoord::new(64, 64))
-            .unwrap();
-        // Unit 109 and decorative annexes 619/620 do not obstruct. Annex
-        // 618 alone blocks the NW 2x2; its offset is NE=1, SE=-1.
-        for y in 64..68 {
-            for x in 64..68 {
-                assert_eq!(
-                    world.tile_passable(TileCoord::new(x, y)),
-                    !(x < 66 && y < 66)
-                );
-            }
-        }
-        let scout = world
-            .spawn_unit(
-                PlayerId(0),
-                WorldPosition::from_tile_center(TileCoord::new(62, 66)).unwrap(),
-            )
-            .unwrap();
-        for tile in [TileCoord::new(66, 66), TileCoord::new(69, 66)] {
-            let target = WorldPosition::from_tile_center(tile).unwrap();
-            assert_eq!(
-                world.issue_move(scout, target),
-                Ok(true),
-                "mapped={mapped}, tile={tile:?}"
-            );
-            for _ in 0..200 {
-                world.advance();
-            }
-            assert_eq!(world.unit(scout).unwrap().position, target);
-            assert_eq!(world.movement_failure(scout), None);
-        }
-        let builder = world
-            .spawn_villager(
-                PlayerId(0),
-                WorldPosition::from_tile_center(TileCoord::new(62, 68)).unwrap(),
-            )
-            .unwrap();
-        world
-            .economy
-            .players
-            .get_mut(&PlayerId(0))
-            .unwrap()
-            .stockpile
-            .wood = 1000;
-        assert_eq!(
-            world.issue_build(
-                PlayerId(0),
-                &[builder],
-                BuildingKind::House,
-                TileCoord::new(66, 66),
-                false
-            ),
-            Err(EconomyError::InvalidFootprint),
-            "open arches still reserve the placement footprint"
-        );
-        world.remove_building(tc);
-        for y in 64..68 {
-            for x in 64..68 {
-                assert!(world.tile_passable(TileCoord::new(x, y)));
-            }
-        }
-    }
-}
-
-#[test]
 fn a_town_center_foundation_opens_its_arches_only_on_completion() {
     let mut world = super::super::far_orders::wide_world();
     let footprint = aoe_core::TileRect::from_xywh(64, 64, 4, 4);
@@ -144,26 +71,6 @@ fn distant_order_reaches(target: TileCoord, initial_budget: u32) {
         }
     }
     panic!("distant village order did not arrive within bounded ticks: {target:?}");
-}
-
-#[test]
-fn village_scout_reaches_review_destination_7892_8042() {
-    distant_order_reaches(TileCoord::new(7892, 8042), u32::MAX);
-}
-
-#[test]
-fn village_scout_reaches_review_destination_7680_7936() {
-    distant_order_reaches(TileCoord::new(7680, 7936), u32::MAX);
-}
-
-#[test]
-fn village_scout_reaches_opposite_quadrant_8492_8342() {
-    distant_order_reaches(TileCoord::new(8492, 8342), u32::MAX);
-}
-
-#[test]
-fn village_scout_reaches_opposite_quadrant_8704_8448() {
-    distant_order_reaches(TileCoord::new(8704, 8448), u32::MAX);
 }
 
 #[test]

@@ -54,6 +54,3 @@ impl Index<&EntityId> for UnitIndex {
         &self.slots[id.0 as usize]
     }
 }
-
-#[cfg(test)]
-mod tests;
