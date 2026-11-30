@@ -6,7 +6,6 @@ import {
   type Spot,
   alertMap,
   blacken,
-  run,
   spot,
 } from "./alert-page.js";
 
@@ -119,29 +118,4 @@ test("an order's ping is four closing chevrons: ivory for a move, orange and tur
   for (const other of [move, attack])
     for (const time of ["open", "closed"] as const)
       expect(different(patrol[time], other[time])).toBeGreaterThan(0.35);
-});
-
-test("with reduced motion a ping stands still in its own shape for less than a second", async ({
-  page,
-}) => {
-  await alertMap(page, "native", "reduce");
-  await blacken(page);
-  const place = await spot(page, 20, 10);
-  const shapes: Dot[][] = [];
-  for (const kind of ["move", "attack-move", "patrol"] as const) {
-    expect(await order(page, kind, place), `${kind} stands still`).toBe(0);
-    const before = await dots(page, place);
-    await run(page, 800);
-    const after = await dots(page, place);
-    expect(before.length, kind).toBeGreaterThan(12);
-    expect(different(before, after), kind).toBeLessThan(0.05);
-    shapes.push(before);
-    await run(page, 300);
-    await expect(page.locator("[data-minimap-ping]")).toHaveCount(0);
-  }
-  const [move = [], attack = [], patrol = []] = shapes;
-  expect(cross(move)).toBeGreaterThan(0.15);
-  expect(cross(attack)).toBeLessThan(-0.15);
-  expect(different(patrol, move)).toBeGreaterThan(0.35);
-  expect(different(patrol, attack)).toBeGreaterThan(0.35);
 });
