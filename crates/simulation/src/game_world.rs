@@ -24,6 +24,10 @@ mod facing;
 #[path = "game_world/formation/mod.rs"]
 mod formation;
 mod hash;
+mod match_statistics;
+pub use match_statistics::{
+    EncounterStatistics, MatchStatistics, RealmStatistics, StatisticsCheckpoint,
+};
 #[path = "game_world/orders/queue.rs"]
 mod move_queue;
 pub use move_queue::MovementWaypoint;
@@ -163,6 +167,7 @@ pub(crate) struct StoredUnit {
 }
 #[derive(Debug)]
 pub struct GameWorld {
+    pub(crate) statistics: Option<Box<match_statistics::Collector>>,
     pub(crate) config: WorldConfig,
     pub(crate) next_entity_id: u64,
     pub(crate) economy: economy::Economy,
@@ -234,6 +239,7 @@ impl GameWorld {
             terrain: Terrain::uniform(config.seed.0),
             clearance: Mutex::new(Default::default()),
             config,
+            statistics: None,
             tick: Tick(0),
             next_entity_id: 0,
             economy: economy::Economy::default(),

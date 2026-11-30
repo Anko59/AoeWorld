@@ -72,6 +72,16 @@ impl GameWorld {
         if count == 0 {
             return;
         }
+        let villager = Some(crate::UnitKind::Villager);
+        if let Some(collector) = &mut self.statistics
+            && (from == villager) != (to == villager)
+        {
+            let tick = crate::game_world::match_statistics::reference_tick(
+                self.tick.0,
+                self.config.tick_hz,
+            );
+            collector.villagers(player, tick, to == villager, count);
+        }
         let supplied =
             |kind: Option<crate::UnitKind>| kind.is_some_and(crate::UnitKind::needs_food_upkeep);
         match (supplied(from), supplied(to)) {

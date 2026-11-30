@@ -104,6 +104,7 @@ async fn perf(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<
     let service = state.gameplay.read().await.clone();
     report["clients"] = state.client_perf.lock().await.recent(service.world_id());
     report["rust_ai"] = service.rust_ai_perf();
+    report["kingdom_history"] = service.history.diagnostics();
     report["gameplay_memory"] =
         serde_json::to_value(service.memory_usage().await).map_err(internal)?;
     report["terrain_cache"] =

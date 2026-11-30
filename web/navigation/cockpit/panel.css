@@ -128,3 +128,9 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
    frame; own layers and no per-icon blur keep the panels out of that path. */
 #strategic-cockpit, #far-dock { will-change:transform; contain:layout paint; }
 :is(#strategic-cockpit,#far-dock,#strategic-tokens) .icon { filter:none; }
+
+.far-history-plot { position:relative; }
+.far-history-plot > i { position:absolute; top:8px; bottom:16px; border-left:1px solid #4a3a22; pointer-events:none; }
+[data-history-pages][hidden], [data-history-opponents][hidden], .cockpit-army[hidden] { display:none; }
+[data-history-opponents] select { width:auto; max-width:210px; text-align:left; }
+[data-history-cursor] { width:84px; vertical-align:middle; accent-color:#6d5320; }

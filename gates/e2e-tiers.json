@@ -122,6 +122,7 @@
     "tests/rendering/recovery/format.play.spec.ts",
     "tests/rendering/recovery/resize.play.spec.ts",
     "tests/rendering/recovery/shaders.play.spec.ts",
+    "tests/rendering/stats/kingdom-history.play.spec.ts",
     "tests/rendering/strategic-capture.play.spec.ts",
     "tests/rendering/strategic-transition.play.spec.ts",
     "tests/rendering/strategic.play.spec.ts",

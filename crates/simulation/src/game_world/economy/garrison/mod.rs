@@ -248,9 +248,7 @@ impl GameWorld {
             };
             if let Some(load) = unit.carried
                 && dropoff.accepts(load.kind)
-                && self
-                    .economy
-                    .credit_delivery(unit.player, load, self.tick.0, self.config.tick_hz)
+                && self.record_worker_delivery(unit.player, unit.kind, load)
             {
                 unit.carried = None;
             }

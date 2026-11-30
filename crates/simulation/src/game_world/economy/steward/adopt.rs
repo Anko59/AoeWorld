@@ -109,7 +109,10 @@ impl GameWorld {
             .collect();
         for id in victims {
             if let Some(&index) = self.lookup.get(&id) {
-                self.kill_unit(index);
+                self.kill_unit_with_cause(
+                    index,
+                    crate::game_world::match_statistics::Death::Voluntary,
+                );
             }
         }
         Ok(())

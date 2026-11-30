@@ -99,11 +99,32 @@ impl GameplayService {
     }
 
     pub(crate) fn from_named_world_slots(
+        world: GameWorld,
+        setups: Vec<SlotSetup>,
+        map_content_hash: Option<[u8; 32]>,
+        map_metadata: Option<MapMetadata>,
+        names: BTreeMap<PlayerId, String>,
+    ) -> Self {
+        Self::from_named_world_slots_with_history(
+            world,
+            setups,
+            map_content_hash,
+            map_metadata,
+            names,
+            None,
+        )
+    }
+
+    pub(crate) fn from_named_world_slots_with_history(
         mut world: GameWorld,
         setups: Vec<SlotSetup>,
         map_content_hash: Option<[u8; 32]>,
         map_metadata: Option<MapMetadata>,
         mut names: BTreeMap<PlayerId, String>,
+        checkpoint: Option<(
+            crate::gameplay_match::history::SavedHistory,
+            Option<Arc<tempfile::TempDir>>,
+        )>,
     ) -> Self {
         let primary_unit_id = setups.first().map_or(EntityId(0), |s| s.primary_unit_id);
         // A fresh world built at the default rate steps at the rate the
@@ -150,6 +171,12 @@ impl GameplayService {
         if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
             generator.set_navigation_probe(probe.clone());
         }
+        let history = Arc::new(match checkpoint {
+            Some((saved, directory)) => {
+                crate::gameplay_match::history::History::restored(&mut world, saved, directory)
+            }
+            None => crate::gameplay_match::history::History::new(&mut world),
+        });
         let world = Arc::new(RwLock::new(world));
         super::probe::track(&world);
         Self {
@@ -158,6 +185,7 @@ impl GameplayService {
             slots,
             next_session: Arc::new(AtomicU64::new(1)),
             world_id,
+            history,
             telemetry: Arc::default(),
             map_content_hash,
             map_metadata,

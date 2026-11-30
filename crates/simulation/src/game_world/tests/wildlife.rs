@@ -171,9 +171,14 @@ fn boar_fights_back_and_kills_a_lone_hunter() {
     let worker = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
     let boar = w.spawn_animal(AnimalKind::Boar, at(101, 100)).unwrap();
     w.issue_hunt(PlayerId(0), &[worker], boar).unwrap();
+    w.start_match_statistics(None);
     run(&mut w, 20 * 20);
     assert!(w.unit(worker).is_none_or(|u| u.hp == 0));
     assert!(w.animal(boar).unwrap().hp > 0);
+    let stats = w.take_match_statistics();
+    assert_eq!(stats.realms[0].losses, 1);
+    assert_eq!(stats.realms[0].kills, 0);
+    assert!(stats.pairs.is_empty());
 }
 
 #[test]

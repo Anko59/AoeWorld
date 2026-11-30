@@ -4,7 +4,7 @@ import { initProduction } from '/navigation/production.js';
 import { applyFarArt } from '/navigation/cockpit/art.js';
 import { initResearch } from '/navigation/cockpit/research.js';
 import { initTrade } from '/navigation/cockpit/trade.js';
-import { createHistory, drawChart, resourceColours, armyClasses, armyClassOf } from '/navigation/cockpit/history.js';
+import { initStatistics } from '/navigation/cockpit/statistics.js';
 
 const tabs = [
   ['build', 'Build', () => icon('commands', 'build', 'towncenter'), 'Build · place any building from here'],
@@ -38,18 +38,8 @@ export function initCockpit(changed = () => {}) {
   const building = initFarBuilding(body('build'));
   const research = initResearch(body('research'));
   const trade = initTrade(body('trade'));
-  const history = createHistory();
-  body('stats').innerHTML = `<div class="far-group">Stockpile · each line scaled to its own peak</div><div class="far-legend">${['wood', 'food', 'gold', 'stone'].map(n => `<span><i style="background:${resourceColours[n]}"></i>${n}</span>`).join('')}</div>
-    <canvas class="far-chart" data-chart="stock" aria-label="Stockpile over time"></canvas>
-    <div class="far-group">Collected per minute</div>
-    <canvas class="far-chart" data-chart="rate" aria-label="Resources collected per minute over time"></canvas>
-    <div class="far-group">Army by type</div><div class="far-legend">${armyClasses.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>
-    <canvas class="far-chart" data-chart="army" aria-label="Army size over time"></canvas>
-    <div class="far-group">Population</div>
-    <canvas class="far-chart" data-chart="pop" aria-label="Population and cap over time"></canvas>
-    <div class="cockpit-army far-legend" aria-label="Army by type"></div>
-    <p class="far-hint">History is sampled every 5 seconds from the same reports as the top bar; nothing is extrapolated. Land held <b data-land>?</b>. <span data-land-coverage></span></p>`;
-  let collapsed = true, active = 'build', identity = '', touched = false, tokenSeen = null, generation = 0, chartRevision = -1, latest = [];
+  const statistics = initStatistics(body('stats'));
+  let collapsed = true, active = 'build', identity = '', touched = false, tokenSeen = null, generation = 0, latest = [];
   const toggle = panel.querySelector('[data-collapse]');
   function select(id, open = true) {
     active = id;
@@ -59,7 +49,7 @@ export function initCockpit(changed = () => {}) {
     }
     panel.querySelector('[data-title]').textContent = titles[id];
     collapse(!open);
-    if (open && id === 'stats') drawCharts(true);
+    statistics.show(open && id === 'stats' && !panel.hidden);
   }
   function collapse(value) {
     collapsed = value; details.hidden = value;
@@ -112,42 +102,27 @@ export function initCockpit(changed = () => {}) {
     const node = panel.querySelector(selector);
     if (node && node.textContent !== value) node.textContent = value;
   }
-  let drawn = 0;
-  function drawCharts(force) {
-    if (collapsed || active !== 'stats') return;
-    const now = performance.now();
-    if (!force && (history.revision() === chartRevision || now - drawn < 900)) return;
-    chartRevision = history.revision(); drawn = now;
-    const chart = name => panel.querySelector(`[data-chart="${name}"]`);
-    const names = ['wood', 'food', 'gold', 'stone'], colours = names.map(n => resourceColours[n]);
-    drawChart(chart('stock'), history, names.map(n => `stock-${n}`), colours, { normalize: true });
-    drawChart(chart('rate'), history, names.map(n => `rate-${n}`), colours);
-    drawChart(chart('army'), history, armyClasses.map((_, i) => `class-${i}`), armyClasses.map(c => c[1]), { stacked: true });
-    drawChart(chart('pop'), history, ['pop', 'cap'], ['#7cc4f0', '#d9c39b']);
-  }
-  function update(values = [], census = [], now = performance.now()) {
+  function update(values = [], census = []) {
     production.ready(Number.isFinite(values[4]) && document.getElementById('connection')?.textContent === 'connected');
     latest = values;
     const share = !Number.isFinite(values[11]) ? '?' : values[11] === 0 && values[10] > 0
       ? '<0.0001' : (values[11] / 10000).toFixed(values[11] > 0 && values[11] < 100 ? 4 : 2);
     text('[data-land]', `${number(values[10])} tiles · ${share}% of map`);
     text('[data-land-coverage]', values[12] === 0 ? 'Boundary detail limited; area total is complete.' : '');
-    const counts = new Map(), classes = armyClasses.map(() => 0);
+    const counts = new Map();
     for (let kind = 0; kind < Math.min(census.length, trainingKinds.length); kind++) {
       const count = census[kind];
-      if (!Number.isInteger(count) || count <= 0 || [0, 3, 22, 34].includes(kind)) continue;
-      counts.set(kind, count); classes[armyClassOf(trainingKinds[kind])] += count;
+      if (!Number.isInteger(count) || count <= 0 || [0, 3, 20, 22, 34, 35, 36].includes(kind)) continue;
+      counts.set(kind, count);
     }
     const rows = [...counts].sort((a, b) => a[0] - b[0]);
     const known = census.length === trainingKinds.length;
-    if (known) history.sample(values, classes, now);
     const next = JSON.stringify([known, rows]);
     if (next !== signature) {
       signature = next;
       panel.querySelector('.cockpit-army').innerHTML = `<b>Army · ${known ? number(rows.reduce((sum, [, n]) => sum + n, 0)) : '?'}</b>`
         + rows.map(([kind, count]) => `<span>${entityIcon(trainingKinds[kind])} ${trainingKinds[kind]}: ${number(count)}</span>`).join('');
     }
-    drawCharts(false);
   }
   select('build', false);
   return { update, production, building,
@@ -167,6 +142,6 @@ export function initCockpit(changed = () => {}) {
       document.body.append(dock);
       this.dock = dock;
     },
-    show(value) { if (value) void restore(); panel.hidden = !value; if (this.dock) this.dock.hidden = !value; production.show(value); building.show(value); },
-    reset() { generation++; tokenSeen = null; identity = ''; select('build', false); signature = ''; history.reset(); chartRevision = -1; production.reset(); building.reset(); update(); } };
+    show(value) { if (value) void restore(); panel.hidden = !value; statistics.show(value && !collapsed && active === 'stats'); if (this.dock) this.dock.hidden = !value; production.show(value); building.show(value); },
+    reset() { generation++; tokenSeen = null; identity = ''; select('build', false); signature = ''; statistics.reset(); production.reset(); building.reset(); update(); } };
 }

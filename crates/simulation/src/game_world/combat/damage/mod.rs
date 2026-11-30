@@ -178,7 +178,13 @@ impl GameWorld {
                 hp == 0,
             );
             if hp == 0 {
-                self.kill_unit(victim_index);
+                self.kill_unit_with_cause(
+                    victim_index,
+                    crate::game_world::match_statistics::Death::Weapon(
+                        attacker_id,
+                        attacker_player,
+                    ),
+                );
                 self.finish_target_attack(attacker_id, target, changed);
             } else if attacker_player != victim_player {
                 self.retaliate(victim_index, attacker_id, changed);

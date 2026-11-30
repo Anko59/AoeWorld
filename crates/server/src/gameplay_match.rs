@@ -245,11 +245,14 @@ fn authorize(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, S
     }
 }
 
+pub(crate) mod history;
+
 pub(crate) fn routes() -> axum::Router<AppState> {
     use axum::routing::{get, post};
     axum::Router::new()
         .route("/match", post(start_match))
         .route("/match/stats", get(stats::match_stats))
+        .merge(history::routes())
         .merge(pause::routes())
         .merge(saves::routes())
         .merge(skirmish::routes())

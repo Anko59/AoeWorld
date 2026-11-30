@@ -85,11 +85,34 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
             .collect::<Vec<_>>()
     };
     assert_eq!(ids(&after), ids(&before));
+    // A branch created before deletion and a running branch saved after it
+    // each retain the shared history independently of the original save.
+    let sibling = resumed
+        .save_game(directory.clone(), "Sibling".to_owned())
+        .await
+        .expect("sibling save");
+    let archive = storage::archive_path(&directory, &card.id);
+    assert!(archive.is_dir());
+    storage::remove(&directory, &card.id).expect("deleted original save");
+    assert!(!archive.exists());
+    assert!(read_save(&directory, &card.id).is_err());
+    assert!(storage::archive_path(&directory, &sibling.id).is_dir());
     // The resumed match plays on.
-    for _ in 0..40 {
+    for _ in 0..120 {
         resumed.tick().await;
     }
     assert!(resumed.world.read().await.tick().0 > before.tick);
+    let child = resumed
+        .save_game(directory.clone(), "Child".to_owned())
+        .await
+        .expect("saved running branch after deleting its original save");
+    assert!(
+        storage::archive_path(&directory, &child.id)
+            .read_dir()
+            .unwrap()
+            .count()
+            >= 2
+    );
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -173,6 +196,7 @@ fn a_real_save_encodes_its_version_where_the_reader_looks_for_it() {
             version,
             seats,
             world,
+            history: None,
         })
         .expect("encode")
     };
