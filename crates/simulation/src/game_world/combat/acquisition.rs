@@ -160,6 +160,15 @@ impl GameWorld {
                 self.combat.quiet.park(id);
                 continue;
             }
+            // A unit on the move with no enemy unit or building in any chunk
+            // its look can reach finds nothing: skip the look and the rest of
+            // its setup (S3, 250k units: 20.7k marchers' empty looks a tick).
+            if (u.moving || u.planning)
+                && !self.combat.attackers.contains_key(&id)
+                && !self.enemy_within_look(&u)
+            {
+                continue;
+            }
             let building_attack = self
                 .combat
                 .attackers
@@ -259,6 +268,27 @@ impl GameWorld {
                 }
             }
         }
+    }
+
+    /// Whether a chunk the unit's widest look reads (its sight, which bounds
+    /// both its unit and building looks) holds an enemy unit or building.
+    fn enemy_within_look(&self, u: &crate::GameUnit) -> bool {
+        let Some(area) = self.acquisition_area(u) else {
+            return true;
+        };
+        let bounds = TargetArea {
+            max: area.sight,
+            ..area
+        }
+        .bounds(self);
+        let size = aoe_core::SPATIAL_CHUNK_TILES;
+        (bounds.min.y.div_euclid(size)..=(bounds.max.y - 1).div_euclid(size)).any(|y| {
+            (bounds.min.x.div_euclid(size)..=(bounds.max.x - 1).div_euclid(size)).any(|x| {
+                let chunk = aoe_core::ChunkCoord { x, y };
+                self.enemies_present(&self.chunks.presence, chunk, u.player)
+                    || self.enemies_present(&self.vision.building_chunks, chunk, u.player)
+            })
+        })
     }
 
     /// Standing idle: no order, no target, not attacking, not attack-moving.

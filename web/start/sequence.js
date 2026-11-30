@@ -3,6 +3,8 @@ import { createCinematic } from './cinematic.js';
 import { menuImage } from './art.js';
 import { createLoadingArt } from './loading-art.js';
 import { createLoadingBar } from './loading-bar.js';
+import { createWorldPicker } from './world-picker.js';
+import { createMapEstimate } from './map-estimate.js';
 
 const introKey = 'aoeworld.intro-seen';
 const colourKey = 'aoeworld.player-colour';
@@ -59,8 +61,6 @@ export function initStartSequence({ readJson, start, cancel }) {
   }
   root.innerHTML = views();
   let state = 'intro';
-  let estimateRevision = 0;
-  let estimateTimer;
   const cinematic = createCinematic(root, skipIntro);
   const loadingArt = createLoadingArt(el('loading-art'));
   const bar = createLoadingBar({ bar: el('loading-progress'), estimate: el('loading-estimate'), phase: el('loading-phase') });
@@ -78,7 +78,8 @@ export function initStartSequence({ readJson, start, cancel }) {
   const resumeDecided = resuming
     ? new Promise(resolve => { finishResume = resolve; }) : Promise.resolve();
   const fields = ['start-latitude', 'start-longitude', 'start-size', 'start-scale'];
-
+  const picker = createWorldPicker(el, estimateMap);
+  const renderEstimate = createMapEstimate(el, readJson, picker);
 
   function show(next) {
     state = next;
@@ -120,19 +121,23 @@ export function initStartSequence({ readJson, start, cancel }) {
   try {
     const saved = JSON.parse(getSaved(setupKey));
     if (Array.isArray(saved) && saved.length === 4 && saved.every(value => typeof value === 'string')) {
-      fields.forEach((id, index) => { el(id).value = saved[index]; });
+      picker.place(...saved.slice(0, 3).map(Number));
+      el('start-scale').value = saved[3];
     }
   } catch { /* Invalid saved setup uses the default. */ }
 
-  if (!el('start-size').value) el('start-size').value = '480';
+  picker.fit();
   const savedOpponents = getSaved(opponentsKey);
   if (/^\d{1,2}$/.test(savedOpponents || '')) el('start-opponents').value = savedOpponents;
-  el('start-opponents').addEventListener('input', () => save(opponentsKey, el('start-opponents').value));
+  el('start-opponents').addEventListener('input', () => {
+    save(opponentsKey, el('start-opponents').value);
+    estimateMap();
+  });
   const opponents = () => (el('start-opponents').disabled ? 0 : Number(el('start-opponents').value));
   const opponentLabel = () => (opponents() ? ` · ${opponents()} AI opponent${opponents() === 1 ? '' : 's'}` : '');
 
   function syncRequest() {
-    if (!el('skirmish-form').checkValidity()) throw new Error('Choose valid coordinates, a square size and a scale.');
+    if (!el('skirmish-form').checkValidity()) throw new Error('Choose a map size, compression and opponent count within the input limits.');
     const [latitude, longitude, size, scale] = fields.map(id => Number(el(id).value));
     return { schema_version: 1, center_latitude_e7: Math.round(latitude * 1e7),
       center_longitude_e7: Math.round(longitude * 1e7), requested_side_meters: Math.round(size * 1000),
@@ -149,44 +154,26 @@ export function initStartSequence({ readJson, start, cancel }) {
     el('chosen-location').textContent = match?.[1] ?? 'Custom location';
     return match?.[1] ?? `${el(fields[0]).value}°, ${el(fields[1]).value}°`;
   }
-  async function estimateMap() {
-    const revision = ++estimateRevision;
+  function estimateMap() {
     locationName();
     save(setupKey, JSON.stringify(fields.map(id => el(id).value)));
-    try {
-      const request = syncRequest();
-      el('skirmish-estimate').textContent = 'Estimating your landscape…';
-      const value = await readJson(await fetch('/maps/estimate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
-      }));
-      if (revision !== estimateRevision) return;
-      const square = (value.game_side_meters / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 });
-      const minutes = Math.max(1, Math.round(value.walking_crossing_seconds / 60));
-      const sources = value.preparation?.mode === 'procedural_fallback'
-        ? 'Terrain sources are unavailable; this map will use generated terrain.'
-        : 'Rivers are included where source coverage permits.';
-      el('skirmish-estimate').textContent = `${Number(el('start-size').value).toLocaleString()} km of real landscape per side, compressed to ${square} km in game. About ${minutes.toLocaleString()} minutes to walk across. ${sources}`;
-    } catch (error) {
-      if (revision === estimateRevision) el('skirmish-estimate').textContent = error.message || 'The map estimate is unavailable. Try another location or size.';
-    }
+    try { renderEstimate(syncRequest(), opponents()); }
+    catch (error) { renderEstimate(null, 0, error.message); }
   }
-  function scheduleEstimate() {
-    ++estimateRevision;
-    clearTimeout(estimateTimer);
-    locationName();
-    estimateTimer = setTimeout(estimateMap, 300);
-  }
-  fields.forEach(id => el(id).addEventListener('input', scheduleEstimate));
+  el('start-scale').addEventListener('input', estimateMap);
+  el('start-size').addEventListener('change', () => {
+    const [lat, lon, size] = fields.map(id => Number(el(id).value));
+    picker.place(lat, lon, size);
+    estimateMap();
+  });
   for (const button of root.querySelectorAll('[data-preset]')) {
     button.addEventListener('click', () => {
       const preset = presets.find(([id]) => id === button.dataset.preset);
-      el(fields[0]).value = String(preset[3]);
-      el(fields[1]).value = String(preset[4]);
-      if (presetSizes[preset[0]]) { el('start-size').value = presetSizes[preset[0]]; el('start-scale').value = '30'; }
+      if (presetSizes[preset[0]]) el('start-scale').value = '30';
+      picker.place(preset[3], preset[4], Number(presetSizes[preset[0]] ?? el('start-size').value));
       estimateMap();
     });
   }
-  el('custom-location').addEventListener('click', () => { el(fields[0]).focus(); el(fields[0]).select(); });
   el('single-player').addEventListener('click', () => { show('setup'); estimateMap(); });
   el('setup-back').addEventListener('click', () => show('menu'));
   function startReady() {
@@ -326,6 +313,7 @@ export function initStartSequence({ readJson, start, cancel }) {
     jobRunning = prepared = false;
     clearInterval(tipTimer);
     show('setup');
+    estimateMap();
     startReady();
   }
   el('loading-back').addEventListener('click', returnToSetup);
@@ -346,7 +334,7 @@ export function initStartSequence({ readJson, start, cancel }) {
     show('menu');
   }
   document.addEventListener('keydown', event => {
-    if (state === 'game') return;
+    if (state === 'game' || (state === 'setup' && event.target === el('world-picker'))) return;
     if (state === 'intro') { event.preventDefault(); skipIntro(); }
     event.stopImmediatePropagation();
   }, true);
@@ -417,6 +405,7 @@ export function initStartSequence({ readJson, start, cancel }) {
       if (!available) input.value = '0';
       input.max = String(max || 99);
       el('opponents-note').textContent = available ? 'AI players, standard start' : 'need make dev: you play alone';
+      if (state === 'setup') estimateMap();
     },
     // GET /skirmish on load: a ready match reopens through the terrain wait.
     resume(status) {
@@ -449,7 +438,8 @@ export function initStartSequence({ readJson, start, cancel }) {
         const values = [request.center_latitude_e7 / 1e7, request.center_longitude_e7 / 1e7,
           request.requested_side_meters / 1000, request.compression.numerator / request.compression.denominator];
         if (values.every(Number.isFinite)) {
-          fields.forEach((id, index) => { el(id).value = String(values[index]); });
+          picker.place(...values.slice(0, 3));
+          el('start-scale').value = String(values[3]);
           el('loading-location').textContent = `${locationName()} · ${el('start-size').value} km square${opponentLabel()}`;
         }
       }
