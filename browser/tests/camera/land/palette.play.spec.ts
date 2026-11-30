@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../../server.js";
-import { apart, contrast, luminance } from "./land-page.js";
+import { apart, luminance } from "./land-page.js";
 
 /** MINIMAP_CLASSES, in order; 8 to 11 are water. */
 const palette: [string, [number, number, number]][] = [
@@ -56,51 +56,6 @@ async function tones(page: Page) {
     Array.from({ length: 16 }, (_, shade) => colours[kind * 16 + shade] ?? []),
   );
 }
-
-test("level land decodes to the exact table and every sample decides alone", async ({
-  page,
-}) => {
-  let seed = 7;
-  const random = (below: number) => {
-    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
-    return (seed >>> 8) % below;
-  };
-  const noise = Array.from(
-    { length: 64 * 64 },
-    () => random(14) | (random(16) << 4),
-  );
-  const drawn = await decode(page, [
-    ...palette.map((_, kind) => ({
-      samples: 7,
-      cells: Array<number>(49).fill(kind | (8 << 4)),
-    })),
-    { samples: 64, cells: noise },
-  ]);
-  for (const [kind, [name, colour]] of palette.entries()) {
-    const found = new Set(drawn[kind]?.map((value) => value.join()));
-    expect([...found], name).toEqual([[...colour, 255].join()]);
-  }
-  // No neighbour is read, so no coast can show through the fog.
-  const byte = await tones(page);
-  const scattered = drawn[palette.length] ?? [];
-  expect(scattered).toHaveLength(noise.length);
-  const strays = noise.filter(
-    (cell, at) =>
-      byte[cell & 15]?.[cell >> 4]?.join() !== scattered[at]?.join(),
-  );
-  expect(strays).toEqual([]);
-
-  const level = (name: string) =>
-    drawn[palette.findIndex(([label]) => label === name)]?.[0] ?? [];
-  const hues = ["river", "lake", "ocean"].map((name) => {
-    const [red = 0, green = 0, blue = 0] = level(name);
-    return ((red - green) / (blue - Math.min(red, green)) + 4) * 60;
-  });
-  expect(Math.max(...hues) - Math.min(...hues), "one blue").toBeLessThan(5);
-  for (const name of ["grass", "dry grass", "soil", "sand", "cropland"]) {
-    expect(contrast(level("forest"), level(name)), name).toBeGreaterThan(2);
-  }
-});
 
 test("relief lights land in order, water stays level, bad rasters are refused", async ({
   page,

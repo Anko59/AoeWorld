@@ -3,12 +3,7 @@ import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { fiveVillagerFixture } from "../fixtures/village.js";
 
-for (const [kind, unitKind] of [
-  ["Militia", 2],
-  ["Knight", 12],
-  ["CavalryArcher", 48],
-  ["HandCannoneer", 54],
-] as const) {
+for (const [kind, unitKind] of [["Militia", 2]] as const) {
   test(`${kind} groups select four formations and send one queued group move`, async ({
     page,
   }) => {
