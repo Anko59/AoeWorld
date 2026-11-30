@@ -19,11 +19,12 @@ measured against the scale ladder of #748.
 
 ## Workflow
 
-Before each commit run `make fmt-check`, `make lint`, `make structure-check`,
-and focused tests for each touched crate (for example `make test-native-focused
+Before each commit run `make fmt-check`, `make structure-check`, and focused tests
+for each touched crate (for example `make test-native-focused
 AOE_NATIVE_TEST_PACKAGE=aoe-simulation AOE_NATIVE_TEST_FILTER='test(navy::)'`
-or `make test-harness-focused HARNESS_TEST_FILTER=agents::`). Client changes
-also require `make perf-wasm-cap`. See [testing](testing.md). Full suites,
+or `make test-harness-focused HARNESS_TEST_FILTER=agents::`). Ship is light and CI
+compiles: run `make lint` or `make perf-wasm-cap` when you want its answer first.
+See [testing](testing.md), [local gates](local-gates.md). Full suites,
 e2e and performance benchmarks run in CI. A change in shared types, dependencies, toolchain, CI, or
 unknown paths requires all relevant suites. Never accept a baseline merely
 because a new result regressed. If nearby maintenance is discovered, make only

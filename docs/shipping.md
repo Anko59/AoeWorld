@@ -40,7 +40,8 @@ agent policy refuses `$` in agent-set Make values.
    fix, when an earlier commit of the branch has passing preflight evidence, only
    the gates whose own suites the diff since that commit selects run again (the
    path classification CI selects by); the others keep their passing result,
-   shown as `reused from <commit>` in the evidence. The static gates always run.
+   shown as `reused from <commit>` in the evidence. The preflight cadence holds only the checks that compile
+   nothing (format, structure, architecture, documentation); CI compiles and tests ([local gates](local-gates.md)).
 4. **Checks** that HEAD, the tree and the branch did not move while the gates
    ran; otherwise it writes no evidence.
 5. **Writes evidence** whatever the verdict, keyed by the full commit id:
@@ -85,7 +86,7 @@ critical), an incomplete review, or a closing review
 8. **Re-checks the base** after immediately trying the lock again (`ship: lock reacquired for the push`; a busy result stops and names the holder, and a failed review exits without it): it fetches dev and the stacked parent again. A merged/closed
    parent or missing parent branch stops with restack instructions, keeping the passed review. If the base moved,
    only the branch's own commits are rebased (conflicts abort, restore the branch and name files); every static preflight gate runs on
-   the result (`lint` compiles the workspace), up to 3 times if it moves again. A red gate stops with
+   the result (the light checks), up to 3 times if it moves again. A red gate stops with
    its excerpt and the new commits it combines with, leaving the rebased branch. The review that just
    passed is carried over, never rerun and not via the reuse check (the pinned judge `AOE_JUDGE_REV`
    makes that decline once dev moved), when dev's review policy is unchanged (else "the review policy on
@@ -96,7 +97,7 @@ critical), an incomplete review, or a closing review
    the parent is ready, pushes exactly that commit to `origin` as the branch (`SHIP_FORCE=1` adds
    `--force-with-lease`, after a rebase). The pre-push hook runs `make pre-push`: it skips the preflight
    when `make ship`'s preflight evidence, or a rebased head's re-check record (static gates passed on
-   it; full preflight on the recorded head, identical own patch), covers clean HEAD (`AOE_SHIP_EVIDENCE`), else runs `make preflight`.
+   it; full preflight on the recorded head, identical own patch), covers clean HEAD (`AOE_SHIP_EVIDENCE`), else runs `make preflight-light`.
    The push sets SSH keepalives unless `GIT_SSH_COMMAND` or `GIT_SSH` is set (#209: the hook can idle for minutes).
    Fetches and pushes retry once after 20s only on `Permission denied (publickey)`; persistent failure names `$SSH_AUTH_SOCK` and says the agent served no key: set `GIT_SSH_COMMAND='ssh -i <key> -o IdentitiesOnly=yes'`.
 9. **Updates** the pull request against the base (`dev`) on
@@ -350,8 +351,8 @@ name the runtime/model in a `Co-Authored-By` trailer, with `noreply@anthropic.co
 for Claude, `noreply@openai.com` for Codex and neutral `noreply@example.com` for pi. Before staging a commit,
 the driver runs `make hooks-check`; failure stops with `run make hooks-install`.
 Each duel commit runs the
-Git pre-commit hook (`make pre-commit`); `make ship` runs its short registry
-preflight cadence. Standalone `make preflight` also runs native tests and a
+Git pre-commit hook (`make pre-commit`, which compiles nothing); `make ship` runs its light
+registry preflight cadence. Standalone `make preflight` also compiles and runs native tests and a
 smoke benchmark and is not required per commit; both roles use focused checks.
 
 A package compile error reported by Cargo is red because a test may name
@@ -470,17 +471,16 @@ stubs, so use a real task separately to verify a live runtime.
 
 ## Test-first
 
-A pre-commit that stages only test files runs clippy without test targets, so
-red tests that name code not written yet can be committed first; the next
-commit and every preflight check all targets.
+The pre-commit hook compiles nothing, so red tests that name code not written yet
+can be committed first; CI's `static (checks)` leg compiles every target.
 
 See [delivery timeline](timeline.md) for `make timeline`, stage journals and historical limits.
 
 ## Limits
 
 - `ship` runs the `preflight` cadence (recorded as `cadence` in the evidence),
-  not every `pr`-cadence gate: browser, WASM, fuzz and target performance
-  gates run in CI, whose `required` check gates the merge.
+  not every `pr`-cadence gate: clippy, `deny`, the wasm build, the tests, browser, fuzz and
+  target performance gates run in CI, whose `required` check gates the merge.
   `perf-ci` gates instruction counts and WASM size, never elapsed time
   ([thresholds](performance.md#instruction-gate)). Coverage is not
   a `pr` gate: it takes 18 to 34 minutes, so it runs on every push to `dev`
@@ -497,4 +497,4 @@ See [delivery timeline](timeline.md) for `make timeline`, stage journals and his
   authoritative re-run.
 - The pre-push hook trusts `make ship`'s local evidence for the pushed commit;
   like all local evidence it is not a protected judge, and CI re-runs every
-  gate. A manual push without that evidence runs the full preflight.
+  gate. A manual push without that evidence runs `make preflight-light`.

@@ -13,3 +13,4 @@ mod followups;
 mod norestart;
 
 mod ci_alongside;
+mod ci_watch;

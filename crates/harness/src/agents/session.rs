@@ -15,7 +15,7 @@ Rules this harness enforces in every Bash/Edit/Write call (see CLAUDE.md and doc
 - Stopping runs check-fast (static stop gates from gates/registry.json); fix red results before handing off.
 - Report the exact revision, commands, results and limits.
 
-Before each commit: `make fmt-check`, `make lint`, `make structure-check`, and focused tests (e.g. `make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation AOE_NATIVE_TEST_FILTER='test(navy::)'` or `make test-harness-focused HARNESS_TEST_FILTER=agents::`). For client changes also run `make perf-wasm-cap`. Full suites, e2e and benchmarks run in CI.";
+Before each commit: `make fmt-check`, `make structure-check`, and focused tests (e.g. `make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation AOE_NATIVE_TEST_FILTER='test(navy::)'` or `make test-harness-focused HARNESS_TEST_FILTER=agents::`). Ship is light; CI compiles and tests: run focused tests yourself when you changed logic, and `make lint` or `make perf-wasm-cap` when you want the answer before CI's. Full suites, e2e and benchmarks run in CI.";
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")

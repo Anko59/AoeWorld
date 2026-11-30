@@ -22,6 +22,7 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
   duel-check \
   ship \
   ship-status \
+  ship-watch \
   describe-check \
   review \
   review-floor \
@@ -63,6 +64,11 @@ load-status: job-bootstrap
 
 ship-status:
 	@.agents/hooks/harness.sh exec ship-status
+
+# CI of HEAD, read every 20 s until a job fails (named, with its step and log tail) or all pass.
+# Run it in the background after `make ship`: CI compiles and tests (docs/shipping.md).
+ship-watch:
+	@.agents/hooks/harness.sh exec ship-watch
 
 # The tiered adversarial review of HEAD (docs/review.md): REVIEW_TIER (default:
 # the floor), REVIEW_RUNTIME and REVIEW_TASK reach it through the environment.

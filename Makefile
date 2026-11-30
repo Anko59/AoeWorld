@@ -351,9 +351,10 @@ preflight-unit-steps: disk-precheck
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part unit
 
 # The pre-push hook: skip the preflight `make ship` just passed at this exact
-# commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run it.
+# commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run the light checks:
+# CI compiles and tests (docs/shipping.md).
 pre-push:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- prepush-evidence || $(MAKE) --no-print-directory preflight
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- prepush-evidence || $(MAKE) --no-print-directory preflight-light
 
 .PHONY: test-memory-source
 test-memory-source: build-wasm browser-deps job-bootstrap

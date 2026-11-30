@@ -390,9 +390,8 @@ recorded in [ground variety evidence](geodata/landscape/ground-variety.md).
 every run prints the growth over the baseline, and the check fails only on a jump
 of more than 25% (`perf::THRESHOLD_PERCENT`), so ordinary growth never costs a
 ship cycle or a baseline re-take. It is a
-preflight gate for any change that selects the performance suite (a client,
-rendering, web or gameplay change, not a docs one), so `make ship` finds a size
-jump before CI does. It measures in its
+gate agents run by hand after a client, rendering, web or gameplay change; it is on
+no cadence, and CI's `perf-ci` makes the same comparison on the pull request. It measures in its
 own gate snapshot, because each gate runs in a separate checkout, and it is
 heavy, so its slot and load wait come before its deadline. `make perf-wasm-size`
 alone only measures, so `make perf-baseline-propose` still works when the size

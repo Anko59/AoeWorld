@@ -1,4 +1,4 @@
-//! The pre-push hook re-ran `make preflight` right after `make ship` had run
+//! The pre-push hook re-ran the preflight right after `make ship` had run
 //! the same gates at the same commit (docs/shipping.md). `make ship` now names
 //! the commit it evidenced in AOE_SHIP_EVIDENCE; the hook skips only when that
 //! commit is the clean HEAD and its evidence passed the preflight cadence.
@@ -70,7 +70,7 @@ fn rechecked(root: &Path, evidence: &Evidence, recheck: &Recheck) -> Result<bool
 }
 
 /// Succeeds when the preflight may be skipped; fails (and the hook runs
-/// `make preflight`) otherwise.
+/// `make preflight-light`) otherwise.
 pub(crate) fn check(root: &Path) -> Result<()> {
     let claimed = std::env::var(ENV).ok();
     if reusable(root, claimed.as_deref())? {
@@ -78,7 +78,7 @@ pub(crate) fn check(root: &Path) -> Result<()> {
         Ok(())
     } else {
         Err(
-            "pre-push: no passing make ship evidence for this commit; running make preflight"
+            "pre-push: no passing make ship evidence for this commit; running make preflight-light"
                 .into(),
         )
     }
