@@ -19,8 +19,3 @@ thiserror.workspace = true
 [dev-dependencies]
 # Enables the server-only repair API for this crate's own tests (tests/degrade.rs).
 aoe-protocol = { path = ".", features = ["server-repair"] }
-gungraun = "=0.19.4"
-
-[[bench]]
-name = "instructions"
-harness = false

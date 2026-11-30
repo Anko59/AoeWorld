@@ -171,7 +171,7 @@ fn build_with<R: Runtime>(runtime: &R, root: &Path) -> Result<()> {
     let tree = runtime.output("git", &["rev-parse", &format!("{revision}^{{tree}}")])?;
     check_source(runtime, &revision, &tree)?;
     let e2e = evidence(&root.join("reports/e2e/pass.json"), &revision, "result")?;
-    let perf = evidence(&root.join("reports/perf/ci.json"), &revision, "verdict")?;
+    let perf = evidence(&root.join("reports/perf/bundle.json"), &revision, "verdict")?;
     let release_dir = root.join("reports/release");
     let final_dir = release_dir.join(&revision);
     if final_dir.exists() {
@@ -265,7 +265,7 @@ fn build_with<R: Runtime>(runtime: &R, root: &Path) -> Result<()> {
         staging.path.join("e2e.json"),
     )?;
     fs::copy(
-        root.join("reports/perf/ci.json"),
+        root.join("reports/perf/bundle.json"),
         staging.path.join("perf.json"),
     )?;
     check_source(runtime, &revision, &tree)?;

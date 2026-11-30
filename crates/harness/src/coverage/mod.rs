@@ -33,7 +33,6 @@ fn classify(path: &str) -> (bool, bool, bool) {
         path,
         "crates/harness/src/architecture.rs"
             | "crates/harness/src/gates.rs"
-            | "crates/harness/src/perf_micro.rs"
             | "crates/harness/src/perf_size.rs"
             | "crates/harness/src/policy.rs"
             | "crates/harness/src/qa.rs"

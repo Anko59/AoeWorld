@@ -7,7 +7,7 @@ fn preflight_leaves_the_wasm_build_and_size_cap_to_ci() {
         let impact = registry.classify(&paths(&[changed]));
         registry.plan(Cadence::Preflight, &impact.suites).unwrap()
     };
-    // The cap compares with the same baseline as perf-ci, which CI runs on the pull request
+    // The cap compares with the same baseline as perf-bundle, which CI runs on the pull request
     // (docs/performance.md); `make perf-wasm-cap` stays for an agent who changed the client.
     for changed in ["crates/client/src/lib.rs", "docs/testing.md"] {
         let plan = plan(changed);

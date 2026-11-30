@@ -7,13 +7,19 @@ use super::comments::Observation;
 use super::history::{Event, EventKind, Version};
 use crate::perf::{THRESHOLD_PERCENT, over};
 use crate::perf_comment::epoch_seconds;
-use crate::perf_micro::{CREEP_PERCENT, FAIL_PERCENT, PARALLEL_TOTAL_PERCENT, WARN_PERCENT};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 type Result<T> = std::result::Result<T, String>;
 
 /// A move is reported from this many percent.
+/// The rules the instruction gate applied until it was deleted (#1109): the
+/// page still judges the history it recorded, read from `micro.json`'s git log.
+const WARN_PERCENT: u8 = 1;
+const FAIL_PERCENT: u8 = 3;
+const CREEP_PERCENT: u8 = 10;
+/// The total of a kernel that also reports its main thread.
+const PARALLEL_TOTAL_PERCENT: u8 = 10;
 const MOVE_PERCENT: u128 = 2;
 const DAY: i64 = 86_400;
 
@@ -231,7 +237,7 @@ fn percent(now: u64, base: u64) -> f64 {
     (now as f64 - base as f64) * 100.0 / base.max(1) as f64
 }
 
-/// The gate's own verdict on a `dev` count (`perf_micro::judge` for
+/// The gate's own verdict on a `dev` count (the deleted `perf_micro::judge`, for
 /// instructions): fail above the limit or the fixed reference plus 10%, warn
 /// above 1%, ask for a new baseline below -3%.
 fn judge(now: u64, baseline: u64, reference: Option<u64>, fail: u8, gated: bool) -> State {

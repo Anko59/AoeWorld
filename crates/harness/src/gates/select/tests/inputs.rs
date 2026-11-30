@@ -54,7 +54,7 @@ fn a_change_the_game_cannot_feel_skips_the_job_and_says_why() {
         "docs/new-guide.md",
         "ai/aoe_ai/client.py",
         "browser/tests/smoke.spec.ts",
-        "baselines/perf/micro.json",
+        "baselines/perf/README.md",
         "crates/harness/src/review/trusted.rs",
         "crates/harness/src/ci_report/page.rs",
     ] {

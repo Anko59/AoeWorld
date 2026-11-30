@@ -421,7 +421,7 @@ fn a_change_without_rust_code_lists_only_the_checks_that_compile_nothing() {
         "browser-check",
         "test-wasm",
         "test-e2e",
-        "perf-ci",
+        "perf-bundle",
         "perf-wasm-size",
     ] {
         assert!(client.gates.contains(&gate.to_owned()), "{gate}");

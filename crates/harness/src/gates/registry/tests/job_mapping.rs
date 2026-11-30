@@ -9,8 +9,8 @@ fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
 #[test]
 fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
     let mut value = proposal();
-    value["jobs"]["target-performance"] = json!(["perf-ci", "perf-pressure", "perf-wasm-size"]);
-    // perf-ci still depends on perf-instructions, but direct selection must
+    value["jobs"]["target-performance"] = json!(["perf-bundle", "perf-pressure"]);
+    // perf-bundle still depends on perf-wasm-size, but direct selection must
     // nevertheless identify the job that executes the selected prerequisite.
     assert!(
         parse(&value)
@@ -23,12 +23,12 @@ fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
 #[test]
 fn independent_prerequisite_selects_its_executing_job_without_broadening_suites() {
     let mut value = proposal();
-    gate_mut(&mut value, "perf-instructions")["suites"] = json!(["static"]);
+    gate_mut(&mut value, "perf-wasm-size")["suites"] = json!(["static"]);
     let registry = parse(&value).expect("valid covered gate");
     let impact = registry.classify(&paths(&["docs/testing.md"]));
     let plan = registry.plan(Cadence::Ci, &impact.suites).expect("CI plan");
     assert_eq!(plan.suites, suite_set(&["docs", "static"]));
-    assert!(plan.gates.contains(&"perf-instructions".into()));
+    assert!(plan.gates.contains(&"perf-wasm-size".into()));
     assert!(plan.jobs["target-performance"]);
     assert!(!plan.jobs["native-coverage"]);
 }
@@ -365,7 +365,7 @@ fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes
         .1;
     assert!(shard_upload.contains("path: 'reports/e2e/shard-*-of-*.json'"));
     let performance = workflow_job(&workflow, "target-performance");
-    assert!(performance.contains("run: make perf-ci"));
+    assert!(performance.contains("run: make perf-bundle"));
     assert!(performance.contains("name: performance-report, path: reports/perf/"));
     assert_eq!(dev.matches("uses: actions/download-artifact@").count(), 2);
     for (artifact, path) in [
