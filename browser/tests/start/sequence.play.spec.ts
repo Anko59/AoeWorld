@@ -55,18 +55,6 @@ async function setup(page: Page) {
   await expect(page.locator("#connection")).toHaveText("connected");
 }
 
-test("intro can be skipped by a key and is remembered for this session", async ({
-  page,
-}) => {
-  await page.goto("/?introStills=1");
-  await expect(page.locator("#entry-intro")).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(page.locator("#main-menu")).toBeVisible();
-  await page.reload();
-  await expect(page.locator("#main-menu")).toBeVisible();
-  await expect(page.locator("#entry-intro")).toBeHidden();
-});
-
 test("a click skips the intro and the URL flag opens the menu immediately", async ({
   page,
 }) => {

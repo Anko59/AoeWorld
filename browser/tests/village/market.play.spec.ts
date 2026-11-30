@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
+import { foodBeforeScoutUpkeep } from "./fixtures/food.js";
 import { centerVillage } from "./fixtures/resources.js";
 import { forceCanvas } from "../rendering/backends.js";
 
@@ -87,9 +88,11 @@ test("reach Feudal, build a Market, sell food and buy wood for gold", async ({
   await expect(page.locator("#market-sell-food")).toBeEnabled();
   await expect(page.locator("#market-sell-food")).toContainText("70 gold");
 
-  const [food, gold] = [await count(page, "food"), await count(page, "gold")];
+  await expect(page.locator("#food-upkeep")).toHaveText("−1/min");
+  const food = await foodBeforeScoutUpkeep(page);
+  const gold = await count(page, "gold");
   await page.locator("#market-sell-food").click();
-  await expect(page.locator("#stockpile-food")).toHaveText(String(food - 100));
+  await expect.poll(() => foodBeforeScoutUpkeep(page)).toBe(food - 100);
   await expect(page.locator("#stockpile-gold")).toHaveText(String(gold + 70));
   // Prices recover one step toward 100 every 40 server ticks (MARKET_RULES),
   // which can land between the click and this read on a slow runner. Accept the

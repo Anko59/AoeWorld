@@ -48,7 +48,7 @@ async function serveArt(page: Page, present: boolean) {
   });
 }
 
-async function startLoading(page: Page) {
+async function openMenuWithLoadingJob(page: Page) {
   await page.route("**/maps/jobs", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     return route.fulfill({ json: { id: 95 } });
@@ -69,6 +69,9 @@ async function startLoading(page: Page) {
     }),
   );
   await page.goto("/?skipIntro=1");
+}
+
+async function startLoading(page: Page) {
   await page
     .getByRole("button", { name: "Single Player", exact: true })
     .click();
@@ -77,24 +80,11 @@ async function startLoading(page: Page) {
   await expect(page.locator("#loading-screen")).toBeVisible();
 }
 
-test("the menu shows a king painting from the local series", async ({
-  page,
-}) => {
-  await serveArt(page, true);
-  await page.goto("/?skipIntro=1");
-  await expect(page.locator("#main-menu")).toBeVisible();
-  await expect(page.locator("#main-menu")).not.toHaveClass(/art-pending/);
-  const art = await page
-    .locator("#main-menu")
-    .evaluate((node) => node.style.getPropertyValue("--menu-art"));
-  expect(art).toMatch(/\/series-art\/01-kings-with-globes\/[ab]\.jpg/);
-});
-
 test("the menu and loading screen keep the bundled art when the series is absent", async ({
   page,
 }) => {
   await serveArt(page, false);
-  await page.goto("/?skipIntro=1");
+  await openMenuWithLoadingJob(page);
   await expect(page.locator("#main-menu")).not.toHaveClass(/art-pending/);
   expect(
     await page
@@ -105,10 +95,18 @@ test("the menu and loading screen keep the bundled art when the series is absent
   await expect(page.locator("#loading-art")).toBeHidden();
 });
 
-test("loading shows one random series, changing painting after five seconds", async ({
+test("the menu shows a king and loading rotates paintings from one series", async ({
   page,
 }) => {
   await serveArt(page, true);
+  await openMenuWithLoadingJob(page);
+  const menu = page.locator("#main-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu).not.toHaveClass(/art-pending/);
+  const art = await menu.evaluate((node) =>
+    node.style.getPropertyValue("--menu-art"),
+  );
+  expect(art).toMatch(/\/series-art\/01-kings-with-globes\/[ab]\.jpg/);
   await startLoading(page);
   const layer = page.locator("#loading-art");
   await expect(layer).toHaveAttribute("data-image", /series-art/);
