@@ -79,6 +79,32 @@ fn rest_against_a_forest(watcher: Option<PlayerId>) {
     );
 }
 
+/// An unseen villager being chased keeps the full model like its pursuer;
+/// one walking beside it, unchased, still strides.
+#[test]
+fn an_unseen_unit_being_attacked_is_not_a_bystander() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    let chased = w.spawn_villager(PlayerId(0), center(30, 50)).unwrap();
+    let beside = w.spawn_villager(PlayerId(0), center(30, 54)).unwrap();
+    let pursuer = w
+        .spawn_kind(PlayerId(2), UnitKind::Militia, center(24, 50))
+        .unwrap();
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_move(chased, center(70, 50)).unwrap();
+    w.issue_move(beside, center(70, 54)).unwrap();
+    w.issue_attack(PlayerId(2), pursuer, chased).unwrap();
+    w.advance_movement();
+    assert!(
+        !w.unseen_bystander(w.lookup[&chased]),
+        "the chased villager keeps the full model"
+    );
+    assert!(
+        w.unseen_bystander(w.lookup[&beside]),
+        "fixture: nobody watches"
+    );
+}
+
 /// A group whose route is done steps on the long stride when nobody sees it,
 /// but banks its walk: its members fill their slots about as soon as a
 /// watched group's do, not four times later.
