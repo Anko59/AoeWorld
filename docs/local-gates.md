@@ -23,7 +23,7 @@ focused test stay available by hand; only the automatic cadences shrank.
 | `make ship` preflight | the stop hook's checks plus `check-fixtures-report` (local packages CI does not have) | `static (checks)`: clippy (`lint`), `deny`, `build-wasm`; `static (unit)`: `test-unit`, `perf-smoke`; `target-performance`: `perf-ci` with the wasm size cap |
 | pre-push (without ship evidence) | `make preflight-light` | the same |
 | ship's review | the adversarial review and signing, which need the Mac | `harness/review` status |
-| what ship starts beside the review | `make playtest`: the target does not exist, so nothing starts; the game score is removed by `harness/game-score-ci` | the performance comment CI writes on the pull request |
+| what ship starts beside the review | nothing: the playtest child (its `make playtest` target never existed) is removed, and the game score moved to CI | the game score, in the performance comment CI writes on the pull request |
 
 `make preflight` (everything, by hand) and `make preflight-checks` / `preflight-unit` are CI's two
 legs: an agent may run them, no hook does.
