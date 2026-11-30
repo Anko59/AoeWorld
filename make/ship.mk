@@ -32,6 +32,7 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
   issue \
   next \
   nightly-triage \
+  dev-ci-status \
   ledger \
   roadmap \
   roadmap-check \
@@ -95,6 +96,11 @@ next:
 # `needs` context JSON, reaches the harness through the environment only.
 nightly-triage:
 	@.agents/hooks/harness.sh exec nightly-triage
+
+# The tracking issue of CI on dev (docs/issues.md), rewritten in place from the latest
+# runs of ci.yml after a push to dev or the daily full run; dev-status.yml runs it.
+dev-ci-status:
+	@.agents/hooks/harness.sh exec dev-ci-status
 
 # Which model did what, with measured results (docs/models.md); cached in .cache/ledger.
 ledger:

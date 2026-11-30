@@ -39,6 +39,7 @@ fn game_paths_and_non_game_paths_route_to_the_configured_workstreams() {
         assert_eq!(config.review(path), 576, "{path}");
     }
     assert_eq!(config.nightly, 574);
+    assert_eq!(config.dev_ci, 1141);
 }
 
 #[test]
@@ -46,9 +47,10 @@ fn invalid_destinations_name_the_config_file() {
     let temp = tempfile::tempdir().unwrap();
     std::fs::create_dir(temp.path().join("gates")).unwrap();
     for config in [
-        r#"{"game_review":0,"other_review":576,"nightly":574}"#,
-        r#"{"game_review":575,"other_review":575,"nightly":574}"#,
-        r#"{"game_review":575,"other_review":576,"nightly":574,"extra":1}"#,
+        r#"{"game_review":0,"other_review":576,"nightly":574,"dev_ci":1141}"#,
+        r#"{"game_review":575,"other_review":575,"nightly":574,"dev_ci":1141}"#,
+        r#"{"game_review":575,"other_review":576,"nightly":574,"dev_ci":0}"#,
+        r#"{"game_review":575,"other_review":576,"nightly":574,"dev_ci":1141,"extra":1}"#,
     ] {
         std::fs::write(temp.path().join("gates/issues.json"), config).unwrap();
         let error = match Config::load(temp.path()) {

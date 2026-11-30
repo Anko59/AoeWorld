@@ -18,28 +18,28 @@ CI uses the same caps and immediate admission; each job has its own runner. `mak
 | Gate | Command | Depends on | Suites | Cadences | Budget (s) | Long job | Evidence |
 |---|---|---|---|---|---|---|---|
 | check-fixtures-report | `make check-fixtures-report` | — | map, gameplay | [Preflight] | 120 | — | documented local packages and saves load; a failure is reported as a warning, missing inputs are skipped |
-| fmt-check | `make fmt-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Nightly, Preflight] | 120 | — | rustfmt exit status |
-| structure-check | `make structure-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Nightly, Preflight] | 120 | — | tracked file and directory audit |
-| architecture-check | `make architecture-check` | — | native | [Stop, Commit, Pr, Ci, Nightly, Preflight] | 180 | — | Cargo metadata and source boundary audit |
-| docs-check | `make docs-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Nightly, Preflight] | 120 | — | registry table and local link validation |
-| lint | `make lint` | fmt-check | native | [Pr, Ci, Nightly] | 600 | — | Clippy exit status |
+| fmt-check | `make fmt-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Preflight] | 120 | — | rustfmt exit status |
+| structure-check | `make structure-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Preflight] | 120 | — | tracked file and directory audit |
+| architecture-check | `make architecture-check` | — | native | [Stop, Commit, Pr, Ci, Preflight] | 180 | — | Cargo metadata and source boundary audit |
+| docs-check | `make docs-check` | — | static | [Edit, Stop, Commit, Pr, Ci, Preflight] | 120 | — | registry table and local link validation |
+| lint | `make lint` | fmt-check | native | [Pr, Ci] | 600 | — | Clippy exit status |
 | deny | `make deny` | — | native | [Pr, Ci, Nightly] | 600 | — | Cargo advisory, source, license, and bans audit |
-| test-unit | `make test-unit` | lint | native | [Pr, Ci, Nightly] | 900 | — | native unit, integration, and doctest results |
+| test-unit | `make test-unit` | lint | native | [Pr, Ci] | 900 | — | native unit, integration, and doctest results |
 | coverage | `make coverage` | test-unit, build-wasm | native | [Ci] | 3600 | yes | LCOV production-line counts and JSON report |
 | game-score-ci | `make game-score-ci` | — | performance | [Pr, Ci] | 2400 | — | the game played on the owner's real map and compared with its merge base, written into the performance comment; fails only on a crash or when two runs of one game differ |
-| fuzz-smoke | `make fuzz-smoke` | test-unit | native, assets, release | [Pr, Ci, Nightly] | 1800 | — | 512 bounded libFuzzer runs per parser and JSON report |
+| fuzz-smoke | `make fuzz-smoke` | test-unit | native, assets, release | [Pr, Ci] | 1800 | — | 512 bounded libFuzzer runs per parser and JSON report |
 | fuzz-nightly | `make fuzz-nightly` | fuzz-smoke | native, assets, release | [Nightly] | 5400 | — | 300-second libFuzzer campaign per parser and JSON report |
 | browser-check | `make browser-check` | — | browser | [Stop, Commit, Pr, Ci] | 600 | — | TypeScript, ESLint, and Prettier results |
-| test-wasm | `make test-wasm` | test-unit, browser-check, build-wasm | browser | [Pr, Ci, Nightly] | 1800 | — | wasm-bindgen-test in pinned Chromium and JSON report |
+| test-wasm | `make test-wasm` | test-unit, browser-check, build-wasm | browser | [Pr, Ci] | 1800 | — | wasm-bindgen-test in pinned Chromium and JSON report |
 | test-e2e | `make test-e2e` | test-unit, browser-check, build-wasm | browser | [Pr, Ci] | 2400 | yes | Playwright result and screenshots |
-| perf-smoke | `make perf-smoke` | test-unit | native | [Pr, Ci, Nightly] | 600 | yes | versioned synthetic JSON report |
-| perf-ci | `make perf-ci` | perf-smoke, perf-instructions, perf-wasm-size | performance | [Pr, Ci, Nightly] | 1800 | yes | target counts and baseline comparisons |
+| perf-smoke | `make perf-smoke` | test-unit | native | [Pr, Ci] | 600 | yes | versioned synthetic JSON report |
+| perf-ci | `make perf-ci` | perf-smoke, perf-instructions, perf-wasm-size | performance | [Pr, Ci] | 1800 | yes | target counts and baseline comparisons |
 | perf-scale-smoke | `make perf-scale-smoke` | — | performance | [Nightly] | 900 | yes | 4-player, 2,000-unit, 50-tick run of the scale benchmark writing valid JSON |
 | quality-metrics | `make quality-metrics` | — | performance | [] | 3600 | yes | seeded integer gameplay quality reports; exact current-run repeatability under idle and compiling load |
 | client-frame-bench | `make client-frame-bench` | — | performance | [] | 3600 | yes | fixed camera script integer work counters; three idle and optional three compiling runs |
 | perf-scale | `make perf-scale` | — | performance | [] | 3600 | yes | per-phase tick times, memory and server fan-out for 100 players and 100k units, as JSON |
 | perf-groups | `make perf-groups` | — | performance | [] | 1800 | yes | movement phase times and movement span split for about 11,000 movers in 200 armies, as JSON |
-| perf-pressure | `make perf-pressure` | perf-ci | performance | [Pr, Ci, Nightly] | 1800 | yes | clock-scheduled subscriptions, backlog, slow reader, and reconnect report |
+| perf-pressure | `make perf-pressure` | perf-ci | performance | [Pr, Ci] | 1800 | yes | clock-scheduled subscriptions, backlog, slow reader, and reconnect report |
 | perf-stress | `make perf-stress` | perf-ci | performance | [Weekly] | 2700 | yes | 256k-entity protocol load and explicit overload report |
 | perf-soak-10 | `make perf-soak-10` | perf-ci | performance | [Nightly] | 2700 | yes | 10-minute target network lifecycle and retained-memory report |
 | perf-soak-30 | `make perf-soak-30` | perf-ci | performance | [Weekly] | 4200 | yes | 30-minute target network lifecycle and retained-memory report |
@@ -55,9 +55,9 @@ CI uses the same caps and immediate admission; each job has its own runner. `mak
 | release-rehearse-published | `make release-rehearse-published` | release-verify-published | release | [] | 5400 | — | previous, candidate, and rollback stacks use exact published digests |
 | ci-select | `make ci-select` | — | everything | [] | 120 | — | revision-bound job selection manifest |
 | ci-check | `make ci-check` | ci-select | everything | [] | 120 | — | selected job results and manifest recomputation |
-| build-wasm | `make build-wasm` | — | browser | [Pr, Ci, Nightly] | 900 | — | wasm-release client and wasm-bindgen web package |
-| perf-instructions | `make perf-instructions` | — | performance | [Pr, Ci, Nightly] | 1800 | yes | pinned Gungraun/Callgrind kernel NDJSON; late_game counts the 8 ticks from 385, where one cold portal build can still be a third of a tick |
-| perf-wasm-size | `make perf-wasm-size` | build-wasm | performance | [Pr, Ci, Nightly] | 300 | — | optimized and deterministic gzip WASM artifacts |
+| build-wasm | `make build-wasm` | — | browser | [Pr, Ci] | 900 | — | wasm-release client and wasm-bindgen web package |
+| perf-instructions | `make perf-instructions` | — | performance | [Pr, Ci] | 1800 | yes | pinned Gungraun/Callgrind kernel NDJSON; late_game counts the 8 ticks from 385, where one cold portal build can still be a third of a tick |
+| perf-wasm-size | `make perf-wasm-size` | build-wasm | performance | [Pr, Ci] | 300 | — | optimized and deterministic gzip WASM artifacts |
 | perf-wasm-cap | `make perf-wasm-cap` | perf-wasm-size | performance | [] | 300 | — | optimized gzip WASM, measured in this gate's snapshot, reported against baselines/perf/wasm.json; blocks only a jump over +25% |
 | perf-full | `make perf-full` | perf-instructions, perf-wasm-size, perf-smoke | performance | [Nightly] | 3600 | yes | population and sparse-world scaling counts and existing comparisons |
 | test-memory-source | `make test-memory-source` | build-wasm, browser-check | browser, assets | [Qualification] | 3600 | — | activated real-pack source map shared-surface browser route |

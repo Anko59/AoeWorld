@@ -216,7 +216,7 @@ fn unavailable_ci_base_selects_all_and_retains_requested_identity() {
         assert_eq!(manifest.base, None);
         assert_eq!(manifest.requested_base.as_deref(), Some(reference));
         // Every pull-request job: a request with a base is a pull request even
-        // when the base cannot be resolved, so only coverage (push and nightly)
+        // when the base cannot be resolved, so only coverage (push and the daily run)
         // and the post-merge qualification tier stay out.
         for (job, selected) in &manifest.jobs {
             let after_merge =

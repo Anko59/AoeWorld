@@ -11,6 +11,8 @@ pub(super) struct Config {
     pub(super) game_review: u64,
     pub(super) other_review: u64,
     pub(super) nightly: u64,
+    /// The tracking issue of CI on dev, edited in place (`dev_ci`).
+    pub(super) dev_ci: u64,
 }
 
 impl Config {
@@ -19,7 +21,14 @@ impl Config {
             .map_err(|error| format!("{CONFIG}: {error}"))?;
         let config: Self =
             serde_json::from_str(&raw).map_err(|error| format!("{CONFIG}: {error}"))?;
-        if [config.game_review, config.other_review, config.nightly].contains(&0) {
+        if [
+            config.game_review,
+            config.other_review,
+            config.nightly,
+            config.dev_ci,
+        ]
+        .contains(&0)
+        {
             return Err(format!("{CONFIG}: issue numbers must be positive").into());
         }
         if config.game_review == config.other_review {

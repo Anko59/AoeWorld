@@ -249,6 +249,30 @@ fn the_qualification_job_runs_after_merge_and_never_on_pull_requests() {
 }
 
 #[test]
+fn the_nightly_cadence_lists_exactly_the_gates_the_nightly_workflow_runs() {
+    // The push jobs and the daily full run of ci.yml use the `ci` cadence; the nightly keeps the
+    // long fuzz, the scaling and soak runs and the advisory audit, and the registry says so.
+    let registry = registry();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let nightly = std::fs::read_to_string(root.join(".github/workflows/nightly.yml")).unwrap();
+    let run: BTreeSet<&str> = nightly
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("- run: make "))
+        .collect();
+    for gate in &registry.gates {
+        let in_registry = gate.cadences.contains(&Cadence::Nightly);
+        assert_eq!(
+            in_registry,
+            run.contains(gate.id.as_str()),
+            "{}: nightly cadence {in_registry}, run by nightly.yml {}",
+            gate.id,
+            run.contains(gate.id.as_str())
+        );
+    }
+    assert!(run.contains("fuzz-nightly") && run.contains("deny"));
+}
+
+#[test]
 fn the_exhaustive_job_runs_after_merge_and_never_on_pull_requests() {
     let registry = registry();
     let impact = registry.classify(&paths(&["crates/map/src/lib.rs"]));
@@ -284,13 +308,67 @@ fn running_dev_builds_and_main_promotions_finish_while_prs_cancel() {
         .split_once("\njobs:\n")
         .unwrap()
         .0;
-    assert!(concurrency.contains("group: validation-${{ github.workflow }}-${{ github.ref }}"));
+    // The daily full run has its own group: a push cannot cancel it and it blocks no push.
+    assert!(concurrency.contains(
+        "group: validation-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}"
+    ));
     // PRs use refs/pull/<number>/merge, including release/* -> main PRs.
     // Pushes only trigger for dev/main; a release/* dispatch still cancels.
     assert!(concurrency.contains(
         "cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}"
     ));
     assert!(workflow.contains("branches: [dev, main]"));
+}
+
+#[test]
+fn the_daily_full_run_selects_everything_and_publishes_nothing() {
+    let workflow = workflow();
+    let triggers = workflow.split_once("\npermissions:").unwrap().0;
+    assert!(
+        triggers.contains("  schedule:\n    - cron: '13 4 * * *'"),
+        "{triggers}"
+    );
+    // No base: the cadence is `ci`, so every job runs, the post-merge tiers included.
+    let registry = registry();
+    let impact = registry.classify(&[]);
+    let full = registry.plan(Cadence::Ci, &impact.suites).unwrap();
+    for job in [
+        "native-coverage",
+        "qualification",
+        "exhaustive",
+        "e2e",
+        "browser",
+    ] {
+        assert!(full.jobs[job], "{job}");
+    }
+    // The three jobs that publish or promote never run on the schedule.
+    for (job, event) in [
+        (
+            "dev-artifacts",
+            "github.event_name == 'push' && github.ref == 'refs/heads/dev'",
+        ),
+        (
+            "release-candidate",
+            "github.event_name == 'pull_request' && github.base_ref == 'main'",
+        ),
+        (
+            "main-promotion",
+            "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        ),
+    ] {
+        let text = workflow_job(&workflow, job);
+        let condition = text
+            .split_once("if:")
+            .unwrap()
+            .1
+            .split("needs:")
+            .next()
+            .unwrap();
+        assert!(
+            condition.contains(event) && !condition.contains("schedule"),
+            "{job}: {condition}"
+        );
+    }
 }
 
 #[test]
