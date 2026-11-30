@@ -4,11 +4,15 @@
 //! It does what `POST /match` does for a known map package, through the same
 //! `launch` and `install`, and leaves the loop to the caller: every call of
 //! `HeadlessMatch::tick` is one `GameplayService::tick`, whenever the caller
-//! wants it. Every slot is an AI seat played by the Rust AI in process.
+//! wants it. Every slot is an AI seat played by the Rust AI in process, except
+//! slot 0 when the plan asks for a person (`human`).
+mod human;
+
 use super::{MatchRules, StartUnits, install, launch};
 use crate::{AiRuntime, AppState, Config, GameplayService};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::GameWorld;
+pub use human::Delivered;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool},
@@ -33,6 +37,20 @@ pub struct HeadlessPlan {
     /// costs one serialization per order on the tick path: off, a run is timed
     /// as a live server runs.
     pub record_orders: bool,
+    /// Slot 0 is a scripted person instead of an AI: it watches like a browser
+    /// and gives a few orders, by tick number (`human.rs`).
+    pub human: bool,
+}
+
+/// The server's work for its viewers since the last call, in microseconds: the
+/// tick phases of the fan-out (`gameplay/tick.rs`).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ViewerMicros {
+    pub fanout_wait: u64,
+    pub viewers: u64,
+    pub frame: u64,
+    pub session_views: u64,
+    pub delivery: u64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +62,7 @@ pub struct HeadlessMatch {
     /// Held for the seats, which fetch their map chunks through it.
     _state: AppState,
     gameplay: GameplayService,
+    human: Option<tokio::sync::Mutex<human::Human>>,
 }
 
 /// The state of a server that serves `directory`, and the package `hash` in it.
@@ -117,21 +136,64 @@ impl HeadlessMatch {
             .map_err(|error| HeadlessError(error.to_string()))?,
         }
         .with_seed(plan.seed);
-        let launched = launch(&state, package, vec![false; plan.seats], rules)
+        let humans = (0..plan.seats)
+            .map(|slot| plan.human && slot == 0)
+            .collect();
+        let launched = launch(&state, package, humans, rules)
             .await
             .map_err(|(_, message)| HeadlessError(message))?;
         launched.service.ai_seats.record_orders(plan.record_orders);
         let gameplay = launched.service.clone();
         install(&state, launched.service, AiRuntime::Rust).await;
+        let human = if plan.human {
+            Some(tokio::sync::Mutex::new(human::Human::join(&gameplay).await))
+        } else {
+            None
+        };
         Ok(Self {
             _state: state,
             gameplay,
+            human,
         })
     }
 
-    /// One tick, as the server's clock would call it.
+    /// One tick, as the server's clock would call it; the person, if any,
+    /// moves its camera and gives its orders first, as its socket would.
     pub async fn tick(&self) {
+        if let Some(human) = &self.human {
+            human.lock().await.act(&self.gameplay).await;
+        }
         self.gameplay.tick().await;
+    }
+
+    /// What the person received since the last call (nothing without one). A
+    /// socket encodes on its own task, so call this outside the timed tick.
+    pub async fn take_delivered(&self) -> Delivered {
+        match &self.human {
+            Some(human) => human.lock().await.take_delivered(),
+            None => Delivered::default(),
+        }
+    }
+
+    /// The move orders the person gave so far.
+    pub async fn human_orders(&self) -> u64 {
+        match &self.human {
+            Some(human) => human.lock().await.orders(),
+            None => 0,
+        }
+    }
+
+    /// The fan-out phases since the last call; it drains every phase counter.
+    pub fn take_viewer_micros(&self) -> ViewerMicros {
+        let phases = self.gameplay.probe().take_phase_micros();
+        let phase = |name: &str| phases.get(name).copied().unwrap_or(0);
+        ViewerMicros {
+            fanout_wait: phase("fanout_wait"),
+            viewers: phase("viewers"),
+            frame: phase("frame"),
+            session_views: phase("session_views"),
+            delivery: phase("delivery"),
+        }
     }
 
     /// The match, to read through `inspect_scale_world`.
