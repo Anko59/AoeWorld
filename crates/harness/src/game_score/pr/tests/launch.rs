@@ -112,3 +112,33 @@ fn a_game_score_child_never_sees_the_token_that_reads_github() {
         );
     }
 }
+
+#[test]
+fn the_fault_text_says_each_error_once_and_never_more_than_a_comment_line() {
+    let finished = Finished {
+        success: false,
+        tail: vec![
+            "game score: late, 100 seats".to_owned(),
+            "error: headless match: invalid stored map package".to_owned(),
+            "error: headless match: invalid stored map package".to_owned(),
+            "error: game-score: the child at 1 workers failed".to_owned(),
+        ],
+        seconds: 1.0,
+    };
+    assert_eq!(
+        finished.fault_text(),
+        "error: headless match: invalid stored map package | error: game-score: the child at 1 workers failed"
+    );
+    let quiet = Finished {
+        success: false,
+        tail: vec!["killed after 1200 s".to_owned()],
+        seconds: 1.0,
+    };
+    assert_eq!(quiet.fault_text(), "killed after 1200 s");
+    let long = Finished {
+        success: false,
+        tail: vec![format!("error: {}", "x".repeat(2_000))],
+        seconds: 1.0,
+    };
+    assert_eq!(long.fault_text().chars().count(), 600);
+}

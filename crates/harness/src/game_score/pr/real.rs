@@ -90,7 +90,7 @@ impl Runner for Real {
         let crash = report.is_none().then(|| {
             format!(
                 "the game score of this branch did not finish: {}",
-                played.tail_text()
+                played.fault_text()
             )
         });
         Ok(BranchPlayed {
@@ -137,12 +137,12 @@ impl Runner for Real {
                         if let Some(report) = read(&out) {
                             return Ok(Some(report));
                         }
-                        // A scenario the merge base does not have is no reason to refuse it.
-                        if finished
-                            .tail
-                            .iter()
-                            .any(|line| line.contains("no scenario"))
-                        {
+                        // A scenario the merge base does not have, or has staged on another map, is
+                        // no reason to refuse the others.
+                        if finished.tail.iter().any(|line| {
+                            line.contains("no scenario")
+                                || line.contains("is staged at a choke of map")
+                        }) {
                             return Ok(None);
                         }
                         Err(finished.tail_text())

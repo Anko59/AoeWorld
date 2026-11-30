@@ -144,8 +144,13 @@ fn find(root: &Path, repository: &str, key: &str, results: &Path) -> bool {
 pub fn run(options: Options) -> Result<(), BoxError> {
     let root = PathBuf::from(git(Path::new("."), &["rev-parse", "--show-toplevel"])?);
     let context = Context::from_environment();
-    let repository = crate::ship::git::origin_repository(&root)?;
-    let link = context.run_link(&repository);
+    // The workflow names the repository; by hand, origin does when it is a GitHub URL. Without one
+    // there is no reference to look for, no run to link and no description to read.
+    let repository =
+        variable("GITHUB_REPOSITORY").or_else(|| crate::ship::git::origin_repository(&root).ok());
+    let link = repository
+        .as_deref()
+        .and_then(|repository| context.run_link(repository));
     fs::create_dir_all(&options.out)?;
     let base = context.base(options.base.as_deref());
     let request = Request {
@@ -182,7 +187,11 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             {
                 run.head = head;
             }
-            run.description = pull_request_text(&root, &repository, &context);
+            run.description = repository
+                .as_deref()
+                .map_or_else(String::new, |repository| {
+                    pull_request_text(&root, repository, &context)
+                });
             if context.map_exact == Some(false) {
                 run.notes.push(
                     "the map is the package of dev's generator: this branch changes how the map is \
@@ -192,12 +201,16 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             }
             let results = home::results(&run.home);
             let have = |key: &str| cache::load(&results, key).is_some();
-            let known =
-                have(&run.branch_key) || find(&root, &repository, &run.branch_key, &results);
+            let look = |key: &str| {
+                repository
+                    .as_deref()
+                    .is_some_and(|repository| find(&root, repository, key, &results))
+            };
+            let known = have(&run.branch_key) || look(&run.branch_key);
             if let Some(base_key) = run.base_key.as_deref()
                 && !have(base_key)
             {
-                find(&root, &repository, base_key, &results);
+                look(base_key);
             }
             let outcome = execute(&run, &Real::CI, Spread::committed()?)?;
             // The entry a push to `dev` leaves is the one it played itself, not one it found.

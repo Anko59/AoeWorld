@@ -110,7 +110,7 @@ runner HTTP 403, a Cloudflare challenge (the first warm run on 2026-11-26 fetche
 overview stack in about 4 minutes and then failed there), and nobody works around that. So the
 package is seeded. A machine that can fetch the sources makes it with `make game-map`, and one
 archive of it is the asset `game-map-package.tar.gz` of the private **draft** release `game-map-seed`
-of the repository (the package of hash `ce1c8d7e…`, 66 MiB, 1,901 files, 4 MiB compressed). A draft
+of the repository (the package of hash `2636a423…`, generation recipe 5, 66 MiB, 1,901 files, 4 MiB compressed). A draft
 is visible only to people with write access. The `game-map` workflow, started by hand, downloads
 that asset with its own token and saves the package into the Actions cache under a key made of the
 request file and a hash of the generator's code. The `game-score` job of CI restores it with
