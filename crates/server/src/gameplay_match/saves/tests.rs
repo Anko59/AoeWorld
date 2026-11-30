@@ -173,6 +173,7 @@ fn a_real_save_encodes_its_version_where_the_reader_looks_for_it() {
             version,
             seats,
             world,
+            history: None,
         })
         .expect("encode")
     };

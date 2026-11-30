@@ -1,4 +1,5 @@
 //! Death, removal and building destruction.
+use crate::game_world::match_statistics::Death;
 use crate::{GameWorld, UnitTask};
 use aoe_core::EntityId;
 
@@ -100,7 +101,7 @@ impl GameWorld {
         }
         for id in sorted {
             if let Some(&index) = self.lookup.get(&id) {
-                self.kill_unit(index);
+                self.kill_unit_with_cause(index, Death::Voluntary);
             } else if self
                 .economy
                 .buildings
@@ -157,6 +158,10 @@ impl GameWorld {
 
     /// Population is freed now; native death playback precedes thirty seconds of corpse decay.
     pub(crate) fn kill_unit(&mut self, index: usize) {
+        self.kill_unit_with_cause(index, Death::Unattributed);
+    }
+
+    pub(in crate::game_world) fn kill_unit_with_cause(&mut self, index: usize, cause: Death) {
         let unit = self.units[index].state;
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
@@ -165,6 +170,7 @@ impl GameWorld {
             self.combat.trebuchets_transforming.remove(&unit.id);
         }
         if unit.death_tick.is_none() {
+            self.record_unit_outcome(unit.id, unit.player, cause);
             self.forget_foundation_worker(unit);
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);
             // The corpse stays in its bucket but no longer counts as present.
@@ -190,7 +196,7 @@ impl GameWorld {
         self.forget_steward(id);
         self.forget_general(id);
         self.forget_order_demand(id);
-        self.sink_cargo(id);
+        self.sink_cargo(id, cause.cargo());
         let death_hunt = self
             .hunting_target(id)
             .and_then(|target| self.animal(target))

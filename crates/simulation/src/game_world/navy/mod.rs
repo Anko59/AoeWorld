@@ -182,13 +182,17 @@ impl GameWorld {
         Ok(())
     }
 
-    pub(crate) fn sink_cargo(&mut self, transport: EntityId) {
+    pub(super) fn sink_cargo(
+        &mut self,
+        transport: EntityId,
+        cause: super::match_statistics::Death,
+    ) {
         self.cancel_transport_journey(transport);
         let ids = self.economy.cargo.remove(&transport).unwrap_or_default();
         for id in ids {
             // Keep dead passengers hidden until their normal corpse removal.
             if let Some(&index) = self.lookup.get(&id) {
-                self.kill_unit(index);
+                self.kill_unit_with_cause(index, cause);
             }
         }
     }

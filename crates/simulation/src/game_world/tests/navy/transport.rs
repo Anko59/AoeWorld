@@ -451,3 +451,38 @@ fn an_embarked_detached_soldier_stays_detached_aboard() {
         "aboard a transport the soldier keeps its protection"
     );
 }
+
+#[test]
+fn sinking_records_cargo_without_revealing_the_manifest_to_the_attacker() {
+    let (mut w, transport, passenger, _, water) = fixture();
+    let owner = PlayerId(0);
+    let enemy = PlayerId(1);
+    let galley = ship(&mut w, UnitKind::Galley, water, 1);
+    w.set_fog_disabled(true);
+    w.start_match_statistics(None);
+    w.issue_load(owner, &[passenger], transport).unwrap();
+    let loaded = w.take_match_statistics();
+    assert_eq!(loaded.realms[0].composition, [1, 0, 0, 0, 0]);
+    let cost = GameWorld::unit_training(UnitKind::Militia).unwrap().cost;
+    assert_eq!(
+        loaded.realms[0].army_cost,
+        [cost.food, cost.wood, cost.gold, cost.stone].map(u64::from)
+    );
+    w.resolve_hit(
+        (galley, enemy),
+        transport,
+        10_000,
+        0,
+        crate::DamageKind::Pierce,
+        &mut Vec::new(),
+    );
+    let stats = w.take_match_statistics();
+    assert_eq!(stats.realms[0].losses, 2);
+    assert_eq!(stats.realms[0].cargo_losses, 1);
+    assert_eq!(stats.realms[1].kills, 2);
+    assert_eq!(stats.realms[1].reportable_kills, 1);
+    assert_eq!(stats.pairs.iter().map(|p| p.kills).sum::<u64>(), 2);
+    let cargo = stats.pairs.iter().find(|p| p.cargo == 1).unwrap();
+    assert!(cargo.incoming_visible);
+    assert!(!cargo.outgoing_visible);
+}

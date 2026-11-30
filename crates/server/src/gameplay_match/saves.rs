@@ -23,47 +23,12 @@ use std::{
 
 mod timing;
 
-/// Save format with the last hostile tick of each pair of seats.
-pub const SAVE_VERSION: u16 = 32;
+mod format;
+pub use format::SAVE_VERSION;
+pub(crate) use format::SaveCard;
+use format::{SaveFile, SaveSeat, SaveVersion};
 const MAX_NAME: usize = 60;
 const MAX_SAVE_BYTES: u64 = 2 << 30;
-
-#[derive(Serialize, Deserialize)]
-struct SaveSeat {
-    primary_unit_id: u32,
-    human: bool,
-    name: Option<String>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct SaveFile {
-    version: u16,
-    seats: Vec<SaveSeat>,
-    world: WorldSnapshot,
-}
-
-/// Decode the leading version before reading the version-specific body.
-#[derive(Deserialize)]
-struct SaveVersion {
-    version: u16,
-}
-
-/// The listing card of one save.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub(crate) struct SaveCard {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) saved_at: u64,
-    pub(crate) tick: u64,
-    pub(crate) game_seconds: u64,
-    pub(crate) map_hash: String,
-    pub(crate) opponents: usize,
-    pub(crate) units: usize,
-    pub(crate) buildings: usize,
-    pub(crate) bytes: u64,
-    /// Milliseconds the snapshot, encoding and write took.
-    pub(crate) save_ms: u64,
-}
 
 type Error = (StatusCode, String);
 
@@ -141,12 +106,21 @@ impl GameplayService {
             })
             .collect();
         let guard = self.world.clone().read_owned().await;
-        tokio::task::spawn_blocking(move || {
-            let started = std::time::Instant::now();
-            let world = guard
+        let checkpoint = self.history.checkpoint(&guard);
+        let started = std::time::Instant::now();
+        let world = tokio::task::spawn_blocking(move || {
+            guard
                 .snapshot(hash)
-                .ok_or("this game's terrain cannot be saved")?;
-            drop(guard);
+                .ok_or("this game's terrain cannot be saved")
+        })
+        .await
+        .map_err(|_| "the snapshot task failed")??;
+        let history = self
+            .history
+            .seal(checkpoint, directory.clone())
+            .await
+            .map_err(|error| error.to_string())?;
+        tokio::task::spawn_blocking(move || {
             let tick = world.tick;
             let (units, buildings) = (world.units.len(), world.buildings.len());
             let opponents = seats.iter().filter(|seat| !seat.human).count();
@@ -154,6 +128,7 @@ impl GameplayService {
                 version: SAVE_VERSION,
                 seats,
                 world,
+                history,
             })
             .map_err(|error| error.to_string())?;
             std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
@@ -210,6 +185,7 @@ fn list(directory: &FsPath) -> Vec<SaveCard> {
 pub(super) struct Loaded {
     file: SaveFile,
     pub(super) card: SaveCard,
+    history_dir: PathBuf,
 }
 
 pub(super) fn load_file(state: &AppState, id: &str) -> Result<Loaded, Error> {
@@ -255,7 +231,11 @@ fn read_save(directory: &FsPath, id: &str) -> Result<Loaded, Error> {
             format!("the saved game is unreadable: {error}"),
         )
     })?;
-    Ok(Loaded { file, card })
+    Ok(Loaded {
+        file,
+        card,
+        history_dir: directory.to_owned(),
+    })
 }
 
 /// A request to resume a save takes its map and opponent count from the save.
@@ -420,12 +400,17 @@ fn resume_with<R>(
         .zip(seats)
         .filter_map(|(setup, seat)| Some((setup.player, seat.name.clone()?)))
         .collect();
-    let service = GameplayService::from_named_world_slots(
+    let service = GameplayService::from_named_world_slots_with_history(
         world,
         setups,
         Some(content_hash),
         Some(metadata),
         names,
+        loaded
+            .file
+            .history
+            .clone()
+            .map(|history| (history, loaded.history_dir.clone())),
     );
     service.install_initial_terrain(terrain);
     Ok((service, report))

@@ -14,6 +14,7 @@ impl GameWorld {
             .map_err(|_| GameWorldError::InvalidPosition)?;
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
+            statistics: None,
             clearance: Mutex::new(Default::default()),
             terrain: Terrain::from_package(&package),
             config,
@@ -84,6 +85,7 @@ impl GameWorld {
             .map_err(|_| GameWorldError::InvalidPosition)?;
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
+            statistics: None,
             clearance: Mutex::new(Default::default()),
             terrain: Terrain::from_prepared_package(
                 &package,
@@ -149,6 +151,7 @@ impl GameWorld {
             .map_err(|_| GameWorldError::InvalidPosition)?;
         let config = cavalry_config(WorldConfig::new(width, width, Seed(package.request.seed))?);
         Ok(Self {
+            statistics: None,
             clearance: Mutex::new(Default::default()),
             terrain: Terrain::from_page_provider(&package, provider)
                 .map_err(|_| GameWorldError::InvalidTerrain)?,

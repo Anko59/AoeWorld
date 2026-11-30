@@ -335,6 +335,10 @@ fn a_cannon_galleon_throws_splash_shot_and_has_a_minimum_range() {
         w.issue_stance(PlayerId(1), &[id], aoe_core::CombatStance::NoAttack)
             .unwrap();
     }
+    for id in [a, b] {
+        w.units[w.lookup[&id]].state.hp = 1;
+    }
+    w.start_match_statistics(None);
     w.issue_attack(PlayerId(0), cannon, a).unwrap();
     let mut stone = false;
     let (hp_a, hp_b) = (w.unit(a).unwrap().hp, w.unit(b).unwrap().hp);
@@ -344,6 +348,9 @@ fn a_cannon_galleon_throws_splash_shot_and_has_a_minimum_range() {
         stone |= w
             .projectiles()
             .any(|p| p.kind == crate::ProjectileKind::Stone);
+        if w.unit(a).unwrap().hp == 0 {
+            break;
+        }
     }
     assert!(stone, "cannon shot is a thrown stone");
     assert!(w.unit(a).unwrap().hp < hp_a, "target hit");
@@ -352,6 +359,8 @@ fn a_cannon_galleon_throws_splash_shot_and_has_a_minimum_range() {
         "splash hits a ship inside the quarter-tile blast"
     );
     assert_eq!(w.unit(outside).unwrap().hp, hp_outside);
+    let stats = w.take_match_statistics();
+    assert_eq!((stats.realms[0].kills, stats.realms[1].losses), (2, 2));
     // Inside the three-tile minimum range nothing is fired.
     let mut w = coast();
     let (_, water) = bank(&w);
