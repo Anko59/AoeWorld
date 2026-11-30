@@ -357,6 +357,8 @@ test("only started foundations show progress, including the enemy's", async ({
     "data-kind",
     "Barracks",
   );
+  await expect(cell(page, 13)).toHaveAttribute("id", "cancel-construction");
+  await expect(page.locator("#cancel-construction kbd")).toHaveText("V");
   const enemy = screen(8195.5, 8188.5);
   await page.mouse.click(enemy.x, enemy.y);
   await expect(page.locator("#selection")).toHaveAttribute(

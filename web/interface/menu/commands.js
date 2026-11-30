@@ -84,11 +84,11 @@ function pageLinks(cell) {
 }
 
 function buildingCommands(card, state, shelter, rules) {
-  const site = buildingKinds[state.kind], dock = site === 'Dock';
+  const site = buildingKinds[state.kind];
   const general = card.commands.includes('delete-units') ? [deleteCommand(site === 'TownCenter' ? 'C' : 'B')] : [];
   const end = buildableKinds.length + techKinds.length;
   if (state.progress < 1000) return [...general,
-    command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], 'V', { key: '' })];
+    command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], 'V')];
 
   if (shelter.capacity) general.push(
     command('ungarrison', 'Ungarrison all', ['ungarrison', 'move'], [15, 1], 'G', { disabled: !shelter.count }),

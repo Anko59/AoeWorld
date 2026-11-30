@@ -75,4 +75,4 @@ cell when they replace a predecessor.
 | Fishing and transport | Move uses an adjacent cell while the supported ship action keeps Q |
 | Town Center and Castle | Steward W at Town Center, Vassal Q and General R at Castle |
 | Dock and University | The Dock fits all nine AoeWorld ship lines on one card. The University opens a maritime research page with V. |
-| Buildings | Cancel uses an available fixed cell. Delete keeps the Delete shortcut. |
+| Buildings | Cancel Construction uses V. Click a production queue entry to cancel it. Delete keeps the Delete shortcut. |
