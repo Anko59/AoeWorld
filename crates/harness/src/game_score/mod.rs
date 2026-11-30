@@ -15,6 +15,7 @@ mod judge;
 mod measure;
 mod plan;
 mod play;
+pub(crate) mod pool;
 pub(crate) mod pr;
 mod report;
 mod scenarios;

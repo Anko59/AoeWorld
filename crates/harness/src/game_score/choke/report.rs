@@ -114,14 +114,20 @@ fn detail(grid: &Grid, clear: &[u16], ground: &dyn Ground, saddle: Tile) -> Stri
     out + &picture(ground, saddle, (60, 40))
 }
 
-/// The survey of `ground`: the necks kept, strongest detour first, then a picture of the first
-/// few and the detail of every tile in `details`.
-pub(in crate::game_score) fn survey(ground: &dyn Ground, details: &[Tile]) -> String {
-    let began = std::time::Instant::now();
+/// The necks of `ground` an army must file through: closing one makes the way between its sides
+/// much longer or shuts it. A good start for the benchmark has a few (`game_score::pool`).
+pub(in crate::game_score) fn necks(ground: &dyn Ground) -> usize {
     let grid = Grid::of(ground);
     let clear = clearance(&grid);
     let found = saddles(&grid, &clear, WIDEST, MIN_SIDE);
-    // One saddle for every sixteen tiles: neighbours are one neck seen twice.
+    distinct(&found)
+        .into_iter()
+        .filter_map(|saddle| keep(ground, &grid, &clear, saddle))
+        .count()
+}
+
+/// One saddle for every sixteen tiles: neighbours are one neck seen twice.
+fn distinct(found: &[Saddle]) -> Vec<Saddle> {
     let mut distinct: Vec<Saddle> = Vec::new();
     for saddle in found.iter().copied() {
         let near = |other: &Saddle| {
@@ -134,6 +140,17 @@ pub(in crate::game_score) fn survey(ground: &dyn Ground, details: &[Tile]) -> St
             distinct.push(saddle);
         }
     }
+    distinct
+}
+
+/// The survey of `ground`: the necks kept, strongest detour first, then a picture of the first
+/// few and the detail of every tile in `details`.
+pub(in crate::game_score) fn survey(ground: &dyn Ground, details: &[Tile]) -> String {
+    let began = std::time::Instant::now();
+    let grid = Grid::of(ground);
+    let clear = clearance(&grid);
+    let found = saddles(&grid, &clear, WIDEST, MIN_SIDE);
+    let distinct = distinct(&found);
     let mut kept: Vec<Kept> = distinct
         .iter()
         .filter_map(|&saddle| keep(ground, &grid, &clear, saddle))

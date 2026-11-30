@@ -60,3 +60,17 @@ game-map: orchestrator-tools job-bootstrap
 game-map-steps:
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-geodata --bin aoe-map-worker
 	@$(GEODATA_RUN) cargo run --locked -p aoe-harness -- game-map $(GAME_MAP_ARGS)
+
+# The benchmark's places (gates/benchmark/locations.json): make each map as game-map does, check
+# its start, write gates/benchmark/pool.json. Heavy: run it through the memory broker.
+# BENCHMARK_POOL_ARGS: --place <id> (repeatable) to make only some.
+benchmark-pool: orchestrator-tools job-bootstrap
+	@$(JOB_RUN) benchmark-pool -- make --no-print-directory benchmark-pool-steps
+
+benchmark-pool-steps:
+	@$(DOCKER_RUN) cargo build --locked --release -p aoe-geodata --bin aoe-map-worker
+	@$(GEODATA_RUN) cargo run --release --locked -p aoe-harness -- benchmark-pool $(BENCHMARK_POOL_ARGS)
+
+# Says whether gates/benchmark/pool.json still matches the map generator; fails nothing.
+benchmark-pool-check: job-bootstrap
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- benchmark-pool-check
