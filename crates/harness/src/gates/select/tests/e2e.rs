@@ -311,3 +311,34 @@ fn a_helper_or_fixture_under_browser_tests_runs_every_spec_because_other_directo
         (E2eTier::PullRequest, tiers().pull_request.len())
     );
 }
+
+#[test]
+fn a_change_of_the_tiers_runs_every_spec_but_not_every_job() {
+    let selection = pull_request(&["gates/e2e-tiers.json"]);
+    assert!(
+        selection.reasons["e2e"]
+            .contains("every spec runs on 4 shards: gates/e2e-tiers.json changed"),
+        "{:?}",
+        selection.reasons
+    );
+    assert!(
+        selection.reasons["game-score"].starts_with("skipped"),
+        "{:?}",
+        selection.reasons
+    );
+}
+
+#[test]
+fn a_change_of_the_benchmark_rows_runs_the_game_job_and_the_harness_tests_only() {
+    let selection = pull_request(&["gates/benchmark/rows.json"]);
+    assert!(
+        selection.reasons["game-score"].starts_with("runs"),
+        "{:?}",
+        selection.reasons
+    );
+    assert!(
+        selection.reasons["e2e"].starts_with("skipped"),
+        "{:?}",
+        selection.reasons
+    );
+}

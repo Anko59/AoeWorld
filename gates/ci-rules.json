@@ -63,6 +63,8 @@
       ]
     },
     { "effect": "reads", "globs": ["gates/movement-caps.json"] },
+    { "effect": "reads", "globs": ["gates/benchmark/**"], "jobs": ["game-score"] },
+    { "effect": "reads", "globs": ["gates/e2e-tiers.json"], "jobs": ["e2e"] },
     {
       "effect": "everything",
       "globs": [

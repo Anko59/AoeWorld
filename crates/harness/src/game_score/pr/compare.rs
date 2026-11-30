@@ -66,6 +66,8 @@ pub(super) struct WindowDiff {
     pub changed: Vec<Row>,
     /// How many numbers have the same value on both sides.
     pub unchanged: usize,
+    /// Those numbers, for the table that shows every row.
+    pub same: Vec<Row>,
     /// Wall time and memory: noisy, shown, never judged.
     pub noisy: Vec<Row>,
 }
@@ -86,7 +88,7 @@ pub(super) struct ScenarioDiff {
     pub windows: Vec<WindowDiff>,
 }
 
-fn flatten(value: &Value, prefix: &str, out: &mut BTreeMap<String, Option<f64>>) {
+pub(super) fn flatten(value: &Value, prefix: &str, out: &mut BTreeMap<String, Option<f64>>) {
     match value {
         Value::Object(map) => {
             for (name, inner) in map {
@@ -108,7 +110,11 @@ fn flatten(value: &Value, prefix: &str, out: &mut BTreeMap<String, Option<f64>>)
     }
 }
 
-fn numbers_of(window: &Value, section: &str, prefix: &str) -> BTreeMap<String, Option<f64>> {
+pub(super) fn numbers_of(
+    window: &Value,
+    section: &str,
+    prefix: &str,
+) -> BTreeMap<String, Option<f64>> {
     let mut out = BTreeMap::new();
     if let Some(value) = window.get(section) {
         flatten(value, prefix, &mut out);
@@ -118,10 +124,11 @@ fn numbers_of(window: &Value, section: &str, prefix: &str) -> BTreeMap<String, O
 
 /// Known numbers first, in the table's order, then the rest by path.
 fn order(path: &str) -> (usize, String) {
-    let index = numbers::KNOWN
+    let known = numbers::known();
+    let index = known
         .iter()
         .position(|known| known.path == path)
-        .unwrap_or(numbers::KNOWN.len());
+        .unwrap_or(known.len());
     (index, path.to_owned())
 }
 
@@ -187,6 +194,7 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         to_tick: branch["to_tick"].as_u64().unwrap_or(0),
         changed,
         unchanged: same.iter().filter(|row| row.base.is_some()).count(),
+        same: same.into_iter().filter(|row| row.base.is_some()).collect(),
         noisy,
     }
 }
@@ -227,7 +235,7 @@ fn scenario_of<'a>(report: &'a Value, id: &str) -> Option<&'a Value> {
 
 /// What a village does: in a staged scenario (one with a choke) there is none, and its numbers
 /// are zero and say nothing.
-const VILLAGE: [&str; 3] = ["management.", "economy.", "size.idle_villagers"];
+pub(super) const VILLAGE: [&str; 3] = ["management.", "economy.", "size.idle_villagers"];
 
 /// `window` is a `whole` that repeats a window of its own scenario spanning the same ticks (a
 /// staged scenario names one that is the whole run): showing both only doubles the table.
@@ -241,7 +249,7 @@ fn repeats(all: &[Value], window: &Value) -> bool {
 }
 
 /// The numbers of the branch alone, for a scenario nothing can be compared with: the
-/// headline ones (`numbers::KNOWN`), so the table stays short.
+/// headline ones (`gates/benchmark/rows.json`), so the table stays short.
 fn alone(branch: &Value) -> WindowDiff {
     let staged = branch.pointer("/service/choke").is_some();
     let mut window = diff_window(None, branch);

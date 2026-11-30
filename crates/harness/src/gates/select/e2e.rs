@@ -174,6 +174,11 @@ impl Tiers {
         if everything {
             return all("everything is selected");
         }
+        // The tiers themselves changed: every spec checks them (the rule of the file runs the e2e
+        // job alone, not every job).
+        if paths.iter().any(|path| path == "gates/e2e-tiers.json") {
+            return all("gates/e2e-tiers.json changed");
+        }
         if self.pull_request.is_empty() {
             return all("no pull-request tier is declared");
         }

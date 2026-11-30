@@ -8,7 +8,7 @@
 //! ```
 //!
 //! `<scenario>` (or `<scenario>/<window>` for one window; without a window every named window of
-//! the scenario), the number's name (`numbers::KNOWN`), the change in percent against the merge
+//! the scenario), the number's name (`gates/benchmark/rows.json`), the change in percent against the merge
 //! base, then `because` and a reason. A bullet, backticks or capitals around the line are fine.
 
 #[derive(Clone, Debug, PartialEq)]

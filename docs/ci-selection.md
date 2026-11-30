@@ -102,7 +102,7 @@ The Playwright suite was the longest wait of a pull request: four shards of abou
 
 A pull request that selects `e2e` runs the `pull_request` tier, plus every spec file it adds or changes (a new spec runs whatever the file says), plus, for a change to `crates/client`, `crates/rendering`, `browser/**` or `web/**`, the specs of the *area* each changed path belongs to (`areas`, first match wins: a client module and the spec directory it feeds). A client, browser or web path that no area covers runs **every** spec on four shards, because the specs it touches are unknown. A non-spec file under `browser/tests` (a helper or fixture other directories import) has no area either. The shard count is the weight of the selected specs (the shard plan's `durations.json`) divided by `shards.target_seconds` (600), rounded up, between `shards.min` (2) and `shards.full` (4); everything selected and the whole suite use `full`; the select summary and `make ci-explain` print the tier, the number of spec files and the shards, and that the rest runs on the push to `dev`. The job reads the tier as `AOE_E2E_SCOPE` and drops the tests of the other specs from the shard plan.
 
-A test pins the data: every `*.spec.ts` under `browser/tests` is in exactly one tier and every listed path exists, and the failure says which entry to add, remove or merge. A pull request that adds, renames or deletes a spec edits the file in the same change.
+A test pins the data: every `*.spec.ts` under `browser/tests` is in exactly one tier and every listed path exists, and the failure says which entry to add, remove or merge. A pull request that adds, renames or deletes a spec edits the file in the same change. A change to the file runs the `e2e` job alone, every spec on four shards: it is that job's data, not a gate of every job (#1109, step 2: four of the last 30 pull requests ran the game job only because they edited it).
 
 **What a pull request no longer catches before the merge.** A change that touches no client code and breaks a post-merge spec (a server or simulation change that only a camera, rendering, landscape or detailed-interface spec shows), and a client change whose area is wrong or too narrow: the `dev` push runs the spec and `dev` is red until the next fix. The daily full run, and the issue that tracks a red `dev` (#1141), are where it shows.
 
@@ -114,7 +114,8 @@ A test pins the data: every `*.spec.ts` under `browser/tests` is in exactly one 
 - It runs when a changed path is in the build closure of `aoe-server` (the simulation, the Rust AI, the map, the
   protocol, the SDK, core and scenario crates), or is an input the rule names: `Cargo.toml`, `Cargo.lock`,
   `rust-toolchain.toml`, `crates/harness/Cargo.toml` and `crates/harness/src/game_score`. The harness modules
-  `game_score` and `perf_comment` select it too, and a push to `dev` always runs it.
+  `game_score` and `perf_comment` select it too, and so does `gates/benchmark/**` (its rows,
+  [benchmark rows](scale/benchmark-rows.md)). A push to `dev` always runs it.
 - A path under `ignore` never runs it: the tests, benchmarks, examples and notes of those crates are not part of
   any build of the server.
 - The rule's `inputs` and the directories of the closure are also what the results cache hashes, file by file and
