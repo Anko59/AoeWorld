@@ -35,7 +35,8 @@ pub struct Projectile {
     /// pass-through and secondary-victim bonuses follow it.
     pub(crate) source: Option<crate::UnitKind>,
     pub(crate) building: Option<BuildingKind>,
-    pub(super) native: Option<(u16, DamageKind)>,
+    /// Native projectile ID, damage kind and the launching unit's research.
+    pub(super) native: Option<(u16, DamageKind, u128)>,
 }
 impl Projectile {
     pub fn source_kind(&self) -> Option<crate::UnitKind> {
@@ -43,7 +44,7 @@ impl Projectile {
     }
 
     pub fn native_projectile_id(&self) -> Option<u16> {
-        if let Some((id, _)) = self.native {
+        if let Some((id, _, _)) = self.native {
             Some(id)
         } else if self.is_secondary_stone() {
             Some(369)
@@ -61,7 +62,7 @@ impl Projectile {
                     DamageKind::Pierce
                 }
             },
-            |(_, kind)| kind,
+            |(_, kind, _)| kind,
         )
     }
 
@@ -187,7 +188,14 @@ impl GameWorld {
             secondary,
             source,
             building,
-            native: native.map(|(projectile, kind)| (projectile.id, kind)),
+            native: native.map(|(projectile, kind)| {
+                let researched = if source.is_some() {
+                    self.player_economy(player).map_or(0, |p| p.researched)
+                } else {
+                    0
+                };
+                (projectile.id, kind, researched)
+            }),
         };
         if self.insert_projectile(shot) && !secondary {
             self.launch_volley(shot, speed);

@@ -137,6 +137,8 @@ impl GameWorld {
             .base_unit_stats(player, to)
             .hp
             .saturating_sub(self.base_unit_stats(player, from).hp);
+        let native_hp =
+            (from.is_imported() || to.is_imported()).then(|| self.unit_max_hit_points(player, to));
         let training = self.base_unit_stats(player, to).training;
         let sites = to
             .is_imported()
@@ -152,8 +154,12 @@ impl GameWorld {
             if s.player == player && s.kind == from && s.hp > 0 {
                 s.kind = to;
                 upgraded += 1;
-                s.hp += bonus;
-                s.max_hp += bonus;
+                if let Some(maximum) = native_hp {
+                    crate::civilisation::set_unit_max_hp(s, maximum);
+                } else {
+                    s.hp += bonus;
+                    s.max_hp += bonus;
+                }
                 changed.push(s.id);
                 vision.push(s.id);
             }

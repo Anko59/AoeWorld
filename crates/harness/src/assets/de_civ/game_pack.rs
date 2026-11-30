@@ -164,6 +164,7 @@ fn object(dat: &Dat<impl AsRef<[u8]>>, civ: usize, unit: Unit) -> Result<NativeO
         },
     )?;
     Ok(NativeObject {
+        unit_class: unit.class,
         hp: unit.hp,
         los_hundredths: hundredths(unit.los)?,
         footprint_hundredths: [
@@ -284,6 +285,14 @@ fn research(
                     .collect(),
                 prerequisites,
                 required_count: row.required_count,
+                unit_attributes: commands
+                    .iter()
+                    .copied()
+                    .filter(|&(op, _, _, attribute, _)| {
+                        matches!(op, 0 | 4 | 5)
+                            && matches!(attribute, 0 | 1 | 5 | 8 | 9 | 10 | 12 | 23)
+                    })
+                    .collect(),
                 upgrades: commands
                     .iter()
                     .filter_map(|&(op, a, b, _, _)| {

@@ -49,6 +49,7 @@ pub struct CivilisationTreeNode {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeObject {
+    pub unit_class: i16,
     pub hp: i16,
     pub los_hundredths: i32,
     /// The DAT collision dimensions on each axis, in hundredths of a tile.
@@ -94,4 +95,6 @@ pub struct NativeResearch {
     pub required_count: u16,
     pub upgrades: Vec<(u16, u16)>,
     pub enables: Vec<u16>,
+    /// DAT operation, object ID, unit class, attribute and operand.
+    pub unit_attributes: Vec<(u8, i16, i16, i16, f32)>,
 }

@@ -60,10 +60,7 @@ impl GameWorld {
             return Err(GameWorldError::InvalidPosition);
         }
         let id = self.allocate_entity_id()?;
-        let hp = self
-            .base_unit_stats(player, kind)
-            .hp
-            .saturating_add(self.researched_hp_bonus(player, kind));
+        let hp = self.unit_max_hit_points(player, kind);
         let state = GameUnit {
             id,
             player,

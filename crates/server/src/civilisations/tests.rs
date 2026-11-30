@@ -56,6 +56,7 @@ fn selects_named_and_seeded_random_seats_in_canonical_order() {
 #[test]
 fn projects_counted_native_prerequisites_onto_supported_techs() {
     let row = NativeResearch {
+        unit_attributes: vec![],
         cost: Default::default(),
         locations: vec![],
         prerequisites: vec![101, 202, 9000],
@@ -71,6 +72,7 @@ fn projects_counted_native_prerequisites_onto_supported_techs() {
     assert_eq!(requirement.required, 2);
 
     let row = NativeResearch {
+        unit_attributes: vec![],
         required_count: 1,
         ..row
     };
@@ -84,6 +86,7 @@ fn hidden_alternatives_do_not_skip_hand_cart_or_champion_predecessors() {
         (103, 217, Tech::ImperialAge, Tech::TwoHandedSwordsman),
     ] {
         let row = NativeResearch {
+            unit_attributes: vec![],
             cost: Default::default(),
             locations: vec![],
             prerequisites: vec![age_id, prior_id, 9000],
@@ -124,6 +127,7 @@ fn town_center_uses_construction_cost_and_operating_stats() {
         civ.objects.insert(
             id,
             NativeObject {
+                unit_class: 0,
                 hp,
                 los_hundredths: 600,
                 footprint_hundredths: [400, 400],

@@ -53,7 +53,10 @@ impl GameWorld {
                 bonus,
                 kind: stats.attack_kind,
                 elevation: true,
-                weapon: Some(Weapon::Unit(stats.kind)),
+                weapon: Some(Weapon::Unit(
+                    stats.kind,
+                    self.player_economy(source.1).map_or(0, |p| p.researched),
+                )),
             },
             changed,
         );
@@ -70,7 +73,7 @@ impl GameWorld {
                 elevation: !p.secondary,
                 weapon: p
                     .source
-                    .map(Weapon::Unit)
+                    .map(|kind| Weapon::Unit(kind, p.native.map_or(0, |(_, _, techs)| techs)))
                     .or_else(|| p.building.map(|kind| Weapon::Building(kind, p.secondary))),
             },
             changed,

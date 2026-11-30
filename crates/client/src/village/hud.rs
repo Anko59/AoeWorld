@@ -175,7 +175,6 @@ pub(in super::super) fn update(client: &Client) {
         // still carries each visible actor's health, task, load and owner.
         let [attack, melee, pierce, capacity, range] = if selected {
             let rules = crate::building_ui::content::rules();
-            let base = crate::unit_visuals::display_combat(unit.player, unit.kind);
             let player = client
                 .village
                 .players
@@ -183,7 +182,7 @@ pub(in super::super) fn update(client: &Client) {
                 .find(|p| p.player == unit.player);
             let researched = player.map_or(0, |p| p.researched);
             let stats = aoe_simulation::apply_research_stats(
-                base,
+                crate::unit_visuals::display_combat(unit.player, unit.kind, researched),
                 player.is_some_and(|p| p.age >= aoe_protocol::Age::Feudal),
                 researched,
             );
@@ -350,25 +349,20 @@ pub(in super::super) fn update(client: &Client) {
         values.extend(actor);
     }
     let group = client.selected.buildings.len() > 1;
-    let mut producers: Vec<_> = client
-        .village
-        .buildings
-        .iter()
-        .filter(|building| {
-            building.player == owner
-                && if group {
-                    building.hp > 0
-                        && client.selected.has_building(building.id)
-                        && (!building.production_queue.is_empty()
-                            || UnitKind::ALL.iter().any(|kind| {
-                                crate::building_ui::rules(building.kind).trains(*kind as u8)
-                            }))
-                } else {
-                    Some(building.id) == client.selected.building_id
-                }
-        })
-        .collect();
-    producers.sort_unstable_by_key(|building| building.id);
+    // Snapshots and merged building deltas already keep site IDs ordered.
+    let producers = client.village.buildings.iter().filter(|building| {
+        building.player == owner
+            && if group {
+                building.hp > 0
+                    && client.selected.has_building(building.id)
+                    && (!building.production_queue.is_empty()
+                        || UnitKind::ALL.iter().any(|kind| {
+                            crate::building_ui::rules(building.kind).trains(*kind as u8)
+                        }))
+            } else {
+                Some(building.id) == client.selected.building_id
+            }
+    });
     for building in producers {
         let queue = &building.production_queue;
         let (elapsed, total) = queue.first().map_or((0.0, 0.0), |entry| {

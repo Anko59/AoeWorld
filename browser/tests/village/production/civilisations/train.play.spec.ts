@@ -44,6 +44,7 @@ function nativeCatalog() {
     255,
     0,
     ...Buffer.alloc(16),
+    ...u16(0), // No stat upgrades.
     // No imported buildings, research, or automatic upgrades.
     ...u16(0),
     ...u16(0),

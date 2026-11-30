@@ -31,6 +31,9 @@ pub struct NativeBrowserUnit {
     pub required: Option<Tech>,
     pub counted_prerequisites: Option<ResearchPrerequisites>,
     pub superseded_by: u128,
+    // Seven tech bits and a set flag, then two display slot bits and a multiply
+    // flag, followed by a signed operand.
+    stat_effects: Vec<u8>,
 }
 
 pub struct NativeBrowserBuilding {
@@ -81,6 +84,36 @@ impl NativeBrowserContent {
         lookup(&self.civilisations, *lookup(&self.seats, player)?)
     }
 
+    pub fn unit_combat(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        researched: u128,
+    ) -> Option<UnitCombat> {
+        let row = self.unit(player, kind)?;
+        let combat = row.combat;
+        if researched == 0 || row.stat_effects.is_empty() {
+            return Some(combat);
+        }
+        let mut values = effects::display_values(combat);
+        for &[tech, code, a, b, c, d] in row.stat_effects.as_chunks::<6>().0 {
+            if researched & (1_u128 << (tech & 127)) == 0 {
+                continue;
+            }
+            let amount = i32::from_le_bytes([a, b, c, d]);
+            let change = if code & 4 != 0 {
+                NativeStatChange::Multiply(amount)
+            } else if tech & 128 != 0 {
+                NativeStatChange::Set(amount)
+            } else {
+                NativeStatChange::Add(amount)
+            };
+            let slot = usize::from(code & 3);
+            values[slot] = change.apply(values[slot]);
+        }
+        Some(effects::set_display_values(combat, values))
+    }
+
     pub fn unit(&self, player: PlayerId, kind: UnitKind) -> Option<&NativeBrowserUnit> {
         self.player(player)
             .and_then(|rules| rules.unit(kind))
@@ -115,6 +148,7 @@ impl NativeBrowserSeat {
                             name: row.name.clone(),
                             age: row.age,
                             combat: row.combat,
+                            stat_effects: display_effects(row),
                             training_sites: row
                                 .training_sites
                                 .iter()
@@ -192,4 +226,23 @@ impl crate::GameWorld {
             civilisations: civilisations.into_iter().collect(),
         })
     }
+}
+
+fn display_effects(row: &ImportedUnit) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for effect in &row.stat_effects {
+        let Some(slot) = effects::display_slot(effect.stat, row.combat.attack_kind) else {
+            continue;
+        };
+        let tech = effect.tech as u8;
+        let slot = slot as u8;
+        let (tech, flags, amount) = match effect.change {
+            NativeStatChange::Set(amount) => (tech | 128, slot, amount),
+            NativeStatChange::Add(amount) => (tech, slot, amount),
+            NativeStatChange::Multiply(amount) => (tech, slot | 4, amount),
+        };
+        bytes.extend([tech, flags]);
+        bytes.extend(amount.to_le_bytes());
+    }
+    bytes
 }

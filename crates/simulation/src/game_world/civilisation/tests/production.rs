@@ -44,6 +44,7 @@ fn imported_unit_uses_each_training_sites_time_and_elite_research() {
         windup_millis: None,
         range_hundredths: [0, 400],
         death_millis: None,
+        stat_effects: vec![],
     };
     profile.add_imported_unit(imported.clone());
     profile.add_imported_unit(ImportedUnit {
@@ -254,6 +255,7 @@ fn the_seat_starts_with_its_native_scout_and_uses_automatic_upgrades() {
             windup_millis: None,
             range_hundredths: [0, 0],
             death_millis: None,
+            stat_effects: vec![],
         });
     }
     profile.set_starting_scout(scout);

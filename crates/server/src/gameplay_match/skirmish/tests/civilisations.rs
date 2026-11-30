@@ -19,7 +19,7 @@ async fn skirmish_validates_and_applies_both_seats_before_village_placement() {
             ],
             "objects": {
                 "448": {
-                    "hp": hp, "los_hundredths": 600, "footprint_hundredths": [50, 50],
+                    "unit_class": 12, "hp": hp, "los_hundredths": 600, "footprint_hundredths": [50, 50],
                     "garrison": 0, "housing": 0, "enabled": true, "death_millis": null, "speed_hundredths": 134, "cost": {"food": 80, "wood": 0, "stone": 0, "gold": 0},
                     "locations": [], "required_tech": null, "combat": null
                 }

@@ -7,9 +7,11 @@ use std::collections::BTreeMap;
 mod damage;
 mod imported;
 pub use damage::NativeDamage;
+pub(crate) use imported::effects::{set_unit_max_hp, value as native_stat_value};
 pub use imported::{
     ImportedBuilding, ImportedProjectile, ImportedResearch, ImportedUnit, NativeBrowserBuilding,
-    NativeBrowserContent, NativeBrowserSeat, TrainingSite, TriggeredUpgrade, UnitUpgrade,
+    NativeBrowserContent, NativeBrowserSeat, NativeStatChange, NativeUnitEffect, NativeUnitStat,
+    TrainingSite, TriggeredUpgrade, UnitUpgrade,
 };
 
 /// Bound on the browser roster endpoint's binary response.
@@ -290,6 +292,7 @@ impl CivilisationRules {
                     && row.combat.kind == kind
                     && row.combat.hp > 0
                     && row.training_sites.len() <= 16
+                    && row.stat_effects.len() <= 128
                     && row
                         .projectile
                         .is_none_or(|p| p.id > 0 && p.speed_hundredths > 0)

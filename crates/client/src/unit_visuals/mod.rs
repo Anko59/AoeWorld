@@ -167,7 +167,7 @@ pub(crate) fn scene_pose(
     if u.moving || u.task != UnitTask::Attacking || u.hp == 0 {
         return pose;
     }
-    let range = display_combat(u.player, u.kind).range;
+    let range = display_combat(u.player, u.kind, 0).range;
     let reach = (i64::from(range).max(1) + 1) * i64::from(FIXED_SUBUNITS_PER_TILE);
     if target_distance.is_none_or(|d| d <= reach) {
         return pose;
@@ -484,13 +484,14 @@ fn animation_combat(kind: UnitKind) -> aoe_simulation::UnitCombat {
 pub(crate) fn display_combat(
     player: aoe_core::PlayerId,
     kind: UnitKind,
+    researched: u128,
 ) -> aoe_simulation::UnitCombat {
     if kind.is_imported()
         && let Some(catalogue) = crate::building_ui::content::native_roster()
         && let Some(kind) = aoe_simulation::UnitKind::from_code(kind as u8)
-        && let Some(row) = catalogue.unit(player, kind)
+        && let Some(stats) = catalogue.unit_combat(player, kind, researched)
     {
-        return row.combat;
+        return stats;
     }
     animation_combat(kind)
 }

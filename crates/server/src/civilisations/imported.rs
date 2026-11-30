@@ -12,6 +12,7 @@ use aoe_simulation::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+mod effects;
 mod slots;
 pub(super) use slots::Slots;
 
@@ -256,6 +257,7 @@ impl Civilisation {
                     .map(|n| n.clamp(0, 6400) as u16)
             }),
             death_millis: row.death_millis,
+            stat_effects: effects::unit_effects(self, node.id, row),
         });
         Ok(())
     }

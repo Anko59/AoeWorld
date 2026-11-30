@@ -4,7 +4,9 @@ use crate::{Age, BuildingKind, Tech, UnitCombat, UnitKind};
 use serde::{Deserialize, Serialize};
 
 mod browser;
+pub(crate) mod effects;
 pub use browser::{NativeBrowserBuilding, NativeBrowserContent, NativeBrowserSeat};
+pub use effects::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct ImportedUnit {
@@ -19,6 +21,7 @@ pub struct ImportedUnit {
     pub windup_millis: Option<u16>,
     pub range_hundredths: [u16; 2],
     pub death_millis: Option<u16>,
+    pub stat_effects: Vec<NativeUnitEffect>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -70,6 +73,12 @@ pub struct ImportedResearch {
     pub upgrades: Vec<UnitUpgrade>,
 }
 
+impl ImportedUnit {
+    pub(crate) fn researched_combat(&self, researched: u128) -> UnitCombat {
+        effects::project(self.combat, &self.stat_effects, researched)
+    }
+}
+
 pub(super) fn valid_name(name: &str) -> bool {
     (1..=128).contains(&name.len()) && !name.chars().any(char::is_control)
 }
@@ -116,6 +125,18 @@ impl crate::GameWorld {
 }
 
 impl crate::GameWorld {
+    pub(crate) fn imported_unit_sight(
+        &self,
+        player: aoe_core::PlayerId,
+        kind: UnitKind,
+        researched: u128,
+    ) -> u8 {
+        self.imported_unit_stats(player, kind).map_or_else(
+            || crate::unit_combat(kind).los,
+            |row| effects::line_of_sight(row.combat.los, &row.stat_effects, researched),
+        )
+    }
+
     pub(crate) fn native_attack_ranges(
         &self,
         player: aoe_core::PlayerId,
@@ -127,12 +148,16 @@ impl crate::GameWorld {
         {
             let tile = i64::from(TILE);
             let [minimum, maximum] = native.range_hundredths.map(i64::from);
-            let contact = if maximum == 0 { 100 } else { 0 };
-            let delta = i64::from(stats.range) - i64::from(native.combat.range);
-            return (
-                minimum * tile / 100,
-                (maximum + contact + delta * 100) * tile / 100,
-            );
+            let researched = self.player_economy(player).map_or(0, |p| p.researched);
+            let maximum = effects::value(
+                &native.stat_effects,
+                NativeUnitStat::Range,
+                researched,
+                maximum,
+            )
+            .clamp(0, 6400);
+            let maximum = if maximum == 0 { 100 } else { maximum };
+            return (minimum * tile / 100, maximum * tile / 100);
         }
         (
             i64::from(stats.min_range) * i64::from(TILE),

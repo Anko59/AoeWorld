@@ -51,15 +51,20 @@ rules for its own seat's costs and valid commands.
 The runtime assigns imported codes in DAT slot order within each era, with
 separate code ranges for land units, ships, and buildings. It uses the
 owner's per-site train times, costs, and upgrade effects in simulation and
-on the command card. Research can replace actors
-already on the map, in garrisons, or in queues. The DAT's starting scout
+on the command card. Research can replace actors already on the map, in
+garrisons, or in queues. Standard research also applies the DAT's stat commands
+to imported unit IDs and classes. Those commands determine attack, armour,
+health, range, sight, movement speed and reload time. Health upgrades keep
+damage already taken, and attacks in flight keep their launcher's researched
+attack values. The DAT's starting scout
 resource selects regional scouts. Direct attacks and projectile impacts use
 the participants' signed attack and armour classes and the target's default
 armour for absent classes. In-flight projectiles survive a save and restore.
 
-The measured rules pack is 6,831,785 bytes for 62 civilisations. It defines
+The measured rules pack is 8,540,723 bytes for 62 civilisations. It defines
 192 additional unit IDs and 10 building IDs in the standard era, and 23
-additional unit IDs and one building ID in Chronicles.
+additional unit IDs and one building ID in Chronicles. The DAT audit found
+matching stat commands for imported units in 34 mapped technologies.
 Imported units and buildings use stock stand-in sprites in this part of slice 2.
 The native animations, building graphics and projectile art are the next change.
 

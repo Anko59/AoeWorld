@@ -154,8 +154,15 @@ impl<'a> Input<'a> {
                 required: self.tech()?,
                 counted_prerequisites: self.requirement()?,
                 superseded_by: u128::from_le_bytes(self.array()?),
+                stat_effects: self.stat_effects()?,
             },
         ))
+    }
+
+    fn stat_effects(&mut self) -> Option<Vec<u8>> {
+        let count = self.u16()?;
+        (count <= 128).then_some(())?;
+        Some(self.take(usize::from(count) * 6)?.to_vec())
     }
 
     fn building(&mut self) -> Option<(BuildingKind, NativeBrowserBuilding)> {
@@ -302,6 +309,8 @@ impl Output {
         self.tech(row.required);
         self.requirement(row.counted_prerequisites);
         self.0.extend(row.superseded_by.to_le_bytes());
+        self.u16((row.stat_effects.len() / 6) as u16);
+        self.0.extend_from_slice(&row.stat_effects);
     }
 
     fn building(&mut self, &(kind, ref row): &(BuildingKind, NativeBrowserBuilding)) {

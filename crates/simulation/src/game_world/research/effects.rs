@@ -147,7 +147,12 @@ impl GameWorld {
         let Some(state) = self.economy.players.get_mut(&player) else {
             return;
         };
+        let previous = state.researched;
         state.researched |= tech.bit();
+        let researched = state.researched;
+        if researched != previous {
+            self.refresh_imported_research(player, tech, researched, changed);
+        }
         if tech.is_imported() {
             let upgrades = self
                 .civilisation_rules(player)
@@ -208,8 +213,9 @@ impl GameWorld {
             | TechEffect::FarmFoodAndCarry { .. }
             | TechEffect::VillagerEconomy { .. } => {}
             TechEffect::AgeUp(age) => {
-                state.age = age;
-                let researched = state.researched;
+                if let Some(state) = self.economy.players.get_mut(&player) {
+                    state.age = age;
+                }
                 let old_age = match age {
                     super::Age::Imperial => super::Age::Castle,
                     super::Age::Castle => super::Age::Feudal,

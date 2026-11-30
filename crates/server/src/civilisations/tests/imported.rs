@@ -24,6 +24,7 @@ fn unit(
 
 fn row(hp: i16) -> NativeObject {
     NativeObject {
+        unit_class: 0,
         hp,
         los_hundredths: 500,
         footprint_hundredths: [100, 100],
@@ -86,6 +87,7 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
     a.research.insert(
         upgrade,
         NativeResearch {
+            unit_attributes: vec![],
             cost: Stockpile {
                 gold: 200,
                 ..Default::default()
@@ -176,6 +178,7 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
     civ.research.insert(
         900,
         NativeResearch {
+            unit_attributes: vec![],
             cost: Default::default(),
             locations: vec![NativeLocation {
                 building: 82,
@@ -212,4 +215,97 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
     assert_eq!(barracks.training_sites.len(), 1);
     assert_eq!(barracks.training_sites[0].building, BuildingKind::Barracks);
     assert_eq!(barracks.training_sites[0].required, Some(tech));
+}
+
+#[test]
+fn compiles_stat_research_for_native_object_ids_and_classes() {
+    use aoe_simulation::civilisation::{NativeStatChange as Change, NativeUnitStat as Stat};
+
+    let mut civ = invented(1, "Northlanders", true);
+    let bow = 2999;
+    let axe = 3010;
+    civ.tree.push(unit(bow, "Bog hunter", 3, None, None));
+    civ.tree.push(unit(axe, "Raider", 3, None, None));
+    civ.objects.insert(bow, row(65));
+    civ.objects.insert(
+        axe,
+        NativeObject {
+            unit_class: 6,
+            ..row(82)
+        },
+    );
+    for (id, unit_attributes) in [
+        (
+            67,
+            vec![(4, -1, 6, 9, 1025.0), (4, axe as i16, -1, 9, -1025.0)],
+        ),
+        (
+            199,
+            vec![
+                (4, -1, 0, 9, 769.0),
+                (4, -1, 0, 1, 1.0),
+                (4, -1, 0, 12, 1.0),
+                (4, -1, 0, 23, 1.0),
+            ],
+        ),
+        (211, vec![(4, -1, 0, 8, 769.0), (4, -1, 0, 8, 1025.0)]),
+        (377, vec![(5, bow as i16, -1, 9, 2956.0)]),
+        (435, vec![(4, axe as i16, -1, 0, 20.0)]),
+    ] {
+        civ.research.insert(
+            id,
+            NativeResearch {
+                cost: Default::default(),
+                locations: vec![],
+                prerequisites: vec![],
+                required_count: 0,
+                upgrades: vec![],
+                enables: vec![],
+                unit_attributes,
+            },
+        );
+    }
+
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "a".repeat(64),
+            civilisations: vec![civ],
+        },
+        Default::default(),
+    )
+    .unwrap();
+    let profiles = catalog.select(Some(&[Some(1)]), 1, 4);
+    let effects = |slot| {
+        profiles[0]
+            .imported_unit(UnitKind::from_imported_land(slot).unwrap())
+            .unwrap()
+            .stat_effects
+            .iter()
+            .map(|effect| (effect.tech, effect.stat, effect.change))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        effects(0),
+        [
+            (Tech::Fletching, Stat::Attack(3), Change::Add(100)),
+            (Tech::Fletching, Stat::LineOfSight, Change::Add(100)),
+            (Tech::Fletching, Stat::Range, Change::Add(100)),
+            (Tech::Fletching, Stat::DisplayedRange, Change::Add(100)),
+            (Tech::PaddedArcherArmor, Stat::Armour(3), Change::Add(100)),
+            (Tech::PaddedArcherArmor, Stat::Armour(4), Change::Add(100)),
+            (
+                Tech::SiegeEngineers,
+                Stat::Attack(11),
+                Change::Multiply(14_000)
+            ),
+        ],
+    );
+    assert_eq!(
+        effects(1),
+        [
+            (Tech::Forging, Stat::Attack(4), Change::Add(100)),
+            (Tech::Forging, Stat::Attack(4), Change::Add(-100)),
+            (Tech::Bloodlines, Stat::HitPoints, Change::Add(2_000)),
+        ],
+    );
 }
