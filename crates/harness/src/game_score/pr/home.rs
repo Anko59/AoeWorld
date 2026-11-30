@@ -73,7 +73,7 @@ fn packages_default(ci: bool, home: Option<PathBuf>) -> PathBuf {
     }
 }
 
-/// Where CI keeps the game states: `.github/actions/game-states-restore` restores the Actions cache
+/// Where CI keeps the game states: `.github/actions/game-map-restore` (input `states`) restores the Actions cache
 /// there and the nightly `game-states` workflow saves it from there.
 const CI_STATES: &str = ".cache/game-states";
 

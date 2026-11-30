@@ -225,7 +225,7 @@ fn state_lines(branch: Option<&Value>) -> Vec<String> {
         .filter_map(|scenario| {
             let description: Description =
                 serde_json::from_value(scenario["start"]["description"].clone()).ok()?;
-            Some(description.line(scenario["id"].as_str()?))
+            Some(description.line(scenario["id"].as_str()?, false))
         })
         .collect()
 }

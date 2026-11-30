@@ -146,8 +146,11 @@ impl Layer {
 }
 
 impl Description {
-    /// One line: `name: game time, units, seats alive, idle shares, management layers`.
-    pub(crate) fn line(&self, name: &str) -> String {
+    /// One line: `name: game time, units, seats alive, idle shares, management layers`. `live`: the
+    /// description was read from the running long game, whose counters of orders and of villagers a
+    /// Steward manages are real; a resumed state starts them at zero (they are not saved), so a
+    /// description read after a resume leaves them out rather than say 0.
+    pub(crate) fn line(&self, name: &str, live: bool) -> String {
         format!(
             "{name}: game time {}:{:02}, {} units and {} buildings, {} of {} seats alive, {} of {} \
              villagers idle, {} of {} soldiers idle; management layers: {}, {}, {}{}",
@@ -161,10 +164,10 @@ impl Description {
             grouped(self.villagers),
             share(self.idle_soldiers, self.soldiers),
             grouped(self.soldiers),
-            self.stewards.words("Steward", true),
-            self.generals.words("General", true),
-            self.vassals.words("Vassal", true),
-            if self.managed_villagers > 0 {
+            self.stewards.words("Steward", live),
+            self.generals.words("General", live),
+            self.vassals.words("Vassal", live),
+            if live && self.managed_villagers > 0 {
                 format!(
                     " (the Stewards manage {} villagers)",
                     grouped(self.managed_villagers)

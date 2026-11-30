@@ -85,7 +85,7 @@ pub(super) fn of(manifest: &Manifest, directory: &Path) -> String {
             "- {}\n",
             entry
                 .description
-                .line(&format!("state-{}", entry.moment.name()))
+                .line(&format!("state-{}", entry.moment.name()), true)
         ));
         if let Some(check) = &entry.check {
             out.push_str(&format!(

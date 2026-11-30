@@ -340,3 +340,18 @@ fn a_live_holder_keeps_its_lock_however_long_it_works() {
     drop(held);
     lock_in(home.path(), 2_000).expect("free again");
 }
+
+#[test]
+fn a_merge_base_without_the_scenario_or_the_flag_or_the_states_skips_it_and_a_crash_does_not() {
+    for line in [
+        "Error: game-score: no scenario \"state-late\", the scenarios are [\"natural\"]",
+        "Error: game-score: the scenario march is staged at a choke of map 2636a423, not of ab",
+        "Error: game-score: no game state for state-early in .cache/game-states: they are in save format 31",
+        "error: unexpected argument '--states-directory' found",
+    ] {
+        assert!(crate::game_score::pr::real::absent_here(line), "{line}");
+    }
+    assert!(!crate::game_score::pr::real::absent_here(
+        "thread 'main' panicked at crates/simulation/src/lib.rs:1"
+    ));
+}

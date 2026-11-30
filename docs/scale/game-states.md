@@ -22,7 +22,7 @@ and runs `make game-states` (`aoe-harness game-states`, code in `crates/harness/
 | the game | 100 seats on the real map, every seat the Rust AI that runs in the server, seed 1, 4 workers | `--seats`, `--seed`, `--workers` |
 | the moments | game minutes 10, 25 and 45: the economies have opened and the first armies meet; Feudal and Castle are under way; most seats are Imperial ([the balance baseline](../balance/france-baseline.md) puts the median Imperial seat at minute 38 at 100 seats) | `--minutes` (or `--ticks`) |
 | the limit | the game stops at 75 wall minutes: a state not reached by then is dropped, and the summary says so | `--wall-minutes` |
-| the check | every state is loaded and played 100 ticks twice (1 and 4 workers), the hashes compared | `--check-ticks` |
+| the check | every state is loaded and played 500 ticks (the whole of its scenario) twice (1 and 4 workers), the hashes compared | `--check-ticks` |
 
 A hand-started run takes the same three numbers as inputs (`gh workflow run game-states.yml --ref dev -f minutes=5,10,15`).
 The job has a timeout of 110 minutes. With no map in the cache it says so in its summary and ends green, as
@@ -53,7 +53,9 @@ The summary of the first night says what happened; this page is updated with it 
 Each state has one line, in the nightly summary and in the performance comment of every pull request that plays
 it: game time, units and buildings, seats alive, the share of villagers idle (no movement, gathering, building or
 garrison order, the census of the game score), the share of soldiers idle (no order, not moving, no target), and
-the management layers with their seats, units and orders:
+the management layers with their seats and units (the nightly summary, read from the live game, adds the orders
+each layer had given and the villagers a Steward manages: those counters are not saved, so after a resume they
+start at zero and the comment leaves them out):
 
 ```text
 state-late: game time 45:00, 31,204 units and 5,310 buildings, 87 of 100 seats alive, 3.1% of 9,800 villagers

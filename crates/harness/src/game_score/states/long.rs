@@ -113,7 +113,7 @@ async fn game(
                         "game-states: game minute {}, {:.0} wall s: {}",
                         tick / (60 * hz),
                         started.elapsed().as_secs_f64(),
-                        seen.line("now")
+                        seen.line("now", true)
                     );
                 }
             }

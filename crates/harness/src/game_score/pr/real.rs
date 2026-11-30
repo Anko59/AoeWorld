@@ -152,11 +152,7 @@ impl Runner for Real {
                         }
                         // A scenario the merge base does not have, has staged on another map, or cannot
                         // resume (it reads another save format), is no reason to refuse the others.
-                        if finished.tail.iter().any(|line| {
-                            line.contains("no scenario")
-                                || line.contains("is staged at a choke of map")
-                                || line.contains("no game state for")
-                        }) {
+                        if finished.tail.iter().any(|line| absent_here(line)) {
                             return Ok(None);
                         }
                         Err(finished.tail_text())
@@ -189,6 +185,20 @@ impl Runner for Real {
             play_seconds: started.elapsed().as_secs_f64(),
         })
     }
+}
+
+/// Whether a line of a child's output says the merge base has no such scenario here: it does not
+/// have it, has it staged on another map, cannot resume its state (another save format, or none), or
+/// is older than the flag that names the states.
+pub(super) fn absent_here(line: &str) -> bool {
+    [
+        "no scenario",
+        "is staged at a choke of map",
+        "no game state for",
+        "unexpected argument '--states-directory'",
+    ]
+    .iter()
+    .any(|phrase| line.contains(phrase))
 }
 
 /// The scenarios of the reports that played, in one report with the first one's header.

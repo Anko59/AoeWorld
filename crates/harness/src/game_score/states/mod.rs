@@ -61,8 +61,9 @@ pub struct Options {
     /// Wall minutes the long game may take: the states it has not reached by then are left out.
     #[arg(long, default_value_t = 75)]
     wall_minutes: u64,
-    /// Ticks every state is played twice for, at 1 and at 4 workers, to keep it.
-    #[arg(long, default_value_t = 100)]
+    /// Ticks every state is played twice for, at 1 and at 4 workers, to keep it: the ticks of a
+    /// state scenario, so that a state that passes plays the same way in a pull request.
+    #[arg(long, default_value_t = 500)]
     check_ticks: u64,
     /// Internal: play the long game and write its states and manifest to `--out`.
     #[arg(long, hide = true)]

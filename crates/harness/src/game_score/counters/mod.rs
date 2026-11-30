@@ -104,6 +104,9 @@ impl Recorder {
 
     fn read(&mut self, world: &GameWorld) -> TickRow {
         let tick = world.tick().0;
+        // The delays are kept at the tick of the run, as the windows count them; the deliveries
+        // window of the engine is read at the world's own tick (its buckets are labelled with it).
+        let run_tick = tick - self.origin;
         let mut row = TickRow::default();
         let combat = world.combat_stats();
         row.hits = u64::from(combat.hits);
@@ -164,10 +167,11 @@ impl Recorder {
                 stepped: unit.position != unit.previous_position,
                 goal,
             };
-            self.orders.watch(tick, seen, &mut row, &mut self.events);
+            self.orders
+                .watch(run_tick, seen, &mut row, &mut self.events);
         }
         self.max_unit = highest;
-        self.orders.finish(tick, &mut row, &mut self.events);
+        self.orders.finish(run_tick, &mut row, &mut self.events);
         row.crossed = moves.crossed;
         row.still_inside_peak = moves.still_peak;
         row.alive_by_seat = moves.alive;

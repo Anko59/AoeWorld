@@ -179,6 +179,27 @@ fn the_long_game_saves_three_states_that_load_and_replay_and_the_game_score_play
             .is_some_and(|n| n > 0)
     );
 
+    // The whole scenario: the window of 400 ticks after the warm-up reports order delays at the
+    // ticks of the run, which a resumed state does not begin at 0.
+    let (played, report) = setup.score(&["--scenario", "state-late", "--workers", "1"]);
+    assert!(played.status.success(), "{}", stderr(&played));
+    let window = scenario(&report, "state-late")["windows"]
+        .as_array()
+        .and_then(|windows| windows.iter().find(|window| window["id"] == "window"))
+        .expect("the window of the scenario")
+        .clone();
+    assert!(
+        window["service"]["arrival"]["orders_given"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+    );
+    assert!(
+        window["service"]["arrival"]["order_to_arrival_ticks"]["p95"]
+            .as_u64()
+            .is_some_and(|ticks| ticks > 0),
+        "no delay fell in the window: {window}"
+    );
+
     // The pull request set plays every state beside the fresh game, all at once.
     let (played, report) = setup.score(&["--ticks", "60", "--workers", "1,2", "--parallel"]);
     assert!(played.status.success(), "{}", stderr(&played));

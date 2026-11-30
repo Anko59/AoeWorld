@@ -185,7 +185,7 @@ fn a_manifest_comes_back_from_its_file_and_its_size_is_the_sum_of_its_saves() {
 
 #[test]
 fn a_description_says_game_time_units_idle_shares_and_each_management_layer() {
-    let line = description().line("state-early");
+    let line = description().line("state-early", true);
     for expected in [
         "state-early: game time 10:00",
         "4,210 units and 820 buildings",
@@ -200,7 +200,19 @@ fn a_description_says_game_time_units_idle_shares_and_each_management_layer() {
         assert!(line.contains(expected), "{expected:?} is not in {line}");
     }
     assert!(!line.contains('\n'));
-    let empty = Description::default().line("x");
+    // Read after a resume, the counters of orders and of managed villagers are zero because they
+    // are not saved: the line leaves them out and still says which layers exist.
+    let resumed = description().line("state-early", false);
+    assert!(
+        resumed.contains("Steward in 12 seats (14 units)")
+            && resumed.contains("General in 1 seat (1 unit)"),
+        "{resumed}"
+    );
+    assert!(
+        !resumed.contains("orders") && !resumed.contains("manage 300"),
+        "{resumed}"
+    );
+    let empty = Description::default().line("x", true);
     assert!(empty.contains("none of 0 villagers idle"), "{empty}");
     assert_eq!(grouped(0), "0");
     assert_eq!(grouped(1_234_567), "1,234,567");

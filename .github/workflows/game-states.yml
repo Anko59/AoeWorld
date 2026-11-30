@@ -54,7 +54,8 @@ jobs:
           [[ "$MINUTES$WALL$SEATS" =~ ^[0-9,]*$ ]] || { echo "::error::the inputs are numbers"; exit 1; }
           make game-states GAME_STATES_ARGS="${MINUTES:+--minutes $MINUTES} ${WALL:+--wall-minutes $WALL} ${SEATS:+--seats $SEATS}"
       - name: Save the set to the Actions cache
-        if: steps.play.outputs.saved == 'true'
+        # Also when the long game ended badly: the states it saved and the check kept are still good.
+        if: ${{ !cancelled() && steps.play.outputs.saved == 'true' }}
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: .cache/game-states
