@@ -2,6 +2,10 @@
 .civilisation-choice { display: flex; gap: 10px; align-items: center; margin-top: 5px; }
 .civilisation-choice select { flex: 1; min-width: 0; }
 .civilisation-choice img { width: 52px; height: 34px; object-fit: contain; }
+:is(.civilisation-choice, .civilisation-heading) img {
+  box-sizing: border-box; padding: 2px;
+  background: #e6d1a7; border: 1px solid #b79457;
+}
 #civilisation-setup select, #civilisation-dialog select, #civilisation-dialog input[type="search"] {
   color: #352618; background: #f1dfba; border: 1px solid #987a4b;
   padding: 5px 6px; font: 14px Georgia, serif;
