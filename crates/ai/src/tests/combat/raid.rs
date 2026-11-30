@@ -357,3 +357,28 @@ fn test_an_unarmed_visitor_at_a_camp_does_not_pull_the_army() {
 
     assert!(seat.formation_moves().is_empty() && seat.attacks().is_empty());
 }
+
+#[test]
+fn test_an_attack_march_takes_the_edge_of_known_land_before_the_unknown() {
+    let army = spearmen(300, 4, (145, 150));
+    let (mut units, buildings) = base(3);
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    // Known and walkable up to x 180; the goal lies past it, unseen.
+    world.known_fn = Some(Box::new(|tile| tile.0 <= 180));
+    world.route_fn = Some(Box::new(|from, to| {
+        (to.0 <= 180).then(|| FakeWorld::straight(from, to))
+    }));
+    world.frontier_fn = Some(Box::new(|_, _| Some((170, 170))));
+    let mut board = Blackboard::default();
+    let (done, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        march(ctx, &army, (145, 150), (215, 215), Purpose::Attack)
+    });
+    done.expect("within budget");
+    let sent: Vec<(i32, i32)> = seat.formation_moves().into_iter().map(|g| g.1).collect();
+    assert_eq!(
+        sent,
+        vec![(170, 170)],
+        "the reachable edge, not a point in the unknown"
+    );
+}
