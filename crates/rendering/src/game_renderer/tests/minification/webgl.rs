@@ -1,6 +1,6 @@
 //! Real WebGL2 minification pixels: the same fixture and expectations as the
 //! Canvas kernel, within the one-channel tolerance of the WebGL tests.
-use super::fixture::{self, Placed};
+use super::fixture;
 use super::*;
 use wasm_bindgen::prelude::*;
 
@@ -42,17 +42,6 @@ fn target(atlas: &[u8]) -> (HtmlCanvasElement, WebGlRenderer) {
     (canvas, renderer)
 }
 
-fn render(placed: &Placed) -> (HtmlCanvasElement, WebGlRenderer) {
-    let (canvas, mut renderer) = target(&fixture::atlas());
-    let mut sprites = [placed.sprite];
-    assert_eq!(std::mem::size_of::<Sprite>(), 112, "shared GPU sprite ABI");
-    assert!(
-        renderer.render(&mut sprites).expect("actual WebGL2 render"),
-        "frame not presented"
-    );
-    (canvas, renderer)
-}
-
 fn pixel(canvas: &HtmlCanvasElement, x: u32, y: u32) -> [u8; 4] {
     let mut result = [0; 4];
     // Read the submitted packet synchronously, before any subsequent draw.
@@ -71,14 +60,36 @@ fn assert_pixel(canvas: &HtmlCanvasElement, x: u32, y: u32, expected: [u8; 4]) {
 }
 
 #[wasm_bindgen_test]
-fn webgl_quarter_size_checker_averages_without_single_pixel_extremes() {
-    let placed = fixture::placed(
+fn webgl_draws_minified_and_native_pixels_without_atlas_leaks() {
+    let checker = fixture::placed(
         fixture::CHECKER,
         [32.0, 32.0],
         [4.0; 2],
         false,
         fixture::PHASE,
     );
+    let halo = fixture::placed(
+        fixture::HALO,
+        [40.0, 32.0],
+        [8.0; 2],
+        false,
+        fixture::HALO_PHASE,
+    );
+    let native = fixture::placed(
+        fixture::CHECKER,
+        [64.0, 32.0],
+        [16.0; 2],
+        false,
+        fixture::PHASE,
+    );
+    let (canvas, mut renderer) = target(&fixture::atlas());
+    let mut sprites = [checker.sprite, halo.sprite, native.sprite];
+    assert_eq!(std::mem::size_of::<Sprite>(), 112, "shared GPU sprite ABI");
+    assert!(
+        renderer.render(&mut sprites).expect("actual WebGL2 render"),
+        "frame not presented"
+    );
+
     let expected = fixture::box_average([
         fixture::checker([0, 0]),
         fixture::checker([0, 2]),
@@ -87,8 +98,7 @@ fn webgl_quarter_size_checker_averages_without_single_pixel_extremes() {
     ])
     .unwrap();
     assert_eq!(expected, [0, 128, 0, 255]);
-    let (canvas, _renderer) = render(&placed);
-    let [left, top] = placed.left_top.map(|value| value as u32);
+    let [left, top] = checker.left_top.map(|value| value as u32);
     for y in top..top + 4 {
         for x in left..left + 4 {
             assert_pixel(&canvas, x, y, expected);
@@ -99,20 +109,8 @@ fn webgl_quarter_size_checker_averages_without_single_pixel_extremes() {
     for [x, y] in [[left + 4, top], [left + 4, top + 4], [left - 1, top + 4]] {
         assert_pixel(&canvas, x, y, fixture::BACKGROUND);
     }
-}
 
-#[wasm_bindgen_test]
-fn webgl_minified_edge_takes_no_colour_from_hidden_or_adjacent_texels() {
-    let placed = fixture::placed(
-        fixture::HALO,
-        [40.0, 32.0],
-        [8.0; 2],
-        false,
-        fixture::HALO_PHASE,
-    );
-    let (canvas, _renderer) = render(&placed);
-    let left = placed.left_top[0] as u32;
-    let top = placed.left_top[1] as u32;
+    let [left, top] = halo.left_top.map(|value| value as u32);
     // Column tap pairs (frame-local x): {0,0} clamped, {1,2}, {3,4}, {5,6}
     // opaque green, {7,8} mixed, {9,10}, {11,12}, {13,14} fully transparent.
     let mixed = fixture::box_average([
@@ -135,20 +133,8 @@ fn webgl_minified_edge_takes_no_colour_from_hidden_or_adjacent_texels() {
     for row in 0..8 {
         assert_pixel(&canvas, left + 8, top + row, fixture::BACKGROUND);
     }
-}
 
-#[wasm_bindgen_test]
-fn webgl_native_size_checker_stays_pixel_exact() {
-    let placed = fixture::placed(
-        fixture::CHECKER,
-        [32.0, 32.0],
-        [16.0; 2],
-        false,
-        fixture::PHASE,
-    );
-    let (canvas, _renderer) = render(&placed);
-    let left = placed.left_top[0] as u32;
-    let top = placed.left_top[1] as u32;
+    let [left, top] = native.left_top.map(|value| value as u32);
     for y in 0..16_u32 {
         for x in 0..16_u32 {
             assert_pixel(&canvas, left + x, top + y, fixture::checker([x, y]));
