@@ -36,6 +36,10 @@ async function setup(page: Page) {
     .getByRole("button", { name: "Single Player", exact: true })
     .click();
   await ready(page);
+  // This fixture qualifies terrain. A running AI match would resume on the
+  // next visit and cover the menu needed to select the other source profile.
+  const opponents = page.getByLabel("AI opponents");
+  if (await opponents.isEnabled()) await opponents.fill("0");
 }
 async function ready(page: Page) {
   await expect(page.locator("#connection")).toHaveText("connected", {
