@@ -29,8 +29,7 @@ pub(super) struct Projections {
 
 impl Projections {
     pub(super) fn new(request: MapRequest) -> Result<Self, GeodataError> {
-        let definition =
-            crate::local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+        let definition = crate::request_projection(request)?;
         let mut target =
             SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
         let mut wgs84 = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;

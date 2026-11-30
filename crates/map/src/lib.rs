@@ -66,7 +66,9 @@ pub use package::{
     EnvironmentalProvenance, LayerProvenance, MapPackage, MapPackageError, PreparationNote,
     ProjectionMetadata, SourceLock, VerticalDatum,
 };
-pub use request::{MapEstimate, MapRequest, MapRequestError, Ratio, ReconstructionProfile};
+pub use request::{
+    MapEstimate, MapRequest, MapRequestError, Ratio, ReconstructionProfile, WHOLE_WORLD_SIDE_METERS,
+};
 pub use terrain::{
     Chunk, DecorationFamily, EcologicalPalette, EdgePassability, GroundMaterial,
     LandscapeAppearance, LandscapeChunk, LandscapeDecoration, LandscapePoint, LandscapePolicy,

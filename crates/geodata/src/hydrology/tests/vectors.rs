@@ -91,6 +91,26 @@ fn footprint_selects_all_intersecting_regions_without_enclosing_ocean() {
 }
 
 #[test]
+fn whole_world_footprint_selects_every_pinned_hydrorivers_region() {
+    let request = MapRequest {
+        requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
+        compression: aoe_map::Ratio::new(240, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    let footprint = project_river_footprint(request, 1024, &AtomicBool::new(false)).unwrap();
+    assert_eq!(
+        footprint.rivers().iter().copied().collect::<Vec<_>>(),
+        HYDRORIVERS_REGIONS.iter().collect::<Vec<_>>()
+    );
+    let sources = hydrology_vector_sources(footprint.rivers());
+    assert_eq!(sources.len(), 10);
+    assert!(
+        sources.iter().map(|source| source.bytes).sum::<u64>()
+            <= crate::MAX_HYDROLOGY_DOWNLOAD_BYTES
+    );
+}
+
+#[test]
 fn pinned_vector_selection_has_no_worldcover_or_catalog_inputs() {
     let sources = hydrology_vector_sources(&[&crate::HYDRORIVERS_REGIONS[0]]);
     assert_eq!(sources.len(), 2);

@@ -176,7 +176,8 @@ fn vector_packages_require_lakes_and_accept_multiple_regional_river_releases() {
         locks[0] = extra;
     });
     let both = relock(&|locks| {
-        let mut extra = locks[river(locks)].clone();
+        let index = river(locks);
+        let mut extra = locks[index].clone();
         extra.id = "hydrorivers-v1.0-af-shp".into();
         locks.push(extra);
     });

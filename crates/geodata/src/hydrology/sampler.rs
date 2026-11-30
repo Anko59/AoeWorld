@@ -4,7 +4,8 @@ use super::{
     GeodataError, HydrologyPage, MapRequest, ModernLandCoverPage, OpenTile, PAGE,
     RiverTopologyGrid, Tile, WORLD_COVER_NODATA, WORLD_COVER_PERMANENT_WATER, WORLD_COVER_WETLAND,
     hydrology_sampling::{
-        open_vector_source, projected_query_bounds, sample_worldcover_page, vector_features_with,
+        VectorSelection, open_vector_source, projected_query_bounds, sample_worldcover_page,
+        vector_features_with, visit_lake_batches,
     },
 };
 use aoe_map::{HydrologyEvidenceMethod, HydrologyKind};
@@ -215,9 +216,54 @@ impl Sampler {
         let right = -side / 2.0 + (f64::from(x) + f64::from(width)) * spacing + halo;
         let top = side / 2.0 - f64::from(y) * spacing + halo;
         let bottom = side / 2.0 - (f64::from(y) + f64::from(height)) * spacing - halo;
-        let bounds = projected_query_bounds([west, bottom, right, top], transform)?;
-        let lake_features =
-            vector_features_with([&self.lakes], &bounds, &projections.wgs84_to_local, None)?;
+        let bounds = projected_query_bounds(
+            [west, bottom, right, top],
+            transform,
+            self.request.is_whole_world().then_some(side),
+        )?;
+        // The global overview samples at about 20 km. Subpixel lakes at that
+        // scale can otherwise occupy a full sample and overload dense pages.
+        let minimum_area_km2 = self
+            .request
+            .is_whole_world()
+            .then(|| (spacing / 1_000.0).powi(2) / 16.0);
+        let rasterize = |features| {
+            rasterize_lakes(
+                features,
+                usize::from(width),
+                usize::from(height),
+                east[0] - spacing / 2.0,
+                north[0] + spacing / 2.0,
+                spacing,
+            )
+        };
+        let lake_kinds = if let Some(area) = minimum_area_km2 {
+            let mut merged = vec![None; east.len()];
+            visit_lake_batches(
+                &self.lakes,
+                &bounds,
+                &projections.wgs84_to_local,
+                area,
+                &mut |features| {
+                    for (destination, source) in merged.iter_mut().zip(rasterize(features)?) {
+                        if destination.is_none() {
+                            *destination = source;
+                        }
+                    }
+                    Ok(())
+                },
+            )?;
+            merged
+        } else {
+            rasterize(vector_features_with(
+                [&self.lakes],
+                &bounds,
+                &projections.wgs84_to_local,
+                VectorSelection::Lakes {
+                    minimum_area_km2: None,
+                },
+            )?)?
+        };
         let tiles_per_side = self
             .request
             .estimate()
@@ -228,21 +274,16 @@ impl Sampler {
             &self.rivers,
             &bounds,
             &projections.wgs84_to_local,
-            Some(river_floor),
+            VectorSelection::Rivers {
+                minimum_discharge: river_floor,
+                prioritize: self.request.is_whole_world(),
+            },
         )?;
         let reaches = river_features
             .iter()
             .filter_map(|feature| feature.river_reach.as_ref().and_then(reach_metadata))
             .collect::<Vec<_>>();
         let mut cells = Vec::new();
-        let lake_kinds = rasterize_lakes(
-            lake_features,
-            usize::from(width),
-            usize::from(height),
-            east[0] - spacing / 2.0,
-            north[0] + spacing / 2.0,
-            spacing,
-        )?;
         let classes = if self.tiles.is_empty() {
             // Explicit vector-only mode: zero is unobserved, never inferred land.
             vec![WORLD_COVER_NODATA; longitude.len()]

@@ -10,6 +10,21 @@ the creator displays the note. With rivers explicitly requires coverage and
 rejects an uncovered footprint. Without rivers explicitly requests an overview.
 Detailed regional elevation is an explicit choice and includes hydrology.
 
+The Whole world picker preset uses the landscape overview and selects all
+nine HydroRIVERS archives. Its 20,000 km square equirectangular projection
+includes both poles and spans 360 degrees of longitude. The projection
+distorts scale with latitude. Elevation uses ETOPO, and detailed regional
+preparation remains limited to regional selections.
+
+The global HYDE overview intersects source and target cells along meridians
+and parallels and weights each contribution by WGS84 surface area. A source
+cell with positive historical land use and zero usable land is recorded as
+unobserved. The pinned HYDE release has one such cell on the Patagonian coast.
+Global lake sampling keeps lakes at least one-sixteenth of a projected
+overview sample's area, approximately 24 km². Where a global river page
+exceeds its feature or geometry budget, it keeps the highest-discharge reaches
+that fit. Reach ID and catalog order break ties.
+
 Without a geographic worker, only Automatic terrain preparation without an
 explicit With rivers requirement permits procedural fallback. Its package and
 job record `geographic_worker_unavailable`. Explicit source preparation and

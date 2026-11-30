@@ -10,8 +10,8 @@ pub(super) use river_geometry::{RiverReachGeometry, line_position};
 #[cfg(test)]
 pub(super) use vectors::vector_features;
 pub(super) use vectors::{
-    VectorFeature, intersects, local_transform, open_vector_source, projected_query_bounds,
-    vector_features_with,
+    VectorFeature, VectorSelection, intersects, local_transform, open_vector_source,
+    projected_query_bounds, vector_features_with, visit_lake_batches,
 };
 #[cfg(test)]
 use vectors::{checked_geometry_bytes, page_bounds};
@@ -19,6 +19,9 @@ use vectors::{checked_geometry_bytes, page_bounds};
 const MAX_WORLD_COVER_WINDOW_PIXELS: usize = 4 * 1024 * 1024;
 const WORLD_COVER_BLOCK_PIXELS: usize = 2_048;
 type PixelGroups = BTreeMap<(usize, usize), Vec<(usize, usize, usize)>>;
+
+#[path = "sampling/ranked_rivers.rs"]
+mod ranked_rivers;
 
 pub(super) struct Bounds {
     pub(super) min_latitude: f64,

@@ -90,6 +90,36 @@ test("a dragged and resized geographic square is estimated and becomes the activ
   });
 });
 
+test("whole world selects the full geographic boundary at a playable compression", async ({
+  page,
+  request,
+}) => {
+  expect((await request.post("/maps/reset")).status()).toBe(204);
+  await gameAssets(page);
+  await setup(page);
+  const estimate = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/maps/estimate" &&
+      response.request().postDataJSON()?.requested_side_meters === 20_000_000,
+  );
+  await page.getByLabel("Map size", { exact: true }).selectOption("20000");
+  await expect(page.getByLabel("Starting latitude")).toHaveValue("0");
+  await expect(page.getByLabel("Starting longitude")).toHaveValue("0");
+  await expect(page.getByLabel("Map compression")).toHaveValue("240");
+  await expect(page.locator("#chosen-location")).toHaveText("Whole world");
+  await expect(page.locator("#world-selection-box")).toHaveAttribute("d", "M0,0L720,0L720,360L0,360Z");
+  await expect(page.locator('[data-corner="se"]')).toBeHidden();
+  await expect(page.locator("#locator-zoom-in")).toBeDisabled();
+  expect(await (await estimate).json()).toMatchObject({ tiles_per_side: 41_667 });
+  await page.reload();
+  await page.getByRole("button", { name: "Single Player", exact: true }).click();
+  await expect(page.getByLabel("Map size", { exact: true })).toHaveValue("20000");
+  await page.locator('[data-preset="paris"]').click();
+  await expect(page.getByLabel("Map size", { exact: true })).toHaveValue("480");
+  await expect(page.getByLabel("Map compression")).toHaveValue("30");
+  await expect(page.getByLabel("Starting latitude")).not.toHaveValue("0");
+});
+
 test("world view places a new region, and the keyboard can move and resize it", async ({
   page,
   request,

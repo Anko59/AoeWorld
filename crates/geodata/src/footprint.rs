@@ -1,4 +1,4 @@
-use crate::{GeodataError, local_aeqd_definition};
+use crate::GeodataError;
 use aoe_map::MapRequest;
 use gdal::spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef};
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,28 @@ pub fn projected_footprint(
     let request = request
         .normalized()
         .map_err(aoe_map::MapPackageError::from)?;
+    if request.is_whole_world() {
+        let mut boundary = Vec::with_capacity(usize::from(samples_per_edge) * 4 + 1);
+        let count = i64::from(samples_per_edge);
+        for edge in 0..4 {
+            for sample in 0..count {
+                let longitude = (sample * 3_600_000_000 / count - 1_800_000_000) as i32;
+                let latitude = (sample * 1_800_000_000 / count - 900_000_000) as i32;
+                let (longitude_e7, latitude_e7) = match edge {
+                    0 => (longitude, 900_000_000),
+                    1 => (1_800_000_000, -latitude),
+                    2 => (-longitude, -900_000_000),
+                    _ => (-1_800_000_000, latitude),
+                };
+                boundary.push(GeographicPoint {
+                    longitude_e7,
+                    latitude_e7,
+                });
+            }
+        }
+        boundary.push(boundary[0]);
+        return Ok(boundary);
+    }
     let estimate = request.estimate().map_err(aoe_map::MapPackageError::from)?;
     let side = estimate.effective_side_meters as f64;
     let half = side / 2.0;
@@ -52,7 +74,7 @@ pub fn projected_footprint(
         }
     }
     coordinates.push((-half, half));
-    let definition = local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+    let definition = crate::request_projection(request)?;
     coordinates
         .into_iter()
         .map(|(east, north)| inverse_project_e7(&definition, east, north))
@@ -69,10 +91,16 @@ pub fn projection_distortion(request: MapRequest) -> Result<ProjectionDistortion
         .map_err(aoe_map::MapPackageError::from)?;
     let estimate = request.estimate().map_err(aoe_map::MapPackageError::from)?;
     let side = estimate.effective_side_meters as f64;
-    let half = side / 2.0;
     let cells = f64::from(DISTORTION_GRID_CELLS_PER_SIDE);
-    let segment = side / cells;
-    let definition = local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+    let inset = if request.is_whole_world() {
+        0.5 / cells
+    } else {
+        0.0
+    };
+    let interior_side = side * (1.0 - 2.0 * inset);
+    let half = interior_side / 2.0;
+    let segment = interior_side / cells;
+    let definition = crate::request_projection(request)?;
     let mut min_error = i64::MAX;
     let mut max_error = i64::MIN;
     let mut previous_row = Vec::with_capacity(usize::from(DISTORTION_GRID_CELLS_PER_SIDE) + 1);
@@ -255,6 +283,10 @@ fn normalized_longitude_e7(value: f64) -> Result<i32, GeodataError> {
     i32::try_from((value + 1_800_000_000).rem_euclid(full_turn) - 1_800_000_000)
         .map_err(|_| GeodataError::Coordinate)
 }
+
+#[cfg(test)]
+#[path = "footprint/tests/whole_world.rs"]
+mod whole_world_tests;
 
 #[cfg(test)]
 mod tests {

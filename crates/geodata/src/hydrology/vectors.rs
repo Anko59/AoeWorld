@@ -201,8 +201,7 @@ pub(crate) fn project_river_footprint(
         .estimate()
         .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
     let side = estimate.effective_side_meters as f64;
-    let definition =
-        crate::local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+    let definition = crate::request_projection(request)?;
     let mut local =
         SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
     let mut geographic = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;
@@ -222,8 +221,11 @@ pub(crate) fn project_river_footprint(
             let east = -side / 2.0 + f64::from(x + width) * spacing + halo;
             let top = side / 2.0 - f64::from(y) * spacing + halo;
             let bottom = side / 2.0 - f64::from(y + height) * spacing - halo;
-            let bounds =
-                hydrology_sampling::projected_query_bounds([west, bottom, east, top], &transform)?;
+            let bounds = hydrology_sampling::projected_query_bounds(
+                [west, bottom, east, top],
+                &transform,
+                request.is_whole_world().then_some(side),
+            )?;
             for (selected, region) in selected.iter_mut().zip(&HYDRORIVERS_REGIONS) {
                 *selected |= bounds
                     .iter()

@@ -1,6 +1,6 @@
 use super::values::{
-    RasterValue, classify_land_lake_value, classify_raster_value, quantity_value,
-    validate_target_geography,
+    RasterValue, classify_land_lake_value, classify_raster_value, incompatible_zero_land_area,
+    quantity_value, validate_target_geography,
 };
 use super::{
     HYDE_600_MEMBERS, HydeAreaState, HydeGeographicPoint, HydeSourceAreaCell, HydeTargetAreaCell,
@@ -329,7 +329,7 @@ impl ArchiveReader {
             for row in 0..window.height {
                 for column in 0..window.width {
                     let index = row * window.width + column;
-                    let state = classify_land_lake_value(land_lake[index])?;
+                    let mut state = classify_land_lake_value(land_lake[index])?;
                     let (crop, grazing, population, valid_area) = if state == HydeAreaState::Land {
                         let (Some(crop), Some(grazing), Some(population), Some(valid_area)) = (
                             quantity_value(crop[index])?,
@@ -349,12 +349,17 @@ impl ArchiveReader {
                                 "HYDE valid-land area exceeds spherical source-cell area",
                             ));
                         }
-                        (
-                            Some(crop),
-                            Some(grazing),
-                            Some(population),
-                            Some(valid_area),
-                        )
+                        if incompatible_zero_land_area(crop, grazing, population, valid_area) {
+                            state = HydeAreaState::NoData;
+                            (None, None, None, None)
+                        } else {
+                            (
+                                Some(crop),
+                                Some(grazing),
+                                Some(population),
+                                Some(valid_area),
+                            )
+                        }
                     } else {
                         (None, None, None, None)
                     };

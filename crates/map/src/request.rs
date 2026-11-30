@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 pub const MIN_SIDE_METERS: u64 = 250;
 pub const MAX_SIDE_METERS: u64 = 10_000_000;
+/// Nominal side of the square projection that covers the entire Earth.
+pub const WHOLE_WORLD_SIDE_METERS: u64 = 20_000_000;
 pub const MIN_TILES_PER_SIDE: u64 = 64;
 pub const MAX_TILES_PER_SIDE: u64 = 262_144;
 
@@ -73,22 +75,13 @@ impl Default for MapRequest {
 }
 
 impl MapRequest {
-    pub fn normalized(mut self) -> Result<Self, MapRequestError> {
-        if self.schema_version != 1 {
-            return Err(MapRequestError::UnsupportedSchema);
-        }
-        if !(-900_000_000..=900_000_000).contains(&self.center_latitude_e7) {
-            return Err(MapRequestError::InvalidLatitude);
-        }
-        self.center_longitude_e7 = normalize_longitude(self.center_longitude_e7);
-        if !(MIN_SIDE_METERS..=MAX_SIDE_METERS).contains(&self.requested_side_meters) {
-            return Err(MapRequestError::InvalidSide);
-        }
-        self.compression = Ratio::new(self.compression.numerator, self.compression.denominator)?;
-        if self.year_ce != 600 {
-            return Err(MapRequestError::UnsupportedYear);
-        }
-        self.estimate().map(|_| self)
+    pub fn is_whole_world(self) -> bool {
+        self.requested_side_meters == WHOLE_WORLD_SIDE_METERS
+    }
+
+    pub fn normalized(self) -> Result<Self, MapRequestError> {
+        let request = self.normalized_without_estimate()?;
+        request.estimate().map(|_| request)
     }
 
     pub fn estimate(self) -> Result<MapEstimate, MapRequestError> {
@@ -186,7 +179,10 @@ impl MapRequest {
             return Err(MapRequestError::InvalidLatitude);
         }
         self.center_longitude_e7 = normalize_longitude(self.center_longitude_e7);
-        if !(MIN_SIDE_METERS..=MAX_SIDE_METERS).contains(&self.requested_side_meters) {
+        if self.is_whole_world() {
+            self.center_latitude_e7 = 0;
+            self.center_longitude_e7 = 0;
+        } else if !(MIN_SIDE_METERS..=MAX_SIDE_METERS).contains(&self.requested_side_meters) {
             return Err(MapRequestError::InvalidSide);
         }
         self.compression = Ratio::new(self.compression.numerator, self.compression.denominator)?;
@@ -213,7 +209,7 @@ pub enum MapRequestError {
     UnsupportedSchema,
     #[error("latitude must be within WGS84 bounds")]
     InvalidLatitude,
-    #[error("side length must be 250 m through 10,000 km")]
+    #[error("side length must be 250 m through 10,000 km or the 20,000 km whole-world preset")]
     InvalidSide,
     #[error("compression must be within 1:1 through 10,000:1")]
     InvalidCompression,
@@ -249,6 +245,10 @@ fn gcd(mut left: u32, mut right: u32) -> u32 {
     }
     left
 }
+
+#[cfg(test)]
+#[path = "request/tests/whole_world.rs"]
+mod whole_world_tests;
 
 #[cfg(test)]
 mod tests {
