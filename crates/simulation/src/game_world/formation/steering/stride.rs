@@ -3,15 +3,18 @@
 //! carry, so it covers the same ground in fewer, longer steps. Fighters and
 //! anything on a screen (`visibility/views.rs`) step every tick.
 //! A formation strides on its leader's phase, so an unseen group steps as one
-//! block, and its targets are prepared, on one tick in four.
+//! block, and its targets are prepared, on one tick in four; in sixteen once
+//! its leader waits for a route or has none left (`stride_of`).
 use super::*;
 
 /// Reference ticks between two steps of an unseen mover (`WorldConfig::ticks`).
 pub(crate) const STRIDE: u64 = 4;
 /// Reference ticks between two steps of an unseen group whose leader waits
-/// for its route: it only settles into its slots around a still anchor. On
-/// the owner's Anatolia 4 (99 AIs) about 70% of moving groups wait, and half
-/// of the group steering was spent on them (#978).
+/// for its route or has finished it: it only settles into its slots around a
+/// still anchor. On the owner's Anatolia 4 (99 AIs) about 70% of moving
+/// groups wait, and half of the group steering was spent on them (#978); at
+/// 250k units 87% of live groups had finished their route (#1189). Only the
+/// waiting groups skip banking: their slots do not move at all.
 pub(crate) const WAITING_STRIDE: u64 = 16;
 
 impl GameWorld {
