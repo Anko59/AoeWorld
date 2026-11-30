@@ -136,7 +136,9 @@ impl GameWorld {
 
     /// `bank_rest` for every steered member of the resting group led by
     /// `leader`: one group lookup, and a member's credit computed once per
-    /// kind, owner and road state.
+    /// kind, owner and road state. The steering banks all resting groups at
+    /// once (`bank_resting_groups`); tests bank one.
+    #[cfg(test)]
     pub(crate) fn bank_group_rest(&mut self, leader: EntityId) {
         let Some(mut group) = self.formations.remove(&leader) else {
             return;
