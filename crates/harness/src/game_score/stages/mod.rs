@@ -5,6 +5,7 @@
 //! its time budget writes a checkpoint, a stage list of where it stopped, and the next job lays the
 //! checkpoint and plays on. The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
+pub(crate) mod nightly;
 #[cfg(test)]
 mod tests;
 
@@ -97,6 +98,10 @@ pub(crate) struct Options {
     /// The checkpoint to resume from (a stored list); omitted, a fresh start.
     #[arg(long)]
     from: Option<PathBuf>,
+    /// Resume from `checkpoint.json` of the output directory when one is there: the legs of the
+    /// nightly chain all run the same command.
+    #[arg(long)]
+    resume: bool,
     /// Minutes this job may play before it writes a checkpoint; omitted, the stages file's.
     #[arg(long)]
     budget_minutes: Option<u64>,
@@ -131,10 +136,25 @@ pub(crate) fn run(options: Options) -> Result<()> {
     let root = std::env::current_dir()?;
     let stages = Stages::read(&root)?;
     let (locations, pool) = (Locations::read(&root)?, Pool::read(&root)?);
-    let resumed: Option<Stored> = match &options.from {
+    let checkpoint = options.out.join("checkpoint.json");
+    let from = options
+        .from
+        .clone()
+        .or_else(|| (options.resume && checkpoint.is_file()).then_some(checkpoint));
+    let resumed: Option<Stored> = match &from {
         Some(path) => Some(serde_json::from_slice(&fs::read(path)?)?),
         None => None,
     };
+    if let Some(stored) = &resumed
+        && stored.list.version != aoe_simulation::STAGE_VERSION
+    {
+        return Err(format!(
+            "benchmark-stages: the checkpoint is a stage list of version {}, this code reads {}: play the game again from the start",
+            stored.list.version,
+            aoe_simulation::STAGE_VERSION
+        )
+        .into());
+    }
     let place = match (&resumed, &options.place) {
         (Some(stored), _) => stored.place.clone(),
         (None, Some(place)) => place.clone(),
@@ -147,6 +167,17 @@ pub(crate) fn run(options: Options) -> Result<()> {
         .find(|pooled| pooled.id == place)
         .map(|pooled| pooled.package_hash.clone())
         .ok_or_else(|| format!("benchmark-stages: {place} is not in the pool"))?;
+    // A checkpoint lies on the map it was played on: another map is another game.
+    if let Some(stored) = resumed
+        .as_ref()
+        .filter(|stored| stored.package_hash != package_hash)
+    {
+        return Err(format!(
+            "benchmark-stages: the checkpoint was played on map {}, the pool now has {package_hash} for {place}",
+            stored.package_hash
+        )
+        .into());
+    }
     let package_directory = options
         .package_directory
         .clone()
@@ -167,7 +198,19 @@ pub(crate) fn run(options: Options) -> Result<()> {
         .build()?;
     runtime.block_on(async {
         let (game, start) = match &resumed {
-            Some(stored) => (HeadlessMatch::from_stage(&plan, &stored.list).await?.0, stored.tick),
+            Some(stored) => {
+                let (game, applied) = HeadlessMatch::from_stage(&plan, &stored.list).await?;
+                // A unit sheltered in a building, or on ground that closed, finds no room.
+                eprintln!(
+                    "benchmark-stages: laid the checkpoint of tick {}: {} buildings and {} units placed, {} and {} skipped",
+                    stored.tick,
+                    applied.buildings_placed,
+                    applied.units_placed,
+                    applied.buildings_skipped,
+                    applied.units_skipped
+                );
+                (game, stored.tick)
+            }
             None => (HeadlessMatch::start(&plan).await?, 0),
         };
         let began = Instant::now();
@@ -186,17 +229,20 @@ pub(crate) fn run(options: Options) -> Result<()> {
                 .gameplay()
                 .inspect_scale_world(|world| world.stage_list())
                 .await;
-            let name = stage.map_or("checkpoint", |stage| stage.id.as_str());
-            let stored = Stored {
+            let stored = |name: &str| Stored {
                 place: place.clone(),
                 package_hash: package_hash.clone(),
                 commit: commit.clone(),
                 stage: name.to_owned(),
                 tick,
-                list,
+                list: list.clone(),
             };
-            write(&options.out, name, &stored)?;
+            if let Some(stage) = stage {
+                write(&options.out, &stage.id, &stored(&stage.id))?;
+            }
+            // Out of time on a stage tick too: the next job resumes from the checkpoint alone.
             if out_of_time && tick < last {
+                write(&options.out, "checkpoint", &stored("checkpoint"))?;
                 eprintln!(
                     "benchmark-stages: out of time at tick {tick} after {:.0} min; the next job resumes from checkpoint.json",
                     began.elapsed().as_secs_f64() / 60.0

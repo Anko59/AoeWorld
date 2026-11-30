@@ -58,7 +58,8 @@
         ".github/workflows/nightly.yml", ".github/workflows/weekly.yml",
         ".github/workflows/game-map.yml", ".github/workflows/e2e-repeat.yml",
         ".github/workflows/cache-trim.yml", ".github/workflows/post-push.yml",
-        ".github/workflows/dev-status.yml",
+        ".github/workflows/dev-status.yml", ".github/workflows/benchmark-nightly.yml",
+        ".github/workflows/benchmark-leg.yml",
         ".github/CODEOWNERS", ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"
       ]
     },

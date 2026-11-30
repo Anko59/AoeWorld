@@ -1,0 +1,206 @@
+//! The commands the nightly workflow runs around `benchmark-stages` (#1109, step 5b).
+//!
+//! - `plan`: the place of the day, its map, and the key of the game code: the workflow skips
+//!   the night when a game of that key on that place is already stored.
+//! - `fetch`: the map of the place, from its archive in the private draft release
+//!   `benchmark-pool`, refused if that release is not a draft.
+//! - `summary`: the morning summary, from the stage lists the chain wrote.
+use super::{Stored, place_of_the_day};
+use crate::game_score::pool::{Locations, Pool};
+use std::{
+    fmt::Write as _,
+    fs,
+    io::Write as _,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// The private draft release that holds the archived maps of the pool.
+const RELEASE: &str = "benchmark-pool";
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct Planned {
+    pub(crate) place: String,
+    pub(crate) package_hash: String,
+    pub(crate) key: String,
+    /// The archive of the place's map in the draft release.
+    pub(crate) archive: String,
+}
+
+pub(crate) fn archive_name(place: &str, package_hash: &str) -> String {
+    format!(
+        "{place}-{}.tar.gz",
+        &package_hash[..16.min(package_hash.len())]
+    )
+}
+
+/// What tonight plays, for the day `day` (days since 1970).
+pub(crate) fn plan(root: &Path, day: u64) -> Result<Planned> {
+    let (locations, pool) = (Locations::read(root)?, Pool::read(root)?);
+    let place = place_of_the_day(&locations, &pool, day).ok_or("the pool has no good place")?;
+    let package_hash = pool
+        .places
+        .iter()
+        .find(|pooled| pooled.id == place)
+        .map(|pooled| pooled.package_hash.clone())
+        .ok_or("the place of the day is not in the pool")?;
+    let key = crate::game_score::pr::game_key(root, "HEAD", &package_hash)?;
+    Ok(Planned {
+        archive: archive_name(&place, &package_hash),
+        place,
+        package_hash,
+        key,
+    })
+}
+
+/// Appends `name=value` lines to the file GitHub Actions reads a step's outputs from, if any.
+fn outputs(lines: &[(&str, &str)]) -> Result<()> {
+    for (name, value) in lines {
+        println!("{name}={value}");
+    }
+    if let Some(path) = std::env::var_os("GITHUB_OUTPUT") {
+        let mut file = fs::OpenOptions::new().append(true).open(path)?;
+        for (name, value) in lines {
+            writeln!(file, "{name}={value}")?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn run_plan() -> Result<()> {
+    let root = std::env::current_dir()?;
+    let planned = plan(&root, super::days_since_1970())?;
+    outputs(&[
+        ("place", &planned.place),
+        ("package_hash", &planned.package_hash),
+        ("key", &planned.key),
+        ("archive", &planned.archive),
+    ])
+}
+
+fn gh(args: &[&str]) -> Result<Vec<u8>> {
+    let output = Command::new("gh").args(args).output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "gh {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .into());
+    }
+    Ok(output.stdout)
+}
+
+/// Downloads and unpacks the map of `place` into `out`; refuses a release that is not a draft.
+pub(crate) fn run_fetch(place: &str, package_hash: &str, out: &Path) -> Result<()> {
+    let repository =
+        std::env::var("GITHUB_REPOSITORY").unwrap_or_else(|_| "Anko59/AoeWorld".into());
+    // `gh` 2.23 (the job image) has no `--slurp`: each page is filtered to the one release.
+    let filter = format!(
+        ".[] | select(.tag_name == \"{RELEASE}\") | {{draft, assets: [.assets[] | {{name, id}}]}}"
+    );
+    let found = gh(&[
+        "api",
+        &format!("repos/{repository}/releases?per_page=100"),
+        "--paginate",
+        "--jq",
+        &filter,
+    ])?;
+    let release: serde_json::Value = String::from_utf8_lossy(&found)
+        .lines()
+        .next()
+        .map(serde_json::from_str)
+        .transpose()?
+        .ok_or_else(|| format!("no release {RELEASE} is visible to this token"))?;
+    // The maps carry a CC BY-SA 4.0 layer: a release that is public must not be used.
+    if release["draft"] != true {
+        return Err(format!("release {RELEASE} is not a draft: it must never be published").into());
+    }
+    let name = archive_name(place, package_hash);
+    let asset = release["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|asset| asset["name"] == name.as_str())
+        .and_then(|asset| asset["id"].as_u64())
+        .ok_or_else(|| format!("release {RELEASE} has no asset {name}"))?;
+    let bytes = gh(&[
+        "api",
+        &format!("repos/{repository}/releases/assets/{asset}"),
+        "-H",
+        "Accept: application/octet-stream",
+    ])?;
+    fs::create_dir_all(out)?;
+    let archive = out.join(&name);
+    fs::write(&archive, bytes)?;
+    let status = Command::new("tar")
+        .arg("-xzf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(out)
+        .status()?;
+    fs::remove_file(&archive)?;
+    if !status.success() || !out.join(format!("{package_hash}.json")).is_file() {
+        return Err(format!("the archive {name} does not hold the map {package_hash}").into());
+    }
+    eprintln!("benchmark-nightly: map of {place} in {}", out.display());
+    Ok(())
+}
+
+/// The morning summary of the lists in `directory`, in Markdown.
+pub(crate) fn summary(stored: &[Stored]) -> String {
+    let Some(first) = stored.first() else {
+        return "### Nightly benchmark game\n\nNo stage was written: the game did not reach its first stage.\n".to_owned();
+    };
+    let mut out = format!(
+        "### Nightly benchmark game\n\nPlace `{}`, map `{}`, commit `{}`.\n\n| stage | tick | players | buildings | units |\n|---|---|---|---|---|\n",
+        first.place,
+        &first.package_hash[..12.min(first.package_hash.len())],
+        &first.commit[..12.min(first.commit.len())]
+    );
+    for one in stored {
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {} | {} |",
+            one.stage,
+            one.tick,
+            one.list.players.len(),
+            one.list.buildings.len(),
+            one.list.units.len()
+        );
+    }
+    if stored.iter().any(|one| one.stage == "checkpoint") {
+        out.push_str("\nThe chain ran out of jobs before the last stage: the last line is where it stopped.\n");
+    }
+    out
+}
+
+pub(crate) fn run_summary(directory: &Path) -> Result<()> {
+    let mut stored: Vec<Stored> = Vec::new();
+    let mut paths: Vec<PathBuf> = fs::read_dir(directory)
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok().map(|e| e.path()))
+                .collect()
+        })
+        .unwrap_or_default();
+    paths.sort();
+    for path in paths
+        .iter()
+        .filter(|path| path.extension().is_some_and(|e| e == "json"))
+    {
+        stored.push(serde_json::from_slice(&fs::read(path)?)?);
+    }
+    stored.sort_by_key(|one| one.tick);
+    let text = summary(&stored);
+    print!("{text}");
+    if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        fs::OpenOptions::new()
+            .append(true)
+            .open(path)?
+            .write_all(text.as_bytes())?;
+    }
+    Ok(())
+}

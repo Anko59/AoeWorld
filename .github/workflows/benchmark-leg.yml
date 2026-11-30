@@ -1,0 +1,49 @@
+name: AoeWorld benchmark game leg
+
+# One job of the nightly benchmark game's chain (benchmark-nightly.yml, docs/scale/benchmark-stages.md): it
+# fetches the map of the place from the private draft release `benchmark-pool`, takes the lists the previous
+# leg left in the Actions cache, plays on until the last stage or its budget, and leaves its lists in the
+# cache for the next leg. Maps and lists stay in caches and the draft only: one map layer is CC BY-SA 4.0
+# (docs/geodata/licences.md).
+on:
+  workflow_call:
+    inputs:
+      leg: { type: number, required: true }
+      place: { type: string, required: true }
+      package_hash: { type: string, required: true }
+    outputs:
+      done:
+        description: "'true' when the game reached its last stage (no checkpoint left)."
+        value: ${{ jobs.play.outputs.done }}
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    # A draft release is listed only to a token that can push; this job writes nothing.
+    permissions:
+      contents: write
+    outputs:
+      done: ${{ steps.done.outputs.done }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: dev, persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      - run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ inputs.place }} --package-hash ${{ inputs.package_hash }}"
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - if: inputs.leg > 1
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: .cache/benchmark/stages
+          key: benchmark-chain-${{ github.run_id }}-${{ inputs.leg - 1 }}
+      - run: make benchmark-stages BENCHMARK_STAGES_ARGS="--place ${{ inputs.place }} --package-directory .cache/benchmark/map --resume"
+      - uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: .cache/benchmark/stages
+          key: benchmark-chain-${{ github.run_id }}-${{ inputs.leg }}
+      - id: done
+        run: echo "done=$([ -f .cache/benchmark/stages/checkpoint.json ] && echo false || echo true)" >> "$GITHUB_OUTPUT"

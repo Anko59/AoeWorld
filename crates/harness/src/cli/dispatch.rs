@@ -60,6 +60,15 @@ pub(super) fn run(
         Command::GameMap(options) => game_map::run(options)?,
         Command::BenchmarkPool(options) => game_score::pool::make(options)?,
         Command::BenchmarkStages(options) => game_score::stages::run(options)?,
+        Command::BenchmarkNightlyPlan => game_score::stages::nightly::run_plan()?,
+        Command::BenchmarkNightlyFetch {
+            place,
+            package_hash,
+            out,
+        } => game_score::stages::nightly::run_fetch(&place, &package_hash, &out)?,
+        Command::BenchmarkNightlySummary { directory } => {
+            game_score::stages::nightly::run_summary(&directory)?
+        }
         Command::BenchmarkPoolCheck => game_score::pool::check(&std::env::current_dir()?)?,
         Command::ScopeCheck { revision } => {
             gates::scopes::inspect(Path::new("."), revision.as_deref())?
