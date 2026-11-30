@@ -145,6 +145,7 @@ async fn play(
         seed: options.seed,
         late_game_percent: None,
         record_orders: false,
+        human: false,
     };
     eprintln!(
         "balance-match: setting up {seats} seats on {}",

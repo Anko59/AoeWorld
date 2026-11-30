@@ -63,6 +63,8 @@ impl Game {
                 seed: plan.seed,
                 late_game_percent: scenario.late_percent(plan.late_percent),
                 record_orders: plan.record_orders,
+                // Seat 0 is the scripted person: what a browser costs the server is measured.
+                human: true,
             })
             .await?,
         )))
@@ -90,6 +92,29 @@ impl Game {
         match self {
             Self::Match(game) => game.gameplay().inspect_scale_world(read).await,
             Self::Staged { world, .. } => read(world),
+        }
+    }
+
+    /// What the scripted person received since the last call, and the fan-out phases the server
+    /// spent on its viewers (microseconds: fanout_wait, viewers, frame, session_views, delivery).
+    async fn viewer(&self) -> (u64, u64, [u64; 5]) {
+        match self {
+            Self::Match(game) => {
+                let micros = game.take_viewer_micros();
+                let delivered = game.take_delivered().await;
+                (
+                    delivered.messages,
+                    delivered.bytes,
+                    [
+                        micros.fanout_wait,
+                        micros.viewers,
+                        micros.frame,
+                        micros.session_views,
+                        micros.delivery,
+                    ],
+                )
+            }
+            Self::Staged { .. } => (0, 0, [0; 5]),
         }
     }
 
@@ -138,6 +163,9 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
             })
             .await;
         digests.extend(digest);
+        // Outside the timed tick: a socket encodes on its own task.
+        let (messages, bytes, micros) = game.viewer().await;
+        recorder.viewer(messages, bytes, micros);
         if n % 500 == 0 {
             eprintln!(
                 "game score: {} {} workers, tick {n} of {}, {:.1} ms per tick so far",

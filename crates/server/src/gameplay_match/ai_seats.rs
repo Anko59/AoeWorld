@@ -165,7 +165,7 @@ impl GameplayService {
     }
 
     /// Makes the session's order budget count game ticks from now on.
-    async fn start_command_clock(&self, session: u64) {
+    pub(crate) async fn start_command_clock(&self, session: u64) {
         let tick = self.world.read().await.tick().0;
         if let Some(session) = self.sessions.lock().await.get_mut(&session) {
             session.command_tick = Some(tick);

@@ -476,7 +476,7 @@ mod seats;
 mod skirmish;
 mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};
-pub use headless::{HeadlessError, HeadlessMatch, HeadlessPlan};
+pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub use rules::{MatchError, MatchRules, StartUnits};
 use seats::place_villages;
 #[cfg(test)]
