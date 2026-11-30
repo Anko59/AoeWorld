@@ -26,6 +26,8 @@ help:
 	@echo '  make usage           What is left of each provider, and the last 7 days of the ledger'
 	@echo '  make geodata-bootstrap Acquire the configured overview source stack'
 	@echo '  make game-map        Make sure the owner\'s Anatolia map package exists; print its hash and directory (docs/geodata/licences.md)'
+	@echo '  make benchmark-pool  Make and check the map of every benchmark place; write gates/benchmark/pool.json'
+	@echo '  make benchmark-pool-check  Say whether the benchmark map pool still matches the map generator'
 	@echo '  make geodata-verify  Verify cached overview inputs without network access'
 	@echo '  AOE_MAP_REQUEST=... make map-estimate  Estimate a map request'
 	@echo '  AOE_MAP_REQUEST=... AOE_MAP_PACKAGE=... make map-generate  Create a self-contained package'

@@ -47,6 +47,10 @@ enum Command {
     GatesDocs,
     /// Make sure the owner's pinned map package exists locally; print its hash and directory (`make game-map`).
     GameMap(game_map::Options),
+    /// Make the map of every place of gates/benchmark/locations.json, check its start, write gates/benchmark/pool.json (`make benchmark-pool`).
+    BenchmarkPool(game_score::pool::MakeOptions),
+    /// Say whether gates/benchmark/pool.json still matches the map generator (`make benchmark-pool-check`); never fails for that.
+    BenchmarkPoolCheck,
     ScopeCheck {
         #[arg(long)]
         revision: Option<String>,

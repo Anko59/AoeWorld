@@ -1,0 +1,20 @@
+{
+ "doc": "The real places the nightly benchmark game is played on, one a day. Every place takes the recipe below; `make benchmark-pool` makes each map, checks it gives a good start and writes gates/benchmark/pool.json. Maps stay private (docs/geodata/licences.md). Recipe: docs/scale/benchmark-locations.md.",
+ "recipe": {"schema_version": 1, "requested_side_meters": 960000, "compression": {"numerator": 240, "denominator": 1}, "year_ce": 600, "seed": 1, "reconstruction_profile": "circa600_v1"},
+ "places": [
+  {"id": "anatolia", "name": "Central Anatolia", "center_latitude_e7": 390000000, "center_longitude_e7": 340000000},
+  {"id": "po-valley", "name": "Po valley and the Alps", "center_latitude_e7": 450000000, "center_longitude_e7": 105000000},
+  {"id": "rhineland", "name": "Rhineland and the Low Countries", "center_latitude_e7": 505000000, "center_longitude_e7": 70000000},
+  {"id": "paris-basin", "name": "Paris basin and the Loire", "center_latitude_e7": 480000000, "center_longitude_e7": 20000000},
+  {"id": "meseta", "name": "Iberian Meseta", "center_latitude_e7": 400000000, "center_longitude_e7": -40000000},
+  {"id": "danube", "name": "Middle Danube and the Balkans", "center_latitude_e7": 440000000, "center_longitude_e7": 210000000},
+  {"id": "pannonia", "name": "Pannonian plain", "center_latitude_e7": 470000000, "center_longitude_e7": 195000000},
+  {"id": "vistula", "name": "Vistula and the Polish plain", "center_latitude_e7": 520000000, "center_longitude_e7": 200000000},
+  {"id": "levant", "name": "Levant and Syria", "center_latitude_e7": 340000000, "center_longitude_e7": 375000000},
+  {"id": "mesopotamia", "name": "Tigris and Euphrates", "center_latitude_e7": 335000000, "center_longitude_e7": 440000000},
+  {"id": "caucasus", "name": "Caucasus and Armenia", "center_latitude_e7": 415000000, "center_longitude_e7": 445000000},
+  {"id": "zagros", "name": "Zagros and the Iranian plateau", "center_latitude_e7": 340000000, "center_longitude_e7": 500000000},
+  {"id": "thrace", "name": "Thrace and the Straits", "center_latitude_e7": 415000000, "center_longitude_e7": 270000000},
+  {"id": "england", "name": "Southern Britain and the Channel", "center_latitude_e7": 515000000, "center_longitude_e7": -10000000}
+ ]
+}

@@ -12,7 +12,7 @@ mod watch;
 pub(super) use ground::MapGround;
 #[cfg(test)]
 pub(super) use report::survey;
-pub(super) use report::survey_map;
+pub(super) use report::{necks, survey_map};
 pub(super) use survey::{
     Corridor, Grid, Ground, Saddle, across, anchors, clearance, corridor, flanks, saddles, steps,
 };
