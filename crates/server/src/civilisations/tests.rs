@@ -1,5 +1,5 @@
 use super::*;
-use aoe_simulation::Tech;
+use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_content_for};
 use std::collections::BTreeMap;
 
 fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
@@ -65,5 +65,79 @@ fn projects_counted_native_prerequisites_onto_supported_techs() {
         requirement.technologies,
         Tech::FeudalAge.bit() | Tech::DoubleBitAxe.bit()
     );
-    assert_eq!(requirement.required, 1);
+    assert_eq!(requirement.required, 2);
+
+    let row = NativeResearch {
+        required_count: 1,
+        ..row
+    };
+    assert_eq!(compile::projected_prerequisites(&row).unwrap().required, 1);
+}
+
+#[test]
+fn hidden_alternatives_do_not_skip_hand_cart_or_champion_predecessors() {
+    for (age_id, prior_id, age, prior) in [
+        (102, 213, Tech::CastleAge, Tech::Wheelbarrow),
+        (103, 217, Tech::ImperialAge, Tech::TwoHandedSwordsman),
+    ] {
+        let row = NativeResearch {
+            cost: Default::default(),
+            locations: vec![],
+            prerequisites: vec![age_id, prior_id, 9000],
+            required_count: 2,
+        };
+        let requirement = compile::projected_prerequisites(&row).unwrap();
+        assert_eq!(requirement.technologies, age.bit() | prior.bit());
+        assert_eq!(requirement.required, 2);
+    }
+}
+
+#[test]
+fn town_center_uses_construction_cost_and_operating_stats() {
+    let mut civ = invented(8, "Riverfolk", false);
+    let build_cost = Stockpile {
+        wood: 220,
+        stone: 75,
+        ..Stockpile::default()
+    };
+    for (id, hp, cost, seconds) in [
+        (109, 2100, Stockpile::default(), 95),
+        (621, 1800, build_cost, 140),
+    ] {
+        civ.tree.push(CivilisationTreeNode {
+            id,
+            name: "Meeting house".into(),
+            kind: TreeKind::Building,
+            available: true,
+            age: None,
+            building: None,
+            link: None,
+            link_kind: None,
+            trigger_tech: None,
+            node_type: None,
+        });
+        civ.objects.insert(
+            id,
+            NativeObject {
+                hp,
+                los_hundredths: 600,
+                footprint_hundredths: [400, 400],
+                garrison: 0,
+                speed_hundredths: None,
+                cost,
+                locations: vec![NativeLocation {
+                    building: 118,
+                    seconds,
+                    button: 11,
+                }],
+                required_tech: None,
+                combat: None,
+            },
+        );
+    }
+    let rules = civ.compile_rules();
+    let content = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
+    let town_center = &content.buildings[BuildingKind::TownCenter as usize];
+    assert_eq!(town_center.cost, build_cost);
+    assert_eq!(town_center.max_hp, 2100);
 }

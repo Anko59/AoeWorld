@@ -34,7 +34,12 @@ impl Civilisation {
             let available = self.shows(TreeKind::Building, id);
             rules.set_building_available(kind, essential || available);
             if available && let Some(row) = self.objects.get(&id) {
-                apply_building(&mut rules, kind, row);
+                let construction = if kind == BuildingKind::TownCenter {
+                    self.objects.get(&bindings::TOWN_CENTER_CONSTRUCTION)
+                } else {
+                    Some(row)
+                };
+                apply_building(&mut rules, kind, row, construction);
             }
         }
         for &(tech, id) in bindings::TECHS {
@@ -107,7 +112,12 @@ fn apply_unit(rules: &mut CivilisationRules, kind: UnitKind, row: &NativeObject)
     rules.set_unit(stat);
 }
 
-fn apply_building(rules: &mut CivilisationRules, kind: BuildingKind, row: &NativeObject) {
+fn apply_building(
+    rules: &mut CivilisationRules,
+    kind: BuildingKind,
+    row: &NativeObject,
+    construction: Option<&NativeObject>,
+) {
     let builtin = kind.rules();
     let armour = aoe_simulation::building_combat(kind);
     let native = row.combat.as_ref();
@@ -128,11 +138,9 @@ fn apply_building(rules: &mut CivilisationRules, kind: BuildingKind, row: &Nativ
     rules.set_building(
         kind,
         BuildingBaseline {
-            cost: row.cost,
-            seconds: row
-                .locations
-                .iter()
-                .find(|l| l.seconds > 0)
+            cost: construction.map_or(builtin.cost, |source| source.cost),
+            seconds: construction
+                .and_then(|source| source.locations.iter().find(|l| l.seconds > 0))
                 .map_or(builtin.build_seconds, |l| l.seconds as u32),
             hp: u16::try_from(row.hp)
                 .ok()
@@ -184,26 +192,22 @@ fn apply_research(rules: &mut CivilisationRules, tech: Tech, row: &NativeResearc
 
 pub(super) fn projected_prerequisites(row: &NativeResearch) -> Option<ResearchPrerequisites> {
     let mut technologies = 0;
-    let mut unmapped = 0;
     for &id in &row.prerequisites {
         if let Some(&(tech, _)) = bindings::TECHS
             .iter()
             .find(|(_, candidate)| *candidate == id)
         {
             technologies |= tech.bit();
-        } else {
-            unmapped += 1;
         }
     }
-    // Keep the number that must be among the represented research steps. Age
-    // and completed-building checks still handle hidden prerequisite triggers.
-    let required = row.required_count.saturating_sub(unmapped);
-    (required > 0 && u32::from(required) <= technologies.count_ones()).then_some(
-        ResearchPrerequisites {
-            technologies,
-            required: required as u8,
-        },
-    )
+    // Hidden alternatives have no completion state in the current gameplay.
+    // Keep the counted gate among mapped techs. Age and building gates are
+    // checked separately by the simulation.
+    let required = u32::from(row.required_count).min(technologies.count_ones());
+    (required > 0).then_some(ResearchPrerequisites {
+        technologies,
+        required: required as u8,
+    })
 }
 
 fn class_amount(classes: &[(i16, i16)], kind: i16) -> i16 {

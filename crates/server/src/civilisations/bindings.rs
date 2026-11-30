@@ -61,6 +61,10 @@ pub(super) const UNITS: &[(U, u16)] = &[
     (U::SiegeOnager, 588),
 ];
 
+// The operating Town Center supplies its combat stats and research location.
+// The separate construction object supplies the price and build time.
+pub(super) const TOWN_CENTER_CONSTRUCTION: u16 = 621;
+
 pub(super) const BUILDINGS: &[(B, u16)] = &[
     (B::TownCenter, 109),
     (B::House, 70),
