@@ -298,15 +298,20 @@ reference.
 
 ### What it costs
 
-Measured on a runner of GitHub Actions (`ubuntu-24.04`, four cores), through the `game-score` job
-of this change's own runs, in seconds:
+Measured on a runner of GitHub Actions (`ubuntu-24.04`, four cores) through the job's own runs on 2026-11-30
+(the games play eight at a time, `1,4` workers, in a container capped at 4 GiB; the memory of the eight is about
+1.7 GiB). The first run of this change had a cold Rust cache, which is the worst case; with a warm cache the
+release build loses the compile of the dependencies (about the 1 min 10 s that the merge base's build, which
+finds them, is shorter than the first build).
 
-| case | job | what it did |
+| case | job | its parts |
 | --- | --- | --- |
-| warm Rust cache, a hit for the merge base | to be measured | release build, then the branch's scenarios at 1 and 4 workers |
-| warm Rust cache, a miss for the merge base | to be measured | the same, then the merge base's build and its scenarios |
-| cold Rust cache | to be measured | the first run after a change of the lock file |
-| no map in the cache | to be measured | the build is skipped: "map unavailable" |
+| real map, no reference of `dev` for the merge base (run 46339598304) | 12 min 35 s | release build 3 min 59 s; the branch's eight runs 3 min 7 s (`natural` at one worker 187 s, 34 s of them its start; `late` 165 s; `march` 9 s; `battle` 28 s); the merge base's build 2 min 48 s and its two runs 1 min 49 s |
+| a reference exists for the merge base | about 7 min cold, 6 min warm (the parts above less the merge base's build and runs, 4 min 37 s) | release build, the branch's eight runs |
+| no map in the cache (run 46338450755) | 6 min 8 s | the release build, then "map unavailable" |
+
+`natural` keeps its 10,000 ticks: the miss path fits the budget of 12 minutes with a warm cache, and 1 against 4
+workers is not too slow on four cores, so neither the scenario nor the pair of worker counts was cut.
 
 ### Explaining a move that was intended
 
