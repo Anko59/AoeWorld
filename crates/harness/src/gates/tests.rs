@@ -1,6 +1,8 @@
 use super::*;
 use std::sync::OnceLock;
 
+mod scopes;
+
 fn registry() -> Registry {
     Registry::parse(include_bytes!("../../../../gates/registry.json")).expect("registry")
 }
@@ -405,7 +407,6 @@ fn a_change_without_rust_code_lists_only_the_checks_that_compile_nothing() {
         "test-wasm",
         "test-e2e",
         "perf-ci",
-        "perf-instructions",
         "perf-wasm-size",
     ] {
         assert!(client.gates.contains(&gate.to_owned()), "{gate}");

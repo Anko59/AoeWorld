@@ -30,6 +30,7 @@ jobs:
       exhaustive: ${{ steps.manifest.outputs.exhaustive }}
       static_parts: ${{ steps.manifest.outputs.static_parts }}
       unit_scope: ${{ steps.manifest.outputs.unit_scope }}
+      scopes: ${{ steps.manifest.outputs.scopes }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
@@ -85,7 +86,7 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: browser } }
       - run: make browser-check
-      - run: make test-wasm
+      - { if: "fromJSON(needs.select.outputs.scopes).browser == 'full'", run: make test-wasm }
       - { uses: ./.github/actions/rust-cache-save, with: { leg: browser } }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -142,8 +143,8 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
       - { if: "github.event_name == 'pull_request'", run: make perf-dev-reference, env: { GITHUB_TOKEN: "${{ github.token }}" } }
-      - run: make perf-ci
-      - run: make perf-pressure
+      - { run: make perf-ci, env: { AOE_PERF_SCOPE: "${{ fromJSON(needs.select.outputs.scopes).perf }}" } }
+      - { if: "fromJSON(needs.select.outputs.scopes).perf == 'full'", run: make perf-pressure }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: performance-report, path: reports/perf/, retention-days: 30, if-no-files-found: ignore }

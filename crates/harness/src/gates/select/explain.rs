@@ -1,14 +1,21 @@
 //! The decision as text an agent or a reviewer can read: one line per job.
-use super::{decide::UnitScope, local::LocalDecision};
+use super::{
+    decide::{Scopes, UnitScope},
+    local::LocalDecision,
+};
 use std::collections::BTreeMap;
 
-fn scope_line(parts: &[String], unit: &UnitScope) -> String {
-    format!(
+fn scope_line(parts: &[String], unit: &UnitScope, scopes: &Scopes) -> String {
+    let mut line = format!(
         "{}; static legs: {}; perf-smoke {}",
         unit.selection.line(),
         parts.join(", "),
         if unit.perf_smoke { "runs" } else { "skipped" }
-    )
+    );
+    if let Some(narrowed) = scopes.line() {
+        line.push_str(&format!("\n{narrowed}"));
+    }
+    line
 }
 
 /// What `make ci-explain` prints: the jobs in name order, then the unit scope.
@@ -17,13 +24,14 @@ pub(crate) fn text(
     reasons: &BTreeMap<String, String>,
     parts: &[String],
     unit: &UnitScope,
+    scopes: &Scopes,
 ) -> String {
     let mut out = String::new();
     for job in jobs.keys() {
         let reason = reasons.get(job).map_or("", String::as_str);
         out.push_str(&format!("{job}: {reason}\n"));
     }
-    out.push_str(&format!("{}\n", scope_line(parts, unit)));
+    out.push_str(&format!("{}\n", scope_line(parts, unit, scopes)));
     out
 }
 
@@ -41,6 +49,7 @@ pub(crate) fn markdown(
     reasons: &BTreeMap<String, String>,
     parts: &[String],
     unit: &UnitScope,
+    scopes: &Scopes,
 ) -> String {
     let mut out = String::from("## CI selection\n\n| job | runs | why |\n|---|---|---|\n");
     for (job, runs) in jobs {
@@ -50,6 +59,6 @@ pub(crate) fn markdown(
             if *runs { "**yes**" } else { "no" }
         ));
     }
-    out.push_str(&format!("\n{}\n", scope_line(parts, unit)));
+    out.push_str(&format!("\n{}\n", scope_line(parts, unit, scopes)));
     out
 }

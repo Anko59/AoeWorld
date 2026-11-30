@@ -6,19 +6,19 @@ use super::*;
 /// The jobs a pull request can narrow. `static` always runs; the post-merge jobs never do.
 const NARROWED: [&str; 4] = ["browser", "e2e", "target-performance", "fuzz-smoke"];
 
-struct Row {
-    change: &'static str,
-    paths: &'static [&'static str],
+pub(super) struct Row {
+    pub(super) change: &'static str,
+    pub(super) paths: &'static [&'static str],
     /// The narrowed jobs that run.
-    jobs: &'static [&'static str],
+    pub(super) jobs: &'static [&'static str],
     /// The crates whose unit tests run, or `None` for the whole workspace.
-    unit: Option<&'static [&'static str]>,
+    pub(super) unit: Option<&'static [&'static str]>,
     /// The legs of the `static` job.
-    parts: &'static [&'static str],
-    perf_smoke: bool,
+    pub(super) parts: &'static [&'static str],
+    pub(super) perf_smoke: bool,
 }
 
-const ALL_NARROWED: &[&str] = &NARROWED;
+pub(super) const ALL_NARROWED: &[&str] = &NARROWED;
 
 const ROWS: &[Row] = &[
     Row {
@@ -142,14 +142,6 @@ const ROWS: &[Row] = &[
         perf_smoke: false,
     },
     Row {
-        change: "a manifest or lock file of a crate outside the workspace",
-        paths: &["crates/sdk-python/Cargo.toml", "fuzz/Cargo.lock"],
-        jobs: ALL_NARROWED,
-        unit: None,
-        parts: &["checks", "unit"],
-        perf_smoke: true,
-    },
-    Row {
         change: "fuzz targets (outside the workspace)",
         paths: &["fuzz/fuzz_targets/drs.rs"],
         jobs: &["fuzz-smoke"],
@@ -216,30 +208,6 @@ const ROWS: &[Row] = &[
     Row {
         change: "make/, gates/ and the Makefile",
         paths: &["make/jobs.mk", "gates/registry.json", "Makefile"],
-        jobs: ALL_NARROWED,
-        unit: None,
-        parts: &["checks", "unit"],
-        perf_smoke: true,
-    },
-    Row {
-        change: "Cargo.lock",
-        paths: &["Cargo.lock"],
-        jobs: ALL_NARROWED,
-        unit: None,
-        parts: &["checks", "unit"],
-        perf_smoke: true,
-    },
-    Row {
-        change: "a crate manifest",
-        paths: &["crates/geodata/Cargo.toml"],
-        jobs: ALL_NARROWED,
-        unit: None,
-        parts: &["checks", "unit"],
-        perf_smoke: true,
-    },
-    Row {
-        change: "rust-toolchain.toml",
-        paths: &["rust-toolchain.toml"],
         jobs: ALL_NARROWED,
         unit: None,
         parts: &["checks", "unit"],
@@ -330,7 +298,7 @@ fn expected_jobs(row: &Row) -> BTreeSet<&'static str> {
 
 #[test]
 fn each_kind_of_change_runs_only_the_jobs_it_can_break() {
-    for row in ROWS {
+    for row in ROWS.iter().chain(super::tracks::TRACK_ROWS) {
         let decision = pull_request(row.paths);
         assert_eq!(running(&decision), expected_jobs(row), "{}", row.change);
         let skipped: Vec<_> = decision.jobs.iter().filter(|(_, r)| !**r).collect();
@@ -355,7 +323,7 @@ fn each_kind_of_change_runs_only_the_jobs_it_can_break() {
 
 #[test]
 fn each_kind_of_change_runs_the_unit_tests_of_the_crates_it_can_break() {
-    for row in ROWS {
+    for row in ROWS.iter().chain(super::tracks::TRACK_ROWS) {
         let decision = pull_request(row.paths);
         let scope = decision
             .unit

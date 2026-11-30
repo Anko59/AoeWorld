@@ -343,7 +343,7 @@ fn the_harness_test_targets_run_one_process_per_test() {
         let body = make.split_once(recipe).expect(recipe).1;
         let body = body.split("\n\n").next().unwrap();
         assert!(
-            body.contains("cargo nextest run --locked -p aoe-harness"),
+            body.contains("cargo nextest run --locked -p aoe-harness --build-jobs 1"),
             "{recipe}: {body}"
         );
         assert!(!body.contains("cargo test"), "{recipe}: {body}");

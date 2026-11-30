@@ -6,7 +6,8 @@
     "e2e": { "crates": ["aoe-client", "aoe-server"], "tests": false },
     "target-performance": {
       "crates": ["aoe-assets", "aoe-client", "aoe-protocol", "aoe-server", "aoe-simulation"],
-      "tests": false
+      "tests": false,
+      "kernels": ["aoe-assets", "aoe-protocol", "aoe-server", "aoe-simulation"]
     },
     "fuzz-smoke": {
       "crates": ["aoe-server", "aoeworld-fuzz", "aoeworld-python"],
@@ -37,15 +38,36 @@
       "effect": "harness",
       "globs": [
         "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", ".claude/**", ".agents/**", ".codex/**",
-        ".dsh/**", ".pi/**", "skills/**", "docs/agent-engineering.md", "docs/agent-runtimes.md"
+        ".dsh/**", ".pi/**", "skills/**", "docs/agent-*.md"
       ]
     },
     {
+      "effect": "bump",
+      "globs": [
+        "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docker/*.Dockerfile", "crates/*/Cargo.toml",
+        "crates/sdk-python/Cargo.lock", "fuzz/Cargo.toml", "fuzz/Cargo.lock"
+      ]
+    },
+    { "effect": "bump-light", "globs": ["ai/pyproject.toml", ".github/dependabot.yml"] },
+    {
+      "effect": "bump-light",
+      "globs": ["browser/package.json", "browser/package-lock.json"],
+      "jobs": ["browser"]
+    },
+    {
+      "effect": "harness",
+      "globs": [
+        ".github/workflows/nightly.yml", ".github/workflows/weekly.yml",
+        ".github/workflows/game-map.yml", ".github/workflows/e2e-repeat.yml",
+        ".github/workflows/cache-trim.yml", ".github/workflows/post-push.yml",
+        ".github/CODEOWNERS", ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"
+      ]
+    },
+    { "effect": "reads", "globs": ["gates/movement-caps.json"] },
+    {
       "effect": "everything",
       "globs": [
-        ".github/**", "make/**", "gates/**", "Makefile", "GNUmakefile", "Cargo.toml",
-        "Cargo.lock", "rust-toolchain.toml", "docker/**", ".dockerignore", "crates/*/Cargo.toml",
-        "crates/sdk-python/Cargo.lock", "fuzz/Cargo.toml", "fuzz/Cargo.lock"
+        ".github/**", "make/**", "gates/**", "Makefile", "GNUmakefile", "docker/**", ".dockerignore"
       ]
     },
     { "effect": "outside-workspace", "globs": [] },
@@ -53,12 +75,12 @@
     { "effect": "static", "globs": [".gitignore", "ai/**"] },
     { "effect": "reads", "globs": ["browser/**", "web/**"], "jobs": ["browser", "e2e"] },
     { "effect": "reads", "globs": ["baselines/**"], "jobs": ["target-performance"] },
+    { "effect": "reads", "globs": ["qa/**", "reports/**"] },
     {
-      "effect": "reads",
-      "globs": [
-        "docs/**", "README.md", "LICENSE", "THIRD_PARTY.md", "qa/**", "reports/**", "crates/**/*.md"
-      ]
-    }
+      "effect": "docs",
+      "globs": ["docs/**/*.md", "README.md", "LICENSE", "THIRD_PARTY.md", "**/*.md"]
+    },
+    { "effect": "reads", "globs": ["docs/**"] }
   ],
   "harness_modules": [
     {

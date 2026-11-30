@@ -125,6 +125,7 @@ fn a_local_check_is_not_a_ci_job() {
         &decision.reasons,
         &decision.static_parts,
         &decision.unit,
+        &decision.scopes,
     );
     assert!(!explained.contains("game score"), "{explained}");
 }

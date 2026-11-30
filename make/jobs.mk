@@ -179,7 +179,8 @@ test-harness: orchestrator-tools job-bootstrap
 
 test-harness-steps:
 	# Harness fixtures mutate process-global environment (PATH, GH_*, the stubs): one process per test, as test-unit and coverage run them, never threads of one process.
-	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --no-fail-fast --no-tests fail
+	# One compiler job: the harness binary and its test twin compile one after the other, peak 2.3 GiB of the 4 GiB container; two jobs peak at 3.9 GiB and four were OOM-killed.
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail
 
 test-unit-steps:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- test-unit
@@ -262,14 +263,14 @@ test-native-focused: job-bootstrap
 test-native-focused-steps:
 	@test -n "$$AOE_NATIVE_TEST_FILTER"
 	@test -n "$$AOE_NATIVE_TEST_PACKAGE"
-	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 2 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
 
 test-harness-focused: job-bootstrap
 	@$(JOB_RUN) test-harness-focused -- make --no-print-directory test-harness-focused-steps
 
 test-harness-focused-steps:
 	@test -n "$$HARNESS_TEST_FILTER"
-	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --no-fail-fast --no-tests fail "$$HARNESS_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail "$$HARNESS_TEST_FILTER"
 
 duel-check: job-bootstrap
 	@$(JOB_RUN) duel-check -- make --no-print-directory duel-check-steps
@@ -340,7 +341,7 @@ perf-ci-admitted: job-bootstrap
 
 perf-ci-steps:
 	@$(MAKE) --no-print-directory analysis-tools orchestrator-tools
-	@make --no-print-directory perf-wasm-size perf-instructions
+	@make --no-print-directory perf-wasm-size $(if $(filter size,$(AOE_PERF_SCOPE)),,perf-instructions)
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-ci
 
 perf-full: resource-bootstrap

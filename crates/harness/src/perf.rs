@@ -272,9 +272,12 @@ pub fn late_game(check: bool, instructions: bool, work_sleep: bool) -> Result<()
 }
 
 pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
+    let size_only =
+        mode == "ci" && crate::perf_size::scope_is_size(std::env::var("AOE_PERF_SCOPE").ok())?;
     let scenarios: &[Scenario] = match mode {
         "late-game" => &[],
         "smoke" => &[SMOKE],
+        "ci" if size_only => &[],
         "ci" => &[SMOKE, TARGET_DISTRIBUTED, TARGET_HOTSPOT],
         "full" => &[
             SMOKE,
@@ -296,11 +299,14 @@ pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
     // The late-game workload takes three runs of about nine minutes each. CI
     // measures it in target-performance (`ci`); the smoke gate checks the
     // network smoke scenario only, so it no longer repeats those 28 minutes.
-    if mode != "smoke" {
+    if mode != "smoke" && !size_only {
         workloads.push(late_game::measure()?);
     }
     let mut comparisons = Vec::new();
     let mut notes = Vec::new();
+    if size_only {
+        notes.push(crate::perf_size::SIZE_ONLY_NOTE.to_owned());
+    }
     for scenario in scenarios {
         let start = Instant::now();
         let offline = offline(*scenario)?;
@@ -364,14 +370,16 @@ pub fn run(mode: &str) -> Result<(), Box<dyn Error>> {
         }
     }
     if matches!(mode, "ci" | "full") {
-        match crate::perf_micro::comparisons() {
-            Ok((results, reference_notes)) => {
-                comparisons.extend(results);
-                notes.extend(reference_notes);
-            }
-            Err(error) => {
-                notes.push(format!("instruction measurements unavailable: {error}"));
-                comparisons.push(compare("instructions", None, Some(1)));
+        if !size_only {
+            match crate::perf_micro::comparisons() {
+                Ok((results, reference_notes)) => {
+                    comparisons.extend(results);
+                    notes.extend(reference_notes);
+                }
+                Err(error) => {
+                    notes.push(format!("instruction measurements unavailable: {error}"));
+                    comparisons.push(compare("instructions", None, Some(1)));
+                }
             }
         }
         match crate::perf_size::comparison() {

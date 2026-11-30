@@ -118,6 +118,23 @@ pub(crate) fn verdict(result: &Comparison) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// What a bundle-size-only report says in its notes.
+pub(crate) const SIZE_ONLY_NOTE: &str = "scope size: the change reaches no simulation, protocol, asset or server crate, so the instruction kernels and the network workloads were not run; the push to dev runs them";
+
+/// Whether `AOE_PERF_SCOPE` asks for the bundle-size comparison alone: the selection hands it to the
+/// performance job of a change that reaches it only through the client crates
+/// (`docs/ci-selection.md`). Unset or `full` runs everything; any other value is an error, never
+/// a silent fallback to less measurement.
+pub(crate) fn scope_is_size(scope: Option<String>) -> Result<bool, Box<dyn std::error::Error>> {
+    match scope.as_deref() {
+        None | Some("" | "full") => Ok(false),
+        Some("size") => Ok(true),
+        Some(other) => {
+            Err(format!("AOE_PERF_SCOPE must be `size` or `full`, not `{other}`").into())
+        }
+    }
+}
+
 #[path = "perf_size/tests.rs"]
 #[cfg(test)]
 mod tests;

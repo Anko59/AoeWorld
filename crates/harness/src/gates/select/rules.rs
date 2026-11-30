@@ -21,6 +21,11 @@ pub(crate) struct JobRule {
     pub(crate) crates: Vec<String>,
     /// Whether the job runs the crates' tests, so their dev-dependencies count too.
     pub(crate) tests: bool,
+    /// The crates whose change needs the job's whole measurement: a change that reaches the
+    /// job only through other crates runs its cheap part (the bundle size of the performance
+    /// job). Empty: the job has one scope.
+    #[serde(default)]
+    pub(crate) kernels: Vec<String>,
 }
 
 /// A check `make ship` runs on the agent's machine, never a CI job: it runs when a changed
@@ -62,6 +67,15 @@ pub(crate) enum Effect {
     Static,
     /// A file some crate's tests may read: the crates whose sources name it run their tests.
     Reads,
+    /// Documentation: the checks that compile nothing, and no test, even one that names the file.
+    Docs,
+    /// A dependency file that compiles into the build (a manifest, a lock, the toolchain, the
+    /// images): alone in a change it runs the `checks` leg and nothing else; with other paths
+    /// it selects everything. `jobs` run in their cheap scope.
+    Bump,
+    /// A dependency file that compiles nothing (Python or npm manifests, the Dependabot
+    /// configuration): alone in a change it runs the `light` leg and the cheap scope of `jobs`.
+    BumpLight,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -107,6 +121,14 @@ pub(crate) enum Class {
     Static,
     Harness,
     Reads(Vec<String>),
+    Docs,
+    /// A dependency file (see [`Effect::Bump`]); `rule` names the glob and `compiles` says
+    /// whether the `checks` leg is needed. Outside a change that only bumps, it is `Everything`.
+    Bump {
+        rule: String,
+        compiles: bool,
+        jobs: Vec<String>,
+    },
     /// Owned by a crate; `jobs` are selected on top of the graph.
     Crate {
         name: String,
@@ -252,16 +274,22 @@ impl Rules {
                 }
                 continue;
             }
-            if !any(&rule.globs, path) {
+            // The label names the glob that matched, not the first glob of the rule.
+            let Some(label) = rule.globs.iter().find(|g| glob(g, path)) else {
                 continue;
-            }
-            let label = rule.globs.first().map_or("rule", String::as_str);
+            };
             return match rule.effect {
                 Effect::Harness => Class::Harness,
                 Effect::Everything => Class::Everything(format!("protected path {label}")),
                 Effect::Checks => Class::Checks,
                 Effect::Static => Class::Static,
                 Effect::Reads => Class::Reads(rule.jobs.clone()),
+                Effect::Docs => Class::Docs,
+                Effect::Bump | Effect::BumpLight => Class::Bump {
+                    rule: format!("protected path {label}"),
+                    compiles: rule.effect == Effect::Bump,
+                    jobs: rule.jobs.clone(),
+                },
                 Effect::OutsideWorkspace => unreachable!("handled above"),
             };
         }
