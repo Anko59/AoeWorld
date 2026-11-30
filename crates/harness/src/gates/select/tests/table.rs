@@ -6,19 +6,19 @@ use super::*;
 /// The jobs a pull request can narrow. `static` always runs; the post-merge jobs never do.
 const NARROWED: [&str; 4] = ["browser", "e2e", "target-performance", "fuzz-smoke"];
 
-struct Row {
-    change: &'static str,
-    paths: &'static [&'static str],
+pub(super) struct Row {
+    pub(super) change: &'static str,
+    pub(super) paths: &'static [&'static str],
     /// The narrowed jobs that run.
-    jobs: &'static [&'static str],
+    pub(super) jobs: &'static [&'static str],
     /// The crates whose unit tests run, or `None` for the whole workspace.
-    unit: Option<&'static [&'static str]>,
+    pub(super) unit: Option<&'static [&'static str]>,
     /// The legs of the `static` job.
-    parts: &'static [&'static str],
-    perf_smoke: bool,
+    pub(super) parts: &'static [&'static str],
+    pub(super) perf_smoke: bool,
 }
 
-const ALL_NARROWED: &[&str] = &NARROWED;
+pub(super) const ALL_NARROWED: &[&str] = &NARROWED;
 
 const ROWS: &[Row] = &[
     Row {
@@ -142,14 +142,6 @@ const ROWS: &[Row] = &[
         perf_smoke: false,
     },
     Row {
-        change: "a dependency bump: manifests and locks of the crates outside the workspace",
-        paths: &["crates/sdk-python/Cargo.toml", "fuzz/Cargo.lock"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["checks"],
-        perf_smoke: false,
-    },
-    Row {
         change: "fuzz targets (outside the workspace)",
         paths: &["fuzz/fuzz_targets/drs.rs"],
         jobs: &["fuzz-smoke"],
@@ -220,115 +212,6 @@ const ROWS: &[Row] = &[
         unit: None,
         parts: &["checks", "unit"],
         perf_smoke: true,
-    },
-    Row {
-        change: "a dependency bump: Cargo.lock",
-        paths: &["Cargo.lock"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["checks"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "a dependency bump: a crate manifest and the lock",
-        paths: &["crates/geodata/Cargo.toml", "Cargo.lock"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["checks"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "a dependency bump: the toolchain and the tool images",
-        paths: &["rust-toolchain.toml", "docker/rust-tools.Dockerfile"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["checks"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "a dependency bump: the browser tooling (npm)",
-        paths: &["browser/package.json", "browser/package-lock.json"],
-        jobs: &["browser"],
-        unit: Some(&[]),
-        parts: &["light"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "a dependency bump: the Python manifest",
-        paths: &["ai/pyproject.toml"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["light"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "a dependency bump: the Dependabot configuration",
-        paths: &[".github/dependabot.yml"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["light"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "a bump with a source file is no bump",
-        paths: &["Cargo.lock", "crates/geodata/src/lib.rs"],
-        jobs: ALL_NARROWED,
-        unit: None,
-        parts: &["checks", "unit"],
-        perf_smoke: true,
-    },
-    Row {
-        change: "a bump with a documentation file is no bump",
-        paths: &["Cargo.lock", "docs/new-guide.md"],
-        jobs: ALL_NARROWED,
-        unit: None,
-        parts: &["checks", "unit"],
-        perf_smoke: true,
-    },
-    Row {
-        change: "documentation a harness test names (no test runs)",
-        paths: &["docs/showcase.md"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["light"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "the roadmap",
-        paths: &["docs/roadmap/harness.md", "README.md"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["light"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "Markdown inside a crate",
-        paths: &["crates/simulation/NOTES.md"],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["light"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "workflows and templates no pull request run executes",
-        paths: &[
-            ".github/workflows/nightly.yml",
-            ".github/workflows/post-push.yml",
-            ".github/CODEOWNERS",
-            ".github/pull_request_template.md",
-        ],
-        jobs: &[],
-        unit: Some(&[]),
-        parts: &["light"],
-        perf_smoke: false,
-    },
-    Row {
-        change: "gates/movement-caps.json (only the architecture lint and its tests read it)",
-        paths: &["gates/movement-caps.json"],
-        jobs: &[],
-        unit: Some(&["aoe-harness"]),
-        parts: &["light", "unit"],
-        perf_smoke: false,
     },
     Row {
         change: "deny.toml",
@@ -415,7 +298,7 @@ fn expected_jobs(row: &Row) -> BTreeSet<&'static str> {
 
 #[test]
 fn each_kind_of_change_runs_only_the_jobs_it_can_break() {
-    for row in ROWS {
+    for row in ROWS.iter().chain(super::tracks::TRACK_ROWS) {
         let decision = pull_request(row.paths);
         assert_eq!(running(&decision), expected_jobs(row), "{}", row.change);
         let skipped: Vec<_> = decision.jobs.iter().filter(|(_, r)| !**r).collect();
@@ -440,7 +323,7 @@ fn each_kind_of_change_runs_only_the_jobs_it_can_break() {
 
 #[test]
 fn each_kind_of_change_runs_the_unit_tests_of_the_crates_it_can_break() {
-    for row in ROWS {
+    for row in ROWS.iter().chain(super::tracks::TRACK_ROWS) {
         let decision = pull_request(row.paths);
         let scope = decision
             .unit

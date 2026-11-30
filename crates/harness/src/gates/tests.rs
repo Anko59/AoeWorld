@@ -411,6 +411,8 @@ fn a_change_without_rust_code_lists_only_the_checks_that_compile_nothing() {
     ] {
         assert!(client.gates.contains(&gate.to_owned()), "{gate}");
     }
+    assert!(!client.gates.contains(&"perf-smoke".to_owned()));
+    assert!(!client.gates.contains(&"fuzz-smoke".to_owned()));
     let position = |gate: &str| client.gates.iter().position(|g| g == gate);
     assert!(
         position("lint") < position("test-unit"),

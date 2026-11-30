@@ -12,6 +12,7 @@ use std::{
 
 mod local;
 mod table;
+mod tracks;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

@@ -38,13 +38,13 @@
       "effect": "harness",
       "globs": [
         "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", ".claude/**", ".agents/**", ".codex/**",
-        ".dsh/**", ".pi/**", "skills/**", "docs/agent-engineering.md", "docs/agent-runtimes.md"
+        ".dsh/**", ".pi/**", "skills/**", "docs/agent-*.md"
       ]
     },
     {
       "effect": "bump",
       "globs": [
-        "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docker/**", "crates/*/Cargo.toml",
+        "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docker/*.Dockerfile", "crates/*/Cargo.toml",
         "crates/sdk-python/Cargo.lock", "fuzz/Cargo.toml", "fuzz/Cargo.lock"
       ]
     },
@@ -55,7 +55,7 @@
       "jobs": ["browser"]
     },
     {
-      "effect": "static",
+      "effect": "harness",
       "globs": [
         ".github/workflows/nightly.yml", ".github/workflows/weekly.yml",
         ".github/workflows/game-map.yml", ".github/workflows/e2e-repeat.yml",
@@ -67,7 +67,7 @@
     {
       "effect": "everything",
       "globs": [
-        ".github/**", "make/**", "gates/**", "Makefile", "GNUmakefile", ".dockerignore"
+        ".github/**", "make/**", "gates/**", "Makefile", "GNUmakefile", "docker/**", ".dockerignore"
       ]
     },
     { "effect": "outside-workspace", "globs": [] },
@@ -78,8 +78,9 @@
     { "effect": "reads", "globs": ["qa/**", "reports/**"] },
     {
       "effect": "docs",
-      "globs": ["docs/**", "README.md", "LICENSE", "THIRD_PARTY.md", "**/*.md"]
-    }
+      "globs": ["docs/**/*.md", "README.md", "LICENSE", "THIRD_PARTY.md", "**/*.md"]
+    },
+    { "effect": "reads", "globs": ["docs/**"] }
   ],
   "harness_modules": [
     {
