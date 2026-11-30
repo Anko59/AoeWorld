@@ -27,7 +27,7 @@ pub fn scene_building_hit(
             return false;
         }
         if village::frames(art, unit).is_some() {
-            return scene_unit_bounds(art, unit, camera, animation).is_some_and(
+            return actor_bounds(art, unit, camera, animation, true).is_some_and(
                 |[left, top, right, bottom]| {
                     point.x >= left && point.x <= right && point.y >= top && point.y <= bottom
                 },
@@ -47,12 +47,22 @@ pub fn scene_building_hit(
     hit
 }
 
-/// The actual native body rectangle, shared by selection and order picking.
+/// The requested native body rectangle, available before the cell streams in.
 pub fn scene_unit_bounds(
     art: &GameArt,
     unit: SceneUnit,
     camera: SceneCamera,
     animation: usize,
+) -> Option<[f64; 4]> {
+    actor_bounds(art, unit, camera, animation, false)
+}
+
+fn actor_bounds(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+    use_resident_cell: bool,
 ) -> Option<[f64; 4]> {
     if unit.kind.building_side().is_some() {
         return None;
@@ -67,7 +77,7 @@ pub fn scene_unit_bounds(
         0
     };
     let (index, mirrored) = unit_frame_index(unit, stride, phase, frames.len() / stride);
-    let mut frame = world_frame(if unit.kind.imported_building() {
+    let mut frame = world_frame(if use_resident_cell {
         art.resident_animation(frames, index, stride)?
     } else {
         *frames.get(index)?

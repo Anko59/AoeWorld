@@ -278,9 +278,10 @@ fn imported_building_hit_follows_the_displayed_native_cell() {
             anchor: [15.0, 20.0],
         },
     ];
-    art.resident = vec![Some(crate::AtlasAddress::WHITE), None];
+    art.resident = vec![None; 2];
     let building = SceneUnitKind::imported_actor(slot as u16, false, true).unwrap();
     let overlay = SceneUnitKind::imported_actor(slot as u16, false, false).unwrap();
+    let scene = [unit(building).with_actor_frame(1 << 4)];
     let hit = |art: &GameArt, kind, x, y| {
         crate::scene_building_hit(
             art,
@@ -290,6 +291,17 @@ fn imported_building_hit_follows_the_displayed_native_cell() {
             aoe_core::ScreenPoint { x, y },
         )
     };
+    assert_eq!(crate::scene_native_frames(&art, &scene, camera(), 0), [2]);
+    assert_eq!(
+        crate::scene_native_prefetch(&art, &scene, camera(), 0),
+        [1, 2]
+    );
+    assert_eq!(
+        crate::scene_native_substitutes(&art, &scene, &[], camera(), 0),
+        [(2, 0)]
+    );
+    assert!(!hit(&art, building, 400.0, 290.0), "no drawable cell");
+    art.resident[0] = Some(crate::AtlasAddress::WHITE);
     assert!(hit(&art, building, 430.0, 230.0), "resident roof");
     assert!(!hit(&art, building, 500.0, 230.0), "outside sprite");
     assert!(!hit(&art, overlay, 430.0, 230.0), "damage overlay");
