@@ -99,8 +99,8 @@ fn whole_world_footprint_selects_every_pinned_hydrorivers_region() {
     };
     let footprint = project_river_footprint(request, 1024, &AtomicBool::new(false)).unwrap();
     assert_eq!(
-        footprint.rivers().iter().copied().collect::<Vec<_>>(),
-        HYDRORIVERS_REGIONS.iter().collect::<Vec<_>>()
+        footprint.rivers(),
+        HYDRORIVERS_REGIONS.each_ref().as_slice()
     );
     let sources = hydrology_vector_sources(footprint.rivers());
     assert_eq!(sources.len(), 10);

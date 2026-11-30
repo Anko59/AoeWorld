@@ -107,13 +107,22 @@ test("whole world selects the full geographic boundary at a playable compression
   await expect(page.getByLabel("Starting longitude")).toHaveValue("0");
   await expect(page.getByLabel("Map compression")).toHaveValue("240");
   await expect(page.locator("#chosen-location")).toHaveText("Whole world");
-  await expect(page.locator("#world-selection-box")).toHaveAttribute("d", "M0,0L720,0L720,360L0,360Z");
+  await expect(page.locator("#world-selection-box")).toHaveAttribute(
+    "d",
+    "M0,0L720,0L720,360L0,360Z",
+  );
   await expect(page.locator('[data-corner="se"]')).toBeHidden();
   await expect(page.locator("#locator-zoom-in")).toBeDisabled();
-  expect(await (await estimate).json()).toMatchObject({ tiles_per_side: 41_667 });
+  expect(await (await estimate).json()).toMatchObject({
+    tiles_per_side: 41_667,
+  });
   await page.reload();
-  await page.getByRole("button", { name: "Single Player", exact: true }).click();
-  await expect(page.getByLabel("Map size", { exact: true })).toHaveValue("20000");
+  await page
+    .getByRole("button", { name: "Single Player", exact: true })
+    .click();
+  await expect(page.getByLabel("Map size", { exact: true })).toHaveValue(
+    "20000",
+  );
   await page.locator('[data-preset="paris"]').click();
   await expect(page.getByLabel("Map size", { exact: true })).toHaveValue("480");
   await expect(page.getByLabel("Map compression")).toHaveValue("30");
