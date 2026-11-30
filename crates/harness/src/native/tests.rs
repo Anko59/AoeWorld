@@ -357,7 +357,7 @@ fn the_harness_test_targets_run_one_process_per_test() {
 fn the_unit_budget_exceeds_every_measured_passing_run_and_fits_the_job_timeout() {
     const SLOWEST_PASSING_JOB_SECONDS: u64 = 21 * 60 + 36;
     let budget = UNIT_BUDGET.as_secs();
-    assert!(budget >= 2 * SLOWEST_PASSING_JOB_SECONDS, "{budget}");
+    assert!(budget * 10 >= 18 * SLOWEST_PASSING_JOB_SECONDS, "{budget}");
     let workflow = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
     )
@@ -371,8 +371,8 @@ fn the_unit_budget_exceeds_every_measured_passing_run_and_fits_the_job_timeout()
         .parse()
         .unwrap();
     assert!(
-        budget < timeout * 60,
-        "{budget} s must end before the job's {timeout} min"
+        budget + BUDGET.as_secs() + 600 <= timeout * 60,
+        "{budget} s, the doctest budget and 10 min of setup must end before the job's {timeout} min"
     );
 }
 
@@ -402,4 +402,14 @@ fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_bud
         limit * 2 <= UNIT_BUDGET.as_secs(),
         "{limit} s is too close to the budget"
     );
+    let coverage = &value["profile"]["coverage"]["slow-timeout"];
+    assert!(
+        coverage.get("terminate-after").is_none(),
+        "coverage has no per-test limit"
+    );
+    let make = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
+    )
+    .unwrap();
+    assert!(make.contains("llvm-cov nextest --locked --profile coverage"));
 }

@@ -28,7 +28,8 @@ pub(super) fn excerpt_for(captured: &Captured, log: &str) -> Option<String> {
     let lines = if running.is_empty() {
         select(&text)
     } else {
-        let mut lines = vec![format!("tests still running: {}", running.join(", "))];
+        let mut lines = vec!["tests still running:".to_owned()];
+        lines.extend(running.iter().map(|name| format!("  {name}")));
         lines.extend(failure_blocks(&text));
         lines
     };
