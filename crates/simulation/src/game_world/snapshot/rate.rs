@@ -21,6 +21,10 @@ impl WorldSnapshot {
         for (_, tick) in &mut self.last_hostile_ticks {
             *tick = at(*tick);
         }
+        for shot in &mut self.projectiles {
+            shot.launched.0 = at(shot.launched.0);
+            shot.impact.0 = at(shot.impact.0).max(self.tick.saturating_add(1));
+        }
         self.relics.retime(at);
         for herd in &mut self.herd_recovery {
             herd.due = herd.due.map(at);

@@ -9,19 +9,52 @@ impl GameWorld {
             TechEffect::UpgradeUnit { from, to } => Some((from, to)),
             _ => None,
         };
-        let upgrade = pair
-            .filter(|&(_, to)| {
-                self.civilisation_rules(player)
-                    .is_none_or(|r| r.unit_available(to))
-            })
-            .map(|(from, to)| {
-                let hp = self
-                    .base_unit_stats(player, to)
-                    .hp
-                    .saturating_sub(self.base_unit_stats(player, from).hp);
-                (from, to, hp)
+        if let Some((from, to)) = pair {
+            self.upgrade_sheltered_line(player, from, to);
+        }
+        if let TechEffect::VillagerBonus { hp, .. } = effect {
+            self.refresh_sheltered_units(player, |u| {
+                if u.kind == UnitKind::Villager {
+                    u.hp = u.hp.saturating_add(hp);
+                    u.max_hp = u.max_hp.saturating_add(hp);
+                }
             });
+        }
+    }
+
+    pub(crate) fn upgrade_sheltered_line(
+        &mut self,
+        player: PlayerId,
+        from: UnitKind,
+        to: UnitKind,
+    ) {
+        if self
+            .civilisation_rules(player)
+            .is_some_and(|rules| !rules.unit_available(to))
+        {
+            return;
+        }
+        let hp = self
+            .base_unit_stats(player, to)
+            .hp
+            .saturating_sub(self.base_unit_stats(player, from).hp);
         let mut upgraded = 0;
+        self.refresh_sheltered_units(player, |u| {
+            if u.kind == from {
+                u.kind = to;
+                u.hp = u.hp.saturating_add(hp);
+                u.max_hp = u.max_hp.saturating_add(hp);
+                upgraded += 1;
+            }
+        });
+        self.change_unit_census(player, Some(from), Some(to), upgraded);
+    }
+
+    fn refresh_sheltered_units(
+        &mut self,
+        player: PlayerId,
+        mut update: impl FnMut(&mut crate::GameUnit),
+    ) {
         let sheltering = self
             .economy
             .buildings
@@ -42,24 +75,7 @@ impl GameWorld {
                     .flat_map(|(_, units)| units),
             );
         for g in units.filter(|g| g.unit.player == player) {
-            let u = &mut g.unit;
-            if let TechEffect::VillagerBonus { hp, .. } = effect
-                && u.kind == UnitKind::Villager
-            {
-                u.hp = u.hp.saturating_add(hp);
-                u.max_hp = u.max_hp.saturating_add(hp);
-            }
-            if let Some((from, to, hp)) = upgrade
-                && u.kind == from
-            {
-                u.kind = to;
-                upgraded += 1;
-                u.hp = u.hp.saturating_add(hp);
-                u.max_hp = u.max_hp.saturating_add(hp);
-            }
-        }
-        if let Some((from, to, _)) = upgrade {
-            self.change_unit_census(player, Some(from), Some(to), upgraded);
+            update(&mut g.unit);
         }
     }
 }

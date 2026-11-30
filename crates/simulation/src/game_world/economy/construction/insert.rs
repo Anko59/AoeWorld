@@ -155,7 +155,10 @@ impl GameWorld {
         self.steward_building_added(id, player, kind, footprint);
         if complete {
             self.register_gate_footprint(id, kind, footprint);
-            if kind.is_tower() || kind == BuildingKind::Castle {
+            if kind.is_tower()
+                || kind == BuildingKind::Castle
+                || (kind.is_imported() && self.building_attack(player, kind).is_some())
+            {
                 self.combat.tower_ready.insert(id, 0);
             }
             self.update_building_vision(id);

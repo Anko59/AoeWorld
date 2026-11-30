@@ -4,6 +4,8 @@ import { artReady, entityIcon, icon, playerTint } from '/interface/ui-art.js';
 import { renderSelectionIcons } from '/interface/selection-grid.js';
 import { gridKeys } from './layout.js';
 
+export { escapeMarkup } from '/interface/selection-grid.js';
+
 export const byId = id => document.getElementById(id);
 export const show = (id, visible) => set(byId(id), 'hidden', !visible);
 export const text = (id, value) => set(byId(id), 'textContent', value);
@@ -67,8 +69,8 @@ export function selectionCard() {
 }
 
 export function commandSlots(commands, page = 0) {
-  const last = commands.some(command => command.page === 1) ? 1 : 0;
-  page = Math.min(page, last);
+  const last = commands.reduce((last, command) => Math.max(last, command.page), 0);
+  page = Math.max(0, Math.min(page, last));
   const slots = Array.from(gridKeys, cell => commands.find(command =>
     command.page === page && command.cell === cell));
   return { slots, page };
@@ -124,7 +126,7 @@ export function commandGrid(dispatch) {
   const unavailable = document.createElement('div');
   unavailable.hidden = true;
   host.after(unavailable);
-  let entries = [], deleteEntry, hiddenIds = '';
+  let entries = [], deleteEntry, escapeEntry, hiddenIds = '';
   const emptyCells = Array.from(gridKeys, () => {
     const empty = document.createElement('span');
     empty.className = 'empty-command';
@@ -143,6 +145,7 @@ export function commandGrid(dispatch) {
     update(commands, page) {
       const layout = commandSlots(commands.filter(command => !command.hidden), page);
       deleteEntry = commands.find(command => command.key === 'Delete');
+      escapeEntry = commands.find(command => command.escape);
       const moved = layout.slots.some((entry, index) => entry?.id !== entries[index]?.id);
       entries = layout.slots;
       const next = entries.map((entry, index) => entry ? renderButton(entry) : emptyCells[index]);
@@ -163,7 +166,8 @@ export function commandGrid(dispatch) {
     key(event) {
       const key = event.key.toUpperCase();
       const entry = entries.find(command => command && (command.key.toUpperCase() === key ||
-        (command.escape && key === 'ESCAPE'))) ?? (key === 'DELETE' ? deleteEntry : undefined);
+        (command.escape && key === 'ESCAPE'))) ??
+        (key === 'DELETE' ? deleteEntry : key === 'ESCAPE' ? escapeEntry : undefined);
       if (!entry) return false;
       event.preventDefault();
       if (!entry.disabled) dispatch(entry.order, event.shiftKey);

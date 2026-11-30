@@ -9,6 +9,7 @@ fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
         era: "base".into(),
         emblem: format!("{}.png", "a".repeat(64)),
         description: "Team Bonus:\nFaster trading".into(),
+        starting_scout_id: None,
         tree: vec![CivilisationTreeNode {
             id: 22,
             name: "Spinning".into(),
@@ -59,6 +60,8 @@ fn projects_counted_native_prerequisites_onto_supported_techs() {
         locations: vec![],
         prerequisites: vec![101, 202, 9000],
         required_count: 2,
+        upgrades: vec![],
+        enables: vec![],
     };
     let requirement = compile::projected_prerequisites(&row).unwrap();
     assert_eq!(
@@ -85,6 +88,8 @@ fn hidden_alternatives_do_not_skip_hand_cart_or_champion_predecessors() {
             locations: vec![],
             prerequisites: vec![age_id, prior_id, 9000],
             required_count: 2,
+            upgrades: vec![],
+            enables: vec![],
         };
         let requirement = compile::projected_prerequisites(&row).unwrap();
         assert_eq!(requirement.technologies, age.bit() | prior.bit());
@@ -123,6 +128,9 @@ fn town_center_uses_construction_cost_and_operating_stats() {
                 los_hundredths: 600,
                 footprint_hundredths: [400, 400],
                 garrison: 0,
+                housing: 0,
+                enabled: true,
+                death_millis: None,
                 speed_hundredths: None,
                 cost,
                 locations: vec![NativeLocation {
@@ -141,3 +149,5 @@ fn town_center_uses_construction_cost_and_operating_stats() {
     assert_eq!(town_center.cost, build_cost);
     assert_eq!(town_center.max_hp, 2100);
 }
+
+mod imported;

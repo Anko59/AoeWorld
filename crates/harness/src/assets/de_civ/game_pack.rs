@@ -21,7 +21,7 @@ pub(super) fn import(
     let local = local_directory(&std::env::current_dir()?.join("local-assets"))?;
     let emblems = local_directory(&local.join(EMBLEMS))?;
     let civilisations = matched_civs(dat, roster, trees)?
-        .filter(|&(_, info, tree)| info.era == "base" && tree.is_some())
+        .filter(|&(_, _, tree)| tree.is_some())
         .map(|(id, info, tree)| {
             let tree = tree_view(tree.ok_or("missing playable tree")?, labels)?;
             let emblem = import_emblem(install, &emblems, info)?;
@@ -44,6 +44,7 @@ pub(super) fn import(
                 name,
                 era: info.era.clone(),
                 description: bonus_text(description),
+                starting_scout_id: starting_scout(dat, id),
                 objects: objects(dat, id, &tree)?,
                 research: research(dat, &tree)?,
                 tree,
@@ -51,19 +52,26 @@ pub(super) fn import(
         })
         .collect::<Result<Vec<_>, Failure>>()?;
     if civilisations.is_empty() {
-        return Err("the installation contains no playable base civilisations".into());
+        return Err("the installation contains no playable civilisations".into());
     }
     let pack = CivilisationPack {
         dat_blake3,
         civilisations,
     };
+    pack.validate_playable_rules()?;
     write_json(&local.join(PACK), &pack, false)?;
     println!(
-        "Imported {} base civilisations to {}",
+        "Imported {} civilisations to {}",
         pack.civilisations.len(),
         local.join(PACK).display(),
     );
     Ok(())
+}
+
+fn starting_scout(dat: &Dat<impl AsRef<[u8]>>, civ: usize) -> Option<u16> {
+    const STARTING_SCOUT_RESOURCE: usize = 263;
+    let id = *dat.civs.get(civ)?.resources.get(STARTING_SCOUT_RESOURCE)?;
+    (id.fract() == 0.0 && (1.0..=f32::from(u16::MAX)).contains(&id)).then_some(id as u16)
 }
 
 pub(super) fn tree_view(
@@ -128,7 +136,7 @@ fn objects(
     let mut rows = BTreeMap::new();
     for id in ids {
         if let Some(unit) = dat.unit(civ, usize::from(id))? {
-            rows.insert(id, object(unit)?);
+            rows.insert(id, object(dat, civ, unit)?);
         } else if tree
             .iter()
             .any(|n| n.id == id && n.kind != TreeKind::Tech && n.available)
@@ -140,12 +148,12 @@ fn objects(
     if rows.contains_key(&331)
         && let Some(unpacked) = dat.unit(civ, 42)?
     {
-        rows.insert(42, object(unpacked)?);
+        rows.insert(42, object(dat, civ, unpacked)?);
     }
     Ok(rows)
 }
 
-fn object(unit: Unit) -> Result<NativeObject, Failure> {
+fn object(dat: &Dat<impl AsRef<[u8]>>, civ: usize, unit: Unit) -> Result<NativeObject, Failure> {
     let (cost, locations) = unit.creatable.map_or_else(
         || Ok((Stockpile::default(), Vec::new())),
         |row| {
@@ -163,6 +171,13 @@ fn object(unit: Unit) -> Result<NativeObject, Failure> {
             hundredths(unit.footprint[1])?,
         ],
         garrison: unit.garrison,
+        housing: unit
+            .resource_storage
+            .iter()
+            .find_map(|&(id, amount, _)| (id == 4).then_some(amount.abs().round() as u16))
+            .unwrap_or(0),
+        enabled: unit.enabled != 0 && unit.disabled == 0,
+        death_millis: animation_millis(dat, unit.dying, None),
         speed_hundredths: unit.speed.map(hundredths).transpose()?,
         cost,
         locations,
@@ -171,15 +186,59 @@ fn object(unit: Unit) -> Result<NativeObject, Failure> {
             .combat
             .map(|row| {
                 Ok::<_, Failure>(NativeCombat {
+                    base_armour: row.base_armour,
                     attacks: row.attacks,
                     armours: row.armours,
                     reload_centiseconds: hundredths(row.reload)?,
                     range_hundredths: hundredths(row.range)?,
                     min_range_hundredths: hundredths(row.min_range)?,
+                    projectile: projectile(dat, civ, row.projectile)?,
+                    windup_millis: animation_millis(
+                        dat,
+                        row.attack_graphics[0],
+                        Some(row.release_frame),
+                    ),
                 })
             })
             .transpose()?,
     })
+}
+
+fn projectile(
+    dat: &Dat<impl AsRef<[u8]>>,
+    civ: usize,
+    reference: i16,
+) -> Result<Option<aoe_simulation::civilisation::ImportedProjectile>, Failure> {
+    let Ok(slot) = u16::try_from(reference) else {
+        return Ok(None);
+    };
+    if slot == 0 {
+        return Ok(None);
+    }
+    let Some(unit) = dat.unit(civ, usize::from(slot))? else {
+        return Ok(None);
+    };
+    let Some(speed) = unit.speed else {
+        return Ok(None);
+    };
+    let speed_hundredths = u16::try_from(hundredths(speed)?)?;
+    Ok(
+        (speed_hundredths > 0).then_some(aoe_simulation::civilisation::ImportedProjectile {
+            id: slot,
+            speed_hundredths,
+        }),
+    )
+}
+
+fn animation_millis(dat: &Dat<impl AsRef<[u8]>>, graphic: i16, frame: Option<i16>) -> Option<u16> {
+    let source = dat.graphics.get(usize::try_from(graphic).ok()?)?.as_ref()?;
+    let milliseconds = (frame.map_or(f64::from(source.frames), |frame| f64::from(frame.max(0)))
+        * f64::from(source.seconds_per_frame)
+        * 1000.0)
+        .round();
+    (0.0..=f64::from(u16::MAX))
+        .contains(&milliseconds)
+        .then_some(milliseconds as u16)
 }
 
 fn research(
@@ -206,6 +265,10 @@ fn research(
             .filter_map(|&id| reference(Some(id)))
             .collect();
         pending.extend(&prerequisites);
+        let commands = usize::try_from(row.effect)
+            .ok()
+            .and_then(|id| dat.effects.get(id))
+            .map_or(&[][..], |effect| effect.commands.as_slice());
         rows.insert(
             id,
             NativeResearch {
@@ -221,6 +284,20 @@ fn research(
                     .collect(),
                 prerequisites,
                 required_count: row.required_count,
+                upgrades: commands
+                    .iter()
+                    .filter_map(|&(op, a, b, _, _)| {
+                        (op == 3)
+                            .then(|| Some((u16::try_from(a).ok()?, u16::try_from(b).ok()?)))
+                            .flatten()
+                    })
+                    .collect(),
+                enables: commands
+                    .iter()
+                    .filter_map(|&(op, a, b, _, _)| {
+                        (op == 2 && b == 1).then(|| u16::try_from(a).ok()).flatten()
+                    })
+                    .collect(),
             },
         );
     }

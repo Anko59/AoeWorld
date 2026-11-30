@@ -22,6 +22,7 @@ impl GameWorld {
             BuildingKind::TownCenter => (1, 11),
             BuildingKind::WatchTower | BuildingKind::GuardTower | BuildingKind::Keep => (1, 5),
             BuildingKind::Castle => (5, 21),
+            kind if kind.is_imported() => return 1,
             _ => return 0,
         };
         if !b.kind.is_tower() {

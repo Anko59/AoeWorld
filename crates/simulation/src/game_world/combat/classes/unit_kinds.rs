@@ -71,26 +71,27 @@ impl UnitKind {
         matches!(self, Self::Hulk | Self::WarHulk | Self::Carrack)
     }
     pub const fn is_naval(self) -> bool {
-        matches!(
-            self,
-            Self::FishingShip
-                | Self::Galley
-                | Self::FireShip
-                | Self::DemolitionShip
-                | Self::TransportShip
-                | Self::WarGalley
-                | Self::TradeCog
-                | Self::FireGalley
-                | Self::FastFireShip
-                | Self::DemolitionRaft
-                | Self::HeavyDemolitionShip
-                | Self::Galleon
-                | Self::CannonGalleon
-                | Self::EliteCannonGalleon
-                | Self::Hulk
-                | Self::WarHulk
-                | Self::Carrack
-                | Self::CatapultGalleon
-        )
+        self.is_imported_naval()
+            || matches!(
+                self,
+                Self::FishingShip
+                    | Self::Galley
+                    | Self::FireShip
+                    | Self::DemolitionShip
+                    | Self::TransportShip
+                    | Self::WarGalley
+                    | Self::TradeCog
+                    | Self::FireGalley
+                    | Self::FastFireShip
+                    | Self::DemolitionRaft
+                    | Self::HeavyDemolitionShip
+                    | Self::Galleon
+                    | Self::CannonGalleon
+                    | Self::EliteCannonGalleon
+                    | Self::Hulk
+                    | Self::WarHulk
+                    | Self::Carrack
+                    | Self::CatapultGalleon
+            )
     }
 }

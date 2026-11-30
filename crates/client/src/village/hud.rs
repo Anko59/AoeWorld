@@ -175,7 +175,7 @@ pub(in super::super) fn update(client: &Client) {
         // still carries each visible actor's health, task, load and owner.
         let [attack, melee, pierce, capacity, range] = if selected {
             let rules = crate::building_ui::content::rules();
-            let base = rules.units[unit.kind as usize].combat;
+            let base = crate::unit_visuals::display_combat(unit.player, unit.kind);
             let player = client
                 .village
                 .players
@@ -210,7 +210,7 @@ pub(in super::super) fn update(client: &Client) {
         };
         values.extend_from_slice(&[
             f64::from(unit.id.0),
-            unit.kind as u8 as f64,
+            if unit.kind.is_imported() { 1024.0 } else { 0.0 } + f64::from(unit.kind as u8),
             x,
             y,
             flag(selected),
@@ -256,7 +256,7 @@ pub(in super::super) fn update(client: &Client) {
         values[12] += 1.0;
         values.extend_from_slice(&[
             f64::from(building.id.0),
-            (BUILDING_OFFSET + building.kind as usize) as f64,
+            building_actor_code(building.kind),
             x,
             y,
             flag(selected),
@@ -436,4 +436,13 @@ pub(in super::super) fn worker_resource(
     }
     unit.gathering
         .or(unit.hunt_target.map(|_| ResourceKind::Food))
+}
+
+fn building_actor_code(kind: aoe_protocol::BuildingKind) -> f64 {
+    let offset = if kind.is_imported() {
+        1280
+    } else {
+        BUILDING_OFFSET
+    };
+    (offset + kind as usize) as f64
 }

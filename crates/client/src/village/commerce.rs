@@ -36,6 +36,9 @@ pub(super) fn report(
             market = Some(b.id);
         }
         // Shorter queues start research sooner.
+        if b.kind.is_imported() {
+            continue;
+        }
         let slot = &mut candidate[(b.kind as usize) & 31];
         if (*slot)
             .is_none_or(|c| (b.production_queue.len(), b.id) < (c.production_queue.len(), c.id))

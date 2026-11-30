@@ -10,12 +10,13 @@ from aoeworld import _native
 
 STUB = Path(aoeworld.__file__).with_name("_native.pyi")
 ENUMS = STUB.with_name("_native_enums.pyi")
+PRODUCTION_ENUMS = STUB.with_name("_native_production_enums.pyi")
 
 
 def test_every_stubbed_name_exists_and_every_export_is_stubbed():
     stubbed = {
         node.name: node
-        for path in (STUB, ENUMS)
+        for path in (STUB, ENUMS, PRODUCTION_ENUMS)
         for node in ast.parse(path.read_text()).body
         if isinstance(node, (ast.ClassDef, ast.FunctionDef))
     }
@@ -73,8 +74,9 @@ def test_command_result_stub_contains_every_native_member():
 
 @pytest.mark.parametrize("name", ["UnitKind", "BuildingKind", "Tech"])
 def test_production_enum_stubs_include_the_current_roster(name):
-    tree = ast.parse(ENUMS.read_text())
+    tree = ast.parse(PRODUCTION_ENUMS.read_text())
     enum = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
     declared = {node.target.id for node in enum.body if isinstance(node, ast.AnnAssign)}
     exported = {value for value in dir(getattr(_native, name)) if value.isupper()}
     assert declared == exported, declared ^ exported
+    assert any(member.startswith("IMPORTED") for member in declared)

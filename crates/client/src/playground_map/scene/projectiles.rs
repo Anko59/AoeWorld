@@ -93,10 +93,7 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
             ProjectileKind::Bolt => Pose::Bolt,
             ProjectileKind::Javelin => Pose::Javelin,
             ProjectileKind::Native(id) => {
-                let Some(pose) = aoe_assets::catalog::units::projectile_pose(id) else {
-                    continue;
-                };
-                pose
+                aoe_assets::catalog::units::projectile_pose(id).unwrap_or(Pose::Arrow)
             }
         };
         if pose == Pose::FireStream {

@@ -12,7 +12,7 @@ async fn skirmish_validates_and_applies_both_seats_before_village_placement() {
     let civ = |id, name, hp, loom| {
         json!({
             "id": id, "name": name, "era": "base", "emblem": format!("{}.png", "a".repeat(64)),
-            "description": "Invented bonus",
+            "description": "Invented bonus", "starting_scout_id": null,
             "tree": [
                 {"id": 448, "name": "Scout", "kind": "unit", "available": true},
                 {"id": 22, "name": "Loom", "kind": "tech", "available": loom}
@@ -20,7 +20,7 @@ async fn skirmish_validates_and_applies_both_seats_before_village_placement() {
             "objects": {
                 "448": {
                     "hp": hp, "los_hundredths": 600, "footprint_hundredths": [50, 50],
-                    "garrison": 0, "speed_hundredths": 134, "cost": {"food": 80, "wood": 0, "stone": 0, "gold": 0},
+                    "garrison": 0, "housing": 0, "enabled": true, "death_millis": null, "speed_hundredths": 134, "cost": {"food": 80, "wood": 0, "stone": 0, "gold": 0},
                     "locations": [], "required_tech": null, "combat": null
                 }
             },

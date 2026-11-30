@@ -475,7 +475,11 @@ impl BuildingKind {
     }
 
     pub fn rules(self) -> &'static BuildingRules {
-        &BUILDING_RULES[self as usize]
+        if self.is_imported() {
+            &BUILDING_RULES[Self::House as usize]
+        } else {
+            &BUILDING_RULES[self as usize]
+        }
     }
     /// Can a villager carrying `kind` deposit here?
     pub fn accepts(self, kind: ResourceKind) -> bool {

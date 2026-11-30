@@ -253,7 +253,7 @@ impl GameWorld {
         let replaces_offensive = self.offensive_resume(id).is_some();
         let mut initial_far = None;
         if goal.distance_squared(unit.position) <= range * range
-            && (!Self::uses_melee_position(unit.kind) || self.arrival_position_free(index))
+            && (!self.melee_attack_positions(&unit) || self.arrival_position_free(index))
         {
             self.stop_movement(index);
         } else if !search_now {

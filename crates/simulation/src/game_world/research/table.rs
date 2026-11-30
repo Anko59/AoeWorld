@@ -30,116 +30,7 @@ pub enum Age {
 /// whole generic tree; a test pins that every `Tech` fits.
 pub type TechMask = u128;
 
-/// Canonical order; a technology's bit in `researched` is `1 << tech as u8`.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[repr(u8)]
-pub enum Tech {
-    Loom,
-    TownWatch,
-    FeudalAge,
-    DoubleBitAxe,
-    HorseCollar,
-    GoldMining,
-    StoneMining,
-    Wheelbarrow,
-    ManAtArms,
-    Forging,
-    ScaleMailArmor,
-    ScaleBardingArmor,
-    Fletching,
-    PaddedArcherArmor,
-    CastleAge,
-    LongSwordsman,
-    Pikeman,
-    Crossbowman,
-    EliteSkirmisher,
-    LightCavalry,
-    HandCart,
-    TownPatrol,
-    IronCasting,
-    ChainMailArmor,
-    ChainBardingArmor,
-    BodkinArrow,
-    LeatherArcherArmor,
-    HeavyPlow,
-    BowSaw,
-    GoldShaftMining,
-    Masonry,
-    Ballistics,
-    MurderHoles,
-    WarGalley,
-    ImperialAge,
-    TwoHandedSwordsman,
-    Champion,
-    Halberdier,
-    Arbalester,
-    Cavalier,
-    Paladin,
-    Hussar,
-    CappedRam,
-    SiegeRam,
-    Onager,
-    BlastFurnace,
-    PlateMailArmor,
-    PlateBardingArmor,
-    Bracer,
-    RingArcherArmor,
-    CropRotation,
-    TwoManSaw,
-    StoneShaftMining,
-    Squires,
-    Arson,
-    Gambesons,
-    ThumbRing,
-    ParthianTactics,
-    Bloodlines,
-    Husbandry,
-    Architecture,
-    SiegeEngineers,
-    HeatedShot,
-    Arrowslits,
-    FortifiedWall,
-    GuardTower,
-    Keep,
-    Devotion,
-    Faith,
-    Fervor,
-    Sanctity,
-    HerbalMedicine,
-    Theocracy,
-    Illumination,
-    BlockPrinting,
-    Atonement,
-    Redemption,
-    Heresy,
-    Conscription,
-    Hoardings,
-    Sappers,
-    Spies,
-    Caravan,
-    Guilds,
-    Banking,
-    Coinage,
-    TreadmillCrane,
-    FishingLines,
-    Gillnets,
-    Careening,
-    DryDock,
-    Shipwright,
-    ClinkerConstruction,
-    CarvelHull,
-    Siphons,
-    Incendiaries,
-    HeavyWarships,
-    DemolitionShip,
-    HeavyDemolitionShip,
-    EliteCannonGalleon,
-    Chemistry,
-    HeavyCavalryArcher,
-    HeavyCamelRider,
-    HeavyScorpion,
-    SiegeOnager,
-}
+aoe_core::define_technology_kinds!();
 
 /// What a finished technology changes.
 /// Which units a data-driven technology effect (`UnitSpeed`, `UnitHp`) reaches.
@@ -491,7 +382,11 @@ const fn military(tech: Tech, effect: RuleEffect, food: u32, gold: u32, seconds:
 
 impl Tech {
     pub const fn rules(self) -> &'static TechRules {
-        &TECH_RULES[self as usize]
+        if self.is_imported() {
+            &TECH_RULES[Tech::Loom as usize]
+        } else {
+            &TECH_RULES[self as usize]
+        }
     }
     pub const fn bit(self) -> TechMask {
         1 << self as u8

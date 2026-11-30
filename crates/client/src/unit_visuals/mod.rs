@@ -12,7 +12,14 @@ use roster::{decay_pair, military_poses};
 
 pub(crate) fn unit_pose(u: &GameplayUnitState, animal: Option<&AnimalState>) -> Pose {
     use Pose::*;
-    if let Some(poses) = military_poses(u.kind) {
+    let kind = if u.kind.is_imported_naval() {
+        UnitKind::Galley
+    } else if u.kind.is_imported() {
+        UnitKind::Archer
+    } else {
+        u.kind
+    };
+    if let Some(poses) = military_poses(kind) {
         return if u.hp == 0 {
             poses[3]
         } else if u.moving {
@@ -160,9 +167,7 @@ pub(crate) fn scene_pose(
     if u.moving || u.task != UnitTask::Attacking || u.hp == 0 {
         return pose;
     }
-    let range = crate::building_ui::content::rules().units[u.kind as usize]
-        .combat
-        .range;
+    let range = display_combat(u.player, u.kind).range;
     let reach = (i64::from(range).max(1) + 1) * i64::from(FIXED_SUBUNITS_PER_TILE);
     if target_distance.is_none_or(|d| d <= reach) {
         return pose;
@@ -333,10 +338,7 @@ pub(crate) fn native_walk_speed(kind: UnitKind) -> f64 {
     if kind == UnitKind::FishingShip {
         return f64::from(aoe_simulation::FISHING_SHIP_SPEED_HUNDREDTHS) / 100.0;
     }
-    match crate::building_ui::content::rules().units[kind as usize]
-        .combat
-        .speed_hundredths
-    {
+    match animation_combat(kind).speed_hundredths {
         Some(hundredths) => f64::from(hundredths) / 100.0,
         None => {
             let rules = aoe_simulation::VILLAGE_RULES;
@@ -372,11 +374,7 @@ pub(crate) fn pose_clock(
     let Some(release) = aoe_assets::catalog::units::release_frame(pose) else {
         return frame_time;
     };
-    let period = f64::from(
-        crate::building_ui::content::rules().units[kind as usize]
-            .combat
-            .attack_period_centiseconds,
-    ) * 10.0;
+    let period = f64::from(animation_combat(kind).attack_period_centiseconds) * 10.0;
     let source = sprites()[pose as usize];
     shot_clock(
         shot,
@@ -468,3 +466,31 @@ pub(crate) use hit::actor_hit_projected;
 
 #[cfg(test)]
 mod tests;
+
+fn animation_combat(kind: UnitKind) -> aoe_simulation::UnitCombat {
+    let rules = crate::building_ui::content::rules();
+    let fallback = if kind.is_imported_naval() {
+        UnitKind::Galley
+    } else {
+        UnitKind::Archer
+    };
+    rules
+        .units
+        .get(kind as usize)
+        .unwrap_or(&rules.units[fallback as usize])
+        .combat
+}
+
+pub(crate) fn display_combat(
+    player: aoe_core::PlayerId,
+    kind: UnitKind,
+) -> aoe_simulation::UnitCombat {
+    if kind.is_imported()
+        && let Some(catalogue) = crate::building_ui::content::native_roster()
+        && let Some(kind) = aoe_simulation::UnitKind::from_code(kind as u8)
+        && let Some(row) = catalogue.unit(player, kind)
+    {
+        return row.combat;
+    }
+    animation_combat(kind)
+}

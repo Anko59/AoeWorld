@@ -96,7 +96,11 @@ impl GameWorld {
             .dropoff
             .or_else(|| self.nearest_dropoff(unit.player, from, task.kind))
             .and_then(|id| self.building(id))
-            .filter(|b| b.player == unit.player && b.is_complete() && b.kind.accepts(task.kind))
+            .filter(|b| {
+                b.player == unit.player
+                    && b.is_complete()
+                    && self.accepts_delivery(b.player, b.kind, task.kind)
+            })
             .map(|b| b.footprint);
         let radius = VILLAGE_RULES.replacement_radius_tiles;
         let radius_squared = (radius as u64).pow(2);

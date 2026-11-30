@@ -4,6 +4,7 @@ pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
 mod clamp;
 mod combat;
 mod diplomacy;
+mod economy_kinds;
 pub use diplomacy::{
     DiplomacyEntry, DiplomacyLog, DiplomacyMessage, MAX_DIPLOMACY_LOG, ResourceKind,
 };

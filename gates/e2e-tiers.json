@@ -192,6 +192,7 @@
     "tests/village/military/man-at-arms.play.spec.ts",
     "tests/village/native-capture.spec.ts",
     "tests/village/production/auto-scout.play.spec.ts",
+    "tests/village/production/civilisations/train.play.spec.ts",
     "tests/village/production/here.play.spec.ts",
     "tests/village/production/rally.play.spec.ts",
     "tests/village/production/reseed.play.spec.ts",

@@ -1,4 +1,4 @@
-use aoe_simulation::Stockpile;
+use aoe_simulation::{Stockpile, civilisation::ImportedProjectile};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -17,6 +17,7 @@ pub struct Civilisation {
     pub era: String,
     pub emblem: String,
     pub description: String,
+    pub starting_scout_id: Option<u16>,
     pub tree: Vec<CivilisationTreeNode>,
     pub objects: BTreeMap<u16, NativeObject>,
     pub research: BTreeMap<u16, NativeResearch>,
@@ -53,6 +54,9 @@ pub struct NativeObject {
     /// The DAT collision dimensions on each axis, in hundredths of a tile.
     pub footprint_hundredths: [i32; 2],
     pub garrison: u8,
+    pub housing: u16,
+    pub enabled: bool,
+    pub death_millis: Option<u16>,
     pub speed_hundredths: Option<i32>,
     pub cost: Stockpile,
     pub locations: Vec<NativeLocation>,
@@ -63,11 +67,14 @@ pub struct NativeObject {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeCombat {
+    pub base_armour: i16,
     pub attacks: Vec<(i16, i16)>,
     pub armours: Vec<(i16, i16)>,
     pub reload_centiseconds: i32,
     pub range_hundredths: i32,
     pub min_range_hundredths: i32,
+    pub projectile: Option<ImportedProjectile>,
+    pub windup_millis: Option<u16>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -85,4 +92,6 @@ pub struct NativeResearch {
     pub locations: Vec<NativeLocation>,
     pub prerequisites: Vec<u16>,
     pub required_count: u16,
+    pub upgrades: Vec<(u16, u16)>,
+    pub enables: Vec<u16>,
 }

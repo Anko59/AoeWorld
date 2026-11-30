@@ -40,12 +40,11 @@ impl GameWorld {
             || (self.units[index].next_hit_tick != 0
                 && !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4)))
             || u.kind.is_naval()
-            || !Self::uses_melee_position(u.kind)
+            || !self.melee_attack_positions(&u)
         {
             return attacker;
         }
-        let range = super::super::navy::attack_range(stats);
-        let min = i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS;
+        let (min, range) = self.native_attack_ranges(u.player, stats);
         if goal.is_some_and(|g| {
             let distance = g.distance_squared(u.position);
             distance >= min * min && distance <= range * range
@@ -204,7 +203,9 @@ impl GameWorld {
             };
             if marching {
                 // Marching members stop for an enemy in attack range only.
-                let range = super::super::navy::attack_range(&self.unit_state_stats(&u));
+                let range = self
+                    .native_attack_ranges(u.player, &self.unit_state_stats(&u))
+                    .1;
                 area.max = area.max.min(range);
             }
             let buildings = match building_attack {
@@ -338,7 +339,7 @@ impl GameWorld {
     pub(super) fn acquisition_area(&self, u: &crate::GameUnit) -> Option<TargetArea> {
         let (_, _, los) = self.unit_observer(u)?;
         let stats = self.unit_state_stats(u);
-        let range = super::super::navy::attack_range(&stats);
+        let (min, range) = self.native_attack_ranges(u.player, &stats);
         let sight = i64::from(los) * MELEE_RANGE_SUBUNITS;
         let max = if u.stance == CombatStance::StandGround {
             range.min(sight)
@@ -348,7 +349,7 @@ impl GameWorld {
         Some(TargetArea {
             player: u.player,
             source: Goal::Unit(u.position, u.kind.collision_radius()),
-            min: i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS,
+            min,
             max,
             sight,
             actor: u.id,
@@ -410,11 +411,12 @@ impl GameWorld {
             CombatStance::Aggressive => true,
             CombatStance::NoAttack => false,
             CombatStance::StandGround => self.unit_stats(id).is_some_and(|s| {
-                goal.distance_squared(u.position) <= super::super::navy::attack_range(&s).pow(2)
+                goal.distance_squared(u.position)
+                    <= self.native_attack_ranges(u.player, &s).1.pow(2)
             }),
             CombatStance::Defensive => self.unit_stats(id).is_some_and(|s| {
                 goal.distance_squared(origin)
-                    <= (5 * MELEE_RANGE_SUBUNITS + super::super::navy::attack_range(&s)).pow(2)
+                    <= (5 * MELEE_RANGE_SUBUNITS + self.native_attack_ranges(u.player, &s).1).pow(2)
             }),
         };
         if !allowed {

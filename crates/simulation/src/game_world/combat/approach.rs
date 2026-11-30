@@ -108,11 +108,11 @@ impl GameWorld {
     ) -> Result<AttackSearch, GameWorldError> {
         let unit = self.unit(id).ok_or(GameWorldError::UnknownEntity)?;
         let stats = self.unit_state_stats(&unit);
-        let range = super::super::navy::attack_range(&stats);
-        let min = i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS;
+        let (min, range) = self.native_attack_ranges(unit.player, &stats);
         let origin = unit.position.tile_floor();
-        let mut spots =
-            Self::uses_melee_position(unit.kind).then(|| self.melee_positions(&unit, range, goal));
+        let mut spots = self
+            .melee_attack_positions(&unit)
+            .then(|| self.melee_positions(&unit, range, goal));
         // Spots are nearest first. Only the first four free ones get the
         // cheap straight-line proof, so test them lazily: the rest are needed
         // only by the bounded search below.

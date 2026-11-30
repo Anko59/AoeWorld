@@ -37,10 +37,17 @@ impl GameWorld {
         from: TileCoord,
         kind: ResourceKind,
     ) -> Vec<EntityId> {
-        let mut found = BUILDING_RULES
+        let built_in = BUILDING_RULES
             .iter()
             .map(|rules| rules.kind)
-            .filter(|candidate| candidate.accepts(kind))
+            .filter(|candidate| candidate.accepts(kind));
+        let imported = self
+            .civilisation_rules(player)
+            .into_iter()
+            .flat_map(|rules| rules.imported_buildings())
+            .filter_map(|(building, row)| row.accepts[kind as usize].then_some(building));
+        let mut found = built_in
+            .chain(imported)
             .filter_map(|candidate| self.economy.dropoffs.get(&(player, candidate)))
             .flatten()
             // The stored building, not its projection: footprint and kind never

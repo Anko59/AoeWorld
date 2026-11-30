@@ -51,6 +51,11 @@ impl Combat {
             hash.update(&p.attack.to_le_bytes());
             hash.update(&p.bonus.to_le_bytes());
             hash.update(&[u8::from(p.secondary)]);
+            if let Some((id, damage_kind)) = p.native {
+                hash.update(b"native projectile\0");
+                hash.update(&id.to_le_bytes());
+                hash.update(&[damage_kind as u8]);
+            }
         }
         hash.update(&(self.tower_ready.len() as u64).to_le_bytes());
         for (id, ready) in &self.tower_ready {

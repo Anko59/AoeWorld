@@ -47,6 +47,9 @@ impl GameWorld {
         kind: UnitKind,
         position: WorldPosition,
     ) -> Result<EntityId, GameWorldError> {
+        if kind.is_imported() && self.imported_unit_stats(player, kind).is_none() {
+            return Err(GameWorldError::UnknownEntity);
+        }
         if !self.config.valid_ground_position(position) {
             return Err(GameWorldError::InvalidPosition);
         }

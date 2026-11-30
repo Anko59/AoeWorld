@@ -13,6 +13,7 @@ pub struct Unit {
     pub los: f32,
     pub footprint: [f32; 2],
     pub garrison: u8,
+    pub resource_storage: [(i16, f32, u8); 3],
     pub enabled: u8,
     pub disabled: u8,
     pub standing: [i16; 2],
@@ -105,7 +106,11 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
     r.skip(3)?;
     let enabled = r.u8()?;
     let disabled = r.u8()?;
-    r.skip(99)?; // placement, triggers and storage records
+    r.skip(78)?; // placement and triggers
+    let mut resource_storage = [(-1, 0.0, 0); 3];
+    for entry in &mut resource_storage {
+        *entry = (r.i16()?, finite(r)?, r.u8()?);
+    }
     let n = usize::from(r.u8()?);
     let damage_graphics = if keep {
         (0..n)
@@ -164,6 +169,7 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
         los,
         footprint,
         garrison,
+        resource_storage,
         enabled,
         disabled,
         standing,

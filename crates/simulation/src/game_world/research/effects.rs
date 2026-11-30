@@ -148,6 +148,19 @@ impl GameWorld {
             return;
         };
         state.researched |= tech.bit();
+        if tech.is_imported() {
+            let upgrades = self
+                .civilisation_rules(player)
+                .and_then(|rules| rules.imported_research(tech))
+                .map(|row| row.upgrades.clone())
+                .unwrap_or_default();
+            for upgrade in upgrades {
+                self.upgrade_units(player, upgrade.from, upgrade.to, changed);
+                self.upgrade_sheltered_line(player, upgrade.from, upgrade.to);
+            }
+            self.apply_triggered_upgrades(player, tech, changed);
+            return;
+        }
         match tech.rules().effect {
             TechEffect::UpgradeShips(pairs) => {
                 for &(from, to) in pairs {
@@ -219,7 +232,9 @@ impl GameWorld {
                 {
                     building.age = age;
                     self.vision.dirty_buildings.insert(building.id);
-                    let (hp, los, old_los) = age_stats[building.kind as usize];
+                    let Some(&(hp, los, old_los)) = age_stats.get(building.kind as usize) else {
+                        continue;
+                    };
                     let bonus = hp.saturating_sub(building.max_hp);
                     let earned = if building.is_complete() {
                         bonus
@@ -257,6 +272,7 @@ impl GameWorld {
             _ => {}
         }
         self.upgrade_garrisoned_units(player, tech);
+        self.apply_triggered_upgrades(player, tech, changed);
         if matches!(
             tech,
             Tech::TownWatch
