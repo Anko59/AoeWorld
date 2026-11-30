@@ -12,14 +12,30 @@ fn package() -> MapPackage {
 
 #[tokio::test]
 async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
+    use aoe_simulation::{Tech, UnitKind, civilisation::CivilisationRules};
+
     let package = package();
     let directory = std::env::temp_dir().join(format!("aoe-saves-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
+    let rules = MatchRules {
+        civilisations: [16, 21, 9]
+            .into_iter()
+            .map(|id| {
+                let mut rules = CivilisationRules::new(id);
+                let mut scout = *aoe_simulation::unit_combat(UnitKind::Scout);
+                scout.hp = 50 + id;
+                rules.set_unit(scout);
+                rules.set_tech_available(Tech::Loom, id != 21);
+                rules
+            })
+            .collect(),
+        ..MatchRules::default()
+    };
     let (mut service, _) = GameplayService::from_match_rules(
         package.clone(),
         None,
         &[true, false, false],
-        &MatchRules::default(),
+        &rules,
         &std::sync::atomic::AtomicUsize::new(0),
         &|| false,
     )
@@ -48,6 +64,17 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
     assert_eq!(report.units_lost + report.buildings_lost, 0, "{report:?}");
     assert_eq!(resumed.slot_infos().await.len(), 3);
     assert_eq!(resumed.slots[1].name.as_deref(), Some("Lyon"));
+    {
+        let world = resumed.world.read().await;
+        for (seat, expected) in resumed.slots.iter().zip(&rules.civilisations) {
+            let restored = world.civilisation_rules(seat.player).unwrap();
+            assert_eq!(restored, expected);
+            assert_eq!(
+                world.unit(seat.primary_unit_id).unwrap().hp,
+                50 + expected.id()
+            );
+        }
+    }
     assert_eq!(
         resumed
             .world

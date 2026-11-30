@@ -71,8 +71,8 @@ impl GateArt {
 }
 
 #[inline(never)]
-pub fn rules(kind: BuildingKind) -> &'static aoe_simulation::BrowserBuilding {
-    &content::rules().buildings[kind as usize]
+pub fn rules(kind: BuildingKind) -> aoe_simulation::BrowserBuilding {
+    content::menu_rules().buildings[kind as usize]
 }
 pub(crate) fn tower_base_defence(kind: BuildingKind) -> Option<[f64; 3]> {
     use aoe_simulation::BuildingKind as Native;

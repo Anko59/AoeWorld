@@ -18,12 +18,13 @@ export function initSkirmish({ readJson, tokenHeaders, onStatus }) {
     body: body === undefined ? undefined : JSON.stringify(body),
   }));
   // Resolves to an activation once every AI player is in, null if cancelled.
-  async function run(hash, opponents, save) {
+  async function run(hash, opponents, save, civilisations) {
     running = true;
     cancelled = false;
     starter = tokenHeaders();
     try {
       const settings = { map_hash: hash, opponents };
+      if (civilisations) settings.civilisations = civilisations;
       if (document.getElementById('start-relic-victory')?.checked) settings.relic_victory = true;
       const started = await post('/skirmish', save ? { save } : settings);
       for (let value = started; ; value = await status()) {

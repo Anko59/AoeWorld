@@ -1,0 +1,42 @@
+#civilisation-setup { margin-top: 18px; color: #f3dfb5; }
+.civilisation-choice { display: flex; gap: 10px; align-items: center; margin-top: 5px; }
+.civilisation-choice select { flex: 1; min-width: 0; }
+.civilisation-choice img { width: 52px; height: 34px; object-fit: contain; }
+#civilisation-setup select, #civilisation-dialog select, #civilisation-dialog input[type="search"] {
+  color: #352618; background: #f1dfba; border: 1px solid #987a4b;
+  padding: 5px 6px; font: 14px Georgia, serif;
+}
+#opponent-civilisations summary { cursor: pointer; }
+#opponent-civilisation-rows { margin-top: 7px; padding: 2px 6px; overflow: auto; max-height: 145px; }
+#opponent-civilisation-rows label { display: grid; gap: 3px; margin-bottom: 8px; font-size: 13px; }
+#civilisation-dialog {
+  box-sizing: border-box; width: min(980px, calc(100% - 32px)); max-height: 92vh;
+  background: #291d13; color: #f3dfb5; border: 1px solid #b79457;
+  padding: 18px 22px; font: 15px Georgia, serif;
+}
+#civilisation-dialog::backdrop { background: #090705a8; }
+#civilisation-dialog header, .civilisation-toolbar, .civilisation-heading {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+}
+#civilisation-dialog header { justify-content: space-between; }
+#civilisation-dialog h2 { margin: 0; font: 22px Cinzel, Georgia, serif; }
+#civilisation-dialog button {
+  color: #f3dfb5; background: #463020; border: 1px solid #b79457; padding: 5px 12px;
+}
+.civilisation-toolbar { padding: 10px 0; margin-top: 8px; border-bottom: 1px solid #8c6635; }
+.civilisation-toolbar label { display: flex; gap: 6px; align-items: center; }
+.civilisation-toolbar input[type="search"] { width: 125px; }
+.civilisation-heading img { width: 70px; height: 48px; object-fit: contain; }
+.civilisation-sheet details p { white-space: pre-line; line-height: 1.4; }
+.civilisation-sheet details summary { cursor: pointer; }
+.civilisation-ages {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px; margin-top: 12px; color: #302314;
+}
+.civilisation-ages section { background: #e6d1a7; border: 1px solid #bd9656; padding: 9px 12px; }
+.civilisation-ages h4 { margin: 0 0 8px; font: 16px Cinzel, Georgia, serif; }
+.civilisation-ages h5 { margin: 9px 0 4px; font-size: 13px; }
+.civilisation-ages ul { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.civilisation-ages li { padding: 3px 0; border-top: 1px solid #987b4644; }
+.civilisation-unavailable-node { color: #685a47; }
+.civilisation-unavailable-node small { display: block; }

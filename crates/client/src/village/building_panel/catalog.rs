@@ -8,7 +8,7 @@ fn stock_values(stock: Stockpile) -> [f64; 4] {
 }
 
 pub(super) fn values() -> Vec<f64> {
-    let rules = building_ui::content::rules();
+    let rules = building_ui::content::menu_rules();
     let mut values = Vec::new();
     for (building, rule) in rules.buildings.iter().zip(aoe_simulation::BUILDING_RULES) {
         let drop_off = rule

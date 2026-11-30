@@ -89,6 +89,9 @@ impl GameplayService {
             "map navigation prepared"
         );
         world.set_limits(rules.limits(humans.len()));
+        for (index, civilisation) in rules.civilisations.iter().enumerate() {
+            world.set_civilisation_rules(PlayerId(index as u16), civilisation.clone())?;
+        }
         let starts = match &rules.start_tiles {
             Some(tiles) => {
                 seats::place_explicit(&mut world, humans.len(), tiles, placed, cancelled)?
@@ -478,7 +481,7 @@ pub use rules::{MatchError, MatchRules, StartUnits};
 use seats::place_villages;
 #[cfg(test)]
 use seats::ring_tiles;
-pub(crate) use seats::{fresh_seed, mean_nearest_ideal_distance};
+pub(crate) use seats::{Rng, fresh_seed, mean_nearest_ideal_distance};
 pub(crate) use skirmish::{MAX_OPPONENTS, Skirmish};
 pub use stats::telemetry::MatchTelemetryRow;
 pub(crate) use stats::telemetry::{MatchTelemetry, append_client};

@@ -134,6 +134,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let message = super::perf::decode_message(&bytes);
         match message {
             Ok(GameplayServerMessage::Welcome {
+                world_id,
                 width_tiles,
                 height_tiles,
                 map_content_hash,
@@ -158,6 +159,11 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 let focused = client.village.focused && !map_changed;
                 clear_world(&mut client);
+                crate::building_ui::content::load_seat(
+                    world_id,
+                    primary_unit_id.0,
+                    super::village::building_panel::refresh_catalog,
+                );
                 client.village.focused = focused;
                 client.primary = Some(primary_unit_id);
                 client.token = Some(resume_token);

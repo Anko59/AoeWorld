@@ -51,6 +51,12 @@ export function views() {
           <section class="colour-panel" aria-labelledby="colour-title"><span class="eyebrow">I · YOUR BANNER</span><h2 id="colour-title">Choose your colour</h2><p>The colour of your place in the world.</p>
             <div class="colour-grid" role="radiogroup" aria-label="Player colour">${colours.map(([name, hex], index) => `<label class="colour-option" style="--swatch:${hex}"><input type="radio" name="player-colour" value="${name}" aria-label="${name[0].toUpperCase() + name.slice(1)}" ${index === 0 ? 'checked' : ''}><span class="colour-swatch" aria-hidden="true">✦</span><span>${name[0].toUpperCase() + name.slice(1)}</span></label>`).join('')}</div>
             <div class="banner-preview"><span id="player-banner" aria-hidden="true">⚑</span><div><span class="eyebrow">YOUR COLOUR</span><strong id="colour-name">Blue</strong></div></div>
+            <div id="civilisation-setup" hidden>
+              <label for="start-civilisation">Your civilisation</label>
+              <div class="civilisation-choice"><select id="start-civilisation"></select><img id="start-emblem" alt="" hidden></div>
+              <button id="setup-tech-tree" type="button" class="quiet-button">View tech tree</button>
+              <details id="opponent-civilisations"><summary>Opponent civilisations</summary><div id="opponent-civilisation-rows"></div></details>
+            </div>
           </section>
           <section class="map-panel" aria-labelledby="map-title"><span class="eyebrow">II · YOUR WORLD</span><h2 id="map-title">Choose your map</h2>
             <div class="preset-grid">${presets.map(([id, name, caption], index) => `<button type="button" class="map-preset" data-preset="${id}" aria-label="${name}" aria-pressed="${index === 0}"><strong>${name}</strong><span>${caption}</span></button>`).join('')}</div>

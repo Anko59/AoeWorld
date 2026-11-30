@@ -196,6 +196,21 @@ impl GameWorld {
             | TechEffect::VillagerEconomy { .. } => {}
             TechEffect::AgeUp(age) => {
                 state.age = age;
+                let researched = state.researched;
+                let old_age = match age {
+                    super::Age::Imperial => super::Age::Castle,
+                    super::Age::Castle => super::Age::Feudal,
+                    _ => super::Age::Dark,
+                };
+                let age_stats = crate::BUILDING_RULES.map(|r| {
+                    let (base, los) = self.building_age_stats(player, r.kind, age);
+                    let (_, old_los) = self.building_age_stats(player, r.kind, old_age);
+                    (
+                        super::building_hp_from_base(r.kind, base, researched),
+                        los,
+                        old_los,
+                    )
+                });
                 for building in self
                     .economy
                     .buildings
@@ -204,13 +219,7 @@ impl GameWorld {
                 {
                     building.age = age;
                     self.vision.dirty_buildings.insert(building.id);
-                    let los = building.kind.age_stats(age).1;
-                    let hp = super::building_max_hp(building.kind, age, state.researched);
-                    let (_, old_los) = building.kind.age_stats(match age {
-                        super::Age::Imperial => super::Age::Castle,
-                        super::Age::Castle => super::Age::Feudal,
-                        _ => super::Age::Dark,
-                    });
+                    let (hp, los, old_los) = age_stats[building.kind as usize];
                     let bonus = hp.saturating_sub(building.max_hp);
                     let earned = if building.is_complete() {
                         bonus

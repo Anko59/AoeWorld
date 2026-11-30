@@ -141,7 +141,12 @@ export function initBuildings() {
     techs: [],
     // Research tooltips arrive with the game content, before or after the catalog.
     setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tooltips[tech.index]; }); },
-    catalog(values) { rules = readCatalog(values); this.techs = rules.techs; this.setResearchTooltips(tooltips); },
+    catalog(values) {
+      rules = readCatalog(values);
+      this.techs = rules.techs;
+      this.setResearchTooltips(tooltips);
+      rendered = '';
+    },
     selection(value) { selection = value; },
     resource(value) { resource = value; },
     bind(send) { callback = send; this.command = send; },

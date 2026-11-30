@@ -107,7 +107,7 @@ pub(crate) fn research(
     duplicate: bool,
     r: &aoe_simulation::BrowserTech,
 ) -> Availability {
-    if r.building != b.kind as u8 {
+    if !r.available || r.building != b.kind as u8 {
         return Availability::Unavailable;
     }
     if let Some(reason) = owned_complete(b, owner) {
@@ -123,8 +123,13 @@ pub(crate) fn research(
     // Age advancement uses an age prerequisite rather than requires_tech.
     if ((r.tech == Tech::CastleAge as u8 || r.tech == Tech::ImperialAge as u8)
         && (p.age as u8) < r.age)
-        || r.requires_tech
-            .is_some_and(|tech| p.researched & (1_u128 << tech) == 0)
+        || r.counted_prerequisites.map_or_else(
+            || {
+                r.requires_tech
+                    .is_some_and(|tech| p.researched & (1_u128 << tech) == 0)
+            },
+            |req| (p.researched & req.technologies).count_ones() < u32::from(req.required),
+        )
     {
         return Availability::Unavailable;
     }
@@ -155,8 +160,9 @@ pub(crate) fn training(
     owner: PlayerId,
     kind: UnitKind,
 ) -> Availability {
-    let unit = &super::content::rules().units[kind as usize];
-    if !rules(b.kind).trains(kind as u8) {
+    let rules = super::content::menu_rules();
+    let unit = &rules.units[kind as usize];
+    if !rules.buildings[b.kind as usize].trains(kind as u8) {
         return Availability::Unavailable;
     }
     if let Some(reason) = owned_complete(b, owner) {
@@ -191,23 +197,22 @@ pub(crate) fn training(
 }
 
 pub(crate) fn training_cost(kind: UnitKind) -> Option<Stockpile> {
-    let unit = &super::content::rules().units[kind as usize];
-    Some(if kind == UnitKind::Villager {
-        Stockpile {
-            food: super::content::rules().villager_food,
-            ..Default::default()
-        }
-    } else {
-        let Some(t) = unit.combat.training else {
-            return None;
-        };
-        Stockpile {
+    let rules = super::content::menu_rules();
+    let unit = &rules.units[kind as usize];
+    unit.combat
+        .training
+        .map(|t| Stockpile {
             food: t.cost.food,
             wood: t.cost.wood,
             gold: t.cost.gold,
             stone: t.cost.stone,
-        }
-    })
+        })
+        .or_else(|| {
+            (kind == UnitKind::Villager).then_some(Stockpile {
+                food: rules.villager_food,
+                ..Default::default()
+            })
+        })
 }
 
 pub(crate) fn primary_training(

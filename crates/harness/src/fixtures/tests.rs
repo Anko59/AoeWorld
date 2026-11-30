@@ -279,6 +279,7 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         0, // fog disabled
         0, // HP quarters
         0, // players
+        0, // civilisation rules
         0, // diplomatic stances
         0, // diplomacy message ID
         0, // diplomacy logs

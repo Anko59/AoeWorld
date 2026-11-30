@@ -3,6 +3,7 @@ use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_protocol::GameplayServerMessage;
 use axum::http::HeaderValue;
 
+mod civilisations;
 mod hosts;
 mod restore_log;
 
@@ -121,6 +122,7 @@ async fn refusals_name_the_reason() {
             map_hash: hash.clone(),
             opponents,
             save: None,
+            civilisations: None,
         })
     };
     let anonymous = start(State(state.clone()), HeaderMap::new(), request(1)).await;
@@ -165,6 +167,7 @@ async fn a_skirmish_places_every_village_starts_its_hosts_and_stop_ends_them() {
         map_hash: hash.clone(),
         opponents: 2,
         save: None,
+        civilisations: None,
     });
     let (code, _) = start(State(state.clone()), headers.clone(), request)
         .await
@@ -198,6 +201,7 @@ async fn no_opponents_is_ready_once_the_match_is_in() {
         map_hash: hash,
         opponents: 0,
         save: None,
+        civilisations: None,
     });
     let _ = start(State(state.clone()), headers, request)
         .await
@@ -226,6 +230,7 @@ async fn a_reload_reclaims_the_human_seat_and_keeps_the_ai_running() {
         map_hash: hash,
         opponents: 2,
         save: None,
+        civilisations: None,
     });
     let _ = start(State(state.clone()), headers, request)
         .await
@@ -293,6 +298,7 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
             map_hash: hash.clone(),
             opponents: 0,
             save: None,
+            civilisations: None,
         }),
     )
     .await
@@ -311,6 +317,7 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
             map_hash: hash,
             opponents: 0,
             save: None,
+            civilisations: None,
         }),
     )
     .await;

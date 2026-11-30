@@ -2,14 +2,21 @@
 use aoe_assets::catalog::units::ActorSource;
 use aoe_simulation::BrowserContent;
 use js_sys::{Array, Int32Array, Uint32Array};
-use std::sync::OnceLock;
+use std::{
+    cell::{Cell, RefCell},
+    sync::{Arc, OnceLock},
+};
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 
 struct Content {
-    rules: BrowserContent,
+    rules: Arc<BrowserContent>,
     actors: &'static [ActorSource],
 }
 static CONTENT: OnceLock<Content> = OnceLock::new();
+thread_local! {
+    static SEAT: RefCell<Option<Arc<BrowserContent>>> = const { RefCell::new(None) };
+    static EXPECTED_SEAT: Cell<Option<(u64, u32)>> = const { Cell::new(None) };
+}
 
 #[wasm_bindgen(module = "/src/game_assets/manifest.js")]
 extern "C" {
@@ -21,7 +28,7 @@ extern "C" {
 fn get() -> &'static Content {
     #[cfg(test)]
     CONTENT.get_or_init(|| Content {
-        rules: BrowserContent::decode(&aoe_simulation::browser_content()).unwrap(),
+        rules: Arc::new(BrowserContent::decode(&aoe_simulation::browser_content()).unwrap()),
         actors: &aoe_assets::catalog::units::SPRITES,
     });
     CONTENT
@@ -31,6 +38,43 @@ fn get() -> &'static Content {
 
 pub(crate) fn rules() -> &'static BrowserContent {
     &get().rules
+}
+
+pub(crate) fn menu_rules() -> Arc<BrowserContent> {
+    SEAT.with_borrow(|seat| seat.as_ref().unwrap_or(&get().rules).clone())
+}
+
+pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
+    let key = Some((world, primary));
+    if EXPECTED_SEAT.replace(key) == key {
+        return;
+    }
+    if SEAT.take().is_some() {
+        refresh();
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        let path = format!("/civilisations/match/rules/{world}/{primary}");
+        let result = crate::game_assets::fetch(&path).await;
+        if EXPECTED_SEAT.get() != key {
+            return;
+        }
+        let Ok(bytes) = result else {
+            EXPECTED_SEAT.set(None);
+            return;
+        };
+        if bytes.is_empty() || bytes.len() > 32_768 {
+            return;
+        }
+        let (words, trailer) = bytes.as_chunks::<4>();
+        if !trailer.is_empty() {
+            return;
+        }
+        let words: Vec<_> = words.iter().copied().map(i32::from_le_bytes).collect();
+        if let Ok(content) = BrowserContent::decode(&words) {
+            SEAT.replace(Some(Arc::new(content)));
+            refresh();
+        }
+    });
 }
 pub(crate) fn sprites() -> &'static [ActorSource] {
     get().actors
@@ -70,7 +114,13 @@ fn decode(bytes: &[u8]) -> Result<(Content, JsValue), JsValue> {
         }
     }
     let actors = expected.as_slice();
-    Ok((Content { rules, actors }, fields.get(2)))
+    Ok((
+        Content {
+            rules: Arc::new(rules),
+            actors,
+        },
+        fields.get(2),
+    ))
 }
 
 #[cfg(test)]

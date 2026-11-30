@@ -14,7 +14,7 @@ impl GameWorld {
         let hp = u64::from(b.hp);
         let max = u64::from(b.max_hp);
         let next = (hp + ((builders + 2) * max / b.work_total.max(1)).max(1)).min(max);
-        let cost = b.construction_cost();
+        let cost = b.construction_cost(self.building_cost(b.player, b.kind));
         let charge = |amount| {
             ((u64::from(amount) * next / (2 * max)) - (u64::from(amount) * hp / (2 * max))) as u32
         };

@@ -1,4 +1,5 @@
 //! HTTP and bounded WebSocket adapter for the synthetic world.
+pub mod civilisations;
 mod config;
 mod gameplay;
 mod gameplay_map;
@@ -15,7 +16,7 @@ mod sampling;
 mod source_qualification;
 pub use gameplay::replay;
 mod terrain_cache;
-pub use config::{AiRuntime, Config, SamplingProfile};
+pub use config::{AiRuntime, AppStateError, Config, SamplingProfile};
 pub use gameplay::{GameplayService, PersistedDepletion, ResourceLifecycleError, SlotInfo};
 pub use gameplay_match::admin::client_perf::Cadence as FrameCadence;
 pub use gameplay_match::routes::{queue_json, scheduler_json};
@@ -38,7 +39,7 @@ use aoe_protocol::{
     ClientMessage, EntityState, MAX_ENTITIES, ServerMessage, VERSION, decode_client, encode_server,
 };
 use aoe_scenario::Scenario;
-use aoe_simulation::{Entity, GameWorldError, World};
+use aoe_simulation::{Entity, World};
 use axum::{
     Json, Router,
     extract::{
@@ -125,7 +126,7 @@ impl AppState {
             match_admin_token: Config::match_admin_token_from_env().map(Into::into),
             tick_stats: Arc::default(),
             client_perf: Arc::default(),
-            skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())),
+            skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())?),
             ai_runtime: Config::ai_runtime_from_env().unwrap_or_default(),
         })
     }
@@ -199,16 +200,6 @@ impl AppState {
     pub fn tick_deadline_misses(&self) -> u64 {
         self.tick_deadline_misses.load(Ordering::Relaxed)
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AppStateError {
-    #[error("map job history error: {0}")]
-    MapJobs(String),
-    #[error(transparent)]
-    MapStore(#[from] MapStoreError),
-    #[error(transparent)]
-    GameWorld(#[from] GameWorldError),
 }
 
 #[path = "gameplay/health.rs"]

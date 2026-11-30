@@ -381,7 +381,9 @@ impl GameWorld {
     }
 
     pub(crate) fn attack_period_ticks(&self, unit: &GameUnit) -> u32 {
-        let mut centiseconds = unit_combat(unit.kind).attack_period_centiseconds;
+        let mut centiseconds = self
+            .base_unit_stats(unit.player, unit.kind)
+            .attack_period_centiseconds;
         let economy = self.economy.players.get(&unit.player);
         let researched = economy.map_or(0, |p| p.researched);
         if researched & crate::Tech::ThumbRing.bit() != 0

@@ -1,6 +1,4 @@
-use super::{
-    Facing, GameUnit, GameWorld, GameWorldError, StoredUnit, UnitKind, UnitTask, unit_combat,
-};
+use super::{Facing, GameUnit, GameWorld, GameWorldError, StoredUnit, UnitKind, UnitTask};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
@@ -59,6 +57,10 @@ impl GameWorld {
             return Err(GameWorldError::InvalidPosition);
         }
         let id = self.allocate_entity_id()?;
+        let hp = self
+            .base_unit_stats(player, kind)
+            .hp
+            .saturating_add(self.researched_hp_bonus(player, kind));
         let state = GameUnit {
             id,
             player,
@@ -71,8 +73,8 @@ impl GameWorld {
             task: UnitTask::Idle,
             carried: None,
             holds_relic: false,
-            hp: unit_combat(kind).hp + self.researched_hp_bonus(player, kind),
-            max_hp: unit_combat(kind).hp + self.researched_hp_bonus(player, kind),
+            hp,
+            max_hp: hp,
             attack_target: None,
             last_hit: None,
             death_tick: None,

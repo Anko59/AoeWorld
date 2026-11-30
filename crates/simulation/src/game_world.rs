@@ -14,6 +14,7 @@ mod unit_access;
 pub(crate) type ChunkNodes = Arc<Vec<ResourceNode>>;
 #[path = "game_world/changes/mod.rs"]
 mod changes;
+pub mod civilisation;
 #[path = "terrain/clearance.rs"]
 mod clearance;
 mod combat;
