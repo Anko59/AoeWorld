@@ -72,12 +72,7 @@ impl GameWorld {
                 );
             }
             // Already known to sit out: banked without asking again.
-            for &leader in &resting {
-                if let Some(group) = self.formations.get(&leader) {
-                    self.group_work.members(group.members.len() as u64);
-                }
-                self.bank_group_rest(leader);
-            }
+            self.bank_resting_groups(&resting);
         }
         movers.retain(|&id| !self.park_unseen(id, true));
         scratch.group_phase = true;
