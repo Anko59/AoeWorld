@@ -86,3 +86,40 @@ pub(super) fn perf_placeholder(jobs: &[Job]) -> String {
         None => format!("The `{PERF_JOB}` job is not part of this run."),
     }
 }
+
+/// The numbers of `comment` as `render::comment` writes it: what follows its heading.
+pub(super) fn numbers_of(comment: &str) -> &str {
+    comment.strip_prefix(HEADER).unwrap_or(comment).trim()
+}
+
+/// The comment the performance writer writes: its `numbers` (`render::comment`) with the game
+/// section the comment `existing` holds when run `run` wrote it, else the placeholder of the job.
+pub(super) fn for_numbers_writer(
+    numbers: &str,
+    existing: Option<&str>,
+    run: u64,
+    jobs: &[Job],
+) -> String {
+    let game = existing
+        .and_then(|body| game_of_run(body, run))
+        .map(str::to_owned)
+        .or_else(|| game_placeholder(jobs));
+    match game {
+        Some(game) => with_game(numbers, &game),
+        None => numbers.to_owned(),
+    }
+}
+
+/// The comment the game writer writes: its `game` section with the numbers the comment `existing`
+/// holds when run `run` wrote them, else the placeholder of the job.
+pub(super) fn for_game_writer(
+    game: &str,
+    existing: Option<&str>,
+    run: u64,
+    jobs: &[Job],
+) -> String {
+    let numbers = existing
+        .and_then(|body| perf_of_run(body, run))
+        .map_or_else(|| perf_placeholder(jobs), str::to_owned);
+    compose(game, &numbers)
+}

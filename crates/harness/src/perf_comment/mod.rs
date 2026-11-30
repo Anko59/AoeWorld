@@ -15,6 +15,7 @@ pub(crate) mod blocks;
 mod reference;
 mod render;
 mod reports;
+mod settle;
 #[cfg(test)]
 mod tests;
 
@@ -368,28 +369,24 @@ pub(crate) fn run() -> Result<()> {
         wasm,
         noise: &noise,
     });
-    let placeholder = blocks::game_placeholder(&job_list);
     if print {
-        let body = match placeholder {
-            Some(game) => blocks::with_game(&numbers, &game),
-            None => numbers,
-        };
-        println!("{body}");
+        println!(
+            "{}",
+            blocks::for_numbers_writer(&numbers, None, run, &job_list)
+        );
         return Ok(());
     }
     let pr =
         pr.ok_or("AOE_PR_NUMBER is unset: posting the comment needs the pull request number")?;
-    let existing = existing_comment(root, &repo, pr)?;
     // The game section is the `game-score` job's: keep it as it stands.
-    let game = existing
-        .as_ref()
-        .and_then(|(_, body)| blocks::game_of_run(body, run).map(str::to_owned))
-        .or(placeholder);
-    let body = match game {
-        Some(game) => blocks::with_game(&numbers, &game),
-        None => numbers,
-    };
-    upsert(root, &repo, pr, existing.map(|(id, _)| id), &body)?;
+    let own = blocks::numbers_of(&numbers);
+    settle::write_twice(
+        &mut || existing_comment(root, &repo, pr),
+        &mut |id, body| upsert(root, &repo, pr, id, body),
+        &|existing| blocks::for_numbers_writer(&numbers, existing, run, &job_list),
+        &|body| blocks::perf_of_run(body, run) == Some(own),
+        settle::wait(),
+    )?;
     println!("perf-comment: posted the performance comment on pull request #{pr}");
     Ok(())
 }
@@ -405,17 +402,18 @@ pub(crate) fn publish_game(root: &Path, game: &str) -> Result<()> {
     let repo = git::origin_repository(root)?;
     let run = run_id()?;
     let job_list = jobs(root, &repo, run, Running::from_env().as_ref())?;
-    let existing = existing_comment(root, &repo, pr)?;
-    let numbers = existing
-        .as_ref()
-        .and_then(|(_, body)| blocks::perf_of_run(body, run))
-        .map_or_else(|| blocks::perf_placeholder(&job_list), str::to_owned);
-    let body = blocks::compose(game, &numbers);
     if print {
-        println!("{body}");
+        println!("{}", blocks::for_game_writer(game, None, run, &job_list));
         return Ok(());
     }
-    upsert(root, &repo, pr, existing.map(|(id, _)| id), &body)?;
+    let own = game.trim();
+    settle::write_twice(
+        &mut || existing_comment(root, &repo, pr),
+        &mut |id, body| upsert(root, &repo, pr, id, body),
+        &|existing| blocks::for_game_writer(game, existing, run, &job_list),
+        &|body| blocks::game_of_run(body, run) == Some(own),
+        settle::wait(),
+    )?;
     println!("perf-comment: wrote the game section of the comment on pull request #{pr}");
     Ok(())
 }
