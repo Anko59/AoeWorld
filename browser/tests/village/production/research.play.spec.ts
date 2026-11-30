@@ -52,7 +52,7 @@ test("the original DE pack resolves every research and unit portrait", async ({
       expected: [rules[2], rules[3]],
       actual: [art.techIds.length, art.trainingKinds.length],
       missingTechs: art.techIds.filter(
-        (id: number) => !art.iconSprite("technologies", id),
+        (id: number) => !native(art.icon("technologies", id)),
       ),
       missingUnits: art.trainingKinds.filter(
         (kind: string) => !art.kindSprite(kind),
