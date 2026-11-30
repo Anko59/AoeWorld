@@ -1,5 +1,5 @@
 //! Per-tick attack resolution for units that hold an attack order.
-use super::{Attacker, MELEE_RANGE_SUBUNITS, unit_combat};
+use super::{Attacker, unit_combat};
 use crate::{GameWorld, UnitTask};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
 
@@ -107,7 +107,11 @@ impl GameWorld {
         if !self.pursuit_allowed(id, goal, changed) {
             return;
         }
-        if (unit_combat(before.kind).attack_kind == super::DamageKind::Pierce
+        if (stats.attack_kind == super::DamageKind::Pierce
+            || (before.kind.is_imported()
+                && self
+                    .imported_unit_stats(before.player, before.kind)
+                    .is_some_and(|row| row.projectile.is_some()))
             || before.kind.is_artillery()
             || before.kind.is_cannon_ship())
             && !self.target_visible_to(before.player, attacker.target)
@@ -115,7 +119,7 @@ impl GameWorld {
             self.end_attack(id, changed);
             return;
         }
-        let range = super::super::navy::attack_range(&stats);
+        let (min, range) = self.native_attack_ranges(before.player, &stats);
         let distance = goal.distance_squared(before.position);
         // Outside reach this branch must approach regardless of endpoint space.
         let approaching_slot = distance <= range * range && self.approaching_melee_slot(index);
@@ -129,7 +133,6 @@ impl GameWorld {
                 return;
             }
         }
-        let min = i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS;
         if distance < min * min {
             self.stop_movement(index);
             self.reset_native_swing(id, before.kind, changed);
@@ -223,13 +226,12 @@ impl GameWorld {
                 if counts_as_far {
                     return false;
                 }
-                if Self::uses_melee_position(before.kind) {
+                if self.melee_attack_positions(&before) {
                     return attacker.goal_tile == Some(centre)
                         && self.interaction_point_free(id, o.destination);
                 }
                 let stats = self.unit_state_stats(&before);
-                let range = super::super::navy::attack_range(&stats);
-                let min = i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS;
+                let (min, range) = self.native_attack_ranges(before.player, &stats);
                 (min * min..=range * range).contains(&goal.distance_squared(o.destination))
             });
             let destination = if let Some(order) = retained {
@@ -377,6 +379,21 @@ impl GameWorld {
             self.detonate_petard(attacker_id, target, stats.attack, changed);
             return;
         }
+        let player = self.units[attacker_index].state.player;
+        if stats.kind.is_imported()
+            && self
+                .imported_unit_stats(player, stats.kind)
+                .is_some_and(|row| row.projectile.is_some())
+        {
+            self.launch_projectile(
+                attacker_id,
+                target,
+                (stats.attack, bonus),
+                super::ProjectileKind::Arrow,
+                false,
+            );
+            return;
+        }
         if let Some(shot) = super::dat_projectile(stats.kind) {
             self.launch_projectile(attacker_id, target, (stats.attack, bonus), shot.kind, false);
             return;
@@ -393,12 +410,11 @@ impl GameWorld {
             self.launch_projectile(attacker_id, target, (stats.attack, bonus), kind, false);
             return;
         }
-        self.resolve_hit(
+        self.resolve_unit_hit(
             (attacker_id, self.units[attacker_index].state.player),
             target,
-            stats.attack,
+            stats,
             bonus,
-            stats.attack_kind,
             changed,
         );
     }

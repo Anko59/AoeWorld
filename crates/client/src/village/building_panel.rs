@@ -11,6 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 
 mod catalog;
+mod imported;
 
 #[wasm_bindgen(
     inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
@@ -172,6 +173,7 @@ pub(super) fn update(client: &Client, scale: f64) {
             .is_some_and(|entry| entry.kind.unit().is_some())
             && player.is_some_and(|p| p.population_used >= p.population_cap),
     )));
+    imported::update(client, player, b, builders);
     let tower = b.and_then(|b| building_ui::tower_base_defence(b.kind));
     buildings_update(&v, tower.as_ref().map_or(&[][..], |stats| stats.as_slice()));
 }
@@ -334,6 +336,7 @@ pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsVal
         },
     );
     buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values())?;
+    imported::install_catalog();
     callback.forget();
     Ok(())
 }
@@ -348,9 +351,16 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (0, code) if code as usize == research_end + 4 => super::automation::toggle(client),
         (0 | 2, _) => selected_building_order(client, action, code as usize),
         (1, _) => {
-            if let Some(&kind) = UnitKind::ALL.get(code as usize) {
+            if let Some(kind) = u8::try_from(code).ok().and_then(UnitKind::from_code) {
                 super::production::train(client, kind, lots == 5);
             }
+        }
+        (26, _) if let Ok(code) = u8::try_from(code) => imported::research(client, code),
+        (27, _)
+            if let Some(kind) = u8::try_from(code).ok().and_then(BuildingKind::from_code)
+                && kind.is_imported() =>
+        {
+            construction::arm(client, kind)
         }
         (3, 1) => super::orders::stop(client),
         (3, 2) => arm_move(client, "move"),
@@ -408,6 +418,7 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
 
 pub(in super::super) fn refresh_catalog() {
     buildings_catalog(&catalog::values());
+    imported::install_catalog();
 }
 
 fn arm_move(client: &mut Client, mode: &str) {

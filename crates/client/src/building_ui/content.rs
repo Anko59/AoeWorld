@@ -1,6 +1,9 @@
 //! Startup rules load from JSON; actor rows must match the compiled DAT catalog.
 use aoe_assets::catalog::units::ActorSource;
-use aoe_simulation::BrowserContent;
+use aoe_simulation::{
+    BrowserContent,
+    civilisation::{MAX_NATIVE_ROSTER_BYTES, NativeBrowserContent},
+};
 use js_sys::{Array, Int32Array, Uint32Array};
 use std::{
     cell::{Cell, RefCell},
@@ -15,6 +18,7 @@ struct Content {
 static CONTENT: OnceLock<Content> = OnceLock::new();
 thread_local! {
     static SEAT: RefCell<Option<Arc<BrowserContent>>> = const { RefCell::new(None) };
+    static NATIVE: RefCell<Option<Arc<NativeBrowserContent>>> = const { RefCell::new(None) };
     static EXPECTED_SEAT: Cell<Option<(u64, u32)>> = const { Cell::new(None) };
 }
 
@@ -44,12 +48,17 @@ pub(crate) fn menu_rules() -> Arc<BrowserContent> {
     SEAT.with_borrow(|seat| seat.as_ref().unwrap_or(&get().rules).clone())
 }
 
+pub(crate) fn native_roster() -> Option<Arc<NativeBrowserContent>> {
+    NATIVE.with_borrow(Clone::clone)
+}
+
 pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
     let key = Some((world, primary));
     if EXPECTED_SEAT.replace(key) == key {
         return;
     }
-    if SEAT.take().is_some() {
+    let cleared = NATIVE.take().is_some();
+    if SEAT.take().is_some() || cleared {
         refresh();
     }
     wasm_bindgen_futures::spawn_local(async move {
@@ -73,6 +82,15 @@ pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
         if let Ok(content) = BrowserContent::decode(&words) {
             SEAT.replace(Some(Arc::new(content)));
             refresh();
+            let path = format!("/civilisations/match/native/{world}/{primary}");
+            if let Ok(bytes) = crate::game_assets::fetch(&path).await
+                && bytes.len() <= MAX_NATIVE_ROSTER_BYTES
+                && EXPECTED_SEAT.get() == key
+                && let Ok(native) = NativeBrowserContent::decode(&bytes)
+            {
+                NATIVE.replace(Some(Arc::new(native)));
+                refresh();
+            }
         }
     });
 }

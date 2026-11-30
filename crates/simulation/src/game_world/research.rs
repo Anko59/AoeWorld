@@ -63,7 +63,16 @@ impl GameWorld {
         building: EntityId,
         tech: Tech,
     ) -> Result<(), EconomyError> {
+        let imported = self
+            .civilisation_rules(player)
+            .and_then(|r| r.imported_research(tech));
+        if tech.is_imported() && imported.is_none() {
+            return Err(EconomyError::NotResearchable);
+        }
         let rules = tech.rules();
+        let site_kind = imported.map_or(rules.building, |row| row.site);
+        let age = imported.map_or(rules.age, |row| row.age);
+        let requires = imported.map_or(rules.requires, |_| TechRequirement::None);
         let site = self
             .economy
             .buildings
@@ -75,7 +84,7 @@ impl GameWorld {
         if !site.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if site.kind != rules.building
+        if site.kind != site_kind
             || self
                 .civilisation_rules(player)
                 .is_some_and(|rules| !rules.tech_available(tech))
@@ -85,7 +94,7 @@ impl GameWorld {
         if self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
-        self.require_age(player, rules.age)?;
+        self.require_age(player, age)?;
         if self
             .economy
             .queued_technologies
@@ -98,7 +107,7 @@ impl GameWorld {
         }
         let baseline = self.research_baseline(player, tech);
         let meets_requirement = baseline.requirement.map_or_else(
-            || self.requirement_met(player, rules.requires),
+            || self.requirement_met(player, requires),
             |requires| {
                 let researched = self
                     .player_economy(player)
@@ -107,8 +116,8 @@ impl GameWorld {
             },
         );
         if !meets_requirement
-            || (matches!(rules.requires, TechRequirement::BuildingKinds { .. })
-                && !self.requirement_met(player, rules.requires))
+            || (matches!(requires, TechRequirement::BuildingKinds { .. })
+                && !self.requirement_met(player, requires))
         {
             return Err(EconomyError::TechRequirementMissing);
         }

@@ -83,7 +83,14 @@ export function initCivilisations(readJson) {
     return roster.has(id) ? id : null;
   };
   const setOptions = (select, random, initial) => {
-    const options = [...roster.values()].map(c => new Option(c.name, c.id));
+    const options = [...roster.values()].filter(c => c.era !== 'antiquity').map(c => new Option(c.name, c.id));
+    const chronicles = [...roster.values()].filter(c => c.era === 'antiquity');
+    if (chronicles.length) {
+      const group = element('optgroup');
+      group.label = 'Chronicles';
+      group.append(...chronicles.map(c => new Option(c.name, c.id)));
+      options.push(group);
+    }
     if (random) options.unshift(new Option('Random', ''));
     select.replaceChildren(...options);
     const id = Number(initial);
@@ -93,6 +100,20 @@ export function initCivilisations(readJson) {
     choices[seat] = pick(select);
     try { sessionStorage.setItem(storageKey, JSON.stringify(choices)); } catch { /* The controls keep the choice. */ }
   };
+  const changeSeat = (seat, select) => {
+    remember(seat, select);
+    const era = roster.get(pick(select))?.era;
+    if (era) {
+      [picker, ...opponentRows.querySelectorAll('select')].forEach((other, index) => {
+        const selected = roster.get(pick(other));
+        if (index !== seat && selected && selected.era !== era) {
+          other.value = '';
+          remember(index, other);
+        }
+      });
+    }
+    showEmblem(el('start-emblem'), roster.get(pick(picker)));
+  };
   function updateRows() {
     if (!roster.size) return;
     const seats = opponents.disabled ? 0 : Math.max(0, Math.min(99, Math.trunc(Number(opponents.value))));
@@ -101,7 +122,7 @@ export function initCivilisations(readJson) {
       const label = element('label', `AI opponent ${seat} civilisation`);
       const select = element('select');
       setOptions(select, true, choices[seat]);
-      select.addEventListener('change', () => remember(seat, select));
+      select.addEventListener('change', () => changeSeat(seat, select));
       label.append(select);
       opponentRows.append(label);
     }
@@ -121,10 +142,7 @@ export function initCivilisations(readJson) {
     const observer = new MutationObserver(updateRows);
     observer.observe(opponents, { attributes: true, attributeFilter: ['disabled'] });
     opponents.addEventListener('input', updateRows);
-    picker.addEventListener('change', () => {
-      remember(0, picker);
-      showEmblem(el('start-emblem'), roster.get(pick(picker)));
-    });
+    picker.addEventListener('change', () => changeSeat(0, picker));
   }).catch(() => {});
 
   async function render() {
@@ -166,10 +184,12 @@ export function initCivilisations(readJson) {
     async selection(count) {
       await ready;
       if (!roster.size) return undefined;
-      return Array.from({ length: count + 1 }, (_, seat) => {
+      const seats = Array.from({ length: count + 1 }, (_, seat) => {
         const id = Number(choices[seat]);
         return roster.has(id) ? id : null;
       });
+      const era = roster.get(seats.find(id => id !== null))?.era;
+      return seats.map(id => roster.get(id)?.era === era ? id : null);
     },
   };
 }

@@ -102,6 +102,22 @@ fn research_orders_have_current_golden_wire_and_round_trip() {
             vec![13, 8, 1, 2],
         ),
         (
+            GameplayClientMessage::ResearchOrder {
+                sequence: 8,
+                building_id: EntityId(1),
+                tech: Tech::Imported000,
+            },
+            vec![13, 8, 1, 105],
+        ),
+        (
+            GameplayClientMessage::ResearchOrder {
+                sequence: 8,
+                building_id: EntityId(1),
+                tech: Tech::Imported021,
+            },
+            vec![13, 8, 1, 126],
+        ),
+        (
             GameplayClientMessage::CancelProductionBatchOrder {
                 sequence: 9,
                 building_id: EntityId(1),
@@ -113,8 +129,8 @@ fn research_orders_have_current_golden_wire_and_round_trip() {
         assert_eq!(encode_gameplay_client(&message).unwrap(), bytes);
         assert_eq!(decode_gameplay_client(&bytes).unwrap(), message);
     }
-    // An unknown technology is not a message.
-    assert!(decode_gameplay_client(&[13, 7, 1, 105]).is_err());
+    // The first unassigned technology code is invalid.
+    assert!(decode_gameplay_client(&[13, 7, 1, 127]).is_err());
 }
 
 #[test]

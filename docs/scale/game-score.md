@@ -11,7 +11,9 @@ work at different scale scenarios (early game, middle game, late game ...) all
 of it on real maps that are really in the game". The name is "game score";
 "scoreboard" is the owner-save replay of [scoreboard](scoreboard.md).
 
-Four scenarios exist. `natural` and `late` are played by the Rust AI; `march` and
+Four scenarios exist. `natural` and `late` are played by the Rust AI, except seat 0: a
+scripted person who watches like a browser and gives a few orders ([below](#the-scripted-person));
+`march` and
 `battle` are staged at a real choke of the map, with no AI seat
 ([the choke scenarios](game-score-chokes.md)). Everything here is informational:
 nothing gates. The Callgrind child comes in a later change. The `game-score` job of CI
@@ -92,6 +94,7 @@ Each is a whole number per window (`service`), the same at any worker count.
 | management units | the Steward's and the General's `StewardWork` and `GeneralWork`, summed over the ticks; orders by issuer (`OrderDemand`) for the Vassal, the Rust AI, the automations and the others. The Vassal keeps no per-tick work counter: its orders are its work |
 | fights | hits, attacker-ticks, attack searches, first blows after contact and the ticks they waited (all summed over the ticks), kills and losses of every seat (a loss may be a building) |
 | economy | food, wood, gold and stone delivered, every tick, from `recent_deliveries` (below) |
+| viewer | in `natural` and `late`: the messages and encoded bytes the scripted person received, and the bytes per tick; beside them, in the costs, the server's fan-out phases (`fanout_wait`, `viewers`, `frame`, `session_views`, `delivery`) in milliseconds |
 | choke, battle | in `march` and `battle` only: units across the line of the choke, the neck's throughput, standing still in the neck, arrival at the goal; the first blow, who fought and who only queued, who survived ([chokes](game-score-chokes.md#the-numbers)) |
 
 The cost of a window (`cost`) is wall time and memory, so noisy and never
@@ -117,6 +120,18 @@ of the window is the tick's own credits minus the bucket that left it when a
 bucket ended, and that bucket is a sum of ticks already known, so each tick's
 credits come back exactly, with no engine change. A tick where that bookkeeping
 contradicts itself is counted in `income_faults`, which stays 0.
+
+
+### The scripted person
+
+Owner, 2026-11-30: one simulated human player (#1109, step 3). In a match, seat 0 is a
+person, not an AI (`crates/server/src/gameplay_match/headless/human.rs`). It joins as a
+browser's `Hello` does, through an in-memory channel in place of the socket. It subscribes
+a 64 by 36 tile view: on its home, then each of the eight directions 40 tiles around it, one
+every 30 ticks. Every 300 ticks it moves its four lowest-id units to where it looks. All of it
+follows the tick number and its order budget counts game ticks, so two runs stay one game.
+The messages are encoded after the timed tick, since a socket encodes on its own task.
+The other 99 seats are the Rust AI.
 
 ## Reading the files
 

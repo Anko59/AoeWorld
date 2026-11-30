@@ -88,6 +88,15 @@ impl Recorder {
         self.rows.push(row);
     }
 
+    /// What the viewer of the tick just recorded received, and the fan-out phases it cost.
+    pub fn viewer(&mut self, messages: u64, bytes: u64, micros: [u64; 5]) {
+        if let Some(row) = self.rows.last_mut() {
+            row.viewer_messages = messages;
+            row.viewer_bytes = bytes;
+            row.viewer_us = micros;
+        }
+    }
+
     /// The census and the cumulative counters now.
     pub fn sample(&mut self, world: &GameWorld) {
         self.buildings_born += self.count_new_buildings(world);

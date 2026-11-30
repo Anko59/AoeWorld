@@ -38,7 +38,11 @@ pub(super) fn completed(client: &Client) -> u32 {
         .village
         .buildings
         .iter()
-        .filter(|b| b.player == owner(client) && b.construction == ConstructionState::Complete)
+        .filter(|b| {
+            !b.kind.is_imported()
+                && b.player == owner(client)
+                && b.construction == ConstructionState::Complete
+        })
         .fold(0, |mask, b| mask | (1 << b.kind as u8))
 }
 
@@ -105,7 +109,15 @@ pub(super) fn origin(client: &Client, point: ScreenPoint) -> Option<TileCoord> {
 
 #[inline(never)]
 pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> bool {
-    let footprint = TileRect::from_xywh(origin.x, origin.y, kind.side(), kind.depth());
+    let rules = building_ui::rules(kind);
+    let footprint = TileRect::from_xywh(origin.x, origin.y, rules.side, rules.depth);
+    let shoreline = kind == BuildingKind::Dock
+        || (kind.is_imported()
+            && building_ui::content::native_roster().is_some_and(|native| {
+                aoe_simulation::BuildingKind::from_code(kind as u8)
+                    .and_then(|kind| native.owner()?.building(kind))
+                    .is_some_and(|row| row.shoreline)
+            }));
     if super::relics::ground(client)
         .iter()
         .any(|relic| footprint.contains(relic.position.tile_floor()))
@@ -123,10 +135,8 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
             }
             let ground = map::terrain_tile(client, tile.x, tile.y).map_or(
                 client.map_content_hash.is_none()
-                    && !matches!(
-                        kind,
-                        BuildingKind::Dock | BuildingKind::Bridge | BuildingKind::FishTrap
-                    ),
+                    && !shoreline
+                    && !matches!(kind, BuildingKind::Bridge | BuildingKind::FishTrap),
                 |t| {
                     let wet = t.water != aoe_map::WaterKind::None;
                     water |= wet;
@@ -139,8 +149,7 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
                         // DE: nothing but walls, roads and gates stands on shallows.
                         false
                     } else {
-                        t.passable
-                            || (matches!(kind, BuildingKind::Dock | BuildingKind::Bridge) && wet)
+                        t.passable || ((shoreline || kind == BuildingKind::Bridge) && wet)
                     }
                 },
             );
@@ -151,7 +160,7 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
                 })
                 // Units never invalidate a foundation (they step aside), except
                 // under a Dock, which the server still refuses over units.
-                && (kind != BuildingKind::Dock
+                && (!shoreline
                     || !client
                         .units
                         .values()
@@ -159,7 +168,7 @@ pub(super) fn valid(client: &Client, kind: BuildingKind, origin: TileCoord) -> b
                 && !client.village.buildings.iter().any(|b| b.contains_tile(tile))
         },
     );
-    valid && (kind != BuildingKind::Dock || land && water)
+    valid && (!shoreline || land && water)
 }
 
 /// Wall and road segments and gates may cross a ford; the server's ground rule

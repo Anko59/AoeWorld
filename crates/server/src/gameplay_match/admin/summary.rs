@@ -120,7 +120,9 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo]) -> Value {
             ..Player::default()
         });
         player.population += 1;
-        player.unit_counts.0[unit.kind as usize] += 1;
+        if let Some(count) = player.unit_counts.0.get_mut(unit.kind as usize) {
+            *count += 1;
+        }
         if !sheltered
             && unit.kind == UnitKind::Villager
             && matches!(unit.task, UnitTask::Idle | UnitTask::Carrying)
@@ -159,7 +161,9 @@ pub(super) fn match_state(world: &GameWorld, seats: &[SlotInfo]) -> Value {
             kind: "ai",
             ..Player::default()
         });
-        player.building_counts[building.kind as usize] += 1;
+        if let Some(count) = player.building_counts.get_mut(building.kind as usize) {
+            *count += 1;
+        }
         if building.kind == BuildingKind::TownCenter {
             player.town_centers.push(center(building.footprint));
             player.completed_town_centers += usize::from(building.is_complete());

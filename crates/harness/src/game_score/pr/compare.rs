@@ -146,13 +146,6 @@ fn rows(base: &BTreeMap<String, Option<f64>>, branch: &BTreeMap<String, Option<f
     rows
 }
 
-const NOISY: [&str; 4] = [
-    "cost.tick_seconds",
-    "cost.tick_ms.p95",
-    "cost.peak_memory_mib",
-    "cost.instructions",
-];
-
 fn basis(window: Option<&Value>) -> Option<&str> {
     window?.pointer("/efficiency/basis")?.as_str()
 }
@@ -175,11 +168,13 @@ fn diff_window(base: Option<&Value>, branch: &Value) -> WindowDiff {
         &numbers_of(base_window, "cost", "cost"),
         &numbers_of(branch, "cost", "cost"),
     );
-    // Wall time and memory, in the order of `NOISY`. A cost per unit of service on wall time is
-    // those seconds divided by a count: it says nothing more, so it is not shown.
-    let noisy: Vec<Row> = NOISY
+    // Wall time and memory: the `cost.` rows of `gates/benchmark/rows.json`, in its order. A
+    // cost per unit of service on wall time is those seconds divided by a count: it says nothing
+    // more, so it is not shown.
+    let noisy: Vec<Row> = numbers::known()
         .iter()
-        .filter_map(|path| cost.iter().find(|row| row.path == *path))
+        .filter(|known| known.path.starts_with("cost."))
+        .filter_map(|known| cost.iter().find(|row| row.path == known.path))
         .filter(|row| row.base.is_some() || row.branch.is_some())
         .cloned()
         .collect();

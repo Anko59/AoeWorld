@@ -3,7 +3,7 @@ use crate::{BuildingKind, UnitKind};
 
 #[derive(Clone, Copy)]
 #[repr(u8)]
-pub(super) enum Class {
+pub(in crate::game_world::combat) enum Class {
     Infantry = 1,
     Cavalry = 8,
     Building = 11,
@@ -30,7 +30,7 @@ pub(super) enum Class {
 use Class::*;
 type Classes = &'static [(Class, i16)];
 
-pub(super) const fn unit_armour(kind: UnitKind) -> Classes {
+pub(in crate::game_world::combat) const fn unit_armour(kind: UnitKind) -> Classes {
     match kind {
         UnitKind::Villager | UnitKind::Vassal | UnitKind::Steward | UnitKind::TradeCart => &[],
         // The mounted General takes cavalry bonuses, so spears and pikes counter it.
@@ -87,10 +87,11 @@ pub(super) const fn unit_armour(kind: UnitKind) -> Classes {
         UnitKind::HandCannoneer => &[(Archer, 0), (Gunpowder, 0)],
         UnitKind::BombardCannon => &[(Siege, 0), (Gunpowder, 0)],
         UnitKind::Petard => &[],
+        _ => &[],
     }
 }
 
-pub(super) const fn unit_attacks(kind: UnitKind) -> Classes {
+pub(in crate::game_world::combat) const fn unit_attacks(kind: UnitKind) -> Classes {
     match kind {
         UnitKind::Villager => &[(Building, 3), (StoneDefense, 6)],
         UnitKind::Scout => &[(Monk, 6)],
@@ -163,10 +164,11 @@ pub(super) const fn unit_attacks(kind: UnitKind) -> Classes {
         | UnitKind::TradeCart
         | UnitKind::TradeCog
         | UnitKind::General => &[],
+        _ => &[],
     }
 }
 
-pub(super) const fn building_armour(kind: BuildingKind) -> Classes {
+pub(in crate::game_world::combat) const fn building_armour(kind: BuildingKind) -> Classes {
     match kind {
         BuildingKind::Castle => &[(Building, 8), (StandardBuilding, 0), (Castle, 0)],
         BuildingKind::Wonder => &[(Building, 0)],
@@ -197,10 +199,14 @@ pub(super) const fn building_armour(kind: BuildingKind) -> Classes {
         | BuildingKind::Monastery
         | BuildingKind::University
         | BuildingKind::SiegeWorkshop => &[(Building, 0), (StandardBuilding, 0)],
+        _ => &[],
     }
 }
 
-pub(super) const fn building_attacks(kind: BuildingKind, secondary: bool) -> Classes {
+pub(in crate::game_world::combat) const fn building_attacks(
+    kind: BuildingKind,
+    secondary: bool,
+) -> Classes {
     if secondary {
         match kind {
             BuildingKind::WatchTower | BuildingKind::GuardTower | BuildingKind::Keep => {

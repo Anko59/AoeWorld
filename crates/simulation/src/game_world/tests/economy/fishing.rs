@@ -6,6 +6,7 @@ mod exhausted;
 mod fish_trap;
 mod retry;
 mod steward;
+mod unreachable;
 
 #[test]
 fn fish_keep_the_last_observed_amount_in_explored_fog() {

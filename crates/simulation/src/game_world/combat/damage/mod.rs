@@ -1,13 +1,16 @@
 //! Post-armour elevation and exact quarter-point health, shared by all hits.
 use super::{DamageKind, HitRecord, Projectile};
 use crate::GameWorld;
+mod native;
 use aoe_core::{EntityId, PlayerId, Tick};
+use native::{TargetClasses, Weapon};
 
 struct HitPower {
     attack: u16,
     bonus: u16,
     kind: DamageKind,
     elevation: bool,
+    weapon: Option<Weapon>,
 }
 
 impl GameWorld {
@@ -28,6 +31,32 @@ impl GameWorld {
                 bonus,
                 kind,
                 elevation: true,
+                weapon: None,
+            },
+            changed,
+        );
+    }
+
+    pub(super) fn resolve_unit_hit(
+        &mut self,
+        source: (EntityId, PlayerId),
+        target: EntityId,
+        stats: super::UnitCombat,
+        bonus: u16,
+        changed: &mut Vec<EntityId>,
+    ) {
+        self.resolve_damage(
+            source,
+            target,
+            HitPower {
+                attack: stats.attack,
+                bonus,
+                kind: stats.attack_kind,
+                elevation: true,
+                weapon: Some(Weapon::Unit(
+                    stats.kind,
+                    self.player_economy(source.1).map_or(0, |p| p.researched),
+                )),
             },
             changed,
         );
@@ -40,12 +69,12 @@ impl GameWorld {
             HitPower {
                 attack: p.attack,
                 bonus: p.bonus,
-                kind: if p.kind == super::ProjectileKind::Melee {
-                    DamageKind::Melee
-                } else {
-                    DamageKind::Pierce
-                },
+                kind: p.damage_kind(),
                 elevation: !p.secondary,
+                weapon: p
+                    .source
+                    .map(|kind| Weapon::Unit(kind, p.native.map_or(0, |(_, _, techs)| techs)))
+                    .or_else(|| p.building.map(|kind| Weapon::Building(kind, p.secondary))),
             },
             changed,
         );
@@ -157,7 +186,18 @@ impl GameWorld {
                 return;
             }
             let (melee, pierce) = self.unit_armour(target).unwrap_or_default();
-            let raw = super::table::damage_components(attack, kind, melee, pierce, bonus);
+            let raw = self
+                .class_damage(
+                    attacker_player,
+                    target,
+                    &power,
+                    TargetClasses::Unit(victim.player, victim.kind),
+                    melee,
+                    pierce,
+                )
+                .unwrap_or_else(|| {
+                    super::table::damage_components(attack, kind, melee, pierce, bonus)
+                });
             let hp = self.apply_combat_damage(
                 source,
                 target,
@@ -218,13 +258,20 @@ impl GameWorld {
                     self.player_economy(building.player)
                         .map_or(0, |p| p.researched),
                 );
-            let raw = super::table::damage_components(
-                attack,
-                kind,
-                armour.melee_armour + i16::from(masonry) + research_melee,
-                armour.pierce_armour + u16::from(masonry) + research_pierce,
-                bonus,
-            );
+            let melee = armour.melee_armour + i16::from(masonry) + research_melee;
+            let pierce = armour.pierce_armour + u16::from(masonry) + research_pierce;
+            let raw = self
+                .class_damage(
+                    attacker_player,
+                    target,
+                    &power,
+                    TargetClasses::Building(building.player, building.kind, masonry),
+                    melee,
+                    pierce,
+                )
+                .unwrap_or_else(|| {
+                    super::table::damage_components(attack, kind, melee, pierce, bonus)
+                });
             let hp = self.apply_combat_damage(
                 source,
                 target,

@@ -5,17 +5,19 @@ from ._native_enums import (
     CombatStance as CombatStance,
     Formation as Formation,
     GeneralState as GeneralState,
-    UnitKind as UnitKind,
-    BuildingKind as BuildingKind,
     ResourceKind as ResourceKind,
     TradeResource as TradeResource,
-    Tech as Tech,
     Age as Age,
     UnitTask as UnitTask,
     AnimalKind as AnimalKind,
     AnimalTask as AnimalTask,
     Visibility as Visibility,
     CommandResult as CommandResult,
+)
+from ._native_production_enums import (
+    BuildingKind as BuildingKind,
+    Tech as Tech,
+    UnitKind as UnitKind,
 )
 
 class AoeError(Exception): ...

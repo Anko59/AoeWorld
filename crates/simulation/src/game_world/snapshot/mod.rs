@@ -53,7 +53,10 @@ impl GameWorld {
                     .trebuchets_transforming
                     .get(&stored.state.id)
                     .copied(),
-                swing_started: if crate::native_attack_windup_millis(stored.state.kind).is_some() {
+                swing_started: if self
+                    .attack_windup(stored.state.player, stored.state.kind)
+                    .is_some()
+                {
                     self.native_attack_started(stored.state.id).map(|t| t.0)
                 } else {
                     None
@@ -179,6 +182,8 @@ impl GameWorld {
             explored: self.explored_records(),
             building_memory: self.building_memory_records(),
             resource_memory: self.resource_memory_records(),
+            next_projectile: self.combat.next_projectile,
+            projectiles: self.projectiles().copied().collect(),
             town_bells: self.economy.town_bells.iter().copied().collect(),
         };
         Some(snapshot.retimed(self.config.tick_hz, REFERENCE_HZ))
@@ -217,6 +222,9 @@ impl GameWorld {
         }
         if !snapshot.entity_ids_fit() {
             return Err(SnapshotError::EntityIds);
+        }
+        if !self.saved_projectiles_valid(snapshot) {
+            return Err(SnapshotError::Projectiles);
         }
         if !snapshot.production_is_valid() {
             return Err(SnapshotError::Production);
@@ -319,6 +327,11 @@ impl GameWorld {
         self.next_entity_id = snapshot.next_entity_id;
         self.restore_relics(snapshot.relics.clone())?;
         self.combat.hp_quarters.clone_from(&snapshot.hp_quarters);
+        self.combat.next_projectile = snapshot.next_projectile;
+        for &p in &snapshot.projectiles {
+            self.combat.impacts.insert((p.impact, p.id));
+            self.combat.projectiles.insert(p.id, p);
+        }
         if report.units_lost + report.buildings_lost > 0 {
             return Err(SnapshotError::Unplaced {
                 units: report.units_lost,
@@ -351,6 +364,21 @@ impl GameWorld {
         drop(snapshot);
         probe(RestorePhase::Rest);
         Ok(report)
+    }
+
+    fn saved_projectiles_valid(&self, snapshot: &WorldSnapshot) -> bool {
+        snapshot.projectiles.len() <= self.economy.limits.projectiles
+            && snapshot
+                .projectiles
+                .windows(2)
+                .all(|pair| pair[0].id < pair[1].id)
+            && snapshot.projectiles.iter().all(|p| {
+                p.id < snapshot.next_projectile
+                    && p.launched.0 <= snapshot.tick
+                    && snapshot.tick < p.impact.0
+                    && self.config.valid_ground_position(p.from)
+                    && self.config.valid_ground_position(p.to)
+            })
     }
 
     /// The next allocation hands out `id`.

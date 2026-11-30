@@ -10,7 +10,7 @@ use aoe_protocol::{
 /// Inputs shared by every build button during one synchronous HUD update.
 /// Own the small player values; never retain a client/world cache across updates.
 pub(crate) struct BuildMenu {
-    player: Option<(Stockpile, Age)>,
+    player: Option<(Stockpile, Age, u128)>,
     completed: u32,
     builders: bool,
     /// Fishing Ships are selected: they alone build Fish Traps.
@@ -25,7 +25,7 @@ impl BuildMenu {
         ships: bool,
     ) -> Self {
         Self {
-            player: player.map(|p| (p.stockpile, p.age)),
+            player: player.map(|p| (p.stockpile, p.age, p.researched)),
             completed,
             builders,
             ships,
@@ -38,9 +38,19 @@ impl BuildMenu {
         } else {
             self.builders
         };
-        let Some((stockpile, age)) = self.player.filter(|_| capable) else {
+        let Some((stockpile, age, researched)) = self.player.filter(|_| capable) else {
             return false;
         };
+        if kind.is_imported() {
+            let native = super::content::native_roster();
+            return aoe_simulation::BuildingKind::from_code(kind as u8)
+                .and_then(|kind| native.as_ref()?.owner()?.building(kind))
+                .is_some_and(|row| {
+                    age as u8 >= row.age as u8
+                        && row.required.is_none_or(|tech| researched & tech.bit() != 0)
+                        && super::affordable(stockpile, stock(row.cost))
+                });
+        }
         let mut cost = stock(rules(kind).cost);
         cost.wood = cost.wood.saturating_mul(count);
         cost.stone = cost.stone.saturating_mul(count);
@@ -160,9 +170,16 @@ pub(crate) fn training(
     owner: PlayerId,
     kind: UnitKind,
 ) -> Availability {
+    if kind.is_imported() {
+        return native_training(b, player, owner, kind);
+    }
     let rules = super::content::menu_rules();
     let unit = &rules.units[kind as usize];
-    if !rules.buildings[b.kind as usize].trains(kind as u8) {
+    if !rules
+        .buildings
+        .get(b.kind as usize)
+        .is_some_and(|site| site.trains(kind as u8))
+    {
         return Availability::Unavailable;
     }
     if let Some(reason) = owned_complete(b, owner) {
@@ -178,41 +195,57 @@ pub(crate) fn training(
     {
         return Availability::Unavailable;
     }
-    if (p.age as u8) < unit.age {
-        return if unit.age == aoe_simulation::Age::Imperial as u8 {
-            Availability::RequiresImperial
-        } else if unit.age == aoe_simulation::Age::Castle as u8 {
-            Availability::RequiresCastle
-        } else {
-            Availability::RequiresFeudal
-        };
+    ready_to_train(b, p, unit.age, stock_training_cost(kind, &rules))
+}
+
+#[inline(never)]
+fn ready_to_train(
+    site: &GameplayBuildingState,
+    player: &GameplayPlayerState,
+    age: u8,
+    need: Option<Stockpile>,
+) -> Availability {
+    if (player.age as u8) < age {
+        return age_reason(age);
     }
-    if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
+    if site.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
     }
-    let Some(need) = training_cost(kind) else {
-        return Availability::Unavailable;
-    };
-    cost(p.stockpile, need)
+    need.map_or(Availability::Unavailable, |need| {
+        cost(player.stockpile, need)
+    })
 }
 
 pub(crate) fn training_cost(kind: UnitKind) -> Option<Stockpile> {
-    let rules = super::content::menu_rules();
-    let unit = &rules.units[kind as usize];
-    unit.combat
-        .training
-        .map(|t| Stockpile {
-            food: t.cost.food,
-            wood: t.cost.wood,
-            gold: t.cost.gold,
-            stone: t.cost.stone,
+    if kind.is_imported() {
+        let native = super::content::native_roster()?;
+        let row = native
+            .owner()?
+            .unit(aoe_simulation::UnitKind::from_code(kind as u8)?)?;
+        return unit_training_cost(row.combat);
+    }
+    stock_training_cost(kind, &super::content::menu_rules())
+}
+
+fn stock_training_cost(
+    kind: UnitKind,
+    rules: &aoe_simulation::BrowserContent,
+) -> Option<Stockpile> {
+    unit_training_cost(rules.units[kind as usize].combat).or_else(|| {
+        (kind == UnitKind::Villager).then_some(Stockpile {
+            food: rules.villager_food,
+            ..Default::default()
         })
-        .or_else(|| {
-            (kind == UnitKind::Villager).then_some(Stockpile {
-                food: rules.villager_food,
-                ..Default::default()
-            })
-        })
+    })
+}
+
+fn unit_training_cost(unit: aoe_simulation::UnitCombat) -> Option<Stockpile> {
+    unit.training.map(|t| Stockpile {
+        food: t.cost.food,
+        wood: t.cost.wood,
+        gold: t.cost.gold,
+        stone: t.cost.stone,
+    })
 }
 
 pub(crate) fn primary_training(
@@ -237,4 +270,58 @@ pub(crate) fn primary_training(
         aoe_protocol::BuildingKind::TownCenter => UnitKind::Villager,
         _ => return None,
     })
+}
+
+pub(crate) fn age_reason(age: u8) -> Availability {
+    match age {
+        3 => Availability::RequiresImperial,
+        2 => Availability::RequiresCastle,
+        _ => Availability::RequiresFeudal,
+    }
+}
+
+fn native_training(
+    site: &GameplayBuildingState,
+    player: Option<&GameplayPlayerState>,
+    owner: PlayerId,
+    kind: UnitKind,
+) -> Availability {
+    let catalog = super::content::native_roster();
+    let Some(rules) = catalog.as_ref().and_then(|catalog| catalog.owner()) else {
+        return Availability::Unavailable;
+    };
+    let kind_id = aoe_simulation::UnitKind::from_code(kind as u8)
+        .unwrap_or(aoe_simulation::UnitKind::Villager);
+    let Some(unit) = rules.unit(kind_id) else {
+        return Availability::Unavailable;
+    };
+    let Some(location) = unit
+        .training_sites
+        .iter()
+        .find(|(kind, _)| *kind as u8 == site.kind as u8)
+    else {
+        return Availability::Unavailable;
+    };
+    if let Some(reason) = owned_complete(site, owner) {
+        return reason;
+    }
+    let Some(p) = player else {
+        return Availability::NotOwner;
+    };
+    if [unit.required, location.1]
+        .into_iter()
+        .flatten()
+        .any(|tech| p.researched & tech.bit() == 0)
+        || unit
+            .counted_prerequisites
+            .is_some_and(|req| !req.met(p.researched))
+        || rules
+            .automatic
+            .iter()
+            .any(|(kind, requirement)| *kind == kind_id && requirement.met(p.researched))
+        || p.researched & unit.superseded_by != 0
+    {
+        return Availability::Unavailable;
+    }
+    ready_to_train(site, p, unit.age as u8, unit_training_cost(unit.combat))
 }

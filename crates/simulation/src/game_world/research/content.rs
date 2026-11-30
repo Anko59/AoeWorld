@@ -22,8 +22,29 @@ pub struct BrowserBuilding {
     pub population_support: u16,
 }
 impl BrowserBuilding {
+    pub fn imported(
+        kind: crate::BuildingKind,
+        row: &crate::civilisation::NativeBrowserBuilding,
+    ) -> Self {
+        Self {
+            kind: kind as u8,
+            cost: row.cost,
+            side: i32::from(row.footprint[0]),
+            depth: i32::from(row.footprint[1]),
+            age: row.age as u8,
+            buildable: true,
+            requires: None,
+            trainable: 0,
+            blocks: true,
+            max_hp: row.hp,
+            population_support: row.population_support,
+        }
+    }
+
     pub fn trains(&self, kind: u8) -> bool {
-        self.trainable & (1 << kind) != 0
+        self.trainable
+            .checked_shr(u32::from(kind))
+            .is_some_and(|bits| bits & 1 != 0)
     }
 }
 

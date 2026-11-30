@@ -100,7 +100,7 @@ fn a_declaration_with_a_name_the_game_score_does_not_know_lists_the_names() {
     assert!(
         has(
             &verdicts,
-            "a declaration names no number the game score knows: `game-score: late arival -3% because a typo` (the names: cost-per-arrival, cost-per-resources, cost-per-hit, cost-per-unit, idle, arrived, arrival-p95, first-step-p95, stuck, expired, waiting, wait-p95, delivered,"
+            "a declaration names no number the game score knows: `game-score: late arival -3% because a typo` (the names: cost-per-arrival, cost-per-resources, cost-per-hit, cost-per-unit, viewer-bytes, idle, arrived, arrival-p95, first-step-p95, stuck, expired, waiting, wait-p95, delivered,"
         ),
         "{:?}",
         verdicts.lines

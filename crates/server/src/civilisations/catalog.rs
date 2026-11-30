@@ -39,10 +39,11 @@ impl Catalog {
         {
             return Err("invalid civilisation catalogue header".into());
         }
+        let slots = super::imported::Slots::by_era(&pack.civilisations)?;
         let mut civs = BTreeMap::new();
-        for civilisation in pack.civilisations {
+        for civilisation in &pack.civilisations {
             let id = civilisation.id;
-            if civilisation.era != "base"
+            if !matches!(civilisation.era.as_str(), "base" | "antiquity")
                 || id == 0
                 || civilisation.name.is_empty()
                 || !civilisation
@@ -52,11 +53,27 @@ impl Catalog {
             {
                 return Err(format!("invalid civilisation catalogue entry {id}"));
             }
-            let rules = civilisation.compile_rules();
-            if civs.insert(id, (civilisation, rules)).is_some() {
+            let mut rules = civilisation.compile_rules();
+            civilisation.compile_imported(&slots[civilisation.era.as_str()], &mut rules)?;
+            rules
+                .validate()
+                .map_err(|error| format!("civilisation {id}: {error}"))?;
+            if civs.insert(id, rules).is_some() {
                 return Err(format!("duplicate civilisation {id}"));
             }
         }
+        drop(slots);
+        let civs = pack
+            .civilisations
+            .into_iter()
+            .map(|civilisation| {
+                let id = civilisation.id;
+                let rules = civs
+                    .remove(&id)
+                    .ok_or_else(|| format!("missing civilisation rules for {id}"))?;
+                Ok((id, (civilisation, rules)))
+            })
+            .collect::<Result<_, String>>()?;
         Ok(Self {
             civs,
             emblem_directory,
@@ -83,6 +100,18 @@ impl Catalog {
         {
             return Err(format!("unknown civilisation {id}"));
         }
+        if let Some(era) = choices
+            .iter()
+            .flatten()
+            .next()
+            .map(|id| &self.civs[id].0.era)
+            && choices
+                .iter()
+                .flatten()
+                .any(|id| self.civs[id].0.era != *era)
+        {
+            return Err("choose civilisations from the same ruleset for one match".into());
+        }
         Ok(())
     }
 
@@ -94,7 +123,34 @@ impl Catalog {
         seats: usize,
         seed: u64,
     ) -> Vec<CivilisationRules> {
-        let ids: Vec<_> = self.civs.keys().copied().collect();
+        let era = choices
+            .into_iter()
+            .flatten()
+            .flatten()
+            .next()
+            .and_then(|id| self.civs.get(id))
+            .map_or_else(
+                || {
+                    if self.civs.values().any(|(civ, _)| civ.era == "base") {
+                        "base"
+                    } else {
+                        self.civs
+                            .values()
+                            .next()
+                            .map_or("base", |(civ, _)| civ.era.as_str())
+                    }
+                },
+                |(civ, _)| civ.era.as_str(),
+            );
+        let ids: Vec<_> = self
+            .civs
+            .values()
+            .filter(|(civ, _)| civ.era == era)
+            .map(|(civ, _)| civ.id)
+            .collect();
+        if ids.is_empty() {
+            return Vec::new();
+        }
         let mut random = crate::gameplay_match::Rng::new(seed);
         (0..seats)
             .map(|seat| {

@@ -185,6 +185,18 @@ pub(in crate::game_score) struct Service {
     pub choke: Option<Crossing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub battle: Option<Battle>,
+    /// What the scripted person received: a match only (#1109, step 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<Viewer>,
+}
+
+/// The messages and encoded bytes the scripted person of a match received in the window, as its
+/// socket would have written them: a function of the game alone.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct Viewer {
+    pub messages: u64,
+    pub bytes: u64,
+    pub bytes_per_tick: u64,
 }
 
 fn sample_at(samples: &[Sample], tick: u64) -> Result<&Sample, String> {
@@ -319,6 +331,8 @@ pub(in crate::game_score) fn service(
         row.orders_arrived += tick.orders_arrived;
         row.orders_abandoned += tick.orders_abandoned;
         row.income_faults += tick.income_faults;
+        row.viewer_messages += tick.viewer_messages;
+        row.viewer_bytes += tick.viewer_bytes;
         steward += &tick.steward;
         general += &tick.general;
         for (sum, amount) in delivered.iter_mut().zip(tick.delivered) {
@@ -350,7 +364,13 @@ pub(in crate::game_score) fn service(
         stone: delivered[3],
     };
     let (choke, battle) = choke_numbers(rows, from, last).unzip();
+    let viewer = (row.viewer_messages > 0).then(|| Viewer {
+        messages: row.viewer_messages,
+        bytes: row.viewer_bytes,
+        bytes_per_tick: row.viewer_bytes / (rows.len() as u64).max(1),
+    });
     Ok(Service {
+        viewer,
         choke,
         battle: battle.flatten(),
         size: Size {

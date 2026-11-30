@@ -176,10 +176,20 @@ pub(crate) fn age_armour(kind: BuildingKind, age: crate::Age) -> BuildingCombat 
 }
 
 pub const fn unit_combat(kind: UnitKind) -> &'static UnitCombat {
-    &UNIT_COMBAT[kind as usize]
+    if kind.is_imported_naval() {
+        &UNIT_COMBAT[UnitKind::Galley as usize]
+    } else if kind.is_imported() {
+        &UNIT_COMBAT[UnitKind::Militia as usize]
+    } else {
+        &UNIT_COMBAT[kind as usize]
+    }
 }
 pub const fn building_combat(kind: BuildingKind) -> &'static BuildingCombat {
-    &BUILDING_COMBAT[kind as usize]
+    if kind.is_imported() {
+        &BUILDING_COMBAT[BuildingKind::House as usize]
+    } else {
+        &BUILDING_COMBAT[kind as usize]
+    }
 }
 
 /// Age of Empires II damage: the attack minus the matching armour, at least 1.

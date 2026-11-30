@@ -4,7 +4,7 @@
 use crate::{BuildingKind, GameWorld, Tech, UnitKind};
 use aoe_core::EntityId;
 
-mod profiles;
+pub(super) mod profiles;
 mod unit_kinds;
 use profiles::{Class, building_armour, building_attacks, unit_armour, unit_attacks};
 
@@ -69,11 +69,17 @@ const fn bonus_tables(secondary: bool) -> [[[u16; KINDS]; KINDS]; 2] {
 }
 
 pub(super) const fn unit_bonus(attacker: UnitKind, victim: UnitKind) -> u16 {
+    if attacker.is_imported() || victim.is_imported() {
+        return 0;
+    }
     BONUSES[0][attacker as usize][victim as usize]
 }
 
 /// Base damage bonuses against a building, before player-specific Masonry.
 pub const fn unit_building_bonus(attacker: UnitKind, target: BuildingKind) -> u16 {
+    if attacker.is_imported() || target.is_imported() {
+        return 0;
+    }
     BONUSES[0][attacker as usize][UNITS + target as usize]
 }
 
@@ -83,6 +89,9 @@ pub(super) const fn masonry_kind(kind: BuildingKind) -> bool {
 
 impl GameWorld {
     pub(in crate::game_world) fn unit_damage_bonus(&self, kind: UnitKind, target: EntityId) -> u16 {
+        if kind.is_imported() {
+            return 0;
+        }
         self.unit(target).map_or_else(
             || self.building_class_bonus(kind as usize, target),
             |v| super::military::class_bonus(kind, v.kind),
@@ -90,6 +99,9 @@ impl GameWorld {
     }
 
     pub(super) fn building_damage_bonus(&self, kind: BuildingKind, target: EntityId) -> u16 {
+        if kind.is_imported() {
+            return 0;
+        }
         self.class_damage_bonus(UNITS + kind as usize, target)
     }
 
@@ -100,25 +112,36 @@ impl GameWorld {
             _ => return self.building_damage_bonus(kind, target),
         };
         if let Some(v) = self.unit(target) {
+            if v.kind.is_imported() {
+                return 0;
+            }
             return SECONDARY_BONUSES[0][index][v.kind as usize];
         }
-        self.building(target).map_or(0, |v| {
-            SECONDARY_BONUSES[usize::from(self.building_has_masonry(&v))][index]
-                [UNITS + v.kind as usize]
-        })
+        self.building(target)
+            .filter(|v| !v.kind.is_imported())
+            .map_or(0, |v| {
+                SECONDARY_BONUSES[usize::from(self.building_has_masonry(&v))][index]
+                    [UNITS + v.kind as usize]
+            })
     }
 
     fn class_damage_bonus(&self, attacker: usize, target: EntityId) -> u16 {
         if let Some(v) = self.unit(target) {
+            if v.kind.is_imported() {
+                return 0;
+            }
             return BONUSES[0][attacker][v.kind as usize];
         }
         self.building_class_bonus(attacker, target)
     }
 
     fn building_class_bonus(&self, attacker: usize, target: EntityId) -> u16 {
-        self.building(target).map_or(0, |v| {
-            BONUSES[usize::from(self.building_has_masonry(&v))][attacker][UNITS + v.kind as usize]
-        })
+        self.building(target)
+            .filter(|v| !v.kind.is_imported())
+            .map_or(0, |v| {
+                BONUSES[usize::from(self.building_has_masonry(&v))][attacker]
+                    [UNITS + v.kind as usize]
+            })
     }
 
     pub(super) fn building_has_masonry(&self, b: &crate::GameBuilding) -> bool {

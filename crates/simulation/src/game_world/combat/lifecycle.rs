@@ -225,6 +225,10 @@ impl GameWorld {
         }
         self.wake_player_training(player);
         let die_millis = match self.units[index].state.kind {
+            kind if kind.is_imported() => self
+                .imported_unit_stats(player, kind)
+                .and_then(|row| row.death_millis)
+                .map_or(1000, u64::from),
             crate::UnitKind::Villager => 1500_u64,
             crate::UnitKind::Scout => 1900,
             crate::UnitKind::Militia => 1000,

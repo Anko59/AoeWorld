@@ -41,8 +41,9 @@ impl GameWorld {
         let Some(&index) = self.lookup.get(&id) else {
             return false;
         };
-        let kind = self.units[index].state.kind;
-        if kind.is_naval() || !Self::uses_melee_position(kind) {
+        let unit = self.units[index].state;
+        let kind = unit.kind;
+        if kind.is_naval() || !self.melee_attack_positions(&unit) {
             return false;
         }
         // Integer circumference (~6r) divided by one full body diameter.
@@ -53,7 +54,7 @@ impl GameWorld {
 
     pub(super) fn approaching_melee_slot(&self, index: usize) -> bool {
         let unit = self.units[index].state;
-        Self::uses_melee_position(unit.kind)
+        self.melee_attack_positions(&unit)
             && (self.units[index]
                 .order
                 .is_some_and(|o| squared(unit.position, o.destination) > 64 * 64)
@@ -137,8 +138,8 @@ impl GameWorld {
         let Some(goal) = self.attack_goal(target, unit.player) else {
             return false;
         };
-        let range = super::super::navy::attack_range(&stats);
-        !Self::uses_melee_position(unit.kind)
+        let range = self.native_attack_ranges(unit.player, &stats).1;
+        !self.melee_attack_positions(&unit)
             || goal.distance_squared(unit.position) <= range * range
             || self.melee_position_free(&unit, range, &goal)
     }
@@ -211,7 +212,7 @@ impl GameWorld {
                 .unit(id)
                 .zip(self.unit_stats(id))
                 .is_some_and(|(u, stats)| {
-                    let range = super::super::navy::attack_range(&stats);
+                    let range = self.native_attack_ranges(u.player, &stats).1;
                     goal.distance_squared(u.position) > range * range
                 })
     }

@@ -51,7 +51,7 @@ impl GameWorld {
         let mut fighting = BTreeMap::<EntityId, usize>::new();
         for &id in self.combat.attackers.keys().filter(|_| !leaders.is_empty()) {
             if let Some(unit) = self.unit(id)
-                && Self::uses_melee_position(unit.kind)
+                && self.melee_attack_positions(&unit)
                 && let Some(target) = unit.attack_target
             {
                 *fighting.entry(target).or_default() += 1;
@@ -165,7 +165,7 @@ impl GameWorld {
             seen.dedup();
             // Checked one by one: an earlier member may just have taken
             // the last free spot around the same enemy.
-            let melee = Self::uses_melee_position(unit.kind);
+            let melee = self.melee_attack_positions(&unit);
             let target = seen
                 .into_iter()
                 .map(|(_, _, enemy)| enemy)

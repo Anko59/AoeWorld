@@ -24,6 +24,18 @@ pub(in crate::game_score) struct Cost {
     pub tick_ms: TickMs,
     /// The most resident memory at a sample inside the window, MiB.
     pub peak_memory_mib: u64,
+    /// The server's work for its viewers in the window, milliseconds (`ViewerMicros`).
+    pub viewer_ms: ViewerMs,
+}
+
+/// Milliseconds the fan-out to viewers took in the window, by phase of `gameplay/tick.rs`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct ViewerMs {
+    pub fanout_wait: f64,
+    pub viewers: f64,
+    pub frame: f64,
+    pub session_views: f64,
+    pub delivery: f64,
 }
 
 /// Cost for each unit of service: milliseconds of tick time when the window
@@ -50,10 +62,15 @@ pub(in crate::game_score) fn cost(record: Record<'_>, from: u64, to: u64) -> Cos
         .unwrap_or_default();
     let mut series = Series::default();
     let mut nanos = 0_u128;
+    let mut viewer_us = [0_u64; 5];
     for row in rows {
         series.push_ms(u128::from(row.nanos));
         nanos += u128::from(row.nanos);
+        for (sum, micros) in viewer_us.iter_mut().zip(row.viewer_us) {
+            *sum += micros;
+        }
     }
+    let ms = |at: usize| rounded(viewer_us[at] as f64 / 1e3);
     let summary = series.summary();
     let number = |key: &str| summary[key].as_f64().unwrap_or(0.0);
     Cost {
@@ -73,6 +90,13 @@ pub(in crate::game_score) fn cost(record: Record<'_>, from: u64, to: u64) -> Cos
             .map(|sample| sample.resident_mib)
             .max()
             .unwrap_or(0),
+        viewer_ms: ViewerMs {
+            fanout_wait: ms(0),
+            viewers: ms(1),
+            frame: ms(2),
+            session_views: ms(3),
+            delivery: ms(4),
+        },
     }
 }
 

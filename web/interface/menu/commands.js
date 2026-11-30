@@ -1,5 +1,5 @@
-import { buildableKinds, buildingKinds, id, names, price, techKinds, techName, trainingKinds } from './catalog.js';
-import { buildSlots, researchCells, trainingCells } from './layout.js';
+import { buildableKinds, buildingKinds, id, names, nativeEntry, price, techKinds, techName, trainingKinds } from './catalog.js';
+import { buildSlots, gridKeys, researchCells, trainingCells } from './layout.js';
 
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
   'Technology already queued', 'Not enough food', 'Not enough wood',
@@ -31,8 +31,9 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
       if (!cell || !rules.buildings[index]?.buildable) return [];
       return [construction(kind, (index + buildableKinds.length - 1) % buildableKinds.length, state, rules, cell)];
     });
-    return [...options, { ...buildTabs[page === 'economy' ? 1 : 0], cell: 'V', key: 'V' },
+    const commands = [...options, { ...buildTabs[page === 'economy' ? 1 : 0], cell: 'V', key: 'V' },
       command('close-build-menu', 'Close building menu', ['cancel', 'delete'], 'closed', 'B', { escape: true })];
+    return appendNativeCommands(commands, nativeCommands(state, 1, page));
   }
   if (card.owned && card.building && state.kind >= 0) return buildingCommands(card, state, shelter, rules);
 
@@ -77,10 +78,13 @@ function deleteCommand(cell) {
 }
 
 function pageLinks(cell) {
-  return [
-    action('more-commands', 'More commands', null, 'next', cell, { glyph: '›' }),
-    action('previous-commands', 'Previous commands', null, 'previous', '1' + cell, { glyph: '‹' }),
-  ];
+  return [pageLink('next', 0, cell), pageLink('previous', 1, cell)];
+}
+
+function pageLink(order, page, cell) {
+  return order === 'next'
+    ? action('more-commands', 'More commands', null, order, cell, { page, glyph: '›' })
+    : action('previous-commands', 'Previous commands', null, order, cell, { page, glyph: '‹' });
 }
 
 function buildingCommands(card, state, shelter, rules) {
@@ -116,7 +120,55 @@ function buildingCommands(card, state, shelter, rules) {
     commands.push(...pageLinks('V'));
     for (const entry of general) commands.push({ ...entry, page: 1 });
   }
-  return commands;
+  return appendNativeCommands(commands, [...nativeCommands(state, 0), ...nativeCommands(state, 2)]);
+}
+
+function nativeCommands(state, category, page) {
+  const actions = [];
+  const rows = state.native ?? [];
+  for (let i = 0; i < rows.length; i += 3) {
+    const [group, code, availability] = rows.slice(i, i + 3);
+    if (group !== category) continue;
+    const row = nativeEntry(group, code);
+    if (!row || (group === 1 && page !== (row.flag ? 'military' : 'economy'))) continue;
+    const prefix = ['Train ', '', 'Research '][group];
+    const actionId = ['train-', 'build-', 'research-'][group] + id(row.name) + '-' + code;
+    const props = { ...withCode(availability), cost: price(row.cost), batch: group === 0,
+      research: group === 2, className: group === 1 ? 'build-command' : group === 2 ? 'research-command' : '' };
+    const order = [[1, code], [27, code], [26, code]][group];
+    actions.push(group === 2
+      ? action(actionId, prefix + row.name, ['technologies', row.id, 'technology'], order, '', props)
+      : entity(actionId, prefix + row.name, row.kind, order, '', props));
+  }
+  return actions;
+}
+
+function appendNativeCommands(commands, native) {
+  if (!native.length) return commands;
+  const cells = Array.from(gridKeys);
+  const page = commands.reduce((last, entry) => entry.hidden ? last : Math.max(last, entry.page), 0);
+  const current = commands.filter(entry => entry.page === page);
+  const free = cells.filter(cell => !current.some(entry => entry.cell === cell));
+  const place = (groups, page, slots) => groups.flatMap((group, index) =>
+    group.map(entry => ({ ...entry, page, cell: slots[index], key: slots[index] })));
+  const pending = native.map(entry => [entry]);
+  if (pending.length <= free.length) return [...commands, ...place(pending, page, free)];
+
+  // A full card moves its last ordinary command to make room for navigation.
+  // Move the entire cell so that alternative ranks still share their key.
+  const next = free.pop() ?? cells.findLast(cell =>
+    current.every(entry => entry.cell !== cell || Array.isArray(entry.order) && entry.key !== 'Delete'));
+  const displaced = current.filter(entry => entry.cell === next);
+  const result = commands.filter(entry => entry.page !== page || entry.cell !== next);
+  result.push(...place(pending.splice(0, free.length), page, free), pageLink('next', page, next));
+  if (displaced.length) pending.unshift(displaced);
+
+  const content = cells.slice(0, -2);
+  for (let extra = page + 1; pending.length; extra++) {
+    result.push(...place(pending.splice(0, content.length), extra, content), pageLink('previous', extra, 'B'));
+    if (pending.length) result.push(pageLink('next', extra, 'V'));
+  }
+  return result;
 }
 
 function construction(kind, index, state, rules, key) {

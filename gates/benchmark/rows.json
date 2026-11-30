@@ -4,10 +4,16 @@
   {"path": "cost.tick_seconds", "label": "seconds inside the ticks", "kind": "cost", "better": "lower"},
   {"path": "cost.tick_ms.p95", "label": "tick p95 (ms)", "kind": "cost", "better": "lower"},
   {"path": "cost.peak_memory_mib", "label": "peak memory (MiB)", "kind": "cost", "better": "lower"},
+  {"path": "cost.viewer_ms.fanout_wait", "label": "viewers: waiting for the fan-out (ms)", "kind": "cost", "better": "lower"},
+  {"path": "cost.viewer_ms.viewers", "label": "viewers: their state (ms)", "kind": "cost", "better": "lower"},
+  {"path": "cost.viewer_ms.frame", "label": "viewers: the unit frame (ms)", "kind": "cost", "better": "lower"},
+  {"path": "cost.viewer_ms.session_views", "label": "viewers: each one's view (ms)", "kind": "cost", "better": "lower"},
+  {"path": "cost.viewer_ms.delivery", "label": "viewers: handing views to sockets (ms)", "kind": "cost", "better": "lower"},
   {"path": "efficiency.per_arrival", "label": "cost per arrival", "kind": "cost", "better": "lower", "declare": "cost-per-arrival"},
   {"path": "efficiency.per_thousand_resources_delivered", "label": "cost per 1,000 resources delivered", "kind": "cost", "better": "lower", "declare": "cost-per-resources"},
   {"path": "efficiency.per_hit", "label": "cost per hit", "kind": "cost", "better": "lower", "declare": "cost-per-hit"},
   {"path": "efficiency.per_unit_produced", "label": "cost per unit produced", "kind": "cost", "better": "lower", "declare": "cost-per-unit"},
+  {"path": "viewer.bytes_per_tick", "label": "bytes sent to the person per tick", "kind": "cost", "better": "lower", "declare": "viewer-bytes"},
   {"path": "size.units", "label": "units alive at the end", "kind": "effect", "better": "neither", "headline": true},
   {"path": "size.buildings", "label": "buildings standing at the end", "kind": "effect", "better": "neither"},
   {"path": "size.villagers", "label": "villagers at the end", "kind": "effect", "better": "neither"},
@@ -76,6 +82,8 @@
   {"path": "management.orders_by_issuer.*", "why": "work detail per issuer; the orders of the three issuers are shown"},
   {"path": "fights.attacker_ticks", "why": "detail of combat, not shown yet"},
   {"path": "fights.attack_searches", "why": "detail of combat, not shown yet"},
-  {"path": "economy.income_faults", "why": "always 0 unless the bookkeeping is wrong"}
+  {"path": "economy.income_faults", "why": "always 0 unless the bookkeeping is wrong"},
+  {"path": "viewer.messages", "why": "the bytes per tick are shown; messages are their count"},
+  {"path": "viewer.bytes", "why": "the bytes per tick are shown; this is their sum over the window"}
  ]
 }

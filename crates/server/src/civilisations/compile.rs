@@ -2,7 +2,9 @@
 use super::{Civilisation, NativeCombat, NativeObject, NativeResearch, TreeKind, bindings};
 use aoe_simulation::{
     BuildingAttack, BuildingKind, DamageKind, Stockpile, Tech, UnitCost, UnitKind, UnitTraining,
-    civilisation::{BuildingBaseline, CivilisationRules, ResearchBaseline, ResearchPrerequisites},
+    civilisation::{
+        BuildingBaseline, CivilisationRules, NativeDamage, ResearchBaseline, ResearchPrerequisites,
+    },
 };
 
 impl Civilisation {
@@ -72,6 +74,7 @@ fn apply_unit(rules: &mut CivilisationRules, kind: UnitKind, row: &NativeObject)
     stat.los = tiles(row.los_hundredths);
     stat.speed_hundredths = row.speed_hundredths.and_then(|v| u32::try_from(v).ok());
     if let Some(combat) = &row.combat {
+        rules.set_unit_damage(kind, damage(combat));
         let preferred = match stat.attack_kind {
             DamageKind::Melee => 4,
             DamageKind::Pierce => 3,
@@ -93,19 +96,8 @@ fn apply_unit(rules: &mut CivilisationRules, kind: UnitKind, row: &NativeObject)
             .iter()
             .find(|l| l.building > 0 && l.seconds > 0)
     {
-        let Stockpile {
-            food,
-            wood,
-            gold,
-            stone,
-        } = row.cost;
         stat.training = Some(UnitTraining {
-            cost: UnitCost {
-                food,
-                wood,
-                gold,
-                stone,
-            },
+            cost: unit_price(row.cost),
             seconds: location.seconds as u32,
         });
     }
@@ -121,6 +113,9 @@ fn apply_building(
     let builtin = kind.rules();
     let armour = aoe_simulation::building_combat(kind);
     let native = row.combat.as_ref();
+    if let Some(combat) = native {
+        rules.set_building_damage(kind, damage(combat));
+    }
     let attack = if armour.attack.is_some() || kind == BuildingKind::TownCenter {
         native.and_then(building_attack)
     } else {
@@ -157,7 +152,15 @@ fn apply_building(
     );
 }
 
-fn building_attack(combat: &NativeCombat) -> Option<BuildingAttack> {
+pub(super) fn damage(combat: &NativeCombat) -> NativeDamage {
+    NativeDamage {
+        base_armour: combat.base_armour,
+        attacks: combat.attacks.clone(),
+        armours: combat.armours.clone(),
+    }
+}
+
+pub(super) fn building_attack(combat: &NativeCombat) -> Option<BuildingAttack> {
     let attack = nonnegative(class_amount(&combat.attacks, 3));
     (attack > 0).then_some(BuildingAttack {
         attack,
@@ -221,6 +224,21 @@ fn nonnegative(value: i16) -> u16 {
     u16::try_from(value).unwrap_or(0)
 }
 
-fn tiles(hundredths: i32) -> u8 {
+pub(super) fn tiles(hundredths: i32) -> u8 {
     ((hundredths.saturating_add(50)) / 100).clamp(0, 64) as u8
+}
+
+pub(super) fn unit_price(cost: Stockpile) -> UnitCost {
+    let Stockpile {
+        food,
+        wood,
+        gold,
+        stone,
+    } = cost;
+    UnitCost {
+        food,
+        wood,
+        gold,
+        stone,
+    }
 }

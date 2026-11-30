@@ -23,8 +23,11 @@ export function groupUnits(units) {
   return [...groups.values()];
 }
 const states = new WeakMap();
+export const escapeMarkup = value => String(value).replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const token = (unit, html, count) => {
-  const label = count ? `${unit.name} x${count}` : unit.name;
+  const name = escapeMarkup(unit.name ?? unit.kind);
+  const label = count ? `${name} x${count}` : name;
   return `<button type="button" class="unit-token${count ? ' unit-group' : ''}" data-unit-id="${unit.id}"${count ? ` data-count="${count}"` : ''} title="${label}" aria-label="${label}">${html}${count ? `<b class="token-count" aria-hidden="true">${count}</b>` : ''}</button>`;
 };
 function layout(container, state) {

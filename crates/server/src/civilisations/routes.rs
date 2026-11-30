@@ -18,6 +18,10 @@ pub(crate) fn routes() -> Router<AppState> {
             "/civilisations/match/rules/{world}/{primary}",
             get(client_rules),
         )
+        .route(
+            "/civilisations/match/native/{world}/{primary}",
+            get(native_content),
+        )
         .route("/civilisations/{id}", get(detail))
         .route("/civilisations/{id}/emblem", get(emblem))
 }
@@ -26,6 +30,7 @@ fn identity(civ: &Civilisation) -> Value {
     json!({
         "id": civ.id,
         "name": civ.name,
+        "era": civ.era,
         "emblem": format!("/civilisations/{}/emblem", civ.id),
     })
 }
@@ -98,6 +103,30 @@ async fn client_rules(
             .flat_map(i32::to_le_bytes)
             .collect::<Vec<_>>(),
     )
+}
+
+async fn native_content(
+    State(state): State<AppState>,
+    Path((world_id, primary)): Path<(u64, u32)>,
+) -> Bytes {
+    let service = state.gameplay.read().await.clone();
+    if service.world_id() != world_id {
+        return Bytes::new();
+    }
+    let Some(slot) = service
+        .slots
+        .iter()
+        .find(|seat| seat.primary_unit_id.0 == primary)
+    else {
+        return Bytes::new();
+    };
+    let bytes = {
+        let world = service.world.read().await;
+        world.native_browser_content(slot.player)
+    }
+    .map(|data| data.encode())
+    .filter(|bytes| bytes.len() <= aoe_simulation::civilisation::MAX_NATIVE_ROSTER_BYTES);
+    bytes.map_or_else(Bytes::new, Bytes::from)
 }
 
 async fn emblem(
