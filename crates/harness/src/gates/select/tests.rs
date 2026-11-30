@@ -10,6 +10,7 @@ use std::{
     sync::OnceLock,
 };
 
+mod e2e;
 mod local;
 mod table;
 mod tracks;
@@ -225,12 +226,17 @@ fn the_summary_names_the_scopes_that_are_not_full() {
     );
     let npm = pull_request(&["browser/package.json"]);
     assert!(npm.scopes.line().unwrap().contains("browser-check only"));
-    assert_eq!(
-        pull_request(&["crates/simulation/src/lib.rs"])
+    // The e2e tier is narrowed for every change that runs the job, so a simulation change names it.
+    let simulation = pull_request(&["crates/simulation/src/lib.rs"]);
+    assert!(
+        simulation
             .scopes
-            .line(),
-        None
+            .line()
+            .unwrap()
+            .contains("e2e: the pull-request tier")
     );
+    assert!(!simulation.scopes.line().unwrap().contains("bundle size"));
+    assert_eq!(pull_request(&["docs/new-guide.md"]).scopes.line(), None);
 }
 
 #[test]

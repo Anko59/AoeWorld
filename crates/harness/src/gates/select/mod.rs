@@ -4,11 +4,13 @@
 //! crates follow the explicit rules of `gates/ci-rules.json`; a path no rule covers
 //! selects everything. See `docs/ci-selection.md`.
 mod decide;
+mod e2e;
 mod explain;
 mod graph;
 mod local;
 mod rules;
 pub(crate) use decide::{Decision, Scopes, UnitScope, decide, eligible};
+pub(crate) use e2e::{E2eScope, E2eTier};
 pub(crate) use explain::{local as explain_local, markdown, text};
 pub(crate) use graph::Graph;
 pub(crate) use local::{LocalDecision, decide_local};
