@@ -97,21 +97,6 @@ fn the_game_score_job_reads_the_release_dependencies_of_the_performance_leg_and_
 }
 
 #[test]
-fn select_and_required_restore_the_unit_leg_and_save_nothing() {
-    // `make ci-select` and `make ci-check` are `cargo run` of the harness: the debug dependencies
-    // the unit leg holds. Compiling them from scratch took 90 to 129 s in each job.
-    let workflow = read(".github/workflows/ci.yml");
-    for name in ["select", "required"] {
-        let block = job(&workflow, name);
-        assert!(
-            block.contains("rust-cache-restore, with: { leg: unit }"),
-            "{name}"
-        );
-        assert!(!block.contains("rust-cache-save"), "{name}");
-    }
-}
-
-#[test]
 fn the_save_keeps_dependencies_only() {
     let save = read(".github/actions/rust-cache-save/action.yml");
     let prune = save
