@@ -260,9 +260,11 @@ pub(super) fn emit_world_sprite_frames(
                 fronts.actor_depth(unit.position, depth)
             }
         };
+        let building_depth = bounds::building_sprite_depth(unit);
         let Some((frames, stride, animated)) = village::frames(art, unit) else {
             village::marker(unit, camera, &mut |(sprite, frame, depth, id)| {
-                emit((sprite, frame, actor_depth(depth), id));
+                let depth = building_depth.unwrap_or_else(|| actor_depth(depth));
+                emit((sprite, frame, depth, id));
             });
             continue;
         };
@@ -331,13 +333,16 @@ pub(super) fn emit_world_sprite_frames(
         let mut scaled_frame = frame;
         scaled_frame.size = scaled_frame.size.map(|value| value * scale);
         scaled_frame.anchor = scaled_frame.anchor.map(|value| value * scale);
-        let base = crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
-        let clearance = crate::ground_contact::frame_clearance(
-            object_depth(object) - base,
-            frame.size[1],
-            frame.anchor[1],
-        );
-        let depth = actor_depth(base + clearance + decks.lift(unit.position));
+        let depth = building_depth.unwrap_or_else(|| {
+            let base =
+                crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
+            let clearance = crate::ground_contact::frame_clearance(
+                object_depth(object) - base,
+                frame.size[1],
+                frame.anchor[1],
+            );
+            actor_depth(base + clearance + decks.lift(unit.position))
+        });
         if let Some((shadow, shadow_frame)) = alpha_shadow(
             frame,
             unit.position,

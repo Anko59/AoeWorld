@@ -8,6 +8,9 @@ pub fn scene_building_visible(
     camera: SceneCamera,
     animation: usize,
 ) -> bool {
+    if unit.kind.imported_building() && village::frames(art, unit).is_some() {
+        return scene_unit_bounds(art, unit, camera, animation).is_some();
+    }
     let mut visible = false;
     village::building(art, unit, camera, animation, &mut |_| visible = true);
     visible
@@ -173,6 +176,15 @@ pub(super) fn footprint_depth(position: [f64; 2], elevation: f64, half: [f64; 2]
         + FOOTPRINT_MARGIN
 }
 
+pub(super) fn building_sprite_depth(unit: SceneUnit) -> Option<f64> {
+    let half = unit.visual.building_half_size()?;
+    Some(footprint_depth(
+        unit.position,
+        f64::from(unit.elevation_meters),
+        half,
+    ))
+}
+
 pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> f64 {
     let elevation = f64::from(unit.elevation_meters);
     if unit.visual.ghost() || bridge_deck(unit) {
@@ -192,6 +204,9 @@ pub(super) const ROCK_HALF_EXTENT: [f64; 2] = [100.0 / 96.0, 86.0 / 96.0];
 
 /// Static body depth used by hit testing before comparing against terrain.
 pub fn scene_unit_depth(art: &GameArt, unit: SceneUnit) -> f64 {
+    if let Some(depth) = building_sprite_depth(unit) {
+        return depth;
+    }
     if unit.kind.building_side().is_some() {
         let id = unit.kind.oriented_building_id(unit.facing);
         return building_depth(

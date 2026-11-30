@@ -8,6 +8,27 @@ fn sequence(art: &GameArt, count: usize) -> Vec<GameFrame> {
         })
         .collect()
 }
+
+#[wasm_bindgen_test]
+fn imported_gate_is_visible_at_its_native_hotspot_before_residency() {
+    let mut art = art();
+    let mut frame = art.village[1][0];
+    frame.size = [240.0, 80.0];
+    frame.anchor = [200.0, 30.0];
+    frame.stream = 7;
+    art.actors = vec![vec![frame]];
+    art.actor_rows = vec![1];
+    let mut gate = unit(SceneUnitKind::imported_actor(0, false, true).unwrap());
+    let camera = SceneCamera {
+        viewport: [160.0, 120.0],
+        ..camera()
+    };
+    gate.position = [2.5, -1.5];
+    assert!(crate::scene_building_visible(&art, gate, camera, 0));
+    gate.position = [4.5, -3.5];
+    assert!(!crate::scene_building_visible(&art, gate, camera, 0));
+}
+
 #[wasm_bindgen_test]
 fn navy_and_workers_preserve_every_native_direction_and_full_phase() {
     let mut art = art();

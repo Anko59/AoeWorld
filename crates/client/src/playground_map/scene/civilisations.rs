@@ -151,7 +151,7 @@ pub(super) fn rubble_millis(state: &GameplayBuildingState) -> Option<u64> {
 pub(super) fn append_building(
     client: &Client,
     state: &GameplayBuildingState,
-    body: SceneUnit,
+    mut body: SceneUnit,
     destroyed: bool,
     units: &mut Vec<SceneUnit>,
 ) -> bool {
@@ -164,6 +164,10 @@ pub(super) fn append_building(
     else {
         return false;
     };
+    body.visual = body.visual.with_building_size(
+        [state.footprint.width(), state.footprint.height()]
+            .map(|size| u8::try_from(size).unwrap_or_default()),
+    );
     let art = &catalogue.buildings[index];
     let clip = |id| civilisation_animation(&catalogue, id);
     let mut damage = None;
