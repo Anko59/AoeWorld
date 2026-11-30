@@ -96,8 +96,8 @@ gate) and [rustup](https://rustup.rs) with the toolchain of `rust-toolchain.toml
 you). `.agents/hooks/mac-judge.sh` compiles the judge from `origin/dev`, never from
 the checkout, and caches it under the same key as the Linux one, apart from it, in
 `aoe-agent-hook/darwin-<arch>/` of the Git common directory. Every gate, and the
-game score, still goes through `make` into the VM, and agent hooks, the reviewers'
-included, are still judged there.
+game score you run by hand, still goes through `make` into the VM, and agent hooks, the
+reviewers' included, are still judged there.
 
 `AOE_GH_ACCOUNT=<login>` picks the account for `gh` and for Git over https. Its
 token comes from `gh auth token` at each call, and reaches `gh` in that process's

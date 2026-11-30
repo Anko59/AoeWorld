@@ -97,13 +97,20 @@ pub(super) fn target(root: &Path) -> PathBuf {
     root.join("target")
 }
 
-/// The release build of the harness in `root`, into its own `target/`.
-pub(super) fn build(root: &Path) -> Result<Finished, BoxError> {
+/// What the children of a run never see: the token that lets the orchestrator read GitHub. A build
+/// script or a game of the code under test has no use for it.
+const TOKENS: [&str; 2] = ["GITHUB_TOKEN", "GH_TOKEN"];
+
+/// The release build of the harness in `root`, into `target`.
+pub(super) fn build(root: &Path, target: &Path) -> Result<Finished, BoxError> {
     let mut command = Command::new("cargo");
     command
         .args(["build", "--release", "--locked", "-p", "aoe-harness"])
         .current_dir(root)
-        .env("CARGO_TARGET_DIR", target(root));
+        .env("CARGO_TARGET_DIR", target);
+    for token in TOKENS {
+        command.env_remove(token);
+    }
     run(command, BUILD_DEADLINE)
 }
 
@@ -115,6 +122,9 @@ pub(super) fn game_score(binary: &Path, root: &Path, target: &Path, flags: &[Str
         .args(flags)
         .current_dir(root)
         .env("CARGO_TARGET_DIR", target);
+    for token in TOKENS {
+        command.env_remove(token);
+    }
     command
 }
 

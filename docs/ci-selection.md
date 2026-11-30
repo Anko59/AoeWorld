@@ -16,7 +16,8 @@ A push to `dev` runs everything; the nightly runs its own long jobs and does not
 2. **A job runs when a changed crate is in the build closure of a crate it builds or tests.** The job table in the
    rules file names those crates: `browser` (wasm tests: `aoe-client`, `aoe-rendering`, dev-dependencies included),
    `e2e` (`aoe-client`, `aoe-server`), `target-performance` (`aoe-assets`, `aoe-client`, `aoe-protocol`,
-   `aoe-server`, `aoe-simulation`), `fuzz-smoke` (the fuzz targets, the Python bindings and `aoe-server`, which the bindings' tests run). A build follows normal
+   `aoe-server`, `aoe-simulation`), `fuzz-smoke` (the fuzz targets, the Python bindings and `aoe-server`, which the bindings' tests run),
+   `game-score` (`aoe-server`: the game played on the owner's map, see [below](#the-game-score-job)). A build follows normal
    and build dependencies only, so a dev-dependency cycle (the SDK's tests use the server) does not make a Rust AI
    change rebuild the Python bindings.
 3. **Paths outside crates have explicit rules.** `browser/**` and `web/**` run `browser` and `e2e`;
@@ -46,14 +47,15 @@ Unit scope is the changed crates plus every crate that depends on them, edges of
 | `ai/` Python only | none | all | none | light |
 | `crates/client` only | browser, e2e, target-performance | fuzz-smoke | client | checks, unit |
 | `crates/rendering` only | browser, e2e, target-performance | fuzz-smoke | rendering, client, harness | checks, unit |
-| `crates/simulation` only | browser, e2e, target-performance, fuzz-smoke | none | simulation, client, sdk, server, ai, harness | checks, unit |
-| `crates/ai` (the Rust AI), `crates/server` | e2e, target-performance, fuzz-smoke | browser | ai (server), server, sdk, harness | checks, unit |
-| `crates/protocol` | browser, e2e, target-performance, fuzz-smoke | none | protocol and every dependent | checks, unit |
-| `crates/map` | browser, e2e, target-performance, fuzz-smoke | none | map and every dependent | checks, unit |
+| `crates/simulation` only | browser, e2e, target-performance, fuzz-smoke, game-score | none | simulation, client, sdk, server, ai, harness | checks, unit |
+| `crates/ai` (the Rust AI), `crates/server` | e2e, target-performance, fuzz-smoke, game-score | browser | ai (server), server, sdk, harness | checks, unit |
+| `crates/protocol` | browser, e2e, target-performance, fuzz-smoke, game-score | none | protocol and every dependent | checks, unit |
+| `crates/map` | browser, e2e, target-performance, fuzz-smoke, game-score | none | map and every dependent | checks, unit |
 | `crates/geodata` | none | all | geodata | checks, unit |
-| `crates/assets` | browser, e2e, target-performance, fuzz-smoke | none | assets, client, harness | checks, unit |
+| `crates/assets` | browser, e2e, target-performance, fuzz-smoke | game-score | assets, client, harness | checks, unit |
 | `crates/sdk-python/src`, `fuzz/fuzz_targets` | fuzz-smoke | browser, e2e, target-performance | none (outside the workspace) | light |
-| `crates/harness/src/perf_comment` | target-performance | browser, e2e, fuzz-smoke | harness | checks, unit |
+| `crates/harness/src/perf_comment` (both jobs write the comment) | target-performance, game-score | browser, e2e, fuzz-smoke | harness | checks, unit |
+| `crates/harness/src/game_score` | game-score | browser, e2e, target-performance, fuzz-smoke | harness | checks, unit |
 | `crates/harness/src/review` | none | all | harness | checks, unit |
 | `crates/harness/src/ship` | all | none | whole workspace | checks, unit |
 | `.github/**`, `make/**`, `gates/**`, `Cargo.lock`, any manifest or lock file | all | none | whole workspace | checks, unit |
@@ -68,25 +70,21 @@ clippy) and `unit` (`make preflight-unit`: `test-unit` for the unit scope, then 
 simulation, the server or the protocol, or a harness performance module changed). The workflow reads
 `static_parts` and `unit_scope` from the `select` outputs; `AOE_UNIT_SCOPE` carries the scope to the leg.
 
-## Local checks: the game score
+## The game score job
 
-`local_checks` in the rules file lists checks that `make ship` runs on the agent's machine and CI does not. They use
-the crate graph the way a job does, so one answer to "can this change affect X" serves both, but they are not jobs:
-the manifest, the `select` outputs and `required` never list them. The only one today is `game-score`
-([game score](scale/game-score.md#in-make-ship)):
+`game-score` is a job like the others, with two lists beside its crate that the other jobs do not have
+(`inputs` and `ignore` in its rule, [game score](scale/game-score.md#in-ci)):
 
 - It runs when a changed path is in the build closure of `aoe-server` (the simulation, the Rust AI, the map, the
   protocol, the SDK, core and scenario crates), or is an input the rule names: `Cargo.toml`, `Cargo.lock`,
-  `rust-toolchain.toml`, `crates/harness/Cargo.toml` and `crates/harness/src/game_score`.
+  `rust-toolchain.toml`, `crates/harness/Cargo.toml` and `crates/harness/src/game_score`. The harness modules
+  `game_score` and `perf_comment` select it too, and a push to `dev` always runs it.
 - A path under `ignore` never runs it: the tests, benchmarks, examples and notes of those crates are not part of
   any build of the server.
 - The rule's `inputs` and the directories of the closure are also what the results cache hashes, file by file and
   less the files `ignore` names, so the list that decides whether the game score runs is the list that decides
-  whether a stored result is still true: a change to a test or a note of a game crate neither runs the check nor
+  whether a stored result is still true: a change to a test or a note of a game crate neither runs the job nor
   changes the key.
-
-`make ci-explain` prints one more line after the jobs: `game-score (make ship, not a CI job): runs because ...` or
-`skipped because ...`.
 
 ## See why
 

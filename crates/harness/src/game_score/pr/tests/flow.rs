@@ -1,22 +1,22 @@
 //! The flow with a scripted runner: what is played, what is found in the cache, what is stored,
 //! and what the outcome says. No build, no game, no repository (except for the two Git helpers).
-use super::render::MARKER;
 use super::*;
 use crate::game_score::pr::fixtures::{MAP, diverging, set, spread, standard};
+use crate::perf_comment::blocks::{GAME_BEGIN as MARKER, GAME_END};
 use serde_json::json;
 use std::cell::{Cell, RefCell};
 
-struct Scripted {
-    branch: RefCell<Option<Value>>,
-    crash: Option<String>,
-    base: Result<Value, String>,
-    branch_calls: Cell<usize>,
-    base_calls: Cell<usize>,
-    asked: RefCell<Vec<String>>,
+pub(super) struct Scripted {
+    pub(super) branch: RefCell<Option<Value>>,
+    pub(super) crash: Option<String>,
+    pub(super) base: Result<Value, String>,
+    pub(super) branch_calls: Cell<usize>,
+    pub(super) base_calls: Cell<usize>,
+    pub(super) asked: RefCell<Vec<String>>,
 }
 
 impl Scripted {
-    fn new(branch: Value, base: Value) -> Self {
+    pub(super) fn new(branch: Value, base: Value) -> Self {
         Self {
             branch: RefCell::new(Some(branch)),
             crash: None,
@@ -53,22 +53,24 @@ impl Runner for Scripted {
     }
 }
 
-fn run_for(home: &Path) -> Run {
+pub(super) fn run_for(home: &Path) -> Run {
     Run {
         root: PathBuf::from("/repo"),
         home: home.to_owned(),
         head: "a".repeat(40),
-        base: "b".repeat(40),
+        base: Some("b".repeat(40)),
         map_hash: MAP.to_owned(),
         package_directory: PathBuf::from("/packages"),
         branch_key: "branch-key".to_owned(),
-        base_key: "base-key".to_owned(),
+        base_key: Some("base-key".to_owned()),
         dirty: false,
         description: String::new(),
+        run_link: None,
+        notes: Vec::new(),
     }
 }
 
-fn worse() -> Value {
+pub(super) fn worse() -> Value {
     let mut branch = standard();
     set(
         &mut branch,
@@ -80,7 +82,7 @@ fn worse() -> Value {
     branch
 }
 
-fn stored(home: &Path, key: &str) -> Option<cache::Entry> {
+pub(super) fn stored(home: &Path, key: &str) -> Option<cache::Entry> {
     cache::load(&home::results(home), key)
 }
 
@@ -103,7 +105,7 @@ fn a_miss_plays_both_sides_stores_both_entries_and_compares() {
     assert!(
         outcome
             .section
-            .contains("late/late share of orders arrived")
+            .contains("| late/late | share of orders arrived |")
     );
     assert!(outcome.terminal.contains(
         "merge base: cache miss, built in 143 s, played in 61 s, stored as entry base-key"
@@ -129,14 +131,19 @@ fn a_miss_plays_both_sides_stores_both_entries_and_compares() {
         "the first lines say which case it is"
     );
     assert!(
-        outcome.section.contains("<!-- added-to-ship -->"),
-        "ship fills in what the check added to it"
+        outcome.section.ends_with(&format!("{GAME_END}\n")),
+        "the section is one block of the performance comment"
     );
+    assert_eq!(outcome.fault, None, "a number that moved is never a fault");
 }
 
 #[test]
 fn the_branch_is_played_at_one_worker_and_four_not_at_every_core() {
-    let flags = real::branch_flags(&run_for(Path::new("/h")), Path::new("/o/report.json"));
+    let flags = real::branch_flags(
+        &run_for(Path::new("/h")),
+        Path::new("/o/report.json"),
+        real::Real::LOCAL.workers,
+    );
     assert_eq!(
         flags,
         [
@@ -151,7 +158,11 @@ fn the_branch_is_played_at_one_worker_and_four_not_at_every_core() {
             "/o/report.json"
         ]
     );
-    assert_eq!(real::WORKERS, "1,4");
+    assert_eq!(real::Real::LOCAL.workers, "1,4");
+    // An agent's machine keeps the merge base's build for the next one; a runner builds into the
+    // dependencies it has.
+    let (local, ci) = std::hint::black_box((real::Real::LOCAL, real::Real::CI));
+    assert!(!local.shared_target && ci.shared_target);
 }
 
 #[test]
@@ -197,7 +208,7 @@ fn a_hit_for_the_merge_base_plays_only_the_branch() {
     assert!(
         outcome
             .section
-            .contains("late/late share of orders arrived")
+            .contains("| late/late | share of orders arrived |")
     );
 }
 

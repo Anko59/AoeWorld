@@ -32,11 +32,14 @@ AI seat names come from the [GeoNames gazetteer](https://www.geonames.org/export
 
 ## Where generated packages and sources may be kept
 
-- **Caches only.** CI keeps the generated package in the GitHub Actions cache and nothing else.
-  It is never a release asset and never a workflow artifact; the sources are never uploaded
-  anywhere. A package carries data derived from the CC BY-SA 4.0 layer, so handing it to anyone
-  (a release, an artifact that every reader of the repository can download) is a redistribution
-  with share-alike and attribution duties.
+- **Caches and one private draft only.** CI keeps the generated package in the GitHub Actions cache,
+  and the one archive that seeds that cache (GitHub's runners cannot generate the package) is the
+  asset of the **draft** release `game-map-seed`, which only people with write access to the
+  repository can see ([workflow](workflow.md#the-owners-pinned-map-make-game-map)). It is never a
+  published release asset and never a workflow artifact, and the draft is never published; the
+  sources are never uploaded anywhere. A package carries data derived from the CC BY-SA 4.0 layer,
+  so handing it to anyone (a published release, an artifact that every reader of the repository can
+  download) is a redistribution with share-alike and attribution duties.
 - **Publishing a package or the sources needs the owner's decision.** No agent, workflow or
   pull request makes it. If the owner decides to publish, this page is where the attribution text
   and the licence of the published package are written first.

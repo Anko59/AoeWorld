@@ -11,9 +11,7 @@
     "fuzz-smoke": {
       "crates": ["aoe-server", "aoeworld-fuzz", "aoeworld-python"],
       "tests": false
-    }
-  },
-  "local_checks": {
+    },
     "game-score": {
       "crates": ["aoe-server"],
       "tests": false,
@@ -68,9 +66,14 @@
     { "globs": ["crates/harness/src/browser_ports/**"], "jobs": ["browser", "e2e"] },
     { "globs": ["crates/harness/src/wasm_test/**"], "jobs": ["browser"] },
     {
+      "globs": ["crates/harness/src/perf_comment/**"],
+      "jobs": ["target-performance", "game-score"]
+    },
+    {
       "globs": ["crates/harness/src/perf*.rs", "crates/harness/src/perf*/**"],
       "jobs": ["target-performance"]
     },
+    { "globs": ["crates/harness/src/game_score/**"], "jobs": ["game-score"] },
     {
       "globs": ["crates/harness/src/fuzz/**", "crates/harness/src/sdk_python/**"],
       "jobs": ["fuzz-smoke"]

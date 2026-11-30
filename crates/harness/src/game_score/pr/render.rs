@@ -1,20 +1,16 @@
-//! The pull request section and the terminal text: the same tables, in Markdown under a hidden
-//! marker for the comment `make ship` keeps current, in aligned plain text for the agent.
+//! The game section of the performance comment and the terminal text: the same tables, in Markdown
+//! between the two markers of `perf_comment::blocks`, in aligned plain text for the agent.
 use super::{
-    compare::{ScenarioDiff, Status, WindowDiff},
+    compare::{Direction, ScenarioDiff, Status, WindowDiff},
     numbers,
-    verdict::{self, Verdicts},
+    verdict::{self, Beyond, Verdicts},
 };
-use serde_json::{Value, json};
+use crate::perf_comment::blocks::{GAME_BEGIN as MARKER, GAME_END};
+use serde_json::Value;
 
-/// The first line of the comment: a re-ship finds its own comment by it, and `make ci-report`
-/// can find every game score comment of the repository by it.
-pub(crate) const MARKER: &str = "<!-- aoe-game-score -->";
-/// Where `make ship` writes what the whole check added to the ship beyond the review: only ship
-/// knows it, and only once the check has ended.
-pub(crate) const ADDED: &str = "<!-- added-to-ship -->";
-/// GitHub refuses a comment above 65,536 characters.
-const COMMENT_LIMIT: usize = 60_000;
+/// The characters the block may take of the comment: GitHub refuses 65,536, and the performance
+/// numbers share the comment.
+const SECTION_LIMIT: usize = 40_000;
 
 /// Where one side's numbers came from, and what that cost.
 #[derive(Clone, Debug, PartialEq)]
@@ -89,8 +85,9 @@ pub(super) struct Page<'a> {
     pub head: &'a str,
     pub base: Option<&'a str>,
     pub map_hash: &'a str,
+    /// A link to the CI run that played this, for the section's first line.
+    pub run_link: Option<&'a str>,
     pub branch: Option<&'a Value>,
-    pub base_report: Option<&'a Value>,
     pub diffs: &'a [ScenarioDiff],
     pub verdicts: &'a Verdicts,
     /// Things worth a line that no number says (an uncommitted tree, a result not stored).
@@ -269,12 +266,18 @@ fn short(sha: &str) -> &str {
 }
 
 fn title(page: &Page<'_>) -> String {
-    format!(
-        "merge base {} against this branch {} on map {}",
-        page.base.map_or("(none)", short),
-        short(page.head),
-        &page.map_hash[..8.min(page.map_hash.len())]
-    )
+    let map = &page.map_hash[..8.min(page.map_hash.len())];
+    match page.base {
+        Some(base) => format!(
+            "merge base {} against this branch {} on map {map}",
+            short(base),
+            short(page.head)
+        ),
+        None => format!(
+            "this branch {} on map {map}, with nothing to compare with",
+            short(page.head)
+        ),
+    }
 }
 
 /// The text the agent reads in the terminal.
@@ -315,85 +318,22 @@ pub(super) fn terminal(page: &Page<'_>) -> String {
     out
 }
 
-fn side(report: &Value, id: &str) -> Value {
-    let Some(scenario) = report["scenarios"]
-        .as_array()
-        .and_then(|all| all.iter().find(|scenario| scenario["id"] == id))
-    else {
-        return Value::Null;
-    };
-    let windows: Vec<Value> = scenario["windows"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|w| {
-            json!({
-                "id": w["id"], "from_tick": w["from_tick"], "to_tick": w["to_tick"],
-                "service": w["service"], "cost": w["cost"], "efficiency": w["efficiency"],
-            })
-        })
-        .collect();
-    let delivered: Vec<&Value> = scenario["series"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|minute| &minute["service"]["economy"]["delivered_total"])
-        .collect();
-    json!({
-        "seats": scenario["seats"], "seed": scenario["seed"], "ticks": scenario["ticks"],
-        "start": scenario["start"], "sample_every": scenario["sample_every"],
-        "measured_at_workers": scenario["measured_at_workers"],
-        "determinism": scenario["determinism"],
-        "windows": windows,
-        "resources_delivered_per_game_minute": delivered,
-    })
+/// How much of the full table the section keeps: the comment is limited to 65,536 characters and
+/// shares them with the performance numbers.
+#[derive(Clone, Copy, PartialEq)]
+enum Fold {
+    Everything,
+    WithoutCosts,
+    Nothing,
 }
 
-/// What `make ci-report` reads later: both sides' windows, compactly. `with_base` false drops the
-/// merge base's side when the comment would be too long.
-fn report_json(page: &Page<'_>, with_base: bool) -> String {
-    let scenarios: Vec<Value> = page
-        .diffs
-        .iter()
-        .map(|diff| {
-            json!({
-                "id": diff.id,
-                "branch": page.branch.map_or(Value::Null, |report| side(report, &diff.id)),
-                "base": page.base_report.filter(|_| with_base).map_or(Value::Null, |report| side(report, &diff.id)),
-            })
-        })
-        .collect();
-    json!({
-        "schema": super::super::report::SCHEMA,
-        "head": page.head,
-        "base": page.base,
-        "map_hash": page.map_hash,
-        "verdicts": page.verdicts.lines,
-        "scenarios": scenarios,
-    })
-    .to_string()
-}
-
-fn body(page: &Page<'_>, json: Option<&str>) -> String {
-    let marker = json!({
-        "schema": super::super::report::SCHEMA,
-        "head": page.head,
-        "base": page.base,
-        "map_hash": page.map_hash,
-    });
-    let mut out = format!(
-        "{MARKER}\n<!-- {marker} -->\n## Game score (informational)\n\n{}. Nothing here gates the pull request.\n\n**Verdict**\n\n",
-        title(page)
-    );
-    for line in &page.verdicts.lines {
-        out.push_str(&format!("- {line}\n"));
-    }
-    for note in page.notes {
-        out.push_str(&format!("- note: {note}\n"));
-    }
+/// The tables of every scenario: the numbers that moved (the long tail folded), how many did not,
+/// and wall time and memory.
+fn full_table(page: &Page<'_>, fold: Fold) -> String {
+    let mut out = String::new();
     for diff in page.diffs {
         out.push_str(&format!(
-            "\n### {}\n\n",
+            "\n#### {}\n\n",
             scenario_heading(diff, page.branch)
         ));
         if let Status::NoBase(why) | Status::NotComparable(why) = &diff.status {
@@ -421,7 +361,7 @@ fn body(page: &Page<'_>, json: Option<&str>) -> String {
             out.push_str(&format!("{unchanged}\n\n"));
         }
         let noisy = noisy_table(diff);
-        if !noisy.rows.is_empty() {
+        if fold == Fold::Everything && !noisy.rows.is_empty() {
             out.push_str(
                 "<details><summary>Wall time and memory (noisy, never judged)</summary>\n\n",
             );
@@ -429,37 +369,100 @@ fn body(page: &Page<'_>, json: Option<&str>) -> String {
             out.push_str("\n</details>\n");
         }
     }
+    out
+}
+
+/// The numbers that moved beyond their usual spread, worse ones first.
+fn beyond_table(verdicts: &Verdicts) -> Table {
+    let mut moves: Vec<&Beyond> = verdicts.beyond.iter().collect();
+    moves.sort_by_key(|row| row.direction != Direction::Worse);
+    let rows = moves
+        .into_iter()
+        .map(|row| {
+            let what = match (row.direction, &row.explanation) {
+                (Direction::Worse, Some(why)) => format!("worse, {why}"),
+                (Direction::Worse, None) => "worse".to_owned(),
+                (_, Some(why)) => format!("better, {why}"),
+                (_, None) => "better".to_owned(),
+            };
+            vec![
+                format!("{}/{}", row.scenario, row.window),
+                row.number.clone(),
+                row.base.clone(),
+                row.branch.clone(),
+                row.change.clone(),
+                what,
+            ]
+        })
+        .collect();
+    Table {
+        header: vec![
+            "scenario/window",
+            "number",
+            "merge base",
+            "this branch",
+            "change",
+            "",
+        ],
+        rows,
+    }
+}
+
+fn body(page: &Page<'_>, fold: Fold) -> String {
+    let job = page.run_link.map_or_else(String::new, |link| {
+        format!("The `game-score` job of {link}: ")
+    });
+    let mut out = format!(
+        "{MARKER}\n### Game score (informational)\n\n{job}{}. Nothing here gates the pull request: the \
+         job fails only when the game crashes or when two runs of one game differ.\n\n**Verdict**\n\n",
+        title(page)
+    );
+    for line in page
+        .verdicts
+        .lines
+        .iter()
+        .filter(|line| !page.verdicts.moves.contains(line))
+    {
+        out.push_str(&format!("- {line}\n"));
+    }
+    for note in page.notes {
+        out.push_str(&format!("- note: {note}\n"));
+    }
+    let beyond = beyond_table(page.verdicts);
+    if !beyond.rows.is_empty() {
+        out.push_str("\n**Moved beyond their usual spread**\n\n");
+        out.push_str(&beyond.markdown());
+    }
+    if fold == Fold::Nothing {
+        out.push_str(
+            "\nThe full table is too long for a comment: `make game-score-pr` prints it.\n",
+        );
+    } else {
+        out.push_str(&format!(
+            "\n<details><summary>Full table: every scenario, every number that moved</summary>\n{}\n</details>\n",
+            full_table(page, fold)
+        ));
+    }
     out.push_str("\n**How long it took**\n\n");
     for line in timing_lines(page) {
         out.push_str(&format!("- {line}\n"));
     }
-    out.push_str(ADDED);
+    out.push_str(GAME_END);
     out.push('\n');
-    match json {
-        Some(json) => out.push_str(&format!(
-            "\n<details><summary>Full report (JSON)</summary>\n\n```json\n{json}\n```\n\n</details>\n"
-        )),
-        None => out.push_str(
-            "\nThe full report is too long for a comment; it is in the results cache of the machine that ran it.\n",
-        ),
-    }
     out
 }
 
-/// The pull request comment: the marker, the verdict, a table per scenario, what it cost, and the
-/// report in a collapsed block (the base's side dropped, then the whole block, when too long).
+/// The block of the performance comment: the marker, the verdict, the numbers that moved beyond
+/// their usual spread, the full table folded, what it cost, and the closing marker. The table loses
+/// its wall times, then itself, when the block would be too long.
 pub(super) fn section(page: &Page<'_>) -> String {
-    for json in [
-        Some(report_json(page, true)),
-        Some(report_json(page, false)),
-        None,
-    ] {
-        let text = body(page, json.as_deref());
-        if text.chars().count() <= COMMENT_LIMIT {
+    for fold in [Fold::Everything, Fold::WithoutCosts] {
+        let text = body(page, fold);
+        if text.chars().count() <= SECTION_LIMIT {
             return text;
         }
     }
-    body(page, None)
+    body(page, Fold::Nothing)
 }
 
 #[cfg(test)]
