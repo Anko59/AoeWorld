@@ -288,11 +288,12 @@ fn procedural_fallback_rivers_without_geometry_stay_on_the_minimap() {
         let raster = minimap_raster(&generator, 2048, 60000, 0, &|| false).expect("fallback");
         for y in 0..512_i32 {
             for x in 0..512_i32 {
-                let point = generator
-                    .landscape_point_with_cancel(TileCoord::new(x * 4 + 2, y * 4 + 2), &|| false)
+                // The expected class depends only on physical water.
+                let water = generator
+                    .water_at_with_cancel(TileCoord::new(x * 4 + 2, y * 4 + 2), &|| false)
                     .unwrap()
                     .unwrap();
-                if classify(&point) == MinimapClass::River {
+                if water == WaterKind::River {
                     drawn += 1;
                     assert_eq!(
                         raster[MINIMAP_HEADER_BYTES + y as usize * 512 + x as usize] & 15,
