@@ -20,6 +20,7 @@ mod fields;
 mod group_end;
 mod issue;
 mod metrics;
+mod naval;
 mod order;
 mod passes;
 mod queue;
