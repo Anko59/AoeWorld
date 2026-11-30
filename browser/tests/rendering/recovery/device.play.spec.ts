@@ -72,10 +72,14 @@ test("WebGPU device loss preserves the current camera after panning and zooming"
   ).toBe("value");
 });
 
-// Startup failure (adapter never answers), a stalled queue and a lost device
-// carry the three recovery paths; blank, rejected and validation errors reach
-// the same fallback through the same handler.
-for (const failure of ["adapter", "queue", "lost"] as const) {
+for (const failure of [
+  "adapter",
+  "queue",
+  "blank",
+  "rejected",
+  "lost",
+  "validation",
+] as const) {
   test(`WebGPU ${failure} failure falls back and keeps drawing`, async ({
     page,
     request,
@@ -120,13 +124,32 @@ for (const failure of ["adapter", "queue", "lost"] as const) {
           device.queue.submit = (commands) => {
             submissions++;
             sessionStorage.setItem("gpu-submissions", String(submissions));
-            if (failure !== "queue" || submissions === 1) submit(commands);
+            if (
+              failure !== "blank" &&
+              (failure !== "queue" || submissions === 1)
+            )
+              submit(commands);
           };
           if (failure === "queue")
             device.queue.onSubmittedWorkDone = () =>
               submissions > 1 ? new Promise(() => {}) : completed();
+          if (failure === "rejected")
+            device.queue.onSubmittedWorkDone = () =>
+              Promise.reject(new Error("injected queue rejection"));
           window.addEventListener("fail-gpu", () => {
             if (failure === "lost") device.destroy();
+            if (failure === "validation") {
+              const event = new Event("uncapturederror");
+              const ErrorType = (
+                window as unknown as {
+                  GPUValidationError: new (message: string) => unknown;
+                }
+              ).GPUValidationError;
+              Object.defineProperty(event, "error", {
+                value: new ErrorType("injected validation failure"),
+              });
+              device.dispatchEvent(event);
+            }
           });
           return device;
         };
@@ -134,7 +157,7 @@ for (const failure of ["adapter", "queue", "lost"] as const) {
       };
     }, failure);
     await page.goto("/?play=1");
-    if (failure === "lost") {
+    if (failure === "lost" || failure === "validation") {
       await expect(page.locator("#playground")).toHaveAttribute(
         "data-renderer",
         "webgpu",
@@ -164,7 +187,10 @@ for (const failure of ["adapter", "queue", "lost"] as const) {
     const cause = {
       adapter: "WebGPU initialization timed out",
       queue: "no completed frame/upload within 5 seconds",
+      blank: "startup clear",
+      rejected: "WebGPU queue completion rejected",
       lost: "WebGPU device lost (Destroyed)",
+      validation: "WebGPU uncaptured error",
     }[failure];
     expect(messages.join("\n")).toContain(cause);
     if (failure !== "adapter") {
