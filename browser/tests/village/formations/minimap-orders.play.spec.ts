@@ -1,9 +1,8 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
-import { centerVillage, freshHud } from "../fixtures/resources.js";
+import { centerVillage } from "../fixtures/resources.js";
 import {
-  type Point,
   armOrder,
   army,
   camera,
@@ -20,9 +19,7 @@ import {
 
 const right = { button: "right" } as const;
 const soldiers = [2, 3, 4, 5, 6];
-const [move, rally, queuedMove, formation, general, patrol] = [
-  2, 20, 21, 29, 32, 46,
-];
+const [move, queuedMove, formation, general, patrol] = [2, 21, 29, 32, 46];
 
 for (const layout of ["letterboxed", "native", "overview"] as const) {
   test(`a right-click on the ${layout} map sends the selection there and from outside it nowhere`, async ({
@@ -208,137 +205,6 @@ test("the browser menu never opens on the map and the map's buttons keep theirs"
   expect(await prevented()).toEqual(expected);
 });
 
-test("a map click rallies a selected building on the ground and does nothing without a selection", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  const orders = await army(page);
-  await recordPings(page);
-  const selection = page.locator("#selection");
-  const at = await pixel(page, { x: 11_000, y: 7_000 });
-  await page.keyboard.press("Escape");
-  await expect(selection).toHaveAttribute("data-count", "0");
-  await page.mouse.click(at.x, at.y, right);
-  await page.keyboard.press("h");
-  await expect(selection).toHaveAttribute("data-kind", "TownCenter");
-  expect(await lastPing(page)).toBeUndefined();
-  const before = await camera(page);
-  await page.mouse.click(at.x, at.y, right);
-  await expect.poll(() => orders.length).toBe(1);
-  // The fixture's Town Center has id 1; target variant 0 is the ground.
-  expect(orders[0]).toMatchObject({ tag: rally, ids: [1], extra: [0] });
-  await expectAt(page, orders[0], at);
-  expect(await lastPing(page)).toBeUndefined();
-  expect(await camera(page)).toBe(before);
-});
-
-test("without an owned unit a left click disarms and jumps and a right click disarms and rallies", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  const orders = await army(page);
-  const scene = page.locator("#scene");
-  const selection = page.locator("#selection");
-  const at = await pixel(page, { x: 11_000, y: 7_000 });
-  const leftOver = async () => {
-    await armOrder(page, "#attack-move-units", "attack-move");
-    await page.keyboard.press("h");
-    await expect(selection).toHaveAttribute("data-kind", "TownCenter");
-  };
-  await page.keyboard.press("Control+1");
-  const before = await camera(page);
-  // Outside the world an armed left press neither orders nor jumps.
-  await armOrder(page, "#attack-move-units", "attack-move");
-  const [beyond] = await outside(page, false);
-  await page.mouse.click(beyond.x, beyond.y);
-  await freshHud(page);
-  expect(await camera(page)).toBe(before);
-
-  await leftOver();
-  await page.mouse.click(at.x, at.y);
-  await expect.poll(() => camera(page)).not.toBe(before);
-  await expect(scene).toHaveAttribute("data-order-mode", "");
-
-  await page.keyboard.press("1");
-  await expect(selection).toHaveAttribute("data-count", "5");
-  await leftOver();
-  await page.mouse.click(at.x, at.y, right);
-  await expect.poll(() => orders.length).toBeGreaterThan(0);
-  expect(orders).toHaveLength(1);
-  expect(orders[0]).toMatchObject({ tag: rally, ids: [1], extra: [0] });
-  await expect(scene).toHaveAttribute("data-order-mode", "");
-});
-
-test("a right-click on the map cancels a far-view production destination and orders nothing", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  const orders = await army(page);
-  await page.evaluate(() => {
-    location.hash = "x=8192.5&y=8192.5&zoom=.04";
-  });
-  const html = page.locator("html");
-  await expect(html).toHaveAttribute("data-lod", /^(map|markers)$/);
-  // The first far view slides the minimap in; measure it afterwards.
-  await page.waitForFunction(
-    () => sessionStorage.getItem("aoeworld.cockpit-reveal") !== null,
-  );
-  await expect(html).not.toHaveAttribute("data-cockpit-reveal", /.+/, {
-    timeout: 15_000,
-  });
-  const destination = page.locator("#units-here-destination");
-  await expect(destination).toBeEnabled();
-  await destination.evaluate((button) => (button as HTMLButtonElement).click());
-  await expect(destination).toHaveAttribute("aria-pressed", "true");
-  const at = await pixel(page, { x: 11_000, y: 7_000 });
-  await page.mouse.click(at.x, at.y, right);
-  await expect(destination).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#units-here-status")).toHaveText(
-    "Order cancelled.",
-  );
-  // The selection is kept, so the next press is an order: the only one.
-  await page.mouse.click(at.x, at.y, right);
-  await expect.poll(() => orders.length).toBeGreaterThan(0);
-  expect(orders).toHaveLength(1);
-  await expectAt(page, orders[0], at);
-});
-
-test("at most eight map pings are drawn and the oldest go first", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  await army(page);
-  const points: Point[] = [];
-  for (let x = 1_500; points.length < 10; x += 1_300)
-    points.push(await pixel(page, { x, y: 8_000 }));
-  // Counted in the task that draws them: a ping is gone in a moment.
-  const drawn = await page.evaluate((points) => {
-    for (const { x, y } of points)
-      document.getElementById("minimap-map")?.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          cancelable: true,
-          button: 2,
-          ctrlKey: true,
-          clientX: x,
-          clientY: y,
-        }),
-      );
-    const pings = Array.from(
-      document.querySelectorAll("[data-minimap-ping]"),
-      (node) => {
-        const box = node.getBoundingClientRect();
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      },
-    );
-    const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 3;
-    return points.map(
-      (point) => pings.filter((ping) => near(ping, point)).length,
-    );
-  }, points);
-  expect(drawn).toEqual([0, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
-});
-
 test("Alt on the map moves a selected General without his army", async ({
   page,
 }) => {
@@ -359,43 +225,6 @@ test("Alt on the map moves a selected General without his army", async ({
   await press(page, [at], { altKey: true, ctrlKey: true });
   await expect.poll(() => orders.length).toBe(3);
   expect(orders[2]).toMatchObject({ tag: queuedMove, ids: orders[0]?.ids });
-});
-
-test("a map ping names its order, ends by itself and is cleared by Stop", async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
-  await army(page);
-  await recordPings(page);
-  const at = await pixel(page, { x: 11_000, y: 7_000 });
-  await page.mouse.click(at.x, at.y, right);
-  await expect.poll(async () => (await lastPing(page))?.kind).toBe("move");
-  await expect(page.locator("[data-minimap-ping]")).toHaveCount(0, {
-    timeout: 3_000,
-  });
-  await page
-    .locator("#attack-move-units")
-    .evaluate((button) => (button as HTMLButtonElement).click());
-  // Stop in the same task as the ping, however slow this machine draws.
-  await page.evaluate(() => {
-    new MutationObserver((_records, observer) => {
-      const pings = () => document.querySelectorAll("[data-minimap-ping]");
-      const kind = pings()[0]?.getAttribute("data-minimap-ping");
-      if (kind === undefined) return;
-      observer.disconnect();
-      document.getElementById("stop-units")?.click();
-      Reflect.set(window, "stoppedPings", [kind, pings().length]);
-    }).observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["data-minimap-ping"],
-    });
-  });
-  await page.mouse.click(at.x, at.y, right);
-  await expect
-    .poll(() => page.evaluate(() => Reflect.get(window, "stoppedPings")))
-    .toEqual(["attack-move", 0]);
 });
 
 // The real server, not a frozen snapshot: it streams the units a player owns

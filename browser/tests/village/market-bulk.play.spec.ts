@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
+import { foodBeforeScoutUpkeep } from "./fixtures/food.js";
 import { centerVillage } from "./fixtures/resources.js";
 import { forceWebGl } from "../rendering/backends.js";
 import { openTab } from "../rendering/fixtures/cockpit-tabs.js";
@@ -129,7 +130,9 @@ test("sell 100,000 food from the far Trade tab and watch the price recover", asy
     timeout: 60_000,
   });
 
-  const [food, gold] = [await count(page, "food"), await count(page, "gold")];
+  await expect(page.locator("#food-upkeep")).toHaveText("−1/min");
+  const food = await foodBeforeScoutUpkeep(page);
+  const gold = await count(page, "gold");
   expect(food).toBeGreaterThanOrEqual(100_000);
   // Pull back to the far view and trade there.
   await page.evaluate(() => {
@@ -153,12 +156,9 @@ test("sell 100,000 food from the far Trade tab and watch the price recover", asy
   await expect(quote).toContainText("pay 14 gold each instead of 70");
   const expected = proceeds(1000);
   await page.locator("[data-go]").click();
-  await expect(page.locator("#stockpile-food")).toHaveText(
-    String(food - 100_000),
-    {
-      timeout: 20_000,
-    },
-  );
+  await expect
+    .poll(() => foodBeforeScoutUpkeep(page), { timeout: 20_000 })
+    .toBe(food - 100_000);
   await expect(page.locator("#stockpile-gold")).toHaveText(
     String(gold + expected),
   );
