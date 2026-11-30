@@ -92,13 +92,21 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
             continue;
         }
         let distance = (to[0] - from[0]).hypot(to[1] - from[1]);
-        let native = match shot.kind {
-            ProjectileKind::Native(id)
-                if aoe_assets::catalog::units::projectile_pose(id).is_none() =>
-            {
-                civilisations::projectile(id, elapsed / f64::from(client.config.tick_hz.max(1)))
-            }
-            _ => None,
+        let (pose, native) = match shot.kind {
+            ProjectileKind::Stone => (Pose::Stone, None),
+            ProjectileKind::Arrow => (Pose::Arrow, None),
+            ProjectileKind::Bolt => (Pose::Bolt, None),
+            ProjectileKind::Javelin => (Pose::Javelin, None),
+            ProjectileKind::Native(id) => match aoe_assets::catalog::units::projectile_pose(id) {
+                Some(pose) => (pose, None),
+                None => (
+                    Pose::Arrow,
+                    civilisations::projectile(
+                        id,
+                        elapsed / f64::from(client.config.tick_hz.max(1)),
+                    ),
+                ),
+            },
         };
         let (kind, frame, rise) = if let Some((kind, phase, arc)) = native {
             (
@@ -107,15 +115,6 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
                 4.0 * fraction * (1.0 - fraction) * distance * arc,
             )
         } else {
-            let pose = match shot.kind {
-                ProjectileKind::Stone => Pose::Stone,
-                ProjectileKind::Arrow => Pose::Arrow,
-                ProjectileKind::Bolt => Pose::Bolt,
-                ProjectileKind::Javelin => Pose::Javelin,
-                ProjectileKind::Native(id) => {
-                    aoe_assets::catalog::units::projectile_pose(id).unwrap_or(Pose::Arrow)
-                }
-            };
             if pose == Pose::FireStream {
                 continue;
             }

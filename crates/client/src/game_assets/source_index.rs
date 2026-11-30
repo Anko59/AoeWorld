@@ -103,15 +103,15 @@ impl FrameIndex {
         self.0.get(source).map_or(0, Vec::len)
     }
 
-    pub(crate) fn prefix(&self, source: &str, count: u32) -> Option<Vec<usize>> {
+    pub(crate) fn prefix(&self, source: &str, count: u32) -> Option<&[usize]> {
         if count == 0 {
-            return Some(Vec::new());
+            return Some(&[]);
         }
         let prefix = self.0.get(source)?.get(..count as usize)?;
         prefix
             .iter()
             .all(|&index| index < DUPLICATE)
-            .then(|| prefix.to_vec())
+            .then_some(prefix)
     }
 }
 

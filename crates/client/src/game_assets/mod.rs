@@ -137,7 +137,7 @@ fn sort_indices(
 }
 
 #[inline(never)]
-fn source_frames(manifest: &Manifest, source: &str, count: u32) -> Option<Vec<usize>> {
+fn source_frames<'a>(manifest: &'a Manifest, source: &str, count: u32) -> Option<&'a [usize]> {
     if count as usize > MAX_SELECTED_FRAMES {
         return None;
     }

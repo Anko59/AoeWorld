@@ -15,6 +15,7 @@ fn native_tick(client: &Client) -> (f64, f64) {
     )
 }
 
+#[inline(never)]
 fn sprite(
     catalogue: &CivilisationArt,
     id: Option<u16>,
@@ -99,6 +100,7 @@ pub(super) fn unit(
     )
 }
 
+#[inline(never)]
 fn building_art(
     state: &GameplayBuildingState,
     stock: Option<i32>,
@@ -174,19 +176,12 @@ pub(super) fn append_building(
             .unwrap_or(0.0)
             / 1000.0;
         let death = art.death.and_then(clip).map_or(0.0, |(_, a)| a.duration());
-        if time < death {
-            sprite(&catalogue, art.death, (time, false), 0, body, true, true)
+        let (graphic, time) = if time < death {
+            (art.death, time)
         } else {
-            sprite(
-                &catalogue,
-                art.rubble.or(art.death),
-                (time - death, false),
-                0,
-                body,
-                true,
-                true,
-            )
-        }
+            (art.rubble.or(art.death), time - death)
+        };
+        sprite(&catalogue, graphic, (time, false), 0, body, true, true)
     } else if state.progress_permille < 1000 {
         let phase = |clip: NativeAnimation| {
             (u32::from(state.progress_permille) * u32::from(clip.frames) / 1000) as u16

@@ -27,9 +27,11 @@ pub(super) async fn load(manifest: &mut Manifest) -> Result<Option<CivilisationA
     let Some(bytes) = fetch_optional(&path).await? else {
         return Ok(None);
     };
-    let catalogue = CivilisationArt::decode(&bytes).map_err(error)?;
+    let catalogue = CivilisationArt::decode(&bytes).map_err(JsValue::from_str)?;
     if !building_sprites::append_category(manifest, CATEGORY).await? {
-        return Err(error("Civilisation art catalogue has no sprite manifest"));
+        return Err(JsValue::from_str(
+            "Civilisation art catalogue has no sprite manifest",
+        ));
     }
     Ok(Some(catalogue))
 }
@@ -43,7 +45,7 @@ pub(super) fn select(
         let source = a.source();
         let count = a.frame_count();
         if count as usize > MAX_SELECTED_FRAMES.saturating_sub(selected.len()) {
-            return Err(error(
+            return Err(JsValue::from_str(
                 "Civilisation frames exceed the bounded logical atlas",
             ));
         }
@@ -62,7 +64,7 @@ pub(super) fn select(
         {
             return Err(error(format!("Invalid civilisation animation {}", a.id)));
         }
-        selected.extend(frames);
+        selected.extend_from_slice(frames);
     }
     Ok(selected)
 }

@@ -96,7 +96,7 @@ pub(super) fn prepare(
             };
             domains.extend(std::iter::repeat_n(domain, frames.len()));
             let start = selected.len();
-            selected.extend(frames);
+            selected.extend_from_slice(frames);
             ranges[selection.role as usize] = Some(start..selected.len());
         }
     }

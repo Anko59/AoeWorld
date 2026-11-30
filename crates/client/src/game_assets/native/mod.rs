@@ -85,11 +85,10 @@ impl NativeFrames {
     ) -> Result<Self, JsValue> {
         use aoe_assets::pack::frame_chunks::MAX_TOTAL_BYTES;
         if chunks.len() > 2 * MAX_CHUNKS || cells.len() > 2 * MAX_SELECTED_FRAMES {
-            return Err(error("Native metadata exceeds bounds"));
+            return Err(JsValue::from_str("Native metadata exceeds bounds"));
         }
         let mut names = HashSet::new();
         let mut category = [(0_usize, 0_u64); 2];
-        let mut chunk_categories = Vec::with_capacity(chunks.len());
         for chunk in &chunks {
             if !valid_name(&chunk.file)
                 || !names.insert(chunk.file.as_str())
@@ -98,10 +97,9 @@ impl NativeFrames {
                 || chunk.hash.len() != 64
                 || !chunk.hash.bytes().all(|b| b.is_ascii_hexdigit())
             {
-                return Err(error("Invalid native chunk metadata"));
+                return Err(JsValue::from_str("Invalid native chunk metadata"));
             }
             let index = usize::from(chunk.file.starts_with("civilisations/"));
-            chunk_categories.push(index);
             let (count, bytes) = &mut category[index];
             *count += 1;
             *bytes += u64::from(chunk.bytes);
@@ -110,7 +108,7 @@ impl NativeFrames {
             .into_iter()
             .any(|(count, bytes)| count > MAX_CHUNKS || bytes > MAX_TOTAL_BYTES as u64)
         {
-            return Err(error("Native chunks exceed byte budget"));
+            return Err(JsValue::from_str("Native chunks exceed byte budget"));
         }
         let mut frame_counts = [0_usize; 2];
         for cell in &cells {
@@ -125,15 +123,17 @@ impl NativeFrames {
                 || u64::from(cell.location.offset) + u64::from(cell.location.length)
                     > u64::from(chunk.bytes)
             {
-                return Err(error("Invalid native cell metadata"));
+                return Err(JsValue::from_str("Invalid native cell metadata"));
             }
-            frame_counts[chunk_categories[usize::from(cell.location.chunk)]] += 1;
+            frame_counts[usize::from(chunk.file.starts_with("civilisations/"))] += 1;
         }
         if frame_counts
             .into_iter()
             .any(|count| count > MAX_SELECTED_FRAMES)
         {
-            return Err(error("Native frames exceed their category budget"));
+            return Err(JsValue::from_str(
+                "Native frames exceed their category budget",
+            ));
         }
         // Total colour/mask storage, including startup layers, stays within
         // 512 MiB; growth temporarily retains at most one previous texture.
@@ -215,9 +215,10 @@ impl NativeFrames {
         [bytes, self.inflight_bytes(), metadata, self.cache.len()]
     }
     fn cell(&self, id: u32) -> Result<&Cell, JsValue> {
+        // Stream IDs start at one. Zero wraps outside the bounded cell table.
         self.cells
-            .get(id.checked_sub(1).ok_or("Invalid native frame id")? as usize)
-            .ok_or_else(|| error("Invalid native frame id"))
+            .get(id.wrapping_sub(1) as usize)
+            .ok_or_else(|| JsValue::from_str("Invalid native frame id"))
     }
     fn cached_bytes(&self) -> usize {
         self.encoded.iter().flatten().map(|e| e.bytes.len()).sum()

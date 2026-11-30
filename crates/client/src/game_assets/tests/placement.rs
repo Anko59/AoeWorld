@@ -235,6 +235,7 @@ fn reviewed_catalog_is_complete_in_original_source_and_frame_order() {
         .flat_map(|source| {
             source_frames(&manifest, &source.manifest_source(), source.frames).unwrap()
         })
+        .copied()
         .collect::<Vec<_>>();
     assert_eq!(
         actual.len(),

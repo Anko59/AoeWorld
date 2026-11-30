@@ -39,7 +39,6 @@ pub(super) fn merge(
         return Err(JsValue::from_str("Invalid building pack"));
     }
     let offset = manifest.pages.len() as u16;
-    let chunk_offset = u16::try_from(manifest.chunks.len()).map_err(error)?;
     let old_chunks = if prefix == "civilisations" {
         0
     } else {
@@ -48,8 +47,9 @@ pub(super) fn merge(
     if old_chunks + extra.chunks.len() > aoe_assets::pack::frame_chunks::MAX_CHUNKS
         || manifest.chunks.len() + extra.chunks.len() > usize::from(u16::MAX)
     {
-        return Err(error("Too many native chunks"));
+        return Err(JsValue::from_str("Too many native chunks"));
     }
+    let chunk_offset = manifest.chunks.len() as u16;
     if prefix == "civilisations"
         && (!extra.terrains.is_empty()
             || extra.building_data != "00"
@@ -58,7 +58,7 @@ pub(super) fn merge(
                 .iter()
                 .any(|frame| frame.native.is_none() && !frame.source.starts_with("de/interface/")))
     {
-        return Err(error("Invalid streamed civilisation pack"));
+        return Err(JsValue::from_str("Invalid streamed civilisation pack"));
     }
     if prefix == "civilisations" {
         // UI icons are read by the command card, outside the world atlas.
@@ -70,7 +70,7 @@ pub(super) fn merge(
             || chunk.file == ".."
             || chunk.file == "."
         {
-            return Err(error("Invalid native chunk name"));
+            return Err(JsValue::from_str("Invalid native chunk name"));
         }
         chunk.file = format!("{prefix}/{}", chunk.file);
     }
@@ -85,7 +85,7 @@ pub(super) fn merge(
     for frame in &mut extra.frames {
         if let Some(location) = &mut frame.native {
             if usize::from(location.chunk) >= extra.chunks.len() {
-                return Err(error("Invalid native chunk index"));
+                return Err(JsValue::from_str("Invalid native chunk index"));
             }
             location.chunk += chunk_offset;
             continue;
@@ -216,7 +216,7 @@ pub(super) fn rally(
         return Err(error("Too many selected flag frames"));
     }
     let start = selected.len();
-    selected.extend(frames.into_iter().step_by(9));
+    selected.extend(frames.iter().step_by(9));
     domains.extend(std::iter::repeat_n(AtlasDomain::Objects, 10));
     Ok(Some(start..selected.len()))
 }
