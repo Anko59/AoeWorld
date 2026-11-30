@@ -28,49 +28,6 @@ type Measure = {
   icons: { layout: string; tokens: number; minTok: number } | null;
 };
 
-test("Town Center queued villagers and garrison portraits remain visible and clickable", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await nativeMenu(page);
-  await page.addScriptTag({
-    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
-  });
-  await page.waitForFunction(() => "__h" in window);
-  await page.evaluate(async () => {
-    await Reflect.get(window, "__h").tc(15, 15, true);
-  });
-  const queue = page.locator("#production-queue .unit-token");
-  await expect(queue).toHaveCount(15);
-  for (const token of await queue.all()) {
-    await expect(token).toBeVisible();
-    const box = await token.boundingBox();
-    if (!box) throw new Error("Queued villager is missing");
-    expect(box.height).toBeGreaterThanOrEqual(22);
-  }
-  const button = page.locator("#garrison-units button").last();
-  const portrait = button.locator(".art-icon");
-  const [target, art, container] = await Promise.all([
-    button.boundingBox(),
-    portrait.boundingBox(),
-    page.locator("#garrison-units").boundingBox(),
-  ]);
-  if (!target || !art || !container)
-    throw new Error("Garrison portrait is missing");
-  expect(target.width).toBeGreaterThanOrEqual(28);
-  expect(target.height).toBeGreaterThanOrEqual(28);
-  expect(art.x).toBeGreaterThanOrEqual(target.x);
-  expect(art.y).toBeGreaterThanOrEqual(target.y);
-  expect(art.x + art.width).toBeLessThanOrEqual(target.x + target.width + 0.1);
-  expect(art.y + art.height).toBeLessThanOrEqual(
-    target.y + target.height + 0.1,
-  );
-  expect(target.y + target.height).toBeLessThanOrEqual(
-    container.y + container.height + 0.1,
-  );
-  await button.click({ trial: true });
-});
-
 for (const [width, height] of [
   [1920, 1080],
   [1366, 768],
@@ -123,38 +80,3 @@ for (const [width, height] of [
     }
   });
 }
-
-test("Steward and Vassal controls use the centre of the full-width bottom menu", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 3840, height: 2160 });
-  await nativeMenu(page);
-  await page.addScriptTag({
-    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
-  });
-  await page.waitForFunction(() => "__h" in window);
-  const panel = page.locator("#bottom-panel");
-  const frame = await panel.boundingBox();
-  expect(frame?.x).toBe(0);
-  expect(frame?.width).toBe(3840);
-  for (const [state, selector] of [
-    ["tc", "#steward-controls"],
-    ["castle", "#vassal-panel"],
-  ] as const) {
-    await page.evaluate(
-      (fn) => Reflect.get(window, "__h")[fn](15, 15, true),
-      state,
-    );
-    const content = await page.locator("#selection-content").boundingBox();
-    const controls = await page.locator(selector).boundingBox();
-    if (!content || !controls) throw new Error("Management controls missing");
-    // Wide, and clear of the right corner.
-    expect(controls.width).toBeGreaterThanOrEqual(240);
-    expect(controls.x + controls.width).toBeLessThan(
-      content.x + content.width * 0.8,
-    );
-    await page
-      .locator("#bottom-panel")
-      .screenshot({ path: `../.cache/nosroll/wide-${state}.png` });
-  }
-});

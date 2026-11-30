@@ -407,6 +407,7 @@ impl GameplayService {
         let persistence = self.resource_persistence.clone();
         let journal = self.resource_journal.clone();
         let probe = self.probe.clone();
+        let history = self.history.clone();
         let advance = move || {
             let recovery_before_tick = persistence
                 .as_ref()
@@ -436,6 +437,8 @@ impl GameplayService {
                     phase_started = now;
                 },
             );
+            let terminal = world.relic_winner().is_some();
+            history.observe(&mut world, terminal);
             let journal_started = std::time::Instant::now();
             if let Some(store) = persistence {
                 store.checkpoint_recovery(&world, recovery_before_tick);

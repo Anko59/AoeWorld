@@ -15,6 +15,7 @@ pub use game_world::snapshot::RestorePhase;
 pub use game_world::terrain_fixtures;
 pub use game_world::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
 pub use game_world::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
+pub use game_world::{EncounterStatistics, MatchStatistics, RealmStatistics, StatisticsCheckpoint};
 pub use game_world::{HoldingSpan, LandControl};
 
 /// One 32-by-32 walking-zone bitmap, in chunk coordinates and row order.

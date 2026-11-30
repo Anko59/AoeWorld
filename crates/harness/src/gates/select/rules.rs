@@ -255,6 +255,11 @@ impl Rules {
             .find(|dir| path.strip_prefix(dir).is_some_and(|r| r.starts_with('/')))
     }
 
+    /// Whether no rule and no crate covers `path` (a pin forbids it for tracked paths).
+    pub(crate) fn is_unknown(&self, path: &str, owner: impl Fn(&str) -> Option<String>) -> bool {
+        self.classify(path, owner) == Class::Unknown
+    }
+
     /// Classify one path. `owner` gives the workspace crate that owns it, if any.
     pub(crate) fn classify(&self, path: &str, owner: impl Fn(&str) -> Option<String>) -> Class {
         for rule in &self.paths {

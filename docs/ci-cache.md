@@ -33,3 +33,7 @@ layers about 2.4 GB, game map 66 MiB. The repository cache went from 10.13 GB to
   `ci.yml`, which runs pull request code, has none. It never lists `game-map-…` or the Docker layers.
 - A new leg needs a line in the table above and a measured size. The `game-score` job has none: it builds the
   harness in release as `perf-ci` does, so it restores the `perf` leg and never saves.
+- `select` and `required` restore no cache: measured 2026-11-30 with the `unit` leg (exact hit, 1.1 GB
+  restored in 4 s), `make ci-select` took 96 s against 104 to 130 s on three runs without it. The
+  dependencies were fresh; the 74 s that remain compile the workspace crates the harness uses,
+  which no cache can hold (a checkout renews every modification time).

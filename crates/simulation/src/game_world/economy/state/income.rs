@@ -59,6 +59,7 @@ impl Income {
 
 impl Economy {
     /// Called only at real delivery contact. Refunds and stock edits are not income.
+    #[cfg(test)]
     pub(crate) fn credit_delivery(
         &mut self,
         owner: PlayerId,
@@ -66,9 +67,18 @@ impl Economy {
         tick: u64,
         tick_hz: u32,
     ) -> bool {
-        let Some(player) = self.players.get_mut(&owner) else {
-            return false;
-        };
+        self.credit_delivery_amount(owner, load, tick, tick_hz)
+            .is_some()
+    }
+
+    fn credit_delivery_amount(
+        &mut self,
+        owner: PlayerId,
+        load: CarriedResource,
+        tick: u64,
+        tick_hz: u32,
+    ) -> Option<u32> {
+        let player = self.players.get_mut(&owner)?;
         let before = match load.kind {
             aoe_map::ResourceKind::Food => player.stockpile.food,
             aoe_map::ResourceKind::Wood => player.stockpile.wood,
@@ -85,11 +95,36 @@ impl Economy {
                 credited,
             );
         }
-        true
+        Some(credited)
     }
 }
 
 impl crate::GameWorld {
+    pub(in crate::game_world) fn record_worker_delivery(
+        &mut self,
+        owner: PlayerId,
+        source: crate::UnitKind,
+        load: CarriedResource,
+    ) -> bool {
+        let Some(credited) =
+            self.economy
+                .credit_delivery_amount(owner, load, self.tick.0, self.config.tick_hz)
+        else {
+            return false;
+        };
+        if credited > 0
+            && let Some(collector) = &mut self.statistics
+        {
+            collector.deliver(
+                owner,
+                source == crate::UnitKind::Villager,
+                load.kind as usize,
+                credited,
+            );
+        }
+        true
+    }
+
     /// Actual credited Food/Wood/Gold/Stone deliveries in the twelve live
     /// five-second simulation buckets (55–60 seconds). Stock edits, trade,
     /// spending and refunds never enter this report.

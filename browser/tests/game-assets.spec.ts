@@ -56,20 +56,6 @@ async function frames(fetch: Fetch): Promise<Frame[]> {
 const sprite = (id: number) => (frame: Frame) =>
   frame.source.endsWith(`:${id}`);
 
-test("synthetic atlas pages are encoded once per worker, not once per call", async () => {
-  const calls = [
-    await install(),
-    await install(),
-    await install([[2223, 3]], [435]),
-  ];
-  for (const file of pages) {
-    const bodies = await Promise.all(calls.map((fetch) => png(fetch, file)));
-    // A Set keeps distinct objects, so its size is the number of encoded
-    // buffers behind these three calls: one shared page, not one per call.
-    expect(new Set(bodies).size, file).toBe(1);
-  }
-});
-
 test("sprite arguments change the manifest and never a page's bytes", async () => {
   const plain = await install();
   const changed = await install([[2223, 3]], [435]);

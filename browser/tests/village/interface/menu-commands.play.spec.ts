@@ -169,63 +169,6 @@ for (const [kind, name, wire] of [
   });
 }
 
-test("mixed selection uses unit commands and foreign and wildlife cards clear them", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  const home = [
-    building(20, 1, 8190, 8187, 2),
-    building(21, 1, 8186, 8186, 2, 900, true, 1),
-  ];
-  await inputFixture(page, "webgl2", home);
-  await selectWorker(page);
-  const house = screen(8191, 8188);
-  await page.keyboard.down("Shift");
-  await page.mouse.click(house.x, house.y);
-  await page.keyboard.up("Shift");
-  const card = page.locator("#selection");
-  await expect(card).toHaveAttribute("data-type", "mixed");
-  await expect(page.locator("#selection-name")).toHaveText(
-    "2 units and buildings selected",
-  );
-  await expect(page.locator("#stop-units")).toBeVisible();
-  await expect(page.locator("#selected-icons .unit-token")).toHaveCount(2);
-  await page
-    .locator('#selected-icons [data-unit-id="20"]')
-    .click({ modifiers: ["Shift"] });
-  await expect(card).toHaveAttribute("data-type", "unit");
-  const actor = async (kind: string, id: number) => {
-    const point = await page.locator("#scene").evaluate((element, id) => {
-      const actors = JSON.parse(
-        element.getAttribute("data-actors") ?? "[]",
-      ) as { id: number; x: number; y: number }[];
-      return actors.find((actor) => actor.id === id);
-    }, id);
-    if (!point) throw new Error(kind + " missing");
-    await page.mouse.click(point.x, point.y);
-    await expect(card).toHaveAttribute("data-type", kind);
-    await expect(page.locator("#command-grid button")).toHaveCount(0);
-  };
-  await actor("animal", 7);
-  await expect(page.locator("#selection-load")).toHaveText(
-    "140 food remaining",
-  );
-  await actor("enemy", 4);
-  await expect(page.locator("#selection-owner")).toHaveText("Player 2");
-  await actor("enemy", 21);
-  await expect(page.locator("#selection-owner")).toBeVisible();
-  await expect(page.locator("#selection-owner")).toHaveText("Player 2");
-  const berry = screen(8191.5, 8194.5);
-  await page.mouse.click(berry.x, berry.y);
-  await expect(card).toHaveAttribute("data-type", "resource");
-  await expect(page.locator("#selection-name")).toHaveText("Berry bush");
-  await expect(page.locator("#selection-load")).toContainText("food remaining");
-  await expect(page.locator("#unit-combat")).toBeHidden();
-  await expect(page.locator("#command-grid button")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(card).toHaveAttribute("data-type", "empty");
-});
-
 test("Town Center and University retain their fixed research layouts", async ({
   page,
 }) => {

@@ -263,14 +263,25 @@ impl GameplayService {
         let counted = counter.and_then(|mut c| c.disable().and_then(|()| c.read()).ok());
         stats.record_tick(thread_cpu().saturating_sub(cpu), counted);
         stats.wait(Wait::Feed, started.elapsed());
-        if inner.decision_ticks == 0 || !tick.is_multiple_of(inner.decision_ticks) {
+        if inner.decision_ticks == 0 {
             return;
         }
         let Some(state) = inner.state.clone() else {
             return;
         };
+        // Each seat decides on its own phase of the period, not all on one
+        // tick: 99 seats deciding together sent their orders as one burst
+        // every fifth tick, the slow ticks of a 60k-unit live match (#978).
+        let period = inner.decision_ticks;
+        let (mut due, rest): (Vec<Seat>, Vec<Seat>) = std::mem::take(&mut inner.seats)
+            .into_iter()
+            .partition(|seat| (tick + seat.session).is_multiple_of(period));
+        inner.seats = rest;
+        if due.is_empty() {
+            return;
+        }
         let started = Instant::now();
-        for seat in &mut inner.seats {
+        for seat in &mut due {
             if seat.chunks_arrived() {
                 seat.chunks(&state).await;
             } else {
@@ -278,7 +289,7 @@ impl GameplayService {
             }
         }
         stats.wait(Wait::Chunks, started.elapsed());
-        let seats = std::mem::take(&mut inner.seats);
+        let seats = due;
         let chunks = (tokio::runtime::Handle::current(), state);
         let job_stats = stats.clone();
         inner.job = Some(tokio::task::spawn_blocking(move || {

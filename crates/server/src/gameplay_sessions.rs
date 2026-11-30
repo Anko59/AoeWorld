@@ -10,6 +10,7 @@ impl GameplayService {
     /// Ends all sessions bound to this world before a replacement is activated.
     pub async fn retire(&self, replacement_world_id: u64) {
         self.cancel_preparation();
+        self.history.observe(&mut *self.world.write().await, true);
         let mut sessions = self.sessions.lock().await;
         for session in sessions.values() {
             let _ = session.sender.try_send(GameplayServerMessage::WorldReset {
