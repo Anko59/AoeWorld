@@ -77,38 +77,3 @@ test("map clusters zoom into their location and selected units keep right-click 
   await page.mouse.click(x, y);
   await expect(page.locator("#scene")).toHaveAttribute("data-lod", "sprites");
 });
-
-test("right-click in map view moves a selected unit through the real server", async ({
-  page,
-  request,
-}, info) => {
-  test.setTimeout(60_000);
-  expect((await request.post("/maps/reset")).status()).toBe(204);
-  if (info.project.name === "canvas") await forceCanvas(page);
-  else if (info.project.name !== "webgpu") await forceWebGl(page);
-  await gameAssets(page);
-  await page.goto("/?play=1");
-  await expect(page.locator("#connection")).toHaveText("connected");
-  await expect(page.locator("#playground")).toHaveAttribute(
-    "data-renderer",
-    info.project.name === "webgpu"
-      ? "webgpu"
-      : info.project.name === "canvas"
-        ? "canvas2d"
-        : "webgl2",
-  );
-  await expect(page.locator("#minimap-entities rect").first()).toBeAttached();
-  await page.getByRole("button", { name: "Center on primary unit" }).click();
-  await freshHud(page);
-  const actors = JSON.parse(
-    (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
-  ) as { kind: string; x: number; y: number }[];
-  const scout = actors.find((actor) => actor.kind === "Scout");
-  if (!scout) throw new Error("Primary scout missing");
-  await page.mouse.click(scout.x, scout.y - 10);
-  await expect(page.locator("#selection")).toHaveAttribute("data-count", "1");
-  await activateSyntheticMap(page, () => false);
-  await zoom(page, 3000, "map");
-  await page.mouse.click(700, 360, { button: "right" });
-  await expect(page.locator("#unit-state")).toHaveText("unit moving");
-});

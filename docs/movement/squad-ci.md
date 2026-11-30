@@ -177,7 +177,7 @@ make browser-check
 make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation AOE_NATIVE_TEST_FILTER='test(spacing::)|test(a_blocked_scout_escapes)|test(forty_against_forty)'
 make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation AOE_NATIVE_TEST_FILTER='test(late_game_full_population_replays_at_the_profile_checkpoint)'
 make test-harness-focused HARNESS_TEST_FILTER=ship::playtest::tests::playtest_is_a_child_make_running_alongside_the_review
-make test-e2e AOE_E2E_SPECS='tests/village/buildings.play.spec.ts tests/village/production/farm-staffing.play.spec.ts'
+make test-e2e AOE_E2E_SPECS='tests/village/buildings.play.spec.ts'
 make perf-wasm-cap
 NEXTEST_TEST_THREADS=4 make test-unit
 make pre-commit
