@@ -43,7 +43,7 @@ test("reach Feudal, build a Market, sell food and buy wood for gold", async ({
   await select(page, "Villager");
   await page.locator("#build-menu").click();
   await expect(page.locator("#build-market")).toBeEnabled();
-  await page.keyboard.press("d"); // DE economic grid: B, D = Market
+  await page.keyboard.press("d"); // DE economic grid: Q, D = Market
   let placed = false;
   // A 4x4 footprint needs open ground: sweep the visible map for a valid one.
   const spots: [number, number][] = [];

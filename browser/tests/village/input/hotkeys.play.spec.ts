@@ -11,7 +11,7 @@ test("economic and military grid keys never pan the camera, arrows still pan", a
   await selectWorker(page);
   const minimap = page.locator("#minimap");
   const center = await minimap.getAttribute("data-camera-x");
-  await page.keyboard.press("b");
+  await page.keyboard.press("q");
   await expect(page.locator("#build-farm")).toBeEnabled();
   await page.keyboard.down("a");
   await expect(page.locator("#scene")).toHaveAttribute(

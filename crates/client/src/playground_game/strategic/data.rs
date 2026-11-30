@@ -137,9 +137,14 @@ pub(in super::super) fn update(client: &Client) {
         if !own && client.fog.state(p.map(|n| n.floor() as i32)) != 2 {
             continue;
         }
-        if !own && contacts.len() < 1024 * 3 {
+        if !own {
             let sighting = if u.hp > 0 { p } else { [f64::NAN; 2] };
-            contacts.extend([f64::from(u.id.0), sighting[0], sighting[1]]);
+            contacts.extend([
+                f64::from(u.id.0),
+                sighting[0],
+                sighting[1],
+                u.kind as u8 as f64,
+            ]);
         }
         if u.hp == 0 {
             continue;

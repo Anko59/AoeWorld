@@ -12,6 +12,29 @@ import {
   selectWorker,
 } from "../input/fixture.js";
 
+const cell = (page: import("@playwright/test").Page, slot: number) =>
+  page.locator("#command-grid").locator(":scope > *").nth(slot);
+
+test("villager build pages pin DE cells and use V and B to navigate", async ({
+  page,
+}) => {
+  await inputFixture(page, "webgl2", []);
+  await selectWorker(page);
+  await expect(cell(page, 0)).toHaveAttribute("id", "build-menu");
+  await expect(cell(page, 1)).toHaveAttribute("id", "build-military-menu");
+  await expect(cell(page, 9)).toHaveAttribute("id", "stop-units");
+  await page.keyboard.press("q");
+  await expect(cell(page, 0)).toHaveAttribute("id", "build-house");
+  await expect(cell(page, 5)).toHaveAttribute("id", "build-farm");
+  await expect(cell(page, 10)).toHaveAttribute("id", "build-town-center");
+  await page.keyboard.press("v");
+  await expect(cell(page, 3)).toHaveAttribute("id", "build-siege-workshop");
+  await expect(cell(page, 7)).toHaveAttribute("id", "build-stone-wall");
+  await expect(cell(page, 10)).toHaveAttribute("id", "build-stone-gate");
+  await page.keyboard.press("b");
+  await expect(cell(page, 0)).toHaveAttribute("id", "build-menu");
+});
+
 const unitClasses = [
   [0, "Villager"],
   [1, "Scout Cavalry"],
@@ -92,17 +115,18 @@ for (const [group, start, end] of [
         "unit",
       );
       const move = page.locator("#move-units");
-      await expect(move).toHaveAttribute("aria-keyshortcuts", "Q");
+      const key = await move.getAttribute("aria-keyshortcuts");
+      if (!key) throw new Error("Move shortcut missing");
       await scene.focus();
-      await page.keyboard.press("q");
+      await page.keyboard.press(key.toLowerCase());
       await expect(scene).toHaveAttribute("data-order-mode", "move");
       await page.keyboard.press("g");
       await expect(scene).toHaveAttribute("data-order-mode", "");
       await checkShortcuts(name);
       if (name === "Villager") {
         for (const [key, group] of [
-          ["b", "Economic buildings"],
-          ["v", "Military buildings"],
+          ["q", "Economic buildings"],
+          ["w", "Military buildings"],
         ] as const) {
           await scene.focus();
           await page.keyboard.press(key);
@@ -159,6 +183,11 @@ for (const [kind, name, wire] of [
         "Light Cavalry x5",
       );
       const checkShortcuts = await monitorCommands(page);
+      await expect(cell(page, 0)).toHaveAttribute("id", "patrol-units");
+      await expect(cell(page, 3)).toHaveAttribute("id", "attack-move-units");
+      await expect(cell(page, 5)).toHaveAttribute("id", "stance-aggressive");
+      await expect(cell(page, 10)).toHaveAttribute("id", "formation-line");
+      await expect(cell(page, 13)).toHaveAttribute("id", "formation-flank");
       await checkShortcuts("Light Cavalry group");
     }
   });
@@ -221,6 +250,37 @@ test("mixed selection uses unit commands and foreign and wildlife cards clear th
   await expect(card).toHaveAttribute("data-type", "empty");
 });
 
+test("Town Center and University retain their fixed research layouts", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await inputFixture(page, "webgpu", [
+    building(20, 0, 8190, 8187, 4),
+    building(21, 18, 8185, 8185, 4),
+  ]);
+  const site = screen(8192, 8189);
+  await page.mouse.click(site.x, site.y);
+  await expect(page.locator("#selection-name")).toHaveText("Town Center");
+  await expect(cell(page, 0)).toHaveAttribute("id", "train-villager");
+  await expect(cell(page, 5)).toHaveAttribute("id", "research-loom");
+  await expect(cell(page, 8)).toHaveAttribute("id", "back-to-work");
+  await expect(cell(page, 9)).toHaveAttribute("id", "ungarrison");
+  await expect(cell(page, 10)).toHaveAttribute("id", "research-feudal-age");
+  await expect(cell(page, 14)).toHaveAttribute("id", "town-bell");
+
+  const university = screen(8187, 8187);
+  await page.mouse.click(university.x, university.y);
+  await expect(page.locator("#selection-name")).toHaveText("University");
+  await expect(cell(page, 0)).toHaveAttribute("id", "research-masonry");
+  await expect(cell(page, 4)).toHaveAttribute("id", "research-chemistry");
+  await expect(cell(page, 13)).toHaveAttribute("id", "more-commands");
+  await page.keyboard.press("v");
+  await expect(cell(page, 0)).toHaveAttribute("id", "research-careening");
+  await expect(cell(page, 13)).toHaveAttribute("id", "previous-commands");
+  await page.keyboard.press("v");
+  await expect(cell(page, 0)).toHaveAttribute("id", "research-masonry");
+});
+
 test("Shift batch training keeps the Barracks grid under the pointer", async ({
   page,
 }) => {
@@ -233,6 +293,9 @@ test("Shift batch training keeps the Barracks grid under the pointer", async ({
   const train = page.getByRole("button", { name: "Train Militia" });
   await expect(train).toBeEnabled();
   const grid = page.locator("#command-grid");
+  await expect(cell(page, 0)).toHaveAttribute("id", "train-villager");
+  await expect(cell(page, 1)).toHaveAttribute("id", "train-spearman");
+  await expect(cell(page, 14)).toHaveAttribute("id", "delete-units");
   const layout = () =>
     grid.locator("button:visible").evaluateAll((nodes) =>
       nodes.map((node) => {
@@ -294,6 +357,8 @@ test("only started foundations show progress, including the enemy's", async ({
     "data-kind",
     "Barracks",
   );
+  await expect(cell(page, 13)).toHaveAttribute("id", "cancel-construction");
+  await expect(page.locator("#cancel-construction kbd")).toHaveText("V");
   const enemy = screen(8195.5, 8188.5);
   await page.mouse.click(enemy.x, enemy.y);
   await expect(page.locator("#selection")).toHaveAttribute(

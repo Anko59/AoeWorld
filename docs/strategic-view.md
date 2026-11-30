@@ -18,9 +18,14 @@ The developer timing overlay uses F8 here and retains F3 at sprite zoom.
 | F1 | Ownership | Server holdings on explored land, building plots and work domains |
 | F2 | Armies | Army tokens and unit clusters |
 | F3 | Economy | Steward cards and their Town Center domains |
-| F4 | Threats | Historical enemy sightings, labelled with age, for two minutes |
+| F4 | Threats | Historical unit sightings, grouped by type, for two minutes |
 | F5 | Resources | Discovered deposits, retained across camera subscriptions and terrain eviction |
 | F6 | Roads & bridges | Known bridges; road-network data is unavailable |
+
+The Threats layer marks last known locations with dashed squares. Nearby
+positions share a square at the current zoom. Units last seen in the viewport
+are counted by type. The four largest groups are shown with a remaining unit
+count. A contact leaves the report when it reappears, is seen dead, or expires.
 
 Steward cards select the same Town Center as near zoom. They show the server's
 managed/resident counts and growth wait reason, plus observed food, wood, gold,
@@ -39,9 +44,10 @@ records; JavaScript aggregates worker jobs and order destinations to conserve
 WASM space. Territory geometry and unchanged DOM content are cached.
 
 Presentation is capped at 256 General records, 64 Town Center records, 256 bridge
-records, 1,024 historical contacts and the existing 2,048 deposit markers. Nearby
-labels use a bounded screen-grid placement search and retain lines to their true
-locations. These bounds are not a qualification of a crowded 1,000-player RTS.
+records and the existing 2,048 deposit markers. Nearby labels use a bounded
+screen-grid placement search and retain lines to their true locations. Unit
+sightings use the authorized stream with a two-minute retention window. Their
+map marks share 32-pixel cells and the text report has at most five rows.
 The strategic scene retains one terrain raster and fog plane. The cartographic
 surface is baked once per map, capped at 1,024² RGBA pixels (4 MiB), from the
 server's measured terrain classes (64² first, then up to 512²) and DEM-derived relief shades. Water and

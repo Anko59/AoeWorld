@@ -285,7 +285,7 @@ for (const available of [false, true]) {
       await page.waitForTimeout(600);
       expect(await token?.evaluate((el) => el.isConnected)).toBe(true);
     }
-    await page.keyboard.press("b");
+    await page.keyboard.press("q");
     await expect(page.locator("#build-house")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("#build-house")).toBeHidden();

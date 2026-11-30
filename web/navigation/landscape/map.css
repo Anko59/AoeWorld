@@ -22,3 +22,10 @@ html:is([data-lod=map],[data-lod=markers]) #performance-overlay { top:150px; lef
 html[data-cockpit-reveal=cockpit] #strategic-cockpit { animation-name:cockpit-strip-arrives; }
 @keyframes cockpit-strip-arrives { from { opacity:0; } to { opacity:1; } }
 html:is([data-lod=map],[data-lod=markers]):has(#selection:not([data-count="0"])) #strategic-map-key { left:auto; right:242px; translate:none; bottom:calc(var(--bottom) + 12px); }
+
+#last-seen-units { position:fixed; z-index:2; right:12px; bottom:calc(var(--bottom) + 12px); width:190px; padding:8px 10px; pointer-events:none; }
+#last-seen-title { font:small-caps bold 16px Georgia,serif; border-bottom:1px solid #9a875d; padding-bottom:4px; }
+#last-seen-units ul { margin:4px 0 0; padding:0; list-style:none; }
+#last-seen-units li { display:flex; justify-content:space-between; gap:8px; font-size:12px; line-height:19px; }
+#last-seen-units strong { font-variant-numeric:tabular-nums; color:#ffe5a2; }
+#last-seen-units p { margin-top:3px; color:#e3cda0; font-size:11px; }

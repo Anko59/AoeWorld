@@ -24,12 +24,12 @@ function readCatalog(values) {
     return { age, buildable: buildable === 1, requires: required < 0 ? undefined : required, population, dropOff, cost, attack, minRange, range };
   });
   const techs = techKinds.map((kind, index) => {
-    const [site, slot, ...cost] = next(6);
-    return { index, label: [techName(kind), price(cost)].filter(Boolean).join(' · '), site, slot, art: techIds[index], cost };
+    const [site, ...cost] = next(5);
+    return { index, label: [techName(kind), price(cost)].filter(Boolean).join(' · '), site, art: techIds[index], cost };
   });
   const units = trainingKinds.map(() => {
-    const [formation, stance, slot, ...cost] = next(7);
-    return { formation: formation === 1, stance: stance === 1, slot, cost };
+    const [formation, stance, ...cost] = next(6);
+    return { formation: formation === 1, stance: stance === 1, cost };
   });
   return { buildings, techs, units, unitRules: Object.fromEntries(trainingKinds.map((kind, index) => [kind, units[index]])) };
 }
@@ -91,9 +91,9 @@ export function initBuildings() {
     } else if (order === 'next' || order === 'previous') {
       commandPage += order === 'next' ? 1 : -1;
     } else {
-      page = page === order ? 'closed' : order;
+      if (page !== 'closed') callback?.(11, 0, 0, 1);
+      page = order;
       commandPage = 0;
-      if (page === 'closed') callback?.(11, 0, 0, 1);
     }
     render();
   };

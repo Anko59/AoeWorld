@@ -88,7 +88,7 @@ export function initStrategic(fog, actors) {
     const resourceSource = `${resourceRevision},${terrainRevision},${fog.revision}`;
     const remapResources = layers.enabled.resources && resourceMarkers.ready(resourceSource, camera, now);
     const key = [...state, terrainRevision, revision, fog.revision, resourceRevision, modelRevision,
-      layers.enabled.threats ? contacts.clock() : 0].join(',');
+      layers.enabled.threats ? contacts.revision() : 0].join(',');
     if (key === previous && !regroup && !remapResources) return false;
     const started = performance.now();
     window.aoeTelemetry?.mark(10);
@@ -134,7 +134,9 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     window.aoeTelemetry?.mark(20);
     window.aoeTelemetry?.mark(11);
-    canvas.dataset.threats = String(layers.enabled.threats ? contacts.draw(context, project) : 0);
+    const showThreats = level && layers.enabled.threats;
+    if (!showThreats) contacts.hide();
+    canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale) : 0);
     if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
     const forests = layers.enabled.resources ? resourceMarkers.drawForests(context, project, scale, width, height) : 0;
     canvas.dataset.forests = String(forests);
@@ -184,13 +186,14 @@ export function initStrategic(fog, actors) {
     if (!canvas.hidden) canvas.hidden = true;
     if (!label.hidden) label.hidden = true;
     showControls(false);
+    contacts.hide();
     reveal.show(false);
     if (canvas.width !== 1) canvas.width = canvas.height = 1;
     canvas.dataset.workingBytes = '4';
   }
   function update(a, e, b, c = [], portraits = []) {
       contacts.update(c);
-      const next = [a, e, b, c, portraits].map(v => Array.from(v).join(',')).join(';');
+      const next = [a, e, b, portraits].map(v => Array.from(v).join(',')).join(';');
       if (next === modelSignature) return;
       modelSignature = next; tokens.update(a, e, b, portraits); modelRevision++;
   }
