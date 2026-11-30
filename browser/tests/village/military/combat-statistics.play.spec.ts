@@ -3,9 +3,18 @@ import { test } from "../../../server.js";
 import { gameAssets } from "../../game-assets.js";
 import { freshHud } from "../fixtures/resources.js";
 
-type Actor = { id: number; kind: string; owned: boolean; x: number; y: number; hp: number };
+type Actor = {
+  id: number;
+  kind: string;
+  owned: boolean;
+  x: number;
+  y: number;
+  hp: number;
+};
 const actors = async (page: Page): Promise<Actor[]> =>
-  JSON.parse((await page.locator("#scene").getAttribute("data-actors")) ?? "[]");
+  JSON.parse(
+    (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
+  );
 
 test("a real fight reports replacement value and the selected soldier's kills", async ({
   page,
@@ -25,9 +34,15 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   const paladin = present.find((a) => a.owned && a.kind === "Paladin");
   const general = present.find((a) => a.owned && a.kind === "General");
   const foe = present.find((a) => !a.owned && a.kind === "Militia");
-  if (!paladin || !foe || !general) throw new Error("Combat scenario actors missing");
+  if (!paladin || !foe || !general)
+    throw new Error("Combat scenario actors missing");
 
-  const samples: { request: number; response: number; payload: number; status: number }[] = [];
+  const samples: {
+    request: number;
+    response: number;
+    payload: number;
+    status: number;
+  }[] = [];
   page.on("response", async (response) => {
     if (new URL(response.url()).pathname !== "/match/combat-statistics") return;
     const sizes = await response.request().sizes();
@@ -53,16 +68,25 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   });
   await expect(battle).toContainText(/[1-9]\d* lost/);
   await page.keyboard.press("p");
-  await expect.poll(() => samples.some((sample) => sample.status === 204)).toBe(true);
-  info.annotations.push({ type: "stats HTTP bytes", description: JSON.stringify(samples) });
+  await expect
+    .poll(() => samples.some((sample) => sample.status === 204))
+    .toBe(true);
+  info.annotations.push({
+    type: "stats HTTP bytes",
+    description: JSON.stringify(samples),
+  });
   await freshHud(page);
-  const stoppedGeneral = (await actors(page)).find((actor) => actor.id === general.id);
+  const stoppedGeneral = (await actors(page)).find(
+    (actor) => actor.id === general.id,
+  );
   if (!stoppedGeneral) throw new Error("General left the fight");
   await page.mouse.click(stoppedGeneral.x, stoppedGeneral.y);
   await expect(page.locator("#general-battle")).toBeVisible();
   await expect(page.locator("#general-battle")).toContainText("Visible enemy");
 
-  const token = await page.evaluate(() => localStorage.getItem("aoeworld.resume-token"));
+  const token = await page.evaluate(() =>
+    localStorage.getItem("aoeworld.resume-token"),
+  );
   if (!token) throw new Error("Missing controller token");
   const endpoint = "/match/combat-statistics";
   const response = await request.post(endpoint, {
@@ -70,8 +94,15 @@ test("a real fight reports replacement value and the selected soldier's kills", 
     data: { selected: [foe.id] },
   });
   expect(response.status()).toBe(200);
-  expect(await response.json()).toMatchObject({ records: [], selected_battle: null });
-  expect((await request.post(endpoint, { data: { selected: [paladin.id] } })).status()).toBe(401);
+  expect(await response.json()).toMatchObject({
+    records: [],
+    selected_battle: null,
+  });
+  expect(
+    (
+      await request.post(endpoint, { data: { selected: [paladin.id] } })
+    ).status(),
+  ).toBe(401);
   const headers = { "X-AoeWorld-Controller-Token": token };
   const group = await request.post(endpoint, {
     headers,
@@ -83,7 +114,11 @@ test("a real fight reports replacement value and the selected soldier's kills", 
   const repeat = await request.post(endpoint, { headers, data: { selection } });
   expect(repeat.status()).toBe(200);
   expect(await repeat.json()).toEqual(await group.json());
-  expect((await request.post(endpoint, { headers, data: { selection: "0" } })).status()).toBe(410);
+  expect(
+    (
+      await request.post(endpoint, { headers, data: { selection: "0" } })
+    ).status(),
+  ).toBe(410);
 });
 
 test("the far-view alert keeps its fight summary when jumping to it", async ({
@@ -109,30 +144,50 @@ test("the far-view alert keeps its fight summary when jumping to it", async ({
   await expect(battle).toContainText("Your side");
 });
 
-test("a fallen selection gets the final kill from its projectile", async ({ page, request }) => {
+test("a fallen selection gets the final kill from its projectile", async ({
+  page,
+  request,
+}) => {
   test.setTimeout(90_000);
   expect(
-    (await request.post("/maps/reset?scenario=combat-statistics-projectile")).status(),
+    (
+      await request.post("/maps/reset?scenario=combat-statistics-projectile")
+    ).status(),
   ).toBe(204);
   await gameAssets(page, true);
   await page.goto("/?play=1#x=64&y=64&zoom=.65");
-  await expect(page.locator("#connection")).toHaveText("connected", { timeout: 60_000 });
+  await expect(page.locator("#connection")).toHaveText("connected", {
+    timeout: 60_000,
+  });
   await freshHud(page);
-  const cannon = (await actors(page)).find(actor => actor.owned && actor.kind === "BombardCannon");
+  const cannon = (await actors(page)).find(
+    (actor) => actor.owned && actor.kind === "BombardCannon",
+  );
   if (!cannon) throw new Error("Combat scenario cannon missing");
   await page.mouse.click(cannon.x, cannon.y);
   await expect(page.locator("#unit-record")).toContainText("0 kills");
   await page.keyboard.press("p");
-  await expect(page.locator("#scene")).toHaveAttribute("data-projectiles", /^[1-9]/);
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-projectiles",
+    /^[1-9]/,
+  );
   await page.keyboard.press("Delete");
-  await expect.poll(async () =>
-    (await actors(page)).find(actor => actor.id === cannon.id)?.hp ?? 0
-  ).toBe(0);
-  await expect(page.locator("#scene")).toHaveAttribute("data-projectiles", /^[1-9]/);
+  await expect
+    .poll(
+      async () =>
+        (await actors(page)).find((actor) => actor.id === cannon.id)?.hp ?? 0,
+    )
+    .toBe(0);
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-projectiles",
+    /^[1-9]/,
+  );
   await page.mouse.click(100, 150);
 
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "0");
   await expect(page.locator("#fallen-record")).toBeVisible();
-  await expect(page.locator("#fallen-record")).toContainText("Bombard Cannon lost");
+  await expect(page.locator("#fallen-record")).toContainText(
+    "Bombard Cannon lost",
+  );
   await expect(page.locator("#fallen-record")).toContainText("1 kills");
 });
