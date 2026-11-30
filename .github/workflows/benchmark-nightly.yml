@@ -2,7 +2,7 @@ name: AoeWorld nightly benchmark game
 
 # The nightly benchmark game of #1109 step 5 (docs/scale/benchmark-stages.md). Every night it plans the place
 # of the day (gates/benchmark/pool.json) and the key of the game code on `dev`. It plays only when no game of
-# that key on that place is stored yet, so a night with no game-code merge costs one small job. The game runs
+# that key on that place is stored yet (the key covers the game code and gates/benchmark/stages.json), so a night with no game-code merge costs one small job. The game runs
 # as a chain of at most four legs of six hours (benchmark-leg.yml); the stage lists go to the Actions cache
 # under that key, where pull requests find them (step 6), and the summary job writes the morning summary.
 on:
@@ -25,6 +25,7 @@ jobs:
       place: ${{ steps.plan.outputs.place }}
       package_hash: ${{ steps.plan.outputs.package_hash }}
       key: ${{ steps.plan.outputs.key }}
+      sha: ${{ steps.plan.outputs.sha }}
       stored: ${{ steps.stored.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -42,33 +43,34 @@ jobs:
     if: needs.plan.outputs.stored != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 1, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}" }
+    with: { leg: 1, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
   leg-2:
     needs: [plan, leg-1]
     if: needs.leg-1.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 2, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}" }
+    with: { leg: 2, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
   leg-3:
     needs: [plan, leg-2]
     if: needs.leg-2.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 3, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}" }
+    with: { leg: 3, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
   leg-4:
     needs: [plan, leg-3]
     if: needs.leg-3.outputs.done != 'true'
     permissions: { contents: write }
     uses: ./.github/workflows/benchmark-leg.yml
-    with: { leg: 4, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}" }
+    with: { leg: 4, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
   summary:
     needs: [plan, leg-1, leg-2, leg-3, leg-4]
     if: always() && needs.plan.outputs.stored != 'true' && needs.leg-1.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      # The commit the plan read: `dev` may have moved during the hours of the legs.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { ref: dev, persist-credentials: false }
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
       - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:

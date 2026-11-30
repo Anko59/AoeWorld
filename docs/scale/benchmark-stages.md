@@ -34,7 +34,7 @@ that finds no room is counted as skipped.
 ## The chain of jobs
 
 A GitHub job lasts six hours at most. `make benchmark-stages` plays until the
-last stage, or until its budget runs out (`job_minutes`, 340). In that case it
+last stage, or until its budget runs out (`job_minutes`, 320: the build, the map and the caches take the rest of six hours). In that case it
 writes `checkpoint.json`, a stage list of where it stopped, and the next job
 resumes from it with `BENCHMARK_STAGES_ARGS='--from <checkpoint.json>'`. There
 are four jobs at most (`jobs`). The lists go to `.cache/benchmark/stages`.
@@ -64,7 +64,8 @@ game is played again from the start.
 at 01:30 UTC, and by hand.
 
 - **The plan job** (`make benchmark-nightly-plan`) names the place of the day,
-  its map, and the key of the game code on `dev`. That is the same key the
+  its map, the commit of `dev` every leg then plays, and the key of the game
+  code and of `gates/benchmark/stages.json`. That is the same key the
   results cache of pull requests uses ([game score](game-score.md)). The game
   is played only when the Actions cache holds no
   `benchmark-stages-<place>-<key>`. A night with no game-code merge since the

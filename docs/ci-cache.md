@@ -15,6 +15,8 @@ below the limit.
 | Rust build, one per leg: `checks`, `unit` (the two `static` legs), `browser`, `e2e`, `perf` (the `game-score` job reads it too) | `rust-shared-<leg>-<Cargo.toml>-<Cargo.lock, toolchain, tools Dockerfile>` | the job of the leg on a push to dev, when its key is new (`e2e`: shard 1 only) | the same job on every run; a new lock file falls back to the newest entry of the leg |
 | Docker layers, one scope per Dockerfile | BuildKit `buildkit-blob-…`, `index-<scope>-…` | every job on a push to dev (`DOCKER_BUILD_CACHE_SAVE`) | every job |
 | game map package | `game-map-<request>-<generator>` | `game-map.yml`, by hand, from a private draft release | the `game-score` job (`game-map-restore`) |
+| the nightly benchmark game's lists while it plays | `benchmark-chain-<run>-<leg>` | each leg of `benchmark-nightly.yml` | the next leg and the summary job ([stages](scale/benchmark-stages.md)) |
+| the nightly benchmark game's stage lists | `benchmark-stages-<place>-<game key>-<stages>` | the summary job of `benchmark-nightly.yml`, when the game reached its last stage | the plan job, to skip a night; pull requests (#1109, step 6) |
 
 Sizes, compressed, measured with `gh cache list` on 2026-11-27 after the first dev push that saved the
 legs and the first `cache-trim` run: `perf` 464 MiB, `e2e` 342, `browser` 279 (saved by the pruning
@@ -23,7 +25,7 @@ layers about 2.4 GB, game map 66 MiB. The repository cache went from 10.13 GB to
 
 ## The rules that keep it small
 
-- Only a push to dev writes a cache. A pull request restores and never saves (Rust and Docker).
+- Only a push to dev writes a Rust or Docker cache; a pull request restores and never saves. The nightly benchmark game writes its own lists (table above).
 - A Rust cache holds the dependencies and not the workspace crates: a checkout gives every source
   file a new modification time, so cargo rebuilds `aoe-*` whatever the cache holds
   (`rust-cache-save` deletes those artifacts and the test executables before saving).

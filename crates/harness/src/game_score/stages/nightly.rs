@@ -25,6 +25,8 @@ pub(crate) struct Planned {
     pub(crate) place: String,
     pub(crate) package_hash: String,
     pub(crate) key: String,
+    /// The commit the key was read at: every leg plays exactly that code.
+    pub(crate) sha: String,
     /// The archive of the place's map in the draft release.
     pub(crate) archive: String,
 }
@@ -46,12 +48,28 @@ pub(crate) fn plan(root: &Path, day: u64) -> Result<Planned> {
         .find(|pooled| pooled.id == place)
         .map(|pooled| pooled.package_hash.clone())
         .ok_or("the place of the day is not in the pool")?;
-    let key = crate::game_score::pr::game_key(root, "HEAD", &package_hash)?;
+    // The game code, and the stages it is kept at: a change to either is another game.
+    let stages = fs::read(root.join(super::STAGES))?;
+    let key = format!(
+        "{}-{}",
+        crate::game_score::pr::game_key(root, "HEAD", &package_hash)?,
+        &blake3::hash(&stages).to_hex()[..12]
+    );
+    let sha = String::from_utf8(
+        Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(root)
+            .output()?
+            .stdout,
+    )?
+    .trim()
+    .to_owned();
     Ok(Planned {
         archive: archive_name(&place, &package_hash),
         place,
         package_hash,
         key,
+        sha,
     })
 }
 
@@ -76,6 +94,7 @@ pub(crate) fn run_plan() -> Result<()> {
         ("place", &planned.place),
         ("package_hash", &planned.package_hash),
         ("key", &planned.key),
+        ("sha", &planned.sha),
         ("archive", &planned.archive),
     ])
 }

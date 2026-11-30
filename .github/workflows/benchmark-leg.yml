@@ -11,6 +11,7 @@ on:
       leg: { type: number, required: true }
       place: { type: string, required: true }
       package_hash: { type: string, required: true }
+      sha: { type: string, required: true, description: "The commit the plan read; every leg plays it." }
     outputs:
       done:
         description: "'true' when the game reached its last stage (no checkpoint left)."
@@ -30,7 +31,7 @@ jobs:
       done: ${{ steps.done.outputs.done }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with: { ref: dev, persist-credentials: false }
+        with: { ref: "${{ inputs.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
       - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
       - run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ inputs.place }} --package-hash ${{ inputs.package_hash }}"
