@@ -12,6 +12,20 @@ use std::{
 pub(super) const BUILD_DEADLINE: Duration = Duration::from_secs(45 * 60);
 /// Four runs of about a minute each, played at once, with room for a loaded machine.
 pub(super) const PLAY_DEADLINE: Duration = Duration::from_secs(20 * 60);
+/// What the plays under Valgrind add when the flags ask for counted instructions: each scenario
+/// is played once more at about seven times its pace up to its last slice, twice on a push.
+pub(super) const COUNT_DEADLINE: Duration = Duration::from_secs(40 * 60);
+
+/// The deadline of a play with `flags`: longer when it counts instructions.
+pub(super) fn deadline(flags: &[String]) -> Duration {
+    let counted = flags.iter().any(|flag| flag == "--count-slice");
+    let twice = flags.iter().any(|flag| flag == "--count-twice");
+    match (counted, twice) {
+        (false, _) => PLAY_DEADLINE,
+        (true, false) => PLAY_DEADLINE + COUNT_DEADLINE,
+        (true, true) => PLAY_DEADLINE + 2 * COUNT_DEADLINE,
+    }
+}
 
 pub(super) struct Finished {
     pub success: bool,

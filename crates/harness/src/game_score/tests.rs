@@ -186,6 +186,7 @@ fn plan(scenario: &str) -> Plan {
         hash_every: 4,
         sample_every: 5,
         record_orders: false,
+        count_slice: 0,
     }
 }
 

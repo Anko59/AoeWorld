@@ -35,16 +35,17 @@ fn the_committed_rows_file_parses() {
 }
 
 #[test]
-fn costs_come_before_effects() {
-    let first_effect = known()
-        .iter()
-        .position(|known| known.kind == Kind::Effect)
-        .expect("an effect");
+fn costs_come_before_effects_and_runner_timings_last() {
+    let kinds: Vec<Kind> = known().iter().map(|known| known.kind).collect();
     assert!(
-        known()[first_effect..]
-            .iter()
-            .all(|known| known.kind == Kind::Effect),
-        "a cost row after the first effect row"
+        kinds.windows(2).all(|pair| pair[0] <= pair[1]),
+        "rows out of order: costs, then effects, then timings"
+    );
+    assert_eq!(kinds.first(), Some(&Kind::Cost));
+    assert_eq!(
+        known()[0].path,
+        "cost.counted.per_tick",
+        "instructions lead"
     );
 }
 
@@ -67,9 +68,17 @@ fn exposed() -> Vec<String> {
             .orders_by_issuer
             .insert((*issuer).to_owned(), IssuerTotals::default());
     }
+    let counted = crate::game_score::counted::Counted {
+        per_tick_per_unit: Some(0),
+        again: Some(0),
+        ..Default::default()
+    };
     let window = serde_json::json!({
         "service": service,
-        "cost": Cost::default(),
+        "cost": Cost {
+            counted: Some(counted),
+            ..Cost::default()
+        },
         "efficiency": Efficiency::default(),
     });
     let mut paths = Vec::new();

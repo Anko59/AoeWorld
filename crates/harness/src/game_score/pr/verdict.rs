@@ -308,7 +308,7 @@ fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally) {
 
 fn summary(v: &Verdicts, branch_only: Option<&str>) -> String {
     let text = if v.crashed {
-        "informational: the game score crashed on this branch".to_owned()
+        "informational: a real-map game crashed on this branch".to_owned()
     } else if !v.determinism_holds {
         "informational: runs at different worker counts played different games".to_owned()
     } else if let Some(why) = branch_only {
@@ -415,7 +415,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     for (declaration, used) in facts.declarations.iter().zip(&tally.used) {
         if numbers::by_declaration(&declaration.number).is_none() {
             v.lines.push(format!(
-                "a declaration names no number the game score knows: `{}` (the names: {})",
+                "a declaration names no row of gates/benchmark/rows.json: `{}` (the names: {})",
                 declaration.line(),
                 numbers::declarable().join(", ")
             ));

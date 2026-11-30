@@ -16,7 +16,8 @@ scripted person who watches like a browser and gives a few orders ([below](#the-
 `march` and
 `battle` are staged at a real choke of the map, with no AI seat
 ([the choke scenarios](game-score-chokes.md)). Everything here is informational:
-nothing gates. The Callgrind child comes in a later change. The `game-score` job of CI
+nothing gates. Instructions are counted by Callgrind in a short slice of every window
+([below](#counted-instructions)). The `game-score` job of CI
 writes the game score into the pull request's performance comment ([below](#in-ci)).
 
 ## Run it
@@ -97,10 +98,41 @@ Each is a whole number per window (`service`), the same at any worker count.
 | viewer | in `natural` and `late`: the messages and encoded bytes the scripted person received, and the bytes per tick; beside them, in the costs, the server's fan-out phases (`fanout_wait`, `viewers`, `frame`, `session_views`, `delivery`) in milliseconds |
 | choke, battle | in `march` and `battle` only: units across the line of the choke, the neck's throughput, standing still in the neck, arrival at the goal; the first blow, who fought and who only queued, who survived ([chokes](game-score-chokes.md#the-numbers)) |
 
-The cost of a window (`cost`) is wall time and memory, so noisy and never
-compared between runs: seconds inside the ticks, tick milliseconds (mean, p50,
-p95, p99, max), peak resident memory at a census sample, and `instructions`,
-`null` until the Callgrind child counts them.
+The cost of a window (`cost`) is twofold:
+
+- **The instructions counted**, `cost.counted`, when the run counts. They are
+  the cost rows that compare between runs (below).
+- **Wall time and memory.** These are noisy and never compared between runs:
+  seconds inside the ticks, tick milliseconds (mean, p50, p95, p99, max), and
+  peak resident memory at a census sample. The pull-request comment shows them
+  last, under a label that says they are runner timings and are not comparable.
+
+### Counted instructions
+
+Owner, 2026-11-30: "I don't see instruction counts, just tick speed, which is
+known to be unreliable on shared runners" (#1109, step 4b). With
+`--count-slice <ticks>`, every scenario is played once more at one worker,
+under `valgrind --tool=callgrind` with counting off (`game_score/counted.rs`).
+The child counts the first `<ticks>` ticks of each window: the ticks alone, not
+the observer or the scripted person between them. It dumps each slice's count,
+and the play stops after the last slice.
+
+The window then holds:
+
+- `cost.counted.per_tick`;
+- `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
+  that a game that does more is not read as a regression;
+- the total and the slice length, hidden.
+
+`--count-twice` counts every slice in a second, separate play (`again`), and
+the comment says how many windows gave the same count. The CI job counts 20
+ticks wherever Valgrind is installed (its image has it), and twice on a push
+to `dev`, so every pull request's merge-base column carries the proof.
+
+Measured on the owner's Mac (arm64, OrbStack) on the `late` game of about 9,600
+units: 200 ticks took 17 s natively and 117 s under Valgrind with counting off.
+Setup takes about 86 s of that. A counted tick takes about fifty times its
+native time.
 
 The efficiency rows (`efficiency`) are the cost for each unit of service: per
 arrival, per 1,000 resources delivered, per hit, per unit produced. They are
@@ -442,5 +474,6 @@ and cost seconds ([the choke scenarios](game-score-chokes.md)).
 
 ## What is not here yet
 
-The Callgrind child (instructions per window, memory per unit), which makes the
-cost per unit of service judgeable; benchmark states taken from nightly long games; the gate.
+Memory per unit; a measured spread for the counted rows, so that one can be
+bold; benchmark states taken from nightly long games (#1109, steps 5 and 6),
+which count the same way; the gate.

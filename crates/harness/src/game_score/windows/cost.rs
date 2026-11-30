@@ -24,6 +24,10 @@ pub(in crate::game_score) struct Cost {
     pub tick_ms: TickMs,
     /// The most resident memory at a sample inside the window, MiB.
     pub peak_memory_mib: u64,
+    /// Instructions counted by Callgrind in a slice from the window's start (`counted.rs`); none
+    /// unless the run asked for a count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted: Option<super::super::counted::Counted>,
     /// The server's work for its viewers in the window, milliseconds (`ViewerMicros`).
     pub viewer_ms: ViewerMs,
 }
@@ -75,6 +79,7 @@ pub(in crate::game_score) fn cost(record: Record<'_>, from: u64, to: u64) -> Cos
     let number = |key: &str| summary[key].as_f64().unwrap_or(0.0);
     Cost {
         instructions: None,
+        counted: None,
         tick_seconds: rounded(nanos as f64 / 1e9),
         tick_ms: TickMs {
             mean: number("mean_ms"),

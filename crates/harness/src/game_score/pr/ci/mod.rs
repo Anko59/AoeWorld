@@ -97,7 +97,7 @@ impl Context {
 fn unavailable(link: Option<&str>, reason: &str) -> String {
     let job = link.map_or_else(String::new, |link| format!(" of {link}"));
     format!(
-        "{GAME_BEGIN}\n### Game score (informational)\n\nThe `game-score` job{job}: **map unavailable**. \
+        "{GAME_BEGIN}\n### Real-map games (informational)\n\nThe real-map games{job}: **map unavailable**. \
          The game was not played, so there are no game numbers for this change ({reason}).\n{GAME_END}\n"
     )
 }

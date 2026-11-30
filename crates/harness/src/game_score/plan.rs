@@ -19,6 +19,8 @@ pub(super) struct Plan {
     pub hash_every: u64,
     pub sample_every: u64,
     pub record_orders: bool,
+    /// Ticks counted by Callgrind from the start of each window (`counted`); 0: none.
+    pub count_slice: u64,
 }
 
 impl Plan {
@@ -52,6 +54,9 @@ impl Plan {
         }
         if !self.record_orders {
             args.push("--no-orders".into());
+        }
+        if self.count_slice > 0 {
+            args.extend(["--count-slice".to_owned(), self.count_slice.to_string()]);
         }
         args
     }
