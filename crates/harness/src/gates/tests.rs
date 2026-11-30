@@ -2,6 +2,7 @@ use super::*;
 use std::sync::OnceLock;
 
 mod scopes;
+mod trigger;
 
 fn registry() -> Registry {
     Registry::parse(include_bytes!("../../../../gates/registry.json")).expect("registry")
@@ -25,7 +26,11 @@ fn classify(paths: &[String]) -> Impact {
     super::classify(&registry(), paths)
 }
 fn selection(revision: String, base: Option<String>, paths: Vec<String>) -> Selection {
-    let pull_request = base.is_some();
+    let trigger = if base.is_some() {
+        super::trigger::Trigger::PullRequest
+    } else {
+        super::trigger::Trigger::Full
+    };
     super::selection(
         &registry(),
         &rules(),
@@ -33,7 +38,7 @@ fn selection(revision: String, base: Option<String>, paths: Vec<String>) -> Sele
         revision,
         base,
         paths,
-        pull_request,
+        trigger,
     )
     .expect("selection")
 }
@@ -152,6 +157,12 @@ fn documentation_gate_rejects_drift_and_missing_local_links() {
         include_bytes!("../../../../gates/ci-rules.json"),
     )
     .expect("fixture ci rules");
+    fs::write(
+        root.join("gates/e2e-tiers.json"),
+        include_bytes!("../../../../gates/e2e-tiers.json"),
+    )
+    .expect("fixture e2e tiers");
+    fs::create_dir_all(root.join("browser/tests")).expect("browser tests");
     let registry =
         parse(&fs::read(root.join("gates/registry.json")).expect("registry")).expect("parsed");
     fs::write(root.join("docs/gates.md"), table(&registry)).expect("generated docs");
@@ -212,7 +223,8 @@ fn selection_manifest_rejects_unknown_fields() {
 #[test]
 fn unavailable_ci_base_selects_all_and_retains_requested_identity() {
     for reference in ["missing-harness-comparison-base", "--help"] {
-        let manifest = current_selection(Some(reference)).expect("conservative selection");
+        let manifest = current_selection(Some(reference), super::trigger::Trigger::PullRequest)
+            .expect("conservative selection");
         assert_eq!(manifest.base, None);
         assert_eq!(manifest.requested_base.as_deref(), Some(reference));
         // Every pull-request job: a request with a base is a pull request even
@@ -256,7 +268,7 @@ fn a_pull_request_whose_base_cannot_be_resolved_still_skips_coverage() {
         "a".repeat(40),
         None,
         Vec::new(),
-        true,
+        super::trigger::Trigger::PullRequest,
     )
     .expect("selection");
     assert_eq!(unresolved.jobs.get("native-coverage"), Some(&false));
@@ -275,7 +287,10 @@ fn the_e2e_job_is_selected_exactly_when_test_e2e_is() {
         vec!["crates/map/src/terrain.rs".to_owned()],
         Vec::new(),
     ] {
-        for (base, pull_request) in [(Some("b".repeat(40)), true), (None, false)] {
+        for (base, trigger) in [
+            (Some("b".repeat(40)), super::trigger::Trigger::PullRequest),
+            (None, super::trigger::Trigger::Full),
+        ] {
             let manifest = super::selection(
                 &registry,
                 &rules(),
@@ -283,7 +298,7 @@ fn the_e2e_job_is_selected_exactly_when_test_e2e_is() {
                 "a".repeat(40),
                 base,
                 paths.clone(),
-                pull_request,
+                trigger,
             )
             .expect("selection");
             let e2e = manifest.gates.contains(&"test-e2e".to_owned());

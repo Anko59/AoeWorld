@@ -8,7 +8,7 @@ use std::{
 };
 
 /// Every command a Mac runs itself, in the order the launcher lists them.
-const NATIVE: &str = "ship ship-status ship-watch describe-check review review-floor review-pr issue next carry-review update-prs";
+const NATIVE: &str = "ship ship-status ship-watch describe-check review review-floor review-pr issue next carry-review";
 
 const UNAME: &str = r#"case "$1" in -m) echo arm64 ;; *) echo "$MAC_OS" ;; esac"#;
 
@@ -448,4 +448,48 @@ fn linux_ignores_the_mac_route() {
     assert!(mac.read("judged").contains("tmp /var/folders/x\n"));
     assert!(!mac.judges().join("darwin-arm64").exists());
     assert_eq!(mac.read("builds"), "");
+}
+
+#[test]
+fn the_program_event_names_dev_judge_unless_the_branch_is_behind_on_the_gates() {
+    let mac = Mac::new();
+    for (name, body) in [("make", MAKE), ("flock", "shift; exec \"$@\"")] {
+        script(
+            &mac.home.join("bin").join(name),
+            &format!("#!/bin/sh\n{body}\n"),
+        );
+    }
+    // The launcher finds dev's judge by the adapter file it probes.
+    mac.file("crates/harness/src/agents/runtime.rs", "dev\n");
+    mac.advance_dev();
+    let binary = mac.judges().join(mac.key()).join("aoe-harness");
+    let program = |branch_gates: bool| {
+        let mut linux = mac.launch(&["program"]);
+        linux.env("MAC_OS", "Linux");
+        if branch_gates {
+            linux.env("AOE_BRANCH_GATES", "1");
+        }
+        let output = linux.output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        // The program alone on standard output: a recipe substitutes it into a command.
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (text(output.stdout), text(output.stderr))
+    };
+    let own = "cargo run --locked -p aoe-harness --\n";
+    for _ in 0..2 {
+        assert_eq!(program(false).0, format!("{}\n", binary.display()));
+        assert_eq!(mac.read("make").lines().count(), 1, "built once");
+    }
+    assert_eq!(program(true).0, own, "AOE_BRANCH_GATES: the branch's build");
+    // A branch cut before dev changed the harness could disagree with dev's judge.
+    mac.git(&["checkout", "-q", "-b", "feature"]);
+    mac.git(&["checkout", "-q", "dev"]);
+    mac.file("crates/harness/src/gates/new.rs", "dev\n");
+    mac.advance_dev();
+    mac.git(&["checkout", "-q", "feature"]);
+    let (out, err) = program(false);
+    assert_eq!(out, own);
+    assert!(err.contains("behind origin/dev on the gates"), "{err}");
+    assert_eq!(mac.read("make").lines().count(), 1, "no judge built for it");
+    assert!(mac.read("judged").is_empty(), "the judge itself never ran");
 }

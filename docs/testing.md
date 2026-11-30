@@ -81,7 +81,7 @@ workspace; a change under `web/`, `browser/` and `docs/` only runs no Rust unit
 tests and says so. The first and last lines of the run, and so the gate
 evidence, show `test-unit: N of M crates (changed: a, b; dependents: c, d)`.
 CI selects for itself: a pull request's unit leg runs the crates the `select` job
-named (`AOE_UNIT_SCOPE`, [CI selection](ci-selection.md)); a push to dev, a plain
+named (`AOE_UNIT_SCOPE`, [CI selection](ci-selection.md)); a push to dev, the daily run, a plain
 `make test-unit` and `AOE_TEST_ALL=1` run the full suite.
 
 For local iteration, `make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation
@@ -136,8 +136,8 @@ movers near 209 on a small world whatever the unit count or seat count, so a
 cheap navigation test cannot reach that threshold, and their cross-worker
 property is checked post-merge only.
 
-The tier is a `qualification` gate (`gates/registry.json`), so it must run
-post-merge; a PR that changes walkability, pathing or source
+The tier is a `qualification` gate (`gates/registry.json`), so it runs
+post-merge, on the daily full run, not on the push to `dev`; a PR that changes walkability, pathing or source
 qualification should also run it locally. The tests stay byte-identical.
 
 **Exhaustive tier (#388).** `make test-unit` also excludes, and
@@ -146,7 +146,7 @@ qualification should also run it locally. The tests stay byte-identical.
 full 1024-axis geodata preparations and round-trips. The `exhaustive` gate has
 the `ci` cadence (it blocks it, like `coverage`; it is not
 source qualification, so it has no `qualification` cadence) and a CI job like
-`qualification` (pushes to `dev` and `main`, never pull requests); a
+`qualification` (the daily full run, a run started by hand, a push to `main` and a pull request into `main`; never a pull request into `dev` and never a push to `dev`); a
 harness test checks every listed name is a real `#[test]` function. Where a
 test sweeps seeds or axes, a fast variant of the same assertion stays in
 `make test-unit`, so a gate change or a regression visible on two seeds is
@@ -310,9 +310,11 @@ that contract locally when supplied the manifest and job results.
 
 **Sharded browser suite (#388).** The Playwright suite ran on one serial worker
 and took 19.5 of 20 minutes on the 4-core runner, behind `browser-check` and
-`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of four
-parallel jobs, `AOE_E2E_SHARD=1/4` to `4/4`, beside the `browser` job
-(`browser-check`, `test-wasm`). The registry's `e2e` job holds `test-e2e`, so it
+`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of
+parallel jobs, `AOE_E2E_SHARD=i/n`, beside the `browser` job (`browser-check`, `test-wasm`).
+A push to `dev` and the daily run run every test on four shards; a pull request runs the tier
+`select` chose on two to four ([e2e tiers](ci-selection.md#the-e2e-tiers), handed over as
+`AOE_E2E_SCOPE`: the harness drops the tests of every other spec from the shard plan). The registry's `e2e` job holds `test-e2e`, so it
 is selected exactly when that gate is, and `required` takes the matrix result,
 which is success only when every shard passed. Each shard builds its own server
 and WASM bundle, then runs `make test-e2e`. The harness discovers the tests,
@@ -326,11 +328,9 @@ and CI uploads `e2e-i-diagnostics`. On a `dev` push each shard also uploads
 `e2e-evidence-i`, and the `e2e-evidence` job runs `make e2e-evidence`, which
 refuses unless every shard 1..n is present, passed and names one revision, then
 writes `pass.json` and uploads `release-e2e-evidence`. The shards together run
-every discovered project/file/title identity once.
-`make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
-`pass.json`. `make coverage` is native-only and runs no browser suite.
-`AOE_E2E_SHARD` must be
-`i/n` with `1 <= i <= n <= 16`; it does not apply to the duel's focused specs.
+every identity of their scope once. `make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
+`pass.json`. `make coverage` is native-only and runs no browser suite. `AOE_E2E_SHARD` must be
+`i/n` with `1 <= i <= n <= 16` (and n is the scope's count); it does not apply to the duel's focused specs.
 
 Regenerate `crates/harness/src/e2e/shard/durations.json` with
 `make e2e-durations E2E_DURATION_ARGS='path/to/shard-1.json path/to/shard-2.json path/to/shard-3.json path/to/shard-4.json'`

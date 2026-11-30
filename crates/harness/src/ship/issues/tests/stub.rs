@@ -84,6 +84,11 @@ impl Stub {
             root.join("gates/issues.json"),
         )
         .unwrap();
+        fs::copy(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../gates/registry.json"),
+            root.join("gates/registry.json"),
+        )
+        .unwrap();
         for args in [
             &["init", "-q"][..],
             &[

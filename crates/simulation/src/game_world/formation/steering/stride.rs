@@ -3,15 +3,18 @@
 //! carry, so it covers the same ground in fewer, longer steps. Fighters and
 //! anything on a screen (`visibility/views.rs`) step every tick.
 //! A formation strides on its leader's phase, so an unseen group steps as one
-//! block, and its targets are prepared, on one tick in four.
+//! block, and its targets are prepared, on one tick in four; in sixteen once
+//! its leader waits for a route or has none left (`stride_of`).
 use super::*;
 
 /// Reference ticks between two steps of an unseen mover (`WorldConfig::ticks`).
 pub(crate) const STRIDE: u64 = 4;
 /// Reference ticks between two steps of an unseen group whose leader waits
-/// for its route: it only settles into its slots around a still anchor. On
-/// the owner's Anatolia 4 (99 AIs) about 70% of moving groups wait, and half
-/// of the group steering was spent on them (#978).
+/// for its route or has finished it: it only settles into its slots around a
+/// still anchor. On the owner's Anatolia 4 (99 AIs) about 70% of moving
+/// groups wait, and half of the group steering was spent on them (#978); at
+/// 250k units 87% of live groups had finished their route (#1189). Only the
+/// waiting groups skip banking: their slots do not move at all.
 pub(crate) const WAITING_STRIDE: u64 = 16;
 
 impl GameWorld {
@@ -67,12 +70,28 @@ impl GameWorld {
     /// The stride of the unit or group led by `phase`: longer for a group
     /// whose leader waits for its route.
     pub(super) fn stride_of(&self, phase: EntityId) -> u64 {
-        let waits = self.formations.contains_key(&phase)
+        // A group whose route is done only settles into slots round a still
+        // anchor, as one waiting for its route does: 87% of live groups at
+        // 250k units (S3, #1189), every one unseen. It banks its walk.
+        let done = self.formations.contains_key(&phase)
             && self
                 .lookup
                 .get(&phase)
-                .is_some_and(|&index| self.waiting_for_route(index));
-        if waits { WAITING_STRIDE } else { STRIDE }
+                .is_some_and(|&index| self.units[index].order.is_none());
+        if self.waits_for_route(phase) || done {
+            WAITING_STRIDE
+        } else {
+            STRIDE
+        }
+    }
+
+    /// Whether the group led by `phase` waits for its leader's route.
+    pub(super) fn waits_for_route(&self, phase: EntityId) -> bool {
+        self.formations.contains_key(&phase)
+            && self
+                .lookup
+                .get(&phase)
+                .is_some_and(|&index| self.waiting_for_route(index))
     }
 
     /// No person sees the unit at `index` and it is not fighting, attacking
@@ -124,7 +143,7 @@ impl GameWorld {
         };
         // A group waiting for its route holds a still anchor: its members'
         // slots do not move, so their skipped walk is not banked.
-        if self.stride_of(leader) == WAITING_STRIDE {
+        if self.waits_for_route(leader) {
             return;
         }
         let pace = group.pace;

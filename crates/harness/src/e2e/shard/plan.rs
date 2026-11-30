@@ -33,6 +33,7 @@ impl Shard {
         args: &[String],
         root: &Path,
         cancellation: &Cancellation,
+        scope: Option<&crate::gates::select::E2eScope>,
     ) -> Result<Vec<String>> {
         let end = args
             .iter()
@@ -42,7 +43,12 @@ impl Shard {
         let mut command = Command::new("docker");
         command.args(&args[..=end]).arg("--list");
         discovery::run(command, &full_report, Duration::from_secs(60), cancellation)?;
-        let tests = names(&full_report)?;
+        let discovered = names(&full_report)?;
+        let total = discovered.len();
+        let tests = match scope {
+            Some(scope) => crate::e2e::scope::narrow(scope, discovered)?,
+            None => discovered,
+        };
         let durations: Durations = serde_json::from_str(include_str!("durations.json"))?;
         let plan = assign(&tests, &durations, self.count)?;
         let selected = plan
@@ -63,7 +69,7 @@ impl Shard {
         )?;
         check_selection(selected, &names(&filtered_report)?)?;
         println!(
-            "test-e2e: shard {self} assigned {} of {} tests; filtered discovery matches exactly",
+            "test-e2e: shard {self} assigned {} of {} tests ({total} in the suite); filtered discovery matches exactly",
             selected.len(),
             tests.len()
         );

@@ -30,10 +30,8 @@ has the `agent-found` label. In that case the harness comments on it instead
 of opening another issue.
 
 `make next` first lists open pull requests into `dev` with auto-merge armed
-that the PR updater could not merge with `dev` on their current head, as
-`reship: conflicts with dev in <files>`, from the updater's conflict comment.
-Then it lists those whose latest carry comment on their current head refuses
-`harness/review`, with `reship: <reason>`. An older head's conflict or refusal,
+whose latest carry comment on their current head refuses
+`harness/review`, with `reship: <reason>`. An older head's refusal,
 or a later successful carry, does not appear. This command only reads GitHub.
 
 It then orders unblocked open issues by `priority:critical`, `priority:high`,
@@ -47,4 +45,4 @@ Ship posts one bounded comment per destination for confirmed or disputed review 
 
 ## CI on dev: one tracking issue
 
-Issue #1141 (`dev_ci` in `gates/issues.json`) says whether CI on `dev` is red or green. After a push to `dev` or the daily full run of `ci.yml` ends, the `dev-ci-status` job of `dev-status.yml` runs `make dev-ci-status`. It reads the latest completed push and scheduled runs of `ci.yml` on `dev` (cancelled runs and dispatches say nothing) and edits the issue in place, with its title: `CI on dev: red` or `CI on dev: green`. A red body names each failed job the way nightly triage does (the first failed step linked to its log, up to five failing lines), the last green run, and the commits since it; a green body names the run that cleared it. A closed issue reopens when `dev` is red. The issue never gets a comment per failure and is never closed by the tool; a run whose result the body already states changes nothing. Because it reads the state from GitHub, a job that a newer run replaced, or runs that end out of order, write the same issue.
+Issue #1141 (`dev_ci` in `gates/issues.json`) says whether CI on `dev` is red or green. After a push to `dev` or the daily full run of `ci.yml` ends, the `dev-ci-status` job of `dev-status.yml` runs `make dev-ci-status`. It reads the latest completed push and scheduled runs of `ci.yml` on `dev` (cancelled runs and dispatches say nothing) and edits the issue in place (a green push does not clear a daily run that failed in a job a push to `dev` skips: [CI selection](ci-selection.md#safety-net)), with its title: `CI on dev: red` or `CI on dev: green`. A red body names each failed job the way nightly triage does (the first failed step linked to its log, up to five failing lines), the last green run, and the commits since it; a green body names the run that cleared it. A closed issue reopens when `dev` is red. The issue never gets a comment per failure and is never closed by the tool; a run whose result the body already states changes nothing. Because it reads the state from GitHub, a job that a newer run replaced, or runs that end out of order, write the same issue.

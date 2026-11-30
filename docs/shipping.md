@@ -114,14 +114,8 @@ critical), an incomplete review, or a closing review
    finding path ([issues](issues.md#review-follow-ups-and-nightly-triage)). A
    filing failure warns after publication; ship continues.
 
-Gameplay changes also include a **Playtest (advisory)** report for the gated
-revision when available. If the target exists and the report is missing, ship
-starts `make playtest` as a child process before the review; the child takes its
-normal container resource limits; the review runs alongside it.
-A failed review kills the child and is reported at once; after a passing review
-ship waits up to 30 minutes for the report. Failures, timeouts and missing
-reports do not block shipping. The `BLOCKING` constant in
-`crates/harness/src/ship/playtest/mod.rs` controls that policy.
+Ship starts nothing beside the review: the playtest child (a `make playtest` target that
+never existed) is gone, and the game score is a CI job ([game score](scale/game-score.md)).
 
 ## One ship at a time
 
@@ -478,13 +472,13 @@ See [delivery timeline](timeline.md) for `make timeline`, stage journals and his
   target performance gates run in CI, whose `required` check gates the merge.
   `perf-ci` gates instruction counts and WASM size, never elapsed time
   ([thresholds](performance.md#instruction-gate)). Coverage is not
-  a `pr` gate: it takes 18 to 34 minutes, so it runs on every push to `dev`
-  or `main` and in the daily full run of `ci.yml`, where a drop is seen within one merge.
+  a `pr` gate: it takes 18 to 34 minutes, so it runs in the daily full run of `ci.yml`, on a push to `main` and on a pull request into `main`; a drop is seen within a day.
 - Gates run in the checkout as written (`make <gate>`), not in an exported
   commit snapshot: ignored files and caches take part, and an edit reverted
   between the before and after checks is not seen.
-- `dev` moving while CI runs after the push is covered by up-to-date branches
-  and the PR updater ([after the push](post-push.md)). A gate over its deadline
+- `dev` moving while CI runs after the push is not covered: `dev` does not require
+  up-to-date branches and nothing updates a waiting pull request
+  ([after the push](post-push.md)). A gate over its deadline
   reports the machine load and stops ([gates](gates.md)).
 - `gh` is checked for a minimum version, not pinned to an image yet.
 - `make ship` is local feedback with recorded evidence; it is not a protected

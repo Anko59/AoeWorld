@@ -10,6 +10,7 @@ use std::{
     sync::OnceLock,
 };
 
+mod e2e;
 mod inputs;
 mod table;
 mod tracks;
@@ -225,12 +226,17 @@ fn the_summary_names_the_scopes_that_are_not_full() {
     );
     let npm = pull_request(&["browser/package.json"]);
     assert!(npm.scopes.line().unwrap().contains("browser-check only"));
-    assert_eq!(
-        pull_request(&["crates/simulation/src/lib.rs"])
+    // The e2e tier is narrowed for every change that runs the job, so a simulation change names it.
+    let simulation = pull_request(&["crates/simulation/src/lib.rs"]);
+    assert!(
+        simulation
             .scopes
-            .line(),
-        None
+            .line()
+            .unwrap()
+            .contains("e2e: the pull-request tier")
     );
+    assert!(!simulation.scopes.line().unwrap().contains("bundle size"));
+    assert_eq!(pull_request(&["docs/new-guide.md"]).scopes.line(), None);
 }
 
 #[test]
@@ -252,24 +258,24 @@ fn no_changed_path_selects_everything_the_cadence_runs() {
 }
 
 #[test]
-fn post_merge_jobs_skip_pull_requests_and_run_on_pushes() {
+fn post_merge_jobs_skip_pull_requests_and_run_on_the_full_cadence() {
     let post_merge = ["native-coverage", "qualification", "exhaustive"];
     let docs = pull_request(&["docs/new-guide.md"]);
     let push = decide_for(Cadence::Ci, &[]);
     for job in post_merge {
         assert!(!docs.jobs[job], "{job} must not run on a docs pull request");
         assert!(docs.reasons[job].contains("after merge only"), "{job}");
-        // The nightly no longer runs these jobs; the push to dev and the daily full run do.
+        // The nightly no longer runs these jobs; the daily full run does (a push to dev does not: gates/tests/trigger.rs).
         assert!(!docs.reasons[job].contains("nightly"), "{job}");
         assert!(
             docs.reasons[job].contains("daily full run of ci.yml"),
             "{job}"
         );
-        assert!(push.jobs[job], "{job} must run on a push to dev");
+        assert!(push.jobs[job], "{job} must run on the full cadence");
     }
     assert!(
         push.jobs.values().all(|runs| *runs),
-        "a push runs every job"
+        "the full cadence runs every job"
     );
     assert!(matches!(push.unit.selection, Selection::All { .. }));
     let mixed_pull_request = pull_request(&["Cargo.lock"]);

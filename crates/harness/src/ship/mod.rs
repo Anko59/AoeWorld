@@ -16,7 +16,6 @@ mod issues;
 mod levels;
 pub(crate) mod lock;
 mod metrics;
-mod playtest;
 mod postpush;
 pub(crate) mod prepush;
 mod recheck;
@@ -86,8 +85,6 @@ pub(crate) enum Commands {
     DevCiStatus,
     /// Carry `harness/review` to the rebased head of pull request CARRY_PR when its patch and the policy are unchanged.
     CarryReview,
-    /// Update the open pull requests with auto-merge that are behind dev (UPDATE_MAX_PRS).
-    UpdatePrs,
     /// Write and print the metrics snapshot of HEAD or METRICS_REV.
     Metrics,
     /// Pre-push: succeed only if `make ship` evidence covers the pushed HEAD.
@@ -235,7 +232,6 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
         Commands::NightlyTriage => issues::triage::execute(&root),
         Commands::DevCiStatus => issues::dev_ci::execute(&root),
         Commands::CarryReview => postpush::carry::execute(&root),
-        Commands::UpdatePrs => postpush::update::execute(&root),
         Commands::Metrics => Ok(metrics::snapshot::command(&root)?),
     }
 }
@@ -356,7 +352,6 @@ pub(crate) fn ship_with(
     } else {
         push_tip
     };
-    let started = playtest::start(root, &base, &evidence.head);
     let reviewed = if options.no_review {
         Ok(None)
     } else {
@@ -368,34 +363,15 @@ pub(crate) fn ship_with(
         }
         .map(Some)
     };
-    let playtest = match (&reviewed, started) {
-        (Err(_), Some(started)) => {
-            started.stop();
-            None
-        }
-        (_, started) => started.and_then(playtest::Started::finish),
-    };
-    let applicable = git::changed_between(root, &base, &evidence.head)
-        .is_ok_and(|paths| paths.iter().any(|p| playtest::gameplay(p)));
     let review = match reviewed {
         Ok(report) => report,
         Err(error) if early_draft => {
-            playtest::draft_advisory(
-                root,
-                &evidence,
-                body_text.as_deref(),
-                playtest.as_ref(),
-                applicable,
-            );
-            playtest::announce(playtest.as_ref(), &evidence.head);
             let grade = postpush::ci::recorded_grade(root, &evidence.branch, &evidence.head);
             return postpush::ci::outcome(root, &evidence.head, grade, Err(error));
         }
         Err(error) => return Err(error),
     };
-    playtest::enforce(playtest.as_ref(), applicable)?;
     if options.review_ahead {
-        playtest::announce(playtest.as_ref(), &evidence.head);
         let report = review
             .as_ref()
             .ok_or("review ahead requires a passing review")?;
@@ -428,7 +404,6 @@ pub(crate) fn ship_with(
             let mut options = options.clone();
             if let (Some(report), Some(body_text)) = (&review, body_text.as_deref()) {
                 let path = github::description(root, &evidence, &options, report, body_text)?;
-                playtest::append(&path, playtest.as_ref(), applicable, &evidence.head)?;
                 options.body_file = Some(path);
             }
             let url = github::pull_request(root, &evidence, &options)?;
@@ -450,7 +425,6 @@ pub(crate) fn ship_with(
         }
         Ok(evidence)
     })();
-    playtest::announce(playtest.as_ref(), &pushed_head);
     if early_draft {
         postpush::ci::outcome(root, &pushed_head, grade, published)
     } else {

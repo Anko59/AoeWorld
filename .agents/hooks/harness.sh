@@ -5,8 +5,9 @@
 # judge it. Until origin/dev has this adapter, it is built from this checkout and
 # labelled a non-authoritative bootstrap.
 #   harness.sh <claude|codex|dsh|pi> <session-start|pre-tool-use|post-tool-use|stop|pre-compact>
-#   harness.sh exec duel|ship|ship-status|ship-watch|describe-check|review|review-floor|level-floor|level-stats|review-pr|issue|next|ledger|usage|roadmap|roadmap-check|compare|dev-server|dev-server-status|dev-server-stop|showcase|showcase-check|showcase-narrate|showcase-session|nightly-triage|dev-ci-status|carry-review|update-prs|metrics
+#   harness.sh exec duel|ship|ship-status|ship-watch|describe-check|review|review-floor|level-floor|level-stats|review-pr|issue|next|ledger|usage|roadmap|roadmap-check|compare|dev-server|dev-server-status|dev-server-stop|showcase|showcase-check|showcase-narrate|showcase-session|nightly-triage|dev-ci-status|carry-review|metrics
 #   harness.sh build
+#   harness.sh program    print what a light gate runs: the judge binary (built if missing) or `cargo run`
 set -u
 # A Mac runs the launcher, the judge and its containers inside its Linux VM,
 # except the ship commands it was asked to run itself (mac-judge.sh).
@@ -22,6 +23,7 @@ fi
 probe=crates/harness/src/agents/runtime.rs
 case ${1:-} in
   build) runtime=claude event=build ;;
+  program) runtime=claude event=program ;;
   claude|codex|dsh|pi) runtime=$1 event=${2:?usage: harness.sh <runtime> <event>} ;;
   exec)
     # Each command runs dev's judge once dev has it, the bootstrap until then.
@@ -40,17 +42,30 @@ case ${1:-} in
       nightly-triage) probe=crates/harness/src/ship/issues/triage.rs ;;
       dev-ci-status) probe=crates/harness/src/ship/issues/dev_ci.rs ;;
       carry-review) probe=crates/harness/src/ship/postpush/carry.rs ;;
-      update-prs) probe=crates/harness/src/ship/postpush/update.rs ;;
       metrics) probe=crates/harness/src/ship/metrics/snapshot.rs ;;
       ledger|usage) probe=crates/harness/src/ledger/mod.rs ;;
       roadmap|roadmap-check) probe=crates/harness/src/roadmap/mod.rs ;;
-      *) echo "harness.sh exec: duel, ship, ship-status, ship-watch, describe-check, review, review-floor, level-floor, level-stats, review-pr, issue, next, ledger, usage, roadmap, roadmap-check, compare, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status, carry-review, update-prs or metrics only" >&2; exit 2 ;;
+      *) echo "harness.sh exec: duel, ship, ship-status, ship-watch, describe-check, review, review-floor, level-floor, level-stats, review-pr, issue, next, ledger, usage, roadmap, roadmap-check, compare, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status, carry-review or metrics only" >&2; exit 2 ;;
     esac
     runtime=claude event=exec ;;
   *) echo "usage: harness.sh <claude|codex|dsh|pi> <event> | exec ship | build" >&2; exit 2 ;;
 esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P) || exit 2
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir) || exit 2
+# `program` names what a light gate runs (standard output only, a recipe substitutes it into a
+# command): dev's judge, so that a change to a game crate rebuilds nothing; or this checkout's own
+# build when the judge could disagree with its files, that is when AOE_BRANCH_GATES is set, there is
+# no origin/dev, or the branch is behind dev on the harness, the gates or the Make files.
+if [ "$event" = program ]; then
+  own="cargo run --locked -p aoe-harness --"
+  base=$(git -C "$root" merge-base HEAD refs/remotes/origin/dev 2>/dev/null) || base=
+  if [ -n "${AOE_BRANCH_GATES:-}" ]; then
+    echo "$own"; exit 0
+  elif [ -z "$base" ] || ! git -C "$root" diff --quiet "$base" refs/remotes/origin/dev -- crates/harness gates .agents/hooks make Makefile; then
+    echo "harness: this checkout is behind origin/dev on the gates; running its own build (git rebase origin/dev to use dev's judge)" >&2
+    echo "$own"; exit 0
+  fi
+fi
 if resolved=$(git -C "$root" rev-parse refs/remotes/origin/dev "refs/remotes/origin/dev:$probe" 2>/dev/null); then
   revision=${resolved%%[!0-9a-f]*}
   # One judge per set of compiled inputs (crates and the files they embed), not
@@ -83,6 +98,10 @@ elif [ ! -x "$binary" ] || [ "$event" = build ]; then
 fi
 # agent-hook-build installs and cleans output before the build.lock is released.
 [ "$event" = build ] && exit 0
+if [ "$event" = program ]; then
+  case $binary in *[[:space:]]*) echo "$own" ;; *) echo "$binary" ;; esac
+  exit 0
+fi
 if [ "$event" = exec ]; then
   echo "harness: judge $judge${platform:+ ($platform)}" >&2
   # A review reads its policy from the judge's own commit, never a later fetch.
