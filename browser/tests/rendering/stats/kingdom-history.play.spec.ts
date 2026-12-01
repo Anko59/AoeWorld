@@ -25,9 +25,13 @@ test("statistics use simulation time, change windows and zoom across views", asy
     requests.push(url);
     const view = url.searchParams.get("view");
     const after = url.searchParams.get("after");
-    const recent = Number(url.searchParams.get("recent"));
+    const recent = url.searchParams.get("recent");
+    const liveFrom =
+      recent === null
+        ? 0
+        : Math.max(0, now - Math.min(1200, Number(recent)) * 20);
     const from = Math.max(
-      Number(url.searchParams.get("from") ?? (recent ? now - recent * 20 : 0)),
+      Number(url.searchParams.get("from") ?? liveFrom),
       after === null ? 0 : Number(after) + 1,
     );
     const until = Math.min(now, Number(url.searchParams.get("until") ?? now));
@@ -169,15 +173,48 @@ test("statistics use simulation time, change windows and zoom across views", asy
   );
   await expect(range).toHaveText(zoomed);
   await expect(page.getByLabel("Opponent").locator("option")).toHaveCount(2);
-  now += minute;
+  now += 61 * minute;
+  const beforeShortReset = requests.length;
   await reset.click();
-  await expect(range).toHaveText("1:12:00 – 1:32:00");
+  await expect(range).toHaveText("2:12:00 – 2:32:00");
   await expect(windowSize).toHaveValue("20");
   await expect(reset).toBeDisabled();
+  await expect
+    .poll(() =>
+      requests
+        .slice(beforeShortReset)
+        .some(
+          (url) =>
+            url.searchParams.get("recent") === "1200" ||
+            url.searchParams.get("from") === String(132 * minute),
+        ),
+    )
+    .toBe(true);
+
+  await windowSize.selectOption("60");
+  await expect(range).toHaveText("1:32:00 – 2:32:00");
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(reset).toBeEnabled();
+  now += 60 * minute;
+  const beforeLongReset = requests.length;
+  await reset.click();
+  await expect(range).toHaveText("2:32:00 – 3:32:00");
+  await expect
+    .poll(() =>
+      requests
+        .slice(beforeLongReset)
+        .some(
+          (url) =>
+            url.searchParams.get("from") === String(152 * minute) &&
+            !url.searchParams.has("until"),
+        ),
+    )
+    .toBe(true);
+
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(reset).toBeEnabled();
   await windowSize.selectOption("all");
-  await expect(range).toHaveText("0:00 – 1:32:00");
+  await expect(range).toHaveText("0:00 – 3:32:00");
   await expect(reset).toBeDisabled();
 
   const samples = await page.evaluate(async () => {
@@ -222,7 +259,7 @@ test("statistics use simulation time, change windows and zoom across views", asy
 
   await page.reload();
   await expect(page.locator("#connection")).toHaveText("connected");
-  await expect(range).toHaveText("0:00 – 1:32:00");
+  await expect(range).toHaveText("0:00 – 3:32:00");
   await page.locator("[data-collapse]").click();
   const count = requests.length;
   await page.waitForTimeout(900);

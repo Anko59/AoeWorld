@@ -5,6 +5,7 @@ import { dragToZoom, minZoomTicks } from '/navigation/cockpit/zoom.js';
 const format = value => value == null ? 'Unavailable' : value.toLocaleString('en-US', { maximumFractionDigits: 4 });
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const WINDOW_MINUTES = [2, 5, 10, 20, 60];
+const MAX_RECENT_MINUTES = 20;
 const CLIENT_ROWS = 288;
 
 export function initStatistics(body) {
@@ -117,16 +118,20 @@ export function initStatistics(body) {
   }
 
   async function subscribe(signal) {
-    let initial = true, previousToken = localStorage.getItem('aoeworld.resume-token');
+    let initial = true, needsAnchor = true, previousToken;
     while (!signal.aborted) {
       try {
         const token = localStorage.getItem('aoeworld.resume-token');
         if (previousToken && previousToken !== token) {
-          forgetMatch(); initial = true;
+          forgetMatch(); initial = true; needsAnchor = true;
           render();
         }
         previousToken = token;
         if (!token) { await pause(500); continue; }
+        const minutes = Number(windowSelect.value);
+        // Relative requests are capped at 20 minutes. Read the current
+        // server clock before choosing an absolute start for a longer window.
+        const anchor = initial && !zoom && needsAnchor && minutes > MAX_RECENT_MINUTES;
         const query = new URLSearchParams({ view });
         if (world) query.set('world', world);
         if (opponent) query.set('opponent', opponent);
@@ -135,13 +140,17 @@ export function initStatistics(body) {
           query.set('until', zoom.until);
         } else if (!initial && through != null) {
           query.set('after', through);
-        } else if (windowSelect.value !== 'all') {
+        } else if (anchor) {
+          query.set('recent', 0);
+        } else if (minutes > MAX_RECENT_MINUTES) {
           query.set('from', windowStart());
+        } else if (minutes) {
+          query.set('recent', minutes * 60);
         }
         const response = await fetch(`/match/history?${query}`, { signal, headers: { 'X-AoeWorld-Controller-Token': token } });
         if (response.status === 409 || response.status === 401) {
           if (signal.aborted) return;
-          forgetMatch(); initial = true;
+          forgetMatch(); initial = true; needsAnchor = true;
           render();
           await pause(500);
           continue;
@@ -151,6 +160,10 @@ export function initStatistics(body) {
         if (signal.aborted) return;
         if (localStorage.getItem('aoeworld.resume-token') !== token) continue;
         ({ world, now, hz, opponents, available_through: through } = data);
+        if (anchor) {
+          needsAnchor = false;
+          continue;
+        }
         rows = initial ? data.rows : [...rows, ...data.rows];
         if (!zoom && windowSelect.value !== 'all') rows = rows.filter(row => row.tick >= windowStart());
         if (initial || data.rows.length || (!zoom && now - range.until >= 5 * hz)) render();
