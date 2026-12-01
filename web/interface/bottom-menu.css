@@ -125,7 +125,7 @@
 #bottom-panel[data-frame=native] #selection-content:has(>#building-panel:not([hidden])) {
   #selection-heading { grid-area:card; gap:8px; }
   #selection-heading, #selection-heading>div:last-child { min-width:0; }
-  #selection-heading .eyebrow { display:none; }
+  #selection-heading .eyebrow:not(:has(.civilisation-identity)) { display:none; }
   #selection-portrait { width:40px; height:40px; flex:none; }
   #selection-portrait>:is(.art-icon,.icon) { width:36px; height:36px; }
   #selection-portrait .art-icon>.icon { width:100%; height:100%; }

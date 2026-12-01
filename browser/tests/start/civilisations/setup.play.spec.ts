@@ -50,8 +50,18 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
   await page.route(/\/civilisations\/match\/\d+$/, (route) =>
     route.fulfill({
       json: [
-        { player: 0, civilisation: 1, name: roster[0].name, emblem: roster[0].emblem },
-        { player: 1, civilisation: 2, name: roster[1].name, emblem: roster[1].emblem },
+        {
+          player: 0,
+          civilisation: 1,
+          name: roster[0].name,
+          emblem: roster[0].emblem,
+        },
+        {
+          player: 1,
+          civilisation: 2,
+          name: roster[1].name,
+          emblem: roster[1].emblem,
+        },
       ],
     }),
   );
