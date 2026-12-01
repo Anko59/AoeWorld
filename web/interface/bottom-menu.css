@@ -1,5 +1,5 @@
 /* Native DE bottom menu. Frames are drawn by panel-frame.js at 0.5 css px per
-   art pixel: commands 276.5x189.5, minimap 413.5x201.5, selection stretching
+   art pixel: commands 276.5x189.5, minimap 413.5x202, selection stretching
    between them. Every inset below is measured from that art. */
 :root:has(#bottom-panel[data-frame=native]) { --bottom:202px; }
 #bottom-panel[data-frame=native] { height:202px; display:flex; align-items:flex-end; gap:0; padding:0; background:none; border:0; box-shadow:none; pointer-events:none; }
@@ -30,8 +30,8 @@
 
 /* The minimap art is a 2:1 rhombus flanked by four button sockets. */
 #bottom-panel[data-frame=native] #minimap:not(.expanded) { margin-left:-31px; width:var(--frame-width); height:var(--frame-height); padding:0; border:0; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-map { position:absolute; left:53.5px; top:8.5px; width:339.5px; height:184px; clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); filter:none; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-border { display:inline; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-map { position:absolute; left:50.5px; top:12px; width:346px; height:188px; clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); filter:none; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-border { display:none; }
 /* Text on parchment. */
 #bottom-panel[data-frame=native] #selection { color:#302418; }
 #bottom-panel[data-frame=native] #selection-content { display:block; }

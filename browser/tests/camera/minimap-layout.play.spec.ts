@@ -93,3 +93,74 @@ test("dense typed actor streams are copied without per-value iterator work and s
   expect(result.count).toBe("20000");
   expect(result.iterations).toBe(0);
 });
+
+test("the native minimap fills its art opening and every control fits its socket at each menu scale", async ({
+  page,
+}) => {
+  await page.goto("/?play=1");
+  const frame = page.locator("#bottom-panel");
+  await frame.evaluate((node) => {
+    (node as HTMLElement).dataset.frame = "native";
+    const map = node.querySelector<HTMLElement>("#minimap");
+    if (!map) throw new Error("Missing minimap panel");
+    map.style.setProperty("--frame-width", "413.5px");
+    map.style.setProperty("--frame-height", "202px");
+  });
+
+  for (const [width, height, scale] of [
+    [1920, 1080, 1],
+    [1280, 720, 1],
+    [1100, 720, 0.8],
+    [900, 600, 0.65],
+    [768, 600, 0.5],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const geometry = await frame.evaluate((node) => {
+      const area = (selector: string) => {
+        const element = node.querySelector(selector);
+        if (!element) throw new Error(`Missing ${selector}`);
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      return {
+        panel: area("#minimap"),
+        map: area("#minimap-map"),
+        sockets: ["jumps", "view", "layers", "display"].map((kind) =>
+          area(`.map-${kind}`),
+        ),
+        controls: Array.from(node.querySelectorAll("#map-navigation button"))
+          .filter((button) => button.getClientRects().length > 0)
+          .map((button) => {
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const top = document.elementFromPoint(
+              x + width / 2,
+              y + height / 2,
+            );
+            return button.contains(top);
+          }),
+      };
+    });
+    const near = (actual: number, expected: number) =>
+      expect(Math.abs(actual - scale * expected)).toBeLessThan(0.06);
+    const { panel, map, sockets } = geometry;
+    near(map.x - panel.x, 50.5);
+    near(map.y - panel.y, 12);
+    near(map.width, 346);
+    near(map.height, 188);
+    for (const [i, center] of [
+      [75.75, 59.25],
+      [371, 59.25],
+      [75.75, 153.25],
+      [371, 153.25],
+    ].entries()) {
+      const socket = sockets[i];
+      if (!socket || center[0] === undefined || center[1] === undefined)
+        throw new Error("Missing socket geometry");
+      near(socket.x - panel.x + socket.width / 2, center[0]);
+      near(socket.y - panel.y + socket.height / 2, center[1]);
+      near(socket.width, 36);
+      near(socket.height, 36);
+    }
+    expect(geometry.controls).toEqual(Array<boolean>(7).fill(true));
+  }
+});
