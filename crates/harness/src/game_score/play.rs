@@ -175,6 +175,17 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     if let Start::Staged(staging) = scenario.start {
         recorder.stage(staging.choke);
     }
+    if let Start::Stage(_) = scenario.start {
+        let necks = game
+            .look(|world| {
+                super::choke::MapGround::of(world)
+                    .map(|ground| super::choke::neck_lines(&ground))
+                    .unwrap_or_default()
+            })
+            .await;
+        eprintln!("game score: watching {} necks of the map", necks.len());
+        recorder.watch_necks(&necks);
+    }
     let sampled = scenario.sample_ticks(plan.ticks, plan.sample_every);
     let hash_every = plan.hash_every.max(1);
     let mut digests = Vec::new();

@@ -7,6 +7,8 @@ mod tests;
 
 pub(super) use cost::{Cost, Efficiency};
 #[cfg(test)]
+pub(super) use service::Necks;
+#[cfg(test)]
 pub(super) use service::{Battle, Crossing, Viewer};
 pub(super) use service::{Record, Service};
 

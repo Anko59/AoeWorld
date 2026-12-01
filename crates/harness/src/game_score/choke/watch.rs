@@ -114,6 +114,9 @@ impl Line {
 
 pub(in crate::game_score) struct ChokeWatch {
     line: Line,
+    /// Only a unit with a movement order stands still in the neck: one parked or at work there is
+    /// not waiting to cross (the necks of a whole game, `traffic`).
+    ordered_only: bool,
     marks: BTreeMap<u32, Mark>,
     fought: BTreeSet<u32>,
 }
@@ -124,21 +127,35 @@ fn seat(id: u16) -> usize {
 
 impl ChokeWatch {
     pub fn new(choke: &Choke) -> Self {
+        Self::across(choke.ends, choke.length_tiles)
+    }
+
+    /// The watch of one neck of a whole game: only units with an order stand still in it.
+    pub fn for_traffic(ends: (Tile, Tile), length_tiles: u32) -> Self {
+        Self {
+            ordered_only: true,
+            ..Self::across(ends, length_tiles)
+        }
+    }
+
+    /// A watch on the line between the tiles `ends` of a neck `length_tiles` long.
+    pub fn across(ends: (Tile, Tile), length_tiles: u32) -> Self {
         let centre = |(x, y): Tile| {
             (
                 i64::from(x) * TILE + TILE / 2,
                 i64::from(y) * TILE + TILE / 2,
             )
         };
-        let (a, b) = (centre(choke.ends.0), centre(choke.ends.1));
+        let (a, b) = (centre(ends.0), centre(ends.1));
         let d = (b.0 - a.0, b.1 - a.1);
         Self {
             line: Line {
                 a,
                 d,
                 length: (d.0 * d.0 + d.1 * d.1).isqrt().max(1),
-                reach: (i64::from(choke.length_tiles) / 2 + 1) * TILE,
+                reach: (i64::from(length_tiles) / 2 + 1) * TILE,
             },
+            ordered_only: false,
             marks: BTreeMap::new(),
             fought: BTreeSet::new(),
         }
@@ -179,7 +196,8 @@ impl ChokeWatch {
             mark.last = at;
             mark.side = side;
         }
-        mark.still = if line.inside(at) && !unit.stepped {
+        let waiting = !self.ordered_only || unit.goal.is_some();
+        mark.still = if line.inside(at) && !unit.stepped && waiting {
             mark.still + 1
         } else {
             0

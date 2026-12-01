@@ -95,6 +95,12 @@ map, every seat's AI starts again from what it owns, the match settles for `sett
 window `measure` is the `measure` ticks after it. A list played on another map is refused. The
 stages are not in the default set of `make game-score`: they need the nightly game's lists.
 
+A stage game also watches every neck of its map: the survey that counts the necks of a place for
+the pool (`choke::neck_lines`) gives the cross-section of each, and a line across it is watched as
+the choke of `march` is (`choke::traffic`, each unit shown only to the necks near it). The rows
+`necks.*` say how many necks were watched, how many times a unit crossed one, the most crossings in
+a game minute, and the longest a unit stood still inside a neck: where armies queue at a river.
+
 ## Pull requests
 
 The `game-score` rule of `gates/ci-rules.json` runs three `game-stage` jobs, one per stage, each

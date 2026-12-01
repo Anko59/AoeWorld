@@ -291,7 +291,8 @@ impl Scenario {
         match (path.split('.').next(), self.start) {
             (Some("choke"), Start::Staged(_)) => true,
             (Some("battle"), Start::Staged(staging)) => staging.seats() > 1,
-            (Some("choke" | "battle"), _) => false,
+            (Some("necks"), Start::Stage(_)) => true,
+            (Some("choke" | "battle" | "necks"), _) => false,
             _ => true,
         }
     }
