@@ -15,7 +15,11 @@ extern "C" {
     #[wasm_bindgen(js_name = AoeWebGl)]
     type GlBridge;
     #[wasm_bindgen(constructor, catch, js_class = AoeWebGl)]
-    fn create(canvas: &HtmlCanvasElement, sources: &JsValue) -> Result<GlBridge, JsValue>;
+    fn create(
+        canvas: &HtmlCanvasElement,
+        sources: &JsValue,
+        draws: &JsValue,
+    ) -> Result<GlBridge, JsValue>;
     #[wasm_bindgen(method, catch)]
     fn upload(this: &GlBridge, pixels: &[u8], memory: &JsValue) -> Result<(), JsValue>;
     #[wasm_bindgen(method, catch, js_name = beginPatches)]
@@ -75,6 +79,12 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(js_name = coverageShaders)]
     fn coverage_shaders(sources: &JsValue) -> JsValue;
+}
+
+#[wasm_bindgen(module = "/src/game_renderer/webgl/instance_draws.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = instanceDraws)]
+    fn instance_draws() -> JsValue;
 }
 
 pub struct WebGlRenderer {
@@ -182,8 +192,12 @@ impl WebGlRenderer {
 
     pub(super) fn new(canvas: &HtmlCanvasElement) -> Result<Self, String> {
         Ok(Self {
-            bridge: GlBridge::create(canvas, &coverage_shaders(&terrain_shaders()))
-                .map_err(error)?,
+            bridge: GlBridge::create(
+                canvas,
+                &coverage_shaders(&terrain_shaders()),
+                &instance_draws(),
+            )
+            .map_err(error)?,
             source_atlas: Vec::new(),
             stats: ContourStats::default(),
             upload: InstanceUpload::default(),
