@@ -13,11 +13,12 @@ impl GameWorld {
         distance: i64,
         range: i64,
     ) -> bool {
+        // A unit can finish walking to its contact slot while swinging at
+        // a target already in reach. The source of the order does not change
+        // its weapon range.
         distance <= range * range
             && matches!(goal, Goal::Unit(..))
-            && self.combat.attackers.get(&id).is_some_and(|a| {
-                a.origin.is_some() || a.resume.is_some() || self.crowded_melee_contact(id, goal)
-            })
+            && self.combat.attackers.contains_key(&id)
     }
 
     /// Reuse contact pressure only while this mover owns the sequential turn.
@@ -128,20 +129,37 @@ impl GameWorld {
             )
     }
 
-    /// Whether the attacker could fight `target` now: it is in reach, or it
-    /// fights at range, or a melee spot around the target is free. When every
-    /// spot is taken an attack would only stand and wait (`SearchWait::Crowded`).
+    /// An autonomous target must fit the soldier's stance and have a
+    /// firing position. A close-range fighter also needs room at contact.
     pub(crate) fn attack_spot_free(&self, id: EntityId, target: EntityId) -> bool {
-        let (Some(unit), Some(stats)) = (self.unit(id), self.unit_stats(id)) else {
+        let Some(unit) = self.unit(id) else {
             return false;
         };
-        let Some(goal) = self.attack_goal(target, unit.player) else {
+        let Some(goal) = self.attack_order_goal(target, unit.player, true) else {
             return false;
         };
-        let range = self.native_attack_ranges(unit.player, &stats).1;
-        !self.melee_attack_positions(&unit)
-            || goal.distance_squared(unit.position) <= range * range
-            || self.melee_position_free(&unit, range, &goal)
+        let (min, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(&unit));
+        let distance = goal.distance_squared(unit.position);
+        if distance < min * min
+            || !super::acquisition::within_autonomous_pursuit(unit.stance, distance, range)
+        {
+            return false;
+        }
+        if distance <= range * range {
+            return true;
+        }
+        if self.melee_attack_positions(&unit) {
+            return self.melee_position_free(&unit, range, &goal);
+        }
+        // A clear ray to a unit crosses a legal firing tile on the way.
+        // On blocked ground (including a river) use the ordinary firing
+        // search so a visible enemy cannot pull a marcher off its route
+        // when there is nowhere for it to shoot from.
+        !self.has_route_navigation()
+            || matches!(goal, Goal::Unit(at, _) if self.interaction_line_clear(unit.kind, unit.position, at))
+            || self
+                .attack_search_core(id, &goal)
+                .is_ok_and(|search| search.destination.is_some() || search.wait.is_some())
     }
 
     /// `melee_positions(unit, range, goal).any(interaction_point_free)` without

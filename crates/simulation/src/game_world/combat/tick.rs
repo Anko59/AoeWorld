@@ -63,6 +63,7 @@ impl GameWorld {
         self.combat.prefetched.clear();
         self.advance_towers(changed);
         self.run_incendiary_blasts(changed);
+        self.answer_ally_attacks(changed);
         self.advance_healing(changed);
         self.combat.contacts.close();
     }

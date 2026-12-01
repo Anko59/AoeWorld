@@ -104,7 +104,6 @@
     {"count":1,"expr":"*budget < steps","file":"crates/simulation/src/game_world/formation/anchor/taut.rs","kind":"cmp"},
     {"count":1,"expr":"*budget > 0","file":"crates/simulation/src/game_world/formation/anchor/taut.rs","kind":"cmp"},
     {"count":2,"expr":"*budget -=","file":"crates/simulation/src/game_world/formation/anchor/taut.rs","kind":"refill"},
-    {"count":1,"expr":".take(TARGETS_PER_MEMBER)","file":"crates/simulation/src/game_world/formation/combat.rs","kind":"take"},
     {"count":1,"expr":".take(4)","file":"crates/simulation/src/game_world/formation/detach.rs","kind":"take"},
     {"count":1,"expr":"MAX_RETRIES","file":"crates/simulation/src/game_world/formation/detach.rs","kind":"use"},
     {"count":1,"expr":"MAX_MOVE_DESTINATIONS","file":"crates/simulation/src/game_world/formation/orders.rs","kind":"use"},

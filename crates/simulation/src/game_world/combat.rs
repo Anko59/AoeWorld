@@ -1,10 +1,10 @@
 //! Authoritative Dark Age combat: hit points, armour, attack orders,
 //! retaliation, death and building destruction.
 //!
-//! Target searches rotate through a bounded active index and spatial buckets;
-//! pursuit searches share one tick budget with explicit attack orders.
+//! Seekers look through nearby spatial buckets on their own turns.
+//! Pursuit searches run when the attack needs a new firing position.
 use super::{EconomyError, GameUnit, GameWorld, UnitTask};
-use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, Tick};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) mod acquisition;
@@ -128,6 +128,8 @@ pub(crate) struct Combat {
     pub(crate) next_projectile: u64,
     pub(crate) tower_ready: BTreeMap<EntityId, u64>,
     pub(crate) attackers: BTreeMap<EntityId, Attacker>,
+    /// Hostile hits this combat step, drained before the next tick.
+    ally_attacks: Vec<(PlayerId, TileCoord, EntityId)>,
     /// The attackers' targets, sorted, taken as each movement step starts:
     /// a unit being chased keeps the full model like its pursuers.
     pub(crate) chased: Vec<EntityId>,

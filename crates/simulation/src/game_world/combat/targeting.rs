@@ -63,7 +63,7 @@ impl TargetArea {
         d >= self.min * self.min && d <= self.max * self.max
     }
     pub(super) fn bounds(&self, world: &GameWorld) -> TileRect {
-        let radius = (self.max.div_euclid(i64::from(FIXED_SUBUNITS_PER_TILE)) as i32 + 1).min(32);
+        let radius = self.max.div_euclid(i64::from(FIXED_SUBUNITS_PER_TILE)) as i32 + 1;
         let rect = match self.source {
             Goal::Unit(at, _) => TileRect::from_xywh(at.tile_floor().x, at.tile_floor().y, 1, 1),
             Goal::Building(rect) => rect,
@@ -158,16 +158,13 @@ impl GameWorld {
         best.map(|(_, _, id)| id)
     }
 
-    /// Units precede structures, in stable (class, distance, id) order; no
-    /// sort or allocation proportional to a crowd.
-    pub(super) fn acquire_target(
+    fn visit_unit_targets(
         &mut self,
         area: &TargetArea,
-        buildings: BuildingTargets,
-    ) -> TargetProbe {
-        let bounds = area.bounds(self);
-        let mut result = TargetProbe::default();
-        let mut best = None;
+        bounds: TileRect,
+        mut visit: impl FnMut((u8, i64, EntityId)),
+    ) -> bool {
+        let mut sampled_hostile = false;
         for y in bounds.min.y.div_euclid(SPATIAL_CHUNK_TILES)
             ..=(bounds.max.y - 1).div_euclid(SPATIAL_CHUNK_TILES)
         {
@@ -179,7 +176,7 @@ impl GameWorld {
                 if !self.enemies_present(&self.chunks.presence, chunk, area.player) {
                     continue;
                 }
-                result.sampled_hostile = true;
+                sampled_hostile = true;
                 self.each_enemy_contact(chunk, area.player, bounds, |world, c| {
                     let goal = Goal::Unit(c.position, c.radius);
                     if !bounds.contains(c.position.tile_floor())
@@ -194,12 +191,52 @@ impl GameWorld {
                     {
                         return;
                     }
-                    let key = (u8::from(c.civilian), area.distance(goal), c.id);
-                    best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
+                    visit((u8::from(c.civilian), area.distance(goal), c.id));
                 });
             }
         }
-        if let Some((_, _, id)) = best {
+        sampled_hostile
+    }
+
+    fn target_fits_actor(&self, area: &TargetArea, target: EntityId) -> bool {
+        matches!(area.source, Goal::Building(_)) || self.attack_spot_free(area.actor, target)
+    }
+
+    /// Units precede structures, in stable (class, distance, id) order.
+    /// Rank alternatives only when the preferred target cannot be reached.
+    pub(super) fn acquire_target(
+        &mut self,
+        area: &TargetArea,
+        buildings: BuildingTargets,
+    ) -> TargetProbe {
+        let bounds = area.bounds(self);
+        let mut nearest = None;
+        let sampled_hostile = self.visit_unit_targets(area, bounds, |key| {
+            nearest = Some(nearest.map_or(key, |old| std::cmp::min(old, key)));
+        });
+        let mut result = TargetProbe {
+            sampled_hostile,
+            ..Default::default()
+        };
+        let unit_target = nearest.and_then(|key @ (_, _, target)| {
+            if self.target_fits_actor(area, target) {
+                return Some(target);
+            }
+            // Only a rejected first choice needs the alternative list.
+            // Collect once, then test in preference order until one fits.
+            let mut alternatives = Vec::new();
+            self.visit_unit_targets(area, bounds, |candidate| {
+                if candidate != key {
+                    alternatives.push(candidate);
+                }
+            });
+            alternatives.sort_unstable();
+            alternatives
+                .into_iter()
+                .map(|(_, _, id)| id)
+                .find(|&id| self.target_fits_actor(area, id))
+        });
+        if let Some(id) = unit_target {
             result.target = Some(id);
             result.preferred_in_sight = true;
             return result;
@@ -224,6 +261,8 @@ impl GameWorld {
         // A few buildings at most: a list beats a tree for the repeats.
         let mut seen = Vec::new();
         let mut best = None;
+        let mut alternatives = Vec::new();
+        let check_alternatives = matches!(area.source, Goal::Unit(..));
         let tiles = if self.building_cells_near(building_bounds, area.player) {
             building_bounds.min.y..building_bounds.max.y
         } else {
@@ -261,8 +300,19 @@ impl GameWorld {
                     area.distance(goal),
                     id,
                 );
+                if check_alternatives {
+                    alternatives.push(key);
+                }
                 best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
             }
+        }
+        if let Some(first @ (_, _, _, target)) = best
+            && !self.target_fits_actor(area, target)
+        {
+            alternatives.sort_unstable();
+            best = alternatives
+                .into_iter()
+                .find(|&key| key != first && self.target_fits_actor(area, key.3));
         }
         if let Some((false, _, _, id)) = best {
             result.target = Some(id);

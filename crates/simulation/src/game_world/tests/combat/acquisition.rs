@@ -252,3 +252,51 @@ fn every_idle_soldier_finds_a_target_within_its_one_second_turn() {
     // wakes them and each looks on its idle turn within the second.
     assert_eq!(turn.len(), archers.len());
 }
+
+#[test]
+fn nearby_idle_soldiers_help_an_ally_under_fire_but_respect_stances_and_move_orders() {
+    use aoe_core::CombatStance;
+    let mut w = world();
+    let victim = w.spawn_militia(PlayerId(0), at(103, 100)).unwrap();
+    let source = w
+        .spawn_kind(PlayerId(1), UnitKind::Archer, at(107, 100))
+        .unwrap();
+    let helper = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
+    let hold = w.spawn_militia(PlayerId(0), at(100, 101)).unwrap();
+    let passive = w.spawn_militia(PlayerId(0), at(100, 99)).unwrap();
+    let marcher = w.spawn_militia(PlayerId(0), at(101, 100)).unwrap();
+
+    w.issue_stance(PlayerId(0), &[hold], CombatStance::StandGround)
+        .unwrap();
+    w.issue_stance(PlayerId(0), &[passive], CombatStance::NoAttack)
+        .unwrap();
+    w.issue_move(marcher, at(80, 100)).unwrap();
+    w.issue_attack(PlayerId(1), source, victim).unwrap();
+
+    ticks_until(&mut w, 80, |w| w.unit(victim).unwrap().last_hit.is_some());
+    assert_eq!(w.unit(helper).unwrap().attack_target, Some(source));
+    for id in [hold, passive, marcher] {
+        assert_eq!(w.unit(id).unwrap().attack_target, None, "{id:?}");
+    }
+}
+
+#[test]
+fn an_idle_soldier_searches_its_full_configured_sight() {
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let mut w = world();
+    let mut rules = crate::civilisation::CivilisationRules::new(1);
+    let mut stats = *crate::unit_combat(UnitKind::Militia);
+    stats.los = 42;
+    rules.set_unit(stats);
+    w.set_civilisation_rules(own, rules).unwrap();
+    let watcher = w.spawn_militia(own, at(100, 100)).unwrap();
+    advance(&mut w, 20);
+    let target = w.spawn_militia(enemy, at(140, 100)).unwrap();
+    w.issue_stance(enemy, &[target], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    assert!(w.unit_visible_to(own, target));
+    ticks_until(&mut w, 20, |w| {
+        w.unit(watcher).unwrap().attack_target == Some(target)
+    });
+}

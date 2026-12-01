@@ -87,3 +87,53 @@ fn combat_metrics_for_an_idle_group_with_enemies_passing_three_tiles_away() {
     assert!(fight.engaged >= 10 && fight.hits > 0, "{fight:?}");
     assert!(fight.first_hit_p50 <= fight.first_hit_p95, "{fight:?}");
 }
+
+#[test]
+fn the_idle_formation_carrier_shares_contact_before_leaving_the_group() {
+    use aoe_core::{CombatStance, FIXED_SUBUNITS_PER_TILE, Formation};
+    let mut w = world();
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let left = w.spawn_militia(own, at(95, 98)).unwrap();
+    let right = w.spawn_militia(own, at(95, 102)).unwrap();
+    w.issue_formation_move(
+        own,
+        &[left, right],
+        Formation::Line,
+        at(102, 100),
+        false,
+        false,
+    )
+    .unwrap();
+    advance(&mut w, 300);
+
+    let carrier = w.units[w.lookup[&left]].formation.unwrap();
+    let mate = if carrier == left { right } else { left };
+    let front = w.unit(carrier).unwrap();
+    let rear = w.unit(mate).unwrap();
+    assert_eq!(front.task, UnitTask::Idle);
+    assert_eq!(rear.task, UnitTask::Idle);
+    let (dx, dy) = (
+        front.position.x - rear.position.x,
+        front.position.y - rear.position.y,
+    );
+    let sight = 4 * FIXED_SUBUNITS_PER_TILE;
+    let offset = sight - 128;
+    let destination = if dx.abs() >= dy.abs() {
+        WorldPosition::new(front.position.x + offset * dx.signum(), front.position.y)
+    } else {
+        WorldPosition::new(front.position.x, front.position.y + offset * dy.signum())
+    };
+    let rear_distance = i64::from(destination.x - rear.position.x).pow(2)
+        + i64::from(destination.y - rear.position.y).pow(2);
+    assert!(rear_distance > i64::from(sight).pow(2));
+    let target = w.spawn_militia(enemy, destination).unwrap();
+    w.issue_stance(enemy, &[target], CombatStance::NoAttack)
+        .unwrap();
+    w.set_fog_disabled(true);
+
+    ticks_until(&mut w, 20, |w| {
+        w.unit(carrier).unwrap().attack_target == Some(target)
+    });
+    assert_eq!(w.unit(mate).unwrap().attack_target, Some(target));
+}

@@ -164,3 +164,56 @@ fn attack_move_group_engages_every_archer_on_the_same_look() {
         ids.len()
     );
 }
+
+#[test]
+fn a_stand_ground_marcher_does_not_break_formation_to_chase() {
+    let mut w = wide_world();
+    let guard = w.spawn_militia(PlayerId(0), center(40, 40)).unwrap();
+    let enemy = w.spawn_militia(PlayerId(1), center(44, 40)).unwrap();
+    w.issue_stance(PlayerId(0), &[guard], aoe_core::CombatStance::StandGround)
+        .unwrap();
+    w.issue_stance(PlayerId(1), &[enemy], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &[guard],
+        Formation::Line,
+        center(80, 40),
+        false,
+        true,
+    )
+    .unwrap();
+    w.tick.0 = (4 - u64::from(guard.0) % 4) % 4;
+    w.engage_formations(&mut Vec::new());
+    assert_eq!(w.unit(guard).unwrap().attack_target, None);
+    assert_eq!(w.formation(guard), Some(Formation::Line));
+}
+
+#[test]
+fn distant_attackers_do_not_reserve_all_engagements_around_an_enemy() {
+    let own = PlayerId(0);
+    let foe = PlayerId(1);
+    let mut w = wide_world();
+    w.set_fog_disabled(true);
+    let target = w.spawn_militia(foe, center(43, 40)).unwrap();
+    let marcher = w.spawn_militia(own, center(40, 40)).unwrap();
+    for x in 120..132 {
+        let distant = w.spawn_militia(own, center(x, 100)).unwrap();
+        w.issue_attack_in_combat_phase(own, distant, target)
+            .unwrap();
+    }
+    assert!(w.attack_spot_free(marcher, target));
+    w.issue_formation_move(
+        own,
+        &[marcher],
+        Formation::Line,
+        center(80, 40),
+        false,
+        true,
+    )
+    .unwrap();
+    w.tick.0 = (4 - u64::from(marcher.0) % 4) % 4;
+    w.engage_formations(&mut Vec::new());
+    assert_eq!(w.unit(marcher).unwrap().attack_target, Some(target));
+    assert!(w.combat.attackers[&marcher].resume.is_some());
+}

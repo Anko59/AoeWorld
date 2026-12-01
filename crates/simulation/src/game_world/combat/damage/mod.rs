@@ -225,6 +225,11 @@ impl GameWorld {
                 kind == super::DamageKind::Pierce,
                 hp == 0,
             );
+            if attacker_player != victim_player {
+                self.combat
+                    .ally_attacks
+                    .push((victim_player, at, attacker_id));
+            }
             if hp == 0 {
                 self.kill_unit_with_cause(
                     victim_index,

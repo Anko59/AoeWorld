@@ -11,17 +11,36 @@ const NEAR_TILES: i64 = 2;
 
 #[derive(Default)]
 pub(crate) struct Probe {
-    /// Consecutive ticks a unit has had an enemy in reach without a target.
+    /// Consecutive target-less ticks in reach without progress on a wounded withdrawal.
     streak: BTreeMap<EntityId, u32>,
     longest: BTreeMap<EntityId, u32>,
     last_hit_tick: BTreeMap<EntityId, u64>,
     pub in_reach: u64,
     pub with_target: u64,
     pub idle_in_reach: u64,
+    pub withdrawal_ticks: u64,
     pub striking_recently: u64,
     pub ticks: u64,
     /// Per 100 ticks: unit-ticks in reach, with a target, moving without one.
     pub timeline: Vec<[u64; 4]>,
+}
+
+/// The General orders wounded soldiers home with No Attack. Only a tick of
+/// actual progress home interrupts a stall; waiting or walking away does not.
+fn withdrawing(w: &GameWorld, u: &crate::GameUnit) -> bool {
+    use crate::game_world::movement_step::slots::squared;
+    if !u.moving
+        || u.stance != aoe_core::CombatStance::NoAttack
+        || u.hp * 3 >= u.max_hp
+        || w.units[w.lookup[&u.id]].route_issuer != Some(crate::OrderIssuer::General)
+    {
+        return false;
+    }
+    w.general_controller(u.id)
+        .and_then(|g| w.economy.generals.armies.get(&g))
+        .is_some_and(|army| {
+            squared(u.position, army.home) < squared(u.previous_position, army.home)
+        })
 }
 
 impl Probe {
@@ -64,6 +83,14 @@ impl Probe {
             }
             self.in_reach += 1;
             self.timeline[bucket][0] += 1;
+            let withdrawing = withdrawing(w, &u);
+            if withdrawing {
+                assert!(
+                    u.attack_target.is_none(),
+                    "wounded {id:?} attacked on its way home"
+                );
+                self.withdrawal_ticks += 1;
+            }
             if u.attack_target.is_some() {
                 self.with_target += 1;
                 self.timeline[bucket][1] += 1;
@@ -77,6 +104,11 @@ impl Probe {
                 } else {
                     self.timeline[bucket][3] += 1;
                 }
+                if withdrawing {
+                    self.streak.remove(&id);
+                }
+            }
+            if u.attack_target.is_none() && !withdrawing {
                 let s = self.streak.entry(id).or_default();
                 *s += 1;
                 if u64::from(*s) == 6 * hz + 1 {
@@ -111,7 +143,7 @@ impl Probe {
         }
     }
 
-    /// Units whose longest target-less stretch within reach exceeded `seconds`.
+    /// Units stalled in reach for longer than `seconds`.
     pub(crate) fn stuck_units(&self, seconds: u64, hz: u64) -> usize {
         self.longest
             .values()
@@ -128,13 +160,14 @@ impl Probe {
             }
         };
         let line = format!(
-            "{name}: timeline[in_reach,target,moving_no_target,still_no_target]/100t={:?}\n{name}: ticks={} unit_ticks_in_reach={} with_target={:.1}% idle={:.1}% struck_2s={:.1}% stuck>3s={}/{} stuck>6s={}\n",
+            "{name}: timeline[in_reach,target,moving_no_target,still_no_target]/100t={:?}\n{name}: ticks={} unit_ticks_in_reach={} with_target={:.1}% idle={:.1}% struck_2s={:.1}% withdrawal_ticks={} stuck>3s={}/{} stuck>6s={}\n",
             self.timeline,
             self.ticks,
             self.in_reach,
             pct(self.with_target, self.in_reach),
             pct(self.idle_in_reach, self.in_reach),
             pct(self.striking_recently, self.in_reach),
+            self.withdrawal_ticks,
             self.stuck_units(3, hz),
             army,
             self.stuck_units(6, hz),
