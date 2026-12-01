@@ -25,6 +25,7 @@ pub(crate) struct Options {
     /// The name of the game, for the report (for example `eurasia-11-30`).
     #[arg(long)]
     place: String,
+    /// Where the list goes, in a directory of its own per game: `<out>/<place>/<stage>.json`.
     #[arg(long, default_value = ".cache/benchmark/saved-stages")]
     out: PathBuf,
 }
@@ -62,13 +63,14 @@ pub(crate) fn run(options: Options) -> Result<()> {
         tick,
         list,
     };
-    fs::create_dir_all(&options.out)?;
-    let path = options.out.join(format!("{}.json", options.stage));
+    let directory = options.out.join(&stored.place);
+    fs::create_dir_all(&directory)?;
+    let path = directory.join(format!("{}.json", options.stage));
     fs::write(&path, serde_json::to_vec(&stored)?)?;
     eprintln!(
         "benchmark-stage-from-save: {} of tick {tick} ({} players, {} buildings, {} units; the restore \
-         lost {} units) written to {}; play it with --scenario stage-{} --map-hash {} \
-         --stage-directory {}",
+         lost {} units) written to {}. Play it with:\n  make game-score GAME_SCORE_ARGS=\"--scenario \
+         stage-{} --map-hash {} --package-directory {} --stage-directory {}\"",
         stored.place,
         stored.list.players.len(),
         stored.list.buildings.len(),
@@ -77,7 +79,8 @@ pub(crate) fn run(options: Options) -> Result<()> {
         path.display(),
         stored.stage,
         stored.package_hash,
-        options.out.display()
+        options.package_directory.display(),
+        directory.display()
     );
     Ok(())
 }

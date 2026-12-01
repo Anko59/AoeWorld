@@ -123,10 +123,11 @@ as a stage list. Its map package can be any, inside the pool or not.
 make benchmark-stage-from-save BENCHMARK_STAGE_FROM_SAVE_ARGS="--save <saves>/<id>.save \
   --package-directory <packages> --stage late --place eurasia-11-30"
 make game-score GAME_SCORE_ARGS="--scenario stage-late --map-hash <hash> \
-  --package-directory <packages> --stage-directory .cache/benchmark/saved-stages"
+  --package-directory <packages> --stage-directory .cache/benchmark/saved-stages/eurasia-11-30"
 ```
 
 The first command restores the save with the ordinary loader (so it reads only saves of the
-current format) and prints the map hash and the flags for the second. The list keeps players,
+current format), writes the list to a directory of its own per game, and prints the second
+command in full. The list keeps players,
 finished buildings and units, not the AIs' thinking, so the AIs start again from what they own,
 as in every stage game. Lists stay outside Git: they lie on a map that is never public.
