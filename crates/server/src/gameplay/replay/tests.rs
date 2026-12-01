@@ -55,7 +55,7 @@ async fn replay_reproduces_recorded_orders_from_live_rust_seats() {
     );
     for tick in &recording.ticks {
         let hash = replay
-            .replay_step_using(tick, &mut |_| {}, || Ok(super::timing::Probe::fixture()))
+            .replay_step(tick, super::ReplayCounting::Uncounted, &mut |_| {})
             .await
             .unwrap();
         assert_eq!(hash, tick.hash, "recorded tick {}", tick.tick);
