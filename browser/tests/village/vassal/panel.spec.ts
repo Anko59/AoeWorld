@@ -3,7 +3,7 @@ import { test } from "../../../server.js";
 
 test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
 
-test("Vassal panel shows work, switches Vassals and sends pause/resume", async ({
+test("switching Castle occupants shows the selected Vassal’s settings and work", async ({
   page,
 }) => {
   await page.route("**/vassal-panel-fixture", (route) =>
@@ -17,61 +17,44 @@ test("Vassal panel shows work, switches Vassals and sends pause/resume", async (
     const module = "/interface/steward/panel.js";
     const { initVassal } = await import(module);
     initVassal();
-    const w = window as unknown as {
-      aoeVassal: {
-        update(v: number[], label: string, jobs: string, squads: string): void;
-      };
-      sent: number;
-    };
-    w.sent = 0;
+    const vassal = Reflect.get(window, "aoeVassal");
+    Reflect.set(window, "orders", []);
     Reflect.set(window, "aoeBuildings", {
       command(action: number, code: number) {
-        if (action !== 18 || code !== 2) throw new Error("Unexpected order");
-        w.sent += 1;
+        Reflect.get(window, "orders").push([
+          action,
+          code,
+          vassal.selected(),
+          ...vassal.settings(),
+        ]);
       },
     });
-    w.aoeVassal.update(
-      [12, 1, 0, 0, 0, 0, 77, 12, 13],
-      "20/20 military\nholding territory\ndevelopment complete",
+    vassal.update(
+      [12, 0, 0, 0, 77, 20, 50, 70, 12, 13],
+      "20/20 military · development complete",
       "\n\nWatchTower at 92, 92",
       "Infantry · 6 holding\nArchers · 7 holding\nCavalry · 7 holding",
     );
   });
-  await expect(page.locator("#vassal-status")).toContainText("20/20 military");
+
   const squads = page.getByRole("list", { name: "Defence squads" });
   await expect(squads.getByRole("listitem")).toHaveText([
     "Inf 6 hold",
     "Arc 7 hold",
     "Cav 7 hold",
   ]);
-  await expect(squads.getByRole("listitem").first()).toHaveAttribute(
-    "title",
-    "Infantry · 6 holding",
-  );
-  await expect(page.locator("#vassal-status")).toContainText(
-    "development complete",
-  );
   await expect(
     page.getByLabel("Finished 77, Watch Tower at 92, 92"),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Stop development", exact: true })
-    .click();
-  expect(
-    await page.evaluate(() => (window as unknown as { sent: number }).sent),
-  ).toBe(1);
   const chooser = page.getByRole("combobox", { name: "Vassal" });
+  const speed = page.getByRole("slider", { name: "Building speed" });
+  await speed.press("Home");
   await chooser.selectOption("13");
   await page.evaluate(() => {
-    const { aoeVassal } = window as unknown as {
-      aoeVassal: {
-        selected(): number;
-        update(v: number[], label: string, jobs: string, squads: string): void;
-      };
-    };
-    aoeVassal.update(
-      [aoeVassal.selected(), 0, 1, 1, 0, 1, 0, 12, 13],
-      "20/20 military · UNDER ATTACK\ndevelopment paused",
+    const vassal = Reflect.get(window, "aoeVassal");
+    vassal.update(
+      [vassal.selected(), 1, 1, 1, 0, 65, 35, 90, 12, 13],
+      "20/20 military · UNDER ATTACK",
       "\nRoad at 92, 92\n",
       "Infantry · 12 attacking, 8 moving",
     );
@@ -80,35 +63,33 @@ test("Vassal panel shows work, switches Vassals and sends pause/resume", async (
   await expect(squads.getByRole("listitem")).toHaveText([
     "Inf 12 attack, 8 mov",
   ]);
-  await expect(
-    page.getByRole("slider", { name: "Development priority" }),
-  ).toHaveAttribute("aria-valuetext", "Roads");
-  await expect(page.locator("#vassal-status")).toContainText("UNDER ATTACK");
   await expect(page.locator("#vassal-panel")).toHaveAttribute(
     "data-alert",
     "true",
   );
-  await page
-    .getByRole("button", { name: "Resume development", exact: true })
-    .click();
-  expect(
-    await page.evaluate(() => (window as unknown as { sent: number }).sent),
-  ).toBe(2);
+  await expect(speed).toHaveValue("90");
+  await speed.press("End");
+  expect(await page.evaluate(() => Reflect.get(window, "orders"))).toEqual([
+    [18, 2, 12, 20, 50, 0],
+    [18, 2, 13, 65, 35, 100],
+  ]);
 });
 
-test("Castle Vassal report and development toggle use the authoritative server", async ({
+test("Castle sliders change the authoritative Vassal plan independently", async ({
   page,
   request,
-}) => {
+}, testInfo) => {
+  test.setTimeout(120_000);
   const { gameAssets } = await import("../../game-assets.js");
   await gameAssets(page, true);
   expect(
     (await request.post("/maps/reset?scenario=vassal-defense")).status(),
   ).toBe(204);
-  await page.goto("/?play=1#x=92&y=92&zoom=1");
+  await page.goto("/?play=1#x=92&y=92&zoom=1&renderer=canvas");
   await expect(page.locator("#connection")).toHaveText("connected", {
     timeout: 60_000,
   });
+  const panel = page.locator("#vassal-panel");
   await expect(async () => {
     const actors = JSON.parse(
       (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
@@ -116,11 +97,9 @@ test("Castle Vassal report and development toggle use the authoritative server",
     const castle = actors.find((a) => a.kind === "Castle");
     if (!castle) throw new Error("Castle has not rendered yet");
     await page.mouse.click(castle.x, castle.y - 8);
-    await expect(page.locator("#vassal-status")).toContainText("/20 military", {
-      timeout: 1_000,
-    });
+    await expect(panel).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
-  const panel = page.locator("#vassal-panel");
+
   await expect(panel.locator("[data-jobs=current]")).toContainText("Current");
   await expect(
     panel.getByRole("list", { name: "Defence squads" }),
@@ -129,49 +108,55 @@ test("Castle Vassal report and development toggle use the authoritative server",
   await expect(planned).toHaveText(/^Planned [1-9]\d*$/);
   await planned.hover();
   await expect(page.getByRole("tooltip")).toContainText(" at ");
-  await expect(panel.locator("[data-jobs=finished]")).toContainText("Finished");
-  await page.evaluate(() => {
-    const { aoeVassal } = window as unknown as {
-      aoeVassal: {
-        update(
-          values: number[],
-          label: string,
-          jobs: string,
-          squads: string,
-        ): void;
-      };
-    };
-    const update = aoeVassal.update.bind(aoeVassal);
-    aoeVassal.update = (values, label, jobs, squads) => {
-      const panel = document.getElementById("vassal-panel");
-      if (panel && values.length) {
-        panel.dataset.serverTuning = `${values[3]}`;
-      }
-      update(values, label, jobs, squads);
-    };
-  });
-  const focus = panel.getByRole("slider", { name: "Development priority" });
-  await expect(focus).toHaveAccessibleDescription(
-    "Choose what the Vassal builds first: defences or roads.",
-  );
-  await focus.press("End");
-  await expect(focus).toHaveAttribute("aria-valuetext", "Roads");
-  await focus.blur();
-  await expect(panel).toHaveAttribute("data-server-tuning", "1", {
-    timeout: 10_000,
-  });
-  await page
-    .getByRole("button", { name: "Stop development", exact: true })
-    .click();
-  await expect(page.locator("#vassal-status")).toContainText(
+  await page.locator("#scene").hover({ position: { x: 30, y: 100 } });
+
+  const control = (name: string) => panel.getByRole("slider", { name });
+  const controls = [
+    control("Fortification strength"),
+    control("Road density"),
+    control("Building speed"),
+  ] as const;
+  const effect = (index: number) => panel.locator(`#vassal-effect-${index}`);
+  const measurements: string[] = [];
+  for (const control of controls) {
+    await expect(control).toHaveAttribute("min", "0");
+    await expect(control).toHaveAttribute("max", "100");
+    await expect(control).toHaveValue("50");
+  }
+  const speed = controls[2];
+  await speed.focus();
+  await speed.press("Home");
+  await expect(effect(2)).toContainText(/· 0 new foundations/);
+  await expect(panel.locator("#vassal-status")).toContainText(
     "development paused",
   );
-  await page
-    .getByRole("button", { name: "Resume development", exact: true })
-    .click();
-  await expect(page.locator("#vassal-status")).not.toContainText(
-    "development paused",
-  );
+  measurements.push(await effect(2).innerText());
+  for (const [i, low, high, hint] of [
+    [0, /0 towers planned/, /[1-9]\d* towers planned/, /wall ring/],
+    [1, /0 road tiles left/, /[1-9]\d* road tiles left/, /secondary/],
+    [2, /· 0 new foundations/, /48 new foundations/, /income/],
+  ] as const) {
+    const slider = controls[i];
+    await slider.hover();
+    await expect(slider).toHaveAccessibleDescription(hint);
+    await expect(page.getByRole("tooltip")).toContainText(hint);
+    await slider.press("Home");
+    await expect(effect(i)).toContainText(low, { timeout: 20_000 });
+    measurements.push(await effect(i).innerText());
+    await slider.press("End");
+    await expect(effect(i)).toContainText(high, { timeout: 20_000 });
+    measurements.push(await effect(i).innerText());
+    for (const [other, control] of controls.entries()) {
+      if (other !== i)
+        await expect(control).toHaveValue(
+          other < i ? "100" : other === 2 ? "0" : "50",
+        );
+    }
+  }
+  await testInfo.attach("Vassal plan measurements", {
+    body: measurements.join("\n"),
+    contentType: "text/plain",
+  });
 });
 
 test("attacked Vassal shows its alert while a nearby General arrives and returns", async ({

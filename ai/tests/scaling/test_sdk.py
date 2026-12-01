@@ -15,7 +15,7 @@ def test_complete_technology_tree_and_market_quotes_are_public():
 
 def test_management_switches_are_public_client_orders():
     assert hasattr(aoeworld.Client, 'steward_settings')
-    assert hasattr(aoeworld.Client, 'vassal_development')
+    assert hasattr(aoeworld.Client, 'vassal_settings')
 
 
 def test_development_report_counts_managers_and_completed_fortifications():

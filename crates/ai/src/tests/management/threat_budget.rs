@@ -92,7 +92,7 @@ fn test_peaceful_vassal_stops_development_and_releases_reserved_workers() {
     let mut manager = ManagementManager::default();
     manager.settings(&mut ctx).expect("the order budget holds");
     manager.defenders(&mut ctx).expect("the order budget holds");
-    assert_eq!(tape.orders().vassal_development(), vec![(951, false)]);
+    assert_eq!(tape.orders().vassal_settings(), vec![(951, [50, 50, 0])]);
     assert!(ctx.reserved_workers.is_disjoint(&workers));
     assert!(ctx.board.vassal_workers.is_empty());
     assert!(tape.orders().moves().is_empty());
@@ -142,8 +142,8 @@ fn test_nearby_enemy_enables_only_the_frontier_castles_vassal() {
     let mut manager = ManagementManager::default();
     manager.settings(&mut ctx).expect("the order budget holds");
     assert_eq!(
-        tape.orders().vassal_development(),
-        vec![(951, true), (961, false)]
+        tape.orders().vassal_settings(),
+        vec![(951, [65, 35, 65]), (961, [50, 50, 0])]
     );
     manager.defenders(&mut ctx).expect("the order budget holds");
     assert!(ctx.board.vassal_workers.contains_key(&first));
@@ -248,7 +248,7 @@ fn test_lost_own_building_uses_its_last_observed_position() {
     ManagementManager::default()
         .settings(&mut ctx)
         .expect("the order budget holds");
-    assert_eq!(tape.orders().vassal_development(), vec![(951, true)]);
+    assert_eq!(tape.orders().vassal_settings(), vec![(951, [65, 35, 65])]);
 }
 
 #[test]
@@ -266,7 +266,7 @@ fn test_damage_without_a_loss_funds_local_defences_and_alert_memory_is_bounded()
     ManagementManager::default()
         .settings(&mut ctx)
         .expect("the order budget holds");
-    assert_eq!(tape.orders().vassal_development(), vec![(951, true)]);
+    assert_eq!(tape.orders().vassal_settings(), vec![(951, [65, 35, 65])]);
 }
 
 #[test]

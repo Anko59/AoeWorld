@@ -330,7 +330,7 @@ impl ManagementManager {
         Ok(())
     }
 
-    /// Apply ordinary UI management switches once per change.
+    /// Apply ordinary management settings once per change.
     pub fn settings(&mut self, ctx: &mut Context<'_>) -> Done {
         let weights = shares(ctx).map(|share| (share * 100.0).round_ties_even() as u8);
         let training = !(ctx.hold_town_center || ctx.board.hold_villagers_tick == ctx.tick as i64);
@@ -355,14 +355,19 @@ impl ManagementManager {
                     ctx.board.manager_settings.insert(unit, desired);
                 }
             } else if kind == UnitKind::Vassal {
-                // A Vassal's entry keeps only the switch last sent.
-                let desired = ([0; 4], 0, enabled);
+                let settings = if enabled {
+                    crate::config::VASSAL_THREAT
+                } else {
+                    crate::config::VASSAL_PEACE
+                };
+                let [fortification, roads, speed] = settings;
+                let desired = ([fortification, roads, speed, 0], 0, false);
                 if ctx.board.manager_settings.get(&unit) != Some(&desired) {
-                    let order = Order::VassalDevelopment {
+                    let order = Order::VassalSettings {
                         unit: EntityId(unit),
-                        enabled,
+                        settings,
                     };
-                    ctx.order_or_stop("vassal_development", order)?;
+                    ctx.order_or_stop("vassal_settings", order)?;
                     ctx.board.manager_settings.insert(unit, desired);
                 }
             }

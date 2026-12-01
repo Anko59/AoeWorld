@@ -99,8 +99,23 @@ impl GameWorld {
             let villagers = census
                 .get(&player)
                 .map_or(0, |row| row[UnitKind::Villager as usize] as usize);
-            let limit = (villagers / RESIDENTS_PER_BUILDER).max(1);
-            let borrow_limit = (villagers / RESIDENTS_PER_BORROW).max(1);
+            let (limit, borrow_limit) = self
+                .economy
+                .dispatch
+                .sites
+                .get(&id)
+                .copied()
+                .flatten()
+                .and_then(|vassal| self.vassal_status(vassal))
+                .map_or_else(
+                    || {
+                        (
+                            (villagers / RESIDENTS_PER_BUILDER).max(1),
+                            (villagers / RESIDENTS_PER_BORROW).max(1),
+                        )
+                    },
+                    |status| status.settings.crew_limits(villagers),
+                );
             let (active, borrowed) = builders.entry(player).or_default();
             let (assigned, taken) = self.dispatch_foundation(
                 id,

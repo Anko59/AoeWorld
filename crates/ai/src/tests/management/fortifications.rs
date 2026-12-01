@@ -270,7 +270,7 @@ fn test_vassal_defences_do_not_wait_for_every_future_castle() {
             .settings(&mut ctx)
             .expect("the order budget holds");
     }
-    assert_eq!(tape.orders().vassal_development(), vec![(951, true)]);
+    assert_eq!(tape.orders().vassal_settings(), vec![(951, [65, 35, 65])]);
     realm.config.fortifications = false;
     let mut ctx = realm.ctx();
     for _ in 0..2 {
@@ -279,7 +279,7 @@ fn test_vassal_defences_do_not_wait_for_every_future_castle() {
             .expect("the order budget holds");
     }
     assert_eq!(
-        tape.orders().vassal_development(),
-        vec![(951, true), (951, false)]
+        tape.orders().vassal_settings(),
+        vec![(951, [65, 35, 65]), (951, [50, 50, 0])]
     );
 }

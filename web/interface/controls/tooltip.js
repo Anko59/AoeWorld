@@ -43,16 +43,16 @@ function show(button) {
 }
 
 export function initButtonTooltips() {
-  const buttonAt = target => target instanceof Element && target.closest('button');
+  const controlAt = target => target instanceof Element && target.closest('button, input[type=range][data-button-detail=true]');
   document.addEventListener('pointerover', event => {
-    const button = buttonAt(event.target);
-    if (event.pointerType !== 'touch' && button && button !== buttonAt(event.relatedTarget)) show(button);
+    const button = controlAt(event.target);
+    if (event.pointerType !== 'touch' && button && button !== controlAt(event.relatedTarget)) show(button);
   });
   document.addEventListener('pointerout', event => {
-    if (anchor && buttonAt(event.target) === anchor && buttonAt(event.relatedTarget) !== anchor) hide();
+    if (anchor && controlAt(event.target) === anchor && controlAt(event.relatedTarget) !== anchor) hide();
   });
   document.addEventListener('focusin', event => {
-    const button = buttonAt(event.target);
+    const button = controlAt(event.target);
     // Detailed hints also follow focus in panels opened with the pointer.
     if (button && (button.matches(':focus-visible') || button.dataset.buttonDetail === 'true')) show(button);
   });

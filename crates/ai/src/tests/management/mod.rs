@@ -61,7 +61,7 @@ pub trait Sent {
     fn general_mixes(&self) -> Vec<u32>;
     /// (unit, weights, cap, training)
     fn steward_settings(&self) -> Vec<(u32, [u8; 4], u8, bool)>;
-    fn vassal_development(&self) -> Vec<(u32, bool)>;
+    fn vassal_settings(&self) -> Vec<(u32, [u8; 3])>;
     fn moves(&self) -> Vec<(u32, Tile)>;
     /// (members, destination, attack_move)
     fn formation_moves(&self) -> Vec<(Vec<u32>, Tile, bool)>;
@@ -129,10 +129,10 @@ impl Sent for [Order] {
             })
             .collect()
     }
-    fn vassal_development(&self) -> Vec<(u32, bool)> {
+    fn vassal_settings(&self) -> Vec<(u32, [u8; 3])> {
         self.iter()
             .filter_map(|o| match o {
-                Order::VassalDevelopment { unit, enabled } => Some((unit.0, *enabled)),
+                Order::VassalSettings { unit, settings } => Some((unit.0, *settings)),
                 _ => None,
             })
             .collect()

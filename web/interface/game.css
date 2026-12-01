@@ -250,15 +250,24 @@ html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain {
 
 html:has(#scene[data-order-mode=build]) #strategic-tokens button { pointer-events:none; }
 /* A selected Castle's defensive domain is part of the selection panel. */
-#vassal-panel { padding:6px 10px; line-height:1.4; }
+#vassal-panel { padding:6px 10px; line-height:1.3; }
+#vassal-panel:not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(76px,32%);
+  grid-template-rows:auto minmax(0,1fr); column-gap:6px;
+}
+#vassal-heading { grid-column:1 / -1; display:flex; justify-content:space-between; align-items:start; gap:4px; }
+#vassal-chooser { flex:none; }
+:is(#vassal-controls,#vassal-activity) { min-width:0; }
 :is(#general-panel,#vassal-panel) { color:var(--ink); font-size:11px; background:linear-gradient(135deg,#454b3b,#242a22); border:1px solid #807658; box-shadow:inset 0 0 0 2px #1117,0 2px 8px #0008; }
-#vassal-status { margin:0 0 3px; white-space:pre-line; }
-#vassal-panel .menu-slider { display:grid; grid-template-columns:47px minmax(24px,1fr) 34px; align-items:center; gap:3px; margin-bottom:1px; }
+#vassal-status { margin:0 0 3px; }
+#vassal-panel .menu-slider { display:grid; grid-template-columns:minmax(54px,auto) minmax(22px,1fr) 23px; align-items:center; gap:3px; margin-bottom:1px;
+  line-height:11px; }
+#vassal-panel .vassal-effect { margin:0 0 4px; font-variant-numeric:tabular-nums; }
 #vassal-panel .menu-slider input { width:100%; margin-inline:0; }
 #vassal-jobs { list-style:none; margin:0 0 3px; padding:0; }
 #vassal-squads { list-style:none; margin:2px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:0 6px; line-height:13px; min-width:0; }
 #vassal-squads[hidden] { display:none; }
-#vassal-jobs li { display:flex; align-items:center; gap:3px; min-height:13px; width:max-content; }
+#vassal-jobs li { display:flex; align-items:center; gap:3px; min-height:13px; flex-wrap:wrap; }
 #vassal-jobs .vassal-job { position:relative; line-height:0; }
 #vassal-jobs :is(.art-icon,.icon) { width:12px; height:12px; }
 #vassal-job-details { position:fixed; z-index:25; padding:5px 8px; color:#f1deb0; background:#32291c; border:1px solid #8d754b; border-radius:2px; white-space:pre-line; font-size:12px; pointer-events:none; }

@@ -1,23 +1,25 @@
 //! Credited deliveries, grouped by simulation time rather than worker jobs.
 use super::super::{CarriedResource, Economy};
-use aoe_core::PlayerId;
+use aoe_core::{PlayerId, TileCoord};
+use serde::{Deserialize, Serialize};
 
 const BUCKETS: usize = 12;
 const BUCKET_SECONDS: u64 = 5;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Bucket {
     epoch: Option<u64>,
     amounts: [u64; 4],
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Income {
     buckets: [Bucket; BUCKETS],
 }
 
 impl Income {
-    fn record(&mut self, epoch: u64, kind: usize, amount: u32) {
+    pub(crate) fn record(&mut self, tick: u64, tick_hz: u32, kind: usize, amount: u32) {
+        let epoch = tick / (BUCKET_SECONDS * u64::from(tick_hz));
         let bucket = &mut self.buckets[(epoch % BUCKETS as u64) as usize];
         if bucket.epoch != Some(epoch) {
             *bucket = Bucket {
@@ -67,7 +69,7 @@ impl Economy {
         tick: u64,
         tick_hz: u32,
     ) -> bool {
-        self.credit_delivery_amount(owner, load, tick, tick_hz)
+        self.credit_delivery_amount(owner, load, tick, tick_hz, None)
             .is_some()
     }
 
@@ -77,6 +79,7 @@ impl Economy {
         load: CarriedResource,
         tick: u64,
         tick_hz: u32,
+        source: Option<TileCoord>,
     ) -> Option<u32> {
         let player = self.players.get_mut(&owner)?;
         let before = match load.kind {
@@ -89,11 +92,15 @@ impl Economy {
         player.clear_funded_shortage();
         let credited = u32::from(load.amount).min(u32::MAX - before);
         if credited > 0 {
-            self.income.entry(owner).or_default().record(
-                tick / (BUCKET_SECONDS * u64::from(tick_hz)),
-                load.kind as usize,
-                credited,
-            );
+            let kind = load.kind as usize;
+            self.income
+                .entry(owner)
+                .or_default()
+                .record(tick, tick_hz, kind, credited);
+            if let Some(domain) = source.and_then(|tile| self.walking.vassals.owner(owner, tile)) {
+                self.vassals
+                    .record_delivery(domain, tick, tick_hz, kind, credited);
+            }
         }
         Some(credited)
     }
@@ -103,13 +110,17 @@ impl crate::GameWorld {
     pub(in crate::game_world) fn record_worker_delivery(
         &mut self,
         owner: PlayerId,
-        source: crate::UnitKind,
+        worker: crate::UnitKind,
         load: CarriedResource,
+        source: Option<TileCoord>,
     ) -> bool {
-        let Some(credited) =
-            self.economy
-                .credit_delivery_amount(owner, load, self.tick.0, self.config.tick_hz)
-        else {
+        let Some(credited) = self.economy.credit_delivery_amount(
+            owner,
+            load,
+            self.tick.0,
+            self.config.tick_hz,
+            source,
+        ) else {
             return false;
         };
         if credited > 0
@@ -117,7 +128,7 @@ impl crate::GameWorld {
         {
             collector.deliver(
                 owner,
-                source == crate::UnitKind::Villager,
+                worker == crate::UnitKind::Villager,
                 load.kind as usize,
                 credited,
             );

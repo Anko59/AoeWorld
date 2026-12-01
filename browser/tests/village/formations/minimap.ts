@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { gameAssets } from "../../game-assets.js";
 import { postcardFields } from "../../wire/combat.js";
+import { patrolSelectionOrder } from "../../wire/handshake.js";
 import { fiveVillagerFixture } from "../fixtures/village.js";
 
 export type Point = { x: number; y: number };
@@ -14,7 +15,7 @@ export type Order = {
 };
 
 // Client message variants carrying a counted list of members.
-const groups = new Set([29, 41, 46]);
+const groups = new Set([29, 41, patrolSelectionOrder]);
 // Fields between the members and the destination.
 const between = new Map([
   [20, 1],

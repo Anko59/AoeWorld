@@ -175,6 +175,7 @@ impl GameWorld {
                 .map(|(&site, &v)| (site, v))
                 .collect(),
             dispatch_cursor: self.economy.dispatch.cursor,
+            vassal_income: self.economy.vassals.income_records(),
             units,
             formations: self.formation_records(),
             animals: self.animal_records(),
@@ -307,6 +308,7 @@ impl GameWorld {
             }
         }
         self.economy.dispatch.cursor = snapshot.dispatch_cursor;
+        self.economy.vassals.restore_income(&snapshot.vassal_income);
         self.restore_general_ownership(&snapshot.units);
         for record in &snapshot.units {
             if let Some(transport) = record.embarked_in {

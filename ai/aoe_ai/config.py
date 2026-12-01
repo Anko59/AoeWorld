@@ -103,6 +103,8 @@ class Config:
 
     # --- settlement defences -----------------------------------------------
     fortifications: bool = True
+    vassal_peacetime_settings: tuple[int, int, int] = (50, 50, 0)
+    vassal_threatened_settings: tuple[int, int, int] = (50, 50, 50)
     fort_threat_radius: int = 96
     fort_frontier_radius: int = 192
     fort_threat_seconds: int = 180

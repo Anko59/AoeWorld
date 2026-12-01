@@ -163,7 +163,7 @@ fn test_a_vassal_is_enabled_and_given_workers_for_ordinary_fortification() {
         .step(&mut ctx)
         .expect("the order budget holds");
     let orders = tape.orders();
-    assert!(orders.vassal_development().contains(&(951, true)));
+    assert!(orders.vassal_settings().contains(&(951, [65, 35, 65])));
     let reserved = ctx
         .board
         .vassal_workers

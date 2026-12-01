@@ -157,8 +157,9 @@ the host command counts.
 
 The SDK exposes `technologies()`, `market_quote(price, buy)`,
 `Client.steward_settings(unit, weights, cap=100, training=True)` and
-`Client.vassal_development(unit, enabled)`. The Python layer converts types;
-canonical prices and technology requirements stay in Rust. Run the focused
+`Client.vassal_settings(unit, settings)`. Pass fortification strength, road density
+and building speed as three percentages from 0 to 100. The Python layer converts
+types. Canonical prices and technology requirements stay in Rust. Run the focused
 binding regressions with:
 
 ```sh

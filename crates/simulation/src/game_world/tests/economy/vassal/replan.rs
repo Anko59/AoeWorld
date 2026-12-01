@@ -214,7 +214,6 @@ fn one_development_visit_fills_the_paid_pipeline_with_separate_sites() {
     let domain = w.economy.vassals.domains.get_mut(&v).unwrap();
     domain.pending = None;
     domain.plan = sites.clone();
-    domain.development = true;
 
     w.vassal_develop(v);
     assert_eq!(
@@ -264,7 +263,6 @@ fn the_paid_pipeline_extends_a_staffed_wall_run_before_opening_a_distant_one() {
         Site::new(kind, other, 1),
     ];
     domain.paid = other_paid;
-    domain.development = true;
 
     w.vassal_develop(v);
 
@@ -292,7 +290,6 @@ fn blocked_candidates_do_not_hide_valid_sites_after_the_first_thirty_two() {
     let d = w.economy.vassals.domains.get_mut(&v).unwrap();
     d.pending = None;
     d.plan = plan;
-    d.development = true;
     w.vassal_develop(v);
     assert!(w.building_at_for(PlayerId(0), far.tile).is_some());
 }
@@ -321,7 +318,15 @@ fn tower_plan_reaches_every_work_point_beyond_the_first_eight() {
         )
         .unwrap();
     }
-    let plan = sites(&w, center, PlayerId(0), Age::Castle, &BTreeMap::new(), None);
+    let plan = sites(
+        &w,
+        center,
+        PlayerId(0),
+        Age::Castle,
+        &BTreeMap::new(),
+        None,
+        VassalSettings::default(),
+    );
     assert_eq!(
         plan.iter().filter(|s| s.tier == TIER_WORK_TOWER).count(),
         11

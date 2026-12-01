@@ -55,7 +55,13 @@ pub(super) fn sites(
     player: PlayerId,
     age: crate::Age,
     toward: (i32, i32),
+    settings: VassalSettings,
 ) -> Vec<Site> {
+    let radius = settings.ring_radius();
+    if radius == 0 {
+        return Vec::new();
+    }
+    let gates_per_side = 1 + usize::from(settings.fortification) / 25;
     // Exposure of each side: how far its outward normal points at the threat.
     let normals = [(0, -1), (0, 1), (-1, 0), (1, 0)];
     let mut order: Vec<usize> = (0..4).collect();
@@ -64,14 +70,24 @@ pub(super) fn sites(
     let mut out = Vec::new();
     // Sides as (start, step, vertical): north, south run along x; west, east along y.
     let (min, max) = (
-        TileCoord::new(center.x - RING, center.y - RING),
-        TileCoord::new(center.x + RING, center.y + RING),
+        TileCoord::new(center.x - radius, center.y - radius),
+        TileCoord::new(center.x + radius, center.y + radius),
     );
     let sides = [
-        (min, (1, 0), false, 2 * RING + 1),
-        (TileCoord::new(min.x, max.y), (1, 0), false, 2 * RING + 1),
-        (TileCoord::new(min.x, min.y + 1), (0, 1), true, 2 * RING - 1),
-        (TileCoord::new(max.x, min.y + 1), (0, 1), true, 2 * RING - 1),
+        (min, (1, 0), false, 2 * radius + 1),
+        (TileCoord::new(min.x, max.y), (1, 0), false, 2 * radius + 1),
+        (
+            TileCoord::new(min.x, min.y + 1),
+            (0, 1),
+            true,
+            2 * radius - 1,
+        ),
+        (
+            TileCoord::new(max.x, min.y + 1),
+            (0, 1),
+            true,
+            2 * radius - 1,
+        ),
     ];
     for (side, (start, (dx, dy), vertical, len)) in sides.into_iter().enumerate() {
         let rank = rank_of(side);
@@ -89,7 +105,16 @@ pub(super) fn sites(
         let run = |i: i32| (i..i + 4).all(|j| j >= 0 && j < len && line[j as usize]);
         let mut gates: Vec<i32> = Vec::new();
         // Thirds of a long side, so traffic never walks far to a gate.
-        for i in [len / 2 - 2, len / 6 - 2, len * 5 / 6 - 2] {
+        for i in [
+            len / 2 - 2,
+            len / 6 - 2,
+            len * 5 / 6 - 2,
+            len / 3 - 2,
+            len * 2 / 3 - 2,
+        ]
+        .into_iter()
+        .take(gates_per_side)
+        {
             let found = (0..=GATE_SHIFT)
                 .flat_map(|s| [i - s, i + s])
                 .find(|&g| run(g) && gates.iter().all(|&o| (o - g).abs() >= 4));

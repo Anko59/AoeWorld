@@ -15,8 +15,8 @@ fn diplomacy_messages_pin_the_current_wire() {
         amount: 100,
     };
     for (message, bytes) in [
-        (stance, vec![50, 7, 2, 2]),
-        (tribute, vec![51, 8, 2, 9, 1, 100]),
+        (stance, vec![49, 7, 2, 2]),
+        (tribute, vec![50, 8, 2, 9, 1, 100]),
     ] {
         assert_eq!(encode_client(&message).unwrap(), bytes);
         assert_eq!(decode_client(&bytes).unwrap(), message);
@@ -90,7 +90,7 @@ fn diplomacy_request_pins_the_current_wire_and_rejects_empty_tribute() {
             amount: 100,
         },
     };
-    let bytes = [52, 12, 2, 1, 2, 100];
+    let bytes = [51, 12, 2, 1, 2, 100];
     assert_eq!(encode_client(&message).unwrap(), bytes);
     assert_eq!(decode_client(&bytes).unwrap(), message);
     let invalid = ClientMessage::DiplomacyMessageOrder {

@@ -145,7 +145,8 @@ fn general_control_owner_march_beats_a_real_vassal_defence_call() {
     for _ in 0..10 {
         w.advance();
     }
-    w.issue_vassal_development(PlayerId(0), v, false).unwrap();
+    w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::new(50, 50, 0))
+        .unwrap();
     order(w, &[g], goal, false);
     let rear = center(19, 70);
     let enemy = w.spawn_kind(PlayerId(1), UnitKind::Militia, rear).unwrap();

@@ -140,9 +140,9 @@ fn vassal_commands(count: u32) -> Vec<super::RecordedCommand> {
     (0..count)
         .map(|i| super::RecordedCommand {
             player: aoe_core::PlayerId(1),
-            action: super::PendingAction::VassalDevelopment {
+            action: super::PendingAction::VassalSettings {
                 vassal_id: aoe_core::EntityId(900 + i),
-                enabled: true,
+                settings: [50, 50, 50],
             },
         })
         .collect()
@@ -158,25 +158,25 @@ fn command_cost_keeps_issuers_apart_and_lists_refusals_with_their_action() {
         views: Vec::new(),
         hash: [0; 32],
     };
-    let names = vec!["VassalDevelopment".to_owned(); 3];
+    let names = vec!["VassalSettings".to_owned(); 3];
     let raw = [
         (Player, Accepted, 10),
         (PythonAi, Accepted, 20),
         (PythonAi, RejectedUnknownEntity, 30),
     ];
     let (table, refused) = super::attribute_commands(&tick, &names, &raw);
-    assert_eq!(table["player:VassalDevelopment:Accepted"], (1, 10));
-    assert_eq!(table["python_ai:VassalDevelopment:Accepted"], (1, 20));
+    assert_eq!(table["player:VassalSettings:Accepted"], (1, 10));
+    assert_eq!(table["python_ai:VassalSettings:Accepted"], (1, 20));
     assert_eq!(
-        table["python_ai:VassalDevelopment:RejectedUnknownEntity"],
+        table["python_ai:VassalSettings:RejectedUnknownEntity"],
         (1, 30)
     );
     assert_eq!(refused.len(), 1);
     assert_eq!(
         refused[0].2,
-        "python_ai:VassalDevelopment:RejectedUnknownEntity"
+        "python_ai:VassalSettings:RejectedUnknownEntity"
     );
-    assert!(refused[0].3.contains("VassalDevelopment") && refused[0].4 == 30);
+    assert!(refused[0].3.contains("VassalSettings") && refused[0].4 == 30);
 }
 
 #[tokio::test]

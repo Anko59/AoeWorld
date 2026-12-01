@@ -67,8 +67,8 @@ pub use economy::{
     ProductionEntry, ProductionKind, RallyPoint, RallyTarget, STEWARD_RULES, STEWARD_SPANS,
     STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
     StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask, VASSAL_LIMIT,
-    VASSAL_RADIUS, VILLAGE_RULES, VassalFocus, VassalJob, VassalJobs, VassalSquad, VassalStatus,
-    VassalWait, VillageRules, WorldLimits, trainable_units,
+    VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
+    VassalSquad, VassalStatus, VassalWait, VillageRules, WorldLimits, trainable_units,
 };
 pub use facing::Facing;
 pub(crate) use facing::facing_for;

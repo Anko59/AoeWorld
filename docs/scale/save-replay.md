@@ -142,9 +142,10 @@ alias. The content-addressed compiler object cache can still be reused.
 
 ## Current save format
 
-Save envelope 36 retains the match statistics checkpoint and sealed journal
-cursor. World snapshot 42 stores the selected civilisation and compiled
-baseline rules for each seat. The gameplay WebSocket protocol is version 38.
+Save envelope 40 retains the match statistics checkpoint and sealed journal
+cursor. World snapshot 46 stores each seat's civilisation and compiled baseline
+rules alongside per-domain Vassal settings and delivery histories. The gameplay
+WebSocket protocol is version 40.
 
 ## Measured reference
 

@@ -23,11 +23,13 @@ impl Economy {
             for n in [d.center.x, d.center.y] {
                 h.update(&n.to_le_bytes());
             }
-            h.update(&[
-                u8::from(d.development),
-                d.status.focus as u8,
-                u8::from(d.census),
-            ]);
+            h.update(&[u8::from(d.network_dirty), u8::from(d.census)]);
+            h.update(&d.status.settings.percentages());
+            let income = m.income.get(id);
+            h.update(&[u8::from(income.is_some())]);
+            if let Some(income) = income {
+                income.update_hash(h);
+            }
             h.update(&(d.members.len() as u64).to_le_bytes());
             for unit in &d.members {
                 h.update(&unit.0.to_le_bytes());

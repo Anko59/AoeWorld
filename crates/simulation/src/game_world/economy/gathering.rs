@@ -334,7 +334,7 @@ impl GameWorld {
             self.units[index].state.planning = false;
             self.refresh_spacing_order(id);
             if let Some(load) = unit.carried
-                && self.record_worker_delivery(unit.player, unit.kind, load)
+                && self.record_worker_delivery(unit.player, unit.kind, load, Some(task.tile))
             {
                 self.units[index].state.carried = None;
                 task.failed_dropoffs.clear();

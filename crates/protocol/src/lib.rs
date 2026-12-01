@@ -28,7 +28,7 @@ pub use gameplay::{
     RallyTarget, ResourceAmount, ResourceKind, ResourceState, ResumeToken,
     ServerMessage as GameplayServerMessage, SquadKind, SquadStatus, StewardReport, StewardWait,
     Stockpile, Tech, TechMask, TradeResource, UnitKind, UnitState as GameplayUnitState, UnitTask,
-    VERSION as GAMEPLAY_VERSION, VassalFocus, VassalJob, VassalJobs, VassalReport,
+    VERSION as GAMEPLAY_VERSION, VassalEffects, VassalJob, VassalJobs, VassalReport,
     decode_client as decode_gameplay_client, decode_server as decode_gameplay_server,
     encode_client as encode_gameplay_client, encode_server as encode_gameplay_server,
 };

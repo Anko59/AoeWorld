@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod blocked;
 mod census;
 mod income;
+pub(crate) use income::Income;
 mod query;
 use blocked::BlockedTiles;
 

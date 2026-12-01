@@ -306,7 +306,7 @@ def test_a_vassal_is_enabled_and_given_workers_for_ordinary_fortification():
     ctx.buildings.append(building(950, BuildingKind.CASTLE, tile=(65, 65)))
     ctx.buildings[-1].garrison = [(951, UnitKind.VASSAL, 50, 50)]
     ManagementManager().step(ctx)
-    assert (951, True) in ctx.client.named('vassal_development')
+    assert (951, (50, 50, 50)) in ctx.client.named('vassal_settings')
     assert ctx.board.vassal_workers[950]
     reserved = ctx.board.vassal_workers[950]
     assert all(a[0] not in reserved for a in ctx.client.named('gather'))

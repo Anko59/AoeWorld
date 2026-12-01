@@ -144,7 +144,7 @@ fn busy() -> GameWorld {
         world.advance();
     }
     world
-        .issue_vassal_focus(PlayerId(0), vassal, crate::VassalFocus::Roads)
+        .issue_vassal_settings(PlayerId(0), vassal, crate::VassalSettings::new(60, 70, 80))
         .unwrap();
     world.set_fog_disabled(true);
     let casualty = world
