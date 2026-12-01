@@ -22,6 +22,22 @@ pub struct Plan {
     pub tick: u64,
 }
 
+/// A construction search paused by the decision's site or land budget.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct BuildSiteSearch {
+    pub phase: usize,
+    pub skipped: BTreeSet<Tile>,
+    pub approach: Option<BuildSiteApproach>,
+    pub last_used: u64,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct BuildSiteApproach {
+    pub site: Tile,
+    pub probes: Vec<(Tile, Tile)>,
+    pub next: usize,
+}
+
 /// Index of a resource kind in the per-resource tables.
 pub fn slot(kind: ResourceKind) -> usize {
     match kind {
@@ -60,6 +76,8 @@ pub struct Blackboard {
     pub bad_resources: BTreeSet<u64>,
     /// (kind name, x, y) sites the server refused.
     pub bad_sites: BTreeSet<(String, i32, i32)>,
+    /// (kind, anchor, radius, gap) -> progress through the current site search.
+    pub(crate) build_site_searches: BTreeMap<(BuildingKind, Tile, i32, i32), BuildSiteSearch>,
     /// Unit kinds the server refused to train (cleared when the age changes).
     pub blocked_units: BTreeSet<String>,
     pub plans: Vec<Plan>,
@@ -166,6 +184,7 @@ impl Default for Blackboard {
             diplomacy_replies: BTreeMap::new(),
             bad_resources: BTreeSet::new(),
             bad_sites: BTreeSet::new(),
+            build_site_searches: BTreeMap::new(),
             blocked_units: BTreeSet::new(),
             plans: Vec::new(),
             farmers: BTreeMap::new(),

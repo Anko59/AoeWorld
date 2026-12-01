@@ -201,6 +201,39 @@ fn test_a_hit_on_a_worker_recalls_the_army_even_when_the_attacker_is_out_of_view
 }
 
 #[test]
+fn a_recalled_army_takes_a_short_known_hop_towards_the_raid() {
+    assert_short_known_approach(Purpose::Recall);
+}
+
+#[test]
+fn a_march_towards_a_known_enemy_takes_a_short_known_hop() {
+    assert_short_known_approach(Purpose::Attack);
+}
+
+fn assert_short_known_approach(purpose: Purpose) {
+    let origin = (110, 50);
+    let goal = (60, 50);
+    let frontier = (105, 50);
+    let army = vec![soldier(300, origin)];
+    let mut world = FakeWorld::new(army.clone(), Vec::new());
+    world.route_fn = Some(Box::new(move |from, to| {
+        (to == frontier).then(|| FakeWorld::straight(from, to))
+    }));
+    world.frontier_fn = Some(Box::new(move |_, _| Some(frontier)));
+
+    let mut board = Blackboard::default();
+    let (result, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        march(ctx, &army, origin, goal, purpose)
+    });
+
+    result.unwrap();
+    let orders = seat.formation_moves();
+    assert_eq!(orders.len(), 1);
+    assert_eq!(orders[0].1, frontier);
+    assert_eq!(orders[0].3, purpose == Purpose::Attack);
+}
+
+#[test]
 fn test_a_field_force_can_march_to_a_goal_outside_its_terrain_view() {
     let army = spearmen(300, 4, (145, 150));
     let (mut units, buildings) = base(3);
