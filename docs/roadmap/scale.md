@@ -123,6 +123,7 @@ Each item ends with the scoreboard before and after plus its work numbers; a spe
 
 | item | asked | status | evidence |
 | --- | --- | --- | --- |
+| Re-take the gameplay WASM size reference on dev | 12-01 | DONE | #1269 records 469,674 optimized gzip bytes from CI on dev `4be0c4e6b`. The +25% rule stays in force. |
 | Rung 0: owner-save benchmark, match-bench 1x-10x and 1,000 seats | 11-08 | DONE | #739, #740, #735 |
 | Clearance pages, event indexes, dirty-diff fan-out, economy sleep, apply fast paths | 11-09 | DONE | #742, #747, #749, #744, #746, #752 |
 | Save replay in instructions per tick; war replay reference re-recorded | 11-12 | DONE | #802, #814, #844 |
