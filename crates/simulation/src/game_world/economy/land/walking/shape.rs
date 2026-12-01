@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 impl Walking {
-    pub(super) fn build_shape(&self, index: usize) -> Arc<[OfficeZoneChunk]> {
+    pub(super) fn build_shape(&self, index: usize, fill_clearings: bool) -> Arc<[OfficeZoneChunk]> {
         let (office, _) = self.sources[index];
         let active = &self.fields[index].active;
         let bounds = active.field.terrain.bounds;
@@ -23,6 +23,9 @@ impl Walking {
             let (x, y) = page(tile, CHUNK_TILES);
             let rows = chunks.entry(TileCoord::new(x, y)).or_insert([0; 32]);
             rows[tile.y.rem_euclid(CHUNK_TILES) as usize] |= 1 << tile.x.rem_euclid(CHUNK_TILES);
+        }
+        if fill_clearings {
+            super::holes::fill(&mut chunks, |tile| self.owner(tile).is_none());
         }
         chunks.into_iter().collect()
     }
@@ -42,6 +45,8 @@ impl GameWorld {
         } else {
             &cache.stewards
         };
-        group.shapes(viewer).filter(|(_, shape)| !shape.is_empty())
+        group
+            .shapes(viewer, !vassal)
+            .filter(|(_, shape)| !shape.is_empty())
     }
 }

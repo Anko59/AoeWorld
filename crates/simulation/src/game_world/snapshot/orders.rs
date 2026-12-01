@@ -84,7 +84,11 @@ impl GameWorld {
             } else if let Some((_, Some(farm))) = record.gather {
                 self.issue_farm(player, id, farm)
             } else if let Some((node, None)) = record.gather {
-                self.issue_gather(player, id, node)
+                if node == super::super::economy::DELIVERY_ONLY {
+                    self.issue_cargo_return(id)
+                } else {
+                    self.issue_gather(player, id, node)
+                }
             } else if let Some(building) = record.build {
                 self.issue_construct(player, &[id], building)
             } else if let Some(animal) = record.hunt {

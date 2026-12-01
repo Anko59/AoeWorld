@@ -218,7 +218,7 @@ pub struct UnitRecord {
     pub(crate) swing_started: Option<u64>,
     pub(crate) scalar_attack_move: Option<WorldPosition>,
     pub(crate) patrol: Option<[WorldPosition; 2]>,
-    /// The resource node and farm this worker was working.
+    /// The resource or farm this worker was working, or a delivery-only trip.
     pub gather: Option<(u64, Option<EntityId>)>,
     /// The foundation this villager was building.
     pub build: Option<EntityId>,

@@ -280,3 +280,106 @@ fn deterministic_manager_replays_orders_control_and_budget_counts() {
         assert_eq!(a.steward_work(), b.steward_work());
     }
 }
+
+#[test]
+fn an_idle_worker_delivers_a_load_even_when_its_resource_is_gone() {
+    let (mut world, _, steward) = active();
+    let player = PlayerId(0);
+    let at = WorldPosition::from_tile_center(TileCoord::new(83, 92)).unwrap();
+    let worker = world.spawn_villager(player, at).unwrap();
+    let state = &mut world.units[world.lookup[&worker]].state;
+    state.carried = Some(crate::CarriedResource {
+        kind: aoe_map::ResourceKind::Wood,
+        amount: 5,
+    });
+    state.task = crate::UnitTask::Carrying;
+    let wood = aoe_map::ResourceKind::Wood as usize;
+    for _ in 0..20 * 20 {
+        world.advance();
+        if world.unit(worker).unwrap().task == crate::UnitTask::Returning {
+            break;
+        }
+    }
+    assert_eq!(world.steward_controller(worker), Some(steward));
+    assert_eq!(world.unit(worker).unwrap().task, crate::UnitTask::Returning);
+
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(
+        restored.unit(worker).unwrap().task,
+        crate::UnitTask::Returning
+    );
+    for world in [&mut world, &mut restored] {
+        for _ in 0..20 * 20 {
+            world.advance();
+            if world.unit(worker).unwrap().carried.is_none() {
+                break;
+            }
+        }
+        assert_eq!(world.unit(worker).unwrap().carried, None);
+        assert_eq!(world.recent_deliveries(player)[wood], 5);
+    }
+}
+
+#[test]
+fn a_loaded_worker_builds_a_depot_on_its_side_of_a_blocked_crossing() {
+    let (mut world, _, steward) = active();
+    let player = PlayerId(0);
+    // Towers block soldiers and villagers while the land remains in the
+    // same Steward's walking territory. The nearby old camp is across them.
+    let pocket = aoe_core::TileRect::from_xywh(103, 105, 9, 9);
+    for y in pocket.min.y..pocket.max.y {
+        for x in pocket.min.x..pocket.max.x {
+            if x == pocket.min.x
+                || x == pocket.max.x - 1
+                || y == pocket.min.y
+                || y == pocket.max.y - 1
+            {
+                world
+                    .insert_building(
+                        player,
+                        BuildingKind::WatchTower,
+                        aoe_core::TileRect::from_xywh(x, y, 1, 1),
+                        true,
+                    )
+                    .unwrap();
+            }
+        }
+    }
+    world
+        .insert_building(
+            player,
+            BuildingKind::LumberCamp,
+            aoe_core::TileRect::from_xywh(106, 102, 2, 2),
+            true,
+        )
+        .unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(107, 109)).unwrap();
+    let worker = world.spawn_villager(player, at).unwrap();
+    let state = &mut world.units[world.lookup[&worker]].state;
+    state.carried = Some(crate::CarriedResource {
+        kind: aoe_map::ResourceKind::Wood,
+        amount: 10,
+    });
+    state.task = crate::UnitTask::Carrying;
+    for _ in 0..20 * 100 {
+        world.advance();
+        if world.unit(worker).unwrap().carried.is_none() {
+            break;
+        }
+    }
+    assert_eq!(world.steward_controller(worker), Some(steward));
+    assert_eq!(world.unit(worker).unwrap().carried, None);
+    assert_eq!(
+        world.recent_deliveries(player)[aoe_map::ResourceKind::Wood as usize],
+        10
+    );
+    assert!(
+        world
+            .player_buildings_of(player, BuildingKind::LumberCamp)
+            .any(|b| { b.is_complete() && pocket.contains(b.footprint.min) })
+    );
+}

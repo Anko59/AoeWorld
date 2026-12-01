@@ -386,6 +386,7 @@ impl GameWorld {
                 home.workers.remove(&id);
                 home.assigned_at.remove(&id);
                 home.held_jobs.remove(&id);
+                home.stalls.remove(&id);
                 home.navy.ships.remove(&id);
                 home.resources.forget_worker(id);
             }
@@ -439,11 +440,6 @@ impl GameWorld {
             .is_some_and(|u| u.kind == UnitKind::FishingShip);
         if let Some(home) = self.economy.steward_homes.get_mut(&steward) {
             if ship {
-                if !home.navy.ships.contains(&worker)
-                    && home.navy.ships.len() >= STEWARD_RULES.max_villagers
-                {
-                    return;
-                }
                 home.navy.ships.insert(worker);
             } else {
                 if !over_cap && !home.workers.contains(&worker) && home.workers.len() >= home.cap()

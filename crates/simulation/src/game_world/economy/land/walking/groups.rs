@@ -56,12 +56,16 @@ impl Groups {
         changed
     }
 
-    pub(super) fn shapes(&self, viewer: PlayerId) -> impl Iterator<Item = OfficeZone> + '_ {
+    pub(super) fn shapes(
+        &self,
+        viewer: PlayerId,
+        fill_clearings: bool,
+    ) -> impl Iterator<Item = OfficeZone> + '_ {
         self.0
             .get(&Self::key(viewer))
             .and_then(|group| Some((group, group.walking.as_deref()?)))
             .into_iter()
-            .flat_map(|(group, walking)| {
+            .flat_map(move |(group, walking)| {
                 group.sources.keys().filter_map(move |&id| {
                     let index = walking.index(id)?;
                     let mut shapes = group
@@ -71,7 +75,7 @@ impl Groups {
                         .unwrap_or_else(|error| error.into_inner());
                     let shape = shapes
                         .entry(id)
-                        .or_insert_with(|| walking.build_shape(index));
+                        .or_insert_with(|| walking.build_shape(index, fill_clearings));
                     Some((id, shape.clone()))
                 })
             })
@@ -143,13 +147,27 @@ impl Groups {
         Walking::new(world, key.1, sources, old).map(Arc::new)
     }
 
-    pub(in super::super::super) fn publish(&mut self, key: Key, walking: Arc<Walking>) {
+    pub(in super::super::super) fn publish(
+        &mut self,
+        key: Key,
+        walking: Arc<Walking>,
+        fill_clearings: bool,
+    ) {
         if let Some(group) = self.0.get_mut(&key) {
             if let Some(shapes) = group.shapes.get_mut() {
-                shapes
-                    .get_mut()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .retain(|id, _| group.sources.contains_key(id) && !walking.zone_changed(*id));
+                let shapes = shapes.get_mut().unwrap_or_else(|error| error.into_inner());
+                // A rival can claim a clearing outside this Steward's walking
+                // field. The raw owned raster can stay identical in that case.
+                if fill_clearings
+                    && (group.membership_changed
+                        || (group.sources.len() > 1 && !walking.affected.is_empty()))
+                {
+                    shapes.clear();
+                } else {
+                    shapes.retain(|id, _| {
+                        group.sources.contains_key(id) && !walking.zone_changed(*id)
+                    });
+                }
             }
             group.walking = Some(walking);
             group.membership_changed = false;

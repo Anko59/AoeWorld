@@ -203,11 +203,27 @@ pub(crate) async fn reset(
             }
         }
         Some(
-            name @ ("roads" | "vassal-defense" | "feudal-economy" | "steward-economy"
-            | "steward-territory" | "steward-farming" | "steward-kingdom"
-            | "feudal-military" | "food-upkeep" | "general-army" | "general-appearance"
-            | "imperial-army" | "trade-wonder" | "steward-fishing" | "steward-throughput"
-            | "steward-stability" | "walk-crowd" | "selection-orders" | "army-orders"),
+            name @ ("roads"
+            | "vassal-defense"
+            | "feudal-economy"
+            | "steward-economy"
+            | "steward-territory"
+            | "steward-farming"
+            | "steward-kingdom"
+            | "feudal-military"
+            | "food-upkeep"
+            | "general-army"
+            | "general-appearance"
+            | "imperial-army"
+            | "trade-wonder"
+            | "steward-fishing"
+            | "steward-throughput"
+            | "steward-stability"
+            | "steward-clearings"
+            | "steward-spent-fishery"
+            | "walk-crowd"
+            | "selection-orders"
+            | "army-orders"),
         ) => {
             let constructor = match name {
                 "roads" => GameplayService::roads_demo,
@@ -219,6 +235,8 @@ pub(crate) async fn reset(
                 "steward-kingdom" => GameplayService::steward_kingdom_demo,
                 "steward-stability" => GameplayService::steward_stability_demo,
                 "steward-fishing" => GameplayService::steward_fishing_demo,
+                "steward-clearings" => GameplayService::steward_clearings_demo,
+                "steward-spent-fishery" => GameplayService::steward_spent_fishery_demo,
                 "steward-throughput" => GameplayService::steward_throughput_demo,
                 "army-orders" => GameplayService::army_orders_demo,
                 "walk-crowd" => GameplayService::walk_crowd_demo,

@@ -9,6 +9,7 @@ struct PlacementSpec {
     near: TileCoord,
     max_dropoff_distance: Option<u64>,
     cursor: SiteCursor,
+    recover_delivery: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -41,6 +42,46 @@ impl GameWorld {
                 near,
                 max_dropoff_distance: None,
                 cursor: SiteCursor::Shared,
+                recover_delivery: false,
+            },
+            s,
+            budget,
+            work,
+        )
+    }
+
+    /// A stalled delivery needs a depot on the worker's side of the
+    /// obstruction. Continue a vacant nearby foundation before buying one.
+    pub(super) fn steward_recover_depot(
+        &mut self,
+        worker: EntityId,
+        kind: BuildingKind,
+        near: TileCoord,
+        s: &mut Snapshot,
+        budget: &mut Budget,
+        work: &mut StewardWork,
+    ) -> bool {
+        for b in &s.buildings {
+            if b.kind == kind
+                && !b.is_complete()
+                && self.economy.builders.assigned_count(b.id) == 0
+                && super::super::dropoff::ring_distance(b.footprint, near) <= 64
+                && self.steward_site_walkable(worker, b.footprint, s)
+            {
+                budget.order(work);
+                if self.issue_construct(s.player, &[worker], b.id).is_ok() {
+                    return true;
+                }
+            }
+        }
+        self.steward_build_local(
+            worker,
+            PlacementSpec {
+                kind,
+                near,
+                max_dropoff_distance: None,
+                cursor: SiteCursor::Shared,
+                recover_delivery: true,
             },
             s,
             budget,
@@ -63,6 +104,7 @@ impl GameWorld {
                 near: repair.near,
                 max_dropoff_distance: Some(FARM_DROPOFF_DISTANCE_SQUARED),
                 cursor: SiteCursor::Farm(repair.farm),
+                recover_delivery: false,
             },
             s,
             budget,
@@ -84,6 +126,7 @@ impl GameWorld {
             near,
             max_dropoff_distance,
             cursor,
+            recover_delivery,
         } = site;
         if !s.complete {
             return false;
@@ -101,6 +144,7 @@ impl GameWorld {
             && kind != BuildingKind::House
             && s.buildings.iter().any(|b| {
                 b.kind == kind
+                    && (!recover_delivery || !b.is_complete())
                     && super::super::dropoff::ring_distance(b.footprint, near)
                         <= max_dropoff_distance.unwrap_or(64)
             })

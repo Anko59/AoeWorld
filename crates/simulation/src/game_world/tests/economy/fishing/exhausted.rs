@@ -1,9 +1,9 @@
 use super::steward::{boat_near, bounded, domain};
 use super::*;
-/// With every fish gone, Food demand falls back to Farms and no idle boat
-/// stays managed. Measured before and after this change: 5 Farms either way.
+/// With every shoal gone, villagers farm while the fleet fills the same
+/// Food shortage with traps near its Dock.
 #[test]
-fn exhausted_fishing_releases_boats_and_food_demand_falls_back_to_farms() {
+fn food_demand_keeps_fishing_and_farming_after_the_shoals_are_gone() {
     let mut w = coast();
     let shore = site(&w);
     let (town_center, king) = domain(&mut w, shore);
@@ -58,15 +58,27 @@ fn exhausted_fishing_releases_boats_and_food_demand_falls_back_to_farms() {
     let farms = w
         .player_buildings_of(PlayerId(0), BuildingKind::Farm)
         .count();
-    let held = boats
-        .iter()
-        .filter(|b| w.steward_controller(**b) == Some(king))
-        .count();
     let farmers = w
         .units()
         .filter(|u| u.kind == UnitKind::Villager && u.task == UnitTask::Farming)
         .count();
-    eprintln!("fishing: farms {farms} farmers {farmers} boats held {held}/12 searches {searches}");
-    assert!(farms >= 1 && farmers >= 1, "Food must fall back to Farms");
-    assert_eq!(held, 0, "exhausted boats must be released");
+    eprintln!("fishing: farms {farms} farmers {farmers} searches {searches}");
+    assert!(
+        farms >= 1 && farmers >= 1,
+        "villagers must keep making food"
+    );
+
+    // Ships can start seventy tiles from the Town Center. Allow for the Dock
+    // build, the crossing to its water and the ordinary trap build time.
+    advance(&mut w, 20 * 120);
+    let held = boats
+        .iter()
+        .filter(|b| w.steward_controller(**b) == Some(king))
+        .count();
+    assert_eq!(held, boats.len(), "the Steward keeps the fleet employed");
+    let traps = w
+        .player_buildings_of(PlayerId(0), BuildingKind::FishTrap)
+        .filter(|b| b.is_complete())
+        .count();
+    assert_eq!(traps, boats.len(), "each ship has a working trap");
 }

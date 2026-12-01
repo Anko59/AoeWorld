@@ -1,5 +1,4 @@
 use super::*;
-use crate::BuildingKind;
 use aoe_core::{TileCoord, TileRect};
 use aoe_map::{ResourceKind, WaterKind};
 
@@ -11,7 +10,7 @@ impl GameWorld {
         work: &mut StewardWork,
         changed: &mut Vec<EntityId>,
     ) {
-        if !s.complete || s.home.navy.fish.is_empty() {
+        if !s.complete || (s.home.navy.fish.is_empty() && s.boats.is_empty()) {
             return;
         }
         // The census already restricts buildings to this owned territory.
@@ -39,20 +38,14 @@ impl GameWorld {
                 }
                 return;
             }
-            let queued: usize = s
-                .buildings
-                .iter()
-                .flat_map(|b| b.queued_units())
-                .filter(|&kind| kind == UnitKind::FishingShip)
-                .count();
             let Some(player) = self.player_economy(s.player) else {
                 return;
             };
-            if s.home.settings.training
+            if !s.home.navy.fish.is_empty()
+                && s.home.settings.training
                 && self
                     .steward_priority(s.player, s.home.settings.weights)
                     .is_some_and(|p| p.kinds()[0] == ResourceKind::Food)
-                && s.boats.len() + queued < STEWARD_RULES.max_villagers
                 // Boats that cannot fish are no food supply: never add more.
                 && !s.boats.iter().any(|b| self.steward_boat_unproductive(b.id))
                 && dock.production_queue.is_empty()
@@ -88,6 +81,12 @@ impl GameWorld {
             .fish
             .iter()
             .find_map(|n| self.steward_shore(n.tile, s))
+            .or_else(|| {
+                s.boats
+                    .iter()
+                    .filter(|boat| !self.economy.stewards.manual.contains(&boat.id))
+                    .find_map(|boat| self.steward_shore(boat.position.tile_floor(), s))
+            })
         else {
             return;
         };
@@ -131,8 +130,9 @@ impl GameWorld {
         self.unit(id).is_some_and(|u| {
             u.hp > 0
                 && !self.economy.garrison_orders.contains_key(&id)
-                && (!self.economy.gatherers.contains_key(&id)
-                    || (u.task == crate::UnitTask::Moving && !u.moving && !u.planning))
+                && (self.worker_activity(&u) == UnitTask::Idle
+                    || (!self.economy.builders.contains_key(&id)
+                        && !self.economy.gatherers.contains_key(&id)))
         })
     }
 

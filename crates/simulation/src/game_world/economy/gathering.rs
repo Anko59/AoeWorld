@@ -31,6 +31,10 @@ pub(crate) use work::{Count, GatherCounters};
 #[cfg(test)]
 mod tests;
 
+// Map node IDs are even. This order has a load and a drop-off, but no
+// resource to resume once the ordinary delivery is complete.
+pub(in crate::game_world) const DELIVERY_ONLY: u64 = 1;
+
 impl GameWorld {
     /// Wildlife food uses exactly the normal return/drop-off state machine.
     pub(crate) fn begin_carcass_gather(
@@ -334,7 +338,12 @@ impl GameWorld {
             self.units[index].state.planning = false;
             self.refresh_spacing_order(id);
             if let Some(load) = unit.carried
-                && self.record_worker_delivery(unit.player, unit.kind, load, Some(task.tile))
+                && self.record_worker_delivery(
+                    unit.player,
+                    unit.kind,
+                    load,
+                    (task.node != DELIVERY_ONLY).then_some(task.tile),
+                )
             {
                 self.units[index].state.carried = None;
                 task.failed_dropoffs.clear();

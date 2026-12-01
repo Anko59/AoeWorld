@@ -56,7 +56,8 @@
     "tests/village/vassal/panel.spec.ts",
     "tests/village/hud/live-state.play.spec.ts",
     "tests/village/finders/idle-villagers.play.spec.ts",
-    "tests/village/steward/settings.spec.ts"
+    "tests/village/steward/settings.spec.ts",
+    "tests/village/steward/fishery.play.spec.ts"
   ],
   "post_merge": [
     "tests/camera.play.spec.ts",
