@@ -17,19 +17,20 @@ The existing scene builder supplies visible units only, so contours reveal no
 enemy outside current vision. Loaded own team colour and the player palette
 travel through spare object words in the unchanged 112-byte Sprite packet.
 
-Scene construction adds no CPU overlap queries, repacked sprites or second
-instance upload. The WebGPU mask costs one byte per backing pixel (4 MiB at the client's
-existing backing limit); resize replaces its texture/view and rebinds it. Its
-two persistent handles and the lazy contour pipeline/bind group are counted.
+Living owned units paint by projected feet and test against terrain and prop depth
+without writing depth. Canvas uses the same order and depth test. WebGPU adds one
+lazy pipeline and draw on the existing instance upload. The resized coverage mask
+costs one byte per backing pixel (4 MiB at the limit) and counts with its view,
+contour pipeline and bind group.
 WebGL2 uses the same final coverage bits and contour kernels. The world renders
 directly into the browser framebuffer, a coverage-only pass writes R8UI and
 Depth24, and contours load the browser framebuffer. The mask reuses the world
-instance upload and painter order. One instanced draw per pass handles mixed
-ground and sprites through their packet tags. Ground writes its depth and clears
-coverage without sampling its colour in the mask pass. A reused contour buffer
-receives only eligible packets in painter order. Submission stays at one draw
-for the world or three with effects, including when mixed terrain and contour
-candidates are heavily interleaved.
+instance upload and painter order. An instanced draw handles mixed ground and
+props through their packet tags. Ground writes its depth and clears coverage
+without sampling its colour in the mask pass. The ordered unit range adds one
+instanced draw to each of the colour and coverage passes when present. A reused
+contour buffer receives only eligible packets in painter order. WebGL2 submits
+at most two draws without effects and five with effects.
 The targets allocate only when effects are present, resize in place and release
 after 60 consecutive rendered frames without effects, avoiding allocation churn
 when camera/hover changes briefly remove effects. Zero-size backing and disposal
@@ -383,9 +384,9 @@ showed ordinary-frame overhead from the larger fragment program.
 Rust strips mixing-only WGSL from the ordinary shader before compilation.
 Contiguous runs choose their program and retain painter order, depth ties,
 alpha coverage and the Sprite112 buffer. The mixed pipeline loads lazily
-and counts toward persistent resources. WebGL instead selects branches from
-packet tags in one draw per pass, avoiding thousands of draw and attribute
-calls on the saved-game pan. Context restoration rebuilds those programs
+and counts toward persistent resources. WebGL selects branches from packet
+tags in the world draw, avoiding thousands of draw and attribute calls on
+the saved-game pan. Context restoration rebuilds those programs
 and re-uploads the retained atlas.
 
 Mixed layers share one filtered sampling body and skip zero-weight layers before
