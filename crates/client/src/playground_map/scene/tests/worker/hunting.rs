@@ -74,3 +74,45 @@ fn hunt_work_poses_play_only_in_reach_and_never_while_a_route_is_planned() {
         Pose::ShepherdWalk
     );
 }
+
+#[wasm_bindgen_test]
+async fn edible_carcasses_hold_the_surface_frame_after_the_fall() {
+    use super::super::{review_tests as review, units};
+    use aoe_core::{Tick, TileCoord};
+    use aoe_protocol::{AnimalKind, AnimalState, AnimalTask};
+
+    let scene = review::contact_scene();
+    let mut client = review::client(&scene).await;
+    client.units.clear();
+    let id = EntityId(9);
+    for kind in [AnimalKind::Sheep, AnimalKind::Deer, AnimalKind::Boar] {
+        client.village.animals = vec![AnimalState {
+            id,
+            kind,
+            owner: Some(PlayerId(0)),
+            hp: 0,
+            position: WorldPosition::from_tile_center(TileCoord::new(283, 604)).unwrap(),
+            task: AnimalTask::Carcass,
+            food_remaining: 80,
+            target: None,
+            facing: 4,
+            moving: false,
+            death_tick: Some(Tick(1)),
+        }];
+        for tick in [200, 2_000] {
+            client.village.tick = tick;
+            client.village.wildlife_tick = tick;
+            let unit = units(&client, &scene)
+                .into_iter()
+                .find(|unit| unit.id == id)
+                .unwrap();
+            assert_eq!(unit.facing, 12, "{kind:?} maintains its native direction");
+            assert_eq!(unit.visual.damage_stage(), 0, "{kind:?}");
+            assert_eq!(
+                unit.elevation_meters,
+                scene.height(unit.position).unwrap() as f32,
+            );
+        }
+    }
+    client.canvas.remove();
+}

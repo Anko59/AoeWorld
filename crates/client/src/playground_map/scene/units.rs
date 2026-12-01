@@ -79,22 +79,31 @@ pub(in super::super::super) fn units(
         if !visible(client, scene, position, height, false) {
             continue;
         }
+        let base_pose = crate::unit_visuals::animal_pose(animal);
         let pose = crate::unit_visuals::lifecycle_pose(
-            crate::unit_visuals::animal_pose(animal),
+            base_pose,
             animal.death_tick,
             client.village.tick.max(client.village.wildlife_tick),
             client.config.tick_hz,
         );
+        let live_tick = client
+            .presentation
+            .live_tick(client.last_frame)
+            .unwrap_or(client.village.tick as f64)
+            .max(client.village.wildlife_tick as f64);
+        // The fall plays once. The native decay sheet's first frame rests on
+        // the ground; the following frames sink. Hold it while food remains.
+        let animation_tick = if pose != base_pose && animal.food_remaining > 0 {
+            animal.death_tick.map_or(live_tick, |died| died.0 as f64)
+        } else {
+            live_tick
+        };
         let frame = crate::unit_visuals::packed_frame(
             pose,
             animal.facing,
             client.last_frame,
             animal.death_tick,
-            client
-                .presentation
-                .live_tick(client.last_frame)
-                .unwrap_or(client.village.tick as f64)
-                .max(client.village.wildlife_tick as f64),
+            animation_tick,
             client.config.tick_hz,
         );
         let unit = aoe_rendering::SceneUnit {
