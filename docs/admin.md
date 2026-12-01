@@ -114,13 +114,19 @@ The server excludes tokens from logs, returns 409 for a sequence already
 recorded for that seat, and allows four attempts per seat in a rolling minute.
 Browsers retain the report and retry after a 429 or a temporary delivery failure.
 
-Run the summary on an existing log from the repository root.
+Run the summary from the repository root of the checkout you play from.
 
 ```sh
+make match-telemetry                     # every game recorded here, newest first
 make match-telemetry MATCH_TELEMETRY=local-assets/map-packages/matches/WORLD_ID/telemetry.jsonl
 ```
 
-The command prints JSON for each ten-minute window on the match clock.
+Without `MATCH_TELEMETRY` it reads every `telemetry.jsonl` under
+`local-assets/map-packages/matches` and prints, for each game, the frames of the
+whole match (p99, worst, frames over 50 and 100 ms, still and panning) beside its
+windows. These are the frame reports of the owner's own games (#1109 step 8): they
+stay on the machine that played them, and CI never reads them.
+For one file, the command prints JSON for each ten-minute window on the match clock.
 It divides completed ticks by observed server seconds and uses the last
 server unit count. It assigns browser reports by server receipt time and
 pools their histograms separately for still and panning intervals. Pooled p99
