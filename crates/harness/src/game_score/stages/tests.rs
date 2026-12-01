@@ -115,3 +115,11 @@ fn the_morning_summary_lists_each_stage_and_says_when_the_chain_stopped_short() 
     assert!(short.contains("ran out of jobs"), "{short}");
     assert!(nightly::summary(&[]).contains("No stage was written"));
 }
+
+#[test]
+fn a_saved_game_is_written_for_the_map_its_card_names() {
+    let hash = "2636a423d42c01b6589d1603f895dad2f7aed48558e0be7796408471d462dc8a";
+    let card = format!(r#"{{"id": "eurasia-11-30", "map_hash": "{hash}", "tick": 72000}}"#);
+    assert_eq!(super::save::map_hash(&card).unwrap(), hash);
+    assert!(super::save::map_hash(r#"{"id": "x"}"#).is_err());
+}

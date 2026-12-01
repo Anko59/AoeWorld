@@ -29,6 +29,7 @@ help:
 	@echo '  make benchmark-pool  Make and check the map of every benchmark place; write gates/benchmark/pool.json'
 	@echo '  make benchmark-pool-check  Say whether the benchmark map pool still matches the map generator'
 	@echo '  make benchmark-stages  Play the nightly benchmark game on the place of the day; keep its stage lists'
+	@echo '  make benchmark-stage-from-save  Write a save of a real game as a stage list (BENCHMARK_STAGE_FROM_SAVE_ARGS)'
 	@echo '  make geodata-verify  Verify cached overview inputs without network access'
 	@echo '  AOE_MAP_REQUEST=... make map-estimate  Estimate a map request'
 	@echo '  AOE_MAP_REQUEST=... AOE_MAP_PACKAGE=... make map-generate  Create a self-contained package'
