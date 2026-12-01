@@ -27,7 +27,7 @@ fn producer(id: u32, queue: &[UnitKind]) -> GameplayBuildingState {
 
         last_hit: None,
         age: Age::Castle,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),

@@ -315,7 +315,7 @@ pub(super) fn wire_building_state(
             aoe_simulation::Age::Imperial => aoe_protocol::Age::Imperial,
         },
         id: state.id,
-        gate_open: state.gate_open,
+        flags: aoe_protocol::BuildingFlags::new(state.gate_open, !state.garrison.is_empty()),
         rally_point: state
             .rally_point
             .filter(|_| viewer.is_none_or(|player| state.player == player))

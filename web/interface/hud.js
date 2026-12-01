@@ -1,7 +1,7 @@
 import { actorLabels } from '/interface/dom/actors.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { initBuildings } from '/interface/buildings.js';
-import { initArt, icon as packIcon } from '/interface/ui-art.js';
+import { initArt, playerTint, icon as packIcon } from '/interface/ui-art.js';
 import { actorKind, isBuilding, names } from '/interface/menu/catalog.js';
 import { initSteward, initVassal } from '/interface/steward/panel.js';
 import { initGeneralPanel } from '/interface/general-panel.js';
@@ -54,7 +54,7 @@ export function initInterface() {
   new ResizeObserver(() => {
     bottom = panel.getBoundingClientRect().height || 208;
   }).observe(panel);
-  const labels = actorLabels(icon);
+  const labels = actorLabels(icon, playerTint);
   const update = state => {
     ['wood','food','gold','stone'].forEach((resource,index) => {
       text(`stockpile-${resource}`,state.stockpile[index]); text(`workers-${resource}`,state.workers[index]);
@@ -80,7 +80,7 @@ export function initInterface() {
     labels.health(state.actors.filter(a=>a.selected && a.hp>0 && !isBuilding(a.kind)));
     const onMap = a => a.hp>0 && a.x>0 && a.y>54 && a.y<innerHeight-bottom;
     labels.idle(state.actors.filter(a=>onMap(a) && a.owned && a.task==='Idle' && (a.kind==='Villager' || a.kind==='FishingShip')));
-    labels.flags(state.actors.filter(a=>onMap(a) && a.garrison>0));
+    labels.flags(state.actors.filter(a=>a.garrison && a.hp>0 && a.x>0 && a.head>54 && a.head<innerHeight-bottom));
     labels.loads(state.actors.filter(a=>onMap(a) && a.load));
   };
   window.aoeInterface = { details: updateDetails, numeric(values,status) {
@@ -99,7 +99,7 @@ export function initInterface() {
       const load = key === 'Monk' && resource === 5
         ? ['relic', '']
         : key === 'Villager' && amount ? [resources[resource], amount] : null;
-      state.actors.push({id,player,owned:!!owned,kind:key,x,y,selected:!!selected,hp,maxHp,head,task:taskName,load,garrison:owned&&isBuilding(key)?capacity:0});
+      state.actors.push({id,player,owned:!!owned,kind:key,x,y,selected:!!selected,hp,maxHp,head,task:taskName,load,colour,garrison:isBuilding(key)?capacity:0});
       if (selected) state.selected.push({id,player,owned:!!owned,colour,kind:key,name:names[key],task:taskName,resource:resources[resource],amount,hp,maxHp,attack,melee,pierce,capacity,range});
     }
     while (at < values.length) {

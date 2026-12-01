@@ -72,7 +72,7 @@ impl<'a> ObservedWalkingGround<'a> {
         for b in world
             .buildings
             .values()
-            .filter(|b| b.hp > 0 && !b.gate_open)
+            .filter(|b| b.hp > 0 && !b.flags.gate_open())
         {
             let Some(rect) = crate::rules::native_building(b.kind)
                 .collision_rect(b.footprint, b.construction == ConstructionState::Complete)

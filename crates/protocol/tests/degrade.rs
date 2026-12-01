@@ -48,7 +48,7 @@ fn building(id: u32) -> GameplayBuildingState {
 
         production_queue: Vec::new(),
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -175,7 +175,7 @@ fn an_unrepairable_unit_or_building_is_omitted_and_the_others_arrive() {
 #[test]
 fn building_fields_with_a_safe_repair_are_cleared_not_dropped() {
     let mut open_gate = building(10);
-    open_gate.gate_open = true;
+    open_gate.flags = aoe_protocol::BuildingFlags::new(true, false);
     let mut over = building(11);
     over.hp = 2500;
     let mut message = snapshot(vec![], vec![open_gate, over]);
@@ -183,7 +183,7 @@ fn building_fields_with_a_safe_repair_are_cleared_not_dropped() {
     encode_gameplay_server(&message).unwrap();
     let (_, buildings) = parts(&message);
     assert_eq!(buildings.len(), 2);
-    assert!(!buildings[0].gate_open);
+    assert!(!buildings[0].flags.gate_open());
     assert_eq!(buildings[1].hp, 2400);
 }
 

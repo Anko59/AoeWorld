@@ -8,6 +8,7 @@ export type ProductionBuilding = {
   y: number;
   player?: number;
   complete?: boolean;
+  occupied?: boolean;
   constructionProgress?: number;
   queue?: number[];
   progress?: number;
@@ -45,7 +46,7 @@ export function productionBuilding(b: ProductionBuilding) {
     ]),
     0,
     0,
-    0,
+    b.occupied ? 2 : 0,
     0,
     0,
     0,

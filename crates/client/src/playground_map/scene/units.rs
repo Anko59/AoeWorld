@@ -162,7 +162,7 @@ pub(in super::super::super) fn units(
         }
         let kind = crate::building_ui::gate_kind(
             building.kind,
-            building.gate_open,
+            building.flags.gate_open(),
             building.progress_permille,
         )
         .unwrap_or_else(|| building_kind(building));
@@ -209,7 +209,7 @@ pub(in super::super::super) fn units(
             }
             client.village.gate_art.borrow_mut().observe(
                 building.id,
-                building.gate_open,
+                building.flags.gate_open(),
                 building.progress_permille,
                 true,
             );

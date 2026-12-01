@@ -59,7 +59,7 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
 
         last_hit: None,
         age: Age::Castle,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: vec![],

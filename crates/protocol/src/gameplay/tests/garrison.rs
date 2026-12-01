@@ -107,7 +107,7 @@ fn steward_queue_and_garrison_roundtrip_and_other_buildings_reject_training() {
 
         last_hit: None,
         age: Age::Castle,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: vec![],

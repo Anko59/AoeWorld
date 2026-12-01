@@ -72,8 +72,12 @@ test("a Monk collects a relic and a Monastery starts paying gold", async ({
   await expect(scene).toHaveAttribute("data-command-cursor", "relic-drop");
   await page.mouse.click(monastery.x, monastery.y, { button: "right" });
   await expect(page.locator("#relic-status")).toBeHidden();
+  const flag = page.locator('#garrison-flags [title="Relics stored"]');
+  await expect(flag).toBeVisible();
+  await expect(flag).toHaveText("");
   await page.mouse.click(monastery.x, monastery.y);
   await expect(page.locator("#relic-status")).toHaveText("1 relic stored");
+  await expect(flag).toHaveText("1");
   await expect
     .poll(async () => Number((await gold.textContent())?.replaceAll(",", "")))
     .toBeGreaterThan(before);

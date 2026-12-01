@@ -208,7 +208,7 @@ pub(super) fn append_building(
                 false,
             )
         });
-        let idle = if state.kind.is_gate() && state.gate_open {
+        let idle = if state.kind.is_gate() && state.flags.gate_open() {
             if art.open.is_none() {
                 return false;
             }

@@ -109,7 +109,7 @@ async fn stationary_wall_corner_projections_reuse_the_prepared_foundation_key() 
 
             production_queue: Vec::new(),
             last_hit: None,
-            gate_open: false,
+            flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
             garrison: Vec::new(),
@@ -203,7 +203,7 @@ fn building_family_uses_its_observed_age_including_construction() {
 
             production_queue: Vec::new(),
             last_hit: None,
-            gate_open: false,
+            flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
             garrison: Vec::new(),
