@@ -39,7 +39,6 @@ export function initInterface() {
   byId('reconnect').addEventListener('click', () => menu.close());
   initPause(menu);
   initSaveGame();
-  byId('reload-game').addEventListener('click', event => { event.preventDefault(); location.reload(); });
   let drag = null;
   const box = byId('drag-box');
   document.addEventListener('pointerdown', event => { if (event.target===scene() && event.button===0) drag=[event.clientX,event.clientY]; });
@@ -71,8 +70,10 @@ export function initInterface() {
     byId('idle-military').classList.toggle('has-idle',state.idleMilitary>0);
     const minutes=Math.floor(state.seconds/60), seconds=state.seconds%60;
     text('game-clock',`${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`);
-    text('connection',state.status);
-    byId('game-notice').classList.toggle('connected',state.status==='connected');
+    if (!byId('game-error').hasAttribute('data-client-fatal')) {
+      text('connection',state.status);
+      byId('game-notice').classList.toggle('connected',state.status==='connected');
+    }
     window.aoeBuildings.selection(state);
     attribute(scene(),'data-actors',JSON.stringify(state.actors));
     attribute(scene(),'data-village-art',state.art?'native':'markers');

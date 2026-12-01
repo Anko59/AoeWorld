@@ -1,5 +1,6 @@
 // Graphics-only WebGL2 adapter. Rust passes the separately registered shader
 // module directly: no unregistered transitive shader/JS asset imports.
+const FRAME_PROGRESS_MS = 60_000;
 const SIDE = 2048;
 const STRIDE = 112;
 const MAX_PAGES = 64;
@@ -51,11 +52,14 @@ export class AoeWebGl {
         canvas.addEventListener('webglcontextlost', this.onLost);
         canvas.addEventListener('webglcontextrestored', this.onRestored);
         this.onPageHide = event => { if (!event.persisted) this.dispose(); };
+        this.onVisibility = () => { this.frameProgressAt = performance.now(); };
+        canvas.ownerDocument.addEventListener('visibilitychange', this.onVisibility);
         window.addEventListener('pagehide', this.onPageHide);
     }
     initialize() {
         const gl = this.gl;
         this.pendingFrames = [];
+        this.frameProgressAt = 0;
         this.frameError = null;
         this.waitingForStorage = false;
         this.patching = this.patchesPending = this.drainingForAtlas = this.needsFrameValidation = false;
@@ -224,9 +228,14 @@ export class AoeWebGl {
         try {
             while (this.pendingFrames.length) {
                 const sync = this.pendingFrames[0], status = gl.clientWaitSync(sync, 0, 0);
-                if (status === gl.TIMEOUT_EXPIRED) break;
+                if (status === gl.TIMEOUT_EXPIRED) {
+                    if (!this.canvas.ownerDocument.hidden && performance.now() - this.frameProgressAt >= FRAME_PROGRESS_MS)
+                        throw new Error('WebGL2 produced no completed frame within 60 seconds');
+                    break;
+                }
                 if (status === gl.WAIT_FAILED) throw new Error('WebGL2 frame completion failed');
                 gl.deleteSync(sync); this.pendingFrames.shift(); this.needsFrameValidation = true;
+                this.frameProgressAt = performance.now();
             }
             // getError can wait for newer drawing even after the oldest fence signals.
             if (this.atlasUpdatesReady) {
@@ -235,7 +244,10 @@ export class AoeWebGl {
                     this.check(); this.needsFrameValidation = false;
                 }
             }
-        } catch (error) { this.frameError = error; throw error; }
+        } catch (error) {
+            if (gl.isContextLost()) return false;
+            this.frameError = error; throw error;
+        }
         return true;
     }
     get atlasUpdatesReady() { return this.pendingFrames.length === 0; }
@@ -452,6 +464,7 @@ export class AoeWebGl {
         }
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (!sync) throw new Error('WebGL2 frame completion unavailable');
+        if (!this.pendingFrames.length) this.frameProgressAt = performance.now();
         this.pendingFrames.push(sync);
         gl.flush();
         // poll() validates completed submissions without flushing this one.
@@ -462,6 +475,7 @@ export class AoeWebGl {
         if (this.disposed) return;
         const gl = this.gl;
         window.removeEventListener('pagehide', this.onPageHide);
+        this.canvas.ownerDocument.removeEventListener('visibilitychange', this.onVisibility);
         for (const sync of this.pendingFrames) gl.deleteSync(sync);
         this.pendingFrames = [];
         for (const shader of this.shaders) gl.deleteShader(shader);

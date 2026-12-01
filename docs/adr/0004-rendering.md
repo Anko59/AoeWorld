@@ -115,6 +115,7 @@ with `renderer=webgl2`, preserving camera coordinates and the shared same-world
 seat credential while rebuilding canvas input handlers. Initialization failures
 select WebGL2 directly; Canvas remains the final compatibility tier.
 GPU owners retire on ordinary pagehide and Renderer Drop, including failed startup.
+WebGPU retires its swapchain before changing canvas dimensions or destroying the device.
 Canvas repaints disjoint changed regions in original depth/alpha order, retaining
 at most 65,536 previous layers plus their fog values in its memory accounting.
 Before loading assets, an asynchronous canvas snapshot must reproduce a known

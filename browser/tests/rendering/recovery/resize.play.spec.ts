@@ -4,6 +4,47 @@ import { gameAssets } from "../../game-assets.js";
 import { fiveVillagerFixture } from "../../village/fixtures/village.js";
 import { freshHud } from "../../village/fixtures/resources.js";
 import { forceWebGl } from "../backends.js";
+import { bluePixels } from "../play-pixels.js";
+
+test("WebGPU retires the old canvas surface before changing both viewport dimensions", async ({
+  page,
+}) => {
+  await gameAssets(page, true);
+  await page.addInitScript(() => {
+    type Context = { canvas: HTMLCanvasElement; unconfigure(): void };
+    const prototype = Reflect.get(window, "GPUCanvasContext")
+      .prototype as Context;
+    const unconfigure = prototype.unconfigure;
+    prototype.unconfigure = function () {
+      if (this.canvas.id === "scene")
+        Reflect.set(window, "surface-retired-at", [
+          this.canvas.width,
+          this.canvas.height,
+        ]);
+      unconfigure.call(this);
+    };
+  });
+  await page.goto("/?play=1");
+  await expect(page.locator("#playground")).toHaveAttribute(
+    "data-renderer",
+    "webgpu",
+  );
+  await expect(page.locator("#connection")).toHaveText("connected");
+  const scene = page.locator("#scene");
+  await expect.poll(() => bluePixels(scene)).toBeGreaterThan(10);
+  const old = await scene.evaluate((canvas: HTMLCanvasElement) => {
+    Reflect.deleteProperty(window, "surface-retired-at");
+    return [canvas.width, canvas.height];
+  });
+  await page.setViewportSize({ width: 1024, height: 760 });
+  await expect(scene).toHaveAttribute("width", "1024");
+  await expect
+    .poll(() =>
+      page.evaluate(() => Reflect.get(window, "surface-retired-at") as unknown),
+    )
+    .toEqual(old);
+  await expect.poll(() => bluePixels(scene)).toBeGreaterThan(10);
+});
 
 test("minimap reports the camera used by a 100 ms pan frame", async ({
   page,

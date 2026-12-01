@@ -83,6 +83,7 @@ impl Sprite {
 pub struct Renderer {
     pub(crate) health: health::Health,
     adapter_label: String,
+    canvas: HtmlCanvasElement,
     surface: wgpu::Surface<'static>,
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
@@ -276,7 +277,7 @@ impl Renderer {
         // Release native GPU work on navigation, before browser context teardown.
         let page_retirement = device
             .as_webgpu()
-            .map(|device| presentation::retire_with_page(device.as_ref()));
+            .map(|device| presentation::retire_with_page(device.as_ref(), &canvas));
         web_sys::console::info_1(
             &format!(
                 "WebGPU adapter {adapter_label}; canvas {:?}; core features/default limits",
@@ -287,6 +288,7 @@ impl Renderer {
         let mut renderer = Self {
             health,
             adapter_label,
+            canvas: canvas.clone(),
             surface,
             device,
             queue,
@@ -334,6 +336,7 @@ impl Renderer {
     }
 
     pub fn shutdown(&self) {
+        presentation::unconfigure(&self.canvas);
         self.device.destroy();
     }
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -343,6 +346,9 @@ impl Renderer {
         }
         self.config.width = width;
         self.config.height = height;
+        // wgpu writes both canvas dimensions before configuring the surface.
+        // Firefox would otherwise rebuild the live swapchain on each write.
+        presentation::unconfigure(&self.canvas);
         self.surface.configure(&self.device, &self.config);
         self.depth.destroy();
         self.depth = create_depth_texture(&self.device, width, height);

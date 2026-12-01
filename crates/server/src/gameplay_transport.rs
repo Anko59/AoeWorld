@@ -8,6 +8,7 @@ use futures_util::{Sink, SinkExt, StreamExt};
 use std::{fs::File, sync::OnceLock, time::Duration};
 use tokio::{sync::mpsc, time::timeout};
 
+pub(crate) mod client_stop;
 pub(crate) mod combat_reports;
 mod degrade;
 mod requests;

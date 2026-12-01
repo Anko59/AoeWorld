@@ -24,12 +24,14 @@
     { "paths": ["web/minimap.js", "web/locator/**", "web/navigation.js", "web/navigation/**"], "specs": ["tests/camera/**"] },
     { "paths": ["web/map-jobs.js"], "specs": ["tests/map-jobs.play.spec.ts", "tests/camera/land/**"] },
     { "paths": ["web/start/**", "web/art/**"], "specs": ["tests/start/**", "tests/village/interface/**"] },
+    { "paths": ["web/health/**", "crates/client/src/playground_game/recovery.*", "crates/server/src/gameplay_transport/client_stop.rs"], "specs": ["tests/rendering/recovery/**", "tests/memory/error-banner.spec.ts", "tests/start/entry-requests.play.spec.ts"] },
     { "paths": ["web/dev/**", "browser/bench/**"], "specs": ["tests/rendering/performance/**", "tests/tooling/**"] },
     { "paths": ["crates/rendering/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/land/**", "tests/proofs/**", "tests/memory/**"] }
   ],
   "pull_request": [
     "tests/play.spec.ts",
     "tests/rendering/startup.play.spec.ts",
+    "tests/rendering/recovery/client-stop.play.spec.ts",
     "tests/start/sequence.play.spec.ts",
     "tests/start/opponents.play.spec.ts",
     "tests/start/resume.play.spec.ts",
