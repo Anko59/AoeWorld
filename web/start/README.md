@@ -33,13 +33,13 @@ Loading shows one monotonic bar from submission until the game opens
 phases, activation, match build, terrain wait); each has an expected duration
 scaled by map size (area) and opponents, and calibrated by the median ratio of
 this browser's last six runs (`aoeworld.load-history` in local storage). The bar
-is elapsed / (elapsed + estimated remaining), eased every frame and clamped so
-it never goes backwards and never stops; only the real finish reaches 100%. Server counts
-(pages, villages, chunks) refine the current stage and extrapolate between polls.
-The remaining-time estimate rescales the unfinished stages by this run's observed
-speed and blends toward each new estimate, so it converges. A stage the server
-skips (a stored map) leaves the bar's total. The server's text and counts stay in
-the status line; `aoeStart.loadingReport()` returns the last run's samples.
+uses the timings to weight stages, eases every frame, and never goes
+backwards. Only the real finish reaches 100%. The time label covers the
+current stage once two server counts establish a processing rate. It includes
+the later stages when a completed run of the same request measured them.
+A stalled count increases the estimated time left, and a new stage or total
+starts a fresh measurement. The server's text and counts stay in the status
+line. `aoeStart.loadingReport()` returns timing and progress samples.
 After activation, loading waits for the
 activated map hash, zero pending and failed scene chunks, a new presented frame,
 and a connected game. The minimap may still be loading or using its schematic;

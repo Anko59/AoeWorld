@@ -230,7 +230,7 @@ export function initStartSequence({ readJson, start, cancel }) {
     el('loading-location').textContent = `${locationName()} · ${el('start-size').value} km square${opponentLabel()}`;
     show('loading');
     loadingArt.start();
-    bar.begin(loadRequest());
+    bar.begin({ ...loadRequest(), record: !recovery });
     progress('queued', null, null, recovery ? 'Resuming your map preparation…' : 'Submitting your map request…');
     let tip = 0;
     el('loading-tip').textContent = tips[0];
