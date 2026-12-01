@@ -29,6 +29,9 @@ pub(crate) struct Options {
     /// agreed: the browser rows of the performance comment (`perf_comment::browser`).
     #[arg(long)]
     summary: Option<PathBuf>,
+    /// The browser that renders: `chromium` (the pull request rows) or `firefox` (every night).
+    #[arg(long, default_value = "chromium", value_parser = ["chromium", "firefox"])]
+    browser: String,
     #[arg(long, default_value = ".cache/client-frame-bench/report.json")]
     out: PathBuf,
     /// Add three runs while an owned, cold Dockerized Make compilation runs.
@@ -168,10 +171,13 @@ fn only_package(directory: &std::path::Path) -> Result<String> {
     }
 }
 
-/// Each counter's mean per frame, for the performance comment.
+/// Each counter's mean per frame and the script's length, for the performance comment and the
+/// nightly run page (`GITHUB_STEP_SUMMARY`, when the job has one).
 fn write_summary(
     path: &std::path::Path,
+    browser: &str,
     package: &str,
+    frames: usize,
     names: &[String],
     summary: &Summary,
     repeatable: bool,
@@ -187,9 +193,29 @@ fn write_summary(
     fs::write(
         path,
         serde_json::to_vec_pretty(&serde_json::json!({
-            "package": package, "repeatable": repeatable, "counters": counters,
+            "browser": browser, "package": package, "frames": frames,
+            "repeatable": repeatable, "counters": counters,
         }))?,
     )?;
+    if let Some(page) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        let mut table = format!(
+            "### Browser frames: {browser}\n\nMap `{}`, {frames}-frame camera script, the runs {}.\n\n| counter | per frame |\n|---|---:|\n",
+            &package[..8.min(package.len())],
+            if repeatable {
+                "agree"
+            } else {
+                "differ by more than 1%"
+            }
+        );
+        for (name, mean) in names.iter().zip(&summary.means) {
+            table.push_str(&format!("| {name} | {mean:.3} |\n"));
+        }
+        use std::io::Write;
+        fs::OpenOptions::new()
+            .append(true)
+            .open(page)?
+            .write_all(table.as_bytes())?;
+    }
     Ok(())
 }
 
@@ -280,7 +306,7 @@ pub(crate) fn run(mut options: Options) -> Result<()> {
         serde_json::to_vec(&serde_json::json!({
             "url": format!("http://{address}"), "content_hash": content_hash,
         "script": script, "side": package.estimate.tiles_per_side, "client_package_directory": client_package_directory,
-        "original_art": options.asset_pack.is_some(),
+        "original_art": options.asset_pack.is_some(), "browser": options.browser,
         }))?,
     )?;
     let mut captures = Vec::<Capture>::new();
@@ -335,7 +361,9 @@ pub(crate) fn run(mut options: Options) -> Result<()> {
     if let Some(path) = &options.summary {
         write_summary(
             path,
+            &options.browser,
             &content_hash,
+            script.len(),
             &captures[0].counters,
             &summary,
             repeatable,

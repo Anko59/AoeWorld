@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, fs};
 fn browser(package: &str, draws: f64) -> Browser {
     Browser {
         package: package.to_owned(),
+        frames: 48,
         repeatable: true,
         counters: BTreeMap::from([("webgl.draw_calls".to_owned(), draws)]),
     }
@@ -61,10 +62,22 @@ fn dev_is_compared_only_on_the_same_map() {
     let rows = lines(&[Some(&dev_other), None, Some(&dev_same)], Some(&pr));
     let draws = rows
         .iter()
-        .find(|row| row.label == "WebGL draw calls per frame")
+        .find(|row| row.label == "WebGL draw calls over the script")
         .unwrap();
-    assert_eq!((draws.dev, draws.pr), (Some(120), Some(130)));
-    assert_eq!(draws.note, "Chromium, map aaaaaaaa");
+    // Over the 48 frames of the script: 120 and 130.4 per frame.
+    assert_eq!((draws.dev, draws.pr), (Some(5760), Some(6259)));
+    assert_eq!(draws.note, "Chromium, 48-frame script, map aaaaaaaa");
+    // A counter under one per frame still shows: one scene build every eighth frame.
+    let mut sparse = pr.clone();
+    sparse
+        .counters
+        .insert("terrain.scene_builds".to_owned(), 0.125);
+    let builds = lines(&[], Some(&sparse));
+    let builds = builds
+        .iter()
+        .find(|row| row.label.starts_with("terrain scene builds"))
+        .unwrap();
+    assert_eq!(builds.pr, Some(6));
     let alone = lines(&[Some(&dev_other)], Some(&pr));
     assert_eq!(alone[0].dev, None);
     assert!(alone[0].note.contains("no recent `dev` run on this map"));

@@ -67,9 +67,13 @@ those crates do not run it.
 ## Browser rows
 
 The performance comment's table also has one row per counter of the browser benchmark
-(`make client-frame-bench`, #1109 step 7): the work Chromium is asked for per frame (WebGL draw
-calls, instances, uploaded bytes, terrain tiles, sprites) while a fixed camera script moves over
-the map of the nightly benchmark game. They are counts, not times, so one run is the number. The
+(`make client-frame-bench`, #1109 step 7): the work Chromium is asked for (WebGL draw calls,
+instances, uploaded bytes, terrain tiles, sprites) over a fixed camera script of 48 frames on
+the map of the nightly benchmark game, so a counter under one per frame still shows. They are
+counts, not times, so one run is the number. Every night the `browser` job of
+`benchmark-nightly.yml` runs the same benchmark in Chromium and in Firefox
+(`--browser firefox`) and writes each counter per frame on the run page (#1109 step 8). The
+frame reports of the owner's own games stay on his machine: `make match-telemetry` (docs/admin.md). The
 `target-performance` job measures them on every pull request it runs for (a change to the client or
 rendering crates, the simulation, the server or the protocol; a change to `web/` alone does not
 select it), when the Actions cache holds a map of the nightly game; the `dev` value is the newest `dev` run

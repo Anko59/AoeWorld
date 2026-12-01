@@ -95,3 +95,24 @@ jobs:
             .cache/benchmark/stages
             .cache/benchmark/map
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+  browser:
+    # Every night (#1109 step 8): the browser frame benchmark in Chromium and Firefox over the newest stored map,
+    # with CI's generated art. Its numbers go to the run page only: no map, list or picture leaves the runner.
+    needs: [plan, summary]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { browser: [chromium, firefox] } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-
+          restore-keys: benchmark-stages-
+      - if: hashFiles('.cache/benchmark/map/*.json') != ''
+        run: make client-frame-bench CLIENT_FRAME_BENCH_ARGS="--browser ${{ matrix.browser }} --package-directory .cache/benchmark/map --summary reports/browser-nightly/${{ matrix.browser }}.json"
