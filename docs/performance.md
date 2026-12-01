@@ -284,7 +284,7 @@ size comparison. Reviewed baselines live in `baselines/perf/`;
 `make perf-baseline-propose` writes proposed replacements to ignored reports
 without changing the baselines. The WASM size baseline is re-taken in a reviewed commit when merged product code
 leaves `dev` itself under the allowance (2026-10-10 at 228410 B, 10-11 at 236275 B, 10-12 at 248103 B, 10-14 at
-261677 B, 10-17 at 274135 B, 10-20 at 287702 B, each measured on `dev`). The growth that last re-take absorbed, by
+261677 B, 10-17 at 274135 B, 10-20 at 287702 B, 11-04 at 375952 B, 12-01 at 469674 B, each measured on `dev`). The growth that last re-take absorbed, by
 pull request branch:
 
 | Pull request | Change | Growth |
