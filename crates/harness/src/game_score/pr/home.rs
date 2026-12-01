@@ -48,24 +48,18 @@ pub(super) fn base_checkout(home: &Path) -> PathBuf {
     home.join("base")
 }
 
-/// Where CI keeps the package: `.github/actions/game-map-restore` restores it there and the
-/// `game-map` workflow saves it from there, so a CI run keeps that place whatever the home is.
-const CI_PACKAGES: &str = ".cache/game-map/packages";
-
-/// The package directory when no flag names one: the home's, in CI the folder its workflows
-/// cache, and outside a Git checkout a folder of the current directory. Read at run time, never
-/// when the command line is built.
+/// The package directory when no flag names one: the home's, and outside a Git checkout a folder
+/// of the current directory. CI names its own (`--package-directory`). Read at run time, never when
+/// the command line is built.
 pub(crate) fn default_packages() -> PathBuf {
-    let ci = std::env::var_os("GITHUB_ACTIONS").is_some_and(|value| !value.is_empty());
-    packages_default(ci, directory(Path::new(".")).ok())
+    packages_default(directory(Path::new(".")).ok())
 }
 
-fn packages_default(ci: bool, home: Option<PathBuf>) -> PathBuf {
-    match home {
-        Some(home) if !ci => packages(&home),
-        _ if ci => PathBuf::from(CI_PACKAGES),
-        _ => PathBuf::from(".cache/game-score/packages"),
-    }
+fn packages_default(home: Option<PathBuf>) -> PathBuf {
+    home.map_or_else(
+        || PathBuf::from(".cache/game-score/packages"),
+        |home| packages(&home),
+    )
 }
 
 #[cfg(test)]

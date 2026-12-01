@@ -2,8 +2,8 @@ name: Trim the Rust build caches
 description: >-
   Keep only the newest dev cache of each Rust leg (`rust-shared-<leg>-…`) and delete the older
   generations a lock-file or toolchain change leaves behind. They are never read again (a pull
-  request restores the newest entry of its leg) and, together with the Docker layers and the game
-  map package (`game-map-…`, never touched here), they would push the 10 GB repository cache over
+  request restores the newest entry of its leg) and, together with the Docker layers and the
+  benchmark stage lists (`benchmark-…`, never touched here), they would push the 10 GB repository cache over
   its limit, which evicts the least recently used entry first.
 runs:
   using: composite

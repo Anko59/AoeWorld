@@ -243,9 +243,8 @@ aoe-game-score/
 ```
 
 `make game-map` and `make game-score` use `packages` by default; `--package-directory`
-and `AOE_MAP_PACKAGE` still name another place. In CI (`GITHUB_ACTIONS` set) the default
-stays `.cache/game-map/packages`, where the `game-map` workflow and its restore action
-keep the package. The geodata sources (7 GB) stay in `.cache/geodata` of the checkout.
+and `AOE_MAP_PACKAGE` still name another place. CI names its own: the map of the stage
+lists, `.cache/benchmark/map`. The geodata sources (7 GB) stay in `.cache/geodata` of the checkout.
 
 ## In CI
 
@@ -277,8 +276,9 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
-   is published. Without a list its part says so and the job passes. `make game-score` by hand
-   still plays the owner's Anatolia map ([`game-map`](../../.github/workflows/game-map.yml)).
+   is published. Without a list its part says "not played" and the job passes. The owner's
+   Anatolia map and its four scenes (`natural`, `late`, `march`, `battle`) are no longer in CI:
+   `make game-map` and `make game-score` play them by hand.
 3. **The branch.** Its stage's scenario (by hand: every scenario of the set) at 1 and 4 workers (the determinism check: two different
    counts; `Real::CI` in `crates/harness/src/game_score/pr/real.rs`), every run in a process of its own
    and all at once (`--parallel`), by the release binary the job built (`make game-score-ci`). The
