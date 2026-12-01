@@ -44,52 +44,78 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
 
 ### P0: regressions that make the game hard to play
 
-1. **Client crashes every few minutes, silently** IN FLIGHT. No error, no panic banner, no Firefox crash report, on
-   WebGPU and on WebGL2 (`#renderer=webgl2`). Firefox logged "RemoteTexture ready timeout" at the WebGPU crashes.
-   Reproduce from eurasia-6 in a browser, find the stop, fix it, and make any client stop visible to the player.
-2. **Client memory grows while playing** IN FLIGHT. Owner: "ram usage explodes when I play". Measure the page heap
-   over a long session from the same save, then fix the leak (the 11-25 Firefox WebGPU leak was about 90 MB/min).
-3. **Tick rate back to old levels** IN FLIGHT (branch `ai/land-search-cost`). 9.9 → 4.1 → about 3 ticks/s over
-   45 minutes at 11.7k units. A live perf sample put about half the server CPU in Rust AI land searches
-   (`World::search_land`, `land_edge`, `passable`, `explored_exactly`). Fix at the cause, then measure the eurasia-6
-   save before and after. Target: at least the 11-25 France level (6 ticks/s at 63k units).
-4. **Unit-to-unit occlusion regressed** PLANNED. Units clearly behind hide units clearly in front, on flat ground and
-   small hills, so fights are unreadable. Owner: small elevation changes are not visible, so the order must "look
-   and feel right, not be mathematically perfect". Restore the screen-position order the 11-25 build had for units
-   on near-flat ground; keep cliffs and buildings correct. Verify with before/after captures of a fight on a hill.
+1. **Client crashes every few minutes, silently** PARTIAL (#1273). Stops now report to the player and server.
+   Retiring the WebGPU surface before resize cut Firefox swapchain configurations from three to one per resize.
+   The owner’s freeze on WebGPU and WebGL2 remains unreproduced. The original WebGPU log showed
+   "RemoteTexture ready timeout".
+2. **Client memory grows while playing** IN FLIGHT (`client/ram-growth`). Owner: "ram usage explodes when I play".
+   The 11-25 Firefox WebGPU report was about 90 MB/min. #1273 replayed eurasia-6 without reproducing sustained
+   growth. Measure a longer owner-like session and isolate the cause.
+3. **Tick rate back to old levels** PARTIAL (#1265, #1284). Live Eurasia had fallen from 9.9 to about 3 ticks/s.
+   #1265 reused explored land across decisions and raised throughput from 4.86 to 8.56 ticks/s on seeded Eurasia
+   with 99 Rust AIs. #1284 moved live decisions off the tick and measured 7.40 → 9.30 ticks/s in game minutes
+   30–58 on a separate seeded Eurasia comparison. Direct AI waits went from 4.844 to 0.000 ms/tick in the first
+   12 wall minutes. Recheck the owner save and the 11-25 France comparison point of 6 ticks/s at 63k units.
+   The real-time target remains open in [scale](roadmap/scale.md).
+4. **Unit-to-unit occlusion regressed** IN FLIGHT (`rendering/unit-occlusion`, #1267). Restore screen-foot ordering
+   on flat ground and small hills while preserving terrain and building depth. The PR compares flat and ramp captures.
 
 ### P1: features the owner could not see or use
 
-5. **AIs weaker than on 11-25** PLANNED. They react less, have less population and stay smaller. Moving them to Rust
-   was meant to help performance and seems to have done the opposite. Compare AI population, reaction and
-   decision cost on the eurasia saves against the 11-25 France baseline.
-6. **Civilisations invisible** PARTIAL. #1211 and #1234 import civilisation rules and rosters, but the owner saw no
-   difference in game. Missing pieces: visible civilisation per player, architecture and unit art (#1242: scale,
-   projectiles, architecture and icons fixed), civilisation choice, bonuses (slice 3) and civilisation-aware AI (slice 4).
-7. **Diplomacy mostly missing in play** PARTIAL. AIs still show as "Player N" on this map; #1254 fixed AI city names
-   for the world projection. Still missing: allies shown, AIs speaking to the player, the DE message set and a real
-   scoreboard (today's is a list of players).
-8. **Statistics panel** PARTIAL (#1210, #1248). Redesign: the owner sets the window size, zooms the graph, the panel
-   is wider, the series are smoothed. "Beginning", "whole match", "previous/next" and the match cursor go.
-9. **Steward** PARTIAL. Domains in forests must include small holes instead of excluding each one. Managed villagers
-   and fishing ships sit idle more often, and idle managed villagers show as "moving" or "gathering". The Steward must
-   build fish traps when fishing ships have depleted the fish.
+5. **AIs weaker than on 11-25** PARTIAL (#1266). Reachable construction sites and short defensive hops landed.
+   In the final eight-seat France comparison at minute 60, population rose from 550 to 623 and completed
+   buildings from 351 to 407. The matching scout incursion drew an order in 8.3 s instead of 5.3 s, and
+   responses fell from three of nine incursions to one of ten. Defence, counter-attacks and the 99-seat recheck remain open.
+6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283). Setup choices and seeded opponents carry
+   through to visible names and emblems in play. Native art fixes cover scale, projectiles, architecture and
+   train icons. Supported personal and team bonuses apply. Remaining native effects and civilisation-aware AI stay open.
+7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
+   stances, private AI messages and sortable military, economy, technology and society scores landed.
+   #1178 already shipped surrender with asset transfer. Full DE message and allied command parity remain open.
+8. **Statistics panel** DONE (#1271). Desktop width grew from 356 to 700 px. Live window presets, shared zoom
+   and reset replace match-cursor and previous/next navigation. Gauge and rate series are smoothed.
+9. **Steward** PARTIAL (#1277). Outlines fill small enclosed forest clearings. Worker labels reflect current
+   activity, stalled work can recover, and fishing boats use recurring Fish Trap work. In the seeded coastal
+   test, ship idle time fell from 76.62% to 28.11% while villager idle time rose from 16.74% to 17.42%.
+   Recheck idle villagers in the owner’s game.
 
 ### P2: interface details
 
-10. Cursors: monk over a relic, relic-carrying monk over a Monastery, garrison mode over a building PLANNED.
-11. DE-style flags on buildings for garrisoned units and relics PLANNED.
-12. Hide techs the player cannot research yet (missing prerequisite or wrong age), in buildings and in the far view
-    PLANNED.
-13. Minimap sits a few pixels off its frame, and the buttons around it are out of their round slots PLANNED.
-14. Animal carcasses sink into the ground while villagers harvest them PLANNED (reported before).
-15. Map-generation estimate said 5 hours; the map was ready within 20 minutes PLANNED.
+Items 10–15 are IN FLIGHT together on `ui/playtest-1130-polish`.
 
-### Also in flight
+10. Cursors: monk over a relic, relic-carrying monk over a Monastery, garrison mode over a building.
+11. DE-style flags on buildings for garrisoned units and relics.
+12. Hide techs the player cannot research yet (missing prerequisite or wrong age), in buildings and in the far view.
+13. Minimap sits a few pixels off its frame, and the buttons around it are out of their round slots.
+14. Animal carcasses sink into the ground while villagers harvest them (reported before).
+15. Map-generation estimate said 5 hours; the map was ready within 20 minutes.
+
+### Other playtest work
 
 - Whole-world maps with rivers from every HydroRIVERS region: DONE (#1254), with the lake-overflow fix.
-- Vassal sliders #1190: rebase onto save 40 after #1248. Civilisation art #1242: armed.
+- Vassal sliders DONE (#1190): independent fortification, road density and building speed.
 - Test sanitation #1231 and #1213.
+
+## Owner asks and work in flight on 12-01
+
+- **Rust AI work must stay off the live tick** DONE (#1284). The tick no longer joins decision jobs or waits for
+  AI terrain warm-ups. Continue measuring whole-game throughput as the shared machine scales.
+- **OOM interruptions cost more than 16 hours** PARTIAL. Track prevention and recovery under
+  [harness process](roadmap/harness.md).
+- **AI and combat** IN FLIGHT. Civilisation-aware AI (`ai/civ-aware`), defence and counter-attacks
+  (`ai/defence-reaction`), and units engaging enemies (`combat/units-engage`).
+- **Provinces** IN FLIGHT (`hierarchy/provinces`). This is hierarchy step 1.
+- **Interface and client** IN FLIGHT. Playtest polish (`ui/playtest-1130-polish`), RAM growth and Firefox freeze
+  (`client/ram-growth`), and unit occlusion (`rendering/unit-occlusion`, #1267).
+
+## Merges reconciled on 12-01
+
+- Naval route admission DONE (#1261). Region checks refuse routes across disconnected bodies of water.
+- WASM size reference DONE (#1269). CI measured 469,674 optimized gzip bytes on dev; the +25% rule stayed in force.
+- Benchmark coverage and reporting: PRs play nightly stages #1260, stage-game chokes #1264, Anatolia removed from CI #1270,
+  Chromium rows #1272, owner-match summaries #1274, stable-row limits #1275, nightly Chromium and Firefox frames
+  #1276, stage placement #1278, failed-route rows #1279, recorded-game stage lists #1280 and replay without
+  hardware counters #1281.
 
 Earlier lists (the 11-26 brief and the 11-28 operator order) are superseded by this section. Their open items live in
 the area files.
@@ -111,7 +137,7 @@ the area files.
 - #1114 closed the unreachable-work and occupied-foundation items. Attack-move through enemy buildings remains open.
 - #1151 increased gold per pile and doubled Outpost sight. #1160 landed resource regrowth and recovery.
   #1161 landed relics. #1165 measured the France pacing baseline for the open balance work.
-- #1166 (diplomacy slice 1) is in flight: stances, tribute, city-named AIs and the diplomacy panel.
+- Diplomacy slice 1 (#1166) introduced stances, tribute, city-named AIs and the diplomacy panel. See #1282 above for current status.
 - #1154 fixed the browser WASM test runner's starved HTTP worker, #1159 cut the gameplay WASM by 12.7 KB without
   visual change, and #1163 made the second-page terrain test wait for a painted view.
 - #1135 and #1142 added local ship comparisons and staged ford scenarios to the game score.
