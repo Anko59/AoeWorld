@@ -191,10 +191,9 @@ impl GameplayService {
         {
             session.subscription_times.pop_front();
         }
-        // An in-process seat resubscribes on game time; a wall-clock limit would
-        // make its view, and its decisions, depend on how fast the arena steps.
-        let in_process = session.command_tick.is_some();
-        if !in_process && session.subscription_times.len() >= 10 {
+        // The headless driver has a game clock and no wall-clock limit.
+        let stepped = session.command_tick.is_some();
+        if !stepped && session.subscription_times.len() >= 10 {
             let _ = session.sender.try_send(GameplayServerMessage::Error {
                 code: 429,
                 message: "subscription updates are rate limited".to_owned(),
@@ -212,7 +211,7 @@ impl GameplayService {
             return;
         }
         // Admission bounds view construction to ten updates per second.
-        (!in_process).then(|| session.subscription_times.push_back(now));
+        (!stepped).then(|| session.subscription_times.push_back(now));
         let player = session.viewer;
         let units = economy::query_units(&world, region, session.primary_unit_id, player);
         if units.len() > MAX_SUBSCRIBED_UNITS {

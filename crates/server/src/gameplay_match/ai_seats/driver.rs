@@ -1,82 +1,51 @@
-//! The seats' state and the two points where a tick calls them.
-//!
-//! Determinism rests on where those points sit, not on timing:
-//! - `collect` runs in tick `k` after the sessions lock was taken for the
-//!   views, so the previous tick's delivery is complete: every seat has
-//!   received exactly the messages through the view of tick `k`, in every
-//!   mode (overlapped or not). On a decision tick (`k` a multiple of
-//!   `tick_hz / decision_hz`) the brains run on worker threads, in parallel.
-//! - `flush` runs in tick `k + 1` once its commands are fixed: it waits for
-//!   the brains and sends their requests, in seat order, through the socket
-//!   path. Those orders enter tick `k + 2`: always two ticks after the view
-//!   they were decided from.
-//!
-//! Map chunks follow the same beat: fetched after one decision, inserted at
-//! the next. The order budget is the session's, refilled by game ticks.
-//!
-//! What the seats cost the tick's thread is waiting, and each wait is as
-//! short as determinism allows (`Stats`, `Wait`, reported by `/admin/perf`):
-//! - `feed`: applying the delivery. It must happen on the tick, before the
-//!   decision reads the mirror.
-//! - `chunk_waits`: a seat whose chunks have all arrived takes them in on the
-//!   tick's thread, without waiting. One whose chunks are still loading
-//!   hands that step to its decision job (`chunks_late`): the step still runs
-//!   before the decision, in the same order, so the mirror the brain reads is
-//!   the same, but the wait is on a worker, not on the tick.
-//! - `join`: the decisions of tick `k` are awaited by tick `k + 1`, after tick
-//!   `k`'s fan-out and delivery have overlapped them. It cannot move later in
-//!   the tick: the subscriptions the seats send shape the views this tick
-//!   builds, and the orders must be queued before the next tick's intake.
-//! - `settle`: the terrain warm-ups of the orders just sent must be done
-//!   before the next intake, or the tick that applies an order would depend on
-//!   thread timing. The wait starts as late as that allows (`collect`, after
-//!   the world stepped) so it overlaps the tick's own work.
-use super::{Stats, Wait};
-use crate::{AppState, GameplayService, gameplay::replay::counter, terrain_cache};
+//! A live seat advances at its own wall-clock cadence. The game publishes
+//! fog-filtered messages with the same bounded delivery it uses for sockets.
+//! When a worker is free, the seat folds in its queued messages, thinks, and
+//! submits through the socket dispatch. The game takes the ready orders at
+//! ordinary intake, and warm-ups delay their orders the same way as for sockets.
+use super::Stats;
+use crate::{AppState, GameplayService, maps::ChunkSource, terrain_cache};
 use aoe_ai::{Brain, Config as AiConfig, Seat as OrderSeat};
 use aoe_core::{PlayerId, TileCoord};
 use aoe_map::CompactChunk;
-use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
+use aoe_protocol::{GameplayClientMessage, GameplayServerMessage, ResumeToken};
 use aoe_sdk::{Event, Mirror, Order, ViewPolicy};
-use rayon::prelude::*;
-use std::time::{Duration, Instant};
-use tokio::{sync::mpsc, task::JoinHandle};
+use std::sync::{Arc, OnceLock, Weak};
+use std::time::Duration;
+use tokio::{
+    sync::{RwLock, mpsc, oneshot},
+    task::JoinHandle,
+    time::{Instant, MissedTickBehavior},
+};
 
-/// Map chunks one seat asks for per decision.
-const CHUNKS_PER_DECISION: usize = 16;
-/// Messages a seat's queue holds; drained every tick.
+#[cfg(test)]
+#[path = "tests/driver.rs"]
+mod tests;
+
+/// Bounded socket-style delivery. When full, fan-out sends a later delta
+/// against the last delivered baseline, and retains outstanding verdicts.
 const SEAT_QUEUE: usize = 4_096;
+const CHUNKS_PER_SEAT: usize = 16;
 
-type Fetch = JoinHandle<Result<CompactChunk, String>>;
-type Decided = Vec<(Seat, Vec<GameplayClientMessage>)>;
+type Chunk = (i32, i32);
+type ChunkLoad = JoinHandle<Result<CompactChunk, String>>;
+pub(super) type Loaded = (Chunk, Result<CompactChunk, String>);
+pub(super) type Messages = Vec<GameplayClientMessage>;
 
 pub(super) struct Seat {
-    session: u64,
+    pub(super) session: u64,
     receiver: mpsc::Receiver<GameplayServerMessage>,
     mirror: Mirror,
     events: Vec<Event>,
     brain: Brain,
     next_sequence: u64,
-    fetching: Vec<((i32, i32), Fetch)>,
-    /// The chunk step of this decision is left to the decision job.
-    chunks_late: bool,
+    last_decision: Option<u64>,
+    chunks: Vec<(Chunk, ChunkLoad)>,
 }
 
-#[derive(Default)]
-pub(super) struct Inner {
-    seats: Vec<Seat>,
-    players: Vec<PlayerId>,
-    decision_ticks: u64,
-    state: Option<AppState>,
-    job: Option<JoinHandle<Decided>>,
-    /// The terrain warm-ups launched by the orders the last flush sent.
-    settling: Option<JoinHandle<()>>,
-}
-
-/// What a brain sends: wire requests, numbered like a client's.
 struct Orders {
     next: u64,
-    messages: Vec<GameplayClientMessage>,
+    messages: Messages,
     refused: Vec<Event>,
     focus: Option<Option<(i32, i32)>>,
 }
@@ -101,52 +70,294 @@ impl OrderSeat for Orders {
 }
 
 impl Seat {
-    /// Applies what was delivered. Events wait for the next decision, which
-    /// takes them all, so they hold at most one decision period's worth.
-    fn feed(&mut self) {
-        while let Ok(message) = self.receiver.try_recv() {
-            let events = self.mirror.apply(message);
-            self.events.extend(events);
+    pub(super) async fn connect(
+        game: &GameplayService,
+        token: ResumeToken,
+        stepped: bool,
+    ) -> Option<Self> {
+        let (sender, receiver) = mpsc::channel(SEAT_QUEUE);
+        let (session, welcome) = game.join_slot(token, sender).await.ok()?;
+        let Some(mirror) = Mirror::new(&welcome) else {
+            game.disconnect(session).await;
+            return None;
+        };
+        game.mark_rust_ai(session, stepped).await;
+        game.dispatch_client_message(session, mirror.first_subscribe())
+            .await;
+        Some(Self {
+            session,
+            receiver,
+            mirror,
+            events: Vec::new(),
+            brain: Brain::new(AiConfig::default()),
+            next_sequence: 1,
+            last_decision: None,
+            chunks: Vec::new(),
+        })
+    }
+
+    fn feed(&mut self, loaded: Vec<Loaded>) {
+        // Take the delivery available when the worker starts. Each delta
+        // depends on its predecessor, so fold them in order up to that point.
+        for _ in 0..self.receiver.len() {
+            let Ok(message) = self.receiver.try_recv() else {
+                break;
+            };
+            self.events.extend(self.mirror.apply(message));
         }
-    }
-
-    /// Whether every chunk asked for at the last decision has been loaded.
-    fn chunks_arrived(&self) -> bool {
-        self.fetching.iter().all(|(_, fetch)| fetch.is_finished())
-    }
-
-    /// Takes in the chunks asked for at the last decision, then asks for more.
-    async fn chunks(&mut self, state: &AppState) {
-        for (chunk, fetch) in std::mem::take(&mut self.fetching) {
-            let result = fetch
-                .await
-                .map_err(|error| error.to_string())
-                .and_then(|r| r);
+        for (chunk, result) in loaded {
             self.mirror.insert_chunk(chunk, result);
         }
-        for (hash, chunk) in self.mirror.wanted_chunks(CHUNKS_PER_DECISION) {
-            let state = state.clone();
-            let key = terrain_cache::Key {
+    }
+
+    pub(super) async fn loaded_chunks(&mut self, wait: bool) -> Vec<Loaded> {
+        let mut loaded = Vec::new();
+        for (chunk, task) in std::mem::take(&mut self.chunks) {
+            if wait || task.is_finished() {
+                loaded.push((
+                    chunk,
+                    task.await
+                        .map_err(|error| error.to_string())
+                        .and_then(|r| r),
+                ));
+            } else {
+                self.chunks.push((chunk, task));
+            }
+        }
+        loaded
+    }
+
+    fn wanted_chunks(&mut self) -> Vec<terrain_cache::Key> {
+        let available = CHUNKS_PER_SEAT - self.chunks.len();
+        if available == 0 {
+            return Vec::new();
+        }
+        self.mirror
+            .wanted_chunks(available)
+            .into_iter()
+            .map(|(hash, (x, y))| terrain_cache::Key {
                 content_hash: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
-                x: chunk.0,
-                y: chunk.1,
-            };
-            self.fetching
-                .push((chunk, tokio::spawn(async move { fetch(&state, key).await })));
+                x,
+                y,
+            })
+            .collect()
+    }
+
+    pub(super) fn fetch(
+        &mut self,
+        chunks: &ChunkSource,
+        game: &GameplayService,
+        wanted: Vec<terrain_cache::Key>,
+    ) {
+        for key in wanted {
+            let (chunks, game) = (chunks.clone(), game.clone());
+            self.chunks.push((
+                (key.x, key.y),
+                tokio::spawn(async move {
+                    chunks
+                        .queued(&game, key)
+                        .await
+                        .map_err(|code| code.to_string())
+                }),
+            ));
+        }
+    }
+
+    pub(super) fn think(
+        &mut self,
+        loaded: Vec<Loaded>,
+        think: impl FnOnce(&mut Self) -> Messages,
+    ) -> Round {
+        self.feed(loaded);
+        let world = self.mirror.world();
+        let tick = world.tick();
+        let messages = if world.ready() && self.last_decision != Some(tick) {
+            self.last_decision = Some(tick);
+            think(self)
+        } else {
+            Vec::new()
+        };
+        Round {
+            messages,
+            wanted: self.wanted_chunks(),
+        }
+    }
+
+    pub(super) fn decide(&mut self, stats: &Stats) -> Messages {
+        let started = thread_cpu();
+        let mut out = Orders {
+            next: self.next_sequence,
+            messages: Vec::new(),
+            refused: Vec::new(),
+            focus: None,
+        };
+        let events = std::mem::take(&mut self.events);
+        self.brain.decide(self.mirror.world(), &events, &mut out);
+        stats.record(thread_cpu().saturating_sub(started));
+        stats.counters(self.session, &self.brain.board.stats);
+        self.next_sequence = out.next;
+        self.events.extend(out.refused);
+        if let Some(tile) = out.focus {
+            self.mirror.focus_view(
+                tile.map(|(x, y)| TileCoord::new(x, y)),
+                ViewPolicy::default(),
+            );
+        }
+        let mut messages: Vec<_> = self.mirror.take_subscribe().into_iter().collect();
+        messages.extend(out.messages);
+        messages
+    }
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        for (_, task) in &self.chunks {
+            task.abort();
         }
     }
 }
 
-/// A chunk from the same source as the chunk route. A busy preparation queue
-/// makes it wait its turn rather than be refused, so every fetch completes in
-/// bounded time and the outcome does not depend on how busy the server is.
-async fn fetch(state: &AppState, key: terrain_cache::Key) -> Result<CompactChunk, String> {
-    crate::maps::terrain_chunk_queued(state, key)
-        .await
-        .map_err(|code| code.to_string())
+pub(super) struct Round {
+    pub(super) messages: Messages,
+    pub(super) wanted: Vec<terrain_cache::Key>,
 }
 
-/// CPU time of the calling thread.
+pub(super) fn decision_hz() -> f64 {
+    AiConfig::default().decision_hz.max(0.05)
+}
+
+/// A single pool for live brains and mirror work, separate from the simulation
+/// and fan-out. Leave most cores to the game and cap thread count on big hosts.
+fn pool() -> Result<&'static rayon::ThreadPool, &'static rayon::ThreadPoolBuildError> {
+    static POOL: OnceLock<Result<rayon::ThreadPool, rayon::ThreadPoolBuildError>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        rayon::ThreadPoolBuilder::new()
+            .num_threads((cores / 4).clamp(1, 8))
+            .thread_name(|index| format!("aoe-ai-{index}"))
+            .panic_handler(|_| tracing::error!("live Rust AI worker panicked"))
+            .build()
+    })
+    .as_ref()
+}
+
+struct Live {
+    active: Weak<RwLock<GameplayService>>,
+    world_id: u64,
+    chunks: ChunkSource,
+    stats: Arc<Stats>,
+}
+
+impl Live {
+    fn new(state: &AppState, game: &GameplayService) -> Self {
+        Self {
+            active: Arc::downgrade(&state.gameplay),
+            world_id: game.world_id(),
+            chunks: ChunkSource::new(state),
+            stats: game.ai_seats.stats.clone(),
+        }
+    }
+
+    async fn game(&self) -> Option<GameplayService> {
+        let active = self.active.upgrade()?;
+        let game = active.read().await;
+        (game.world_id() == self.world_id).then(|| game.clone())
+    }
+}
+
+async fn run(
+    mut seat: Seat,
+    live: Live,
+    mut think: impl FnMut(&mut Seat, &Stats) -> Messages + Send + 'static,
+) {
+    let Ok(pool) = pool() else {
+        return;
+    };
+    let period = Duration::from_secs_f64(1.0 / decision_hz());
+    // Spread start times, including for a fleet seated all at once.
+    let phase = (seat.session % 64 * 23 % 64) as u32;
+    let mut timer = tokio::time::interval_at(Instant::now() + period * phase / 64, period);
+    timer.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    loop {
+        timer.tick().await;
+        if seat.receiver.is_closed() {
+            break;
+        }
+        if seat.receiver.is_empty() && !seat.chunks.iter().any(|(_, job)| job.is_finished()) {
+            continue;
+        }
+        let loaded = seat.loaded_chunks(false).await;
+        let stats = live.stats.clone();
+        let (send, ready) = oneshot::channel();
+        // One outstanding job per seat. FIFO admits waiting seats before faster
+        // ones can submit their next decision. Capture the view on the worker.
+        pool.spawn_fifo(move || {
+            if seat.receiver.is_closed() {
+                return;
+            }
+            let round = seat.think(loaded, |seat| think(seat, &stats));
+            let _ = send.send((seat, think, round));
+        });
+        let Ok((returned, callback, round)) = ready.await else {
+            // A panic drops the seat receiver and ends the session.
+            return;
+        };
+        seat = returned;
+        think = callback;
+        let Some(game) = live.game().await else {
+            break;
+        };
+        if !seat.receiver.is_closed() {
+            seat.fetch(&live.chunks, &game, round.wanted);
+            dispatch(&game, seat.session, round.messages).await;
+        }
+    }
+}
+
+pub(super) async fn dispatch(game: &GameplayService, session: u64, messages: Messages) {
+    for message in messages {
+        game.dispatch_client_message(session, message).await;
+    }
+}
+
+impl GameplayService {
+    pub(super) async fn seat_ai(&self, state: &AppState) -> usize {
+        self.seat_ai_with(state, |_| Seat::decide).await
+    }
+
+    async fn seat_ai_with<D>(
+        &self,
+        state: &AppState,
+        mut decision: impl FnMut(PlayerId) -> D,
+    ) -> usize
+    where
+        D: FnMut(&mut Seat, &Stats) -> Messages + Send + 'static,
+    {
+        if let Err(error) = pool() {
+            tracing::error!(%error, "could not start live Rust AI pool");
+            return 0;
+        }
+        let mut players = self.ai_seats.players.lock().await;
+        let mut seated = 0;
+        for info in self
+            .slot_infos()
+            .await
+            .into_iter()
+            .filter(|slot| !slot.human)
+        {
+            if !players.contains(&info.player)
+                && let Some(seat) = Seat::connect(self, info.token, false).await
+            {
+                players.insert(info.player);
+                tokio::spawn(run(seat, Live::new(state, self), decision(info.player)));
+                seated += 1;
+            }
+        }
+        seated
+    }
+}
+
+/// CPU time of the calling worker.
 #[cfg(unix)]
 fn thread_cpu() -> Duration {
     use nix::time::{ClockId, clock_gettime};
@@ -158,185 +369,4 @@ fn thread_cpu() -> Duration {
 #[cfg(not(unix))]
 fn thread_cpu() -> Duration {
     Duration::ZERO
-}
-
-fn decide(
-    mut seat: Seat,
-    stats: &Stats,
-    chunks: &(tokio::runtime::Handle, AppState),
-) -> (Seat, Vec<GameplayClientMessage>) {
-    if std::mem::take(&mut seat.chunks_late) {
-        // The chunks were still loading on the tick: wait for them here, on a
-        // worker, then ask for more, exactly as the tick would have.
-        chunks.0.block_on(seat.chunks(&chunks.1));
-    }
-    let started = thread_cpu();
-    let mut out = Orders {
-        next: seat.next_sequence,
-        messages: Vec::new(),
-        refused: Vec::new(),
-        focus: None,
-    };
-    let events = std::mem::take(&mut seat.events);
-    seat.brain.decide(seat.mirror.world(), &events, &mut out);
-    stats.counters(seat.session, &seat.brain.board.stats);
-    seat.next_sequence = out.next;
-    seat.events.extend(out.refused);
-    if let Some(tile) = out.focus {
-        let tile = tile.map(|(x, y)| TileCoord::new(x, y));
-        seat.mirror.focus_view(tile, ViewPolicy::default());
-    }
-    let mut messages: Vec<_> = seat.mirror.take_subscribe().into_iter().collect();
-    messages.extend(out.messages);
-    stats.record(thread_cpu().saturating_sub(started));
-    (seat, messages)
-}
-
-impl GameplayService {
-    /// Seats the match's AI slots that are not seated yet; how many were.
-    pub(super) async fn seat_ai(&self, state: AppState) -> usize {
-        let mut inner = self.ai_seats.inner.lock().await;
-        let mut seated = 0;
-        for info in self.slot_infos().await.into_iter().filter(|s| !s.human) {
-            if inner.players.contains(&info.player) {
-                continue;
-            }
-            let (sender, receiver) = mpsc::channel(SEAT_QUEUE);
-            let Ok((session, welcome)) = self.join_slot(info.token, sender).await else {
-                continue;
-            };
-            let Some(mirror) = Mirror::new(&welcome) else {
-                continue;
-            };
-            let hz = f64::from(mirror.world().tick_hz().max(1));
-            let rate = AiConfig::default().decision_hz.max(0.05);
-            inner.decision_ticks = ((hz / rate).round() as u64).max(1);
-            let first = mirror.first_subscribe();
-            self.start_command_clock(session).await;
-            self.ai_seats.add_session(session);
-            self.dispatch_client_message(session, first).await;
-            inner.players.push(info.player);
-            inner.seats.push(Seat {
-                session,
-                receiver,
-                mirror,
-                events: Vec::new(),
-                brain: Brain::new(AiConfig::default()),
-                next_sequence: 1,
-                fetching: Vec::new(),
-                chunks_late: false,
-            });
-            seated += 1;
-        }
-        inner.state = Some(state);
-        self.ai_seats.active.store(
-            !inner.players.is_empty(),
-            std::sync::atomic::Ordering::Release,
-        );
-        seated
-    }
-
-    /// Called by tick `tick`, once the previous delivery is complete.
-    pub(crate) async fn collect_ai_seats(&self, tick: u64) {
-        if !self
-            .ai_seats
-            .active
-            .load(std::sync::atomic::Ordering::Acquire)
-        {
-            return;
-        }
-        let mut inner = self.ai_seats.inner.lock().await;
-        let stats = self.ai_seats.stats.clone();
-        // The orders of the last flush launched terrain warm-ups: they must be
-        // done before the next tick takes its commands. Awaited here, after the
-        // world stepped, so they ran during the tick's own work.
-        if let Some(settling) = inner.settling.take() {
-            let started = Instant::now();
-            let _ = settling.await;
-            stats.wait(Wait::Settle, started.elapsed());
-        }
-        // The seats' work on the tick's thread: applying what was delivered.
-        let (started, cpu, counter) = (Instant::now(), thread_cpu(), counter::running());
-        for seat in &mut inner.seats {
-            seat.feed();
-        }
-        let counted = counter.and_then(|mut c| c.disable().and_then(|()| c.read()).ok());
-        stats.record_tick(thread_cpu().saturating_sub(cpu), counted);
-        stats.wait(Wait::Feed, started.elapsed());
-        if inner.decision_ticks == 0 {
-            return;
-        }
-        let Some(state) = inner.state.clone() else {
-            return;
-        };
-        // Each seat decides on its own phase of the period, not all on one
-        // tick: 99 seats deciding together sent their orders as one burst
-        // every fifth tick, the slow ticks of a 60k-unit live match (#978).
-        let period = inner.decision_ticks;
-        let (mut due, rest): (Vec<Seat>, Vec<Seat>) = std::mem::take(&mut inner.seats)
-            .into_iter()
-            .partition(|seat| (tick + seat.session).is_multiple_of(period));
-        inner.seats = rest;
-        if due.is_empty() {
-            return;
-        }
-        let started = Instant::now();
-        for seat in &mut due {
-            if seat.chunks_arrived() {
-                seat.chunks(&state).await;
-            } else {
-                seat.chunks_late = true;
-            }
-        }
-        stats.wait(Wait::Chunks, started.elapsed());
-        let seats = due;
-        let chunks = (tokio::runtime::Handle::current(), state);
-        let job_stats = stats.clone();
-        inner.job = Some(tokio::task::spawn_blocking(move || {
-            seats
-                .into_par_iter()
-                .map(|seat| decide(seat, &job_stats, &chunks))
-                .collect()
-        }));
-    }
-
-    /// Called by the next tick once its commands are fixed: sends what the
-    /// brains decided, in seat order.
-    pub(crate) async fn flush_ai_seats(&self) {
-        if !self
-            .ai_seats
-            .active
-            .load(std::sync::atomic::Ordering::Acquire)
-        {
-            return;
-        }
-        let mut inner = self.ai_seats.inner.lock().await;
-        let Some(job) = inner.job.take() else {
-            return;
-        };
-        let started = Instant::now();
-        let joined = job.await;
-        self.ai_seats.stats.wait(Wait::Join, started.elapsed());
-        let Ok(decided) = joined else {
-            tracing::error!("an AI decision failed; its seats stop");
-            return;
-        };
-        let mut sent = false;
-        for (seat, messages) in decided {
-            let session = seat.session;
-            inner.seats.push(seat);
-            for message in messages {
-                sent = true;
-                let _ = self.dispatch_client_message(session, message).await;
-            }
-        }
-        if sent {
-            // Orders wait for their terrain; it is settled before the tick
-            // that takes them so that tick does not depend on thread timing.
-            // Only the warm-ups launched by these orders (and what was
-            // already running) are awaited, and `collect` awaits them, not
-            // this call: they run meanwhile.
-            inner.settling = Some(tokio::spawn(self.launched_preparation().settled()));
-        }
-    }
 }

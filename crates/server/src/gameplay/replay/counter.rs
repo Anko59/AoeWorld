@@ -2,9 +2,9 @@
 //! (`perf_event_open`); elsewhere `Counter` has no value, so opening it reports
 //! that there is no hardware counter and nothing can read one.
 #[cfg(not(target_os = "linux"))]
-pub(crate) use absent::{Counter, pinned, running};
+pub(crate) use absent::{Counter, pinned};
 #[cfg(target_os = "linux")]
-pub(crate) use perf::{Counter, pinned, running};
+pub(crate) use perf::{Counter, pinned};
 
 #[cfg(target_os = "linux")]
 mod perf {
@@ -20,19 +20,6 @@ mod perf {
             .build().map_err(|e| io::Error::new(e.kind(), format!("perf_event_open instructions: {e}; run make save-replay-counter-check (Docker PERFMON and host perf_event_paranoid <= 2 required)")))?;
         counter.enable()?;
         Ok(counter)
-    }
-
-    /// Counting now; `None` where the kernel or container gives no hardware counter.
-    pub(crate) fn running() -> Option<Counter> {
-        let mut counter = Builder::new(Hardware::INSTRUCTIONS)
-            .observe_self()
-            .any_cpu()
-            .exclude_kernel(true)
-            .exclude_hv(true)
-            .build()
-            .ok()?;
-        counter.enable().ok()?;
-        Some(counter)
     }
 }
 
@@ -67,9 +54,5 @@ mod absent {
             io::ErrorKind::Unsupported,
             "no hardware instruction counter on this system: replays are counted on Linux",
         ))
-    }
-
-    pub(crate) fn running() -> Option<Counter> {
-        None
     }
 }

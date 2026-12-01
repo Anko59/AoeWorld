@@ -24,6 +24,18 @@ impl GameplayService {
             .clear();
     }
 
+    pub(crate) async fn mark_rust_ai(&self, id: u64, stepped: bool) {
+        let tick = if stepped {
+            Some(self.world.read().await.tick().0)
+        } else {
+            None
+        };
+        if let Some(session) = self.sessions.lock().await.get_mut(&id) {
+            session.rust_ai = true;
+            session.command_tick = tick;
+        }
+    }
+
     pub async fn disconnect(&self, session_id: u64) {
         self.sessions.lock().await.remove(&session_id);
         self.human_views

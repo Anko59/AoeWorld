@@ -24,6 +24,10 @@ independently; command application runs on a blocking worker. Failed outgoing
 delivery distinguishes encoding, socket failure and timeout, sends an error
 where possible, and closes only that session. The browser retains the reason
 through reconnect attempts and offers a reload link.
+Live Rust AI seats consume the same bounded delivery off the tick. A separate
+worker pool applies the messages and runs each brain. A seat can have one
+decision in flight, and the next decision reads the latest available view.
+Orders go through the socket's dispatch and terrain-readiness checks.
 The single current rules table is described in [village economy](economy.md).
 
 The `/diagnostics.html` adapter retains the synthetic compatibility world and

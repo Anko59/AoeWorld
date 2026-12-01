@@ -13,6 +13,9 @@ of it on real maps that are really in the game". The name is "game score";
 
 Four scenarios exist. `natural` and `late` are played by the Rust AI, except seat 0: a
 scripted person who watches like a browser and gives a few orders ([below](#the-scripted-person));
+the headless driver schedules the AI clients in game time before calling the
+tick. Live matches run the same brains asynchronously and can apply orders on
+different ticks across runs. Replays use the applied order stream.
 `march` and
 `battle` are staged at a real choke of the map, with no AI seat
 ([the choke scenarios](game-score-chokes.md)). Everything here is informational:

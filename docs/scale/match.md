@@ -19,8 +19,9 @@ the place to find hot spots.
    same inherited long-job lock) and starts the bots in `--hosts` sibling
    `aoeworld/sdk-python` containers, each one Python process running
    `python -m aoe_ai host` (many bots on one native runtime and one thread).
-   A Rust run's summary reports the seats' decisions, CPU per decision and the
-   tick thread's waits (`rust_ai` of `/admin/perf`, sampled every minute).
+   A Rust run's summary reports the seats' decisions and CPU per decision
+   (`rust_ai` of `/admin/perf`, sampled every minute). It also reports the
+   former tick waits, which are zero with asynchronous seats.
 4. For `--minutes` of wall time, once a second reads the server's own per-tick
    records (`GET /match/stats`: whole tick, `advance`, start lateness, orders
    applied, units alive), and every 5 s the server's CPU and RSS (`/proc`) and

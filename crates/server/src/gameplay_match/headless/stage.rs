@@ -2,10 +2,9 @@
 //! from one between its chained jobs, and pull requests play from its stages. The list's players,
 //! finished buildings and units go onto the bare map; each player that still has a unit gets a
 //! seat, the first a person when the plan asks for one. The AIs start again from what they own.
-use super::{HeadlessError, HeadlessMatch, HeadlessPlan, human, open};
+use super::{HeadlessError, HeadlessMatch, HeadlessPlan, open};
+use crate::GameplayService;
 use crate::gameplay::SlotSetup;
-use crate::gameplay_match::install;
-use crate::{AiRuntime, GameplayService};
 use aoe_simulation::{StageApplied, StageList};
 
 impl HeadlessMatch {
@@ -43,21 +42,6 @@ impl HeadlessMatch {
         }
         let service =
             GameplayService::from_world_slots(world, setups, Some(package.content_hash), None);
-        service.ai_seats.record_orders(plan.record_orders);
-        let gameplay = service.clone();
-        install(&state, service, AiRuntime::Rust).await;
-        let human = if plan.human {
-            Some(tokio::sync::Mutex::new(human::Human::join(&gameplay).await))
-        } else {
-            None
-        };
-        Ok((
-            Self {
-                _state: state,
-                gameplay,
-                human,
-            },
-            applied,
-        ))
+        Ok((Self::with_gameplay(&state, service, plan).await, applied))
     }
 }

@@ -82,10 +82,11 @@ Both show each phase under its name in
 `crates/server/src/gameplay_match/stats/phases.rs`. A tick phase whose name is not
 in that list is summed into `other`, so its time is not lost; a value above zero
 means a name to add. Spans nested in a listed phase are either listed too or left
-out, never in `other`. Work between two phases is in no name: the Rust AI seats'
-`feed`, `chunk_waits` and `settle` are only in `rust_ai`, of `GET /admin/perf` and
-of the match telemetry (their `join` is in `sessions`). The `slow gameplay tick`
-log line shows the same phases, without those at zero.
+out, never in `other`. The `rust_ai` section reports completed decisions
+and their worker CPU time. Its tick-thread `feed`, `chunk_waits`, `join` and
+`settle` report zero because the live tick does none of that work. The
+`sessions` phase still measures the shared session intake and view locks.
+The `slow gameplay tick` log line shows the same phases, omitting zeros.
 
 A resumed skirmish shows where its restore went, on its `skirmish match created`
 log line only. `restore_us` is the whole restore of the save into the built world,
