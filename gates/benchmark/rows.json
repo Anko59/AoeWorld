@@ -1,8 +1,9 @@
 {
  "doc": "Every number the game section of the performance comment shows, in this order (instruction costs first, effects, runner timings last), and the numbers it hides on purpose. Recipe: docs/scale/benchmark-rows.md.",
  "rows": [
-  {"path": "cost.counted.per_tick", "label": "instructions per tick (Callgrind, counted slice)", "kind": "cost", "better": "lower"},
+  {"path": "cost.counted.per_tick", "label": "instructions per tick (Callgrind, the first ticks of the window)", "kind": "cost", "better": "lower"},
   {"path": "cost.counted.per_tick_per_unit", "label": "instructions per tick per unit alive", "kind": "cost", "better": "lower"},
+  {"path": "cost.counted.slice_ticks", "label": "ticks counted under Callgrind", "kind": "cost", "better": "neither"},
   {"path": "efficiency.per_arrival", "label": "cost per arrival", "kind": "cost", "better": "lower", "declare": "cost-per-arrival"},
   {"path": "efficiency.per_thousand_resources_delivered", "label": "cost per 1,000 resources delivered", "kind": "cost", "better": "lower", "declare": "cost-per-resources"},
   {"path": "efficiency.per_hit", "label": "cost per hit", "kind": "cost", "better": "lower", "declare": "cost-per-hit"},
@@ -31,6 +32,12 @@
   {"path": "planning.route_orders", "label": "route orders", "kind": "effect", "better": "neither"},
   {"path": "planning.solved_when_given", "label": "route orders answered when given", "kind": "effect", "better": "neither"},
   {"path": "planning.waiting_end", "label": "movers waiting for a route, at the end", "kind": "effect", "better": "neither"},
+  {"path": "planning.failed_searches", "label": "route searches that failed", "kind": "effect", "better": "neither"},
+  {"path": "planning.failed_search_work", "label": "search nodes spent on failed routes", "kind": "effect", "better": "neither"},
+  {"path": "planning.failed_search_work_by_kind.villager", "label": "search nodes on failed routes: villagers", "kind": "effect", "better": "neither"},
+  {"path": "planning.failed_search_work_by_kind.soldier", "label": "search nodes on failed routes: soldiers", "kind": "effect", "better": "neither"},
+  {"path": "planning.failed_search_work_by_kind.siege", "label": "search nodes on failed routes: siege", "kind": "effect", "better": "neither"},
+  {"path": "planning.failed_search_work_by_kind.ship", "label": "search nodes on failed routes: ships", "kind": "effect", "better": "neither"},
   {"path": "management.steward.orders", "label": "Steward orders", "kind": "effect", "better": "neither", "headline": true},
   {"path": "management.steward.unit_visits", "label": "Steward unit visits", "kind": "effect", "better": "neither"},
   {"path": "management.general.orders", "label": "General orders", "kind": "effect", "better": "neither", "headline": true},
@@ -78,7 +85,6 @@
  "hidden": [
   {"path": "cost.instructions", "why": "the old whole-window count, never filled: the counted slice (cost.counted) replaced it"},
   {"path": "cost.counted.instructions", "why": "the slice's total; shown per tick"},
-  {"path": "cost.counted.slice_ticks", "why": "the slice length, said in the comment's label"},
   {"path": "cost.counted.again", "why": "the second count of the same slice: the comment says whether it repeats"},
   {"path": "cost.tick_ms.*", "why": "the mean, median, p99 and max repeat what the seconds and the p95 say"},
   {"path": "size.idle_villagers", "why": "shown as the share idle"},
