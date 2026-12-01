@@ -35,7 +35,10 @@ jobs:
       - id: stored
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: .cache/benchmark/stages
+          # The same paths as the save of `summary`: a cache entry is found only by its own paths.
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
           key: benchmark-stages-${{ steps.plan.outputs.place }}-${{ steps.plan.outputs.key }}
           lookup-only: true
   leg-1:
@@ -67,6 +70,9 @@ jobs:
     if: always() && needs.plan.outputs.stored != 'true' && needs.leg-1.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The map is fetched from the draft release, listed only to a token that can push; nothing is pushed.
+    permissions:
+      contents: write
     steps:
       # The commit the plan read: `dev` may have moved during the hours of the legs.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -78,8 +84,14 @@ jobs:
           key: benchmark-chain-${{ github.run_id }}-4
           restore-keys: benchmark-chain-${{ github.run_id }}-
       - run: make benchmark-nightly-summary
+      # The stored entry carries the place's map: pull requests read lists and map from the cache alone.
+      - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
+        run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ needs.plan.outputs.place }} --package-hash ${{ needs.plan.outputs.package_hash }}"
+        env: { GH_TOKEN: "${{ github.token }}" }
       - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: .cache/benchmark/stages
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}

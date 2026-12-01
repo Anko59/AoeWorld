@@ -19,6 +19,7 @@ mod compare;
 mod declare;
 pub(crate) mod home;
 mod key;
+use key::{git, merge_base};
 mod launch;
 mod numbers;
 mod real;
@@ -34,7 +35,6 @@ use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -110,6 +110,8 @@ pub(super) struct Run {
     pub run_link: Option<String>,
     /// Lines worth saying beside the numbers, before the run adds its own.
     pub notes: Vec<String>,
+    /// The stage of the nightly benchmark game played alone; `None`: the scenarios of the map.
+    pub stage: Option<ci::staged::Staged>,
 }
 
 pub(super) enum Plan {
@@ -140,37 +142,6 @@ pub(super) trait Runner {
     fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError>;
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, BoxError> {
-    let output = Command::new("git").current_dir(root).args(args).output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "git {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-}
-
-/// The merge base of `base` (a branch of origin, or any ref) and HEAD.
-fn merge_base(root: &Path, base: &str) -> Result<String, BoxError> {
-    let reference = match base.strip_prefix("origin/") {
-        Some(tail) => format!("refs/remotes/origin/{tail}"),
-        None => base.to_owned(),
-    };
-    let commit = git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{reference}^{{commit}}"),
-        ],
-    )?;
-    git(root, &["merge-base", &commit, "HEAD"])
-}
-
 /// What to run on: the branch is HEAD, `base` the ref whose merge base with HEAD it is compared
 /// with (`None`: nothing to compare with).
 pub(super) struct Request<'a> {
@@ -178,6 +149,8 @@ pub(super) struct Request<'a> {
     pub description: Option<&'a Path>,
     pub package_directory: Option<&'a Path>,
     pub map_hash: Option<&'a str>,
+    /// A stage of the nightly benchmark game to play alone: its list names the map.
+    pub stage: Option<&'a ci::staged::Staged>,
 }
 
 /// Decides from the repository what to play and the keys of both sides. Nothing is played when
@@ -191,7 +164,8 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
             .package_directory
             .map_or_else(home::default_packages, Path::to_owned),
     );
-    let map_hash = match super::resolve_hash(&package_directory, request.map_hash) {
+    let wanted = request.stage.map(|stage| stage.map_hash.as_str());
+    let map_hash = match super::resolve_hash(&package_directory, wanted.or(request.map_hash)) {
         Ok(hash) => hash,
         Err(error) => return Ok(Plan::Skip(format!("map unavailable: {error}"))),
     };
@@ -202,7 +176,11 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         .transpose()?;
     let ignored = |path: &str| inputs.ignores(path);
     let keyed = |rev: &str| -> Result<String, BoxError> {
-        Ok(key::Inputs::read(root, rev, &map_hash, &inputs.paths, &ignored)?.key())
+        // A stage is another game than the map's scenarios: its scenario and list join the key.
+        let played = request
+            .stage
+            .map_or_else(|| map_hash.clone(), |stage| stage.keyed_map());
+        Ok(key::Inputs::read(root, rev, &played, &inputs.paths, &ignored)?.key())
     };
     let description = match request.description {
         Some(path) => fs::read_to_string(path)
@@ -222,6 +200,7 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         description,
         run_link: None,
         notes: Vec::new(),
+        stage: request.stage.cloned(),
     })))
 }
 
@@ -471,6 +450,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         description: options.description.as_deref(),
         package_directory: options.package_directory.as_deref(),
         map_hash: options.map_hash.as_deref(),
+        stage: None,
     };
     let outcome = match plan(&root, &request)? {
         Plan::Skip(reason) => skipped(&root, &reason)?,

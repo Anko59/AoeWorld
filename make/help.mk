@@ -102,6 +102,7 @@ help:
 	@echo '  make balance-match  Long natural Rust AI games and per-seat economy timelines (BALANCE_MATCH_ARGS)'
 	@echo '  make game-score-pr   The game score of this branch against its merge base, by hand (CI runs it as the game-score job, docs/scale/game-score.md)'
 	@echo '  make game-score-ci   The game-score job of CI: this commit against its merge base, written into the performance comment (docs/scale/game-score.md)'
+	@echo '  make game-score-join The game-score job of CI after its stage jobs: their sections in one comment (docs/scale/benchmark-stages.md)'
 	@echo '  make game-score-spread  Measure how much each judged number of the game score moves across seeds (GAME_SCORE_SPREAD_ARGS, docs/scale/game-score.md)'
 	@echo '  make fuzz-smoke      Run bounded parser fuzzing with pinned nightly Rust'
 	@echo '  make fuzz-nightly    Run longer parser fuzzing campaigns'
