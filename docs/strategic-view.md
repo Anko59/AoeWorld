@@ -134,10 +134,13 @@ shortcuts keep working. The three Stats views share the parchment frame.
 - **Territory** shows exact held tiles and share of the full map rectangle. The
   ownership rules and denominator above apply to every sample.
 
-Charts share a simulation-time cursor. The whole-match overview retains the
-timestamp of each gauge's first, last, minimum and maximum reading. Recent
-and paged views show the underlying five-second samples. Rates combine actual
-deliveries and time before division. Shaded spans indicate missing history.
+Choose the last 2, 5, 10, 20 or 60 simulation minutes, or all recorded time.
+Drag across a chart to zoom all charts to that interval. The Zoom in button
+zooms around the centre and Reset zoom returns to the selected live window.
+Each history bucket contributes its end reading. A weighted average smooths
+nearby gauge and rate readings where the history is continuous. Cumulative
+counts and the endpoints of each recorded run keep their exact readings.
+Rates use actual deliveries and time. Shaded spans indicate missing history.
 
 The server publishes an initial sample, a sample every five simulation seconds
 and a final partial interval. Deaths, deposits and villager-count changes

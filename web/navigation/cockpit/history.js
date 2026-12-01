@@ -70,3 +70,28 @@ function niceMax(value) {
   for (const step of [1, 2, 2.5, 5, 10]) if (value <= base * step) return base * step;
   return value;
 }
+
+// Each archive bucket already has a representative end reading. Drawing its
+// extrema in sequence reintroduces spikes as buckets get wider at overview scale.
+export function historyPoints(rows, source, range, smooth) {
+  const points = [];
+  for (const row of rows) {
+    const samples = source(row);
+    const sample = samples?.at(-1);
+    if (!sample) continue;
+    const [tick, value] = sample;
+    const first = samples[0];
+    if (!points.length && first[0] >= range.from && first[0] < tick) points.push([...first, true]);
+    const prior = points.at(-1);
+    const split = !prior || prior[1] == null || range.gaps.some(([start, end]) => prior[0] < end && start < tick);
+    points.push([tick, value, split]);
+  }
+  if (!smooth) return points;
+  // A three-bucket weighted average smooths local zigzags without inventing
+  // readings at either end of a recorded run.
+  return points.map(([tick, value, split], i) => {
+    const next = points[i + 1];
+    if (split || value == null || !next || next[1] == null || next[2]) return points[i];
+    return [tick, (points[i - 1][1] + 2 * value + next[1]) / 4, split];
+  });
+}
