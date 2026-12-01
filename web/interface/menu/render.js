@@ -2,6 +2,7 @@ import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { artReady, entityIcon, icon, playerTint } from '/interface/ui-art.js';
 import { renderSelectionIcons } from '/interface/selection-grid.js';
+import { playerLabel } from '/interface/diplomacy/civilisations.js';
 import { gridKeys } from './layout.js';
 
 export { escapeMarkup } from '/interface/selection-grid.js';
@@ -42,7 +43,10 @@ export function selectionCard() {
   return (card, selected) => {
     const { type, kind, count, first } = card;
     const health = count === 1 && card.hp != null;
-    for (const key of ['name', 'owner', 'task', 'load']) text('selection-' + key, card[key] ?? '');
+    for (const key of ['name', 'task', 'load']) text('selection-' + key, card[key] ?? '');
+    const player = first?.player >= 0 && selected.every(actor => actor.player === first.player)
+      ? first.player : undefined;
+    playerLabel(byId('selection-owner'), card.owner ?? '', player);
     renderFields({
       selection: { 'data-count': count, 'data-kind': kind ?? '', 'data-owned': Boolean(card.owned), 'data-type': type },
       'selection-empty': { hidden: Boolean(count) },

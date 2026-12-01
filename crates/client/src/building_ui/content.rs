@@ -25,6 +25,7 @@ thread_local! {
 #[wasm_bindgen(module = "/src/game_assets/manifest.js")]
 extern "C" {
     fn install_research_tooltips(tooltips: &JsValue);
+    fn install_civilisation_world(world: Option<u64>);
     #[wasm_bindgen(catch)]
     fn parse_content(bytes: &[u8], actor_count: usize) -> Result<Array, JsValue>;
 }
@@ -53,6 +54,7 @@ pub(crate) fn native_roster() -> Option<Arc<NativeBrowserContent>> {
 }
 
 pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
+    install_civilisation_world(Some(world));
     let key = Some((world, primary));
     if EXPECTED_SEAT.replace(key) == key {
         return;
@@ -93,6 +95,10 @@ pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
             }
         }
     });
+}
+
+pub(crate) fn clear_civilisation_world() {
+    install_civilisation_world(None);
 }
 pub(crate) fn sprites() -> &'static [ActorSource] {
     get().actors

@@ -66,11 +66,14 @@ impl GameWorld {
                 } if resource == kind => total * u32::from(percent) / 100,
                 _ => total,
             });
+        let factor = self.civilisation_gather_multiplier(player, resource);
+        let percent =
+            u32::try_from(u64::from(percent) * u64::from(factor) / 10_000).unwrap_or(u32::MAX);
         let base = u32::from(crate::VILLAGE_RULES.gather_hundredths_per_second[resource as usize]);
         if percent.is_multiple_of(100) {
-            (base * (percent / 100), 100)
+            (base.saturating_mul(percent / 100), 100)
         } else {
-            (base * percent, 10_000)
+            (base.saturating_mul(percent), 10_000)
         }
     }
 
@@ -213,6 +216,7 @@ impl GameWorld {
             | TechEffect::FarmFoodAndCarry { .. }
             | TechEffect::VillagerEconomy { .. } => {}
             TechEffect::AgeUp(age) => {
+                self.civilisation_age_resources(player, age);
                 if let Some(state) = self.economy.players.get_mut(&player) {
                     state.age = age;
                 }

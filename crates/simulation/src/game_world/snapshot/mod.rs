@@ -260,6 +260,9 @@ impl GameWorld {
             self.economy.players.insert(player.player, *player);
         }
         self.diplomacy.restore(&snapshot.stances);
+        for player in &snapshot.players {
+            self.refresh_team_bonuses(player.player);
+        }
         self.diplomacy.history = snapshot.diplomacy_history.clone();
         self.diplomacy.conquests = snapshot.conquests.clone();
         self.diplomacy

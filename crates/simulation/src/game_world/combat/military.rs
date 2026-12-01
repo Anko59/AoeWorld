@@ -214,16 +214,19 @@ impl GameWorld {
     }
     pub(super) fn unit_state_stats(&self, unit: &crate::GameUnit) -> UnitCombat {
         let economy = self.economy.players.get(&unit.player);
-        if unit.kind.is_imported()
+        let mut stats = if unit.kind.is_imported()
             && let Some(row) = self.imported_unit_stats(unit.player, unit.kind)
         {
-            return row.researched_combat(economy.map_or(0, |p| p.researched));
-        }
-        apply_research_stats(
-            *self.base_unit_stats(unit.player, unit.kind),
-            economy.is_some_and(|p| p.age >= crate::Age::Feudal),
-            economy.map_or(0, |p| p.researched),
-        )
+            row.researched_combat(economy.map_or(0, |p| p.researched))
+        } else {
+            apply_research_stats(
+                *self.base_unit_stats(unit.player, unit.kind),
+                economy.is_some_and(|p| p.age >= crate::Age::Feudal),
+                economy.map_or(0, |p| p.researched),
+            )
+        };
+        stats.los = self.team_sight(unit.player, unit.kind, stats.los);
+        stats
     }
 
     pub fn building_attack(&self, player: PlayerId, kind: BuildingKind) -> Option<BuildingAttack> {

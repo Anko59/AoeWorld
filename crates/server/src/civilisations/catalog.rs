@@ -31,13 +31,16 @@ impl Catalog {
     }
 
     pub(super) fn from_pack(
-        pack: CivilisationPack,
+        mut pack: CivilisationPack,
         emblem_directory: PathBuf,
     ) -> Result<Self, String> {
         if !hex_digest(&pack.dat_blake3)
             || !(1..=MAX_CIVILISATIONS).contains(&pack.civilisations.len())
         {
             return Err("invalid civilisation catalogue header".into());
+        }
+        for civilisation in &mut pack.civilisations {
+            civilisation.apply_passive_objects()?;
         }
         let slots = super::imported::Slots::by_era(&pack.civilisations)?;
         let mut civs = BTreeMap::new();
@@ -54,6 +57,9 @@ impl Catalog {
                 return Err(format!("invalid civilisation catalogue entry {id}"));
             }
             let mut rules = civilisation.compile_rules();
+            rules.set_name(civilisation.name.clone());
+            civilisation.apply_passive_economy(&mut rules);
+            civilisation.apply_team_sight(&mut rules);
             civilisation.compile_imported(&slots[civilisation.era.as_str()], &mut rules)?;
             rules
                 .validate()

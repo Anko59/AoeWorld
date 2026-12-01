@@ -10,6 +10,7 @@ import { initPause } from '/interface/pause.js';
 import { initSaveGame } from '/interface/saves.js';
 import { initRelics } from '/interface/relics/panel.js';
 import { initDiplomacy } from '/interface/diplomacy/panel.js';
+import { initPlayerCivilisations } from '/interface/diplomacy/civilisations.js';
 import { initActivity } from '/interface/activity/panel.js';
 // Original interface artwork and DOM presentation. Authoritative values arrive
 // from Rust at most four times per second; no frame loop or gameplay rules here.
@@ -18,6 +19,7 @@ const byId = id => document.getElementById(id);
 const text = (id,value) => { const node = byId(id); if (node) set(node, 'textContent', String(value)); };
 
 export function initInterface() {
+  initPlayerCivilisations();
   initBuildings();
   initActivity();
   initRelics();

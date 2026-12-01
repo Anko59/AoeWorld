@@ -13,7 +13,7 @@ use std::io::Read;
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/civilisations", get(roster))
-        .route("/civilisations/match", get(active))
+        .route("/civilisations/match/{world}", get(active))
         .route(
             "/civilisations/match/rules/{world}/{primary}",
             get(client_rules),
@@ -63,19 +63,35 @@ async fn detail(
     Ok(Json(summary))
 }
 
-async fn active(State(state): State<AppState>) -> Json<Vec<Value>> {
+async fn active(
+    State(state): State<AppState>,
+    Path(world_id): Path<u64>,
+) -> Result<Json<Vec<Value>>, StatusCode> {
     let service = state.gameplay.read().await.clone();
+    if service.world_id() != world_id {
+        return Err(StatusCode::NOT_FOUND);
+    }
     let world = service.world.read().await;
-    Json(
+    Ok(Json(
         service
             .slots
             .iter()
             .filter_map(|slot| {
-                let civilisation = world.civilisation_id(slot.player)?;
-                Some(json!({ "player": slot.player.0, "civilisation": civilisation }))
+                let rules = world.civilisation_rules(slot.player)?;
+                let id = rules.id();
+                let name = rules.name()?;
+                let emblem = state
+                    .skirmish
+                    .catalog
+                    .as_ref()
+                    .filter(|catalog| catalog.civs.contains_key(&id))
+                    .map(|_| format!("/civilisations/{id}/emblem"));
+                Some(json!({
+                    "player": slot.player.0, "civilisation": id, "name": name, "emblem": emblem,
+                }))
             })
             .collect(),
-    )
+    ))
 }
 
 async fn client_rules(

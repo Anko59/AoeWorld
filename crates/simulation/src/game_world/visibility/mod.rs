@@ -347,7 +347,8 @@ impl GameWorld {
         Some((
             u.player,
             u.position.tile_floor(),
-            los.saturating_sub(2 * u8::from(u.holds_relic)),
+            self.team_sight(u.player, u.kind, los)
+                .saturating_sub(2 * u8::from(u.holds_relic)),
         ))
     }
 

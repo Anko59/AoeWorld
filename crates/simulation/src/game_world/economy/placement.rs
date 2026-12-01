@@ -324,8 +324,9 @@ impl GameWorld {
             .map_or(UnitKind::Scout, |rules| rules.starting_scout());
         let scout = self.spawn_kind(player, kind, position(scout_tile)?)?;
         self.place_town_center(player, origin)?;
+        let stockpile = self.civilisation_starting_stockpile(player);
         if let Some(state) = self.economy.players.get_mut(&player) {
-            state.stockpile = VILLAGE_RULES.starting_stockpile;
+            state.stockpile = stockpile;
             state.clear_funded_shortage();
         }
         for tile in perimeter
