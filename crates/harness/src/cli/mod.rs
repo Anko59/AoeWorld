@@ -53,6 +53,8 @@ enum Command {
     BenchmarkPoolCheck,
     /// Play the nightly benchmark game on the place of the day and keep its stages (`make benchmark-stages`).
     BenchmarkStages(game_score::stages::Options),
+    /// Write a save of a real game as a stage list (`make benchmark-stage-from-save`).
+    BenchmarkStageFromSave(game_score::stages::save::Options),
     /// The nightly benchmark game's plan: the place of the day, its map, the key of the game code.
     BenchmarkNightlyPlan,
     /// Fetch the map of a place from the private draft release `benchmark-pool`.

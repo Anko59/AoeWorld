@@ -77,6 +77,12 @@ benchmark-pool-steps:
 benchmark-stages: job-bootstrap
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
 
+# A save of a real game as a stage list (docs/scale/benchmark-stages.md). BENCHMARK_STAGE_FROM_SAVE_ARGS:
+# --save <dir>/<id>.save --package-directory <dir> --stage early|middle|late --place <name> [--out <dir>].
+.PHONY: benchmark-stage-from-save
+benchmark-stage-from-save: job-bootstrap
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- benchmark-stage-from-save $(BENCHMARK_STAGE_FROM_SAVE_ARGS)
+
 # The nightly workflow's steps around benchmark-stages (.github/workflows/benchmark-nightly.yml): the plan of
 # the night, the map of the place from the private draft release (needs GH_TOKEN), the morning summary.
 benchmark-nightly-plan: orchestrator-tools

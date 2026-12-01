@@ -6,6 +6,7 @@
 //! checkpoint and plays on. The AIs start again from what they own, exactly as a pull request does
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
 pub(crate) mod nightly;
+pub(crate) mod save;
 #[cfg(test)]
 mod tests;
 
