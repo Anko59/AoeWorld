@@ -55,6 +55,25 @@ fn outside_linux_there_is_no_hardware_counter_to_open() {
 }
 
 #[test]
+fn an_uncounted_probe_counts_nothing_and_keeps_spans_to_its_thread() {
+    let probe = Probe::uncounted().unwrap();
+    assert_eq!(probe.read().unwrap(), 0);
+    assert_eq!(probe.sample().unwrap().instructions, 0);
+    // A span on another thread (a pool worker) is detached: it never touches the call stack the
+    // simulation thread keeps, so concurrent spans cannot corrupt it.
+    let other = probe.clone();
+    std::thread::spawn(move || {
+        let span = other.span("terrain_point");
+        drop(span);
+    })
+    .join()
+    .unwrap();
+    assert!(probe.navigation_calls().is_empty());
+    assert_eq!(probe.check(), Ok(()));
+    assert_eq!(probe.finish().unwrap(), 0);
+}
+
+#[test]
 #[ignore = "requires a hardware PMU; run make save-replay-counter-check"]
 fn hardware_counter_is_user_only_thread_local_and_fully_scheduled() {
     let probe = Probe::open().unwrap();
