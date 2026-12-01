@@ -61,8 +61,10 @@ export default defineConfig({
     },
     {
       name: "firefox-webgl2",
-      testMatch:
+      testMatch: [
         /[\\/]rendering[\\/](?:startup|placement)\.play\.spec\.ts$|[\\/]village[\\/](?:(?:input|formations|steward)[\\/][^\\/]+|production[\\/](?:rally|reseed|auto-scout)|castle[\\/]castle)\.play\.spec\.ts$|[\\/]proofs[\\/]ui-panel\.spec\.ts$/,
+        /[\\/]memory[\\/]native-sprites\.spec\.ts$/,
+      ],
       use: {
         ...nativeDevice("Desktop Firefox"),
         launchOptions: { firefoxUserPrefs: { "webgl.force-enabled": true } },

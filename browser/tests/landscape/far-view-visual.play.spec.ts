@@ -3,7 +3,6 @@ import { PNG } from "pngjs";
 import { test } from "../../server.js";
 
 // Native ids resolve through DAT recipes; the fixture supplies two compositions.
-const slps = [109, 82];
 const solid = (rgba: [number, number, number, number]) => {
   const png = new PNG({ width: 128, height: 128 });
   for (let i = 0; i < png.data.length; i += 4) png.data.set(rgba, i);
@@ -13,26 +12,6 @@ const solid = (rgba: [number, number, number, number]) => {
 test("the far view paints terrain and real building sprites, not a black plane with chips", async ({
   page,
 }) => {
-  const frames = slps.map((slp) => ({
-    source: `fixture:${slp}`,
-    frame: 0,
-    native: null,
-    page: 0,
-    x: 0,
-    y: 0,
-    width: 96,
-    height: 96,
-    anchor_x: 48,
-    anchor_y: 80,
-  }));
-  await page.route("**/asset-pack/buildings/manifest.json", (route) =>
-    route.fulfill({
-      json: {
-        frames,
-        pages: [{ color: "color-000.png", player: "player-000.png" }],
-      },
-    }),
-  );
   await page.route("**/asset-pack/buildings/color-000.png", (route) =>
     route.fulfill({
       contentType: "image/png",
@@ -41,12 +20,6 @@ test("the far view paints terrain and real building sprites, not a black plane w
   );
   await page.route("**/asset-pack/buildings/player-000.png", (route) =>
     route.fulfill({ contentType: "image/png", body: solid([200, 0, 0, 255]) }),
-  );
-  await page.route("**/pkg/aoe_client.js", (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: "export function strategic_building_parts() { return new Float64Array([109,1,0,0,0,82,1,1,0,0]); }",
-    }),
   );
   await page.route("**/landscape-test", (route) =>
     route.fulfill({
@@ -65,6 +38,28 @@ test("the far view paints terrain and real building sprites, not a black plane w
     const s = initStrategic(
       { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
       { records: () => [], revision: () => 0 },
+    );
+    s.installSprites(
+      new Map(
+        [109, 82].map((id) => [
+          id,
+          [
+            {
+              frame: {
+                x: 0,
+                y: 0,
+                width: 96,
+                height: 96,
+                anchor_x: 48,
+                anchor_y: 80,
+                images: ["buildings/color-000.png", "buildings/player-000.png"],
+              },
+              dx: 0,
+              dy: 0,
+            },
+          ],
+        ]),
+      ),
     );
     // Grass everywhere: a raster is available, so the plane must not be black.
     const raster = paintTerrain({

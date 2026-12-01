@@ -13,7 +13,7 @@ import { artReady, kindSprite, trainingKinds } from '/interface/ui-art.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
 import { createSpace } from '/navigation/landscape/space.js';
-import { onSprites } from '/navigation/landscape/sprites.js';
+import { installSprites, onSprites } from '/navigation/landscape/sprites.js';
 
 // A backend-independent, cached strategic plane. The detailed renderer keeps
 // its GPU/context alive, but emits no terrain, resources or sprites at these LODs.
@@ -48,7 +48,7 @@ export function initStrategic(fog, actors) {
   const resourceMarkers = initResourceMarkers();
   const portrait = kind => kindSprite(trainingKinds[kind]);
   artReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
-  onSprites(() => { modelRevision++; previous = ''; if (lastState) frame(lastState); });
+  onSprites(() => { modelRevision++; previous = ''; if (lastState && !canvas.hidden) frame(lastState); });
   const layerChanged = () => {
     modelRevision++;
     if (lastState) frame(lastState);
@@ -208,7 +208,7 @@ export function initStrategic(fog, actors) {
       if (next === modelSignature) return;
       modelSignature = next; tokens.update(a, e, b, portraits); modelRevision++;
   }
-  return { frame, pick, present,
+  return { frame, pick, present, installSprites,
     visibleUnits: () => canvas.hidden ? null : representedUnits,
     navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
     // All arrays are the bounded, authorized HUD stream. Aggregate jobs once

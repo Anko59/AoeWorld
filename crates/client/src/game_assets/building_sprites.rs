@@ -22,7 +22,7 @@ pub(super) async fn append_category(
     let Some(bytes) = fetch_optional(&path).await? else {
         return Ok(false);
     };
-    merge(manifest, decode_manifest(&bytes)?, prefix)?;
+    merge(manifest, manifest::decode(bytes)?, prefix)?;
     Ok(true)
 }
 

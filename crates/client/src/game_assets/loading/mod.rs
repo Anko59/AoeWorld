@@ -11,14 +11,16 @@ pub(crate) async fn load(
     sink: &mut dyn AtlasSink,
 ) -> Result<(GameArt, [u8; 3], Option<NativeFrames>), JsValue> {
     let team = team_colour();
-    let bytes = fetch("/asset-pack/manifest.json").await?;
-    let mut manifest = decode_manifest(&bytes)?;
+    let bytes = fetch_optional("/asset-pack/manifest.json")
+        .await?
+        .ok_or_else(missing_pack)?;
+    let mut manifest = manifest::decode(bytes)?;
     manifest.buildings =
         recipes::decode(&manifest.building_data, &manifest.frames).map_err(error)?;
     building_sprites::overlay(&mut manifest).await?;
     let civilisation_art = civilisations::load(&mut manifest).await?;
-    // The DTO owns its used strings; release raw JSON before PNG decode awaits.
-    drop(bytes);
+    // The strategic view also needs buildings that the gameplay atlas filters out.
+    let thumbnails = native::far::thumbnails(&manifest)?;
     let prepared = prepare::prepare(manifest, team, civilisation_art.as_ref())?;
     streaming::Input {
         pages: prepared.pages,
@@ -32,6 +34,7 @@ pub(crate) async fn load(
     }
     .upload(sink)
     .await?;
+    native::far::install_thumbnails(&thumbnails);
     civilisations::install(civilisation_art);
     Ok((prepared.art, team, prepared.native))
 }

@@ -124,6 +124,8 @@ export interface MemorySnapshot {
     scene_bytes: number;
     render_frame_bytes: number;
     units: number;
+    native_chunk_bytes: number;
+    native_resident_frames: number;
     native_failed?: number;
     unit_bytes: number;
     interpolation_bytes: number;

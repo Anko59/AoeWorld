@@ -235,6 +235,9 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             matches!(&client.renderer, GameRenderer::WebGl(gl) if gl.frame_backlogged());
         let detailed_view =
             !controls::navigation::overview_active() && !strategic::render(&mut client);
+        if !detailed_view && let Some(native) = &mut client.native {
+            native.suspend();
+        }
         let scene = if detailed_view && !backlogged {
             #[cfg(feature = "frame-bench")]
             let _terrain = perf::Scope::stage(3);

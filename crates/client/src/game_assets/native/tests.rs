@@ -107,16 +107,22 @@ fn native_selection_shares_payloads_without_merging_semantic_geometry_or_mask_mo
 }
 
 #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
-let native_original_fetch;
+let native_original_fetch, native_last_request;
 export function native_response(bytes,declared) {
  native_original_fetch=window.fetch;
- window.fetch=async()=>new Response(bytes.slice(),{status:200,headers:{'Content-Length':String(declared)}});
+ const payload=bytes.slice(); native_last_request='';
+ window.fetch=async(url, options)=>{
+   native_last_request=String(url)+' '+(options?.cache ?? 'default');
+   return new Response(payload.slice(),{status:200,headers:{'Content-Length':String(declared)}});
+ };
 }
+export function native_request_policy(){return native_last_request;}
 export function native_restore_fetch(){window.fetch=native_original_fetch;}
 ")]
 extern "C" {
     fn native_response(bytes: &[u8], declared: u32);
     fn native_restore_fetch();
+    fn native_request_policy() -> String;
 }
 
 #[wasm_bindgen_test]
@@ -128,11 +134,11 @@ async fn native_fetch_enforces_declared_and_streamed_bytes_before_acceptance() {
         (vec![1, 2, 3], 4, 3, false),
     ] {
         native_response(&bytes, declared);
-        let result = fetch_chunk("frames-0000.bin", expected).await;
+        let result = fetch_chunk("frames-0000.bin", expected, &"a".repeat(64), false).await;
         native_restore_fetch();
         assert_eq!(result.is_ok(), valid);
         if valid {
-            assert_eq!(js_sys::Uint8Array::new(&result.unwrap()).to_vec(), bytes);
+            assert_eq!(result.unwrap().to_vec(), bytes);
         }
     }
 }
@@ -324,13 +330,10 @@ async fn native_fetch_accepts_only_the_current_pack_component_paths() {
         "buildings/actors/frames-0000.bin",
     ] {
         native_response(&[1, 2, 3], 3);
-        let result = fetch_chunk(name, 3).await;
+        let result = fetch_chunk(name, 3, &"a".repeat(64), false).await;
         native_restore_fetch();
         assert!(result.is_ok(), "current component path rejected: {name}");
-        assert_eq!(
-            js_sys::Uint8Array::new(&result.unwrap()).to_vec(),
-            [1, 2, 3]
-        );
+        assert_eq!(result.unwrap().to_vec(), [1, 2, 3]);
     }
     for name in [
         "actors/frames-0000.bin",
@@ -342,8 +345,38 @@ async fn native_fetch_accepts_only_the_current_pack_component_paths() {
         "buildings/actors/frames-0000.bin/extra",
     ] {
         native_response(&[1, 2, 3], 3);
-        let result = fetch_chunk(name, 3).await;
+        let result = fetch_chunk(name, 3, &"a".repeat(64), false).await;
         native_restore_fetch();
         assert!(result.is_err(), "unsafe component path accepted: {name}");
     }
+}
+
+#[wasm_bindgen_test]
+fn downloads_follow_visible_animation_sources_and_late_hidden_responses_are_released() {
+    let chunks = (0..3)
+        .map(|id| FrameChunk::from_bytes(format!("frames-{id}.bin"), &[id]).unwrap())
+        .collect();
+    let mut native = NativeFrames::new(chunks, (0..3).map(|id| cell(id, 1)).collect(), 8).unwrap();
+    native.sources.record(1, 0, 0);
+    native.sources.record(2, 0, 1);
+    native.sources.record(3, 1, 2);
+    assert_eq!(native.requests(&[1, 2, 3]).unwrap(), vec![0, 1, 2]);
+    for id in 0..3 {
+        native.accept(id, vec![id as u8]).unwrap();
+    }
+    native.retain_demand([1].into_iter()).unwrap();
+    assert!(native.encoded[0].is_some());
+    assert!(
+        native.encoded[1].is_some(),
+        "next pose of the visible source"
+    );
+    assert!(native.encoded[2].is_none(), "source from the old view");
+    assert_eq!(native.requests(&[3]).unwrap(), vec![2]);
+    native.suspend();
+    assert_eq!(native.cached_bytes(), 0);
+    native.completed.borrow_mut().push((2, Ok(vec![2])));
+    native.suspend();
+    assert!(native.inflight.is_empty());
+    assert!(native.completed.borrow().is_empty());
+    assert_eq!(native.requests(&[3]).unwrap(), vec![2]);
 }

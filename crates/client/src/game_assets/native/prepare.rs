@@ -12,6 +12,8 @@ pub(in crate::game_assets) fn prepare(
 ) -> Result<Option<NativeFrames>, JsValue> {
     let mut cells = Vec::new();
     // Lookup only: IDs and the cell vector keep first semantic encounter order.
+    let mut source_ids = HashMap::new();
+    let mut sources = demand::Sources::default();
     let mut identities = HashMap::new();
     for (semantic, &index) in selected.iter().chain(civilisation).enumerate() {
         let f = &manifest.frames[index];
@@ -32,15 +34,19 @@ pub(in crate::game_assets) fn prepare(
             identities.insert(cell, id);
             id
         };
+        let next = source_ids.len() as u32;
+        let source = *source_ids.entry(f.source.as_str()).or_insert(next);
+        sources.record(id, source, location.chunk);
         records[semantic].stream = id;
     }
     if cells.is_empty() {
         return Ok(None);
     }
-    NativeFrames::new(
+    let mut native = NativeFrames::new(
         manifest.chunks.clone(),
         cells,
         placement::pages(placements) as u16,
-    )
-    .map(Some)
+    )?;
+    native.sources = sources;
+    Ok(Some(native))
 }
