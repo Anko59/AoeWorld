@@ -83,8 +83,9 @@ pub(crate) struct Outcome {
     pub section: String,
     /// The same, for the terminal.
     pub terminal: String,
-    /// Why the run is a fault: the game crashed, or two runs of one game differed. Never a number
-    /// that moved.
+    /// Why the run is a fault: the game crashed, two runs of one game differed, or a number crossed
+    /// a limit of `rows.json` (or a limit stands without seven days of still `dev` numbers). Never
+    /// a number that moved without a limit.
     pub fault: Option<String>,
     /// The fault is a crash.
     pub crashed: bool,

@@ -77,3 +77,23 @@ measured on the same map. `gates/benchmark/browser-rows.json` names and orders t
 fails when the benchmark records a counter the file has no row for. A new counter takes one line
 in `crates/rendering/src/frame_cost/mod.rs` or `browser/bench/counters.mjs`, and one row there.
 CI renders in software, so these rows say nothing about frame rate.
+
+## Limits
+
+A pull request fails on a fault only: the game crashed, or two runs of one game played
+different games (#1109 step 9). A number that moved never fails it, unless its row carries a
+limit:
+
+```json
+{"path": "size.units", "label": "...", "kind": "effect", "better": "neither",
+ "limits": [{"scenario": "stage-early", "window": "measure", "above": 6000}]}
+```
+
+A limit is `above` or `below`, for one window of a stage scenario (`measure` when omitted);
+`rows.json` refuses any other. The stage job of that scenario fails when the pull request's
+number crosses it or is missing. A row may carry a limit only after 7 days of stable numbers:
+the same job reads `dev`'s reference entries (kept 30 days). `dev` stores one only when its game
+state changes, so the number held still when the entry in force 7 days ago and every entry since
+lie within the number's tolerance (`game_score/scenarios/spread.json`, 25% for an unmeasured
+number). Otherwise the job fails, and it fails too when `dev`'s entries cannot be read. No row
+carries a limit yet.
