@@ -1,6 +1,7 @@
 //! Candidate sites are ranked using the fog-filtered view of their approaches.
 use aoe_sdk::{BuildingKind, TileCoord, TileRect};
 
+use crate::blackboard::BuildSiteApproach;
 use crate::context::Context;
 use crate::geometry::dist2;
 use crate::view::Tile;
@@ -13,27 +14,67 @@ pub(super) fn select(
     radius: i32,
     gap: i32,
 ) -> Option<Tile> {
-    let name = format!("{kind:?}");
-    let mut preferred = None;
-    let mut unseen = None;
-    let mut skipped = Vec::new();
-    // Earlier managers can spend the whole land budget. In that case the
-    // server judges the candidate, as it does when terrain is missing.
-    let no_land_budget = ctx.land_budget_exhausted();
-    for (reach, spacing) in [
+    let layers = [
         (radius, gap),
         (radius, 0),
         (2 * radius, gap),
         (3 * radius, 0),
-    ] {
+    ];
+    if ctx.site_queries() >= ctx.config.site_queries_per_decision {
+        return None;
+    }
+    let key = (kind, near, radius, gap);
+    // Earlier managers can spend the whole land budget. In that case the
+    // server judges the candidate, as it does when terrain is missing.
+    if kind == BuildingKind::Dock || ctx.land_budget_exhausted() {
+        let site = layers
+            .into_iter()
+            .find_map(|(reach, spacing)| ctx.find_build_site(kind, near, reach, spacing));
+        if site.is_some() {
+            ctx.board.build_site_searches.remove(&key);
+        }
+        return site;
+    }
+
+    let tick = ctx.tick;
+    let timeout = ctx.config.plan_timeout_seconds * ctx.hz();
+    ctx.board
+        .build_site_searches
+        .retain(|_, search| tick.saturating_sub(search.last_used) < timeout);
+    let mut search = ctx
+        .board
+        .build_site_searches
+        .remove(&key)
+        .unwrap_or_default();
+    let origins: Vec<Tile> = ctx
+        .villagers
+        .iter()
+        .filter(|builder| builders.contains(&builder.id))
+        .map(|builder| builder.tile())
+        .collect();
+    let name = format!("{kind:?}");
+    let mut temporary = Vec::new();
+    for &tile in &search.skipped {
+        exclude(ctx, &name, tile, &mut temporary);
+    }
+
+    let mut preferred = None;
+    let mut unseen = None;
+    let mut exhausted = false;
+    while ctx.site_queries() < ctx.config.site_queries_per_decision {
+        let (reach, spacing) = layers[search.phase];
         let Some(found) = ctx.find_build_site(kind, near, reach, spacing) else {
+            search.approach = None;
+            search.phase += 1;
+            if search.phase == layers.len() {
+                // The widest layer with no spacing includes every other layer.
+                // A fresh sweep can reconsider sites as terrain and builders change.
+                exhausted = true;
+                break;
+            }
             continue;
         };
-        if kind == BuildingKind::Dock || no_land_budget {
-            preferred = Some(found);
-            break;
-        }
-        match approach(ctx, kind, found, builders) {
+        match approach(ctx, kind, found, &origins, &mut search.approach) {
             Approach::Proven => {
                 preferred = Some(found);
                 break;
@@ -42,27 +83,46 @@ pub(super) fn select(
                 unseen.get_or_insert(found);
             }
             Approach::Unproven => {}
+            Approach::Pending => break,
         }
-        // Exclude the site for the rest of this decision. Even a failed
-        // route on observed ground can change when a worker moves.
-        let key = (name.clone(), found.0, found.1);
-        if ctx.board.bad_sites.insert(key.clone()) {
-            skipped.push(key);
-        }
+        search.approach = None;
+        search.skipped.insert(found);
+        exclude(ctx, &name, found, &mut temporary);
+        search.phase = (search.phase + 1) % layers.len();
     }
-    for key in &skipped {
+    for key in &temporary {
         ctx.board.bad_sites.remove(key);
     }
-    preferred.or(unseen)
+    let site = preferred.or(unseen);
+    if site.is_none() && !exhausted {
+        search.last_used = tick;
+        ctx.board.build_site_searches.insert(key, search);
+    }
+    site
+}
+
+/// Let the site finder skip a candidate without recording a server refusal.
+fn exclude(ctx: &mut Context<'_>, name: &str, tile: Tile, temporary: &mut Vec<(String, i32, i32)>) {
+    let key = (name.to_owned(), tile.0, tile.1);
+    if ctx.board.bad_sites.insert(key.clone()) {
+        temporary.push(key);
+    }
 }
 
 enum Approach {
     Proven,
     Unseen,
     Unproven,
+    Pending,
 }
 
-fn approach(ctx: &mut Context<'_>, kind: BuildingKind, site: Tile, builders: &[u32]) -> Approach {
+fn approach(
+    ctx: &mut Context<'_>,
+    kind: BuildingKind,
+    site: Tile,
+    origins: &[Tile],
+    pending: &mut Option<BuildSiteApproach>,
+) -> Approach {
     let (x, y) = site;
     let footprint = TileRect::from_xywh(x, y, kind.side(), kind.depth());
     let right = footprint.max.x;
@@ -86,30 +146,36 @@ fn approach(ctx: &mut Context<'_>, kind: BuildingKind, site: Tile, builders: &[u
         }
     }
     let mut probes = Vec::new();
-    for builder in &ctx.villagers {
-        if !builders.contains(&builder.id) {
-            continue;
-        }
-        let from = builder.tile();
+    for &from in origins {
         if ctx.world.land_known(from) {
-            probes.extend(
-                known
-                    .iter()
-                    .map(|&at| (!side_entries.contains(&at), dist2(from, at), from, at)),
-            );
+            probes.extend(known.iter().map(|&at| (from, at)));
         } else {
             unseen = true;
         }
     }
     // Try one entry per side first, then other tiles around the perimeter.
     // The existing land budget leaves further checks for another decision.
-    probes.sort_unstable();
+    probes.sort_unstable_by_key(|&(from, at)| {
+        (!side_entries.contains(&at), dist2(from, at), from, at)
+    });
     probes.dedup();
-    for (_, _, from, at) in probes {
+    let (start, changed) = match pending.as_ref().filter(|check| check.site == site) {
+        Some(check) if check.probes == probes => (check.next, false),
+        Some(check) => (0, check.next > 0),
+        None => (0, false),
+    };
+    for (next, &(from, at)) in probes.iter().enumerate().skip(start) {
         match ctx.land_access(from, at) {
             Some(true) => return Approach::Proven,
             Some(false) => {}
-            None => break,
+            None if unseen => return Approach::Unseen,
+            // After retrying the changed approach, let later candidates get a
+            // turn even when the crew keeps moving between decisions.
+            None if changed => return Approach::Unproven,
+            None => {
+                *pending = Some(BuildSiteApproach { site, probes, next });
+                return Approach::Pending;
+            }
         }
     }
     if unseen {

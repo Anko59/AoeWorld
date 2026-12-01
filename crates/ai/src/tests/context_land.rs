@@ -350,3 +350,112 @@ fn failed_routes_on_observed_ground_defer_construction_without_blacklisting() {
     assert!(seat.orders.is_empty());
     assert!(board.bad_sites.is_empty());
 }
+
+#[test]
+fn construction_search_resumes_past_four_unreachable_sites() {
+    let mut world = world();
+    world.route_fn = Some(Box::new(|from, to| {
+        (to.0 == 89).then(|| FakeWorld::straight(from, to))
+    }));
+    let mut board = Blackboard::default();
+    let config = Config::default();
+
+    let mut built = None;
+    for tick in [100, 110, 120, 130, 140] {
+        world.tick = tick;
+        let (placed, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+            let builder = ctx.villagers[0].id;
+            crate::play::constructor::place(ctx, BuildingKind::House, (80, 50), &[builder], None, 1)
+        });
+        if placed.unwrap() {
+            built = seat.orders.iter().find_map(|order| match order {
+                aoe_sdk::Order::Build { origin, .. } => Some((origin.x, origin.y)),
+                _ => None,
+            });
+            break;
+        }
+    }
+
+    assert_eq!(built, Some((87, 53)), "the fifth site has a reachable edge");
+    assert!(board.bad_sites.is_empty(), "none was refused by the server");
+}
+
+#[test]
+fn construction_search_widens_when_each_decision_has_one_site_query_left() {
+    let mut world = world();
+    world.site_fn = Some(Box::new(|_, near, reach, _| {
+        (reach >= 36).then_some((near.0 + 25, near.1))
+    }));
+    let mut board = Blackboard::default();
+    let config = Config::default();
+
+    let built = [100, 110, 120, 130].into_iter().any(|tick| {
+        world.tick = tick;
+        let (placed, _) = with_context(&world, &[], &mut board, &config, |ctx| {
+            for _ in 1..config.site_queries_per_decision {
+                ctx.find_build_site(BuildingKind::Mill, (80, 50), 10, 0);
+            }
+            let builder = ctx.villagers[0].id;
+            crate::play::constructor::place(ctx, BuildingKind::House, (80, 50), &[builder], None, 1)
+        });
+        placed.unwrap()
+    });
+
+    assert!(
+        built,
+        "a completed local search should widen on a later decision"
+    );
+}
+
+#[test]
+fn construction_search_resumes_an_approach_after_the_route_cache_expires() {
+    let mut world = world();
+    world.route_fn = Some(Box::new(|from, to| {
+        (to == (85, 54)).then(|| FakeWorld::straight(from, to))
+    }));
+    let mut board = Blackboard::default();
+    let config = Config {
+        land_queries_per_decision: 1,
+        land_retry_seconds: 1,
+        ..Config::default()
+    };
+
+    let built = (1..=12).any(|decision| {
+        world.tick = decision * u64::from(world.tick_hz);
+        let (placed, _) = with_context(&world, &[], &mut board, &config, |ctx| {
+            let builder = ctx.villagers[0].id;
+            crate::play::constructor::place(ctx, BuildingKind::House, (80, 50), &[builder], None, 1)
+        });
+        placed.unwrap()
+    });
+
+    assert!(
+        built,
+        "the search should reach an approach beyond its first probe"
+    );
+}
+
+#[test]
+fn construction_search_advances_when_the_builder_moves_between_probes() {
+    let mut world = world();
+    world.route_fn = Some(Box::new(|from, to| {
+        (to.0 == 89).then(|| FakeWorld::straight(from, to))
+    }));
+    let mut board = Blackboard::default();
+    let config = Config {
+        land_queries_per_decision: 1,
+        ..Config::default()
+    };
+
+    let built = (0..12).any(|decision| {
+        world.tick = 100 + decision * 10;
+        world.units[0].x = 200 + decision as i32;
+        let (placed, _) = with_context(&world, &[], &mut board, &config, |ctx| {
+            let builder = ctx.villagers[0].id;
+            crate::play::constructor::place(ctx, BuildingKind::House, (80, 50), &[builder], None, 1)
+        });
+        placed.unwrap()
+    });
+
+    assert!(built, "a moving builder should still consider later sites");
+}
