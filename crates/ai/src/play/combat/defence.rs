@@ -140,7 +140,7 @@ impl CombatManager {
                     .then(a.id.cmp(&b.id))
             });
             for target in targets {
-                if on_march || ctx.land_route(origin, target.tile()).is_some() {
+                if on_march || ctx.land_reachable(origin, target.tile()) {
                     let slot = *index.entry(cell).or_insert_with(|| {
                         picks.push(Vec::new());
                         picks.len() - 1
@@ -206,7 +206,7 @@ impl CombatManager {
         let shortlist = ((cfg.land_queries_per_decision / 4) as usize).max(1);
         let mut near: Vec<Unit> = Vec::new();
         for enemy in candidates.iter().take(shortlist) {
-            if ctx.land_route(home, enemy.tile()).is_some() {
+            if ctx.land_reachable(home, enemy.tile()) {
                 near.push(enemy.clone());
             }
         }
@@ -234,7 +234,7 @@ impl CombatManager {
                 let Some(target) = nearest(&open, unit.tile(), Unit::tile) else {
                     continue;
                 };
-                if ctx.land_route(unit.tile(), target.tile()).is_none() {
+                if !ctx.land_reachable(unit.tile(), target.tile()) {
                     continue;
                 }
                 if dist(unit.tile(), target.tile()) > f64::from(cfg.march_hop_tiles) {

@@ -135,11 +135,8 @@ fn reachable(ctx: &mut Context<'_>, kind: BuildingKind, site: Tile, builder: u32
             continue;
         }
         known = true;
-        if ctx.land_route(from, edge).is_some() {
+        if ctx.land_access(from, edge)? {
             return Some(true);
-        }
-        if ctx.land_unanswered(from, edge) {
-            return None;
         }
     }
     Some(!known)

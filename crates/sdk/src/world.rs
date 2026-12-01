@@ -38,6 +38,8 @@ pub struct World {
     pub(crate) units: BTreeMap<EntityId, GameplayUnitState>,
     pub(crate) buildings: BTreeMap<EntityId, GameplayBuildingState>,
     pub(crate) bridges: aoe_map::ResourceOverlay,
+    land_index: land::SharedLand,
+    land_revision: u64,
     pub(crate) relics: Option<aoe_protocol::RelicView>,
     pub(crate) diplomacy: Option<aoe_protocol::DiplomacyView>,
     pub(crate) animals: BTreeMap<EntityId, Animal>,
@@ -87,6 +89,8 @@ impl World {
             units: BTreeMap::new(),
             buildings: BTreeMap::new(),
             bridges: Default::default(),
+            land_index: Default::default(),
+            land_revision: 0,
             animals: BTreeMap::new(),
             relics: None,
             diplomacy: None,
@@ -124,9 +128,13 @@ impl World {
                 self.tick = tick.0;
                 self.units = units.into_iter().map(|u| (u.id, u)).collect();
                 self.move_queues.clear();
-                self.bridges = Default::default();
+                let mut overlay = aoe_map::ResourceOverlay::default();
                 for b in &buildings {
-                    bridges::update(&mut self.bridges, None, Some(b));
+                    let _ = bridges::update(&mut overlay, None, Some(b));
+                }
+                if self.bridges != overlay {
+                    self.bridges = overlay;
+                    self.reset_land_index();
                 }
                 self.buildings = buildings.into_iter().map(|b| (b.id, b)).collect();
                 self.dying_seen = self
@@ -166,7 +174,7 @@ impl World {
                 }
                 for id in building_removals {
                     if let Some(old) = self.buildings.remove(&id) {
-                        bridges::update(&mut self.bridges, Some(&old), None);
+                        self.observe_bridge(Some(&old), None);
                         events.push(Event::BuildingDestroyed {
                             id,
                             kind: old.kind,
@@ -194,7 +202,13 @@ impl World {
             } if revision == self.subscription => self.projectiles = projectiles,
             M::FogState(fog) if fog.revision == self.subscription => {
                 let size = (self.width, self.height);
-                Arc::make_mut(&mut self.fog).apply(&fog, size);
+                let toggled = self.fog.disabled() != fog.disabled;
+                let changed = Arc::make_mut(&mut self.fog).apply(&fog, size);
+                if toggled {
+                    self.reset_land_index();
+                } else {
+                    self.invalidate_land(changed);
+                }
                 self.fog_dirty = true;
             }
             M::ResourceState(state) if state.subscription_revision == self.subscription => {
@@ -266,7 +280,7 @@ impl World {
     fn apply_building(&mut self, building: GameplayBuildingState, events: &mut Vec<Event>) {
         let mine = Some(building.player) == self.me;
         let old = self.buildings.insert(building.id, building.clone());
-        bridges::update(&mut self.bridges, old.as_ref(), Some(&building));
+        self.observe_bridge(old.as_ref(), Some(&building));
         if !mine {
             return;
         }
@@ -306,6 +320,18 @@ impl World {
             }
         }
         self.economy = Some(player);
+    }
+
+    pub(crate) fn insert_land_chunk(
+        &mut self,
+        chunk: &aoe_map::CompactChunk,
+    ) -> Result<(), String> {
+        Arc::make_mut(&mut self.catalog).insert(chunk)?;
+        let key = (chunk.x, chunk.y);
+        if self.fog.disabled() || self.fog.exact_chunk(key).is_some() {
+            self.invalidate_land([key]);
+        }
+        Ok(())
     }
 }
 

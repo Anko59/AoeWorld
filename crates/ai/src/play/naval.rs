@@ -17,7 +17,7 @@ pub fn water_food(ctx: &Context<'_>, node: &Node) -> bool {
 /// Fish are reached from an adjacent bank, never by a land route into water.
 pub fn food_reachable(ctx: &mut Context<'_>, villager: &Unit, node: &Node) -> bool {
     if !water_food(ctx, node) {
-        return ctx.land_route(villager.tile(), node.tile()).is_some();
+        return ctx.land_reachable(villager.tile(), node.tile());
     }
     let (x, y) = node.tile();
     let mut banks = Vec::new();
@@ -32,7 +32,7 @@ pub fn food_reachable(ctx: &mut Context<'_>, villager: &Unit, node: &Node) -> bo
     banks.sort_by(|a, b| dist(*a, villager.tile()).total_cmp(&dist(*b, villager.tile())));
     banks
         .into_iter()
-        .any(|bank| ctx.land_route(villager.tile(), bank).is_some())
+        .any(|bank| ctx.land_reachable(villager.tile(), bank))
 }
 
 #[derive(Clone, Copy, Debug, Default)]

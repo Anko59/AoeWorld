@@ -57,7 +57,7 @@ impl CombatManager {
         let shortlist = ((ctx.config.land_queries_per_decision / 4) as usize).max(1);
         let mut reachable = None;
         for building in known.iter().take(shortlist) {
-            if ctx.land_route(origin, building.center()).is_some() {
+            if ctx.land_reachable(origin, building.center()) {
                 reachable = Some(building.clone());
                 break;
             }

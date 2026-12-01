@@ -1,6 +1,6 @@
 //! Public bridge observations and one bounded, local AI siting heuristic.
 use super::*;
-use aoe_core::TileCoord;
+use aoe_core::{BridgeSpan, TileCoord};
 use aoe_protocol::{BuildingKind, ConstructionState};
 
 fn complete(b: &GameplayBuildingState) -> bool {
@@ -11,11 +11,11 @@ pub(super) fn update(
     overlay: &mut aoe_map::ResourceOverlay,
     old: Option<&GameplayBuildingState>,
     new: Option<&GameplayBuildingState>,
-) {
+) -> Option<[Option<BridgeSpan>; 2]> {
     let old = old.filter(|b| complete(b)).and_then(|b| b.bridge_span);
     let new = new.filter(|b| complete(b)).and_then(|b| b.bridge_span);
     if old == new {
-        return;
+        return None;
     }
     if let Some(rect) = old {
         overlay.remove_bridge(rect);
@@ -23,9 +23,27 @@ pub(super) fn update(
     if let Some(rect) = new {
         let _ = overlay.add_bridge(rect);
     }
+    Some([old, new])
 }
 
 impl World {
+    pub(super) fn observe_bridge(
+        &mut self,
+        old: Option<&GameplayBuildingState>,
+        new: Option<&GameplayBuildingState>,
+    ) {
+        let Some(changed) = update(&mut self.bridges, old, new) else {
+            return;
+        };
+        let chunks: BTreeSet<_> = changed
+            .into_iter()
+            .flatten()
+            .flat_map(BridgeSpan::tiles)
+            .map(|tile| (tile.x.div_euclid(32), tile.y.div_euclid(32)))
+            .collect();
+        self.invalidate_land(chunks);
+    }
+
     /// Try five cardinal spans beside a reachable bank near `origin`, toward
     /// `target`. Reads at most 210 exactly explored tiles; no new terrain fetch
     /// or global route search. The server remains the placement authority.

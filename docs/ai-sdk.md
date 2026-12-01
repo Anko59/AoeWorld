@@ -252,9 +252,10 @@ reserve and waiting for the server's count before adding another entry.
   `build_seconds`, `building_size` and `building_requires` give construction rules.
 
 `world.land_route(x, y, tx, ty)` searches explored terrain and ignores temporary occupancy.
-`None` means unknown, disconnected or beyond the query bound. Rivers, cliff edges and blocked
-diagonals remain barriers. `world.land_frontier(x, y, tx, ty)` finds a reachable tile toward
-the goal. `world.land_known(x, y)` checks for exact route endpoint data without searching.
+`None` means the exact explored terrain does not prove a connection. Rivers, cliff edges and
+blocked diagonals remain barriers. `world.land_frontier(x, y, tx, ty)` finds the nearest
+reachable tile toward the goal. `world.land_known(x, y)` checks for exact endpoint data.
+Rust callers can use `World::land_reachable` to check a connection without building a path.
 `client.focus_view((x, y))` centers a bounded subscription on a tile, and `client.focus_view()`
 restores the connection's original view policy. The example AI briefly surveys large idle
 settlements to learn exact terrain for jobs while the army is away.

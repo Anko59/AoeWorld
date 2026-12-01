@@ -127,16 +127,14 @@ impl ScoutManager {
                 }
             }
             let goal = ctx.board.scout_waypoints[ctx.board.scout_index];
-            // A route that is an empty list counts as none, as in Python.
-            let path = ctx.land_route(scout.tile(), goal).filter(|p| !p.is_empty());
-            let mut target = if path.is_some() {
+            let mut target = if ctx.land_reachable(scout.tile(), goal) {
                 Some(goal)
             } else {
                 ctx.land_frontier(scout.tile(), goal)
             };
             if let Some(found) = target {
                 let found = ctx.unrefused(found);
-                target = ctx.land_route(scout.tile(), found).map(|_| found);
+                target = ctx.land_reachable(scout.tile(), found).then_some(found);
             }
             if target.is_none() && ctx.board.scout_stage >= 2 {
                 target = mission_destination(ctx, goal);

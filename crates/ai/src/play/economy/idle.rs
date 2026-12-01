@@ -173,9 +173,7 @@ fn explore(ctx: &mut Context<'_>, villager: &Unit) -> Done {
         ctx.world.map_size(),
         3,
     );
-    let routed = ctx
-        .land_route(villager.tile(), goal)
-        .is_some_and(|route| !route.is_empty());
+    let routed = ctx.land_reachable(villager.tile(), goal);
     let target = if routed {
         Some(goal)
     } else {

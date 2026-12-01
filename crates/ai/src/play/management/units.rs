@@ -313,7 +313,7 @@ impl ManagementManager {
                 .collect();
             candidates.sort_by_key(|v| dist2(v.tile(), center));
             for worker in candidates.into_iter().take(8 - held) {
-                if ctx.land_route(worker.tile(), near).is_none() {
+                if !ctx.land_reachable(worker.tile(), near) {
                     continue;
                 }
                 let order = Order::Move {

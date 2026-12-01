@@ -230,8 +230,10 @@ pub struct FakeWorld {
     pub enemy_buildings: Vec<Building>,
     /// When true `land_route` and `land_frontier` find no route at all.
     pub disconnected: bool,
+    pub land_revision: u64,
     /// Every `land_route` the world answered, in order.
     pub route_queries: RefCell<Vec<(Tile, Tile)>>,
+    pub reachability_queries: RefCell<Vec<(Tile, Tile)>>,
     /// Every `land_frontier` the world answered, in order.
     pub frontier_queries: RefCell<Vec<(Tile, Tile)>>,
     /// Every `find_build_site` the world answered (`fakes.FakeWorld.sites`).
@@ -262,7 +264,9 @@ impl FakeWorld {
             enemies: Vec::new(),
             enemy_buildings: Vec::new(),
             disconnected: false,
+            land_revision: 0,
             route_queries: RefCell::new(Vec::new()),
+            reachability_queries: RefCell::new(Vec::new()),
             frontier_queries: RefCell::new(Vec::new()),
             sites: RefCell::new(Vec::new()),
         }
@@ -372,6 +376,13 @@ impl View for FakeWorld {
     }
     fn land_known(&self, tile: Tile) -> bool {
         self.known(tile)
+    }
+    fn land_revision(&self) -> u64 {
+        self.land_revision
+    }
+    fn land_reachable(&self, from: Tile, to: Tile) -> bool {
+        self.reachability_queries.borrow_mut().push((from, to));
+        self.route(from, to).is_some_and(|path| !path.is_empty())
     }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>> {
         self.route_queries.borrow_mut().push((from, to));

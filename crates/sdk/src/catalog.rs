@@ -42,9 +42,9 @@ fn map_kind(kind: MapKind) -> ResourceKind {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-struct Ground {
-    passable: bool,
-    height: i16,
+pub(crate) struct Ground {
+    pub(crate) passable: bool,
+    pub(crate) height: i16,
     water: bool,
     dry: bool,
     navigable: bool,
@@ -137,6 +137,10 @@ impl ResourceCatalog {
 
     pub fn loaded_chunks(&self) -> usize {
         self.loaded.len()
+    }
+
+    pub(crate) fn ground_chunk(&self, chunk: (i32, i32)) -> Option<&[Ground; 1024]> {
+        self.passable.get(&chunk).map(Box::as_ref)
     }
 
     /// Whether ground units can walk on `tile`, if its chunk has been read.

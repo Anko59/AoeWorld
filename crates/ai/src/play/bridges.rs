@@ -43,7 +43,7 @@ impl BridgeManager {
             return Ok(());
         };
         let target = nearest_target.center();
-        if ctx.land_route(soldier, target).is_some() {
+        if ctx.land_reachable(soldier, target) {
             return Ok(());
         }
         let Some(bank) = ctx.land_frontier(soldier, target) else {
@@ -65,7 +65,7 @@ impl BridgeManager {
         let Some(worker) = nearest(&workers, start, Unit::tile) else {
             return Ok(());
         };
-        if ctx.land_route(worker.tile(), start).is_none() {
+        if !ctx.land_reachable(worker.tile(), start) {
             return Ok(());
         }
         let count = (end.0 - start.0).abs().max((end.1 - start.1).abs()) - 1;

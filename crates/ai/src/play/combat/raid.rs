@@ -158,11 +158,10 @@ pub fn reachable(ctx: &mut Context<'_>, visible: &[Unit]) -> Vec<Unit> {
                 continue;
             }
             budget -= 1;
-            let route = ctx.land_route(home, enemy.tile());
-            if route.is_none() && ctx.land_unanswered(home, enemy.tile()) {
+            let Some(reachable) = ctx.land_access(home, enemy.tile()) else {
                 continue;
-            }
-            ctx.board.raid_reach.insert(enemy.id, route.is_some());
+            };
+            ctx.board.raid_reach.insert(enemy.id, reachable);
         }
         if ctx.board.raid_reach[&enemy.id] {
             found.push(enemy.clone());
