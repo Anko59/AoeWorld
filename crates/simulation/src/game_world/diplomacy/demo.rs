@@ -64,10 +64,14 @@ impl GameWorld {
             .next()
             .ok_or(EconomyError::UnknownEntity)?
             .id;
-        world
+        let town = world
             .building_mut(center)
-            .ok_or(EconomyError::UnknownEntity)?
-            .hp = 500;
+            .ok_or(EconomyError::UnknownEntity)?;
+        town.hp = 500;
+        let gate = town.footprint.min;
+        // Put the first cannon in the neutral Town Center's sight. The other
+        // five remain at their firing line for the conquest demonstration.
+        let contact = TileCoord::new(gate.x - 3, gate.y - 1);
         world
             .economy
             .players
@@ -78,7 +82,12 @@ impl GameWorld {
         world.set_diplomatic_stance(human, ai, DiplomaticStance::Neutral)?;
         world.set_diplomatic_stance(ai, human, DiplomaticStance::Neutral)?;
         for y in 98..=103 {
-            let at = WorldPosition::from_tile_center(TileCoord::new(116, y))
+            let tile = if y == 98 {
+                contact
+            } else {
+                TileCoord::new(116, y)
+            };
+            let at = WorldPosition::from_tile_center(tile)
                 .map_err(|_| EconomyError::InvalidFootprint)?;
             world.spawn_kind(human, crate::UnitKind::BombardCannon, at)?;
         }

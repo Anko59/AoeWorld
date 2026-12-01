@@ -1,3 +1,5 @@
+mod outreach;
+
 use aoe_sdk::{
     AllianceOffer, BuildingKind, CommandResult, DiplomacyEntry, DiplomacyMessage, DiplomaticStance,
     EntityId, Order, PlayerId, TileCoord,
@@ -29,13 +31,22 @@ pub(super) fn step(ctx: &mut Context<'_>) {
                 return;
             }
         }
-        ctx.board
-            .diplomacy_replies
-            .retain(|id, _| view.log.iter().any(|entry| entry.id == *id));
-        for request in view.log.iter().filter(|entry| entry.to == view.viewer) {
-            if view.log.iter().any(|entry| {
-                matches!(entry.message, DiplomacyMessage::Reply { request: id, .. } if id == request.id)
-            }) {
+        let oldest = view.log.first().map_or(u64::MAX, |entry| entry.id);
+        ctx.board.diplomacy_replies.retain(|id, _| *id >= oldest);
+        let answered: std::collections::BTreeSet<_> = view
+            .log
+            .iter()
+            .filter_map(|entry| match entry.message {
+                DiplomacyMessage::Reply { request, .. } => Some(request),
+                _ => None,
+            })
+            .collect();
+        for request in view
+            .log
+            .iter()
+            .filter(|entry| entry.to == view.viewer && entry.message.replyable())
+        {
+            if answered.contains(&request.id) {
                 continue;
             }
             answer(
@@ -46,6 +57,7 @@ pub(super) fn step(ctx: &mut Context<'_>) {
         }
     }
     seek_support(ctx);
+    outreach::speak(ctx);
 }
 
 fn answer(ctx: &mut Context<'_>, request: DiplomacyEntry, allied: bool) {
@@ -74,7 +86,8 @@ fn answer(ctx: &mut Context<'_>, request: DiplomacyEntry, allied: bool) {
                 }
                 false
             }
-            Reply { .. } | Surrender => return,
+            HoldOffensive => allied,
+            Reply { .. } | Surrender | Notice(_) => return,
         },
     };
     if ctx
@@ -91,6 +104,13 @@ fn answer(ctx: &mut Context<'_>, request: DiplomacyEntry, allied: bool) {
         .is_some()
     {
         ctx.board.diplomacy_replies.insert(request.id, Answered);
+        if accepted && request.message == HoldOffensive {
+            ctx.board.cool(
+                "allied_hold_offensive",
+                ctx.tick,
+                ctx.config.diplomacy_hold_seconds * ctx.hz(),
+            );
+        }
     }
 }
 
@@ -161,7 +181,7 @@ fn march(ctx: &mut Context<'_>, at: TileCoord) -> Option<u64> {
 
 fn seek_support(ctx: &mut Context<'_>) {
     let Some(home) = ctx.home else { return };
-    if ctx.board.cooling("seek_support", ctx.tick) {
+    if ctx.board.cooling("diplomacy_support", ctx.tick) {
         return;
     }
     let own = ctx.world.me().map(PlayerId);
@@ -174,7 +194,7 @@ fn seek_support(ctx: &mut Context<'_>) {
         .enemies
         .iter()
         .filter(near)
-        .find(|unit| unit.attack_target.is_some())
+        .find(|unit| outreach::targets_own(ctx, unit))
     else {
         return;
     };
@@ -183,14 +203,20 @@ fn seek_support(ctx: &mut Context<'_>) {
         .diplomacy()
         .into_iter()
         .flat_map(|view| &view.seats);
-    let ally = seats
+    let request = if let Some(ally) = outreach::ally(ctx, outreach::Topic::Defence) {
+        Some((
+            ally,
+            outreach::Topic::Defence,
+            Order::DiplomacyMessage {
+                player: ally,
+                message: DiplomacyMessage::Defend(TileCoord::new(home.0, home.1)),
+            },
+        ))
+    } else if seats
         .clone()
-        .find(|seat| seat.stance == DiplomaticStance::Ally);
-    let order = if let Some(ally) = ally {
-        Some(Order::DiplomacyMessage {
-            player: ally.player,
-            message: DiplomacyMessage::Defend(TileCoord::new(home.0, home.1)),
-        })
+        .any(|seat| seat.stance == DiplomaticStance::Ally)
+    {
+        None
     } else {
         seats
             .filter(|seat| seat.stance == DiplomaticStance::Neutral)
@@ -201,20 +227,30 @@ fn seek_support(ctx: &mut Context<'_>) {
                     .filter(|unit| unit.alive && unit.attack_target.is_none())
                     .map(|unit| PlayerId(unit.owner)),
             )
-            .filter(|&player| Some(player) != own && player.0 != threat.owner)
+            .filter(|&player| {
+                Some(player) != own
+                    && player.0 != threat.owner
+                    && outreach::ready(ctx, player, outreach::Topic::Alliance)
+            })
             .min()
-            .map(|player| Order::Diplomacy {
-                player,
-                stance: DiplomaticStance::Ally,
+            .map(|player| {
+                (
+                    player,
+                    outreach::Topic::Alliance,
+                    Order::Diplomacy {
+                        player,
+                        stance: DiplomaticStance::Ally,
+                    },
+                )
             })
     };
-    if let Some(order) = order
-        && ctx.order("seek_support", order).is_some()
+    if let Some((player, topic, order)) = request
+        && outreach::send(ctx, player, topic, order)
     {
         ctx.board.cool(
-            "seek_support",
+            "diplomacy_support",
             ctx.tick,
-            ctx.config.diplomacy_offer_interval_seconds * u64::from(ctx.world.tick_hz()),
+            ctx.config.diplomacy_offer_interval_seconds * ctx.hz(),
         );
     }
 }

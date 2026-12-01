@@ -20,6 +20,9 @@ pub struct Config {
     pub diplomacy_detachment_size: usize,
     pub diplomacy_threat_radius: f64,
     pub diplomacy_offer_interval_seconds: u64,
+    pub diplomacy_hold_seconds: u64,
+    pub diplomacy_tribute_amount: u32,
+    pub diplomacy_tribute_interval_seconds: u64,
     pub site_queries_per_decision: u32,
 
     // --- economy ---
@@ -221,6 +224,9 @@ impl Default for Config {
             diplomacy_detachment_size: 12,
             diplomacy_threat_radius: 20.0,
             diplomacy_offer_interval_seconds: 60,
+            diplomacy_hold_seconds: 90,
+            diplomacy_tribute_amount: 100,
+            diplomacy_tribute_interval_seconds: 180,
             site_queries_per_decision: 4,
             base_villagers: 60,
             castle_villagers: 28,

@@ -338,11 +338,12 @@ pub(super) fn build(
         workers.lock().unwrap().push(std::thread::current().id());
         (Scratch::default(), Vec::new())
     };
-    let diplomacy_due = slots.len() > 1
-        && world
-            .tick()
-            .0
-            .is_multiple_of(u64::from((world.config().tick_hz / 4).max(1)));
+    let diplomacy_due = world
+        .tick()
+        .0
+        .is_multiple_of(u64::from((world.config().tick_hz / 4).max(1)));
+    let scores = (diplomacy_due && views.iter().any(|view| !view.ai))
+        .then(|| super::diplomacy::scores::Scores::new(world, slots));
     let one = |scratch: &mut (Scratch, Vec<u32>), view: &View| {
         let mut built = build_session(world, &frame, &viewers, view, &nearby, scratch)?;
         if diplomacy_due {
@@ -352,6 +353,7 @@ pub(super) fn build(
                 view.viewer,
                 view.subscription.revision,
                 view.ai,
+                scores.as_ref().filter(|_| !view.ai),
             ));
         }
         Some(built)

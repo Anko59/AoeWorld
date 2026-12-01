@@ -297,8 +297,15 @@ impl GameplayService {
         session.resident_land = Some(land);
         let mut initial = vec![snapshot, wildlife, fog, projectile_message, holding_message];
         let had_diplomacy = session.resident_diplomacy.is_some();
-        session.resident_diplomacy =
-            diplomacy::view(&world, &self.slots, player, revision, session.ai);
+        let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
+        session.resident_diplomacy = diplomacy::view(
+            &world,
+            &self.slots,
+            player,
+            revision,
+            session.ai,
+            scores.as_ref(),
+        );
         if had_diplomacy || session.resident_diplomacy.is_some() {
             initial.push(diplomacy::replacement(
                 player,

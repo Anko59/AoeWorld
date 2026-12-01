@@ -51,7 +51,7 @@ pub(in crate::gameplay) fn apply(
             if stance == aoe_protocol::DiplomaticStance::Ally {
                 world.offer_alliance(player, other)
             } else {
-                world.set_diplomatic_stance(player, other, stance)
+                world.declare_stance(player, other, stance)
             }
         }
         PendingAction::DiplomacyMessage {
@@ -63,7 +63,7 @@ pub(in crate::gameplay) fn apply(
             market,
             resource,
             amount,
-        } => world.issue_tribute(player, other, market, resource, amount),
+        } => world.send_tribute(player, other, market, resource, amount),
         PendingAction::Relic(action) => match action {
             aoe_protocol::RelicAction::PickUp { monk, relic } => {
                 world.issue_pickup_relic(player, monk, relic)

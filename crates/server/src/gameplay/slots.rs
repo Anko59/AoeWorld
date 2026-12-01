@@ -120,7 +120,7 @@ impl GameplayService {
         setups: Vec<SlotSetup>,
         map_content_hash: Option<[u8; 32]>,
         map_metadata: Option<MapMetadata>,
-        mut names: BTreeMap<PlayerId, String>,
+        names: BTreeMap<PlayerId, String>,
         checkpoint: Option<(
             crate::gameplay_match::history::SavedHistory,
             Option<Arc<tempfile::TempDir>>,
@@ -155,6 +155,8 @@ impl GameplayService {
             .map(|seat| seat.player)
             .collect();
         world.set_diplomacy_ai_seats(&ai_seats);
+        let mut names =
+            crate::gameplay_match::unique_names(setups.iter().map(|setup| setup.player), names);
         let slots = setups
             .into_iter()
             .zip(1..)

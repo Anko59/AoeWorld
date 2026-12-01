@@ -50,6 +50,9 @@ impl CombatManager {
         }
         let enemies = ctx.enemies.clone();
         self.engage(ctx, &army, &enemies)?;
+        if ctx.board.cooling("allied_hold_offensive", ctx.tick) {
+            return Ok(());
+        }
         let mut attack_size = ctx.config.attack_army_size;
         let mem = &*ctx.board;
         if mem.counter_owner.is_some() && (ctx.tick as i64) < mem.counter_until {

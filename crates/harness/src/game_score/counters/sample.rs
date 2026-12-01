@@ -77,6 +77,7 @@ pub(in crate::game_score) struct Sample {
     /// building).
     pub kills: u64,
     pub losses: u64,
+    pub diplomacy_messages: u64,
     /// Buildings whose id showed for the first time, since the start.
     pub buildings_born: u64,
     /// What the watch at the choke counts, in the staged scenarios; `None` elsewhere.
@@ -133,6 +134,7 @@ pub(in crate::game_score) fn capture(
         issuers,
         kills,
         losses,
+        diplomacy_messages: world.diplomacy_messages_sent(),
         buildings_born,
         choke: None,
         necks_watched: None,

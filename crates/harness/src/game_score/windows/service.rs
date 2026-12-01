@@ -246,6 +246,7 @@ pub(in crate::game_score) struct Service {
     pub planning: Planning,
     pub management: Management,
     pub fights: Fights,
+    pub diplomacy_messages: u64,
     pub economy: Economy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choke: Option<Crossing>,
@@ -475,6 +476,7 @@ pub(in crate::game_score) fn service(
             general,
             orders_by_issuer,
         },
+        diplomacy_messages: grew(first.diplomacy_messages, last.diplomacy_messages),
         fights: Fights {
             hits: row.hits,
             attacker_ticks: row.attackers,

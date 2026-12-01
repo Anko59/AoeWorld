@@ -2,9 +2,12 @@ use super::{Session, Slot};
 use aoe_core::PlayerId;
 use aoe_protocol::{
     AllianceOffer, AlliedMarket, DiplomacySeat, DiplomacyView, GameplayServerMessage,
+    ScoreboardSeat,
 };
 use aoe_simulation::{DiplomaticStance, GameWorld};
 use std::collections::BTreeSet;
+
+pub(super) mod scores;
 
 #[cfg(test)]
 mod tests;
@@ -15,8 +18,9 @@ pub(super) fn view(
     viewer: PlayerId,
     revision: u64,
     ai: bool,
+    scores: Option<&scores::Scores>,
 ) -> Option<DiplomacyView> {
-    if slots.len() < 2 {
+    if slots.len() < 2 && ai {
         return None;
     }
     let seat = |player, name| DiplomacySeat {
@@ -70,6 +74,7 @@ pub(super) fn view(
         markets,
         log: log.to_vec(),
         surrendered_to,
+        scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
         tribute_market: (!ai).then(|| world.tribute_market(viewer)).flatten(),
         tribute_fee_permyriad: if ai {
             0
@@ -102,4 +107,22 @@ pub(super) fn replacement(
         viewer,
         ..DiplomacyView::default()
     }))
+}
+
+fn seats_scores(
+    world: &GameWorld,
+    viewer: PlayerId,
+    scores: &scores::Scores,
+) -> Vec<ScoreboardSeat> {
+    scores
+        .points
+        .iter()
+        .map(|(&player, &points)| ScoreboardSeat {
+            player,
+            team: scores.teams[&player],
+            toward_viewer: world.diplomatic_stance(player, viewer),
+            surrendered: world.surrendered_to(player).is_some(),
+            points,
+        })
+        .collect()
 }

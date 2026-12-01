@@ -93,6 +93,24 @@ impl World {
             .collect()
     }
 
+    /// Neutral contacts in the same fog-filtered view as enemy units. Combat
+    /// queries continue to exclude them, even if they are visible.
+    pub fn visible_neutrals(&self) -> Vec<Unit> {
+        use aoe_protocol::DiplomaticStance::Neutral;
+        let Some(view) = self.diplomacy() else {
+            return Vec::new();
+        };
+        if !view.seats.iter().any(|seat| seat.stance == Neutral) {
+            return Vec::new();
+        }
+        self.units
+            .values()
+            .filter(|state| view.stance(state.player) == Neutral)
+            .map(|state| self.wrap_unit(*state))
+            .filter(Unit::alive)
+            .collect()
+    }
+
     fn wrap_building(&self, state: &aoe_protocol::GameplayBuildingState) -> Building {
         let mine = Some(state.player) == self.me;
         let f = state.footprint;

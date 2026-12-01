@@ -11,7 +11,7 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
     world
         .set_diplomatic_stance(player, ally, DiplomaticStance::Ally)
         .unwrap();
-    let view = view(&world, &service.slots, player, 4, false).unwrap();
+    let view = view(&world, &service.slots, player, 4, false, None).unwrap();
     assert_eq!(view.seats[1].name.as_deref(), Some("Lyon"));
     assert_eq!(view.stance(ally), DiplomaticStance::Ally);
     let tile = TileCoord::new(192, 192);
@@ -22,7 +22,7 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
         .set_diplomatic_stance(player, ally, DiplomaticStance::Neutral)
         .unwrap();
     assert!(
-        super::view(&world, &service.slots, player, 4, false)
+        super::view(&world, &service.slots, player, 4, false, None)
             .unwrap()
             .markets
             .is_empty()
@@ -30,7 +30,7 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
 }
 
 #[tokio::test]
-async fn ai_resubscription_replaces_a_withdrawn_offer_with_an_empty_view() {
+async fn ai_resubscription_clears_a_withdrawn_offer_but_keeps_its_chat_history() {
     let service = super::super::GameplayService::diplomacy_demo(Seed(7), false).unwrap();
     let human = PlayerId(0);
     let ai = PlayerId(1);
@@ -64,13 +64,15 @@ async fn ai_resubscription_replaces_a_withdrawn_offer_with_an_empty_view() {
     service.subscribe(session, 2, region, true).await;
     while let Ok(message) = receiver.try_recv() {
         if let GameplayServerMessage::Diplomacy(view) = message {
+            assert_eq!(view.revision, 2);
+            assert_eq!(view.viewer, ai);
+            assert!(view.seats.is_empty());
+            assert_eq!(view.log.len(), 1);
             assert_eq!(
-                view,
-                DiplomacyView {
-                    revision: 2,
-                    viewer: ai,
-                    ..Default::default()
-                }
+                view.log[0].message,
+                aoe_protocol::DiplomacyMessage::Notice(
+                    aoe_protocol::DiplomacyNotice::AllianceOffered
+                )
             );
             return;
         }

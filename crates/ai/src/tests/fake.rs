@@ -339,6 +339,17 @@ impl View for FakeWorld {
     fn visible_enemies(&self) -> Vec<Unit> {
         self.enemies.clone()
     }
+    fn visible_neutrals(&self) -> Vec<Unit> {
+        self.diplomacy.as_ref().map_or_else(Vec::new, |view| {
+            self.enemies
+                .iter()
+                .filter(|unit| {
+                    view.stance(aoe_sdk::PlayerId(unit.owner)) == aoe_sdk::DiplomaticStance::Neutral
+                })
+                .cloned()
+                .collect()
+        })
+    }
     fn known_enemy_buildings(&self) -> Vec<Building> {
         self.enemy_buildings.clone()
     }

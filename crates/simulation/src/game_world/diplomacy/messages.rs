@@ -1,5 +1,5 @@
 use super::*;
-use aoe_core::{DiplomacyEntry, DiplomacyLog, DiplomacyMessage};
+use aoe_core::{DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -20,8 +20,7 @@ impl History {
                         && players.contains(&entry.from)
                         && players.contains(&entry.to)
                         && (viewer == entry.from || viewer == entry.to)
-                        && (entry.message == DiplomacyMessage::Surrender
-                            || entry.message.valid_request())
+                        && entry.message.valid_entry()
                 })
         })
     }
@@ -61,6 +60,11 @@ impl GameWorld {
                 self.answer_diplomacy(from, to, request, accepted)?;
             }
             DiplomacyMessage::RequestStance(_) => {}
+            DiplomacyMessage::Notice(DiplomacyNotice::Challenge) => {
+                if self.allied_seats(from, to) {
+                    return Err(EconomyError::InvalidTarget);
+                }
+            }
             _ if !self.allied_seats(from, to) => return Err(EconomyError::InvalidTarget),
             DiplomacyMessage::AttackPlayer(target) => {
                 self.validate_diplomacy_pair(from, target)?;
@@ -97,7 +101,7 @@ impl GameWorld {
         let Some(entry) = entry.copied() else {
             return Err(EconomyError::InvalidTarget);
         };
-        if matches!(entry.message, Reply { .. } | Surrender)
+        if !entry.message.replyable()
             || log
                 .iter()
                 .any(|e| matches!(e.message, Reply { request: id, .. } if id == request))
@@ -131,6 +135,10 @@ impl GameWorld {
             self.issue_tribute(from, to, market, resource, amount)?;
         }
         Ok(())
+    }
+
+    pub fn diplomacy_messages_sent(&self) -> u64 {
+        self.diplomacy.history.next_id
     }
 
     pub(super) fn log_diplomacy(

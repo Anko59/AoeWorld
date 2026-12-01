@@ -77,3 +77,36 @@ fn equal_distance_prefers_the_stable_geonames_id() {
         Some("Earlier")
     );
 }
+
+#[test]
+fn fallback_realm_names_are_bounded_stable_and_distinct_for_a_thousand_seats() {
+    use std::collections::BTreeSet;
+
+    let names = (0..1000)
+        .map(|id| fallback_name(PlayerId(id)))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(names.len(), 1000);
+    assert!(
+        names
+            .iter()
+            .all(|name| aoe_protocol::valid_diplomacy_name(name))
+    );
+    assert_eq!(fallback_name(PlayerId(23)), fallback_name(PlayerId(23)));
+}
+
+#[test]
+fn repeated_city_names_stay_distinct_even_if_the_geoname_matches_a_fallback() {
+    let names = unique_names(
+        [PlayerId(3), PlayerId(0), PlayerId(1), PlayerId(2)].into_iter(),
+        [
+            (PlayerId(0), "Lyon".to_string()),
+            (PlayerId(1), "Lyon".to_string()),
+            (PlayerId(2), fallback_name(PlayerId(3))),
+        ]
+        .into(),
+    );
+    assert_eq!(names[&PlayerId(0)], "Lyon");
+    assert_eq!(names[&PlayerId(1)], "Lyon · Ashford");
+    assert_eq!(names[&PlayerId(2)], "Briarford · Birchford");
+    assert_eq!(names[&PlayerId(3)], "Briarford");
+}

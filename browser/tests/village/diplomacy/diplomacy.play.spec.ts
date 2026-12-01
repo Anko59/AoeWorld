@@ -46,7 +46,7 @@ test("shows each seat's civilisation in play", async ({ page, request }) => {
     ["Northlanders", 2],
     ["Riverfolk", 4],
   ] as const) {
-    const row = scoreboard.getByRole("listitem").filter({ hasText: name });
+    const row = scoreboard.getByRole("rowheader").filter({ hasText: name });
     await expect(row).toBeVisible();
     await expect(row.locator("img")).toHaveAttribute(
       "src",
@@ -128,4 +128,84 @@ test("Lyon answers through the diplomacy log and surrenders after its Town Cente
   ).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
   await expect(log).toContainText("Lyon surrendered to you.");
+});
+
+test("the live scoreboard sorts scores and groups a new ally", async ({
+  page,
+  request,
+}) => {
+  await gameAssets(page, true);
+  expect(
+    (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
+  ).toBe(204);
+  await page.goto("/?play=1#x=115&y=104&zoom=.65");
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
+  await freshHud(page);
+  await page.getByText("Scoreboard", { exact: true }).click();
+  const table = page.getByRole("table", { name: "Player scores" });
+  const lyon = table.getByRole("row").filter({ hasText: "Lyon" });
+  await expect(lyon).toContainText("Neutral");
+  for (const name of [
+    "Score",
+    "Military",
+    "Economy",
+    "Technology",
+    "Society",
+  ]) {
+    await expect(
+      table.getByRole("columnheader", { name, exact: true }),
+    ).toBeVisible();
+  }
+  const economy = table.getByRole("button", { name: "Economy", exact: true });
+  const first = table.locator("tbody tr").first();
+  await economy.click();
+  await expect(
+    table.getByRole("columnheader", { name: "Economy", exact: true }),
+  ).toHaveAttribute("aria-sort", "descending");
+  await expect(first).toContainText("Lyon");
+  await economy.click();
+  await expect(first).toContainText("(you)");
+  const [total, ...components] = (
+    await lyon.getByRole("cell").allTextContents()
+  )
+    .slice(1)
+    .map((text) => Number(text.replaceAll(",", "")));
+  expect(total).toBe(components.reduce((sum, component) => sum + component, 0));
+
+  await page.locator("#unpause-game").click();
+  await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Request", exact: true })
+    .selectOption("ally");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByRole("list", { name: "Message log" })).toContainText(
+    "Accepted",
+  );
+  await page.getByRole("button", { name: "Close diplomacy" }).click();
+  await expect(lyon).toContainText("Ally");
+  await expect(table.getByText("Your alliance", { exact: true })).toBeVisible();
+});
+
+test("Rust AI contact produces a private line in match chat", async ({
+  page,
+  request,
+}) => {
+  await gameAssets(page, true);
+  expect(
+    (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
+  ).toBe(204);
+  await page.goto("/?play=1#x=115&y=104&zoom=.65");
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
+  await freshHud(page);
+  await page.locator("#unpause-game").click();
+  await page.getByRole("button", { name: /^Chat/ }).click();
+  await expect(
+    page.getByRole("list", { name: "Match messages" }),
+  ).toContainText("Lyon → You: Our scouts have sighted your forces.");
 });

@@ -2,7 +2,7 @@
 //! Maps and sets are ordered, so every iteration is deterministic.
 use std::collections::{BTreeMap, BTreeSet};
 
-use aoe_sdk::{BuildingKind, Order, ResourceKind};
+use aoe_sdk::{BuildingKind, Order, PlayerId, ResourceKind};
 
 use crate::view::Tile;
 
@@ -66,11 +66,22 @@ pub enum DiplomacyProgress {
     Answered,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum DiplomacyTopic {
+    Contact,
+    Defence,
+    Alliance,
+    Tribute,
+    Offensive,
+    War,
+}
+
 /// Everything the managers share between decisions: orders in flight,
 /// refusals learned, plans, scouting progress and the attack state.
 #[derive(Clone, Debug)]
 pub struct Blackboard {
     pub tracked: BTreeMap<u64, Tracked>,
+    pub(crate) diplomacy_outreach: BTreeMap<(PlayerId, DiplomacyTopic), u64>,
     pub diplomacy_replies: BTreeMap<u64, DiplomacyProgress>,
     /// Resource nodes (or animals) a gather or hunt order was refused for.
     pub bad_resources: BTreeSet<u64>,
@@ -181,6 +192,7 @@ impl Default for Blackboard {
     fn default() -> Self {
         Self {
             tracked: BTreeMap::new(),
+            diplomacy_outreach: BTreeMap::new(),
             diplomacy_replies: BTreeMap::new(),
             bad_resources: BTreeSet::new(),
             bad_sites: BTreeSet::new(),

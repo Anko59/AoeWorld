@@ -302,6 +302,7 @@ pub trait View {
     fn my_units(&self) -> Vec<Unit>;
     fn my_buildings(&self) -> Vec<Building>;
     fn visible_enemies(&self) -> Vec<Unit>;
+    fn visible_neutrals(&self) -> Vec<Unit>;
     fn known_enemy_buildings(&self) -> Vec<Building>;
     fn town_center(&self) -> Option<Building>;
     fn animals(&self) -> Vec<Animal>;

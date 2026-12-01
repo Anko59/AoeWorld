@@ -31,7 +31,7 @@
         <button id="idle-military" type="button" aria-label="Find next idle military unit" aria-keyshortcuts="," title="Idle military (,)" disabled><svg class="icon" aria-hidden="true"><use href="/interface/icons.svg#soldier"></use></svg><b id="idle-military-count">0</b></button>
         </div>
         <div class="button-group" role="group" aria-label="Game panels">
-          <button class="unavailable-panel" type="button" disabled>Objectives</button><button class="unavailable-panel" type="button" disabled>Chat</button>
+          <button class="unavailable-panel" type="button" disabled>Objectives</button><button id="match-chat-toggle" type="button" aria-haspopup="dialog" aria-controls="match-chat" disabled>Chat</button>
           <button id="diplomacy-toggle" type="button" aria-haspopup="dialog" aria-controls="diplomacy-panel" disabled>Diplomacy</button>
           <button id="civilisation-tree" type="button" aria-label="Civilisation tech tree" aria-haspopup="dialog" aria-controls="civilisation-dialog" hidden>Tech tree</button>
           <button id="menu-toggle" class="button-primary" type="button" aria-haspopup="dialog" aria-controls="game-menu">Menu</button>
@@ -39,7 +39,26 @@
         <time id="game-clock">00:00</time>
       </nav>
     </header>
-    <details id="scoreboard" hidden><summary>Scoreboard</summary><ul id="scoreboard-players"></ul></details>
+    <details id="scoreboard" hidden>
+      <summary>Scoreboard</summary>
+      <div class="scoreboard-scroll">
+        <table aria-label="Player scores">
+          <thead><tr>
+            <th scope="col">Player</th><th scope="col">Stance</th>
+            <th scope="col" aria-sort="descending"><button type="button" data-score="0">Score</button></th>
+            <th scope="col"><button type="button" data-score="1">Military</button></th>
+            <th scope="col"><button type="button" data-score="2">Economy</button></th>
+            <th scope="col"><button type="button" data-score="3">Technology</button></th>
+            <th scope="col"><button type="button" data-score="4">Society</button></th>
+          </tr></thead>
+          <tbody id="scoreboard-players"></tbody>
+        </table>
+      </div>
+      <footer>
+        <label><input id="scoreboard-teams" type="checkbox" checked> Group alliances</label>
+        <span class="stance-legend"><span data-stance="2">Ally</span> <span data-stance="1">Neutral</span></span>
+      </footer>
+    </details>
     <dialog id="diplomacy-panel" aria-labelledby="diplomacy-title">
       <header><h2 id="diplomacy-title">Diplomacy</h2><button id="diplomacy-close" class="button-icon" type="button" aria-label="Close diplomacy" title="Close diplomacy"><span aria-hidden="true">×</span></button></header>
       <div class="diplomacy-table">
@@ -63,6 +82,12 @@
         <h3 id="diplomacy-log-title">Message log</h3>
         <ol id="diplomacy-log" aria-labelledby="diplomacy-log-title" aria-live="polite"></ol>
       </section>
+    </dialog>
+    <dialog id="match-chat" aria-labelledby="match-chat-title">
+      <header><h2 id="match-chat-title">Match chat</h2><button id="match-chat-close" class="button-icon" type="button" aria-label="Close chat">×</button></header>
+      <ol id="match-chat-log" aria-label="Match messages" aria-live="polite"></ol>
+      <p id="match-chat-result" role="status"></p>
+      <button id="match-chat-diplomacy" type="button">Send a diplomatic message</button>
     </dialog>
     <div id="diplomacy-notice" role="status" hidden></div>
     <div id="game-notice" role="status"><span id="connection">Loading…</span></div><div id="relic-victory" role="status" hidden></div>

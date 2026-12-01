@@ -439,3 +439,47 @@ fn surrender_is_identical_at_one_and_four_workers() {
     };
     assert_eq!(run(1), run(4));
 }
+
+#[test]
+fn offers_and_war_are_private_notices_and_no_op_orders_are_silent() {
+    use aoe_core::{DiplomacyMessage, DiplomacyNotice};
+    let mut world = world();
+    let observer = PlayerId(2);
+    world
+        .place_town_center(observer, TileCoord::new(120, 30))
+        .unwrap();
+    world.offer_alliance(FIRST, SECOND).unwrap();
+    world.offer_alliance(FIRST, SECOND).unwrap();
+    let notice = |notice| DiplomacyMessage::Notice(notice);
+    assert_eq!(
+        world.diplomacy_log(SECOND)[0].message,
+        notice(DiplomacyNotice::AllianceOffered)
+    );
+    assert_eq!(world.diplomacy_messages_sent(), 1);
+    world.offer_alliance(SECOND, FIRST).unwrap();
+    world
+        .declare_stance(SECOND, FIRST, DiplomaticStance::Enemy)
+        .unwrap();
+    world
+        .declare_stance(SECOND, FIRST, DiplomaticStance::Enemy)
+        .unwrap();
+    assert_eq!(world.diplomacy_messages_sent(), 3);
+    assert_eq!(world.diplomacy_log(FIRST), world.diplomacy_log(SECOND));
+    assert_eq!(
+        world.diplomacy_log(FIRST)[2].message,
+        notice(DiplomacyNotice::StanceChanged(DiplomaticStance::Enemy))
+    );
+    assert!(world.diplomacy_log(observer).is_empty());
+    assert!(
+        world
+            .send_diplomacy(
+                SECOND,
+                FIRST,
+                DiplomacyMessage::Reply {
+                    request: 1,
+                    accepted: true
+                }
+            )
+            .is_err()
+    );
+}
