@@ -24,6 +24,8 @@ pub(crate) struct Report {
     /// Scenario name to tick p50/p95 in nanoseconds.
     pub(crate) ticks: BTreeMap<String, Timing>,
     pub(crate) pressure: Option<Pressure>,
+    /// The browser counters (`browser.json`), when the job measured them.
+    pub(crate) browser: Option<super::browser::Browser>,
 }
 
 /// Nearest-rank percentile of recorded samples.
@@ -102,6 +104,7 @@ pub(crate) fn read(dir: &Path) -> Result<Report, String> {
         wasm_gzip: file_size(dir, "optimized.wasm.gz"),
         ticks: ticks(&report),
         pressure: pressure(dir),
+        browser: super::browser::read(dir),
     })
 }
 

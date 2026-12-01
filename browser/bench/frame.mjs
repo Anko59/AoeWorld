@@ -79,6 +79,10 @@ try {
       pause() {
         paused = true;
       },
+      // The client may ask for its next frame after a timeout (#1112): a sample waits for it.
+      pending() {
+        return pending.size;
+      },
       step(time) {
         const callbacks = [...pending.values()];
         pending.clear();
@@ -86,6 +90,11 @@ try {
       },
     };
   });
+  // No original art (CI): the generated fixture pack the end-to-end tests use, drawn in the page.
+  if (!input.original_art) {
+    const { gameAssets } = await import("../tests/game-assets.ts");
+    await gameAssets(page, true);
+  }
   await page.goto(input.url + "/?play=1#renderer=webgl2");
   await page.waitForFunction(
     () =>
@@ -195,6 +204,17 @@ try {
   const frames = [];
   for (let frame = 0; frame < input.script.length; frame++) {
     if (frame % 8 === 0) await warm(input.script[frame]);
+    await page
+      // Polled on a timer: the page's own animation frames are frozen.
+      .waitForFunction(() => window.__frameClock.pending() > 0, null, {
+        polling: 10,
+        timeout: 30000,
+      })
+      .catch((error) => {
+        throw new Error(
+          `frame ${frame}: the client asked for no frame (${error.message}); page errors: ${errors.join(" | ")}`,
+        );
+      });
     const row = await page.evaluate(
       ({ view, frame }) => {
         const api = window.__bench,
