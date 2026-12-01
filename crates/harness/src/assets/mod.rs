@@ -46,6 +46,11 @@ pub(crate) enum AssetCommand {
     DeCivilisations {
         install: PathBuf,
     },
+    /// Attach the private civilisation animation category to a local asset pack.
+    DeCivilisationsArt {
+        install: PathBuf,
+        base: PathBuf,
+    },
     /// Imports DAT units and buildings from a Definitive Edition install.
     ImportDe {
         install: PathBuf,
@@ -83,6 +88,7 @@ pub(crate) fn run(command: AssetCommand) -> Result<(), Box<dyn std::error::Error
     match command {
         AssetCommand::DeCivRoster { install } => de_civ::run(&install, false)?,
         AssetCommand::DeCivilisations { install } => de_civ::run(&install, true)?,
+        AssetCommand::DeCivilisationsArt { install, base } => de_civ::art(&install, &base)?,
         AssetCommand::UnitTable { install } => aoe_assets::de::unit_catalog::generate(&install)?,
         AssetCommand::BrowserShaders => {
             let actors: Vec<_> = aoe_assets::catalog::units::SPRITES

@@ -254,15 +254,17 @@ pub(super) fn emit_world_sprite_frames(
             continue;
         }
         let actor_depth = |depth| {
-            if unit.kind.is_corpse() {
+            if unit.kind.is_corpse() || unit.kind.imported_corpse() {
                 depth
             } else {
                 fronts.actor_depth(unit.position, depth)
             }
         };
+        let building_depth = bounds::building_sprite_depth(unit);
         let Some((frames, stride, animated)) = village::frames(art, unit) else {
             village::marker(unit, camera, &mut |(sprite, frame, depth, id)| {
-                emit((sprite, frame, actor_depth(depth), id));
+                let depth = building_depth.unwrap_or_else(|| actor_depth(depth));
+                emit((sprite, frame, depth, id));
             });
             continue;
         };
@@ -309,7 +311,7 @@ pub(super) fn emit_world_sprite_frames(
                 f64::from(frame.anchor[0]) * camera.zoom
             };
         let y = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
-        let sprite = Sprite {
+        let mut sprite = Sprite {
             position: [
                 ((x + width / 2.0) / camera.viewport[0] * 2.0 - 1.0) as f32,
                 (1.0 - (y + height / 2.0) / camera.viewport[1] * 2.0) as f32,
@@ -325,16 +327,22 @@ pub(super) fn emit_world_sprite_frames(
             pages: [frame.atlas.page, 0, 0, 0],
         }
         .with_owner(unit.visual);
+        if unit.kind.imported_building() && !unit.kind.imported_corpse() {
+            sprite.pages[3] |= Sprite::OCCLUDER;
+        }
         let mut scaled_frame = frame;
         scaled_frame.size = scaled_frame.size.map(|value| value * scale);
         scaled_frame.anchor = scaled_frame.anchor.map(|value| value * scale);
-        let base = crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
-        let clearance = crate::ground_contact::frame_clearance(
-            object_depth(object) - base,
-            frame.size[1],
-            frame.anchor[1],
-        );
-        let depth = actor_depth(base + clearance + decks.lift(unit.position));
+        let depth = building_depth.unwrap_or_else(|| {
+            let base =
+                crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
+            let clearance = crate::ground_contact::frame_clearance(
+                object_depth(object) - base,
+                frame.size[1],
+                frame.anchor[1],
+            );
+            actor_depth(base + clearance + decks.lift(unit.position))
+        });
         if let Some((shadow, shadow_frame)) = alpha_shadow(
             frame,
             unit.position,

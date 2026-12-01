@@ -56,6 +56,29 @@ test("trains an imported unit through the Castle command card", async ({
   page,
 }) => {
   test.setTimeout(90_000);
+  await page.route("**/asset-pack/civilisations/interface.json", (route) =>
+    route.fulfill({
+      json: {
+        units: {
+          3001: {
+            page: "review-icon.svg",
+            x: 0,
+            y: 0,
+            width: 32,
+            height: 32,
+            page_width: 32,
+            page_height: 32,
+          },
+        },
+      },
+    }),
+  );
+  await page.route("**/asset-pack/civilisations/review-icon.svg", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="red" /></svg>',
+    }),
+  );
   await page.route("**/civilisations/match/native/*/*", (route) =>
     route.fulfill({
       contentType: "application/octet-stream",
@@ -94,6 +117,9 @@ test("trains an imported unit through the Castle command card", async ({
     exact: true,
   });
   await expect(train).toBeEnabled();
+  await expect(
+    train.locator('[data-ui-id="3001"] .original-icon image'),
+  ).toHaveAttribute("href", "/asset-pack/civilisations/review-icon.svg");
   await train.click();
   await expect
     .poll(() =>

@@ -80,8 +80,18 @@ impl NativeBrowserContent {
         self.civilisations.iter().map(|(_, rules)| rules)
     }
 
+    pub fn player_civilisation(&self, player: PlayerId) -> Option<u16> {
+        lookup(&self.seats, player).copied()
+    }
+
     fn player(&self, player: PlayerId) -> Option<&NativeBrowserSeat> {
-        lookup(&self.civilisations, *lookup(&self.seats, player)?)
+        lookup(&self.civilisations, self.player_civilisation(player)?)
+    }
+
+    pub fn building(&self, player: PlayerId, kind: BuildingKind) -> Option<&NativeBrowserBuilding> {
+        self.player(player)
+            .and_then(|rules| rules.building(kind))
+            .or_else(|| self.civilisations().find_map(|rules| rules.building(kind)))
     }
 
     pub fn unit_combat(

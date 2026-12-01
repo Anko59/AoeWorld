@@ -18,7 +18,7 @@ mod loading;
 #[path = "manifest.rs"]
 mod manifest;
 mod native;
-pub(crate) use loading::load;
+pub(crate) use loading::{civilisation_animation, civilisation_art, load};
 pub(crate) use native::NativeFrames;
 #[cfg(test)]
 #[path = "tests/player_masks.rs"]
@@ -70,18 +70,27 @@ use web_sys::Response;
 const ROLE_SLOTS: usize = AssetRole::Road as usize + 1;
 type RoleRanges = [Option<std::ops::Range<usize>>; ROLE_SLOTS];
 
-pub(crate) async fn fetch(path: &str) -> Result<Vec<u8>, JsValue> {
+fn missing_pack() -> JsValue {
+    JsValue::from_str("AoE II assets are unavailable. Start AoeWorld with a local asset pack.")
+}
+
+async fn fetch_optional(path: &str) -> Result<Option<Vec<u8>>, JsValue> {
     let window = web_sys::window().ok_or("No window")?;
     let response: Response = JsFuture::from(window.fetch_with_str(path))
         .await?
         .dyn_into()?;
+    if response.status() == 404 {
+        return Ok(None);
+    }
     if !response.ok() {
-        return Err(JsValue::from_str(
-            "AoE II assets are unavailable. Start AoeWorld with a local asset pack.",
-        ));
+        return Err(missing_pack());
     }
     let bytes = JsFuture::from(response.array_buffer()?).await?;
-    Ok(Uint8Array::new(&bytes).to_vec())
+    Ok(Some(Uint8Array::new(&bytes).to_vec()))
+}
+
+pub(crate) async fn fetch(path: &str) -> Result<Vec<u8>, JsValue> {
+    fetch_optional(path).await?.ok_or_else(missing_pack)
 }
 
 async fn page(name: &str) -> Result<Vec<u8>, JsValue> {
@@ -128,7 +137,7 @@ fn sort_indices(
 }
 
 #[inline(never)]
-fn source_frames(manifest: &Manifest, source: &str, count: u32) -> Option<Vec<usize>> {
+fn source_frames<'a>(manifest: &'a Manifest, source: &str, count: u32) -> Option<&'a [usize]> {
     if count as usize > MAX_SELECTED_FRAMES {
         return None;
     }

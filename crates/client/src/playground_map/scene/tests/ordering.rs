@@ -57,18 +57,24 @@ fn interleaved_bridge_keeps_piece_order_in_the_sorted_scene() {
         facing: 0,
         elevation_meters: 0.0,
     };
-    let mut units = vec![actor(4, 0.0)];
-    units.extend((0..4).map(|offset| actor(2, 281.5 + offset as f64)));
-    units.push(actor(0, 0.0));
-    super::unit_scene::order(&mut units);
-    assert!(units.windows(2).all(|pair| pair[0].id <= pair[1].id));
-    let pieces: Vec<_> = units.iter().filter(|u| u.id == EntityId(2)).collect();
-    assert_eq!(pieces.len(), 4);
-    for (offset, piece) in pieces.iter().enumerate() {
-        assert_eq!(piece.position, [281.5 + offset as f64, 603.5]);
+    for extra in [0, 64] {
+        let mut units = vec![actor(4, 0.0)];
+        units.extend((0..4).map(|offset| actor(2, 281.5 + offset as f64)));
+        units.extend((0..extra).map(|offset| actor(u32::MAX - 257 * offset, 0.0)));
+        units.push(actor(0, 0.0));
+        super::unit_scene::order(&mut units);
+        assert!(units.windows(2).all(|pair| pair[0].id <= pair[1].id));
+        let pieces: Vec<_> = units.iter().filter(|u| u.id == EntityId(2)).collect();
+        assert_eq!(pieces.len(), 4);
+        for (offset, piece) in pieces.iter().enumerate() {
+            assert_eq!(piece.position, [281.5 + offset as f64, 603.5]);
+        }
+        assert_eq!(units[0].id, EntityId(0));
+        assert_eq!(
+            units.last().unwrap().id,
+            EntityId(if extra == 0 { 4 } else { u32::MAX })
+        );
     }
-    assert_eq!(units[0].id, EntityId(0));
-    assert_eq!(units.last().unwrap().id, EntityId(4));
 }
 
 #[wasm_bindgen_test]

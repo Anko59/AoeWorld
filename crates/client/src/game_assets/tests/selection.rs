@@ -52,7 +52,7 @@ fn source_indices_preserve_frame_order_and_reject_missing_or_duplicate_frames() 
         value["frames"][index]["frame"] = frame.into();
     }
     let complete: Manifest = serde_json::from_value(value.clone()).unwrap();
-    assert_eq!(source_frames(&complete, "fixture", 3), Some(vec![1, 2, 0]));
+    assert_eq!(source_frames(&complete, "fixture", 3), Some(&[1, 2, 0][..]));
     assert_eq!(source_frames(&complete, "absent", 3), None);
     assert_eq!(source_frames(&complete, "fixture", 4), None);
     value["frames"][2]["frame"] = 0.into();
@@ -91,7 +91,7 @@ fn optional_tree_families_require_complete_unique_native_prefixes() {
         let expected = (0..selection.frames as usize).rev().collect::<Vec<_>>();
         assert_eq!(
             source_frames(&complete, &identity, selection.frames),
-            Some(expected)
+            Some(expected.as_slice())
         );
         // Presence is never downgraded to absence by an incomplete/duplicate prefix.
         let mut missing_value = value.clone();
@@ -121,7 +121,7 @@ fn native_forest_source_loads_only_ten_accents_from_the_full_hundred() {
     let manifest: Manifest = serde_json::from_value(value).unwrap();
     assert_eq!(
         source_frames(&manifest, &source, selection.frames),
-        Some((0..10).collect())
+        Some(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9][..])
     );
 }
 
@@ -199,7 +199,9 @@ impl FetchFixture {
             "manifest, color, mask",
             "const original = window.fetch;
              window.__aoeAssetRequests = [];
-             window.fetch = async path => { window.__aoeAssetRequests.push(path); return path.includes('/buildings/') ? new Response(null, {status:404}) : new Response(
+             window.fetch = async path => {
+                 if (path.endsWith('/civilisations/catalogue.bin')) return new Response(null, {status:404});
+                 window.__aoeAssetRequests.push(path); return path.includes('/buildings/') ? new Response(null, {status:404}) : new Response(
                  path.endsWith('manifest.json') ? manifest :
                  path.endsWith('color.png') ? color : mask); };
              return original;",

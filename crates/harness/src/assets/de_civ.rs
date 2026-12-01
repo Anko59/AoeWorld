@@ -22,6 +22,10 @@ type Counters = BTreeMap<u8, usize>;
 const STRINGS_DIR: &str = "resources/en/strings/key-value";
 const REPORT: &str = "de-civ-roster.json";
 
+pub(super) fn art(install: &Path, base: &Path) -> Result<(), Failure> {
+    game_pack::art(install, base)
+}
+
 pub(super) fn run(install: &Path, game_rules: bool) -> Result<(), Failure> {
     let install = install.canonicalize()?;
     let path = install.join(DAT_PATH);

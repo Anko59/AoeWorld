@@ -8,6 +8,7 @@ pub const VERSION: u8 = 29;
 
 pub mod buildings;
 pub mod candidates;
+pub mod civilisations;
 pub mod interface;
 pub mod packing;
 pub mod runtime;

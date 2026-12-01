@@ -1,6 +1,8 @@
 //! Startup selection and static uploads beside the native animation cache.
 use super::*;
 mod art;
+mod civilisations;
+pub(crate) use civilisations::{animation as civilisation_animation, art as civilisation_art};
 mod prepare;
 mod terrain;
 
@@ -14,9 +16,10 @@ pub(crate) async fn load(
     manifest.buildings =
         recipes::decode(&manifest.building_data, &manifest.frames).map_err(error)?;
     building_sprites::overlay(&mut manifest).await?;
+    let civilisation_art = civilisations::load(&mut manifest).await?;
     // The DTO owns its used strings; release raw JSON before PNG decode awaits.
     drop(bytes);
-    let prepared = prepare::prepare(manifest, team)?;
+    let prepared = prepare::prepare(manifest, team, civilisation_art.as_ref())?;
     streaming::Input {
         pages: prepared.pages,
         manifest: &prepared.manifest,
@@ -29,5 +32,6 @@ pub(crate) async fn load(
     }
     .upload(sink)
     .await?;
+    civilisations::install(civilisation_art);
     Ok((prepared.art, team, prepared.native))
 }

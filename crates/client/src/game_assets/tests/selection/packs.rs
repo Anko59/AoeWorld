@@ -254,7 +254,7 @@ impl Packs {
             "const original = window.fetch, texts = JSON.parse(manifests);
              window.__aoeAssetRequests = [];
              window.fetch = async path => {
-                 if (path.endsWith('manifest.json'))
+                 if (path.endsWith('manifest.json') || path.endsWith('catalogue.bin'))
                      return path in texts ? new Response(texts[path]) : new Response(null, {status:404});
                  window.__aoeAssetRequests.push(path);
                  return new Response(path.endsWith('color.png') ? color : mask);

@@ -1,8 +1,6 @@
 //! Resolve overlaps between standing actors and nearby footprint-sorted sprites.
 use super::*;
-use bounds::{
-    ROCK_HALF_EXTENT, bridge_deck, building_depth, building_half_extent, footprint_depth,
-};
+use bounds::{ROCK_HALF_EXTENT, bridge_deck, building_half_extent, footprint_depth};
 use std::collections::HashMap;
 
 /// Cell side, in tiles, of the lookup that keeps the scan off distant buildings.
@@ -47,19 +45,27 @@ impl Fronts {
                 });
                 continue;
             }
-            if unit.kind.building_side().is_none()
-                || unit.visual.ghost()
-                || bridge_deck(*unit)
-                || unit.kind.building_id() == Some(50)
-            {
-                continue;
-            }
-            let id = unit.kind.oriented_building_id(unit.facing);
-            let art = art.compositions.iter().find(|b| Some(b.unit_id) == id);
+            let half = if unit.kind.imported_building() {
+                let Some(half) = unit.visual.building_half_size() else {
+                    continue;
+                };
+                half
+            } else {
+                if unit.kind.building_side().is_none()
+                    || unit.visual.ghost()
+                    || bridge_deck(*unit)
+                    || unit.kind.building_id() == Some(50)
+                {
+                    continue;
+                }
+                let id = unit.kind.oriented_building_id(unit.facing);
+                let art = art.compositions.iter().find(|b| Some(b.unit_id) == id);
+                building_half_extent(*unit, art)
+            };
             fronts.insert_footprint(
                 unit.position,
-                building_half_extent(*unit, art),
-                building_depth(*unit, art),
+                half,
+                footprint_depth(unit.position, f64::from(unit.elevation_meters), half),
             );
         }
         for &rock in resources.iter().filter(|r| r.kind == SceneResource::ROCK) {

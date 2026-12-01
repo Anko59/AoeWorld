@@ -48,7 +48,7 @@ pub(super) fn select(
             let source = format!("terrain.drs:[32, 112, 108, 115]:{slp}");
             let frames = source_frames(manifest, &source, count)
                 .ok_or_else(|| error("missing DAT foundation terrain"))?;
-            for index in frames {
+            for &index in frames {
                 if !present[index] {
                     if selected.len() == MAX_SELECTED_FRAMES {
                         return Err(error("too many foundation frames"));
@@ -114,8 +114,7 @@ pub(super) fn select(
                 if !resident {
                     continue;
                 }
-                let step = 1;
-                for index in frames.into_iter().step_by(step) {
+                for &index in frames {
                     if !present[index] {
                         if selected.len() == MAX_SELECTED_FRAMES {
                             return Err(error("too many selected building frames"));
@@ -172,7 +171,6 @@ fn parts(
         // Genie uses NE/SE tile axes; screen Y points down. The client's
         // world axes differ, so project these native coordinates directly.
         let [ne, se] = part.misplacement;
-        let step = 1;
         let available = manifest.frames.sources().len(source);
         // DAT static variant slots can include an absent placeholder. Animated
         // direction rows were validated above; terminal source cells stay selected.
@@ -185,9 +183,8 @@ fn parts(
             animation: if u32::from(part.frames) * u32::from(angles) > 1 {
                 source_frames(manifest, source, u32::from(part.frames) * u32::from(angles))
                     .unwrap_or_default()
-                    .into_iter()
-                    .step_by(step)
-                    .filter_map(|index| slots[index].map(|slot| scaled(records[slot])))
+                    .iter()
+                    .filter_map(|&index| slots[index].map(|slot| scaled(records[slot])))
                     .collect()
             } else {
                 Vec::new()

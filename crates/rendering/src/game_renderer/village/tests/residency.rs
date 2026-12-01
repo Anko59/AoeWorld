@@ -71,10 +71,9 @@ async fn native_patch_pixels_reach_every_backend_without_replacing_the_atlas() {
             }
         );
         let mut upload = renderer.begin_game_atlas(10).unwrap();
-        for layer in 0..10 {
-            upload.page_buffer(layer).unwrap();
-            renderer.write_game_atlas_page(&mut upload, layer).unwrap();
-        }
+        // This probe only populates the texel it patches. WebGPU textures
+        // already start zeroed, and the CPU-backed tiers need the zeroed source.
+        let _ = upload.resident_buffer();
         renderer.finish_game_atlas(upload).unwrap();
         let mut art = art();
         let mut frame = art.village[1][0];

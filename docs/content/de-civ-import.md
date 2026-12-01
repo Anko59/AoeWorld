@@ -30,7 +30,8 @@ AoE I ruleset has its own DAT and a separate roster.
 
 ```sh
 make assets-de-civilisations
-AOE_CIVILISATIONS=1 make dev
+make assets-de-civilisations-art AOE_ASSET_PACK=local-assets/packs/<base-pack-hash>
+AOE_CIVILISATIONS=1 AOE_ASSET_PACK=local-assets/packs/<base-pack-hash> make dev
 ```
 
 The import writes `local-assets/civilisations.json` and digest-named PNGs in
@@ -65,8 +66,21 @@ The measured rules pack is 8,540,723 bytes for 62 civilisations. It defines
 192 additional unit IDs and 10 building IDs in the standard era, and 23
 additional unit IDs and one building ID in Chronicles. The DAT audit found
 matching stat commands for imported units in 34 mapped technologies.
-Imported units and buildings use stock stand-in sprites in this part of slice 2.
-The native animations, building graphics and projectile art are the next change.
+The art command checks the rule pack's DAT fingerprint, follows the playable
+objects' graphic references, and attaches a separate, content-addressed
+category to the base pack. It streams native colour and mask cells through
+the existing visible-frame cache. Idle, movement, work, attack, death and
+decay animations use native timing and up to 16 facings. Long poses sample
+a bounded set of source cells and switch on the original cell boundaries.
+Imported dimensions and hotspots use the same 1× coordinate space as stock
+actors. Directional projectiles select the nearest heading in the isometric
+sprite sheet, and untimed arrow sheets use the level-flight pitch. Building
+graphics come from the owner's DAT rows for the building's current age, including
+architecture-specific annexes, construction, damage, collapse and rubble.
+The command card loads imported unit icons from the installed DE DDS sheets
+using the DAT's icon indices. The measured overlay includes 4,047 building
+bindings and 213 unit icons. Its 241,393 streamed cells use 2,972,229,191
+compressed bytes. Rerun the art command after changing the local art catalogue.
 
 Slice 3 still covers passive team and civilisation modifiers and exceptional
 abilities. Slice 4 covers deliberate use of native production by AI planners.

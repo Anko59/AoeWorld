@@ -99,6 +99,29 @@ fn a_rectangular_footprint_orders_actors_at_its_short_edge() {
 }
 
 #[wasm_bindgen_test]
+fn imported_building_art_keeps_rectangular_footprint_order() {
+    let mut art = art_with_archers();
+    let slot = art.actors.len();
+    art.actors.push(vec![art.village[1][0]]);
+    art.actor_rows.resize(slot + 1, 16);
+    art.actor_rows[slot] = 1;
+    let kind = SceneUnitKind::imported_actor(slot as u16, false, true).unwrap();
+    let mut hall = actor(kind, 1, [10.5; 2]);
+    hall.visual = hall.visual.with_building_size([2, 4]);
+    let front = actor(SceneUnitKind::ArcherStand, 11, [11.6, 9.0]);
+    let back = actor(SceneUnitKind::ArcherStand, 12, [11.3, 11.8]);
+    let frames =
+        super::super::world_sprite_frames(&art, &[], &[], &[hall, front, back], camera(), 0);
+    let hall_depth = super::super::scene_unit_depth(&art, hall);
+    let (hall, front, back) = (depths(&frames, 1), depths(&frames, 11), depths(&frames, 12));
+    assert!(!hall.is_empty() && !front.is_empty() && !back.is_empty());
+    assert!((24.0..24.1).contains(&hall_depth));
+    assert!(hall.iter().all(|d| *d == hall_depth));
+    assert!(front.iter().all(|d| *d > hall_depth));
+    assert!(back.iter().all(|d| *d < hall_depth));
+}
+
+#[wasm_bindgen_test]
 fn a_corpse_lies_under_an_actor_standing_just_behind_it() {
     let art = art_with_archers();
     let corpse = actor(SceneUnitKind::ArcherDie, 20, [10.5, 10.5]);
