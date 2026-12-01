@@ -258,7 +258,7 @@ pub(super) fn raster_surface_region(
             for c in &mut source[..3] {
                 *c = (f64::from(*c) * factor).round() as u8;
             }
-            write_fragment(x, y, width, fragment_depth, source, color, depth);
+            write_fragment(x, y, width, fragment_depth, source, color, depth, true);
             first += plane.x[0];
             second += plane.x[1];
         }
@@ -313,6 +313,7 @@ pub(super) fn raster_sprite(
         return;
     }
     let untinted = sprite.color == [1.0; 4];
+    let writes_depth = !sprite.has_painter_order();
     let center_x = (f64::from(sprite.position[0]) + 1.0) * viewport[0] * 0.5;
     let center_y = (1.0 - f64::from(sprite.position[1])) * viewport[1] * 0.5;
     let origin_x = center_x - f64::from(frame.size[0]) * 0.5;
@@ -375,7 +376,7 @@ pub(super) fn raster_sprite(
             if !untinted {
                 source = transform_sample(source, sprite.color, [0.0; 4]);
             }
-            write_fragment(x, y, width, layer_depth, source, color, depth);
+            write_fragment(x, y, width, layer_depth, source, color, depth, writes_depth);
         }
     }
 }
@@ -454,6 +455,7 @@ fn write_fragment(
     source: [u8; 4],
     color: &mut [u8],
     depth: &mut [f64],
+    writes_depth: bool,
 ) {
     // Negative infinity is the explicit flat-background layer, which must
     // paint into an empty buffer while remaining behind every world object.
@@ -480,7 +482,9 @@ fn write_fragment(
         }
         color[offset + 3] = 255;
     }
-    depth[pixel] = fragment_depth;
+    if writes_depth {
+        depth[pixel] = fragment_depth;
+    }
 }
 
 #[cfg(test)]

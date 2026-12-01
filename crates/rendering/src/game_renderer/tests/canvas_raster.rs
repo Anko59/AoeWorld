@@ -23,6 +23,7 @@ fn canvas_integer_alpha_preserves_all_source_target_and_alpha_bytes() {
                     [source as u8, source as u8, source as u8, alpha as u8],
                     &mut color,
                     &mut depth,
+                    true,
                 );
                 assert_eq!(color, [expected, expected, expected, 255]);
                 assert_eq!(depth[0].to_bits(), 0.0_f64.to_bits());

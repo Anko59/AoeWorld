@@ -18,7 +18,8 @@ pub(super) mod bounds;
 mod decks;
 #[path = "village/fronts.rs"]
 mod fronts;
-use bounds::object_depth;
+pub(super) use bounds::resource_sprite_bounds;
+use bounds::{object_depth, sprite_screen_bounds};
 #[path = "village/actors.rs"]
 mod actor_frames;
 pub use actor_frames::actor_frame_index;
@@ -238,6 +239,7 @@ pub(super) fn emit_world_sprite_frames(
                     } else {
                         [1.0, 1.0, 1.0, 0.5]
                     };
+                    sprite = sprite.with_painter_order(f32::INFINITY);
                 } else if !unit.visual.moving()
                     && !unit.kind.rubble()
                     && !bounds::bridge_deck(unit)
@@ -253,18 +255,29 @@ pub(super) fn emit_world_sprite_frames(
             });
             continue;
         }
+        let corpse = unit.kind.is_corpse() || unit.kind.imported_corpse();
         let actor_depth = |depth| {
-            if unit.kind.is_corpse() || unit.kind.imported_corpse() {
+            if corpse {
                 depth
             } else {
-                fronts.actor_depth(unit.position, depth)
+                fronts.actor_depth(unit.position, unit.elevation_meters, depth)
+            }
+        };
+        // Player bodies share the emitter with projectiles and scenery. Only
+        // living player actors paint by their projected ground contact.
+        let screen_foot = (!corpse && unit.visual.colour().is_some()).then_some(screen.y as f32);
+        let order = |sprite| {
+            if let Some(y) = screen_foot {
+                Sprite::with_painter_order(sprite, y)
+            } else {
+                sprite
             }
         };
         let building_depth = bounds::building_sprite_depth(unit);
         let Some((frames, stride, animated)) = village::frames(art, unit) else {
             village::marker(unit, camera, &mut |(sprite, frame, depth, id)| {
                 let depth = building_depth.unwrap_or_else(|| actor_depth(depth));
-                emit((sprite, frame, depth, id));
+                emit((order(sprite), frame, depth, id));
             });
             continue;
         };
@@ -350,9 +363,9 @@ pub(super) fn emit_world_sprite_frames(
             camera,
             0.28,
         ) {
-            emit((shadow, shadow_frame, depth, object.stable_id()));
+            emit((order(shadow), shadow_frame, depth, object.stable_id()));
         }
-        emit((sprite, scaled_frame, depth, object.stable_id()));
+        emit((order(sprite), scaled_frame, depth, object.stable_id()));
     }
 }
 
@@ -439,47 +452,6 @@ fn alpha_shadow(
     sprite.position[1] -= (8.0 * camera.zoom / camera.viewport[1]) as f32;
     sprite.color = [0.0, 0.0, 0.0, opacity];
     Some((sprite, scaled(shadow_frame, camera.zoom as f32)))
-}
-
-pub(super) fn resource_sprite_bounds(
-    resource: SceneResource,
-    frame: GameFrame,
-    camera: SceneCamera,
-) -> Option<[f64; 4]> {
-    sprite_screen_bounds(
-        world_frame(frame),
-        resource.position,
-        resource.elevation_meters,
-        camera,
-    )
-}
-
-fn sprite_screen_bounds(
-    frame: GameFrame,
-    position: [f64; 2],
-    elevation_meters: f64,
-    camera: SceneCamera,
-) -> Option<[f64; 4]> {
-    if camera.viewport[0] <= 0.0 || camera.viewport[1] <= 0.0 {
-        return None;
-    }
-    let projection = Camera {
-        center: camera.center,
-        zoom: camera.zoom,
-        viewport: camera.viewport,
-        focus_elevation_meters: camera.focus_elevation_meters,
-    };
-    let screen = projection.world_to_screen_at_height(position, elevation_meters);
-    let width = f64::from(frame.size[0]) * camera.zoom;
-    let height = f64::from(frame.size[1]) * camera.zoom;
-    let left = screen.x - f64::from(frame.anchor[0]) * camera.zoom;
-    let top = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
-    let right = left + width;
-    let bottom = top + height;
-    if right < 0.0 || bottom < 0.0 || left > camera.viewport[0] || top > camera.viewport[1] {
-        return None;
-    }
-    Some([left, top, right, bottom])
 }
 
 fn scaled(mut frame: GameFrame, scale: f32) -> GameFrame {

@@ -137,15 +137,30 @@ export class AoeWebGl {
         if (!vao) throw new Error('WebGL2 instance layout allocation failed');
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        for (let slot = 0; slot < 6; slot++) {
+        for (let slot = 0; slot < 7; slot++) {
             gl.enableVertexAttribArray(slot);
-            gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, STRIDE, slot * 16);
             gl.vertexAttribDivisor(slot, 1);
         }
-        gl.enableVertexAttribArray(6);
-        gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_INT, STRIDE, 96);
-        gl.vertexAttribDivisor(6, 1);
+        this.instanceOffset(0);
         return vao;
+    }
+    instanceOffset(offset) {
+        const gl = this.gl;
+        for (let slot = 0; slot < 6; slot++)
+            gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, STRIDE, offset + slot * 16);
+        gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_INT, STRIDE, offset + 96);
+    }
+    drawWorld(count, worldCount) {
+        const gl = this.gl;
+        if (worldCount) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, worldCount);
+        if (worldCount < count) {
+            // Screen-ordered actors read only the world contact depth.
+            gl.depthMask(false);
+            if (worldCount) this.instanceOffset(worldCount * STRIDE);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count - worldCount);
+            if (worldCount) this.instanceOffset(0);
+            gl.depthMask(true);
+        }
     }
     createCoverage() {
         const gl = this.gl;
@@ -360,7 +375,7 @@ export class AoeWebGl {
             if (this.disposed || !gl.isContextLost()) throw error;
         }
     }
-    render(instances, contours, black, effects, start, end) {
+    render(instances, contours, worldCount, black, effects, start, end) {
         if (!this.poll() || this.frameBacklogged) return false;
         if (this.drainingForAtlas) {
             this.prioritizeAtlasUpdates();
@@ -378,6 +393,8 @@ export class AoeWebGl {
             return false;
         }
         const count = instances.byteLength / STRIDE;
+        if (!Number.isInteger(worldCount) || worldCount < 0 || worldCount > count)
+            throw new Error('WebGL2 world instance range invalid');
         // Allocation validation is synchronous. Keep existing storage while
         // an earlier frame is in flight, then retry the latest complete view.
         if (!this.atlasUpdatesReady &&
@@ -425,14 +442,12 @@ export class AoeWebGl {
         gl.clearDepth(1);
         gl.clearColor(...clear);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        // Branch on the existing packet tags in the shader. One ordered
-        // instanced draw keeps interleaved shoreline and actor pixels intact.
         if (!count) {
             this.needsFrameValidation = true;
             return true;
         }
         gl.useProgram(this.programs[0]);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+        this.drawWorld(count, worldCount);
         if (effects) {
             // Coverage/depth only: the default framebuffer already owns the
             // full-resolution world colour and depth used by the contour pass.
@@ -441,7 +456,7 @@ export class AoeWebGl {
             gl.clearBufferuiv(gl.COLOR, 1, [0, 0, 0, 0]);
             gl.clear(gl.DEPTH_BUFFER_BIT);
             gl.useProgram(this.programs[1]);
-            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+            this.drawWorld(count, worldCount);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             gl.activeTexture(gl.TEXTURE1);

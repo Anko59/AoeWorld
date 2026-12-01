@@ -312,3 +312,44 @@ pub(super) fn animates(art: &GameArt, unit: SceneUnit, camera: SceneCamera) -> b
     };
     frames_visible(frames, stride, unit, camera)
 }
+
+pub(in crate::game_renderer) fn resource_sprite_bounds(
+    resource: SceneResource,
+    frame: GameFrame,
+    camera: SceneCamera,
+) -> Option<[f64; 4]> {
+    sprite_screen_bounds(
+        world_frame(frame),
+        resource.position,
+        resource.elevation_meters,
+        camera,
+    )
+}
+
+pub(super) fn sprite_screen_bounds(
+    frame: GameFrame,
+    position: [f64; 2],
+    elevation_meters: f64,
+    camera: SceneCamera,
+) -> Option<[f64; 4]> {
+    if camera.viewport[0] <= 0.0 || camera.viewport[1] <= 0.0 {
+        return None;
+    }
+    let projection = Camera {
+        center: camera.center,
+        zoom: camera.zoom,
+        viewport: camera.viewport,
+        focus_elevation_meters: camera.focus_elevation_meters,
+    };
+    let screen = projection.world_to_screen_at_height(position, elevation_meters);
+    let width = f64::from(frame.size[0]) * camera.zoom;
+    let height = f64::from(frame.size[1]) * camera.zoom;
+    let left = screen.x - f64::from(frame.anchor[0]) * camera.zoom;
+    let top = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
+    let right = left + width;
+    let bottom = top + height;
+    if right < 0.0 || bottom < 0.0 || left > camera.viewport[0] || top > camera.viewport[1] {
+        return None;
+    }
+    Some([left, top, right, bottom])
+}

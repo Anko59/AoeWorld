@@ -377,29 +377,8 @@ impl GameRenderer {
             };
             instances.clear();
             let fog_span = perf::Stage::new(6);
-            instances.extend(layers.iter().map(|layer| match layer {
-                WorldLayer::Surface(triangle) => {
-                    let mut packet =
-                        crate::web::surface_instance(triangle, camera.viewport, depth_origin);
-                    fog::surface_packet(&mut packet, fog::vertices(triangle, light));
-                    packet
-                }
-                WorldLayer::Selection(sprite, depth) => {
-                    let mut sprite = *sprite;
-                    sprite.depths =
-                        game_grid::selection_instance_depths(&sprite, *depth, depth_origin);
-                    sprite
-                }
-                WorldLayer::Sprite(sprite, _, depth, _) => {
-                    let mut sprite = *sprite;
-                    sprite.depths = [(*depth - depth_origin) as f32; 4];
-                    sprite
-                }
-            }));
+            world_layers::pack_world(&mut instances, &layers, camera, depth_origin, grid, light);
             drop(fog_span);
-            if grid {
-                instances.extend(fog::grid_sprites(&layers, camera, light, depth_origin));
-            }
             let _submission = perf::Stage::new(4);
             return match self {
                 Self::WebGpu(renderer) => {

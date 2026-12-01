@@ -9,6 +9,7 @@ const CELL: f64 = 8.0;
 const REACH: f64 = 3.0;
 /// Half side, in tiles, of the box a corpse covers.
 const CORPSE_REACH: f64 = 1.0;
+const CORPSE_LEVEL_TOLERANCE: f32 = 0.5;
 /// Tie-break above the building so the actor wins the equal-depth comparison.
 const MARGIN: f64 = 0.01;
 
@@ -17,8 +18,8 @@ struct Footprint {
     lower: [f64; 2],
     upper: [f64; 2],
     depth: f64,
-    /// A corpse covers every actor standing within its box, not just before it.
-    beside: bool,
+    /// Corpses lift nearby actors standing on the same level.
+    corpse_height: Option<f32>,
 }
 
 #[derive(Default)]
@@ -41,7 +42,7 @@ impl Fronts {
                     lower: unit.position.map(|v| v - CORPSE_REACH),
                     upper: unit.position.map(|v| v + CORPSE_REACH),
                     depth: base + super::bounds::CORPSE_CEILING,
-                    beside: true,
+                    corpse_height: Some(unit.elevation_meters),
                 });
                 continue;
             }
@@ -86,12 +87,16 @@ impl Fronts {
             lower: [0, 1].map(|axis| center[axis] - half[axis]),
             upper: [0, 1].map(|axis| center[axis] + half[axis]),
             depth,
-            beside: false,
+            corpse_height: None,
         });
     }
 
     fn insert(&mut self, entry: Footprint) {
-        let reach = if entry.beside { 0.0 } else { REACH };
+        let reach = if entry.corpse_height.is_some() {
+            0.0
+        } else {
+            REACH
+        };
         let (x0, x1) = (cell(entry.lower[0] - reach), cell(entry.upper[0] + reach));
         let (y0, y1) = (cell(entry.lower[1] - reach), cell(entry.upper[1] + reach));
         for x in x0..=x1 {
@@ -103,7 +108,7 @@ impl Fronts {
 
     /// Choose actor order at the ground contact point. Both the near face
     /// and the projected width come from the footprint.
-    pub(super) fn actor_depth(&self, position: [f64; 2], depth: f64) -> f64 {
+    pub(super) fn actor_depth(&self, position: [f64; 2], height: f32, depth: f64) -> f64 {
         let Some(list) = self.cells.get(&[cell(position[0]), cell(position[1])]) else {
             return depth;
         };
@@ -116,9 +121,11 @@ impl Fronts {
             }) {
                 continue;
             }
-            if b.beside {
-                if (0..2)
-                    .all(|axis| position[axis] >= b.lower[axis] && position[axis] <= b.upper[axis])
+            if let Some(corpse_height) = b.corpse_height {
+                if (height - corpse_height).abs() <= CORPSE_LEVEL_TOLERANCE
+                    && (0..2).all(|axis| {
+                        position[axis] >= b.lower[axis] && position[axis] <= b.upper[axis]
+                    })
                 {
                     floor = floor.max(b.depth + MARGIN);
                 }

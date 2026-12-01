@@ -1,6 +1,8 @@
 #![cfg(test)]
 #[path = "canvas_presentation.rs"]
 mod canvas_presentation;
+#[path = "canvas_depth/foot_order.rs"]
+mod foot_order;
 #[path = "selection/cliff.rs"]
 mod selection_cliff;
 #[path = "selection/canvas.rs"]

@@ -47,6 +47,7 @@ extern "C" {
         this: &GlBridge,
         instances: &[u8],
         contours: &[u8],
+        world_count: usize,
         black: bool,
         effects: bool,
         start: usize,
@@ -236,6 +237,7 @@ impl WebGlRenderer {
             .checked_mul(INSTANCE_BYTES)
             .filter(|bytes| *bytes <= MAX_INSTANCE_BYTES)
             .ok_or_else(|| "WebGL2 instance buffer exceeds 64 MiB".to_owned())?;
+        let world_count = Sprite::painter_start(sprites);
         let depth = normalize_depths_with_stats(sprites);
         // wasm-bindgen borrows a memory view for this synchronous import.
         // JS uploads the changed range synchronously and never retains its view.
@@ -256,6 +258,7 @@ impl WebGlRenderer {
             .render(
                 bytes,
                 bytemuck::cast_slice(&self.contours),
+                world_count,
                 black,
                 depth.effects(),
                 changed.start,

@@ -57,6 +57,23 @@ impl Sprite {
     pub(crate) const UNIT_CONTOUR: u32 = 8;
 
     pub(crate) const PLAYER_MASK: u32 = 64;
+    const PAINTER_ORDER: u32 = 256;
+
+    /// Ordered quads test against the world's contact depth without updating it.
+    /// The sort key occupies a spare object word in the shared instance packet.
+    pub(crate) fn with_painter_order(mut self, screen_y: f32) -> Self {
+        self.pages[3] |= Self::PAINTER_ORDER;
+        self.terrain_blend[0][3] = screen_y;
+        self
+    }
+
+    pub(crate) fn has_painter_order(&self) -> bool {
+        self.color[3] >= 0.0 && self.pages[3] & Self::PAINTER_ORDER != 0
+    }
+
+    pub(crate) fn painter_start(instances: &[Self]) -> usize {
+        instances.partition_point(|sprite| !sprite.has_painter_order())
+    }
 
     pub(crate) fn effect_candidate(&self) -> bool {
         self.color[3] >= 0.0 && self.pages[3] & 56 != 0
@@ -90,6 +107,8 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     pub(crate) pipeline: wgpu::RenderPipeline,
     mixed_pipeline: Option<wgpu::RenderPipeline>,
+    painter_pipeline: Option<wgpu::RenderPipeline>,
+    painter_start: u32,
     mask: occlusion::Mask,
     occlusion: Option<occlusion::Contour>,
     has_occlusion: bool,
@@ -295,6 +314,8 @@ impl Renderer {
             config,
             pipeline,
             mixed_pipeline: None,
+            painter_pipeline: None,
+            painter_start: 0,
             mask,
             occlusion: None,
             has_occlusion: false,
@@ -422,6 +443,12 @@ impl Renderer {
             };
             pass.set_pipeline(pipeline);
             pass.draw(0..6, range.clone());
+        }
+        if self.painter_start < count
+            && let Some(pipeline) = &self.painter_pipeline
+        {
+            pass.set_pipeline(pipeline);
+            pass.draw(0..6, self.painter_start..count);
         }
     }
 }
