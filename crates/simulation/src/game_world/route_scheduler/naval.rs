@@ -2,18 +2,17 @@
 //! is a superset of the ship planner's (every wet tile is open, every step
 //! between two wet tiles is allowed, diagonals included), so a disconnection
 //! it proves holds for the planner too. Like the land layer it is a pure
-//! cache and never hashed.
+//! cache and never hashed. Water barely changes (docks and blocked shore
+//! tiles), so its reach sets are learned in full once and kept: two seas
+//! too large for any bounded proof still cost one flood each, not a failed
+//! search per order (Eurasia 11-30: a third of all route work).
 use crate::{GameWorld, Terrain, UnitKind};
 use aoe_core::TileCoord;
-use aoe_map::{LandBucket, RegionGround, RegionReachability, RegionTile, Regions};
+use aoe_map::{LandBucket, RegionGround, RegionTile, Regions};
 use std::cell::Cell;
 
 /// The slot after the three land buckets in `GameWorld::regions`.
 pub(crate) const NAVAL_REGIONS: usize = 3;
-
-/// Region nodes a ship's proof may expand. The search alternates sides, so a
-/// lake or harbour of up to half this many regions is proven apart from a sea.
-const NAVAL_PROOF_NODES: u32 = 64;
 
 struct Water<'a> {
     world: &'a GameWorld,
@@ -59,8 +58,8 @@ impl RegionGround for Water<'_> {
 
 impl GameWorld {
     /// True only when a ship provably cannot sail from `from` to `to`: both
-    /// are wet and a bounded search over water ran one side dry. Anything
-    /// else, including a failed terrain read, is left to the route search.
+    /// are wet and the cached water regions do not join them. A failed
+    /// terrain read is left to the route search.
     pub(crate) fn naval_route_disconnected(&self, from: TileCoord, to: TileCoord) -> bool {
         if !matches!(self.terrain, Terrain::Map { .. }) {
             return false;
@@ -84,12 +83,11 @@ impl GameWorld {
                 LandBucket::Small,
             )
         });
-        let reach =
-            regions.reachable_bounded(&water, aoe_map::ANY_PLAYER, from, to, NAVAL_PROOF_NODES);
+        let reachable = regions.reachable(&water, aoe_map::ANY_PLAYER, from, to);
         if !water.available() {
             *slot = None;
             return false;
         }
-        reach == RegionReachability::Unreachable
+        !reachable
     }
 }
