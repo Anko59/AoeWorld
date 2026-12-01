@@ -150,12 +150,11 @@ async fn rust_ai_speaks_once_on_contact_before_the_human_sends_any_order() {
     let state = match_state(7).await;
     let game = crate::gameplay::GameplayService::diplomacy_conquest_demo(Seed(7)).unwrap();
     *state.gameplay.write().await = game.clone();
-    assert_eq!(
-        crate::gameplay_match::play_ai_seats(&state, AiRuntime::Rust).await,
-        1
-    );
+    let mut seats = SteppedSeats::new(&state, &game).await;
+    assert_eq!(seats.len(), 1);
     game.set_paused(false);
     for _ in 0..120 {
+        seats.before_tick(&game).await;
         game.tick().await;
     }
     let world = game.world.read().await;

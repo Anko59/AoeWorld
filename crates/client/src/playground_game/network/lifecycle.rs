@@ -34,6 +34,8 @@ pub(super) fn record_close(client: &mut Client, event: &Event) {
         Some(_) => {}
         None => client.last_error = Some(reason),
     }
+    client.status = "reconnecting".to_owned();
+    client.socket = None;
 }
 
 pub(super) fn reconnect(client: &mut Client, status: &str) {
