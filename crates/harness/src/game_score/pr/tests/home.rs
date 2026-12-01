@@ -23,18 +23,14 @@ fn a_named_home_wins() {
 }
 
 #[test]
-fn the_default_package_directory_is_the_homes_except_in_ci_where_the_workflows_cache_it() {
+fn the_default_package_directory_is_the_homes() {
     let home = Some(PathBuf::from("/repo/.git/aoe-game-score"));
     assert_eq!(
-        packages_default(false, home.clone()),
+        packages_default(home),
         Path::new("/repo/.git/aoe-game-score/packages")
     );
     assert_eq!(
-        packages_default(true, home),
-        Path::new(".cache/game-map/packages")
-    );
-    assert_eq!(
-        packages_default(false, None),
+        packages_default(None),
         Path::new(".cache/game-score/packages"),
         "outside a Git checkout"
     );

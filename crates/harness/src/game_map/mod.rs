@@ -106,8 +106,7 @@ pub(crate) fn parse_request(bytes: &[u8]) -> Result<MapRequest> {
 }
 
 /// `game-map-<16 hex>`: the normalized request, so equal requests share a key. It names the map in
-/// the report; the CI cache key is built from the request file and the generator's code
-/// (`.github/workflows/game-map.yml`), because a package is only the map of the code that made it.
+/// the report.
 pub(crate) fn cache_key(request: &MapRequest) -> String {
     let canonical = serde_json::to_vec(request).unwrap_or_default();
     let digest = blake3::hash(&canonical).to_hex();

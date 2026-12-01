@@ -32,10 +32,11 @@ AI seat names come from the [GeoNames gazetteer](https://www.geonames.org/export
 
 ## Where generated packages and sources may be kept
 
-- **Caches and one private draft only.** CI keeps the generated package in the GitHub Actions cache,
-  and the one archive that seeds that cache (GitHub's runners cannot generate the package) is the
-  asset of the **draft** release `game-map-seed`, which only people with write access to the
-  repository can see ([workflow](workflow.md#the-owners-pinned-map-make-game-map)). It is never a
+- **Caches and private drafts only.** CI keeps the maps of the benchmark places in the GitHub
+  Actions cache, beside the stage lists of the nightly benchmark game. The maps of the place pool
+  are assets of the **draft** release `benchmark-pool`, and one archive of the Anatolia package is
+  the asset of the **draft** release `game-map-seed`; only people with write access to the
+  repository can see a draft ([workflow](workflow.md#the-owners-pinned-map-make-game-map)). It is never a
   published release asset and never a workflow artifact, and the draft is never published; the
   sources are never uploaded anywhere. A package carries data derived from the CC BY-SA 4.0 layer,
   so handing it to anyone (a published release, an artifact that every reader of the repository can
