@@ -35,60 +35,64 @@ Owner 11-24: "priority goes to any decisions we still have to take that block th
 5. **Players and AI cost.** Python AIs cost about 47 ms CPU per decision (#942); 2M units with 99 AIs or with hundreds of
    players decides whether AI decisions move into Rust.
 
-## Ten highest-priority items from the 11-26 brief
+## Owner playtest 11-30: priorities
 
-Order follows the owner's 11-26 emphasis. Reconciled 2026-11-28 against the first-parent merge log of `origin/dev` through `43546734ccf6`.
-The owner is away 2026-11-27 to 2026-11-30.
+Build play26 (dev 9b1102371 + #1248 + #1242 before its art fixes + the multi-region rivers of #1254 and a lake-floor
+hotfix), Eurasia map of about 10,000 km, 99 Rust AIs. Owner verdict: "what would have been an excellent playthrough",
+spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and the server log are in
+`/home/anko/Work/evidence/game-2026-11-30-eurasia`. Status words follow the rules above.
 
-Last playtest, 11-25 (play25, dev 2d7ae70aa, 99 Python AIs): the converted Anatolia 5 save was "absolutely
-unplayable" and was dropped. The new France game was "a pleasure, still nearly no lag" at 63.5k units and
-6.0 ticks/s until the client crashed and leaked memory. On 11-26 the owner said fights and AIs are
-"in a good state and not priority" and singled out client stutter.
+### P0: regressions that make the game hard to play
 
-1. Client stability: terrain crash **DONE** via #1111. The Firefox WebGPU leak remains open at about 90 MB/min;
-   diagnosis needs an owner Firefox `about:memory` capture during growth ([UI](roadmap/ui.md)).
-2. Route caps **DONE** via #1096. R1 never-moved units fell from 10,429 to 3,709 at +71% instructions/tick.
-   Recheck in play. Removing the remaining route queue is item 3 ([scale](roadmap/scale.md), [caps](roadmap/caps.md)).
-3. Movement cost **PARTIAL**. #1122 moved lookahead to workers and kept planners across coarse-only chunk overlaps
-   (main-thread instructions/tick: R1 −7.9%, 5x −16.6%, arrivals effectively unchanged). Shared paths and removal of the remaining queue are still ahead
-   ([movement](roadmap/movement.md), #978).
-4. Late-game server lag **PARTIAL**. France reached 6.0 of the target 10 ticks/s at 63.5k units on 11-25, up from
-   4.0 at 61.5k on 11-19. Measure a live owner game with default Rust AI and route caps removed ([scale](roadmap/scale.md)).
-5. Wasted unit work **PARTIAL**. #1114 merged reachability checks for gathering and construction and suspends
-   occupied foundations. Attack-move still needs to engage enemy buildings in its path ([gameplay](roadmap/gameplay.md)).
-6. Client stutter **PARTIAL**. #1112 improved France 11 crowded-hold p99 from 10,145 to 127 ms and pan p99 from
-   1,487 to 793 ms. #1129 merged terrain preparation ahead of fast pans, with pan median 125 to 37 ms
-   in its benchmark. Recheck long frames in play ([scale](roadmap/scale.md)).
-7. Formation coherence and Steward arrival **PARTIAL**. Wide formations still file into long lines on real terrain.
-   The Steward transfer baseline was 80–82%; rerun quality metrics with the merged route changes ([movement](roadmap/movement.md)).
-8. Walking-distance zones and office cooperation **PARTIAL**. Server walking membership landed in #1038 and shared
-   Vassal builders in #962. #1136 merged client outlines in both views. Recheck in play
-   ([hierarchy](roadmap/hierarchy.md)).
-9. Other caps and budgets **PARTIAL**. #1029 removed global attack-position search caps and #1038 removed global
-   office visit and per-visit limits. #1140 removed fixed limits for General admissions, Vassal plans,
-   wall orders and builders looking for a next foundation. Remaining caps follow the owner's "solve, not limit and hide" rule ([caps](roadmap/caps.md)).
-10. Fights and AIs **PARTIAL**, deprioritised by the owner on 11-26. #1026 removed engagement caps and #1034 improved
-    march response and defence. Engaged armies still stack too tightly, and late-game attacks away from home need a
-    play recheck with the Rust AI ([gameplay](roadmap/gameplay.md), [AI](roadmap/ai.md)).
+1. **Client crashes every few minutes, silently** IN FLIGHT. No error, no panic banner, no Firefox crash report, on
+   WebGPU and on WebGL2 (`#renderer=webgl2`). Firefox logged "RemoteTexture ready timeout" at the WebGPU crashes.
+   Reproduce from eurasia-6 in a browser, find the stop, fix it, and make any client stop visible to the player.
+2. **Client memory grows while playing** IN FLIGHT. Owner: "ram usage explodes when I play". Measure the page heap
+   over a long session from the same save, then fix the leak (the 11-25 Firefox WebGPU leak was about 90 MB/min).
+3. **Tick rate back to old levels** IN FLIGHT (branch `ai/land-search-cost`). 9.9 → 4.1 → about 3 ticks/s over
+   45 minutes at 11.7k units. A live perf sample put about half the server CPU in Rust AI land searches
+   (`World::search_land`, `land_edge`, `passable`, `explored_exactly`). Fix at the cause, then measure the eurasia-6
+   save before and after. Target: at least the 11-25 France level (6 ticks/s at 63k units).
+4. **Unit-to-unit occlusion regressed** PLANNED. Units clearly behind hide units clearly in front, on flat ground and
+   small hills, so fights are unreadable. Owner: small elevation changes are not visible, so the order must "look
+   and feel right, not be mathematically perfect". Restore the screen-position order the 11-25 build had for units
+   on near-flat ground; keep cliffs and buildings correct. Verify with before/after captures of a fight on a hill.
 
-### Operator priority order for 11-28
+### P1: features the owner could not see or use
 
-1. Fix the load-game connection bug ([gameplay](roadmap/gameplay.md)).
-2. Run the civilisations data-import spike, then build out the civilisations ([gameplay](roadmap/gameplay.md)).
-3. Rework the bottom-menu command card layout and the units-seen indicator ([UI](roadmap/ui.md)).
-4. Add mixed tech/unit queues with click-to-cancel ([gameplay](roadmap/gameplay.md)).
-5. Add the Vassal sliders ([hierarchy](roadmap/hierarchy.md)).
-6. Fix draw order on hills and around ruins ([UI](roadmap/ui.md)).
-7. Write the Capture Age report, then deliver the stats panel in slices ([UI](roadmap/ui.md)).
-8. Build the button design system ([UI](roadmap/ui.md)).
-9. Build the world-map setup picker ([UI](roadmap/ui.md)).
+5. **AIs weaker than on 11-25** PLANNED. They react less, have less population and stay smaller. Moving them to Rust
+   was meant to help performance and seems to have done the opposite. Compare AI population, reaction and
+   decision cost on the eurasia saves against the 11-25 France baseline.
+6. **Civilisations invisible** PARTIAL. #1211 and #1234 import civilisation rules and rosters, but the owner saw no
+   difference in game. Missing pieces: visible civilisation per player, architecture and unit art (#1242: scale,
+   projectiles, architecture and icons fixed), civilisation choice, bonuses (slice 3) and civilisation-aware AI (slice 4).
+7. **Diplomacy mostly missing in play** PARTIAL. AIs still show as "Player N" on this map; #1254 fixed AI city names
+   for the world projection. Still missing: allies shown, AIs speaking to the player, the DE message set and a real
+   scoreboard (today's is a list of players).
+8. **Statistics panel** PARTIAL (#1210, #1248). Redesign: the owner sets the window size, zooms the graph, the panel
+   is wider, the series are smoothed. "Beginning", "whole match", "previous/next" and the match cursor go.
+9. **Steward** PARTIAL. Domains in forests must include small holes instead of excluding each one. Managed villagers
+   and fishing ships sit idle more often, and idle managed villagers show as "moving" or "gathering". The Steward must
+   build fish traps when fishing ships have depleted the fish.
 
-Test sanitation stays in flight ([harness](roadmap/harness.md)). The operator confirmed the General and Steward
-design limits ([caps](roadmap/caps.md)).
+### P2: interface details
 
-Recheck merged rock footprints (#926), DE road edges, far-view training flow and enemy foundation bars in play.
-Medieval DE styling remains for the training and activity panels. #974 merged bare furrows for unseeded farms.
-Recheck them in play. The hierarchy build order stays provinces first.
+10. Cursors: monk over a relic, relic-carrying monk over a Monastery, garrison mode over a building PLANNED.
+11. DE-style flags on buildings for garrisoned units and relics PLANNED.
+12. Hide techs the player cannot research yet (missing prerequisite or wrong age), in buildings and in the far view
+    PLANNED.
+13. Minimap sits a few pixels off its frame, and the buttons around it are out of their round slots PLANNED.
+14. Animal carcasses sink into the ground while villagers harvest them PLANNED (reported before).
+15. Map-generation estimate said 5 hours; the map was ready within 20 minutes PLANNED.
+
+### Also in flight
+
+- Whole-world maps with rivers from every HydroRIVERS region: DONE (#1254), with the lake-overflow fix.
+- Vassal sliders #1190: rebase onto save 40 after #1248. Civilisation art #1242: armed.
+- Test sanitation #1231 and #1213.
+
+Earlier lists (the 11-26 brief and the 11-28 operator order) are superseded by this section. Their open items live in
+the area files.
 
 ## Merges since 2026-11-26 17:00
 
