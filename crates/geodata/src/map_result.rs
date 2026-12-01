@@ -2,7 +2,7 @@
 
 use super::*;
 use aoe_map::{
-    ElevationPage, HistoricalLandUsePage, HydrologyEvidencePage, MAP_SCHEMA_VERSION, MapPackage,
+    ElevationPage, HistoricalLandUsePage, HydrologyEvidencePage, MAP_GENERATOR_VERSION, MapPackage,
     ModernLandCoverPage, PotentialBiomePage, PreparedEnvironment, WaterCorrectionDocument,
     WaterPage,
 };
@@ -154,7 +154,7 @@ impl GeneratedMap {
         ];
         source_locks.extend(prepared.elevation_tile_source_locks);
         let package = MapPackage::with_prepared_environment(
-            MAP_SCHEMA_VERSION,
+            MAP_GENERATOR_VERSION,
             request,
             source_locks,
             prepared.projection,

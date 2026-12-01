@@ -61,7 +61,7 @@ fn fixture(tiles_per_side: u64, samples_per_axis: u16) -> PersistedFixture {
         ..MapRequest::default()
     };
     let package = MapPackage::with_prepared_environment(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         vec![synthetic_source_lock()],
         Default::default(),
@@ -227,6 +227,7 @@ fn desert_pyramid(axes: &[(u8, u16)]) -> (Vec<PotentialBiomePage>, Vec<PyramidLe
 }
 
 fn persist(directory: &Path, fixture: &PersistedFixture) {
+    super::persist_synthetic_atlas(directory, &fixture.package);
     crate::map_store::persist_prepared(
         Some(directory),
         &fixture.package,

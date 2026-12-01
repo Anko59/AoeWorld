@@ -3,7 +3,7 @@ use aoe_geodata::{
     GeneratedMap, REQUIRED_OVERVIEW_SOURCE_IDS, SourceCache, WorkerRequest, WorkerResponse,
     execute, overview_sources,
 };
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest};
 use serde::Serialize;
 use std::{
     env,
@@ -215,7 +215,7 @@ fn map_perf() -> Result<(), String> {
         return map_perf::run();
     }
     let request = read_request()?;
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new())
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new())
         .map_err(|error| error.to_string())?;
     let chunks = package.chunk_count_per_side();
     let coordinates = [
@@ -361,7 +361,7 @@ mod tests {
     #[test]
     fn generated_fallback_package_is_self_contained() {
         let generated = GeneratedMap {
-            package: MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), Vec::new())
+            package: MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
                 .expect("package"),
             elevation_pages: Vec::new(),
             water_pages: Vec::new(),

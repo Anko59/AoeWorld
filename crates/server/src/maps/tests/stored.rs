@@ -65,6 +65,7 @@ pub(super) fn publish(directory: &FsPath, package: &MapPackage, pages: &[Environ
         fs::create_dir_all(path.parent().expect("layer")).expect("layer directory");
         fs::write(path, json(page)).expect("page");
     }
+    crate::bake_package_provinces(directory, package).expect("provinces");
     fs::write(
         directory.join(format!("{}.json", package.content_hash_hex())),
         serde_json::to_vec(package).expect("manifest JSON"),

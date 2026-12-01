@@ -7,7 +7,7 @@ async fn composed_chunks_use_the_current_format_and_authoritative_resources() {
         compression: aoe_map::Ratio::new(2, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     assert_eq!(
         crate::gameplay_map::map_metadata(&package).terrain_schema_version,
         aoe_map::MAP_SCHEMA_VERSION

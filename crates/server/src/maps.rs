@@ -1,6 +1,6 @@
 use crate::{AppState, GameplayService, map_jobs, map_store, map_worker, terrain_cache};
 use aoe_core::TileCoord;
-use aoe_map::{CompactChunk, MAP_SCHEMA_VERSION, MapEstimate, MapPackage, MapRequest};
+use aoe_map::{CompactChunk, MAP_GENERATOR_VERSION, MapEstimate, MapPackage, MapRequest};
 use aoe_protocol::ResumeToken;
 use axum::{
     Json,
@@ -23,6 +23,7 @@ pub(crate) use height_bounds::height_bounds;
 mod minimap;
 pub(crate) use minimap::Minimaps;
 use minimap::minimap;
+mod provinces;
 mod reset;
 mod routes;
 pub(super) use reset::reset;
@@ -153,7 +154,7 @@ pub(super) async fn activate(
     require_human_token(&state, &headers).await?;
     let map_package_directory = state.map_package_directory.clone();
     let package = tokio::task::spawn_blocking(move || {
-        let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new())
+        let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new())
             .map_err(|error| error.to_string())?;
         map_store::persist(map_package_directory.as_deref(), &package)
             .map_err(|error| error.to_string())?;

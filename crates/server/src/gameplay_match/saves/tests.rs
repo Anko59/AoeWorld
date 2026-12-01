@@ -1,5 +1,5 @@
 use super::*;
-use aoe_map::{MAP_SCHEMA_VERSION, MapRequest, Ratio};
+use aoe_map::{MAP_GENERATOR_VERSION, MapRequest, Ratio};
 
 fn package() -> MapPackage {
     let request = MapRequest {
@@ -7,7 +7,7 @@ fn package() -> MapPackage {
         compression: Ratio::new(1, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package")
+    MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package")
 }
 
 #[tokio::test]

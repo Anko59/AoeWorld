@@ -12,7 +12,7 @@
 use super::super::ai_seats::SteppedSeats;
 use super::*;
 use crate::config::AiRuntime;
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_simulation::{BuildingKind, OrderIssuer, UnitKind};
 
 /// Slot 0 is the person (never played in process); slots 1 and 2 are AI.

@@ -58,6 +58,7 @@ fn modeled_source_package() -> (
     ModernLandCoverPage,
 ) {
     let request = MapRequest {
+        requested_side_meters: 256,
         compression: aoe_map::Ratio::new(1, 1).expect("compression"),
         ..MapRequest::default()
     };
@@ -157,7 +158,7 @@ fn modeled_source_package() -> (
         }),
     };
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         request,
         Vec::new(),
         ProjectionMetadata::default(),
@@ -171,7 +172,7 @@ fn modeled_source_package() -> (
 #[tokio::test]
 async fn source_height_bounds_include_all_elevation_and_modeled_water_samples() {
     let directory = tempfile::tempdir().expect("package directory");
-    let (package, pages) = stored::modeled(MAP_SCHEMA_VERSION);
+    let (package, pages) = stored::modeled(MAP_GENERATOR_VERSION);
     stored::publish(directory.path(), &package, &pages);
     let state = stored::started(directory.path());
     assert_eq!(
@@ -183,7 +184,7 @@ async fn source_height_bounds_include_all_elevation_and_modeled_water_samples() 
 #[tokio::test]
 async fn fallback_height_bounds_cover_the_procedural_relief_range() {
     let directory = tempfile::tempdir().expect("package directory");
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), Vec::new())
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
         .expect("fallback package");
     stored::publish(directory.path(), &package, &[]);
     let state = stored::started(directory.path());
@@ -197,7 +198,7 @@ async fn fallback_height_bounds_cover_the_procedural_relief_range() {
 #[tokio::test]
 async fn height_bounds_fail_closed_for_missing_or_mistyped_source_pages() {
     let directory = tempfile::tempdir().expect("package directory");
-    let (package, pages) = stored::modeled(MAP_SCHEMA_VERSION);
+    let (package, pages) = stored::modeled(MAP_GENERATOR_VERSION);
     stored::publish(directory.path(), &package, &pages);
     let state = stored::started(directory.path());
     let path = |page: &EnvironmentPage| stored::page_path(directory.path(), &package, page.key());
@@ -346,7 +347,7 @@ async fn height_bounds_endpoint_returns_not_found_for_unknown_hash() {
 
 #[test]
 fn fallback_preview_is_bounded_and_does_not_require_activation() {
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), Vec::new())
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
         .expect("fallback package");
     let preview = preview_package(package, None, &|| false).expect("fallback preview");
     assert_eq!(preview.samples_per_axis, PREVIEW_SAMPLES_PER_AXIS);

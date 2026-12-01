@@ -62,6 +62,11 @@ pub use overlay::{
     RESOURCE_OVERLAY_SCHEMA_VERSION, ResourceChange, ResourceOverlay, ResourceOverlayError,
     ResourceOverlaySnapshot,
 };
+pub use package::provinces::{
+    ChunkRun, CrossingKind, MAX_PROVINCE_ATLAS_BYTES, MAX_PROVINCE_VIEW_BYTES, Province,
+    ProvinceAtlas, ProvinceCrossing, ProvinceFileError, ProvinceLabel, ProvinceLayout,
+    ProvinceNeighbor, ProvinceView,
+};
 pub use package::{
     EnvironmentalProvenance, LayerProvenance, MapPackage, MapPackageError, PreparationNote,
     ProjectionMetadata, SourceLock, VerticalDatum,
@@ -82,7 +87,10 @@ pub use wire::{CHUNK_FORMAT_VERSION, CompactChunk, CompactChunkError, MAX_DECODE
 pub const CHUNK_TILES: i32 = 32;
 /// The only package schema. Before v1.0 formats change in place: there is no
 /// reader for earlier schemas and local packages are regenerated instead.
-pub const MAP_SCHEMA_VERSION: u16 = 1;
+pub const MAP_SCHEMA_VERSION: u16 = 2;
+/// Generator namespace used by existing terrain inputs. Package layout has
+/// its own version and does not change the terrain geography key.
+pub const MAP_GENERATOR_VERSION: u16 = 1;
 pub const GAME_TILE_METERS: u32 = 2;
 pub const ELEVATION_LEVEL_CENTIMETERS: i32 = 100;
 pub const REFERENCE_WALK_METERS_PER_SECOND_NUMERATOR: u32 = 7;

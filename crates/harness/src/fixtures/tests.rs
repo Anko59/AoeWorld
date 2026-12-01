@@ -1,5 +1,5 @@
 use crate::fixtures::{Fixture, Kind, check, discover};
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest};
 use std::{fs, path::Path};
 
 #[test]
@@ -99,9 +99,10 @@ fn fixtures_find_make_assignments_and_equals_style_cli_arguments() {
 #[test]
 fn fixtures_report_ok_fail_skipped_and_continue_after_failure() {
     let temp = tempfile::tempdir().unwrap();
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), vec![]).unwrap();
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), vec![]).unwrap();
     let directory = temp.path().join(".cache/dev-replay/packages");
     fs::create_dir_all(&directory).unwrap();
+    aoe_server::bake_package_provinces(&directory, &package).unwrap();
     let good = format!(
         ".cache/dev-replay/packages/{}.json",
         package.content_hash_hex()
@@ -135,7 +136,7 @@ fn fixtures_report_ok_fail_skipped_and_continue_after_failure() {
 #[test]
 fn fixtures_reject_an_unsupported_recipe_with_the_game_error() {
     let temp = tempfile::tempdir().unwrap();
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), vec![]).unwrap();
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), vec![]).unwrap();
     let mut value = serde_json::to_value(package).unwrap();
     value["generation_recipe_version"] = 0.into();
     fs::write(
@@ -215,7 +216,7 @@ fn fixtures_missing_save_is_success_but_missing_card_is_failure() {
 #[test]
 fn fixtures_package_identity_must_match_its_filename() {
     let temp = tempfile::tempdir().unwrap();
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), vec![]).unwrap();
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), vec![]).unwrap();
     fs::write(
         temp.path().join("wrong.json"),
         serde_json::to_vec(&package).unwrap(),
@@ -247,7 +248,7 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
     let saves = packages.join("saves");
     fs::create_dir_all(&saves).unwrap();
     let package = MapPackage::new(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         MapRequest {
             requested_side_meters: 1_000,
             compression: aoe_map::Ratio::new(5, 1).unwrap(),
@@ -257,6 +258,7 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
     )
     .unwrap();
     let hash = package.content_hash_hex();
+    aoe_server::bake_package_provinces(&packages, &package).unwrap();
     fs::write(
         packages.join(format!("{hash}.json")),
         serde_json::to_vec(&package).unwrap(),

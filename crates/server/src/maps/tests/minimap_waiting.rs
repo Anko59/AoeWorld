@@ -2,7 +2,7 @@
 use super::super::minimap::{MAX_MINIMAP_BYTES, coarse_minimap};
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentalProvenance, FieldPyramid,
-    MAP_SCHEMA_VERSION, MapPackage, MapRequest, PreparedEnvironment, ProjectionMetadata,
+    MAP_GENERATOR_VERSION, MapPackage, MapRequest, PreparedEnvironment, ProjectionMetadata,
     PyramidLevel, ordered_page_root,
 };
 use axum::{
@@ -33,7 +33,7 @@ fn stored_map(directory: &FsPath, height: i32) -> String {
         })
         .collect();
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         MapRequest {
             requested_side_meters: 3_840,
             ..MapRequest::default()

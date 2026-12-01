@@ -7,6 +7,24 @@ mod orchestration;
 #[path = "tests/private_spawn.rs"]
 mod private_spawn;
 
+pub(super) fn persist_synthetic_atlas(directory: &std::path::Path, package: &MapPackage) {
+    // These fixtures exercise terrain reads at very large sizes. Province
+    // geometry has separate coverage and needs no full-map scan here.
+    let atlas = aoe_map::ProvinceAtlas {
+        side: package.estimate.tiles_per_side as i32,
+        provinces: Vec::new(),
+    };
+    let path = directory.join(aoe_map::ProvinceAtlas::file_name(
+        &package.content_hash_hex(),
+    ));
+    std::fs::create_dir_all(path.parent().expect("atlas directory path")).expect("atlas directory");
+    std::fs::write(
+        path,
+        atlas.encode(package.content_hash).expect("fixture atlas"),
+    )
+    .expect("write fixture atlas");
+}
+
 #[test]
 fn ordinary_activation_search_is_unchanged_and_route_extent_is_local() {
     assert_eq!(ORDINARY_ACTIVATION_SEARCH_CHUNKS, 64);

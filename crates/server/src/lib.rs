@@ -24,6 +24,7 @@ pub use gameplay_match::{
     Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, MatchTelemetryRow, ViewerMicros,
 };
 pub use gameplay_match::{MAX_MATCH_SLOTS, SAVE_VERSION};
+pub use map_store::provinces::bake_package_provinces;
 pub use map_store::{MAX_PACKAGE_BYTES, MapStoreError, verify_package};
 pub(crate) use map_store::{PageResidency, load as load_map_packages};
 #[cfg(feature = "sampling-profiler")]

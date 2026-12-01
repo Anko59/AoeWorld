@@ -189,6 +189,7 @@ export function initNavigation() {
     view.actors([]);
     alerts.clear();
     strategic.reset();
+    strategic.provinceMap(hash);
     strategic.terrain(null);
     pending = [NaN, NaN];
     request?.abort();

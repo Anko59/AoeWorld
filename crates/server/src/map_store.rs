@@ -18,6 +18,7 @@ const MAX_PAGE_BYTES: u64 = 128 * 1024;
 mod height_range;
 pub(crate) mod navigation;
 mod pages;
+pub(crate) mod provinces;
 mod residency;
 mod verify;
 
@@ -66,12 +67,14 @@ pub(crate) fn load(
         verify_environment(directory, &package)?;
         let hash = package.content_hash_hex();
         let expected = package_path(directory, &hash);
-        if path != expected || packages.insert(hash, package).is_some() {
+        if path != expected || packages.contains_key(&hash) {
             return Err(MapStoreError::InvalidPackage {
                 path,
                 reason: "package file name or identity is not canonical".to_owned(),
             });
         }
+        provinces::verify(directory, &package)?;
+        packages.insert(hash, package);
     }
     Ok(packages)
 }
@@ -88,12 +91,15 @@ pub fn verify_package(path: &Path) -> Result<(), MapStoreError> {
             reason: "package file name or identity is not canonical".to_owned(),
         });
     }
-    Ok(())
+    provinces::verify(directory, &package)
 }
 
 pub(crate) fn persist(directory: Option<&Path>, package: &MapPackage) -> Result<(), MapStoreError> {
     if package.environment.samples_per_axis != 0 {
         return persist_prepared(directory, package, &[], &[], &[], &[]);
+    }
+    if let Some(directory) = directory {
+        provinces::bake(directory, package, &|| false)?;
     }
     persist_manifest(directory, package)
 }
@@ -181,6 +187,7 @@ pub(crate) fn persist_prepared(
         pages::persist_land_use(directory, package, land_use_pages)?;
     }
     verify_environment(directory, package)?;
+    provinces::bake(directory, package, &|| false)?;
     persist_manifest(Some(directory), package)
 }
 
@@ -216,6 +223,7 @@ pub(super) fn verify_stored(
         });
     }
     verify_environment(directory, &stored)?;
+    provinces::verify(directory, &stored)?;
     // Informational acquisition times are deliberately excluded from identity.
     // Preserve the first published manifest when the same source map is built again.
     Ok(stored)

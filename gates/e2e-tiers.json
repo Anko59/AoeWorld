@@ -32,6 +32,7 @@
     "tests/play.spec.ts",
     "tests/rendering/startup.play.spec.ts",
     "tests/rendering/recovery/client-stop.play.spec.ts",
+    "tests/rendering/strategic/provinces.play.spec.ts",
     "tests/start/sequence.play.spec.ts",
     "tests/start/opponents.play.spec.ts",
     "tests/start/resume.play.spec.ts",

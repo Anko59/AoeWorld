@@ -31,7 +31,7 @@ fn prepared_package(samples_per_axis: u16) -> MapPackage {
         hydrology_evidence: None,
     };
     MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         MapRequest::default(),
         Vec::new(),
         ProjectionMetadata::default(),

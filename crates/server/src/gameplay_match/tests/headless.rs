@@ -12,7 +12,7 @@
 //!   camera by tick number, receives every message a browser would
 //!   (`take_delivered`), and gives a few move orders (`human_orders`).
 use super::*;
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 
 /// A small synthetic package stored in a fresh directory, and its hash.
 fn stored_package() -> (tempfile::TempDir, String) {
@@ -21,7 +21,7 @@ fn stored_package() -> (tempfile::TempDir, String) {
         compression: Ratio::new(1, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     let directory = tempfile::tempdir().expect("directory");
     map_store::persist(Some(directory.path()), &package).expect("package stored");
     (directory, package.content_hash_hex())

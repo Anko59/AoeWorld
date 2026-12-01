@@ -3,7 +3,7 @@ use crate::gameplay::SlotSetup;
 use crate::gameplay_transport::same_secret;
 use crate::{AiRuntime, AppState, GameplayService, map_store, maps};
 use aoe_core::{PlayerId, TileCoord};
-use aoe_map::{EnvironmentPageProvider, MAP_SCHEMA_VERSION, MapPackage, MapRequest};
+use aoe_map::{EnvironmentPageProvider, MAP_GENERATOR_VERSION, MapPackage, MapRequest};
 use aoe_protocol::ResumeToken;
 use aoe_simulation::{GameWorld, GameWorldError};
 use axum::{Json, extract::State, http::HeaderMap, http::StatusCode};
@@ -381,7 +381,7 @@ async fn start_match(
         (None, Some(map), None) => {
             let directory = state.map_package_directory.clone();
             tokio::task::spawn_blocking(move || {
-                let package = MapPackage::new(MAP_SCHEMA_VERSION, map, Vec::new())
+                let package = MapPackage::new(MAP_GENERATOR_VERSION, map, Vec::new())
                     .map_err(|error| error.to_string())?;
                 map_store::persist(directory.as_deref(), &package)
                     .map_err(|error| error.to_string())?;
