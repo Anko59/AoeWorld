@@ -1,6 +1,9 @@
 use super::{Civilisation, NativeEffectCommand, NativeObject, TreeKind, bindings};
 use aoe_core::ResourceKind;
-use aoe_simulation::{Age, Stockpile, VILLAGE_RULES, civilisation::CivilisationRules};
+use aoe_simulation::{
+    Age, DamageKind, Stockpile, VILLAGE_RULES,
+    civilisation::{CivilisationRules, NativeUnitStat},
+};
 
 const RESOURCES: [ResourceKind; 4] = [
     ResourceKind::Food,
@@ -11,7 +14,13 @@ const RESOURCES: [ResourceKind; 4] = [
 
 impl Civilisation {
     pub(super) fn apply_passive_objects(&mut self) -> Result<(), String> {
-        if self.passive.len() > 4096 || self.team.len() > 256 {
+        if self.passive.len() > 4096
+            || self.team.len() > 256
+            || self
+                .age_passive
+                .iter()
+                .any(|commands| commands.len() > 4096)
+        {
             return Err(format!(
                 "too many civilisation bonus commands for {}",
                 self.id
@@ -23,8 +32,16 @@ impl Civilisation {
             }
             match op {
                 0 | 4 | 5 => {
-                    for (&id, row) in &mut self.objects {
-                        if matches_object(id, row.unit_class, object, class) {
+                    if object >= 0 {
+                        if let Some(row) = self.objects.get_mut(&(object as u16)) {
+                            apply_attribute(row, op, attribute, value);
+                        }
+                    } else if class >= 0 {
+                        for row in self
+                            .objects
+                            .values_mut()
+                            .filter(|row| row.unit_class == class)
+                        {
                             apply_attribute(row, op, attribute, value);
                         }
                     }
@@ -62,10 +79,24 @@ impl Civilisation {
         if starting != VILLAGE_RULES.starting_stockpile {
             rules.set_starting_stockpile(starting);
         }
-        for (age, resources) in [Age::Feudal, Age::Castle, Age::Imperial]
+        for (age, commands) in [Age::Feudal, Age::Castle, Age::Imperial]
             .into_iter()
-            .zip(self.age_resources)
+            .zip(&self.age_passive)
         {
+            let mut resources = [0_i32; 4];
+            for &(op, id, mode, _, amount) in commands {
+                if op != 1 || mode != 1 {
+                    continue;
+                }
+                let slot = match id {
+                    0 => 0,
+                    1 => 1,
+                    2 => 3,
+                    3 => 2,
+                    _ => continue,
+                };
+                resources[slot] = resources[slot].saturating_add(amount.round() as i32);
+            }
             rules.set_age_resources(age, resources);
         }
         let paired_mining_effect = self
@@ -100,6 +131,30 @@ impl Civilisation {
             if tiles != 0 {
                 rules.set_team_sight(kind, tiles);
             }
+        }
+    }
+
+    pub(super) fn apply_age_unit_effects(&self, rules: &mut CivilisationRules) {
+        for &(kind, native_id) in bindings::UNITS {
+            let id = if kind == aoe_simulation::UnitKind::TrebuchetUnpacked {
+                42
+            } else {
+                native_id
+            };
+            let Some(unit) = self.objects.get(&id) else {
+                continue;
+            };
+            let principal = match aoe_simulation::unit_combat(kind).attack_kind {
+                DamageKind::Melee => 4,
+                DamageKind::Pierce => 3,
+            };
+            let effects = super::imported::effects::age_unit_effects(self, id, unit)
+                .filter(|effect| {
+                    matches!(effect.stat, NativeUnitStat::HitPoints)
+                        || effect.stat == NativeUnitStat::Attack(principal)
+                })
+                .collect();
+            rules.set_age_unit_effects(kind, effects);
         }
     }
 }

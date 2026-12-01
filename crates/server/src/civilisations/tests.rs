@@ -28,7 +28,7 @@ fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
         research: BTreeMap::new(),
         passive: Vec::new(),
         team: Vec::new(),
-        age_resources: [[0; 4]; 3],
+        age_passive: Default::default(),
     }
 }
 

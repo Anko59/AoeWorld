@@ -1,5 +1,8 @@
-use super::{Age, CivilisationRules, GameWorld, PlayerId, Stockpile, UnitKind, imported};
-use aoe_core::DiplomaticStance;
+use super::{
+    Age, CivilisationRules, GameWorld, NativeUnitEffect, PlayerId, Stockpile, Tech, UnitCombat,
+    UnitKind, imported,
+};
+use aoe_core::{DiplomaticStance, EntityId};
 use aoe_map::ResourceKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -14,6 +17,7 @@ pub(super) struct Bonuses {
     team_sight: BTreeMap<UnitKind, i16>,
     starting_stockpile: Option<Stockpile>,
     age_resources: [[i32; 4]; 3],
+    age_unit_effects: BTreeMap<UnitKind, Vec<NativeUnitEffect>>,
 }
 
 impl Bonuses {
@@ -25,6 +29,16 @@ impl Bonuses {
                 .team_sight
                 .values()
                 .all(|value| (-64..=64).contains(value))
+            && self.age_unit_effects.iter().all(|(kind, effects)| {
+                !kind.is_imported()
+                    && effects.len() <= 128
+                    && effects.iter().all(|effect| {
+                        matches!(
+                            effect.tech,
+                            Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge
+                        )
+                    })
+            })
     }
 }
 
@@ -59,6 +73,12 @@ impl CivilisationRules {
             self.bonuses.age_resources[age as usize - 1] = resources;
         }
     }
+
+    pub fn set_age_unit_effects(&mut self, kind: UnitKind, effects: Vec<NativeUnitEffect>) {
+        if !effects.is_empty() {
+            self.bonuses.age_unit_effects.insert(kind, effects);
+        }
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -81,6 +101,63 @@ fn multiply(a: u32, b: u32) -> u32 {
 }
 
 impl GameWorld {
+    pub(crate) fn age_unit_effects(&self, player: PlayerId, kind: UnitKind) -> &[NativeUnitEffect] {
+        self.civilisation_rules(player)
+            .and_then(|rules| rules.bonuses.age_unit_effects.get(&kind))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn age_unit_combat(
+        &self,
+        player: PlayerId,
+        researched: u128,
+        combat: UnitCombat,
+    ) -> UnitCombat {
+        imported::effects::project(
+            combat,
+            self.age_unit_effects(player, combat.kind),
+            researched,
+        )
+    }
+
+    /// Recompute live health on the age transition while retaining damage.
+    pub(crate) fn refresh_age_unit_effects(
+        &mut self,
+        player: PlayerId,
+        tech: Tech,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(profile) = self.civilisation_rules(player) else {
+            return;
+        };
+        let mut current = [0; crate::UNIT_COMBAT.len()];
+        for (&kind, effects) in &profile.bonuses.age_unit_effects {
+            if effects.iter().any(|effect| effect.tech == tech) {
+                current[kind as usize] = self.unit_max_hit_points(player, kind);
+            }
+        }
+        if current.iter().all(|&hp| hp == 0) {
+            return;
+        }
+        let apply = |unit: &mut crate::GameUnit| {
+            let maximum = current.get(unit.kind as usize).copied().unwrap_or_default();
+            if maximum != 0 && unit.hp != 0 {
+                super::set_unit_max_hp(unit, maximum);
+                true
+            } else {
+                false
+            }
+        };
+        for stored in &mut self.units {
+            if stored.state.player == player && apply(&mut stored.state) {
+                changed.push(stored.state.id);
+            }
+        }
+        self.refresh_sheltered_units(player, |unit| {
+            apply(unit);
+        });
+    }
+
     pub fn civilisation_id(&self, player: PlayerId) -> Option<u16> {
         self.civilisation_rules(player).map(CivilisationRules::id)
     }

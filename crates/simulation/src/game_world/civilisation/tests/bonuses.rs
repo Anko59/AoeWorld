@@ -3,6 +3,53 @@ use aoe_core::{DiplomaticStance, TileRect};
 use aoe_map::ResourceKind;
 
 #[test]
+fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
+    let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let player = PlayerId(0);
+    let mut rules = CivilisationRules::new(8);
+    rules.set_age_unit_effects(
+        UnitKind::Knight,
+        vec![
+            NativeUnitEffect {
+                tech: Tech::FeudalAge,
+                stat: NativeUnitStat::HitPoints,
+                change: NativeStatChange::Multiply(12_000),
+            },
+            NativeUnitEffect {
+                tech: Tech::CastleAge,
+                stat: NativeUnitStat::Attack(4),
+                change: NativeStatChange::Add(200),
+            },
+        ],
+    );
+    world.set_civilisation_rules(player, rules).unwrap();
+    world
+        .initialize_village(player, TileCoord::new(30, 30))
+        .unwrap();
+    let knight = world
+        .spawn_kind(player, UnitKind::Knight, position(45, 45))
+        .unwrap();
+    let baseline = world.unit_stats(knight).unwrap();
+    let index = world.lookup[&knight];
+    world.units[index].state.hp -= 10;
+    let mut changed = Vec::new();
+    world.complete_research(player, Tech::FeudalAge, &mut changed);
+    let upgraded = world.unit(knight).unwrap();
+    assert_eq!(upgraded.max_hp, baseline.hp * 12 / 10);
+    assert_eq!(upgraded.hp, upgraded.max_hp - 10);
+    assert!(changed.contains(&knight));
+    assert_eq!(world.unit_stats(knight).unwrap().attack, baseline.attack);
+    let mut changed = Vec::new();
+    world.complete_research(player, Tech::CastleAge, &mut changed);
+    assert_eq!(
+        world.unit_stats(knight).unwrap().attack,
+        baseline.attack + 2
+    );
+    assert!(changed.contains(&knight));
+}
+
+#[test]
 fn civilisation_grants_starting_and_age_resources_once() {
     let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
     let mut world = GameWorld::new(config).unwrap();

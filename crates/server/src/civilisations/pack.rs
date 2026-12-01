@@ -26,7 +26,7 @@ pub struct Civilisation {
     /// Ordered commands for passive effects that start with the match.
     pub passive: Vec<NativeEffectCommand>,
     pub team: Vec<NativeEffectCommand>,
-    pub age_resources: [[i32; 4]; 3],
+    pub age_passive: [Vec<NativeEffectCommand>; 3],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]

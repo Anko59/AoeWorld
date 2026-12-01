@@ -38,7 +38,7 @@ pub(super) fn import(
                 .tech_tree_description_string_id
                 .and_then(|id| labels.get(&id))
                 .ok_or_else(|| format!("missing bonus description for {name}"))?;
-            let (passive, team, age_resources) = passive_commands(dat, id);
+            let (passive, team, age_passive) = passive_commands(dat, id);
             Ok(Civilisation {
                 id: id.try_into()?,
                 emblem,
@@ -50,7 +50,7 @@ pub(super) fn import(
                 research: research(dat, &tree)?,
                 passive,
                 team,
-                age_resources,
+                age_passive,
                 tree,
             })
         })
@@ -78,7 +78,7 @@ fn passive_commands(
 ) -> (
     Vec<NativeEffectCommand>,
     Vec<NativeEffectCommand>,
-    [[i32; 4]; 3],
+    [Vec<NativeEffectCommand>; 3],
 ) {
     let civ = &dat.civs[id];
     let tree = effect(dat, civ.tree_effect);
@@ -88,7 +88,7 @@ fn passive_commands(
         .into_iter()
         .flat_map(|effect| effect.commands.iter().copied())
         .collect();
-    let mut age_resources = [[0_i32; 4]; 3];
+    let mut age_passive: [Vec<NativeEffectCommand>; 3] = Default::default();
     for (index, tech) in dat.techs.iter().enumerate() {
         if !(tree_grants.contains(&index) || (tech.civ == id as i16 && hidden(tech))) {
             continue;
@@ -98,29 +98,14 @@ fn passive_commands(
         };
         match passive_age(tech) {
             Some(0) => passive.extend(effect.commands.iter().copied()),
-            Some(age) => {
-                for &command in &effect.commands {
-                    let (1, resource, 1, _, amount) = command else {
-                        continue;
-                    };
-                    let slot = match resource {
-                        0 => 0,
-                        1 => 1,
-                        2 => 3,
-                        3 => 2,
-                        _ => continue,
-                    };
-                    let stock = &mut age_resources[age - 1][slot];
-                    *stock = stock.saturating_add(amount.round() as i32);
-                }
-            }
+            Some(age) => age_passive[age - 1].extend(effect.commands.iter().copied()),
             None => {}
         }
     }
     let teams = team
         .into_iter()
         .flat_map(|effect| effect.commands.iter().copied());
-    (passive, teams.collect(), age_resources)
+    (passive, teams.collect(), age_passive)
 }
 
 fn passive_age(tech: &Tech) -> Option<usize> {
