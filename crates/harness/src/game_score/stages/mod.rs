@@ -200,12 +200,14 @@ pub(crate) fn run(options: Options) -> Result<()> {
         let (game, start) = match &resumed {
             Some(stored) => {
                 let (game, applied) = HeadlessMatch::from_stage(&plan, &stored.list).await?;
-                // A unit sheltered in a building, or on ground that closed, finds no room.
+                // A unit sheltered in a building, or on ground that closed, goes to the nearest
+                // free tile; one with none near is skipped.
                 eprintln!(
-                    "benchmark-stages: laid the checkpoint of tick {}: {} buildings and {} units placed, {} and {} skipped",
+                    "benchmark-stages: laid the checkpoint of tick {}: {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
                     stored.tick,
                     applied.buildings_placed,
                     applied.units_placed,
+                    applied.units_moved,
                     applied.buildings_skipped,
                     applied.units_skipped
                 );

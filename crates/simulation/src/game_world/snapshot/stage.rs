@@ -49,7 +49,11 @@ pub struct StageUnit {
 pub struct StageApplied {
     pub buildings_placed: usize,
     pub buildings_skipped: usize,
+    /// Units placed, the moved ones included.
     pub units_placed: usize,
+    /// Units whose own tile had no room (a building now stands there, the unit was sheltered in
+    /// one, or it was aboard a ship): placed on the nearest free tile instead (#1268).
+    pub units_moved: usize,
     pub units_skipped: usize,
 }
 
@@ -110,8 +114,9 @@ impl GameWorld {
     }
 
     /// Lays `list` on this world: each player's age and stockpile, each building finished, each
-    /// unit. Meant for a world of the same map with nothing on it. A building or unit that finds
-    /// no room (the ground changed under it) is counted as skipped, not an error.
+    /// unit. Meant for a world of the same map with nothing on it. A unit whose tile has no room
+    /// goes to the nearest free tile, as a restored save's does; a building, or a unit with no free
+    /// tile near, is counted as skipped, not an error.
     pub fn apply_stage_list(&mut self, list: &StageList) -> StageApplied {
         self.count_housing_once(|world| world.lay(list))
     }
@@ -137,8 +142,20 @@ impl GameWorld {
             self.refresh_population_cap(player.player);
         }
         for unit in &list.units {
-            match self.spawn_kind(unit.player, unit.kind, unit.position) {
-                Ok(_) => applied.units_placed += 1,
+            if self
+                .spawn_kind(unit.player, unit.kind, unit.position)
+                .is_ok()
+            {
+                applied.units_placed += 1;
+                continue;
+            }
+            let tile = unit.position.tile_floor();
+            let around = TileRect::new(tile, aoe_core::TileCoord::new(tile.x + 1, tile.y + 1));
+            match self.spawn_nearest(unit.player, unit.kind, around) {
+                Ok(_) => {
+                    applied.units_placed += 1;
+                    applied.units_moved += 1;
+                }
                 Err(_) => applied.units_skipped += 1,
             }
         }
