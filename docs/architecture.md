@@ -38,7 +38,12 @@ subscription and its timing counters remain separate from gameplay health.
 
 The main `/` page is a presentation client. It receives authoritative
 fixed-point positions, keeps a bounded two-tick interpolation history, and
-contains only camera, selection, connection, and rendering state. Shared Rust
+contains only camera, selection, connection, and rendering state. Public seat
+names, alliance networks and four aggregate score categories are delivered to
+human sessions through the diplomacy view. The score uses the cached unit
+census, research, population space, credited kills and stored relics. Private
+diplomatic messages go only to their sender and recipient. An alliance shares
+Market positions while terrain and actors continue to use per-seat fog. Shared Rust
 projection math provides the 2:1 isometric camera and inverse picking. Rendering
 prefers WebGPU and falls back to Canvas 2D; both paths use native-scale local
 AoE II sprite frames, viewport culling, and semantic temperate, dry, dirt,

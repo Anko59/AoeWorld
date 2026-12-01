@@ -52,6 +52,12 @@ impl View for World {
             .map(Unit::from)
             .collect()
     }
+    fn visible_neutrals(&self) -> Vec<Unit> {
+        World::visible_neutrals(self)
+            .into_iter()
+            .map(Unit::from)
+            .collect()
+    }
     fn known_enemy_buildings(&self) -> Vec<Building> {
         World::known_enemy_buildings(self)
             .into_iter()

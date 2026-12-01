@@ -74,7 +74,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
     villagers: selected.some(a => available(a) && a.kind === 'Villager'),
     ships: selected.some(a => available(a) && a.kind === 'FishingShip'),
     name: group ? groupName : firstName,
-    owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : 'Player ' + (first.player + 1),
+    owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : window.aoeDiplomacy?.name(first.player) ?? 'Unknown realm',
     task: group ? '' : buildings ? '' : (first.task ?? '') + (first.resource && first.task === 'Gathering' ? ' ' + first.resource : ''),
     load: group || first.kind === 'Wolf' ? '' : isAnimal ? first.amount + ' food remaining'
       : first.amount ? 'Carrying ' + first.amount + '/' + first.capacity + ' ' + first.resource : '',

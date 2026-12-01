@@ -1,6 +1,6 @@
 use super::unit_index::ChunkPresence;
 use crate::{BuildingKind, DiplomaticStance, EconomyError, GameWorld, Stockpile};
-use aoe_core::{ChunkCoord, EntityId, PlayerId, TileCoord};
+use aoe_core::{ChunkCoord, DiplomacyMessage, DiplomacyNotice, EntityId, PlayerId, TileCoord};
 use aoe_map::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -205,6 +205,26 @@ impl GameWorld {
         declared(a, b) || declared(b, a) || self.recently_fought(a, b)
     }
 
+    pub fn declare_stance(
+        &mut self,
+        from: PlayerId,
+        to: PlayerId,
+        stance: DiplomaticStance,
+    ) -> Result<(), EconomyError> {
+        let changed = self.diplomatic_stance(from, to) != stance
+            || (stance == DiplomaticStance::Enemy
+                && !self.diplomacy.stances.contains_key(&(from, to)));
+        self.set_diplomatic_stance(from, to, stance)?;
+        if changed {
+            self.log_diplomacy(
+                from,
+                to,
+                DiplomacyMessage::Notice(DiplomacyNotice::StanceChanged(stance)),
+            );
+        }
+        Ok(())
+    }
+
     pub fn offer_alliance(&mut self, from: PlayerId, to: PlayerId) -> Result<(), EconomyError> {
         self.validate_diplomacy_pair(from, to)?;
         if self.allied_seats(from, to) {
@@ -214,11 +234,15 @@ impl GameWorld {
             return Err(EconomyError::DiplomacyAtWar);
         }
         if self.offered_alliance(to, from) {
-            self.set_diplomatic_stance(from, to, DiplomaticStance::Ally)
-        } else {
-            self.diplomacy.offers.insert((to, from));
-            Ok(())
+            self.declare_stance(from, to, DiplomaticStance::Ally)?;
+        } else if self.diplomacy.offers.insert((to, from)) {
+            self.log_diplomacy(
+                from,
+                to,
+                DiplomacyMessage::Notice(DiplomacyNotice::AllianceOffered),
+            );
         }
+        Ok(())
     }
 
     pub fn allied_market_positions(
@@ -245,6 +269,30 @@ impl GameWorld {
         self.player_buildings_of(player, BuildingKind::Market)
             .find(|b| b.is_complete() && b.hp > 0)
             .map(|b| b.id)
+    }
+
+    pub fn send_tribute(
+        &mut self,
+        from: PlayerId,
+        to: PlayerId,
+        market: EntityId,
+        resource: ResourceKind,
+        amount: u32,
+    ) -> Result<(), EconomyError> {
+        self.issue_tribute(from, to, market, resource, amount)?;
+        use aoe_core::ResourceKind as Kind;
+        let resource = match resource {
+            ResourceKind::Food => Kind::Food,
+            ResourceKind::Wood => Kind::Wood,
+            ResourceKind::Gold => Kind::Gold,
+            ResourceKind::Stone => Kind::Stone,
+        };
+        self.log_diplomacy(
+            from,
+            to,
+            DiplomacyMessage::Notice(DiplomacyNotice::TributeSent { resource, amount }),
+        );
+        Ok(())
     }
 
     pub fn issue_tribute(

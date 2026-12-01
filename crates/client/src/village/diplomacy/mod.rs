@@ -1,43 +1,57 @@
 use super::{Client, orders};
 use aoe_core::{EntityId, PlayerId};
 use aoe_protocol::{
-    CommandResult, DiplomacyEntry, DiplomacyMessage, DiplomacyView, DiplomaticStance,
-    GameplayClientMessage, ResourceKind,
+    CommandResult, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacyView,
+    DiplomaticStance, GameplayClientMessage, ResourceKind,
 };
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(inline_js = "
 export function update_diplomacy(info, names, markets) { window.aoeDiplomacy?.update(info, names, markets); }
+export function scoreboard(points) { window.aoeDiplomacy?.scoreboard(points); }
 export function diplomacy_log(log) { window.aoeDiplomacy?.log(log); }
 export function diplomacy_result(accepted) { window.aoeDiplomacy?.result(accepted); }
 ")]
 extern "C" {
     fn update_diplomacy(info: &[u32], names: &js_sys::Array, markets: &[u32]);
+    fn scoreboard(points: &[u32]);
     fn diplomacy_log(log: &js_sys::Array);
     fn diplomacy_result(accepted: bool);
 }
 
 #[derive(Default)]
 pub(super) struct Diplomacy {
-    allies: Vec<PlayerId>,
+    relations: Vec<(PlayerId, DiplomaticStance)>,
     market: Option<EntityId>,
     pending: Option<u64>,
     log: Vec<DiplomacyEntry>,
 }
 
 pub(super) fn attackable(client: &Client, player: PlayerId) -> bool {
-    player != super::owner(client)
-        && client
-            .village
-            .diplomacy
-            .allies
-            .binary_search(&player)
-            .is_err()
+    player != super::owner(client) && stance(client, player) != DiplomaticStance::Ally
+}
+
+fn stance(client: &Client, player: PlayerId) -> DiplomaticStance {
+    let relations = &client.village.diplomacy.relations;
+    relations
+        .binary_search_by_key(&player, |&(id, _)| id)
+        .map_or(DiplomaticStance::Enemy, |index| relations[index].1)
+}
+
+pub(crate) fn map_colour(client: &Client, player: PlayerId, owner: PlayerId) -> [u8; 3] {
+    if player != owner {
+        match stance(client, player) {
+            DiplomaticStance::Ally => return [92, 218, 180],
+            DiplomaticStance::Neutral => return [245, 188, 94],
+            DiplomaticStance::Enemy => {}
+        }
+    }
+    aoe_rendering::player_colour(player, owner, client.team_colour)
 }
 
 pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
     client.village.diplomacy.market = view.tribute_market;
-    client.village.diplomacy.allies.clear();
+    client.village.diplomacy.relations.clear();
     let names = js_sys::Array::new();
     let mut rows = vec![
         u32::from(view.viewer.0),
@@ -47,8 +61,12 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         client.config.height_tiles as u32,
     ];
     for seat in view.seats {
-        if seat.stance == DiplomaticStance::Ally {
-            client.village.diplomacy.allies.push(seat.player);
+        if seat.stance != DiplomaticStance::Enemy {
+            client
+                .village
+                .diplomacy
+                .relations
+                .push((seat.player, seat.stance));
         }
         if let Some(name) = seat.name {
             names.push(&JsValue::from_str(&name));
@@ -76,16 +94,34 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         })
         .collect();
     update_diplomacy(&rows, &names, &markets);
-    let log = js_sys::Array::new();
-    for entry in &view.log {
-        log.push(&log_row(entry));
+    let points: Vec<_> = view
+        .scoreboard
+        .into_iter()
+        .flat_map(|score| {
+            let [military, economy, technology, society] = score.points;
+            [
+                u32::from(score.player.0),
+                u32::from(score.team.0),
+                score.toward_viewer as u32,
+                u32::from(score.surrendered),
+                military,
+                economy,
+                technology,
+                society,
+            ]
+        })
+        .collect();
+    scoreboard(&points);
+    if client.village.diplomacy.log != view.log {
+        let log = view.log.iter().map(log_row).collect::<js_sys::Array>();
+        client.village.diplomacy.log = view.log;
+        diplomacy_log(&log);
     }
-    client.village.diplomacy.log = view.log;
-    diplomacy_log(&log);
 }
 
 pub(crate) fn clear() {
     update_diplomacy(&[], &js_sys::Array::new(), &[]);
+    scoreboard(&[]);
     diplomacy_log(&js_sys::Array::new());
 }
 
@@ -171,6 +207,11 @@ fn log_row(entry: &DiplomacyEntry) -> JsValue {
             (request >> 32) as u32,
         ),
         Surrender => (6, 0, 0),
+        Notice(DiplomacyNotice::Challenge) => (7, 0, 0),
+        Notice(DiplomacyNotice::AllianceOffered) => (8, 0, 0),
+        Notice(DiplomacyNotice::StanceChanged(stance)) => (9, stance as u32, 0),
+        Notice(DiplomacyNotice::TributeSent { resource, amount }) => (10, resource as u32, amount),
+        HoldOffensive => (11, 0, 0),
     };
     [
         entry.id as u32,
@@ -230,6 +271,8 @@ fn message_order(
                 ][(code - 5) as usize],
                 amount,
             },
+            9 => Notice(DiplomacyNotice::Challenge),
+            10 => HoldOffensive,
             _ => return None,
         };
         (player, message)

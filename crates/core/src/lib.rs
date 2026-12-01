@@ -6,7 +6,8 @@ mod combat;
 mod diplomacy;
 mod economy_kinds;
 pub use diplomacy::{
-    DiplomacyEntry, DiplomacyLog, DiplomacyMessage, MAX_DIPLOMACY_LOG, ResourceKind,
+    DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,
+    ResourceKind,
 };
 mod coordinates;
 mod tile_line;

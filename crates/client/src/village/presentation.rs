@@ -37,6 +37,7 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
                         | UnitKind::FishingShip
                 );
             actor_marker(
+                client,
                 &mut values,
                 f64::from(
                     ((u.kind as u16 + 1) << 4)
@@ -47,7 +48,6 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
                 position,
                 u.player,
                 owner,
-                client.team_colour,
             );
         }
     }
@@ -56,12 +56,12 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
         // The building bit, with the same local ownership bit as a unit's.
         let kind = if b.player == owner { 9.0 } else { 1.0 };
         actor_marker(
+            client,
             &mut values,
             kind,
             building_center(b),
             b.player,
             owner,
-            client.team_colour,
         );
     }
 
@@ -344,14 +344,14 @@ pub(super) fn resource_marker(values: &mut Vec<f64>, node: aoe_map::ResourceNode
 }
 
 fn actor_marker(
+    client: &Client,
     values: &mut Vec<f64>,
     kind: f64,
     position: [f64; 2],
     player: aoe_core::PlayerId,
     owner: aoe_core::PlayerId,
-    team: [u8; 3],
 ) {
     marker(values, kind, position);
-    let [r, g, b] = aoe_rendering::player_colour(player, owner, team).map(u32::from);
+    let [r, g, b] = super::diplomacy::map_colour(client, player, owner).map(u32::from);
     values.extend_from_slice(&[f64::from(player.0), f64::from(r << 16 | g << 8 | b)]);
 }

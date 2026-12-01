@@ -74,7 +74,7 @@ test("an enemy portrait uses the colour its sprites are rendered with", async ({
   );
   if (!actor) throw new Error("No foreign villager");
   await page.mouse.click(actor.x, actor.y - 10);
-  await expect(page.locator("#selection-owner")).toHaveText("Player 2");
+  await expect(page.locator("#selection-owner")).toHaveText("Ashford");
   await expect(page.locator("#selection-portrait .art-icon")).toHaveAttribute(
     "style",
     /--tint:rgb\(65,145,245\)/,

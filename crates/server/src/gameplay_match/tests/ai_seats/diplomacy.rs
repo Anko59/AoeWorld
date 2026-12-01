@@ -104,9 +104,12 @@ async fn rust_ai_answers_requests_and_hands_over_the_demo_after_conquest() {
             seats.before_tick(&game).await;
             game.tick().await;
             while rx.try_recv().is_ok() {}
-            if game.world.read().await.diplomacy_log(human).iter().any(|entry|
-                entry.from == ai && matches!(entry.message, DiplomacyMessage::Reply { request, accepted: true } if request == 2 * sequence - 1)
-            ) {
+            let world = game.world.read().await;
+            let log = world.diplomacy_log(human);
+            if let Some(sent) = log.iter().find(|sent| sent.from == human && sent.message == message)
+                && log.iter().any(|entry| entry.from == ai
+                    && matches!(entry.message, DiplomacyMessage::Reply { request, accepted: true } if request == sent.id))
+            {
                 answered = true;
                 break;
             }
@@ -138,4 +141,28 @@ async fn rust_ai_answers_requests_and_hands_over_the_demo_after_conquest() {
     );
     assert!(world.units().all(|unit| unit.hp == 0 || unit.player != ai));
     assert!(world.buildings().all(|building| building.player != ai));
+}
+
+#[tokio::test]
+async fn rust_ai_speaks_once_on_contact_before_the_human_sends_any_order() {
+    use aoe_core::{DiplomacyMessage, DiplomacyNotice, PlayerId, Seed};
+
+    let state = match_state(7).await;
+    let game = crate::gameplay::GameplayService::diplomacy_conquest_demo(Seed(7)).unwrap();
+    *state.gameplay.write().await = game.clone();
+    let mut seats = SteppedSeats::new(&state, &game).await;
+    assert_eq!(seats.len(), 1);
+    game.set_paused(false);
+    for _ in 0..120 {
+        seats.before_tick(&game).await;
+        game.tick().await;
+    }
+    let world = game.world.read().await;
+    let messages = world.diplomacy_log(PlayerId(0));
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].from, PlayerId(1));
+    assert_eq!(
+        messages[0].message,
+        DiplomacyMessage::Notice(DiplomacyNotice::Challenge)
+    );
 }

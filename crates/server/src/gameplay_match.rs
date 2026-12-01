@@ -98,7 +98,7 @@ impl GameplayService {
             }
             None => place_villages(&mut world, humans.len(), rules.seed, placed, cancelled)?,
         };
-        let names = seats::cities::names(&world, request, estimate, humans);
+        let names = seats::cities::names(&world, request, estimate, humans.len());
         let terrain = warmup::camera(&world, &starts, humans, &content_hash_hex, cancelled)?;
         warmup::prepare(&world, &starts, cancelled)?;
         let seeded = rules::seed_units(&mut world, &starts, rules, cancelled)?;
@@ -475,6 +475,7 @@ mod rules;
 mod saves;
 pub use saves::SAVE_VERSION;
 mod seats;
+pub(crate) use seats::cities::unique_names;
 mod skirmish;
 mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};

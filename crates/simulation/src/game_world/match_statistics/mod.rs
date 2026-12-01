@@ -8,6 +8,7 @@ mod army;
 mod battles;
 mod recent;
 mod records;
+mod score;
 pub(crate) use battles::{BattleImpact, Battles};
 pub use battles::{BattleSide, BattleStatistics};
 pub(crate) use records::{CombatCheckpoint, CombatRecords, Credit};

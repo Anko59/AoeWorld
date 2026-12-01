@@ -28,7 +28,7 @@ neither. Package manifests list the lock of every source they used (`source_lock
 
 ## City names
 
-AI seat names come from the [GeoNames gazetteer](https://www.geonames.org/export/) under its CC BY licence. Install the UTF-8 text member of a GeoNames city export such as `cities15000.zip` at `local-assets/geodata/cities.txt` before starting the server. Each seat takes the name of the nearest retained city to its starting Town Center. The data stays local. Matches without an installed gazetteer use numbered seats, and saves preserve the names assigned at match creation.
+AI seat names come from the [GeoNames gazetteer](https://www.geonames.org/export/) under its CC BY licence. Install the UTF-8 text member of a GeoNames city export such as `cities15000.zip` at `local-assets/geodata/cities.txt` before starting the server. Each seat takes the name of the nearest retained city to its starting Town Center. The data stays local. Maps without a usable city atlas use stable realm names. Nearby starts that resolve to the same city get distinct realm labels. Saves preserve the names assigned at match creation.
 
 ## Where generated packages and sources may be kept
 

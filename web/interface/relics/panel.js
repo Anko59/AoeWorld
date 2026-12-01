@@ -21,7 +21,7 @@ export function initRelics() {
     set(banner, 'hidden', leader < 0);
     if (leader >= 0) {
       const clock = `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
-      const name = leader === viewer ? 'You' : `Player ${leader + 1}`;
+      const name = leader === viewer ? 'You' : window.aoeDiplomacy?.name(leader) ?? 'Unknown realm';
       set(banner, 'textContent', time > 0 ? `${name} hold${leader === viewer ? '' : 's'} all relics · ${clock}`
         : `${name} won a relic victory`);
     }

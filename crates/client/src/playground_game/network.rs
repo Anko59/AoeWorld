@@ -389,6 +389,8 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             Ok(GameplayServerMessage::Relics(view)) if view.revision == client.revision => {
                 village::relics::sync(&mut client, view);
             }
+            // A camera request advances the revision while the prior view drains.
+            Ok(GameplayServerMessage::Diplomacy(_) | GameplayServerMessage::Relics(_)) => {}
             Ok(GameplayServerMessage::WildlifeState {
                 revision,
                 tick,
@@ -485,8 +487,6 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let client = &mut *closed.borrow_mut();
         if client.connection_id == id {
             lifecycle::record_close(client, &event);
-            client.status = "reconnecting".to_owned();
-            client.socket = None;
         }
     });
     socket.set_onclose(Some(onclose.as_ref().unchecked_ref()));
