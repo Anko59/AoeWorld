@@ -82,6 +82,7 @@ pub(crate) enum DiplomacyTopic {
 pub struct Blackboard {
     pub tracked: BTreeMap<u64, Tracked>,
     pub(crate) diplomacy_outreach: BTreeMap<(PlayerId, DiplomacyTopic), u64>,
+    pub(crate) diplomacy_recipient_ready: BTreeMap<PlayerId, u64>,
     pub diplomacy_replies: BTreeMap<u64, DiplomacyProgress>,
     /// Resource nodes (or animals) a gather or hunt order was refused for.
     pub bad_resources: BTreeSet<u64>,
@@ -193,6 +194,7 @@ impl Default for Blackboard {
         Self {
             tracked: BTreeMap::new(),
             diplomacy_outreach: BTreeMap::new(),
+            diplomacy_recipient_ready: BTreeMap::new(),
             diplomacy_replies: BTreeMap::new(),
             bad_resources: BTreeSet::new(),
             bad_sites: BTreeSet::new(),

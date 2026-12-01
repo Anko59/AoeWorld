@@ -216,6 +216,95 @@ fn an_allied_market_receives_one_tribute_request_for_a_real_shortage() {
 }
 
 #[test]
+fn attack_and_tribute_requests_share_a_recipient_interval() {
+    use crate::{
+        brain::Brain,
+        config::Config,
+        tests::{
+            fake::{building, soldier},
+            play::play,
+        },
+    };
+    use aoe_sdk::{Age, AlliedMarket, BuildingKind, DiplomacyMessage, ResourceKind, TileCoord};
+
+    let (units, mut buildings) = base(6);
+    let home = buildings[0].center();
+    buildings.push(building(501, BuildingKind::Market, (70, 50)));
+    let mut world = FakeWorld::new(units, buildings);
+    let economy = world.economy.as_mut().unwrap();
+    economy.age = Age::Feudal;
+    economy.wood = 0;
+    economy.food = 450;
+    economy.gold = 450;
+    economy.stone = 450;
+    let first = PlayerId(1);
+    let second = PlayerId(2);
+    let enemy = PlayerId(3);
+    let ally = |player| DiplomacySeat {
+        player,
+        name: None,
+        stance: DiplomaticStance::Ally,
+        offer: AllianceOffer::None,
+    };
+    let market = |player| AlliedMarket {
+        player,
+        tile: TileCoord::new(100 + i32::from(player.0), 50),
+    };
+    world.diplomacy = Some(DiplomacyView {
+        seats: vec![ally(first)],
+        markets: vec![market(first)],
+        ..Default::default()
+    });
+    world.enemies.push(crate::view::Unit {
+        mine: false,
+        owner: enemy.0,
+        ..soldier(800, (home.0 + 100, home.1))
+    });
+    let attacking = || {
+        let mut brain = Brain::new(Config::default());
+        brain.board.attacking = true;
+        brain.board.attack_target = Some(800);
+        brain
+    };
+    let attack = Order::DiplomacyMessage {
+        player: first,
+        message: DiplomacyMessage::AttackPlayer(enemy),
+    };
+    let tribute = |player| Order::DiplomacyMessage {
+        player,
+        message: DiplomacyMessage::RequestTribute {
+            resource: ResourceKind::Wood,
+            amount: 100,
+        },
+    };
+    let mut brain = attacking();
+    let orders = play(&world, &mut brain, &[]).orders;
+    assert!(orders.contains(&attack));
+    assert!(!orders.contains(&tribute(first)));
+    let interval = u64::from(world.tick_hz) * brain.config.diplomacy_recipient_interval_seconds;
+    world.tick += interval - 1;
+    assert!(
+        !play(&world, &mut brain, &[])
+            .orders
+            .contains(&tribute(first))
+    );
+    world.tick += 1;
+    assert!(
+        play(&world, &mut brain, &[])
+            .orders
+            .contains(&tribute(first))
+    );
+
+    let view = world.diplomacy.as_mut().unwrap();
+    view.seats.push(ally(second));
+    view.markets.push(market(second));
+    let orders = play(&world, &mut attacking(), &[]).orders;
+    assert!(orders.contains(&attack));
+    assert!(!orders.contains(&tribute(first)));
+    assert!(orders.contains(&tribute(second)));
+}
+
+#[test]
 fn an_allied_request_holds_new_offensives() {
     use aoe_sdk::{DiplomacyEntry, DiplomacyMessage};
     let (units, buildings) = base(6);

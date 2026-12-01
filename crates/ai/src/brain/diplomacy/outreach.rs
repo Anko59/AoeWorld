@@ -7,14 +7,23 @@ pub(super) use crate::blackboard::DiplomacyTopic as Topic;
 use crate::{context::Context, geometry::dist};
 
 pub(super) fn ready(ctx: &Context<'_>, player: PlayerId, topic: Topic) -> bool {
-    ctx.board
-        .diplomacy_outreach
-        .get(&(player, topic))
-        .is_none_or(|&after| ctx.tick >= after)
+    // A confirmed attack can end neutrality immediately. The resulting notice
+    // still spaces out any following approaches to that player.
+    (topic == Topic::War
+        || ctx
+            .board
+            .diplomacy_recipient_ready
+            .get(&player)
+            .is_none_or(|&after| ctx.tick >= after))
+        && ctx
+            .board
+            .diplomacy_outreach
+            .get(&(player, topic))
+            .is_none_or(|&after| ctx.tick >= after)
 }
 
 pub(super) fn send(ctx: &mut Context<'_>, player: PlayerId, topic: Topic, order: Order) -> bool {
-    if ctx.order("diplomacy_outreach", order).is_none() {
+    if !ready(ctx, player, topic) || ctx.order("diplomacy_outreach", order).is_none() {
         return false;
     }
     let delay = match topic {
@@ -24,6 +33,9 @@ pub(super) fn send(ctx: &mut Context<'_>, player: PlayerId, topic: Topic, order:
     };
     let next = ctx.tick.saturating_add(delay.saturating_mul(ctx.hz()));
     ctx.board.diplomacy_outreach.insert((player, topic), next);
+    let gap = ctx.config.diplomacy_recipient_interval_seconds;
+    let next = ctx.tick.saturating_add(gap.saturating_mul(ctx.hz()));
+    ctx.board.diplomacy_recipient_ready.insert(player, next);
     true
 }
 
@@ -47,6 +59,22 @@ fn contact(ctx: &mut Context<'_>) {
     let nearby = |unit: &&crate::view::Unit| {
         unit.alive && unit.military && dist(unit.tile(), home) <= radius
     };
+    let aggressor = neutrals.iter().filter(nearby).find(|u| {
+        let player = PlayerId(u.owner);
+        ready(ctx, player, Topic::War) && targets_own(ctx, u)
+    });
+    if let Some(aggressor) = aggressor {
+        let player = PlayerId(aggressor.owner);
+        send(
+            ctx,
+            player,
+            Topic::War,
+            Order::Diplomacy {
+                player,
+                stance: DiplomaticStance::Enemy,
+            },
+        );
+    }
     let foe = ctx
         .enemies
         .iter()
@@ -78,22 +106,6 @@ fn contact(ctx: &mut Context<'_>) {
             Order::DiplomacyMessage {
                 player,
                 message: DiplomacyMessage::Notice(DiplomacyNotice::Challenge),
-            },
-        );
-    }
-    let aggressor = neutrals.iter().filter(nearby).find(|u| {
-        let player = PlayerId(u.owner);
-        ready(ctx, player, Topic::War) && targets_own(ctx, u)
-    });
-    if let Some(aggressor) = aggressor {
-        let player = PlayerId(aggressor.owner);
-        send(
-            ctx,
-            player,
-            Topic::War,
-            Order::Diplomacy {
-                player,
-                stance: DiplomaticStance::Enemy,
             },
         );
     }
