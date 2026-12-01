@@ -63,6 +63,17 @@ impl GameWorld {
                 TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1))
             }
         };
+        self.spawn_nearest(state.player, state.kind, around)
+    }
+
+    /// Spawns a unit on the free tile nearest `around` (outside it), ring by ring up to
+    /// `NEAREST_RADIUS` tiles away.
+    pub(super) fn spawn_nearest(
+        &mut self,
+        player: crate::PlayerId,
+        kind: crate::UnitKind,
+        around: TileRect,
+    ) -> Result<EntityId, GameWorldError> {
         for radius in 0..=NEAREST_RADIUS {
             let (min, max) = (
                 TileCoord::new(around.min.x - radius, around.min.y - radius),
@@ -81,7 +92,7 @@ impl GameWorld {
                     let Ok(at) = WorldPosition::from_tile_center(tile) else {
                         continue;
                     };
-                    if let Ok(id) = self.spawn_kind(state.player, state.kind, at) {
+                    if let Ok(id) = self.spawn_kind(player, kind, at) {
                         return Ok(id);
                     }
                 }

@@ -76,20 +76,48 @@ fn stage_list_keeps_each_players_age_and_stockpile() {
 }
 
 #[test]
-fn stage_list_skips_a_unit_where_the_ground_has_no_room() {
+fn a_unit_where_the_ground_has_no_room_goes_to_the_nearest_free_tile() {
     let source = seeded();
     let mut list = source.stage_list();
     let building = list.buildings[0].footprint;
-    let inside = WorldPosition::from_tile_center(TileCoord::new(building.min.x, building.min.y))
-        .expect("a tile");
+    let corner = TileCoord::new(building.min.x, building.min.y);
+    let inside = WorldPosition::from_tile_center(corner).expect("a tile");
     let mut target = empty(&source);
-    // A unit inside a listed building's footprint finds no room once the building stands.
+    // A unit inside a listed building's footprint (sheltered there in the game that wrote the list)
+    // finds no room once the building stands: it is placed beside it, not lost (#1268).
     list.units.push(StageUnit {
         player: PlayerId(0),
         kind: UnitKind::Villager,
         position: inside,
     });
     let applied = target.apply_stage_list(&list);
+    assert_eq!(applied.units_skipped, 0, "{applied:?}");
+    assert_eq!(applied.units_moved, 1, "{applied:?}");
+    assert_eq!(applied.units_placed, list.units.len());
+    let moved = target
+        .units()
+        .filter(|unit| unit.kind == UnitKind::Villager)
+        .map(|unit| unit.position.tile_floor())
+        .filter(|tile| !building.contains(*tile))
+        .min_by_key(|tile| (tile.x - corner.x).abs().max((tile.y - corner.y).abs()))
+        .expect("the moved villager");
+    assert!((moved.x - corner.x).abs().max((moved.y - corner.y).abs()) <= 12);
+}
+
+#[test]
+fn a_unit_with_no_free_tile_near_is_skipped() {
+    let source = seeded();
+    let mut list = source.stage_list();
+    let side = source.config().width_tiles;
+    // Far off the map: neither its tile nor any within reach is ground.
+    let off = WorldPosition::from_tile_center(TileCoord::new(side + 100, side + 100))
+        .expect("a position");
+    list.units.push(StageUnit {
+        player: PlayerId(0),
+        kind: UnitKind::Villager,
+        position: off,
+    });
+    let applied = empty(&source).apply_stage_list(&list);
     assert_eq!(applied.units_skipped, 1, "{applied:?}");
     assert_eq!(applied.units_placed, list.units.len() - 1);
 }
