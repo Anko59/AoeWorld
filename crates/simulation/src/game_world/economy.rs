@@ -23,6 +23,7 @@ mod gathering;
 #[path = "economy/construction/insert.rs"]
 mod insertion;
 pub use garrison::GarrisonedUnit;
+pub(super) use gathering::DELIVERY_ONLY;
 pub(crate) use gathering::WorkTarget;
 mod hash;
 mod land;

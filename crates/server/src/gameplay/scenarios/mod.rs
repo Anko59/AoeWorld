@@ -193,6 +193,16 @@ impl GameplayService {
         let (world, primary) = GameWorld::steward_fishing_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
+    pub(crate) fn steward_clearings_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::steward_clearings_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
+    pub(crate) fn steward_spent_fishery_demo(
+        seed: Seed,
+    ) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::steward_spent_fishery_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
     pub fn steward_throughput_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
         let (world, primary) = GameWorld::steward_throughput_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))

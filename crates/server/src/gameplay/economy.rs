@@ -106,6 +106,15 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         world.gathering_kind(unit.id),
         world.hunting_target(unit.id),
     );
+    if unit.hp > 0
+        && unit.task != aoe_simulation::UnitTask::Idle
+        && world.worker_activity(unit) == aoe_simulation::UnitTask::Idle
+    {
+        state.task = UnitTask::Idle;
+        state.moving = false;
+        state.planning = false;
+        state.gathering = None;
+    }
     state.cargo_count = world.transport_cargo(unit.id).len() as u8;
     command_state(world, unit, &mut state);
     if unit.kind.is_trebuchet()

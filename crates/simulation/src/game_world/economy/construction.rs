@@ -276,16 +276,14 @@ impl GameWorld {
     ) -> bool {
         let mut any = false;
         for &builder in builders {
-            if self.economy.stewards.automatic
-                && self.steward_controller(builder).is_some()
-                && self.unit(builder).is_some_and(|u| u.carried.is_some())
-            {
-                continue;
-            }
             let building = target(builder);
-            let Some(footprint) = self.building(building).map(|b| b.footprint) else {
+            let Some((kind, footprint)) = self.building(building).map(|b| (b.kind, b.footprint))
+            else {
                 continue;
             };
+            if self.steward_protects_builder_load(builder, kind) {
+                continue;
+            }
             // Only a builder that found a route changes jobs; a refusal
             // leaves its current gather or build task as it was.
             if self.approach_building(builder, footprint, 0).is_ok() {

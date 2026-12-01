@@ -74,12 +74,14 @@ into components once per territory or bridge change; each check is a few array
 reads, never a route search. A villager with no reachable work stays Idle.
 Ships are not restricted.
 
-**Stalls.** Every pass the Steward checks its managed workers. One whose task is
-Moving but whose position has not changed for 8 seconds is stopped and
-re-tasked, avoiding the node it was heading to (after a second consecutive
-stall, avoiding that resource kind). Unmanaged villagers of the territory that
-are Moving without progress get the same Stop, so they become idle and are adopted. The client treats a villager reported as
-Moving that is neither moving nor planning as idle for the idle-villager count.
+**Stalls.** An active Steward samples managed villagers and ships once per
+visit. Movement, route search work, a changed load and work applied to construction
+count as progress. After eight game seconds without progress, the Steward can stop the
+job and find a replacement. A worker waiting to deliver a load keeps its ordinary retry path. An idle
+worker with a load gets a delivery order even after its old job has ended. The unit HUD shows idle when there is
+no active task behind the old label or when the managed job has stalled.
+The manager remembers a failed work site briefly and continues trying idle
+workers after a backoff even if the recorded offers stay the same.
 
 The HUD line for a selected Town Center reads "n/100 villagers managed · r in
 territory · reason", with the counts coming from the server (the old text
@@ -187,8 +189,11 @@ not demonstrate finished RTS performance or qualify the owner's hardware.
 
 Selecting a completed owned Town Center shows yellow planning circles around
 owned Town Centers. Solid outlines mark active Stewards, and dashed circles
-mark inactive ones. The overlay shows nominal reach and geometric borders.
-Actual job ownership follows the server's walking zones. Selected managed villagers show “Managed by
+mark inactive ones. The overlay uses the server's land ownership, including whole claimed resource
+patches beyond the walk radius. An edge-connected clearing of at most 16
+unclaimed tiles is included when that Steward surrounds it on every edge.
+Large gaps, openings to the exterior and tiles claimed by another Steward
+retain their borders. Routing uses the walking field. Selected managed villagers show “Managed by
 Steward”. Steward production is disabled while that Town Center has a queued or garrisoned Steward. Incoming Stewards also reserve its place on the server.
 An occupied Town Center also offers “Dismiss idle villagers”: it kills idle owned
 villagers in that Steward's territory that no Steward currently manages, including
@@ -235,25 +240,35 @@ orders; it does not divert a burst of busy farmers into optional repairs.
 
 ## Coastal work
 
-The same bounded spatial census includes owned Fishing Ships within the coastal service area,
-with a separate fleet limit of 100; ships do not consume the villager cap.
-Busy fishing ships are adopted in place, and idle ships receive ordinary fish
-orders. Manual moves stay manual until real idle; foreign and outside ships
-are excluded. Leaving the Town Center releases the fleet, and autonomous replacement
+The spatial census includes owned Fishing Ships within the coastal service area.
+Ships have their own roster and use no villager slots. Busy ships are adopted
+in place and idle ships receive ordinary work orders. The player can give
+a ship a manual order. The Steward waits for that job to end before adopting it
+again. Leaving the Town Center releases the fleet, and autonomous replacement
 fish and return targets remain in the active territory.
 
-Each map domain advances one discovery block even when its land workers are
-busy, retaining at most eight known, explored fish nodes. Ship-local queries
-share the eight-search allowance and all cache inspections are counted. A
-coastal domain with known fish builds an ordinary Dock when the territory has
-none, reuses an existing foundation, and replaces a lost builder. Placement
-shares the 32-site allowance. The training switch covers villagers and fishing
-ships; a completed Dock trains ships only with Food priority, available Wood,
-an empty queue. Inland domains without fish buy no Dock. A Dock trains no further ship while
-any existing ship has no fishing job or is labelled Moving without moving.
+A coastal domain keeps up to eight known explored shoals and checks for
+additional fish near idle ships. If a legal completed Dock serves that water,
+idle ships first reuse a free paid Fish Trap or resume an unattended foundation.
+If natural work runs out while Food is the domain's priority, an idle ship
+buys a Fish Trap on legal explored water near the Dock. It pays the normal
+100 Wood and builds for the ordinary 40 game seconds. After the last load is
+delivered, a managed ship tries to rebuild the spent trap on the same site
+at the normal price. A player-controlled ship can still let its trap collapse.
+
+A coastal domain can use a known shoal or its waiting fleet to find a Dock
+site. It reuses an existing foundation and replaces a lost builder. The training switch
+covers both villagers and Fishing Ships. A completed Dock trains a ship with
+Food priority, available Wood and an empty queue while the existing boats
+have productive work.
 
 `POST /maps/reset?scenario=steward-fishing` prepares a synthetic flat coast,
 a Steward entering a Town Center, eight villagers and one fishing ship already on
 an ordinary fish job. It starts without a Dock; normal construction and
 Food-priority training grow the fleet. Its one-Hz game clock runs twenty times
 faster under the server ticker for local recording, with fog disabled.
+
+The `steward-clearings` capture scenario shows two four-by-four gaps in a
+claimed forest past the walking radius. The `steward-spent-fishery` scenario
+starts with a Dock, two idle boats and a third fishing a trap with two Food left.
+Use the normal play client to view both scenarios.

@@ -398,7 +398,7 @@ impl GameWorld {
                     domain.walking = Some(walking.clone());
                 }
             }
-            self.economy.walking.vassals.publish(key, walking);
+            self.economy.walking.vassals.publish(key, walking, false);
         }
     }
 

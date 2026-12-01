@@ -89,7 +89,11 @@ fn refresh(world: &mut GameWorld, player: PlayerId) -> Option<Arc<Walking>> {
     let key = Groups::key(player);
     let cache = &world.economy.walking;
     let next = cache.stewards.refresh(world, key, cache)?;
-    world.economy.walking.stewards.publish(key, next.clone());
+    world
+        .economy
+        .walking
+        .stewards
+        .publish(key, next.clone(), true);
     Some(next)
 }
 
@@ -236,4 +240,69 @@ fn published_shape(
         .find(|(id, _)| *id == office)
         .unwrap()
         .1
+}
+
+#[test]
+fn an_enclosed_forest_clearing_is_in_the_published_shape_up_to_sixteen_tiles() {
+    use crate::game_world::terrain_fixtures::trees;
+
+    let mut world = build("general-forest").world;
+    let player = PlayerId(0);
+    let office = EntityId(1000);
+    // Trees carry their entire resource patch past the 100-tile walking
+    // radius. The small clearing there straddles two shape chunks.
+    for (x, y, side, gap) in [(29, 136, 4, false), (42, 136, 5, false), (57, 136, 4, true)] {
+        let w = side + 2;
+        trees(&mut world, TileRect::from_xywh(x, 126, 1, y - 126));
+        trees(&mut world, TileRect::from_xywh(x, y, w, 1));
+        trees(&mut world, TileRect::from_xywh(x, y + w - 1, w, 1));
+        trees(&mut world, TileRect::from_xywh(x, y + 1, 1, side));
+        trees(
+            &mut world,
+            TileRect::from_xywh(x + w - 1, y + 1, 1, side - i32::from(gap)),
+        );
+    }
+    let walking = install(
+        &mut world,
+        player,
+        &[(office, TileRect::from_xywh(43, 30, 4, 4))],
+    );
+    let bitmap = published_shape(&world, player, office);
+    let includes = |tile: TileCoord| {
+        let (cx, cy) = page(tile, CHUNK_TILES);
+        bitmap.iter().any(|(chunk, rows)| {
+            *chunk == TileCoord::new(cx, cy)
+                && rows[tile.y.rem_euclid(CHUNK_TILES) as usize]
+                    & (1 << tile.x.rem_euclid(CHUNK_TILES))
+                    != 0
+        })
+    };
+    for tile in field::tiles(TileRect::from_xywh(30, 137, 4, 4)) {
+        assert!(
+            !walking.owns(office, tile),
+            "the clearing is past the walking radius"
+        );
+        assert!(
+            includes(tile),
+            "missing small enclosed clearing tile {tile:?}"
+        );
+    }
+    assert!(
+        !includes(TileCoord::new(44, 138)),
+        "keep holes larger than sixteen tiles"
+    );
+    assert!(
+        !includes(TileCoord::new(59, 138)),
+        "an opening stays part of the unowned exterior"
+    );
+}
+
+#[test]
+fn a_rivals_tile_is_excluded_from_an_enclosed_clearing() {
+    let point = TileCoord::new(1, 1);
+    let mut rows = [0; 32];
+    rows[..3].copy_from_slice(&[0b111, 0b101, 0b111]);
+    let mut chunks = BTreeMap::from([(TileCoord::new(0, 0), rows)]);
+    holes::fill(&mut chunks, |tile| tile != point);
+    assert_eq!(chunks[&TileCoord::new(0, 0)][1], 0b101);
 }

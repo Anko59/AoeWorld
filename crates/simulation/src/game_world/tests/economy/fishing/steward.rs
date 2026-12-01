@@ -306,3 +306,99 @@ fn idle_ships_without_local_fish_do_not_starve_land_worker_orders() {
     );
     assert!(w.gathering_kind(worker).is_some() || w.economy.builders.contains_key(&worker));
 }
+
+#[test]
+fn steward_reemploys_a_fishing_ship_with_a_trap_and_rebuilds_it_when_spent() {
+    let mut w = coast();
+    let shore = site(&w);
+    let (tc, king) = domain(&mut w, shore);
+    w.insert_building(
+        PlayerId(0),
+        BuildingKind::Dock,
+        aoe_core::TileRect::from_xywh(shore.x, shore.y, 3, 3),
+        true,
+    )
+    .unwrap();
+    let fish = fish_near(&w, tc);
+    let boat = boat_near(&mut w, fish, PlayerId(0));
+    w.issue_gather(PlayerId(0), boat, fish.id).unwrap();
+    advance(&mut w, 40);
+    assert_eq!(w.steward_controller(boat), Some(king));
+    exhaust_shoals(&mut w);
+    let trap = |w: &GameWorld| {
+        w.player_buildings_of(PlayerId(0), BuildingKind::FishTrap)
+            .find(|b| b.is_complete() && b.food_remaining.is_some_and(|food| food > 0))
+            .map(|b| (b.id, b.footprint))
+    };
+    for _ in 0..180 * 20 {
+        w.advance();
+        if trap(&w).is_some() && w.unit(boat).unwrap().task == UnitTask::Farming {
+            break;
+        }
+    }
+    let (first, footprint) = trap(&w).expect("a fishing ship without fish builds a trap");
+    assert!(
+        w.economy
+            .gatherers
+            .assignments()
+            .iter()
+            .any(|&(id, _, farm)| id == boat && farm == Some(first))
+    );
+    w.building_mut(first).unwrap().food_remaining = Some(2);
+    for _ in 0..220 * 20 {
+        w.advance();
+        if trap(&w).is_some_and(|(id, _)| id != first) {
+            break;
+        }
+    }
+    let (second, rebuilt) = trap(&w).expect("a managed ship rebuilds its spent trap");
+    assert_ne!(first, second);
+    assert_eq!(rebuilt, footprint);
+    assert!(w.building(first).is_none());
+    assert_eq!(w.steward_controller(boat), Some(king));
+}
+
+fn exhaust_shoals(w: &mut GameWorld) {
+    let Terrain::Map { generator, .. } = w.terrain() else {
+        panic!()
+    };
+    let side = w.config().width_tiles.div_euclid(aoe_map::CHUNK_TILES) + 1;
+    let exhausted: Vec<_> = (0..side)
+        .flat_map(|cy| (0..side).flat_map(move |cx| generator.chunk(cx, cy).unwrap().resources))
+        .filter(|n| matches!(n.object, ObjectKind::ShoreFish | ObjectKind::DeepFish))
+        .collect();
+    for node in exhausted {
+        w.deplete_resource(node.id, node.initial_amount).unwrap();
+    }
+}
+
+#[test]
+fn a_fleet_can_replace_its_dock_after_the_local_fish_are_gone() {
+    let mut w = coast();
+    let shore = site(&w);
+    let (tc, king) = domain(&mut w, shore);
+    let dock = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::Dock,
+            aoe_core::TileRect::from_xywh(shore.x, shore.y, 3, 3),
+            true,
+        )
+        .unwrap();
+    let fish = fish_near(&w, tc);
+    let boat = boat_near(&mut w, fish, PlayerId(0));
+    w.issue_gather(PlayerId(0), boat, fish.id).unwrap();
+    advance(&mut w, 40);
+    assert_eq!(w.steward_controller(boat), Some(king));
+    exhaust_shoals(&mut w);
+    w.remove_building(dock);
+    advance(&mut w, 20 * 200);
+    assert!(
+        w.player_buildings_of(PlayerId(0), BuildingKind::Dock)
+            .any(|b| b.is_complete())
+    );
+    assert!(
+        w.player_buildings_of(PlayerId(0), BuildingKind::FishTrap)
+            .any(|b| b.is_complete())
+    );
+}

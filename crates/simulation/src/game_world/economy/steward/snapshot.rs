@@ -49,8 +49,12 @@ pub(super) struct Snapshot {
 fn steward_reads(kind: BuildingKind) -> bool {
     matches!(
         kind,
-        BuildingKind::House | BuildingKind::Farm | BuildingKind::Dock
+        BuildingKind::House | BuildingKind::Farm | BuildingKind::Dock | BuildingKind::FishTrap
     ) || kind.rules().accepts.iter().any(|&accepts| accepts)
+}
+
+fn coastal(kind: BuildingKind) -> bool {
+    matches!(kind, BuildingKind::Dock | BuildingKind::FishTrap)
 }
 
 impl Snapshot {
@@ -74,7 +78,13 @@ impl GameWorld {
             return;
         }
         for home in self.economy.steward_homes.values_mut() {
-            if home.player == player && home.covers(footprint, 0) {
+            if home.player == player
+                && if coastal(kind) {
+                    home.covers_shore(footprint, 0)
+                } else {
+                    home.covers(footprint, 0)
+                }
+            {
                 home.building_scan.known.insert(id);
             }
         }
@@ -96,6 +106,7 @@ impl GameWorld {
         let kept = (
             std::mem::take(&mut live.members),
             std::mem::take(&mut live.workers),
+            std::mem::take(&mut live.navy.ships),
             std::mem::take(&mut live.unemployed),
             std::mem::take(&mut live.assigned_at),
             std::mem::take(&mut live.held_jobs),
@@ -108,6 +119,7 @@ impl GameWorld {
         (
             live.members,
             live.workers,
+            live.navy.ships,
             live.unemployed,
             live.assigned_at,
             live.held_jobs,
@@ -151,7 +163,7 @@ impl GameWorld {
         units.sort_unstable_by_key(|u| u.id);
         boats.sort_unstable_by_key(|u| u.id);
         let covers = |b: &crate::GameBuilding| {
-            if b.kind == BuildingKind::Dock {
+            if coastal(b.kind) {
                 home.covers_shore(b.footprint, 0)
             } else {
                 home.covers(b.footprint, 0)
@@ -165,7 +177,7 @@ impl GameWorld {
             let mut candidates = self
                 .economy
                 .dropoffs
-                .range((player, first_kind)..=(player, BuildingKind::Road))
+                .range((player, first_kind)..=(player, BuildingKind::FishTrap))
                 // Walls, roads, towers and military buildings are never read.
                 .filter(|((_, kind), _)| steward_reads(*kind))
                 .flat_map(|((_, kind), ids)| {
@@ -202,8 +214,8 @@ impl GameWorld {
         drop(span);
         let span = self.steward_span("steward_building_copy");
         let stored = &self.economy.buildings;
-        // Docks are owned by distance to the rival centres, not by the zone,
-        // so only they are rechecked while the zone stays put (#978).
+        // Docks and traps are owned by distance to the rival centres, not by the zone,
+        // so they are rechecked while the zone stays put (#978).
         let same_zone = scan
             .zone
             .as_ref()
@@ -211,7 +223,7 @@ impl GameWorld {
             .is_some_and(|(seen, now)| std::sync::Arc::ptr_eq(seen, now));
         scan.known.retain(|id| {
             stored.get(id).is_some_and(|b| {
-                b.player == player && ((same_zone && b.kind != BuildingKind::Dock) || covers(b))
+                b.player == player && ((same_zone && !coastal(b.kind)) || covers(b))
             })
         });
         scan.zone = home.regions.clone();

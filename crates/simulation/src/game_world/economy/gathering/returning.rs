@@ -1,5 +1,6 @@
 //! Shared drop-off trips for map resources, farms and carcasses.
 use super::*;
+use crate::BuildingKind;
 
 impl GameWorld {
     pub(super) fn at_dropoff(&self, unit: crate::GameUnit, task: &GatherTask) -> bool {
@@ -16,6 +17,30 @@ impl GameWorld {
                         unit.position.tile_floor(),
                     )
             })
+    }
+
+    /// Dispatch an unattached load through the same admission and contact
+    /// rules as a gatherer's regular trip. A failed dispatch leaves the load
+    /// with the worker and reserves no job.
+    pub(crate) fn issue_cargo_return(&mut self, id: EntityId) -> Result<(), EconomyError> {
+        let unit = self
+            .unit(id)
+            .filter(|u| u.hp > 0 && !self.embarked(id))
+            .ok_or(EconomyError::UnknownEntity)?;
+        if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
+            return Err(EconomyError::WrongUnitKind);
+        }
+        let load = unit.carried.ok_or(EconomyError::InvalidTarget)?;
+        if self.economy.gatherers.len() >= self.economy.limits.gatherers {
+            return Err(EconomyError::Capacity);
+        }
+        let mut task = GatherTask::new(DELIVERY_ONLY, unit.position.tile_floor(), load.kind, None);
+        if !self.begin_return(id, &mut task) || task.phase != GatherPhase::Returning {
+            return Err(EconomyError::InvalidTarget);
+        }
+        self.economy.gatherers.insert(id, task);
+        self.index_destination(id);
+        Ok(())
     }
 
     pub(super) fn begin_return(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
@@ -209,6 +234,9 @@ impl GameWorld {
     }
 
     pub(super) fn resume_resource(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
+        if task.node == DELIVERY_ONLY {
+            return false;
+        }
         if task.animal.is_some() {
             if self.task_remaining(task).is_some_and(|left| left > 0)
                 && self.walking_resource_reachable(id, task.tile)
@@ -227,7 +255,14 @@ impl GameWorld {
             if self.reseed_farm(id, farm) {
                 return false;
             }
+            let spent_trap = self
+                .building(farm)
+                .filter(|b| b.kind == BuildingKind::FishTrap && b.food_remaining == Some(0))
+                .map(|b| (b.player, b.footprint));
             self.remove_building(farm);
+            if let Some((player, footprint)) = spent_trap {
+                self.steward_rebuild_fish_trap(player, id, footprint);
+            }
             return false;
         }
         if self.resource_remaining(task.node) == Some(0) {

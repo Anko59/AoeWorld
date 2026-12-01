@@ -1,26 +1,125 @@
-//! Managed workers must never sit in a "Moving" task without moving. A stall
-//! is judged from position progress alone, so it holds whatever the planner
-//! or the collision layer is doing; the cure is an ordinary Stop followed by a
-//! fresh job that avoids the node (and, when repeated, the resource) that
-//! failed. Core movement and pathfinding are untouched.
+//! Managed economy jobs are renewed after an interval without actual progress.
 use super::snapshot::Snapshot;
-use crate::{GameWorld, UnitTask};
+use crate::{CarriedResource, GameUnit, GameWorld, UnitKind, UnitTask};
 use aoe_core::{EntityId, TileCoord, WorldPosition};
 use aoe_map::ResourceKind;
 
-/// Seconds without position progress, while Moving, before a re-task.
+/// Game seconds without movement, a harvest, a deposit or construction work.
 pub const STEWARD_STALL_SECONDS: u64 = 8;
+const FAILED_JOB_MEMORY_SECONDS: u64 = 32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Progress {
+    pub(crate) at: WorldPosition,
+    pub(crate) load: Option<CarriedResource>,
+    pub(crate) route_work: u32,
+    pub(crate) construction: Option<(u64, u16)>,
+}
+
+impl Progress {
+    fn moved_or_delivered(self, unit: &GameUnit) -> bool {
+        self.at != unit.position || self.load != unit.carried
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Stall {
-    pub(crate) at: WorldPosition,
+    pub(crate) sample: Progress,
     pub(crate) since: u64,
+    pub(crate) stalled: bool,
+    pub(crate) failed_at: Option<u64>,
     pub(crate) strikes: u8,
     pub(crate) avoid_tile: Option<TileCoord>,
     pub(crate) avoid_kind: Option<ResourceKind>,
 }
 
+impl Stall {
+    fn new(sample: Progress, now: u64) -> Self {
+        Self {
+            sample,
+            since: now,
+            stalled: false,
+            failed_at: None,
+            strikes: 0,
+            avoid_tile: None,
+            avoid_kind: None,
+        }
+    }
+
+    fn fail(&mut self, now: u64, tile: Option<TileCoord>, kind: Option<ResourceKind>) {
+        self.failed_at = Some(now);
+        self.strikes = self.strikes.saturating_add(1);
+        self.avoid_tile = tile.or(self.avoid_tile);
+        if self.strikes >= 2 {
+            self.avoid_kind = kind.or(self.avoid_kind);
+        }
+    }
+}
+
 impl GameWorld {
+    /// Activity projected to the client. A remembered order is insufficient:
+    /// the task must still exist, and a managed task must be making progress.
+    pub fn worker_activity(&self, unit: &GameUnit) -> UnitTask {
+        if unit.hp == 0 || !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
+            return unit.task;
+        }
+        let id = unit.id;
+        let has_route = || self.movement_order(id).is_some() || unit.planning;
+        let gather = || self.economy.gatherers.get(&id);
+        let stale = match unit.task {
+            UnitTask::Moving | UnitTask::Returning => !has_route(),
+            UnitTask::Gathering | UnitTask::Farming | UnitTask::Fishing => {
+                gather().is_none_or(|task| task.phase != super::super::GatherPhase::Gathering)
+            }
+            UnitTask::Building | UnitTask::Seeding => !self.economy.builders.contains_key(&id),
+            UnitTask::Carrying => {
+                !has_route()
+                    && gather()
+                        .is_none_or(|task| task.phase == super::super::GatherPhase::WaitingDropoff)
+            }
+            _ => false,
+        };
+        let stalled = self
+            .economy
+            .stewards
+            .controlled
+            .get(&id)
+            .and_then(|(steward, _)| self.economy.steward_homes.get(steward))
+            .and_then(|home| home.stalls.get(&id))
+            .is_some_and(|stall| stall.stalled && !stall.sample.moved_or_delivered(unit));
+        if stale || stalled {
+            UnitTask::Idle
+        } else {
+            unit.task
+        }
+    }
+
+    fn steward_progress(&self, unit: &GameUnit) -> Progress {
+        let construction = if matches!(unit.task, UnitTask::Building | UnitTask::Seeding) {
+            self.economy
+                .builders
+                .get(&unit.id)
+                .and_then(|task| self.building(task.building))
+                .map(|building| (building.work_done, building.hp))
+        } else {
+            None
+        };
+        let route_work = if unit.planning {
+            self.lookup
+                .get(&unit.id)
+                .and_then(|index| self.units[*index].planner.as_ref())
+                .map_or(0, |planner| planner.work())
+        } else {
+            0
+        };
+        Progress {
+            at: unit.position,
+            load: unit.carried,
+            route_work,
+            construction,
+        }
+    }
+
     pub(in super::super) fn steward_note_failed_gather(
         &mut self,
         worker: EntityId,
@@ -30,137 +129,131 @@ impl GameWorld {
         let Some((steward, unit)) = self.steward_controller(worker).zip(self.unit(worker)) else {
             return;
         };
+        let sample = self.steward_progress(&unit);
+        let now = self.tick.0;
         if let Some(home) = self.economy.steward_homes.get_mut(&steward) {
-            let strikes = home
-                .stalls
-                .get(&worker)
-                .map_or(1, |s| s.strikes.saturating_add(1));
-            home.stalls.insert(
-                worker,
-                Stall {
-                    at: unit.position,
-                    since: self.tick.0,
-                    strikes,
-                    avoid_tile: Some(tile),
-                    avoid_kind: (strikes >= 2).then_some(kind),
-                },
-            );
+            home.stalls
+                .entry(worker)
+                .or_insert_with(|| Stall::new(sample, now))
+                .fail(
+                    now,
+                    Some(tile),
+                    (unit.kind == UnitKind::Villager).then_some(kind),
+                );
         }
     }
 
-    /// Visits only this domain's managed workers (at most 100) per pass.
+    /// The domain already has a spatial census and a roster. Walk only those
+    /// IDs, and keep a sample only for active or recently failed jobs.
     pub(super) fn steward_watchdog(&mut self, s: &Snapshot, changed: &mut Vec<EntityId>) {
-        let now = self.tick.0;
-        let limit = STEWARD_STALL_SECONDS * u64::from(self.config.tick_hz);
-        let workers: Vec<_> = self.economy.steward_homes[&s.steward]
+        let home = &self.economy.steward_homes[&s.steward];
+        let workers: Vec<_> = home
             .workers
             .iter()
+            .chain(&home.navy.ships)
             .copied()
             .collect();
-        // A stalled worker may be momentarily unmanaged (released, then
-        // re-adopted); keep its record until it expires or the unit is gone.
-        let alive: Vec<_> = self.economy.steward_homes[&s.steward]
-            .stalls
-            .keys()
-            .copied()
-            .filter(|id| self.unit(*id).is_some_and(|u| u.hp > 0))
-            .collect();
-        if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
-            home.stalls
-                .retain(|id, st| alive.contains(id) && now.saturating_sub(st.since) < limit * 16);
+        let hz = u64::from(self.config.tick_hz);
+        let now = self.tick.0;
+        let timeout = STEWARD_STALL_SECONDS * hz;
+        let memory = FAILED_JOB_MEMORY_SECONDS * hz;
+
+        // A stale task without an underlying job keeps an unclaimed resident
+        // out of adoption too. Never interrupt an owner's move or garrison.
+        for unit in s.units.iter().chain(&s.boats) {
+            let id = unit.id;
+            if matches!(unit.task, UnitTask::Moving | UnitTask::Gathering)
+                && self.worker_activity(unit) == UnitTask::Idle
+                && !unit.planning
+                && self.movement_order(id).is_none()
+                && !self.economy.stewards.controlled.contains_key(&id)
+                && !self.economy.stewards.manual.contains(&id)
+                && !self.economy.garrison_orders.contains_key(&id)
+                && !self.economy.gatherers.contains_key(&id)
+                && !self.economy.builders.contains_key(&id)
+            {
+                self.record_order_decisions(1);
+                if self.issue_stop(s.player, id).is_ok() {
+                    changed.push(id);
+                }
+            }
         }
-        // Villagers nobody manages are watched too. A "Moving" villager that
-        // never moves is not idle to anyone else, so without this it would sit
-        // frozen in the territory forever instead of being re-tasked.
-        let strays: Vec<_> = s
-            .units
-            .iter()
-            .filter(|u| {
-                u.task == UnitTask::Moving
-                    // A player's order (kept as manual control, a route being
-                    // planned, or a live movement order) is theirs to steer.
-                    && !self.economy.stewards.manual.contains(&u.id)
-                    && !u.planning
-                    && self.movement_order(u.id).is_none()
-                    && !self.economy.garrison_orders.contains_key(&u.id)
-                    && !workers.contains(&u.id)
-            })
-            .map(|u| u.id)
-            .collect();
-        for worker in workers.into_iter().chain(strays) {
+
+        for worker in workers {
             let Some(unit) = self.unit(worker) else {
                 continue;
             };
-            let stalls = &self.economy.steward_homes[&s.steward].stalls;
-            let previous = stalls.get(&worker).copied();
-            // A worker waiting for its route is served by the route scheduler,
-            // not stalled: stopping it would only queue the same route again.
-            if unit.planning {
-                if let Some(p) = previous
-                    && let Some(home) = self.economy.steward_homes.get_mut(&s.steward)
-                {
-                    home.stalls.insert(
-                        worker,
-                        Stall {
-                            at: unit.position,
-                            since: now,
-                            ..p
-                        },
-                    );
-                }
-                continue;
+            let sample = self.steward_progress(&unit);
+            let mut entry = self.economy.steward_homes[&s.steward]
+                .stalls
+                .get(&worker)
+                .copied()
+                .unwrap_or_else(|| Stall::new(sample, now));
+            if entry
+                .failed_at
+                .is_some_and(|at| now.saturating_sub(at) >= memory)
+            {
+                entry.failed_at = None;
+                entry.strikes = 0;
+                entry.avoid_tile = None;
+                entry.avoid_kind = None;
             }
-            if unit.task != UnitTask::Moving {
-                // A stalled worker keeps its record (so strikes accumulate and the
-                // job pass can avoid the failed node) until it has worked on
-                // elsewhere for a while.
-                if previous.is_some_and(|p| now.saturating_sub(p.since) >= limit * 16)
-                    && let Some(home) = self.economy.steward_homes.get_mut(&s.steward)
-                {
-                    home.stalls.remove(&worker);
-                }
-                continue;
+            let was_stalled = entry.stalled;
+            if entry.sample != sample {
+                (entry.sample, entry.since, entry.stalled) = (sample, now, false);
             }
-            let entry = match previous {
-                Some(p) if p.at == unit.position => p,
-                Some(p) => Stall {
-                    at: unit.position,
-                    since: now,
-                    ..p
-                },
-                None => Stall {
-                    at: unit.position,
-                    since: now,
-                    strikes: 0,
-                    avoid_tile: None,
-                    avoid_kind: None,
-                },
-            };
-            let mut entry = entry;
-            if now.saturating_sub(entry.since) >= limit {
-                let gathering = self
-                    .economy
-                    .gatherers
-                    .get(&worker)
-                    .map(|t| (t.tile, t.farm.is_none().then_some(t.kind)));
-                entry.strikes = entry.strikes.saturating_add(1);
-                entry.avoid_tile = gathering.map(|g| g.0).or(entry.avoid_tile);
-                // A failed farm approach excludes that plot, not every Food job.
-                // Other paid farms can remain reachable around a Town Center.
-                // Repeated natural-node failures still give up the resource kind.
-                entry.avoid_kind = if entry.strikes >= 2 {
-                    gathering.and_then(|g| g.1).or(entry.avoid_kind)
-                } else {
-                    entry.avoid_kind
-                };
+            let gather = self.economy.gatherers.get(&worker);
+            let build = self.economy.builders.get(&worker);
+            let busy = !matches!(unit.task, UnitTask::Idle | UnitTask::Carrying)
+                || unit.moving
+                || unit.planning
+                || gather.is_some()
+                || build.is_some();
+            if !busy {
+                // Starting a job after long idle deserves a full interval.
+                (entry.since, entry.stalled) = (now, false);
+            }
+            let due = busy && now.saturating_sub(entry.since) >= timeout;
+            entry.stalled |= due;
+            if entry.stalled != was_stalled {
+                changed.push(worker);
+            }
+
+            // A load waiting for a drop-off has its own retry path.
+            let waiting_delivery =
+                gather.is_some_and(|task| task.phase == super::super::GatherPhase::WaitingDropoff);
+            if due && !waiting_delivery {
+                // The operation may be retried after another interval. Keep
+                // the stalled label until the replacement actually progresses.
                 entry.since = now;
+                let worksite = gather.filter(|task| {
+                    matches!(
+                        task.phase,
+                        super::super::GatherPhase::Approaching
+                            | super::super::GatherPhase::Gathering
+                    )
+                });
+                let target = worksite.map(|task| task.tile).or_else(|| {
+                    build.and_then(|task| self.building(task.building).map(|b| b.footprint.min))
+                });
+                let kind = worksite
+                    .filter(|task| unit.kind == UnitKind::Villager && task.farm.is_none())
+                    .map(|task| task.kind);
+                entry.fail(now, target, kind);
                 self.record_order_decisions(1);
                 if self.issue_stop(s.player, worker).is_ok() {
                     changed.push(worker);
                 }
             }
             if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
-                home.stalls.insert(worker, entry);
+                if busy || entry.failed_at.is_some() {
+                    home.stalls.insert(worker, entry);
+                } else {
+                    home.stalls.remove(&worker);
+                }
+                if entry.stalled && !was_stalled {
+                    home.unemployed.remove(&worker);
+                }
             }
         }
     }

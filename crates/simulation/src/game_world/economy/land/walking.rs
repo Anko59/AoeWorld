@@ -11,6 +11,7 @@ use super::super::gathering::BLOCK_TILES;
 mod field;
 mod ground;
 mod groups;
+mod holes;
 mod office;
 mod patches;
 mod shape;
