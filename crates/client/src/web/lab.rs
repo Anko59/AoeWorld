@@ -305,12 +305,6 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             client.metrics.last_frame_time = Some(time);
             let width = client.canvas.client_width().max(1) as u32;
             let height = client.canvas.client_height().max(1) as u32;
-            if client.canvas.width() != width {
-                client.canvas.set_width(width);
-            }
-            if client.canvas.height() != height {
-                client.canvas.set_height(height);
-            }
             client.renderer.resize(width, height);
             subscribe(&mut client);
             let entities: Vec<_> = client.entities.values().copied().collect();

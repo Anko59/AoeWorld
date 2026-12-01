@@ -134,3 +134,22 @@ pools their histograms separately for still and panning intervals. Pooled p99
 uses the nearest-rank histogram bucket's upper edge, capped by the observed
 maximum. Maxima and long-frame counts remain exact. A missing server sample
 or empty client group produces null values for its rate or percentiles.
+
+## Browser stop reports
+
+The game page sends a stop report to `POST /client/stop` for traps,
+allocation failures, unhandled errors and graphics failures. The report
+consists of fixed reason and renderer labels. The server records them
+with the current world under `browser game client stopped`. Reports
+from pages that fail before joining a match share a separate rate limit.
+The controller token authenticates and rate-limits reports from a seat.
+
+The browser watchdog reports if a visible client's frame loop makes no
+progress for 15 seconds, with a 60-second allowance for startup. Its
+worker receives watchdog timing and report metadata. Gameplay, WASM and
+rendering run on the main thread. The worker can report if that thread
+blocks, and the compositor can reveal a warning where it continues to
+paint. Hidden tabs and page navigation suspend the deadline. The WebGL2
+renderer also reports when outstanding draws complete no work for 60
+seconds. If the browser terminates the content process, the browser's
+crash screen takes over and reporting ends with the page.

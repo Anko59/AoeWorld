@@ -136,12 +136,24 @@ test("a failed module download is reported like a failed start, never uncaught",
   await expect(page.locator("#entry-intro")).toBeVisible();
   // A download begun behind the cinematic has failed by the time this settles.
   await page.waitForLoadState("networkidle");
+  const stop = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/client/stop",
+  );
   await page.keyboard.press("Space");
   await expect(page.locator("#main-menu")).toBeVisible();
   await expect(page.locator("#connection")).toHaveText("Unavailable");
   await expect(page.locator("#unsupported")).toContainText(
     "Unable to start AoeWorld",
   );
+  await expect(page.getByRole("alert")).toContainText(
+    "The game client could not start",
+  );
+  await expect(page.getByRole("link", { name: "Reload game" })).toBeVisible();
+  const response = await stop;
+  expect(response.status()).toBe(204);
+  expect(response.request().postDataJSON()).toMatchObject({
+    reason: "startup",
+  });
   expect(errors).toEqual([]);
 });
 

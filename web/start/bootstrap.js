@@ -1,4 +1,3 @@
-import init from '/pkg/aoe_client.js';
 import { initButtonTooltips } from '/interface/controls/tooltip.js';
 import { initInterface } from '/interface/hud.js';
 import { initNavigation } from '/navigation.js';
@@ -13,6 +12,7 @@ import { initDevTools } from '/dev/tools.js';
 // the module itself when it starts and reports any failure there.
 const gameModule = typeof globalThis.WebAssembly?.compileStreaming === 'function'
   ? WebAssembly.compileStreaming(fetch('/pkg/aoe_client_bg.wasm')).catch(() => undefined) : undefined;
+const clientHealth = window.aoeClientHealth;
 initDevTools();
 initButtonTooltips();
 initInterface();
@@ -72,8 +72,11 @@ const cinematicFinished = sequence.resumeDecided.then(() => new Promise(resolve 
   observer.observe(document.body, { attributes: true, attributeFilter: ['data-start-state'] });
   ready();
 }));
-cinematicFinished.then(async () => init({ module_or_path: await gameModule })).catch(error => {
-  document.getElementById('connection').textContent = 'Unavailable';
-  document.getElementById('unsupported').textContent = `Unable to start AoeWorld: ${error}`;
+cinematicFinished.then(async () => {
+  if (!clientHealth.start()) return;
+  const { default: init } = await import('/pkg/aoe_client.js');
+  await init({ module_or_path: await gameModule });
+}).catch(error => {
+  clientHealth.fail('startup', error);
   sequence.error('The game could not connect. Reload the page to try again.');
 });

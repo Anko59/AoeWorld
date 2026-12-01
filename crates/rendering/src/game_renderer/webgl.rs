@@ -1,7 +1,7 @@
 //! WebGL2 middle tier sharing the WebGPU sprite ABI and depth normalization.
 //! The parent must replace a context-bound canvas before Canvas 2D recovery.
 use crate::web::{ContourStats, InstanceUpload, Sprite, normalize_depths_with_stats};
-use wasm_bindgen::prelude::*;
+use wasm_bindgen::{JsCast, prelude::*};
 use web_sys::HtmlCanvasElement;
 
 const MAX_INSTANCE_BYTES: usize = 64 * 1024 * 1024;
@@ -89,7 +89,13 @@ pub struct WebGlRenderer {
 impl WebGlRenderer {
     /// Poll submitted work without waiting for an unfinished GPU fence.
     pub fn check_health(&self) -> Result<(), String> {
-        self.bridge.poll().map(|_| ()).map_err(error)
+        self.bridge
+            .poll()
+            .map(|_| ())
+            .map_err(|value| match value.dyn_ref::<js_sys::Error>() {
+                Some(cause) => cause.message().into(),
+                None => error(value),
+            })
     }
 
     /// Check whether a new frame must wait for drawing already in the queue.

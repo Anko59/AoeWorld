@@ -92,6 +92,7 @@ pub struct AppState {
     match_admin_token: Option<Arc<str>>,
     tick_stats: Arc<gameplay_match::TickStats>,
     client_perf: Arc<Mutex<gameplay_match::admin::client_perf::Reports>>,
+    client_stops: Arc<Mutex<gameplay_transport::client_stop::Reports>>,
     skirmish: Arc<gameplay_match::Skirmish>,
     /// Where AI seats are played (`AOE_AI_RUNTIME`).
     ai_runtime: config::AiRuntime,
@@ -128,6 +129,7 @@ impl AppState {
             match_admin_token: Config::match_admin_token_from_env().map(Into::into),
             tick_stats: Arc::default(),
             client_perf: Arc::default(),
+            client_stops: Arc::default(),
             skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())?),
             ai_runtime: Config::ai_runtime_from_env().unwrap_or_default(),
         })
@@ -285,6 +287,7 @@ pub fn app(state: AppState) -> Router {
         .route("/ws", get(websocket))
         .route("/game/ws", get(gameplay_websocket))
         .merge(gameplay_match::routes())
+        .merge(gameplay_transport::client_stop::routes())
         .merge(gameplay::arena::routes())
         .fallback_service(ServeDir::new("web").append_index_html_on_directories(true))
         .with_state(state);

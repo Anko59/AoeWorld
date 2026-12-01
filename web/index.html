@@ -14,6 +14,8 @@
 </head>
 <body data-start-state="intro">
   <div id="start-sequence" aria-label="AoeWorld start sequence"></div>
+  <div id="game-error" role="alert" hidden><span id="game-error-message"></span> <a id="reload-game" href="/">Reload game</a></div>
+  <div id="game-frame-timeout" aria-hidden="true">The game stopped responding. Reload the page to continue.</div>
   <main id="playground">
     <canvas id="scene" tabindex="0" aria-label="AoeWorld isometric map. Select villagers and right-click a resource to gather, or ground to move."></canvas>
     <div id="drag-box" hidden></div><div id="carried-loads" aria-hidden="true"></div><div id="idle-markers" aria-hidden="true"></div><div id="garrison-flags" aria-hidden="true"></div><div id="unit-health-bars" aria-hidden="true"></div>
@@ -64,7 +66,6 @@
     </dialog>
     <div id="diplomacy-notice" role="status" hidden></div>
     <div id="game-notice" role="status"><span id="connection">Loading…</span></div><div id="relic-victory" role="status" hidden></div>
-    <div id="game-error" role="alert" hidden><span id="game-error-message"></span> <a id="reload-game" href="/">Reload game</a></div>
     <section id="bottom-panel" aria-label="Village command panel">
       <section id="commands" aria-label="Commands"><h2>COMMANDS <span id="command-context">Select a unit</span></h2>
         <div id="command-grid"></div>
@@ -176,7 +177,8 @@
     </div>
     <div class="civilisation-sheet" id="civilisation-sheet" aria-live="polite"></div>
   </dialog>
-  <script type="module" src="/start/bootstrap.js"></script>
+  <script type="module" src="/health/client.js"></script>
+  <script type="module" id="game-bootstrap" src="/start/bootstrap.js"></script>
   <div id="construction-labels"></div>
 </body>
 </html>

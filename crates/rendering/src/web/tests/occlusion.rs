@@ -3,6 +3,27 @@ use super::terrain_blend::{assert_pixel, read_pixels, surface_renderer_with_atla
 use super::*;
 
 #[wasm_bindgen_test]
+async fn shutting_down_a_renderer_unconfigures_its_canvas() {
+    let canvas = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .create_element("canvas")
+        .unwrap()
+        .dyn_into::<web_sys::HtmlCanvasElement>()
+        .unwrap();
+    let renderer = Renderer::new(canvas.clone()).await.unwrap();
+    let context = canvas.get_context("webgpu").unwrap().unwrap();
+    let get_configuration = js_sys::Reflect::get(&context, &"getConfiguration".into())
+        .unwrap()
+        .dyn_into::<js_sys::Function>()
+        .unwrap();
+    assert!(get_configuration.call0(&context).unwrap().is_object());
+    renderer.shutdown();
+    assert!(get_configuration.call0(&context).unwrap().is_null());
+}
+
+#[wasm_bindgen_test]
 async fn resource_hover_modes_follow_visible_sprite_alpha_and_preserve_the_interior() {
     let mut renderer = surface_renderer_with_atlas(&atlas()).await;
     for mode in [0, 16, 32] {
