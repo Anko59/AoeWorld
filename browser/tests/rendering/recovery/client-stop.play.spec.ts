@@ -69,9 +69,9 @@ test("a failed bootstrap download is visible before a game connects", async ({
   const response = stopped(page, "startup");
   await page.goto("/?play=1");
   expect((await response).status()).toBe(204);
-  await expect(page.locator("#game-error")).toContainText(
-    "The game client could not start",
-  );
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("The game client could not start");
+  await expect(alert).toContainText("Unable to load the game scripts");
 });
 
 test("startup allocation failures are shown and reported before a game connects", async ({

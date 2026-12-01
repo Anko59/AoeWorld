@@ -86,9 +86,10 @@ function installClientHealth() {
     reveal.currentTime = 0;
   }
 
-  function show(reason) {
+  function show(reason, detail = '') {
     banner.dataset.clientStop = reason;
-    message.textContent = messages[reason] + ' Reload the page to continue.';
+    message.textContent = [messages[reason], detail && `(${detail})`, 'Reload the page to continue.']
+      .filter(Boolean).join(' ');
     banner.hidden = false;
   }
 
@@ -97,13 +98,10 @@ function installClientHealth() {
     fatal = true;
     disarm();
     banner.dataset.clientFatal = 'true';
-    show(reason);
+    document.getElementById('unsupported').hidden = true;
+    show(reason, reason === 'startup' ? errorText(error) : '');
     connection.textContent = firstFrame ? 'Client crashed. Reload.' : 'Unavailable';
     connection.parentElement.classList.remove('connected');
-    if (!firstFrame) {
-      document.getElementById('unsupported').textContent =
-        `Unable to start AoeWorld: ${errorText(error) || messages[reason]}`;
-    }
     if (error !== undefined) console.error('AoeWorld client stopped', reason, error);
     if (!reported) void reportStop({ reason, ...identity() });
   }
