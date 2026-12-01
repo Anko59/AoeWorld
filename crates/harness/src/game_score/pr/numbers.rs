@@ -94,6 +94,17 @@ pub(super) fn parse(text: &str) -> Result<Rows, String> {
                     known.path, limit.scenario
                 ));
             }
+            // Only a stage job judges limits: a limit elsewhere would never be enforced.
+            let scenario = super::super::scenarios::find(&limit.scenario)
+                .map_err(|error| format!("{}: {error}", known.path))?;
+            let stage = matches!(scenario.start, super::super::scenarios::Start::Stage(_));
+            let windows = || scenario.spans.iter().map(|span| span.id);
+            if !stage || !windows().any(|id| id == limit.window) {
+                return Err(format!(
+                    "{} ({} {}): a limit names a window of a stage scenario",
+                    known.path, limit.scenario, limit.window
+                ));
+            }
         }
     }
     for hidden in &rows.hidden {

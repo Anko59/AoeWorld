@@ -1,12 +1,10 @@
 //! Limits on the numbers of the game section (#1109, step 9). A row of `gates/benchmark/rows.json`
-//! may carry a limit for one scenario's window: a pull request whose number crosses it fails its
-//! stage job. A limit stands only on numbers `dev` held still: at least seven days of `dev`'s
-//! reference entries (`reference`), the oldest six days or more before the newest, all within the
-//! number's tolerance of each other. A limit without that history fails the job too, so a limit
-//! is never set on a number that still moves on its own.
+//! may carry a limit for one stage scenario's window: a pull request whose number crosses it, or
+//! lacks it, fails its stage job. A limit stands only on a number `dev` held still for seven days
+//! (`earned`, from `dev`'s reference entries, `reference`). A limit without that history fails the
+//! job too, so a limit is never set on a number that still moves on its own.
 use super::super::{compare::numbers_of, numbers, spread::Spread};
 use serde_json::Value;
-use std::collections::BTreeSet;
 
 /// Days of still `dev` numbers a limit needs.
 pub(super) const DAYS: u64 = 7;
@@ -23,6 +21,18 @@ fn window<'a>(report: &'a Value, scenario: &str, window: &str) -> Option<&'a Val
         .as_array()?
         .iter()
         .find(|measured| measured.get("id").and_then(Value::as_str) == Some(window))
+}
+
+/// Whether `report` played the scenario `scenario`.
+fn played(report: &Value, scenario: &str) -> bool {
+    report
+        .get("scenarios")
+        .and_then(Value::as_array)
+        .is_some_and(|played| {
+            played
+                .iter()
+                .any(|one| one.get("id").and_then(Value::as_str) == Some(scenario))
+        })
 }
 
 /// The number `path` of a window, under the names of `rows.json`.
@@ -63,8 +73,17 @@ pub(super) fn crossed(report: &Value, bounds: &[Bound<'_>]) -> Vec<String> {
         .iter()
         .filter_map(|bound| {
             let limit = bound.limit;
-            let measured = window(report, &limit.scenario, &limit.window)?;
-            let number = value(measured, bound.path)?;
+            if !played(report, &limit.scenario) {
+                return None;
+            }
+            let Some(number) = window(report, &limit.scenario, &limit.window)
+                .and_then(|measured| value(measured, bound.path))
+            else {
+                return Some(format!(
+                    "{} {} {}: the number has a limit, and this commit's report lacks it",
+                    limit.scenario, limit.window, bound.path
+                ));
+            };
             let over = limit.above.filter(|&above| number > above);
             let under = limit.below.filter(|&below| number < below);
             match (over, under) {
@@ -82,35 +101,41 @@ pub(super) fn crossed(report: &Value, bounds: &[Bound<'_>]) -> Vec<String> {
         .collect()
 }
 
-/// Whether the history of `dev` earns `bound` its limit: `history` holds the reports `dev` stored
-/// and when (seconds since the epoch). `Err` says why not.
+/// Whether the history of `dev` earns `bound` its limit at `now` (seconds since the epoch).
+/// `history` holds the reports `dev` stored and when. `dev` stores a report only when its game
+/// state changes, and the game is deterministic: a report stays the number of `dev` until the next
+/// one. So the number held still for seven days when the report in force seven days ago, and every
+/// report stored since, lie within the number's tolerance of each other. `Err` says why not.
 pub(super) fn earned(
     bound: &Bound<'_>,
     history: &[(u64, Value)],
     spread: &Spread,
+    now: u64,
 ) -> Result<(), String> {
     let limit = bound.limit;
-    let numbers: Vec<(u64, f64)> = history
+    let name = format!("{} {} {}", limit.scenario, limit.window, bound.path);
+    let mut numbers: Vec<(u64, f64)> = history
         .iter()
         .filter_map(|(stored_at, report)| {
             let measured = window(report, &limit.scenario, &limit.window)?;
             Some((*stored_at, value(measured, bound.path)?))
         })
         .collect();
-    let name = format!("{} {} {}", limit.scenario, limit.window, bound.path);
-    let days: BTreeSet<u64> = numbers.iter().map(|(at, _)| at / DAY_SECONDS).collect();
-    let (Some(first), Some(last)) = (days.first(), days.last()) else {
+    numbers.sort_by_key(|(stored_at, _)| *stored_at);
+    let start = now.saturating_sub(DAYS * DAY_SECONDS);
+    let Some(in_force) = numbers
+        .iter()
+        .rposition(|(stored_at, _)| *stored_at <= start)
+    else {
         return Err(format!(
-            "{name}: a limit needs {DAYS} days of dev numbers, and dev has none"
+            "{name}: a limit needs the number dev held {DAYS} days ago, and dev's reports (kept 30 \
+             days) start later"
         ));
     };
-    if (days.len() as u64) < DAYS || last - first < DAYS - 1 {
-        return Err(format!(
-            "{name}: a limit needs {DAYS} days of dev numbers, and dev has {} day(s)",
-            days.len()
-        ));
-    }
-    let values: Vec<f64> = numbers.iter().map(|(_, number)| *number).collect();
+    let values: Vec<f64> = numbers[in_force..]
+        .iter()
+        .map(|(_, number)| *number)
+        .collect();
     let low = values.iter().copied().fold(f64::INFINITY, f64::min);
     let high = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let tolerance = spread.tolerance(&limit.scenario, &limit.window, bound.path);
@@ -120,8 +145,8 @@ pub(super) fn earned(
         Ok(())
     } else {
         Err(format!(
-            "{name}: dev's numbers moved from {low} to {high} over {} days, beyond its tolerance: a limit needs still numbers",
-            days.len()
+            "{name}: dev's number moved from {low} to {high} in the last {DAYS} days, beyond its \
+             tolerance: a limit needs a still number"
         ))
     }
 }

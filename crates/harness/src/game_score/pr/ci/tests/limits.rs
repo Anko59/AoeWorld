@@ -50,33 +50,53 @@ fn a_number_past_its_limit_is_a_fault_and_one_inside_is_not() {
 }
 
 #[test]
-fn a_limit_stands_only_on_seven_days_of_still_dev_numbers() {
+fn a_limit_stands_only_on_a_number_dev_held_still_for_seven_days() {
     let above = limit(Some(6000.0), None);
     let bound = Bound {
         path: "size.units",
         limit: &above,
     };
     let day = 86_400;
-    let week: Vec<(u64, Value)> = (0..7)
-        .map(|d| (d * day + 100, report(4900.0 + d as f64)))
-        .collect();
-    assert_eq!(earned(&bound, &week, spread()), Ok(()));
-    // Six days are not enough, even still.
-    let error = earned(&bound, &week[..6], spread()).unwrap_err();
-    assert!(error.contains("6 day(s)"), "{error}");
-    // Seven runs on fewer days are not seven days.
-    let one_day: Vec<(u64, Value)> = (0..7).map(|n| (n * 60, report(4900.0))).collect();
-    assert!(earned(&bound, &one_day, spread()).is_err());
-    // A number that moved beyond its tolerance earns nothing.
-    let mut moving = week.clone();
-    moving[3].1 = report(9000.0);
-    let error = earned(&bound, &moving, spread()).unwrap_err();
+    let now = 100 * day;
+    // One report stored eight days ago and none since: the game did not change, the number held.
+    let quiet = [(now - 8 * day, report(4900.0))];
+    assert_eq!(earned(&bound, &quiet, spread(), now), Ok(()));
+    // A report from six days ago only: dev's number of seven days ago is unknown.
+    let young = [(now - 6 * day, report(4900.0))];
+    let error = earned(&bound, &young, spread(), now).unwrap_err();
+    assert!(error.contains("7 days ago"), "{error}");
+    assert!(earned(&bound, &[], spread(), now).is_err());
+    // Later reports within the tolerance keep it; one beyond it does not.
+    let still = [
+        (now - 9 * day, report(4900.0)),
+        (now - 2 * day, report(4950.0)),
+    ];
+    assert_eq!(earned(&bound, &still, spread(), now), Ok(()));
+    let moved = [
+        (now - 9 * day, report(4900.0)),
+        (now - 2 * day, report(9000.0)),
+    ];
+    let error = earned(&bound, &moved, spread(), now).unwrap_err();
     assert!(error.contains("beyond its tolerance"), "{error}");
-    assert!(
-        earned(&bound, &[], spread())
-            .unwrap_err()
-            .contains("dev has none")
-    );
+    // A move older than the seven days is history: only the report in force counts.
+    let settled = [
+        (now - 20 * day, report(100.0)),
+        (now - 9 * day, report(4900.0)),
+    ];
+    assert_eq!(earned(&bound, &settled, spread(), now), Ok(()));
+}
+
+#[test]
+fn a_limited_number_the_report_lacks_is_a_fault() {
+    let above = limit(Some(6000.0), None);
+    let bound = [Bound {
+        path: "size.units",
+        limit: &above,
+    }];
+    let without = json!({"scenarios": [{"id": "stage-early", "windows": [
+        {"id": "measure", "service": {}, "efficiency": {}, "cost": {}}
+    ]}]});
+    assert!(crossed(&without, &bound)[0].contains("lacks it"));
 }
 
 #[test]
@@ -91,6 +111,10 @@ fn a_limit_is_either_above_or_below() {
     for wrong in [
         r#"{"scenario": "stage-early"}"#,
         r#"{"scenario": "stage-early", "above": 1, "below": 0}"#,
+        // A scenario that does not exist, one no stage job plays, a window it does not have.
+        r#"{"scenario": "stage-erly", "above": 1}"#,
+        r#"{"scenario": "natural", "above": 1}"#,
+        r#"{"scenario": "stage-early", "window": "mesure", "above": 1}"#,
     ] {
         assert!(numbers::parse(&rows(wrong)).is_err(), "{wrong}");
     }

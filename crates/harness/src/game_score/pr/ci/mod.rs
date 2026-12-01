@@ -275,17 +275,33 @@ fn limit_faults(
         return None;
     }
     let mut faults = limits::crossed(report, &bounds);
-    let history: Vec<(u64, serde_json::Value)> = repository
-        .and_then(|repository| reference::history(root, repository).ok())
-        .unwrap_or_default()
+    let history = match repository.map(|repository| reference::history(root, repository)) {
+        Some(Ok(entries)) => entries,
+        Some(Err(error)) => {
+            faults.push(format!(
+                "dev's reports, which a limit stands on, could not be read: {error}"
+            ));
+            Vec::new()
+        }
+        None => {
+            faults.push(
+                "no repository to read dev's reports from, which a limit stands on".to_owned(),
+            );
+            Vec::new()
+        }
+    };
+    let history: Vec<(u64, serde_json::Value)> = history
         .into_iter()
         .map(|entry| (entry.stored_at, entry.report))
         .collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
     match Spread::committed() {
         Ok(spread) => faults.extend(
             bounds
                 .iter()
-                .filter_map(|bound| limits::earned(bound, &history, spread).err()),
+                .filter_map(|bound| limits::earned(bound, &history, spread, now).err()),
         ),
         Err(error) => faults.push(error.to_string()),
     }
