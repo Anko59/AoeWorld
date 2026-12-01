@@ -5,7 +5,7 @@ use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, UnitKind};
 use super::constructor;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, nearest};
-use crate::roster::{best_recruit, options, price, visible_composition, warship};
+use crate::roster::{best_recruit, visible_composition, warship};
 use crate::view::{Building, Node, Unit};
 
 type Done = Result<(), OrderBudgetExhausted>;
@@ -98,7 +98,7 @@ impl NavalManager {
             return Ok(());
         }
         if let Some(kind) = Self::recruit(ctx, &dock, &fish)
-            && ctx.try_spend(price(kind))?
+            && ctx.try_spend(ctx.unit_price(kind))?
         {
             let order = Order::Train {
                 building: EntityId(dock.id),
@@ -121,7 +121,7 @@ impl NavalManager {
             .count();
         if !fish.is_empty()
             && ships < ctx.config.fishing_ships as usize
-            && ctx.can_afford(price(fishing))
+            && ctx.can_afford(ctx.unit_price(fishing))
             && !ctx.board.blocked_units.contains(&format!("{fishing:?}"))
         {
             return Some(fishing);
@@ -140,16 +140,17 @@ impl NavalManager {
         let have = ctx.combat_lines().clone();
         let fleet: u32 = have
             .iter()
-            .filter(|(kind, _)| warship(*kind))
+            .filter(|(kind, _)| ctx.warship(*kind))
             .map(|(_, n)| n)
             .sum();
         if fleet >= ctx.config.warships {
             return None;
         }
         let economy = ctx.economy.as_ref()?;
-        let choices: Vec<UnitKind> = options(dock.kind, economy.age, &economy.researched)
+        let choices: Vec<UnitKind> = ctx
+            .training_options(dock.kind, economy.age)
             .into_iter()
-            .filter(|kind| warship(*kind))
+            .filter(|kind| ctx.warship(*kind))
             .collect();
         best_recruit(ctx, &choices, &have, &enemies, None, None)
     }

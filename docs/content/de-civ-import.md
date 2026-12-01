@@ -99,8 +99,14 @@ special unit abilities, enemy and neutral effects, and modifiers that would
 need new production or resource mechanics. Coupled work-rate and yield changes
 for Maya and Muisca are skipped together. Technologies marked as instant in the
 native tree keep their ordinary manual price when the grant is unsupported.
-Slice 4 covers
-deliberate use of native production by AI planners.
+
+The in-process Rust AI receives the public rules of its own seat when it joins.
+It plans with native prices and prerequisites, trains Castle units, and researches
+unique technologies supported by the simulation. That includes native upgrades
+and timed unique technologies that apply supported stat changes to imported units.
+Passive combat and price advantages influence production and research priorities.
+Opening workers account for gathering-rate bonuses and can hunt before collecting
+berries. The Python tournament strategy uses the generic planner.
 
 [genieutils-py 0.1.2](https://pypi.org/project/genieutils-py/0.1.2/) read the
 local file independently and provided the layout reference. It is LGPLv3

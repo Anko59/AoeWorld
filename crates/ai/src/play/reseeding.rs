@@ -4,13 +4,12 @@ use aoe_sdk::{BuildingKind, EntityId, Order};
 
 use super::buildorder;
 use crate::context::{Context, OrderBudgetExhausted};
-use crate::roster::building_price;
 
 pub fn queue_reseeds(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
     if !ctx.buildings.iter().any(|b| b.kind == BuildingKind::Farm) {
         return Ok(());
     }
-    let cost = building_price(BuildingKind::Farm);
+    let cost = ctx.building_price(BuildingKind::Farm);
     let mut reserve = cost;
     reserve[1] += buildorder::farm_wood_reserve(ctx);
     let mills: Vec<(u32, u8)> = ctx

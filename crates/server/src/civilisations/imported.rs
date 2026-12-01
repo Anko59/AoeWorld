@@ -13,6 +13,7 @@ use aoe_simulation::{
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) mod effects;
+mod research;
 mod slots;
 pub(super) use slots::Slots;
 use slots::{imported_building, imported_unit};
@@ -26,6 +27,13 @@ fn age(node: &CivilisationTreeNode) -> Age {
     }
 }
 
+struct UnitProduction {
+    required: Option<Tech>,
+    counted_prerequisites: Option<ResearchPrerequisites>,
+    training_sites: Vec<TrainingSite>,
+    stat_effects: Vec<aoe_simulation::civilisation::NativeUnitEffect>,
+}
+
 impl Civilisation {
     pub(super) fn compile_imported(
         &self,
@@ -33,46 +41,7 @@ impl Civilisation {
         rules: &mut CivilisationRules,
     ) -> Result<(), String> {
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
-        let relevant: BTreeSet<_> = active
-            .iter()
-            .flat_map(|node| node.trigger_tech)
-            .chain(self.research.iter().filter_map(|(&id, row)| {
-                (active
-                    .iter()
-                    .any(|node| node.kind == TreeKind::Tech && node.id == id)
-                    && (row.enables.iter().any(|id| slots.units.contains_key(id))
-                        || row.upgrades.iter().any(|&(from, to)| {
-                            slots.units.contains_key(&from) || slots.units.contains_key(&to)
-                        })))
-                .then_some(id)
-            }))
-            .filter(|&id| {
-                built_in_tech(id).is_none()
-                    && self.research.get(&id).is_some_and(|row| {
-                        row.locations.iter().any(|location| {
-                            location.seconds > 0
-                                && u16::try_from(location.building)
-                                    .ok()
-                                    .and_then(|id| slots.building(id))
-                                    .is_some()
-                        })
-                    })
-            })
-            .collect();
-        let techs: BTreeMap<_, _> = relevant
-            .into_iter()
-            .enumerate()
-            .map(|(index, id)| {
-                Tech::from_imported_slot(index)
-                    .map(|slot| (id, slot))
-                    .ok_or_else(|| {
-                        format!(
-                            "civilisation {} has no slot for DAT technology {id}",
-                            self.id
-                        )
-                    })
-            })
-            .collect::<Result<_, _>>()?;
+        let techs = research::compile_slots(self, &active, slots)?;
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
         let mut gates = BTreeMap::new();
         for (&id, row) in &self.research {
@@ -107,8 +76,12 @@ impl Civilisation {
                     node,
                     kind,
                     row,
-                    (required, counted),
-                    training_sites(row, slots, alternate_site),
+                    UnitProduction {
+                        required,
+                        counted_prerequisites: counted,
+                        training_sites: training_sites(row, slots, alternate_site),
+                        stat_effects: effects::unit_effects(self, node.id, row, technology),
+                    },
                 )?;
             }
             if node.kind == TreeKind::Building
@@ -123,51 +96,7 @@ impl Civilisation {
                 )?;
             }
         }
-        for (&id, &tech) in &techs {
-            let research = &self.research[&id];
-            let (location, site) = research
-                .locations
-                .iter()
-                .find_map(|location| {
-                    if location.seconds <= 0 {
-                        return None;
-                    }
-                    let site = slots.building(u16::try_from(location.building).ok()?)?;
-                    Some((location, site))
-                })
-                .ok_or_else(|| {
-                    format!(
-                        "civilisation {} has no research site for DAT technology {id}",
-                        self.id
-                    )
-                })?;
-            let node = active
-                .iter()
-                .find(|node| node.kind == TreeKind::Tech && node.id == id)
-                .or_else(|| active.iter().find(|node| node.trigger_tech == Some(id)))
-                .ok_or_else(|| {
-                    format!(
-                        "civilisation {} has no card for DAT technology {id}",
-                        self.id
-                    )
-                })?;
-            let upgrades = native_upgrades(research, slots, rules).collect();
-            rules.add_imported_research(
-                tech,
-                ImportedResearch {
-                    native_id: id,
-                    name: node.name.clone(),
-                    site,
-                    age: age(node),
-                    baseline: ResearchBaseline {
-                        cost: research.cost,
-                        seconds: location.seconds as u32,
-                        requirement: prerequisites(research, technology),
-                    },
-                    upgrades,
-                },
-            );
-        }
+        research::compile_rows(self, rules, &active, slots, &techs, technology)?;
         if let Some(scout) = self
             .starting_scout_id
             .and_then(|id| slots.units.get(&id).copied())
@@ -212,8 +141,7 @@ impl Civilisation {
         node: &CivilisationTreeNode,
         kind: UnitKind,
         row: &NativeObject,
-        (required, counted_prerequisites): (Option<Tech>, Option<ResearchPrerequisites>),
-        training_sites: Vec<TrainingSite>,
+        production: UnitProduction,
     ) -> Result<(), String> {
         let mut combat = UnitCombat {
             kind,
@@ -227,7 +155,7 @@ impl Civilisation {
             range: 1,
             min_range: 0,
             los: super::compile::tiles(row.los_hundredths),
-            training: training_sites.first().map(|s| UnitTraining {
+            training: production.training_sites.first().map(|s| UnitTraining {
                 cost: super::compile::unit_price(row.cost),
                 seconds: s.seconds,
             }),
@@ -248,9 +176,9 @@ impl Civilisation {
             name: node.name.clone(),
             age: age(node),
             combat,
-            training_sites,
-            required,
-            counted_prerequisites,
+            training_sites: production.training_sites,
+            required: production.required,
+            counted_prerequisites: production.counted_prerequisites,
             projectile: row.combat.as_ref().and_then(|source| source.projectile),
             windup_millis: row.combat.as_ref().and_then(|source| source.windup_millis),
             range_hundredths: row.combat.as_ref().map_or([0, 0], |source| {
@@ -258,7 +186,7 @@ impl Civilisation {
                     .map(|n| n.clamp(0, 6400) as u16)
             }),
             death_millis: row.death_millis,
-            stat_effects: effects::unit_effects(self, node.id, row),
+            stat_effects: production.stat_effects,
         });
         Ok(())
     }

@@ -25,7 +25,7 @@ impl SteppedSeats {
             .into_iter()
             .filter(|slot| !slot.human)
         {
-            if let Some(seat) = Seat::connect(game, info.token, true).await {
+            if let Some(seat) = Seat::connect(game, info, true).await {
                 seats.push(seat);
             }
         }

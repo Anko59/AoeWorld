@@ -9,6 +9,7 @@ pub use bonuses::GatherSource;
 pub(crate) use bonuses::TeamBonuses;
 mod damage;
 mod imported;
+mod world;
 pub use damage::NativeDamage;
 pub(crate) use imported::effects::{set_unit_max_hp, value as native_stat_value};
 pub use imported::{
@@ -139,6 +140,15 @@ impl CivilisationRules {
         self.imported_units.get(&kind)
     }
 
+    /// A native unit with a Castle training site, including its upgrades.
+    pub fn is_castle_unit(&self, kind: UnitKind) -> bool {
+        self.imported_unit(kind).is_some_and(|row| {
+            row.training_sites
+                .iter()
+                .any(|site| site.building == BuildingKind::Castle)
+        })
+    }
+
     pub fn imported_building(&self, kind: BuildingKind) -> Option<&ImportedBuilding> {
         self.imported_buildings.get(&kind)
     }
@@ -218,7 +228,8 @@ impl CivilisationRules {
         self.unavailable_techs & tech.bit() == 0
     }
 
-    pub(crate) fn upgrade_unit(&self, kind: UnitKind, mut researched: u128) -> UnitKind {
+    /// Resolve the identity that an order for this kind will actually queue.
+    pub fn upgrade_unit(&self, kind: UnitKind, mut researched: u128) -> UnitKind {
         let mut kind = kind;
         // Each successful native step consumes its technology. This also
         // bounds the walk for a malformed cyclic catalogue.
@@ -252,21 +263,24 @@ impl CivilisationRules {
         }
     }
 
-    pub(crate) fn unit(&self, kind: UnitKind) -> Option<&UnitCombat> {
+    /// A native override of the public unit baseline.
+    pub fn unit(&self, kind: UnitKind) -> Option<&UnitCombat> {
         if kind.is_imported() {
             return self.imported_unit(kind).map(|unit| &unit.combat);
         }
         self.units[kind as usize].as_ref()
     }
 
-    pub(crate) fn building(&self, kind: BuildingKind) -> Option<BuildingBaseline> {
+    /// A native override of the public building baseline.
+    pub fn building(&self, kind: BuildingKind) -> Option<BuildingBaseline> {
         if kind.is_imported() {
             return self.imported_building(kind).map(|row| row.baseline);
         }
         self.buildings[kind as usize]
     }
 
-    pub(crate) fn tech(&self, tech: Tech) -> Option<ResearchBaseline> {
+    /// A native override of the public research baseline.
+    pub fn tech(&self, tech: Tech) -> Option<ResearchBaseline> {
         if tech.is_imported() {
             return self.imported_research(tech).map(|row| row.baseline);
         }
@@ -357,142 +371,6 @@ pub struct CivilisationError(PlayerId);
 pub(crate) struct SeatRules {
     pub(super) rules: CivilisationRules,
     pub(super) digest: [u8; 32],
-}
-
-impl GameWorld {
-    /// Install rules before placing this seat. The immutable baselines also
-    /// travel with the snapshot, so restoring needs no installed DAT.
-    pub fn set_civilisation_rules(
-        &mut self,
-        player: PlayerId,
-        rules: CivilisationRules,
-    ) -> Result<(), CivilisationError> {
-        let index = usize::from(player.0);
-        if !rules.valid()
-            || self.civilisation_rules(player).is_some()
-            || self.economy.players.contains_key(&player)
-            || (self.next_entity_id != 0 && self.units().any(|unit| unit.player == player))
-        {
-            return Err(CivilisationError(player));
-        }
-        let bytes = postcard::to_allocvec(&rules).map_err(|_| CivilisationError(player))?;
-        self.economy
-            .civilisations
-            .resize_with(self.economy.civilisations.len().max(index + 1), || None);
-        self.economy.civilisations[index] = Some(SeatRules {
-            rules,
-            digest: *blake3::hash(&bytes).as_bytes(),
-        });
-        self.refresh_team_bonuses(player);
-        Ok(())
-    }
-
-    pub fn civilisation_rules(&self, player: PlayerId) -> Option<&CivilisationRules> {
-        self.economy
-            .civilisations
-            .get(usize::from(player.0))?
-            .as_ref()
-            .map(|seat| &seat.rules)
-    }
-
-    pub(crate) fn base_unit_stats(&self, player: PlayerId, kind: UnitKind) -> &UnitCombat {
-        if kind.is_imported() {
-            return self
-                .imported_unit_stats(player, kind)
-                .map_or_else(|| crate::unit_combat(kind), |row| &row.combat);
-        }
-        self.civilisation_rules(player)
-            .and_then(|rules| rules.unit(kind))
-            .unwrap_or_else(|| crate::unit_combat(kind))
-    }
-
-    /// Converted units retain their unit identity even if the receiving
-    /// civilisation cannot produce that line itself.
-    pub(crate) fn imported_unit_stats(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-    ) -> Option<&ImportedUnit> {
-        self.civilisation_rules(player)
-            .and_then(|profile| profile.imported_unit(kind))
-            .or_else(|| {
-                self.economy
-                    .civilisations
-                    .iter()
-                    .filter_map(|seat| seat.as_ref())
-                    .find_map(|seat| seat.rules.imported_unit(kind))
-            })
-    }
-
-    pub(crate) fn upgrade_unit_kind(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        researched: u128,
-    ) -> UnitKind {
-        self.civilisation_rules(player).map_or_else(
-            || kind.upgraded(researched),
-            |profile| profile.upgrade_unit(kind, researched),
-        )
-    }
-
-    pub(crate) fn building_baseline(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-    ) -> Option<BuildingBaseline> {
-        if kind.is_imported() {
-            return self
-                .imported_building_stats(player, kind)
-                .map(|row| row.baseline);
-        }
-        self.civilisation_rules(player)?.building(kind)
-    }
-
-    pub(crate) fn building_footprint(&self, player: PlayerId, kind: BuildingKind) -> [i32; 2] {
-        self.building_baseline(player, kind).map_or_else(
-            || [kind.rules().side, kind.rules().depth],
-            |base| base.footprint.map(i32::from),
-        )
-    }
-
-    pub(crate) fn building_cost(&self, player: PlayerId, kind: BuildingKind) -> Stockpile {
-        self.building_baseline(player, kind)
-            .map_or(kind.rules().cost, |base| base.cost)
-    }
-
-    pub(crate) fn building_age_stats(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-        age: Age,
-    ) -> (u16, u8) {
-        if kind.is_imported()
-            && let Some(base) = self.building_baseline(player, kind)
-        {
-            return (base.hp, base.los);
-        }
-        let (hp, los) = kind.age_stats(age);
-        let Some(base) = self.building_baseline(player, kind) else {
-            return (hp, los);
-        };
-        let (generic_hp, generic_los) = kind.age_stats(kind.rules().age);
-        (
-            (i32::from(hp) + i32::from(base.hp) - i32::from(generic_hp)).clamp(1, 60_000) as u16,
-            (i32::from(los) + i32::from(base.los) - i32::from(generic_los)).clamp(0, 64) as u8,
-        )
-    }
-
-    pub(crate) fn research_baseline(&self, player: PlayerId, tech: Tech) -> ResearchBaseline {
-        let generic = tech.rules();
-        self.civilisation_rules(player)
-            .and_then(|rules| rules.tech(tech))
-            .unwrap_or(ResearchBaseline {
-                cost: generic.cost,
-                seconds: generic.seconds,
-                requirement: None,
-            })
-    }
 }
 
 #[cfg(test)]

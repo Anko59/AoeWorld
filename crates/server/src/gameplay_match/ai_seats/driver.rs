@@ -4,11 +4,12 @@
 //! submits through the socket dispatch. The game takes the ready orders at
 //! ordinary intake, and warm-ups delay their orders the same way as for sockets.
 use super::Stats;
-use crate::{AppState, GameplayService, maps::ChunkSource, terrain_cache};
+use crate::{AppState, GameplayService, SlotInfo, maps::ChunkSource, terrain_cache};
 use aoe_ai::{Brain, Config as AiConfig, Seat as OrderSeat};
 use aoe_core::{PlayerId, TileCoord};
 use aoe_map::CompactChunk;
-use aoe_protocol::{GameplayClientMessage, GameplayServerMessage, ResumeToken};
+use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
+use aoe_sdk::rules::Civilisation;
 use aoe_sdk::{Event, Mirror, Order, ViewPolicy};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
@@ -72,15 +73,26 @@ impl OrderSeat for Orders {
 impl Seat {
     pub(super) async fn connect(
         game: &GameplayService,
-        token: ResumeToken,
+        slot: SlotInfo,
         stepped: bool,
     ) -> Option<Self> {
         let (sender, receiver) = mpsc::channel(SEAT_QUEUE);
-        let (session, welcome) = game.join_slot(token, sender).await.ok()?;
-        let Some(mirror) = Mirror::new(&welcome) else {
+        let (session, welcome) = game.join_slot(slot.token, sender).await.ok()?;
+        let Some(mut mirror) = Mirror::new(&welcome) else {
             game.disconnect(session).await;
             return None;
         };
+        // The same public rules are available to the browser. Snapshot the
+        // seat's immutable catalogue under the lock, then project it outside.
+        let rules = game
+            .world
+            .read()
+            .await
+            .civilisation_rules(slot.player)
+            .cloned();
+        if let Some(rules) = rules {
+            mirror.set_civilisation(Civilisation::from_rules(rules));
+        }
         game.mark_rust_ai(session, stepped).await;
         game.dispatch_client_message(session, mirror.first_subscribe())
             .await;
@@ -346,7 +358,7 @@ impl GameplayService {
             .filter(|slot| !slot.human)
         {
             if !players.contains(&info.player)
-                && let Some(seat) = Seat::connect(self, info.token, false).await
+                && let Some(seat) = Seat::connect(self, info, false).await
             {
                 players.insert(info.player);
                 tokio::spawn(run(seat, Live::new(state, self), decision(info.player)));

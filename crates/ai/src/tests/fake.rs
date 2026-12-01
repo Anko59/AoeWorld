@@ -201,6 +201,7 @@ pub type SiteFn = Box<dyn Fn(BuildingKind, Tile, i32, i32) -> Option<Tile>>;
 
 /// `fakes.FakeWorld`. Fields are public so a test edits the world between decisions.
 pub struct FakeWorld {
+    pub civilisation: Option<aoe_sdk::rules::Civilisation>,
     pub diplomacy: Option<aoe_sdk::DiplomacyView>,
     pub relics: Option<aoe_sdk::RelicView>,
     /// Replaces `find_build_site` (kind, near, radius, gap); queries still land in `sites`.
@@ -243,6 +244,7 @@ pub struct FakeWorld {
 impl FakeWorld {
     pub fn new(units: Vec<Unit>, buildings: Vec<Building>) -> Self {
         Self {
+            civilisation: None,
             relics: None,
             diplomacy: None,
             site_fn: None,
@@ -309,6 +311,10 @@ impl FakeWorld {
 }
 
 impl View for FakeWorld {
+    fn civilisation(&self) -> Option<&aoe_sdk::rules::Civilisation> {
+        self.civilisation.as_ref()
+    }
+
     fn diplomacy(&self) -> Option<&aoe_sdk::DiplomacyView> {
         self.diplomacy.as_ref()
     }

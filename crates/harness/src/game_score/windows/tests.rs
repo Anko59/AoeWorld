@@ -159,6 +159,7 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
             sample.villagers = villagers;
             sample.idle_villagers = idle;
             sample.units = 3 * villagers;
+            sample.castle_unique_units = waiting / 10;
         });
     }
     let found = service(run.record(), 0, 15).expect("a window");
@@ -175,6 +176,7 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
     );
     assert_eq!(found.planning.oldest_wait_ticks_peak, 30);
     assert_eq!(found.size.units, 600);
+    assert_eq!(found.size.castle_unique_units, 2);
     // (10 + 30 + 60) idle over (100 + 100 + 200) villagers: 250 per mille.
     assert_eq!(found.size.idle_villagers_permille, 250);
     let later = service(run.record(), 10, 15).expect("a window");

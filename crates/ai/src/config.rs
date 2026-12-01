@@ -1,5 +1,5 @@
-//! Every tunable of the player in one place (`ai/aoe_ai/config.py`), by the
-//! same names and with the same defaults.
+//! Generic strategy tunables from `ai/aoe_ai/config.py` and the Rust planner's
+//! civilisation preferences.
 use aoe_sdk::{Formation, UnitKind};
 
 /// Preferred share of villagers per resource: food, wood, gold, stone.
@@ -113,6 +113,15 @@ pub struct Config {
     pub emergency_army_villagers: u32,
     /// Spearmen : archers : skirmishers, in this order.
     pub army_mix: Vec<(UnitKind, f64)>,
+    /// Scale a unit's relative combat or price advantage into recruitment weight.
+    pub civilisation_army_bias: f64,
+    /// A producer needs at least this advantage to reshape the build order.
+    pub civilisation_min_advantage: f64,
+    /// Additional recruitment weight for a Castle unit in its own roster.
+    pub civilisation_unique_weight: f64,
+    /// Reserve the first Castle training orders for the civilisation's army.
+    pub civilisation_castle_opening_units: u32,
+    pub civilisation_specialist_producers: usize,
     pub army_line_weight: f64,
     pub army_counter_weight: f64,
     pub army_counter_bonus_cap: u32,
@@ -306,6 +315,11 @@ impl Default for Config {
                 (UnitKind::Archer, 3.0),
                 (UnitKind::Skirmisher, 3.0),
             ],
+            civilisation_army_bias: 5.0,
+            civilisation_min_advantage: 0.12,
+            civilisation_unique_weight: 8.0,
+            civilisation_castle_opening_units: 3,
+            civilisation_specialist_producers: 2,
             army_line_weight: 1.0,
             army_counter_weight: 3.0,
             army_counter_bonus_cap: 20,

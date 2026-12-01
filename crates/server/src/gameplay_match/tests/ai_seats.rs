@@ -19,6 +19,10 @@ use aoe_simulation::{BuildingKind, OrderIssuer, UnitKind};
 const SEATS: [bool; 3] = [true, false, false];
 
 pub(crate) async fn match_state(seed: u64) -> AppState {
+    match_state_with_rules(MatchRules::default().with_seed(seed)).await
+}
+
+pub(crate) async fn match_state_with_rules(rules: MatchRules) -> AppState {
     let config = crate::Config {
         bind: "127.0.0.1:0".parse().expect("address"),
         scenario: aoe_scenario::SMOKE,
@@ -36,7 +40,6 @@ pub(crate) async fn match_state(seed: u64) -> AppState {
         ..MapRequest::default()
     };
     let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
-    let rules = MatchRules::default().with_seed(seed);
     let (service, _) = GameplayService::from_match_rules(
         package.clone(),
         None,

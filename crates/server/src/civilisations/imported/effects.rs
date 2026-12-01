@@ -1,4 +1,4 @@
-use super::{Civilisation, NativeObject, built_in_tech};
+use super::{Civilisation, NativeObject};
 use crate::civilisations::NativeEffectCommand;
 use aoe_simulation::{
     Tech,
@@ -9,10 +9,11 @@ pub(super) fn unit_effects(
     civ: &Civilisation,
     id: u16,
     unit: &NativeObject,
+    technology: impl Fn(u16) -> Option<Tech>,
 ) -> Vec<NativeUnitEffect> {
     civ.research
         .iter()
-        .filter_map(|(&id, row)| Some((built_in_tech(id)?, row)))
+        .filter_map(|(&id, row)| Some((technology(id)?, row)))
         .flat_map(|(tech, row)| {
             row.unit_attributes
                 .iter()
@@ -43,8 +44,17 @@ fn attribute_effect(
     tech: Tech,
     id: u16,
     unit_class: i16,
-    (op, object, class, attribute, value): NativeEffectCommand,
+    command: NativeEffectCommand,
 ) -> Option<NativeUnitEffect> {
+    let (stat, change) = attribute_change(id, unit_class, command)?;
+    Some(NativeUnitEffect { tech, stat, change })
+}
+
+pub(super) fn attribute_change(
+    id: u16,
+    unit_class: i16,
+    (op, object, class, attribute, value): NativeEffectCommand,
+) -> Option<(NativeUnitStat, NativeStatChange)> {
     let matches = if object >= 0 {
         object as u16 == id
     } else {
@@ -79,5 +89,5 @@ fn attribute_effect(
         5 if amount != 10_000 => NativeStatChange::Multiply(amount),
         _ => return None,
     };
-    Some(NativeUnitEffect { tech, stat, change })
+    Some((stat, change))
 }

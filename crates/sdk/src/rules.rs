@@ -3,7 +3,9 @@
 use crate::model::{BuildingKind, Stockpile, Tech, UnitKind};
 use aoe_simulation as sim;
 
+mod civilisation;
 mod production;
+pub use civilisation::{Civilisation, GatherSource};
 pub use production::{
     UnitProfile, training_options, unit_building_bonus, unit_counter_bonus, unit_profile,
 };
@@ -31,6 +33,15 @@ fn public_unit(kind: sim::UnitKind) -> UnitKind {
 
 fn native_tech(tech: Tech) -> sim::Tech {
     sim::Tech::from_code(tech as u8).unwrap_or(sim::Tech::Loom)
+}
+
+fn native_age(age: crate::Age) -> sim::Age {
+    match age {
+        crate::Age::Dark => sim::Age::Dark,
+        crate::Age::Feudal => sim::Age::Feudal,
+        crate::Age::Castle => sim::Age::Castle,
+        crate::Age::Imperial => sim::Age::Imperial,
+    }
 }
 
 /// Placement cost: per segment for palisades, per water tile for bridges.

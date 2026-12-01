@@ -27,6 +27,10 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
     world
         .initialize_village(player, TileCoord::new(30, 30))
         .unwrap();
+    let planning_stats = world.civilisation_rules(player).unwrap().passive_combat(
+        UnitKind::Knight,
+        Tech::FeudalAge.bit() | Tech::CastleAge.bit(),
+    );
     let knight = world
         .spawn_kind(player, UnitKind::Knight, position(45, 45))
         .unwrap();
@@ -37,6 +41,7 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
     world.complete_research(player, Tech::FeudalAge, &mut changed);
     let upgraded = world.unit(knight).unwrap();
     assert_eq!(upgraded.max_hp, baseline.hp * 12 / 10);
+    assert_eq!(upgraded.max_hp, planning_stats.hp);
     assert_eq!(upgraded.hp, upgraded.max_hp - 10);
     assert!(changed.contains(&knight));
     assert_eq!(world.unit_stats(knight).unwrap().attack, baseline.attack);
@@ -45,6 +50,10 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
     assert_eq!(
         world.unit_stats(knight).unwrap().attack,
         baseline.attack + 2
+    );
+    assert_eq!(
+        world.unit_stats(knight).unwrap().attack,
+        planning_stats.attack
     );
     assert!(changed.contains(&knight));
 }
@@ -85,6 +94,14 @@ fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
     let mut team = CivilisationRules::new(8);
     team.set_team_gather_source_multiplier(GatherSource::Resource(ResourceKind::Wood), 12_000);
     team.set_team_sight(UnitKind::Knight, 2);
+    assert_eq!(
+        personal.own_gather_multiplier(GatherSource::Resource(ResourceKind::Wood)),
+        12_500
+    );
+    assert_eq!(
+        team.own_gather_multiplier(GatherSource::Resource(ResourceKind::Wood)),
+        12_000
+    );
     for (index, (player, rules)) in [(a, personal), (b, team.clone()), (c, team)]
         .into_iter()
         .enumerate()

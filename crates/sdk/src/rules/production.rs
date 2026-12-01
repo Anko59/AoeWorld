@@ -1,5 +1,5 @@
 //! Public planning views of the simulation's production and combat tables.
-use super::{native_building, native_tech, native_unit, public_age, public_unit};
+use super::{native_age, native_building, native_tech, native_unit, public_age, public_unit};
 use crate::{Age, BuildingKind, Tech, UnitKind};
 use aoe_simulation as sim;
 
@@ -21,12 +21,7 @@ pub(super) fn line(kind: sim::UnitKind) -> UnitKind {
 /// Trainable identities after resolving upgrades, age and tech requirements.
 /// The caller supplies public rules inputs from its own economy view.
 pub fn training_options(building: BuildingKind, age: Age, researched: &[Tech]) -> Vec<UnitKind> {
-    let age = match age {
-        Age::Dark => sim::Age::Dark,
-        Age::Feudal => sim::Age::Feudal,
-        Age::Castle => sim::Age::Castle,
-        Age::Imperial => sim::Age::Imperial,
-    };
+    let age = native_age(age);
     let researched = researched
         .iter()
         .fold(0, |mask, &tech| mask | native_tech(tech).bit());

@@ -4,6 +4,36 @@ use aoe_protocol::CommandResult;
 use std::time::Duration;
 
 #[tokio::test]
+async fn each_joined_ai_mirror_receives_its_own_civilisation_rules() {
+    use crate::gameplay_match::{MatchRules, tests::ai_seats::match_state_with_rules};
+    use aoe_sdk::Tech;
+    use aoe_simulation::civilisation::CivilisationRules;
+
+    let mut rules = MatchRules::default().with_seed(7);
+    rules.civilisations = (1..=3).map(CivilisationRules::new).collect();
+    rules.civilisations[1].set_tech_available(aoe_simulation::Tech::Loom, false);
+    let state = match_state_with_rules(rules).await;
+    let game = state.gameplay.read().await.clone();
+    for slot in game
+        .slot_infos()
+        .await
+        .into_iter()
+        .filter(|slot| !slot.human)
+    {
+        let seat = Seat::connect(&game, slot, true).await.unwrap();
+        let mirror = seat.mirror.world();
+        assert_eq!(mirror.primary_unit_id(), slot.primary_unit_id);
+        let civ = mirror.civilisation().unwrap();
+        assert_eq!(civ.id(), slot.player.0 + 1);
+        assert_eq!(
+            civ.technologies().iter().any(|row| row.tech == Tech::Loom),
+            slot.player == PlayerId(2)
+        );
+        game.disconnect(seat.session).await;
+    }
+}
+
+#[tokio::test]
 async fn a_blocked_brain_does_not_hold_the_tick_and_its_late_order_is_applied() {
     let state = ai_test_state(7).await;
     let game = state.gameplay.read().await.clone();

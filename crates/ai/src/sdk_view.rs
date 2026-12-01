@@ -25,6 +25,12 @@ impl View for World {
     fn me(&self) -> Option<u16> {
         World::me(self).map(|player| player.0)
     }
+    fn civilisation(&self) -> Option<&aoe_sdk::rules::Civilisation> {
+        World::civilisation(self)
+    }
+    fn primary_unit_id(&self) -> Option<u32> {
+        Some(World::primary_unit_id(self).0)
+    }
     fn economy(&self) -> Option<Economy> {
         World::economy(self).map(Economy::from)
     }

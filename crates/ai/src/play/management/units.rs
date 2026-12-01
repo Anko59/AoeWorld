@@ -11,7 +11,6 @@ use crate::geometry::{dist, dist2};
 use crate::play::buildorder::{self, Stage};
 use crate::play::economy::shares;
 use crate::play::fortification::threat::threatened;
-use crate::roster::price;
 use crate::view::{Building, Unit};
 
 /// `str(kind).split('.')[-1].lower()`
@@ -168,7 +167,7 @@ impl ManagementManager {
         kind: UnitKind,
         wants: impl Fn(&Context<'_>, &Building) -> bool,
     ) -> Done {
-        let cost = price(kind);
+        let cost = ctx.unit_price(kind);
         let mut busy = false;
         for i in 0..ctx.buildings.len() {
             let b = &ctx.buildings[i];

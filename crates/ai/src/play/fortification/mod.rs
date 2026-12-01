@@ -11,7 +11,7 @@ use crate::blackboard::Plan;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{clamp_tile, dist, dist2};
 use crate::play::constructor::builder_near;
-use crate::roster::{building_price, building_size};
+use crate::roster::building_size;
 use crate::view::Tile;
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
@@ -279,7 +279,7 @@ impl FortificationManager {
         if ctx.board.cooling("world-limit:build", ctx.tick) {
             return Ok(false);
         }
-        let cost = building_price(kind);
+        let cost = ctx.building_price(kind);
         // Leave an essential wood float and the next Town Center's stone.
         let floated = [
             cost[0],

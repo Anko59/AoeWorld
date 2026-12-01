@@ -43,6 +43,7 @@ impl Quantiles {
 pub(in crate::game_score) struct Size {
     /// At the end of the window.
     pub units: u64,
+    pub castle_unique_units: u64,
     pub buildings: u64,
     pub visible_tiles: u64,
     pub villagers: u64,
@@ -438,6 +439,7 @@ pub(in crate::game_score) fn service(
         battle: battle.flatten(),
         size: Size {
             units: last.units,
+            castle_unique_units: last.castle_unique_units,
             buildings: last.buildings,
             visible_tiles: last.visible_tiles,
             villagers: last.villagers,

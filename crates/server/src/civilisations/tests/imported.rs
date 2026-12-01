@@ -309,3 +309,62 @@ fn compiles_stat_research_for_native_object_ids_and_classes() {
         ],
     );
 }
+
+#[test]
+fn castle_unique_research_carries_its_supported_native_stat_effect() {
+    use aoe_simulation::civilisation::{NativeStatChange as Change, NativeUnitStat as Stat};
+
+    let mut civ = invented(1, "Northlanders", true);
+    let bow = 2999;
+    let technology = 1401;
+    civ.tree.push(unit(bow, "Bog hunter", 3, None, None));
+    civ.tree.push(CivilisationTreeNode {
+        kind: TreeKind::Tech,
+        node_type: Some("UniqueTech".into()),
+        ..unit(technology, "Deep quivers", 3, None, None)
+    });
+    civ.objects.insert(bow, row(65));
+    civ.research.insert(
+        technology,
+        NativeResearch {
+            unit_attributes: vec![(4, -1, 0, 0, 10.0)],
+            cost: Stockpile {
+                gold: 80,
+                ..Default::default()
+            },
+            locations: vec![NativeLocation {
+                building: 82,
+                seconds: 45,
+                button: 7,
+            }],
+            prerequisites: vec![102],
+            required_count: 1,
+            upgrades: vec![],
+            enables: vec![],
+        },
+    );
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "a".repeat(64),
+            civilisations: vec![civ],
+        },
+        Default::default(),
+    )
+    .unwrap();
+    let rules = &catalog.select(Some(&[Some(1)]), 1, 4)[0];
+    let (tech, research) = rules.imported_technologies().next().unwrap();
+    assert_eq!(research.native_id, technology);
+    assert_eq!(research.site, BuildingKind::Castle);
+    assert_eq!(research.baseline.cost.gold, 80);
+    assert_eq!(
+        research.baseline.requirement.unwrap().technologies,
+        Tech::CastleAge.bit()
+    );
+    let kind = UnitKind::from_imported_land(0).unwrap();
+    let effects = &rules.imported_unit(kind).unwrap().stat_effects;
+    assert_eq!(effects.len(), 1);
+    assert_eq!(
+        (effects[0].tech, effects[0].stat, effects[0].change),
+        (tech, Stat::HitPoints, Change::Add(1_000))
+    );
+}

@@ -1,6 +1,80 @@
 use super::*;
 
 #[test]
+fn a_foreign_unit_does_not_inherit_the_research_slot_of_its_new_owner() {
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(5)).unwrap()).unwrap();
+    let [source, other] = [PlayerId(0), PlayerId(1)];
+    let kind = UnitKind::from_imported_land(0).unwrap();
+    let tech = Tech::from_imported_slot(0).unwrap();
+    let mut source_rules = CivilisationRules::new(1);
+    let mut combat = *crate::unit_combat(UnitKind::Militia);
+    combat.kind = kind;
+    source_rules.add_imported_unit(ImportedUnit {
+        native_id: 3001,
+        name: "Foot guard".into(),
+        age: Age::Castle,
+        combat,
+        training_sites: vec![],
+        required: None,
+        counted_prerequisites: None,
+        projectile: None,
+        windup_millis: None,
+        range_hundredths: [0, 100],
+        death_millis: None,
+        stat_effects: vec![
+            NativeUnitEffect {
+                tech,
+                stat: NativeUnitStat::HitPoints,
+                change: NativeStatChange::Add(2_000),
+            },
+            NativeUnitEffect {
+                tech,
+                stat: NativeUnitStat::Attack(4),
+                change: NativeStatChange::Add(300),
+            },
+        ],
+    });
+    for (player, mut rules, x) in [
+        (source, source_rules, 20),
+        (other, CivilisationRules::new(2), 60),
+    ] {
+        rules.add_imported_research(
+            tech,
+            ImportedResearch {
+                native_id: 1401 + player.0,
+                name: format!("Drill {}", player.0),
+                site: BuildingKind::Castle,
+                age: Age::Castle,
+                baseline: ResearchBaseline {
+                    cost: Stockpile::default(),
+                    seconds: 1,
+                    requirement: None,
+                },
+                upgrades: vec![],
+            },
+        );
+        world.set_civilisation_rules(player, rules).unwrap();
+        world
+            .initialize_village(player, TileCoord::new(x, 20))
+            .unwrap();
+    }
+
+    let native = world.spawn_kind(source, kind, position(28, 28)).unwrap();
+    let foreign = world.spawn_kind(other, kind, position(68, 28)).unwrap();
+    world.complete_research(source, tech, &mut Vec::new());
+    world.complete_research(other, tech, &mut Vec::new());
+    assert_eq!(world.unit_stats(native).unwrap().attack, combat.attack + 3);
+    assert_eq!(world.unit(native).unwrap().max_hp, combat.hp + 20);
+    assert_eq!(world.unit_stats(foreign).unwrap().attack, combat.attack);
+    assert_eq!(world.unit(foreign).unwrap().max_hp, combat.hp);
+    let browser = world.native_browser_content(other).unwrap();
+    assert_eq!(
+        browser.unit_combat(other, kind, tech.bit()).unwrap().attack,
+        combat.attack
+    );
+}
+
+#[test]
 fn native_classes_use_signed_amounts_zero_entries_and_default_armour() {
     let attacker = NativeDamage {
         attacks: vec![(4, 9), (3, 0), (8, 5), (27, 5), (41, -2)],

@@ -27,3 +27,26 @@ fn road_rules_expose_the_dark_age_route_improvement() {
         Age::Dark
     );
 }
+
+#[test]
+fn a_missing_upgrade_does_not_remove_the_trainable_base_unit() {
+    use crate::{Tech, UnitKind};
+    use aoe_simulation::civilisation::CivilisationRules;
+
+    let mut native = CivilisationRules::new(1);
+    native.set_unit_available(aoe_simulation::UnitKind::Crossbowman, false);
+    native.set_tech_available(aoe_simulation::Tech::Crossbowman, false);
+    let civ = rules::Civilisation::from_rules(native);
+    let options = civ.training_options(
+        BuildingKind::ArcheryRange,
+        Age::Castle,
+        &[Tech::Crossbowman],
+    );
+    assert!(options.contains(&UnitKind::Archer));
+    assert!(!options.contains(&UnitKind::Crossbowman));
+    assert!(
+        !civ.technologies()
+            .iter()
+            .any(|row| row.tech == Tech::Crossbowman)
+    );
+}

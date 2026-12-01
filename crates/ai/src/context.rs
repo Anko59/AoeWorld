@@ -1,5 +1,6 @@
 //! One decision's view: the world, the budget and the order helpers
 //! (`ai/aoe_ai/context.py`).
+mod civilisation;
 mod land;
 mod manager;
 
@@ -11,7 +12,6 @@ use aoe_sdk::{Age, BuildingKind, EntityId, Event, Order, ResourceKind, UnitKind}
 use crate::blackboard::{Blackboard, Settlements, Tracked, slot};
 use crate::config::Config;
 use crate::geometry::{clamp_tile, dist};
-use crate::roster::{land_soldier, profile, warship};
 use crate::seat::Seat;
 use crate::view::{Building, Economy, Node, Tile, Unit, View};
 
@@ -109,7 +109,7 @@ pub struct Context<'a> {
     pub hold_town_center: bool,
     pub saving_castle: bool,
     pub hold_military_training: bool,
-    /// Producer IDs held for research this decision.
+    /// Producers held for research or already given a Castle opening order.
     pub draining: BTreeSet<u32>,
     pub production_drain: bool,
     /// Units that already got an order this decision.
@@ -126,6 +126,7 @@ pub struct Context<'a> {
     pub centers: Vec<Tile>,
     pub reserved_workers: BTreeSet<u32>,
     lines: OnceCell<Lines>,
+    specialists: [OnceCell<Option<BuildingKind>>; 4],
 }
 
 impl<'a> Context<'a> {
@@ -148,12 +149,7 @@ impl<'a> Context<'a> {
             .as_ref()
             .is_some_and(|e| matches!(e.age, Age::Castle | Age::Imperial));
         let late_economy = castle && villagers.len() >= config.late_economy_min_villagers;
-        let scouts = units
-            .iter()
-            .filter(|u| u.kind == UnitKind::Scout)
-            .cloned()
-            .collect();
-        let military: Vec<&Unit> = units.iter().filter(|u| land_soldier(u.kind)).collect();
+        let (scouts, military) = civilisation::scouts_and_army(world, &units);
         let led = military
             .iter()
             .filter(|u| u.commanded_by.is_some())
@@ -256,6 +252,7 @@ impl<'a> Context<'a> {
             centers,
             reserved_workers,
             lines: OnceCell::new(),
+            specialists: Default::default(),
         }
     }
 
@@ -391,26 +388,30 @@ impl<'a> Context<'a> {
             for unit in soldiers {
                 kinds.add(unit.kind, 1);
             }
-            for unit in self.units.iter().filter(|u| u.alive && warship(u.kind)) {
+            for unit in self
+                .units
+                .iter()
+                .filter(|u| u.alive && self.warship(u.kind))
+            {
                 kinds.add(unit.kind, 1);
             }
             for building in &self.buildings {
                 if building.queue_length > 0 {
                     for kind in &building.queued_units {
-                        if land_soldier(*kind) || warship(*kind) {
+                        if self.land_soldier(*kind) || self.warship(*kind) {
                             kinds.add(*kind, 1);
                         }
                     }
                 }
                 for (_, kind, hp, _) in &building.garrison {
-                    if *hp > 0 && land_soldier(*kind) {
+                    if *hp > 0 && self.land_soldier(*kind) {
                         kinds.add(*kind, 1);
                     }
                 }
             }
             let mut lines = Lines::default();
             for (kind, count) in kinds.iter() {
-                lines.add(profile(kind).line, count);
+                lines.add(self.unit_profile(kind).line, count);
             }
             lines
         })

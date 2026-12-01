@@ -91,6 +91,7 @@ version = "0.1.0"
 dependencies = [
  "aoe-core",
  "aoe-sdk",
+ "aoe-simulation",
 ]
 
 [[package]]

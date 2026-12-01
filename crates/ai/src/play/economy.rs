@@ -13,7 +13,6 @@ use super::production::train_villagers;
 use super::reseeding::queue_reseeds;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, dist2, nearest};
-use crate::roster::{building_price, research_price};
 use crate::view::{Node, Tile, Unit};
 
 pub use shares::{counts, shares};
@@ -150,7 +149,7 @@ pub fn wood_dropoff(ctx: &mut Context<'_>) -> Done {
     {
         return Ok(());
     }
-    let cost = building_price(kind);
+    let cost = ctx.building_price(kind);
     let can_build =
         !loaded && dist(node.tile(), worker.tile()) <= f64::from(cfg.wood_camp_contact_tiles);
     if can_build && ctx.can_afford(cost) {
@@ -166,10 +165,10 @@ fn castle_food(ctx: &mut Context<'_>) -> Done {
     let Some(eco) = ctx.economy.clone() else {
         return Ok(());
     };
-    let age = research_price(Tech::CastleAge);
+    let age = ctx.research_price(Tech::CastleAge);
     if !buildorder::wants_castle_food(ctx)
         || eco.food >= age[0]
-        || eco.gold < age[2] + research_price(Tech::Crossbowman)[2]
+        || eco.gold < buildorder::castle_gold_goal(ctx)
     {
         return Ok(());
     }
