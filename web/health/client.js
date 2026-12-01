@@ -98,8 +98,13 @@ function installClientHealth() {
     fatal = true;
     disarm();
     banner.dataset.clientFatal = 'true';
-    document.getElementById('unsupported').hidden = true;
-    show(reason, reason === 'startup' ? errorText(error) : '');
+    const detail = errorText(error);
+    const unsupported = document.getElementById('unsupported');
+    // Keep the startup diagnostic available to callers. The reload banner owns the alert.
+    unsupported.hidden = true;
+    if (!firstFrame)
+      unsupported.textContent = `Unable to start AoeWorld: ${detail || messages[reason]}`;
+    show(reason, reason === 'startup' ? detail : '');
     connection.textContent = firstFrame ? 'Client crashed. Reload.' : 'Unavailable';
     connection.parentElement.classList.remove('connected');
     if (error !== undefined) console.error('AoeWorld client stopped', reason, error);
