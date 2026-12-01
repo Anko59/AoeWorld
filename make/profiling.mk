@@ -1,9 +1,11 @@
-# Match telemetry stays outside Git. Mount just the chosen input as read-only.
+# Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
+# telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
 .PHONY: match-telemetry
-MATCH_TELEMETRY_INPUT = $(if $(MATCH_TELEMETRY),$(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY))))
+MATCH_TELEMETRY ?= local-assets/map-packages/matches
+MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
 match-telemetry:
-	$(if $(strip $(MATCH_TELEMETRY_INPUT)),,$(error set MATCH_TELEMETRY to a match telemetry.jsonl file))
-	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(MATCH_TELEMETRY_INPUT),/match-telemetry.jsonl,readonly) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --quiet --locked -p aoe-harness -- match-telemetry /match-telemetry.jsonl
+	$(if $(strip $(MATCH_TELEMETRY_INPUT)),,$(error no match telemetry at $(MATCH_TELEMETRY): play a game with make dev, or set MATCH_TELEMETRY))
+	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(MATCH_TELEMETRY_INPUT),/match-telemetry,readonly) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --quiet --locked -p aoe-harness -- match-telemetry /match-telemetry
 
 # Same army builder as perf-groups; instrument movement at tick 201, then whole ticks per stage
 # (instructions and cache-simulation LL misses, reports/perf/group-stages.json).
