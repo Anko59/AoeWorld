@@ -326,6 +326,15 @@ fn an_idle_worker_delivers_a_load_even_when_its_resource_is_gone() {
 
 #[test]
 fn a_loaded_worker_builds_a_depot_on_its_side_of_a_blocked_crossing() {
+    assert_blocked_depot_recovered(true);
+}
+
+#[test]
+fn an_unreachable_foundation_does_not_block_a_reachable_depot() {
+    assert_blocked_depot_recovered(false);
+}
+
+fn assert_blocked_depot_recovered(old_camp_complete: bool) {
     let (mut world, _, steward) = active();
     let player = PlayerId(0);
     // Towers block soldiers and villagers while the land remains in the
@@ -349,16 +358,31 @@ fn a_loaded_worker_builds_a_depot_on_its_side_of_a_blocked_crossing() {
             }
         }
     }
-    world
+    let old_camp = world
         .insert_building(
             player,
             BuildingKind::LumberCamp,
             aoe_core::TileRect::from_xywh(106, 102, 2, 2),
-            true,
+            old_camp_complete,
         )
         .unwrap();
     let at = WorldPosition::from_tile_center(TileCoord::new(107, 109)).unwrap();
     let worker = world.spawn_villager(player, at).unwrap();
+    if !old_camp_complete {
+        world
+            .economy
+            .stewards
+            .controlled
+            .insert(worker, (steward, aoe_map::ResourceKind::Wood));
+        world
+            .economy
+            .steward_homes
+            .get_mut(&steward)
+            .unwrap()
+            .workers
+            .insert(worker);
+        assert_eq!(world.steward_controller(worker), Some(steward));
+    }
     let state = &mut world.units[world.lookup[&worker]].state;
     state.carried = Some(crate::CarriedResource {
         kind: aoe_map::ResourceKind::Wood,
@@ -373,6 +397,9 @@ fn a_loaded_worker_builds_a_depot_on_its_side_of_a_blocked_crossing() {
     }
     assert_eq!(world.steward_controller(worker), Some(steward));
     assert_eq!(world.unit(worker).unwrap().carried, None);
+    if !old_camp_complete {
+        assert!(!world.building(old_camp).unwrap().is_complete());
+    }
     assert_eq!(
         world.recent_deliveries(player)[aoe_map::ResourceKind::Wood as usize],
         10
