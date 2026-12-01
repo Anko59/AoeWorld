@@ -9,6 +9,7 @@
 //! different games. A number that moved never fails it. Everything around the game (the reference,
 //! the comment) is soft: a failure there is one line in the log.
 pub(crate) mod join;
+mod limits;
 mod reference;
 pub(crate) mod staged;
 
@@ -219,7 +220,13 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             {
                 look(base_key);
             }
-            let outcome = execute(&run, &Real::CI, Spread::committed()?)?;
+            let mut outcome = execute(&run, &Real::CI, Spread::committed()?)?;
+            if outcome.fault.is_none()
+                && let Some(entry) = cache::load(&results, &run.branch_key)
+            {
+                outcome.fault =
+                    limit_faults(&root, repository.as_deref(), &options.stage, &entry.report);
+            }
             // The entry a push to `dev` leaves is the one it played itself, not one it found.
             if context.is_reference()
                 && !known
@@ -253,6 +260,36 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         Some(fault) => Err(fault.into()),
         None => Ok(()),
     }
+}
+
+/// The limits of the stage's scenario that this commit crosses, or that stand without seven days
+/// of still `dev` numbers (`limits`): one fault for all of them, or `None`.
+fn limit_faults(
+    root: &Path,
+    repository: Option<&str>,
+    stage: &str,
+    report: &serde_json::Value,
+) -> Option<String> {
+    let bounds = limits::of(&format!("stage-{stage}"));
+    if bounds.is_empty() {
+        return None;
+    }
+    let mut faults = limits::crossed(report, &bounds);
+    let history: Vec<(u64, serde_json::Value)> = repository
+        .and_then(|repository| reference::history(root, repository).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| (entry.stored_at, entry.report))
+        .collect();
+    match Spread::committed() {
+        Ok(spread) => faults.extend(
+            bounds
+                .iter()
+                .filter_map(|bound| limits::earned(bound, &history, spread).err()),
+        ),
+        Err(error) => faults.push(error.to_string()),
+    }
+    (!faults.is_empty()).then(|| faults.join("; "))
 }
 
 /// The description of the pull request: its `game-score:` lines explain the moves that were meant.

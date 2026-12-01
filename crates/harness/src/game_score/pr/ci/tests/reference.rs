@@ -80,3 +80,17 @@ fn a_fork_with_a_branch_named_dev_is_not_the_repositorys_dev() {
     .to_string();
     assert_eq!(dev_run(&text, name).expect("listing"), Some(30));
 }
+
+#[test]
+fn the_history_is_every_reference_entry_of_dev() {
+    let text = listing(&[
+        ("game-score-aaaa", false, 5, "dev"),
+        ("game-score-bbbb", true, 4, "dev"),
+        ("game-score-cccc", false, 3, "feature"),
+        ("game-stage-early", false, 2, "dev"),
+    ]);
+    assert_eq!(
+        dev_names(&text).unwrap(),
+        [("game-score-aaaa".to_owned(), 5)]
+    );
+}

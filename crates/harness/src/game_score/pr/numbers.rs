@@ -42,6 +42,29 @@ pub(super) struct Known {
     /// Shown even when no merge base is there to compare with.
     #[serde(default)]
     pub headline: bool,
+    /// Limits a pull request may not cross (#1109, step 9; `ci::limits`).
+    #[serde(default)]
+    pub limits: Vec<Limit>,
+}
+
+/// A limit on one scenario's window of a row. Set only on a number `dev` held still for seven
+/// days: the stage job checks that history, and fails without it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Limit {
+    pub scenario: String,
+    #[serde(default = "measure")]
+    pub window: String,
+    /// The pull request fails above this value.
+    #[serde(default)]
+    pub above: Option<f64>,
+    /// The pull request fails below this value.
+    #[serde(default)]
+    pub below: Option<f64>,
+}
+
+fn measure() -> String {
+    "measure".to_owned()
 }
 
 /// Numbers left out of the comment on purpose. `*` stands for any run of characters.
@@ -63,6 +86,16 @@ pub(super) struct Rows {
 
 pub(super) fn parse(text: &str) -> Result<Rows, String> {
     let rows: Rows = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    for known in &rows.rows {
+        for limit in &known.limits {
+            if limit.above.is_none() == limit.below.is_none() {
+                return Err(format!(
+                    "{} ({}): a limit is either `above` or `below`",
+                    known.path, limit.scenario
+                ));
+            }
+        }
+    }
     for hidden in &rows.hidden {
         if hidden.why.trim().is_empty() {
             return Err(format!("{}: a hidden number says why", hidden.path));

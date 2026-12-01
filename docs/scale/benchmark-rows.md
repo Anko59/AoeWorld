@@ -63,3 +63,20 @@ from (simulation, AI, map, protocol, server and the crates they use), the
 code that plays and compares games (`crates/harness/src/game_score`), or this
 file (`gates/ci-rules.json`). Tests, benches, examples and Markdown inside
 those crates do not run it.
+
+## Limits
+
+A pull request fails on a fault only: the game crashed, or two runs of one game played
+different games (#1109 step 9). A number that moved never fails it, unless its row carries a
+limit:
+
+```json
+{"path": "size.units", "label": "...", "kind": "effect", "better": "neither",
+ "limits": [{"scenario": "stage-early", "window": "measure", "above": 6000}]}
+```
+
+A limit is `above` or `below`, for one scenario's window (`measure` when omitted). The stage
+job of that scenario fails when the pull request's number crosses it. A row may carry a limit
+only after 7 days of stable numbers: the same job reads `dev`'s reference entries (kept 30 days)
+and fails while they cover fewer than 7 days, or move beyond the number's tolerance
+(`game_score/scenarios/spread.json`, 25% for an unmeasured number). No row carries a limit yet.
