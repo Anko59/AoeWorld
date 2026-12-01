@@ -18,7 +18,7 @@ async function select(page: Page, kind: string) {
   await expect(page.locator("#selection")).toHaveAttribute("data-kind", kind);
 }
 
-test("Barracks explains the upgrade gate and researches existing and future Men-at-Arms", async ({
+test("Barracks hides the locked upgrade and researches existing and future Men-at-Arms", async ({
   page,
   request,
 }) => {
@@ -66,12 +66,7 @@ test("Barracks explains the upgrade gate and researches existing and future Men-
   await select(page, "Barracks");
   const upgrade = page.locator("#research-man-at-arms");
   const train = page.locator("#train-villager");
-  await expect(upgrade).toContainText("Research Man-at-Arms");
-  await expect(upgrade).toBeDisabled();
-  await expect(upgrade).toHaveAttribute(
-    "aria-description",
-    /requires Feudal Age/,
-  );
+  await expect(upgrade).toBeHidden();
   await expect(train).toHaveAttribute("title", /Train Militia/);
   await expect(train).toContainText("Militia");
   await train.click();
@@ -106,7 +101,7 @@ test("Barracks explains the upgrade gate and researches existing and future Men-
     )
     .toBe(4);
   await expect(upgrade).toBeHidden();
-  await expect(page.locator("#research-long-swordsman")).toBeVisible();
+  await expect(page.locator("#research-long-swordsman")).toBeHidden();
   await expect(train).toBeEnabled();
   await expect(train).toHaveAttribute("title", /Train Man-at-Arms/);
   await expect(train).toContainText("Man-at-Arms");

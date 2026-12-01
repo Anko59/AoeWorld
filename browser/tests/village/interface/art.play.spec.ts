@@ -4,7 +4,7 @@ import { fiveVillagerFixture } from "../fixtures/village.js";
 import { centerVillage, freshHud } from "../fixtures/resources.js";
 import { gameAssets } from "../../game-assets.js";
 import { darkAgeState } from "../../wire/buildings.js";
-import { uint } from "../input/fixture.js";
+import { building, uint } from "../input/fixture.js";
 
 for (const available of [false, true]) {
   test(`original UI catalog ${available ? "hydrates original art" : "keeps SVG fallback"}`, async ({
@@ -117,7 +117,21 @@ for (const available of [false, true]) {
       return route.fallback();
     });
     let ageState = darkAgeState;
-    await fiveVillagerFixture(page, undefined, undefined, () => ageState);
+    await fiveVillagerFixture(
+      page,
+      undefined,
+      undefined,
+      () => ageState,
+      false,
+      2,
+      5,
+      [
+        building(20, 2, 8204, 8204, 2),
+        building(21, 4, 8206, 8204, 2),
+        building(22, 17, 8208, 8204, 3),
+        building(23, 18, 8211, 8204, 4),
+      ],
+    );
     await page.goto("/?play=1");
     await expect(page.locator("#connection")).toHaveText("connected");
     await centerVillage(page, true);

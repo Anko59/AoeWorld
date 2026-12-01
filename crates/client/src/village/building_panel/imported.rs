@@ -115,22 +115,21 @@ pub(super) fn update(
             .flat_map(|site| site.queued_technologies())
             .fold(0, |mask, tech| mask | tech.bit());
         for (tech, row) in &own.research {
-            if site.kind as u8 != row.site as u8 || player.researched & tech.bit() != 0 {
+            if site.kind as u8 != row.site as u8
+                || player.researched & tech.bit() != 0
+                || (player.age as u8) < row.age as u8
+                || row
+                    .requirement
+                    .is_some_and(|required| !required.met(player.researched))
+            {
                 continue;
             }
             let r = if site.construction != ConstructionState::Complete {
                 availability::Availability::Construction
-            } else if (player.age as u8) < row.age as u8 {
-                availability::age_reason(row.age as u8)
             } else if queued & tech.bit() != 0 {
                 availability::Availability::ResearchBusy
             } else if site.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
                 availability::Availability::QueueFull
-            } else if row.requirement.is_some_and(|required| {
-                (player.researched & required.technologies).count_ones()
-                    < u32::from(required.required)
-            }) {
-                availability::Availability::Requirement
             } else {
                 availability::cost(player.stockpile, building_ui::stock(row.cost))
             };

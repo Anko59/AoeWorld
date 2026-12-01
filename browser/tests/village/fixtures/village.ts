@@ -34,6 +34,7 @@ export async function fiveVillagerFixture(
   military = false,
   militaryKind = 2,
   count = 5,
+  additionalBuildings: number[][] = [],
 ) {
   await page.routeWebSocket("**/game/ws", (socket) => {
     socket.onMessage((message) => {
@@ -125,7 +126,7 @@ export async function fiveVillagerFixture(
               ? feudalAgeState
               : darkAgeState),
           ...playerEconomyTail,
-          1,
+          ...uint(1 + additionalBuildings.length),
           1,
           0,
           0,
@@ -134,6 +135,7 @@ export async function fiveVillagerFixture(
           ...uint(8194 * 2),
           ...uint(8194 * 2),
           ...townCenterState,
+          ...additionalBuildings.flat(),
         ]),
       );
       if (count === 5) socket.send(wildlifeState(uint(revision)));

@@ -101,3 +101,31 @@ fn training_report_uses_a_free_producer_and_reports_only_the_current_upgrade() {
         crate::building_ui::availability::Availability::Requirement.number()
     );
 }
+
+#[wasm_bindgen_test]
+fn far_research_hides_age_and_prerequisite_locks_but_keeps_resource_locks() {
+    use aoe_protocol::BuildingKind;
+
+    let owner = PlayerId(0);
+    let mut camp = building(1);
+    camp.kind = BuildingKind::LumberCamp;
+    let mut smith = building(2);
+    smith.kind = BuildingKind::Blacksmith;
+    let mut player = player();
+    let code = |player: &GameplayPlayerState, tech: Tech| {
+        report(
+            &[camp.clone(), smith.clone()],
+            Some(player),
+            owner,
+            u32::MAX,
+        )[4 + tech as usize * 2]
+    };
+    assert_eq!(code(&player, Tech::DoubleBitAxe), 0.0);
+    player.age = Age::Feudal;
+    player.stockpile.food = 0;
+    assert_eq!(code(&player, Tech::DoubleBitAxe), 5.0);
+    player.age = Age::Castle;
+    assert_eq!(code(&player, Tech::IronCasting), 0.0);
+    player.researched |= Tech::Forging.bit();
+    assert_eq!(code(&player, Tech::IronCasting), 5.0);
+}

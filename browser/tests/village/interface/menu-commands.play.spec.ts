@@ -5,12 +5,7 @@ import { gameAssets } from "../../game-assets.js";
 import { fiveVillagerFixture } from "../fixtures/village.js";
 import { monitorCommands } from "../fixtures/menu-shortcuts.js";
 import { freshHud } from "../fixtures/resources.js";
-import {
-  building,
-  inputFixture,
-  screen,
-  selectWorker,
-} from "../input/fixture.js";
+import { inputFixture, screen, selectWorker } from "../input/fixture.js";
 
 const cell = (page: import("@playwright/test").Page, slot: number) =>
   page.locator("#command-grid").locator(":scope > *").nth(slot);
@@ -173,9 +168,11 @@ test("Town Center and University retain their fixed research layouts", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await inputFixture(page, "webgpu", [
-    building(20, 0, 8190, 8187, 4),
-    building(21, 18, 8185, 8185, 4),
+  const { update } = await productionFixture(page, [
+    { id: 20, kind: 0, x: 8190, y: 8187 },
+    { id: 21, kind: 18, x: 8185, y: 8185 },
+    { id: 22, kind: 2, x: 8201, y: 8190 },
+    { id: 23, kind: 4, x: 8204, y: 8190 },
   ]);
   const site = screen(8192, 8189);
   await page.mouse.click(site.x, site.y);
@@ -190,6 +187,8 @@ test("Town Center and University retain their fixed research layouts", async ({
   const university = screen(8187, 8187);
   await page.mouse.click(university.x, university.y);
   await expect(page.locator("#selection-name")).toHaveText("University");
+  await expect(page.locator("#research-masonry")).toBeHidden();
+  update(playerState(3, 2 ** 2 + 2 ** 14 + 2 ** 34));
   await expect(cell(page, 0)).toHaveAttribute("id", "research-masonry");
   await expect(cell(page, 4)).toHaveAttribute("id", "research-chemistry");
   await expect(cell(page, 13)).toHaveAttribute("id", "more-commands");
