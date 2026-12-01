@@ -24,7 +24,9 @@ pub(super) fn run(
     }
     let saves = options.package_directory.join("saves");
     let card: Value = serde_json::from_slice(&fs::read(saves.join(format!("{save_id}.json")))?)?;
-    if card["id"] != save_id || card["map_hash"] != options.content_hash {
+    if card["id"] != save_id
+        || card["map_hash"] != options.content_hash.as_deref().unwrap_or_default()
+    {
         return Err("save card does not match the requested save and map".into());
     }
     let hash_file =
@@ -46,7 +48,7 @@ pub(super) fn run(
             "package": options.content_hash,
             "save": card,
             "save_blake3": hash_file(saves.join(format!("{save_id}.save")))?,
-            "asset_manifest_blake3": hash_file(options.asset_pack.join("manifest.json"))?,
+            "asset_manifest_blake3": options.asset_pack.as_ref().map(|pack| hash_file(pack.join("manifest.json"))).transpose()?,
             "wasm_blake3": hash_file(client_package.join("aoe_client_bg.wasm"))?,
             "scene_seconds": options.scene_seconds,
             "client_package_directory": client_package,
