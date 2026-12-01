@@ -52,6 +52,10 @@ pub(in crate::game_score) struct RouteTotals {
     pub stuck: u64,
     pub expired: u64,
     pub approached: u64,
+    /// Route searches that ended without a route, and the search work they spent, by the kind of
+    /// unit that asked (villager, soldier, siege, ship): wasted route work.
+    pub failed: [u64; 4],
+    pub failed_work: [u64; 4],
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -121,6 +125,8 @@ pub(in crate::game_score) fn capture(
             stuck: metrics.stuck,
             expired: metrics.expired,
             approached: metrics.approached,
+            failed: failed_by_kind(&metrics.attribution, |class| class.failed),
+            failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
         issuers,
         kills,
@@ -130,4 +136,17 @@ pub(in crate::game_score) fn capture(
         necks_watched: None,
         resident_mib: memory()["rss_mib"].as_u64().unwrap_or(0),
     }
+}
+
+/// One number of the scheduler's route attribution, summed over the distances, for each kind of
+/// unit (`ROUTE_CATEGORIES`: villager, soldier, siege, ship).
+fn failed_by_kind(
+    attribution: &aoe_simulation::RouteAttribution,
+    value: fn(&aoe_simulation::RouteClass) -> u64,
+) -> [u64; 4] {
+    let mut out = [0; 4];
+    for (total, by_distance) in out.iter_mut().zip(&attribution.classes) {
+        *total = by_distance.iter().map(value).sum();
+    }
+    out
 }

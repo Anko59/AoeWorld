@@ -87,6 +87,31 @@ pub(in crate::game_score) struct Planning {
     pub wait_p95_ticks_end: u64,
     pub wait_p95_ticks_peak: u64,
     pub oldest_wait_ticks_peak: u64,
+    /// Route searches that ended without a route, and the search nodes they spent: wasted route
+    /// work, in all and by the kind of unit that asked.
+    pub failed_searches: u64,
+    pub failed_search_work: u64,
+    pub failed_search_work_by_kind: ByKind,
+}
+
+/// One number for each kind of unit that asks for routes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct ByKind {
+    pub villager: u64,
+    pub soldier: u64,
+    pub siege: u64,
+    pub ship: u64,
+}
+
+impl From<[u64; 4]> for ByKind {
+    fn from([villager, soldier, siege, ship]: [u64; 4]) -> Self {
+        Self {
+            villager,
+            soldier,
+            siege,
+            ship,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -262,6 +287,8 @@ fn routes_between(a: &RouteTotals, b: &RouteTotals) -> RouteTotals {
         stuck: grew(a.stuck, b.stuck),
         expired: grew(a.expired, b.expired),
         approached: grew(a.approached, b.approached),
+        failed: std::array::from_fn(|kind| grew(a.failed[kind], b.failed[kind])),
+        failed_work: std::array::from_fn(|kind| grew(a.failed_work[kind], b.failed_work[kind])),
     }
 }
 
@@ -437,6 +464,9 @@ pub(in crate::game_score) fn service(
             wait_p95_ticks_end: last.wait_p95_ticks,
             wait_p95_ticks_peak: peak(|s| s.wait_p95_ticks),
             oldest_wait_ticks_peak: peak(|s| s.oldest_wait_ticks),
+            failed_searches: routes.failed.iter().sum(),
+            failed_search_work: routes.failed_work.iter().sum(),
+            failed_search_work_by_kind: routes.failed_work.into(),
         },
         management: Management {
             steward,
