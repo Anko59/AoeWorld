@@ -220,7 +220,7 @@ fn rally_production(ctx: &mut Context<'_>) -> Done {
         if trainer.rally_position == Some(point) {
             continue;
         }
-        if ctx.land_route(trainer.center(), point).is_none() {
+        if !ctx.land_reachable(trainer.center(), point) {
             return Ok(());
         }
         let Ok(position) = WorldPosition::from_tile_center(TileCoord::new(point.0, point.1)) else {

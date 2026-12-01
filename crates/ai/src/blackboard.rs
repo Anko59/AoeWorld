@@ -110,6 +110,7 @@ pub struct Blackboard {
     pub bad_moves: BTreeSet<Tile>,
     /// Failed land queries, with the tick from which they are retried.
     pub land_failures: BTreeMap<(Tile, Tile), u64>,
+    pub land_revision: u64,
     /// villager id -> tick of its last job
     pub assigned: BTreeMap<u32, u64>,
     pub idle_after: i64,
@@ -204,6 +205,7 @@ impl Default for Blackboard {
             search_index: 0,
             bad_moves: BTreeSet::new(),
             land_failures: BTreeMap::new(),
+            land_revision: 0,
             assigned: BTreeMap::new(),
             idle_after: -1,
             worker_view_until: 0,

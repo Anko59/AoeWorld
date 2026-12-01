@@ -75,7 +75,7 @@ impl ManagementManager {
             {
                 continue;
             }
-            if ctx.land_route(origin, near).is_none() {
+            if !ctx.land_reachable(origin, near) {
                 continue;
             }
             let builders = self.builders(ctx, near, 4);
@@ -130,13 +130,12 @@ impl ManagementManager {
         for tile in tiles {
             let builders = self.builders(ctx, tile, 5);
             self.unanswered = false;
-            if let Some(first) = builders.first()
-                && ctx.land_route(first.tile(), tile).is_none()
-            {
-                if ctx.land_unanswered(first.tile(), tile) {
-                    break; // budget spent: retry later instead of treating it as unreachable
+            if let Some(first) = builders.first() {
+                match ctx.land_access(first.tile(), tile) {
+                    None => break,           // budget spent: retry later
+                    Some(false) => continue, // across water: spend no site queries here
+                    Some(true) => {}
                 }
-                continue; // across water or walls: spend no site queries here
             }
             if !builders.is_empty()
                 && self.place(ctx, BuildingKind::Castle, tile, &builders, (24, 2), true)?
@@ -261,11 +260,8 @@ impl ManagementManager {
         let mut edges = [(x - 1, y), (x + width, y), (x, y - 1), (x, y + height)];
         edges.sort_by_key(|tile| dist2(from, *tile));
         for edge in edges {
-            if ctx.land_route(from, edge).is_some() {
+            if ctx.land_access(from, edge)? {
                 return Some(true);
-            }
-            if ctx.land_unanswered(from, edge) {
-                return None;
             }
         }
         Some(false)

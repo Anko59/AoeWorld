@@ -65,6 +65,28 @@ fn a_found_route_is_asked_once_per_decision() {
 }
 
 #[test]
+fn newly_known_terrain_retries_a_failed_route_before_its_cooldown() {
+    let mut world = world();
+    world.disconnected = true;
+    let mut board = Blackboard::default();
+    let config = Config::default();
+    let from = (10, 10);
+    let to = (13, 10);
+    let (before, _) = with_context(&world, &[], &mut board, &config, |ctx| {
+        ctx.land_hop(from, to)
+    });
+    assert_eq!(before, from);
+
+    world.tick += 1;
+    world.land_revision += 1;
+    world.disconnected = false;
+    let (after, _) = with_context(&world, &[], &mut board, &config, |ctx| {
+        ctx.land_hop(from, to)
+    });
+    assert_eq!(after, to);
+}
+
+#[test]
 fn the_land_query_budget_leaves_later_routes_unanswered_not_failed() {
     let world = world();
     let mut board = Blackboard::default();
@@ -233,4 +255,6 @@ fn a_build_site_no_builder_can_walk_to_is_skipped_for_the_next() {
         "the next site, one a villager reaches"
     );
     assert!(board.bad_sites.contains(&("House".to_owned(), 83, 53)));
+    assert!(world.route_queries.borrow().is_empty());
+    assert!(!world.reachability_queries.borrow().is_empty());
 }

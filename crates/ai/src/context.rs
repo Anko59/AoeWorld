@@ -117,6 +117,7 @@ pub struct Context<'a> {
     resources: [Option<Vec<Node>>; 4],
     spots: [Option<Vec<Tile>>; 4],
     land_routes: BTreeMap<(Tile, Tile), Option<Vec<Tile>>>,
+    land_checks: BTreeMap<(Tile, Tile), bool>,
     land_queries: u32,
     pub land_query_limit: u32,
     site_queries: u32,
@@ -216,7 +217,7 @@ impl<'a> Context<'a> {
         let army_ids: BTreeSet<u32> = army.iter().filter(|u| u.alive).map(|u| u.id).collect();
         board.marched.retain(|i, _| army_ids.contains(i));
         board.march_sent.retain(|i, _| army_ids.contains(i));
-        board.land_failures.retain(|_, until| *until > tick);
+        land::refresh_memory(board, world, tick);
         Self {
             world,
             events,
@@ -246,6 +247,7 @@ impl<'a> Context<'a> {
             resources: Default::default(),
             spots: Default::default(),
             land_routes: BTreeMap::new(),
+            land_checks: BTreeMap::new(),
             land_queries: 0,
             land_query_limit: config.land_queries_per_decision,
             site_queries: 0,

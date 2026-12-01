@@ -2,8 +2,20 @@
 use aoe_sdk::BuildingKind;
 
 use super::Context;
+use crate::blackboard::Blackboard;
 use crate::geometry::dist;
-use crate::view::Tile;
+use crate::view::{Tile, View};
+
+pub(super) fn refresh_memory(board: &mut Blackboard, world: &dyn View, tick: u64) {
+    let revision = world.land_revision();
+    if board.land_revision != revision {
+        board.land_revision = revision;
+        board.land_failures.clear();
+        board.raid_reach.clear();
+    } else {
+        board.land_failures.retain(|_, until| *until > tick);
+    }
+}
 
 impl Context<'_> {
     pub fn land_budget_exhausted(&self) -> bool {
@@ -15,27 +27,70 @@ impl Context<'_> {
         if let Some(route) = self.land_routes.get(&key) {
             return route.clone();
         }
-        if self.board.land_failures.contains_key(&key) || self.land_budget_exhausted() {
+        let checked = self.land_checks.get(&key).copied();
+        if self.board.land_failures.contains_key(&key)
+            || checked == Some(false)
+            || (checked.is_none() && self.land_budget_exhausted())
+        {
             return None;
         }
         if self.late_economy && !(self.world.land_known(origin) && self.world.land_known(target)) {
             self.land_routes.insert(key, None);
             return None;
         }
-        self.land_queries += 1;
+        if checked.is_none() {
+            self.land_queries += 1;
+        }
         let route = self.world.land_route(origin, target);
         if route.is_none() {
-            if self.board.land_failures.len() >= self.config.land_cache_entries {
-                self.board.land_failures.clear();
-            }
-            let wait = self.config.land_retry_seconds * u64::from(self.world.tick_hz());
-            self.board.land_failures.insert(key, self.tick + wait);
+            self.remember_land_failure(key);
         }
         self.land_routes.insert(key, route.clone());
         route
     }
 
+    pub fn land_reachable(&mut self, origin: Tile, target: Tile) -> bool {
+        self.land_access(origin, target).unwrap_or(false)
+    }
+
+    /// None means the decision did not admit another query.
+    pub fn land_access(&mut self, origin: Tile, target: Tile) -> Option<bool> {
+        let key = (origin, target);
+        if let Some(&answer) = self.land_checks.get(&key) {
+            return Some(answer);
+        }
+        if self.land_routes.get(&key).is_some_and(Option::is_some) {
+            return Some(true);
+        }
+        if self.board.land_failures.contains_key(&key) {
+            return Some(false);
+        }
+        if self.land_budget_exhausted() {
+            return None;
+        }
+        if self.late_economy && !(self.world.land_known(origin) && self.world.land_known(target)) {
+            self.land_checks.insert(key, false);
+            return Some(false);
+        }
+        self.land_queries += 1;
+        let answer = self.world.land_reachable(origin, target);
+        if !answer {
+            self.remember_land_failure(key);
+        }
+        self.land_checks.insert(key, answer);
+        Some(answer)
+    }
+
+    fn remember_land_failure(&mut self, key: (Tile, Tile)) {
+        if self.board.land_failures.len() >= self.config.land_cache_entries {
+            self.board.land_failures.clear();
+        }
+        let wait = self.config.land_retry_seconds * u64::from(self.world.tick_hz());
+        self.board.land_failures.insert(key, self.tick + wait);
+    }
+
     /// True when `land_route` returned `None` only because no query was made.
+    #[cfg(test)]
     pub fn land_unanswered(&self, origin: Tile, target: Tile) -> bool {
         let key = (origin, target);
         !self.land_routes.contains_key(&key) && !self.board.land_failures.contains_key(&key)
@@ -55,7 +110,7 @@ impl Context<'_> {
             stop = pair[1];
         }
         let target = self.unrefused(stop);
-        if target == stop || self.land_route(origin, target).is_some() {
+        if target == stop || self.land_reachable(origin, target) {
             target
         } else {
             origin

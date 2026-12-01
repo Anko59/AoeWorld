@@ -311,6 +311,13 @@ pub trait View {
     fn visibility(&self, tile: Tile) -> Visibility;
     fn passable(&self, tile: Tile) -> Option<bool>;
     fn land_known(&self, tile: Tile) -> bool;
+    fn land_revision(&self) -> u64 {
+        0
+    }
+    fn land_reachable(&self, from: Tile, to: Tile) -> bool {
+        self.land_route(from, to)
+            .is_some_and(|path| !path.is_empty())
+    }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>>;
     fn land_frontier(&self, from: Tile, to: Tile) -> Option<Tile>;
     fn first_reachable_monastery(&self, from: Tile, candidates: &[EntityId]) -> Option<EntityId>;

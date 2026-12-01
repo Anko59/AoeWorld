@@ -25,6 +25,7 @@ mod label;
 mod lazy;
 mod proofs;
 mod ray;
+mod sparse;
 mod terrain;
 pub use label::Input as RegionChunk;
 pub use terrain::MapRegionGround;

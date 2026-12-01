@@ -1,5 +1,5 @@
 //! Exact directed answers shared by walkers and contacts on the same regions.
-use super::{Regions, label};
+use super::{Regions, label, sparse::ReachableChunks};
 use aoe_core::TileCoord;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -26,6 +26,13 @@ struct Proof {
     reachable: bool,
 }
 
+#[derive(Debug)]
+struct SparseProof {
+    key: (u32, Node),
+    chunks: Arc<ReachableChunks>,
+    frontier: Option<(TileCoord, TileCoord)>,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Proofs {
     generation: u64,
@@ -34,6 +41,7 @@ pub(super) struct Proofs {
     /// next walk from it reads its own chunks only (#1179). Cleared with the
     /// proofs, so a ground edit cannot leave a stale reach.
     reaches: HashMap<(u32, Node), Arc<BTreeSet<Node>>>,
+    sparse: Vec<SparseProof>,
 }
 
 impl Proofs {
@@ -42,6 +50,61 @@ impl Proofs {
         // frontiers) can change its answer. Leave old slots to be replaced.
         self.generation += 1;
         self.reaches.clear();
+        self.sparse.clear();
+    }
+
+    pub(super) fn sparse_reach(&self, player: u32, start: Node) -> Option<Arc<ReachableChunks>> {
+        self.sparse
+            .iter()
+            .find(|proof| proof.key == (player, start))
+            .map(|proof| proof.chunks.clone())
+    }
+
+    pub(super) fn keep_sparse_reach(
+        &mut self,
+        player: u32,
+        start: Node,
+        reached: Arc<ReachableChunks>,
+    ) {
+        const SLOTS: usize = 8;
+        if self.sparse.len() == SLOTS {
+            self.sparse.remove(0);
+        }
+        self.sparse.push(SparseProof {
+            key: (player, start),
+            chunks: reached,
+            frontier: None,
+        });
+    }
+
+    pub(super) fn sparse_frontier(
+        &self,
+        player: u32,
+        start: Node,
+        goal: TileCoord,
+    ) -> Option<TileCoord> {
+        let (target, frontier) = self
+            .sparse
+            .iter()
+            .find(|proof| proof.key == (player, start))?
+            .frontier?;
+        (target == goal).then_some(frontier)
+    }
+
+    pub(super) fn keep_sparse_frontier(
+        &mut self,
+        player: u32,
+        start: Node,
+        goal: TileCoord,
+        frontier: TileCoord,
+    ) {
+        if let Some(proof) = self
+            .sparse
+            .iter_mut()
+            .find(|proof| proof.key == (player, start))
+        {
+            proof.frontier = Some((goal, frontier));
+        }
     }
 
     pub(super) fn reach(&self, player: u32, start: Node) -> Option<Arc<BTreeSet<Node>>> {
@@ -93,10 +156,23 @@ impl Regions {
     }
 
     pub(super) fn known_reach(&self, query: Query) -> Option<bool> {
-        let Query(_, from, to) = query;
+        let Query(player, from, to) = query;
         if from == to {
             let gate = self.pending[&from.0].gates[usize::from(from.1) - 1];
             return Some(!self.locked(gate));
+        }
+        if let Some(proof) = self
+            .proofs
+            .sparse
+            .iter()
+            .find(|proof| proof.key == (player, from))
+        {
+            return Some(
+                proof
+                    .chunks
+                    .get(&to.0)
+                    .is_some_and(|labels| labels.contains(&to.1)),
+            );
         }
         self.proofs.get(query)
     }

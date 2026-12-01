@@ -110,11 +110,8 @@ impl FortificationManager {
             if rejected.contains(&point) {
                 continue;
             }
-            let route = ctx.land_route(center, point);
-            if route.is_none() && ctx.land_unanswered(center, point) {
-                return None; // budget spent: choose on a later decision, never on partial answers
-            }
-            if route.is_some() {
+            let reachable = ctx.land_access(center, point)?;
+            if reachable {
                 candidates.push((width, (reach - cfg.fort_lane_distances[1]).abs(), point));
             }
         }
@@ -320,12 +317,13 @@ impl FortificationManager {
         edges.sort_by_key(|tile| dist2(from, *tile));
         let mut reachable = false;
         for edge in edges {
-            if ctx.land_route(from, edge).is_some() {
-                reachable = true;
-                break;
-            }
-            if ctx.land_unanswered(from, edge) {
-                return Ok(false); // no answer yet: not a refusal
+            match ctx.land_access(from, edge) {
+                None => return Ok(false), // no answer yet
+                Some(false) => {}
+                Some(true) => {
+                    reachable = true;
+                    break;
+                }
             }
         }
         if !reachable {

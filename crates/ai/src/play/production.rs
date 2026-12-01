@@ -48,7 +48,7 @@ pub fn train_villagers(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted
                 let mut found = None;
                 for node in nodes {
                     if dist2(node.tile(), origin) <= reach
-                        && ctx.land_route(origin, node.tile()).is_some()
+                        && ctx.land_reachable(origin, node.tile())
                     {
                         found = Some(node);
                         break;

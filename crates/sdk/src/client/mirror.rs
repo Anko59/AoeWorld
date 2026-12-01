@@ -110,9 +110,11 @@ impl Mirror {
 
     /// A fetched chunk; a failed fetch lets it be requested again.
     pub fn insert_chunk(&mut self, chunk: (i32, i32), result: Result<CompactChunk, String>) {
-        let catalog = Arc::make_mut(&mut self.world.catalog);
-        if result.and_then(|data| catalog.insert(&data)).is_err() {
-            catalog.forget(chunk);
+        if result
+            .and_then(|data| self.world.insert_land_chunk(&data))
+            .is_err()
+        {
+            Arc::make_mut(&mut self.world.catalog).forget(chunk);
         }
         self.world.fog_dirty = true;
     }

@@ -4,7 +4,7 @@
 use crate::model::Visibility;
 use aoe_core::{TileCoord, TileRect};
 use aoe_protocol::FogState;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const CHUNK: i32 = 32;
 
@@ -40,7 +40,8 @@ impl Default for FogMemory {
 }
 
 impl FogMemory {
-    pub(crate) fn apply(&mut self, fog: &FogState, size: (i32, i32)) {
+    /// Chunk coordinates whose exact exploration gained any cells.
+    pub(crate) fn apply(&mut self, fog: &FogState, size: (i32, i32)) -> BTreeSet<(i32, i32)> {
         self.disabled = fog.disabled;
         self.size = size;
         self.overview = fog.overview.clone();
@@ -50,22 +51,30 @@ impl FogMemory {
         if fog.disabled {
             self.region = Some(fog.region);
             self.live.clear();
-            return;
+            return BTreeSet::new();
         }
+        let mut changed = BTreeSet::new();
         let width = fog.region.width();
         for (index, state) in fog.tiles.iter().enumerate() {
-            if *state == 0 {
+            if !matches!(*state, 1 | 2) {
                 continue;
             }
             let x = fog.region.min.x + (index as i32 % width);
             let y = fog.region.min.y + (index as i32 / width);
-            self.explored
-                .entry((x.div_euclid(CHUNK), y.div_euclid(CHUNK)))
-                .or_insert_with(|| Box::new([0; 1024]))
-                [(y.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize] = 1;
+            let chunk = (x.div_euclid(CHUNK), y.div_euclid(CHUNK));
+            let bits = self
+                .explored
+                .entry(chunk)
+                .or_insert_with(|| Box::new([0; 1024]));
+            let bit = &mut bits[(y.rem_euclid(CHUNK) * CHUNK + x.rem_euclid(CHUNK)) as usize];
+            if *bit == 0 {
+                *bit = 1;
+                changed.insert(chunk);
+            }
         }
         self.region = Some(fog.region);
         self.live = fog.tiles.clone();
+        changed
     }
 
     /// The region the last fog message covered.
@@ -89,15 +98,14 @@ impl FogMemory {
         if self.disabled {
             return true;
         }
-        if let Some(region) = self.region.filter(|region| region.contains(tile)) {
-            let index = (tile.y - region.min.y) * region.width() + tile.x - region.min.x;
-            return matches!(self.live.get(index as usize), Some(1 | 2));
-        }
-        self.explored
-            .get(&(tile.x.div_euclid(CHUNK), tile.y.div_euclid(CHUNK)))
+        self.exact_chunk((tile.x.div_euclid(CHUNK), tile.y.div_euclid(CHUNK)))
             .is_some_and(|bits| {
                 bits[(tile.y.rem_euclid(CHUNK) * CHUNK + tile.x.rem_euclid(CHUNK)) as usize] != 0
             })
+    }
+
+    pub(crate) fn exact_chunk(&self, chunk: (i32, i32)) -> Option<&[u8; 1024]> {
+        self.explored.get(&chunk).map(Box::as_ref)
     }
 
     pub fn visibility(&self, tile: TileCoord) -> Visibility {

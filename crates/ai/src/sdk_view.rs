@@ -79,6 +79,12 @@ impl View for World {
     fn land_known(&self, at: Tile) -> bool {
         World::land_known(self, coord(at))
     }
+    fn land_revision(&self) -> u64 {
+        World::land_revision(self)
+    }
+    fn land_reachable(&self, from: Tile, to: Tile) -> bool {
+        World::land_reachable(self, coord(from), coord(to))
+    }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>> {
         World::land_route(self, coord(from), coord(to))
             .map(|path| path.into_iter().map(tile).collect())

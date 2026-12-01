@@ -101,7 +101,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
             nearby.sort_unstable();
             nearby
                 .into_iter()
-                .find(|&(_, _, tile)| tile == from || ctx.land_route(from, tile).is_some())
+                .find(|&(_, _, tile)| tile == from || ctx.land_reachable(from, tile))
                 .map(|(_, relic, _)| {
                     claimed.insert(relic);
                     Order::Relic(RelicAction::PickUp { monk: id, relic })
