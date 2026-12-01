@@ -42,6 +42,108 @@ fn actor(kind: SceneUnitKind, id: u32, position: [f64; 2]) -> SceneUnit {
 }
 
 #[wasm_bindgen_test]
+fn flat_ground_orders_living_actors_by_feet_even_with_different_hotspots() {
+    let mut art = art_with_archers();
+    let tall = SceneUnitKind::ArcherWalk;
+    art.actors[tall.actor_slot().unwrap()] = vec![
+        GameFrame {
+            size: [80.0, 130.0],
+            anchor: [40.0, 40.0],
+            ..art.actors[SceneUnitKind::ArcherStand.actor_slot().unwrap()][0]
+        };
+        16
+    ];
+    let back = actor(tall, 12, [10.5; 2]);
+    let front = actor(SceneUnitKind::ArcherStand, 11, [10.65; 2]);
+    assert_draws_in_front(&art, back, front);
+}
+
+#[wasm_bindgen_test]
+fn gentle_slope_orders_living_actors_by_screen_feet_at_any_base_elevation() {
+    let art = art_with_archers();
+    for level in [0.0, 18.0] {
+        let mut back = actor(SceneUnitKind::ArcherStand, 12, [10.5; 2]);
+        let mut front = actor(SceneUnitKind::ArcherStand, 11, [10.7; 2]);
+        back.elevation_meters = level + 0.35;
+        front.elevation_meters = level;
+        assert_draws_in_front(&art, back, front);
+    }
+}
+
+#[wasm_bindgen_test]
+fn shared_building_clearance_cannot_turn_actor_order_into_an_id_tie() {
+    let art = art_with_archers();
+    let hall = actor(SceneUnitKind::TownCenter, 1, [10.5; 2]);
+    let back = actor(SceneUnitKind::ArcherStand, 12, [12.6, 8.6]);
+    let front = actor(SceneUnitKind::ArcherStand, 11, [12.7, 8.7]);
+    assert_draws_in_front_with(&art, back, front, &[hall]);
+}
+
+#[wasm_bindgen_test]
+fn a_corpse_upslope_cannot_turn_actor_order_into_an_id_tie() {
+    let art = art_with_archers();
+    let mut corpse = actor(SceneUnitKind::ArcherDie, 10, [10.12, 10.68]);
+    corpse.elevation_meters = 0.88;
+    let mut back = actor(SceneUnitKind::ArcherStand, 12, [10.77, 10.61]);
+    back.elevation_meters = 0.23;
+    let mut front = actor(SceneUnitKind::ArcherStand, 11, [10.86, 10.74]);
+    front.elevation_meters = 0.14;
+    assert_draws_in_front_with(&art, back, front, &[corpse]);
+}
+
+fn assert_draws_in_front(art: &GameArt, back: SceneUnit, front: SceneUnit) {
+    assert_draws_in_front_with(art, back, front, &[]);
+}
+
+fn assert_draws_in_front_with(
+    art: &GameArt,
+    back: SceneUnit,
+    front: SceneUnit,
+    world: &[SceneUnit],
+) {
+    let camera = SceneCamera {
+        focus_elevation_meters: f64::from(front.elevation_meters),
+        ..camera()
+    };
+    let projection = aoe_core::Camera {
+        center: camera.center,
+        zoom: camera.zoom,
+        viewport: camera.viewport,
+        focus_elevation_meters: camera.focus_elevation_meters,
+    };
+    let feet = |unit: SceneUnit| {
+        projection
+            .world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters))
+            .y
+    };
+    assert!(feet(front) > feet(back));
+    let owned = |mut unit: SceneUnit, player| {
+        unit.visual = unit.visual.with_player(
+            Some(aoe_core::PlayerId(player)),
+            aoe_core::PlayerId(0),
+            crate::PLAYER_COLOURS[0],
+            player == 0,
+        );
+        unit
+    };
+    let back = owned(back, 1);
+    let front = owned(front, 0);
+    for units in [[front, back], [back, front]] {
+        let mut scene = world.to_vec();
+        scene.extend(units);
+        let layers = super::super::direct_world_layers([], art, &[], &[], &scene, camera, 0);
+        let actors: Vec<_> = layers
+            .iter()
+            .filter_map(|layer| match layer {
+                WorldLayer::Sprite(_, _, _, id) if *id == 11 || *id == 12 => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(actors, [12, 12, 11, 11]);
+    }
+}
+
+#[wasm_bindgen_test]
 fn an_actor_in_front_of_a_building_is_not_hidden_by_it() {
     let art = art_with_archers();
     let mut hall = unit(SceneUnitKind::TownCenter);
@@ -340,7 +442,6 @@ fn terrain_contact_occludes_an_actor_behind_a_one_level_cliff_face() {
     let art = art_with_archers();
     let position = [9.75, 10.25];
     let unit = actor(SceneUnitKind::ArcherStand, 11, position);
-    let frames = world_sprite_frames(&art, &[], &[], &[unit], camera(), 0);
     let face = [10.0, 10.5, 0.75];
     let projection = aoe_core::Camera::new(camera().center, camera().viewport);
     let foot = projection.world_to_screen_at_height(position, 0.0);
@@ -348,12 +449,17 @@ fn terrain_contact_occludes_an_actor_behind_a_one_level_cliff_face() {
     assert_eq!(edge.x, foot.x);
     assert_eq!(edge.y, foot.y - 8.0);
     let front = crate::surface_mesh::surface_render_depth(face, true);
-    let drawn = depths(&frames, 11);
-    assert!(!drawn.is_empty());
-    assert!(
-        drawn.iter().all(|d| *d < front),
-        "{drawn:?} against {front}"
-    );
+    let mut corpse = actor(SceneUnitKind::ArcherDie, 12, [10.0, 10.25]);
+    corpse.elevation_meters = 1.0;
+    for actors in [&[unit][..], &[unit, corpse][..]] {
+        let frames = world_sprite_frames(&art, &[], &[], actors, camera(), 0);
+        let drawn = depths(&frames, 11);
+        assert!(!drawn.is_empty());
+        assert!(
+            drawn.iter().all(|d| *d < front),
+            "{drawn:?} against {front}"
+        );
+    }
 }
 
 #[wasm_bindgen_test]

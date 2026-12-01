@@ -106,9 +106,8 @@ impl Damage {
 }
 
 fn compare(a: &WorldLayer, b: &WorldLayer) -> Ordering {
-    let a = crate::game_renderer::world_layers::layer_order(a);
-    let b = crate::game_renderer::world_layers::layer_order(b);
-    a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2))
+    use crate::game_renderer::world_layers::{compare_order, layer_order};
+    compare_order(layer_order(a), layer_order(b))
 }
 
 fn insert(regions: &mut Vec<[u32; 4]>, mut bounds: [u32; 4]) {
