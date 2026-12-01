@@ -19,7 +19,7 @@ export const views = {
       series: collection(resources, resourceColours, i => flow('productivity', i)) },
   ],
   military: [
-    { key: 'kills', title: 'Units killed and lost', hint: 'Kills include observed encounters. Losses include wildlife and cargo deaths. Voluntary removals are separate.',
+    { key: 'kills', cumulative: true, title: 'Units killed and lost', hint: 'Kills include observed encounters. Losses include wildlife and cargo deaths. Voluntary removals are separate.',
       series: collection(['Kills', 'Losses', 'Cargo losses', 'Voluntary removals'], ['#35704a', '#a73545', '#766099', '#71502f'], gauges(10)) },
     { key: 'value', title: 'Army replacement value', hint: 'Total adds food, wood, gold and stone with equal weight.',
       series: collection([...resources, 'Total'], [...resourceColours, '#2b6494'], gauges(5)) },
@@ -34,7 +34,7 @@ export const views = {
 };
 
 export const encounters = {
-  key: 'encounters', title: 'Observed outcomes with opponent',
+  key: 'encounters', cumulative: true, title: 'Observed outcomes with opponent',
   hint: 'Hostile and neutral describe the attacking side’s stance at the time of each death.',
   series: collection(['Kills · hostile', 'Kills · neutral', 'Losses · hostile', 'Losses · neutral'],
     ['#35704a', '#2b6494', '#a73545', '#766099'], i => row => [[row.tick, row.encounter?.[i] ?? null]]),

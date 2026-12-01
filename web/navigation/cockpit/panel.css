@@ -105,8 +105,12 @@ html:is([data-lod=map],[data-lod=markers]) #strategic-label { top:66px; left:50%
 #strategic-cockpit, #far-dock { will-change:transform; contain:layout paint; }
 :is(#strategic-cockpit,#far-dock,#strategic-tokens) .icon { filter:none; }
 
+#strategic-cockpit:has(.far-drawer:not([hidden]) [data-body=stats]:not([hidden])) { z-index:5; }
+.far-drawer:has([data-body=stats]:not([hidden])) { width:min(700px, calc(100vw - 106px)); }
+.far-history-tools label { display:flex; align-items:center; gap:5px; }
+.far-history-tools select, [data-history-opponents] select { width:auto; max-width:210px; text-align:left; }
+[data-history-range] { margin-left:auto; font-variant-numeric:tabular-nums; }
 .far-history-plot { position:relative; }
-.far-history-plot > i { position:absolute; top:8px; bottom:16px; border-left:1px solid #4a3a22; pointer-events:none; }
-[data-history-pages][hidden], [data-history-opponents][hidden], .cockpit-army[hidden] { display:none; }
-[data-history-opponents] select { width:auto; max-width:210px; text-align:left; }
-[data-history-cursor] { width:84px; vertical-align:middle; accent-color:#6d5320; }
+.far-history-plot .far-chart { height:120px; box-sizing:border-box; cursor:crosshair; touch-action:pan-y; }
+.far-history-plot > span { position:absolute; top:9px; bottom:16px; background:#795c302c; outline:1px solid #795c3099; pointer-events:none; }
+[data-history-opponents][hidden], .cockpit-army[hidden] { display:none; }
