@@ -198,3 +198,77 @@ test("fish cluster separately from forage and known wood markers respect fog", a
     ["5", "0", "0"],
   ]);
 });
+
+test("strategic portraits use the prepared crop on their first draw", async ({
+  page,
+}) => {
+  await page.route("**/portrait-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<section id="bottom-panel"></section>',
+    }),
+  );
+  const art = {
+    page: "colour.png",
+    x: 16,
+    y: 8,
+    width: 32,
+    height: 32,
+    page_width: 128,
+    page_height: 128,
+  };
+  await page.route("**/asset-pack/**/interface.json", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.route("**/asset-pack/interface.json", (route) =>
+    route.fulfill({ json: { units: { 109: art, 83: art } } }),
+  );
+  const sheet = new PNG({ width: 128, height: 128 });
+  for (let y = 8; y < 40; y++)
+    for (let x = 16; x < 48; x++)
+      sheet.data.set([55, 121, 82, 255], (128 * y + x) * 4);
+  await page.route("**/asset-pack/colour.png", (route) =>
+    route.fulfill({ contentType: "image/png", body: PNG.sync.write(sheet) }),
+  );
+  await page.goto("/portrait-test");
+  const result = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const ui = await import("/interface/ui-art.js");
+    ui.initArt();
+    await ui.artReady;
+    const prototype = CanvasRenderingContext2D.prototype;
+    const draw = prototype.drawImage;
+    let atlasDraws = 0;
+    prototype.drawImage = new Proxy(draw, {
+      apply(target, context, args) {
+        if (args[0] instanceof HTMLImageElement) atlasDraws++;
+        return Reflect.apply(target, context, args);
+      },
+    });
+    try {
+      const portraits = [
+        ["TownCenter", 96],
+        ["Villager", 64],
+      ] as const;
+      const crops = portraits.map(([kind, size]) => {
+        const canvas: HTMLCanvasElement | null = ui.kindSprite(kind, size);
+        const context = canvas?.getContext("2d");
+        if (!canvas || !context)
+          throw new Error(`Missing portrait canvas for ${kind}`);
+        return [
+          canvas.width,
+          canvas.height,
+          ...context.getImageData(4, 4, 1, 1).data,
+        ];
+      });
+      return { crops, atlasDraws };
+    } finally {
+      prototype.drawImage = draw;
+    }
+  });
+  expect(result.crops).toEqual([
+    [96, 96, 55, 121, 82, 255],
+    [64, 64, 55, 121, 82, 255],
+  ]);
+  expect(result.atlasDraws).toBe(0);
+});

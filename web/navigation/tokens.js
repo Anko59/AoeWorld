@@ -18,7 +18,6 @@ export function initTokens() {
   document.body.append(layer);
   const nodes = new Map();
   let armies = [], economy = [], bridges = [], portraits = new Map(), hits = [];
-  let hudRects = null, hudRectsAt = 0, hudRectsFor = '';
   const zones = new Map();
   function button(key, className) {
     let node = nodes.get(key);
@@ -62,7 +61,6 @@ export function initTokens() {
     hits.push({ id, x, y, width: width / scale, height: height / scale });
   }
   return {
-    invalidate() { hudRects = null; },
     show(value) {
       if (layer.hidden === !value) return;
       layer.hidden = !value; if (!value) hits = [];
@@ -78,16 +76,6 @@ export function initTokens() {
       // Last drawn nodes are on top, matching DOM paint order.
       return [...hits].reverse().find(h => Math.abs(x - h.x) <= h.width / 2
         && Math.abs(y - h.y) <= h.height / 2)?.id ?? NaN;
-    },
-    // HUD rectangles are reserved first; reading them forces layout, so they are cached for 250 ms (HUD cadence).
-    hud(space, width, height) {
-      const stamp = performance.now();
-      if (!hudRects || stamp - hudRectsAt > 250 || hudRectsFor !== `${width}x${height}`) {
-        hudRects = [...document.querySelectorAll('#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay')]
-          .map(panel => panel.getBoundingClientRect());
-        hudRectsAt = stamp; hudRectsFor = `${width}x${height}`;
-      }
-      for (const r of hudRects) if (r.width && r.height) space.take(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4, -1);
     },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
     drawRoads(context, project) {

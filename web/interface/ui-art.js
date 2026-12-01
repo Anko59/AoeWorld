@@ -1,5 +1,5 @@
 import { frame, FRAME_SPECS } from '/interface/panel-frame.js';
-import { portraitIds, trainingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
+import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
@@ -25,6 +25,28 @@ export function kindSprite(kind, size = 64) {
     if (sprite) sprites.set(key, sprite);
   }
   return sprites.get(key) ?? null;
+}
+
+// Prepare the small map portraits while each sheet is decoded. Firefox can
+// discard idle image pixels, so drawing that sheet on a later zoom would put a
+// full atlas decode inside the animation callback.
+async function prepareMapPortraits(data) {
+  const pages = new Map();
+  for (const [kinds, size] of [[trainingKinds, 64], [buildingKinds, 96]]) {
+    for (const kind of kinds) {
+      const art = data.units?.[portraitIds[kind]];
+      if (!art) continue;
+      if (!pages.has(art.page)) pages.set(art.page, []);
+      pages.get(art.page).push([kind, size, art]);
+    }
+  }
+  for (const [page, portraits] of pages) {
+    await pageImages.get(page).decode();
+    for (const [kind, size, art] of portraits) {
+      const sprite = cropCanvas(art, undefined, [size, size]);
+      if (sprite) sprites.set(`${kind}:${size}`, sprite);
+    }
+  }
 }
 
 export const panelCrop = (role, region) => cropCanvas(catalog?.panels?.[role], region)?.toDataURL() ?? '';
@@ -121,6 +143,7 @@ export function initArt() {
     await Promise.all([...new Set(arts.map(art=>art.page))].map(page=>new Promise((resolve,reject)=>{
       const image=new Image(); image.onload=()=>{pageImages.set(page,image);resolve();}; image.onerror=reject; image.src=`/asset-pack/${page}`;
     })));
+    await prepareMapPortraits(data);
     catalog=data;
     const buttonFace = await panelUrl('button');
     if (buttonFace) document.documentElement.style.setProperty('--ui-button-image', `url('${buttonFace}')`);

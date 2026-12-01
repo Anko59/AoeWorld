@@ -108,7 +108,7 @@ test("only one actor scan is needed across camera animation frames", async ({
     }),
   );
   await page.goto("/landscape-test");
-  const scans = await page.evaluate(async (frame) => {
+  const work = await page.evaluate(async (frame) => {
     Object.defineProperty(performance, "now", { value: () => 42 });
     // @ts-expect-error Served browser module.
     const { initStrategic } = await import("/navigation/strategic.js");
@@ -123,11 +123,29 @@ test("only one actor scan is needed across camera animation frames", async ({
         revision: () => 1,
       },
     );
+    const scene = document.getElementById("scene");
+    const cockpit = document.getElementById("strategic-cockpit");
+    if (!scene || !cockpit)
+      throw new Error("Strategic scene or cockpit missing");
+    const width = scene.clientWidth;
+    const rect = cockpit.getBoundingClientRect.bind(cockpit);
+    let synchronousMeasurements = 0;
+    Object.defineProperty(scene, "clientWidth", {
+      get() {
+        synchronousMeasurements++;
+        return width;
+      },
+    });
+    cockpit.getBoundingClientRect = () => {
+      synchronousMeasurements++;
+      return rect();
+    };
     for (let i = 0; i < 12; i++) {
       frame[2] = 500 + i;
       s.frame(frame);
     }
-    return reads;
+    return { scans: reads, synchronousMeasurements };
   }, state);
-  expect(scans).toBe(1);
+  expect(work.scans).toBe(1);
+  expect(work.synchronousMeasurements).toBe(0);
 });
