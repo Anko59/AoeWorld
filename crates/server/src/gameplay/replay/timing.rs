@@ -54,6 +54,9 @@ enum Source {
         counter: Mutex<Counter>,
         thread: ThreadId,
     },
+    /// No hardware counter on this host (`perf_event_paranoid` above 2, no `PERFMON`, not Linux):
+    /// the replay plays on with thread CPU time and hashes, and counts no instruction.
+    Uncounted,
     #[cfg(test)]
     Fixture(AtomicU64),
 }
@@ -103,9 +106,12 @@ impl Probe {
         }))
     }
     pub(super) fn open() -> io::Result<Self> {
-        Ok(Self::new(Source::Hardware {
-            counter: Mutex::new(counter::pinned()?),
-            thread: thread::current().id(),
+        Ok(Self::new(match counter::pinned() {
+            Ok(counter) => Source::Hardware {
+                counter: Mutex::new(counter),
+                thread: thread::current().id(),
+            },
+            Err(_) => Source::Uncounted,
         }))
     }
     #[cfg(test)]
@@ -130,6 +136,9 @@ impl Probe {
         if let Source::Fixture(count) = &self.0.source {
             return Ok(count.fetch_add(100, Ordering::Relaxed));
         }
+        if let Source::Uncounted = self.0.source {
+            return Ok(0);
+        }
         Ok(self.hardware()?.read_count_and_time()?.count)
     }
     pub(super) fn sample(&self) -> io::Result<Sample> {
@@ -143,6 +152,9 @@ impl Probe {
         #[cfg(test)]
         if let Source::Fixture(_) = &self.0.source {
             return self.read();
+        }
+        if let Source::Uncounted = self.0.source {
+            return Ok(0);
         }
         let mut counter = self.hardware()?;
         counter.disable()?;

@@ -13,6 +13,14 @@ use std::{
 pub(crate) mod counter;
 mod timing;
 pub use timing::Timing;
+
+/// Whether this host gives the replay a hardware instruction counter; `Err` says why not. Without
+/// one a replay still plays and times its ticks, with every instruction count at zero.
+pub fn instruction_counter() -> std::result::Result<(), String> {
+    counter::pinned()
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 #[derive(Clone, Serialize, Deserialize)]
