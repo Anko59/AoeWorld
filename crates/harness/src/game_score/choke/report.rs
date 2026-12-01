@@ -117,13 +117,20 @@ fn detail(grid: &Grid, clear: &[u16], ground: &dyn Ground, saddle: Tile) -> Stri
 /// The necks of `ground` an army must file through: closing one makes the way between its sides
 /// much longer or shuts it. A good start for the benchmark has a few (`game_score::pool`).
 pub(in crate::game_score) fn necks(ground: &dyn Ground) -> usize {
+    neck_lines(ground).len()
+}
+
+/// The cross-sections of those necks: where a game played on `ground` is watched for jams
+/// (`traffic`).
+pub(in crate::game_score) fn neck_lines(ground: &dyn Ground) -> Vec<Corridor> {
     let grid = Grid::of(ground);
     let clear = clearance(&grid);
     let found = saddles(&grid, &clear, WIDEST, MIN_SIDE);
     distinct(&found)
         .into_iter()
         .filter_map(|saddle| keep(ground, &grid, &clear, saddle))
-        .count()
+        .map(|kept| kept.neck)
+        .collect()
 }
 
 /// One saddle for every sixteen tiles: neighbours are one neck seen twice.

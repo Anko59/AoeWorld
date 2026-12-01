@@ -157,6 +157,46 @@ pub(in crate::game_score) struct Crossing {
     pub all_arrived: bool,
 }
 
+/// What crossed the necks of the map in a game played from a stage (#1109, step 6): a line across
+/// every neck the survey keeps, a unit counted once per neck. Where armies queue to cross a river.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct Necks {
+    pub watched: u64,
+    /// Crossings of a neck line in the window, and the most in any one game minute of it.
+    pub crossed: u64,
+    pub crossed_per_minute_peak: u64,
+    /// The longest a unit stood still inside a neck, in the window (ticks).
+    pub standing_still_inside_ticks: u64,
+}
+
+/// The most of `value` over the rows of any one game minute: a sliding sum over the ticks.
+fn minute_peak(rows: &[TickRow], value: fn(&TickRow) -> u64) -> u64 {
+    let minute = super::TICKS_PER_MINUTE as usize;
+    let (mut inside, mut peak) = (0_u64, 0_u64);
+    for (index, row) in rows.iter().enumerate() {
+        inside += value(row);
+        if let Some(gone) = index.checked_sub(minute).and_then(|old| rows.get(old)) {
+            inside -= value(gone);
+        }
+        peak = peak.max(inside);
+    }
+    peak
+}
+
+/// The neck numbers of `rows`, for a run watched at the necks of its map.
+fn neck_numbers(rows: &[TickRow], last: &Sample) -> Option<Necks> {
+    Some(Necks {
+        watched: last.necks_watched?,
+        crossed: rows.iter().map(|row| row.neck_crossed).sum(),
+        crossed_per_minute_peak: minute_peak(rows, |row| row.neck_crossed),
+        standing_still_inside_ticks: rows
+            .iter()
+            .map(|row| row.neck_still_peak)
+            .max()
+            .unwrap_or(0),
+    })
+}
+
 /// The fight of the `battle` scenario, two armies that meet at the choke.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Battle {
@@ -185,6 +225,8 @@ pub(in crate::game_score) struct Service {
     pub choke: Option<Crossing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub battle: Option<Battle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub necks: Option<Necks>,
     /// What the scripted person received: a match only (#1109, step 3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewer: Option<Viewer>,
@@ -247,16 +289,7 @@ fn choke_numbers(rows: &[TickRow], from: u64, last: &Sample) -> Option<(Crossing
         .iter()
         .rfind(crossing)
         .map(|(index, _)| tick_of(*index));
-    // The most crossings in any game minute: a sliding sum over the ticks.
-    let minute = super::TICKS_PER_MINUTE as usize;
-    let (mut inside, mut peak) = (0_u64, 0_u64);
-    for (index, row) in rows.iter().enumerate() {
-        inside += row.crossed;
-        if index >= minute {
-            inside -= rows[index - minute].crossed;
-        }
-        peak = peak.max(inside);
-    }
+    let peak = minute_peak(rows, |row| row.crossed);
     let arrived = totals.at_goal;
     let crossing = Crossing {
         units_sent: totals.sent,
@@ -370,6 +403,7 @@ pub(in crate::game_score) fn service(
         bytes_per_tick: row.viewer_bytes / (rows.len() as u64).max(1),
     });
     Ok(Service {
+        necks: neck_numbers(rows, last),
         viewer,
         choke,
         battle: battle.flatten(),

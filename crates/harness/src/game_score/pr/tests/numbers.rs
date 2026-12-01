@@ -54,11 +54,12 @@ fn costs_come_before_effects_and_runner_timings_last() {
 fn exposed() -> Vec<String> {
     use crate::game_score::{
         counters::{ISSUERS, IssuerTotals},
-        windows::{Battle, Cost, Crossing, Efficiency, Service, Viewer},
+        windows::{Battle, Cost, Crossing, Efficiency, Necks, Service, Viewer},
     };
     let mut service = Service {
         choke: Some(Crossing::default()),
         battle: Some(Battle::default()),
+        necks: Some(Necks::default()),
         viewer: Some(Viewer::default()),
         ..Service::default()
     };
@@ -211,7 +212,7 @@ fn the_floor_of_a_move_is_a_few_ticks_for_a_delay_and_ten_for_the_rest() {
 fn the_names_a_declaration_may_use_are_listed_in_the_order_of_the_table() {
     let names = declarable();
     assert_eq!(names.first(), Some(&"cost-per-arrival"));
-    assert_eq!(names.len(), 23);
+    assert_eq!(names.len(), 26);
     assert!(names.contains(&"cost-per-unit"));
     for staged in [
         "crossed",
@@ -219,6 +220,9 @@ fn the_names_a_declaration_may_use_are_listed_in_the_order_of_the_table() {
         "last-crossing",
         "still-inside",
         "first-blow",
+        "neck-crossed",
+        "neck-crossing-rate",
+        "neck-still-inside",
     ] {
         assert!(names.contains(&staged), "{staged}");
     }

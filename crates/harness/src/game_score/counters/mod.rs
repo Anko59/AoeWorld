@@ -14,7 +14,7 @@ mod tests;
 pub(super) use row::{Delay, Events, GeneralTotals, StewardTotals, TickRow};
 pub(super) use sample::{ISSUERS, IssuerTotals, RouteTotals, Sample};
 
-use super::choke::{Choke, ChokeWatch, Moves, Walker};
+use super::choke::{Choke, ChokeWatch, Corridor, Moves, Traffic, Walker};
 use aoe_core::PlayerId;
 use aoe_simulation::GameWorld;
 use arrival::{Orders, Seen};
@@ -33,6 +33,8 @@ pub(super) struct Recorder {
     /// The watch at the choke of a staged scenario, and the units that fought for the first time
     /// since the last row (told by `blows`, which the driver calls after each tick).
     choke: Option<ChokeWatch>,
+    /// The watch at the necks of the map, in a game played from a stage.
+    traffic: Option<Traffic>,
     fighters_new: u64,
     /// One row per played tick: `rows[n - 1]` is tick `n`.
     pub rows: Vec<TickRow>,
@@ -50,6 +52,7 @@ impl Recorder {
             max_building: 0,
             buildings_born: 0,
             choke: None,
+            traffic: None,
             fighters_new: 0,
             rows: Vec::new(),
             samples: Vec::new(),
@@ -61,6 +64,12 @@ impl Recorder {
     /// `start`.
     pub fn stage(&mut self, choke: &Choke) {
         self.choke = Some(ChokeWatch::new(choke));
+    }
+
+    /// Watches the lines across `necks` as well: crossings and standing still inside a neck. Call
+    /// it before `start`.
+    pub fn watch_necks(&mut self, necks: &[Corridor]) {
+        self.traffic = Some(Traffic::new(necks));
     }
 
     /// The hits of the tick just played, as (attacker, target) pairs, for the next row. The
@@ -102,6 +111,7 @@ impl Recorder {
         self.buildings_born += self.count_new_buildings(world);
         let mut sample = sample::capture(world, self.seats, self.buildings_born);
         sample.choke = self.choke.as_ref().map(ChokeWatch::totals);
+        sample.necks_watched = self.traffic.as_ref().map(|traffic| traffic.len() as u64);
         self.samples.push(sample);
     }
 
@@ -130,6 +140,7 @@ impl Recorder {
         row.income_faults = u64::from(fault);
         let mut highest = self.max_unit;
         let mut moves = Moves::default();
+        let mut necks = Moves::default();
         for unit in world.units() {
             if unit.id.0 > self.max_unit {
                 row.units_born += 1;
@@ -158,6 +169,19 @@ impl Recorder {
                     &mut moves,
                 );
             }
+            if let Some(traffic) = &mut self.traffic {
+                traffic.see(
+                    Walker {
+                        id: unit.id.0,
+                        seat: unit.player.0,
+                        position: (unit.position.x, unit.position.y),
+                        stepped: unit.position != unit.previous_position,
+                        goal,
+                        alive: unit.hp > 0,
+                    },
+                    &mut necks,
+                );
+            }
             if unit.hp == 0 {
                 continue;
             }
@@ -173,6 +197,8 @@ impl Recorder {
         self.orders.finish(tick, &mut row, &mut self.events);
         row.crossed = moves.crossed;
         row.still_inside_peak = moves.still_peak;
+        row.neck_crossed = necks.crossed;
+        row.neck_still_peak = necks.still_peak;
         row.alive_by_seat = moves.alive;
         row.fighters_new = std::mem::take(&mut self.fighters_new);
         row

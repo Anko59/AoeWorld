@@ -76,6 +76,9 @@ pub(in crate::game_score) struct Sample {
     pub buildings_born: u64,
     /// What the watch at the choke counts, in the staged scenarios; `None` elsewhere.
     pub choke: Option<ChokeTotals>,
+    /// The necks of the map watched, in a game played from a stage; `None` elsewhere.
+    #[serde(default)]
+    pub necks_watched: Option<u64>,
     /// Resident memory of the process now, MiB: wall-clock noise, not game.
     pub resident_mib: u64,
 }
@@ -124,6 +127,7 @@ pub(in crate::game_score) fn capture(
         losses,
         buildings_born,
         choke: None,
+        necks_watched: None,
         resident_mib: memory()["rss_mib"].as_u64().unwrap_or(0),
     }
 }

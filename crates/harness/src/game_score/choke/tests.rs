@@ -351,3 +351,51 @@ fn the_survey_lists_the_necks_an_army_has_to_use_with_a_picture_and_the_detail_a
     let sealed = survey(&Rooms { door_open: false }, &[]);
     assert!(sealed.contains("0 kept"), "{sealed}");
 }
+
+#[test]
+fn the_traffic_counts_a_crossing_of_any_neck_and_ignores_units_far_from_every_neck() {
+    let neck = Corridor {
+        ends: ((10, 20), (14, 20)),
+        width: 3,
+        length: 4,
+        flow: (0, 1),
+    };
+    let mut traffic = Traffic::new(&[neck]);
+    assert_eq!(traffic.len(), 1);
+    let at = |x: i64, y: i64| ((x * TILE + TILE / 2) as i32, (y * TILE + TILE / 2) as i32);
+    let walker = |id: u32, position: (i32, i32), stepped: bool| Walker {
+        id,
+        seat: 3,
+        position,
+        stepped,
+        goal: None,
+        alive: true,
+    };
+    let mut crossed = 0;
+    for y in 17..=23 {
+        let mut moves = Moves::default();
+        traffic.see(walker(1, at(12, y), true), &mut moves);
+        traffic.see(walker(2, at(900, 900 + y), true), &mut moves);
+        crossed += moves.crossed;
+    }
+    assert_eq!(crossed, 1, "one unit across the line, once");
+    // A unit with an order that stands inside the neck is jammed: its stand still grows with every
+    // tick. One parked or at work there, with no order, is not waiting to cross.
+    let (mut jammed, mut parked) = (0, 0);
+    for _ in 0..5 {
+        let mut moves = Moves::default();
+        traffic.see(
+            Walker {
+                goal: Some(at(12, 40)),
+                ..walker(3, at(12, 21), false)
+            },
+            &mut moves,
+        );
+        jammed = moves.still_peak;
+        let mut moves = Moves::default();
+        traffic.see(walker(4, at(11, 21), false), &mut moves);
+        parked = moves.still_peak;
+    }
+    assert!(jammed >= 4, "{jammed}");
+    assert_eq!(parked, 0);
+}
