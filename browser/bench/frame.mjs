@@ -1,5 +1,5 @@
 /* global window, navigator, document, performance, setTimeout */
-import { chromium } from "@playwright/test";
+import { chromium, firefox } from "@playwright/test";
 import { Buffer } from "node:buffer";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,14 +12,21 @@ const [inputPath, outputPath, recording] = process.argv.slice(2);
 const input = JSON.parse(await fs.readFile(inputPath, "utf8"));
 const privatePkg = input.client_package_directory;
 const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
-const browser = await chromium.launch({
-  headless: true,
-  args: [
-    "--no-sandbox",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-  ],
-});
+// Chromium renders WebGL2 with SwiftShader; Firefox with its own software path.
+const browser =
+  input.browser === "firefox"
+    ? await firefox.launch({
+        headless: true,
+        firefoxUserPrefs: { "webgl.force-enabled": true },
+      })
+    : await chromium.launch({
+        headless: true,
+        args: [
+          "--no-sandbox",
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+        ],
+      });
 try {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },

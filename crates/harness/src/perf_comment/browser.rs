@@ -38,9 +38,11 @@ pub(crate) fn known() -> Result<Vec<Known>, String> {
 pub(crate) struct Browser {
     /// The map package the camera moved over: the numbers of two maps are not compared.
     pub(crate) package: String,
+    /// The frames of the camera script.
+    pub(crate) frames: u64,
     /// The runs gave the same counters within 1%.
     pub(crate) repeatable: bool,
-    /// Each counter's mean per frame.
+    /// Each counter's mean per frame; the comment shows it over the whole script.
     pub(crate) counters: BTreeMap<String, f64>,
 }
 
@@ -65,15 +67,23 @@ pub(crate) fn lines(devs: &[Option<&Browser>], pr: Option<&Browser>) -> Vec<Line
     };
     let dev = devs.iter().flatten().find(|dev| dev.package == pr.package);
     let map = &pr.package[..8.min(pr.package.len())];
+    let script = format!("Chromium, {}-frame script, map {map}", pr.frames);
+    let dev = dev.filter(|dev| dev.frames == pr.frames);
     let note = if !pr.repeatable {
-        format!("Chromium, map {map}: the runs differ by more than 1%")
+        format!("{script}: the runs differ by more than 1%")
     } else if dev.is_none() {
-        format!("Chromium, map {map}: no recent `dev` run on this map")
+        format!("{script}: no recent `dev` run on this map")
     } else {
-        format!("Chromium, map {map}")
+        script
     };
-    let pick =
-        |browser: &Browser, counter: &str| browser.counters.get(counter).map(|v| v.round() as u64);
+    // Over the whole script: a counter under one per frame (a scene build every eighth frame)
+    // would round to zero per frame.
+    let pick = |browser: &Browser, counter: &str| {
+        browser
+            .counters
+            .get(counter)
+            .map(|mean| (mean * browser.frames as f64).round() as u64)
+    };
     known
         .iter()
         .map(|row| Line {
