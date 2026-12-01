@@ -322,6 +322,7 @@ impl GameplayService {
                 office_zones: Default::default(),
                 vision_revision: None,
                 resource_vision_revision: None,
+                rust_ai: false,
                 command_tick: None,
                 resident_resources: Vec::new(),
             },

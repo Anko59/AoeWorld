@@ -242,7 +242,7 @@ fn a_scout_survey_finds_nearby_deer_in_each_seeded_flat_village() {
 }
 
 #[path = "tests/ai_seats.rs"]
-mod ai_seats;
+pub(crate) mod ai_seats;
 #[path = "tests/headless.rs"]
 mod headless;
 #[path = "tests/passes.rs"]

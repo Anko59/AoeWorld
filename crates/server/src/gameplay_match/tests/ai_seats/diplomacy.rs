@@ -7,10 +7,8 @@ async fn diplomacy_orders_reach_a_rust_seat_and_it_accepts_peaceful_offers() {
 
     let state = match_state(7).await;
     let game = state.gameplay.read().await.clone();
-    assert_eq!(
-        crate::gameplay_match::play_ai_seats(&state, AiRuntime::Rust).await,
-        2
-    );
+    let mut seats = SteppedSeats::new(&state, &game).await;
+    assert_eq!(seats.len(), 2);
     let human = PlayerId(0);
     let first = PlayerId(1);
     let second = PlayerId(2);
@@ -33,6 +31,7 @@ async fn diplomacy_orders_reach_a_rust_seat_and_it_accepts_peaceful_offers() {
         .await;
     }
     for _ in 0..80 {
+        seats.before_tick(&game).await;
         game.tick().await;
         if game.world.read().await.diplomatic_stance(human, first) == DiplomaticStance::Ally {
             break;
@@ -74,10 +73,8 @@ async fn rust_ai_answers_requests_and_hands_over_the_demo_after_conquest() {
     let game =
         crate::gameplay::GameplayService::diplomacy_conquest_demo(aoe_core::Seed(7)).unwrap();
     *state.gameplay.write().await = game.clone();
-    assert_eq!(
-        crate::gameplay_match::play_ai_seats(&state, AiRuntime::Rust).await,
-        1
-    );
+    let mut seats = SteppedSeats::new(&state, &game).await;
+    assert_eq!(seats.len(), 1);
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let (session, _) = game.register(None, tx).await;
     game.set_paused(false);
@@ -104,6 +101,7 @@ async fn rust_ai_answers_requests_and_hands_over_the_demo_after_conquest() {
         .await;
         let mut answered = false;
         for _ in 0..160 {
+            seats.before_tick(&game).await;
             game.tick().await;
             while rx.try_recv().is_ok() {}
             if game.world.read().await.diplomacy_log(human).iter().any(|entry|
@@ -125,6 +123,7 @@ async fn rust_ai_answers_requests_and_hands_over_the_demo_after_conquest() {
     )
     .await;
     for _ in 0..480 {
+        seats.before_tick(&game).await;
         game.tick().await;
         while rx.try_recv().is_ok() {}
         if game.world.read().await.surrendered_to(ai).is_some() {

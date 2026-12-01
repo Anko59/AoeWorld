@@ -4,15 +4,12 @@
 //! - `crate::config::AiRuntime { Python, Rust }` (`Debug`, `PartialEq`, `Copy`)
 //!   and `Config::ai_runtime_from(Option<&str>) -> Result<AiRuntime, String>`,
 //!   the parser behind `Config::ai_runtime_from_env`; unset means `Rust`.
-//! - `crate::gameplay_match::play_ai_seats(&AppState, AiRuntime) -> usize`
-//!   seats every non-human slot of the state's current match in process and
-//!   returns how many; with `Python` it seats none. The current match then
-//!   decides inside `GameplayService::tick` / `tick_overlapped`.
 //! - `GameplayService::ai_order_log() -> Vec<AppliedOrder>` lists every order
 //!   an in-process seat had applied, in application order, with the tick it
 //!   was applied on (`tick: u64`) and its seat (`player: PlayerId`); the type
 //!   is `Clone + Debug + PartialEq`.
 //! - `aoe_simulation::OrderIssuer::RustAi` labels those orders.
+use super::super::ai_seats::SteppedSeats;
 use super::*;
 use crate::config::AiRuntime;
 use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
@@ -21,7 +18,7 @@ use aoe_simulation::{BuildingKind, OrderIssuer, UnitKind};
 /// Slot 0 is the person (never played in process); slots 1 and 2 are AI.
 const SEATS: [bool; 3] = [true, false, false];
 
-async fn match_state(seed: u64) -> AppState {
+pub(crate) async fn match_state(seed: u64) -> AppState {
     let config = crate::Config {
         bind: "127.0.0.1:0".parse().expect("address"),
         scenario: aoe_scenario::SMOKE,
@@ -58,17 +55,6 @@ async fn match_state(seed: u64) -> AppState {
     state
 }
 
-/// The seeded match with its seats chosen by `runtime`, stepped `ticks` times.
-async fn play(runtime: AiRuntime, seed: u64, ticks: u32, overlapped: bool) -> (AppState, usize) {
-    let state = match_state(seed).await;
-    let seated = crate::gameplay_match::play_ai_seats(&state, runtime).await;
-    let gameplay = state.gameplay.read().await.clone();
-    for _ in 0..ticks {
-        gameplay.tick_overlapped(overlapped).await;
-    }
-    (state, seated)
-}
-
 #[test]
 fn the_runtime_setting_names_rust_or_python_and_defaults_to_rust() {
     use crate::Config;
@@ -85,9 +71,11 @@ fn the_runtime_setting_names_rust_or_python_and_defaults_to_rust() {
 
 #[tokio::test]
 async fn with_the_python_runtime_no_seat_is_played_in_process() {
-    let (state, seated) = play(AiRuntime::Python, 7, 60, false).await;
+    let state = match_state(7).await;
+    let seated = crate::gameplay_match::play_ai_seats(&state, AiRuntime::Python).await;
     assert_eq!(seated, 0);
     let gameplay = state.gameplay.read().await.clone();
+    gameplay.tick().await;
     assert!(gameplay.ai_order_log().is_empty());
     let world = gameplay.world.read().await;
     assert_eq!(
@@ -99,12 +87,13 @@ async fn with_the_python_runtime_no_seat_is_played_in_process() {
 #[tokio::test]
 async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
     let state = match_state(7).await;
-    let seated = crate::gameplay_match::play_ai_seats(&state, AiRuntime::Rust).await;
-    assert_eq!(seated, 2, "both AI slots, not the person's");
     let gameplay = state.gameplay.read().await.clone();
+    let mut seats = SteppedSeats::new(&state, &gameplay).await;
+    assert_eq!(seats.len(), 2, "both AI slots, not the person's");
     let ai = aoe_core::PlayerId(1);
     let mut trained = false;
     for _ in 0..400 {
+        seats.before_tick(&gameplay).await;
         gameplay.tick().await;
         let world = gameplay.world.read().await;
         trained |= world.buildings().any(|building| {
@@ -137,88 +126,22 @@ async fn the_rust_ai_gathers_and_trains_villagers_inside_the_server() {
 }
 
 #[tokio::test]
-async fn two_runs_of_one_seed_give_identical_order_logs_and_world_hashes() {
-    let outcome = |(state, _): (AppState, usize)| async move {
+async fn the_headless_driver_provides_repeatable_orders_and_world_hashes() {
+    async fn outcome() -> (Vec<crate::gameplay_match::AppliedOrder>, [u8; 32]) {
+        let state = match_state(7).await;
         let gameplay = state.gameplay.read().await.clone();
+        let mut seats = SteppedSeats::new(&state, &gameplay).await;
+        for _ in 0..300 {
+            seats.before_tick(&gameplay).await;
+            gameplay.tick().await;
+        }
         let hash = gameplay.world.read().await.canonical_hash();
         (gameplay.ai_order_log(), hash)
-    };
-    let first = outcome(play(AiRuntime::Rust, 7, 300, false).await).await;
-    let second = outcome(play(AiRuntime::Rust, 7, 300, false).await).await;
+    }
+    let first = outcome().await;
     assert!(!first.0.is_empty(), "the seats gave no orders");
-    assert_eq!(first.0, second.0);
-    assert_eq!(first.1, second.1);
+    assert_eq!(first, outcome().await);
 }
-
-#[tokio::test]
-async fn a_server_behind_its_clock_applies_the_same_orders_on_the_same_ticks() {
-    let outcome = |(state, _): (AppState, usize)| async move {
-        let gameplay = state.gameplay.read().await.clone();
-        let hash = gameplay.world.read().await.canonical_hash();
-        (gameplay.ai_order_log(), hash)
-    };
-    let steady = outcome(play(AiRuntime::Rust, 7, 300, false).await).await;
-    let behind = outcome(play(AiRuntime::Rust, 7, 300, true).await).await;
-    assert!(!steady.0.is_empty());
-    assert_eq!(
-        steady.0, behind.0,
-        "orders moved when the server fell behind"
-    );
-    assert_eq!(steady.1, behind.1);
-}
-
-#[tokio::test]
-async fn each_seats_orders_land_on_its_own_fixed_tick_in_seat_order() {
-    let (state, _) = play(AiRuntime::Rust, 7, 300, false).await;
-    let gameplay = state.gameplay.read().await.clone();
-    // A decision every half game second: `tick_hz / 2` ticks apart.
-    let period = u64::from(gameplay.world.read().await.config().tick_hz) / 2;
-    let log = gameplay.ai_order_log();
-    assert!(!log.is_empty());
-    // Each seat decides on its own phase of the period, so the seats' order
-    // bursts are spread over its ticks; one seat always lands on one offset.
-    let mut offsets = std::collections::BTreeMap::<_, std::collections::BTreeSet<_>>::new();
-    for order in &log {
-        offsets
-            .entry(order.player)
-            .or_default()
-            .insert(order.tick % period);
-    }
-    for (player, seen) in &offsets {
-        assert_eq!(
-            seen.len(),
-            1,
-            "player {player:?} landed at offsets {seen:?} of the period"
-        );
-    }
-    let phases: std::collections::BTreeSet<_> = offsets.values().flatten().collect();
-    assert!(
-        phases.len() > 1,
-        "every seat decided on one tick: {phases:?}"
-    );
-    for pair in log.windows(2) {
-        assert!(
-            (pair[0].tick, pair[0].player) <= (pair[1].tick, pair[1].player),
-            "seat order broken: {:?} before {:?}",
-            pair[0],
-            pair[1]
-        );
-    }
-}
-
-// ----- review findings of slice 1 (#1080): F4 and F2 ---------------------------
-//
-// More of the interface these tests pin, for the implementer:
-// - F4: `crate::maps::terrain_chunk_queued(&AppState, terrain_cache::Key) ->
-//   Result<CompactChunk, StatusCode>` returns the same chunk as
-//   `maps::terrain_chunk(state, key, false)` but, when the preparation lanes
-//   are full, waits its turn in the queue instead of answering 503, and the
-//   seats' `fetch` calls it (no retry loop).
-// - F2: `rust_ai_perf()["tick_thread"]` keeps `ticks`, `cpu_us_per_tick` and
-//   `instructions_per_tick` and gains four sections, `feed`, `chunk_waits`,
-//   `join` and `settle`, each `{ "calls": u64, "wall_us_per_tick": f64 }`: the
-//   times the tick's thread entered that wait and the wall time spent in it per
-//   tick (null before the first tick).
 
 /// Lets the jobs holding the preparation lanes finish, also when a test fails.
 struct Release(std::sync::Arc<std::sync::atomic::AtomicBool>);
@@ -274,8 +197,9 @@ async fn a_seats_chunk_waits_in_the_queue_when_the_preparation_lanes_are_full() 
         "the chunk route still refuses a full queue"
     );
     let queued = tokio::spawn({
-        let (state, key) = (state.clone(), key.clone());
-        async move { crate::maps::terrain_chunk_queued(&state, key).await }
+        let source = crate::maps::ChunkSource::new(&state);
+        let (game, key) = (gameplay.clone(), key.clone());
+        async move { source.queued(&game, key).await }
     });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(
@@ -292,45 +216,6 @@ async fn a_seats_chunk_waits_in_the_queue_when_the_preparation_lanes_are_full() 
         Ok(chunk),
         crate::maps::terrain_chunk(&state, key, false).await,
         "the same data as the chunk route"
-    );
-}
-
-#[tokio::test]
-async fn the_tick_threads_seat_costs_are_reported_separately() {
-    let (state, _) = play(AiRuntime::Rust, 7, 120, false).await;
-    let gameplay = state.gameplay.read().await.clone();
-    let perf = gameplay.rust_ai_perf();
-    let tick_thread = &perf["tick_thread"];
-    let ticks = tick_thread["ticks"].as_u64().expect("ticks");
-    assert!(ticks > 0);
-    for section in ["feed", "chunk_waits", "join", "settle"] {
-        let entry = &tick_thread[section];
-        assert!(
-            entry.is_object(),
-            "tick_thread.{section} is missing: {perf}"
-        );
-        assert!(entry["calls"].is_u64(), "{section}.calls: {perf}");
-        assert!(
-            entry["wall_us_per_tick"]
-                .as_f64()
-                .is_some_and(|us| us >= 0.0),
-            "{section}.wall_us_per_tick: {perf}"
-        );
-    }
-    assert_eq!(
-        tick_thread["feed"]["calls"].as_u64(),
-        Some(ticks),
-        "every tick applies what was delivered to the seats"
-    );
-    assert!(
-        tick_thread["join"]["calls"].as_u64().is_some_and(|n| n > 0),
-        "the decisions' join is counted: {perf}"
-    );
-    assert!(
-        tick_thread["chunk_waits"]["calls"]
-            .as_u64()
-            .is_some_and(|n| n > 0),
-        "the chunk waits are counted: {perf}"
     );
 }
 

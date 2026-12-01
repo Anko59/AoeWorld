@@ -1,16 +1,17 @@
 //! A match played without HTTP, a socket or a clock: the way in for the game
 //! score (`aoe-harness game-score`, docs/scale/game-score.md).
 //!
-//! It does what `POST /match` does for a known map package, through the same
-//! `launch` and `install`, and leaves the loop to the caller: every call of
+//! It uses the same match launcher as `POST /match` for a known map package
+//! and leaves the loop to the caller: every call of
 //! `HeadlessMatch::tick` is one `GameplayService::tick`, whenever the caller
 //! wants it. Every slot is an AI seat played by the Rust AI in process, except
-//! slot 0 when the plan asks for a person (`human`).
+//! slot 0 when the plan asks for a person (`human`). This driver schedules
+//! those seats explicitly so game-score histories can be compared.
 mod human;
 mod stage;
 
-use super::{MatchRules, StartUnits, install, launch};
-use crate::{AiRuntime, AppState, Config, GameplayService};
+use super::{MatchRules, StartUnits, ai_seats::SteppedSeats, launch};
+use crate::{AppState, Config, GameplayService};
 use aoe_map::{EnvironmentPageProvider, MapPackage};
 use aoe_simulation::GameWorld;
 pub use human::Delivered;
@@ -60,8 +61,7 @@ pub struct HeadlessError(String);
 
 /// A running match with nobody connected.
 pub struct HeadlessMatch {
-    /// Held for the seats, which fetch their map chunks through it.
-    _state: AppState,
+    seats: tokio::sync::Mutex<SteppedSeats>,
     gameplay: GameplayService,
     human: Option<tokio::sync::Mutex<human::Human>>,
 }
@@ -143,27 +143,35 @@ impl HeadlessMatch {
         let launched = launch(&state, package, humans, rules)
             .await
             .map_err(|(_, message)| HeadlessError(message))?;
-        launched.service.ai_seats.record_orders(plan.record_orders);
-        let gameplay = launched.service.clone();
-        install(&state, launched.service, AiRuntime::Rust).await;
+        Ok(Self::with_gameplay(&state, launched.service, plan).await)
+    }
+
+    async fn with_gameplay(
+        state: &AppState,
+        gameplay: GameplayService,
+        plan: &HeadlessPlan,
+    ) -> Self {
+        gameplay.ai_seats.record_orders(plan.record_orders);
+        let seats = tokio::sync::Mutex::new(SteppedSeats::new(state, &gameplay).await);
         let human = if plan.human {
             Some(tokio::sync::Mutex::new(human::Human::join(&gameplay).await))
         } else {
             None
         };
-        Ok(Self {
-            _state: state,
+        Self {
+            seats,
             gameplay,
             human,
-        })
+        }
     }
 
-    /// One tick, as the server's clock would call it; the person, if any,
-    /// moves its camera and gives its orders first, as its socket would.
+    /// Advances the scripted clients first, then calls the gameplay tick.
     pub async fn tick(&self) {
         if let Some(human) = &self.human {
             human.lock().await.act(&self.gameplay).await;
         }
+        let mut seats = self.seats.lock().await;
+        seats.before_tick(&self.gameplay).await;
         self.gameplay.tick().await;
     }
 

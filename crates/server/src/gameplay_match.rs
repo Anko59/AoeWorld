@@ -492,6 +492,8 @@ pub use stats::{TickProbe, TickStats};
 #[path = "gameplay_match/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::ai_seats::match_state as ai_test_state;
 
 #[path = "gameplay_match/warmup.rs"]
 mod warmup;

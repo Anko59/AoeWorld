@@ -2,6 +2,68 @@ use crate::GameplayService;
 use aoe_core::{Seed, WorldPosition};
 
 #[tokio::test]
+async fn replay_reproduces_recorded_orders_from_live_rust_seats() {
+    use crate::gameplay_match::{ai_test_state, play_ai_seats};
+    use std::time::Duration;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("live-ai.jsonl");
+    let state = ai_test_state(7).await;
+    let live = state.gameplay.read().await.clone();
+    live.start_recording(&path, 24).await.unwrap();
+    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 2);
+    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 0);
+    // Let the first order reach intake before running the remaining ticks as
+    // fast as possible. The recorded tick of each order is authoritative.
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if live.inspect_scale_world(|world| world.tick().0).await >= 12 {
+                panic!("no live AI order entered the recording");
+            }
+            live.tick().await;
+            if !live.ai_order_log().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    while live.inspect_scale_world(|world| world.tick().0).await < 24 {
+        live.tick().await;
+    }
+    let recording = super::Recording::read(&path).unwrap();
+    let perf = live.rust_ai_perf();
+    assert!(perf["decisions"].as_u64().unwrap() > 0);
+    for wait in ["feed", "chunk_waits", "join", "settle"] {
+        assert_eq!(perf["tick_thread"][wait]["calls"].as_u64(), Some(0));
+    }
+    assert!(recording.ticks.iter().any(|tick| !tick.commands.is_empty()));
+    assert!(
+        live.ai_order_log()
+            .iter()
+            .any(|order| { order.result == aoe_protocol::CommandResult::Accepted })
+    );
+
+    let fresh = ai_test_state(7).await;
+    let replay = fresh.gameplay.read().await.clone();
+    assert_eq!(
+        replay
+            .inspect_scale_world(|world| world.canonical_hash())
+            .await,
+        recording.initial_hash
+    );
+    for tick in &recording.ticks {
+        let hash = replay
+            .replay_step(tick, super::ReplayCounting::Uncounted, &mut |_| {})
+            .await
+            .unwrap();
+        assert_eq!(hash, tick.hash, "recorded tick {}", tick.tick);
+    }
+    assert!(replay.sessions.lock().await.is_empty());
+}
+
+#[tokio::test]
 async fn saved_recording_waits_for_ai_without_resuming_an_ordinary_paused_match() {
     let directory = tempfile::tempdir().unwrap();
     let service = GameplayService::new(Seed(3));

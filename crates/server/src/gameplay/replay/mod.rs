@@ -178,7 +178,7 @@ impl GameplayService {
     }
     pub(super) fn record_inputs(
         &self,
-        pending: &[(u64, PlayerId, super::PendingCommand)],
+        pending: &[super::tick::IntakeOrder],
     ) -> Option<Vec<RecordedCommand>> {
         self.recording
             .lock()
@@ -188,9 +188,9 @@ impl GameplayService {
             .map(|_| {
                 pending
                     .iter()
-                    .map(|(_, player, command)| RecordedCommand {
-                        player: *player,
-                        action: command.action.clone(),
+                    .map(|order| RecordedCommand {
+                        player: order.player,
+                        action: order.command.action.clone(),
                     })
                     .collect()
             })

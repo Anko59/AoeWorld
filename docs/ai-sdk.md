@@ -169,10 +169,15 @@ reports the phase (`opening_map`, `placing_villages`, `starting_ai`, `connecting
 when they exit, or when nobody has held the human seat for five minutes.
 
 `AOE_AI_RUNTIME=rust|python` (default `rust`) picks where AI seats play (skirmish, `POST /match`,
-`AOE_ARENA=1` arena): `rust` plays every AI slot in the server (`aoe-ai` over an `aoe_sdk::Mirror`: the
-same fog-filtered messages and order path as a socket client), its orders entering two ticks after their
-view, so a seeded match is reproducible; `python` is the hosts above, the tournament client. `make
-ai-compare` plays each seed with both; `make scale-match SCALE_MATCH_ARGS="--ai python"` uses Python.
+`AOE_ARENA=1` arena). In a live match, `rust` plays every AI slot on a dedicated,
+bounded pool. Each seat consumes the latest delivered fog-filtered view
+through its `aoe_sdk::Mirror` and submits orders through socket dispatch. The
+simulation applies the ready orders at intake and never joins a brain or awaits
+its terrain warm-ups. Live order arrival can vary. A recording captures the
+applied orders and their ticks so replay can reproduce the game. The arena and
+the headless game score step Rust seats explicitly for repeatable comparisons.
+`python` uses the hosts above. `make ai-compare` plays each seed with both, and
+`make scale-match SCALE_MATCH_ARGS="--ai python"` uses Python.
 
 ```sh
 AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepared at boot
@@ -462,39 +467,5 @@ writes a JSON report with per-bot drop and rejoin counters (the scale harness us
 
 ## Scale: one human and 99 AIs
 
-Design: a compact binary protocol (postcard, no JSON on the hot path); an interest-limited view
-per connection (own units always, foreign units, fog and wildlife only in the bot's window);
-per-player vision revisions and per-viewer economy and building views built once per tick; idle
-`Tick` messages dropped for AI slots (a heartbeat every half second); AI fog views at most once a
-second; one Rust runtime with two network threads for every connection of a Python process;
-`Fleet.wait` serving all bots from one Python thread. Capacities are sized per seat: 8,192
-buildings and 65,536 gatherer, builder, hunter and projectile slots per seat
-([capacities](scale/capacity.md)). A refused order says why: `REJECTED_WORLD_LIMIT` when a world
-capacity is reached, `REJECTED_ORDER_TOO_LARGE` for an oversized group or wall, and
-`REJECTED_QUEUE_FULL` only for a full order queue.
-
-Measured on the development machine (12 cores, shared with other work, release
-server, flat 900-tile map, `aoe-ai` bots at 2 decisions a second, one Python
-process):
-
-| | 30 AI + passive | 99 AI + 1 human slot, playing |
-| --- | --- | --- |
-| match creation (`POST /match`) | 28 s | 76-98 s |
-| all bots connected | under 1 s | 2.5-3.9 s |
-| server CPU for the sessions alone | 0.05 core, no missed ticks | |
-| 60 game seconds | | 91 s wall, server 1.0 core, Python 0.29 core |
-| errors, closed connections | | 0 |
-
-Reading it honestly: connecting and serving 100 slots is cheap (the networking layer is not the
-bottleneck: 30 connected passive clients cost 0.05 core), but with 99 AIs issuing orders the
-single-threaded simulation tick did not keep 20 Hz here (619 missed deadlines in 1,200 ticks, 0.66x
-real time); that cost is movement planning and gathering, which the simulation-scale work owns.
-Match creation spends about a second per village on site certification. The run covers a young
-economy (about four villagers each), so it demonstrates capacity and connection handling, not
-finished RTS performance or dedicated hardware qualification. Ad hoc scripts produced the numbers;
-they are not a gate.
-
-Limits: capacities and design are for 100 players; larger matches need larger
-maps (about 40x40 tiles per player) and a faster simulation tick. See
-[architecture](architecture.md) for the server and [performance](performance.md)
-for what is gated.
+See [AI SDK session scaling](scale/sdk-sessions.md) for the socket design and
+the original 99-seat measurements.

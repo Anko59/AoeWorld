@@ -18,6 +18,7 @@ pub(crate) struct Session {
     pub(crate) primary_unit_id: EntityId,
     /// AI slots get a higher order budget and quiet idle ticks.
     pub(crate) ai: bool,
+    pub(crate) rust_ai: bool,
     pub(crate) sender: mpsc::Sender<GameplayServerMessage>,
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,
@@ -49,7 +50,7 @@ pub(crate) struct Session {
     /// lists alone (a new point of view, fog switched).
     pub(crate) rebuild_buildings: bool,
     pub(crate) resource_vision_revision: Option<u64>,
-    /// Set for a seat played in process: its order budget refills by game
+    /// Set for a seat on the headless driver: its order budget refills by game
     /// ticks (the last one it was refilled on), not by the wall clock.
     pub(crate) command_tick: Option<u64>,
     pub(crate) resident_resources: Vec<aoe_protocol::ResourceAmount>,
