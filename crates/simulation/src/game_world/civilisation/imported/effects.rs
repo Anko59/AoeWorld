@@ -89,7 +89,7 @@ pub(super) fn set_display_values(mut combat: UnitCombat, values: [i64; 4]) -> Un
     combat
 }
 
-pub(super) fn project(
+pub(in crate::game_world::civilisation) fn project(
     combat: UnitCombat,
     effects: &[NativeUnitEffect],
     researched: u128,
@@ -153,9 +153,16 @@ impl GameWorld {
             let researched = self.player_economy(player).map_or(0, |p| p.researched);
             return hit_points(row.combat.hp, &row.stat_effects, researched);
         }
-        self.base_unit_stats(player, kind)
+        let base = self
+            .base_unit_stats(player, kind)
             .hp
-            .saturating_add(self.researched_hp_bonus(player, kind))
+            .saturating_add(self.researched_hp_bonus(player, kind));
+        let effects = self.age_unit_effects(player, kind);
+        if effects.is_empty() {
+            return base;
+        }
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        hit_points(base, effects, researched)
     }
 
     pub(crate) fn refresh_imported_research(

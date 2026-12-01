@@ -47,11 +47,21 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
       }),
     );
   }
-  await page.route("**/civilisations/match", (route) =>
+  await page.route(/\/civilisations\/match\/\d+$/, (route) =>
     route.fulfill({
       json: [
-        { player: 0, civilisation: 1 },
-        { player: 1, civilisation: 2 },
+        {
+          player: 0,
+          civilisation: 1,
+          name: roster[0].name,
+          emblem: roster[0].emblem,
+        },
+        {
+          player: 1,
+          civilisation: 2,
+          name: roster[1].name,
+          emblem: roster[1].emblem,
+        },
       ],
     }),
   );
@@ -80,6 +90,8 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
   await expect(playerEmblem).not.toHaveCSS("background-color", transparent);
   await page.getByText("Opponent civilisations").click();
   const opponentChoice = page.getByLabel("AI opponent 1 civilisation");
+  await expect(opponentChoice).toHaveValue("");
+  await expect(opponentChoice.locator("option:checked")).toHaveText("Random");
   await opponentChoice.selectOption({ label: roster[1].name });
   await page.getByRole("button", { name: "Start Game", exact: true }).click();
   await expect

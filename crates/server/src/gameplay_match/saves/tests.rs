@@ -22,6 +22,7 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
             .into_iter()
             .map(|id| {
                 let mut rules = CivilisationRules::new(id);
+                rules.set_name(format!("Civilisation {id}"));
                 let mut scout = *aoe_simulation::unit_combat(UnitKind::Scout);
                 scout.hp = 50 + id;
                 rules.set_unit(scout);
@@ -69,6 +70,10 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
         for (seat, expected) in resumed.slots.iter().zip(&rules.civilisations) {
             let restored = world.civilisation_rules(seat.player).unwrap();
             assert_eq!(restored, expected);
+            assert_eq!(
+                restored.name(),
+                Some(format!("Civilisation {}", expected.id()).as_str())
+            );
             assert_eq!(
                 world.unit(seat.primary_unit_id).unwrap().hp,
                 50 + expected.id()

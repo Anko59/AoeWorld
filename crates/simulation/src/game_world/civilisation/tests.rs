@@ -292,5 +292,6 @@ fn civilisation_movement_is_deterministic_across_worker_counts() {
     assert_eq!(run(1), run(4));
 }
 
+mod bonuses;
 mod native_combat;
 mod production;

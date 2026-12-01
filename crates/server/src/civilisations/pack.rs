@@ -2,6 +2,8 @@ use aoe_simulation::{Stockpile, civilisation::ImportedProjectile};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub type NativeEffectCommand = (u8, i16, i16, i16, f32);
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CivilisationPack {
@@ -21,6 +23,10 @@ pub struct Civilisation {
     pub tree: Vec<CivilisationTreeNode>,
     pub objects: BTreeMap<u16, NativeObject>,
     pub research: BTreeMap<u16, NativeResearch>,
+    /// Ordered commands for passive effects that start with the match.
+    pub passive: Vec<NativeEffectCommand>,
+    pub team: Vec<NativeEffectCommand>,
+    pub age_passive: [Vec<NativeEffectCommand>; 3],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]

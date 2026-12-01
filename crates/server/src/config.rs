@@ -46,8 +46,12 @@ pub struct SamplingProfile {
 
 impl Config {
     pub(crate) fn civilisation_pack_from_env() -> Option<PathBuf> {
-        (env::var("AOE_CIVILISATIONS").as_deref() == Ok("1"))
-            .then(|| PathBuf::from("local-assets/civilisations.json"))
+        let path = PathBuf::from("local-assets/civilisations.json");
+        match env::var("AOE_CIVILISATIONS").as_deref() {
+            Ok("0") => None,
+            Ok("1") => Some(path),
+            _ => path.is_file().then_some(path),
+        }
     }
     /// Local saved-match command recording; the benchmark owns these paths.
     pub(crate) fn command_recording_from_env() -> Result<Option<(PathBuf, usize)>, String> {

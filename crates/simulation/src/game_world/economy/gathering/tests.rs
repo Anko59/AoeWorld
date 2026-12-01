@@ -345,3 +345,54 @@ fn walking_resource_reach_follows_closed_and_reopened_ground() {
     }
     assert!(w.walking_resource_reachable(worker, resource));
 }
+
+#[test]
+fn civilisation_work_rates_distinguish_farms_hunts_herds_and_berries() {
+    use crate::civilisation::{CivilisationRules, GatherSource};
+    let mut world = GameWorld::new(WorldConfig::new(192, 192, Seed(11)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    let mut rules = CivilisationRules::new(8);
+    rules.set_gather_source_multiplier(GatherSource::Resource(ResourceKind::Food), 11_000);
+    rules.set_gather_source_multiplier(GatherSource::Farm, 12_300);
+    rules.set_gather_source_multiplier(GatherSource::Hunt, 14_000);
+    world.set_civilisation_rules(player, rules).unwrap();
+    let at = |x, y| position(TileCoord::new(x, y)).unwrap();
+    let villager = world.spawn_villager(player, at(30, 30)).unwrap();
+    let deer = world
+        .spawn_animal(crate::AnimalKind::Deer, at(32, 30))
+        .unwrap();
+    let sheep = world
+        .spawn_animal(crate::AnimalKind::Sheep, at(34, 30))
+        .unwrap();
+    let farm = world
+        .insert_building(
+            player,
+            crate::BuildingKind::Farm,
+            TileRect::from_xywh(50, 50, 3, 3),
+            true,
+        )
+        .unwrap();
+    let index = world.lookup[&villager];
+    let mut task = GatherTask::new(1, TileCoord::new(30, 30), ResourceKind::Food, None);
+    let (num, den) = world.gather_rate(player, ResourceKind::Food);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(num) * 10_000 / u64::from(den)
+    );
+    task.animal = Some(deer);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(crate::AnimalKind::Deer.rules().gather_hundredths) * 14_000
+    );
+    task.animal = Some(sheep);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(crate::AnimalKind::Sheep.rules().gather_hundredths) * 10_000
+    );
+    task.animal = None;
+    task.farm = Some(farm);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(crate::game_world::economy::farm::FARMER_WORK_HUNDREDTHS) * 12_300
+    );
+}

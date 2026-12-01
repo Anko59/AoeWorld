@@ -13,6 +13,7 @@ async fn skirmish_validates_and_applies_both_seats_before_village_placement() {
         json!({
             "id": id, "name": name, "era": "base", "emblem": format!("{}.png", "a".repeat(64)),
             "description": "Invented bonus", "starting_scout_id": null,
+            "passive": [], "team": [], "age_passive": [[], [], []],
             "tree": [
                 {"id": 448, "name": "Scout", "kind": "unit", "available": true},
                 {"id": 22, "name": "Loom", "kind": "tech", "available": loom}

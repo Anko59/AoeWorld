@@ -4,6 +4,9 @@ use aoe_core::PlayerId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod bonuses;
+pub use bonuses::GatherSource;
+pub(crate) use bonuses::TeamBonuses;
 mod damage;
 mod imported;
 pub use damage::NativeDamage;
@@ -51,6 +54,7 @@ pub struct ResearchBaseline {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct CivilisationRules {
     id: u16,
+    bonuses: bonuses::Bonuses,
     units: Vec<Option<UnitCombat>>,
     buildings: Vec<Option<BuildingBaseline>>,
     techs: Vec<Option<ResearchBaseline>>,
@@ -70,6 +74,7 @@ impl CivilisationRules {
     pub fn new(id: u16) -> Self {
         Self {
             id,
+            bonuses: bonuses::Bonuses::default(),
             units: vec![None; crate::UNIT_COMBAT.len()],
             buildings: vec![None; crate::BUILDING_RULES.len()],
             techs: vec![None; crate::TECH_RULES.len()],
@@ -277,7 +282,7 @@ impl CivilisationRules {
     }
 
     fn valid(&self) -> bool {
-        self.id != 0
+        self.bonuses.valid(self.id)
             && self
                 .starting_scout
                 .is_none_or(|kind| kind.is_imported() && self.unit_available(kind))
@@ -378,11 +383,8 @@ impl GameWorld {
             rules,
             digest: *blake3::hash(&bytes).as_bytes(),
         });
+        self.refresh_team_bonuses(player);
         Ok(())
-    }
-
-    pub fn civilisation_id(&self, player: PlayerId) -> Option<u16> {
-        self.civilisation_rules(player).map(CivilisationRules::id)
     }
 
     pub fn civilisation_rules(&self, player: PlayerId) -> Option<&CivilisationRules> {

@@ -11,6 +11,7 @@
   {"path": "viewer.bytes_per_tick", "label": "bytes sent to the person per tick", "kind": "cost", "better": "lower", "declare": "viewer-bytes"},
   {"path": "size.units", "label": "units alive at the end", "kind": "effect", "better": "neither", "headline": true},
   {"path": "size.buildings", "label": "buildings standing at the end", "kind": "effect", "better": "neither"},
+  {"path": "size.visible_tiles", "label": "visible tiles across seats at the end", "kind": "effect", "better": "neither"},
   {"path": "size.villagers", "label": "villagers at the end", "kind": "effect", "better": "neither"},
   {"path": "size.units_produced", "label": "units produced", "kind": "effect", "better": "neither"},
   {"path": "size.buildings_produced", "label": "buildings produced", "kind": "effect", "better": "neither"},

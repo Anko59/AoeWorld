@@ -31,23 +31,24 @@ AoE I ruleset has its own DAT and a separate roster.
 ```sh
 make assets-de-civilisations
 make assets-de-civilisations-art AOE_ASSET_PACK=local-assets/packs/<base-pack-hash>
-AOE_CIVILISATIONS=1 AOE_ASSET_PACK=local-assets/packs/<base-pack-hash> make dev
+make dev AOE_ASSET_PACK=local-assets/packs/<base-pack-hash>
 ```
 
 The import writes `local-assets/civilisations.json` and digest-named PNGs in
 `local-assets/civilisation-emblems/`. It reads the standard and Chronicles
 records, English civilisation and team bonus descriptions, and each playable
 tech tree. Keep these files local alongside the sprite pack. The server loads
-the catalogue once at startup when requested. It can run without it.
+the catalogue once at startup when the pack is present. Set
+`AOE_CIVILISATIONS=0` to run a local game using the generic rules.
 
 Choose a civilisation for yourself and each opponent in Game Setup. Random
 uses the match seed and seat order. A match uses one era's rules. Random
 draws within the named seats' era, or from the standard roster if every seat
-is Random. Saves keep the choice and compiled numeric rules, so restoring
-gameplay does not require the import files. The in-game
-tech tree uses the local catalogue for emblems, descriptions and the full
-availability list. The gameplay menu uses the saved or newly compiled
-rules for its own seat's costs and valid commands.
+is Random. Saves keep the name, choice and compiled numeric rules. The
+scoreboard, diplomacy list and the selected unit or building identify the
+civilisation of its owner. The local catalogue supplies emblems, descriptions
+and the full technology tree. The gameplay menu uses the saved or newly
+compiled rules for its own seat's costs and valid commands.
 
 The runtime assigns imported codes in DAT slot order within each era, with
 separate code ranges for land units, ships, and buildings. It uses the
@@ -82,8 +83,24 @@ using the DAT's icon indices. The measured overlay includes 4,047 building
 bindings and 213 unit icons. Its 241,393 streamed cells use 2,972,229,191
 compressed bytes. Rerun the art command after changing the local art catalogue.
 
-Slice 3 still covers passive team and civilisation modifiers and exceptional
-abilities. Slice 4 covers deliberate use of native production by AI planners.
+Passive effects use the DAT object or class targets. Supported effects cover
+villager gathering, including separate rates for farmers, hunters, shepherds
+and shore fishers, starting and age-up resources, baseline prices, health,
+attack, armour and technology availability. Recognized age prerequisites also
+enable unit health and attack modifiers at the corresponding advance. The
+simulation keeps damage already taken when a health modifier takes effect.
+Team unit and building sight and supported gather modifiers apply once per civilisation among
+the player and their mutual allies. They are recomputed when an alliance changes
+or a match is restored.
+
+The importer leaves out conditional commands that require an unsupported
+trigger. This includes building-annex and other hidden research dependencies,
+special unit abilities, enemy and neutral effects, and modifiers that would
+need new production or resource mechanics. Coupled work-rate and yield changes
+for Maya and Muisca are skipped together. Technologies marked as instant in the
+native tree keep their ordinary manual price when the grant is unsupported.
+Slice 4 covers
+deliberate use of native production by AI planners.
 
 [genieutils-py 0.1.2](https://pypi.org/project/genieutils-py/0.1.2/) read the
 local file independently and provided the layout reference. It is LGPLv3

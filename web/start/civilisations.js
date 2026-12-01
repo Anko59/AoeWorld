@@ -1,3 +1,5 @@
+import { playerCivilisation } from '/interface/diplomacy/civilisations.js';
+
 const ages = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 const groups = [['building', 'Buildings'], ['unit', 'Units'], ['tech', 'Technologies']];
 const storageKey = 'aoeworld.skirmish-civilisations';
@@ -175,9 +177,8 @@ export function initCivilisations(readJson) {
   search.addEventListener('input', render);
   dialog.addEventListener('close', () => focusReturn?.focus());
   el('setup-tech-tree')?.addEventListener('click', event => open(pick(picker), event.currentTarget));
-  button.addEventListener('click', async () => {
-    const seats = await get('/civilisations/match').catch(() => []);
-    if (!dialog.open) open(seats[0]?.civilisation, button);
+  button.addEventListener('click', () => {
+    if (!dialog.open) open(playerCivilisation(window.aoeDiplomacy?.viewer)?.civilisation, button);
   });
 
   return {

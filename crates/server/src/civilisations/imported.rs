@@ -12,7 +12,7 @@ use aoe_simulation::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-mod effects;
+pub(super) mod effects;
 mod slots;
 pub(super) use slots::Slots;
 use slots::{imported_building, imported_unit};

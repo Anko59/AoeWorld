@@ -2,8 +2,8 @@
 use super::*;
 use aoe_assets::dat::{Cost, de_civ::Location};
 use aoe_server::civilisations::{
-    Civilisation, CivilisationPack, CivilisationTreeNode, NativeCombat, NativeLocation,
-    NativeObject, NativeResearch, TreeKind,
+    Civilisation, CivilisationPack, CivilisationTreeNode, NativeCombat, NativeEffectCommand,
+    NativeLocation, NativeObject, NativeResearch, TreeKind,
 };
 use aoe_simulation::Stockpile;
 
@@ -38,6 +38,7 @@ pub(super) fn import(
                 .tech_tree_description_string_id
                 .and_then(|id| labels.get(&id))
                 .ok_or_else(|| format!("missing bonus description for {name}"))?;
+            let (passive, team, age_passive) = passive_commands(dat, id);
             Ok(Civilisation {
                 id: id.try_into()?,
                 emblem,
@@ -47,6 +48,9 @@ pub(super) fn import(
                 starting_scout_id: starting_scout(dat, id),
                 objects: objects(dat, id, &tree)?,
                 research: research(dat, &tree)?,
+                passive,
+                team,
+                age_passive,
                 tree,
             })
         })
@@ -66,6 +70,61 @@ pub(super) fn import(
         local.join(PACK).display(),
     );
     Ok(())
+}
+
+fn passive_commands(
+    dat: &Dat<impl AsRef<[u8]>>,
+    id: usize,
+) -> (
+    Vec<NativeEffectCommand>,
+    Vec<NativeEffectCommand>,
+    [Vec<NativeEffectCommand>; 3],
+) {
+    let civ = &dat.civs[id];
+    let tree = effect(dat, civ.tree_effect);
+    let team = effect(dat, civ.team_effect);
+    let tree_grants = auto_grants(&dat.techs, tree);
+    let mut passive: Vec<_> = tree
+        .into_iter()
+        .flat_map(|effect| effect.commands.iter().copied())
+        .collect();
+    let mut age_passive: [Vec<NativeEffectCommand>; 3] = Default::default();
+    for (index, tech) in dat.techs.iter().enumerate() {
+        if !(tree_grants.contains(&index) || (tech.civ == id as i16 && hidden(tech))) {
+            continue;
+        }
+        let Some(effect) = effect(dat, tech.effect) else {
+            continue;
+        };
+        match passive_age(tech) {
+            Some(0) => passive.extend(effect.commands.iter().copied()),
+            Some(age) => age_passive[age - 1].extend(effect.commands.iter().copied()),
+            None => {}
+        }
+    }
+    let teams = team
+        .into_iter()
+        .flat_map(|effect| effect.commands.iter().copied());
+    (passive, teams.collect(), age_passive)
+}
+
+fn passive_age(tech: &Tech) -> Option<usize> {
+    let prerequisites: BTreeSet<_> = tech
+        .requires
+        .iter()
+        .copied()
+        .filter(|&id| id >= 0)
+        .collect();
+    match (
+        tech.required_count,
+        prerequisites.into_iter().collect::<Vec<_>>().as_slice(),
+    ) {
+        (0, _) | (1, [104]) | (2, [307, 639]) => Some(0),
+        (1, [101]) => Some(1),
+        (1, [102]) => Some(2),
+        (1, [103]) => Some(3),
+        _ => None,
+    }
 }
 
 fn starting_scout(dat: &Dat<impl AsRef<[u8]>>, civ: usize) -> Option<u16> {

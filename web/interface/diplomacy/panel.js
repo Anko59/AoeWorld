@@ -1,4 +1,5 @@
 import { diplomacyMessages } from './messages.js';
+import { playerLabel } from './civilisations.js';
 import { icon } from '/interface/ui-art.js';
 import { actorColour } from '/minimap.js';
 
@@ -50,7 +51,8 @@ export function initDiplomacy() {
   const messages = diplomacyMessages(order, amount, resource, resources, panel);
   function row(player, stance, offer, colour, name, hasMarket) {
     const line = element('tr');
-    const label = element('th', name);
+    const label = element('th');
+    playerLabel(label, name, player);
     label.scope = 'row';
     label.className = 'diplomacy-name';
     label.style.setProperty('--seat-colour', actorColour(colour));
@@ -95,6 +97,7 @@ export function initDiplomacy() {
   window.aoeDiplomacy = {
     update(info, names, marks) {
       const [viewer, hasMarket, rate, width, height] = info;
+      this.viewer = viewer;
       const key = `${info.join(',')}/${JSON.stringify(Array.from(names))}`;
       toggle.disabled = names.length < 2;
       scores.hidden = names.length < 2;
@@ -113,7 +116,8 @@ export function initDiplomacy() {
           const [player, stance, offer, colour] = info.subarray(5 + i * 4, 9 + i * 4);
           const name = player === viewer ? 'You' : names[i] ?? `Player ${player + 1}`;
           seats.set(player, { name, stance });
-          const item = element('li', name);
+          const item = element('li');
+          playerLabel(item, name, player);
           item.className = 'diplomacy-name';
           item.style.setProperty('--seat-colour', actorColour(colour));
           players.push(item);

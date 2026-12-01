@@ -1,0 +1,174 @@
+use super::*;
+use aoe_core::{DiplomaticStance, TileRect};
+use aoe_map::ResourceKind;
+
+#[test]
+fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
+    let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let player = PlayerId(0);
+    let mut rules = CivilisationRules::new(8);
+    rules.set_age_unit_effects(
+        UnitKind::Knight,
+        vec![
+            NativeUnitEffect {
+                tech: Tech::FeudalAge,
+                stat: NativeUnitStat::HitPoints,
+                change: NativeStatChange::Multiply(12_000),
+            },
+            NativeUnitEffect {
+                tech: Tech::CastleAge,
+                stat: NativeUnitStat::Attack(4),
+                change: NativeStatChange::Add(200),
+            },
+        ],
+    );
+    world.set_civilisation_rules(player, rules).unwrap();
+    world
+        .initialize_village(player, TileCoord::new(30, 30))
+        .unwrap();
+    let knight = world
+        .spawn_kind(player, UnitKind::Knight, position(45, 45))
+        .unwrap();
+    let baseline = world.unit_stats(knight).unwrap();
+    let index = world.lookup[&knight];
+    world.units[index].state.hp -= 10;
+    let mut changed = Vec::new();
+    world.complete_research(player, Tech::FeudalAge, &mut changed);
+    let upgraded = world.unit(knight).unwrap();
+    assert_eq!(upgraded.max_hp, baseline.hp * 12 / 10);
+    assert_eq!(upgraded.hp, upgraded.max_hp - 10);
+    assert!(changed.contains(&knight));
+    assert_eq!(world.unit_stats(knight).unwrap().attack, baseline.attack);
+    let mut changed = Vec::new();
+    world.complete_research(player, Tech::CastleAge, &mut changed);
+    assert_eq!(
+        world.unit_stats(knight).unwrap().attack,
+        baseline.attack + 2
+    );
+    assert!(changed.contains(&knight));
+}
+
+#[test]
+fn civilisation_grants_starting_and_age_resources_once() {
+    let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let player = PlayerId(0);
+    let mut rules = CivilisationRules::new(8);
+    let mut starting = crate::VILLAGE_RULES.starting_stockpile;
+    starting.wood += 50;
+    rules.set_starting_stockpile(starting);
+    rules.set_age_resources(Age::Feudal, [0, 200, 0, 0]);
+    world.set_civilisation_rules(player, rules).unwrap();
+    world
+        .initialize_village(player, TileCoord::new(40, 40))
+        .unwrap();
+    assert_eq!(world.player_economy(player).unwrap().stockpile, starting);
+    world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(config).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    restored.complete_research(player, Tech::FeudalAge, &mut Vec::new());
+    starting.wood += 200;
+    assert_eq!(restored.player_economy(player).unwrap().stockpile, starting);
+}
+
+#[test]
+fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
+    let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let [a, b, c] = [PlayerId(0), PlayerId(1), PlayerId(2)];
+    let mut personal = CivilisationRules::new(4);
+    personal.set_gather_source_multiplier(GatherSource::Resource(ResourceKind::Wood), 12_500);
+    let mut team = CivilisationRules::new(8);
+    team.set_team_gather_source_multiplier(GatherSource::Resource(ResourceKind::Wood), 12_000);
+    team.set_team_sight(UnitKind::Knight, 2);
+    for (index, (player, rules)) in [(a, personal), (b, team.clone()), (c, team)]
+        .into_iter()
+        .enumerate()
+    {
+        world.set_civilisation_rules(player, rules).unwrap();
+        world
+            .insert_building(
+                player,
+                BuildingKind::TownCenter,
+                TileRect::from_xywh(30 + index as i32 * 50, 30, 4, 4),
+                true,
+            )
+            .unwrap();
+    }
+    let base =
+        u32::from(crate::VILLAGE_RULES.gather_hundredths_per_second[ResourceKind::Wood as usize]);
+    let knight = world
+        .spawn_kind(a, UnitKind::Knight, position(40, 40))
+        .unwrap();
+    let base_sight = world.unit_stats(knight).unwrap().los;
+    let rate = |world: &GameWorld, player, percent: u32| {
+        let (numerator, denominator) = world.gather_rate(player, ResourceKind::Wood);
+        assert_eq!(
+            u64::from(numerator) * 10_000,
+            u64::from(base) * u64::from(percent) * u64::from(denominator),
+        );
+    };
+    rate(&world, a, 12_500);
+    rate(&world, b, 12_000);
+    for ally in [b, c] {
+        world
+            .set_diplomatic_stance(a, ally, DiplomaticStance::Ally)
+            .unwrap();
+        rate(&world, a, 15_000);
+        assert_eq!(world.unit_stats(knight).unwrap().los, base_sight + 2);
+    }
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(config).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    rate(&restored, a, 15_000);
+    assert_eq!(restored.unit_stats(knight).unwrap().los, base_sight + 2);
+    for ally in [b, c] {
+        restored
+            .set_diplomatic_stance(a, ally, DiplomaticStance::Neutral)
+            .unwrap();
+    }
+    rate(&restored, a, 12_500);
+    assert_eq!(restored.unit_stats(knight).unwrap().los, base_sight);
+}
+
+#[test]
+fn team_outpost_sight_refreshes_existing_buildings_and_restores() {
+    let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let [a, b] = [PlayerId(0), PlayerId(1)];
+    let mut rules = CivilisationRules::new(8);
+    rules.set_team_building_sight(BuildingKind::Outpost, 3);
+    world.set_civilisation_rules(b, rules).unwrap();
+    let test_tile = |world: &GameWorld, player, x| {
+        world.building_visible_to(player, TileRect::from_xywh(x, 30, 1, 1))
+    };
+    for (player, x) in [(a, 30), (b, 100)] {
+        let kind = BuildingKind::Outpost;
+        world
+            .insert_building(player, kind, TileRect::from_xywh(x, 30, 1, 1), true)
+            .unwrap();
+    }
+    let distance = i32::from(BuildingKind::Outpost.rules().los) + 2;
+    assert!(test_tile(&world, b, 100 + distance));
+    assert!(!test_tile(&world, a, 30 + distance));
+    world
+        .set_diplomatic_stance(a, b, DiplomaticStance::Ally)
+        .unwrap();
+    assert!(test_tile(&world, a, 30 + distance));
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(config).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert!(test_tile(&restored, a, 30 + distance));
+    restored
+        .set_diplomatic_stance(a, b, DiplomaticStance::Neutral)
+        .unwrap();
+    assert!(!test_tile(&restored, a, 30 + distance));
+}

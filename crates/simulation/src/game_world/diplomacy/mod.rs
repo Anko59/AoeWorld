@@ -157,6 +157,10 @@ impl GameWorld {
                 .stances
                 .insert((to, from), DiplomaticStance::Neutral);
         }
+        if (current == DiplomaticStance::Ally) != (stance == DiplomaticStance::Ally) {
+            self.refresh_team_bonuses(from);
+            self.refresh_team_bonuses(to);
+        }
         if stance == DiplomaticStance::Enemy && current != stance {
             self.combat.quiet.rouse_player(from);
         }

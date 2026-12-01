@@ -66,3 +66,68 @@ fn construction_timers_preserve_join_leave_damage_cancel_and_observations() {
     assert!(on.economy.tick_work.builder_slept > 100);
     assert_eq!(off.economy.tick_work.builder_slept, 0);
 }
+
+#[test]
+fn construction_sleep_preserves_allied_building_sight_during_work() {
+    fn scenario(sleep: bool) -> (GameWorld, EntityId) {
+        let (mut world, _, _) = village();
+        let ally = PlayerId(1);
+        let mut rules = crate::civilisation::CivilisationRules::new(8);
+        rules.set_team_building_sight(BuildingKind::Outpost, 3);
+        world.set_civilisation_rules(ally, rules).unwrap();
+        world
+            .insert_building(
+                ally,
+                BuildingKind::Outpost,
+                TileRect::from_xywh(150, 100, 1, 1),
+                true,
+            )
+            .unwrap();
+        world.set_work_sleep(sleep);
+        set_stock(&mut world, 10_000, 10_000, 10_000, 10_000);
+        let worker = villager_at(&mut world, 99, 100);
+        let site = world
+            .issue_build(
+                PlayerId(0),
+                &[worker],
+                BuildingKind::Outpost,
+                at(100, 100),
+                false,
+            )
+            .unwrap();
+        (world, site)
+    }
+    let (mut on, site) = scenario(true);
+    let (mut off, _) = scenario(false);
+    for tick in 0..650 {
+        if tick == 30 {
+            let building = on.building(site).unwrap();
+            assert!(
+                building.work_done > 0 && !building.is_complete(),
+                "{building:?}"
+            );
+        }
+        for world in [&mut on, &mut off] {
+            let stance = match tick {
+                30 => Some(aoe_core::DiplomaticStance::Ally),
+                80 => Some(aoe_core::DiplomaticStance::Neutral),
+                _ => None,
+            };
+            if let Some(stance) = stance {
+                world
+                    .set_diplomatic_stance(PlayerId(0), PlayerId(1), stance)
+                    .unwrap();
+            }
+            world.advance();
+        }
+        assert_eq!(on.building(site), off.building(site), "building at {tick}");
+        assert_eq!(
+            on.visible_tile_count(),
+            off.visible_tile_count(),
+            "sight at {tick}"
+        );
+    }
+    let building = on.building(site).unwrap();
+    assert!(building.is_complete(), "{building:?}");
+    assert!(on.economy.tick_work.builder_slept > 0);
+}

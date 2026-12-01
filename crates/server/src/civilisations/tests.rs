@@ -2,6 +2,8 @@ use super::*;
 use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_content_for};
 use std::collections::BTreeMap;
 
+mod passive;
+
 fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
     Civilisation {
         id,
@@ -24,6 +26,9 @@ fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
         }],
         objects: BTreeMap::new(),
         research: BTreeMap::new(),
+        passive: Vec::new(),
+        team: Vec::new(),
+        age_passive: Default::default(),
     }
 }
 

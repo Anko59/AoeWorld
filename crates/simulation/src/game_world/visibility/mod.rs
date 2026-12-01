@@ -347,7 +347,8 @@ impl GameWorld {
         Some((
             u.player,
             u.position.tile_floor(),
-            los.saturating_sub(2 * u8::from(u.holds_relic)),
+            self.team_sight(u.player, u.kind, los)
+                .saturating_sub(2 * u8::from(u.holds_relic)),
         ))
     }
 
@@ -389,10 +390,11 @@ impl GameWorld {
                 // Untouched foundations have no observer at all (even radius zero
                 // would reveal their centre). Worked buildings grow their radius
                 // with construction, rounded up to the next whole sight tile.
+                let full_sight = self.team_building_sight(b.player, b.kind, b.los);
                 let los = if b.is_complete() {
-                    b.los
+                    full_sight
                 } else {
-                    (u64::from(b.los) * b.work_done).div_ceil(b.work_total.max(1)) as u8
+                    (u64::from(full_sight) * b.work_done).div_ceil(b.work_total.max(1)) as u8
                 };
                 (
                     b.player,
@@ -404,36 +406,6 @@ impl GameWorld {
                 )
             });
         self.update_observer(id, observer);
-    }
-    /// What `player` remembers of a building: its last observation.
-    pub fn remembered_building(&self, player: PlayerId, id: EntityId) -> Option<&GameBuilding> {
-        self.vision.players.get(&player)?.remembered.get(&id)
-    }
-
-    /// `take_remembered_building_changes` for the players `take` accepts;
-    /// the others keep theirs for a later call.
-    pub fn take_remembered_building_changes_of(
-        &mut self,
-        take: impl Fn(PlayerId) -> bool,
-    ) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
-        self.vision
-            .players
-            .iter_mut()
-            .filter(|(player, vision)| take(**player) && !vision.changed.is_empty())
-            .map(|(player, vision)| (*player, std::mem::take(&mut vision.changed)))
-            .collect()
-    }
-
-    /// Takes, per player, the buildings whose memory changed since the last
-    /// call, in id order. A consumer that tracks `remembered_building` per
-    /// player needs to look at no other building.
-    pub fn take_remembered_building_changes(&mut self) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
-        self.vision
-            .players
-            .iter_mut()
-            .filter(|(_, vision)| !vision.changed.is_empty())
-            .map(|(player, vision)| (*player, std::mem::take(&mut vision.changed)))
-            .collect()
     }
 
     /// `player`'s knowledge of every tile in `rect`, row-major: 0 unexplored,

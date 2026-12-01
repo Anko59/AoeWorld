@@ -44,6 +44,7 @@ pub(in crate::game_score) struct Size {
     /// At the end of the window.
     pub units: u64,
     pub buildings: u64,
+    pub visible_tiles: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
     /// Share of villagers standing idle, in parts per thousand, over the
@@ -437,6 +438,7 @@ pub(in crate::game_score) fn service(
         size: Size {
             units: last.units,
             buildings: last.buildings,
+            visible_tiles: last.visible_tiles,
             villagers: last.villagers,
             idle_villagers: last.idle_villagers,
             idle_villagers_permille: (idle * 1000).checked_div(villagers).unwrap_or(0),

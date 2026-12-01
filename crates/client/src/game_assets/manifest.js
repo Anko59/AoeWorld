@@ -100,6 +100,10 @@ export function install_research_tooltips(tooltips) {
   window.aoeBuildings?.setResearchTooltips(tooltips);
 }
 
+export function install_civilisation_world(world) {
+  window.aoeCivilisations?.world(world?.toString());
+}
+
 function document(text) {
   const data = JSON.parse(text);
   uniqueKeys(text);
