@@ -212,8 +212,9 @@ pub struct GameWorld {
     /// As `planning_budget`, for this tick's fast attempts (`Some(0)` skips).
     pub(crate) fast_route_budget: Option<u32>,
     pub(crate) navigation_cache: NavigationCache,
-    /// Land regions over the planner's ground: a cache, never hashed.
-    pub(crate) regions: Mutex<[Option<aoe_map::Regions>; 3]>,
+    /// Land regions over the planner's ground, one per bucket, then water
+    /// for ships (`route_scheduler::naval`): a cache, never hashed.
+    pub(crate) regions: Mutex<[Option<aoe_map::Regions>; 4]>,
     pub(crate) planning_cursor: usize,
     pub(crate) active_planner_count: usize,
     pub(crate) active_route_searches: usize,

@@ -11,6 +11,7 @@ mod movement;
 mod navigation;
 mod overhaul;
 mod research;
+mod seas;
 mod trade;
 mod transport;
 
