@@ -133,8 +133,13 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
         && let Some(point) = client.pointer
     {
         let actor = super::picking::actor(client, point);
-        if let Some(cursor) = super::navy::hover(client, point) {
+        if client.village.garrison_cursor {
+            values[3] = super::garrison::target(client, point)
+                .map_or(3.0, |building| super::garrison::hover(client, building));
+        } else if let Some(cursor) = super::navy::hover(client, point) {
             values[3] = cursor;
+        } else if actor.is_some_and(|(id, _, _)| super::relics::pickup_monk(client, id).is_some()) {
+            values[3] = 13.0;
         } else if actor.is_some_and(|a| a.1) {
             values[3] = if !super::construction::builders(client).is_empty() {
                 5.0
@@ -148,12 +153,7 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
         } else if let Some(building) =
             super::garrison::target(client, point).filter(|_| actor.is_none() && hover.is_none())
         {
-            values[3] = if building.garrison.len() < usize::from(building.kind.garrison_capacity())
-            {
-                11.0
-            } else {
-                3.0
-            };
+            values[3] = super::garrison::hover(client, building);
         } else if actor.is_none()
             && hover.is_none()
             && !super::construction::builders(client).is_empty()

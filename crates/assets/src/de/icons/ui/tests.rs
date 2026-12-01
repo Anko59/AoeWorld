@@ -253,3 +253,52 @@ fn real_de_building_icons_and_interface_sources_decode() {
         ])
     );
 }
+
+#[test]
+fn real_de_building_cursor_sources_are_native() {
+    let Some(root) = std::env::var_os("AOE_DE_DIR") else {
+        return;
+    };
+    let sources = resolve(std::path::Path::new(&root), &mut blake3::Hasher::new()).unwrap();
+    for (role, file) in [
+        ("relic-pickup-cursor", "action32x32.cur"),
+        ("garrison-cursor", "garrison32x32.cur"),
+    ] {
+        let source = sources
+            .iter()
+            .find(|source| {
+                source
+                    .roles
+                    .iter()
+                    .any(|candidate| matches!(candidate, Role::Command(name) if *name == role))
+            })
+            .unwrap_or_else(|| panic!("missing {role}"));
+        assert!(source.path.ends_with(file));
+        let planes = frame(source, &read_bounded(&source.path).unwrap()).unwrap();
+        assert_eq!((planes.width, planes.height), (32, 32));
+        assert!(planes.color.chunks_exact(4).any(|pixel| pixel[3] != 0));
+    }
+}
+
+#[test]
+fn cursor_bitmap_validates_the_directory_and_preserves_rgba() {
+    let mut bytes = vec![0; 4286];
+    bytes[..22].copy_from_slice(&[
+        0, 0, 2, 0, 1, 0, 32, 32, 0, 0, 0, 0, 0, 0, 168, 16, 0, 0, 22, 0, 0, 0,
+    ]);
+    bytes[22..42].copy_from_slice(&[
+        40, 0, 0, 0, 32, 0, 0, 0, 64, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0,
+    ]);
+    bytes[62..66].copy_from_slice(&[21, 34, 55, 144]);
+    let planes = frame(
+        &source("de/interface/cursors/action32x32.cur", vec![]),
+        &bytes,
+    )
+    .unwrap();
+    assert_eq!((planes.width, planes.height), (32, 32));
+    assert_eq!(&planes.color[31 * 128..31 * 128 + 4], &[55, 34, 21, 144]);
+    let source = source("de/interface/cursors/action32x32.cur", vec![]);
+    assert!(frame(&source, &bytes[..4285]).is_err());
+    bytes[10] = 32;
+    assert!(frame(&source, &bytes).is_err());
+}

@@ -57,6 +57,8 @@ test("a Monk collects a relic and a Monastery starts paying gold", async ({
 
   const monk = await actor(page, "Monk");
   await page.mouse.click(monk.x, monk.y);
+  await page.mouse.move(relic.x, relic.y);
+  await expect(scene).toHaveAttribute("data-command-cursor", "relic-pickup");
   await page.mouse.click(relic.x, relic.y, { button: "right" });
   await expect(page.locator("#relic-status")).toHaveText("Carrying a relic");
   await expect(
@@ -66,6 +68,8 @@ test("a Monk collects a relic and a Monastery starts paying gold", async ({
   await expect(gold).toHaveText(String(before));
 
   const monastery = await actor(page, "Monastery");
+  await page.mouse.move(monastery.x, monastery.y);
+  await expect(scene).toHaveAttribute("data-command-cursor", "relic-drop");
   await page.mouse.click(monastery.x, monastery.y, { button: "right" });
   await expect(page.locator("#relic-status")).toBeHidden();
   await page.mouse.click(monastery.x, monastery.y);

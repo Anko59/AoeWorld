@@ -49,3 +49,26 @@ test("a completed farm offers work feedback and receives a farm order", async ({
   await expect.poll(() => commands.at(-1)?.[0]).toBe(11);
   expect(commands.at(-1)?.at(-1)).toBe(30);
 });
+
+test("Garrison mode names a friendly shelter and rejects open ground", async ({
+  page,
+}) => {
+  const commands = await inputFixture(
+    page,
+    "webgl2",
+    [building(20, 0, 8188, 8191, 4, 800)],
+    true,
+  );
+  await selectWorker(page);
+  await page.locator("#garrison").click();
+  const scene = page.locator("#scene");
+  await expect(scene).toHaveAttribute("data-order-mode", "garrison");
+  const elsewhere = screen(8197.5, 8195.5);
+  await page.mouse.move(elsewhere.x, elsewhere.y);
+  await expect(scene).toHaveAttribute("data-command-cursor", "forbidden");
+  const shelter = screen(8190, 8193);
+  await page.mouse.move(shelter.x, shelter.y);
+  await expect(scene).toHaveAttribute("data-command-cursor", "garrison");
+  await page.mouse.click(shelter.x, shelter.y);
+  await expect.poll(() => commands.at(-1)?.at(-1)).toBe(20);
+});
