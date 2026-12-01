@@ -1,20 +1,44 @@
 use super::{
-    Age, CivilisationRules, GameWorld, NativeUnitEffect, PlayerId, Stockpile, Tech, UnitCombat,
-    UnitKind, imported,
+    Age, BuildingKind, CivilisationRules, GameWorld, NativeUnitEffect, PlayerId, Stockpile, Tech,
+    UnitCombat, UnitKind, imported,
 };
 use aoe_core::{DiplomaticStance, EntityId};
 use aoe_map::ResourceKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const BASE: u32 = 10_000;
+const GATHER_SOURCES: usize = 8;
+
+/// Gathering jobs with separate native villager work rates.
+#[derive(Clone, Copy)]
+pub enum GatherSource {
+    Resource(ResourceKind),
+    Farm,
+    Hunt,
+    Herd,
+    ShoreFish,
+}
+
+impl GatherSource {
+    fn index(self) -> usize {
+        match self {
+            Self::Resource(kind) => kind as usize,
+            Self::Farm => 4,
+            Self::Hunt => 5,
+            Self::Herd => 6,
+            Self::ShoreFish => 7,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
 pub(super) struct Bonuses {
     name: Option<String>,
-    personal_gather: [Option<u32>; 4],
-    team_gather: [Option<u32>; 4],
+    personal_gather: [Option<u32>; GATHER_SOURCES],
+    team_gather: [Option<u32>; GATHER_SOURCES],
     team_sight: BTreeMap<UnitKind, i16>,
+    team_building_sight: BTreeMap<BuildingKind, i16>,
     starting_stockpile: Option<Stockpile>,
     age_resources: [[i32; 4]; 3],
     age_unit_effects: BTreeMap<UnitKind, Vec<NativeUnitEffect>>,
@@ -25,9 +49,11 @@ impl Bonuses {
         id != 0
             && self.name.as_deref().is_none_or(imported::valid_name)
             && self.team_sight.len() <= 256
+            && self.team_building_sight.len() <= 256
             && self
                 .team_sight
                 .values()
+                .chain(self.team_building_sight.values())
                 .all(|value| (-64..=64).contains(value))
             && self.age_unit_effects.iter().all(|(kind, effects)| {
                 !kind.is_imported()
@@ -51,16 +77,20 @@ impl CivilisationRules {
         self.bonuses.name = Some(name);
     }
 
-    pub fn set_gather_multiplier(&mut self, resource: ResourceKind, permyriad: u32) {
-        self.bonuses.personal_gather[resource as usize] = Some(permyriad);
+    pub fn set_gather_source_multiplier(&mut self, source: GatherSource, permyriad: u32) {
+        self.bonuses.personal_gather[source.index()] = Some(permyriad);
     }
 
-    pub fn set_team_gather_multiplier(&mut self, resource: ResourceKind, permyriad: u32) {
-        self.bonuses.team_gather[resource as usize] = Some(permyriad);
+    pub fn set_team_gather_source_multiplier(&mut self, source: GatherSource, permyriad: u32) {
+        self.bonuses.team_gather[source.index()] = Some(permyriad);
     }
 
     pub fn set_team_sight(&mut self, kind: UnitKind, tiles: i16) {
         self.bonuses.team_sight.insert(kind, tiles);
+    }
+
+    pub fn set_team_building_sight(&mut self, kind: BuildingKind, tiles: i16) {
+        self.bonuses.team_building_sight.insert(kind, tiles);
     }
 
     pub fn set_starting_stockpile(&mut self, stockpile: Stockpile) {
@@ -83,21 +113,30 @@ impl CivilisationRules {
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct TeamBonuses {
-    gather: [u32; 4],
+    gather: [u32; GATHER_SOURCES],
     sight: BTreeMap<UnitKind, i16>,
+    building_sight: BTreeMap<BuildingKind, i16>,
 }
 
 impl Default for TeamBonuses {
     fn default() -> Self {
         Self {
-            gather: [BASE; 4],
+            gather: [BASE; GATHER_SOURCES],
             sight: BTreeMap::new(),
+            building_sight: BTreeMap::new(),
         }
     }
 }
 
 fn multiply(a: u32, b: u32) -> u32 {
     u32::try_from(u64::from(a) * u64::from(b) / u64::from(BASE)).unwrap_or(u32::MAX)
+}
+
+fn merge_sight<K: Copy + Ord>(total: &mut BTreeMap<K, i16>, bonuses: &BTreeMap<K, i16>) {
+    for (&kind, &tiles) in bonuses {
+        let value = total.entry(kind).or_default();
+        *value = value.saturating_add(tiles).clamp(-64, 64);
+    }
 }
 
 impl GameWorld {
@@ -193,9 +232,9 @@ impl GameWorld {
     pub(crate) fn civilisation_gather_multiplier(
         &self,
         player: PlayerId,
-        resource: ResourceKind,
+        source: GatherSource,
     ) -> u32 {
-        let index = resource as usize;
+        let index = source.index();
         let personal = self
             .civilisation_rules(player)
             .and_then(|rules| rules.bonuses.personal_gather[index])
@@ -219,6 +258,18 @@ impl GameWorld {
         (i16::from(base) + bonus).clamp(0, 64) as u8
     }
 
+    pub(crate) fn team_building_sight(&self, player: PlayerId, kind: BuildingKind, base: u8) -> u8 {
+        let Some(bonus) = self
+            .economy
+            .team_bonuses
+            .get(&player)
+            .and_then(|b| b.building_sight.get(&kind))
+        else {
+            return base;
+        };
+        (i16::from(base) + bonus).clamp(0, 64) as u8
+    }
+
     pub(crate) fn refresh_team_bonuses(&mut self, player: PlayerId) {
         let sources = self
             .diplomatic_overrides(player)
@@ -239,15 +290,25 @@ impl GameWorld {
                     *factor = multiply(*factor, bonus);
                 }
             }
-            for (&kind, &tiles) in &bonus.team_sight {
-                let total = next.sight.entry(kind).or_default();
-                *total = total.saturating_add(tiles).clamp(-64, 64);
-            }
+            merge_sight(&mut next.sight, &bonus.team_sight);
+            merge_sight(&mut next.building_sight, &bonus.team_building_sight);
         }
         let previous = self.economy.team_bonuses.get(&player);
-        let gather_changed = previous.map_or([BASE; 4], |bonus| bonus.gather) != next.gather;
+        let gather_changed =
+            previous.map_or([BASE; GATHER_SOURCES], |bonus| bonus.gather) != next.gather;
         let sight_changed =
             previous.map_or(!next.sight.is_empty(), |bonus| bonus.sight != next.sight);
+        let prior_building_sight = previous.map(|bonus| &bonus.building_sight);
+        let changed_buildings = prior_building_sight
+            .into_iter()
+            .flat_map(BTreeMap::keys)
+            .chain(next.building_sight.keys())
+            .copied()
+            .filter(|kind| {
+                prior_building_sight.and_then(|sight| sight.get(kind))
+                    != next.building_sight.get(kind)
+            })
+            .collect::<BTreeSet<_>>();
         if next == TeamBonuses::default() {
             self.economy.team_bonuses.remove(&player);
         } else {
@@ -264,6 +325,16 @@ impl GameWorld {
                 .collect();
             for observer in observers {
                 self.update_unit_vision(observer);
+            }
+        }
+        for kind in changed_buildings {
+            let observers: Vec<_> = self
+                .player_buildings_of(player, kind)
+                .map(|building| building.id)
+                .collect();
+            for observer in observers {
+                self.wake_construction(observer);
+                self.update_building_vision(observer);
             }
         }
     }

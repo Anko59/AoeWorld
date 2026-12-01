@@ -66,7 +66,10 @@ impl GameWorld {
                 } if resource == kind => total * u32::from(percent) / 100,
                 _ => total,
             });
-        let factor = self.civilisation_gather_multiplier(player, resource);
+        let factor = self.civilisation_gather_multiplier(
+            player,
+            crate::civilisation::GatherSource::Resource(resource),
+        );
         let percent =
             u32::try_from(u64::from(percent) * u64::from(factor) / 10_000).unwrap_or(u32::MAX);
         let base = u32::from(crate::VILLAGE_RULES.gather_hundredths_per_second[resource as usize]);

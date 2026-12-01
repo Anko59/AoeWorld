@@ -2,14 +2,36 @@ use super::{Civilisation, NativeEffectCommand, NativeObject, TreeKind, bindings}
 use aoe_core::ResourceKind;
 use aoe_simulation::{
     Age, DamageKind, Stockpile, VILLAGE_RULES,
-    civilisation::{CivilisationRules, NativeUnitStat},
+    civilisation::{CivilisationRules, GatherSource, NativeUnitStat},
 };
+use std::collections::BTreeSet;
 
-const RESOURCES: [ResourceKind; 4] = [
-    ResourceKind::Food,
-    ResourceKind::Wood,
-    ResourceKind::Gold,
-    ResourceKind::Stone,
+// Paired villager variants for each job and the associated native yield resources.
+const GATHER_WORK: [(GatherSource, [i16; 2], &[i16]); 8] = [
+    (
+        GatherSource::Resource(ResourceKind::Food),
+        [120, 354],
+        &[190, 296],
+    ),
+    (
+        GatherSource::Resource(ResourceKind::Wood),
+        [123, 218],
+        &[189],
+    ),
+    (
+        GatherSource::Resource(ResourceKind::Gold),
+        [579, 581],
+        &[47],
+    ),
+    (
+        GatherSource::Resource(ResourceKind::Stone),
+        [124, 220],
+        &[79],
+    ),
+    (GatherSource::Farm, [214, 259], &[190]),
+    (GatherSource::Hunt, [122, 216], &[190, 268]),
+    (GatherSource::Herd, [592, 590], &[190, 216]),
+    (GatherSource::ShoreFish, [56, 57], &[190, 219]),
 ];
 
 impl Civilisation {
@@ -26,6 +48,14 @@ impl Civilisation {
                 self.id
             ));
         }
+        // A zero-duration native grant must not become a free timed button.
+        let instant: BTreeSet<_> = self
+            .passive
+            .iter()
+            .filter_map(|&(op, id, _, mode, value)| {
+                (op == 103 && mode == 0 && value == 0.0).then_some(id)
+            })
+            .collect();
         for &(op, object, class, attribute, value) in &self.passive {
             if !value.is_finite() {
                 return Err(format!("non-finite civilisation bonus for {}", self.id));
@@ -53,11 +83,29 @@ impl Civilisation {
                         }
                     }
                 }
-                101 => {
-                    if let Some(row) = self.research.get_mut(&(object as u16))
-                        && let Some(cost) = genie_resource(&mut row.cost, class)
-                    {
-                        *cost = scalar(*cost, if attribute == 0 { 0 } else { 4 }, value);
+                101 if object >= 0 && !instant.contains(&object) => {
+                    let operation = match attribute {
+                        0 => 0,
+                        1 => 4,
+                        2 => 5,
+                        _ => continue,
+                    };
+                    if let Some(row) = self.research.get_mut(&(object as u16)) {
+                        if class == -1 {
+                            let cost = &mut row.cost;
+                            for amount in [
+                                &mut cost.food,
+                                &mut cost.wood,
+                                &mut cost.gold,
+                                &mut cost.stone,
+                            ] {
+                                if *amount != 0 {
+                                    *amount = scalar(*amount, operation, value);
+                                }
+                            }
+                        } else if let Some(cost) = genie_resource(&mut row.cost, class) {
+                            *cost = scalar(*cost, operation, value);
+                        }
                     }
                 }
                 _ => {}
@@ -99,39 +147,42 @@ impl Civilisation {
             }
             rules.set_age_resources(age, resources);
         }
-        let paired_mining_effect = self
-            .team
-            .iter()
-            .any(|&(op, resource, _, _, _)| matches!(op, 1 | 6 | 11 | 16) && resource == 47);
-        for (resource, worker) in RESOURCES.into_iter().zip([120, 123, 579, 124]) {
-            if let Some(factor) = work_rate(&self.passive, worker) {
-                rules.set_gather_multiplier(resource, factor);
+        for (source, workers, yield_ids) in GATHER_WORK {
+            if let Some(factor) = work_rate(&self.passive, workers, yield_ids) {
+                rules.set_gather_source_multiplier(source, factor);
             }
-            if !(paired_mining_effect && resource == ResourceKind::Gold)
-                && let Some(factor) = work_rate(&self.team, worker)
-            {
-                rules.set_team_gather_multiplier(resource, factor);
+            if let Some(factor) = work_rate(&self.team, workers, yield_ids) {
+                rules.set_team_gather_source_multiplier(source, factor);
             }
         }
     }
 
     pub(super) fn apply_team_sight(&self, rules: &mut CivilisationRules) {
         for &(kind, id) in bindings::UNITS {
-            let class = self.objects.get(&id).map_or(-1, |row| row.unit_class);
-            let tiles = self
-                .team
-                .iter()
-                .filter(|&&(op, object, group, attr, _)| {
-                    matches!(op, 4 | 14) && attr == 1 && matches_object(id, class, object, group)
-                })
-                .map(|row| row.4)
-                .sum::<f32>()
-                .round()
-                .clamp(-64.0, 64.0) as i16;
+            let tiles = self.team_sight(id);
             if tiles != 0 {
                 rules.set_team_sight(kind, tiles);
             }
         }
+        for &(kind, id) in bindings::BUILDINGS {
+            let tiles = self.team_sight(id);
+            if tiles != 0 {
+                rules.set_team_building_sight(kind, tiles);
+            }
+        }
+    }
+
+    fn team_sight(&self, id: u16) -> i16 {
+        let class = self.objects.get(&id).map_or(-1, |row| row.unit_class);
+        self.team
+            .iter()
+            .filter(|&&(op, object, group, attr, _)| {
+                matches!(op, 4 | 14) && attr == 1 && matches_object(id, class, object, group)
+            })
+            .map(|row| row.4)
+            .sum::<f32>()
+            .round()
+            .clamp(-64.0, 64.0) as i16
     }
 
     pub(super) fn apply_age_unit_effects(&self, rules: &mut CivilisationRules) {
@@ -253,15 +304,35 @@ fn genie_resource(pile: &mut Stockpile, id: i16) -> Option<&mut u32> {
     }
 }
 
-fn work_rate(commands: &[NativeEffectCommand], worker: i16) -> Option<u32> {
+fn work_rate(
+    commands: &[NativeEffectCommand],
+    [primary, alternate]: [i16; 2],
+    yield_ids: &[i16],
+) -> Option<u32> {
+    let matches_worker = |op, attr| matches!(op, 5 | 15) && attr == 13;
+    // Both models perform the same job. Repeated commands for the alternate
+    // model must not stack with those for the primary model.
+    let worker = if commands
+        .iter()
+        .any(|&(op, id, _, attr, _)| id == primary && matches_worker(op, attr))
+    {
+        primary
+    } else {
+        alternate
+    };
+    // A work-rate reduction can compensate for harvesting more from each
+    // node. Keep the two effects together until yields are represented.
+    let coupled_yield = commands.iter().any(|&(op, resource, _, _, value)| {
+        matches!(op, 6 | 16) && value > 1.0 && yield_ids.contains(&resource)
+    });
     let mut factors = commands
         .iter()
         .filter_map(|&(op, id, class, attr, factor)| {
-            (matches!(op, 5 | 15)
-                && attr == 13
+            (matches_worker(op, attr)
                 && (id == worker || (id < 0 && class == 4))
                 && factor.is_finite()
-                && factor >= 0.0)
+                && factor >= 0.0
+                && !(coupled_yield && factor < 1.0))
                 .then_some((f64::from(factor) * 10_000.0).round() as u32)
         });
     let first = factors.next()?;

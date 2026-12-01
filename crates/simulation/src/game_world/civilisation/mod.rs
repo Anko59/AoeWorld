@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod bonuses;
+pub use bonuses::GatherSource;
 pub(crate) use bonuses::TeamBonuses;
 mod damage;
 mod imported;

@@ -81,9 +81,9 @@ fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
     let mut world = GameWorld::new(config).unwrap();
     let [a, b, c] = [PlayerId(0), PlayerId(1), PlayerId(2)];
     let mut personal = CivilisationRules::new(4);
-    personal.set_gather_multiplier(ResourceKind::Wood, 12_500);
+    personal.set_gather_source_multiplier(GatherSource::Resource(ResourceKind::Wood), 12_500);
     let mut team = CivilisationRules::new(8);
-    team.set_team_gather_multiplier(ResourceKind::Wood, 12_000);
+    team.set_team_gather_source_multiplier(GatherSource::Resource(ResourceKind::Wood), 12_000);
     team.set_team_sight(UnitKind::Knight, 2);
     for (index, (player, rules)) in [(a, personal), (b, team.clone()), (c, team)]
         .into_iter()
@@ -135,4 +135,40 @@ fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
     }
     rate(&restored, a, 12_500);
     assert_eq!(restored.unit_stats(knight).unwrap().los, base_sight);
+}
+
+#[test]
+fn team_outpost_sight_refreshes_existing_buildings_and_restores() {
+    let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let [a, b] = [PlayerId(0), PlayerId(1)];
+    let mut rules = CivilisationRules::new(8);
+    rules.set_team_building_sight(BuildingKind::Outpost, 3);
+    world.set_civilisation_rules(b, rules).unwrap();
+    let test_tile = |world: &GameWorld, player, x| {
+        world.building_visible_to(player, TileRect::from_xywh(x, 30, 1, 1))
+    };
+    for (player, x) in [(a, 30), (b, 100)] {
+        let kind = BuildingKind::Outpost;
+        world
+            .insert_building(player, kind, TileRect::from_xywh(x, 30, 1, 1), true)
+            .unwrap();
+    }
+    let distance = i32::from(BuildingKind::Outpost.rules().los) + 2;
+    assert!(test_tile(&world, b, 100 + distance));
+    assert!(!test_tile(&world, a, 30 + distance));
+    world
+        .set_diplomatic_stance(a, b, DiplomaticStance::Ally)
+        .unwrap();
+    assert!(test_tile(&world, a, 30 + distance));
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(config).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert!(test_tile(&restored, a, 30 + distance));
+    restored
+        .set_diplomatic_stance(a, b, DiplomaticStance::Neutral)
+        .unwrap();
+    assert!(!test_tile(&restored, a, 30 + distance));
 }

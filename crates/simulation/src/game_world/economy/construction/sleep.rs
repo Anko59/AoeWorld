@@ -291,7 +291,7 @@ impl GameWorld {
         }
         let rate = count + 2;
         let total = b.work_total.max(1);
-        let los = u64::from(b.los);
+        let los = u64::from(self.team_building_sight(b.player, b.kind, b.los));
         let radius = (los * b.work_done).div_ceil(total);
         let sight_work = (radius * total)
             .checked_div(los)

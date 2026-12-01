@@ -63,6 +63,7 @@ pub(in crate::game_score) struct Sample {
     pub tick: u64,
     pub units: u64,
     pub buildings: u64,
+    pub visible_tiles: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
     /// Movers waiting for a route, the 95th percentile of how long they had
@@ -112,6 +113,7 @@ pub(in crate::game_score) fn capture(
         tick: world.tick().0,
         units: census.units,
         buildings: world.buildings().count() as u64,
+        visible_tiles: world.visible_tile_count(),
         villagers: census.villagers,
         idle_villagers: census.idle_villagers,
         waiting: census.waiting,

@@ -5,9 +5,41 @@
 //! the id itself), and a watch gain marks its building. No tick clones or
 //! compares every watched building any more.
 use crate::{GameBuilding, GameWorld};
-use aoe_core::EntityId;
+use aoe_core::{EntityId, PlayerId};
+use std::collections::{BTreeMap, BTreeSet};
 
 impl GameWorld {
+    /// What `player` remembers of a building: its last observation.
+    pub fn remembered_building(&self, player: PlayerId, id: EntityId) -> Option<&GameBuilding> {
+        self.vision.players.get(&player)?.remembered.get(&id)
+    }
+
+    /// `take_remembered_building_changes` for the players `take` accepts;
+    /// the others keep theirs for a later call.
+    pub fn take_remembered_building_changes_of(
+        &mut self,
+        take: impl Fn(PlayerId) -> bool,
+    ) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
+        self.vision
+            .players
+            .iter_mut()
+            .filter(|(player, vision)| take(**player) && !vision.changed.is_empty())
+            .map(|(player, vision)| (*player, std::mem::take(&mut vision.changed)))
+            .collect()
+    }
+
+    /// Takes, per player, the buildings whose memory changed since the last
+    /// call, in id order. A consumer that tracks `remembered_building` per
+    /// player needs to look at no other building.
+    pub fn take_remembered_building_changes(&mut self) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
+        self.vision
+            .players
+            .iter_mut()
+            .filter(|(_, vision)| !vision.changed.is_empty())
+            .map(|(player, vision)| (*player, std::mem::take(&mut vision.changed)))
+            .collect()
+    }
+
     /// The one mutable path to a building: the change reaches the memory of
     /// every player watching it at the next refresh.
     pub(crate) fn building_mut(&mut self, id: EntityId) -> Option<&mut GameBuilding> {

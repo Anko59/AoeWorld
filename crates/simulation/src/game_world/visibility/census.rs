@@ -45,6 +45,18 @@ pub struct StateCensus {
 }
 
 impl GameWorld {
+    /// Currently visible tiles, summed over seats with fog enabled.
+    pub fn visible_tile_count(&self) -> u64 {
+        if self.vision.disabled {
+            return 0;
+        }
+        self.vision
+            .players
+            .values()
+            .map(|vision| vision.visible_tiles as u64)
+            .sum()
+    }
+
     /// One pass over every unit; for a report's sample ticks, not the tick.
     pub fn state_census(&self) -> StateCensus {
         let mut census = StateCensus::default();
