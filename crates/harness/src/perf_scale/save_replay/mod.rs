@@ -44,7 +44,11 @@ fn git(args: &[&str]) -> String {
 fn hex(hash: &[u8; 32]) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn once(options: &Options, recording: &Recording) -> Result<Value, String> {
+fn once(
+    options: &Options,
+    recording: &Recording,
+    counting: aoe_server::replay::ReplayCounting,
+) -> Result<Value, String> {
     let (service, restored) = GameplayService::from_saved_replay(
         &options.save,
         &options.package_directory,
@@ -85,7 +89,7 @@ fn once(options: &Options, recording: &Recording) -> Result<Value, String> {
         let recorded = recording.ticks.len();
         for (index, tick) in recording.ticks.iter().chain(&extended).enumerate() {
             commands += tick.commands.len();
-            let hash = service.replay_step(tick, &mut |timing| {
+            let hash = service.replay_step(tick, counting, &mut |timing| {
                 total.push(timing.instructions);
                 timing_commands = timing.commands.clone();
                 refused.extend(timing.refused.iter().cloned());
@@ -198,9 +202,14 @@ pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
              make game-score (Callgrind)."
         );
     }
+    let counting = if counted.is_ok() {
+        aoe_server::replay::ReplayCounting::Hardware
+    } else {
+        aoe_server::replay::ReplayCounting::Uncounted
+    };
     let mut runs = Vec::new();
     for index in 0..options.runs {
-        let report = pool.install(|| once(&options, &recording))?;
+        let report = pool.install(|| once(&options, &recording, counting))?;
         println!(
             "save-replay run {}: {} instructions/tick; {} CPU ms/tick; {} wall ms/tick; divergence {}; final {}",
             index + 1,

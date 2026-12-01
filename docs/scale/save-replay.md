@@ -248,8 +248,13 @@ with waits up to 700 ticks, `oldest_wait_ticks` 1,308, `players_at_search_cap`
 `make save-replay-counter-check` passed the real PMU thread-ownership,
 sleep-exclusion and complete-scheduling test. Both it and replay request Docker
 `--cap-add PERFMON` with the default seccomp profile. Host policy and PMU
-availability remain prerequisites; unavailable counters, failed reads,
-wrong-thread reads and multiplexing fail instead of emitting estimates.
+availability remain prerequisites. On a host without a counter
+(`perf_event_paranoid` above 2, as after a reboot of the owner's Mac) the replay
+plays on uncounted: hashes, CPU and wall time and route numbers, every
+instruction count zero, the report's `instructions_counted` false with the reason;
+`make game-score` counts instructions with Callgrind instead. With a counter,
+failed reads, wrong-thread reads and multiplexing fail instead of emitting
+estimates.
 
 The Linux adapter measures `PERF_COUNT_HW_INSTRUCTIONS` on the simulation
 thread, `pid=0`, any CPU, inheritance off, kernel/hypervisor instructions
