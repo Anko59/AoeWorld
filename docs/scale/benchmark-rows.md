@@ -80,3 +80,17 @@ job of that scenario fails when the pull request's number crosses it. A row may 
 only after 7 days of stable numbers: the same job reads `dev`'s reference entries (kept 30 days)
 and fails while they cover fewer than 7 days, or move beyond the number's tolerance
 (`game_score/scenarios/spread.json`, 25% for an unmeasured number). No row carries a limit yet.
+
+## Browser rows
+
+The performance comment's table also has one row per counter of the browser benchmark
+(`make client-frame-bench`, #1109 step 7): the work Chromium is asked for per frame (WebGL draw
+calls, instances, uploaded bytes, terrain tiles, sprites) while a fixed camera script moves over
+the map of the nightly benchmark game. They are counts, not times, so one run is the number. The
+`target-performance` job measures them on every pull request it runs for (a change to the client or
+rendering crates, the simulation, the server or the protocol; a change to `web/` alone does not
+select it), when the Actions cache holds a map of the nightly game; the `dev` value is the newest `dev` run
+measured on the same map. `gates/benchmark/browser-rows.json` names and orders them, and a test
+fails when the benchmark records a counter the file has no row for. A new counter takes one line
+in `crates/rendering/src/frame_cost/mod.rs` or `browser/bench/counters.mjs`, and one row there.
+CI renders in software, so these rows say nothing about frame rate.

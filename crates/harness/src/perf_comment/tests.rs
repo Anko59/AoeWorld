@@ -6,6 +6,7 @@ use std::{fs, path::Path};
 use tempfile::tempdir;
 
 mod blocks;
+mod browser;
 mod running;
 
 /// One artifact directory: `bundle.json` plus the optional sibling files.

@@ -170,6 +170,10 @@ fn rows(devs: &[&Report], pr: Option<&Report>, wasm: Option<WasmRule>, noise: &N
         pr.and_then(|r| r.wasm_gzip),
         &wasm_note(wasm, pr.and_then(|r| r.wasm_gzip)),
     ));
+    let dev_browsers: Vec<_> = devs.iter().map(|dev| dev.browser.as_ref()).collect();
+    for line in super::browser::lines(&dev_browsers, pr.and_then(|pr| pr.browser.as_ref())) {
+        out.push(deterministic(&line.label, line.dev, line.pr, &line.note));
+    }
     let Some(latest) = latest else {
         return out;
     };
