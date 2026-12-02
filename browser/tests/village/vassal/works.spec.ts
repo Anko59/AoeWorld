@@ -36,7 +36,7 @@ test("the provincial crew repairs a damaged tower as works resume", async ({
       await freshHud(page);
       const actor = (await actors()).find(target);
       if (!actor) throw new Error("Works building has not rendered");
-      await page.mouse.click(actor.x, actor.y - 8);
+      await page.mouse.click(actor.x, actor.y);
       await freshHud(page);
       expect((await actors()).find((a) => a.id === actor.id)?.selected).toBe(
         true,
