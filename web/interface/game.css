@@ -229,7 +229,7 @@ html[data-lod=markers] #unit-health-bars,html[data-lod=markers] #carried-loads,
 html[data-lod=map] #idle-markers,html[data-lod=markers] #idle-markers,
 html[data-lod=map] #garrison-flags,html[data-lod=markers] #garrison-flags { display:none; }
 #strategic-label { position:fixed; top:64px; right:12px; pointer-events:none; padding:5px 9px; background:#142019ee; color:#e9efdb; font:12px monospace; z-index:1; }
-#strategic-layers[hidden], #strategic-tokens[hidden], #strategic-tokens button[hidden] { display:none; }
+#strategic-layers[hidden], #strategic-layers button[hidden], #strategic-tokens[hidden], #strategic-tokens button[hidden] { display:none; }
 #strategic-tokens { position:fixed; inset:0; pointer-events:none; z-index:2; }
 #strategic-tokens button { position:absolute; transform:translate(-50%,-50%); box-sizing:border-box; pointer-events:auto; }
 html[data-lod="map"] #steward-domain, html[data-lod="markers"] #steward-domain { visibility:hidden; }

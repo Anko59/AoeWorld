@@ -1,6 +1,6 @@
 {
   "doc": "Written by `make benchmark-pool` from gates/benchmark/locations.json: one map per place, its start checked. Recipe: docs/scale/benchmark-locations.md.",
-  "schema_version": 1,
+  "schema_version": 2,
   "generation_recipe_version": 5,
   "places": [
     {

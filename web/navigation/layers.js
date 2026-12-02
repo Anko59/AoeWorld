@@ -6,11 +6,11 @@ export function initLayers(changed) {
   control.setAttribute('aria-label', 'Map layers');
   control.hidden = true;
   document.body.append(control);
-  const names = ['Ownership', 'Armies', 'Economy', 'Threats', 'Resources', 'Roads & bridges'];
+  const names = ['Ownership', 'Armies', 'Economy', 'Threats', 'Resources', 'Roads & bridges', 'Provinces'];
   const art = [() => entityIcon('Castle'), () => icon('commands', 'military', 'soldier'), () => entityIcon('Villager'),
-    () => icon('commands', 'attack', 'soldier'), () => icon('resources', 'gold', 'gold'), () => entityIcon('Bridge')];
-  const keys = ['ownership', 'armies', 'economy', 'threats', 'resources', 'roads'];
-  const enabled = Object.fromEntries(keys.map(key => [key, true]));
+    () => icon('commands', 'attack', 'soldier'), () => icon('resources', 'gold', 'gold'), () => entityIcon('Bridge'), () => icon('commands', 'explore', 'scout')];
+  const keys = ['ownership', 'armies', 'economy', 'threats', 'resources', 'roads', 'provinces'];
+  const enabled = Object.fromEntries(keys.map(key => [key, key !== 'provinces']));
   const buttons = keys.map((key, i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -22,7 +22,8 @@ export function initLayers(changed) {
       : key === 'roads' ? 'Known roads and bridges'
       : key === 'threats' ? 'Last seen enemies, up to two minutes old; never live positions under fog'
       : `Toggle ${names[i].toLowerCase()}`);
-    button.setAttribute('aria-pressed', 'true');
+    button.setAttribute('aria-pressed', String(enabled[key]));
+    button.hidden = key === 'provinces';
     button.addEventListener('click', () => toggle(i));
     control.append(button);
     return button;
@@ -37,10 +38,10 @@ export function initLayers(changed) {
     if (control.hidden || event.defaultPrevented || event.repeat || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey
       || document.querySelector('dialog[open]')
       || (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable]'))) return;
-    const i = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'].indexOf(event.key);
-    if (i < 0) return;
+    const i = ['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7'].indexOf(event.key);
+    if (i < 0 || buttons[i].hidden) return;
     event.preventDefault();
     toggle(i);
   });
-  return { enabled, show(value) { if (control.hidden !== !value) control.hidden = !value; } };
+  return { enabled, provinces(value) { buttons.at(-1).hidden = !value; }, show(value) { if (control.hidden !== !value) control.hidden = !value; } };
 }

@@ -4,7 +4,7 @@ use crate::{
 use aoe_map::{ENVIRONMENT_PAGE_SAMPLES, LayerProvenance, MapPackage, MapRequest};
 #[cfg(test)]
 use aoe_map::{
-    EnvironmentalProvenance, MAP_SCHEMA_VERSION, PreparedEnvironment, ProjectionMetadata,
+    EnvironmentalProvenance, MAP_GENERATOR_VERSION, PreparedEnvironment, ProjectionMetadata,
 };
 use serde::{Deserialize, Serialize};
 use std::{

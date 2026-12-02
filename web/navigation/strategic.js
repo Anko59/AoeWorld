@@ -11,6 +11,7 @@ import { drawUnits } from '/navigation/landscape/units.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
 import { artReady, kindSprite, trainingKinds } from '/interface/ui-art.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
+import { initProvinces } from '/navigation/landscape/provinces.js';
 import { createSpace } from '/navigation/landscape/space.js';
 import { onSprites } from '/navigation/landscape/sprites.js';
 
@@ -48,9 +49,14 @@ export function initStrategic(fog, actors) {
   const portrait = kind => kindSprite(trainingKinds[kind]);
   artReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
   onSprites(() => { modelRevision++; previous = ''; if (lastState) frame(lastState); });
-  const layers = initLayers(() => {
+  const layerChanged = () => {
     modelRevision++;
     if (lastState) frame(lastState);
+  };
+  const provinces = initProvinces(layerChanged);
+  const layers = initLayers(() => {
+    if (layers.enabled.provinces) void provinces.retry();
+    layerChanged();
   });
   cockpit.mount();
   function showControls(value) {
@@ -67,6 +73,7 @@ export function initStrategic(fog, actors) {
     const drawing = !!level || !!state[8];
     const lod = ['sprites', 'markers', 'map'][level];
     showControls(!!level);
+    if (level && layers.enabled.provinces) void provinces.load();
     reveal.show(drawing, state);
     if (scene.dataset.lod !== lod) {
       scene.dataset.lod = lod;
@@ -134,6 +141,8 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     window.aoeTelemetry?.mark(20);
     window.aoeTelemetry?.mark(11);
+    const showProvinces = !!level && layers.enabled.provinces;
+    canvas.dataset.provinceBorders = String(showProvinces ? provinces.borders(context, state, scale) : 0);
     const showThreats = level && layers.enabled.threats;
     if (!showThreats) contacts.hide();
     canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale) : 0);
@@ -149,6 +158,8 @@ export function initStrategic(fog, actors) {
     const fishingGrounds = layers.enabled.resources
       ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height, space) : 0;
     canvas.dataset.fishingGrounds = String(fishingGrounds);
+    canvas.dataset.provinceLabels = String(showProvinces
+      ? provinces.labels(context, project, width, height, scale, zoom, space) : 0);
     if (layers.enabled.resources) resourceMarkers.drawDeposits(context, project, level);
     window.aoeTelemetry?.mark(18);
     canvas.dataset.resources = String(resources.length);
@@ -237,6 +248,12 @@ export function initStrategic(fog, actors) {
     },
     holdings(values) { if (holdingsLayer.update(values)) { modelRevision++; previous = ''; } },
     settlements(values) { if (settlements.update(values)) { modelRevision++; previous = ''; } },
+    provinceMap(hash) {
+      provinces.reset(hash);
+      layers.provinces(Boolean(hash));
+      modelRevision++;
+      previous = '';
+    },
     reset() {
       controlsVisible = null;
       cockpit.reset(); reveal.reset();

@@ -51,12 +51,13 @@ async fn setup_with_fallback_map() -> (
 ) {
     let directory = tempfile::tempdir().expect("map directory");
     let package = aoe_map::MapPackage::new(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         MapRequest::default(),
         Vec::new(),
     )
     .expect("fallback package");
     let hash = package.content_hash_hex();
+    aoe_server::bake_package_provinces(directory.path(), &package).expect("province atlas");
     std::fs::write(
         directory.path().join(format!("{hash}.json")),
         serde_json::to_vec(&package).expect("package JSON"),

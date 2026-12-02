@@ -170,6 +170,9 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         Ok(hash) => hash,
         Err(error) => return Ok(Plan::Skip(format!("map unavailable: {error}"))),
     };
+    if let Some(stale) = stale_schema(&package_directory.join(format!("{map_hash}.json"))) {
+        return Ok(Plan::Skip(format!("map unavailable: {stale}")));
+    }
     let head = git(root, &["rev-parse", "HEAD"])?;
     let base = request
         .base
@@ -466,6 +469,26 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     }
     eprintln!("game score: {}", outcome.summary);
     Ok(())
+}
+
+/// Why a stored package cannot be played by this branch: it was written in another package
+/// schema (a branch that changes the schema meets the nightly game's older map; the next
+/// nightly game regenerates it). A missing or unreadable file is left to the game itself.
+fn stale_schema(package: &Path) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        schema_version: u16,
+    }
+    let file = fs::File::open(package).ok()?;
+    let header: Header = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
+    (header.schema_version != aoe_map::MAP_SCHEMA_VERSION).then(|| {
+        format!(
+            "the stored map is package schema {}, this branch reads {}; the nightly game \
+             regenerates it",
+            header.schema_version,
+            aoe_map::MAP_SCHEMA_VERSION
+        )
+    })
 }
 
 #[cfg(test)]

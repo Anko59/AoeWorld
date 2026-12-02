@@ -24,6 +24,7 @@ pub use gameplay_match::{
     Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, MatchTelemetryRow, ViewerMicros,
 };
 pub use gameplay_match::{MAX_MATCH_SLOTS, SAVE_VERSION};
+pub use map_store::provinces::bake_package_provinces;
 pub use map_store::{MAX_PACKAGE_BYTES, MapStoreError, verify_package};
 pub(crate) use map_store::{PageResidency, load as load_map_packages};
 #[cfg(feature = "sampling-profiler")]
@@ -64,7 +65,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::{Mutex, RwLock},
+    sync::{Mutex, RwLock, Semaphore},
     time::{MissedTickBehavior, timeout},
 };
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
@@ -87,6 +88,7 @@ pub struct AppState {
     terrain_cache: Arc<Mutex<terrain_cache::TerrainCache>>,
     minimaps: maps::Minimaps,
     map_jobs: Arc<Mutex<map_jobs::Manager>>,
+    inline_map_preparation: Arc<Semaphore>,
     gameplay: Arc<RwLock<GameplayService>>,
     /// Secret for `POST /match`; without it match hosting is refused.
     match_admin_token: Option<Arc<str>>,
@@ -125,6 +127,7 @@ impl AppState {
             terrain_cache: Arc::new(Mutex::new(terrain_cache::TerrainCache::default())),
             minimaps: maps::Minimaps::default(),
             map_jobs: Arc::new(Mutex::new(map_jobs)),
+            inline_map_preparation: Arc::new(Semaphore::new(1)),
             gameplay: Arc::new(RwLock::new(GameplayService::new(config.scenario.seed))),
             match_admin_token: Config::match_admin_token_from_env().map(Into::into),
             tick_stats: Arc::default(),

@@ -38,7 +38,7 @@ fn valid_source_response_cannot_silently_downgrade_sample_detail() {
         hydrology_evidence: None,
     };
     let package = MapPackage::with_prepared_environment(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         vec![source],
         aoe_map::ProjectionMetadata::default(),
@@ -101,7 +101,7 @@ fn valid_source_response_cannot_silently_downgrade_sample_detail() {
 fn directory_response_cannot_substitute_another_request_or_silent_fallback() {
     let request = MapRequest::default();
     let package =
-        MapPackage::new(aoe_map::MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+        MapPackage::new(aoe_map::MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     let output = serde_json::to_vec(&serde_json::json!({
         "operation": "prepared_directory", "package": package,
     }))

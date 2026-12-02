@@ -476,3 +476,24 @@ fn the_reports_of_the_scenarios_played_apart_become_one() {
     assert_eq!(merged["schema"], 1);
     assert_eq!(worker_counts(&merged), [1, 15]);
 }
+
+#[test]
+fn a_stored_map_of_another_package_schema_is_unavailable_not_a_crash() {
+    let dir = tempfile::tempdir().expect("dir");
+    let package = dir.path().join("map.json");
+    let current = aoe_map::MAP_SCHEMA_VERSION;
+    fs::write(
+        &package,
+        format!(r#"{{"schema_version":{},"tiles":[]}}"#, current - 1),
+    )
+    .unwrap();
+    let why = stale_schema(&package).expect("an older schema is stale");
+    assert!(why.contains(&format!("schema {}", current - 1)), "{why}");
+    fs::write(
+        &package,
+        format!(r#"{{"schema_version":{current},"tiles":[]}}"#),
+    )
+    .unwrap();
+    assert_eq!(stale_schema(&package), None);
+    assert_eq!(stale_schema(&dir.path().join("missing.json")), None);
+}

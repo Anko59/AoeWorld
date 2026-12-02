@@ -91,7 +91,7 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
     const packageResponse = await request.get(`/maps/${hash}`);
     expect(packageResponse.ok()).toBeTruthy();
     const pkg = await packageResponse.json();
-    expect(pkg.schema_version).toBe(1);
+    expect(pkg.schema_version).toBe(2);
     // Larger fish stocks change package identity even on a dry map.
     expect(pkg.generation_recipe_version).toBe(5);
     expect(pkg.request).not.toHaveProperty("detail_profile");

@@ -16,6 +16,7 @@ pub const MAX_DIRECTORY_MANIFEST_BYTES: u64 = 128 * 1024;
 pub const MAX_DIRECTORY_PAGE_BYTES: u64 = 128 * 1024;
 
 mod page;
+mod provinces;
 mod verify;
 use page::{PageRef, PageValue};
 
@@ -69,7 +70,7 @@ impl GeneratedMap {
     fn write_directory_with_cancel_check(
         &self,
         directory: &Path,
-        cancelled: &dyn Fn() -> bool,
+        cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Result<(), GeodataError> {
         if cancelled() {
             return Err(crate::CacheError::Cancelled.into());
@@ -80,11 +81,12 @@ impl GeneratedMap {
         let manifest_path = directory.join(format!("{hash}.json"));
         if fs::symlink_metadata(&manifest_path).is_ok() {
             let existing = verify::read_manifest(directory, &hash)?;
-            return verify::verify_manifest(directory, &hash, &existing);
+            return verify_published(directory, &hash, &existing);
         }
         let result = write_directory_contents(self, directory);
         result?;
         verify::verify_manifest(directory, &hash, &self.package)?;
+        provinces::bake(directory, &self.package, cancelled)?;
         let bytes = serde_json::to_vec(&self.package).map_err(json_error)?;
         if bytes.len() as u64 > MAX_DIRECTORY_MANIFEST_BYTES {
             return Err(invalid("directory manifest exceeds its byte limit"));
@@ -102,7 +104,7 @@ impl GeneratedMap {
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 let _ = fs::remove_file(&temporary);
                 let existing = verify::read_manifest(directory, &hash)?;
-                verify::verify_manifest(directory, &hash, &existing)
+                verify_published(directory, &hash, &existing)
             }
             Err(error) => {
                 let _ = fs::remove_file(&temporary);
@@ -114,7 +116,7 @@ impl GeneratedMap {
     /// Loads and validates every page from a published map directory.
     pub fn read_directory(directory: &Path, package_hash: &str) -> Result<Self, GeodataError> {
         let package = verify::read_manifest(directory, package_hash)?;
-        verify::verify_manifest(directory, package_hash, &package)?;
+        verify_published(directory, package_hash, &package)?;
         let mut generated = GeneratedMap {
             package: package.clone(),
             elevation_pages: Vec::new(),
@@ -143,8 +145,17 @@ impl GeneratedMap {
     /// Verifies a published map directory one bounded page at a time.
     pub fn verify_directory(directory: &Path, package_hash: &str) -> Result<(), GeodataError> {
         let package = verify::read_manifest(directory, package_hash)?;
-        verify::verify_manifest(directory, package_hash, &package)
+        verify_published(directory, package_hash, &package)
     }
+}
+
+fn verify_published(
+    directory: &Path,
+    hash: &str,
+    package: &MapPackage,
+) -> Result<(), GeodataError> {
+    verify::verify_manifest(directory, hash, package)?;
+    provinces::verify_atlas(directory, package)
 }
 
 fn write_directory_contents(map: &GeneratedMap, directory: &Path) -> Result<(), GeodataError> {
@@ -224,12 +235,16 @@ fn page_refs(map: &GeneratedMap) -> impl Iterator<Item = PageRef<'_>> {
 }
 
 fn write_page_immutable(path: &Path, bytes: &[u8]) -> Result<(), GeodataError> {
+    write_immutable(path, bytes, MAX_DIRECTORY_PAGE_BYTES)
+}
+
+fn write_immutable(path: &Path, bytes: &[u8], limit: u64) -> Result<(), GeodataError> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => {
             if metadata.file_type().is_symlink()
                 || !metadata.is_file()
-                || metadata.len() > MAX_DIRECTORY_PAGE_BYTES
-                || read_bounded_file(path, MAX_DIRECTORY_PAGE_BYTES)? != bytes
+                || metadata.len() > limit
+                || read_bounded_file(path, limit)? != bytes
             {
                 return Err(invalid("existing page differs from its canonical identity"));
             }
@@ -241,7 +256,7 @@ fn write_page_immutable(path: &Path, bytes: &[u8]) -> Result<(), GeodataError> {
                 Ok(()) => fs::remove_file(&temporary).map_err(GeodataError::from),
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                     let _ = fs::remove_file(&temporary);
-                    write_page_immutable(path, bytes)
+                    write_immutable(path, bytes, limit)
                 }
                 Err(error) => {
                     let _ = fs::remove_file(&temporary);
@@ -384,15 +399,16 @@ pub(crate) fn publish_streaming_manifest(
     }
     if fs::symlink_metadata(&path).is_ok() {
         let existing = verify::read_manifest(directory, &hash)?;
-        return verify::verify_manifest(directory, &hash, &existing);
+        return verify_published(directory, &hash, &existing);
     }
+    provinces::bake(directory, package, &|| false)?;
     let temporary = write_temporary(&path, &bytes)?;
     match fs::hard_link(&temporary, &path) {
         Ok(()) => fs::remove_file(temporary).map_err(GeodataError::from),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             let _ = fs::remove_file(temporary);
             let existing = verify::read_manifest(directory, &hash)?;
-            verify::verify_manifest(directory, &hash, &existing)
+            verify_published(directory, &hash, &existing)
         }
         Err(error) => {
             let _ = fs::remove_file(temporary);

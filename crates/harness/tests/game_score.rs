@@ -1,7 +1,7 @@
 //! `aoe-harness game-score` end to end: real child processes at different
 //! worker counts play small matches on a stored map package, and the runs
 //! must agree on every hash and every order.
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use serde_json::Value;
 use std::{path::Path, process::Command};
 
@@ -12,8 +12,9 @@ fn store_package(directory: &Path) -> String {
         compression: Ratio::new(1, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     let hash = package.content_hash_hex();
+    aoe_server::bake_package_provinces(directory, &package).expect("province atlas");
     std::fs::write(
         directory.join(format!("{hash}.json")),
         serde_json::to_vec(&package).expect("package json"),

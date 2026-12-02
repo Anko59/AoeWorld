@@ -51,6 +51,7 @@ struct StrictPackage {
     provenance: EnvironmentalProvenance,
     #[serde(deserialize_with = "nested::environment")]
     environment: PreparedEnvironment,
+    provinces: provinces::ProvinceLayout,
     content_hash: [u8; 32],
     preparation_notes: Vec<PreparationNote>,
 }
@@ -74,6 +75,7 @@ impl<'de> Deserialize<'de> for MapPackage {
             projection: raw.projection,
             provenance: raw.provenance,
             environment: raw.environment,
+            provinces: raw.provinces,
             content_hash: raw.content_hash,
             preparation_notes: raw.preparation_notes,
         })

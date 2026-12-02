@@ -1,6 +1,6 @@
 use crate::{AppState, GameplayService, map_jobs, map_store, map_worker, terrain_cache};
 use aoe_core::TileCoord;
-use aoe_map::{CompactChunk, MAP_SCHEMA_VERSION, MapEstimate, MapPackage, MapRequest};
+use aoe_map::{CompactChunk, MAP_GENERATOR_VERSION, MapEstimate, MapPackage, MapRequest};
 use aoe_protocol::ResumeToken;
 use axum::{
     Json,
@@ -23,6 +23,7 @@ pub(crate) use height_bounds::height_bounds;
 mod minimap;
 pub(crate) use minimap::Minimaps;
 use minimap::minimap;
+mod provinces;
 mod reset;
 mod routes;
 pub(super) use reset::reset;
@@ -145,19 +146,25 @@ struct PreviewCell {
     passable: bool,
 }
 
-pub(super) async fn activate(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(request): Json<MapRequest>,
-) -> Result<Json<Activation>, (StatusCode, String)> {
-    require_human_token(&state, &headers).await?;
-    let map_package_directory = state.map_package_directory.clone();
-    let package = tokio::task::spawn_blocking(move || {
-        let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new())
-            .map_err(|error| error.to_string())?;
-        map_store::persist(map_package_directory.as_deref(), &package)
-            .map_err(|error| error.to_string())?;
-        Ok::<_, String>(package)
+pub(crate) async fn prepare_inline_package<T: Send + 'static>(
+    state: &AppState,
+    prepare: impl FnOnce(&(dyn Fn() -> bool + Sync)) -> Result<T, String> + Send + 'static,
+) -> Result<T, (StatusCode, String)> {
+    let slot = state
+        .inline_map_preparation
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "map package preparation is busy".to_owned(),
+            )
+        })?;
+    let (_cancellation_guard, cancelled) = request_cancellation();
+    tokio::task::spawn_blocking(move || {
+        // Keep admission until the worker stops, even if its request is dropped.
+        let _slot = slot;
+        prepare(&|| cancelled.load(Ordering::Acquire))
     })
     .await
     .map_err(|_| {
@@ -166,7 +173,24 @@ pub(super) async fn activate(
             "map creation task failed".to_owned(),
         )
     })?
-    .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    .map_err(|error| (StatusCode::BAD_REQUEST, error))
+}
+
+pub(super) async fn activate(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<MapRequest>,
+) -> Result<Json<Activation>, (StatusCode, String)> {
+    require_human_token(&state, &headers).await?;
+    let directory = state.map_package_directory.clone();
+    let package = prepare_inline_package(&state, move |cancelled| {
+        let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new())
+            .map_err(|error| error.to_string())?;
+        map_store::persist_cancelled(directory.as_deref(), &package, cancelled)
+            .map_err(|error| error.to_string())?;
+        Ok(package)
+    })
+    .await?;
     activate_completed(state, package).await
 }
 

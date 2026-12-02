@@ -129,6 +129,7 @@
     "tests/rendering/strategic-transition.play.spec.ts",
     "tests/rendering/strategic.play.spec.ts",
     "tests/rendering/strategic/overlays.spec.ts",
+    "tests/rendering/strategic/provinces.play.spec.ts",
     "tests/showcase/navigation.spec.ts",
     "tests/showcase/pagestate.spec.ts",
     "tests/showcase/readiness.spec.ts",

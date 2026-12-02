@@ -67,6 +67,7 @@ fn save_preparation_requires_the_card_package_and_copies_both_files() {
         "{error}"
     );
     assert!(!packages.join("saves/owner.save").exists());
+    aoe_server::bake_package_provinces(&packages, &package).unwrap();
     std::fs::write(
         packages.join(format!("{hash}.json")),
         serde_json::to_vec(&package).unwrap(),
@@ -139,6 +140,7 @@ fn save_preparation_refuses_collisions_without_changing_either_file() {
         let card = json!({"id":"owner", "map_hash":hash, "opponents":1});
         let card_bytes = serde_json::to_vec(&card).unwrap();
         std::fs::write(source.with_extension("json"), &card_bytes).unwrap();
+        aoe_server::bake_package_provinces(&packages, &package).unwrap();
         std::fs::write(
             packages.join(format!("{hash}.json")),
             serde_json::to_vec(&package).unwrap(),

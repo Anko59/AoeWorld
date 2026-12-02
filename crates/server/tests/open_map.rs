@@ -1,6 +1,6 @@
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentalProvenance, FieldPyramid,
-    MAP_SCHEMA_VERSION, MapPackage, MapRequest, PreparedEnvironment, ProjectionMetadata,
+    MAP_GENERATOR_VERSION, MapPackage, MapRequest, PreparedEnvironment, ProjectionMetadata,
     PyramidLevel, ordered_page_root,
 };
 use aoe_protocol::{
@@ -119,7 +119,7 @@ fn persist_flat_package(directory: &std::path::Path) -> MapPackage {
         })
         .collect::<Vec<_>>();
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         MapRequest {
             requested_side_meters: 3_840,
             ..MapRequest::default()
@@ -162,6 +162,7 @@ fn persist_flat_package(directory: &std::path::Path) -> MapPackage {
         )
         .unwrap();
     }
+    aoe_server::bake_package_provinces(directory, &package).unwrap();
     package
 }
 

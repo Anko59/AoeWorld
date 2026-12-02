@@ -47,6 +47,18 @@ Owner rules this spec follows:
 - The far view is the province map: borders, owners, offices, armies as tokens on roads, reports as badges.
 - Procedural maps get provinces from the same generator over their synthetic terrain.
 
+Step 1 partitions the package's composed land into four-connected regions. Local drainage basins follow elevation
+and water. Low passes join basins toward the area target, while a coastal band follows the shore. A region can
+span up to 300 tiles in either direction and contain at most 90,000 tiles. Isolated islands, narrow strips
+and map-edge fragments can be smaller than 10,000 tiles. Stable IDs use the first member tile in row-major order.
+
+The atlas lives in `pages/<content-hash>/provinces.bin` and is published before its package manifest. Its chunk
+runs are exact. Terrain and resources are counted from the same composed land used by the game. A passable
+settlement site is ranked by historical population evidence, slope and proximity to the centre. The crossing
+times are nominal walking times on immutable terrain paths between seats. Far-view borders come from a bounded
+projection of the runs. Place names are generated because the package's historical field supplies population
+estimates and no named settlements. Players can toggle the layer with **Provinces** or **F7** at strategic zoom.
+
 ## 3. Offices and ladders
 
 Spans are the number of subordinates an office leads; each office leads only the rank directly below.

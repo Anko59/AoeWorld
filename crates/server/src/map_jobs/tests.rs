@@ -24,7 +24,7 @@ pub(super) fn state_with_job() -> (AppState, u64, MapPackage) {
             PreparationPlan::fallback(),
         )
         .expect("enqueue");
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     (state, job.id, package)
 }
 
