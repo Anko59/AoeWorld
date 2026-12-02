@@ -17,6 +17,7 @@ pub(super) fn views(connected: usize) -> Vec<View> {
             viewer: PlayerId(id as u16),
             primary: EntityId(id as u32),
             ai: false,
+            watch_towns: false,
             rebuild: false,
         })
         .collect()

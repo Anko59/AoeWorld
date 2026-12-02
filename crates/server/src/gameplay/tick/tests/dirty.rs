@@ -112,6 +112,7 @@ async fn every_client_holds_the_full_conversion_of_its_view_each_tick() {
                 viewer: session.viewer,
                 primary: session.primary_unit_id,
                 region: subscription.region,
+                watch_towns: session.rust_ai,
             };
             let truth = frame
                 .current(&world, &lens, &mut Scratch::default())

@@ -302,6 +302,7 @@ fn view(session_id: u64, session: &Session) -> Option<View> {
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
+        watch_towns: session.rust_ai,
         rebuild: session.rebuild_buildings,
     })
 }

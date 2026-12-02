@@ -213,8 +213,8 @@ impl GameplayService {
         // Admission bounds view construction to ten updates per second.
         (!stepped).then(|| session.subscription_times.push_back(now));
         let player = session.viewer;
-        let units = economy::query_units(&world, region, session.primary_unit_id, player);
-        if units.len() > MAX_SUBSCRIBED_UNITS {
+        let mut units = economy::query_units(&world, region, session.primary_unit_id, player);
+        let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {
             let sender = session.sender.clone();
             drop((sessions, world));
             let rejection = GameplayServerMessage::SubscriptionRejected {
@@ -223,6 +223,16 @@ impl GameplayService {
             };
             let _ = sender.send(rejection).await;
             return;
+        };
+        if session.rust_ai {
+            units.extend(fanout::defence::contacts(
+                &world,
+                player,
+                region,
+                &mut Vec::new(),
+                remaining,
+            ));
+            units.sort_unstable_by_key(|unit| unit.id);
         }
         let players = economy::player(&world, player)
             .into_iter()
