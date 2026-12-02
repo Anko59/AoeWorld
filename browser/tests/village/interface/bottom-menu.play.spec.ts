@@ -2,6 +2,69 @@ import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { freshHud } from "../fixtures/resources.js";
 import { box, nativeMenu } from "../fixtures/native-menu.js";
+
+test("the desktop command card uses square tiles and readable labels", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await nativeMenu(page);
+  const villager = await page.locator("#scene").evaluate(
+    (node) =>
+      (
+        JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
+          kind: string;
+          x: number;
+          y: number;
+        }[]
+      )
+        .filter((actor) => actor.kind === "Villager")
+        .sort((a, b) => b.x - a.x)[0],
+  );
+  if (!villager) throw new Error("Missing villager");
+  await page.mouse.click(villager.x, villager.y - 7);
+  await expect(page.locator("#selection-name")).toHaveText("Villager");
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const tiles = await page.locator("#command-grid > *").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { width, height } = node.getBoundingClientRect();
+        return { width, height };
+      }),
+    );
+    expect(tiles).toHaveLength(15);
+    for (const tile of tiles) {
+      expect(tile.width).toBeGreaterThanOrEqual(48);
+      expect(tile.height).toBe(tile.width);
+    }
+    const selection = await box(page, "#selection");
+    const minimap = await box(page, "#minimap");
+    expect(selection.x + selection.width).toBeLessThan(minimap.x);
+    expect(minimap.x + minimap.width).toBeCloseTo(width);
+    const hint = await box(page, "#command-hint");
+    const commands = await box(page, "#commands");
+    expect(hint.y + hint.height).toBeLessThan(commands.y + commands.height - 8);
+    for (const [selector, size] of [
+      ["#command-context", 13],
+      ["#command-hint", 12],
+      ["#selection-name", 20],
+    ] as const) {
+      const style = await page.locator(selector).evaluate((node) => {
+        const css = getComputedStyle(node);
+        return {
+          size: parseFloat(css.fontSize),
+          weight: Number(css.fontWeight),
+        };
+      });
+      expect(style.size, selector).toBeGreaterThanOrEqual(size);
+      expect(style.weight, selector).toBeGreaterThanOrEqual(600);
+    }
+  }
+});
+
 test("the minimap map keeps filling the diamond rectangle at far zoom", async ({
   page,
 }) => {

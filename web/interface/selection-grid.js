@@ -34,7 +34,8 @@ function layout(container, state) {
   const width = container.clientWidth, height = container.clientHeight;
   if (!state.units.length) { container.replaceChildren(); state.mode = ''; return; }
   if (width <= 0 || height <= 0) return;
-  let size = tokenSize(width, height, state.units.length), mode = 'units';
+  const minimum = parseFloat(getComputedStyle(container).getPropertyValue('--selection-tile-min')) || SMALLEST;
+  let size = tokenSize(width, height, state.units.length, BIGGEST, minimum), mode = 'units';
   if (!size) {
     mode = 'groups'; state.groups ??= groupUnits(state.units);
     size = tokenSize(width, height, state.groups.length, BIGGEST, TINIEST) || TINIEST;

@@ -15,6 +15,7 @@ const states = [
   ["General roster, 10 squads", "general", "captain", 10],
   ["General trainer sliders", "general", "trainer", 10],
   ["Steward sliders", "steward"],
+  ["Town Center, queue 1, empty garrison", "tc", 1, 0],
   ["Town Center, queue 15, garrison 15", "tc", 15, 15],
   ["Town Center, queue and garrison with a Steward", "tc", 15, 15, true],
   ["Castle, queue 15, garrison 20, Vassal", "castle"],
@@ -30,6 +31,7 @@ type Measure = {
 
 for (const [width, height] of [
   [1920, 1080],
+  [2560, 1440],
   [1366, 768],
   [1200, 800],
   [1201, 800],
@@ -74,9 +76,34 @@ for (const [width, height] of [
         if (name.startsWith("200") || name.startsWith("1000"))
           expect(m.icons.layout, `${name}: grouped`).toBe("groups");
       }
-      await page.locator("#bottom-panel").screenshot({
-        path: `../.cache/nosroll/synthetic-${width}-${name.replace(/\W+/g, "-")}.png`,
-      });
+      if (
+        width >= 1920 &&
+        (name === "5 villagers" || name.startsWith("Town Center, queue"))
+      ) {
+        const selector =
+          name === "5 villagers"
+            ? "#selected-icons .unit-token"
+            : "#production-queue .unit-token";
+        const tiles = await page.locator(selector).evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { width, height } = node.getBoundingClientRect();
+            return { width, height };
+          }),
+        );
+        expect(tiles).toHaveLength(
+          name === "5 villagers" ? 5 : Number(args[0]),
+        );
+        for (const tile of tiles) {
+          expect(tile.width).toBeGreaterThanOrEqual(40);
+          expect(tile.height).toBe(tile.width);
+        }
+      }
+      if (width >= 1920 && name === "Town Center, queue 1, empty garrison") {
+        await expect(page.locator("#selection")).toHaveCSS(
+          "max-width",
+          "560px",
+        );
+      }
     }
   });
 }

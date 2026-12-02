@@ -1,6 +1,5 @@
-/* Native DE bottom menu. Frames are drawn by panel-frame.js at 0.5 css px per
-   art pixel: commands 276.5x189.5, minimap 413.5x202, selection stretching
-   between them. Every inset below is measured from that art. */
+/* Native DE bottom menu. The base sizes come from panel-frame.js at 0.5 CSS px
+   per art pixel. Desktop cards scale up around the unchanged minimap. */
 :root:has(#bottom-panel[data-frame=native]) { --bottom:202px; }
 #bottom-panel[data-frame=native] { height:202px; display:flex; align-items:flex-end; gap:0; padding:0; background:none; border:0; box-shadow:none; pointer-events:none; }
 #bottom-panel[data-frame=native]::before { display:none; }
@@ -9,18 +8,17 @@
 #bottom-panel[data-frame=native]>section:not(.expanded) { position:relative; isolation:isolate; }
 #bottom-panel[data-frame=native] #minimap.expanded>.frame-art { display:none; }
 .frame-art { position:absolute; display:block; pointer-events:none; z-index:-1; background-repeat:no-repeat; }
-/* Narrow windows scale the whole menu; wide ones stretch only the selection. */
+/* Narrow windows scale the whole menu. */
 @media(max-width:1200px) { :root:has(#bottom-panel[data-frame=native]) { --bottom:162px; } #bottom-panel[data-frame=native] { zoom:.8; } }
 @media(max-width:960px) { :root:has(#bottom-panel[data-frame=native]) { --bottom:132px; } #bottom-panel[data-frame=native] { zoom:.65; } }
 @media(max-width:780px) { :root:has(#bottom-panel[data-frame=native]) { --bottom:102px; } #bottom-panel[data-frame=native] { zoom:.5; } }
 
-#bottom-panel[data-frame=native] #commands { width:var(--frame-width); height:var(--frame-height); padding:24px 22px 14px; border:0; }
+#bottom-panel[data-frame=native] #commands { --command-tile:38px; width:var(--frame-width); height:var(--frame-height); padding:24px 22px 14px; border:0; }
 #bottom-panel[data-frame=native] #commands h2 { height:12px; margin:0 0 3px; font-size:9px; line-height:12px; overflow:hidden; }
 #bottom-panel[data-frame=native] #command-grid button>.art-icon { width:32px; height:32px; }
-#bottom-panel[data-frame=native] #command-grid { width:auto; margin:0; grid-template-columns:repeat(5,1fr); grid-template-rows:repeat(3,38px); gap:3px 4px; }
 #bottom-panel[data-frame=native] #command-hint { margin:3px 0 0; font-size:9px; line-height:12px; height:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-#bottom-panel[data-frame=native] #selection { margin-left:-5.5px; flex:1 1 0; min-width:var(--frame-min-width,0); height:var(--frame-height); padding:25px 64px 14px 22px; overflow:hidden; }
+#bottom-panel[data-frame=native] #selection { margin-left:-5.5px; flex:1 1 0; min-width:var(--frame-min-width,0); max-width:var(--selection-width,none); height:var(--frame-height); padding:25px 64px 14px 22px; overflow:hidden; }
 #bottom-panel[data-frame=native] #selection-content,#bottom-panel[data-frame=native] #selection-empty { max-height:100%; }
 /* The selection never scrolls: every state below is laid out to fit, and the spec fails on any overflow. */
 #selection-content { height:100%; position:relative; overflow:hidden; }
@@ -29,7 +27,7 @@
 #bottom-panel[data-frame=native] #selection-empty { padding:0; }
 
 /* The minimap art is a 2:1 rhombus flanked by four button sockets. */
-#bottom-panel[data-frame=native] #minimap:not(.expanded) { margin-left:-31px; width:var(--frame-width); height:var(--frame-height); padding:0; border:0; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) { margin-left:var(--minimap-offset,-31px); width:var(--frame-width); height:var(--frame-height); padding:0; border:0; }
 #bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-map { position:absolute; left:50.5px; top:12px; width:346px; height:188px; clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%); filter:none; }
 #bottom-panel[data-frame=native] #minimap:not(.expanded) #minimap-border { display:none; }
 /* Text on parchment. */
@@ -191,15 +189,74 @@
 .training-tokens { display:flex; align-items:center; gap:2px; flex:1; min-width:0; overflow-x:auto; }
 #training-multi .unit-token { min-height:0; display:inline-flex; flex:none; width:18px; height:18px; padding:0; }
 .training-row .unit-token :is(.art-icon,.icon) { width:100%; height:100%; }
-/* Wide windows give the management controls room in the middle of the panel. */
+/* Desktop cards use the extra room for larger artwork and type. The minimap
+   keeps its original geometry so its button sockets and hit area still align. */
 @media(min-width:1600px) {
+  :root, :root:has(#bottom-panel[data-frame=native]) { --bottom:256px; }
+  #bottom-panel { grid-template-columns:344px minmax(0,1fr) 250px; }
+  #bottom-panel[data-frame=native] { height:var(--bottom); }
+  #bottom-panel[data-frame=native] :is(#commands,#selection) { height:calc(var(--frame-height) + 64px); }
+  #bottom-panel[data-frame=native] #commands { width:max(var(--frame-width),336px); }
+  #bottom-panel[data-frame=native] #selection { padding-block:36px 18px; }
+  /* Simple selections need one card. Keep the world visible between that card
+     and the docked minimap, and expand the work area for queues and rosters. */
+  #bottom-panel[data-frame=native]:is(
+    :has(>#selection[data-count="0"]),
+    :has(>#selection[data-count="1"]):not(:has(
+      :is(#general-panel,#steward-controls,#vassal-panel):not([hidden]),
+      #production:not([hidden]) .production-slot:nth-child(4),
+      #garrison-panel:not([hidden]) #garrison-units:not(:empty)
+    ))
+  ) { --selection-width:560px; --minimap-offset:auto; }
+  #commands, #bottom-panel[data-frame=native] #commands { --command-tile:50px; }
+  #command-grid { justify-content:space-between; }
+  #commands h2, #bottom-panel[data-frame=native] #commands h2 {
+    height:auto; line-height:18px; margin:0 0 5px; gap:8px;
+    font:750 13px/18px system-ui,sans-serif; justify-content:flex-start;
+  }
+  #command-context { font:650 13px/18px system-ui,sans-serif; color:#ffedc7; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #command-context::before { content:""; border-left:1px solid #bca87c; margin-right:8px; }
+  #commands #command-hint, #bottom-panel[data-frame=native] #command-hint {
+    margin:4px 0 0; height:auto; font:600 12px/15px system-ui,sans-serif; white-space:normal; color:#fff0d0;
+  }
+  #command-grid button>.art-icon, #bottom-panel[data-frame=native] #command-grid button>.art-icon { width:42px; height:42px; }
+  #command-grid button:has(.fallback-icon)>.art-icon,
+  #bottom-panel[data-frame=native] #command-grid button:has(.fallback-icon)>.art-icon { width:28px; height:28px; }
+  #command-grid button:has(.fallback-icon) .command-label { font:650 11px/12px system-ui,sans-serif; }
+  #command-grid .button-corner-key, #command-grid .train-batch { font-size:11px; }
+  #bottom-panel #selection h1 { font:700 22px/1.1 Georgia,serif; }
+  #bottom-panel #selection .eyebrow { font:650 12px/1.6 system-ui,sans-serif; letter-spacing:0; }
+  #bottom-panel :is(#selection-task,#selection-load,#unit-hp,#unit-combat,#building-panel,.queue-heading),
+  #bottom-panel[data-frame=native] #garrison-panel>b {
+    font:600 13px/1.25 system-ui,sans-serif;
+  }
+  #bottom-panel #selection-empty h2 { font-weight:700; }
+  #bottom-panel #selection-empty p { font-size:15px; font-weight:600; }
+  #bottom-panel #selection-portrait { width:76px; height:76px; }
+  #bottom-panel #selection-portrait>.art-icon { width:100%; height:100%; }
+  #bottom-panel[data-frame=native] #selected-icons { --selection-tile-min:40px; left:208px; }
+  #bottom-panel[data-frame=native] #selection[data-count]:not([data-count="1"]) #selection-content>:not(#selected-icons,#training-multi) { max-width:192px; }
+  #bottom-panel[data-frame=native] #selection-content:has(>#building-panel:not([hidden])) {
+    #selection-name { font:700 20px/1.2 Georgia,serif; }
+    :is(#selection-task,#selection-load) { font:600 12px/1.25 system-ui,sans-serif; }
+    >#steward-status { font:600 12px/1.25 system-ui,sans-serif; }
+    #selection-portrait { width:54px; height:54px; }
+    #selection-portrait>.art-icon { width:100%; height:100%; }
+  }
+  #bottom-panel #selection-content>#steward-controls input[type=range] { width:140px; }
+  .training-row { min-height:38px; font-weight:600; }
+  #training-multi:has(.training-page:not([hidden])) .training-row { min-height:36px; }
+  .training-tokens { container-type:inline-size; }
+  #training-multi .unit-token {
+    /* A production site holds up to fifteen orders, with a 2px gap. */
+    width:clamp(18px,calc((100cqw - 28px) / 15),32px);
+    height:auto;
+    aspect-ratio:1;
+  }
   #bottom-panel[data-frame=native] #selection-content:has(>#vassal-panel:not([hidden])):has(>#building-panel:not([hidden])) {
-    --building-columns:minmax(190px,min(30%,290px)) minmax(0,min(40%,700px)) minmax(280px,min(34%,480px)) minmax(0,1fr);
-    grid-template-areas:"card details manager ." "shelter queue manager .";
+    --building-columns:minmax(190px,min(26%,290px)) minmax(0,1fr) minmax(280px,min(34%,480px));
   }
   #bottom-panel[data-frame=native] #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) {
-    --building-columns:minmax(154px,min(26%,210px)) minmax(0,min(40%,700px)) minmax(260px,min(34%,440px)) minmax(0,1fr);
-    grid-template-areas:"card details manager ." "shelter report manager ." "shelter queue manager .";
+    --building-columns:minmax(180px,min(24%,250px)) minmax(0,1fr) minmax(260px,min(30%,370px));
   }
-  #bottom-panel[data-frame=native] #selection-content>#steward-controls input[type=range] { width:140px; }
 }
