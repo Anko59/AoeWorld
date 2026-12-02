@@ -65,10 +65,14 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
    `gameplay/playtest-1202` uses the placed footprint for native and stock building rings.
 8. Foundations render badly in the middle, "maybe sinking into the ground". `gameplay/playtest-1202` paints
    the placed footprint and clears construction art above its local terrain on slopes.
-9. Starting sheep all spawn next to the Town Center; place them naturally, as DE does.
-10. Auto-scout biased towards the top left (minor).
-11. Hunters auto-target the next animal of the patch until the patch is finished.
-12. Builders only follow on to nearby foundations, or to queued ones, "it shouldn't travel through the map".
+9. Starting sheep all spawn next to the Town Center. `gameplay/playtest-1202-village` keeps one flock near home
+   and puts two pairs farther out in scouting range.
+10. Auto-scout biased towards the top left. `gameplay/playtest-1202-village` keeps travel cost first and uses a
+    seed-based tie-break across equal-cost directions.
+11. Hunters auto-target the next animal of the patch. `gameplay/playtest-1202-village` keeps hunters on the
+    same herd through carcass depletion and delivery trips.
+12. Builders only follow on to nearby foundations, or to queued ones. `gameplay/playtest-1202-village` limits
+    automatic village dispatch and continuation to ten tiles from the placed footprint.
 13. Animals and relics are not hidden by fog once explored.
 14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
     in the 256-unit chart.

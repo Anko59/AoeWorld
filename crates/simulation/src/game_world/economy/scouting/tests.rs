@@ -153,3 +153,35 @@ fn auto_scout_keeps_its_target_until_arrival_despite_new_vision() {
     }
     panic!("scout never completed its first frontier");
 }
+
+#[test]
+fn equally_near_frontiers_are_chosen_in_all_four_directions() {
+    let origin = TileCoord::new(64, 64);
+    let mut sectors = [0; 4];
+    for seed in 0..96 {
+        let config = WorldConfig::new(128, 128, Seed(seed)).unwrap();
+        let mut world = GameWorld::new(config).unwrap();
+        let scout = world
+            .spawn_unit(PlayerId(0), at(origin.x, origin.y))
+            .unwrap();
+        world.issue_auto_scout(PlayerId(0), scout, true).unwrap();
+        for _ in 0..16 {
+            world.advance();
+            if world.movement_order(scout).is_some() {
+                break;
+            }
+        }
+        let goal = world.movement_order(scout).unwrap().target_tile;
+        let (x, y) = (goal.x - origin.x, goal.y - origin.y);
+        let direction = if x.abs() >= y.abs() {
+            usize::from(x < 0)
+        } else {
+            2 + usize::from(y < 0)
+        };
+        sectors[direction] += 1;
+    }
+    assert!(
+        sectors.iter().all(|count| (12..=36).contains(count)),
+        "{sectors:?}"
+    );
+}

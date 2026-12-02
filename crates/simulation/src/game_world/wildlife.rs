@@ -128,6 +128,8 @@ pub(crate) struct Wildlife {
     unit_cells: HashMap<u64, CellUnits, BuildHasherDefault<CellHasher>>,
     hunts: super::changes::Reports<HuntJob>,
     due: BTreeSet<(u64, EntityId)>,
+    /// Retired prey stays identifiable while a hunter queues or returns its food.
+    carcass_patches: BTreeMap<EntityId, continuation::PreyPatch>,
     stats: WildlifeStats,
 }
 impl Wildlife {

@@ -240,14 +240,13 @@ fn builders_continue_to_nearest_own_unfinished_site_with_id_ties() {
     finish(&mut world, first, 1300);
     assert_eq!(world.economy.builders[&builder].building, second);
     finish(&mut world, second, 1300);
-    assert_eq!(world.economy.builders[&builder].building, far);
-    finish(&mut world, far, 1600);
     assert!(!world.economy.builders.contains_key(&builder));
+    assert_eq!(world.building(far).unwrap().work_done, 0);
     assert_eq!(world.building(enemy).unwrap().work_done, 0);
 }
 
 #[test]
-fn auto_continue_skips_four_sealed_foundations_and_reaches_a_site_twenty_tiles_away() {
+fn auto_continue_skips_four_sealed_foundations_and_reaches_a_nearby_site() {
     let (mut world, _, _) = village();
     let builder = villager_at(&mut world, 99, 100);
     let house = world
@@ -271,7 +270,7 @@ fn auto_continue_skips_four_sealed_foundations_and_reaches_a_site_twenty_tiles_a
             }
         }
     }
-    let next = foundation(&mut world, PlayerId(0), 119, 100);
+    let next = foundation(&mut world, PlayerId(0), 108, 100);
     finish(&mut world, house, 600);
     assert_eq!(
         world.economy.builders.get(&builder).map(|t| t.building),
