@@ -2,6 +2,8 @@
 use super::*;
 mod art;
 mod civilisations;
+#[cfg(test)]
+pub(crate) use civilisations::replace_art as replace_civilisation_art;
 pub(crate) use civilisations::{animation as civilisation_animation, art as civilisation_art};
 mod prepare;
 mod terrain;

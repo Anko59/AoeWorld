@@ -262,21 +262,23 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
                 .zip(tiles.last())
                 .is_some_and(|(&a, &b)| aoe_core::BridgeSpan::new(a, b).is_some());
         let available = geometry && construction::enabled(client, kind, count as u32);
+        let footprint = building_ui::rules(kind);
         let mut invalid = 0;
+        let player = owner(client);
         let age = client
             .village
             .players
             .iter()
-            .find(|p| p.player == owner(client))
+            .find(|p| p.player == player)
             .map_or(aoe_protocol::Age::Dark, |p| p.age);
         for (index, t) in tiles.iter().enumerate() {
             let legal = available && construction::tile_valid(client, kind, &tiles, index);
             invalid += usize::from(!legal);
             let position = [
-                f64::from(t.x) + f64::from(kind.side()) / 2.0,
-                f64::from(t.y) + f64::from(kind.depth()) / 2.0,
+                f64::from(t.x) + f64::from(footprint.side) / 2.0,
+                f64::from(t.y) + f64::from(footprint.depth) / 2.0,
             ];
-            units.push(aoe_rendering::SceneUnit {
+            let body = aoe_rendering::SceneUnit {
                 kind: if bridge {
                     building_ui::bridge_piece(&tiles, index)
                 } else {
@@ -287,12 +289,7 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
                 id: aoe_core::EntityId((1 << 31) + index as u32),
                 position,
                 visual: aoe_rendering::SceneUnitVisual::new(false)
-                    .with_player(
-                        Some(owner(client)),
-                        owner(client),
-                        client.team_colour,
-                        false,
-                    )
+                    .with_player(Some(player), player, client.team_colour, false)
                     .with_ghost(legal),
                 facing: if kind.is_wall() {
                     building_ui::wall_frame(*t, |p| {
@@ -303,7 +300,8 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
                     0
                 },
                 elevation_meters: map::elevation_at_world(client, position) as f32,
-            });
+            };
+            units.push(map::scene::preview_building(client, player, kind, body).unwrap_or(body));
         }
         let valid = count > 0 && invalid == 0;
         state.push(f64::from(u8::from(valid)));

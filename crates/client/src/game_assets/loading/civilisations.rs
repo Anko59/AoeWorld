@@ -12,6 +12,11 @@ pub(crate) fn art() -> Option<Rc<CivilisationArt>> {
     ART.with_borrow(Clone::clone)
 }
 
+#[cfg(test)]
+pub(crate) fn replace_art(data: Option<Rc<CivilisationArt>>) -> Option<Rc<CivilisationArt>> {
+    ART.replace(data)
+}
+
 pub(super) fn install(data: Option<CivilisationArt>) {
     ART.replace(data.map(Rc::new));
 }

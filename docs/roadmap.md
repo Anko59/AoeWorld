@@ -61,16 +61,20 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 
 ### Gameplay and visuals (IN FLIGHT, `gameplay/playtest-1202`)
 
-7. Building selection ring "much smaller than before. Much smaller than it should be" (regression).
-8. Foundations render badly in the middle, "maybe sinking into the ground".
+7. Building selection ring "much smaller than before. Much smaller than it should be" (#1242 regression).
+   `gameplay/playtest-1202` uses the placed footprint for native and stock building rings.
+8. Foundations render badly in the middle, "maybe sinking into the ground". `gameplay/playtest-1202` paints
+   the placed footprint and clears construction art above its local terrain on slopes.
 9. Starting sheep all spawn next to the Town Center; place them naturally, as DE does.
 10. Auto-scout biased towards the top left (minor).
 11. Hunters auto-target the next animal of the patch until the patch is finished.
 12. Builders only follow on to nearby foundations, or to queued ones, "it shouldn't travel through the map".
 13. Animals and relics are not hidden by fog once explored.
-14. Relics are too big on the minimap.
+14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
+    in the 256-unit chart.
 15. Every new unit shows its own icon in the far view.
-16. The building placement preview and the far view show civilisation-specific building art.
+16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
+    age for the placement preview. Far-view building art is still open.
 
 ### Map and naming (IN FLIGHT, `map/playtest-1202`)
 

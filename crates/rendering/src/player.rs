@@ -71,20 +71,43 @@ pub(crate) fn player_texel(base: [u8; 4], mask: [u8; 4], colour: [u8; 3]) -> [u8
 mod tests;
 
 /// Seven palette bits plus movement, contour, disposition and selection flags.
-/// Imported buildings carry their tile dimensions in spare SceneUnit bytes.
+/// Buildings carry tile dimensions and the native construction flag.
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
 #[repr(C)]
 pub struct SceneUnitVisual(u16, [u8; 2]);
 impl SceneUnitVisual {
     /// Keep a building's ground dimensions with its flat animation frame.
     pub fn with_building_size(mut self, dimensions: [u8; 2]) -> Self {
-        self.1 = dimensions.map(|size| size.min(128));
+        let foundation = self.1[0] & 128;
+        self.1 = if dimensions.contains(&0) {
+            [foundation, 0]
+        } else {
+            let [width, height] = dimensions.map(|size| size.min(128));
+            [foundation | (width & 127), height]
+        };
+        self
+    }
+
+    pub fn with_construction_foundation(mut self) -> Self {
+        self.1[0] |= 128;
         self
     }
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn building_half_size(self) -> Option<[f64; 2]> {
-        (!self.1.contains(&0)).then(|| self.1.map(|size| f64::from(size) / 2.0))
+        let [packed, height] = self.1;
+        (height != 0).then(|| {
+            let width = match packed & 127 {
+                0 => 128,
+                width => width,
+            };
+            [width, height].map(|size| f64::from(size) / 2.0)
+        })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn construction_foundation(self) -> bool {
+        self.1[0] & 128 != 0
     }
 
     /// Placement previews share native sprites without changing scene layout.
