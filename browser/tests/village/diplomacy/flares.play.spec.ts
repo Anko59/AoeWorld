@@ -41,7 +41,8 @@ test("places an allied flare on the minimap without moving the camera", async ({
   await expect(signal).toHaveAttribute("aria-pressed", "false");
 
   const minimap = page.locator("#minimap");
-  const camera = await minimap.getAttribute("data-camera-x");
+  const cameraX = await minimap.getAttribute("data-camera-x");
+  const cameraY = await minimap.getAttribute("data-camera-y");
   await signal.click();
   const map = page.locator("#minimap-map");
   const bounds = await map.boundingBox();
@@ -49,7 +50,8 @@ test("places an allied flare on the minimap without moving the camera", async ({
   await map.click({ position: { x: bounds.width / 2, y: bounds.height / 2 } });
   await expect(minimap.locator("[data-allied-flare]")).toBeVisible();
   await expect(signal).toHaveAttribute("aria-pressed", "false");
-  await expect(minimap).toHaveAttribute("data-camera-x", camera ?? "");
+  await expect(minimap).toHaveAttribute("data-camera-x", cameraX ?? "");
+  await expect(minimap).toHaveAttribute("data-camera-y", cameraY ?? "");
   await expect(minimap.locator("[data-allied-flare]")).toHaveCount(0, {
     timeout: 8000,
   });
