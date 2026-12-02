@@ -7,6 +7,7 @@ use aoe_core::{
     ChunkCoord, EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, SPATIAL_CHUNK_TILES, TileRect,
     WorldPosition,
 };
+use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(crate) mod contacts;
 mod obstacles;
@@ -227,13 +228,12 @@ impl GameWorld {
             let mut alternatives = Vec::new();
             self.visit_unit_targets(area, bounds, |candidate| {
                 if candidate != key {
-                    alternatives.push(candidate);
+                    alternatives.push(Reverse(candidate));
                 }
             });
-            alternatives.sort_unstable();
-            alternatives
-                .into_iter()
-                .map(|(_, _, id)| id)
+            let mut alternatives = BinaryHeap::from(alternatives);
+            std::iter::from_fn(|| alternatives.pop())
+                .map(|Reverse((_, _, id))| id)
                 .find(|&id| self.target_fits_actor(area, id))
         });
         if let Some(id) = unit_target {

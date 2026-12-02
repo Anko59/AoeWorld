@@ -307,7 +307,7 @@ impl GameWorld {
     /// as it goes, like any far move order, and a hopeless chase ends at the
     /// next repath. Work per call is bounded by the candidate window and the
     /// abstract-node cap, never by the distance.
-    fn far_attack_destination(
+    pub(super) fn far_attack_destination(
         &self,
         kind: crate::UnitKind,
         player: aoe_core::PlayerId,

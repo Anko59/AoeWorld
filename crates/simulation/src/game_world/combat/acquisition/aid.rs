@@ -1,10 +1,11 @@
 //! Idle nearby soldiers answer a visible attack on one of their allies.
 use super::autonomous_kind;
 use crate::{GameUnit, GameWorld, UnitTask};
-use aoe_core::{ChunkCoord, CombatStance, EntityId, PlayerId, SPATIAL_CHUNK_TILES, TileCoord};
+use aoe_core::{ChunkCoord, CombatStance, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
 use std::collections::BTreeMap;
 
 const SUPPORT_TILES: i32 = 4;
+type IdleByTile = BTreeMap<(i32, i32), Vec<EntityId>>;
 
 fn available(u: &GameUnit) -> bool {
     u.hp > 0
@@ -36,47 +37,49 @@ impl GameWorld {
             for y in nearby(impact.y) {
                 for x in nearby(impact.x) {
                     let chunk = ChunkCoord { x, y };
-                    let soldiers = idle.entry(chunk).or_insert_with(|| {
-                        self.chunks
-                            .get(&chunk)
-                            .into_iter()
-                            .flatten()
-                            .copied()
-                            .filter(|&id| {
-                                !self.embarked(id) && self.unit(id).is_some_and(|u| available(&u))
-                            })
-                            .collect::<Vec<_>>()
-                    });
-                    soldiers.retain(|&id| {
-                        // A previous response may have handed its formation route to this
-                        // soldier. Check its current orders before it joins the fight.
-                        if let Some(u) = self.unit(id).filter(available)
-                            && self.help_at_impact(&u, victim, impact, attacker)
+                    let tiles = idle
+                        .entry(chunk)
+                        .or_insert_with(|| self.idle_by_tile(chunk));
+                    for y in impact.y - SUPPORT_TILES..=impact.y + SUPPORT_TILES {
+                        let width = (SUPPORT_TILES.pow(2) - (y - impact.y).pow(2)).isqrt();
+                        for (_, soldiers) in
+                            tiles.range_mut((y, impact.x - width)..=(y, impact.x + width))
                         {
-                            self.begin_autonomous_attack(id, attacker, u.position);
-                            changed.push(id);
-                            false
-                        } else {
-                            true
+                            soldiers.retain(|&id| {
+                                // An earlier response may have handed this soldier the
+                                // formation's route. Use its current orders.
+                                if let Some(u) = self.unit(id).filter(available)
+                                    && self.help_against(&u, victim, attacker)
+                                {
+                                    self.begin_autonomous_attack(id, attacker, u.position);
+                                    changed.push(id);
+                                    false
+                                } else {
+                                    true
+                                }
+                            });
                         }
-                    });
+                    }
                 }
             }
         }
         self.combat.ally_attacks = alerts;
     }
 
-    fn help_at_impact(
-        &self,
-        u: &GameUnit,
-        victim: PlayerId,
-        impact: TileCoord,
-        attacker: EntityId,
-    ) -> bool {
-        let at = u.position.tile_floor();
-        if (at.x - impact.x).pow(2) + (at.y - impact.y).pow(2) > SUPPORT_TILES.pow(2)
-            || (u.player != victim && !self.allied_seats(u.player, victim))
-        {
+    fn idle_by_tile(&self, chunk: ChunkCoord) -> IdleByTile {
+        let mut tiles = IdleByTile::new();
+        for &id in self.chunks.get(&chunk).into_iter().flatten() {
+            let unit = &self.units[self.lookup[&id]].state;
+            if available(unit) && !self.embarked(id) {
+                let at = unit.position.tile_floor();
+                tiles.entry((at.y, at.x)).or_default().push(id);
+            }
+        }
+        tiles
+    }
+
+    fn help_against(&self, u: &GameUnit, victim: PlayerId, attacker: EntityId) -> bool {
+        if u.player != victim && !self.allied_seats(u.player, victim) {
             return false;
         }
         if self.movement_order(u.id).is_some() && self.offensive_continuation(u.id).is_none() {

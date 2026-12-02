@@ -97,17 +97,11 @@ fn attack_move_kills_ten_enemies_then_resumes_to_the_slots() {
             ("slot_within_2_tiles", within_2 as i64),
         ],
     );
-    // PR 10 first-contact probes and bounded repeats change clearing to tick 1174.
-    // Proportional cohesion and 1.5x catch-up shift contact; the wider engage
-    // look (256 enemies, 128 members) clears the ten foes at tick 1154 (the melee cap counts every attacker);
-    // members brushing through each other reach the foes in a looser block (1183).
-    // Uncapped looks (every member that sees a foe engages) clear them at 1137;
-    // the idle foes look once a second (#1026): 1155.
-    assert_eq!((cleared, foes_alive), (Some(1155), 0));
+    // With no fixed reservation count, 36 soldiers deal a blow. The last
+    // enemy falls at tick 1172, and all 60 soldiers reach their slots alive.
+    assert_eq!((cleared, foes_alive), (Some(1172), 0));
     assert_eq!((survivors, own_idle, still_moving), (60, 60, 0));
-    // Keep all 60 arrivals; the engage look caps melee members per foe, so
-    // 32 strike (37 before idle foes looked once a second, #1026).
-    assert_eq!((at_destination, strikers.len()), (60, 32));
+    assert_eq!((at_destination, strikers.len()), (60, 36));
     assert!(
         within_1 * 100 >= survivors * 95,
         "{within_1} of {survivors}"
@@ -118,15 +112,10 @@ fn attack_move_kills_ten_enemies_then_resumes_to_the_slots() {
 #[test]
 fn forty_against_forty_melee_strike_count() {
     let (hits, alive) = melee_clash(10);
-    // PR 10 first-contact probes and bounded repeats change participation and survivors.
-    // Proportional cohesion meets the enemy front sooner (tick 129) with 45
-    // early strikers; all 80 still strike. Per-unit acquisition turns (no
-    // world-wide ration) shift one early striker: 45.
-    assert_eq!(hits, (Some(129), 45, 80));
-    // The wider engage look sends more of the east army in at once: it loses
-    // fewer men (12 survive) than when only 32 enemies were considered (10).
-    // Per-unit acquisition turns over whole buckets: 14 survive.
-    assert_eq!(alive, (0, 14));
+    // The first blow still lands at tick 129. Without the melee target cap,
+    // 47 strike in the first five seconds and all 80 eventually strike.
+    assert_eq!(hits, (Some(129), 47, 80));
+    assert_eq!(alive, (0, 22));
 }
 
 fn melee_clash(columns: usize) -> ((Option<u32>, usize, usize), (usize, usize)) {

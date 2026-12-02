@@ -265,6 +265,7 @@ fn nearby_idle_soldiers_help_an_ally_under_fire_but_respect_stances_and_move_ord
     let hold = w.spawn_militia(PlayerId(0), at(100, 101)).unwrap();
     let passive = w.spawn_militia(PlayerId(0), at(100, 99)).unwrap();
     let marcher = w.spawn_militia(PlayerId(0), at(101, 100)).unwrap();
+    let beyond = w.spawn_militia(PlayerId(0), at(100, 103)).unwrap();
 
     w.issue_stance(PlayerId(0), &[hold], CombatStance::StandGround)
         .unwrap();
@@ -275,7 +276,7 @@ fn nearby_idle_soldiers_help_an_ally_under_fire_but_respect_stances_and_move_ord
 
     ticks_until(&mut w, 80, |w| w.unit(victim).unwrap().last_hit.is_some());
     assert_eq!(w.unit(helper).unwrap().attack_target, Some(source));
-    for id in [hold, passive, marcher] {
+    for id in [hold, passive, marcher, beyond] {
         assert_eq!(w.unit(id).unwrap().attack_target, None, "{id:?}");
     }
 }
@@ -299,4 +300,25 @@ fn an_idle_soldier_searches_its_full_configured_sight() {
     ticks_until(&mut w, 20, |w| {
         w.unit(watcher).unwrap().attack_target == Some(target)
     });
+}
+
+#[test]
+fn a_tower_hit_does_not_make_nearby_idle_soldiers_charge_the_building() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let tower = w
+        .insert_building(
+            enemy,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(107, 100, 1, 1),
+            true,
+        )
+        .unwrap();
+    let victim = w.spawn_militia(own, at(103, 100)).unwrap();
+    let helper = w.spawn_militia(own, at(100, 100)).unwrap();
+    w.issue_attack(enemy, tower, victim).unwrap();
+    ticks_until(&mut w, 80, |w| w.unit(victim).unwrap().last_hit.is_some());
+    assert_eq!(w.unit(helper).unwrap().attack_target, None);
 }

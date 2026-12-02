@@ -167,7 +167,17 @@ impl GameWorld {
         let ids: Vec<_> = released.iter().map(|&(id, ..)| id).collect();
         self.leave_groups(&ids);
         for (id, origin, target, resume, queue) in released {
-            self.arm_autonomous_attack(id, target, origin, Some(resume));
+            // Start the chosen approach before the next movement step. If
+            // the front claims its last firing position on this look, the
+            // normal combat step can find another spot or resume the march.
+            if self.issue_attack(player, id, target).is_ok() {
+                if let Some(attacker) = self.combat.attackers.get_mut(&id) {
+                    attacker.origin = Some(origin);
+                    attacker.resume = Some(resume);
+                }
+            } else {
+                self.arm_autonomous_attack(id, target, origin, Some(resume));
+            }
             if !queue.pending.is_empty() {
                 self.move_queues.insert(id, queue);
             }

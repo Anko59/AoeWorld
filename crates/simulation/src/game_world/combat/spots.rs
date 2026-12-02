@@ -152,14 +152,27 @@ impl GameWorld {
             return self.melee_position_free(&unit, range, &goal);
         }
         // A clear ray to a unit crosses a legal firing tile on the way.
-        // On blocked ground (including a river) use the ordinary firing
-        // search so a visible enemy cannot pull a marcher off its route
-        // when there is nowhere for it to shoot from.
-        !self.has_route_navigation()
+        if !self.has_route_navigation()
             || matches!(goal, Goal::Unit(at, _) if self.interaction_line_clear(unit.kind, unit.position, at))
-            || self
+        {
+            return true;
+        }
+        // Check the firing area against land connectivity. The winning
+        // target gets the full approach search when it is assigned.
+        if unit.kind.is_naval() {
+            return self
                 .attack_search_core(id, &goal)
-                .is_ok_and(|search| search.destination.is_some() || search.wait.is_some())
+                .is_ok_and(|search| search.destination.is_some() || search.wait.is_some());
+        }
+        self.far_attack_destination(
+            unit.kind,
+            unit.player,
+            unit.position.tile_floor(),
+            &goal,
+            range,
+            min,
+        )
+        .is_ok_and(|destination| destination.is_some())
     }
 
     /// `melee_positions(unit, range, goal).any(interaction_point_free)` without
