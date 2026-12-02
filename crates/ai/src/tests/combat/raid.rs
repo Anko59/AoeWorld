@@ -143,6 +143,18 @@ fn test_damage_to_a_town_center_recalls_only_unengaged_soldiers() {
 }
 
 #[test]
+fn test_reported_home_raid_focuses_the_hit_tile_when_only_the_attacker_is_in_view() {
+    let (mut world, hit) = raid(&[], 100, true);
+    world.visibility_fn = Some(Box::new(|_| Visibility::Unexplored));
+    let mut board = Blackboard::default();
+
+    step(&world, &[hit], &mut board, &Config::default());
+
+    assert_eq!(board.counter_owner, Some(2));
+    assert!(board.army_view_until > world.tick as i64);
+}
+
+#[test]
 fn test_a_small_idle_group_engages_a_visible_enemy_away_from_home() {
     let soldiers: Vec<Unit> = (0..3)
         .map(|i| soldier(300 + i, (220 + i as i32, 220)))

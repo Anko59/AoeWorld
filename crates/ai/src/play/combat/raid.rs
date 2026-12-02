@@ -42,7 +42,8 @@ pub fn observe(ctx: &mut Context<'_>) {
         let enemy = attacker
             .and_then(|id| ctx.enemies.iter().find(|e| e.id == id))
             .cloned();
-        if enemy.is_none() && ctx.world.visibility(tile) != Visibility::Visible {
+        // A town contact can arrive outside the subscribed terrain and fog frame.
+        if ctx.world.visibility(tile) != Visibility::Visible {
             crate::worker_view::focus_army(ctx, tile);
         }
         begin(ctx, tile, enemy.as_ref());
