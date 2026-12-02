@@ -2,6 +2,7 @@ use super::*;
 use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_content_for};
 use std::collections::BTreeMap;
 
+mod blast;
 mod passive;
 
 fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {

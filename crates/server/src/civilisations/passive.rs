@@ -298,6 +298,31 @@ fn apply_attribute(row: &mut NativeObject, op: u8, attribute: i16, value: f32) {
                     hundredths(combat.reload_centiseconds, op, value).max(1);
             }
         }
+        11 | 22 | 44 | 115 => {
+            if let Some(combat) = &mut row.combat {
+                match attribute {
+                    11 => {
+                        combat.accuracy =
+                            scalar(u32::from(combat.accuracy), op, value).min(100) as u8
+                    }
+                    22 => {
+                        combat.blast.radius_hundredths =
+                            hundredths(i32::from(combat.blast.radius_hundredths), op, value)
+                                .clamp(0, i32::from(u16::MAX)) as u16
+                    }
+                    44 => {
+                        combat.blast.attack_level =
+                            scalar(u32::from(combat.blast.attack_level), op, value)
+                                .min(u32::from(u8::MAX)) as u8
+                    }
+                    115 => {
+                        combat.blast.damage_hundredths =
+                            hundredths(combat.blast.damage_hundredths, op, value)
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
         100 if op == 5 && value >= 0.0 => {
             for cost in [
                 &mut row.cost.food,

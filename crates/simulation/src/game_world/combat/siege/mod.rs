@@ -51,7 +51,9 @@ impl GameWorld {
         let Some(source) = p.source else {
             return false;
         };
-        let accuracy = accuracy_percent(source);
+        let researched = p.native.map_or(0, |(_, _, techs)| techs);
+        let accuracy =
+            self.native_accuracy_at(p.player, source, researched, accuracy_percent(source));
         if accuracy >= 100 || self.unit(p.target).is_none() {
             return false;
         }

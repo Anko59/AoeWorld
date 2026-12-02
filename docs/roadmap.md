@@ -128,14 +128,15 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    patch). Median response after sight fell from 0.6 s to 0.5 s, and defender losses rose from 116 to 138 while
    invader losses stayed at 130. The 11-25 counter-attack count and the cause of the higher defender losses
    remain unverified.
-6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299, #1302). Setup choices and seeded opponents
+6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299, #1302, #1306). Setup choices and seeded opponents
    carry through to visible names and emblems in play. Native art covers projectiles, architecture and train icons.
    Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit
    and building creation, movement and reload. Native stat research reaches stock and imported units. Team creation
    bonuses speed up eligible training and construction. Production-site work-rate bonuses apply to training and
    research for the provider and their reciprocal allies. Native research and age bonuses can change unit and
    building prices in play. Players and Rust opponents see the updated recipe, and refunds use the amount paid.
-   Remaining native effects stay open.
+   Six more native technologies change projectile blast or melee trample, using radius, damage and accuracy
+   from the installed catalogue. Exclusive choices, directed attacks and the remaining native effects stay open.
 7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
    stances, private AI messages and sortable military, economy, technology and society scores landed.
    #1178 shipped surrender with asset transfer. Players can signal allies with a three-second minimap flare.

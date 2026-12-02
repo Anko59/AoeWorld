@@ -69,7 +69,46 @@ fn is_supported_unique(
                 })
             })
     }) || (!research.commands.iter().any(|&(op, _, _, _, _)| op == 102)
-        && prices::has_target(civ, active, slots, &research.commands)))
+        && (prices::has_target(civ, active, slots, &research.commands)
+            || has_blast_target(civ, active, slots, &research.commands))))
+}
+
+fn has_blast_target(
+    civ: &Civilisation,
+    active: &[&CivilisationTreeNode],
+    slots: &Slots,
+    commands: &[super::super::NativeEffectCommand],
+) -> bool {
+    use aoe_simulation::civilisation::NativeUnitStat::{
+        BlastAttackLevel, BlastDamage, BlastRadius,
+    };
+
+    active.iter().any(|node| {
+        if node.kind != TreeKind::Unit || slots.unit(node.id).is_none() {
+            return false;
+        }
+        // The buildable Trebuchet's attack uses its unpacked DAT object.
+        let deployed = (slots.unit(node.id) == Some(UnitKind::Trebuchet))
+            .then(|| bindings::unit_stats_id(UnitKind::TrebuchetUnpacked, node.id));
+        std::iter::once(node.id).chain(deployed).any(|id| {
+            let Some(row) = civ.objects.get(&id) else {
+                return false;
+            };
+            let Some(combat) = &row.combat else {
+                return false;
+            };
+            combat.blast.supports_circular_area()
+                && commands.iter().any(|&cmd| {
+                    match effects::blast_change(id, row.unit_class, cmd) {
+                        Some((BlastRadius, _)) => true,
+                        Some((BlastAttackLevel | BlastDamage, _)) => {
+                            combat.blast.radius_hundredths != 0
+                        }
+                        _ => false,
+                    }
+                })
+        })
+    })
 }
 
 pub(super) fn compile_rows(

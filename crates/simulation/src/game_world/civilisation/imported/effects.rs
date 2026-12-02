@@ -12,6 +12,19 @@ pub enum NativeUnitStat {
     Reload,
     Range,
     DisplayedRange,
+    Accuracy,
+    BlastRadius,
+    BlastAttackLevel,
+    BlastDamage,
+}
+
+impl NativeUnitStat {
+    pub(crate) fn changes_blast(self) -> bool {
+        matches!(
+            self,
+            Self::BlastRadius | Self::BlastAttackLevel | Self::BlastDamage
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]

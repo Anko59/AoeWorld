@@ -1,4 +1,5 @@
 //! Signed Genie damage classes. A zero amount still records class membership.
+use super::NativeBlast;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
@@ -6,11 +7,15 @@ pub struct NativeDamage {
     pub base_armour: i16,
     pub attacks: Vec<(i16, i16)>,
     pub armours: Vec<(i16, i16)>,
+    pub blast: NativeBlast,
+    pub accuracy: Option<u8>,
 }
 
 impl NativeDamage {
     pub(crate) fn valid(&self) -> bool {
-        self.attacks.len() <= 256 && self.armours.len() <= 256
+        self.attacks.len() <= 256
+            && self.armours.len() <= 256
+            && self.accuracy.is_none_or(|accuracy| accuracy <= 100)
     }
 
     pub fn damage_against(&self, target: &Self) -> u16 {

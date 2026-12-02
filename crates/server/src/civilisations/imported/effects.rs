@@ -44,7 +44,8 @@ fn attribute_effect(
     unit_class: i16,
     command: NativeEffectCommand,
 ) -> Option<NativeUnitEffect> {
-    let (stat, change) = attribute_change(id, unit_class, command)?;
+    let (stat, change) = attribute_change(id, unit_class, command)
+        .or_else(|| blast_change(id, unit_class, command))?;
     Some(NativeUnitEffect { tech, stat, change })
 }
 
@@ -53,12 +54,7 @@ pub(super) fn attribute_change(
     unit_class: i16,
     (op, object, class, attribute, value): NativeEffectCommand,
 ) -> Option<(NativeUnitStat, NativeStatChange)> {
-    let matches = if object >= 0 {
-        object as u16 == id
-    } else {
-        class >= 0 && class == unit_class
-    };
-    if !matches || !value.is_finite() {
+    if !super::super::passive::matches_object(id, unit_class, object, class) || !value.is_finite() {
         return None;
     }
     let packed = value as i32;
@@ -81,11 +77,33 @@ pub(super) fn attribute_change(
     } else {
         (value * if op == 5 { 10_000.0 } else { 100.0 }).round() as i32
     };
-    let change = match op {
+    Some((stat, stat_change(op, amount)?))
+}
+
+pub(super) fn blast_change(
+    id: u16,
+    unit_class: i16,
+    (op, object, class, attribute, value): NativeEffectCommand,
+) -> Option<(NativeUnitStat, NativeStatChange)> {
+    if !super::super::passive::matches_object(id, unit_class, object, class) || !value.is_finite() {
+        return None;
+    }
+    let stat = match attribute {
+        11 => NativeUnitStat::Accuracy,
+        22 => NativeUnitStat::BlastRadius,
+        44 => NativeUnitStat::BlastAttackLevel,
+        115 => NativeUnitStat::BlastDamage,
+        _ => return None,
+    };
+    let amount = (f64::from(value) * if op == 5 { 10_000.0 } else { 100.0 }).round() as i32;
+    Some((stat, stat_change(op, amount)?))
+}
+
+fn stat_change(op: u8, amount: i32) -> Option<NativeStatChange> {
+    Some(match op {
         0 => NativeStatChange::Set(amount),
         4 if amount != 0 => NativeStatChange::Add(amount),
         5 if amount != 10_000 => NativeStatChange::Multiply(amount),
         _ => return None,
-    };
-    Some((stat, change))
+    })
 }
