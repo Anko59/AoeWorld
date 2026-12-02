@@ -1,7 +1,7 @@
 //! Bounded, canonical search for a firing tile in the attacker's component.
 use super::{MELEE_RANGE_SUBUNITS, tick::Goal};
 use crate::game_world::movement_step::{CellHasher, tile_key};
-use crate::{GameWorld, GameWorldError};
+use crate::{GameUnit, GameWorld, GameWorldError};
 use aoe_core::{EntityId, TileCoord, WorldPosition};
 use std::{
     cmp::Reverse,
@@ -38,6 +38,12 @@ pub(crate) const FAR_REUSE_TILES: i64 = 64;
 pub(crate) struct FarAttack {
     pub(crate) centre: TileCoord,
     pub(crate) destination: WorldPosition,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FiringArea {
+    FarApproach,
+    Acquisition,
 }
 
 /// Why a search found no firing tile yet: every free spot is taken.
@@ -279,13 +285,12 @@ impl GameWorld {
             // The bounded local search ran out before it met the target: a
             // far target. Pick the firing tile at the target instead.
             return Ok(AttackSearch {
-                destination: self.far_attack_destination(
-                    unit.kind,
-                    unit.player,
-                    origin,
+                destination: self.firing_area_destination(
+                    &unit,
                     goal,
-                    range,
                     min,
+                    range,
+                    FiringArea::FarApproach,
                 )?,
                 far: true,
                 wait: None,
@@ -300,22 +305,23 @@ impl GameWorld {
         })
     }
 
-    /// Firing tile for a target beyond the local search: the nearest open tile
+    /// Firing tile for a target: the nearest eligible tile
     /// to the goal that is in range, canonical order (distance, y, x). Within
     /// `REGION_PROOF_TILES` the attacker's region layer (its gates included)
     /// also proves that it can reach the tile; farther away the walk itself plans legs
     /// as it goes, like any far move order, and a hopeless chase ends at the
     /// next repath. Work per call is bounded by the candidate window and the
     /// abstract-node cap, never by the distance.
-    pub(super) fn far_attack_destination(
+    pub(super) fn firing_area_destination(
         &self,
-        kind: crate::UnitKind,
-        player: aoe_core::PlayerId,
-        origin: TileCoord,
+        unit: &GameUnit,
         goal: &Goal,
-        range: i64,
         min: i64,
+        range: i64,
+        mode: FiringArea,
     ) -> Result<Option<WorldPosition>, GameWorldError> {
+        let origin = unit.position.tile_floor();
+        let kind = unit.kind;
         let centre = goal.centre().tile_floor();
         let reach = i32::try_from(range / MELEE_RANGE_SUBUNITS).unwrap_or(0) + 2;
         let span = match goal {
@@ -343,11 +349,18 @@ impl GameWorld {
             .abs()
             .max((i64::from(origin.y) - i64::from(centre.y)).abs())
             <= REGION_PROOF_TILES;
-        let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius())
-            .filter(|_| near && !kind.is_naval());
+        let acquiring = mode == FiringArea::Acquisition;
+        let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius()).filter(|_| {
+            !kind.is_naval()
+                && (if acquiring {
+                    self.has_route_navigation()
+                } else {
+                    near
+                })
+        });
         pick_firing_tile(
             candidates,
-            bucket.is_some(),
+            (bucket.is_some(), mode),
             |tile| {
                 Ok(!self.economy.blocked_tiles.contains(&tile)
                     && self
@@ -358,9 +371,13 @@ impl GameWorld {
                 Ok(self.unit_step_clear(kind, from, to).unwrap_or(false)
                     && self.unit_step_clear(kind, to, from).unwrap_or(false))
             },
+            |at| !acquiring || self.interaction_point_free(unit.id, at),
             |tile| {
                 bucket.is_none_or(|bucket| {
-                    !matches!(self.land_reachable(player, bucket, origin, tile), Ok(false))
+                    !matches!(
+                        self.land_reachable(unit.player, bucket, origin, tile),
+                        Ok(false)
+                    )
                 })
             },
         )
@@ -370,16 +387,15 @@ impl GameWorld {
 /// The first candidate (in canonical order) that is open and, when `prove`,
 /// reachable. A tile proven unreachable condemns every candidate joined to it
 /// by clear steps through the candidate window without another proof, so an
-/// islet with dozens of firing tiles costs one proof, not dozens. Only
-/// `MAX_HIERARCHY_PROOFS` separate groups are proven per search; past that the
-/// next open candidate is taken unproven, as beyond `REGION_PROOF_TILES`:
-/// the walk plans its legs and a hopeless chase ends at the next repath, so
-/// the cap never rejects an order that has a reachable firing tile.
+/// islet with dozens of firing tiles costs one proof, not dozens. Occupied
+/// tiles can connect a region even when they are unavailable as endpoints.
+/// Far approaches may start on incomplete proof and replan as they walk.
 fn pick_firing_tile(
     candidates: Vec<(i64, i32, i32, WorldPosition)>,
-    prove: bool,
+    (prove, mode): (bool, FiringArea),
     open: impl Fn(TileCoord) -> Result<bool, GameWorldError>,
     linked: impl Fn(TileCoord, TileCoord) -> Result<bool, GameWorldError>,
+    can_stop: impl Fn(WorldPosition) -> bool,
     reachable: impl Fn(TileCoord) -> bool,
 ) -> Result<Option<WorldPosition>, GameWorldError> {
     let mut usable = BTreeSet::new();
@@ -393,10 +409,10 @@ fn pick_firing_tile(
     let mut proofs = 0;
     for (_, y, x, at) in candidates {
         let tile = TileCoord::new(x, y);
-        if !usable.contains(&tile) || condemned.contains(&tile) {
+        if !usable.contains(&tile) || condemned.contains(&tile) || !can_stop(at) {
             continue;
         }
-        if prove && proofs < MAX_HIERARCHY_PROOFS {
+        if prove && (mode == FiringArea::Acquisition || proofs < MAX_HIERARCHY_PROOFS) {
             proofs += 1;
             if !reachable(tile) {
                 let mut pending = vec![tile];

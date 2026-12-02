@@ -216,3 +216,32 @@ fn an_archer_looks_past_an_enemy_with_no_reachable_firing_position() {
     }
     assert_eq!(w.unit(archer).unwrap().attack_target, Some(reachable));
 }
+
+#[test]
+fn an_archer_looks_past_an_enemy_whose_reachable_firing_tile_is_occupied() {
+    use aoe_core::{CombatStance, Formation};
+    let mut f = build("forest");
+    let w = &mut f.world;
+    forest(w, TileRect::from_xywh(68, 0, 3, w.config().height_tiles));
+    let own = PlayerId(0);
+    let foe = PlayerId(1);
+    let archer = w.spawn_kind(own, UnitKind::Archer, center(66, 48)).unwrap();
+    let near = w.spawn_militia(foe, center(71, 48)).unwrap();
+    let open = w.spawn_militia(foe, center(66, 54)).unwrap();
+    w.issue_stance(foe, &[near, open], CombatStance::NoAttack)
+        .unwrap();
+    w.set_fog_disabled(true);
+    assert!(w.unit_visible_to(own, near));
+    assert!(w.unit_visible_to(own, open));
+    assert!(w.attack_spot_free(archer, near));
+    let guard = w.spawn_militia(own, center(67, 48)).unwrap();
+    w.issue_stance(own, &[guard], CombatStance::NoAttack)
+        .unwrap();
+    assert!(w.attack_spot_free(archer, open));
+
+    w.issue_formation_move(own, &[archer], Formation::Line, center(66, 70), false, true)
+        .unwrap();
+    w.tick.0 = (4 - u64::from(archer.0) % 4) % 4;
+    w.engage_formations(&mut Vec::new());
+    assert_eq!(w.unit(archer).unwrap().attack_target, Some(open));
+}

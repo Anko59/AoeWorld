@@ -1,9 +1,9 @@
 //! Melee endpoints are free circles on the target perimeter, reached via the
 //! ordinary static attack search. Ranged searches retain their range boundary.
-use super::tick::Goal;
+use super::{approach::FiringArea, tick::Goal};
 use crate::game_world::movement_step::slots::{perimeter_positions, squared};
 use crate::{GameWorld, UnitKind};
-use aoe_core::{EntityId, WorldPosition};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 
 impl GameWorld {
     pub(super) fn can_strike_on_approach(
@@ -151,28 +151,28 @@ impl GameWorld {
         if self.melee_attack_positions(&unit) {
             return self.melee_position_free(&unit, range, &goal);
         }
-        // A clear ray to a unit crosses a legal firing tile on the way.
-        if !self.has_route_navigation()
-            || matches!(goal, Goal::Unit(at, _) if self.interaction_line_clear(unit.kind, unit.position, at))
+        // Prove the position on the direct approach fits before using the
+        // broader firing-area check.
+        if let Goal::Unit(at, _) = goal
+            && let Some(stop) = direct_firing_tile(unit.position, at, distance.isqrt(), range)
+            && (min * min..=range * range).contains(&goal.distance_squared(stop))
+            && self.interaction_point_free(id, stop)
+            && self.interaction_line_clear(unit.kind, unit.position, stop)
         {
             return true;
         }
         // Check the firing area against land connectivity. The winning
         // target gets the full approach search when it is assigned.
         if unit.kind.is_naval() {
-            return self
-                .attack_search_core(id, &goal)
-                .is_ok_and(|search| search.destination.is_some() || search.wait.is_some());
+            return self.attack_search_core(id, &goal).is_ok_and(|search| {
+                search
+                    .destination
+                    .is_some_and(|at| self.interaction_point_free(id, at))
+                    || search.wait.is_some()
+            });
         }
-        self.far_attack_destination(
-            unit.kind,
-            unit.player,
-            unit.position.tile_floor(),
-            &goal,
-            range,
-            min,
-        )
-        .is_ok_and(|destination| destination.is_some())
+        self.firing_area_destination(&unit, &goal, min, range, FiringArea::Acquisition)
+            .is_ok_and(|destination| destination.is_some())
     }
 
     /// `melee_positions(unit, range, goal).any(interaction_point_free)` without
@@ -295,6 +295,22 @@ impl GameWorld {
         let stats = super::unit_combat(kind);
         stats.attack_kind == super::DamageKind::Melee && stats.range <= 1
     }
+}
+
+/// Aim half a tile inside range to account for snapping to the tile centre.
+fn direct_firing_tile(
+    from: WorldPosition,
+    target: WorldPosition,
+    distance: i64,
+    range: i64,
+) -> Option<WorldPosition> {
+    let advance = (distance - range + i64::from(FIXED_SUBUNITS_PER_TILE / 2)).min(distance);
+    let along = |from: i32, to: i32| {
+        let offset = (i64::from(to) - i64::from(from)) * advance / distance;
+        (i64::from(from) + offset) as i32
+    };
+    let at = WorldPosition::new(along(from.x, target.x), along(from.y, target.y));
+    WorldPosition::from_tile_center(at.tile_floor()).ok()
 }
 
 fn circle_positions(center: WorldPosition, radius: i32) -> Vec<WorldPosition> {
