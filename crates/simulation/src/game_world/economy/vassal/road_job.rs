@@ -2,7 +2,7 @@
 use super::super::placement::{distance_squared, perimeter};
 use super::plan::{Site, TIER_ROAD};
 use super::road_search::Search;
-use super::roads::{Out, STUB, TIER_GATE_ROAD, View, center_of, footprint_of};
+use super::roads::{Out, Reads, STUB, TIER_GATE_ROAD, View, center_of, footprint_of};
 use super::*;
 #[derive(Debug)]
 pub(super) struct Network {
@@ -34,6 +34,8 @@ struct Endpoint {
 
 pub(super) struct Planner {
     net: Network,
+    /// `None` only while a poll has lent the answers to its view.
+    reads: Option<Reads>,
     remaining: Vec<Endpoint>,
     tail: Vec<(TileCoord, u8, bool)>,
     tail_at: usize,
@@ -69,6 +71,8 @@ impl Planner {
         if density == 0 {
             return None;
         }
+        #[cfg(test)]
+        super::super::bridge::work::begin_plan();
         let castle = w
             .player_buildings_of(player, BuildingKind::Castle)
             .find(|b| b.footprint.contains(center))?;
@@ -219,6 +223,7 @@ impl Planner {
         };
         Some(Self {
             net,
+            reads: Some(Reads::default()),
             trunk_slots,
             frontage,
             frontage_at: 0,
@@ -242,73 +247,78 @@ impl Planner {
         })
     }
     pub(super) fn poll(&mut self, w: &GameWorld) -> Option<Vec<Site>> {
-        let mut view = View::new(w, &mut self.net);
+        let mut view = View::new(w, &mut self.net, self.reads.take().unwrap_or_default());
         // A per-domain AI work quantum, not a match-wide admission/refusal cap.
         // Pops, traceback and output each consume one operation.
-        for _ in 0..128 {
-            #[cfg(test)]
-            super::super::bridge::work::operation();
-            if let Some(search) = &mut self.search {
-                if let Some(joined) = search.step(&mut view) {
-                    // Each join contributes one new centre to the ranking.
-                    // Keep its distance instead of re-reading the growing
-                    // list of connected buildings for every remaining endpoint.
-                    if joined {
-                        let joined_center = center_of(search.node);
-                        for endpoint in &mut self.remaining {
-                            endpoint.nearest = endpoint
-                                .nearest
-                                .min(distance_squared(endpoint.center, joined_center));
+        let result = 'poll: {
+            for _ in 0..128 {
+                #[cfg(test)]
+                super::super::bridge::work::operation();
+                if let Some(search) = &mut self.search {
+                    if let Some(joined) = search.step(&mut view) {
+                        // Each join contributes one new centre to the ranking.
+                        // Keep its distance instead of re-reading the growing
+                        // list of connected buildings for every remaining endpoint.
+                        if joined {
+                            let joined_center = center_of(search.node);
+                            for endpoint in &mut self.remaining {
+                                endpoint.nearest = endpoint
+                                    .nearest
+                                    .min(distance_squared(endpoint.center, joined_center));
+                            }
                         }
+                        self.search = None;
                     }
-                    self.search = None;
-                }
-            } else if let Some((index, _)) = self.trunk_slots.next().and_then(|_| {
-                self.remaining
-                    .iter()
-                    .enumerate()
-                    .min_by_key(|(_, e)| (e.tier, e.nearest, e.center.y, e.center.x))
-            }) {
-                let Endpoint {
-                    node, out, tier, ..
-                } = self.remaining.swap_remove(index);
-                let edge = edge(node, out);
-                let starts = edge
-                    .iter()
-                    .copied()
-                    .filter(|t| !view.avoid.contains(t))
-                    .collect::<Vec<_>>();
-                self.search = Some(Search::new(&view, &starts, node, tier));
-            } else if let Some(&(tile, tier, unfinished)) = self.tail.get(self.tail_at) {
-                self.tail_at += 1;
-                if unfinished {
-                    if view.roads.insert(tile) {
-                        view.out.push(Site::new(BuildingKind::Road, tile, tier));
+                } else if let Some((index, _)) = self.trunk_slots.next().and_then(|_| {
+                    self.remaining
+                        .iter()
+                        .enumerate()
+                        .min_by_key(|(_, e)| (e.tier, e.nearest, e.center.y, e.center.x))
+                }) {
+                    let Endpoint {
+                        node, out, tier, ..
+                    } = self.remaining.swap_remove(index);
+                    let edge = edge(node, out);
+                    let starts = edge
+                        .iter()
+                        .copied()
+                        .filter(|t| !view.avoid.contains(t))
+                        .collect::<Vec<_>>();
+                    self.search = Some(Search::new(&view, &starts, node, tier));
+                } else if let Some(&(tile, tier, unfinished)) = self.tail.get(self.tail_at) {
+                    self.tail_at += 1;
+                    if unfinished {
+                        if view.roads.insert(tile) {
+                            view.out.push(Site::new(BuildingKind::Road, tile, tier));
+                        }
+                    } else {
+                        view.lay(tile, tier);
+                    }
+                } else if !self.frontage_slots.is_empty()
+                    && self.frontage_at < self.frontage.len() * 4
+                {
+                    let tile = self.frontage[self.frontage_at % self.frontage.len()];
+                    self.frontage_at += 1;
+                    if !view.goals.contains(&tile)
+                        && view.free(tile)
+                        && [(0, -1), (-1, 0), (1, 0), (0, 1)]
+                            .into_iter()
+                            .any(|(dx, dy)| {
+                                let neighbour = TileCoord::new(tile.x + dx, tile.y + dy);
+                                view.goals.contains(&neighbour) && view.crossable(neighbour, tile)
+                            })
+                    {
+                        view.lay(tile, TIER_GATE_ROAD);
+                        let _ = self.frontage_slots.next();
                     }
                 } else {
-                    view.lay(tile, tier);
+                    break 'poll Some(std::mem::take(&mut view.out));
                 }
-            } else if !self.frontage_slots.is_empty() && self.frontage_at < self.frontage.len() * 4
-            {
-                let tile = self.frontage[self.frontage_at % self.frontage.len()];
-                self.frontage_at += 1;
-                if !view.goals.contains(&tile)
-                    && view.free(tile)
-                    && [(0, -1), (-1, 0), (1, 0), (0, 1)]
-                        .into_iter()
-                        .any(|(dx, dy)| {
-                            let neighbour = TileCoord::new(tile.x + dx, tile.y + dy);
-                            view.goals.contains(&neighbour) && view.crossable(neighbour, tile)
-                        })
-                {
-                    view.lay(tile, TIER_GATE_ROAD);
-                    let _ = self.frontage_slots.next();
-                }
-            } else {
-                return Some(std::mem::take(&mut view.out));
             }
-        }
-        None
+            None
+        };
+        self.reads = Some(view.keep());
+        result
     }
     pub(super) fn hash(&self, h: &mut blake3::Hasher) {
         // All collections below have canonical ordering. Search hashes its

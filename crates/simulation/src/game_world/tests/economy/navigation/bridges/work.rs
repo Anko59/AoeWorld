@@ -23,6 +23,9 @@ thread_local! { static TILES: RefCell<BTreeMap<aoe_core::TileCoord, usize>> = Re
 
 pub(crate) fn begin_plan() {
     TILES.with(|tiles| tiles.borrow_mut().clear());
+}
+
+pub(crate) fn begin_poll() {
     COUNTS.with(|counts| {
         let mut c = counts.get();
         c.current_poll_operations = 0;
