@@ -339,6 +339,10 @@ pub enum ClientMessage {
         player: PlayerId,
         message: DiplomacyMessage,
     },
+    AlliedFlareOrder {
+        sequence: u64,
+        tile: TileCoord,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;
@@ -362,6 +366,11 @@ fn bounded_members<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<EntityId>, D::
 }
 
 pub(super) fn validate(message: &ClientMessage) -> Result<(), Error> {
+    if let ClientMessage::AlliedFlareOrder { tile, .. } = message
+        && (tile.x < 0 || tile.y < 0)
+    {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::VassalSettingsOrder { settings, .. } = message
         && settings.iter().any(|&value| value > 100)
     {

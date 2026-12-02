@@ -5,6 +5,7 @@ use aoe_map::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod demo;
+mod flares;
 mod messages;
 mod surrender;
 mod transfer;
@@ -22,6 +23,8 @@ pub(crate) type StanceRecord = (PlayerId, PlayerId, DiplomaticStance);
 pub(crate) struct Diplomacy {
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
+    // Transient minimap markers and a run counter, cleared on restore.
+    flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
     pub(crate) last_hostile_ticks: BTreeMap<(PlayerId, PlayerId), u64>,
     // Recipient first, so an AI only reads offers sent to its own seat.
@@ -36,6 +39,7 @@ impl Diplomacy {
     }
 
     pub(crate) fn restore(&mut self, records: &[StanceRecord]) {
+        self.flares = flares::Flares::default();
         self.stances = records
             .iter()
             .map(|&(from, to, stance)| ((from, to), stance))

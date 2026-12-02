@@ -89,7 +89,8 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    Remaining native effects stay open.
 7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
    stances, private AI messages and sortable military, economy, technology and society scores landed.
-   #1178 already shipped surrender with asset transfer. Full DE message and allied command parity remain open.
+   #1178 shipped surrender with asset transfer. The host now sends three-second flare signals to allied seats.
+   Minimap placement, allied victory, shared exploration and DE chat and taunts remain open.
 8. **Statistics panel** DONE (#1271). Desktop width grew from 356 to 700 px. Live window presets, shared zoom
    and reset replace match-cursor and previous/next navigation. Gauge and rate series are smoothed.
 9. **Steward** PARTIAL (#1277). Outlines fill small enclosed forest clearings. Worker labels reflect current

@@ -58,6 +58,7 @@ pub(in crate::gameplay) fn apply(
             player: other,
             message,
         } => world.send_diplomacy(player, other, message),
+        PendingAction::AlliedFlare(tile) => world.signal_allies(player, tile),
         PendingAction::Tribute {
             player: other,
             market,

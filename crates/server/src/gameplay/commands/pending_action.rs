@@ -170,4 +170,5 @@ pub(super) enum PendingAction {
         resource: aoe_protocol::ResourceKind,
         amount: u32,
     },
+    AlliedFlare(aoe_core::TileCoord),
 }
