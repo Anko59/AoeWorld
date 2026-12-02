@@ -136,14 +136,19 @@ fn capacity(surfaces: usize, objects: usize, units: &[SceneUnit]) -> usize {
 #[inline(never)]
 fn append_selections(entries: &mut Vec<WorldLayer>, units: &[SceneUnit], camera: SceneCamera) {
     for unit in units.iter().filter(|unit| unit.visual.selected()) {
-        let [(mut sprite, depth)] = if let Some(side) = unit.kind.building_side() {
+        let half = unit.visual.building_half_size().or_else(|| {
+            unit.kind
+                .building_side()
+                .map(|_| world_sprites::bounds::building_half_extent(*unit, None))
+        });
+        let [(mut sprite, depth)] = if let Some([x, y]) = half {
             game_grid::selection_ellipse(
                 camera,
                 unit.position,
                 f64::from(unit.elevation_meters),
                 [
-                    side / 2.0 * aoe_core::ISO_TILE_WIDTH,
-                    side / 2.0 * aoe_core::ISO_TILE_HEIGHT,
+                    (x + y) / 2.0 * aoe_core::ISO_TILE_WIDTH,
+                    (x + y) / 2.0 * aoe_core::ISO_TILE_HEIGHT,
                 ],
             )
         } else {

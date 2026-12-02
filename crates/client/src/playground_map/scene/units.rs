@@ -186,6 +186,7 @@ pub(in super::super::super) fn units(
             visual: aoe_rendering::SceneUnitVisual::new(false)
                 .with_player(Some(building.player), player, client.team_colour, false)
                 .with_selected(client.selected.has_building(building.id))
+                .with_building_size(building_size(building))
                 .with_damage_stage(stage),
             facing,
             elevation_meters: height,
@@ -240,7 +241,7 @@ pub(in super::super::super) fn units(
             position,
             visual: aoe_rendering::SceneUnitVisual::new(true)
                 .with_player(Some(building.player), player, client.team_colour, false)
-                .with_selected(false),
+                .with_building_size(building_size(building)),
             facing: crate::building_ui::building_facing(
                 building.kind,
                 1000,

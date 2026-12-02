@@ -102,23 +102,19 @@ pub(super) fn unit(
 
 #[inline(never)]
 fn building_art(
-    state: &GameplayBuildingState,
+    player: aoe_core::PlayerId,
+    kind: aoe_protocol::BuildingKind,
     stock: Option<i32>,
 ) -> Option<(std::rc::Rc<CivilisationArt>, usize)> {
     let roster = crate::building_ui::content::native_roster()?;
-    let imported = if state.kind.is_imported() {
-        let kind = aoe_simulation::BuildingKind::from_code(state.kind as u8)?;
-        Some(roster.building(state.player, kind)?.native_id)
+    let imported = if kind.is_imported() {
+        let kind = aoe_simulation::BuildingKind::from_code(kind as u8)?;
+        Some(roster.building(player, kind)?.native_id)
     } else {
         None
     };
     let rows = civilisation_art()?;
-    let index = building_binding(
-        &rows,
-        roster.player_civilisation(state.player),
-        imported,
-        stock,
-    )?;
+    let index = building_binding(&rows, roster.player_civilisation(player), imported, stock)?;
     Some((rows, index))
 }
 
@@ -139,7 +135,11 @@ fn building_binding(
 }
 
 pub(super) fn rubble_millis(state: &GameplayBuildingState) -> Option<u64> {
-    let (catalogue, index) = building_art(state, super::building_kind(state).building_id())?;
+    let (catalogue, index) = building_art(
+        state.player,
+        state.kind,
+        super::building_kind(state).building_id(),
+    )?;
     let art = &catalogue.buildings[index];
     let seconds = art
         .death
@@ -148,10 +148,29 @@ pub(super) fn rubble_millis(state: &GameplayBuildingState) -> Option<u64> {
     Some((seconds * 1_000.0).ceil() as u64)
 }
 
+pub(crate) fn preview_building(
+    client: &Client,
+    player: aoe_core::PlayerId,
+    kind: aoe_protocol::BuildingKind,
+    body: SceneUnit,
+) -> Option<SceneUnit> {
+    let (catalogue, index) =
+        building_art(player, kind, body.kind.oriented_building_id(body.facing))?;
+    sprite(
+        &catalogue,
+        catalogue.buildings[index].idle,
+        (client.last_frame / 1000.0, true),
+        0,
+        body,
+        false,
+        true,
+    )
+}
+
 pub(super) fn append_building(
     client: &Client,
     state: &GameplayBuildingState,
-    mut body: SceneUnit,
+    body: SceneUnit,
     destroyed: bool,
     units: &mut Vec<SceneUnit>,
 ) -> bool {
@@ -160,14 +179,13 @@ pub(super) fn append_building(
     } else {
         body.kind
     };
-    let Some((catalogue, index)) = building_art(state, stock.oriented_building_id(body.facing))
-    else {
+    let Some((catalogue, index)) = building_art(
+        state.player,
+        state.kind,
+        stock.oriented_building_id(body.facing),
+    ) else {
         return false;
     };
-    body.visual = body.visual.with_building_size(
-        [state.footprint.width(), state.footprint.height()]
-            .map(|size| u8::try_from(size).unwrap_or_default()),
-    );
     let art = &catalogue.buildings[index];
     let clip = |id| civilisation_animation(&catalogue, id);
     let mut damage = None;
@@ -192,7 +210,14 @@ pub(super) fn append_building(
         };
         art.construction.and_then(clip).and_then(|(slot, a)| {
             let kind = SceneUnitKind::imported_actor(slot, false, true)?;
-            Some(SceneUnit { kind, ..body }.with_actor_frame(phase(a) << 4))
+            Some(
+                SceneUnit {
+                    kind,
+                    visual: body.visual.with_construction_foundation(),
+                    ..body
+                }
+                .with_actor_frame(phase(a) << 4),
+            )
         })
     } else {
         let clock = client.last_frame / 1000.0;

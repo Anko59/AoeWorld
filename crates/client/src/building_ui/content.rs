@@ -53,6 +53,13 @@ pub(crate) fn native_roster() -> Option<Arc<NativeBrowserContent>> {
     NATIVE.with_borrow(Clone::clone)
 }
 
+#[cfg(test)]
+pub(crate) fn replace_native_roster(
+    roster: Option<Arc<NativeBrowserContent>>,
+) -> Option<Arc<NativeBrowserContent>> {
+    NATIVE.replace(roster)
+}
+
 pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
     install_civilisation_world(Some(world));
     let key = Some((world, primary));

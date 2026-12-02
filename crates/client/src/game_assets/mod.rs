@@ -18,6 +18,8 @@ mod loading;
 #[path = "manifest.rs"]
 mod manifest;
 mod native;
+#[cfg(test)]
+pub(crate) use loading::replace_civilisation_art;
 pub(crate) use loading::{civilisation_animation, civilisation_art, load};
 pub(crate) use native::NativeFrames;
 #[cfg(test)]

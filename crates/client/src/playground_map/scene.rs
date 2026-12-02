@@ -5,6 +5,7 @@ use aoe_rendering::{ProjectedSurfaceTriangle, SceneCamera, WorldKeyIndex};
 mod actors;
 #[path = "scene/civilisations.rs"]
 mod civilisations;
+pub(crate) use civilisations::preview_building;
 #[path = "scene/units.rs"]
 mod unit_scene;
 pub(in super::super) use unit_scene::units;
@@ -142,12 +143,11 @@ fn finish_scene(client: &Client, scene: &mut PreparedScene) {
 }
 
 fn paint_foundations(client: &Client, terrain: &mut [SceneTerrain], view: Option<[[f64; 2]; 2]>) {
-    let buildings = client.village.buildings.iter().filter(|building| {
-        let center = super::super::village::building_center(building);
-        view.is_none_or(|[min, max]| {
-            (0..2).all(|axis| center[axis] >= min[axis] && center[axis] <= max[axis])
-        })
-    });
+    let buildings = client
+        .village
+        .buildings
+        .iter()
+        .filter(|building| foundations::footprint_in_view(building.footprint, view));
     let units = buildings
         .clone()
         .filter(|building| building.kind != aoe_protocol::BuildingKind::Road)
@@ -155,13 +155,24 @@ fn paint_foundations(client: &Client, terrain: &mut [SceneTerrain], view: Option
             kind: building_kind(building),
             id: building.id,
             position: super::super::village::building_center(building),
-            visual: aoe_rendering::SceneUnitVisual::new(false).with_selected(false),
-            facing: 0,
+            visual: aoe_rendering::SceneUnitVisual::new(false)
+                .with_building_size(building_size(building)),
+            facing: crate::building_ui::building_facing(
+                building.kind,
+                building.progress_permille,
+                building.footprint,
+                |_| false,
+            ),
             elevation_meters: 0.0,
         })
         .collect::<Vec<_>>();
     aoe_rendering::apply_building_foundations(terrain, &client.art, &units);
     roads::paint(terrain, buildings);
+}
+
+fn building_size(building: &aoe_protocol::GameplayBuildingState) -> [u8; 2] {
+    [building.footprint.width(), building.footprint.height()]
+        .map(|size| u8::try_from(size).unwrap_or_default())
 }
 
 /// Building updates are the only foundation mutations. Compare the cached key

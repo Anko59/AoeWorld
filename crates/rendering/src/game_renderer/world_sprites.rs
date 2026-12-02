@@ -153,7 +153,8 @@ pub(super) fn emit_world_sprite_frames(
         focus_elevation_meters: camera.focus_elevation_meters,
     };
     let decks = decks::Decks::new(units);
-    let fronts = fronts::Fronts::new(art, units, resources);
+    let foundation_depths = super::ground::contacts::depths(units, terrain);
+    let fronts = fronts::Fronts::new(art, units, resources, &foundation_depths);
     // Preserve resource-before-unit submission without allocating/copying an
     // unsorted intermediate object vector on every frame.
     for &r in resources.iter().filter(|&&r| environment::present(art, r)) {
@@ -226,6 +227,11 @@ pub(super) fn emit_world_sprite_frames(
         };
         let screen =
             projection.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
+        let above_foundation = |depth: f64| {
+            foundation_depths
+                .get(&unit.id)
+                .map_or(depth, |&ground| depth.max(ground))
+        };
         if unit.kind.building_side().is_some() {
             village::resident_building(art, unit, camera, animation, &mut |(
                 mut sprite,
@@ -234,12 +240,7 @@ pub(super) fn emit_world_sprite_frames(
                 id,
             )| {
                 if unit.visual.ghost() {
-                    sprite.color = if unit.visual.invalid_ghost() {
-                        [3.0, 0.2, 0.2, 0.5]
-                    } else {
-                        [1.0, 1.0, 1.0, 0.5]
-                    };
-                    sprite = sprite.with_painter_order(f32::INFINITY);
+                    sprite = tint_ghost(sprite, unit);
                 } else if !unit.visual.moving()
                     && !unit.kind.rubble()
                     && !bounds::bridge_deck(unit)
@@ -250,7 +251,7 @@ pub(super) fn emit_world_sprite_frames(
                 if let Some(frame) = art.resident_frame(frame) {
                     sprite.uv = frame.atlas.uv;
                     sprite.pages[0] = frame.atlas.page;
-                    emit((sprite, frame, depth, id));
+                    emit((sprite, frame, above_foundation(depth), id));
                 }
             });
             continue;
@@ -273,11 +274,16 @@ pub(super) fn emit_world_sprite_frames(
                 sprite
             }
         };
-        let building_depth = bounds::building_sprite_depth(unit);
+        let building_depth = bounds::building_sprite_depth(unit).map(above_foundation);
         let Some((frames, stride, animated)) = village::frames(art, unit) else {
             village::marker(unit, camera, &mut |(sprite, frame, depth, id)| {
                 let depth = building_depth.unwrap_or_else(|| actor_depth(depth));
-                emit((order(sprite), frame, depth, id));
+                let sprite = if unit.visual.ghost() {
+                    tint_ghost(sprite, unit)
+                } else {
+                    order(sprite)
+                };
+                emit((sprite, frame, depth, id));
             });
             continue;
         };
@@ -340,7 +346,10 @@ pub(super) fn emit_world_sprite_frames(
             pages: [frame.atlas.page, 0, 0, 0],
         }
         .with_owner(unit.visual);
-        if unit.kind.imported_building() && !unit.kind.imported_corpse() {
+        sprite = order(sprite);
+        if unit.visual.ghost() {
+            sprite = tint_ghost(sprite, unit);
+        } else if unit.kind.imported_building() && !unit.kind.imported_corpse() {
             sprite.pages[3] |= Sprite::OCCLUDER;
         }
         let mut scaled_frame = frame;
@@ -356,17 +365,28 @@ pub(super) fn emit_world_sprite_frames(
             );
             actor_depth(base + clearance + decks.lift(unit.position))
         });
-        if let Some((shadow, shadow_frame)) = alpha_shadow(
-            frame,
-            unit.position,
-            f64::from(unit.elevation_meters),
-            camera,
-            0.28,
-        ) {
+        if !unit.visual.ghost()
+            && let Some((shadow, shadow_frame)) = alpha_shadow(
+                frame,
+                unit.position,
+                f64::from(unit.elevation_meters),
+                camera,
+                0.28,
+            )
+        {
             emit((order(shadow), shadow_frame, depth, object.stable_id()));
         }
-        emit((order(sprite), scaled_frame, depth, object.stable_id()));
+        emit((sprite, scaled_frame, depth, object.stable_id()));
     }
+}
+
+fn tint_ghost(mut sprite: Sprite, unit: SceneUnit) -> Sprite {
+    sprite.color = if unit.visual.invalid_ghost() {
+        [3.0, 0.2, 0.2, 0.5]
+    } else {
+        [1.0, 1.0, 1.0, 0.5]
+    };
+    sprite.with_painter_order(f32::INFINITY)
 }
 
 /// Art frames are authored for the original 96 by 48 pixel tile diamond, so

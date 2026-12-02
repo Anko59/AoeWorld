@@ -36,7 +36,8 @@ export function initRelics() {
       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       attribute(icon, 'cx', marks[i] / width * 256);
       attribute(icon, 'cy', marks[i + 1] / height * 256);
-      attribute(icon, 'r', '2.1');
+      attribute(icon, 'r', '1');
+      attribute(icon, 'stroke-width', '0.5');
       attribute(icon, 'fill', '#fff2b5');
       attribute(icon, 'stroke', '#66390e');
       layer.append(icon);

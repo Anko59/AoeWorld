@@ -32,7 +32,9 @@ test("a Monk collects a relic and a Monastery starts paying gold", async ({
     "true",
   );
   await freshHud(page);
-  await expect(page.locator("#minimap-relics circle")).toHaveCount(1);
+  const marker = page.locator("#minimap-relics circle");
+  await expect(marker).toHaveCount(1);
+  await expect(marker).toHaveAttribute("r", "1");
   const gold = page.locator("#stockpile-gold");
   const before = Number((await gold.textContent())?.replaceAll(",", ""));
   const relic = await actor(page, "Relic");

@@ -1,7 +1,7 @@
 //! Resolve overlaps between standing actors and nearby footprint-sorted sprites.
 use super::*;
 use bounds::{ROCK_HALF_EXTENT, bridge_deck, building_half_extent, footprint_depth};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Cell side, in tiles, of the lookup that keeps the scan off distant buildings.
 const CELL: f64 = 8.0;
@@ -32,9 +32,17 @@ fn cell(value: f64) -> i32 {
 }
 
 impl Fronts {
-    pub(super) fn new(art: &GameArt, units: &[SceneUnit], resources: &[SceneResource]) -> Self {
+    pub(super) fn new(
+        art: &GameArt,
+        units: &[SceneUnit],
+        resources: &[SceneResource],
+        foundation_depths: &BTreeMap<aoe_core::EntityId, f64>,
+    ) -> Self {
         let mut fronts = Self::default();
         for unit in units {
+            if unit.visual.ghost() {
+                continue;
+            }
             if unit.kind.is_corpse() {
                 let base =
                     crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
@@ -53,7 +61,6 @@ impl Fronts {
                 half
             } else {
                 if unit.kind.building_side().is_none()
-                    || unit.visual.ghost()
                     || bridge_deck(*unit)
                     || unit.kind.building_id() == Some(50)
                 {
@@ -63,11 +70,11 @@ impl Fronts {
                 let art = art.compositions.iter().find(|b| Some(b.unit_id) == id);
                 building_half_extent(*unit, art)
             };
-            fronts.insert_footprint(
-                unit.position,
-                half,
-                footprint_depth(unit.position, f64::from(unit.elevation_meters), half),
-            );
+            let depth = footprint_depth(unit.position, f64::from(unit.elevation_meters), half);
+            let depth = foundation_depths
+                .get(&unit.id)
+                .map_or(depth, |&ground| depth.max(ground));
+            fronts.insert_footprint(unit.position, half, depth);
         }
         for &rock in resources.iter().filter(|r| r.kind == SceneResource::ROCK) {
             if !environment::present(art, rock) && scenery::frame(art, rock).is_none() {
