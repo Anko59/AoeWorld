@@ -41,7 +41,7 @@ Build play27 (dev ab7a1af33). Fresh Asia map, 99 Rust AIs, played to tick 50,516
 Owner verdict: "What a pleasure. The game is really coming together." Saves asia-1 and asia-2 and the map package are
 in `/home/anko/Work/evidence/game-2026-12-02-asia`. The owner suspects that the interface is judged from small
 screenshots: "On a 1920p one, text is too small, too thin, and there is a lot of empty space". Interface work is
-checked at 1920x1080 or larger. Owner order: none ("in no particular order").
+checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order").
 
 ### Save compatibility
 
@@ -57,7 +57,7 @@ checked at 1920x1080 or larger. Owner order: none ("in no particular order").
 4. **Civilisation emblems** "are wrong, idk, they are very hard to see". Use the correct DE emblems, legible everywhere.
 5. **Setup tech tree** is ugly; "look at real DE tech tree": age columns, building rows, lines, greyed-out techs.
 6. **Bottom menu** "still needs work. I want more or less a tile system." Use larger, heavier text at 1920 and no
-   empty space.
+   empty space. IN FLIGHT. Use square command, selection, and production tiles with heavier desktop labels.
 
 ### Gameplay and visuals (IN FLIGHT, `gameplay/playtest-1202`)
 

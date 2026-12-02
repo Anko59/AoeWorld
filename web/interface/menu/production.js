@@ -77,7 +77,7 @@ export function productionRows(send) {
   const list = byId('training-multi');
   const [host, pager] = list.children;
   const queue = byId('production-queue');
-  autoFit(queue);
+  autoFit(queue, 48);
   const cancel = event => {
     const button = event.target.closest('button[data-production]');
     if (!button) return;
