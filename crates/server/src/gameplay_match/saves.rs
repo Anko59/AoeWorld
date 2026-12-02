@@ -26,10 +26,10 @@ mod timing;
 
 mod format;
 pub use format::SAVE_VERSION;
-pub(crate) use format::SaveCard;
-use format::{SaveFile, SaveSeat, SaveVersion};
+use format::SaveVersion;
+pub use format::{SaveCard, SaveFile, SaveSeat};
 const MAX_NAME: usize = 60;
-const MAX_SAVE_BYTES: u64 = 2 << 30;
+pub const MAX_SAVE_BYTES: u64 = 2 << 30;
 
 type Error = (StatusCode, String);
 
@@ -51,7 +51,7 @@ fn slug(name: &str) -> String {
     slug.trim_matches('-').chars().take(24).collect()
 }
 
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 

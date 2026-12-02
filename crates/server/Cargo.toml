@@ -9,6 +9,7 @@ rust-version.workspace = true
 bench-fixtures = []
 # Opt-in in-process sampling profiler (`scale-match --profile`); off in normal builds.
 sampling-profiler = ["dep:pprof"]
+save-upgrade = []
 
 [dependencies]
 aoe-ai = { path = "../ai" }

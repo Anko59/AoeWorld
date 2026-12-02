@@ -44,6 +44,8 @@ mod repo_policy;
 mod resources;
 mod review;
 mod roadmap;
+#[cfg(any(test, feature = "save-upgrade"))]
+mod save_upgrade;
 mod sdk_python;
 mod ship;
 mod timeline;
