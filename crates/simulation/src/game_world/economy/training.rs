@@ -83,6 +83,13 @@ impl GameWorld {
         let percent = crate::training_speed_percent(building.kind, researched);
         let total_ticks =
             (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
+        let total_ticks = self
+            .economy
+            .team_bonuses
+            .get(&player)
+            .map_or(total_ticks, |team| {
+                team.training_ticks(kind, building.kind, total_ticks)
+            });
         self.enqueue_production(
             center,
             player,

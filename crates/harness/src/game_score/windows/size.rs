@@ -1,0 +1,20 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct Size {
+    /// At the end of the window.
+    pub units: u64,
+    pub castle_unique_units: u64,
+    pub buildings: u64,
+    pub visible_tiles: u64,
+    pub villagers: u64,
+    pub idle_villagers: u64,
+    /// Share of villagers standing idle, in parts per thousand, over the
+    /// samples of the window.
+    pub idle_villagers_permille: u64,
+    /// Units and buildings whose id showed for the first time in the window.
+    pub units_produced: u64,
+    pub buildings_produced: u64,
+    /// Technologies completed during the window, including age advances.
+    pub technologies_researched: u64,
+}

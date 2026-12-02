@@ -1,6 +1,7 @@
 //! What the game did in a window of ticks, in whole numbers: the same match
 //! gives the same ones at any worker count, so two runs can be compared
 //! exactly. (Wall time and memory are in `cost`.)
+use super::size::Size;
 use crate::game_score::counters::{
     Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, RouteTotals, Sample, StewardTotals,
     TickRow,
@@ -37,23 +38,6 @@ impl Quantiles {
             p95: rank(95),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Size {
-    /// At the end of the window.
-    pub units: u64,
-    pub castle_unique_units: u64,
-    pub buildings: u64,
-    pub visible_tiles: u64,
-    pub villagers: u64,
-    pub idle_villagers: u64,
-    /// Share of villagers standing idle, in parts per thousand, over the
-    /// samples of the window.
-    pub idle_villagers_permille: u64,
-    /// Units and buildings whose id showed for the first time in the window.
-    pub units_produced: u64,
-    pub buildings_produced: u64,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -449,6 +433,10 @@ pub(in crate::game_score) fn service(
             idle_villagers_permille: (idle * 1000).checked_div(villagers).unwrap_or(0),
             units_produced: row.units_born,
             buildings_produced: grew(first.buildings_born, last.buildings_born),
+            technologies_researched: grew(
+                first.technologies_researched,
+                last.technologies_researched,
+            ),
         },
         arrival: Arrival {
             orders_given: row.orders_given,

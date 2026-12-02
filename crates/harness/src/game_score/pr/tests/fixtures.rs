@@ -50,7 +50,8 @@ pub(crate) fn service() -> Value {
         },
         "size": {
             "buildings": 581, "buildings_produced": 236, "idle_villagers": 2,
-            "idle_villagers_permille": 1, "units": 1344, "units_produced": 648, "villagers": 1199
+            "idle_villagers_permille": 1, "technologies_researched": 45,
+            "units": 1344, "units_produced": 648, "villagers": 1199
         }
     })
 }

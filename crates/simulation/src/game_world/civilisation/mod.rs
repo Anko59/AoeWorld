@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod bonuses;
-pub use bonuses::GatherSource;
-pub(crate) use bonuses::TeamBonuses;
+pub use bonuses::{CreationTarget, GatherSource};
+pub(crate) use bonuses::{TeamBonuses, scale_creation_time};
 mod damage;
 mod imported;
 mod world;

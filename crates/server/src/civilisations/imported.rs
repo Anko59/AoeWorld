@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) mod effects;
 mod research;
 mod slots;
+mod team;
 pub(super) use slots::Slots;
 use slots::{imported_building, imported_unit};
 
@@ -40,6 +41,7 @@ impl Civilisation {
         slots: &Slots,
         rules: &mut CivilisationRules,
     ) -> Result<(), String> {
+        team::compile_creation(self, slots, rules);
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
         let techs = research::compile_slots(self, &active, slots)?;
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));

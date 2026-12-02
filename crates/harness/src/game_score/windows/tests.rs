@@ -112,6 +112,7 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
             sample.diplomacy_messages = kills / 2;
             sample.losses = kills + 1;
             sample.buildings_born = born;
+            sample.technologies_researched = born * 2;
         });
     }
     let found = service(run.record(), 5, 10).expect("a window");
@@ -120,6 +121,7 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
     assert_eq!(found.planning.cache_hits, 15);
     assert_eq!((found.fights.kills, found.fights.losses), (7, 7));
     assert_eq!(found.size.buildings_produced, 6);
+    assert_eq!(found.size.technologies_researched, 12);
     assert_eq!(found.diplomacy_messages, 3);
 }
 

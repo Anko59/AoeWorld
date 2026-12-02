@@ -5,6 +5,7 @@ use super::*;
 pub(in crate::civilisations) struct Slots {
     pub(super) units: BTreeMap<u16, UnitKind>,
     pub(super) buildings: BTreeMap<u16, BuildingKind>,
+    pub(super) object_classes: BTreeMap<u16, BTreeSet<i16>>,
 }
 
 impl Slots {
@@ -26,8 +27,18 @@ impl Slots {
     ) -> Result<Self, String> {
         let mut buildings = BTreeSet::new();
         let mut units = BTreeMap::new();
+        let mut slots = Self::default();
         for civ in civs {
             for node in civ.tree.iter().filter(|node| node.available) {
+                if matches!(node.kind, TreeKind::Unit | TreeKind::Building)
+                    && let Some(row) = civ.objects.get(&node.id)
+                {
+                    slots
+                        .object_classes
+                        .entry(node.id)
+                        .or_default()
+                        .insert(row.unit_class);
+                }
                 match node.kind {
                     TreeKind::Building if imported_building(node) => {
                         buildings.insert(node.id);
@@ -51,7 +62,6 @@ impl Slots {
             }
         }
 
-        let mut slots = Self::default();
         for (index, id) in buildings.into_iter().enumerate() {
             let slot = BuildingKind::from_imported_slot(index)
                 .ok_or_else(|| format!("no imported building slot for DAT building {id}"))?;

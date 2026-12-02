@@ -165,6 +165,7 @@ impl GameWorld {
             }
         }
         self.change_unit_census(player, Some(from), Some(to), upgraded);
+        let team = self.economy.team_bonuses.get(&player);
         for b in self
             .economy
             .buildings
@@ -182,7 +183,11 @@ impl GameWorld {
                             .map_or(training.seconds, |site| site.seconds);
                         let total = u64::from(seconds) * u64::from(self.config.tick_hz) * 100
                             / crate::training_speed_percent(b.kind, researched);
-                        e.progress_ticks = e.progress_ticks * total / e.total_ticks.max(1);
+                        let total =
+                            team.map_or(total, |team| team.training_ticks(to, b.kind, total));
+                        e.progress_ticks = (u128::from(e.progress_ticks) * u128::from(total)
+                            / u128::from(e.total_ticks.max(1)))
+                            as u64;
                         e.total_ticks = total;
                     }
                 }

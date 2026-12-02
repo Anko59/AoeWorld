@@ -3,6 +3,7 @@ use super::{
     BuildingKind, ConstructionState, EconomyError, GameBuilding, MarketPrices, PlayerEconomy,
     Stockpile,
 };
+use crate::civilisation::{CreationTarget, scale_creation_time};
 use crate::{GameWorld, GameWorldError, Terrain};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::VecDeque;
@@ -92,6 +93,10 @@ impl GameWorld {
             }
             * 100
             / crate::build_speed_percent(researched);
+        let work_total = scale_creation_time(
+            work_total,
+            self.team_creation_factor(player, CreationTarget::Building(kind)),
+        );
         self.economy.buildings.insert(
             id,
             GameBuilding {
