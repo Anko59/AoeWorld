@@ -114,7 +114,7 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
 
 ### P1: features the owner could not see or use
 
-5. **AIs weaker than on 11-25** PARTIAL (#1266, #1294, #1301). Reachable construction sites, short defensive hops,
+5. **AIs weaker than on 11-25** PARTIAL (#1266, #1294, #1301, #1310). Reachable construction sites, short defensive hops,
    villager shelter and counter-attacks landed. #1266's France comparison raised population from 550 to 623
    and completed buildings from 351 to 407. An 8.1 s scout response came from the AI camera following
    its army away from a town that could already see the scout. Rust seats now keep those visible contacts.
@@ -129,8 +129,14 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    with all 99 openings matched through minute 33, dispatches rose from five to 13. New defence orders stayed
    at 25. Counting existing pursuit, both runs fell short of a majority (29 of 63 on dev and 28 of 59 with the
    patch). Median response after sight fell from 0.6 s to 0.5 s, and defender losses rose from 116 to 138 while
-   invader losses stayed at 130. The 11-25 counter-attack count and the cause of the higher defender losses
-   remain unverified.
+   invader losses stayed at 130. The cause of the higher defender losses in that pair remains unverified.
+   In the scout follow-up, seat 94's scout received an accepted order to intercept a visible raider from across
+   its own town 0.5 s after first sight. The paired 99-seat Eurasia replay through minute 33 matched all starting
+   Town Centers. Responses, including existing pursuit, fell from 31 of 67 on dev (`fdaa18da2`) to 23 of 55 with
+   the fallback. New orders against scouts rose from 6 of 24 to 8 of 26. Counter-attacks fell from 11 to nine.
+   Defender losses fell from 131 to 65, and invader losses from 117 to 103. Ten visible scout incursions still
+   had no available interceptor in range at first sight. The majority target remains open. The November 25-code
+   reconstruction is pending. The original owner archive records combat totals without a dispatch count.
 6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299, #1302, #1306). Setup choices and seeded opponents
    carry through to visible names and emblems in play. Native art covers projectiles, architecture and train icons.
    Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit
