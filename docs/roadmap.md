@@ -65,7 +65,12 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
 5. **AIs weaker than on 11-25** PARTIAL (#1266). Reachable construction sites and short defensive hops landed.
    In the final eight-seat France comparison at minute 60, population rose from 550 to 623 and completed
    buildings from 351 to 407. The matching scout incursion drew an order in 8.3 s instead of 5.3 s, and
-   responses fell from three of nine incursions to one of ten. Defence, counter-attacks and the 99-seat recheck remain open.
+   responses fell from three of nine incursions to one of ten.
+   In the 99-seat Eurasia comparison through minute 33 (#1301), new defensive orders covered 24 of 54 incursions on
+   dev and 25 of 63 with the patch. Counting existing pursuit as well gives 28 of 54 and 29 of 63. Counter-attacks
+   fell from eight to five. A diagnostic replay of the patch found a visible pikeman near seat 13's starting Town
+   Center excluded from interception while the AI defended another settlement. A majority response rate and recovery
+   to the 11-25 counter-attack level remain open.
 6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299). Setup choices and seeded opponents
    carry through to visible names and emblems in play. Native art covers projectiles, architecture and train icons.
    Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit
