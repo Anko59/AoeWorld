@@ -1,4 +1,5 @@
 mod conquest;
+mod flares;
 
 use super::*;
 use aoe_core::{Seed, TileCoord, TileRect, WorldConfig, WorldPosition};

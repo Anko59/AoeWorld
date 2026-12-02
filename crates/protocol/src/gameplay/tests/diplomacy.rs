@@ -14,9 +14,14 @@ fn diplomacy_messages_pin_the_current_wire() {
         resource: ResourceKind::Wood,
         amount: 100,
     };
+    let flare = ClientMessage::AlliedFlareOrder {
+        sequence: 9,
+        tile: TileCoord::new(3, 4),
+    };
     for (message, bytes) in [
         (stance, vec![49, 7, 2, 2]),
         (tribute, vec![50, 8, 2, 9, 1, 100]),
+        (flare, vec![52, 9, 6, 8]),
     ] {
         assert_eq!(encode_client(&message).unwrap(), bytes);
         assert_eq!(decode_client(&bytes).unwrap(), message);
@@ -50,11 +55,16 @@ fn diplomacy_messages_pin_the_current_wire() {
             surrendered: false,
             points: [5, 15, 30, 60],
         }],
+        flares: vec![AlliedFlare {
+            player: PlayerId(2),
+            tile: TileCoord::new(3, 4),
+            expires_at: 37,
+        }],
         ..DiplomacyView::default()
     });
     let bytes = [
         15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 1, 2, 6, 8, 1, 9, 0, 1, 1, 2, 0, 6, 1, 0, 1,
-        2, 2, 2, 0, 5, 15, 30, 60,
+        2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);
@@ -85,9 +95,17 @@ fn diplomacy_rejects_non_allied_markets_and_unbounded_names() {
             name: Some("a".repeat(MAX_DIPLOMACY_NAME + 1)),
             ..seat
         }],
+        ..base.clone()
+    });
+    let enemy_flare = ServerMessage::Diplomacy(DiplomacyView {
+        flares: vec![AlliedFlare {
+            player: PlayerId(2),
+            tile: TileCoord::new(3, 4),
+            expires_at: 37,
+        }],
         ..base
     });
-    for invalid in [misplaced, long_name] {
+    for invalid in [misplaced, long_name, enemy_flare] {
         assert!(encode_server(&invalid).is_err());
         assert!(decode_server(&postcard::to_allocvec(&invalid).unwrap()).is_err());
     }

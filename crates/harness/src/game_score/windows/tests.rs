@@ -110,6 +110,7 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
             };
             sample.kills = kills;
             sample.diplomacy_messages = kills / 2;
+            sample.diplomacy_flares = kills / 3;
             sample.losses = kills + 1;
             sample.buildings_born = born;
         });
@@ -121,6 +122,7 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
     assert_eq!((found.fights.kills, found.fights.losses), (7, 7));
     assert_eq!(found.size.buildings_produced, 6);
     assert_eq!(found.diplomacy_messages, 3);
+    assert_eq!(found.diplomacy_flares, 3);
 }
 
 #[test]

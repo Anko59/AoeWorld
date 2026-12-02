@@ -1,7 +1,7 @@
 use super::{Session, Slot};
 use aoe_core::PlayerId;
 use aoe_protocol::{
-    AllianceOffer, AlliedMarket, DiplomacySeat, DiplomacyView, GameplayServerMessage,
+    AllianceOffer, AlliedFlare, AlliedMarket, DiplomacySeat, DiplomacyView, GameplayServerMessage,
     ScoreboardSeat,
 };
 use aoe_simulation::{DiplomaticStance, GameWorld};
@@ -67,6 +67,19 @@ pub(super) fn view(
         .collect();
     markets.sort_unstable();
     markets.dedup();
+    let mut flares = Vec::new();
+    if !ai {
+        flares.extend(
+            world
+                .allied_flares(viewer)
+                .map(|(player, tile, expires_at)| AlliedFlare {
+                    player,
+                    tile,
+                    expires_at,
+                }),
+        );
+        flares.sort_unstable_by_key(|flare| flare.player);
+    }
     Some(DiplomacyView {
         revision,
         viewer,
@@ -75,6 +88,7 @@ pub(super) fn view(
         log: log.to_vec(),
         surrendered_to,
         scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
+        flares,
         tribute_market: (!ai).then(|| world.tribute_market(viewer)).flatten(),
         tribute_fee_permyriad: if ai {
             0

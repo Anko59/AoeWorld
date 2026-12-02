@@ -5,7 +5,7 @@
   "areas": [
     { "paths": ["crates/client/**/tests/**", "crates/client/**/tests.rs", "crates/client/**/*_tests.rs", "crates/rendering/**/tests/**", "crates/rendering/**/tests.rs", "crates/rendering/**/*_tests.rs", "crates/client/**/*.md", "crates/rendering/**/*.md", "browser/**/*.md", "web/**/*.md", "browser/eslint.config.js", "browser/tsconfig.json", "browser/webdriver.json", "browser/qa-worker.mjs", "browser/tests/wire/**"], "specs": [] },
     { "paths": ["crates/client/src/village/steward/**", "web/interface/steward/**"], "specs": ["tests/village/steward/**"] },
-    { "paths": ["crates/client/src/village/diplomacy/**", "web/interface/diplomacy/**"], "specs": ["tests/village/diplomacy/**"] },
+    { "paths": ["crates/client/src/village/diplomacy/**", "web/interface/diplomacy/**", "web/navigation/minimap/flares.js"], "specs": ["tests/village/diplomacy/**"] },
     { "paths": ["crates/client/src/village/relics/**", "web/interface/relics/**"], "specs": ["tests/village/relics/**"] },
     { "paths": ["crates/client/src/village/hud/**", "crates/client/src/village/hud.rs", "web/interface/activity/**", "web/interface/dom/**", "web/interface/hud.js"], "specs": ["tests/village/hud/**", "tests/village/interface/**"] },
     { "paths": ["crates/client/src/village/construction/**", "crates/client/src/village/construction.rs", "crates/client/src/village/building_panel/**", "crates/client/src/village/building_panel.rs", "crates/client/src/building_ui/**"], "specs": ["tests/village/construction-input.play.spec.ts", "tests/village/buildings.play.spec.ts", "tests/village/interface/**"] },
@@ -49,6 +49,7 @@
     "tests/village/construction-input.play.spec.ts",
     "tests/village/delete.play.spec.ts",
     "tests/village/market.play.spec.ts",
+    "tests/village/diplomacy/flares.play.spec.ts",
     "tests/village/military/ai-raid.play.spec.ts",
     "tests/village/military/combat.play.spec.ts",
     "tests/village/military/defensive-attack.play.spec.ts",

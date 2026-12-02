@@ -13,7 +13,7 @@ function drawnMap(bounds, stretch) {
 
 // Terrain/fog are retained SVG images. Only their transform and occupied actor
 // pixels change; neither zoom nor panning regenerates a world raster.
-export function initMinimapView(svg, panel, jump, order, { alerts, pings, inspectAlert } = {}) {
+export function initMinimapView(svg, panel, jump, order, { alerts, flares, pings, inspectAlert } = {}) {
   const locator = initLocator(document.getElementById('minimap-marker'));
   const drawMarks = initMarks(document.getElementById('minimap-marks'));
   let ground = null, frame = null;
@@ -60,6 +60,7 @@ export function initMinimapView(svg, panel, jump, order, { alerts, pings, inspec
     drawMarks(actors, world, state(), frame);
     pings?.draw(world, state(), frame);
     alerts?.draw(world, state(), frame);
+    flares?.draw(world, state(), frame);
   }
   function reset() { zoom = 1; follow = true; update(world, camera); }
   // `seen`: the four unclamped ground corners of the screen, null for none.

@@ -145,7 +145,7 @@ alias. The content-addressed compiler object cache can still be reused.
 Save envelope 42 retains the match statistics checkpoint and sealed journal
 cursor. World snapshot 48 stores private diplomatic notices alongside each
 seat's civilisation and compiled baseline rules, per-domain Vassal settings,
-and delivery histories. The gameplay WebSocket protocol is version 42.
+and delivery histories. The gameplay WebSocket protocol is version 43.
 
 ## Measured reference
 

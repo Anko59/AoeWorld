@@ -8,6 +8,9 @@ use crate::game_score::counters::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod battle;
+pub(in crate::game_score) use battle::Battle;
+
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
 pub(in crate::game_score) struct Record<'a> {
@@ -226,22 +229,6 @@ fn neck_numbers(rows: &[TickRow], last: &Sample) -> Option<Necks> {
     })
 }
 
-/// The fight of the `battle` scenario, two armies that meet at the choke.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Battle {
-    /// The tick of the first hit in the window.
-    pub first_blow_tick: Option<u64>,
-    /// Units that struck or were struck for the first time in the window, and units that had done
-    /// neither by its end: they only queued behind.
-    pub fought: u64,
-    pub queued: u64,
-    /// The first tick in the window with no unit of one army left alive, if there was one.
-    pub fight_ended_tick: Option<u64>,
-    /// The share of each army still alive at the end of the window, in parts per thousand.
-    pub alive_seat_0_permille: u64,
-    pub alive_seat_1_permille: u64,
-}
-
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Service {
     pub size: Size,
@@ -250,6 +237,7 @@ pub(in crate::game_score) struct Service {
     pub management: Management,
     pub fights: Fights,
     pub diplomacy_messages: u64,
+    pub diplomacy_flares: u64,
     pub economy: Economy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choke: Option<Crossing>,
@@ -338,26 +326,7 @@ fn choke_numbers(rows: &[TickRow], from: u64, last: &Sample) -> Option<(Crossing
         arrived_at_goal: arrived,
         all_arrived: totals.sent > 0 && arrived == totals.sent,
     };
-    // Two armies staged: a battle.
-    let battle = (totals.sent_by_seat[1] > 0).then(|| {
-        let share = |seat: usize| {
-            (totals.alive_by_seat[seat] * 1000)
-                .checked_div(totals.sent_by_seat[seat])
-                .unwrap_or(0)
-        };
-        Battle {
-            first_blow_tick: rows.iter().position(|row| row.hits > 0).map(tick_of),
-            fought: rows.iter().map(|row| row.fighters_new).sum(),
-            queued: totals.sent.saturating_sub(totals.fought),
-            fight_ended_tick: rows
-                .iter()
-                .position(|row| row.alive_by_seat.contains(&0))
-                .map(tick_of),
-            alive_seat_0_permille: share(0),
-            alive_seat_1_permille: share(1),
-        }
-    });
-    Some((crossing, battle))
+    Some((crossing, Battle::summarize(rows, from, totals)))
 }
 
 /// The ticks `from + 1` through `to`, given a sample at each end.
@@ -481,6 +450,7 @@ pub(in crate::game_score) fn service(
             orders_by_issuer,
         },
         diplomacy_messages: grew(first.diplomacy_messages, last.diplomacy_messages),
+        diplomacy_flares: grew(first.diplomacy_flares, last.diplomacy_flares),
         fights: Fights {
             hits: row.hits,
             attacker_ticks: row.attackers,
