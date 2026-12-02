@@ -71,8 +71,14 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    In the 99-seat Eurasia comparison through minute 33, the median fell from 1.1 s to 0.6 s and new defensive
    orders covered 24 of 54 incursions on dev and 25 of 63 with the patch (28 of 54 and 29 of 63 counting
    existing pursuit). Counter-attacks fell from eight to five. A diagnostic replay found a visible pikeman near
-   seat 13's starting Town Center excluded from interception while the AI defended another settlement. A majority
-   response rate and recovery to the 11-25 counter-attack level remain open.
+   seat 13's starting Town Center excluded from interception while the AI defended another settlement. Spare
+   defenders can now intercept a visible raider at another Town Center during the active raid. Clearance seen
+   during the defence hold can support a counter-attack after the camera moves. In a second paired Eurasia run
+   with all 99 openings matched through minute 33, dispatches rose from five to 13. New defence orders stayed
+   at 25. Counting existing pursuit, both runs fell short of a majority (29 of 63 on dev and 28 of 59 with the
+   patch). Median response after sight fell from 0.6 s to 0.5 s, and defender losses rose from 116 to 138 while
+   invader losses stayed at 130. The 11-25 counter-attack count and the cause of the higher defender losses
+   remain unverified.
 6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299, #1302). Setup choices and seeded opponents
    carry through to visible names and emblems in play. Native art covers projectiles, architecture and train icons.
    Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit

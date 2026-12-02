@@ -4,7 +4,7 @@ use super::{raider, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
 use crate::tests::fake::{
-    FakeWorld, base, enemy, foreign_building, marching, soldier, under_attack, with_task,
+    FakeWorld, base, building, enemy, foreign_building, marching, soldier, under_attack, with_task,
 };
 
 #[test]
@@ -28,6 +28,23 @@ fn a_scout_in_close_contact_does_not_redirect_the_whole_local_army() {
     world.enemies = vec![enemy(800, UnitKind::Scout, (60, 52))];
 
     let sent = step(&world, &[], &mut Blackboard::default(), &Config::default());
+
+    assert_eq!(sent.attacks(), vec![(300, 800)]);
+    assert!(sent.formation_moves().is_empty());
+}
+
+#[test]
+fn a_scout_at_the_edge_can_draw_a_defender_from_the_other_side_of_town() {
+    let (mut units, buildings) = base(3);
+    let (x, y) = buildings[0].center();
+    let cfg = Config::default();
+    let radius = cfg.defend_radius;
+    units.push(soldier(300, (x - radius + 3, y)));
+    units.push(soldier(301, (x, y + 3 * radius)));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![enemy(800, UnitKind::Scout, (x + radius - 1, y))];
+
+    let sent = step(&world, &[], &mut Blackboard::default(), &cfg);
 
     assert_eq!(sent.attacks(), vec![(300, 800)]);
     assert!(sent.formation_moves().is_empty());
@@ -68,6 +85,36 @@ fn a_visible_push_recalls_a_marching_army_before_the_first_hit() {
 
     assert!(sent.attacks().contains(&(301, 800)));
     assert!(sent.formation_moves().iter().any(|order| order.0 == [300]));
+}
+
+#[test]
+fn a_second_town_intercepts_its_raider_while_the_first_defence_continues() {
+    let (mut units, mut buildings) = base(3);
+    buildings.push(building(600, BuildingKind::TownCenter, (145, 150)));
+    units.push(soldier(300, (59, 52)));
+    units.push(soldier(301, (143, 148)));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![raider(800, (61, 52))];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    let first = step(&world, &[], &mut board, &cfg);
+    assert!(first.attacks().contains(&(300, 800)));
+    let first_raid = board.raid_tile;
+
+    world
+        .enemies
+        .push(enemy(801, UnitKind::Pikeman, (150, 150)));
+    world.tick += 1;
+    let second = step(&world, &[], &mut board, &cfg);
+
+    assert!(second.attacks().contains(&(301, 801)));
+    assert!(
+        second
+            .formation_moves()
+            .iter()
+            .all(|(soldiers, ..)| !soldiers.contains(&301))
+    );
+    assert_eq!(board.raid_tile, first_raid);
 }
 
 #[test]
@@ -191,6 +238,104 @@ fn loss_of_sight_of_a_raider_does_not_count_as_repelling_it() {
 
     assert!(sent.formation_moves().is_empty());
     assert_eq!(board.counter_owner, None);
+}
+
+#[test]
+fn a_confirmed_raid_clearance_survives_the_camera_leaving() {
+    let (mut units, buildings) = base(3);
+    units.extend(spearmen(300, 6, (57, 52)));
+    let mut world = FakeWorld::new(units, buildings);
+    let mut attacker_base = foreign_building(901, BuildingKind::TownCenter, (120, 55));
+    attacker_base.owner = 2;
+    world.enemy_buildings = vec![attacker_base];
+    let raider = raider(800, (66, 52));
+    let contact = raider.tile();
+    world.enemies = vec![raider];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+    assert_eq!(board.stats.get("counter_attacks_launched"), None);
+
+    world.visibility_fn = Some(Box::new(move |tile| {
+        if tile == contact {
+            aoe_sdk::Visibility::Explored
+        } else {
+            aoe_sdk::Visibility::Visible
+        }
+    }));
+    world.tick = board.raid_until as u64 + 1;
+    let sent = step(&world, &[], &mut board, &cfg);
+
+    assert_eq!(board.attack_target, Some(901));
+    assert!(sent.formation_moves().iter().any(|order| order.3));
+    assert_eq!(board.stats.get("counter_attacks_launched"), Some(&1));
+}
+
+#[test]
+fn a_raider_returning_invalidates_the_earlier_clearance() {
+    let (mut units, buildings) = base(3);
+    units.extend(spearmen(300, 6, (57, 52)));
+    let mut world = FakeWorld::new(units, buildings);
+    let raider = raider(800, (66, 52));
+    world.enemies = vec![raider.clone()];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+    world.enemies.push(raider);
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.visibility_fn = Some(Box::new(|_| aoe_sdk::Visibility::Explored));
+    world.tick = board.raid_until as u64 + 1;
+    let sent = step(&world, &[], &mut board, &cfg);
+
+    assert_eq!(board.counter_owner, None);
+    assert!(sent.formation_moves().is_empty());
+}
+
+#[test]
+fn an_unseen_hit_on_a_defender_revokes_confirmed_raid_clearance() {
+    let (mut units, buildings) = base(3);
+    units.extend(spearmen(300, 6, (57, 52)));
+    let mut world = FakeWorld::new(units, buildings);
+    let mut attacker_base = foreign_building(901, BuildingKind::TownCenter, (120, 55));
+    attacker_base.owner = 2;
+    world.enemy_buildings = vec![attacker_base];
+    let contact = (66, 52);
+    world.enemies = vec![raider(800, contact)];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+    assert!(board.raid_clear_confirmed);
+
+    world.visibility_fn = Some(Box::new(move |tile| {
+        if tile == contact {
+            aoe_sdk::Visibility::Explored
+        } else {
+            aoe_sdk::Visibility::Visible
+        }
+    }));
+    world.tick += 1;
+    let hit = under_attack(300, Some(800), false, (57, 52));
+    step(&world, &[hit], &mut board, &cfg);
+    world.tick = board.raid_until as u64 + 1;
+    let sent = step(&world, &[], &mut board, &cfg);
+
+    assert_eq!(board.counter_owner, None);
+    assert!(!sent.formation_moves().iter().any(|order| order.3));
 }
 
 #[test]

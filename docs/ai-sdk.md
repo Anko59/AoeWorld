@@ -181,13 +181,15 @@ the headless game score step Rust seats explicitly for repeatable comparisons.
 
 Rust seats check visible threats around their Town Centers on every decision
 and check other occupied sites on a short cadence. A single scout draws a
-local interceptor. A push recalls available military. Villagers under fire or
-near an outmatched defence take reachable shelter or move away from the
-attackers. An occupied Town Center and nearby towers use the normal building
-fire rules. An outmatched seat asks an ally to defend the threatened site.
+local interceptor. A push recalls available military. Spare troops can intercept
+a visible raider at another Town Center before joining that recall. Villagers
+under fire or near an outmatched defence take reachable shelter or move away
+from the attackers. An occupied Town Center and nearby towers use the normal
+building fire rules. An outmatched seat asks an ally to defend the threatened site.
 After eight seconds without local contact, the surviving army can retaliate
-against the raiding player if it still has sight of the last contact. The
-game score counts counter-attacks when their first offensive order is issued.
+against the raiding player if it can see the last contact tile or saw it clear
+during the hold. A renewed raid clears that confirmation. The game score counts
+counter-attacks when their first offensive order is issued.
 Returning from shelter does not replay the villager's earlier damage event.
 
 For the in-game raid demonstration, POST `/maps/reset?scenario=ai-raid` and

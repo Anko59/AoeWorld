@@ -33,22 +33,32 @@ pub fn observe(ctx: &mut Context<'_>) {
 
     let workers: BTreeSet<u32> = ctx.villagers.iter().map(|u| u.id).collect();
     let wildlife: BTreeSet<u32> = ctx.world.animals().iter().map(|a| a.id).collect();
-    for (target, attacker, building, tile) in std::iter::once(last).chain(hits) {
-        if !building && !workers.contains(&target)
-            || attacker.is_some_and(|a| wildlife.contains(&a))
-        {
-            continue;
+    let mut hostile_hits = std::iter::once(last)
+        .chain(hits)
+        .filter(|&(_, attacker, _, _)| attacker.is_none_or(|id| !wildlife.contains(&id)));
+    let town_hit = hostile_hits
+        .clone()
+        .find(|&(target, _, building, _)| building || workers.contains(&target));
+    // Damage near a raid can invalidate a pending counter even if only troops are hit.
+    let hit = town_hit.or_else(|| {
+        let raid = ctx.board.raid_tile?;
+        if !countering(ctx) || ctx.board.counter_launched {
+            return None;
         }
-        let enemy = attacker
-            .and_then(|id| ctx.enemies.iter().find(|e| e.id == id))
-            .cloned();
-        // A town contact can arrive outside the subscribed terrain and fog frame.
-        if ctx.world.visibility(tile) != Visibility::Visible {
-            crate::worker_view::focus_army(ctx, tile);
-        }
-        begin(ctx, tile, enemy.as_ref());
+        let radius = f64::from(ctx.config.defend_radius);
+        hostile_hits.find(|&(_, _, _, tile)| dist(raid, tile) <= radius)
+    });
+    let Some((_, attacker, _, tile)) = hit else {
         return;
+    };
+    let enemy = attacker
+        .and_then(|id| ctx.enemies.iter().find(|e| e.id == id))
+        .cloned();
+    // A town contact can arrive outside the subscribed terrain and fog frame.
+    if ctx.world.visibility(tile) != Visibility::Visible {
+        crate::worker_view::focus_army(ctx, tile);
     }
+    begin(ctx, tile, enemy.as_ref());
 }
 
 fn begin(ctx: &mut Context<'_>, tile: Tile, enemy: Option<&Unit>) {
@@ -74,6 +84,7 @@ fn begin(ctx: &mut Context<'_>, tile: Tile, enemy: Option<&Unit>) {
         board.counter_launched = false;
     }
     board.raid_until = until;
+    board.raid_clear_confirmed = false;
     if let Some(enemy) = enemy {
         board.raid_contact = Some(enemy.tile());
         if board.counter_owner.is_none() {
@@ -137,14 +148,7 @@ pub(super) fn watch_sites(
         return Ok(());
     };
     if reachable.len() == 1 && first.kind == UnitKind::Scout && first.attack_target.is_none() {
-        let mut troops: Vec<Unit> = ctx
-            .army
-            .iter()
-            .chain(&ctx.scouts)
-            .filter(|u| u.alive && dist(u.tile(), first.tile()) <= f64::from(cfg.defend_radius))
-            .cloned()
-            .collect();
-        troops.sort_by_key(|u| (dist2(u.tile(), first.tile()), u.id));
+        let troops = town_defenders(ctx, first.tile(), threatened_town(ctx, first.tile()), true);
         if !troops.is_empty() {
             ctx.scout_intercept_target = Some(first.id);
             if troops.iter().all(|u| u.attack_target != Some(first.id)) {
@@ -160,6 +164,69 @@ pub(super) fn watch_sites(
     Ok(())
 }
 
+fn threatened_town(ctx: &Context<'_>, contact: Tile) -> Option<Tile> {
+    nearest(&ctx.centers, contact, |tile| *tile)
+        .copied()
+        .filter(|&center| dist(center, contact) <= f64::from(ctx.config.defend_radius))
+}
+
+fn town_defenders(
+    ctx: &Context<'_>,
+    contact: Tile,
+    town: Option<Tile>,
+    include_scouts: bool,
+) -> Vec<Unit> {
+    let radius = f64::from(ctx.config.defend_radius);
+    let close = |u: &Unit| dist(u.tile(), contact) <= radius;
+    let mut troops: Vec<Unit> = ctx
+        .army
+        .iter()
+        .filter(|u| u.alive && (close(u) || town.is_some_and(|at| dist(u.tile(), at) <= radius)))
+        .chain(
+            ctx.scouts
+                .iter()
+                .filter(|u| include_scouts && u.alive && close(u)),
+        )
+        .cloned()
+        .collect();
+    troops.sort_by_key(|u| (dist2(u.tile(), contact), u.id));
+    troops
+}
+
+/// Send spare local troops before recalling field soldiers to the active raid.
+fn guard_other_towns(
+    ctx: &mut Context<'_>,
+    manager: &CombatManager,
+    raid: Tile,
+) -> Result<(), OrderBudgetExhausted> {
+    let radius = f64::from(ctx.config.defend_radius);
+    let mut contacts: Vec<(Unit, Tile)> = ctx
+        .enemies
+        .iter()
+        .filter(|u| armed(u) && dist(u.tile(), raid) > radius)
+        .filter_map(|u| {
+            let town = threatened_town(ctx, u.tile())?;
+            Some((u.clone(), town))
+        })
+        .collect();
+    contacts.sort_by_key(|(u, town)| (dist2(u.tile(), *town), u.id));
+    for (raider, town) in contacts {
+        if ctx.orders >= ctx.order_limit {
+            break;
+        }
+        let troops = town_defenders(
+            ctx,
+            raider.tile(),
+            Some(town),
+            raider.kind == UnitKind::Scout && raider.attack_target.is_none(),
+        );
+        if troops.iter().all(|u| u.attack_target != Some(raider.id)) {
+            manager.intercept(ctx, &troops, std::slice::from_ref(&raider), 1)?;
+        }
+    }
+    Ok(())
+}
+
 /// Check the nearest few visible hostiles against the nearest settlement.
 /// Hostiles outside the shortlist still count toward the force at that site.
 fn reachable(ctx: &mut Context<'_>, visible: &[Unit], site: Tile) -> Vec<Unit> {
@@ -170,9 +237,7 @@ fn reachable(ctx: &mut Context<'_>, visible: &[Unit], site: Tile) -> Vec<Unit> {
         if found.len() >= budget || (ctx.land_queries() - before) as usize >= budget {
             break;
         }
-        let anchor = nearest(&ctx.centers, enemy.tile(), |tile| *tile)
-            .copied()
-            .filter(|&center| dist(center, enemy.tile()) <= f64::from(ctx.config.defend_radius))
+        let anchor = threatened_town(ctx, enemy.tile())
             .or_else(|| {
                 ctx.buildings
                     .iter()
@@ -203,9 +268,13 @@ pub(super) fn respond(
     let Some(at) = ctx.board.raid_tile else {
         return Ok(false);
     };
+    let near_raid =
+        |enemy: &Unit| armed(enemy) && dist(enemy.tile(), at) <= f64::from(cfg.defend_radius);
     if ctx.board.raid_until <= ctx.tick as i64 {
-        if ctx.world.visibility(ctx.board.raid_contact.unwrap_or(at)) != Visibility::Visible
-            && !ctx.board.counter_launched
+        if !ctx.board.counter_launched
+            && ctx.board.counter_owner.is_some()
+            && ctx.world.visibility(ctx.board.raid_contact.unwrap_or(at)) != Visibility::Visible
+            && (!ctx.board.raid_clear_confirmed || ctx.enemies.iter().any(near_raid))
         {
             ctx.board.counter_owner = None;
         }
@@ -215,9 +284,21 @@ pub(super) fn respond(
     let mut visible: Vec<Unit> = ctx
         .enemies
         .iter()
-        .filter(|e| armed(e) && dist(e.tile(), at) <= f64::from(cfg.defend_radius))
+        .filter(|e| near_raid(e))
         .cloned()
         .collect();
+    // A visible empty contact can be confirmed before the defence hold ends.
+    // A new hit renews the hold and rules out confirming it on this decision.
+    if !visible.is_empty() {
+        ctx.board.raid_clear_confirmed = false;
+    } else if ctx.board.raid_until < (ctx.tick + cfg.raid_hold_seconds * ctx.hz()) as i64
+        && ctx
+            .board
+            .raid_contact
+            .is_some_and(|contact| ctx.world.visibility(contact) == Visibility::Visible)
+    {
+        ctx.board.raid_clear_confirmed = true;
+    }
     visible.sort_by_key(|e| (dist2(e.tile(), at), e.id));
     let raiders = reachable(ctx, &visible, at);
     let goal = nearest(&raiders, at, Unit::tile).map_or(at, Unit::tile);
@@ -278,6 +359,12 @@ pub(super) fn respond(
             }
         }
     }
+    let spent = ctx.land_queries();
+    let remaining = limit.saturating_sub(spent);
+    ctx.land_query_limit = spent + (cfg.land_queries_per_decision / 4).min(remaining / 2);
+    let other_towns = guard_other_towns(ctx, manager, at);
+    ctx.land_query_limit = limit;
+    other_towns?;
     march(ctx, &remote, at, goal, Purpose::Recall)?;
     ctx.board.bump("raid_defences");
     Ok(true)
