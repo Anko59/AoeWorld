@@ -1,8 +1,8 @@
 //! Match startup rules. Ordinary training has no population ceiling.
 use super::MAX_MATCH_SLOTS;
-use aoe_core::{EntityId, TileCoord, WorldPosition};
+use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 use aoe_protocol::MAX_SUBSCRIBED_UNITS;
-use aoe_simulation::{GameWorld, GameWorldError, WorldLimits};
+use aoe_simulation::{EconomyError, GameWorld, GameWorldError, WorldLimits};
 use serde::Deserialize;
 
 #[derive(Debug, thiserror::Error)]
@@ -17,6 +17,8 @@ pub enum MatchError {
     StartUnits,
     #[error(transparent)]
     World(#[from] GameWorldError),
+    #[error(transparent)]
+    Economy(#[from] EconomyError),
     #[error(transparent)]
     Civilisation(#[from] aoe_simulation::civilisation::CivilisationError),
 }
@@ -123,6 +125,20 @@ pub struct MatchRules {
 }
 
 impl MatchRules {
+    pub(super) fn configure_relic_victory(
+        &self,
+        world: &mut GameWorld,
+        humans: &[bool],
+    ) -> Result<(), MatchError> {
+        if self.relic_victory {
+            for (index, _) in humans.iter().enumerate().filter(|(_, human)| !**human) {
+                world.set_allied_victory(PlayerId(index as u16), true)?;
+            }
+            world.enable_relic_victory();
+        }
+        Ok(())
+    }
+
     pub fn new(start_units: Option<StartUnits>) -> Result<Self, MatchError> {
         let start_units = start_units.unwrap_or_default();
         let total = u64::from(start_units.villagers)

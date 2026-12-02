@@ -52,6 +52,8 @@ pub(crate) struct Relics {
     pub(in crate::game_world) orders: BTreeMap<EntityId, RelicOrder>,
     pub(super) victory_enabled: bool,
     pub(super) victory: Option<RelicVictory>,
+    pub(super) allied_victory: BTreeSet<PlayerId>,
+    pub(super) victors: Vec<PlayerId>,
     #[serde(skip)]
     payments: BTreeSet<(u64, EntityId, EntityId)>,
 }

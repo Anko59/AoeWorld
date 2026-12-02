@@ -175,4 +175,5 @@ pub(super) enum PendingAction {
         audience: aoe_core::MatchChatAudience,
         body: aoe_core::MatchChatBody,
     },
+    AlliedVictory(bool),
 }

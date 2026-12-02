@@ -1,6 +1,7 @@
 mod chat;
 mod conquest;
 mod flares;
+mod vision;
 
 use super::*;
 use aoe_core::{Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
@@ -197,43 +198,6 @@ fn alliance_offers_require_acceptance_and_fail_during_war() {
         world.offer_alliance(FIRST, SECOND),
         Err(EconomyError::DiplomacyAtWar)
     );
-}
-
-#[test]
-fn only_complete_allied_market_positions_are_shared() {
-    let mut world = world();
-    for (kind, complete, x) in [
-        (BuildingKind::Market, true, 150),
-        (BuildingKind::Market, false, 160),
-        (BuildingKind::TownCenter, true, 170),
-    ] {
-        world
-            .insert_building(SECOND, kind, TileRect::from_xywh(x, 145, 4, 4), complete)
-            .unwrap();
-    }
-    let tile = TileCoord::new(152, 147);
-    assert_eq!(world.allied_market_positions(FIRST).next(), None);
-    world
-        .set_diplomatic_stance(FIRST, SECOND, DiplomaticStance::Ally)
-        .unwrap();
-    assert_eq!(
-        world.allied_market_positions(FIRST).collect::<Vec<_>>(),
-        [(SECOND, tile)]
-    );
-    assert_eq!(
-        world.visibility(FIRST, tile),
-        crate::TileVisibility::Unexplored
-    );
-    assert!(
-        world
-            .known_buildings(FIRST)
-            .iter()
-            .all(|building| building.player == FIRST)
-    );
-    world
-        .set_diplomatic_stance(FIRST, SECOND, DiplomaticStance::Enemy)
-        .unwrap();
-    assert_eq!(world.allied_market_positions(FIRST).next(), None);
 }
 
 #[test]

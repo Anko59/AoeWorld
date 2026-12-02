@@ -28,6 +28,9 @@ pub(super) async fn dispatch(
             audience,
             body,
         } => (sequence, PendingAction::MatchChat { audience, body }),
+        GameplayClientMessage::AlliedVictoryOrder { sequence, enabled } => {
+            (sequence, PendingAction::AlliedVictory(enabled))
+        }
         GameplayClientMessage::TributeOrder {
             sequence,
             player,

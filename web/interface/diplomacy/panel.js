@@ -4,6 +4,7 @@ import { icon } from '/interface/ui-art.js';
 import { playerLabel, scoreboard, stances } from './scoreboard.js';
 
 const resources = ['Food', 'Wood', 'Gold', 'Stone'];
+const alliedVictoryAction = 28;
 const byId = id => document.getElementById(id);
 const element = (tag, text) => {
   const node = document.createElement(tag);
@@ -20,6 +21,8 @@ export function initDiplomacy() {
   const chatToggle = byId('match-chat-toggle');
   const markets = byId('minimap-allied-markets');
   const fee = byId('tribute-fee');
+  const victory = byId('diplomacy-allied-victory');
+  let confirmedVictory = false;
   const status = text => {
     byId('diplomacy-result').textContent = text;
     byId('match-chat-result').textContent = text;
@@ -73,13 +76,23 @@ export function initDiplomacy() {
     status('Sending…');
     window.aoeBuildings.command(action, code, player, count);
   };
+  victory.addEventListener('change', () => {
+    const enabled = victory.checked;
+    if (pending) {
+      victory.checked = confirmedVictory;
+      return;
+    }
+    order(alliedVictoryAction, Number(enabled), 0, 0, `Allied Victory ${enabled ? 'enabled' : 'disabled'}.`);
+  });
   const messages = diplomacyMessages(order, amount, resource, resources, panel);
   const matchChat = initMatchChat(chat, messages.noteChat);
-  function row(player, stance, offer, colour, name, hasMarket) {
+  function row(player, stance, theirStance, offer, colour, name, hasMarket) {
     const line = element('tr');
     const label = playerLabel('th', name, player, colour);
     label.scope = 'row';
-    line.append(label);
+    const theirRelation = element('td', stances[theirStance] ?? '—');
+    theirRelation.dataset.stance = theirStance;
+    line.append(label, theirRelation);
     const relation = element('td');
     const choice = element('select');
     choice.setAttribute('aria-label', `Stance toward ${name}`);
@@ -120,7 +133,9 @@ export function initDiplomacy() {
 
   window.aoeDiplomacy = {
     update(info, names, marks) {
-      const [viewer, hasMarket, rate, width, height] = info;
+      const [viewer, hasMarket, rate, width, height, alliedVictory, mayChoose] = info;
+      confirmedVictory = Boolean(alliedVictory);
+      victory.disabled = !mayChoose || names.length < 2;
       this.viewer = viewer;
       const key = `${info.join(',')}/${JSON.stringify(Array.from(names))}`;
       toggle.disabled = names.length < 2;
@@ -133,15 +148,16 @@ export function initDiplomacy() {
       }
       if (key !== previous) {
         previous = key;
+        victory.checked = confirmedVictory;
         fee.textContent = hasMarket ? `Tribute fee ${rate / 100}%` : 'Tribute requires a completed Market.';
         const rows = [];
         const seats = new Map();
         for (let i = 0; i < names.length; i++) {
-          const [player, stance, offer, colour] = info.subarray(5 + i * 4, 9 + i * 4);
+          const [player, stance, theirStance, offer, colour] = info.subarray(7 + i * 5, 12 + i * 5);
           const realm = names[i] ?? 'Unknown realm';
           const name = player === viewer ? 'You' : realm;
           seats.set(player, { id: player, name, realm, stance, offer, colour });
-          if (player !== viewer) rows.push(row(player, stance, offer, colour, name, hasMarket));
+          if (player !== viewer) rows.push(row(player, stance, theirStance, offer, colour, name, hasMarket));
         }
         messages.setPlayers(viewer, seats);
         matchChat.setPlayers(viewer, seats);
@@ -164,9 +180,11 @@ export function initDiplomacy() {
     name(player) { return messages.playerName(player); },
     result(accepted) {
       if (!pending) return;
+      if (!accepted && pending.action === alliedVictoryAction) victory.checked = confirmedVictory;
       status(accepted ? pending.message
         : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
           : pending.action === 22 ? 'Tribute refused. Check your Market and available resources.'
+            : pending.action === alliedVictoryAction ? 'Allied Victory could not be changed.'
             : 'This diplomatic request could not be completed.');
       pending = undefined;
     }

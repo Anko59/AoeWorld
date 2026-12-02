@@ -18,10 +18,15 @@ fn diplomacy_messages_pin_the_current_wire() {
         sequence: 9,
         tile: TileCoord::new(3, 4),
     };
+    let victory = ClientMessage::AlliedVictoryOrder {
+        sequence: 10,
+        enabled: true,
+    };
     for (message, bytes) in [
         (stance, vec![49, 7, 2, 2]),
         (tribute, vec![50, 8, 2, 9, 1, 100]),
         (flare, vec![52, 9, 6, 8]),
+        (victory, vec![54, 10, 1]),
     ] {
         assert_eq!(encode_client(&message).unwrap(), bytes);
         assert_eq!(decode_client(&bytes).unwrap(), message);
@@ -60,11 +65,12 @@ fn diplomacy_messages_pin_the_current_wire() {
             tile: TileCoord::new(3, 4),
             expires_at: 37,
         }],
+        allied_victory: true,
         ..DiplomacyView::default()
     });
     let bytes = [
         15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 1, 2, 6, 8, 1, 9, 0, 1, 1, 2, 0, 6, 1, 0, 1,
-        2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0,
+        2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0, 1,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);

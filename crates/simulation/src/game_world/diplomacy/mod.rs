@@ -36,6 +36,10 @@ pub(crate) struct Diplomacy {
 }
 
 impl Diplomacy {
+    pub(crate) fn has_stance_overrides(&self) -> bool {
+        !self.stances.is_empty()
+    }
+
     pub(crate) fn records(&self) -> impl Iterator<Item = StanceRecord> + '_ {
         self.stances
             .iter()
@@ -171,8 +175,10 @@ impl GameWorld {
                 .insert((to, from), DiplomaticStance::Neutral);
         }
         if (current == DiplomaticStance::Ally) != (stance == DiplomaticStance::Ally) {
+            self.update_shared_vision(from, to, stance == DiplomaticStance::Ally);
             self.refresh_team_bonuses(from);
             self.refresh_team_bonuses(to);
+            self.update_relic_victory();
         }
         if stance == DiplomaticStance::Enemy && current != stance {
             self.combat.quiet.rouse_player(from);

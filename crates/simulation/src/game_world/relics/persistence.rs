@@ -31,7 +31,7 @@ impl GameWorld {
                         .is_some_and(|b| b.kind == BuildingKind::Monastery && b.is_complete())
                     && held.relics.keys().all(|&id| valid_relic(id, &mut ids))
             });
-        if !valid {
+        if !valid || !self.valid_saved_relic_victory(&relics) {
             return Err(SnapshotError::Map("invalid relic state".into()));
         }
         relics.rebuild_payments();
@@ -40,6 +40,22 @@ impl GameWorld {
         }
         self.relics = relics;
         Ok(())
+    }
+
+    fn valid_saved_relic_victory(&self, relics: &Relics) -> bool {
+        let known_seats = relics
+            .allied_victory
+            .iter()
+            .chain(&relics.victors)
+            .all(|seat| self.economy.players.contains_key(seat));
+        let leader = match relics.victory {
+            Some(RelicVictory::Holding { player, .. } | RelicVictory::Won(player)) => player,
+            None => return known_seats && relics.victors.is_empty(),
+        };
+        known_seats
+            && relics.victory_enabled
+            && relics.victors.windows(2).all(|seats| seats[0] < seats[1])
+            && relics.victors.contains(&leader)
     }
 
     pub(crate) fn resume_relic_orders(&mut self, report: &mut RestoreReport) {
@@ -79,6 +95,20 @@ impl GameWorld {
                     hash.update(&[2]);
                     hash.update(&player.0.to_le_bytes());
                 }
+            }
+        }
+        if !self.relics.allied_victory.is_empty() {
+            hash.update(b"allied victory choices\0");
+            hash.update(&(self.relics.allied_victory.len() as u64).to_le_bytes());
+            for seat in &self.relics.allied_victory {
+                hash.update(&seat.0.to_le_bytes());
+            }
+        }
+        if self.relics.victors.len() > 1 {
+            hash.update(b"shared relic victory\0");
+            hash.update(&(self.relics.victors.len() as u64).to_le_bytes());
+            for seat in &self.relics.victors {
+                hash.update(&seat.0.to_le_bytes());
             }
         }
         if self.relics.is_empty() {

@@ -181,6 +181,9 @@ impl GameWorld {
 }
 
 #[cfg(test)]
+#[path = "tests/allied_victory.rs"]
+mod allied_victory_tests;
+#[cfg(test)]
 #[path = "tests/lifecycle.rs"]
 mod lifecycle_tests;
 #[cfg(test)]

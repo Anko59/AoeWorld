@@ -348,6 +348,10 @@ pub enum ClientMessage {
         audience: MatchChatAudience,
         body: MatchChatBody,
     },
+    AlliedVictoryOrder {
+        sequence: u64,
+        enabled: bool,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;

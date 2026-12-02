@@ -9,6 +9,8 @@ use wasm_bindgen::prelude::*;
 mod chat;
 pub(in super::super) use chat::install as install_chat;
 
+pub(super) const ALLIED_VICTORY_ACTION: u32 = 28;
+
 #[wasm_bindgen(inline_js = "
 export function update_diplomacy(info, names, markets) { window.aoeDiplomacy?.update(info, names, markets); }
 export function scoreboard(points) { window.aoeDiplomacy?.scoreboard(points); }
@@ -67,6 +69,8 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         u32::from(view.tribute_fee_permyriad),
         client.config.width_tiles as u32,
         client.config.height_tiles as u32,
+        u32::from(view.allied_victory),
+        u32::from(view.surrendered_to.is_none()),
     ];
     for seat in view.seats {
         if seat.stance != DiplomaticStance::Enemy {
@@ -83,9 +87,17 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         }
         let [r, g, b] = aoe_rendering::player_colour(seat.player, view.viewer, client.team_colour)
             .map(u32::from);
+        let their_stance = view
+            .scoreboard
+            .binary_search_by_key(&seat.player, |record| record.player)
+            .ok()
+            .map_or(u32::MAX, |index| {
+                view.scoreboard[index].toward_viewer as u32
+            });
         rows.extend([
             u32::from(seat.player.0),
             seat.stance as u32,
+            their_stance,
             seat.offer as u32,
             r << 16 | g << 8 | b,
         ]);
@@ -172,6 +184,16 @@ pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandRes
 }
 
 pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, amount: u32) {
+    if action == ALLIED_VICTORY_ACTION {
+        send(
+            client,
+            GameplayClientMessage::AlliedVictoryOrder {
+                sequence: client.next_sequence,
+                enabled: code == 1,
+            },
+        );
+        return;
+    }
     if action >= 23 {
         if let Some(message) = message_order(client, action, code, target, amount) {
             send(client, message);

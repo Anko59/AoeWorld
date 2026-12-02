@@ -101,7 +101,7 @@ pub(super) fn update(client: &Client) {
         stored(client, m.id).map_or(0.0, |store| f64::from(store.count))
     });
     let owns_store = stored > 0.0 && selected_monastery.is_some_and(|m| m.player == viewer);
-    let victory = view(client).and_then(|view| view.victory);
+    let victory = view(client).and_then(|view| view.victory.as_ref());
     let info = [
         f64::from(u8::from(carried)),
         stored,
@@ -110,6 +110,10 @@ pub(super) fn update(client: &Client) {
         f64::from(viewer.0),
         f64::from(u8::from(owns_carrier)),
         f64::from(u8::from(owns_store)),
+        victory.map_or(0.0, |v| v.victors.len() as f64),
+        f64::from(u8::from(
+            victory.is_some_and(|v| v.victors.contains(&viewer)),
+        )),
     ];
     let marks = ground(client)
         .iter()

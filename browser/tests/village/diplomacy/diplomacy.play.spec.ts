@@ -369,3 +369,77 @@ test("Lyon answers numeric alliance and tribute requests", async ({
   await expect(messages).toContainText("3 · Request food");
   await expect(log).toContainText("Accepted · Send 100 food");
 });
+
+test("the diplomacy panel reports both stances, allied units and the Allied Victory choice", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(95_000);
+  await gameAssets(page, true);
+  expect((await request.post("/maps/reset?scenario=diplomacy")).status()).toBe(
+    204,
+  );
+  await page.goto("/?play=1#x=201&y=201&zoom=.65");
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
+  await freshHud(page);
+  const foreignVillager = async () => {
+    const data = await page.locator("#scene").getAttribute("data-actors");
+    const actors = JSON.parse(data ?? "[]") as {
+      kind: string;
+      owned: boolean;
+    }[];
+    return actors.some((actor) => actor.kind === "Villager" && !actor.owned);
+  };
+  await expect.poll(foreignVillager).toBe(false);
+  await page.locator("#unpause-game").click();
+  await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
+  const row = page
+    .locator("#diplomacy-rows")
+    .getByRole("row", { name: /Lyon/ });
+  await expect(
+    page.getByRole("columnheader", { name: "Their stance" }),
+  ).toBeVisible();
+  const theirStance = row.getByRole("cell").first();
+  const yourStance = row.getByRole("combobox", { name: "Stance toward Lyon" });
+  await expect(theirStance).toHaveText("Enemy");
+  await expect(yourStance).toHaveValue("0");
+  await page
+    .getByRole("combobox", { name: "Request", exact: true })
+    .selectOption("ally");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(theirStance).toHaveText("Ally");
+  await expect(yourStance).toHaveValue("2");
+  await expect(page.locator("#tribute-fee")).toHaveText("Tribute fee 30%");
+  await page.locator("#tribute-resource").selectOption({ label: "Food" });
+  await page.getByLabel("Amount", { exact: true }).fill("10");
+  await row.getByRole("button", { name: "Send tribute to Lyon" }).click();
+  await expect(page.locator("#diplomacy-result")).toHaveText(
+    "Sent 10 food to Lyon.",
+  );
+  const victory = page.getByRole("checkbox", { name: "Allied Victory" });
+  await expect(victory).not.toBeChecked();
+  await victory.check();
+  await expect(page.locator("#diplomacy-result")).toHaveText(
+    "Allied Victory enabled.",
+  );
+  await expect(victory).toBeChecked();
+  await page.getByRole("button", { name: "Close diplomacy" }).click();
+  await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
+  await expect(victory).toBeChecked();
+  await victory.uncheck();
+  await expect(page.locator("#diplomacy-result")).toHaveText(
+    "Allied Victory disabled.",
+  );
+  await expect(victory).not.toBeChecked();
+  await page.getByRole("button", { name: "Close diplomacy" }).click();
+  await expect.poll(foreignVillager).toBe(true);
+  await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
+  await yourStance.selectOption("0");
+  await expect(theirStance).toHaveText("Neutral");
+  await expect(yourStance).toHaveValue("0");
+  await page.getByRole("button", { name: "Close diplomacy" }).click();
+  await expect.poll(foreignVillager).toBe(false);
+});

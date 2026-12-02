@@ -310,6 +310,8 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         0, // relic orders
         0, // relic victory enabled
         0, // relic victory
+        0, // allied victory choices
+        0, // relic victors
         0, // herd recovery
         0, // next herd recruit
         0, // town bells

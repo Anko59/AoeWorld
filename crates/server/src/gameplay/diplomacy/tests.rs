@@ -6,7 +6,7 @@ use aoe_simulation::TileVisibility;
 async fn human_flare_view_is_allied_without_revealing_the_signalled_tile() {
     let player = PlayerId(0);
     let ally = PlayerId(1);
-    let tile = TileCoord::new(192, 192);
+    let tile = TileCoord::new(240, 240);
     let service = super::super::GameplayService::diplomacy_demo(Seed(7), true).unwrap();
     let mut world = service.world.write().await;
     world
@@ -58,7 +58,7 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
     let tile = TileCoord::new(192, 192);
     assert_eq!(view.markets, [AlliedMarket { player: ally, tile }]);
     assert!(view.tribute_market.is_some());
-    assert_eq!(world.visibility(player, tile), TileVisibility::Unexplored);
+    assert_eq!(world.visibility(player, tile), TileVisibility::Visible);
     world
         .set_diplomatic_stance(player, ally, DiplomaticStance::Neutral)
         .unwrap();
@@ -68,6 +68,7 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
             .markets
             .is_empty()
     );
+    assert_eq!(world.visibility(player, tile), TileVisibility::Explored);
 }
 
 #[tokio::test]

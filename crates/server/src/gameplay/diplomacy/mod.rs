@@ -54,6 +54,7 @@ pub(super) fn view(
     };
     let log = world.diplomacy_log(viewer);
     let surrendered_to = world.surrendered_to(viewer);
+    let allied_victory = world.allied_victory(viewer);
     let mut flares: Vec<_> = world
         .allied_flares(viewer)
         .map(|(player, tile, expires_at)| AlliedFlare {
@@ -68,6 +69,7 @@ pub(super) fn view(
         && surrendered_to.is_none()
         && flares.is_empty()
         && chat.is_empty()
+        && !allied_victory
     {
         return None;
     }
@@ -86,6 +88,7 @@ pub(super) fn view(
         markets,
         log: log.to_vec(),
         surrendered_to,
+        allied_victory,
         scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
         flares,
         chat,

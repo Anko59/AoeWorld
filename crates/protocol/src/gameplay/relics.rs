@@ -1,4 +1,4 @@
-use super::economy::bounded;
+use super::economy::{MAX_ECONOMY_PLAYERS, bounded};
 use aoe_core::{EntityId, PlayerId, WorldPosition};
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -25,10 +25,12 @@ pub struct MonasteryRelics {
     pub full: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct RelicVictory {
     pub leader: PlayerId,
     pub remaining_seconds: u16,
+    #[serde(deserialize_with = "bounded_victors")]
+    pub victors: Vec<PlayerId>,
 }
 
 #[derive(Clone, Default, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -46,6 +48,11 @@ pub struct RelicView {
 impl RelicView {
     pub(super) fn valid(&self) -> bool {
         self.revision > 0
+            && self.victory.as_ref().is_none_or(|victory| {
+                victory.victors.len() <= MAX_ECONOMY_PLAYERS
+                    && victory.victors.windows(2).all(|seats| seats[0] < seats[1])
+                    && victory.victors.contains(&victory.leader)
+            })
             && self
                 .ground
                 .iter()
@@ -69,4 +76,8 @@ fn bounded_relics<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
 ) -> Result<Vec<T>, D::Error> {
     bounded::<D, _, MAX_RELICS>(d)
+}
+
+fn bounded_victors<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<PlayerId>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
 }

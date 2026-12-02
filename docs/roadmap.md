@@ -140,12 +140,12 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    building prices in play. Players and Rust opponents see the updated recipe, and refunds use the amount paid.
    Six more native technologies change projectile blast or melee trample, using radius, damage and accuracy
    from the installed catalogue. Exclusive choices, directed attacks and the remaining native effects stay open.
-7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
-   stances, private AI messages and sortable military, economy, technology and society scores landed.
-   #1178 shipped surrender with asset transfer. Players can signal allies with a three-second minimap flare.
-   Match chat supports allied, private and public messages and numeric taunts. Resource and alliance taunts use the
-   AI's diplomacy requests. Saves retain recent chat for its original audience. Allied victory and shared
-   exploration remain open.
+7. **Diplomacy in play** PARTIAL (#1254, #1282, #1303, #1309). The panel shows both stances and allows tribute from
+   a completed Market. The standard fee is 30%, reduced to 20% by Coinage and removed by Banking. Match chat
+   supports allied, private and public messages and numeric taunts. Rust AIs can answer resource and alliance
+   taunts. Saves retain recent chat for its original recipients. Mutual allies share live sight and can opt into
+   shared relic victory. Players can signal allies with a three-second minimap flare. #1178 shipped surrender with
+   asset transfer. The live scoreboard sorts military, economy, technology and society scores and groups allies.
 8. **Statistics panel** DONE (#1271). Desktop width grew from 356 to 700 px. Live window presets, shared zoom
    and reset replace match-cursor and previous/next navigation. Gauge and rate series are smoothed.
 9. **Steward** PARTIAL (#1277). Outlines fill small enclosed forest clearings. Worker labels reflect current

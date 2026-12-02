@@ -64,7 +64,7 @@
     <dialog id="diplomacy-panel" aria-labelledby="diplomacy-title">
       <header><h2 id="diplomacy-title">Diplomacy</h2><button id="diplomacy-close" class="button-icon" type="button" aria-label="Close diplomacy" title="Close diplomacy"><span aria-hidden="true">×</span></button></header>
       <div class="diplomacy-table">
-        <table><thead><tr><th scope="col">Player</th><th scope="col">Stance</th><th scope="col">Tribute</th></tr></thead>
+        <table><thead><tr><th scope="col">Player</th><th scope="col">Their stance</th><th scope="col">Your stance</th><th scope="col">Tribute</th></tr></thead>
           <tbody id="diplomacy-rows"></tbody>
         </table>
       </div>
@@ -72,6 +72,7 @@
         <label><span id="tribute-resource-icon"></span> Resource <select id="tribute-resource"></select></label>
         <label>Amount <input id="tribute-amount" type="number" min="1" max="4294967295" step="1" value="100" required></label>
         <span id="tribute-fee"></span>
+        <label><input id="diplomacy-allied-victory" type="checkbox" disabled> Allied Victory</label>
       </footer>
       <form id="diplomacy-request">
         <label>To <select id="diplomacy-recipient"></select></label>
