@@ -2,6 +2,33 @@ use super::*;
 use aoe_core::TileRect;
 
 #[test]
+fn shipwright_applies_the_native_wood_discount_once() {
+    use crate::civilisation::{
+        NativePriceEffect, NativeStatChange, PriceTarget, unit_production_price,
+    };
+    let kind = UnitKind::FishingShip;
+    let base = Stockpile {
+        wood: 75,
+        ..Default::default()
+    };
+    let mut profile = CivilisationRules::new(1);
+    profile.set_price_effects(
+        PriceTarget::Unit(kind),
+        vec![NativePriceEffect {
+            tech: Tech::Shipwright,
+            resource: Some(aoe_core::ResourceKind::Wood),
+            change: NativeStatChange::Multiply(8_000),
+        }],
+    );
+    let researched = Tech::Shipwright.bit();
+    assert_eq!(
+        unit_production_price(Some(profile.prices()), kind, researched, base).wood,
+        60
+    );
+    assert_eq!(unit_production_price(None, kind, researched, base).wood, 60);
+}
+
+#[test]
 fn imported_unit_uses_each_training_sites_time_and_elite_research() {
     let base = UnitKind::from_imported_land(0).unwrap();
     let elite = UnitKind::from_imported_land(1).unwrap();
