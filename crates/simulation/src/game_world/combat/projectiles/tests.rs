@@ -1,6 +1,85 @@
 use super::*;
 
 #[test]
+fn saved_projectiles_keep_their_blast_research_from_launch() {
+    use crate::civilisation::{
+        CivilisationRules, NativeBlast, NativeDamage, NativeStatChange, NativeUnitEffect,
+    };
+    use crate::{BuildingKind, Tech, UnitKind};
+    use aoe_core::TileRect;
+
+    let owner = PlayerId(0);
+    let enemy = PlayerId(1);
+    let kind = UnitKind::TrebuchetUnpacked;
+    let mut profile = CivilisationRules::new(1);
+    profile.set_unit_damage(
+        kind,
+        NativeDamage {
+            blast: NativeBlast {
+                damage_hundredths: 100,
+                attack_level: 1,
+                ..Default::default()
+            },
+            accuracy: Some(100),
+            ..Default::default()
+        },
+    );
+    profile.set_stock_unit_effects(
+        kind,
+        vec![NativeUnitEffect {
+            tech: Tech::CastleAge,
+            stat: NativeUnitStat::BlastRadius,
+            change: NativeStatChange::Add(50),
+        }],
+    );
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    world.set_fog_disabled(true);
+    world.set_civilisation_rules(owner, profile).unwrap();
+    world
+        .insert_building(
+            owner,
+            BuildingKind::House,
+            TileRect::from_xywh(8, 8, 2, 2),
+            true,
+        )
+        .unwrap();
+    let centre = WorldPosition::new(32_000, 32_000);
+    let shooter = world
+        .spawn_kind(owner, kind, WorldPosition::new(26_000, 32_000))
+        .unwrap();
+    let target = world.spawn_kind(enemy, UnitKind::Militia, centre).unwrap();
+    let neighbour = world
+        .spawn_kind(enemy, UnitKind::Militia, WorldPosition::new(32_000, 32_420))
+        .unwrap();
+    let hp = world.unit(neighbour).unwrap().hp;
+
+    world.launch_projectile(shooter, target, (8, 0), ProjectileKind::Stone, false);
+    world.complete_research(owner, Tech::CastleAge, &mut Vec::new());
+    world.tick = Tick(world.tick.0 + 1);
+    world.launch_projectile(shooter, target, (8, 0), ProjectileKind::Stone, false);
+    let mut shots = world.projectiles();
+    let first = *shots.next().unwrap();
+    let second = *shots.next().unwrap();
+    assert!(first.native.is_none());
+    assert_eq!(
+        second.native.unwrap().2 & Tech::CastleAge.bit(),
+        Tech::CastleAge.bit()
+    );
+
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    restored.tick = first.impact;
+    restored.advance_projectiles(&mut Vec::new());
+    assert_eq!(restored.unit(neighbour).unwrap().hp, hp);
+    restored.tick = second.impact;
+    restored.advance_projectiles(&mut Vec::new());
+    assert!(restored.unit(neighbour).unwrap().hp < hp);
+}
+
+#[test]
 fn delayed_lethal_shot_finishes_dead_shooters_record() {
     let mut w = GameWorld::new(Default::default()).unwrap();
     w.set_fog_disabled(true);

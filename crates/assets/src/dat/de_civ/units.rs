@@ -2,6 +2,9 @@
 use super::*;
 use crate::dat::Cost;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Debug, Serialize)]
 pub struct Unit {
     pub id: i16,
@@ -12,6 +15,7 @@ pub struct Unit {
     pub hp: i16,
     pub los: f32,
     pub footprint: [f32; 2],
+    pub blast_defence_level: u8,
     pub garrison: u8,
     pub resource_storage: [(i16, f32, u8); 3],
     pub enabled: u8,
@@ -40,6 +44,9 @@ pub struct Combat {
     pub armours: Vec<(i16, i16)>,
     pub range: f32,
     pub blast_radius: f32,
+    pub blast_attack_level: u8,
+    pub blast_damage: f32,
+    pub friendly_fire_damage: f32,
     pub reload: f32,
     pub projectile: i16,
     pub accuracy: i16,
@@ -106,7 +113,9 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
     r.skip(3)?;
     let enabled = r.u8()?;
     let disabled = r.u8()?;
-    r.skip(78)?; // placement and triggers
+    r.skip(27)?; // placement, terrain restrictions and resource decay
+    let blast_defence_level = r.u8()?;
+    r.skip(50)?; // interaction, editor and scenario trigger fields
     let mut resource_storage = [(-1, 0.0, 0); 3];
     for entry in &mut resource_storage {
         *entry = (r.i16()?, finite(r)?, r.u8()?);
@@ -168,6 +177,7 @@ pub(super) fn unit(r: &mut Reader<'_>, slot: usize, keep: bool) -> Result<Unit, 
         hp,
         los,
         footprint,
+        blast_defence_level,
         garrison,
         resource_storage,
         enabled,
@@ -230,11 +240,16 @@ fn combat(r: &mut Reader<'_>, keep: bool) -> Result<Combat, Error> {
     let accuracy = r.i16()?;
     r.skip(1)?;
     let release_frame = r.i16()?;
-    r.skip(13)?;
+    r.skip(12)?; // projectile displacement
+    let blast_attack_level = r.u8()?;
     let min_range = finite(r)?;
     r.skip(4)?;
     let attack = r.i16()?;
-    r.skip(30)?;
+    r.skip(12)?; // displayed armour, attack, range and reload
+    let blast_damage = finite(r)?;
+    r.skip(4)?; // damage reflection
+    let friendly_fire_damage = finite(r)?;
+    r.skip(6)?; // interrupt frame and garrison firepower
     let alternate = r.i16()?;
     Ok(Combat {
         base_armour,
@@ -242,6 +257,9 @@ fn combat(r: &mut Reader<'_>, keep: bool) -> Result<Combat, Error> {
         armours,
         range,
         blast_radius,
+        blast_attack_level,
+        blast_damage,
+        friendly_fire_damage,
         reload,
         projectile,
         accuracy,

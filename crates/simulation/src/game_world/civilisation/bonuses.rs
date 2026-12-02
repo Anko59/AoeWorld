@@ -125,6 +125,21 @@ impl CivilisationRules {
         }
     }
 
+    pub fn stock_blast_targets(&self, tech: Tech) -> impl Iterator<Item = UnitKind> + '_ {
+        self.bonuses
+            .stock_unit_effects
+            .iter()
+            .filter_map(move |(&kind, effects)| {
+                (self.unit_available(kind)
+                    && effects.iter().any(|effect| {
+                        effect.tech == tech
+                            && (effect.stat.changes_blast()
+                                || effect.stat == NativeUnitStat::Accuracy)
+                    }))
+                .then_some(kind)
+            })
+    }
+
     /// Native work rate with this civilisation's own bonuses, in parts per 10,000.
     pub fn own_gather_multiplier(&self, source: GatherSource) -> u32 {
         let index = source.index();

@@ -45,6 +45,8 @@ fn native_passive_effects_change_recipe_cost_live_attack_hp_and_research_availab
                 reload_centiseconds: 200,
                 range_hundredths: 0,
                 min_range_hundredths: 0,
+                blast: Default::default(),
+                accuracy: 100,
                 projectile: None,
                 windup_millis: None,
             }),

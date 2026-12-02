@@ -244,6 +244,7 @@ fn imported_melee_projectile_releases_at_native_range_and_hits_melee_armour() {
             base_armour: 1_000,
             attacks: vec![(4, combat.attack as i16)],
             armours: vec![(4, combat.melee_armour), (8, 0)],
+            ..NativeDamage::default()
         },
     );
     world.set_civilisation_rules(defender, rules).unwrap();

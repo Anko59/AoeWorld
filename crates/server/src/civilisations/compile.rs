@@ -153,6 +153,8 @@ pub(super) fn damage(combat: &NativeCombat) -> NativeDamage {
         base_armour: combat.base_armour,
         attacks: combat.attacks.clone(),
         armours: combat.armours.clone(),
+        blast: combat.blast,
+        accuracy: Some(combat.accuracy),
     }
 }
 

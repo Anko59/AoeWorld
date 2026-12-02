@@ -175,10 +175,14 @@ Mangonel one-tile area damage including friendly units and buildings.
 the corresponding DE rules. The current full/half blast bands remain an
 approximation of DE's continuous taper and exact Genie hitbox geometry.
 
-Not done: random accuracy rolls (no accuracy/RNG firing system); projectile
-collision with unintended targets and the resulting miss multipliers; full
-Mangonel secondary-stone fan-out and Genie blast geometry; directional cliff
-bonuses; cracked-desert building vulnerability (no corresponding DE terrain
-identity); civilization-specific modifiers. The current roster has no unit
-with innate melee trample damage. These are limits, not claims of full Genie
-engine equivalence.
+Native circular area attacks use the installed blast width, attack and defence
+levels, and signed damage value. Logistica and Druzhina deal fixed secondary
+damage. Lechitic Legacy scales the damage of the Light Cavalry line, while
+Warwolf changes the unpacked Trebuchet's accuracy and blast width. Projectile
+accuracy rolls and blast research use the launch state through impact and save
+restore. The data fields are described in the [DE blast damage update](https://www.ageofempires.com/news/age-of-empires-ii-definitive-edition-update-83607/).
+
+Remaining combat work includes projectile collisions with unintended targets
+and their miss multipliers, directed and distance-falloff blasts, full Mangonel
+secondary-stone fan-out, resource and tree damage from artillery, directional
+cliff bonuses, and cracked-desert building vulnerability.

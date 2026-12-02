@@ -1,0 +1,170 @@
+//! Circular secondary damage for native weapons. The primary hit keeps its normal armour rules.
+use super::{GameWorld, HitPower, Projectile, Weapon};
+use crate::{civilisation::NativeBlast, game_world::combat::ProjectileKind};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, TileCoord, TileRect, WorldPosition};
+use std::collections::BTreeMap;
+
+pub(super) struct BlastImpact {
+    pub(super) source: (EntityId, PlayerId),
+    pub(super) target: EntityId,
+    pub(super) centre: WorldPosition,
+    pub(super) blast: NativeBlast,
+    pub(super) power: HitPower,
+    pub(super) projectile: bool,
+}
+
+impl GameWorld {
+    pub(in crate::game_world::combat) fn resolve_native_projectile_blast(
+        &mut self,
+        p: Projectile,
+        changed: &mut Vec<EntityId>,
+    ) -> bool {
+        let Some(kind) = p.source else {
+            return false;
+        };
+        if p.secondary || kind.is_scorpion() {
+            return false;
+        }
+        let researched = p.native.map_or(0, |(_, _, techs)| techs);
+        let stock_artillery = p.kind == ProjectileKind::Stone && !kind.is_imported();
+        if stock_artillery
+            && !self
+                .stock_unit_effects(p.player, kind)
+                .iter()
+                .any(|effect| researched & effect.tech.bit() != 0 && effect.stat.changes_blast())
+        {
+            return false;
+        }
+        let Some(blast) = self
+            .native_blast_at(p.player, kind, researched)
+            .filter(|blast| blast.is_circular() && (stock_artillery || blast.active()))
+        else {
+            return false;
+        };
+        let kind_of_damage = if p.kind == ProjectileKind::Stone {
+            Self::artillery_damage_kind(p.source)
+        } else {
+            p.damage_kind()
+        };
+        let power = HitPower {
+            attack: p.attack,
+            bonus: p.bonus,
+            kind: kind_of_damage,
+            elevation: true,
+            weapon: Some(Weapon::Unit(kind, researched)),
+            area_hundredths: None,
+        };
+        let source = (p.attacker, p.player);
+        let primary_radius = i64::from(FIXED_SUBUNITS_PER_TILE) / 2;
+        if !self.projectile_misses(&p)
+            && self
+                .attack_goal(p.target, p.player)
+                .is_some_and(|goal| goal.distance_squared(p.to) <= primary_radius * primary_radius)
+        {
+            self.resolve_damage(source, p.target, power, changed);
+        }
+        if blast.active() {
+            self.resolve_native_area(
+                BlastImpact {
+                    source,
+                    target: p.target,
+                    centre: p.to,
+                    blast,
+                    power,
+                    projectile: true,
+                },
+                changed,
+            );
+        }
+        true
+    }
+
+    pub(super) fn resolve_native_area(&mut self, impact: BlastImpact, changed: &mut Vec<EntityId>) {
+        let BlastImpact {
+            source,
+            target,
+            centre,
+            blast,
+            mut power,
+            projectile,
+        } = impact;
+        let radius = i32::from(blast.radius_hundredths) * FIXED_SUBUNITS_PER_TILE / 100;
+        let within = i64::from(radius).pow(2);
+        let lo = WorldPosition::new(centre.x - radius, centre.y - radius).tile_floor();
+        let hi = WorldPosition::new(centre.x + radius, centre.y + radius).tile_floor();
+        let bounds = TileRect::new(lo, TileCoord::new(hi.x + 1, hi.y + 1))
+            .clamp(self.config.width_tiles, self.config.height_tiles);
+        let mut victims = BTreeMap::new();
+        let rate = |owner: PlayerId,
+                    profile: Option<&crate::civilisation::NativeDamage>,
+                    default_level| {
+            if self.allied_seats(source.1, owner)
+                || (!projectile && !self.is_enemy(source.1, owner))
+            {
+                return None;
+            }
+            let level = profile.map_or(default_level, |row| row.blast.defence_level);
+            if !blast.hits_defence(level) {
+                return None;
+            }
+            let rate = if owner == source.1 {
+                profile.map_or(100, |row| row.blast.friendly_fire_hundredths)
+            } else {
+                100
+            };
+            let scaled = (i64::from(blast.damage_hundredths) * i64::from(rate) / 100)
+                .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+            (scaled != 0).then_some(scaled)
+        };
+        let buildings_only = matches!(power.weapon, Some(Weapon::Unit(kind, _)) if kind.is_ram());
+        let units = if buildings_only {
+            Vec::new()
+        } else {
+            self.query(bounds).0
+        };
+        for unit in units {
+            let dx = i64::from(unit.position.x) - i64::from(centre.x);
+            let dy = i64::from(unit.position.y) - i64::from(centre.y);
+            if unit.id != target
+                && unit.id != source.0
+                && unit.hp > 0
+                && !self.embarked(unit.id)
+                && dx * dx + dy * dy <= within
+                && let Some(scaled) = rate(
+                    unit.player,
+                    self.unit_damage_profile(unit.player, unit.kind),
+                    3,
+                )
+            {
+                victims.insert(unit.id, scaled);
+            }
+        }
+        for y in (bounds.min.y - 1).max(0)..bounds.max.y {
+            for x in (bounds.min.x - 1).max(0)..bounds.max.x {
+                if let Some(id) = self.building_at(TileCoord::new(x, y))
+                    && id != target
+                    && id != source.0
+                    && !victims.contains_key(&id)
+                    && let Some(building) = self.building(id)
+                    && crate::game_world::combat::tick::Goal::Building(building.footprint)
+                        .distance_squared(centre)
+                        <= within
+                    && let Some(scaled) = rate(
+                        building.player,
+                        self.building_damage_profile(building.player, building.kind),
+                        2,
+                    )
+                {
+                    victims.insert(id, scaled);
+                }
+            }
+        }
+        for (victim, damage) in victims {
+            if let Some(Weapon::Unit(kind, _)) = power.weapon {
+                power.bonus = self.unit_damage_bonus(kind, victim);
+            }
+            power.area_hundredths = Some(damage);
+            self.resolve_damage(source, victim, power, changed);
+        }
+    }
+}

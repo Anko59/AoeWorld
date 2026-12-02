@@ -57,6 +57,8 @@ pub(super) fn row(hp: i16) -> NativeObject {
             reload_centiseconds: 160,
             range_hundredths: 300,
             min_range_hundredths: 0,
+            blast: Default::default(),
+            accuracy: 100,
             windup_millis: Some(380),
             projectile: Some(aoe_simulation::civilisation::ImportedProjectile {
                 id: 2048,
