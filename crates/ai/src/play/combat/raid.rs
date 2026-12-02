@@ -264,6 +264,20 @@ pub(super) fn respond(
     protected?;
     manager.engage(ctx, &nearby, &raiders)?;
     manager.intercept(ctx, &nearby, &raiders, usize::MAX)?;
+    if local_power > 0 && !outmatched && !raiders.is_empty() {
+        // A scout can draw a pursuer beyond the soldiers while it keeps exploring.
+        for scout in ctx.scouts.clone() {
+            if scout.alive
+                && dist(scout.tile(), at) <= f64::from(cfg.defend_radius)
+                && let Some(pursuer) = raiders
+                    .iter()
+                    .filter(|enemy| enemy.attack_target == Some(scout.id))
+                    .min_by_key(|enemy| (dist2(scout.tile(), enemy.tile()), enemy.id))
+            {
+                manager.intercept(ctx, &[scout], std::slice::from_ref(pursuer), 1)?;
+            }
+        }
+    }
     march(ctx, &remote, at, goal, Purpose::Recall)?;
     ctx.board.bump("raid_defences");
     Ok(true)
