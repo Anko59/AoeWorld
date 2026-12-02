@@ -65,6 +65,10 @@ pub(super) const UNITS: &[(U, u16)] = &[
 // The separate construction object supplies the price and build time.
 pub(super) const TOWN_CENTER_CONSTRUCTION: u16 = 621;
 
+pub(super) fn unit_stats_id(kind: U, id: u16) -> u16 {
+    if kind == U::TrebuchetUnpacked { 42 } else { id }
+}
+
 pub(super) const BUILDINGS: &[(B, u16)] = &[
     (B::TownCenter, 109),
     (B::House, 70),

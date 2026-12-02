@@ -13,11 +13,7 @@ impl Civilisation {
         for &(kind, id) in bindings::UNITS {
             let available = self.shows(TreeKind::Unit, id);
             rules.set_unit_available(kind, available);
-            let stats_id = if kind == UnitKind::TrebuchetUnpacked {
-                42
-            } else {
-                id
-            };
+            let stats_id = bindings::unit_stats_id(kind, id);
             if let Some(row) = self.objects.get(&stats_id) {
                 apply_unit(&mut rules, kind, row);
             }

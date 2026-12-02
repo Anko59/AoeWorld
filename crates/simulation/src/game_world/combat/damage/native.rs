@@ -48,26 +48,31 @@ impl GameWorld {
             return None;
         }
 
-        let defender = match victim {
-            TargetClasses::Unit(player, kind) if kind.is_imported() => {
+        let (defence_effects, defence_research, imported_defender) = match victim {
+            TargetClasses::Unit(player, kind) => {
                 let researched = self.player_economy(player).map_or(0, |p| p.researched);
-                self.imported_unit_with_research(player, kind, researched)
-                    .map(|(row, known)| (&row.stat_effects[..], known))
+                self.damage_effects(player, kind, researched)
             }
-            _ => None,
+            _ => (&[][..], 0, false),
         };
         let armour = |id| -> i32 {
             let amount = if let Some(native) = native_armour {
-                if let Some((effects, researched)) = defender {
-                    let base = native.listed_armour(id).unwrap_or(native.base_armour);
-                    effective_class(effects, NativeUnitStat::Armour(id), researched, base)
-                } else {
-                    match (id, native.listed_armour(id)) {
-                        (MELEE, Some(_)) => i32::from(melee),
-                        (PIERCE, Some(base)) => i32::from(pierce) + i32::from(base.min(0)),
-                        (_, Some(base)) => i32::from(base),
-                        _ => return i32::from(native.base_armour),
+                let listed = native.listed_armour(id);
+                let modified = |base| {
+                    effective_class(
+                        defence_effects,
+                        NativeUnitStat::Armour(id),
+                        defence_research,
+                        base,
+                    )
+                };
+                match (id, listed) {
+                    (MELEE, Some(_)) if !imported_defender => i32::from(melee),
+                    (PIERCE, Some(base)) if !imported_defender => {
+                        i32::from(pierce) + i32::from(base.min(0))
                     }
+                    (_, Some(base)) => modified(base),
+                    (_, None) => return modified(native.base_armour),
                 }
             } else {
                 let generic = match victim {
@@ -92,20 +97,20 @@ impl GameWorld {
             DamageKind::Melee => MELEE,
             DamageKind::Pierce => PIERCE,
         };
-        let attacker = match weapon {
-            Weapon::Unit(kind, researched) if kind.is_imported() => self
-                .imported_unit_with_research(source, kind, researched)
-                .map(|(row, known)| (&row.stat_effects[..], known)),
-            _ => None,
+        let (effects, researched, imported_attacker) = match weapon {
+            Weapon::Unit(kind, researched) => self.damage_effects(source, kind, researched),
+            _ => (&[][..], 0, false),
         };
-        let (base, bonuses) = if let Some(native) = native_attack
-            && let Some((effects, researched)) = attacker
-        {
+        let (base, bonuses) = if let Some(native) = native_attack {
             let mut base = 0_i32;
             let mut bonuses = 0_i32;
             for &(id, amount) in &native.attacks {
-                let effective =
-                    effective_class(effects, NativeUnitStat::Attack(id), researched, amount);
+                // Stock principal attack already includes the research captured on launch.
+                let effective = if id == primary && !imported_attacker {
+                    i32::from(power.attack) + i32::from(amount.min(0))
+                } else {
+                    effective_class(effects, NativeUnitStat::Attack(id), researched, amount)
+                };
                 let damage = (effective - armour(id)).max(0);
                 if id == primary {
                     base = base.saturating_add(damage);
@@ -130,22 +135,6 @@ impl GameWorld {
                 }
             }
             (base, bonuses)
-        } else if let Some(native) = native_attack {
-            // The normal research system supplies the effective principal attack.
-            // Keep the other entries signed, including a zero base attack.
-            let (base, bonus) =
-                native
-                    .attacks
-                    .iter()
-                    .fold((0, 0), |(base, bonus), &(id, value)| {
-                        if id == primary {
-                            let effective = i32::from(power.attack) + i32::from(value.min(0));
-                            (base + (effective - armour(id)).max(0), bonus)
-                        } else {
-                            (base, bonus + (i32::from(value) - armour(id)).max(0))
-                        }
-                    });
-            (base, bonus)
         } else {
             let classes = match weapon {
                 Weapon::Unit(kind, _) => profiles::unit_attacks(kind),
@@ -169,6 +158,22 @@ impl GameWorld {
                 .saturating_add(i32::from(extra))
                 .min(i32::from(u16::MAX)) as u16,
         )
+    }
+
+    fn damage_effects(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        researched: u128,
+    ) -> (&[NativeUnitEffect], u128, bool) {
+        if kind.is_imported() {
+            self.imported_unit_with_research(player, kind, researched)
+                .map_or((&[], 0, false), |(row, known)| {
+                    (&row.stat_effects, known, true)
+                })
+        } else {
+            (self.stock_unit_effects(player, kind), researched, false)
+        }
     }
 }
 

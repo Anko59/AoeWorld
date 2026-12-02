@@ -161,3 +161,4 @@ fn town_center_uses_construction_cost_and_operating_stats() {
 
 mod imported;
 mod production;
+mod research;

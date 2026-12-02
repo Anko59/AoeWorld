@@ -1,5 +1,5 @@
 //! Delayed hits with fixed launch/aim points. No collision or accuracy dice.
-use crate::{BuildingKind, DamageKind, GameWorld};
+use crate::{BuildingKind, DamageKind, GameWorld, civilisation::NativeUnitStat};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, WorldPosition};
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +11,16 @@ pub enum ProjectileKind {
     Bolt,
     /// Fire streams and boarding hooks use the source's melee damage.
     Melee,
+}
+
+impl ProjectileKind {
+    fn damage_kind(self) -> DamageKind {
+        if self == Self::Melee {
+            DamageKind::Melee
+        } else {
+            DamageKind::Pierce
+        }
+    }
 }
 
 mod sources;
@@ -35,7 +45,7 @@ pub struct Projectile {
     /// pass-through and secondary-victim bonuses follow it.
     pub(crate) source: Option<crate::UnitKind>,
     pub(crate) building: Option<BuildingKind>,
-    /// Native projectile ID, damage kind and the launching unit's research.
+    /// Native projectile ID, damage kind and launch research. ID zero uses the stock art.
     pub(super) native: Option<(u16, DamageKind, u128)>,
 }
 impl Projectile {
@@ -44,7 +54,7 @@ impl Projectile {
     }
 
     pub fn native_projectile_id(&self) -> Option<u16> {
-        if let Some((id, _, _)) = self.native {
+        if let Some((id, _, _)) = self.native.filter(|(id, _, _)| *id != 0) {
             Some(id)
         } else if self.is_secondary_stone() {
             Some(369)
@@ -54,16 +64,8 @@ impl Projectile {
     }
 
     pub(super) fn damage_kind(&self) -> DamageKind {
-        self.native.map_or_else(
-            || {
-                if self.kind == ProjectileKind::Melee {
-                    DamageKind::Melee
-                } else {
-                    DamageKind::Pierce
-                }
-            },
-            |(_, kind, _)| kind,
-        )
+        self.native
+            .map_or_else(|| self.kind.damage_kind(), |(_, kind, _)| kind)
     }
 
     pub(super) fn is_secondary_stone(&self) -> bool {
@@ -173,6 +175,23 @@ impl GameWorld {
                 ),
             );
         }
+        let researched = if source.is_some() {
+            self.player_economy(player).map_or(0, |p| p.researched)
+        } else {
+            0
+        };
+        let launch = native
+            .map(|(projectile, kind)| (projectile.id, kind, researched))
+            .or_else(|| {
+                let source = source?;
+                self.stock_unit_effects(player, source)
+                    .iter()
+                    .any(|effect| {
+                        matches!(effect.stat, NativeUnitStat::Attack(_))
+                            && researched & effect.tech.bit() != 0
+                    })
+                    .then_some((0, kind.damage_kind(), researched))
+            });
         let shot = Projectile {
             id: self.combat.next_projectile,
             player,
@@ -188,14 +207,7 @@ impl GameWorld {
             secondary,
             source,
             building,
-            native: native.map(|(projectile, kind)| {
-                let researched = if source.is_some() {
-                    self.player_economy(player).map_or(0, |p| p.researched)
-                } else {
-                    0
-                };
-                (projectile.id, kind, researched)
-            }),
+            native: launch,
         };
         if self.insert_projectile(shot) && !secondary {
             self.launch_volley(shot, speed);

@@ -1,8 +1,8 @@
 use super::{Civilisation, NativeEffectCommand, NativeObject, TreeKind, bindings};
 use aoe_core::ResourceKind;
 use aoe_simulation::{
-    Age, DamageKind, Stockpile, VILLAGE_RULES,
-    civilisation::{CivilisationRules, GatherSource, NativeUnitStat},
+    Age, Stockpile, VILLAGE_RULES,
+    civilisation::{CivilisationRules, GatherSource},
 };
 use std::collections::BTreeSet;
 
@@ -218,30 +218,6 @@ impl Civilisation {
             .sum::<f32>()
             .round()
             .clamp(-64.0, 64.0) as i16
-    }
-
-    pub(super) fn apply_age_unit_effects(&self, rules: &mut CivilisationRules) {
-        for &(kind, native_id) in bindings::UNITS {
-            let id = if kind == aoe_simulation::UnitKind::TrebuchetUnpacked {
-                42
-            } else {
-                native_id
-            };
-            let Some(unit) = self.objects.get(&id) else {
-                continue;
-            };
-            let principal = match aoe_simulation::unit_combat(kind).attack_kind {
-                DamageKind::Melee => 4,
-                DamageKind::Pierce => 3,
-            };
-            let effects = super::imported::effects::age_unit_effects(self, id, unit)
-                .filter(|effect| {
-                    matches!(effect.stat, NativeUnitStat::HitPoints)
-                        || effect.stat == NativeUnitStat::Attack(principal)
-                })
-                .collect();
-            rules.set_age_unit_effects(kind, effects);
-        }
     }
 }
 

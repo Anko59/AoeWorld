@@ -60,7 +60,6 @@ impl Catalog {
             rules.set_name(civilisation.name.clone());
             civilisation.apply_passive_economy(&mut rules);
             civilisation.apply_team_sight(&mut rules);
-            civilisation.apply_age_unit_effects(&mut rules);
             civilisation.compile_imported(&slots[civilisation.era.as_str()], &mut rules)?;
             rules
                 .validate()

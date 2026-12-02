@@ -12,7 +12,7 @@ use super::{eco, gathers, hunts, play_fresh, researches, trains, with_age};
 use crate::tests::fake::{FakeWorld, Recorder, animal, base, building, node, unit_of};
 
 fn boost_hit_points(rules: &mut CivilisationRules, kind: U) {
-    rules.set_age_unit_effects(
+    rules.set_stock_unit_effects(
         SimUnit::from_code(kind as u8).unwrap(),
         vec![NativeUnitEffect {
             tech: SimTech::FeudalAge,

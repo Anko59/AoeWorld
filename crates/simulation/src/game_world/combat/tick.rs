@@ -164,7 +164,8 @@ impl GameWorld {
             .flatten()
             .or(Some(now));
         if ready {
-            self.set_weapon_cooldown(index, u64::from(self.attack_period_ticks(&before)));
+            let period = self.attack_period_ticks(stats.attack_period_centiseconds);
+            self.set_weapon_cooldown(index, u64::from(period));
             self.strike(id, attacker.target, changed);
             if let Some(since) = since.take().filter(|&since| since != u64::MAX) {
                 self.combat.stats.first_hits += 1;

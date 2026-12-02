@@ -94,6 +94,23 @@ pub(in crate::game_world::civilisation) fn project(
     effects: &[NativeUnitEffect],
     researched: u128,
 ) -> UnitCombat {
+    project_combat(combat, effects, researched, NativeUnitStat::DisplayedRange)
+}
+
+pub(in crate::game_world::civilisation) fn project_stock(
+    combat: UnitCombat,
+    effects: &[NativeUnitEffect],
+    researched: u128,
+) -> UnitCombat {
+    project_combat(combat, effects, researched, NativeUnitStat::Range)
+}
+
+fn project_combat(
+    combat: UnitCombat,
+    effects: &[NativeUnitEffect],
+    researched: u128,
+    range_stat: NativeUnitStat,
+) -> UnitCombat {
     use NativeUnitStat::*;
     if researched == 0 || effects.is_empty() {
         return combat;
@@ -103,7 +120,14 @@ pub(in crate::game_world::civilisation) fn project(
         .iter()
         .filter(|effect| researched & effect.tech.bit() != 0)
     {
-        if let Some(slot) = display_slot(effect.stat, combat.attack_kind) {
+        let slot = if effect.stat == range_stat {
+            Some(3)
+        } else if effect.stat == DisplayedRange {
+            None
+        } else {
+            display_slot(effect.stat, combat.attack_kind)
+        };
+        if let Some(slot) = slot {
             values[slot] = effect.change.apply(values[slot]);
         }
     }
@@ -135,7 +159,11 @@ pub(super) fn hit_points(base: u16, effects: &[NativeUnitEffect], researched: u1
     .max(1)
 }
 
-pub(super) fn line_of_sight(base: u8, effects: &[NativeUnitEffect], researched: u128) -> u8 {
+pub(in crate::game_world::civilisation) fn line_of_sight(
+    base: u8,
+    effects: &[NativeUnitEffect],
+    researched: u128,
+) -> u8 {
     (value(
         effects,
         NativeUnitStat::LineOfSight,
@@ -158,7 +186,7 @@ impl GameWorld {
             .base_unit_stats(player, kind)
             .hp
             .saturating_add(self.researched_hp_bonus(player, kind));
-        let effects = self.age_unit_effects(player, kind);
+        let effects = self.stock_unit_effects(player, kind);
         if effects.is_empty() {
             return base;
         }

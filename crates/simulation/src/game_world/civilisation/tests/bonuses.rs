@@ -8,7 +8,7 @@ fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
     let mut world = GameWorld::new(config).unwrap();
     let player = PlayerId(0);
     let mut rules = CivilisationRules::new(8);
-    rules.set_age_unit_effects(
+    rules.set_stock_unit_effects(
         UnitKind::Knight,
         vec![
             NativeUnitEffect {

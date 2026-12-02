@@ -54,11 +54,12 @@ The runtime assigns imported codes in DAT slot order within each era, with
 separate code ranges for land units, ships, and buildings. It uses the
 owner's per-site train times, costs, and upgrade effects in simulation and
 on the command card. Research can replace actors already on the map, in
-garrisons, or in queues. Standard research also applies the DAT's stat commands
-to imported unit IDs and classes. Those commands determine attack, armour,
-health, range, sight, movement speed and reload time. Health upgrades keep
-damage already taken, and attacks in flight keep their launcher's researched
-attack values. The DAT's starting scout
+garrisons, or in queues. Standard research applies the DAT's stat commands to
+imported units. Native unique research applies supported commands to stock
+and imported units, even if a technology only targets stock units. These
+commands determine attack, armour, health, range, sight, movement speed and
+reload time. Health upgrades keep damage already taken, and attacks in flight
+keep their launcher's researched attack values. The DAT's starting scout
 resource selects regional scouts. Direct attacks and projectile impacts use
 the participants' signed attack and armour classes and the target's default
 armour for absent classes. In-flight projectiles survive a save and restore.
@@ -90,8 +91,9 @@ attack, armour, movement speed, reload and technology availability. Match-start
 creation-time commands compose in DAT order for each existing training or
 construction site. Construction combines creation time and the builder's work
 rate before rounding to the runtime's whole-second recipes. Recognized age
-prerequisites also enable unit health and attack modifiers at the corresponding advance. The
-simulation keeps damage already taken when a health modifier takes effect.
+prerequisites also enable supported unit stat modifiers at the corresponding
+advance. The simulation keeps damage already taken when a health modifier
+takes effect.
 Team unit and building sight and supported gather modifiers apply once per civilisation among
 the player and their mutual allies. They are recomputed when an alliance changes
 or a match is restored.

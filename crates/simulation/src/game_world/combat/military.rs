@@ -212,7 +212,7 @@ impl GameWorld {
     pub fn unit_stats(&self, id: EntityId) -> Option<UnitCombat> {
         self.unit(id).map(|unit| self.unit_state_stats(&unit))
     }
-    pub(super) fn unit_state_stats(&self, unit: &crate::GameUnit) -> UnitCombat {
+    pub(in crate::game_world) fn unit_state_stats(&self, unit: &crate::GameUnit) -> UnitCombat {
         let economy = self.economy.players.get(&unit.player);
         let researched = economy.map_or(0, |p| p.researched);
         let mut stats = if unit.kind.is_imported()
@@ -226,7 +226,7 @@ impl GameWorld {
                 economy.is_some_and(|p| p.age >= crate::Age::Feudal),
                 researched,
             );
-            self.age_unit_combat(unit.player, researched, base)
+            self.stock_unit_combat(unit.player, researched, base)
         };
         stats.los = self.team_sight(unit.player, unit.kind, stats.los);
         stats

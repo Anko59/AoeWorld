@@ -43,6 +43,13 @@ impl Civilisation {
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
         let techs = research::compile_slots(self, &active, slots)?;
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
+        for &(kind, id) in bindings::UNITS {
+            let id = bindings::unit_stats_id(kind, id);
+            if let Some(unit) = self.objects.get(&id) {
+                let effects = effects::unit_effects(self, id, unit, |id| techs.get(&id).copied());
+                rules.set_stock_unit_effects(kind, effects);
+            }
+        }
         let mut gates = BTreeMap::new();
         for (&id, row) in &self.research {
             if let Some(slot) = technology(id) {

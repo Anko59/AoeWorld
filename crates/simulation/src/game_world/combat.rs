@@ -384,17 +384,7 @@ impl GameWorld {
         u64::from(self.config.tick_hz) * u64::from(REPATH_SECONDS)
     }
 
-    pub(crate) fn attack_period_ticks(&self, unit: &GameUnit) -> u32 {
-        let mut centiseconds = self
-            .base_unit_stats(unit.player, unit.kind)
-            .attack_period_centiseconds;
-        let economy = self.economy.players.get(&unit.player);
-        let researched = economy.map_or(0, |p| p.researched);
-        if researched & crate::Tech::ThumbRing.bit() != 0
-            && (unit.kind.is_archery() || unit.kind.is_mounted_archer())
-        {
-            centiseconds = centiseconds * 100 / 115;
-        }
+    pub(crate) fn attack_period_ticks(&self, centiseconds: u32) -> u32 {
         (self.config.tick_hz.saturating_mul(centiseconds) / 100).max(1)
     }
 
