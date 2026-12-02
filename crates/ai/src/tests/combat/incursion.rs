@@ -4,7 +4,8 @@ use super::{raider, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
 use crate::tests::fake::{
-    FakeWorld, base, building, enemy, foreign_building, marching, soldier, under_attack, with_task,
+    FakeWorld, base, building, enemy, foreign_building, marching, soldier, under_attack, unit_of,
+    with_task,
 };
 
 #[test]
@@ -48,6 +49,45 @@ fn a_scout_at_the_edge_can_draw_a_defender_from_the_other_side_of_town() {
 
     assert_eq!(sent.attacks(), vec![(300, 800)]);
     assert!(sent.formation_moves().is_empty());
+}
+
+#[test]
+fn a_town_scout_can_intercept_from_the_other_side_of_its_town() {
+    let (mut units, buildings) = base(3);
+    units.retain(|u| u.kind != UnitKind::Scout);
+    let (x, y) = buildings[0].center();
+    let cfg = Config::default();
+    let radius = cfg.defend_radius;
+    units.push(with_task(
+        unit_of(300, UnitKind::Scout, (x - radius + 3, y)),
+        UnitTask::Moving,
+    ));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![enemy(800, UnitKind::Scout, (x + radius - 1, y))];
+
+    let sent = step(&world, &[], &mut Blackboard::default(), &cfg);
+
+    assert_eq!(sent.attacks(), vec![(300, 800)]);
+    assert!(sent.formation_moves().is_empty());
+}
+
+#[test]
+fn a_scout_already_outside_town_keeps_its_exploration_order() {
+    let (mut units, buildings) = base(3);
+    units.retain(|u| u.kind != UnitKind::Scout);
+    let (x, y) = buildings[0].center();
+    let cfg = Config::default();
+    let radius = cfg.defend_radius;
+    units.push(with_task(
+        unit_of(300, UnitKind::Scout, (x - radius - 1, y)),
+        UnitTask::Moving,
+    ));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![enemy(800, UnitKind::Scout, (x + radius - 1, y))];
+
+    let sent = step(&world, &[], &mut Blackboard::default(), &cfg);
+
+    assert!(sent.orders.is_empty());
 }
 
 #[test]

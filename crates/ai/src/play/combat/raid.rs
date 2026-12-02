@@ -178,19 +178,25 @@ fn town_defenders(
 ) -> Vec<Unit> {
     let radius = f64::from(ctx.config.defend_radius);
     let close = |u: &Unit| dist(u.tile(), contact) <= radius;
-    let mut troops: Vec<Unit> = ctx
+    let same_town = |u: &Unit| town.is_some_and(|at| dist(u.tile(), at) <= radius);
+    let mut troops: Vec<_> = ctx
         .army
         .iter()
-        .filter(|u| u.alive && (close(u) || town.is_some_and(|at| dist(u.tile(), at) <= radius)))
+        .filter(|u| u.alive && (close(u) || same_town(u)))
+        .map(|u| (false, u))
         .chain(
             ctx.scouts
                 .iter()
-                .filter(|u| include_scouts && u.alive && close(u)),
+                .filter(|u| include_scouts && u.alive)
+                .filter_map(|u| {
+                    let across_town = !close(u);
+                    (!across_town || same_town(u)).then_some((across_town, u))
+                }),
         )
-        .cloned()
         .collect();
-    troops.sort_by_key(|u| (dist2(u.tile(), contact), u.id));
-    troops
+    // Keep the existing interceptors ahead of the scouts exploring across town.
+    troops.sort_by_key(|(across_town, u)| (*across_town, dist2(u.tile(), contact), u.id));
+    troops.into_iter().map(|(_, u)| u.clone()).collect()
 }
 
 /// Send spare local troops before recalling field soldiers to the active raid.
