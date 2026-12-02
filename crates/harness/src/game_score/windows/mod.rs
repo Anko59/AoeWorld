@@ -2,6 +2,7 @@
 //! window the scenario names, and one per game minute (`series`).
 mod cost;
 mod service;
+mod size;
 #[cfg(test)]
 mod tests;
 

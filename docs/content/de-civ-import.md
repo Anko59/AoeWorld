@@ -94,9 +94,13 @@ rate before rounding to the runtime's whole-second recipes. Recognized age
 prerequisites also enable supported unit stat modifiers at the corresponding
 advance. The simulation keeps damage already taken when a health modifier
 takes effect.
-Team unit and building sight and supported gather modifiers apply once per civilisation among
-the player and their mutual allies. They are recomputed when an alliance changes
-or a match is restored.
+Team unit and building sight, supported gather modifiers and creation-time
+multipliers apply once per civilisation among the player and their mutual
+allies. The runtime recomputes them on alliance changes and match restore.
+Creation-time bonuses use the recipient's available unit classes and preserve
+fractional seconds in the training queue and foundation work. Production-site
+work-rate multipliers apply to both units and technologies queued at the site.
+A queued order keeps its duration when diplomacy changes.
 
 The importer leaves out conditional commands that require an unsupported
 trigger. This includes building-annex and other hidden research dependencies,

@@ -129,6 +129,10 @@ impl GameWorld {
             stone: need.stone,
         };
         let total_ticks = u64::from(self.config.tick_hz) * u64::from(baseline.seconds);
+        let total_ticks = crate::civilisation::scale_creation_time(
+            total_ticks,
+            self.team_creation_factor(player, crate::civilisation::CreationTarget::Site(site.kind)),
+        );
         self.enqueue_production(
             building,
             player,

@@ -10,6 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 const BASE: u32 = 10_000;
 const GATHER_SOURCES: usize = 8;
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
+pub enum CreationTarget {
+    Unit(UnitKind),
+    Building(BuildingKind),
+    Site(BuildingKind),
+}
+
 /// Gathering jobs with separate native villager work rates.
 #[derive(Clone, Copy)]
 pub enum GatherSource {
@@ -42,6 +49,7 @@ pub(super) struct Bonuses {
     starting_stockpile: Option<Stockpile>,
     age_resources: [[i32; 4]; 3],
     stock_unit_effects: BTreeMap<UnitKind, Vec<NativeUnitEffect>>,
+    team_creation: BTreeMap<CreationTarget, u32>,
 }
 
 impl Bonuses {
@@ -50,6 +58,7 @@ impl Bonuses {
             && self.name.as_deref().is_none_or(imported::valid_name)
             && self.team_sight.len() <= 256
             && self.team_building_sight.len() <= 256
+            && self.team_creation.values().all(|&factor| factor > 0)
             && self
                 .team_sight
                 .values()
@@ -92,6 +101,11 @@ impl CivilisationRules {
 
     pub fn set_team_building_sight(&mut self, kind: BuildingKind, tiles: i16) {
         self.bonuses.team_building_sight.insert(kind, tiles);
+    }
+
+    /// Scale the time needed by this civilisation and its reciprocal allies.
+    pub fn set_team_creation_factor(&mut self, target: CreationTarget, permyriad: u32) {
+        self.bonuses.team_creation.insert(target, permyriad);
     }
 
     pub fn set_starting_stockpile(&mut self, stockpile: Stockpile) {
@@ -149,6 +163,7 @@ pub(crate) struct TeamBonuses {
     gather: [u32; GATHER_SOURCES],
     sight: BTreeMap<UnitKind, i16>,
     building_sight: BTreeMap<BuildingKind, i16>,
+    creation: BTreeMap<CreationTarget, u32>,
 }
 
 impl Default for TeamBonuses {
@@ -157,12 +172,33 @@ impl Default for TeamBonuses {
             gather: [BASE; GATHER_SOURCES],
             sight: BTreeMap::new(),
             building_sight: BTreeMap::new(),
+            creation: BTreeMap::new(),
         }
+    }
+}
+
+impl TeamBonuses {
+    fn creation_factor(&self, target: CreationTarget) -> u32 {
+        self.creation.get(&target).copied().unwrap_or(BASE)
+    }
+
+    pub(crate) fn training_ticks(&self, kind: UnitKind, site: BuildingKind, base: u64) -> u64 {
+        let unit = self.creation_factor(CreationTarget::Unit(kind));
+        let site = self.creation_factor(CreationTarget::Site(site));
+        scale_creation_time(base, multiply(unit, site).max(1))
     }
 }
 
 fn multiply(a: u32, b: u32) -> u32 {
     u32::try_from(u64::from(a) * u64::from(b) / u64::from(BASE)).unwrap_or(u32::MAX)
+}
+
+pub(crate) fn scale_creation_time(base: u64, factor: u32) -> u64 {
+    if factor == BASE || base == 0 {
+        return base;
+    }
+    let scaled = (u128::from(base) * u128::from(factor) + u128::from(BASE / 2)) / u128::from(BASE);
+    u64::try_from(scaled.max(1)).unwrap_or(u64::MAX)
 }
 
 fn merge_sight<K: Copy + Ord>(total: &mut BTreeMap<K, i16>, bonuses: &BTreeMap<K, i16>) {
@@ -341,6 +377,13 @@ impl GameWorld {
         (i16::from(base) + bonus).clamp(0, 64) as u8
     }
 
+    pub(crate) fn team_creation_factor(&self, player: PlayerId, target: CreationTarget) -> u32 {
+        self.economy
+            .team_bonuses
+            .get(&player)
+            .map_or(BASE, |bonuses| bonuses.creation_factor(target))
+    }
+
     pub(crate) fn refresh_team_bonuses(&mut self, player: PlayerId) {
         let sources = self
             .diplomatic_overrides(player)
@@ -363,6 +406,10 @@ impl GameWorld {
             }
             merge_sight(&mut next.sight, &bonus.team_sight);
             merge_sight(&mut next.building_sight, &bonus.team_building_sight);
+            for (&target, &factor) in &bonus.team_creation {
+                let total = next.creation.entry(target).or_insert(BASE);
+                *total = multiply(*total, factor).max(1);
+            }
         }
         let previous = self.economy.team_bonuses.get(&player);
         let gather_changed =

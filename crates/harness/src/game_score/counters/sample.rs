@@ -83,6 +83,8 @@ pub(in crate::game_score) struct Sample {
     pub diplomacy_messages: u64,
     /// Buildings whose id showed for the first time, since the start.
     pub buildings_born: u64,
+    /// Technologies completed by every seat since the match started.
+    pub technologies_researched: u64,
     /// What the watch at the choke counts, in the staged scenarios; `None` elsewhere.
     pub choke: Option<ChokeTotals>,
     /// The necks of the map watched, in a game played from a stage; `None` elsewhere.
@@ -141,6 +143,10 @@ pub(in crate::game_score) fn capture(
         counter_attacks: 0,
         diplomacy_messages: world.diplomacy_messages_sent(),
         buildings_born,
+        technologies_researched: world
+            .players()
+            .map(|seat| u64::from(seat.researched.count_ones()))
+            .sum(),
         choke: None,
         necks_watched: None,
         resident_mib: memory()["rss_mib"].as_u64().unwrap_or(0),

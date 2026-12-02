@@ -3,7 +3,7 @@ use crate::gameplay_match::history::SavedHistory;
 
 /// Save envelope with civilisation rules, imported roster effects, native
 /// projectiles, territorial offices, match history, match statistics and a sealed journal cursor.
-pub const SAVE_VERSION: u16 = 43;
+pub const SAVE_VERSION: u16 = 44;
 #[derive(Serialize, Deserialize)]
 pub(super) struct SaveSeat {
     pub(super) primary_unit_id: u32,

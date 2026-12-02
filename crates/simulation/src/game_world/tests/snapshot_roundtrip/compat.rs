@@ -59,6 +59,14 @@ fn busy() -> GameWorld {
     scout.hp = 53;
     civilisation.set_unit(scout);
     civilisation.set_tech_available(crate::Tech::TownWatch, false);
+    civilisation.set_team_creation_factor(
+        crate::civilisation::CreationTarget::Unit(crate::UnitKind::Villager),
+        8_000,
+    );
+    civilisation.set_team_creation_factor(
+        crate::civilisation::CreationTarget::Site(crate::BuildingKind::TownCenter),
+        9_000,
+    );
     world
         .set_civilisation_rules(PlayerId(0), civilisation)
         .unwrap();
