@@ -436,6 +436,12 @@ test("the diplomacy panel reports both stances, allied units and the Allied Vict
   await expect(victory).not.toBeChecked();
   await page.getByRole("button", { name: "Close diplomacy" }).click();
   await expect.poll(foreignVillager).toBe(true);
+  const signal = page.getByRole("button", { name: "Signal allies" });
+  await signal.click();
+  await page.locator("#minimap-map").click();
+  const flare = page.locator("#minimap [data-allied-flare]");
+  await expect(flare).toBeVisible();
+  await expect(flare).toHaveCount(0, { timeout: 8000 });
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
   await yourStance.selectOption("0");
   await expect(theirStance).toHaveText("Neutral");
