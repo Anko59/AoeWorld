@@ -320,7 +320,9 @@ fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
         .id;
     w.issue_garrison(PlayerId(0), local, local_town_center)
         .unwrap();
-    advance(&mut w, 2);
+    // Seat the Prefect without a management turn on the warmup reserves.
+    // A site retains its cadence when it is vacant.
+    w.advance_garrisons(&mut Vec::new());
     assert!(w.steward_status(local).is_some());
     // Identical current stocks in every comparison, balanced to the existing
     // 45:30 Food:Wood mix. This does not fabricate production/deposit events.
@@ -336,19 +338,23 @@ fn remote_income_world(kind: ResourceKind, stalled: bool) -> RemoteIncome {
     }
 }
 
-fn first_joint_pass(a: &mut RemoteIncome, b: &mut RemoteIncome) {
-    // A period's domains spread over its ticks: count them as they run.
-    let mut served = (0, 0);
-    for _ in 0..20 {
-        a.w.advance();
-        b.w.advance();
-        served.0 += a.w.steward_work().domains;
-        served.1 += b.w.steward_work().domains;
-        if served.0 >= 2 && served.1 >= 2 {
+fn first_local_pass(group: &mut RemoteIncome) {
+    let w = &mut group.w;
+    let town = w.steward_town_center(group.local).unwrap();
+    let office = crate::OfficeId::new(town, crate::OfficeRank::Prefect);
+    for _ in 0..w.config().ticks(crate::STEWARD_RULES.period_ticks) {
+        // A remote phase can spend reserves before the local Prefect acts.
+        // Keep equal starting reserves and preserve actual delivery history.
+        reserves(w, 1_500, 1_000, 30_000, 30_000);
+        w.advance();
+        if w.office(office)
+            .and_then(|office| office.last_report.as_ref())
+            .is_some_and(|report| report.tick == w.tick.0)
+        {
             return;
         }
     }
-    panic!("both local domains must receive a manager pass");
+    panic!("the local Prefect must receive a manager pass");
 }
 
 fn food_jobs(group: &RemoteIncome) -> usize {
@@ -401,7 +407,11 @@ fn stalled_remote_food_jobs_do_not_count_as_income_without_deposits() {
         productive.w.player_economy(PlayerId(0)).unwrap().stockpile,
         stalled.w.player_economy(PlayerId(0)).unwrap().stockpile
     );
-    first_joint_pass(&mut productive, &mut stalled);
+    first_local_pass(&mut productive);
+    first_local_pass(&mut stalled);
+    let recent =
+        stalled.w.economy.income[&PlayerId(0)].recent(stalled.w.tick.0, stalled.w.config().tick_hz);
+    assert_eq!(recent[ResourceKind::Food as usize], 0);
     assert_eq!(
         resource_stock(&stalled.w, ResourceKind::Food),
         1_500,
@@ -421,7 +431,7 @@ fn stalled_remote_food_jobs_do_not_count_as_income_without_deposits() {
     );
     assert!(
         productive_wood > stalled_wood,
-        "equal Food job counts must not imply equal income"
+        "equal Food job counts must not imply equal income: Wood {productive_wood} with deposits, {stalled_wood} without"
     );
     assert!(
         food_jobs(&stalled) > food_jobs(&productive),

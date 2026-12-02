@@ -188,8 +188,8 @@ impl GameWorld {
             [0; 4]
         } else {
             self.economy
-                .vassals
-                .income
+                .office_income
+                .sites
                 .get(&id)
                 .map_or([0; 4], |income| {
                     income.recent(self.tick.0, self.config.tick_hz)

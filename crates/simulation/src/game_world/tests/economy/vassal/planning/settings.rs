@@ -183,9 +183,9 @@ fn vassal_building_speed_releases_more_of_local_income_for_construction() {
                 Some(source),
             ));
         }
-        let history = w.economy.vassals.income_records();
+        let history = w.economy.office_income.sites.clone();
         assert_eq!(history.len(), 1);
-        assert_eq!(history[0].1.recent(tick, hz), [0, 800, 0, 800]);
+        assert_eq!(history[&vassal].recent(tick, hz), [0, 800, 0, 800]);
         let statistics = w.take_match_statistics();
         assert_eq!(statistics.realms[0].deliveries, [0, 800, 0, 800]);
         assert_eq!(statistics.realms[0].villager_deliveries, [0, 800, 0, 800]);
@@ -198,7 +198,7 @@ fn vassal_building_speed_releases_more_of_local_income_for_construction() {
         w.issue_vassal_settings(owner, vassal, crate::VassalSettings::new(50, 0, speed))
             .unwrap();
         let (mut w, _) = crate::game_world::tests::snapshot_roundtrip::roundtrip(&w, world());
-        assert_eq!(w.economy.vassals.income_records(), history);
+        assert_eq!(w.economy.office_income.sites, history);
         advance(&mut w, 40);
         assert_eq!(
             w.economy

@@ -77,6 +77,8 @@ impl GameplayService {
             None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
             None => return Err(GameWorldError::InvalidTerrain.into()),
         };
+        map_store::provinces::install(&mut world, content_hash, directory)
+            .map_err(MatchError::Navigation)?;
         world.set_tick_hz(crate::Config::sim_hz_from_env());
         map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
             .map_err(MatchError::Navigation)?;

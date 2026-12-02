@@ -46,6 +46,9 @@ pub(crate) struct Economy {
     pub(crate) census: std::sync::Mutex<census::Cache>,
     /// Living villagers on the map, used by foundation placement.
     pub(crate) villagers: BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    pub(crate) office_income: crate::game_world::office::OfficeIncome,
+    pub(crate) offices: crate::game_world::office::Offices,
+    pub(crate) provinces: crate::game_world::office::Provinces,
     pub(crate) vassals: super::vassal::Manager,
     pub(crate) generals: super::general::Manager,
     pub(crate) stewards: steward::Manager,

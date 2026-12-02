@@ -253,6 +253,7 @@ impl GameWorld {
         if let Some(a) = self.economy.generals.armies.get_mut(&id) {
             a.training = enabled;
         }
+        self.set_army_recruitment(id);
         Ok(())
     }
 
@@ -270,10 +271,12 @@ impl GameWorld {
         if let Some(a) = self.economy.generals.armies.get_mut(&id) {
             a.mix = mix;
         }
+        self.set_army_recruitment(id);
         Ok(())
     }
 
-    fn hold_general_army(&mut self, id: EntityId) {
+    pub(super) fn hold_general_army(&mut self, id: EntityId) {
+        self.set_army_intent(id, Some(crate::ArmyGoal::Hold));
         self.restore_general_stances(id);
         self.cancel_general_recall(id);
         let Some(a) = self.economy.generals.armies.get_mut(&id) else {

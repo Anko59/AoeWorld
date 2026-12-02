@@ -191,6 +191,7 @@
     "tests/village/interface/menu-commands.play.spec.ts",
     "tests/village/interface/menu-model.spec.ts",
     "tests/village/interface/menu-sliders.spec.ts",
+    "tests/village/interface/offices.play.spec.ts",
     "tests/village/interface/pause.play.spec.ts",
     "tests/village/interface/selection-fit.play.spec.ts",
     "tests/village/market-bulk.play.spec.ts",

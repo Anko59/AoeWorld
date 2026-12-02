@@ -26,6 +26,9 @@ impl WorldSnapshot {
             shot.impact.0 = at(shot.impact.0).max(self.tick.saturating_add(1));
         }
         self.relics.retime(at);
+        for office in &mut self.offices {
+            office.retime(at);
+        }
         for herd in &mut self.herd_recovery {
             herd.due = herd.due.map(at);
         }

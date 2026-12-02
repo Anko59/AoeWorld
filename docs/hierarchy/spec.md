@@ -186,6 +186,19 @@ every track can read.
 - Cost target: an office's decision step costs about the same whatever the realm size; total work grows with units,
   not with offices times units.
 
+### Step 2 implementation
+
+Existing General and Castle holds attach to their local province. A Town Center's Prefect and a Castle's Castellan
+retain their seats when their holders leave. Army maneuver and recruitment are separate intents so moving the army
+can continue during training. A General's existing tactical pass serves the Centurion cadence, under the General
+and Lieutenant report chain. A province Steward coordinates Prefects and totals credited deliveries. Castellans
+keep the Castle panel's local building reserve and defence rules.
+
+Army decisions use a frozen local observation. Workers can plan while construction and Works apply their actions.
+A worker's readiness does not choose the result. If the result is still pending at application, the engine decides
+from the same observation without waiting for the worker. A new defensive intent is observed before it is applied.
+Prefects read their ready local views in parallel and validate shared job and resource claims in office order.
+
 ## 6. Watched and unwatched play
 
 - **Watched set**: every chunk inside a human player's view, plus a margin of one chunk, plus every province where a
