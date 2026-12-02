@@ -3,6 +3,7 @@ import { MAX_MINIMAP_BYTES, decodeMinimap } from '/minimap.js';
 import { initStrategic } from '/navigation/strategic.js';
 import { initMinimapView } from '/navigation/view.js';
 import { initAlerts } from '/navigation/minimap/alerts.js';
+import { initFlares } from '/navigation/minimap/flares.js';
 import { initMinimapOrders } from '/navigation/minimap/orders.js';
 import { initFogMap } from '/navigation/fog.js';
 import { initViews } from '/navigation/views.js';
@@ -130,12 +131,15 @@ export function initNavigation() {
   document.addEventListener('focusin', event => { if (editable(event.target)) stopPanning(); });
 
   const orders = initMinimapOrders(document.getElementById('minimap-pings'));
+  const flares = initFlares(document.getElementById('minimap-flares'),
+    document.getElementById('minimap-signal'), svg, document.getElementById('minimap-flare-news'));
   // The views keep the newest alert only, so a count of them is clock enough.
   let alertCount = 0;
   const alerts = initAlerts(document.getElementById('minimap-alerts'), document.getElementById('minimap-news'),
     ([x, y]) => views.alert(++alertCount, x, y));
-  const view = initMinimapView(svg, panel, point => { if (point) pending = point; }, orders.press,
-    { alerts, pings: orders, inspectAlert: combatStatistics.alert });
+  const view = initMinimapView(svg, panel, point => { if (point) pending = point; },
+    (point, event) => flares.press(point, event) || orders.press(point, event),
+    { alerts, flares, pings: orders, inspectAlert: combatStatistics.alert });
   const views = initViews(([x, y, zoom]) => {
     const hash = `x=${x}&y=${y}&zoom=${zoom}`;
     // Panning and H can move the camera while leaving this fragment intact.
@@ -145,6 +149,11 @@ export function initNavigation() {
   });
   const strategic = initStrategic(fog, view);
   svg.addEventListener('keydown', event => {
+    if (flares.keyboard(center, event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const delta = direction(event.key);
     if (!delta) return;
     event.preventDefault();
@@ -315,6 +324,8 @@ export function initNavigation() {
     },
     fog,
     bindOrders: orders.bind,
+    bindFlare: flares.bind,
+    flares: flares.update,
     hits: alerts.hits,
     actors: view.actors,
     resources: strategic.resources,
