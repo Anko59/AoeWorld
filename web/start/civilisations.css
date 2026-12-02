@@ -1,22 +1,21 @@
 #civilisation-setup { margin-top: 18px; color: #f3dfb5; }
-.civilisation-choice { display: flex; gap: 10px; align-items: center; margin-top: 5px; }
-.civilisation-choice select { flex: 1; min-width: 0; }
-.civilisation-choice img { width: 52px; height: 34px; object-fit: contain; }
-:is(.civilisation-choice, .civilisation-heading) img {
-  box-sizing: border-box; padding: 2px;
-  background: #e6d1a7; border: 1px solid #b79457;
-}
-#civilisation-setup select, #civilisation-dialog select, #civilisation-dialog input[type="search"] {
-  color: #352618; background: #f1dfba; border: 1px solid #987a4b;
-  padding: 5px 6px; font: 14px Georgia, serif;
+.civilisation-choice {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+  width: 100%; min-height: 46px; margin: 5px 0;
+  text-align: left; font-weight: 650;
+  --civilisation-emblem-size: 40px;
 }
 #opponent-civilisations summary { cursor: pointer; }
-#opponent-civilisation-rows { margin-top: 7px; padding: 2px 6px; overflow: auto; max-height: 145px; }
-#opponent-civilisation-rows label { display: grid; gap: 3px; margin-bottom: 8px; font-size: 13px; }
+#opponent-civilisation-rows { margin-top: 7px; padding: 2px 6px; overflow: auto; max-height: 220px; }
+.opponent-civilisation { margin-bottom: 8px; font-size: 13px; }
 #civilisation-dialog {
   box-sizing: border-box; width: min(980px, calc(100% - 32px)); max-height: 92vh;
   background: #291d13; color: #f3dfb5; border: 1px solid #b79457;
   padding: 18px 22px; font: 15px Georgia, serif;
+}
+#civilisation-dialog select, #civilisation-dialog input[type="search"] {
+  color: #352618; background: #f1dfba; border: 1px solid #987a4b;
+  padding: 5px 6px; font: 14px Georgia, serif;
 }
 #civilisation-dialog::backdrop { background: #090705a8; }
 #civilisation-dialog header, .civilisation-toolbar, .civilisation-heading {
@@ -30,7 +29,7 @@
 .civilisation-toolbar { padding: 10px 0; margin-top: 8px; border-bottom: 1px solid #8c6635; }
 .civilisation-toolbar label { display: flex; gap: 6px; align-items: center; }
 .civilisation-toolbar input[type="search"] { width: 125px; }
-.civilisation-heading img { width: 70px; height: 48px; object-fit: contain; }
+.civilisation-heading { --civilisation-emblem-size: 62px; }
 .civilisation-sheet details p { white-space: pre-line; line-height: 1.4; }
 .civilisation-sheet details summary { cursor: pointer; }
 .civilisation-ages {

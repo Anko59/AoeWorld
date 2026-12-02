@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/start/start.css">
   <link rel="stylesheet" href="/start/setup/screen.css">
   <link rel="stylesheet" href="/start/civilisations.css">
+  <link rel="stylesheet" href="/start/civ/picker.css">
 </head>
 <body data-start-state="intro">
   <div id="start-sequence" aria-label="AoeWorld start sequence"></div>
@@ -195,6 +196,16 @@
     <p id="unsupported" role="alert"></p>
     <pre id="performance-overlay" aria-label="Client performance" hidden></pre>
   </main>
+  <dialog id="civilisation-picker" aria-labelledby="civilisation-picker-title">
+    <header class="civilisation-picker-header">
+      <h2 id="civilisation-picker-title">Choose civilisation</h2>
+      <label>Search civilisations <input id="civilisation-picker-search" type="search" autocomplete="off"></label>
+      <form method="dialog"><button type="submit">Cancel</button></form>
+    </header>
+    <div id="civilisation-picker-gallery">
+      <p id="civilisation-picker-empty" role="status" hidden>No matching civilisations.</p>
+    </div>
+  </dialog>
   <dialog id="civilisation-dialog" aria-labelledby="civilisation-title">
     <header><h2 id="civilisation-title">Civilisation tech tree</h2><form method="dialog"><button>Close</button></form></header>
     <div class="civilisation-toolbar">

@@ -26,11 +26,18 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/civilisations/{id}/emblem", get(emblem))
 }
 
-fn identity(civ: &Civilisation) -> Value {
+pub(super) fn identity(civ: &Civilisation) -> Value {
+    let summary = civ
+        .description
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
     json!({
         "id": civ.id,
         "name": civ.name,
         "era": civ.era,
+        "summary": summary,
         "emblem": format!("/civilisations/{}/emblem", civ.id),
     })
 }

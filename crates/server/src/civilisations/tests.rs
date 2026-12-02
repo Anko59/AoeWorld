@@ -161,3 +161,13 @@ mod prices;
 mod production;
 mod research;
 mod team;
+
+#[test]
+fn roster_identity_projects_the_first_nonempty_description_line() {
+    let mut civilisation = invented(3, "Northlanders", true);
+    civilisation.description = "\n  Infantry civilisation  \n\nTeam Bonus:\nFaster trade".into();
+    let identity = routes::identity(&civilisation);
+    assert_eq!(identity["summary"], "Infantry civilisation");
+    assert_eq!(identity["emblem"], "/civilisations/3/emblem");
+    assert!(identity.get("tree").is_none());
+}

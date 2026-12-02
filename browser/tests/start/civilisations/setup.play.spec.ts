@@ -10,8 +10,20 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
   const hash = process.env["AOE_E2E_LANDSCAPE_HASH"];
   if (!hash) throw new Error("The E2E stack must supply a prepared map");
   const roster = [
-    { id: 1, name: "Northlanders", emblem: "/civilisations/1/emblem" },
-    { id: 2, name: "Riverfolk", emblem: "/civilisations/2/emblem" },
+    {
+      id: 1,
+      name: "Northlanders",
+      era: "base",
+      summary: "Infantry",
+      emblem: "/civilisations/1/emblem",
+    },
+    {
+      id: 2,
+      name: "Riverfolk",
+      era: "base",
+      summary: "Naval",
+      emblem: "/civilisations/2/emblem",
+    },
   ] as const;
   const pixel = new PNG({ width: 1, height: 1 });
   pixel.data.set([0, 0, 0, 255]);
@@ -82,17 +94,20 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
   await completedJob(page, hash);
   await setup(page);
   await page.getByLabel("AI opponents").fill("1");
-  const playerChoice = page.getByLabel("Your civilisation");
-  await playerChoice.selectOption({ label: roster[0].name });
+  const picker = page.getByRole("dialog", { name: "Choose civilisation" });
+  await page.getByRole("button", { name: /Your civilisation/ }).click();
+  await picker.getByRole("button", { name: /Northlanders/ }).click();
   const playerEmblem = page.locator("#start-emblem");
   await expect(playerEmblem).toHaveAttribute("src", roster[0].emblem);
   const transparent = "rgba(0, 0, 0, 0)";
   await expect(playerEmblem).not.toHaveCSS("background-color", transparent);
   await page.getByText("Opponent civilisations").click();
-  const opponentChoice = page.getByLabel("AI opponent 1 civilisation");
-  await expect(opponentChoice).toHaveValue("");
-  await expect(opponentChoice.locator("option:checked")).toHaveText("Random");
-  await opponentChoice.selectOption({ label: roster[1].name });
+  const opponentChoice = page.getByRole("button", {
+    name: /AI opponent 1 civilisation/,
+  });
+  await expect(opponentChoice).toContainText("Random");
+  await opponentChoice.click();
+  await picker.getByRole("button", { name: /Riverfolk/ }).click();
   await page.getByRole("button", { name: "Start Game", exact: true }).click();
   await expect
     .poll(() => server.posted)
@@ -113,4 +128,77 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
   const cards = dialog.getByRole("listitem");
   const archer = cards.filter({ hasText: "Field Archer" });
   await expect(archer).toContainText("Unavailable");
+});
+
+test("lists the whole roster as emblem cards and remembers choices by seat", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await gameAssets(page);
+  await skirmish(page, []);
+  const roster = [
+    {
+      id: 1,
+      name: "Northlanders",
+      era: "base",
+      summary: "Infantry",
+      emblem: "/civilisations/1/emblem",
+    },
+    {
+      id: 2,
+      name: "Riverfolk",
+      era: "base",
+      summary: "Naval",
+      emblem: "/civilisations/2/emblem",
+    },
+    {
+      id: 3,
+      name: "Hillfolk",
+      era: "antiquity",
+      summary: "Cavalry",
+      emblem: "/civilisations/3/emblem",
+    },
+  ];
+  await page.route("**/civilisations", (route) =>
+    route.fulfill({ json: roster }),
+  );
+  await page.route("**/civilisations/*/emblem", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="104" height="104"><rect width="104" height="104" fill="#946"/></svg>',
+    }),
+  );
+  await setup(page);
+  const player = page.getByRole("button", { name: /Your civilisation/ });
+  await player.click();
+  const picker = page.getByRole("dialog", { name: "Choose civilisation" });
+  await expect(picker.locator("[data-civilisation-id]")).toHaveCount(
+    roster.length + 1,
+  );
+  for (const civ of roster) {
+    const card = picker.getByRole("button", { name: new RegExp(civ.name) });
+    await expect(card).toContainText(civ.summary);
+    await expect(card.locator("img")).toHaveAttribute("src", civ.emblem);
+  }
+  await picker.getByRole("button", { name: /Northlanders/ }).click();
+  await expect(player).toContainText("Northlanders");
+  await expect(player).toBeFocused();
+  await page.getByLabel("AI opponents").fill("1");
+  await page.getByText("Opponent civilisations", { exact: true }).click();
+  const opponent = page.getByRole("button", {
+    name: /AI opponent 1 civilisation/,
+  });
+  await opponent.click();
+  const filter = picker.getByLabel("Search civilisations");
+  await filter.fill("Hill");
+  await expect(picker.locator("[data-civilisation-id]:visible")).toHaveCount(1);
+  await picker.getByRole("button", { name: /Hillfolk/ }).click();
+  await expect(opponent).toContainText("Hillfolk");
+  await expect(player).toContainText("Random");
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Single Player", exact: true })
+    .click();
+  await page.getByText("Opponent civilisations", { exact: true }).click();
+  await expect(opponent).toContainText("Hillfolk");
 });
