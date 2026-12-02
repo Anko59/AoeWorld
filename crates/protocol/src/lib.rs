@@ -13,6 +13,7 @@ pub use gameplay::{
     GroundRelic, MAX_RELICS, MonasteryRelics, RelicAction, RelicVictory, RelicView,
 };
 pub use gameplay::{HoldingSpan, MAX_HOLDING_SPANS, MAX_OFFICE_ZONE_CHUNKS, OfficeZoneChunk};
+pub use gameplay::{MatchChatAudience, MatchChatBody, MatchChatEntry};
 pub use gameplay::{ProjectileKind, ProjectileState};
 
 use aoe_core::{EntityId, PlayerId, Position, Region, Tick};

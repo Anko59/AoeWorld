@@ -23,6 +23,11 @@ pub(super) async fn dispatch(
         GameplayClientMessage::AlliedFlareOrder { sequence, tile } => {
             (sequence, PendingAction::AlliedFlare(tile))
         }
+        GameplayClientMessage::MatchChatOrder {
+            sequence,
+            audience,
+            body,
+        } => (sequence, PendingAction::MatchChat { audience, body }),
         GameplayClientMessage::TributeOrder {
             sequence,
             player,

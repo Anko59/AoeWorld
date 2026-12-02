@@ -147,7 +147,7 @@ cursor. World snapshot 58 retains active allied flares with their remaining
 lifetime and original recipients, alongside diplomatic notices, civilisation
 rules, territorial offices, Vassal settings, and delivery histories. It also
 retains the native blast research active when an in-flight projectile launched.
-The gameplay WebSocket protocol is version 43.
+The gameplay WebSocket protocol is version 44.
 
 ## Measured reference
 

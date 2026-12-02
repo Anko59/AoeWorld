@@ -57,6 +57,7 @@
   {"path": "fights.counter_attacks", "label": "AI counter-attacks ordered after raids", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_messages", "label": "private diplomatic messages sent", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_flares", "label": "allied minimap flares sent", "kind": "effect", "better": "neither"},
+  {"path": "match_chat_messages", "label": "match chat messages sent", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.food", "label": "food delivered", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.wood", "label": "wood delivered", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.gold", "label": "gold delivered", "kind": "effect", "better": "neither"},

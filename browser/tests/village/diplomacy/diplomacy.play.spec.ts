@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { fallbackTest as test } from "../../rendering/backends.js";
 import { gameAssets } from "../../game-assets.js";
 import { postcardFields } from "../../wire/combat.js";
@@ -278,6 +278,91 @@ test("Rust AI contact produces a private line in match chat", async ({
   await page.locator("#unpause-game").click();
   await page.getByRole("button", { name: /^Chat/ }).click();
   await expect(
-    page.getByRole("list", { name: "Match messages" }),
+    page.getByRole("list", { name: "Diplomatic messages" }),
   ).toContainText("Lyon → You: Our scouts have sighted your forces.");
+});
+
+async function ready(page: Page, url: string) {
+  await gameAssets(page, true);
+  await page.goto(url);
+  await expect(page.locator("#scene")).toHaveAttribute(
+    "data-connected",
+    "true",
+  );
+}
+
+const openChat = (page: Page) =>
+  page.getByRole("button", { name: /^Chat(?: \(\d+\))?$/ }).click();
+const chat = (page: Page) => page.getByRole("dialog", { name: "Match chat" });
+
+async function send(page: Page, message: string) {
+  await chat(page).getByRole("textbox", { name: "Message" }).fill(message);
+  await chat(page).getByRole("button", { name: "Send message" }).click();
+}
+
+test("private chat reaches another human seat before they are allies", async ({
+  page,
+  browser,
+  request,
+}) => {
+  test.setTimeout(95_000);
+  expect(
+    (await request.post("/maps/reset?scenario=diplomacy-pair")).status(),
+  ).toBe(204);
+  await ready(page, "/?play=1#x=115&y=104&zoom=.65");
+  const peer = await browser.newContext();
+  try {
+    const other = await peer.newPage();
+    await ready(
+      other,
+      new URL("/?play=1#x=200&y=200&zoom=.65", page.url()).href,
+    );
+    await page.locator("#unpause-game").click();
+    await openChat(page);
+    await openChat(other);
+    await chat(page)
+      .getByRole("combobox", { name: "Send to" })
+      .selectOption({ label: "Lyon" });
+    await send(page, "Can we make peace?");
+    await expect(
+      chat(other).getByRole("list", { name: "Match messages" }),
+    ).toContainText("Can we make peace?");
+    await expect(
+      chat(page).getByRole("list", { name: "Match messages" }),
+    ).toContainText("Can we make peace?");
+  } finally {
+    await peer.close();
+  }
+});
+
+test("Lyon answers numeric alliance and tribute requests", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(95_000);
+  expect(
+    (await request.post("/maps/reset?scenario=diplomacy-conquest")).status(),
+  ).toBe(204);
+  await ready(page, "/?play=1#x=115&y=104&zoom=.65");
+  await page.locator("#unpause-game").click();
+  await openChat(page);
+  const log = chat(page).getByRole("list", { name: "Diplomatic messages" });
+  await chat(page)
+    .getByRole("combobox", { name: "Send to" })
+    .selectOption({ label: "Lyon" });
+  await send(page, "39");
+  await expect(log).toContainText("Accepted · Agree to an alliance");
+  await chat(page)
+    .getByRole("combobox", { name: "Send to" })
+    .selectOption({ label: "Allies" });
+  await chat(page)
+    .getByRole("checkbox", { name: "Require / for taunts" })
+    .check();
+  await send(page, "3");
+  const messages = chat(page).getByRole("list", { name: "Match messages" });
+  await expect(messages).toContainText("You → Allies: 3");
+  await expect(log).not.toContainText("Send 100 food");
+  await send(page, "/3");
+  await expect(messages).toContainText("3 · Request food");
+  await expect(log).toContainText("Accepted · Send 100 food");
 });

@@ -4,6 +4,7 @@ use aoe_core::{ChunkCoord, DiplomacyMessage, DiplomacyNotice, EntityId, PlayerId
 use aoe_map::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
+mod chat;
 mod demo;
 mod flares;
 mod messages;
@@ -24,6 +25,7 @@ pub(crate) type StanceRecord = (PlayerId, PlayerId, DiplomaticStance);
 pub(crate) struct Diplomacy {
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
+    chat: chat::Chat,
     // Live minimap markers and a diagnostic counter for this run.
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
@@ -44,6 +46,7 @@ impl Diplomacy {
     }
 
     pub(crate) fn restore(&mut self, records: &[StanceRecord], flares: SavedFlares) {
+        self.chat = chat::Chat::default();
         self.flares = flares::Flares::restored(flares);
         self.stances = records
             .iter()

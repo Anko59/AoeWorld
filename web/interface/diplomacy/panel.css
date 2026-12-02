@@ -13,7 +13,7 @@
 :is(#diplomacy-panel, #match-chat)::backdrop { background: #120e08aa; }
 :is(#diplomacy-panel, #match-chat) header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 :is(#diplomacy-panel, #match-chat) h2 { margin: 0; color: #ffedb8; font: 700 26px Georgia, serif; }
-#diplomacy-panel :is(select, input) {
+:is(#diplomacy-panel, #match-chat) :is(select, input:not([type=checkbox])) {
   border: 1px solid #9e8052;
   background: #322719;
   color: #fff1d1;
@@ -35,8 +35,8 @@
 #diplomacy-recipient { max-width: min(26vw, 190px); }
 .diplomacy-history { border: 1px solid #896e45; background: #120e0a; padding: 8px 12px; }
 .diplomacy-history h3 { margin: 0 0 4px; color: #e5c888; font: 700 17px Georgia, serif; }
-:is(#diplomacy-log, #match-chat-log) { margin: 0; padding: 0; list-style: none; min-height: 2.6em; max-height: 22vh; overflow: auto; }
-:is(#diplomacy-log, #match-chat-log) li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; overflow-wrap: anywhere; }
+:is(#diplomacy-log, #match-chat-log, #match-chat-text) { margin: 0; padding: 0; list-style: none; min-height: 2.6em; max-height: 22vh; overflow: auto; }
+:is(#diplomacy-log, #match-chat-log, #match-chat-text) li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; overflow-wrap: anywhere; }
 #diplomacy-notice {
   position: absolute;
   top: 74px;
@@ -111,7 +111,16 @@
 #scoreboard th[aria-sort="descending"] button::after { border-top: .35em solid currentColor; }
 #scoreboard footer { display: flex; justify-content: space-between; gap: 1em; margin: .4em 0; font-size: .85em; }
 #scoreboard .scoreboard-team { color: #ffdfa0; background: #4a3520; }
-#match-chat-log { margin: 12px 0; max-height: 48vh; min-height: 5em; }
+#match-chat-text { margin: 12px 0; min-height: 5em; }
+#match-chat-log:not(:empty) { margin: 12px 0; border-top: 1px solid #9e805252; }
+#match-chat-log:empty { display: none; }
+#match-chat-compose { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+#match-chat-compose label { display: grid; gap: 4px; }
+#match-chat-compose label:has([type=checkbox]) { display: flex; align-items: center; }
+.chat-message-field { flex: 1 1 180px; }
+.chat-message-field input { min-width: 0; }
+#match-chat-audience { max-width: 16ch; }
+#match-chat-taunt { max-width: min(45vw, 29ch); }
 [data-stance="1"] { color: #f5bc5e; }
 [data-stance="2"] { color: #5cdab4; }
 .stance-legend span + span { margin-left: .5em; }

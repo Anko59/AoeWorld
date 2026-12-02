@@ -171,4 +171,8 @@ pub(super) enum PendingAction {
         amount: u32,
     },
     AlliedFlare(aoe_core::TileCoord),
+    MatchChat {
+        audience: aoe_core::MatchChatAudience,
+        body: aoe_core::MatchChatBody,
+    },
 }

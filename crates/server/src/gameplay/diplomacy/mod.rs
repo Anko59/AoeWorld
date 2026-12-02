@@ -62,7 +62,13 @@ pub(super) fn view(
             expires_at,
         })
         .collect();
-    if seats.is_empty() && log.is_empty() && surrendered_to.is_none() && flares.is_empty() {
+    let chat: Vec<_> = world.match_chat_log(viewer).cloned().collect();
+    if seats.is_empty()
+        && log.is_empty()
+        && surrendered_to.is_none()
+        && flares.is_empty()
+        && chat.is_empty()
+    {
         return None;
     }
     seats.sort_unstable_by_key(|seat| seat.player);
@@ -82,6 +88,7 @@ pub(super) fn view(
         surrendered_to,
         scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
         flares,
+        chat,
         tribute_market: (!ai).then(|| world.tribute_market(viewer)).flatten(),
         tribute_fee_permyriad: if ai {
             0

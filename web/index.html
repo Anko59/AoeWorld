@@ -87,8 +87,17 @@
     </dialog>
     <dialog id="match-chat" aria-labelledby="match-chat-title">
       <header><h2 id="match-chat-title">Match chat</h2><button id="match-chat-close" class="button-icon" type="button" aria-label="Close chat">×</button></header>
-      <ol id="match-chat-log" aria-label="Match messages" aria-live="polite"></ol>
+      <ol id="match-chat-text" aria-label="Match messages" aria-live="polite"></ol>
+      <form id="match-chat-compose">
+        <label>Send to <select id="match-chat-audience"></select></label>
+        <label class="chat-message-field">Message <input id="match-chat-message" maxlength="280" required></label>
+        <button id="match-chat-submit" type="submit">Send message</button>
+        <label>Taunt <select id="match-chat-taunt"><option value="">Choose a number</option></select></label>
+        <label><input id="match-chat-slash" type="checkbox"> Require / for taunts</label>
+        <label><input id="match-chat-voices" type="checkbox" checked> Play taunt voices</label>
+      </form>
       <p id="match-chat-result" role="status"></p>
+      <ol id="match-chat-log" aria-label="Diplomatic messages" aria-live="polite"></ol>
       <button id="match-chat-diplomacy" type="button">Send a diplomatic message</button>
     </dialog>
     <div id="diplomacy-notice" role="status" hidden></div>
