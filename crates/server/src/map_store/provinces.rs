@@ -13,6 +13,9 @@ pub(super) fn bake(
     package: &MapPackage,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<(), MapStoreError> {
+    if cancelled() {
+        return Err(MapStoreError::Cancelled);
+    }
     let path = directory.join(ProvinceAtlas::file_name(&package.content_hash_hex()));
     let parent = path.parent().ok_or_else(|| MapStoreError::InvalidPackage {
         path: path.clone(),

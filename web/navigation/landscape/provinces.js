@@ -1,5 +1,7 @@
 const MAX_BYTES = 24 * 1024 * 1024;
 const MAX_AXIS = 768;
+const FIRST_RETRY_MS = 1000;
+const MAX_RETRY_MS = 30000;
 
 function prepare({ samples, borders, labels }) {
   if (!Number.isInteger(samples) || samples < 1 || samples > MAX_AXIS
@@ -16,33 +18,49 @@ function prepare({ samples, borders, labels }) {
 }
 
 export function initProvinces(changed) {
-  let hash = '', data = null, pending = null, attempted = false;
+  let hash = '', data = null, pending = null;
+  let retryAt = 0, retryDelay = FIRST_RETRY_MS;
   let renderKey = '', screenLines = null;
+  function resetRetry() {
+    retryAt = 0;
+    retryDelay = FIRST_RETRY_MS;
+  }
   function reset(next) {
     pending?.abort();
     pending = null;
-    attempted = false;
+    resetRetry();
     hash = next;
     data = null;
     renderKey = '';
     screenLines = null;
   }
 
+  function scheduleRetry() {
+    retryAt = performance.now() + retryDelay;
+    retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+  }
+
   async function load() {
-    if (!hash || data || pending || attempted) return;
-    attempted = true;
+    if (!hash || data || pending || performance.now() < retryAt) return;
+    retryAt = Infinity;
     const controller = new AbortController();
     pending = controller;
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch(`/maps/${hash}/provinces`, { signal: controller.signal });
+      if (pending !== controller) return;
+      if (!response.ok) {
+        if (response.status === 408 || response.status === 429 || response.status >= 500) scheduleRetry();
+        return;
+      }
       const size = Number(response.headers.get('content-length'));
-      if (!response.ok || !(size > 0) || size > MAX_BYTES) return;
+      if (!(size > 0) || size > MAX_BYTES) return;
       const view = prepare(await response.json());
       if (pending !== controller) return;
       data = view;
       changed();
     } catch (error) {
+      if (pending === controller) scheduleRetry();
       if (!controller.signal.aborted) console.warn('Province map could not load', error);
     } finally {
       clearTimeout(timeout);
@@ -104,7 +122,7 @@ export function initProvinces(changed) {
   }
 
   function retry() {
-    if (!data && !pending) attempted = false;
+    if (!data && !pending) resetRetry();
     return load();
   }
 

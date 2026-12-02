@@ -356,20 +356,21 @@ async fn start_match(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "a flat map needs a configured map package directory".to_owned(),
             ))?;
-            tokio::task::spawn_blocking(move || {
+            maps::prepare_inline_package(&state, move |cancelled| {
                 let (package, pages) = flat::package(flat).map_err(|error| error.to_string())?;
-                map_store::persist_prepared(Some(&directory), &package, &pages, &[], &[], &[])
-                    .map_err(|error| error.to_string())?;
-                Ok::<_, String>(package)
-            })
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "map task failed".to_owned(),
+                map_store::persist_prepared_cancelled(
+                    Some(&directory),
+                    &package,
+                    &pages,
+                    &[],
+                    &[],
+                    &[],
+                    cancelled,
                 )
-            })?
-            .map_err(|error| (StatusCode::BAD_REQUEST, error))?
+                .map_err(|error| error.to_string())?;
+                Ok(package)
+            })
+            .await?
         }
         (Some(hash), None, None) => state
             .map_packages
@@ -380,21 +381,14 @@ async fn start_match(
             .ok_or((StatusCode::NOT_FOUND, "unknown map package".to_owned()))?,
         (None, Some(map), None) => {
             let directory = state.map_package_directory.clone();
-            tokio::task::spawn_blocking(move || {
+            maps::prepare_inline_package(&state, move |cancelled| {
                 let package = MapPackage::new(MAP_GENERATOR_VERSION, map, Vec::new())
                     .map_err(|error| error.to_string())?;
-                map_store::persist(directory.as_deref(), &package)
+                map_store::persist_cancelled(directory.as_deref(), &package, cancelled)
                     .map_err(|error| error.to_string())?;
-                Ok::<_, String>(package)
+                Ok(package)
             })
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "map task failed".to_owned(),
-                )
-            })?
-            .map_err(|error| (StatusCode::BAD_REQUEST, error))?
+            .await?
         }
         _ => {
             return Err((

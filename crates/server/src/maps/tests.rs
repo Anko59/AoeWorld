@@ -18,6 +18,58 @@ mod minimap_waiting;
 mod preview;
 mod stored;
 
+#[tokio::test]
+async fn inline_preparation_keeps_its_slot_until_cancelled_work_stops() {
+    use std::time::{Duration, Instant};
+    use tokio::sync::oneshot;
+
+    let directory = tempfile::tempdir().expect("package directory");
+    let state = stored::started(directory.path());
+    let (started, wait_started) = oneshot::channel();
+    let (observed, wait_observed) = oneshot::channel();
+    let (finish, wait_finish) = std::sync::mpsc::channel();
+    let running = tokio::spawn({
+        let state = state.clone();
+        async move {
+            prepare_inline_package::<()>(&state, move |cancelled| {
+                started.send(()).expect("caller waits for work to start");
+                let deadline = Instant::now() + Duration::from_secs(2);
+                while !cancelled() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                observed
+                    .send(cancelled())
+                    .expect("caller waits for cancellation");
+                let _ = wait_finish.recv_timeout(Duration::from_secs(2));
+                Err("test work ended".to_owned())
+            })
+            .await
+        }
+    });
+    wait_started.await.expect("work started");
+    let check_busy = || async {
+        let result =
+            prepare_inline_package::<()>(&state, |_| panic!("work admitted while busy")).await;
+        assert_eq!(
+            result.expect_err("work is still busy").0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    };
+    check_busy().await;
+    running.abort();
+    assert!(running.await.expect_err("caller cancelled").is_cancelled());
+    assert!(wait_observed.await.expect("worker reached cancellation"));
+    check_busy().await;
+    finish.send(()).expect("worker is waiting to stop");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while state.inline_map_preparation.available_permits() == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("worker released admission");
+}
+
 #[derive(Debug, Default)]
 struct MemoryPageProvider {
     pages: BTreeMap<EnvironmentPageKey, Arc<EnvironmentPage>>,

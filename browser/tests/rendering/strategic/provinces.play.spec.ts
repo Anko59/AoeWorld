@@ -32,9 +32,16 @@ test("the province layer shows package borders and names only at far zoom", asyn
 
   const layer = page.getByRole("button", { name: /Provinces F7/ });
   await expect(layer).toHaveAttribute("aria-pressed", "false");
+  let provinceRequests = 0;
+  await page.route(`**/maps/${hash}/provinces`, (route) => {
+    provinceRequests++;
+    if (provinceRequests === 1) return route.fulfill({ status: 503 });
+    return route.continue();
+  });
   await layer.click();
   const scene = page.locator("#strategic-scene");
   await expect(scene).toHaveAttribute("data-province-borders", /^[1-9]/);
+  expect(provinceRequests).toBe(2);
   await expect(scene).toHaveAttribute("data-province-labels", /^[1-9]/);
   expect(
     await scene.evaluate((canvas: HTMLCanvasElement) => {

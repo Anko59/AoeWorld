@@ -8,6 +8,36 @@ pub(crate) struct ResetOptions {
     realtime: Option<bool>,
 }
 
+async fn persist_reset_package(
+    state: &AppState,
+    package: &MapPackage,
+    elevation: Vec<aoe_map::ElevationPage>,
+    water: Vec<aoe_map::WaterPage>,
+) -> Result<(), StatusCode> {
+    let package = package.clone();
+    let directory = state.map_package_directory.clone();
+    prepare_inline_package(state, move |cancelled| {
+        crate::map_store::persist_prepared_cancelled(
+            directory.as_deref(),
+            &package,
+            &elevation,
+            &water,
+            &[],
+            &[],
+            cancelled,
+        )
+        .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|(status, _)| {
+        if status == StatusCode::SERVICE_UNAVAILABLE {
+            status
+        } else {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    })
+}
+
 pub(crate) async fn reset(
     State(state): State<AppState>,
     Query(options): Query<ResetOptions>,
@@ -76,22 +106,8 @@ pub(crate) async fn reset(
             ) else {
                 return StatusCode::INTERNAL_SERVER_ERROR;
             };
-            let stored = package.clone();
-            let directory = state.map_package_directory.clone();
-            if !tokio::task::spawn_blocking(move || {
-                crate::map_store::persist_prepared(
-                    directory.as_deref(),
-                    &stored,
-                    &elevation,
-                    &water,
-                    &[],
-                    &[],
-                )
-            })
-            .await
-            .is_ok_and(|result| result.is_ok())
-            {
-                return StatusCode::INTERNAL_SERVER_ERROR;
+            if let Err(status) = persist_reset_package(&state, &package, elevation, water).await {
+                return status;
             }
             state
                 .map_packages
@@ -136,22 +152,8 @@ pub(crate) async fn reset(
             } else {
                 None
             };
-            let stored = package.clone();
-            let directory = state.map_package_directory.clone();
-            if !tokio::task::spawn_blocking(move || {
-                crate::map_store::persist_prepared(
-                    directory.as_deref(),
-                    &stored,
-                    &elevation,
-                    &water,
-                    &[],
-                    &[],
-                )
-            })
-            .await
-            .is_ok_and(|result| result.is_ok())
-            {
-                return StatusCode::INTERNAL_SERVER_ERROR;
+            if let Err(status) = persist_reset_package(&state, &package, elevation, water).await {
+                return status;
             }
             state
                 .map_packages

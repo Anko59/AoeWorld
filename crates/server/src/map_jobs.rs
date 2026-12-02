@@ -359,8 +359,10 @@ fn launch(state: AppState, id: u64) {
                         )
                     })
                     .map_err(|error| error.to_string())?;
-                map_store::persist(directory.as_deref(), &package)
-                    .map_err(|error| error.to_string())?;
+                map_store::persist_cancelled(directory.as_deref(), &package, &|| {
+                    cancelled.load(Ordering::Acquire)
+                })
+                .map_err(|error| error.to_string())?;
                 package
             };
             if cancelled.load(Ordering::SeqCst) {

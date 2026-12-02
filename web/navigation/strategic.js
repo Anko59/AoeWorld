@@ -51,7 +51,7 @@ export function initStrategic(fog, actors) {
   onSprites(() => { modelRevision++; previous = ''; if (lastState) frame(lastState); });
   const layerChanged = () => {
     modelRevision++;
-    if (lastState && !canvas.hidden) frame(lastState);
+    if (lastState) frame(lastState);
   };
   const provinces = initProvinces(layerChanged);
   const layers = initLayers(() => {
@@ -251,7 +251,8 @@ export function initStrategic(fog, actors) {
     provinceMap(hash) {
       provinces.reset(hash);
       layers.provinces(Boolean(hash));
-      layerChanged();
+      modelRevision++;
+      previous = '';
     },
     reset() {
       controlsVisible = null;

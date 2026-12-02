@@ -94,12 +94,24 @@ pub fn verify_package(path: &Path) -> Result<(), MapStoreError> {
     provinces::verify(directory, &package)
 }
 
+#[cfg(test)]
 pub(crate) fn persist(directory: Option<&Path>, package: &MapPackage) -> Result<(), MapStoreError> {
+    persist_cancelled(directory, package, &|| false)
+}
+
+pub(crate) fn persist_cancelled(
+    directory: Option<&Path>,
+    package: &MapPackage,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<(), MapStoreError> {
     if package.environment.samples_per_axis != 0 {
-        return persist_prepared(directory, package, &[], &[], &[], &[]);
+        return persist_prepared_cancelled(directory, package, &[], &[], &[], &[], cancelled);
     }
     if let Some(directory) = directory {
-        provinces::bake(directory, package, &|| false)?;
+        provinces::bake(directory, package, cancelled)?;
+    }
+    if cancelled() {
+        return Err(MapStoreError::Cancelled);
     }
     persist_manifest(directory, package)
 }
@@ -142,6 +154,7 @@ fn persist_manifest(directory: Option<&Path>, package: &MapPackage) -> Result<()
     })
 }
 
+#[cfg(test)]
 pub(crate) fn persist_prepared(
     directory: Option<&Path>,
     package: &MapPackage,
@@ -149,6 +162,26 @@ pub(crate) fn persist_prepared(
     water_pages: &[WaterPage],
     vegetation_pages: &[PotentialBiomePage],
     land_use_pages: &[HistoricalLandUsePage],
+) -> Result<(), MapStoreError> {
+    persist_prepared_cancelled(
+        directory,
+        package,
+        elevation_pages,
+        water_pages,
+        vegetation_pages,
+        land_use_pages,
+        &|| false,
+    )
+}
+
+pub(crate) fn persist_prepared_cancelled(
+    directory: Option<&Path>,
+    package: &MapPackage,
+    elevation_pages: &[ElevationPage],
+    water_pages: &[WaterPage],
+    vegetation_pages: &[PotentialBiomePage],
+    land_use_pages: &[HistoricalLandUsePage],
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<(), MapStoreError> {
     let Some(directory) = directory else {
         return Ok(());
@@ -187,7 +220,10 @@ pub(crate) fn persist_prepared(
         pages::persist_land_use(directory, package, land_use_pages)?;
     }
     verify_environment(directory, package)?;
-    provinces::bake(directory, package, &|| false)?;
+    provinces::bake(directory, package, cancelled)?;
+    if cancelled() {
+        return Err(MapStoreError::Cancelled);
+    }
     persist_manifest(Some(directory), package)
 }
 

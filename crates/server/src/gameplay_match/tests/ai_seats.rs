@@ -39,7 +39,7 @@ pub(crate) async fn match_state_with_rules(rules: MatchRules) -> AppState {
         compression: Ratio::new(1, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     let (service, _) = GameplayService::from_match_rules(
         package.clone(),
         None,
