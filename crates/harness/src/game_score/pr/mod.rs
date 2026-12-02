@@ -471,10 +471,10 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     Ok(())
 }
 
-/// Why a stored package cannot be played by this branch: it was written in another package
-/// schema (a branch that changes the schema meets the nightly game's older map; the next
-/// nightly game regenerates it). A missing or unreadable file is left to the game itself.
-fn stale_schema(package: &Path) -> Option<String> {
+/// Why a stored package cannot be played by this code: another package schema wrote it. Only the
+/// owner's Mac makes the pool again (`make benchmark-pool`, docs/scale/benchmark-locations.md).
+/// A missing or unreadable file is left to the game itself.
+pub(crate) fn stale_schema(package: &Path) -> Option<String> {
     #[derive(serde::Deserialize)]
     struct Header {
         schema_version: u16,
@@ -483,8 +483,8 @@ fn stale_schema(package: &Path) -> Option<String> {
     let header: Header = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
     (header.schema_version != aoe_map::MAP_SCHEMA_VERSION).then(|| {
         format!(
-            "the stored map is package schema {}, this branch reads {}; the nightly game \
-             regenerates it",
+            "the stored map is package schema {}, this code reads {}; the benchmark pool must be \
+             made again (make benchmark-pool, docs/scale/benchmark-locations.md)",
             header.schema_version,
             aoe_map::MAP_SCHEMA_VERSION
         )

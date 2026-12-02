@@ -164,6 +164,12 @@ pub(crate) fn run_fetch(place: &str, package_hash: &str, out: &Path) -> Result<(
     if !status.success() || !out.join(format!("{package_hash}.json")).is_file() {
         return Err(format!("the archive {name} does not hold the map {package_hash}").into());
     }
+    // A pool left behind by a change of the map schema (#1304): say so at once, before a leg
+    // builds and fails on the map.
+    let manifest = out.join(format!("{package_hash}.json"));
+    if let Some(stale) = crate::game_score::pr::stale_schema(&manifest) {
+        return Err(format!("the map of {place} in release {RELEASE}: {stale}").into());
+    }
     eprintln!("benchmark-nightly: map of {place} in {}", out.display());
     Ok(())
 }
