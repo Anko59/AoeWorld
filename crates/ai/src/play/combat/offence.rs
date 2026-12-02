@@ -99,9 +99,14 @@ impl CombatManager {
         // Goals in the order the first soldier of each was assigned.
         let mut marching: Vec<(Tile, Vec<Unit>)> = Vec::new();
         for unit in army {
-            if (!unit.idle && (purpose != Purpose::Counter || unit.attack_target.is_some()))
-                || ctx.busy.contains(&unit.id)
-            {
+            let replace_recall = purpose == Purpose::Counter
+                && unit.attack_target.is_none()
+                && ctx
+                    .board
+                    .marched
+                    .get(&unit.id)
+                    .is_none_or(|&tick| tick < ctx.board.attack_launch_tick);
+            if (!unit.idle && !replace_recall) || ctx.busy.contains(&unit.id) {
                 continue;
             }
             // Shared-origin queries are cached; each march group checks its hop.
@@ -121,6 +126,9 @@ impl CombatManager {
                     target: EntityId(target.id),
                 };
                 ctx.order_or_stop("attack", order)?;
+                if purpose == Purpose::Counter {
+                    ctx.board.marched.insert(unit.id, ctx.tick);
+                }
             } else {
                 let goal = if target.visible {
                     target.center()
@@ -260,7 +268,7 @@ fn end_counter_search(ctx: &mut Context<'_>) {
 }
 
 fn attack_purpose(ctx: &Context<'_>) -> Purpose {
-    if raid::countering(ctx) && !ctx.board.counter_launched {
+    if raid::countering(ctx) {
         Purpose::Counter
     } else {
         Purpose::Attack

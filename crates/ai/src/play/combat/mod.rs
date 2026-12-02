@@ -36,9 +36,8 @@ impl CombatManager {
             return Ok(false);
         }
         raid::observe(ctx);
-        let scout = raid::watch_sites(ctx, self)?;
-        let push = raid::respond(ctx, self)?;
-        Ok(scout || push)
+        raid::watch_sites(ctx, self)?;
+        raid::respond(ctx, self)
     }
 
     #[cfg(test)]
@@ -65,7 +64,12 @@ impl CombatManager {
         if army.is_empty() && ctx.army.iter().any(|u| u.alive) {
             return Ok(());
         }
-        let enemies = ctx.enemies.clone();
+        let enemies: Vec<Unit> = ctx
+            .enemies
+            .iter()
+            .filter(|enemy| Some(enemy.id) != ctx.scout_intercept_target)
+            .cloned()
+            .collect();
         self.engage(ctx, &army, &enemies)?;
         if ctx.board.cooling("allied_hold_offensive", ctx.tick) {
             return Ok(());

@@ -219,3 +219,53 @@ fn retaliation_uses_the_raiders_reachable_base_when_the_closer_one_is_cut_off() 
     assert_eq!(board.attack_target, Some(901));
     assert!(sent.formation_moves().iter().any(|o| o.3));
 }
+
+#[test]
+fn a_scout_interceptor_leaves_distant_soldiers_free_to_fight() {
+    let (mut units, buildings) = base(3);
+    let mut interceptor = soldier(300, (59, 52));
+    interceptor.attack_target = Some(800);
+    interceptor.idle = false;
+    units.push(interceptor);
+    units.push(soldier(301, (110, 52)));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![
+        enemy(800, UnitKind::Scout, (60, 52)),
+        raider(801, (112, 52)),
+    ];
+
+    let sent = step(&world, &[], &mut Blackboard::default(), &Config::default());
+
+    assert_eq!(sent.attacks(), vec![(301, 801)]);
+}
+
+#[test]
+fn a_counter_redirects_soldiers_across_multiple_decisions() {
+    use crate::tests::fake::with_context;
+
+    let (mut units, buildings) = base(3);
+    units.extend((300..306).map(|id| marching(id, (59, 52))));
+    let mut world = FakeWorld::new(units, buildings);
+    let mut target = foreign_building(900, BuildingKind::TownCenter, (70, 52));
+    target.owner = 2;
+    world.enemy_buildings = vec![target];
+    let mut board = Blackboard {
+        counter_until: world.tick as i64 + 100,
+        counter_owner: Some(2),
+        ..Blackboard::default()
+    };
+    let config = Config::default();
+
+    let mut attacks = Vec::new();
+    for _ in 0..6 {
+        let (_, sent) = with_context(&world, &[], &mut board, &config, |ctx| {
+            ctx.order_limit = 1;
+            crate::play::combat::CombatManager::default().step(ctx)
+        });
+        attacks.extend(sent.attacks());
+        world.tick += 1;
+    }
+
+    assert_eq!(attacks, (300..306).map(|id| (id, 900)).collect::<Vec<_>>());
+    assert_eq!(board.stats.get("counter_attacks_launched"), Some(&1));
+}

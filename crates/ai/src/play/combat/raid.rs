@@ -106,12 +106,12 @@ pub(super) fn countering(ctx: &Context<'_>) -> bool {
 pub(super) fn watch_sites(
     ctx: &mut Context<'_>,
     manager: &CombatManager,
-) -> Result<bool, OrderBudgetExhausted> {
+) -> Result<(), OrderBudgetExhausted> {
     if ctx.board.raid_until > ctx.tick as i64 || ctx.enemies.is_empty() {
-        return Ok(false);
+        return Ok(());
     }
     let Some(home) = ctx.home else {
-        return Ok(false);
+        return Ok(());
     };
     let cfg = ctx.config;
     let near_center = near_any(&ctx.centers, f64::from(cfg.defend_radius));
@@ -133,7 +133,7 @@ pub(super) fn watch_sites(
     candidates.sort_by_key(|e| (dist2(e.tile(), home), e.id));
     let reachable = reachable(ctx, &candidates, home);
     let Some(first) = reachable.first() else {
-        return Ok(false);
+        return Ok(());
     };
     if reachable.len() == 1 && first.kind == UnitKind::Scout && first.attack_target.is_none() {
         let mut troops: Vec<Unit> = ctx
@@ -144,17 +144,19 @@ pub(super) fn watch_sites(
             .cloned()
             .collect();
         troops.sort_by_key(|u| (dist2(u.tile(), first.tile()), u.id));
-        if troops.iter().all(|u| u.attack_target != Some(first.id)) {
-            manager.intercept(ctx, &troops, &reachable, 1)?;
+        if !troops.is_empty() {
+            ctx.scout_intercept_target = Some(first.id);
+            if troops.iter().all(|u| u.attack_target != Some(first.id)) {
+                manager.intercept(ctx, &troops, &reachable, 1)?;
+            }
         }
-        return Ok(!troops.is_empty());
     } else {
         begin(ctx, first.tile(), Some(first));
         ctx.board.threat_tile = Some(first.tile());
         ctx.board.threat_until = (ctx.tick + cfg.threat_seconds * ctx.hz()) as i64;
         ctx.board.bump("sites_threatened");
     }
-    Ok(false)
+    Ok(())
 }
 
 /// Check the nearest few visible hostiles against the nearest settlement.
