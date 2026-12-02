@@ -1,7 +1,7 @@
 //! Post-armour elevation and exact quarter-point health, shared by all hits.
 use super::{DamageKind, HitRecord, Projectile};
 use crate::GameWorld;
-use crate::game_world::match_statistics::{BattleImpact, Credit};
+use crate::game_world::match_statistics::{BattleImpact, Credit, Death};
 mod blast;
 mod native;
 use aoe_core::{EntityId, PlayerId, Tick};
@@ -67,7 +67,7 @@ impl GameWorld {
                 let centre = self.attack_goal(target, source.1)?.centre();
                 Some(BlastImpact {
                     source,
-                    target,
+                    primary_target: Some(target),
                     centre,
                     blast,
                     power,
@@ -173,6 +173,7 @@ impl GameWorld {
         let after = u32::from(hp) * 4 + u32::from(*quarter);
         if let Some(victim) = victim
             && before > after
+            && (power.area_hundredths.is_none() || !self.allied_seats(player, victim))
         {
             self.diplomacy
                 .record_hostile_damage(player, victim, self.tick.0);
@@ -203,8 +204,9 @@ impl GameWorld {
         self.combat.stats.hits += 1;
         if let Some(&victim_index) = self.lookup.get(&target) {
             let victim = &self.units[victim_index].state;
+            let allied = self.allied_seats(attacker_player, victim.player);
             if victim.hp == 0
-                || self.allied_seats(attacker_player, victim.player)
+                || (allied && power.area_hundredths.is_none())
                 || self.embarked(target)
             {
                 return;
@@ -232,37 +234,41 @@ impl GameWorld {
             );
             let victim = &mut self.units[victim_index].state;
             victim.hp = hp;
-            victim.last_hit = Some(hit);
+            if !allied {
+                victim.last_hit = Some(hit);
+            }
             let (victim_player, at) = (victim.player, victim.position.tile_floor());
             let lost = (hp == 0).then_some((victim.kind, victim.max_hp));
-            self.record_battle_impact(BattleImpact {
-                source,
-                victim: (target, victim_player),
-                at,
-                lost,
-            });
+            if !allied {
+                self.record_battle_impact(BattleImpact {
+                    source,
+                    victim: (target, victim_player),
+                    at,
+                    lost,
+                });
+            }
             self.combat.healing.notify(at);
             self.record_combat_hit(
-                Some(attacker_player),
+                (!allied).then_some(attacker_player),
                 victim_player,
                 kind == super::DamageKind::Pierce,
                 hp == 0,
             );
-            if attacker_player != victim_player && self.lookup.contains_key(&attacker_id) {
+            let hostile = !allied && attacker_player != victim_player;
+            if hostile && self.lookup.contains_key(&attacker_id) {
                 self.combat
                     .ally_attacks
                     .push((victim_player, at, attacker_id));
             }
             if hp == 0 {
-                self.kill_unit_with_cause(
-                    victim_index,
-                    crate::game_world::match_statistics::Death::Weapon(
-                        attacker_id,
-                        attacker_player,
-                    ),
-                );
+                let cause = if allied {
+                    Death::Unattributed
+                } else {
+                    Death::Weapon(attacker_id, attacker_player)
+                };
+                self.kill_unit_with_cause(victim_index, cause);
                 self.finish_target_attack(attacker_id, target, changed);
-            } else if attacker_player != victim_player {
+            } else if hostile {
                 self.retaliate(victim_index, attacker_id, changed);
             }
             changed.push(self.units[victim_index].state.id);
@@ -272,10 +278,13 @@ impl GameWorld {
             if self.strike_animal(target, attacker_id, before - hp) {
                 self.finish_target_attack(attacker_id, target, changed);
             }
-        } else if let Some(building) = self
-            .building(target)
-            .filter(|b| !b.is_unstarted() && !self.allied_seats(attacker_player, b.player))
-        {
+        } else if let Some(building) = self.building(target).filter(|b| {
+            !b.is_unstarted()
+                && (power.area_hundredths.is_some()
+                    || !self.allied_seats(attacker_player, b.player))
+        }) {
+            let allied = power.area_hundredths.is_some()
+                && self.allied_seats(attacker_player, building.player);
             let mut armour = super::table::age_armour(building.kind, building.age);
             if let Some(base) = self.building_baseline(building.player, building.kind) {
                 let generic = super::table::age_armour(building.kind, building.kind.rules().age);
@@ -321,7 +330,9 @@ impl GameWorld {
                 return;
             };
             building.hp = hp;
-            building.last_hit = Some(hit);
+            if !allied {
+                building.last_hit = Some(hit);
+            }
             let occupants: Vec<_> = building.garrison.iter().map(|g| g.unit.id).collect();
             let (building_kind, footprint) = (building.kind, building.footprint);
             let completed_center =
@@ -330,20 +341,22 @@ impl GameWorld {
             if first_damage && hp < building.max_hp {
                 self.note_works_damage(target);
             }
-            self.record_battle_impact(BattleImpact {
-                source,
-                victim: (target, player),
-                at: super::tick::Goal::Building(footprint).centre().tile_floor(),
-                lost: None,
-            });
+            if !allied {
+                self.record_battle_impact(BattleImpact {
+                    source,
+                    victim: (target, player),
+                    at: super::tick::Goal::Building(footprint).centre().tile_floor(),
+                    lost: None,
+                });
+            }
             self.record_combat_hit(
-                Some(attacker_player),
+                (!allied).then_some(attacker_player),
                 player,
                 kind == super::DamageKind::Pierce,
                 killed,
             );
             if killed {
-                if player != attacker_player {
+                if !allied && player != attacker_player {
                     self.credit_combat_record(
                         source,
                         Credit::Raze,

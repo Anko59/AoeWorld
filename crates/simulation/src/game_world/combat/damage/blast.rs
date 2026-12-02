@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 pub(super) struct BlastImpact {
     pub(super) source: (EntityId, PlayerId),
-    pub(super) target: EntityId,
+    pub(super) primary_target: Option<EntityId>,
     pub(super) centre: WorldPosition,
     pub(super) blast: NativeBlast,
     pub(super) power: HitPower,
@@ -56,18 +56,18 @@ impl GameWorld {
         };
         let source = (p.attacker, p.player);
         let primary_radius = i64::from(FIXED_SUBUNITS_PER_TILE) / 2;
-        if !self.projectile_misses(&p)
+        let primary_hit = !self.projectile_misses(&p)
             && self
                 .attack_goal(p.target, p.player)
-                .is_some_and(|goal| goal.distance_squared(p.to) <= primary_radius * primary_radius)
-        {
+                .is_some_and(|goal| goal.distance_squared(p.to) <= primary_radius * primary_radius);
+        if primary_hit {
             self.resolve_damage(source, p.target, power, changed);
         }
         if blast.active() {
             self.resolve_native_area(
                 BlastImpact {
                     source,
-                    target: p.target,
+                    primary_target: primary_hit.then_some(p.target),
                     centre: p.to,
                     blast,
                     power,
@@ -82,7 +82,7 @@ impl GameWorld {
     pub(super) fn resolve_native_area(&mut self, impact: BlastImpact, changed: &mut Vec<EntityId>) {
         let BlastImpact {
             source,
-            target,
+            primary_target,
             centre,
             blast,
             mut power,
@@ -98,16 +98,14 @@ impl GameWorld {
         let rate = |owner: PlayerId,
                     profile: Option<&crate::civilisation::NativeDamage>,
                     default_level| {
-            if self.allied_seats(source.1, owner)
-                || (!projectile && !self.is_enemy(source.1, owner))
-            {
+            if !projectile && !self.is_enemy(source.1, owner) {
                 return None;
             }
             let level = profile.map_or(default_level, |row| row.blast.defence_level);
             if !blast.hits_defence(level) {
                 return None;
             }
-            let rate = if owner == source.1 {
+            let rate = if owner == source.1 || self.allied_seats(source.1, owner) {
                 profile.map_or(100, |row| row.blast.friendly_fire_hundredths)
             } else {
                 100
@@ -125,7 +123,7 @@ impl GameWorld {
         for unit in units {
             let dx = i64::from(unit.position.x) - i64::from(centre.x);
             let dy = i64::from(unit.position.y) - i64::from(centre.y);
-            if unit.id != target
+            if Some(unit.id) != primary_target
                 && unit.id != source.0
                 && unit.hp > 0
                 && !self.embarked(unit.id)
@@ -142,7 +140,7 @@ impl GameWorld {
         for y in (bounds.min.y - 1).max(0)..bounds.max.y {
             for x in (bounds.min.x - 1).max(0)..bounds.max.x {
                 if let Some(id) = self.building_at(TileCoord::new(x, y))
-                    && id != target
+                    && Some(id) != primary_target
                     && id != source.0
                     && !victims.contains_key(&id)
                     && let Some(building) = self.building(id)
