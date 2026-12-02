@@ -380,3 +380,23 @@ fn downloads_follow_visible_animation_sources_and_late_hidden_responses_are_rele
     assert!(native.completed.borrow().is_empty());
     assert_eq!(native.requests(&[3]).unwrap(), vec![2]);
 }
+
+#[wasm_bindgen_test]
+fn shared_native_cell_does_not_keep_offscreen_animation_chunks() {
+    let chunks = (0..3)
+        .map(|id| FrameChunk::from_bytes(format!("frames-{id}.bin"), &[id]).unwrap())
+        .collect();
+    let mut native = NativeFrames::new(chunks, (0..3).map(|id| cell(id, 1)).collect(), 8).unwrap();
+    native.sources.record(1, 0, 0);
+    native.sources.record(2, 0, 1);
+    native.sources.record(1, 1, 0);
+    native.sources.record(3, 1, 2);
+    assert_eq!(native.requests(&[1, 2, 3]).unwrap(), vec![0, 1, 2]);
+    for id in 0..3 {
+        native.accept(id, vec![id as u8]).unwrap();
+    }
+    native.retain_demand([1].into_iter()).unwrap();
+    assert!(native.encoded[0].is_some());
+    assert!(native.encoded[1].is_none());
+    assert!(native.encoded[2].is_none());
+}

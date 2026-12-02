@@ -56,6 +56,10 @@ fn overlay_append_and_metadata_edits_invalidate_an_already_used_index() {
     rows[1].0 = "base";
     assert_eq!(rows.sources().prefix("base", 2), Some(&[0, 1][..]));
     assert_eq!(rows.sources().prefix("overlay", 1), Some(&[2][..]));
+    // A rewritten overlay source can collide with an already resolved frame.
+    rows[2].0 = "base";
+    assert_eq!(rows.sources().prefix("base", 1), None);
+    assert!(!rows.sources().contains("overlay"));
 }
 
 #[test]
