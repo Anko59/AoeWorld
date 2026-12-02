@@ -74,6 +74,7 @@ fn begin(ctx: &mut Context<'_>, tile: Tile, enemy: Option<&Unit>) {
         board.counter_launched = false;
     }
     board.raid_until = until;
+    board.raid_clear_confirmed = false;
     if let Some(enemy) = enemy {
         board.raid_contact = Some(enemy.tile());
         if board.counter_owner.is_none() {
@@ -257,9 +258,13 @@ pub(super) fn respond(
     let Some(at) = ctx.board.raid_tile else {
         return Ok(false);
     };
+    let near_raid =
+        |enemy: &Unit| armed(enemy) && dist(enemy.tile(), at) <= f64::from(cfg.defend_radius);
     if ctx.board.raid_until <= ctx.tick as i64 {
-        if ctx.world.visibility(ctx.board.raid_contact.unwrap_or(at)) != Visibility::Visible
-            && !ctx.board.counter_launched
+        if !ctx.board.counter_launched
+            && ctx.board.counter_owner.is_some()
+            && ctx.world.visibility(ctx.board.raid_contact.unwrap_or(at)) != Visibility::Visible
+            && (!ctx.board.raid_clear_confirmed || ctx.enemies.iter().any(near_raid))
         {
             ctx.board.counter_owner = None;
         }
@@ -269,9 +274,21 @@ pub(super) fn respond(
     let mut visible: Vec<Unit> = ctx
         .enemies
         .iter()
-        .filter(|e| armed(e) && dist(e.tile(), at) <= f64::from(cfg.defend_radius))
+        .filter(|e| near_raid(e))
         .cloned()
         .collect();
+    // A visible empty contact can be confirmed before the defence hold ends.
+    // A new hit renews the hold and rules out confirming it on this decision.
+    if !visible.is_empty() {
+        ctx.board.raid_clear_confirmed = false;
+    } else if ctx.board.raid_until < (ctx.tick + cfg.raid_hold_seconds * ctx.hz()) as i64
+        && ctx
+            .board
+            .raid_contact
+            .is_some_and(|contact| ctx.world.visibility(contact) == Visibility::Visible)
+    {
+        ctx.board.raid_clear_confirmed = true;
+    }
     visible.sort_by_key(|e| (dist2(e.tile(), at), e.id));
     let raiders = reachable(ctx, &visible, at);
     let goal = nearest(&raiders, at, Unit::tile).map_or(at, Unit::tile);

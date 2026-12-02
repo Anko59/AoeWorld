@@ -241,6 +241,68 @@ fn loss_of_sight_of_a_raider_does_not_count_as_repelling_it() {
 }
 
 #[test]
+fn a_confirmed_raid_clearance_survives_the_camera_leaving() {
+    let (mut units, buildings) = base(3);
+    units.extend(spearmen(300, 6, (57, 52)));
+    let mut world = FakeWorld::new(units, buildings);
+    let mut attacker_base = foreign_building(901, BuildingKind::TownCenter, (120, 55));
+    attacker_base.owner = 2;
+    world.enemy_buildings = vec![attacker_base];
+    let raider = raider(800, (66, 52));
+    let contact = raider.tile();
+    world.enemies = vec![raider];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+    assert_eq!(board.stats.get("counter_attacks_launched"), None);
+
+    world.visibility_fn = Some(Box::new(move |tile| {
+        if tile == contact {
+            aoe_sdk::Visibility::Explored
+        } else {
+            aoe_sdk::Visibility::Visible
+        }
+    }));
+    world.tick = board.raid_until as u64 + 1;
+    let sent = step(&world, &[], &mut board, &cfg);
+
+    assert_eq!(board.attack_target, Some(901));
+    assert!(sent.formation_moves().iter().any(|order| order.3));
+    assert_eq!(board.stats.get("counter_attacks_launched"), Some(&1));
+}
+
+#[test]
+fn a_raider_returning_invalidates_the_earlier_clearance() {
+    let (mut units, buildings) = base(3);
+    units.extend(spearmen(300, 6, (57, 52)));
+    let mut world = FakeWorld::new(units, buildings);
+    let raider = raider(800, (66, 52));
+    world.enemies = vec![raider.clone()];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+    world.enemies.push(raider);
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.visibility_fn = Some(Box::new(|_| aoe_sdk::Visibility::Explored));
+    world.tick = board.raid_until as u64 + 1;
+    let sent = step(&world, &[], &mut board, &cfg);
+
+    assert_eq!(board.counter_owner, None);
+    assert!(sent.formation_moves().is_empty());
+}
+
+#[test]
 fn retaliation_uses_the_raiders_reachable_base_when_the_closer_one_is_cut_off() {
     let (mut units, buildings) = base(3);
     units.extend(spearmen(300, 6, (57, 52)));
