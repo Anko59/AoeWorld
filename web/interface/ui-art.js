@@ -147,6 +147,11 @@ export function initArt() {
     catalog=data;
     const buttonFace = await panelUrl('button');
     if (buttonFace) document.documentElement.style.setProperty('--ui-button-image', `url('${buttonFace}')`);
+    const setup = document.getElementById('skirmish-form');
+    if (setup) {
+      const setupFrame = await panelUrl('portrait');
+      if (setupFrame) setup.style.setProperty('--ui-setup-frame', 'url("' + setupFrame + '")');
+    }
     hydrate();
     const sliders = ['track', 'fill', 'thumb', 'thumb-hover', 'thumb-active'];
     const crops = sliders.map(role => panelCrop('slider-' + role));
