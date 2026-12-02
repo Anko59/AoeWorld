@@ -2,17 +2,21 @@
 use super::*;
 use crate::game_world::terrain_fixtures::build;
 
-#[test]
-fn attack_move_drops_a_visible_enclosed_enemy_and_continues() {
-    let mut f = build("forest");
+fn enclose_forest_pocket(world: &mut GameWorld) {
     for rect in [
         TileRect::from_xywh(68, 46, 5, 1),
         TileRect::from_xywh(68, 50, 5, 1),
         TileRect::from_xywh(68, 47, 1, 3),
         TileRect::from_xywh(72, 47, 1, 3),
     ] {
-        forest(&mut f.world, rect);
+        forest(world, rect);
     }
+}
+
+#[test]
+fn attack_move_drops_a_visible_enclosed_enemy_and_continues() {
+    let mut f = build("forest");
+    enclose_forest_pocket(&mut f.world);
     let id = f
         .world
         .spawn_kind(PlayerId(0), UnitKind::Militia, center(62, 48))
@@ -135,4 +139,109 @@ fn general_army_continues_past_a_visible_enclosed_enemy() {
         f.world.unit(enemy).unwrap().hp,
         f.world.unit(enemy).unwrap().max_hp
     );
+}
+
+#[test]
+fn an_idle_soldier_prefers_a_reachable_enemy_to_a_nearer_enclosed_enemy() {
+    let mut f = build("forest");
+    enclose_forest_pocket(&mut f.world);
+    let guard = f.world.spawn_militia(PlayerId(0), center(67, 48)).unwrap();
+    let sealed = f.world.spawn_militia(PlayerId(1), center(70, 48)).unwrap();
+    let open = f.world.spawn_militia(PlayerId(1), center(67, 52)).unwrap();
+    f.world
+        .issue_stance(
+            PlayerId(1),
+            &[sealed, open],
+            aoe_core::CombatStance::NoAttack,
+        )
+        .unwrap();
+    assert!(f.world.unit_visible_to(PlayerId(0), sealed));
+    assert!(f.world.unit_visible_to(PlayerId(0), open));
+    assert!(!f.world.attack_spot_free(guard, sealed));
+    assert!(f.world.attack_spot_free(guard, open));
+    for _ in 0..20 {
+        f.world.advance();
+    }
+    assert_eq!(f.world.unit(guard).unwrap().attack_target, Some(open));
+}
+
+#[test]
+fn an_attack_move_looks_past_every_unreachable_enemy_in_sight() {
+    use aoe_core::{CombatStance, Formation};
+    let mut f = build("forest");
+    let w = &mut f.world;
+    enclose_forest_pocket(w);
+    let own = PlayerId(0);
+    let foe = PlayerId(1);
+    let guard = w.spawn_militia(own, center(67, 48)).unwrap();
+    let closed = [(69, 47), (69, 48), (69, 49), (70, 48)]
+        .map(|(x, y)| w.spawn_militia(foe, center(x, y)).unwrap());
+    let open = w.spawn_militia(foe, center(67, 52)).unwrap();
+    w.issue_stance(foe, &closed, CombatStance::NoAttack)
+        .unwrap();
+    w.issue_stance(foe, &[open], CombatStance::NoAttack)
+        .unwrap();
+    for target in closed {
+        assert!(w.unit_visible_to(own, target));
+        assert!(!w.attack_spot_free(guard, target));
+    }
+    assert!(w.attack_spot_free(guard, open));
+    w.issue_formation_move(own, &[guard], Formation::Line, center(104, 52), false, true)
+        .unwrap();
+    w.tick.0 = (4 - u64::from(guard.0) % 4) % 4;
+    w.engage_formations(&mut Vec::new());
+    assert_eq!(w.unit(guard).unwrap().attack_target, Some(open));
+}
+
+#[test]
+fn an_archer_looks_past_an_enemy_with_no_reachable_firing_position() {
+    use aoe_core::CombatStance;
+    let mut f = build("forest");
+    let w = &mut f.world;
+    let height = w.config().height_tiles;
+    forest(w, TileRect::from_xywh(68, 0, 5, height));
+    let own = PlayerId(0);
+    let foe = PlayerId(1);
+    let archer = w.spawn_kind(own, UnitKind::Archer, center(67, 48)).unwrap();
+    let sealed = w.spawn_militia(foe, center(73, 48)).unwrap();
+    let reachable = w.spawn_militia(foe, center(67, 54)).unwrap();
+    w.issue_stance(foe, &[sealed, reachable], CombatStance::NoAttack)
+        .unwrap();
+    w.set_fog_disabled(true);
+    assert!(w.unit_visible_to(own, sealed));
+    assert!(w.unit_visible_to(own, reachable));
+
+    for _ in 0..20 {
+        w.advance();
+    }
+    assert_eq!(w.unit(archer).unwrap().attack_target, Some(reachable));
+}
+
+#[test]
+fn an_archer_looks_past_an_enemy_whose_reachable_firing_tile_is_occupied() {
+    use aoe_core::{CombatStance, Formation};
+    let mut f = build("forest");
+    let w = &mut f.world;
+    forest(w, TileRect::from_xywh(68, 0, 3, w.config().height_tiles));
+    let own = PlayerId(0);
+    let foe = PlayerId(1);
+    let archer = w.spawn_kind(own, UnitKind::Archer, center(66, 48)).unwrap();
+    let near = w.spawn_militia(foe, center(71, 48)).unwrap();
+    let open = w.spawn_militia(foe, center(66, 54)).unwrap();
+    w.issue_stance(foe, &[near, open], CombatStance::NoAttack)
+        .unwrap();
+    w.set_fog_disabled(true);
+    assert!(w.unit_visible_to(own, near));
+    assert!(w.unit_visible_to(own, open));
+    assert!(w.attack_spot_free(archer, near));
+    let guard = w.spawn_militia(own, center(67, 48)).unwrap();
+    w.issue_stance(own, &[guard], CombatStance::NoAttack)
+        .unwrap();
+    assert!(w.attack_spot_free(archer, open));
+
+    w.issue_formation_move(own, &[archer], Formation::Line, center(66, 70), false, true)
+        .unwrap();
+    w.tick.0 = (4 - u64::from(archer.0) % 4) % 4;
+    w.engage_formations(&mut Vec::new());
+    assert_eq!(w.unit(archer).unwrap().attack_target, Some(open));
 }

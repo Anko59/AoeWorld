@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{EconomyError, GameWorld, UnitKind, UnitTask};
 use aoe_core::{CombatStance, EntityId, PlayerId, WorldPosition};
+mod aid;
 pub(crate) mod awake;
 mod share;
 pub(crate) mod sleep;
@@ -14,6 +15,19 @@ pub(crate) mod sleep;
 /// reference second, a reaction well under the time an enemy needs to walk
 /// across its sight.
 const IDLE_TURNS: u64 = awake::IDLE_TICKS / awake::ACTIVE_TICKS;
+
+pub(crate) fn within_autonomous_pursuit(
+    stance: CombatStance,
+    distance_squared: i64,
+    range: i64,
+) -> bool {
+    match stance {
+        CombatStance::Aggressive => true,
+        CombatStance::Defensive => distance_squared <= (5 * MELEE_RANGE_SUBUNITS + range).pow(2),
+        CombatStance::StandGround => distance_squared <= range.pow(2),
+        CombatStance::NoAttack => false,
+    }
+}
 
 pub(crate) fn autonomous_kind(kind: UnitKind) -> bool {
     super::unit_combat(kind).attack > 0 && kind != UnitKind::Villager
@@ -249,13 +263,14 @@ impl GameWorld {
             // A recheck that finds the obstacle already under attack keeps that
             // attack: beginning it again would drop the way back to the march.
             let target = target.filter(|&t| building_attack.is_none_or(|(a, _)| a.target != t));
-            if let Some(target) = target.filter(|&target| self.attack_spot_free(id, target)) {
+            if let Some(target) = target {
                 if matches!(building_attack, Some((_, false))) {
                     self.stop_movement(self.lookup[&id]);
                 }
-                let group = self.units[self.lookup[&id]]
+                let mates = self.units[index]
                     .formation
-                    .filter(|_| !marching && building_attack.is_none());
+                    .filter(|_| !marching && building_attack.is_none())
+                    .map(|leader| self.attached_members(leader));
                 self.begin_autonomous_attack(
                     id,
                     target,
@@ -264,8 +279,8 @@ impl GameWorld {
                         .unwrap_or(u.position),
                 );
                 changed.push(id);
-                if let Some(leader) = group {
-                    self.alert_idle_group(leader, u.position, changed);
+                if let Some(mates) = mates {
+                    self.alert_idle_group(mates, u.position, changed);
                 }
             }
         }
@@ -325,11 +340,7 @@ impl GameWorld {
         let Some(area) = self.acquisition_area(&u) else {
             return;
         };
-        if let Some(target) = self
-            .acquire_target(&area, BuildingTargets::None)
-            .target
-            .filter(|&target| self.attack_spot_free(id, target))
-        {
+        if let Some(target) = self.acquire_target(&area, BuildingTargets::None).target {
             self.begin_autonomous_attack(id, target, origin);
             changed.push(id);
         }
@@ -391,14 +402,24 @@ impl GameWorld {
         let queue = continuation.map(|_| self.detached_waypoints(id));
         let resume = self.combat.resuming.remove(&id).or(continuation);
         self.leave_group(id);
+        self.arm_autonomous_attack(id, target, origin, resume);
+        if let Some(queue) = queue.filter(|queue| !queue.pending.is_empty()) {
+            self.move_queues.insert(id, queue);
+        }
+    }
+
+    pub(crate) fn arm_autonomous_attack(
+        &mut self,
+        id: EntityId,
+        target: EntityId,
+        origin: WorldPosition,
+        resume: Option<crate::game_world::formation::Resume>,
+    ) {
         self.begin_attack(id, target);
         if let Some(a) = self.combat.attackers.get_mut(&id) {
             a.origin = Some(origin);
             a.repath_tick = self.tick.0;
             a.resume = resume;
-        }
-        if let Some(queue) = queue.filter(|queue| !queue.pending.is_empty()) {
-            self.move_queues.insert(id, queue);
         }
     }
 
@@ -417,14 +438,19 @@ impl GameWorld {
         let allowed = match u.stance {
             CombatStance::Aggressive => true,
             CombatStance::NoAttack => false,
-            CombatStance::StandGround => self.unit_stats(id).is_some_and(|s| {
-                goal.distance_squared(u.position)
-                    <= self.native_attack_ranges(u.player, &s).1.pow(2)
-            }),
-            CombatStance::Defensive => self.unit_stats(id).is_some_and(|s| {
-                goal.distance_squared(origin)
-                    <= (5 * MELEE_RANGE_SUBUNITS + self.native_attack_ranges(u.player, &s).1).pow(2)
-            }),
+            CombatStance::StandGround | CombatStance::Defensive => {
+                self.unit_stats(id).is_some_and(|s| {
+                    let (min, range) = self.native_attack_ranges(u.player, &s);
+                    let from = if u.stance == CombatStance::StandGround {
+                        u.position
+                    } else {
+                        origin
+                    };
+                    let distance = goal.distance_squared(from);
+                    (u.stance != CombatStance::StandGround || distance >= min.pow(2))
+                        && within_autonomous_pursuit(u.stance, distance, range)
+                })
+            }
         };
         if !allowed {
             self.end_attack(id, changed);

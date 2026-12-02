@@ -104,7 +104,10 @@ fn fight_with_an_edge(look: Look, jitter: &mut Jitter) -> Vec<f64> {
 
 #[test]
 fn parity_3_a_fight_with_a_known_edge_does_not_depend_on_who_looks() {
-    let result = compare("fight", &FIGHT, fight_with_an_edge);
+    // The archers' remaining strength is driven by which side wins their
+    // duel. Keep the original seeds and sample more bouts to estimate its
+    // mean under the same parity limits as the other measures.
+    let result = compare_over("fight", &FIGHT, 96, fight_with_an_edge);
     // The edge: player 1's pikes and onagers beat the knights.
     let ((knights, _), (pikes, _)) = (result.0.0[3], result.0.0[0]);
     assert!(

@@ -24,9 +24,10 @@ fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
     let proofs = Cell::new(0);
     let found = pick_firing_tile(
         window(),
-        true,
+        (true, FiringArea::FarApproach),
         |_| Ok(true),
         |a, b| Ok(adjacent(a, b)),
+        |_| true,
         |_| {
             proofs.set(proofs.get() + 1);
             false

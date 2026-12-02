@@ -25,24 +25,18 @@ fn formations_attack_move_does_not_hide_an_enemy_behind_a_dense_own_army() {
         true,
     )
     .unwrap();
+    let march = w.movement_waypoints(ids[0]);
+    assert_eq!(w.move_waypoints(ids[0]), [(center(180, 50), true)]);
     for _ in 0..16 {
         w.advance();
     }
-    // Enemy discovery is not starved by the own units around it: within 16
-    // ticks the group's looks sent eight melee members to it, the spots around
-    // one man, counted over every attacker so a second look adds none, and
-    // eight more marchers struck it because it stood inside their own reach
-    // (each marcher checks its reach on its own turn, reading the whole
-    // bucket, no longer 128 seekers per tick and 128 entries per bucket); the
-    // other 184 still march. (Before each member broke off for
-    // any enemy in a 13x13-tile window: 88 stood around the one enemy, most of
-    // them unable to reach it.)
-    let fighters = ids
-        .iter()
-        .filter(|&&id| w.unit(id).unwrap().attack_target == Some(enemy))
-        .count();
-    let left = ids.iter().filter(|&&id| w.formation(id).is_none()).count();
-    assert_eq!((fighters, left), (16, 16));
+    // A dense friendly crowd cannot hide the enemy. Even the members that
+    // left the formation to fight must keep the original attack-move marker.
+    assert!(w.unit(enemy).is_none_or(|u| u.hp == 0));
+    for id in ids {
+        assert_eq!(w.unit(id).unwrap().attack_target, None);
+        assert_eq!(w.movement_waypoints(id), march, "lost march for {id:?}");
+    }
 }
 
 #[test]

@@ -91,3 +91,26 @@ fn an_enemy_in_sight_of_a_dense_crowd_blocks_an_obstacle() {
         Some(wall)
     );
 }
+
+#[test]
+fn a_defensive_formation_mate_chooses_within_its_own_leash() {
+    use aoe_core::CombatStance;
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let at = |x| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, 50)).unwrap();
+    let guard = world.spawn_militia(PlayerId(0), at(50)).unwrap();
+    world
+        .issue_stance(PlayerId(0), &[guard], CombatStance::Defensive)
+        .unwrap();
+    let outside = world.spawn_militia(PlayerId(1), at(59)).unwrap();
+    let inside = world.spawn_militia(PlayerId(1), at(55)).unwrap();
+    let mut area = world.acquisition_area(&world.unit(guard).unwrap()).unwrap();
+    // An idle mate at tile 58 reports both enemies. Its nearest contact is
+    // beyond the guard's defensive leash.
+    area.source = Goal::Unit(at(58), 0);
+    assert!(area.accepts(world.attack_goal(outside, PlayerId(0)).unwrap()));
+    assert_eq!(
+        world.acquire_target(&area, BuildingTargets::Unit).target,
+        Some(inside)
+    );
+}
