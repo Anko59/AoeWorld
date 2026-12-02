@@ -11,7 +11,8 @@ use crate::geometry::dist2;
 use crate::play::combat::CombatManager;
 use crate::play::combat::march::{Purpose, march};
 use crate::tests::fake::{
-    FakeWorld, base, building, enemy, marching, soldier, under_attack, with_context, with_task,
+    FakeWorld, base, building, enemy, marching, soldier, under_attack, unit_of, with_context,
+    with_task,
 };
 use crate::view::Unit;
 
@@ -140,6 +141,44 @@ fn test_damage_to_a_town_center_recalls_only_unengaged_soldiers() {
     world.tick += 20 * config.march_pause_seconds + 1;
     let seat = step(&world, &[], &mut board, &config);
     assert!(seat.formation_moves().is_empty());
+}
+
+#[test]
+fn test_reported_home_raid_focuses_the_hit_tile_when_only_the_attacker_is_in_view() {
+    let (mut world, hit) = raid(&[], 100, true);
+    world.visibility_fn = Some(Box::new(|_| Visibility::Unexplored));
+    let mut board = Blackboard::default();
+
+    step(&world, &[hit], &mut board, &Config::default());
+
+    assert_eq!(board.counter_owner, Some(2));
+    assert!(board.army_view_until > world.tick as i64);
+}
+
+#[test]
+fn a_supported_scout_engages_the_raider_that_is_chasing_it() {
+    let (mut units, buildings) = base(3);
+    units.retain(|unit| unit.id != 100);
+    units.push(Unit {
+        kind: UnitKind::Scout,
+        military: false,
+        ..marching(100, (52, 52))
+    });
+    units.push(unit_of(101, UnitKind::Scout, (51, 52)));
+    units.push(soldier(300, (53, 50)));
+    let mut world = FakeWorld::new(units, buildings);
+    let mut pursuer = raider(901, (54, 52));
+    pursuer.attack_target = Some(100);
+    world.enemies = vec![enemy(900, UnitKind::Archer, (51, 51)), pursuer];
+
+    let seat = step(&world, &[], &mut Blackboard::default(), &Config::default());
+
+    let scout_orders: Vec<_> = seat
+        .attacks()
+        .into_iter()
+        .filter(|&(id, _)| id == 100 || id == 101)
+        .collect();
+    assert_eq!(scout_orders, vec![(100, 901)]);
 }
 
 #[test]

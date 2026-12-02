@@ -5,6 +5,9 @@ use aoe_simulation::{GameWorld, RallyTarget};
 #[path = "tests/buildings.rs"]
 mod buildings;
 
+#[path = "tests/defence.rs"]
+mod defence;
+
 #[path = "tests/navy.rs"]
 mod navy;
 
@@ -55,6 +58,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
             viewer: PlayerId(player),
             primary: EntityId(0),
             ai: true,
+            watch_towns: false,
             rebuild: true,
         })
         .collect::<Vec<_>>();
@@ -258,6 +262,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         viewer: session.viewer,
         primary,
         ai: false,
+        watch_towns: false,
         rebuild: true,
     }];
     let world = service.world.read().await;
@@ -405,6 +410,7 @@ fn session_views_reuse_the_same_bounded_worker_pool_across_ticks() {
             viewer: PlayerId(player),
             primary: EntityId(u32::from(player)),
             ai: true,
+            watch_towns: false,
             fog_disabled: Some(world.fog_disabled()),
             rebuild: false,
         })

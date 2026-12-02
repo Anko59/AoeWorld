@@ -62,16 +62,18 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
 
 ### P1: features the owner could not see or use
 
-5. **AIs weaker than on 11-25** PARTIAL (#1266). Reachable construction sites and short defensive hops landed.
-   In the final eight-seat France comparison at minute 60, population rose from 550 to 623 and completed
-   buildings from 351 to 407. The matching scout incursion drew an order in 8.3 s instead of 5.3 s, and
-   responses fell from three of nine incursions to one of ten.
-   In the 99-seat Eurasia comparison through minute 33 (#1301), new defensive orders covered 24 of 54 incursions on
-   dev and 25 of 63 with the patch. Counting existing pursuit as well gives 28 of 54 and 29 of 63. Counter-attacks
-   fell from eight to five. A diagnostic replay of the patch found a visible pikeman near seat 13's starting Town
-   Center excluded from interception while the AI defended another settlement. A majority response rate and recovery
-   to the 11-25 counter-attack level remain open.
-6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299). Setup choices and seeded opponents
+5. **AIs weaker than on 11-25** PARTIAL (#1266, #1294, #1301). Reachable construction sites, short defensive hops,
+   villager shelter and counter-attacks landed. #1266's France comparison raised population from 550 to 623
+   and completed buildings from 351 to 407. An 8.1 s scout response came from the AI camera following
+   its army away from a town that could already see the scout. Rust seats now keep those visible contacts.
+   Through minute 60 on eight-seat France, new defence orders rose from 4 of 15 incursions to 6 of 11,
+   with a median of 0.5 s after first sight, down from 2.1 s. The same scout drew an order 0.3 s after sight.
+   In the 99-seat Eurasia comparison through minute 33, the median fell from 1.1 s to 0.6 s and new defensive
+   orders covered 24 of 54 incursions on dev and 25 of 63 with the patch (28 of 54 and 29 of 63 counting
+   existing pursuit). Counter-attacks fell from eight to five. A diagnostic replay found a visible pikeman near
+   seat 13's starting Town Center excluded from interception while the AI defended another settlement. A majority
+   response rate and recovery to the 11-25 counter-attack level remain open.
+6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299, #1302). Setup choices and seeded opponents
    carry through to visible names and emblems in play. Native art covers projectiles, architecture and train icons.
    Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit
    and building creation, movement and reload. Native stat research reaches stock and imported units. Team creation

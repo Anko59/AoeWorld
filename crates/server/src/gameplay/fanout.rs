@@ -28,6 +28,7 @@ pub(super) struct View {
     pub viewer: PlayerId,
     pub primary: EntityId,
     pub ai: bool,
+    pub watch_towns: bool,
     /// The session's building baseline cannot be advanced by change lists.
     pub rebuild: bool,
 }
@@ -211,6 +212,7 @@ fn build_session(
         viewer: view.viewer,
         primary: view.primary,
         region,
+        watch_towns: view.watch_towns,
     };
     let slots = frame.current(world, &lens, scratch);
     // The frame already holds each unit's owner and health this tick, so
@@ -392,6 +394,9 @@ pub(super) fn build(
         phases: [viewers_took, frame_took, done - frame_done],
     })
 }
+
+#[path = "fanout/defence.rs"]
+pub(super) mod defence;
 
 #[path = "fanout/nearby.rs"]
 mod nearby;

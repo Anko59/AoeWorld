@@ -24,7 +24,7 @@ impl GameWorld {
             .filter_map(|id| self.building(*id))
     }
     /// One player's buildings of one kind, ascending by id.
-    pub(crate) fn player_buildings_of(
+    pub fn player_buildings_of(
         &self,
         player: PlayerId,
         kind: BuildingKind,

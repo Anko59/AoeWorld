@@ -264,6 +264,9 @@ reserve and waiting for the server's count before adding another entry.
   and buildings so a bot pays only for what it can act on. When their spread
   exceeds the window, it centers on the living army's mean position: centering
   halfway between home and a distant army would hide the army's opponents.
+  Rust AI views also include fog-visible hostile units within the defence
+  radius of each completed Town Center. Terrain, fog and wildlife follow the
+  subscribed region.
 * **Rules tables.** `trainable(building)` lists the roster. `training_options(building, age, researched)`
   applies current age, prerequisites and unit-line upgrades. `unit_profile(kind)` gives the
   base line, age and combat roles. `unit_counter_bonus` and `unit_building_bonus` give

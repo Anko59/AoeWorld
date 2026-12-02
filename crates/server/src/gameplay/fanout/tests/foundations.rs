@@ -97,6 +97,7 @@ fn full_fanout_reveals_a_foundation_only_after_work_even_with_fog_disabled() {
         viewer,
         primary: worker,
         ai: false,
+        watch_towns: false,
         rebuild: false,
     });
     let has_plan = |states: &BTreeMap<PlayerId, ViewerState>, player| {

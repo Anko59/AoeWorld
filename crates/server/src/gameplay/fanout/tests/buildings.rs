@@ -13,6 +13,7 @@ pub(super) async fn capture_buildings(service: &crate::GameplayService, id: u64)
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
+        watch_towns: session.rust_ai,
         rebuild: session.rebuild_buildings,
     }];
     build(&world, &service.slots, &views, &changes, (None, 1)).unwrap()
