@@ -295,8 +295,10 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         0, // buildings (no production queues in the empty snapshot)
         0, // dispatch sites
         0, // dispatch cursor
-        0, // Vassal delivery histories
+        0, // Works reserve delivery histories
+        0, // province delivery histories
         0, // units
+        0, // offices
         0, // formations
         0, // animals
         0, // relics on the ground

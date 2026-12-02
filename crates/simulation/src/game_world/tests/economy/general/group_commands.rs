@@ -84,3 +84,36 @@ fn implicit_army_members_count_toward_the_attack_selection_limit() {
     assert!(w.unit(g).unwrap().attack_target.is_none());
     assert!(w.unit(a).unwrap().attack_target.is_none());
 }
+
+#[test]
+fn an_army_surveys_new_contacts_after_its_explicit_attack_ends() {
+    let (mut w, _) = setup();
+    w.set_fog_disabled(true);
+    let owner = PlayerId(0);
+    soldier(&mut w, UnitKind::Militia, 103, 103);
+    let general = soldier(&mut w, UnitKind::General, 103, 104);
+    let target = w
+        .spawn_kind(PlayerId(1), UnitKind::Knight, at(108, 104))
+        .unwrap();
+    w.issue_player_attack(owner, &[general], target).unwrap();
+    assert_eq!(w.unit(general).unwrap().attack_target, Some(target));
+    w.kill_unit(w.lookup[&target]);
+    w.remove_unit(target);
+    advance(&mut w, 20);
+    assert!(w.unit(general).unwrap().attack_target.is_none());
+
+    w.spawn_kind(PlayerId(1), UnitKind::Knight, at(111, 104))
+        .unwrap();
+    advance(&mut w, 20);
+    let tactics = w
+        .office_held_by(crate::OfficeRank::Centurion, general)
+        .unwrap();
+    assert!(
+        tactics
+            .last_report
+            .as_ref()
+            .and_then(|report| report.threat)
+            .is_some(),
+        "the attack is finished and the tactical office must report the new contact"
+    );
+}
