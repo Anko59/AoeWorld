@@ -191,6 +191,7 @@ impl GameWorld {
             town_bells: self.economy.town_bells.iter().copied().collect(),
             combat_records: self.combat.records.checkpoint(self.projectiles()),
             offices: self.economy.offices.snapshot(),
+            navy: self.fleet_checkpoint(),
         };
         Some(snapshot.retimed(self.config.tick_hz, REFERENCE_HZ))
     }
@@ -370,6 +371,9 @@ impl GameWorld {
         // Reissued unit orders reconstruct routes and UI controls. The
         // checkpoint owns the offices' original parent and player intents.
         self.economy.offices = offices;
+        if !self.restore_fleet(&snapshot.navy) {
+            return Err(SnapshotError::Offices);
+        }
         self.order_diagnostics.restoring_jobs = false;
         self.rebind_trade_units();
         self.combat

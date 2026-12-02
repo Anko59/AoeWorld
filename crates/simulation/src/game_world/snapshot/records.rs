@@ -37,6 +37,7 @@ pub struct WorldSnapshot {
     pub(crate) office_income: super::super::office::OfficeIncome,
     pub units: Vec<UnitRecord>,
     pub(crate) offices: Vec<crate::Office>,
+    pub(crate) navy: super::super::navy::FleetCheckpoint,
     pub formations: Vec<FormationRecord>,
     pub animals: Vec<AnimalRecord>,
     pub(crate) relics: super::super::relics::Relics,

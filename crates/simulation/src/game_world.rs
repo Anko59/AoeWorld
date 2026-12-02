@@ -40,6 +40,7 @@ mod movement_step;
 #[path = "game_world/navy/mod.rs"]
 mod navy;
 mod office;
+pub use navy::NavyGoal;
 pub use office::{
     ArmyGoal, Goal, Intent, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat,
     Territory, WorksGoal,

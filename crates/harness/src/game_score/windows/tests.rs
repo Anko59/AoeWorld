@@ -115,6 +115,7 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
             sample.buildings_born = born;
             sample.technologies_researched = born * 2;
             sample.works_defences_repaired = tick / 5;
+            sample.navy_passengers_landed = tick / 2;
         });
     }
     let found = service(run.record(), 5, 10).expect("a window");
@@ -125,6 +126,7 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
     assert_eq!(found.size.buildings_produced, 6);
     assert_eq!(found.size.technologies_researched, 12);
     assert_eq!(found.size.works_defences_repaired, 1);
+    assert_eq!(found.size.navy_passengers_landed, 3);
     assert_eq!(found.diplomacy_messages, 3);
     assert_eq!(found.diplomacy_flares, 3);
 }
