@@ -23,6 +23,8 @@ async fn human_flare_view_is_allied_without_revealing_the_signalled_tile() {
     let frame = view(&world, &service.slots, player, 4, false, None).unwrap();
     assert_eq!(frame.flares.len(), 1);
     assert_eq!((frame.flares[0].player, frame.flares[0].tile), (ally, tile));
+    let ai_frame = view(&world, &service.slots, player, 4, true, None).unwrap();
+    assert_eq!(ai_frame.flares, frame.flares);
     assert_eq!(world.visibility(player, tile), TileVisibility::Unexplored);
 
     world
@@ -30,6 +32,15 @@ async fn human_flare_view_is_allied_without_revealing_the_signalled_tile() {
         .unwrap();
     let frame = view(&world, &service.slots, player, 4, false, None).unwrap();
     assert!(frame.flares.is_empty());
+    assert!(
+        view(&world, &service.slots, player, 4, true, None)
+            .unwrap()
+            .flares
+            .is_empty()
+    );
+    let sender = view(&world, &service.slots, ally, 4, true, None).unwrap();
+    assert_eq!(sender.flares, ai_frame.flares);
+    aoe_protocol::encode_gameplay_server(&GameplayServerMessage::Diplomacy(sender)).unwrap();
 }
 
 #[tokio::test]
