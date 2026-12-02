@@ -10,7 +10,6 @@ use super::buildorder;
 use crate::blackboard::Plan;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, nearest};
-use crate::roster::building_price;
 use crate::view::{Node, Tile, Unit};
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
@@ -56,10 +55,13 @@ pub fn place(
     radius: Option<i32>,
     gap: i32,
 ) -> Done<bool> {
-    if builders.is_empty() || ctx.board.cooling("world-limit:build", ctx.tick) {
+    if builders.is_empty()
+        || !ctx.building_available(kind)
+        || ctx.board.cooling("world-limit:build", ctx.tick)
+    {
         return Ok(false);
     }
-    let cost = building_price(kind);
+    let cost = ctx.building_price(kind);
     if !ctx.can_afford(cost) {
         return Ok(false);
     }
@@ -135,7 +137,7 @@ pub fn ensure_camp(
         return Ok(false);
     }
     // Saving wood is not a failed site: do not cancel that budget's priority.
-    if !ctx.can_afford(building_price(kind)) {
+    if !ctx.can_afford(ctx.building_price(kind)) {
         return Ok(false);
     }
     let placed = place(ctx, kind, node.tile(), &[builder], Some(7), 0)?;
@@ -306,7 +308,7 @@ pub fn fund_market(ctx: &mut Context<'_>) -> Done {
         let have = ctx.economy.as_ref().map_or(0, |e| i64::from(e.wood));
         let free = (have - i64::from(ctx.spent[1]) - i64::from(ctx.config.expansion_wood_float))
             .max(0) as u32;
-        ctx.reserve([0, free.min(building_price(market)[1]), 0, 0]);
+        ctx.reserve([0, free.min(ctx.building_price(market)[1]), 0, 0]);
     }
     Ok(())
 }
@@ -329,7 +331,7 @@ pub fn production(ctx: &mut Context<'_>, only: Option<BuildingKind>) -> Done {
         {
             continue;
         }
-        let cost = building_price(kind);
+        let cost = ctx.building_price(kind);
         let first_barracks = ctx.feudal()
             && kind == BuildingKind::Barracks
             && buildorder::unpaid_age_up_barracks(ctx);

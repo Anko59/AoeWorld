@@ -67,7 +67,7 @@ pub fn best_recruit(
         if ctx.board.blocked_units.contains(&format!("{kind:?}")) || !can_recruit(ctx, kind) {
             continue;
         }
-        let row = profile(kind);
+        let row = ctx.unit_profile(kind);
         let mut weight = match preferences {
             Some(list) => list
                 .iter()
@@ -75,6 +75,12 @@ pub fn best_recruit(
                 .map_or(config.army_line_weight, |(_, w)| *w),
             None => config.army_line_weight,
         };
+        if let (Some(civ), Some(economy)) = (ctx.civilisation(), &ctx.economy) {
+            weight *= 1.0 + config.civilisation_army_bias * civ.unit_advantage(kind, economy.age);
+            if civ.is_castle_unit(kind) {
+                weight += config.civilisation_unique_weight;
+            }
+        }
         if enemy_size > 0 {
             let cap = config.army_counter_bonus_cap;
             let counter: f64 = enemies
@@ -99,7 +105,7 @@ pub fn best_recruit(
 
 /// Leave enough food to support the current army before adding to it.
 pub fn can_recruit(ctx: &Context<'_>, kind: UnitKind) -> bool {
-    let cost = price(kind);
+    let cost = ctx.unit_price(kind);
     ctx.can_afford(cost)
         && (!rules::unit_needs_food_upkeep(kind) || has_army_supplies(ctx, cost[0]))
 }

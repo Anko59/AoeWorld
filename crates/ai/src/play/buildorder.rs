@@ -5,10 +5,9 @@
 //! then at about twenty villagers save 500 food and click Feudal Age. Feudal
 //! Age: Barracks, Archery Range, Blacksmith, the economy upgrades and a mixed
 //! army. The managers only *execute* this plan.
-use aoe_sdk::{BuildingKind, Tech};
+use aoe_sdk::{Age, BuildingKind, Tech};
 
 use crate::context::Context;
-use crate::roster::building_price;
 
 /// At least two different kinds of these must stand before Feudal Age.
 pub const FEUDAL_REQUIREMENT: [BuildingKind; 5] = [
@@ -124,7 +123,7 @@ pub fn castle_prerequisite_wood(ctx: &Context<'_>) -> u32 {
     }
     let reserve = ctx.config.wood_reserve;
     if unpaid_age_up_barracks(ctx) {
-        return building_price(BuildingKind::Barracks)[1] + reserve;
+        return ctx.building_price(BuildingKind::Barracks)[1] + reserve;
     }
     if castle_requirement_kinds(ctx) >= 2 || emergency_defence(ctx) {
         return 0;
@@ -133,10 +132,10 @@ pub fn castle_prerequisite_wood(ctx: &Context<'_>) -> u32 {
     if placed_among(&placed, &CASTLE_REQUIREMENT) >= 2 {
         return 0;
     }
-    [BuildingKind::ArcheryRange, BuildingKind::Blacksmith]
+    [feudal_producer(ctx), BuildingKind::Blacksmith]
         .into_iter()
-        .filter(|k| !placed.contains(k))
-        .map(|k| building_price(k)[1])
+        .filter(|k| ctx.building_available(*k) && !placed.contains(k))
+        .map(|k| ctx.building_price(k)[1])
         .min()
         .unwrap_or(0)
         + reserve
@@ -180,6 +179,22 @@ pub fn wants_castle_food(ctx: &Context<'_>) -> bool {
     ctx.feudal() && !ctx.castle() && ctx.villagers.len() >= ctx.config.castle_villagers as usize
 }
 
+pub fn castle_gold_goal(ctx: &Context<'_>) -> u32 {
+    let upgrade = if ctx.civilisation().is_some() {
+        ctx.specialist_producer(Age::Castle).and_then(|producer| {
+            ctx.technologies()
+                .iter()
+                .find(|row| {
+                    row.age == Age::Castle && row.building == producer && !row.upgrades.is_empty()
+                })
+                .map(|row| row.tech)
+        })
+    } else {
+        Some(Tech::Crossbowman)
+    };
+    ctx.research_price(Tech::CastleAge)[2] + upgrade.map_or(0, |tech| ctx.research_price(tech)[2])
+}
+
 pub fn wants_loom(ctx: &Context<'_>) -> bool {
     ctx.villagers.len() >= ctx.config.loom_villagers as usize
 }
@@ -217,7 +232,7 @@ pub fn farm_wood_reserve(ctx: &Context<'_>) -> u32 {
         || ctx.villagers.len() >= ctx.config.feudal_villagers as usize
         || researching_age(ctx, Tech::FeudalAge);
     let barracks = if advancing && !barracks_placed(ctx) {
-        building_price(BuildingKind::Barracks)[1]
+        ctx.building_price(BuildingKind::Barracks)[1]
     } else {
         0
     };
@@ -235,7 +250,7 @@ pub fn imperial_prerequisite_wood(ctx: &Context<'_>) -> u32 {
     IMPERIAL_BUILDINGS
         .into_iter()
         .filter(|k| !placed.contains(k))
-        .map(|k| building_price(k)[1])
+        .map(|k| ctx.building_price(k)[1])
         .min()
         .unwrap_or(0)
         + ctx.config.wood_reserve
@@ -273,10 +288,10 @@ pub fn next_stone_cost(ctx: &Context<'_>) -> u32 {
             && ctx.villagers.len() >= ctx.config.expand_villagers as usize
             && centers < wanted_centers(ctx))
     {
-        return building_price(BuildingKind::TownCenter)[3];
+        return ctx.building_price(BuildingKind::TownCenter)[3];
     }
     if ctx.castle() && planned_count(ctx, BuildingKind::Castle) < wanted_castles(ctx) {
-        return building_price(BuildingKind::Castle)[3];
+        return ctx.building_price(BuildingKind::Castle)[3];
     }
     0
 }
@@ -291,7 +306,7 @@ pub fn wants_urgent_market(ctx: &Context<'_>) -> bool {
     let (gold, stone) = (eco.gold, eco.stone);
     let next_bill = next_stone_cost(ctx);
     let center_shortage =
-        next_bill == building_price(BuildingKind::TownCenter)[3] && stone < next_bill;
+        next_bill == ctx.building_price(BuildingKind::TownCenter)[3] && stone < next_bill;
     let established = ctx.army.len() + ctx.led.len() >= ctx.config.imperial_army_min as usize;
     gold < ctx.config.market_stone_gold_floor
         || center_shortage
@@ -316,11 +331,12 @@ pub fn wanted_buildings(ctx: &Context<'_>) -> Vec<(BuildingKind, usize)> {
         return vec![(BuildingKind::Barracks, 1)];
     }
     let centers = ctx.count(BuildingKind::TownCenter, true);
+    let opening_site = feudal_producer(ctx);
     // Finish the Blacksmith before expanding production so the second Castle
     // prerequisite does not compete with another Barracks for construction wood.
     let mut wants = vec![
         (BuildingKind::Barracks, 1),
-        (BuildingKind::ArcheryRange, 1),
+        (opening_site, 1),
         (BuildingKind::Blacksmith, 1),
     ];
     let market_needed = villagers >= 24;
@@ -329,7 +345,12 @@ pub fn wanted_buildings(ctx: &Context<'_>) -> Vec<(BuildingKind, usize)> {
         wants.push((BuildingKind::Market, 1));
     }
     if ctx.castle() || researching_age(ctx, Tech::CastleAge) {
-        wants.insert(2, (BuildingKind::Stable, (centers / 2).max(1)));
+        let complement = if opening_site == BuildingKind::Stable {
+            BuildingKind::ArcheryRange
+        } else {
+            BuildingKind::Stable
+        };
+        wants.insert(2, (complement, (centers / 2).max(1)));
     }
     if super::relics::monastery_anchor(ctx).is_some() {
         wants.insert(2, (BuildingKind::Monastery, 1));
@@ -354,5 +375,23 @@ pub fn wanted_buildings(ctx: &Context<'_>) -> Vec<(BuildingKind, usize)> {
     if market_needed && !urgent_market {
         wants.push((BuildingKind::Market, 1));
     }
+    if villagers >= 22
+        && let Some(specialist) =
+            ctx.specialist_producer(ctx.economy.as_ref().map_or(Age::Feudal, |eco| eco.age))
+    {
+        let count = cfg.civilisation_specialist_producers.max(centers);
+        wants.insert(3, (specialist, count));
+    }
+    wants.retain(|(kind, _)| ctx.building_available(*kind));
     wants
+}
+
+fn feudal_producer(ctx: &Context<'_>) -> BuildingKind {
+    if ctx.specialist_producer(Age::Feudal) == Some(BuildingKind::Stable)
+        || !ctx.building_available(BuildingKind::ArcheryRange)
+    {
+        BuildingKind::Stable
+    } else {
+        BuildingKind::ArcheryRange
+    }
 }

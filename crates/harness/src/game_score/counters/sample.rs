@@ -62,6 +62,7 @@ pub(in crate::game_score) struct RouteTotals {
 pub(in crate::game_score) struct Sample {
     pub tick: u64,
     pub units: u64,
+    pub castle_unique_units: u64,
     pub buildings: u64,
     pub visible_tiles: u64,
     pub villagers: u64,
@@ -113,6 +114,7 @@ pub(in crate::game_score) fn capture(
     Sample {
         tick: world.tick().0,
         units: census.units,
+        castle_unique_units: census.castle_unique_units,
         buildings: world.buildings().count() as u64,
         visible_tiles: world.visible_tile_count(),
         villagers: census.villagers,

@@ -1,7 +1,6 @@
 //! Use the same fog-filtered relic orders as a person playing the match.
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::dist2;
-use crate::roster::price;
 use crate::view::Tile;
 use aoe_sdk::{BuildingKind, EntityId, Order, RelicAction, UnitKind};
 
@@ -131,7 +130,7 @@ pub fn step(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
             .min();
         if let Some((_, site)) = train
             && crate::roster::can_recruit(ctx, UnitKind::Monk)
-            && ctx.try_spend(price(UnitKind::Monk))?
+            && ctx.try_spend(ctx.unit_price(UnitKind::Monk))?
         {
             ctx.order_or_stop(
                 "train",

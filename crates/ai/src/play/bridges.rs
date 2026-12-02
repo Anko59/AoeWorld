@@ -5,7 +5,6 @@ use aoe_sdk::{Age, BuildingKind, EntityId, Order, TileCoord, UnitTask};
 use crate::blackboard::Plan;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, nearest};
-use crate::roster::building_price;
 use crate::view::Unit;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -69,7 +68,9 @@ impl BridgeManager {
             return Ok(());
         }
         let count = (end.0 - start.0).abs().max((end.1 - start.1).abs()) - 1;
-        let cost = building_price(BuildingKind::Bridge).map(|n| n * count.max(0) as u32);
+        let cost = ctx
+            .building_price(BuildingKind::Bridge)
+            .map(|n| n * count.max(0) as u32);
         if !ctx.can_afford(cost) {
             return Ok(());
         }

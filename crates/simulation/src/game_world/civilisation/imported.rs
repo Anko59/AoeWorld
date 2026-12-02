@@ -8,6 +8,8 @@ pub(crate) mod effects;
 pub use browser::{NativeBrowserBuilding, NativeBrowserContent, NativeBrowserSeat};
 pub use effects::{NativeStatChange, NativeUnitEffect, NativeUnitStat};
 
+pub(super) const BUILT_IN_TECHS: u128 = (1_u128 << Tech::ALL.len()) - 1;
+
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct ImportedUnit {
     pub native_id: u16,
@@ -131,10 +133,11 @@ impl crate::GameWorld {
         kind: UnitKind,
         researched: u128,
     ) -> u8 {
-        self.imported_unit_stats(player, kind).map_or_else(
-            || crate::unit_combat(kind).los,
-            |row| effects::line_of_sight(row.combat.los, &row.stat_effects, researched),
-        )
+        self.imported_unit_with_research(player, kind, researched)
+            .map_or_else(
+                || crate::unit_combat(kind).los,
+                |(row, known)| effects::line_of_sight(row.combat.los, &row.stat_effects, known),
+            )
     }
 
     pub(crate) fn native_attack_ranges(
@@ -143,12 +146,13 @@ impl crate::GameWorld {
         stats: &UnitCombat,
     ) -> (i64, i64) {
         use aoe_core::FIXED_SUBUNITS_PER_TILE as TILE;
+        let researched = || self.player_economy(player).map_or(0, |p| p.researched);
         if stats.kind.is_imported()
-            && let Some(native) = self.imported_unit_stats(player, stats.kind)
+            && let Some((native, researched)) =
+                self.imported_unit_with_research(player, stats.kind, researched())
         {
             let tile = i64::from(TILE);
             let [minimum, maximum] = native.range_hundredths.map(i64::from);
-            let researched = self.player_economy(player).map_or(0, |p| p.researched);
             let maximum = effects::value(
                 &native.stat_effects,
                 NativeUnitStat::Range,

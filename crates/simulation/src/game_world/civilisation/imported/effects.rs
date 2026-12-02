@@ -147,10 +147,11 @@ pub(super) fn line_of_sight(base: u8, effects: &[NativeUnitEffect], researched: 
 
 impl GameWorld {
     pub(crate) fn unit_max_hit_points(&self, player: PlayerId, kind: UnitKind) -> u16 {
+        let researched = || self.player_economy(player).map_or(0, |p| p.researched);
         if kind.is_imported()
-            && let Some(row) = self.imported_unit_stats(player, kind)
+            && let Some((row, researched)) =
+                self.imported_unit_with_research(player, kind, researched())
         {
-            let researched = self.player_economy(player).map_or(0, |p| p.researched);
             return hit_points(row.combat.hp, &row.stat_effects, researched);
         }
         let base = self
@@ -161,8 +162,7 @@ impl GameWorld {
         if effects.is_empty() {
             return base;
         }
-        let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        hit_points(base, effects, researched)
+        hit_points(base, effects, researched())
     }
 
     pub(crate) fn refresh_imported_research(
@@ -172,11 +172,13 @@ impl GameWorld {
         researched: u128,
         changed: &mut Vec<EntityId>,
     ) {
-        let profiles = self.civilisation_rules(player).into_iter().chain(
+        let own = self.civilisation_rules(player);
+        let profiles = own.into_iter().chain(
             self.economy
                 .civilisations
                 .iter()
                 .flatten()
+                .filter(|_| !tech.is_imported())
                 .map(|seat| &seat.rules),
         );
         let mut seen = [false; 256];
@@ -190,7 +192,14 @@ impl GameWorld {
             for effect in row.stat_effects.iter().filter(|effect| effect.tech == tech) {
                 match effect.stat {
                     NativeUnitStat::HitPoints => {
-                        hp[index] = hit_points(row.combat.hp, &row.stat_effects, researched)
+                        let mask = if own
+                            .is_some_and(|rules| rules.imported_unit(row.combat.kind).is_some())
+                        {
+                            researched
+                        } else {
+                            researched & super::BUILT_IN_TECHS
+                        };
+                        hp[index] = hit_points(row.combat.hp, &row.stat_effects, mask)
                     }
                     NativeUnitStat::LineOfSight => sight[index] = true,
                     _ => {}

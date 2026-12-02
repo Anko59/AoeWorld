@@ -133,6 +133,7 @@ fn imported_unit_uses_each_training_sites_time_and_elite_research() {
             .count(),
         2
     );
+    assert_eq!(world.state_census().castle_unique_units, 2);
     world.economy.players.get_mut(&player).unwrap().age = Age::Imperial;
     world.issue_research(player, castle, upgrade).unwrap();
     world.issue_train(player, range, base).unwrap();
@@ -147,6 +148,7 @@ fn imported_unit_uses_each_training_sites_time_and_elite_research() {
             .count(),
         3
     );
+    assert_eq!(world.state_census().castle_unique_units, 3);
     assert!(!world.units().any(|u| u.kind == base));
 }
 

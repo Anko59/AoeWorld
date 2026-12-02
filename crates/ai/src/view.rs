@@ -280,10 +280,7 @@ impl From<aoe_sdk::Economy> for Economy {
             population: economy.population(),
             population_cap: economy.population_cap(),
             age: economy.age(),
-            researched: Tech::ALL
-                .into_iter()
-                .filter(|tech| economy.has_researched(*tech))
-                .collect(),
+            researched: economy.researched().collect(),
             wood_price: prices.wood,
             food_price: prices.food,
             stone_price: prices.stone,
@@ -298,6 +295,12 @@ pub trait View {
     fn tick_hz(&self) -> u32;
     fn map_size(&self) -> (i32, i32);
     fn me(&self) -> Option<u16>;
+    fn civilisation(&self) -> Option<&aoe_sdk::rules::Civilisation> {
+        None
+    }
+    fn primary_unit_id(&self) -> Option<u32> {
+        None
+    }
     fn economy(&self) -> Option<Economy>;
     fn my_units(&self) -> Vec<Unit>;
     fn my_buildings(&self) -> Vec<Building>;

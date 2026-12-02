@@ -9,3 +9,6 @@ description = "The everyday computer player in Rust: the Python AI's strategy, p
 [dependencies]
 aoe-core.workspace = true
 aoe-sdk = { path = "../sdk" }
+
+[dev-dependencies]
+aoe-simulation.workspace = true

@@ -18,7 +18,6 @@ use crate::play::management::ManagementManager;
 use crate::play::naval::NavalManager;
 use crate::play::scouting::ScoutManager;
 use crate::play::{buildorder, constructor, market, military, research};
-use crate::roster::profile;
 use crate::seat::Seat;
 use crate::view::{Tile, View};
 use crate::worker_view::survey_workers;
@@ -58,7 +57,7 @@ impl Brain {
                 .army
                 .iter()
                 .chain(&ctx.led)
-                .filter(|u| u.alive && profile(u.kind).age == Age::Castle)
+                .filter(|u| u.alive && ctx.unit_profile(u.kind).age == Age::Castle)
                 .count();
             peak(ctx.board, "castle_units_peak", castle_units);
         }
@@ -125,6 +124,7 @@ fn run_managers(ctx: &mut Context<'_>) {
     }
     run(ctx, 2, research::step);
     run(ctx, 1, market::step);
+    run(ctx, 1, military::train_first_castle_unit);
     run(ctx, 14, |c| CombatManager::default().step(c));
     run(ctx, 2, |c| {
         ManagementManager::default().lead(c, &CombatManager::default())

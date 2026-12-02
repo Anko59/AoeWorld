@@ -47,6 +47,11 @@ impl Mirror {
         &self.world
     }
 
+    /// Add the public rules of the slot this mirror joined.
+    pub fn set_civilisation(&mut self, rules: crate::rules::Civilisation) {
+        self.world.civilisation = Some(Arc::new(rules));
+    }
+
     pub fn policy(&self) -> ViewPolicy {
         self.policy
     }

@@ -5,7 +5,6 @@ use aoe_sdk::{BuildingKind, EntityId, Order, RallyTarget, ResourceKind, UnitKind
 use super::buildorder;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::dist2;
-use crate::roster::price;
 use crate::view::Node;
 
 pub fn train_villagers(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
@@ -70,7 +69,7 @@ pub fn train_villagers(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted
         while queue < ctx.config.town_center_queue as usize
             && ctx.free_population() > 0
             && ctx.villagers.len() + queued < target
-            && ctx.try_spend(price(UnitKind::Villager))?
+            && ctx.try_spend(ctx.unit_price(UnitKind::Villager))?
         {
             let order = Order::Train {
                 building: EntityId(center.id),

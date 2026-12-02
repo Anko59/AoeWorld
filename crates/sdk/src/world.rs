@@ -33,6 +33,7 @@ pub struct World {
     pub(crate) map_hash: Option<[u8; 32]>,
     pub(crate) me: Option<PlayerId>,
     pub(crate) primary: EntityId,
+    pub(crate) civilisation: Option<Arc<crate::rules::Civilisation>>,
     /// The subscription revision this model accepts messages for.
     pub(crate) subscription: u64,
     pub(crate) units: BTreeMap<EntityId, GameplayUnitState>,
@@ -85,6 +86,7 @@ impl World {
             map_hash: *map_content_hash,
             me: None,
             primary: *primary_unit_id,
+            civilisation: None,
             subscription: 0,
             units: BTreeMap::new(),
             buildings: BTreeMap::new(),

@@ -109,6 +109,34 @@ impl CivilisationRules {
             self.bonuses.age_unit_effects.insert(kind, effects);
         }
     }
+
+    /// Native work rate with this civilisation's own bonuses, in parts per 10,000.
+    pub fn own_gather_multiplier(&self, source: GatherSource) -> u32 {
+        let index = source.index();
+        multiply(
+            self.bonuses.personal_gather[index].unwrap_or(BASE),
+            self.bonuses.team_gather[index].unwrap_or(BASE),
+        )
+    }
+
+    /// Public baseline with passive age effects. Researched combat upgrades
+    /// other than the age transitions are supplied separately by the player.
+    pub fn passive_combat(&self, kind: UnitKind, age_techs: u128) -> UnitCombat {
+        let base = self
+            .unit(kind)
+            .copied()
+            .unwrap_or(*crate::unit_combat(kind));
+        let effects = self.imported_unit(kind).map_or_else(
+            || {
+                self.bonuses
+                    .age_unit_effects
+                    .get(&kind)
+                    .map_or(&[][..], Vec::as_slice)
+            },
+            |unit| unit.stat_effects.as_slice(),
+        );
+        imported::effects::project(base, effects, age_techs)
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]

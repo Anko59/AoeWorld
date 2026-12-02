@@ -1,18 +1,59 @@
 //! Compose an army from completed production buildings and rally it
 //! (`ai/aoe_ai/play/military.py`).
-use aoe_sdk::{EntityId, Order, RallyTarget, TileCoord, UnitKind, WorldPosition};
+use aoe_sdk::{BuildingKind, EntityId, Order, RallyTarget, TileCoord, UnitKind, WorldPosition};
 
 use super::buildorder;
 use super::combat::march::{Purpose, march};
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{clamp_tile, dist, nearest};
-use crate::roster::{
-    best_recruit, has_army_supplies, land_producers, land_soldier, options, price, profile,
-    visible_composition,
-};
+use crate::roster::{best_recruit, has_army_supplies, profile, visible_composition};
 use crate::view::Tile;
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
+
+/// Give the first Castle troops access to the stockpile before recruiting
+/// management units or spending on ordinary barracks and stable queues.
+pub fn train_first_castle_unit(ctx: &mut Context<'_>) -> Done {
+    let (Some(civ), Some(economy)) = (ctx.civilisation(), &ctx.economy) else {
+        return Ok(());
+    };
+    if !ctx.castle()
+        || ctx.hold_military_training
+        || ctx.free_population() == 0
+        || ctx.board.cooling("world-limit:train", ctx.tick)
+    {
+        return Ok(());
+    }
+    let Some(castle) = ctx.buildings.iter().find(|building| {
+        building.kind == BuildingKind::Castle
+            && building.complete
+            && building.queue_length < ctx.config.army_training_queue as usize
+            && building.queued_technologies.is_empty()
+            && !ctx.draining.contains(&building.id)
+            && !ctx.board.tracked.values().any(|tracked| {
+                matches!(tracked.order, Order::Train { building: site, .. } if site.0 == building.id)
+            })
+    }) else {
+        return Ok(());
+    };
+    let options = ctx.training_options(BuildingKind::Castle, economy.age);
+    let have = ctx.combat_lines();
+    let choices: Vec<_> = options
+        .into_iter()
+        .filter(|&kind| {
+            civ.is_castle_unit(kind)
+                && ctx.land_soldier(kind)
+                && have.get(ctx.unit_profile(kind).line)
+                    < ctx.config.civilisation_castle_opening_units
+        })
+        .collect();
+    if let Some(kind) = best_recruit(ctx, &choices, have, &Default::default(), None, None) {
+        let id = castle.id;
+        queue(ctx, id, kind)?;
+        ctx.draining.insert(id);
+    }
+    Ok(())
+}
 
 /// Queue soldiers at the finished production buildings, least represented line first.
 pub fn train(ctx: &mut Context<'_>) -> Done {
@@ -62,7 +103,7 @@ pub fn train(ctx: &mut Context<'_>) -> Done {
     let trainers: Vec<_> = ctx
         .buildings
         .iter()
-        .filter(|b| land_producers().contains(&b.kind) && b.complete)
+        .filter(|b| b.complete && ctx.land_producer(b.kind))
         .cloned()
         .collect();
     if trainers.is_empty() {
@@ -87,11 +128,22 @@ pub fn train(ctx: &mut Context<'_>) -> Done {
         .find(|b| Some(b.id) == ctx.board.attack_target)
         .or_else(|| nearest(&known, home, |b| b.center()));
     let target_kind = target.map(|b| b.kind);
-    for offset in 0..trainers.len() {
+    let mut order: Vec<_> = (start..trainers.len()).chain(0..start).collect();
+    if let Some(civ) = ctx.civilisation() {
+        let specialist = ctx.specialist_producer(eco.age);
+        let castle_first = civ.has_training(BuildingKind::Castle, |kind| civ.is_castle_unit(kind));
+        order.sort_by_key(|&index| {
+            let site = trainers[index].kind;
+            (
+                !(castle_first && site == BuildingKind::Castle),
+                Some(site) != specialist,
+            )
+        });
+    }
+    for index in order {
         if ctx.orders >= ctx.order_limit {
             return Ok(());
         }
-        let index = (start + offset) % trainers.len();
         let building = &trainers[index];
         ctx.board.military_cursor = index + 1;
         if building.queue_length >= cfg.army_training_queue as usize
@@ -103,22 +155,28 @@ pub fn train(ctx: &mut Context<'_>) -> Done {
         if ctx.free_population() <= 0 {
             return Ok(());
         }
-        let roster = options(building.kind, eco.age, &eco.researched);
+        let roster = ctx.training_options(building.kind, eco.age);
         let mut choices: Vec<UnitKind> = roster
             .iter()
             .copied()
-            .filter(|kind| land_soldier(*kind))
+            .filter(|kind| ctx.land_soldier(*kind))
             .collect();
         if !ctx.castle() {
             // The Feudal opening spends its early income on its core lines.
-            choices.retain(|kind| mix.iter().any(|(line, _)| *line == profile(*kind).line));
+            choices.retain(|kind| {
+                mix.iter()
+                    .any(|(line, _)| *line == ctx.unit_profile(*kind).line)
+                    || ctx.civilisation().is_some_and(|civ| {
+                        civ.unit_advantage(*kind, eco.age) > cfg.civilisation_min_advantage
+                    })
+            });
             if ctx.board.blocked_units.contains("Spearman") && choices.contains(&UnitKind::Spearman)
             {
                 choices.extend(
                     roster
                         .iter()
                         .copied()
-                        .filter(|kind| profile(*kind).line == UnitKind::Militia),
+                        .filter(|kind| ctx.unit_profile(*kind).line == UnitKind::Militia),
                 );
             }
         }
@@ -126,29 +184,38 @@ pub fn train(ctx: &mut Context<'_>) -> Done {
         if kind.is_none()
             && !ctx.castle()
             && !choices.is_empty()
-            && choices.iter().all(|unit| price(*unit)[1] > eco.wood)
+            && choices
+                .iter()
+                .all(|unit| ctx.unit_price(*unit)[1] > eco.wood)
         {
             // The Barracks can still train from food and gold while timber recovers.
             let infantry: Vec<UnitKind> = roster
                 .iter()
                 .copied()
-                .filter(|unit| profile(*unit).line == UnitKind::Militia)
+                .filter(|unit| ctx.unit_profile(*unit).line == UnitKind::Militia)
                 .collect();
             kind = best_recruit(ctx, &infantry, &have, &enemies, target_kind, Some(&mix[..]));
         }
         let Some(kind) = kind else {
             continue;
         };
-        ctx.spend(price(kind))?;
-        let order = Order::Train {
-            building: EntityId(building.id),
-            kind,
-        };
-        ctx.order_or_stop("train", order)?;
-        ctx.queued += 1;
-        have.add(profile(kind).line, 1);
-        ctx.board.bump("army_queued");
+        queue(ctx, building.id, kind)?;
+        have.add(ctx.unit_profile(kind).line, 1);
     }
+    Ok(())
+}
+
+fn queue(ctx: &mut Context<'_>, building: u32, kind: UnitKind) -> Done {
+    ctx.spend(ctx.unit_price(kind))?;
+    ctx.order_or_stop(
+        "train",
+        Order::Train {
+            building: EntityId(building),
+            kind,
+        },
+    )?;
+    ctx.queued += 1;
+    ctx.board.bump("army_queued");
     Ok(())
 }
 
@@ -192,7 +259,7 @@ fn rally_production(ctx: &mut Context<'_>) -> Done {
     let trainers: Vec<_> = ctx
         .buildings
         .iter()
-        .filter(|b| b.complete && land_producers().contains(&b.kind))
+        .filter(|b| b.complete && ctx.land_producer(b.kind))
         .cloned()
         .collect();
     if trainers.is_empty() {

@@ -206,9 +206,10 @@ impl GameWorld {
                 self.config.move_speed_subunits_per_tick_denominator,
             );
         }
+        let researched = economy.map_or(0, |p| p.researched);
         let imported = economy.and_then(|seat| {
             kind.is_imported()
-                .then(|| self.imported_unit_stats(seat.player, kind))
+                .then(|| self.imported_unit_with_research(seat.player, kind, researched))
                 .flatten()
         });
         let stats = imported.map_or_else(
@@ -218,7 +219,7 @@ impl GameWorld {
                     |seat| self.base_unit_stats(seat.player, kind),
                 )
             },
-            |row| &row.combat,
+            |(row, _)| &row.combat,
         );
         if kind == UnitKind::FishingShip && stats.speed_hundredths.is_none() {
             return (
@@ -227,13 +228,12 @@ impl GameWorld {
                 100 * u64::from(self.config.tick_hz),
             );
         }
-        let researched = economy.map_or(0, |p| p.researched);
-        let hundredths = if let Some(row) = imported {
+        let hundredths = if let Some((row, known)) = imported {
             stats.speed_hundredths.map(|speed| {
                 crate::civilisation::native_stat_value(
                     &row.stat_effects,
                     crate::civilisation::NativeUnitStat::Speed,
-                    researched,
+                    known,
                     i64::from(speed),
                 )
                 .max(0) as u32

@@ -100,7 +100,11 @@ impl NativeBrowserContent {
         kind: UnitKind,
         researched: u128,
     ) -> Option<UnitCombat> {
-        let row = self.unit(player, kind)?;
+        let own = self.player(player).and_then(|rules| rules.unit(kind));
+        let (row, researched) = match own {
+            Some(row) => (row, researched),
+            None => (self.unit(player, kind)?, researched & super::BUILT_IN_TECHS),
+        };
         let combat = row.combat;
         if researched == 0 || row.stat_effects.is_empty() {
             return Some(combat);

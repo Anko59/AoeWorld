@@ -50,12 +50,9 @@ impl GameWorld {
 
         let defender = match victim {
             TargetClasses::Unit(player, kind) if kind.is_imported() => {
-                self.imported_unit_stats(player, kind).map(|row| {
-                    (
-                        &row.stat_effects[..],
-                        self.player_economy(player).map_or(0, |p| p.researched),
-                    )
-                })
+                let researched = self.player_economy(player).map_or(0, |p| p.researched);
+                self.imported_unit_with_research(player, kind, researched)
+                    .map(|(row, known)| (&row.stat_effects[..], known))
             }
             _ => None,
         };
@@ -97,8 +94,8 @@ impl GameWorld {
         };
         let attacker = match weapon {
             Weapon::Unit(kind, researched) if kind.is_imported() => self
-                .imported_unit_stats(source, kind)
-                .map(|row| (&row.stat_effects[..], researched)),
+                .imported_unit_with_research(source, kind, researched)
+                .map(|(row, known)| (&row.stat_effects[..], known)),
             _ => None,
         };
         let (base, bonuses) = if let Some(native) = native_attack

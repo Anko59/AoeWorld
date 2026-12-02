@@ -216,9 +216,10 @@ impl GameWorld {
         let economy = self.economy.players.get(&unit.player);
         let researched = economy.map_or(0, |p| p.researched);
         let mut stats = if unit.kind.is_imported()
-            && let Some(row) = self.imported_unit_stats(unit.player, unit.kind)
+            && let Some((row, known)) =
+                self.imported_unit_with_research(unit.player, unit.kind, researched)
         {
-            row.researched_combat(researched)
+            row.researched_combat(known)
         } else {
             let base = apply_research_stats(
                 *self.base_unit_stats(unit.player, unit.kind),

@@ -10,6 +10,7 @@
   {"path": "efficiency.per_unit_produced", "label": "cost per unit produced", "kind": "cost", "better": "lower", "declare": "cost-per-unit"},
   {"path": "viewer.bytes_per_tick", "label": "bytes sent to the person per tick", "kind": "cost", "better": "lower", "declare": "viewer-bytes"},
   {"path": "size.units", "label": "units alive at the end", "kind": "effect", "better": "neither", "headline": true},
+  {"path": "size.castle_unique_units", "label": "Castle unique units on the map at the end", "kind": "effect", "better": "neither"},
   {"path": "size.buildings", "label": "buildings standing at the end", "kind": "effect", "better": "neither"},
   {"path": "size.visible_tiles", "label": "visible tiles across seats at the end", "kind": "effect", "better": "neither"},
   {"path": "size.villagers", "label": "villagers at the end", "kind": "effect", "better": "neither"},
