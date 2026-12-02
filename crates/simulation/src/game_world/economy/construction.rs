@@ -34,7 +34,7 @@ fn affordable(have: Stockpile, need: Stockpile) -> bool {
         && have.gold >= need.gold
         && have.stone >= need.stone
 }
-fn scaled(cost: Stockpile, times: u32) -> Stockpile {
+pub(super) fn scaled(cost: Stockpile, times: u32) -> Stockpile {
     Stockpile {
         food: cost.food.saturating_mul(times),
         wood: cost.wood.saturating_mul(times),
@@ -250,7 +250,7 @@ impl GameWorld {
             return Err(EconomyError::AlreadyComplete);
         }
         let (done, total) = (u128::from(state.work_done), u128::from(state.work_total));
-        let cost = state.construction_cost(self.building_cost(player, state.kind));
+        let cost = state.construction_paid;
         let refund = |amount: u32| (u128::from(amount) * (total - done) / total.max(1)) as u32;
         let refund = Stockpile {
             food: refund(cost.food),

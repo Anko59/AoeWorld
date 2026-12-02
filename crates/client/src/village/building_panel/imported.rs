@@ -3,15 +3,17 @@ use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayClientMessage as Message, GameplayPlayerState, Tech,
     UnitKind,
 };
+use aoe_simulation::civilisation::{PriceTarget, unit_production_price};
 use js_sys::Array;
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 
 #[wasm_bindgen(
-    inline_js = "export function native_catalog(rows) { window.aoeBuildings?.nativeCatalog(rows); } export function native_actions(rows) { window.aoeBuildings?.nativeActions(rows); }"
+    inline_js = "export function native_catalog(rows) { window.aoeBuildings?.nativeCatalog(rows); } export function native_actions(rows) { window.aoeBuildings?.nativeActions(rows); } export function native_prices(rows) { window.aoeBuildings?.nativePrices(rows); }"
 )]
 extern "C" {
     fn native_catalog(rows: &Array);
     fn native_actions(rows: &[f64]);
+    fn native_prices(rows: &[f64]);
 }
 
 pub(super) fn install_catalog() {
@@ -78,6 +80,36 @@ pub(super) fn install_catalog() {
         insert(2, *tech as u8, &r.name, r.native_id, r.cost, false);
     }
     native_catalog(&rows);
+}
+
+pub(super) fn update_prices(researched: u128) {
+    let view = building_ui::content::native_roster();
+    let Some(own) = view.as_ref().and_then(|view| view.owner()) else {
+        return;
+    };
+    let mut rows = Vec::new();
+    let mut append = |group, code, cost: aoe_simulation::Stockpile| {
+        rows.extend([group, f64::from(code)]);
+        rows.extend([cost.food, cost.wood, cost.gold, cost.stone].map(f64::from));
+    };
+    for (kind, unit) in &own.units {
+        if let Some(training) = unit.combat.training {
+            append(
+                0.0,
+                *kind as u8,
+                unit_production_price(Some(own.prices()), *kind, researched, training.cost.into()),
+            );
+        }
+    }
+    for (kind, building) in &own.buildings {
+        append(
+            1.0,
+            *kind as u8,
+            own.prices()
+                .price(PriceTarget::Building(*kind), researched, building.cost),
+        );
+    }
+    native_prices(&rows);
 }
 
 pub(super) fn update(

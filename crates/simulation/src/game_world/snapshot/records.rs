@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 53;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 54;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -144,6 +144,7 @@ pub struct BuildingRecord {
     pub last_hit: Option<HitRecord>,
     pub work_done: u64,
     pub work_total: u64,
+    pub construction_paid: crate::Stockpile,
     pub hp: u16,
     pub max_hp: u16,
     pub los: u8,
@@ -170,6 +171,7 @@ impl From<&GameBuilding> for BuildingRecord {
             last_hit: building.last_hit,
             work_done: building.work_done,
             work_total: building.work_total,
+            construction_paid: building.construction_paid,
             hp: building.hp,
             max_hp: building.max_hp,
             los: building.los,
@@ -197,6 +199,7 @@ impl BuildingRecord {
             last_hit: self.last_hit,
             work_done: self.work_done,
             work_total: self.work_total,
+            construction_paid: self.construction_paid,
             hp: self.hp,
             max_hp: self.max_hp,
             los: self.los,

@@ -87,7 +87,7 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
     a.research.insert(
         upgrade,
         NativeResearch {
-            unit_attributes: vec![],
+            commands: vec![(3, base as i16, elite as i16, 0, 0.0)],
             cost: Stockpile {
                 gold: 200,
                 ..Default::default()
@@ -99,8 +99,6 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
             }],
             prerequisites: vec![103],
             required_count: 1,
-            upgrades: vec![(base, elite)],
-            enables: vec![],
         },
     );
     b.tree.push(unit(2990, "Highlander", 3, None, None));
@@ -178,7 +176,7 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
     civ.research.insert(
         900,
         NativeResearch {
-            unit_attributes: vec![],
+            commands: vec![(2, 2901, 1, 0, 0.0)],
             cost: Default::default(),
             locations: vec![NativeLocation {
                 building: 82,
@@ -187,8 +185,6 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
             }],
             prerequisites: vec![],
             required_count: 0,
-            upgrades: vec![],
-            enables: vec![2901],
         },
     );
     let catalog = Catalog::from_pack(
@@ -234,7 +230,7 @@ fn compiles_stat_research_for_native_object_ids_and_classes() {
             ..row(82)
         },
     );
-    for (id, unit_attributes) in [
+    for (id, commands) in [
         (
             67,
             vec![(4, -1, 6, 9, 1025.0), (4, axe as i16, -1, 9, -1025.0)],
@@ -259,9 +255,7 @@ fn compiles_stat_research_for_native_object_ids_and_classes() {
                 locations: vec![],
                 prerequisites: vec![],
                 required_count: 0,
-                upgrades: vec![],
-                enables: vec![],
-                unit_attributes,
+                commands,
             },
         );
     }
@@ -327,7 +321,7 @@ fn castle_unique_research_carries_its_supported_native_stat_effect() {
     civ.research.insert(
         technology,
         NativeResearch {
-            unit_attributes: vec![(4, -1, 0, 0, 10.0)],
+            commands: vec![(4, -1, 0, 0, 10.0)],
             cost: Stockpile {
                 gold: 80,
                 ..Default::default()
@@ -339,8 +333,6 @@ fn castle_unique_research_carries_its_supported_native_stat_effect() {
             }],
             prerequisites: vec![102],
             required_count: 1,
-            upgrades: vec![],
-            enables: vec![],
         },
     );
     let catalog = Catalog::from_pack(

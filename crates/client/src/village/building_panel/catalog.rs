@@ -7,7 +7,7 @@ fn stock_values(stock: Stockpile) -> [f64; 4] {
     [stock.food, stock.wood, stock.gold, stock.stone].map(f64::from)
 }
 
-pub(super) fn values() -> Vec<f64> {
+pub(super) fn values(researched: u128) -> Vec<f64> {
     let rules = building_ui::content::menu_rules();
     let mut values = Vec::new();
     for (building, rule) in rules.buildings.iter().zip(aoe_simulation::BUILDING_RULES) {
@@ -25,7 +25,8 @@ pub(super) fn values() -> Vec<f64> {
             f64::from(building.population_support),
             f64::from(drop_off),
         ]);
-        values.extend(stock_values(building_ui::stock(building.cost)));
+        let cost = availability::building_price(rule.kind, building.cost, researched);
+        values.extend(stock_values(building_ui::stock(cost)));
         let attack = aoe_simulation::building_combat(rule.kind).attack;
         values.extend(attack.map_or([0.0; 3], |stats| {
             [stats.attack, stats.min_range.into(), stats.range.into()].map(f64::from)
@@ -41,7 +42,7 @@ pub(super) fn values() -> Vec<f64> {
             f64::from(u8::from(orders::can_choose_stance(kind))),
         ]);
         values.extend(stock_values(
-            availability::training_cost(kind).unwrap_or_default(),
+            availability::training_cost(kind, researched).unwrap_or_default(),
         ));
     }
     values

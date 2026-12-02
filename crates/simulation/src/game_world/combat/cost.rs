@@ -22,8 +22,17 @@ impl GameWorld {
                 seconds: crate::VILLAGE_RULES.villager_training_seconds,
             })
         })?;
-        if kind.is_naval() && self.has_researched(player, crate::Tech::Shipwright) {
-            training.cost.wood = training.cost.wood * 4 / 5;
+        let researched = self
+            .player_economy(player)
+            .map_or(0, |state| state.researched);
+        training.cost = crate::civilisation::unit_production_price(
+            self.civilisation_rules(player).map(|rules| rules.prices()),
+            kind,
+            researched,
+            training.cost.into(),
+        )
+        .into();
+        if kind.is_naval() && researched & crate::Tech::Shipwright.bit() != 0 {
             training.seconds = (training.seconds * 2).div_ceil(3);
         }
         Some(training)

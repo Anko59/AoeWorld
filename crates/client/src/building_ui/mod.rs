@@ -156,20 +156,6 @@ pub fn market_panel(
 }
 
 #[inline(never)]
-pub fn build_enabled(
-    kind: BuildingKind,
-    stock: Stockpile,
-    completed: u32,
-    age: aoe_protocol::Age,
-) -> bool {
-    let r = rules(kind);
-    r.buildable
-        && (age as u8 >= r.age as u8)
-        && affordable(stock, self::stock(r.cost))
-        && r.requires.is_none_or(|k| completed & (1 << k as u8) != 0)
-}
-
-#[inline(never)]
 pub fn footprint_valid(
     kind: BuildingKind,
     origin: TileCoord,

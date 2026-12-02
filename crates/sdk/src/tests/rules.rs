@@ -50,3 +50,41 @@ fn a_missing_upgrade_does_not_remove_the_trainable_base_unit() {
             .any(|row| row.tech == Tech::Crossbowman)
     );
 }
+
+#[test]
+fn seated_prices_follow_researched_native_recipes() {
+    use crate::{Tech, UnitKind};
+    use aoe_core::ResourceKind;
+    use aoe_simulation::{
+        self as sim,
+        civilisation::{CivilisationRules, NativePriceEffect, NativeStatChange, PriceTarget},
+    };
+
+    let mut native = CivilisationRules::new(1);
+    let price = |resource, change| {
+        vec![NativePriceEffect {
+            tech: sim::Tech::CastleAge,
+            resource,
+            change,
+        }]
+    };
+    native.set_price_effects(
+        PriceTarget::Unit(sim::UnitKind::Archer),
+        price(Some(ResourceKind::Gold), NativeStatChange::Set(2_000)),
+    );
+    native.set_price_effects(
+        PriceTarget::Building(sim::BuildingKind::House),
+        price(None, NativeStatChange::Multiply(5_000)),
+    );
+    let civ = rules::Civilisation::from_rules(native);
+    assert_eq!(
+        civ.unit_cost(UnitKind::Archer, &[]),
+        rules::unit_cost(UnitKind::Archer)
+    );
+    assert_eq!(civ.unit_cost(UnitKind::Archer, &[Tech::CastleAge]).gold, 20);
+    assert_eq!(
+        civ.building_cost(BuildingKind::House, &[Tech::CastleAge])
+            .wood,
+        13
+    );
+}

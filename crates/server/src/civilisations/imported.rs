@@ -13,6 +13,7 @@ use aoe_simulation::{
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) mod effects;
+mod prices;
 mod research;
 mod slots;
 mod team;
@@ -41,6 +42,18 @@ impl Civilisation {
         slots: &Slots,
         rules: &mut CivilisationRules,
     ) -> Result<(), String> {
+        if self.research.values().any(|research| {
+            research.commands.len() > 4096
+                || research
+                    .commands
+                    .iter()
+                    .any(|command| !command.4.is_finite())
+        }) {
+            return Err(format!(
+                "invalid native research effects for civilisation {}",
+                self.id
+            ));
+        }
         team::compile_creation(self, slots, rules);
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
         let techs = research::compile_slots(self, &active, slots)?;
@@ -55,7 +68,7 @@ impl Civilisation {
         let mut gates = BTreeMap::new();
         for (&id, row) in &self.research {
             if let Some(slot) = technology(id) {
-                for &unit in &row.enables {
+                for unit in row.enables() {
                     gates.insert(unit, slot);
                 }
             }
@@ -106,6 +119,7 @@ impl Civilisation {
             }
         }
         research::compile_rows(self, rules, &active, slots, &techs, technology)?;
+        prices::compile(self, &active, slots, rules, technology);
         if let Some(scout) = self
             .starting_scout_id
             .and_then(|id| slots.units.get(&id).copied())
@@ -319,7 +333,7 @@ fn native_upgrades<'a>(
     slots: &'a Slots,
     rules: &'a CivilisationRules,
 ) -> impl Iterator<Item = UnitUpgrade> + 'a {
-    row.upgrades.iter().filter_map(|&(from, to)| {
+    row.upgrades().filter_map(|(from, to)| {
         let (from, to) = (slots.unit(from)?, slots.unit(to)?);
         (from != to && (from.is_imported() || to.is_imported()) && rules.unit_available(to))
             .then_some(UnitUpgrade { from, to })

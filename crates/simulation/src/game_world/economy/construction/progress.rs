@@ -46,6 +46,7 @@ impl GameWorld {
         }
         let building = self.economy.buildings.get_mut(&id)?;
         building.state = ConstructionState::Complete;
+        building.construction_paid = crate::Stockpile::default();
         if building.hp < building.max_hp {
             self.note_works_damage(id);
         }

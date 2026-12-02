@@ -39,9 +39,7 @@ fn stock_unit_effects_unlock_native_research_and_apply_after_completion() {
             }],
             prerequisites: vec![102],
             required_count: 1,
-            upgrades: vec![],
-            enables: vec![],
-            unit_attributes: vec![
+            commands: vec![
                 (4, 4, -1, 0, 10.0),
                 (4, 4, -1, 1, 2.0),
                 (5, 4, -1, 5, 1.2),

@@ -1,6 +1,8 @@
 use super::*;
 use crate::Stockpile;
-use crate::civilisation::{CivilisationRules, ResearchPrerequisites};
+use crate::civilisation::{
+    CivilisationRules, NativePriceEffect, NativePrices, PriceTarget, ResearchPrerequisites,
+};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 
@@ -20,6 +22,8 @@ pub struct NativeBrowserSeat {
     pub buildings: Vec<(BuildingKind, NativeBrowserBuilding)>,
     pub research: Vec<(Tech, NativeBrowserResearch)>,
     pub automatic: Vec<(UnitKind, ResearchPrerequisites)>,
+    prices: NativePrices,
+    price_technologies: u128,
 }
 
 pub struct NativeBrowserUnit {
@@ -136,6 +140,14 @@ impl NativeBrowserContent {
 }
 
 impl NativeBrowserSeat {
+    pub fn prices(&self) -> &NativePrices {
+        &self.prices
+    }
+
+    pub fn price_research(&self, researched: u128) -> u128 {
+        self.price_technologies & researched
+    }
+
     pub fn unit(&self, kind: UnitKind) -> Option<&NativeBrowserUnit> {
         lookup(&self.units, kind)
     }
@@ -216,6 +228,8 @@ impl NativeBrowserSeat {
                 .iter()
                 .map(|row| (row.upgrade.from, row.requirement))
                 .collect(),
+            prices: rules.prices().clone(),
+            price_technologies: rules.prices().technologies(),
         }
     }
 }

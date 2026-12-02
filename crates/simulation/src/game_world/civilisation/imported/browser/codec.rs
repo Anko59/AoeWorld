@@ -1,6 +1,7 @@
 //! Bounded, little-endian roster projection. Physics and save data have their own codecs.
 use super::*;
 use crate::{DamageKind, UnitCost, UnitTraining};
+use aoe_core::ResourceKind;
 
 struct Input<'a>(&'a [u8]);
 
@@ -203,18 +204,64 @@ impl<'a> Input<'a> {
         ))
     }
 
+    fn price_effect(&mut self) -> Option<NativePriceEffect> {
+        let [tech, resource, mode] = self.array()?;
+        let resource = match resource {
+            0 => Some(ResourceKind::Food),
+            1 => Some(ResourceKind::Wood),
+            2 => Some(ResourceKind::Gold),
+            3 => Some(ResourceKind::Stone),
+            255 => None,
+            _ => return None,
+        };
+        let amount = i32::from_le_bytes(self.array()?);
+        let change = match mode {
+            0 => NativeStatChange::Set(amount),
+            1 => NativeStatChange::Add(amount),
+            2 => NativeStatChange::Multiply(amount),
+            _ => return None,
+        };
+        let effect = NativePriceEffect {
+            tech: Tech::from_code(tech)?,
+            resource,
+            change,
+        };
+        effect.valid().then_some(effect)
+    }
+
+    fn price_row(&mut self) -> Option<(PriceTarget, Vec<NativePriceEffect>)> {
+        let [group, kind] = self.array()?;
+        let target = match group {
+            0 => PriceTarget::Unit(UnitKind::from_code(kind)?),
+            1 => PriceTarget::Building(BuildingKind::from_code(kind)?),
+            _ => return None,
+        };
+        // Each effect has three tags and a four-byte operand.
+        let effects = self.list(self.0.len() / 7, Self::price_effect)?;
+        (!effects.is_empty()).then_some((target, effects))
+    }
+
     fn civilisation(&mut self) -> Option<(u16, NativeBrowserSeat)> {
         let id = self.u16()?;
+        let units = self.keyed(256, Input::unit)?;
+        let buildings = self.keyed(256, Input::building)?;
+        let research = self.keyed(128, Input::research)?;
+        let automatic = self.list(256, |input| {
+            let from = UnitKind::from_code(input.u8()?)?;
+            Some((from, input.requirement()??))
+        })?;
+        let prices = NativePrices {
+            by_target: self.keyed(512, Input::price_row)?.into_iter().collect(),
+        };
         Some((
             id,
             NativeBrowserSeat {
-                units: self.keyed(256, Input::unit)?,
-                buildings: self.keyed(256, Input::building)?,
-                research: self.keyed(128, Input::research)?,
-                automatic: self.list(256, |input| {
-                    let from = UnitKind::from_code(input.u8()?)?;
-                    Some((from, input.requirement()??))
-                })?,
+                units,
+                buildings,
+                research,
+                automatic,
+                price_technologies: prices.technologies(),
+                prices,
             },
         ))
     }
@@ -345,6 +392,27 @@ impl Output {
             output.u8(kind as u8);
             output.requirement(Some(requirement));
         });
+        self.u16(seat.prices.by_target.len() as u16);
+        for (&target, effects) in &seat.prices.by_target {
+            let [group, kind] = match target {
+                PriceTarget::Unit(kind) => [0, kind as u8],
+                PriceTarget::Building(kind) => [1, kind as u8],
+            };
+            self.0.extend([group, kind]);
+            self.list(effects, |output, effect| {
+                let (mode, amount) = match effect.change {
+                    NativeStatChange::Set(amount) => (0, amount),
+                    NativeStatChange::Add(amount) => (1, amount),
+                    NativeStatChange::Multiply(amount) => (2, amount),
+                };
+                output.0.extend([
+                    effect.tech as u8,
+                    effect.resource.map_or(255, |resource| resource as u8),
+                    mode,
+                ]);
+                output.0.extend(amount.to_le_bytes());
+            });
+        }
     }
 }
 

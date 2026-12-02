@@ -36,7 +36,7 @@ pub(super) fn plan(
     let Some(player) = player else {
         return Vec::new();
     };
-    let Some(cost) = availability::training_cost(request.kind) else {
+    let Some(cost) = availability::training_cost(request.kind, player.researched) else {
         return Vec::new();
     };
     let mut stockpile = pending.unspent(player.stockpile);
@@ -213,6 +213,12 @@ pub(in super::super::super) fn acknowledge(
     if let Some(ack) = batch.acknowledge(sequence, result) {
         if let batch::Ack::Rally(id, count) = ack
             && let Some(kind) = batch.kind
+            && let Some(player) = client
+                .village
+                .players
+                .iter()
+                .find(|p| p.player == owner(client))
+            && let Some(price) = availability::training_cost(kind, player.researched)
         {
             for _ in 0..count {
                 let sequence = client.next_sequence;
@@ -225,7 +231,7 @@ pub(in super::super::super) fn acknowledge(
                         kind,
                     },
                 );
-                client.village.pending_training.record(sequence, id, kind);
+                client.village.pending_training.record(sequence, id, price);
             }
         }
         here_progress(batch.accepted, !batch.active());

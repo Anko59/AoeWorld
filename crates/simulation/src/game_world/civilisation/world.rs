@@ -120,8 +120,24 @@ impl GameWorld {
     }
 
     pub(crate) fn building_cost(&self, player: PlayerId, kind: BuildingKind) -> Stockpile {
-        self.building_baseline(player, kind)
-            .map_or(kind.rules().cost, |base| base.cost)
+        let cost = self
+            .building_baseline(player, kind)
+            .map_or(kind.rules().cost, |base| base.cost);
+        self.native_production_price(player, super::PriceTarget::Building(kind), cost)
+    }
+
+    pub(crate) fn native_production_price(
+        &self,
+        player: PlayerId,
+        target: super::PriceTarget,
+        cost: Stockpile,
+    ) -> Stockpile {
+        self.civilisation_rules(player).map_or(cost, |rules| {
+            let researched = self
+                .player_economy(player)
+                .map_or(0, |state| state.researched);
+            rules.prices().price(target, researched, cost)
+        })
     }
 
     pub(crate) fn building_age_stats(

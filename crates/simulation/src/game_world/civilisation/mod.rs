@@ -9,6 +9,7 @@ pub use bonuses::{CreationTarget, GatherSource};
 pub(crate) use bonuses::{TeamBonuses, scale_creation_time};
 mod damage;
 mod imported;
+mod prices;
 mod world;
 pub use damage::NativeDamage;
 pub(crate) use imported::effects::{set_unit_max_hp, value as native_stat_value};
@@ -17,6 +18,7 @@ pub use imported::{
     NativeBrowserContent, NativeBrowserSeat, NativeStatChange, NativeUnitEffect, NativeUnitStat,
     TrainingSite, TriggeredUpgrade, UnitUpgrade,
 };
+pub use prices::{NativePriceEffect, NativePrices, PriceTarget, unit_production_price};
 
 /// Bound on the browser roster endpoint's binary response.
 pub const MAX_NATIVE_ROSTER_BYTES: usize = 2 * 1024 * 1024;
@@ -69,6 +71,7 @@ pub struct CivilisationRules {
     imported_research: BTreeMap<Tech, ImportedResearch>,
     starting_scout: Option<UnitKind>,
     triggered_upgrades: Vec<TriggeredUpgrade>,
+    prices: NativePrices,
 }
 
 impl CivilisationRules {
@@ -89,11 +92,20 @@ impl CivilisationRules {
             imported_research: BTreeMap::new(),
             starting_scout: None,
             triggered_upgrades: Vec::new(),
+            prices: NativePrices::default(),
         }
     }
 
     pub fn id(&self) -> u16 {
         self.id
+    }
+
+    pub fn prices(&self) -> &NativePrices {
+        &self.prices
+    }
+
+    pub fn set_price_effects(&mut self, target: PriceTarget, effects: Vec<NativePriceEffect>) {
+        self.prices.set(target, effects);
     }
 
     pub fn set_unit(&mut self, stats: UnitCombat) {
@@ -297,6 +309,7 @@ impl CivilisationRules {
 
     fn valid(&self) -> bool {
         self.bonuses.valid(self.id)
+            && self.prices.valid()
             && self
                 .starting_scout
                 .is_none_or(|kind| kind.is_imported() && self.unit_available(kind))

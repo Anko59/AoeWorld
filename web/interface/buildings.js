@@ -2,7 +2,7 @@ import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
 import { combatStatistics } from '/interface/combat-statistics.js';
-import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds } from './menu/catalog.js';
+import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
 import { describeBuilding, describeSelection } from './menu/selection.js';
 import { describeCommands } from './menu/commands.js';
 import { byId, commandGrid, renderFields, selectionCard, show, text } from './menu/render.js';
@@ -151,6 +151,7 @@ export function initBuildings() {
     },
     nativeCatalog(rows) { installNative(rows); rendered = ''; },
     nativeActions(rows) { native = Array.from(rows); },
+    nativePrices(rows) { updateNativePrices(rows); rendered = ''; },
     selection(value) { selection = value; },
     resource(value) { resource = value; },
     bind(send) { callback = send; this.command = send; },
