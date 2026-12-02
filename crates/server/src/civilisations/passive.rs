@@ -6,6 +6,8 @@ use aoe_simulation::{
 };
 use std::collections::BTreeSet;
 
+const BUILDERS: [i16; 2] = [118, 212];
+
 // Paired villager variants for each job and the associated native yield resources.
 const GATHER_WORK: [(GatherSource, [i16; 2], &[i16]); 8] = [
     (
@@ -61,7 +63,7 @@ impl Civilisation {
                 return Err(format!("non-finite civilisation bonus for {}", self.id));
             }
             match op {
-                0 | 4 | 5 => {
+                0 | 4 | 5 if attribute != 101 => {
                     if object >= 0 {
                         if let Some(row) = self.objects.get_mut(&(object as u16)) {
                             apply_attribute(row, op, attribute, value);
@@ -111,7 +113,40 @@ impl Civilisation {
                 _ => {}
             }
         }
+        self.apply_creation_times();
         Ok(())
+    }
+
+    fn apply_creation_times(&mut self) {
+        let commands: Vec<_> = self
+            .passive
+            .iter()
+            .copied()
+            .filter(|&(op, _, _, attribute, _)| matches!(op, 0 | 4 | 5) && attribute == 101)
+            .collect();
+        let builder_rate = work_rate(&self.passive, BUILDERS, &[]).filter(|&rate| rate > 0);
+        if commands.is_empty() && builder_rate.is_none() {
+            return;
+        }
+        for (&id, row) in &mut self.objects {
+            let changes = commands.iter().filter(|&&(_, object, class, _, _)| {
+                matches_object(id, row.unit_class, object, class)
+            });
+            for site in row.locations.iter_mut().filter(|site| site.seconds > 0) {
+                let mut seconds = changes
+                    .clone()
+                    .fold(f64::from(site.seconds), |seconds, &(op, _, _, _, value)| {
+                        signed(seconds, op, f64::from(value))
+                    });
+                // In the runtime, a faster builder reduces the work needed for the foundation.
+                if BUILDERS.contains(&site.building)
+                    && let Some(rate) = builder_rate
+                {
+                    seconds *= 10_000.0 / f64::from(rate);
+                }
+                site.seconds = seconds.round().max(1.0) as i16;
+            }
+        }
     }
 
     pub(super) fn apply_passive_economy(&self, rules: &mut CivilisationRules) {
@@ -231,6 +266,16 @@ fn signed(base: f64, op: u8, value: f64) -> f64 {
     }
 }
 
+fn hundredths(base: i32, op: u8, value: f32) -> i32 {
+    let value = f64::from(value);
+    signed(
+        f64::from(base),
+        op,
+        if op == 5 { value } else { value * 100.0 },
+    )
+    .round() as i32
+}
+
 fn apply_attribute(row: &mut NativeObject, op: u8, attribute: i16, value: f32) {
     match attribute {
         0 => {
@@ -244,6 +289,11 @@ fn apply_attribute(row: &mut NativeObject, op: u8, attribute: i16, value: f32) {
                 op,
                 if op == 5 { value } else { value * 100.0 },
             ) as i32
+        }
+        5 => {
+            if let Some(speed) = &mut row.speed_hundredths {
+                *speed = hundredths(*speed, op, value).max(0);
+            }
         }
         8 | 9 => {
             let Some(combat) = &mut row.combat else {
@@ -264,6 +314,12 @@ fn apply_attribute(row: &mut NativeObject, op: u8, attribute: i16, value: f32) {
                     if op == 5 { amount / 100.0 } else { amount },
                 )
                 .round() as i16;
+            }
+        }
+        10 => {
+            if let Some(combat) = &mut row.combat {
+                combat.reload_centiseconds =
+                    hundredths(combat.reload_centiseconds, op, value).max(1);
             }
         }
         100 => {

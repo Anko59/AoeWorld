@@ -1,7 +1,7 @@
 use super::*;
 use aoe_simulation::{Age, DamageKind, UnitKind};
 
-fn unit(
+pub(super) fn unit(
     id: u16,
     name: &str,
     age: u8,
@@ -22,7 +22,7 @@ fn unit(
     }
 }
 
-fn row(hp: i16) -> NativeObject {
+pub(super) fn row(hp: i16) -> NativeObject {
     NativeObject {
         unit_class: 0,
         hp,

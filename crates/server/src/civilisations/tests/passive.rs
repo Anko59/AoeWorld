@@ -53,7 +53,10 @@ fn native_passive_effects_change_recipe_cost_live_attack_hp_and_research_availab
     civ.passive = vec![
         (5, 448, -1, 0, 1.25),
         (4, -1, 12, 9, 1026.0),
+        (4, 448, -1, 5, 0.2),
+        (5, 448, -1, 10, 0.75),
         (5, 448, -1, 103, 0.5),
+        (5, -1, 12, 101, 0.8695652),
         (1, 1, 1, -1, 50.0),
         (102, -1, -1, -1, 22.0),
     ];
@@ -71,12 +74,27 @@ fn native_passive_effects_change_recipe_cost_live_attack_hp_and_research_availab
     assert_eq!(scout.hp, 50);
     assert_eq!(scout.attack, 5);
     assert_eq!(scout.training.unwrap().cost.food, 40);
+    assert_eq!(scout.training.unwrap().seconds, 26);
+    assert_eq!(scout.speed_hundredths, Some(154));
+    assert_eq!(scout.attack_period_centiseconds, 150);
     assert_eq!(
         rules.unit_damage(UnitKind::Scout).unwrap().attacks,
         [(4, 5)]
     );
     assert!(!rules.tech_available(Tech::Loom));
     assert!(!browser.techs[Tech::Loom as usize].available);
+    let player = aoe_core::PlayerId(0);
+    let mut world = aoe_simulation::GameWorld::new(
+        aoe_core::WorldConfig::new(64, 64, aoe_core::Seed(1)).unwrap(),
+    )
+    .unwrap();
+    world.set_civilisation_rules(player, rules.clone()).unwrap();
+    let id = world
+        .initialize_village(player, aoe_core::TileCoord::new(20, 20))
+        .unwrap();
+    let stats = world.unit_stats(id).unwrap();
+    assert_eq!(stats.speed_hundredths, Some(154));
+    assert_eq!(stats.attack_period_centiseconds, 150);
 }
 
 #[test]
