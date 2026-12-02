@@ -65,3 +65,11 @@ pool with this code's `MAP_SCHEMA_VERSION` and `GENERATION_RECIPE_VERSION`
   longer matches the map generator, and how to make it again. The check
   fails nothing, because only a machine that can fetch the sources can make
   the maps again.
+
+A change that moves `MAP_SCHEMA_VERSION` or `GENERATION_RECIPE_VERSION` makes
+the pool again in the same pull request: `make benchmark-pool` on the owner's
+Mac writes the new hashes and versions together, then the new archives go to
+the draft release. Never edit the versions in `pool.json` by hand: the pool
+then claims maps it does not have (#1304). The nightly game checks the map it
+fetches and stops at once, naming the schemas, when the pool is stale; pull
+requests skip their stages as "map unavailable" until the pool is made again.

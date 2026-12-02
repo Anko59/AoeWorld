@@ -489,6 +489,7 @@ fn a_stored_map_of_another_package_schema_is_unavailable_not_a_crash() {
     .unwrap();
     let why = stale_schema(&package).expect("an older schema is stale");
     assert!(why.contains(&format!("schema {}", current - 1)), "{why}");
+    assert!(why.contains("make benchmark-pool"), "{why}");
     fs::write(
         &package,
         format!(r#"{{"schema_version":{current},"tiles":[]}}"#),
