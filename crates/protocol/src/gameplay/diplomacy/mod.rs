@@ -144,16 +144,7 @@ impl DiplomacyView {
             })
             && self.chat.len() <= MAX_MATCH_CHAT
             && self.chat.windows(2).all(|pair| pair[0].id < pair[1].id)
-            && self.chat.iter().all(|entry| {
-                entry.id > 0
-                    && entry.body.valid()
-                    && match entry.audience {
-                        MatchChatAudience::Private(to) => {
-                            entry.from != to && (self.viewer == entry.from || self.viewer == to)
-                        }
-                        _ => true,
-                    }
-            })
+            && self.chat.iter().all(|entry| entry.valid_for(self.viewer))
     }
 }
 

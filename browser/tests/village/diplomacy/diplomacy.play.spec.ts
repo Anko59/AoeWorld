@@ -346,6 +346,9 @@ test("Lyon answers numeric alliance and tribute requests", async ({
   await ready(page, "/?play=1#x=115&y=104&zoom=.65");
   await page.locator("#unpause-game").click();
   await openChat(page);
+  await expect(
+    chat(page).getByRole("checkbox", { name: "Play taunt voices" }),
+  ).not.toBeChecked();
   const log = chat(page).getByRole("list", { name: "Diplomatic messages" });
   await chat(page)
     .getByRole("combobox", { name: "Send to" })

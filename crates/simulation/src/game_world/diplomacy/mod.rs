@@ -10,6 +10,7 @@ mod flares;
 mod messages;
 mod surrender;
 mod transfer;
+pub(crate) use chat::Chat;
 pub(crate) use flares::SavedFlares;
 pub(crate) use messages::History;
 pub(crate) use surrender::Conquests;
@@ -25,7 +26,7 @@ pub(crate) type StanceRecord = (PlayerId, PlayerId, DiplomaticStance);
 pub(crate) struct Diplomacy {
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
-    chat: chat::Chat,
+    pub(crate) chat: Chat,
     // Live minimap markers and a diagnostic counter for this run.
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
@@ -46,7 +47,6 @@ impl Diplomacy {
     }
 
     pub(crate) fn restore(&mut self, records: &[StanceRecord], flares: SavedFlares) {
-        self.chat = chat::Chat::default();
         self.flares = flares::Flares::restored(flares);
         self.stances = records
             .iter()

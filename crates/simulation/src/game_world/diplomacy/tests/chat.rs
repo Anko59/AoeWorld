@@ -139,3 +139,84 @@ fn chat_keeps_the_latest_messages_in_send_order() {
         assert_eq!(actual, expected);
     }
 }
+
+#[test]
+fn chat_restore_preserves_each_audience_and_continues_message_ids() {
+    let mut world = world();
+    let outsider = PlayerId(2);
+    world
+        .place_town_center(outsider, TileCoord::new(120, 80))
+        .unwrap();
+    world
+        .set_diplomatic_stance(FIRST, SECOND, DiplomaticStance::Ally)
+        .unwrap();
+    send(&mut world, FIRST, MatchChatAudience::Allies, "Rally here").unwrap();
+    send(
+        &mut world,
+        SECOND,
+        MatchChatAudience::Private(FIRST),
+        "I will cover you",
+    )
+    .unwrap();
+    send(&mut world, FIRST, MatchChatAudience::Everyone, "Ready").unwrap();
+
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let bytes = postcard::to_allocvec(&snapshot).unwrap();
+    let snapshot = postcard::from_bytes(&bytes).unwrap();
+    let mut loaded = GameWorld::new(world.config()).unwrap();
+    loaded
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for seat in [FIRST, SECOND, outsider] {
+        assert!(loaded.match_chat_log(seat).eq(world.match_chat_log(seat)));
+    }
+    assert_eq!(loaded.match_chat_log(outsider).count(), 1);
+    send(
+        &mut loaded,
+        outsider,
+        MatchChatAudience::Private(FIRST),
+        "Good luck",
+    )
+    .unwrap();
+    assert_eq!(loaded.match_chat_log(FIRST).last().unwrap().id, 4);
+    assert_eq!(loaded.match_chat_messages_sent(), 4);
+}
+
+#[test]
+fn private_chat_reaches_a_surrendered_seat_and_it_can_reply() {
+    let mut world = world();
+    world.set_diplomacy_ai_seats(&[SECOND]);
+    let center = world
+        .player_buildings_of(SECOND, BuildingKind::TownCenter)
+        .next()
+        .unwrap()
+        .id;
+    let attacker = world.spawn_militia(FIRST, at(180, 40)).unwrap();
+    world.resolve_hit(
+        (attacker, FIRST),
+        center,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
+    world.advance();
+    assert_eq!(world.surrendered_to(SECOND), Some(FIRST));
+
+    send(
+        &mut world,
+        FIRST,
+        MatchChatAudience::Private(SECOND),
+        "Well played",
+    )
+    .unwrap();
+    assert_eq!(world.match_chat_log(SECOND).last().unwrap().from, FIRST);
+    send(
+        &mut world,
+        SECOND,
+        MatchChatAudience::Private(FIRST),
+        "Thanks",
+    )
+    .unwrap();
+    assert_eq!(world.match_chat_log(FIRST).last().unwrap().from, SECOND);
+}

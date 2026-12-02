@@ -51,8 +51,22 @@ pub struct MatchChatEntry {
     pub body: MatchChatBody,
 }
 
+impl MatchChatEntry {
+    pub fn valid_for(&self, viewer: PlayerId) -> bool {
+        self.id > 0
+            && self.body.valid()
+            && match self.audience {
+                MatchChatAudience::Private(to) => {
+                    self.from != to && (viewer == self.from || viewer == to)
+                }
+                _ => true,
+            }
+    }
+}
+
 /// A seat's recent transcript, limited to what fits in a diplomacy frame.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct MatchChatLog(VecDeque<Arc<MatchChatEntry>>);
 
 impl MatchChatLog {
@@ -63,6 +77,10 @@ impl MatchChatLog {
 
     pub fn entries(&self) -> impl Iterator<Item = &MatchChatEntry> {
         self.0.iter().rev().map(Arc::as_ref)
+    }
+
+    pub fn is_bounded(&self) -> bool {
+        self.0.len() <= MAX_MATCH_CHAT
     }
 }
 

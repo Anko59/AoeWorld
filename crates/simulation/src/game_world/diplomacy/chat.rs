@@ -1,11 +1,36 @@
 use super::*;
 use aoe_core::{MatchChatAudience, MatchChatBody, MatchChatEntry, MatchChatLog};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Debug, Default)]
-pub(super) struct Chat {
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Chat {
     sent: u64,
     logs: BTreeMap<PlayerId, MatchChatLog>,
+}
+
+impl Chat {
+    pub(crate) fn valid(&self, players: &BTreeSet<PlayerId>) -> bool {
+        self.logs.iter().all(|(&viewer, log)| {
+            players.contains(&viewer)
+                && log.is_bounded()
+                && log
+                    .entries()
+                    .try_fold(0, |previous, entry| {
+                        let known_recipient = match entry.audience {
+                            MatchChatAudience::Private(to) => players.contains(&to),
+                            _ => true,
+                        };
+                        (previous < entry.id
+                            && entry.id <= self.sent
+                            && players.contains(&entry.from)
+                            && known_recipient
+                            && entry.valid_for(viewer))
+                        .then_some(entry.id)
+                    })
+                    .is_some()
+        })
+    }
 }
 
 impl GameWorld {
@@ -15,7 +40,7 @@ impl GameWorld {
         audience: MatchChatAudience,
         body: MatchChatBody,
     ) -> Result<(), EconomyError> {
-        if self.surrendered_to(from).is_some() || !self.economy.players.contains_key(&from) {
+        if !self.economy.players.contains_key(&from) {
             return Err(EconomyError::InvalidDiplomaticSeat);
         }
         if !body.valid() {
@@ -23,7 +48,9 @@ impl GameWorld {
         }
         let recipients = match audience {
             MatchChatAudience::Private(to) => {
-                self.validate_diplomacy_pair(from, to)?;
+                if from == to || !self.economy.players.contains_key(&to) {
+                    return Err(EconomyError::InvalidDiplomaticSeat);
+                }
                 vec![to]
             }
             MatchChatAudience::Allies => self
@@ -38,7 +65,7 @@ impl GameWorld {
                 .players
                 .keys()
                 .copied()
-                .filter(|&seat| seat != from && self.surrendered_to(seat).is_none())
+                .filter(|&seat| seat != from)
                 .collect(),
         };
         let chat = &mut self.diplomacy.chat;
