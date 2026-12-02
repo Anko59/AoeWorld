@@ -167,3 +167,40 @@ fn report_replaces_fixed_file_without_following_a_destination_symlink() {
             .contains("synthetic")
     );
 }
+
+#[test]
+fn the_civilisation_emblem_uses_the_coloured_menu_shield() {
+    fn shield(directory: &Path, colour: [u8; 4]) -> Vec<u8> {
+        fs::create_dir_all(directory).unwrap();
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, 1, 1);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&colour).unwrap();
+        writer.finish().unwrap();
+        fs::write(directory.join("example.png"), &png).unwrap();
+        png
+    }
+
+    let install = tempfile::tempdir().unwrap();
+    let emblems = tempfile::tempdir().unwrap();
+    let root = install.path();
+    shield(
+        &root.join("resources/_common/wpfg/resources/civ_emblems"),
+        [20, 20, 20, 72],
+    );
+    let expected = shield(
+        &root.join("widgetui/textures/menu/civs"),
+        [200, 30, 50, 255],
+    );
+    let civilisation: CivInfo = serde_json::from_value(json!({
+        "internal_name": "Example",
+        "tech_tree_name": "EXAMPLE",
+        "era": "base",
+        "name_string_id": 1,
+        "emblem_image_path": "/resources/civ_emblems/example.png"
+    }))
+    .unwrap();
+    let imported = game_pack::import_emblem(root, emblems.path(), &civilisation).unwrap();
+    assert_eq!(fs::read(emblems.path().join(imported)).unwrap(), expected);
+}

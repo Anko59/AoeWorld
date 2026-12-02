@@ -11,7 +11,7 @@ export function setupView({ logo, colours, presets }) {
             <div class="banner-preview"><span id="player-banner" aria-hidden="true">⚑</span><div><span class="eyebrow">YOUR COLOUR</span><strong id="colour-name">Blue</strong></div></div>
             <div id="civilisation-setup" hidden>
               <label for="start-civilisation">Your civilisation</label>
-              <div class="civilisation-choice"><select id="start-civilisation"></select><img id="start-emblem" alt="" hidden></div>
+              <button id="start-civilisation" type="button"></button>
               <button id="setup-tech-tree" type="button" class="quiet-button">View tech tree</button>
             </div>
           </section>

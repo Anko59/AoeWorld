@@ -54,8 +54,10 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 2. **Game setup screen.** "Central container is too small. No reason it shouldn't cover most of the screen". The menu
    is "a bit ugly"; rework it with DE interface art. IN FLIGHT (`ui/playtest-1202-setup`). The atlas, player
    colour and match settings share a larger frame with imported interface art.
-3. **Civilisation picker** "is ugly, doesn't show civ logos". Show a DE-style grid with emblems.
-4. **Civilisation emblems** "are wrong, idk, they are very hard to see". Use the correct DE emblems, legible everywhere.
+3. **Civilisation picker** IN FLIGHT. A searchable grid shows all 62 civilisations with their shields, names and short
+   descriptions. Use the same picker for the player and each opponent.
+4. **Civilisation emblems** IN FLIGHT. Import the full-colour menu shields and show them in setup, diplomacy, the
+   scoreboard and selection.
 5. **Setup tech tree** is ugly; "look at real DE tech tree": age columns, building rows, lines, greyed-out techs.
 6. **Bottom menu** "still needs work. I want more or less a tile system." Use larger, heavier text at 1920 and no
    empty space. IN FLIGHT. Use square command, selection, and production tiles with heavier desktop labels.
