@@ -1,11 +1,12 @@
 //! Compiled only in the pinned source checkout, against its original save types.
 use super::{MAX_SAVE_BYTES, SaveCard, SaveFile};
 use crate::GameplayService;
+use ciborium::value::Value;
 use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
     fs,
-    io::{BufWriter, Write},
+    io::{BufRead, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
 };
 
@@ -44,24 +45,29 @@ fn export(source: &Path, target: &Path) -> Result<(), Box<dyn Error>> {
     {
         return Err("the listing card does not match the saved game".into());
     }
-    let portable = ciborium::value::Value::serialized(&Portable {
+    let portable = Value::serialized(&Portable {
         schema: 1,
         source_checksum: *blake3::hash(&bytes).as_bytes(),
         save,
         card,
     })?;
-    let restored: Portable = portable.deserialized()?;
-    let roundtrip = postcard::to_allocvec(&restored.save)
-        .map_err(|error| format!("could not verify the exported save: {error}"))?;
-    if roundtrip != bytes {
-        return Err("the named export does not round-trip to the original save".into());
-    }
     let parent = target.parent().filter(|path| !path.as_os_str().is_empty());
     let mut file = tempfile::NamedTempFile::new_in(parent.unwrap_or_else(|| Path::new(".")))?;
     {
         let mut writer = BufWriter::new(file.as_file_mut());
         ciborium::into_writer(&portable, &mut writer)?;
         writer.flush()?;
+    }
+    let mut reader = BufReader::new(file.reopen()?);
+    let written: Value = ciborium::from_reader(&mut reader)?;
+    if !reader.fill_buf()?.is_empty() {
+        return Err("the named export has trailing data".into());
+    }
+    let restored: Portable = written.deserialized()?;
+    let roundtrip = postcard::to_allocvec(&restored.save)
+        .map_err(|error| format!("could not verify the exported save: {error}"))?;
+    if roundtrip != bytes {
+        return Err("the written export does not round-trip to the original save".into());
     }
     file.as_file().sync_all()?;
     file.persist_noclobber(target)?;

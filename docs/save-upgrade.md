@@ -21,8 +21,8 @@ into the server's map-package `saves/` directory. The server still needs the
 original map package and its terrain pages, identified by the card's map hash.
 Use **Load Game** to start the match.
 
-The first invocation builds an exporter against the pinned source. It checks
-that the named CBOR export can re-encode the original save byte for byte.
+The first invocation builds an exporter against the pinned source. It reopens
+the staged CBOR file and checks that it re-encodes the original save byte for byte.
 Later invocations reuse the intermediate and check it against the original
 file and card. Use a fresh output directory when rerunning the import from a
 newer checkout.
