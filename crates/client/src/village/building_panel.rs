@@ -301,10 +301,7 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
                 },
                 elevation_meters: map::elevation_at_world(client, position) as f32,
             };
-            let native = (!bridge && kind != BuildingKind::Farm)
-                .then(|| map::scene::preview_building(client, player, kind, body))
-                .flatten();
-            units.push(native.unwrap_or(body));
+            units.push(map::scene::preview_building(client, player, kind, body).unwrap_or(body));
         }
         let valid = count > 0 && invalid == 0;
         state.push(f64::from(u8::from(valid)));

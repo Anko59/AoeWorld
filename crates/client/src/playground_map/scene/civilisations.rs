@@ -154,6 +154,15 @@ pub(crate) fn preview_building(
     kind: aoe_protocol::BuildingKind,
     body: SceneUnit,
 ) -> Option<SceneUnit> {
+    use aoe_protocol::BuildingKind;
+    // These are rendered by the terrain and bridge rules. Their scene slots
+    // can alias a stock building (for example Roads use the palisade slot).
+    if matches!(
+        kind,
+        BuildingKind::Farm | BuildingKind::Bridge | BuildingKind::Road
+    ) {
+        return None;
+    }
     let (catalogue, index) =
         building_art(player, kind, body.kind.oriented_building_id(body.facing))?;
     sprite(

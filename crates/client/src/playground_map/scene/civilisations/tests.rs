@@ -109,17 +109,27 @@ async fn placement_uses_the_players_age_and_architecture() {
     ) as u8)
     .building_id()
     .unwrap() as u16;
+    let road = SceneUnitKind::building(crate::building_ui::age_sprite_slot(
+        BuildingKind::Road,
+        1000,
+        false,
+        Age::Feudal,
+    ) as u8);
+    let mut stocks = [id, road.building_id().unwrap() as u16];
+    stocks.sort_unstable();
     let art = std::rc::Rc::new(CivilisationArt {
         buildings: (1..=2)
-            .map(|civ| BuildingArt {
-                civ,
-                id,
-                idle: Some(civ - 1),
-                open: None,
-                construction: None,
-                death: None,
-                rubble: None,
-                damaged: Vec::new(),
+            .flat_map(|civ| {
+                stocks.map(move |id| BuildingArt {
+                    civ,
+                    id,
+                    idle: Some(civ - 1),
+                    open: None,
+                    construction: None,
+                    death: None,
+                    rubble: None,
+                    damaged: Vec::new(),
+                })
             })
             .collect(),
         animations: vec![
@@ -141,19 +151,23 @@ async fn placement_uses_the_players_age_and_architecture() {
     let mut previews = Vec::new();
     for civ in 1..=2 {
         crate::building_ui::content::replace_native_roster(Some(roster(civ)));
-        let mut units = Vec::new();
-        crate::playground::game::village::building_panel::preview(&client, &mut units);
-        previews.push(units.into_iter().map(|u| u.kind).collect::<Vec<_>>());
+        for kind in [BuildingKind::House, BuildingKind::Road] {
+            client.village.placement = Some(kind);
+            let mut units = Vec::new();
+            crate::playground::game::village::building_panel::preview(&client, &mut units);
+            previews.push(units.into_iter().map(|u| u.kind).collect::<Vec<_>>());
+        }
     }
     crate::game_assets::replace_civilisation_art(previous_art);
     crate::building_ui::content::replace_native_roster(previous_roster);
     client.canvas.remove();
 
-    for (index, preview) in previews.iter().enumerate() {
+    for (index, preview) in previews.chunks_exact(2).enumerate() {
         let (slot, _) = civilisation_animation(&art, index as u16).unwrap();
         assert_eq!(
-            preview,
-            &[SceneUnitKind::imported_actor(slot, false, true).unwrap()]
+            preview[0],
+            [SceneUnitKind::imported_actor(slot, false, true).unwrap()]
         );
+        assert_eq!(preview[1], [road]);
     }
 }
