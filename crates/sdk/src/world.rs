@@ -160,9 +160,10 @@ impl World {
                 changed_buildings,
                 building_removals,
             } if revision == self.subscription => {
+                let previous_tick = self.tick;
                 self.tick = tick.0;
                 for unit in changed_units {
-                    self.apply_unit(unit, &mut events);
+                    self.apply_unit(unit, previous_tick, &mut events);
                 }
                 for id in removals {
                     self.units.remove(&id);
@@ -243,7 +244,7 @@ impl World {
         }
     }
 
-    fn apply_unit(&mut self, unit: GameplayUnitState, events: &mut Vec<Event>) {
+    fn apply_unit(&mut self, unit: GameplayUnitState, previous_tick: u64, events: &mut Vec<Event>) {
         let mine = Some(unit.player) == self.me;
         let old = self.units.insert(unit.id, unit);
         if mine {
@@ -253,8 +254,12 @@ impl World {
                     kind: unit.kind,
                 });
             }
+            // A unit returning from garrison or a view change can still
+            // carry the hit it had when it disappeared.
             if let Some(hit) = unit.last_hit
-                && old.and_then(|o| o.last_hit) != Some(hit)
+                && old.map_or(hit.tick.0 >= previous_tick, |unit| {
+                    unit.last_hit != Some(hit)
+                })
             {
                 events.push(Event::UnderAttack {
                     target: unit.id,

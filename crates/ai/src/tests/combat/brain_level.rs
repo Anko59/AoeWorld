@@ -278,20 +278,31 @@ fn test_crowded_defence_leaves_query_budget_to_issue_orders() {
 }
 
 #[test]
-fn test_outnumbered_at_home_the_villagers_beside_a_raider_walk_to_the_town_center() {
-    let (units, buildings) = base(6);
+fn test_outnumbered_at_home_the_villagers_beside_a_raider_shelter() {
+    let (units, mut buildings) = base(6);
+    buildings[0].garrison_capacity = 15;
     let mut world = FakeWorld::new(units, buildings);
     world.enemies = vec![enemy(900, UnitKind::Scout, (51, 51))];
-    let (_, calm) = play_fresh(&world);
-    assert!(calm.moves().iter().all(|m| m.1 != (56, 56)));
+    let (calm_brain, calm) = play_fresh(&world);
+    assert!(
+        !calm
+            .orders
+            .iter()
+            .any(|o| matches!(o, Order::Garrison { .. }))
+    );
+    assert!(!calm_brain.board.stats.contains_key("villagers_pulled_back"));
     world.enemies = (0..3)
         .map(|i| enemy(800 + i, UnitKind::Spearman, (51, 51 + i as i32)))
         .collect();
     let (brain, seat) = play_fresh(&world);
-    let pulled = seat.moves().iter().filter(|m| m.1 == (56, 56)).count();
+    let pulled = seat
+        .orders
+        .iter()
+        .filter(|o| matches!(o, Order::Garrison { .. }))
+        .count();
     assert!(pulled > 0);
     assert_eq!(
-        brain.board.stats.get("villagers_pulled_back"),
+        brain.board.stats.get("villagers_sheltered"),
         Some(&(pulled as u64))
     );
 }

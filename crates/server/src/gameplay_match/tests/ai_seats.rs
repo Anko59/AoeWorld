@@ -227,3 +227,6 @@ mod diplomacy;
 
 #[path = "ai_seats/relics.rs"]
 mod relics;
+
+#[path = "ai_seats/raid.rs"]
+mod raid;

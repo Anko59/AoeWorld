@@ -6,6 +6,7 @@ mod defence;
 pub mod march;
 mod offence;
 pub mod raid;
+mod shelter;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +15,9 @@ use aoe_sdk::{EntityId, Event, Order, UnitTask};
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{centroid, dist, near_any};
 use crate::view::{Tile, Unit};
+
+/// One dispatch per raid after the settlement is clear.
+pub const COUNTER_ATTACKS_LAUNCHED: &str = "counter_attacks_launched";
 
 /// A soldier on the march: reported moving, or with the moving task.
 fn walking(unit: &Unit) -> bool {
@@ -27,12 +31,28 @@ pub struct CombatManager {
 }
 
 impl CombatManager {
+    pub fn defend(&self, ctx: &mut Context<'_>) -> Result<bool, OrderBudgetExhausted> {
+        if ctx.home.is_none() {
+            return Ok(false);
+        }
+        raid::observe(ctx);
+        let scout = raid::watch_sites(ctx, self)?;
+        let push = raid::respond(ctx, self)?;
+        Ok(scout || push)
+    }
+
+    #[cfg(test)]
     pub fn step(&self, ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
+        if self.defend(ctx)? {
+            return Ok(());
+        }
+        self.field_step(ctx)
+    }
+
+    pub fn field_step(&self, ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted> {
         if ctx.home.is_none() {
             return Ok(());
         }
-        raid::observe(ctx);
-        raid::watch_sites(ctx);
         self.protect_workers(ctx)?;
         self.answer_fire(ctx)?;
         self.recover_marches(ctx)?;
@@ -45,34 +65,41 @@ impl CombatManager {
         if army.is_empty() && ctx.army.iter().any(|u| u.alive) {
             return Ok(());
         }
-        if raid::respond(ctx, &army, self)? || self.defend(ctx, &army)? {
-            return Ok(());
-        }
         let enemies = ctx.enemies.clone();
         self.engage(ctx, &army, &enemies)?;
         if ctx.board.cooling("allied_hold_offensive", ctx.tick) {
             return Ok(());
         }
         let mut attack_size = ctx.config.attack_army_size;
-        let mem = &*ctx.board;
-        if mem.counter_owner.is_some() && (ctx.tick as i64) < mem.counter_until {
+        let countering = raid::countering(ctx);
+        if countering {
             attack_size = attack_size.min(ctx.config.counter_min_soldiers);
         }
-        if ctx.board.attacking {
+        let before = ctx.orders;
+        let result = if ctx.board.attacking {
             let field = self.field_army(ctx, &army);
-            self.attack(ctx, &field)?;
+            self.attack(ctx, &field)
         } else if army.len() >= attack_size as usize {
             let formed = self.assembled(ctx, &army);
             if formed.len() >= attack_size as usize {
                 let mem = &mut *ctx.board;
                 mem.attacking = true;
                 mem.attack_launch_size = formed.len() as u32;
+                mem.attack_launch_tick = ctx.tick;
                 mem.attack_members = formed.iter().map(|u| u.id).collect();
                 mem.bump("attacks_launched");
-                self.attack(ctx, &formed)?;
+                self.attack(ctx, &formed)
+            } else {
+                Ok(())
             }
+        } else {
+            Ok(())
+        };
+        if countering && ctx.orders > before && !ctx.board.counter_launched {
+            ctx.board.counter_launched = true;
+            ctx.board.bump(COUNTER_ATTACKS_LAUNCHED);
         }
-        Ok(())
+        result
     }
 
     /// Find the strongest local muster, including troops across cell edges.

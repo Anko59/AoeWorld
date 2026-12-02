@@ -66,6 +66,16 @@ fn span(id: &'static str, from: u64, to: u64) -> Span {
 }
 
 #[test]
+fn counter_attacks_are_counted_only_in_the_window_they_were_launched() {
+    let mut run = Run::new(10, 5, |_, _| {});
+    run.sample(5, |s| s.counter_attacks = 3);
+    run.sample(10, |s| s.counter_attacks = 5);
+
+    let found = service(run.record(), 5, 10).expect("a window");
+    assert_eq!(found.fights.counter_attacks, 2);
+}
+
+#[test]
 fn a_window_sums_the_ticks_after_its_start_through_its_end() {
     let run = Run::new(10, 1, |tick, row| {
         row.hits = tick;

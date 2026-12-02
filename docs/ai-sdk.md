@@ -179,6 +179,21 @@ the headless game score step Rust seats explicitly for repeatable comparisons.
 `python` uses the hosts above. `make ai-compare` plays each seed with both, and
 `make scale-match SCALE_MATCH_ARGS="--ai python"` uses Python.
 
+Rust seats check visible threats around their Town Centers on every decision
+and check other occupied sites on a short cadence. A single scout draws a
+local interceptor. A push recalls available military. Villagers under fire or
+near an outmatched defence take reachable shelter or move away from the
+attackers. An occupied Town Center and nearby towers use the normal building
+fire rules. An outmatched seat asks an ally to defend the threatened site.
+After eight seconds without local contact, the surviving army can retaliate
+against the raiding player if it still has sight of the last contact. The
+game score counts counter-attacks when their first offensive order is issued.
+Returning from shelter does not replay the villager's earlier damage event.
+
+For the in-game raid demonstration, POST `/maps/reset?scenario=ai-raid` and
+open `/?play=1#x=138&y=103&zoom=.65`. The match starts paused. Resume to see
+the Rust seat defend its village and march on the raiding player's Town Center.
+
 ```sh
 AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepared at boot
 ```

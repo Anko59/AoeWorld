@@ -8,7 +8,6 @@ use aoe_sdk::{
 use crate::{
     blackboard::{DiplomacyProgress, slot},
     context::Context,
-    geometry::dist,
 };
 
 pub(super) fn step(ctx: &mut Context<'_>) {
@@ -56,7 +55,6 @@ pub(super) fn step(ctx: &mut Context<'_>) {
             );
         }
     }
-    seek_support(ctx);
     outreach::speak(ctx);
 }
 
@@ -157,6 +155,9 @@ fn attack(ctx: &mut Context<'_>, target: PlayerId) -> Option<u64> {
 }
 
 fn march(ctx: &mut Context<'_>, at: TileCoord) -> Option<u64> {
+    if ctx.board.raid_until > ctx.tick as i64 {
+        return None;
+    }
     let units = ctx
         .army
         .iter()
@@ -179,25 +180,14 @@ fn march(ctx: &mut Context<'_>, at: TileCoord) -> Option<u64> {
     )
 }
 
-fn seek_support(ctx: &mut Context<'_>) {
+pub(super) fn seek_support(ctx: &mut Context<'_>) {
     let Some(home) = ctx.home else { return };
-    if ctx.board.cooling("diplomacy_support", ctx.tick) {
+    if !ctx.board.raid_needs_help || ctx.board.cooling("diplomacy_support", ctx.tick) {
         return;
     }
+    let at = ctx.board.raid_tile.unwrap_or(home);
     let own = ctx.world.me().map(PlayerId);
-    let near = |unit: &&crate::view::Unit| {
-        unit.alive && unit.military && dist(unit.tile(), home) <= ctx.config.diplomacy_threat_radius
-    };
-    // A local threat gives us a reason to seek an ally among factions we
-    // have actually encountered. The server checks recent combat.
-    let Some(threat) = ctx
-        .enemies
-        .iter()
-        .filter(near)
-        .find(|unit| outreach::targets_own(ctx, unit))
-    else {
-        return;
-    };
+    let attacker = ctx.board.counter_owner;
     let seats = ctx
         .world
         .diplomacy()
@@ -209,7 +199,7 @@ fn seek_support(ctx: &mut Context<'_>) {
             outreach::Topic::Defence,
             Order::DiplomacyMessage {
                 player: ally,
-                message: DiplomacyMessage::Defend(TileCoord::new(home.0, home.1)),
+                message: DiplomacyMessage::Defend(TileCoord::new(at.0, at.1)),
             },
         ))
     } else if seats
@@ -218,6 +208,7 @@ fn seek_support(ctx: &mut Context<'_>) {
     {
         None
     } else {
+        let Some(attacker) = attacker else { return };
         seats
             .filter(|seat| seat.stance == DiplomaticStance::Neutral)
             .map(|seat| seat.player)
@@ -229,7 +220,7 @@ fn seek_support(ctx: &mut Context<'_>) {
             )
             .filter(|&player| {
                 Some(player) != own
-                    && player.0 != threat.owner
+                    && player.0 != attacker
                     && outreach::ready(ctx, player, outreach::Topic::Alliance)
             })
             .min()

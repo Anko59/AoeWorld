@@ -49,6 +49,7 @@
     "tests/village/construction-input.play.spec.ts",
     "tests/village/delete.play.spec.ts",
     "tests/village/market.play.spec.ts",
+    "tests/village/military/ai-raid.play.spec.ts",
     "tests/village/military/combat.play.spec.ts",
     "tests/village/military/defensive-attack.play.spec.ts",
     "tests/memory/reconnect.spec.ts",

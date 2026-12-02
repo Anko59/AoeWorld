@@ -52,6 +52,7 @@
   {"path": "fights.first_blow_wait_ticks", "label": "ticks the first blows waited", "kind": "effect", "better": "neither"},
   {"path": "fights.kills", "label": "kills", "kind": "effect", "better": "neither"},
   {"path": "fights.losses", "label": "units and buildings lost", "kind": "effect", "better": "neither"},
+  {"path": "fights.counter_attacks", "label": "AI counter-attacks ordered after raids", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_messages", "label": "private diplomatic messages sent", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.food", "label": "food delivered", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.wood", "label": "wood delivered", "kind": "effect", "better": "neither"},

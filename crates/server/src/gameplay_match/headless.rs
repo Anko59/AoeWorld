@@ -210,6 +210,11 @@ impl HeadlessMatch {
         &self.gameplay
     }
 
+    /// Offensive orders issued in response to cleared raids, one per raid.
+    pub fn ai_counter_attacks(&self) -> u64 {
+        self.gameplay.ai_seats.counter_attacks()
+    }
+
     /// One line per order the seats had applied, in application order: tick,
     /// player, sequence, result and the order itself. Empty unless the plan
     /// asked for the orders to be recorded.

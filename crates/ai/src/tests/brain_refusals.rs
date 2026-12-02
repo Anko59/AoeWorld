@@ -67,7 +67,6 @@ fn a_hopeless_gather_marks_the_node_bad_and_other_refusals_do_not() {
     for result in [
         R::RejectedInvalidResource,
         R::RejectedWrongUnitKind,
-        R::RejectedUnreachable,
         R::RejectedResourceUnavailable,
         R::RejectedUnknownEntity,
     ] {
@@ -78,6 +77,13 @@ fn a_hopeless_gather_marks_the_node_bad_and_other_refusals_do_not() {
     let mut brain = Brain::new(Config::default());
     refused(&mut brain, "gather", gather(1, 7), R::RejectedNotOwner);
     assert!(brain.board.bad_resources.is_empty());
+}
+
+#[test]
+fn refused_gather_route_does_not_remove_the_node_for_other_workers() {
+    let mut brain = Brain::new(Config::default());
+    refused(&mut brain, "gather", gather(1, 7), R::RejectedUnreachable);
+    assert!(!brain.board.bad_resources.contains(&7));
 }
 
 #[test]

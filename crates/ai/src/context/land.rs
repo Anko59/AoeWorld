@@ -11,7 +11,6 @@ pub(super) fn refresh_memory(board: &mut Blackboard, world: &dyn View, tick: u64
     if board.land_revision != revision {
         board.land_revision = revision;
         board.land_failures.clear();
-        board.raid_reach.clear();
     } else {
         board.land_failures.retain(|_, until| *until > tick);
     }

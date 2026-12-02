@@ -87,7 +87,7 @@ impl Recorder {
         let _ = self.read(world);
         self.count_new_buildings(world);
         self.buildings_born = 0;
-        self.sample(world);
+        self.sample(world, 0);
     }
 
     /// After a played tick that took `spent` inside `tick()`.
@@ -107,11 +107,12 @@ impl Recorder {
     }
 
     /// The census and the cumulative counters now.
-    pub fn sample(&mut self, world: &GameWorld) {
+    pub fn sample(&mut self, world: &GameWorld, counter_attacks: u64) {
         self.buildings_born += self.count_new_buildings(world);
         let mut sample = sample::capture(world, self.seats, self.buildings_born);
         sample.choke = self.choke.as_ref().map(ChokeWatch::totals);
         sample.necks_watched = self.traffic.as_ref().map(|traffic| traffic.len() as u64);
+        sample.counter_attacks = counter_attacks;
         self.samples.push(sample);
     }
 
