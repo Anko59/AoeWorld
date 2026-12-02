@@ -7,6 +7,7 @@ use super::*;
 #[derive(Debug)]
 pub(super) struct Network {
     pub(super) player: PlayerId,
+    pub(super) province: Option<u64>,
     pub(super) avoid: BTreeSet<TileCoord>,
     pub(super) gate_tiles: BTreeSet<TileCoord>,
     /// All castle entrances until the first route selects one. Thereafter
@@ -73,9 +74,12 @@ impl Planner {
             .find(|b| b.footprint.contains(center))?;
         // Work points anywhere in the domain, not just inside the wall square.
         let reach = VASSAL_RADIUS;
+        let province = w.economy.provinces.at(center);
         let in_domain = |r: TileRect| {
             let c = center_of(r);
-            (c.x - center.x).abs() <= reach && (c.y - center.y).abs() <= reach
+            (c.x - center.x).abs() <= reach
+                && (c.y - center.y).abs() <= reach
+                && w.economy.provinces.contains(province, c)
         };
         // Include every gate and each distinct operating or planned work
         // and production site in the domain.
@@ -159,6 +163,7 @@ impl Planner {
         let net = Network {
             planned_spans: BTreeSet::new(),
             player,
+            province,
             avoid,
             gate_tiles,
             goals: edge(castle.footprint, None).into_iter().collect(),
@@ -169,6 +174,7 @@ impl Planner {
                 .player_buildings_of(player, BuildingKind::Bridge)
                 .filter(|b| b.hp > 0)
                 .filter_map(|b| b.bridge_span)
+                .filter(|&span| w.works_bridge(province, span))
                 .flat_map(|span| {
                     let len = span.tiles().len() as u32;
                     [(span.from, (span.to, len)), (span.to, (span.from, len))]

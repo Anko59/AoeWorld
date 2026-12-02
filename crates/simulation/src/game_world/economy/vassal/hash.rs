@@ -79,6 +79,12 @@ impl Economy {
                 h.update(&t.x.to_le_bytes());
                 h.update(&t.y.to_le_bytes());
             }
+            if let Some((at, toward)) = d.border {
+                h.update(b"crossing");
+                for n in [at.x, at.y, toward.x, toward.y] {
+                    h.update(&n.to_le_bytes());
+                }
+            }
             h.update(&(d.refused.len() as u64).to_le_bytes());
             for (tile, until) in &d.refused {
                 h.update(&tile.x.to_le_bytes());

@@ -437,6 +437,10 @@ pub(in crate::game_score) fn service(
                 first.technologies_researched,
                 last.technologies_researched,
             ),
+            works_defences_repaired: grew(
+                first.works_defences_repaired,
+                last.works_defences_repaired,
+            ),
         },
         arrival: Arrival {
             orders_given: row.orders_given,

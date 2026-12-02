@@ -44,7 +44,11 @@ impl GameWorld {
             }
             return None;
         }
-        self.economy.buildings.get_mut(&id)?.state = ConstructionState::Complete;
+        let building = self.economy.buildings.get_mut(&id)?;
+        building.state = ConstructionState::Complete;
+        if building.hp < building.max_hp {
+            self.note_works_damage(id);
+        }
         self.unindex_foundation(id, player, footprint);
         if kind.is_gate() {
             self.management_barrier_changed(footprint);
@@ -66,7 +70,7 @@ impl GameWorld {
             self.combat.tower_ready.insert(id, 0);
         }
         self.refresh_population_cap(player);
-        if let Some(Some(vassal)) = self.economy.dispatch.sites.remove(&id) {
+        if let Some(vassal) = self.retire_construction_site(id) {
             self.finish_vassal_job(vassal, id);
         }
         Some((player, kind, footprint))

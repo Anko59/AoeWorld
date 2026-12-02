@@ -58,7 +58,7 @@ impl GameWorld {
         }
     }
 
-    fn vassal_can_spend(
+    pub(super) fn vassal_can_spend(
         &self,
         player: PlayerId,
         reserve: Stockpile,
@@ -77,16 +77,28 @@ impl GameWorld {
         })
     }
 
-    pub(super) fn vassal_develop(&mut self, id: EntityId) {
+    pub(super) fn vassal_develop(
+        &mut self,
+        id: EntityId,
+        march_goals: Option<&BTreeSet<TileCoord>>,
+    ) {
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
         d.refused.retain(|_, until| *until > self.tick.0);
+        let (enabled, player, center) = (d.status.settings.speed > 0, d.player, d.center);
+        if enabled {
+            self.choose_works_repair(id, player, center);
+        }
         let sites = self.vassal_plan(id);
         let d = &self.economy.vassals.domains[&id];
         let mut work = self.vassal_workload(d, &sites);
-        let developed = work.deficits.is_empty() && work.open.is_empty() && d.pending.is_none();
-        let enabled = d.status.settings.speed > 0;
+        work.repairs = self
+            .active_works_repairs(id)
+            .filter_map(|site| self.building(site).map(|b| (site, super::work::job(&b))))
+            .collect();
+        let waiting_work = work.open.is_empty() && work.repairs.is_empty();
+        let developed = work.deficits.is_empty() && waiting_work && d.pending.is_none();
         let has_soldiers = !d.soldiers.is_empty();
         work.deficits
             .sort_unstable_by_key(|(index, site)| (site.after_bridge(), site.tier, *index));
@@ -99,7 +111,7 @@ impl GameWorld {
             VassalWait::Paused
         } else if developed {
             VassalWait::Developed
-        } else if work.open.is_empty() {
+        } else if waiting_work {
             VassalWait::Blocked
         } else {
             VassalWait::Building
@@ -113,7 +125,7 @@ impl GameWorld {
                 }
             }
             self.observe_vassal_progress(id, &work);
-            self.vassal_build(id, &sites, &work);
+            self.vassal_build(id, &sites, &work, march_goals);
         }
         self.publish_vassal_work(id, work);
     }
@@ -179,7 +191,13 @@ impl GameWorld {
         }
     }
 
-    fn vassal_build(&mut self, id: EntityId, sites: &[plan::Site], work: &super::work::Workload) {
+    fn vassal_build(
+        &mut self,
+        id: EntityId,
+        sites: &[plan::Site],
+        work: &super::work::Workload,
+        march_goals: Option<&BTreeSet<TileCoord>>,
+    ) {
         let d = &self.economy.vassals.domains[&id];
         let (player, cursor, anchor) = (d.player, d.cursor, d.center);
         let settings = d.status.settings;
@@ -238,7 +256,9 @@ impl GameWorld {
             .iter()
             .copied()
             .filter_map(|(index, site)| {
-                if d.refused.contains_key(&site.tile) {
+                if d.refused.contains_key(&site.tile)
+                    || super::office::blocks_march(site, march_goals)
+                {
                     return None;
                 }
                 let occupied = self.building_at_for(player, site.tile).is_some();
@@ -294,6 +314,7 @@ impl GameWorld {
                         || (self.building_at_for(player, *t).is_some()
                             && self.upgradable(player, *t, kind).is_none())
                         || self.economy.vassals.domains[&id].refused.contains_key(t)
+                        || super::office::blocks_march(*next, march_goals)
                     {
                         break;
                     }

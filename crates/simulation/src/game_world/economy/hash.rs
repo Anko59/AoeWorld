@@ -237,6 +237,9 @@ impl Economy {
             for target in &task.queue {
                 hash.update(&target.0.to_le_bytes());
             }
+            if task.works_repair {
+                hash.update(b"works-repair");
+            }
         }
         // Footprints are already hashed as buildings; depletion notifications
         // are a one-tick adapter outbox and do not affect authoritative rules.

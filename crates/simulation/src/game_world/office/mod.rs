@@ -15,6 +15,8 @@ mod province;
 mod roster;
 pub(crate) mod worker;
 pub(crate) use province::Provinces;
+mod works;
+pub use works::WorksGoal;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 pub enum OfficeRank {
@@ -25,6 +27,8 @@ pub enum OfficeRank {
     Steward,
     Prefect,
     Castellan,
+    WardenOfTheMarch,
+    MasterBuilder,
 }
 
 impl OfficeRank {
@@ -35,6 +39,8 @@ impl OfficeRank {
                 | (Self::Lieutenant, Self::Centurion)
                 | (Self::Centurion, Self::Sergeant)
                 | (Self::Steward, Self::Prefect)
+                | (Self::WardenOfTheMarch, Self::Castellan)
+                | (Self::Castellan, Self::MasterBuilder)
         )
     }
 
@@ -44,7 +50,15 @@ impl OfficeRank {
                 matches!(goal, Goal::Army(_))
             }
             Self::Steward | Self::Prefect => matches!(goal, Goal::Economy(_)),
-            Self::Castellan => matches!(goal, Goal::Works(_)),
+            Self::Castellan => matches!(goal, Goal::Works(_) | Goal::WorksOrder(_)),
+            Self::WardenOfTheMarch => matches!(
+                goal,
+                Goal::Works(_) | Goal::WorksOrder(WorksGoal::Fortify { .. })
+            ),
+            Self::MasterBuilder => matches!(
+                goal,
+                Goal::WorksOrder(WorksGoal::Build(_) | WorksGoal::Repair)
+            ),
         }
     }
 }
@@ -108,12 +122,16 @@ pub enum Goal {
     Army(ArmyGoal),
     Economy(StewardSettings),
     Works(VassalSettings),
+    WorksOrder(WorksGoal),
 }
 
 impl Goal {
-    /// A recruitment directive lives alongside an army's maneuver.
+    /// Recruitment and site orders each have their own mailbox.
     fn channel(self) -> usize {
-        usize::from(matches!(self, Self::Army(ArmyGoal::Recruit { .. })))
+        usize::from(matches!(
+            self,
+            Self::Army(ArmyGoal::Recruit { .. }) | Self::WorksOrder(_)
+        ))
     }
 }
 
@@ -176,6 +194,7 @@ pub struct Office {
     phase: u64,
     direct: [Option<Intent>; 2],
     delegated: [Option<Intent>; 2],
+    works_request: Option<Intent>,
     wake: Option<u64>,
 }
 
@@ -274,6 +293,7 @@ impl Offices {
                 last_report: None,
                 direct: [None; 2],
                 delegated: [None; 2],
+                works_request: None,
                 wake: None,
             });
             if let Some(holder) = holder {

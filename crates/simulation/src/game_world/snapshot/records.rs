@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 50;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 53;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -221,8 +221,8 @@ pub struct UnitRecord {
     pub(crate) patrol: Option<[WorldPosition; 2]>,
     /// The resource or farm this worker was working, or a delivery-only trip.
     pub gather: Option<(u64, Option<EntityId>)>,
-    /// The foundation this villager was building.
-    pub build: Option<EntityId>,
+    /// The building this villager was working on and whether Works assigned the repair.
+    pub build: Option<(EntityId, bool)>,
     /// The building this unit was sheltering in.
     pub garrison_in: Option<EntityId>,
     /// The scalar movement destination of a unit outside formations.

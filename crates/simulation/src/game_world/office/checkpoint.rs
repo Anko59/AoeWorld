@@ -16,6 +16,7 @@ impl Offices {
                     .into_iter()
                     .chain(office.delegated)
                     .flatten()
+                    .chain(office.works_request)
                     .any(|intent| !id.rank.accepts(intent.goal))
             {
                 return None;
@@ -63,7 +64,13 @@ impl Office {
         self.period = at(self.period).max(1);
         self.phase = at(self.phase).min(self.period - 1);
         self.wake = self.wake.map(&at);
-        for intent in self.direct.iter_mut().chain(&mut self.delegated).flatten() {
+        for intent in self
+            .direct
+            .iter_mut()
+            .chain(&mut self.delegated)
+            .flatten()
+            .chain(&mut self.works_request)
+        {
             intent.deadline = intent.deadline.map(&at);
         }
         if let Some(report) = &mut self.last_report {

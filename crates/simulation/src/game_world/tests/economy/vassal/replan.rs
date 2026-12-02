@@ -65,9 +65,9 @@ fn f1_stalled_foundation_replan_survives_road_completion() {
     // Keep the staffing pass from purchasing unrelated foundations.
     w.economy.players.get_mut(&player).unwrap().stockpile = Stockpile::default();
     w.tick.0 = 1_200;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     w.tick.0 = 2_400;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert!(
         w.economy.vassals.domains[&v]
             .refused
@@ -125,7 +125,7 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
     let start = w.tick.0;
     for tick in (start..start + 100).step_by(20) {
         w.tick.0 = tick;
-        w.vassal_develop(v);
+        w.vassal_develop(v, None);
     }
     let d = &w.economy.vassals.domains[&v];
     assert!(!d.refused.contains_key(&occupied.tile));
@@ -137,14 +137,14 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
     assert!(replan <= start + 100 + REFUSED_REPLAN_TICKS);
 
     w.tick.0 = replan;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     let d = &w.economy.vassals.domains[&v];
     assert_eq!(d.planned, replan);
     assert!(d.plan.iter().all(|site| site.tile != sealed.tile));
     assert!(d.paid.contains(&sealed_id));
     for tick in (expiry..expiry + 100).step_by(20) {
         w.tick.0 = tick;
-        w.vassal_develop(v);
+        w.vassal_develop(v, None);
     }
     let d = &w.economy.vassals.domains[&v];
     assert!(!d.refused.contains_key(&sealed.tile));
@@ -215,7 +215,7 @@ fn one_development_visit_fills_the_paid_pipeline_with_separate_sites() {
     domain.pending = None;
     domain.plan = sites.clone();
 
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert_eq!(
         sites
             .iter()
@@ -223,7 +223,7 @@ fn one_development_visit_fills_the_paid_pipeline_with_separate_sites() {
             .count(),
         24
     );
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert_eq!(
         sites
             .iter()
@@ -264,7 +264,7 @@ fn the_paid_pipeline_extends_a_staffed_wall_run_before_opening_a_distant_one() {
     ];
     domain.paid = other_paid;
 
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
 
     assert!(w.building_at_for(player, next).is_some());
     assert!(w.building_at_for(player, other).is_none());
@@ -290,7 +290,7 @@ fn blocked_candidates_do_not_hide_valid_sites_after_the_first_thirty_two() {
     let d = w.economy.vassals.domains.get_mut(&v).unwrap();
     d.pending = None;
     d.plan = plan;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert!(w.building_at_for(PlayerId(0), far.tile).is_some());
 }
 

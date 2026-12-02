@@ -3,6 +3,12 @@ use super::*;
 use crate::game_world::office::worker::map_due;
 use crate::{Goal, Intent, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat};
 
+mod demo;
+mod march;
+mod orders;
+mod site;
+pub(super) use site::blocks_march;
+
 pub(super) fn castellan(castle: EntityId) -> OfficeId {
     OfficeId::new(castle, OfficeRank::Castellan)
 }
@@ -47,12 +53,7 @@ impl GameWorld {
             .found_on_phase(office, player, territory, Some(id), period, phase);
         self.economy.offices.relocate(office, territory);
         self.economy.offices.appoint(office, id);
-        if self
-            .office(office)
-            .is_some_and(|office| office.intent(self.tick.0).is_none())
-        {
-            self.set_castellan_intent(player, id, VassalSettings::default());
-        }
+        self.link_march(office, id, territory, player);
         let steward = self.province_steward(id, player, territory);
         self.economy.offices.appoint(steward, id);
     }
@@ -71,17 +72,21 @@ impl GameWorld {
     }
 
     pub(super) fn advance_castellans(&mut self, changed: &mut Vec<EntityId>) {
+        self.advance_wardens();
         let now = self.tick.0;
         let due = self.economy.offices.due(OfficeRank::Castellan, now);
         let settings = map_due(&due, |&id| {
             let office = self.office(id)?;
-            match office.intent(now)?.goal {
-                Goal::Works(settings) => Some((office.holder?, settings)),
-                _ => None,
-            }
+            let settings = match office.intent(now).map(|intent| intent.goal) {
+                Some(Goal::Works(settings)) => settings,
+                _ => VassalSettings::default(),
+            };
+            Some((office.holder?, settings, id, office.works_order(now)))
         });
-        for (id, settings) in settings.into_iter().flatten() {
+        let mut marches = None;
+        for (id, settings, office, order) in settings.into_iter().flatten() {
             self.apply_castellan_settings(id, settings);
+            self.apply_works_order(office, id, order);
             let mut observed = false;
             if let Some(domain) = self.economy.vassals.domains.get_mut(&id)
                 && now >= domain.next_work
@@ -89,7 +94,9 @@ impl GameWorld {
                 // The office reads intents every game second. Local works
                 // and defence use the existing interval between visits.
                 domain.next_work = now.saturating_add(PASS_TICKS);
-                self.visit_vassal(id, changed);
+                let player = domain.player;
+                let goals = marches.get_or_insert_with(|| self.works_march_destinations());
+                self.visit_vassal(id, changed, goals.get(&player));
                 observed = true;
             }
             self.publish_castellan_report(id, observed);
@@ -110,7 +117,12 @@ impl GameWorld {
         let alert =
             if observed && status.alert && previous.is_none_or(|report| report.threat.is_none()) {
                 Some(OfficeAlert::Attacked)
-            } else if observed && status.wait == VassalWait::Blocked {
+            } else if observed
+                && status.wait == VassalWait::Blocked
+                && previous.is_none_or(|report| {
+                    report.working > 0 || report.progress != u32::from(status.completed)
+                })
+            {
                 Some(OfficeAlert::IntentImpossible)
             } else {
                 None

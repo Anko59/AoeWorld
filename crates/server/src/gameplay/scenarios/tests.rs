@@ -3,6 +3,31 @@ use aoe_core::TileRect;
 use aoe_protocol::{GameplayServerMessage, encode_gameplay_server};
 
 #[tokio::test]
+async fn works_demo_streams_the_damaged_watch_tower() {
+    use aoe_protocol::{BuildingKind, decode_gameplay_server};
+    let service = GameplayService::province_works_demo(Seed(7)).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(128);
+    let (session, _) = service.register(None, sender).await;
+    service
+        .subscribe(session, 1, TileRect::from_xywh(80, 80, 30, 40), true)
+        .await;
+    while let Ok(message) = receiver.try_recv() {
+        let frame = encode_gameplay_server(&message).unwrap();
+        if let GameplayServerMessage::Snapshot { buildings, .. } =
+            decode_gameplay_server(&frame).unwrap()
+        {
+            let tower = buildings
+                .iter()
+                .find(|b| b.kind == BuildingKind::WatchTower)
+                .expect("the client receives the damaged tower");
+            assert!(tower.hp > 0 && tower.hp < tower.max_hp);
+            return;
+        }
+    }
+    panic!("the Works demo must stream an initial snapshot");
+}
+
+#[tokio::test]
 async fn vassal_demo_delivers_attack_recall_and_return() {
     use aoe_core::PlayerId;
     use aoe_protocol::UnitKind;

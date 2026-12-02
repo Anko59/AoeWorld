@@ -31,7 +31,8 @@ impl GameWorld {
             self.forget_queues(id);
             self.cancel_general_recruit(id);
             self.economy.town_bells.remove(&id);
-            self.economy.dispatch.sites.remove(&id);
+            self.forget_works_damage(id);
+            self.retire_construction_site(id);
             self.combat.tower_targets.remove(&id);
             self.combat.target_rounds.remove(&id);
             self.update_observer(id, None);
@@ -90,6 +91,7 @@ impl GameWorld {
             self.steward_building_added(id, to, kind, footprint);
             self.update_building_vision(id);
             self.mark_building_changed(id);
+            self.note_works_damage(id);
         }
     }
 }

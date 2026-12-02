@@ -209,6 +209,7 @@ impl GameWorld {
         if let Some(b) = self.building_mut(new) {
             b.hp = hp.min(b.max_hp).max(1);
         }
+        self.note_works_damage(new);
         self.mark_building_changed(new);
         true
     }
