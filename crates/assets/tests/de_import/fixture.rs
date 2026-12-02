@@ -223,4 +223,20 @@ fn native_interface(install: &Path) {
         install.join("widgetui/textures/backgrounds/mainmenu_bg.dds"),
         &super::dds(),
     );
+    write(
+        install.join("resources/_common/drs/graphics/b_west_garrison_flag_x1.sld"),
+        &super::sld(),
+    );
+    let mut cursor = vec![0; 4286];
+    cursor[..42].copy_from_slice(&[
+        0, 0, 2, 0, 1, 0, 32, 32, 0, 0, 0, 0, 0, 0, 168, 16, 0, 0, 22, 0, 0, 0, 40, 0, 0, 0, 32, 0,
+        0, 0, 64, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0,
+    ]);
+    cursor[62..66].copy_from_slice(&[21, 34, 55, 144]);
+    for file in ["action32x32.cur", "garrison32x32.cur"] {
+        write(
+            install.join("resources/_common/cursors").join(file),
+            &cursor,
+        );
+    }
 }

@@ -260,9 +260,11 @@ fn cursor(bytes: &[u8]) -> Result<Planes, Error> {
     let mut planes = Planes::blank(SIDE as u16, SIDE as u16, 0, 0);
     // The alpha plane contains the full antialiased edge. DIB rows are bottom up.
     for (src, dst) in bytes[OFFSET..OFFSET + PIXELS]
-        .chunks_exact(ROW_BYTES)
+        .as_chunks::<ROW_BYTES>()
+        .0
+        .iter()
         .rev()
-        .zip(planes.color.chunks_exact_mut(ROW_BYTES))
+        .zip(planes.color.as_chunks_mut::<ROW_BYTES>().0)
     {
         for (&[b, g, r, a], pixel) in src
             .as_chunks::<4>()

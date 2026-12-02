@@ -224,7 +224,12 @@ fn real_de_building_icons_and_interface_sources_decode() {
                 Role::Panel("menu-background") => groups[4] = true,
                 Role::Unit(199) => groups[5] = true,
                 Role::Panel(name @ ("garrison-flag" | "garrison-flag-mask")) => {
-                    let opaque = planes.color.chunks_exact(4).any(|pixel| pixel[3] != 0);
+                    let opaque = planes
+                        .color
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .any(|pixel| pixel[3] != 0);
                     assert!(opaque, "{name}");
                     flags.insert(*name, (planes.width, planes.height));
                 }
@@ -284,7 +289,14 @@ fn real_de_building_cursor_sources_are_native() {
         assert!(source.path.ends_with(file));
         let planes = frame(source, &read_bounded(&source.path).unwrap()).unwrap();
         assert_eq!((planes.width, planes.height), (32, 32));
-        assert!(planes.color.chunks_exact(4).any(|pixel| pixel[3] != 0));
+        assert!(
+            planes
+                .color
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
     }
 }
 
