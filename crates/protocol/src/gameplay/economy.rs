@@ -172,6 +172,42 @@ pub struct ProductionState {
     pub progress_ticks: u64,
     pub total_ticks: u64,
 }
+/// Public visual state. Keep gate and garrison markers in one wire byte;
+/// the occupant roster is a separate, owner-only field in ordinary play.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct BuildingFlags(u8);
+
+impl BuildingFlags {
+    pub const fn new(gate_open: bool, occupied: bool) -> Self {
+        Self((gate_open as u8) | ((occupied as u8) << 1))
+    }
+
+    pub const fn gate_open(self) -> bool {
+        self.0 & 1 != 0
+    }
+
+    pub const fn occupied(self) -> bool {
+        self.0 & 2 != 0
+    }
+}
+
+impl TryFrom<u8> for BuildingFlags {
+    type Error = &'static str;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        (value <= 3)
+            .then_some(Self(value))
+            .ok_or("unknown building flag")
+    }
+}
+
+impl From<BuildingFlags> for u8 {
+    fn from(flags: BuildingFlags) -> Self {
+        flags.0
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameplayBuildingState {
     pub id: EntityId,
@@ -194,7 +230,7 @@ pub struct GameplayBuildingState {
     pub last_hit: Option<HitState>,
     /// Age at the last observation; fog memory must not use the owner's live age.
     pub age: Age,
-    pub gate_open: bool,
+    pub flags: BuildingFlags,
     pub rally_point: Option<super::RallyPoint>,
     pub farm_reseeds: u8,
     #[serde(deserialize_with = "super::garrison::bounded_garrison")]

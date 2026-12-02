@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { freshHud } from "../fixtures/resources.js";
-import { box, nativeMenu, zoomFor } from "../fixtures/native-menu.js";
+import { box, nativeMenu } from "../fixtures/native-menu.js";
 test("the minimap map keeps filling the diamond rectangle at far zoom", async ({
   page,
 }) => {
@@ -40,7 +40,7 @@ test("the minimap map keeps filling the diamond rectangle at far zoom", async ({
   const minimap = await box(page, "#minimap");
   const map = await box(page, "#minimap-map");
   const view = await box(page, "#minimap-view");
-  const expected = { x: 53.5, y: 8.5, width: 339.5, height: 184 };
+  const expected = { x: 50.5, y: 12, width: 346, height: 188 };
   expect(Math.abs(map.x - (minimap.x + expected.x))).toBeLessThan(1.2);
   expect(Math.abs(map.y - (minimap.y + expected.y))).toBeLessThan(1.2);
   expect(Math.abs(map.width - expected.width)).toBeLessThan(1.2);
@@ -96,7 +96,6 @@ test("native minimap button groups fit at every HUD scale", async ({
   ] as const) {
     await page.setViewportSize({ width, height });
     const minimap = await box(page, "#minimap");
-    const zoom = zoomFor(width);
     const tolerance = 1.2;
     // The four groups remain within the frame across native HUD scale steps.
     for (const id of [
@@ -120,9 +119,10 @@ test("native minimap button groups fit at every HUD scale", async ({
     }
     const townCenter = await box(page, "#town-center");
     const recenter = await box(page, "#recenter");
-    expect(Math.abs(townCenter.y - recenter.y)).toBeLessThan(tolerance);
+    // Each group is a round socket: its buttons stack, sharing one column.
+    expect(Math.abs(townCenter.x - recenter.x)).toBeLessThan(tolerance);
     expect(
-      Math.abs(recenter.x - (townCenter.x + townCenter.width + 4 * zoom)),
+      Math.abs(recenter.y - (townCenter.y + townCenter.height)),
     ).toBeLessThan(tolerance);
   }
 });

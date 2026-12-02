@@ -47,11 +47,14 @@ test("unit and technology successors replace their predecessors in the same slot
   await expect(infantry).toHaveAttribute("title", /Train Man-at-Arms/);
   expect(await infantry.boundingBox()).toEqual(militia);
   await expect(page.locator("#research-man-at-arms")).toBeHidden();
+  await expect(page.locator("#research-long-swordsman")).toBeHidden();
+  mask += 2 ** 14;
+  update(playerState(2, mask));
   await expect(page.locator("#research-long-swordsman")).toBeVisible();
   expect(await page.locator("#research-long-swordsman").boundingBox()).toEqual(
     upgrade,
   );
-  mask += 2 ** 14 + 2 ** 15;
+  mask += 2 ** 15;
   update(playerState(2, mask));
   await expect(infantry).toHaveAttribute("title", /Train Long Swordsman/);
   expect(await infantry.boundingBox()).toEqual(militia);
@@ -97,6 +100,10 @@ test("Castle Age replaces Feudal Age without covering its earlier button", async
 }) => {
   const { update } = await productionFixture(page, [
     { id: 40, kind: 0, x: 8187, y: 8190 },
+    { id: 41, kind: 2, x: 8201, y: 8190 },
+    { id: 42, kind: 4, x: 8204, y: 8190 },
+    { id: 43, kind: 11, x: 8207, y: 8190 },
+    { id: 44, kind: 12, x: 8211, y: 8190 },
   ]);
   await select(page, "TownCenter");
   const feudal = page.locator("#research-feudal-age");

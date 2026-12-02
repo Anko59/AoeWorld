@@ -118,7 +118,7 @@ export async function nativeFrame(page: Page) {
     for (const [id, width, height] of [
       ["commands", 276.5, 189.5],
       ["selection", 661, 188.5],
-      ["minimap", 413.5, 201.5],
+      ["minimap", 413.5, 202],
     ] as const) {
       const style = document.getElementById(id)?.style;
       style?.setProperty("--frame-width", `${width}px`);
@@ -131,9 +131,7 @@ export async function nativeFrame(page: Page) {
       .getElementById("minimap-map")
       ?.setAttribute("preserveAspectRatio", "none");
   });
-  await expect
-    .poll(async () => (await mapBox(page)).width)
-    .toBeCloseTo(339.5, 0);
+  await expect.poll(async () => (await mapBox(page)).width).toBeCloseTo(346, 0);
 }
 
 export async function mapBox(page: Page) {

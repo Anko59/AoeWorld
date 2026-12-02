@@ -57,7 +57,7 @@ test("Castle Age unlocks native build commands, knights and tier two research", 
   await select(page, "Knight");
   await expect(page.locator("#selection-name")).toHaveText("Knight");
   await select(page, "Blacksmith");
-  await expect(page.locator("#research-iron-casting")).toBeDisabled();
+  await expect(page.locator("#research-iron-casting")).toBeHidden();
   await page.locator("#research-forging").click();
   await expect(page.locator("#research-iron-casting")).toBeEnabled({
     timeout: 20_000,

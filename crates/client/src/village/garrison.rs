@@ -33,6 +33,20 @@ pub(super) fn target(client: &Client, point: ScreenPoint) -> Option<&GameplayBui
     .then_some(b)
 }
 
+pub(super) fn hover(client: &Client, building: &GameplayBuildingState) -> f64 {
+    if building.kind == BuildingKind::Monastery {
+        if super::relics::stored(client, building.id).is_some_and(|store| store.full) {
+            3.0
+        } else {
+            14.0
+        }
+    } else if building.garrison.len() < usize::from(building.kind.garrison_capacity()) {
+        11.0
+    } else {
+        3.0
+    }
+}
+
 pub(in super::super) fn interact(client: &mut Client, point: ScreenPoint) -> bool {
     let Some(b) = target(client, point) else {
         return false;

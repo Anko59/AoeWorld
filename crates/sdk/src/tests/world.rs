@@ -111,7 +111,7 @@ fn building(id: u32, player: PlayerId, state: ConstructionState) -> GameplayBuil
         production_queue: Vec::new(),
         last_hit: None,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),

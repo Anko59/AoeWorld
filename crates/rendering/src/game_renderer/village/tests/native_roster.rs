@@ -330,3 +330,19 @@ fn imported_building_hit_follows_the_displayed_native_cell() {
     assert!(!hit(&art, building, 430.0, 230.0), "smaller next cell");
     assert!(hit(&art, building, 400.0, 290.0));
 }
+
+#[wasm_bindgen_test]
+fn shelter_flag_anchor_matches_the_top_of_the_emitted_building() {
+    let art = art();
+    let camera = camera();
+    let shelter = unit(SceneUnitKind::BuildingTownCenter);
+    let drawn = world_sprite_frames(&art, &[], &[], &[shelter], camera, 0);
+    let top = drawn
+        .into_iter()
+        .map(|(sprite, _, _, _)| {
+            (1.0 - f64::from(sprite.position[1] + sprite.radius[1])) * camera.viewport[1] / 2.0
+        })
+        .reduce(f64::min);
+    assert!(top.is_some());
+    assert_eq!(crate::scene_building_top(&art, shelter, camera, 0), top);
+}

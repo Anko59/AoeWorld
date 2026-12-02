@@ -51,22 +51,37 @@
   display:block;
   pointer-events:none;
 }
+/* Socket centers in CSS pixels from the frame's trimmed art, at half scale. */
 #bottom-panel[data-frame=native] #minimap:not(.expanded) .button-group {
   position:absolute;
-  padding:3px;
-  min-width:46px;
-  justify-content:center;
-  border:1px solid #ad8a50;
-  border-radius:3px;
-  background:linear-gradient(#372e23, #1c1712);
-  box-shadow:inset 0 1px #dbc18877, 0 2px 4px #000a;
+  left:var(--socket-x);
+  top:var(--socket-y);
+  transform:translate(-50%, -50%);
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  width:36px;
+  height:36px;
+  border-radius:50%;
+  overflow:hidden;
 }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation button { pointer-events:auto; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-jumps, .map-layers) { left:51px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-view, .map-display) { right:12px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) .map-jumps { top:34px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) .map-view { top:28px; }
-#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-layers, .map-display) { bottom:24px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation button {
+  pointer-events:auto;
+  flex:1 1 0;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  border-radius:0;
+  padding:0;
+  font-size:11px;
+}
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation .button-icon { font-size:16px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation :is(.icon,.art-icon) { width:13px; height:13px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation .button-corner-key { right:6px; top:4px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-jumps,.map-layers) { --socket-x:75.75px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-view,.map-display) { --socket-x:371px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-jumps,.map-view) { --socket-y:59.25px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-layers,.map-display) { --socket-y:153.25px; }
 
 @media(max-width:1300px) {
   #top-bar nav { gap:6px; }

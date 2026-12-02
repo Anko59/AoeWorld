@@ -111,6 +111,17 @@ pub(super) fn resolve(install: &Path, hash: &mut blake3::Hasher) -> Result<Vec<S
         );
     }
     for (name, file) in [
+        ("relic-pickup-cursor", "action32x32.cur"),
+        ("garrison-cursor", "garrison32x32.cur"),
+    ] {
+        add(
+            &mut sources,
+            format!("de/interface/cursors/{file}"),
+            install.join("resources/_common/cursors").join(file),
+            Role::Command(name),
+        );
+    }
+    for (name, file) in [
         ("food", "resource_food"),
         ("wood", "resource_wood"),
         ("stone", "resource_stone"),
@@ -181,6 +192,16 @@ pub(super) fn resolve(install: &Path, hash: &mut blake3::Hasher) -> Result<Vec<S
         install.join("widgetui/textures/backgrounds/mainmenu_bg.dds"),
         Role::Panel("menu-background"),
     );
+    for role in ["garrison-flag", "garrison-flag-mask"] {
+        add(
+            &mut sources,
+            format!("de/interface/{role}.sld"),
+            install
+                .join(super::super::GRAPHICS)
+                .join("b_west_garrison_flag_x1.sld"),
+            Role::Panel(role),
+        );
+    }
     let mut sources: Vec<_> = sources.into_values().collect();
     hash.update(b"DE native interface roles\0");
     for source in &mut sources {
@@ -200,9 +221,61 @@ pub(super) fn frame(source: &Source, bytes: &[u8]) -> Result<Planes, Error> {
         .any(|role| matches!(role, Role::Panel("menu-background")))
     {
         background(bytes)
+    } else if source.id.ends_with(".cur") {
+        cursor(bytes)
+    } else if source.id.ends_with(".sld") {
+        flag(bytes, source.id.ends_with("-mask.sld"))
     } else {
         decode(bytes, source.id.ends_with(".png"))
     }
+}
+
+fn flag(bytes: &[u8], mask: bool) -> Result<Planes, Error> {
+    let mut stream = crate::sld::Stream::new(bytes.to_vec())?;
+    let mut planes = super::super::compose::planes(stream.frame(0)?);
+    if mask {
+        std::mem::swap(&mut planes.color, &mut planes.player);
+    }
+    Ok(planes)
+}
+
+fn cursor(bytes: &[u8]) -> Result<Planes, Error> {
+    const FORMAT: &str = "DE cursor";
+    const SIDE: usize = 32;
+    const ROW_BYTES: usize = SIDE * 4;
+    const PIXELS: usize = ROW_BYTES * SIDE;
+    const MASK: usize = SIDE * SIDE / 8;
+    const DIRECTORY: usize = 22;
+    const DIB: usize = 40;
+    const OFFSET: usize = DIRECTORY + DIB;
+    if bytes.len() != OFFSET + PIXELS + MASK
+        || bytes[..10] != [0, 0, 2, 0, 1, 0, 32, 32, 0, 0]
+        || bytes[10..14] != [0; 4] // These cursors have a top-left hotspot.
+        || crate::u32_at(bytes, 14, FORMAT)? as usize != DIB + PIXELS + MASK
+        || crate::u32_at(bytes, 18, FORMAT)? as usize != DIRECTORY
+        || bytes[22..42] != [40, 0, 0, 0, 32, 0, 0, 0, 64, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0]
+    {
+        return Err(invalid(FORMAT, 0, "expected one 32 × 32 BGRA cursor"));
+    }
+    let mut planes = Planes::blank(SIDE as u16, SIDE as u16, 0, 0);
+    // The alpha plane contains the full antialiased edge. DIB rows are bottom up.
+    for (src, dst) in bytes[OFFSET..OFFSET + PIXELS]
+        .as_chunks::<ROW_BYTES>()
+        .0
+        .iter()
+        .rev()
+        .zip(planes.color.as_chunks_mut::<ROW_BYTES>().0)
+    {
+        for (&[b, g, r, a], pixel) in src
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(dst.as_chunks_mut::<4>().0)
+        {
+            *pixel = [r, g, b, a];
+        }
+    }
+    Ok(planes)
 }
 
 /// Average one BC1 block at a time into a bounded private menu image. The

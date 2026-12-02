@@ -132,13 +132,20 @@ export function initArt() {
       document.getElementById('bottom-panel').dataset.sliderArt = 'native';
     }
     artDone();
+    const [flag, mask] = await Promise.all(['garrison-flag', 'garrison-flag-mask'].map(panelUrl));
+    if (flag && mask) {
+      document.documentElement.style.setProperty('--garrison-art', `url('${flag}')`);
+      document.documentElement.style.setProperty('--garrison-mask', `url('${mask}')`);
+      document.documentElement.dataset.nativeGarrisonFlag = '';
+    }
     const menu = await panelUrl('menu-background');
     if (menu) document.documentElement.style.setProperty('--ui-menu-image', `url('${menu}')`);
-    for (const [role, key] of [['attack','attack'],['build','build-cursor'],['garrison','garrison']]) {
+    for (const [role, key] of [['attack','attack'],['build','build-cursor'],['garrison','garrison-cursor'],['relic-pickup','relic-pickup-cursor']]) {
       const art = catalog.commands?.[key];
       if (art?.width > 64 || art?.height > 64) continue;
       const cursor = cropCanvas(art);
-      if (cursor) document.documentElement.style.setProperty(`--cursor-${role}`, `url('${cursor.toDataURL()}') 0 0`);
+      const fallback = role === 'relic-pickup' ? ', grab' : role === 'garrison' ? ', pointer' : '';
+      if (cursor) document.documentElement.style.setProperty(`--cursor-${role}`, `url('${cursor.toDataURL()}') 0 0${fallback}`);
     }
     const style = document.documentElement.dataset.interfaceStyle ?? 'western';
     const hasTop = paintBackground('top-bar', catalog.panels?.[`${style}-top`]);

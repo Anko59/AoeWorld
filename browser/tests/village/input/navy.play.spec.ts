@@ -4,7 +4,7 @@ import { building, inputFixture, screen, selectWorker } from "./fixture.js";
 
 // Frozen authoritative state exercises real picking, Dock availability and
 // encoded commands. Simulation tests cover the resulting load/unload and combat.
-test("river Dock offers Feudal ships and Castle research requirements", async ({
+test("river Dock offers Feudal ships and hides Castle research", async ({
   page,
 }) => {
   const commands = await inputFixture(
@@ -23,7 +23,6 @@ test("river Dock offers Feudal ships and Castle research requirements", async ({
   await expect(grid.nth(0)).toHaveAttribute("id", "train-villager");
   await expect(grid.nth(1)).toHaveAttribute("id", "train-transport-ship");
   await expect(grid.nth(3)).toHaveAttribute("id", "train-galley");
-  await expect(grid.nth(8)).toHaveAttribute("id", "research-war-galley");
   await expect(grid.nth(10)).toHaveAttribute("id", "research-fishing-lines");
   for (const kind of [
     "galley",
@@ -35,11 +34,7 @@ test("river Dock offers Feudal ships and Castle research requirements", async ({
   ]) {
     await expect(page.locator(`#train-${kind}`)).toBeEnabled();
   }
-  await expect(page.locator("#research-war-galley")).toBeDisabled();
-  await expect(page.locator("#research-war-galley")).toHaveAttribute(
-    "title",
-    /requires Castle Age/,
-  );
+  await expect(page.locator("#research-war-galley")).toBeHidden();
   await page.locator("#train-galley").click();
   await expect
     .poll(() => commands.find((bytes) => bytes[0] === 5)?.slice(-2))

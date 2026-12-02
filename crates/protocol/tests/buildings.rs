@@ -39,7 +39,7 @@ fn building() -> GameplayBuildingState {
 
         production_queue: vec![],
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -290,4 +290,25 @@ fn inconsistent_building_state_is_rejected() {
         assert!(encode_gameplay_server(&message).is_err());
         assert!(decode_gameplay_server(&postcard::to_allocvec(&message).unwrap()).is_err());
     }
+}
+
+#[test]
+fn the_building_flag_byte_exposes_presence_without_occupant_details() {
+    use aoe_protocol::BuildingFlags;
+
+    assert_eq!(
+        postcard::to_allocvec(&BuildingFlags::new(false, true)).unwrap(),
+        [2]
+    );
+    assert!(
+        postcard::from_bytes::<BuildingFlags>(&[2])
+            .unwrap()
+            .occupied()
+    );
+    assert!(
+        !postcard::from_bytes::<BuildingFlags>(&[2])
+            .unwrap()
+            .gate_open()
+    );
+    assert!(postcard::from_bytes::<BuildingFlags>(&[4]).is_err());
 }

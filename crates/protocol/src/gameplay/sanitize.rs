@@ -34,7 +34,8 @@ fn repair_unit(rule: &str, u: &mut UnitState) -> bool {
 fn repair_building(rule: &str, b: &mut GameplayBuildingState) -> bool {
     match rule {
         "building.rally_point" => b.rally_point = None,
-        "building.gate_open" => b.gate_open = false,
+        "building.occupied" => b.flags = super::BuildingFlags::new(b.flags.gate_open(), false),
+        "building.gate_open" => b.flags = super::BuildingFlags::new(false, b.flags.occupied()),
         "building.hp_at_most_max_hp" => b.hp = b.max_hp,
         "building.garrison" => garrison::repair(b),
         "building.production_queue" => b.production_queue.clear(),

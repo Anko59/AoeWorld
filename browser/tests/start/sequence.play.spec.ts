@@ -102,6 +102,7 @@ test("a preset submits the creator request and loading waits for visible terrain
   await expect(page.getByLabel("Starting longitude")).toHaveValue("10.5");
   let original: Record<string, unknown> = {};
   let completed = false;
+  let pages = 4;
   await page.route("**/maps/jobs", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     original = route.request().postDataJSON();
@@ -136,7 +137,7 @@ test("a preset submits the creator request and loading waits for visible terrain
         },
         progress: {
           phase: "building_pyramids",
-          completed: 4,
+          completed: pages,
           total: 16,
           unit: "pages",
         },
@@ -151,7 +152,11 @@ test("a preset submits the creator request and loading waits for visible terrain
     "aria-valuemax",
     "100",
   );
-  await expect(page.locator("#loading-estimate")).toContainText("remaining");
+  await expect(page.locator("#loading-estimate")).toContainText("Estimating");
+  pages = 8;
+  await expect(page.locator("#loading-estimate")).toContainText(
+    "left in this stage",
+  );
   expect(original).toMatchObject({
     schema_version: 1,
     center_latitude_e7: 466000000,
@@ -340,4 +345,88 @@ test("skirmish offers bounded AoE map sizes and persists the selection", async (
     "tagName",
     "SELECT",
   );
+});
+
+test("map creation estimates the current stage from observed work on a large map", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const samples = await page.evaluate(async () => {
+    const { createProgressModel } = await import(
+      "/start/progress-model.js" as string
+    );
+    let clock = 0;
+    const model = createProgressModel({
+      now: () => clock,
+      storage: localStorage,
+      request: { size: 10_000, opponents: 99 },
+    });
+    model.update("sampling_overview", 200, 1_000);
+    const first = model.sample();
+    clock = 60_000;
+    model.update("sampling_overview", 400, 1_000);
+    const working = model.sample();
+    clock = 120_000;
+    model.update("sampling_overview", 400, 1_000);
+    const stalled = model.sample();
+    clock = 130_000;
+    model.update("sampling_overview", 400, 2_000);
+    const resized = model.sample();
+    clock = 200_000;
+    model.update("building_navigation", 0, 40);
+    const newStage = model.sample();
+    clock = 210_000;
+    model.finish();
+    return { first, working, stalled, resized, newStage, run: model.run };
+  });
+  expect(samples.first.etaMs).toBeNull();
+  expect(samples.working.etaMs).toBe(180_000);
+  expect(samples.stalled.etaMs).toBe(360_000);
+  expect(samples.resized.etaMs).toBeNull();
+  expect(samples.newStage.etaMs).toBeNull();
+  expect(samples.newStage.fraction).toBeGreaterThanOrEqual(
+    samples.working.fraction,
+  );
+  expect(samples.run.stages.sampling_overview).toBe(200_000);
+  expect(samples.run.stages.building_navigation).toBe(10_000);
+});
+
+test("whole-run estimates use measured later stages from comparable runs", async ({
+  page,
+}) => {
+  await page.goto("/diagnostics.html");
+  const samples = await page.evaluate(async () => {
+    const { createProgressModel } = await import(
+      "/start/progress-model.js" as string
+    );
+    let clock = 0;
+    const storage = {
+      getItem: () =>
+        JSON.stringify([
+          {
+            size: 10_000,
+            opponents: 99,
+            signature: "recorded",
+            stages: { sampling_water: 200_000, opening_terrain: 30_000 },
+          },
+          {
+            size: 960,
+            opponents: 0,
+            signature: "other",
+            stages: { sampling_water: 10_000, opening_terrain: 10_000 },
+          },
+        ]),
+    };
+    const model = createProgressModel({
+      now: () => clock,
+      storage,
+      request: { size: 10_000, opponents: 99, signature: "recorded" },
+    });
+    model.update("sampling_water", 10, 100);
+    clock = 20_000;
+    model.update("sampling_water", 30, 100);
+    return model.sample();
+  });
+  expect(samples.etaMs).toBe(100_000);
+  expect(samples.etaScope).toBe("run");
 });

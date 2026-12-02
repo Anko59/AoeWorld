@@ -16,6 +16,24 @@ pub fn scene_building_visible(
     visible
 }
 
+/// Screen-space roof line of the native parts currently emitted for a building.
+pub fn scene_building_top(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+) -> Option<f64> {
+    if unit.kind.imported_building() && village::frames(art, unit).is_some() {
+        return actor_bounds(art, unit, camera, animation, true).map(|bounds| bounds[1]);
+    }
+    let mut top = None::<f64>;
+    village::resident_building(art, unit, camera, animation, &mut |(sprite, _, _, _)| {
+        let y = (1.0 - f64::from(sprite.position[1] + sprite.radius[1])) * camera.viewport[1] / 2.0;
+        top = Some(top.map_or(y, |old| old.min(y)));
+    });
+    top
+}
+
 /// Hit each displayed native part, using the drawing emitter's animation,
 /// offsets, hotspots, elevation and zoom rather than the ground footprint.
 pub fn scene_building_hit(

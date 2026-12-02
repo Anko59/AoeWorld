@@ -77,7 +77,10 @@ test("the marker is above the map and below the buttons over it", async ({
       const y = top + height / 2;
       // The controls live outside the diamond. Introduce an overlap to test
       // the paint order independently of their production positions.
-      button.style.translate = `${x - box.left - box.width / 2}px ${y - box.top - box.height / 2}px`;
+      // The round socket clips its buttons, so the whole group travels.
+      const group = button.parentElement;
+      if (!group) throw new Error(`#${id} has no group`);
+      group.style.translate = `${x - box.left - box.width / 2}px ${y - box.top - box.height / 2}px`;
       still.present(...still.at(0, 0));
       await still.frames(2);
       const hits = document
@@ -87,7 +90,7 @@ test("the marker is above the map and below the buttons over it", async ({
             node.closest("#minimap-marker,#minimap-map,button")?.id ?? "",
         );
       stacks.push([...new Set(hits)].filter((hit) => hit !== ""));
-      button.style.removeProperty("translate");
+      group.style.removeProperty("translate");
     }
     return stacks;
   }, buttons);

@@ -200,6 +200,7 @@ fn real_de_building_icons_and_interface_sources_decode() {
     let mut groups = [false; 6];
     let mut shelter_actions = BTreeMap::new();
     let mut sliders = BTreeMap::new();
+    let mut flags = BTreeMap::new();
     for source in &sources {
         let bytes = read_bounded(&source.path).unwrap();
         assert_eq!(blake3::hash(&bytes).to_hex().as_str(), source.hash);
@@ -222,6 +223,16 @@ fn real_de_building_icons_and_interface_sources_decode() {
                 Role::Panel("western-commands") => groups[3] = true,
                 Role::Panel("menu-background") => groups[4] = true,
                 Role::Unit(199) => groups[5] = true,
+                Role::Panel(name @ ("garrison-flag" | "garrison-flag-mask")) => {
+                    let opaque = planes
+                        .color
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .any(|pixel| pixel[3] != 0);
+                    assert!(opaque, "{name}");
+                    flags.insert(*name, (planes.width, planes.height));
+                }
                 Role::Panel(name) if name.starts_with("slider-") => {
                     assert!(
                         sliders
@@ -233,6 +244,8 @@ fn real_de_building_icons_and_interface_sources_decode() {
             }
         }
     }
+    assert_eq!(flags.len(), 2);
+    assert_eq!(flags["garrison-flag"], flags["garrison-flag-mask"]);
     assert_eq!(groups, [true; 6], "real DE UI inventory is incomplete");
     assert_eq!(
         sliders,
@@ -252,4 +265,60 @@ fn real_de_building_icons_and_interface_sources_decode() {
             ("town-bell", "de/interface/actions/049_.png"),
         ])
     );
+}
+
+#[test]
+fn real_de_building_cursor_sources_are_native() {
+    let Some(root) = std::env::var_os("AOE_DE_DIR") else {
+        return;
+    };
+    let sources = resolve(std::path::Path::new(&root), &mut blake3::Hasher::new()).unwrap();
+    for (role, file) in [
+        ("relic-pickup-cursor", "action32x32.cur"),
+        ("garrison-cursor", "garrison32x32.cur"),
+    ] {
+        let source = sources
+            .iter()
+            .find(|source| {
+                source
+                    .roles
+                    .iter()
+                    .any(|candidate| matches!(candidate, Role::Command(name) if *name == role))
+            })
+            .unwrap_or_else(|| panic!("missing {role}"));
+        assert!(source.path.ends_with(file));
+        let planes = frame(source, &read_bounded(&source.path).unwrap()).unwrap();
+        assert_eq!((planes.width, planes.height), (32, 32));
+        assert!(
+            planes
+                .color
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        );
+    }
+}
+
+#[test]
+fn cursor_bitmap_validates_the_directory_and_preserves_rgba() {
+    let mut bytes = vec![0; 4286];
+    bytes[..22].copy_from_slice(&[
+        0, 0, 2, 0, 1, 0, 32, 32, 0, 0, 0, 0, 0, 0, 168, 16, 0, 0, 22, 0, 0, 0,
+    ]);
+    bytes[22..42].copy_from_slice(&[
+        40, 0, 0, 0, 32, 0, 0, 0, 64, 0, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0,
+    ]);
+    bytes[62..66].copy_from_slice(&[21, 34, 55, 144]);
+    let planes = frame(
+        &source("de/interface/cursors/action32x32.cur", vec![]),
+        &bytes,
+    )
+    .unwrap();
+    assert_eq!((planes.width, planes.height), (32, 32));
+    assert_eq!(&planes.color[31 * 128..31 * 128 + 4], &[55, 34, 21, 144]);
+    let source = source("de/interface/cursors/action32x32.cur", vec![]);
+    assert!(frame(&source, &bytes[..4285]).is_err());
+    bytes[10] = 32;
+    assert!(frame(&source, &bytes).is_err());
 }

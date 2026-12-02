@@ -129,10 +129,8 @@ pub(crate) fn research(
     if p.researched & (1_u128 << r.tech) != 0 {
         return Availability::Researched;
     }
-    // A line exposes only its next technology; a completed step disappears.
-    // Age advancement uses an age prerequisite rather than requires_tech.
-    if ((r.tech == Tech::CastleAge as u8 || r.tech == Tech::ImperialAge as u8)
-        && (p.age as u8) < r.age)
+    if (p.age as u8) < r.age
+        || (completed & r.building_kinds).count_ones() < u32::from(r.building_count)
         || r.counted_prerequisites.map_or_else(
             || {
                 r.requires_tech
@@ -143,23 +141,11 @@ pub(crate) fn research(
     {
         return Availability::Unavailable;
     }
-    if (p.age as u8) < r.age {
-        return if r.age == aoe_simulation::Age::Imperial as u8 {
-            Availability::RequiresImperial
-        } else if r.age == aoe_simulation::Age::Castle as u8 {
-            Availability::RequiresCastle
-        } else {
-            Availability::RequiresFeudal
-        };
-    }
     if duplicate {
         return Availability::ResearchBusy;
     }
     if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
-    }
-    if (completed & r.building_kinds).count_ones() < u32::from(r.building_count) {
-        return Availability::Requirement;
     }
     cost(p.stockpile, stock(r.cost))
 }

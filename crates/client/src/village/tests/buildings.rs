@@ -21,7 +21,7 @@ pub(super) fn building(id: usize) -> GameplayBuildingState {
 
         production_queue: vec![],
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),

@@ -28,7 +28,7 @@ fn barracks(id: u32, count: usize) -> GameplayBuildingState {
             .collect(),
         last_hit: None,
         age: Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),

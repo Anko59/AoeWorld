@@ -73,12 +73,7 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await expect(page.locator("#build-archery-range kbd")).toHaveText("W");
   await page.keyboard.press("Escape");
   await select(page, "LumberCamp");
-  await expect(page.locator("#research-double-bit-axe")).toBeVisible();
-  await expect(page.locator("#research-double-bit-axe")).toBeDisabled();
-  await expect(page.locator("#research-double-bit-axe")).toHaveAttribute(
-    "title",
-    /requires Feudal Age/,
-  );
+  await expect(page.locator("#research-double-bit-axe")).toBeHidden();
   await centerVillage(page, true);
   await page.locator("#research-feudal-age").click();
   await expect(page.locator("#age")).toContainText("Feudal Age", {
@@ -124,5 +119,5 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await expect(page.locator("#production-label")).toHaveText("", {
     timeout: 10_000,
   });
-  await expect(page.locator("#research-double-bit-axe")).toBeDisabled();
+  await expect(page.locator("#research-double-bit-axe")).toBeHidden();
 });

@@ -166,13 +166,16 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
     if building.hp == 0 {
         return Some("building.hp_positive");
     }
-    if building.gate_open
+    if building.flags.gate_open()
         && !(matches!(
             building.kind,
             BuildingKind::PalisadeGate | BuildingKind::StoneGate
         ) && complete)
     {
         return Some("building.gate_open");
+    }
+    if building.flags.occupied() && (!complete || building.kind.garrison_capacity() == 0) {
+        return Some("building.occupied");
     }
     let footprint_ok = if building.kind == BuildingKind::Bridge {
         building
