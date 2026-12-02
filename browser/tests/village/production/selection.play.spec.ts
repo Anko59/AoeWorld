@@ -33,6 +33,43 @@ test("Town Center queue rows leave room for the garrison panel", async ({
   expect(queueBox.x + queueBox.width).toBeLessThanOrEqual(garrisonBox.x);
 });
 
+test("native queue rows keep both Town Center portraits individually selectable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await productionFixture(
+    page,
+    [
+      { id: 40, kind: 0, x: 8185, y: 8190, queue: [0, 0] },
+      { id: 41, kind: 0, x: 8195, y: 8188, queue: [0] },
+    ],
+    0,
+    0,
+    { nativeMenu: true },
+  );
+  await expect(page.locator("#bottom-panel")).toHaveAttribute(
+    "data-frame",
+    "native",
+  );
+  const scene = page.locator("#scene");
+  const first = await scene.evaluate((canvas) =>
+    (
+      JSON.parse(canvas.getAttribute("data-actors") ?? "[]") as {
+        id: number;
+        x: number;
+        y: number;
+      }[]
+    ).find((actor) => actor.id === 40),
+  );
+  if (!first) throw new Error("Town Center missing");
+  await page.mouse.dblclick(first.x, first.y);
+  await expect(page.locator("#training-multi .training-row")).toHaveCount(2);
+  await expect(page.locator("#selected-icons .unit-token")).toHaveCount(2);
+  await page.locator('#selected-icons [data-unit-id="41"]').click();
+  await expect(page.locator("#selection")).toHaveAttribute("data-count", "1");
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(1);
+});
+
 test("double-click selects on-screen owned production buildings and balances queues", async ({
   page,
 }) => {

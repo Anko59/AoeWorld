@@ -1,5 +1,7 @@
 import { type Page, type WebSocketRoute } from "@playwright/test";
 import { inputFixture, sint, uint } from "../input/fixture.js";
+import { gameAssets } from "../../game-assets.js";
+import { nativeMenuArt } from "../fixtures/native-menu.js";
 
 export type ProductionBuilding = {
   id: number;
@@ -93,8 +95,16 @@ export async function productionFixture(
   buildings: ProductionBuilding[],
   age = 0,
   researched = 0,
-  verdicts: { rallyResult?: number; trainResults?: number[] } = {},
+  verdicts: {
+    rallyResult?: number;
+    trainResults?: number[];
+    nativeMenu?: boolean;
+  } = {},
 ) {
+  if (verdicts.nativeMenu) {
+    await gameAssets(page, true);
+    await nativeMenuArt(page);
+  }
   let revision: number[] = [1],
     socket: WebSocketRoute | undefined,
     tick = 0;
@@ -166,7 +176,7 @@ export async function productionFixture(
         }
       }
     },
-    { player },
+    { player, originalArt: verdicts.nativeMenu },
   );
   return { commands, update };
 }
