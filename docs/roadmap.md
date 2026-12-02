@@ -35,6 +35,51 @@ Owner 11-24: "priority goes to any decisions we still have to take that block th
 5. **Players and AI cost.** Python AIs cost about 47 ms CPU per decision (#942); 2M units with 99 AIs or with hundreds of
    players decides whether AI decisions move into Rust.
 
+## Owner playtest 12-02: priorities
+
+Build play27 (dev ab7a1af33). Fresh Asia map, 99 Rust AIs, played to tick 50,516 (6,833 units, 3,451 buildings).
+Owner verdict: "What a pleasure. The game is really coming together." Saves asia-1 and asia-2 and the map package are
+in `/home/anko/Work/evidence/game-2026-12-02-asia`. The owner suspects that the interface is judged from small
+screenshots: "On a 1920p one, text is too small, too thin, and there is a lot of empty space". Interface work is
+checked at 1920x1080 or larger. Owner order: none ("in no particular order").
+
+### Save compatibility
+
+1. **Continue the Asia save next session** IN FLIGHT (`tool/save-upgrade`). Owner: "Make sure it stays compatible
+   (unless you have a good reason to ask me to restart)". asia-2 is save 47 / snapshot 53. A save upgrader carries it
+   to the current dev, keeping entity ids, and the result is played for two game minutes before handoff.
+
+### Interface (IN FLIGHT, `ui/playtest-1202`)
+
+2. **Game setup screen.** "Central container is too small. No reason it shouldn't cover most of the screen". The menu
+   is "a bit ugly"; rework it with DE interface art.
+3. **Civilisation picker** "is ugly, doesn't show civ logos". Show a DE-style grid with emblems.
+4. **Civilisation emblems** "are wrong, idk, they are very hard to see". Use the correct DE emblems, legible everywhere.
+5. **Setup tech tree** is ugly; "look at real DE tech tree": age columns, building rows, lines, greyed-out techs.
+6. **Bottom menu** "still needs work. I want more or less a tile system." Use larger, heavier text at 1920 and no
+   empty space.
+
+### Gameplay and visuals (IN FLIGHT, `gameplay/playtest-1202`)
+
+7. Building selection ring "much smaller than before. Much smaller than it should be" (regression).
+8. Foundations render badly in the middle, "maybe sinking into the ground".
+9. Starting sheep all spawn next to the Town Center; place them naturally, as DE does.
+10. Auto-scout biased towards the top left (minor).
+11. Hunters auto-target the next animal of the patch until the patch is finished.
+12. Builders only follow on to nearby foundations, or to queued ones, "it shouldn't travel through the map".
+13. Animals and relics are not hidden by fog once explored.
+14. Relics are too big on the minimap.
+15. Every new unit shows its own icon in the far view.
+16. The building placement preview and the far view show civilisation-specific building art.
+
+### Map and naming (IN FLIGHT, `map/playtest-1202`)
+
+17. **Remove the 10,000 km map size limit** with river density about constant at every map size.
+18. **Map-generation estimate regressed.** "Instead I see 'estimating stage time' most of the creation time". Follows
+    11-30 item 15 below: give a real estimate from the start.
+19. **AI names from real cities.** Download a large world city list (GeoNames, kept out of Git) and name each AI after
+    the biggest real city nearest its start, with distinct names.
+
 ## Owner playtest 11-30: priorities
 
 Build play26 (dev 9b1102371 + #1248 + #1242 before its art fixes + the multi-region rivers of #1254 and a lake-floor
