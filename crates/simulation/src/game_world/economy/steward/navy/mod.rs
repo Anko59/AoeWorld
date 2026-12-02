@@ -19,6 +19,15 @@ pub(super) struct Fleet {
 }
 
 impl Fleet {
+    pub(super) fn view(&self) -> Self {
+        Self {
+            ships: BTreeSet::new(),
+            fish: self.fish.clone(),
+            after: self.after,
+            site_after: self.site_after,
+        }
+    }
+
     pub(super) fn update_hash(&self, h: &mut blake3::Hasher) {
         h.update(&(self.ships.len() as u64).to_le_bytes());
         for id in &self.ships {

@@ -1,0 +1,149 @@
+//! The Castle panel drives a Works office and staffs the province Steward.
+use super::*;
+use crate::game_world::office::worker::map_due;
+use crate::{Goal, Intent, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat};
+
+pub(super) fn castellan(castle: EntityId) -> OfficeId {
+    OfficeId::new(castle, OfficeRank::Castellan)
+}
+
+impl GameWorld {
+    pub(super) fn seat_castellan(
+        &mut self,
+        castle: EntityId,
+        id: EntityId,
+        player: PlayerId,
+        center: TileCoord,
+    ) {
+        let territory = self.office_territory(center);
+        let period = self.config.ticks(PASS_TICKS);
+        let phase = self.economy.offices.spread(
+            OfficeRank::Castellan,
+            period,
+            self.economy.vassals.domains.len() as u64,
+        );
+        let office = self
+            .economy
+            .offices
+            .held_by(OfficeRank::Castellan, id)
+            .or_else(|| {
+                self.economy
+                    .offices
+                    .vacancy(OfficeRank::Castellan, player, center)
+            })
+            .unwrap_or_else(|| {
+                let seat = castellan(castle);
+                if self
+                    .office(seat)
+                    .is_some_and(|office| office.holder.is_some())
+                {
+                    castellan(id)
+                } else {
+                    seat
+                }
+            });
+        self.economy
+            .offices
+            .found_on_phase(office, player, territory, Some(id), period, phase);
+        self.economy.offices.relocate(office, territory);
+        self.economy.offices.appoint(office, id);
+        if self
+            .office(office)
+            .is_some_and(|office| office.intent(self.tick.0).is_none())
+        {
+            self.set_castellan_intent(player, id, VassalSettings::default());
+        }
+        let steward = self.province_steward(id, player, territory);
+        self.economy.offices.appoint(steward, id);
+    }
+
+    pub(super) fn set_castellan_intent(
+        &mut self,
+        player: PlayerId,
+        id: EntityId,
+        settings: VassalSettings,
+    ) {
+        if let Some(record) = self.office_held_by(OfficeRank::Castellan, id) {
+            let office = record.id;
+            let goal = Intent::ongoing(Goal::Works(settings), record.territory.seat);
+            self.economy.offices.direct(player, office, goal);
+        }
+    }
+
+    pub(super) fn advance_castellans(&mut self, changed: &mut Vec<EntityId>) {
+        let now = self.tick.0;
+        let due = self.economy.offices.due(OfficeRank::Castellan, now);
+        let settings = map_due(&due, |&id| {
+            let office = self.office(id)?;
+            match office.intent(now)?.goal {
+                Goal::Works(settings) => Some((office.holder?, settings)),
+                _ => None,
+            }
+        });
+        for (id, settings) in settings.into_iter().flatten() {
+            self.apply_castellan_settings(id, settings);
+            let mut observed = false;
+            if let Some(domain) = self.economy.vassals.domains.get_mut(&id)
+                && now >= domain.next_work
+            {
+                // The office reads intents every game second. Local works
+                // and defence use the existing interval between visits.
+                domain.next_work = now.saturating_add(PASS_TICKS);
+                self.visit_vassal(id, changed);
+                observed = true;
+            }
+            self.publish_castellan_report(id, observed);
+        }
+    }
+
+    fn publish_castellan_report(&mut self, id: EntityId, observed: bool) {
+        let Some(domain) = self.economy.vassals.domains.get(&id) else {
+            return;
+        };
+        let status = domain.status;
+        let Some(office) = self.economy.offices.held_by(OfficeRank::Castellan, id) else {
+            return;
+        };
+        let previous = self
+            .office(office)
+            .and_then(|office| office.last_report.as_ref());
+        let alert =
+            if observed && status.alert && previous.is_none_or(|report| report.threat.is_none()) {
+                Some(OfficeAlert::Attacked)
+            } else if observed && status.wait == VassalWait::Blocked {
+                Some(OfficeAlert::IntentImpossible)
+            } else {
+                None
+            };
+        let now = self.tick.0;
+        let mut report = OfficeReport {
+            tick: now,
+            progress: u32::from(status.completed),
+            alert,
+            ..Default::default()
+        };
+        for soldier in domain
+            .soldiers
+            .iter()
+            .filter_map(|&id| self.unit(id))
+            .filter(|unit| unit.hp > 0)
+        {
+            report.include(soldier);
+        }
+        report.working = u32::from(status.effects.builders);
+        report.needs = u32::from(
+            status
+                .effects
+                .builder_limit
+                .saturating_sub(status.effects.builders),
+        );
+        report.threat = if observed && status.alert {
+            domain.hot.map(|at| OfficeThreat { at, seen: now })
+        } else {
+            previous
+                .and_then(|report| report.threat)
+                .filter(|threat| Some(threat.at) == domain.hot)
+        };
+        self.economy.offices.report(office, report);
+    }
+}

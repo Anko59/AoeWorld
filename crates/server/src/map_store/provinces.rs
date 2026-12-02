@@ -92,3 +92,33 @@ fn open(
     let file = fs::File::open(&path)?;
     Ok((path, file))
 }
+
+/// Loads the exact runs for live office placement before a world is published.
+pub(crate) fn install(
+    world: &mut aoe_simulation::GameWorld,
+    hash: [u8; 32],
+    directory: Option<&Path>,
+) -> Result<(), String> {
+    let Some(directory) = directory else {
+        return Ok(());
+    };
+    let hash_hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    // A resource overlay directory can also serve an in-memory world. Only a
+    // published package manifest owns an atlas file in this directory.
+    match fs::symlink_metadata(directory.join(format!("{hash_hex}.json"))) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    }
+    let path = directory.join(ProvinceAtlas::file_name(hash_hex.as_str()));
+    if let Some(parent) = path.parent() {
+        super::validate_existing_ancestors(parent).map_err(|error| error.to_string())?;
+    }
+    let limit = aoe_map::MAX_PROVINCE_ATLAS_BYTES + aoe_map::MAX_PROVINCE_VIEW_BYTES + 108;
+    let bytes = super::read_bounded_file(&path, limit, "province atlas")
+        .map_err(|error| error.to_string())?;
+    let atlas = ProvinceAtlas::decode(&bytes, hash, world.config().width_tiles)
+        .map_err(|error| error.to_string())?;
+    world.install_provinces(atlas);
+    Ok(())
+}

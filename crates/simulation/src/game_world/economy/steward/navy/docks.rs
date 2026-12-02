@@ -51,8 +51,9 @@ impl GameWorld {
                 && dock.production_queue.is_empty()
                 && player.stockpile.wood >= 75
                 && budget.order(work)
+                && self.issue_train(s.player, dock.id, UnitKind::FishingShip).is_ok()
             {
-                let _ = self.issue_train(s.player, dock.id, UnitKind::FishingShip);
+                s.global_queued += 1;
             }
             return;
         }

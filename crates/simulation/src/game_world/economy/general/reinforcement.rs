@@ -45,6 +45,7 @@ impl GameWorld {
             if let Some(a) = self.economy.generals.armies.get_mut(&id) {
                 a.training = false;
             }
+            self.set_army_recruitment(id);
             return;
         }
         // The sliders' ratios; a role at zero is never bought. Cross

@@ -124,16 +124,18 @@ impl GameWorld {
             self.start_production_head(building);
         }
         probe(TickPhase::ResearchTraining);
+        let army_turns = self.prepare_army_turns();
         self.with_order_issuer(crate::OrderIssuer::Vassal, |w| {
             w.advance_vassals(&mut changed)
         });
         self.dispatch_construction(&mut changed);
         self.with_order_issuer(crate::OrderIssuer::General, |w| {
-            w.advance_generals(&mut changed)
+            w.apply_army_turns(&mut changed, army_turns)
         });
         self.with_order_issuer(crate::OrderIssuer::Steward, |w| {
             w.advance_stewards(&mut changed)
         });
+        self.advance_province_stewards();
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);

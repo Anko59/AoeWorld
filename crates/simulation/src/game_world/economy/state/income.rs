@@ -97,9 +97,9 @@ impl Economy {
                 .entry(owner)
                 .or_default()
                 .record(tick, tick_hz, kind, credited);
-            if let Some(domain) = source.and_then(|tile| self.walking.vassals.owner(owner, tile)) {
-                self.vassals
-                    .record_delivery(domain, tick, tick_hz, kind, credited);
+            if let Some(source) = source {
+                let local = self.walking.vassals.owner(owner, source);
+                self.record_office_delivery(owner, (source, local), tick, tick_hz, kind, credited);
             }
         }
         Some(credited)

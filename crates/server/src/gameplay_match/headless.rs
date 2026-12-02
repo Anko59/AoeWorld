@@ -112,6 +112,8 @@ impl HeadlessMatch {
                 None => GameWorld::from_map(package),
             }
             .map_err(|error| HeadlessError(error.to_string()))?;
+            crate::map_store::provinces::install(&mut world, hash, Some(&directory))
+                .map_err(HeadlessError)?;
             world.set_tick_hz(Config::sim_hz_from_env());
             crate::map_store::navigation::prepare_world(&world, hash, Some(&directory), &|| false)
                 .map_err(HeadlessError)?;

@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 48;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 49;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -33,8 +33,9 @@ pub struct WorldSnapshot {
     pub buildings: Vec<BuildingRecord>,
     pub(crate) dispatch_sites: Vec<(EntityId, Option<EntityId>)>,
     pub(crate) dispatch_cursor: Option<EntityId>,
-    pub(crate) vassal_income: Vec<(EntityId, super::super::economy::Income)>,
+    pub(crate) office_income: super::super::office::OfficeIncome,
     pub units: Vec<UnitRecord>,
+    pub(crate) offices: Vec<crate::Office>,
     pub formations: Vec<FormationRecord>,
     pub animals: Vec<AnimalRecord>,
     pub(crate) relics: super::super::relics::Relics,
@@ -273,6 +274,8 @@ pub enum SnapshotError {
     Civilisation,
     #[error("invalid saved entity identities")]
     EntityIds,
+    #[error("invalid saved office records")]
+    Offices,
     #[error("invalid saved production queue")]
     Production,
     #[error("the world already holds units or buildings")]

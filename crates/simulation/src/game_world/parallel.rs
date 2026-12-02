@@ -6,6 +6,12 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod meter;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn background_available() -> bool {
+    // The metered runner executes each task locally to count all its work.
+    rayon::current_num_threads() > 1 && meter::reader().is_none()
+}
+
 /// Movers (or other items) per work unit. A fixed constant: it only sets the
 /// task granularity, never a result.
 #[cfg(not(target_arch = "wasm32"))]

@@ -39,6 +39,11 @@ use move_queue::PlayerMoveQueue;
 mod movement_step;
 #[path = "game_world/navy/mod.rs"]
 mod navy;
+mod office;
+pub use office::{
+    ArmyGoal, Goal, Intent, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat,
+    Territory,
+};
 mod orders;
 pub use orders::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
 pub mod parallel;

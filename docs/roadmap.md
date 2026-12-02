@@ -106,7 +106,9 @@ Items 10–15 are IN FLIGHT together on `ui/playtest-1130-polish`.
   [harness process](roadmap/harness.md).
 - **AI and combat** IN FLIGHT. Civilisation-aware AI (`ai/civ-aware`), defence and counter-attacks
   (`ai/defence-reaction`), and units engaging enemies (`combat/units-engage`).
-- **Provinces** IN FLIGHT (`hierarchy/provinces`). This is hierarchy step 1.
+- **Provinces** DONE (#1290). Generated geographic territories and a strategic map layer shipped in step 1.
+- **Office engine** IN FLIGHT (`hierarchy/office-engine`). Step 2 binds the General, Prefect and Castellan
+  to province territory and routes the existing panels through their offices. See [hierarchy](roadmap/hierarchy.md).
 - **Interface and client** IN FLIGHT. Playtest polish (`ui/playtest-1130-polish`), RAM growth and Firefox freeze
   (`client/ram-growth`), and unit occlusion (`rendering/unit-occlusion`, #1267).
 

@@ -10,6 +10,7 @@ mod hash;
 mod jobs;
 mod manager;
 mod navy;
+mod office;
 mod priority;
 mod rules;
 mod search;
@@ -185,7 +186,9 @@ impl GameWorld {
         }
         home.settings = settings;
         home.status.settings = settings;
-        let Some(town_center) = home.town_center else {
+        let town_center = home.town_center;
+        self.set_prefect_intent(steward, player, settings);
+        let Some(town_center) = town_center else {
             return Ok(());
         };
         if let Some(entry) = self
@@ -204,6 +207,7 @@ impl GameWorld {
             .and_then(|home| home.town_center)
     }
     pub(crate) fn set_steward_town_center(&mut self, id: EntityId, town_center: Option<EntityId>) {
+        let previous = self.steward_town_center(id);
         let footprint = town_center
             .and_then(|c| self.building(c))
             .map(|b| b.footprint);
@@ -229,7 +233,9 @@ impl GameWorld {
             .steward_homes
             .get(&id)
             .map(|h| (h.player, h.center));
-        if let Some((player, center)) = known.filter(|_| town_center.is_some()) {
+        let seated = known.filter(|_| town_center.is_some());
+        self.set_prefect_seat(id, previous, town_center.zip(seated));
+        if let Some((player, center)) = seated {
             self.economy.stewards.active.insert(id);
             self.economy
                 .stewards

@@ -175,7 +175,7 @@ impl GameWorld {
                 .map(|(&site, &v)| (site, v))
                 .collect(),
             dispatch_cursor: self.economy.dispatch.cursor,
-            vassal_income: self.economy.vassals.income_records(),
+            office_income: self.economy.office_income.clone(),
             units,
             formations: self.formation_records(),
             animals: self.animal_records(),
@@ -189,6 +189,7 @@ impl GameWorld {
             projectiles: self.projectiles().copied().collect(),
             town_bells: self.economy.town_bells.iter().copied().collect(),
             combat_records: self.combat.records.checkpoint(self.projectiles()),
+            offices: self.economy.offices.snapshot(),
         };
         Some(snapshot.retimed(self.config.tick_hz, REFERENCE_HZ))
     }
@@ -242,6 +243,8 @@ impl GameWorld {
             return Err(SnapshotError::Diplomacy);
         }
         let snapshot = snapshot.clone().retimed(REFERENCE_HZ, self.config.tick_hz);
+        let offices = super::office::Offices::restore(snapshot.offices.clone())
+            .ok_or(SnapshotError::Offices)?;
         for (player, rules) in &snapshot.civilisations {
             self.set_civilisation_rules(*player, rules.clone())
                 .map_err(|_| SnapshotError::Civilisation)?;
@@ -311,7 +314,7 @@ impl GameWorld {
             }
         }
         self.economy.dispatch.cursor = snapshot.dispatch_cursor;
-        self.economy.vassals.restore_income(&snapshot.vassal_income);
+        self.economy.office_income = snapshot.office_income.clone();
         self.restore_general_ownership(&snapshot.units);
         for record in &snapshot.units {
             if let Some(transport) = record.embarked_in {
@@ -357,6 +360,9 @@ impl GameWorld {
         self.order_diagnostics.restoring_jobs = true;
         self.resume_jobs(&snapshot, &mut report);
         self.resume_relic_orders(&mut report);
+        // Reissued unit orders reconstruct routes and UI controls. The
+        // checkpoint owns the offices' original parent and player intents.
+        self.economy.offices = offices;
         self.order_diagnostics.restoring_jobs = false;
         self.rebind_trade_units();
         self.combat

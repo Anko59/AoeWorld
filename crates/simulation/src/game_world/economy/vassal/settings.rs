@@ -94,11 +94,20 @@ impl GameWorld {
         id: EntityId,
         settings: VassalSettings,
     ) -> Result<(), EconomyError> {
-        let tick = self.tick.0;
-        let d = self.owned_vassal(player, id)?;
+        self.owned_vassal(player, id)?;
         if settings.percentages().into_iter().any(|value| value > 100) {
             return Err(EconomyError::InvalidVassalSettings);
         }
+        self.set_castellan_intent(player, id, settings);
+        self.apply_castellan_settings(id, settings);
+        Ok(())
+    }
+
+    pub(super) fn apply_castellan_settings(&mut self, id: EntityId, settings: VassalSettings) {
+        let tick = self.tick.0;
+        let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
+            return;
+        };
         let old = d.status.settings;
         d.status.settings = settings;
         if (old.fortification, old.roads) != (settings.fortification, settings.roads) {
@@ -107,46 +116,11 @@ impl GameWorld {
             d.pending = None;
             self.economy.vassals.planning.remove(&id);
         }
-        Ok(())
     }
 }
 
 impl Domain {
     pub(super) fn request_replan(&mut self, at: u64) {
         self.replan_at = Some(self.replan_at.map_or(at, |earlier| earlier.min(at)));
-    }
-}
-
-impl Manager {
-    pub(in super::super) fn record_delivery(
-        &mut self,
-        id: EntityId,
-        tick: u64,
-        tick_hz: u32,
-        kind: usize,
-        credited: u32,
-    ) {
-        if self.domains.contains_key(&id) {
-            self.income
-                .entry(id)
-                .or_default()
-                .record(tick, tick_hz, kind, credited);
-        }
-    }
-
-    pub(crate) fn income_records(&self) -> Vec<(EntityId, super::super::state::Income)> {
-        self.income
-            .iter()
-            .map(|(&id, income)| (id, income.clone()))
-            .collect()
-    }
-
-    pub(crate) fn restore_income(&mut self, records: &[(EntityId, super::super::state::Income)]) {
-        self.income.extend(
-            records
-                .iter()
-                .filter(|(id, _)| self.domains.contains_key(id))
-                .cloned(),
-        );
     }
 }

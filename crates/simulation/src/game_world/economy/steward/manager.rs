@@ -1,9 +1,6 @@
 mod idle;
 
-use super::{
-    Manager, STEWARD_RULES, StewardStatus, StewardWait, StewardWork, rules::Budget,
-    snapshot::Snapshot,
-};
+use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use std::collections::BTreeMap;
@@ -25,22 +22,6 @@ fn dist2(a: WorldPosition, b: WorldPosition) -> i64 {
     dx * dx + dy * dy
 }
 
-impl Manager {
-    /// Every active domain is visited once per `period`: how often a domain
-    /// acts does not depend on how many exist, and the cost of a tick grows
-    /// only with the number of domains. Domains take the phases of the period
-    /// in turn, so visits spread evenly over its ticks.
-    fn scheduled(&self, tick: u64, period: u64) -> Vec<EntityId> {
-        let phase = tick % period;
-        self.active
-            .iter()
-            .zip((0..period).cycle())
-            .filter(|&(_, slot)| slot == phase)
-            .map(|(&id, _)| id)
-            .collect()
-    }
-}
-
 impl GameWorld {
     pub(crate) fn advance_stewards(&mut self, changed: &mut Vec<EntityId>) {
         let span = self.steward_span("steward_walk");
@@ -50,8 +31,15 @@ impl GameWorld {
         self.steward_track_members();
         drop(span);
         let mut work = StewardWork::default();
-        let period = self.config.ticks(STEWARD_RULES.period_ticks);
-        let ids = self.economy.stewards.scheduled(self.tick.0, period);
+        let due = self
+            .economy
+            .offices
+            .due(crate::OfficeRank::Prefect, self.tick.0);
+        let seated: Vec<_> = due
+            .into_iter()
+            .filter_map(|id| Some((id, self.office(id)?.holder?)))
+            .collect();
+        let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
         if ids.is_empty() {
             self.economy.stewards.work = work;
             return;
@@ -87,10 +75,19 @@ impl GameWorld {
         let span = self.steward_span("steward_regions");
         self.steward_prepare_regions(&ids);
         drop(span);
-        for id in ids {
+        let mut preparing = Vec::new();
+        for (office, id) in seated {
             if !self.active_steward(id) {
                 self.set_steward_town_center(id, None);
                 continue;
+            }
+            if let Some(crate::Goal::Economy(settings)) = self
+                .office(office)
+                .and_then(|office| office.intent(self.tick.0))
+                .map(|intent| intent.goal)
+                && let Some(home) = self.economy.steward_homes.get_mut(&id)
+            {
+                home.settings = settings;
             }
             let span = self.steward_span("steward_release");
             let workers: Vec<_> = self.economy.steward_homes[&id]
@@ -106,12 +103,35 @@ impl GameWorld {
             }
             self.recheck_steward_walk(id, changed);
             drop(span);
-            let span = self.steward_span("steward_snapshot");
-            let snapshot = self.steward_snapshot(id, &mut work);
-            drop(span);
-            let Some(mut snapshot) = snapshot else {
+            if let Some(view) = self.steward_prepare_view(id, &mut work) {
+                preparing.push(view);
+            }
+        }
+        let span = self.steward_span("steward_snapshot");
+        let views = crate::game_world::office::worker::map_due(&preparing, |view| {
+            self.steward_read_view(view)
+        });
+        drop(span);
+        // Count each live queue once for the whole batch. A Prefect's accepted
+        // orders add to that realm's count before the next office applies.
+        let mut queued = BTreeMap::<_, usize>::new();
+        if !views.is_empty() {
+            for building in self
+                .economy
+                .active_training
+                .union(&self.economy.active_research)
+                .filter_map(|id| self.economy.buildings.get(id))
+            {
+                *queued.entry(building.player).or_default() += building.queued_units().count();
+            }
+        }
+        for view in views {
+            let orders_before = work.orders;
+            let Some(mut snapshot) = self.steward_apply_view(view, &mut work) else {
                 continue;
             };
+            snapshot.global_queued = queued.get(&snapshot.player).copied().unwrap_or_default();
+            let id = snapshot.steward;
             work.domains += 1;
             let mut budget = Budget::default();
             self.economy.stewards.ordering = Some(id);
@@ -198,8 +218,10 @@ impl GameWorld {
             }
             self.economy.stewards.relocated.extend(sent);
             drop(span);
+            queued.insert(snapshot.player, snapshot.global_queued);
             self.steward_publish_status(id, snapshot.villagers, wait);
             self.economy.stewards.ordering = None;
+            self.publish_prefect_report(id, (work.orders - orders_before) as u64);
         }
         self.record_order_decisions(work.orders as u64);
         self.economy.stewards.work = work;

@@ -98,6 +98,13 @@ impl GameWorld {
         army.state = GeneralState::Marching;
         army.retreat_until = 0;
         self.cancel_general_recall(id);
+        self.set_army_intent(
+            id,
+            Some(crate::ArmyGoal::March {
+                destination,
+                attack_move,
+            }),
+        );
         Ok(())
     }
 
@@ -163,6 +170,7 @@ impl GameWorld {
             army.destination = None;
             army.state = GeneralState::Idle;
         }
+        self.set_army_intent(id, None);
     }
 
     fn general_unit_busy(&self, u: &GameUnit) -> bool {
