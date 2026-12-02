@@ -182,9 +182,10 @@ Items 10–15 are IN FLIGHT together on `ui/playtest-1130-polish`.
 - **Works** DONE (#1307). Wardens select border crossings to fortify. Castellans
   commission sites within their province and give damaged defences the first available crews. On seeded
   eight-seat France, all seven armies arrived and throughput rose from 212 to 255 ticks/s against #1302.
-- **Navy** IN FLIGHT (`hierarchy/office-navy`). Dock-based Admirals direct patrols and army ferries through
-  Commodores and Captains. Coastal Stewards manage fishing boats. All six ships sailed in the seeded eight-seat
-  France probe. Median throughput was 284.2 ticks/s against 282.1 on `dev`, with substantial run-to-run variation.
+- **Navy** IN FLIGHT (#1311). Dock-based Admirals direct patrols and army ferries through Commodores and Captains.
+  An empty Transport Ship can ferry a nearby General's army. Coastal Stewards manage fishing boats. All six ships
+  sailed in the seeded eight-seat France probe. Median throughput was 344.3 ticks/s against 323.0 on `dev`, with
+  substantial run-to-run variation.
 - **Interface and client** IN FLIGHT. Playtest polish (`ui/playtest-1130-polish`), RAM growth and Firefox freeze
   (`client/ram-growth`), and unit occlusion (`rendering/unit-occlusion`, #1267).
 

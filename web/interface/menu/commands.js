@@ -68,8 +68,13 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
     [0, buildableKinds.length + techKinds.length + 4], card.villagers ? '1E' : 'E', {
       pressed: state.scouting === 0 ? 'false' : state.scouting === state.scouts ? 'true' : 'mixed',
     }));
-  if (transport) general.push(command('unload-transport', 'Unload passengers at a shore', ['ungarrison', 'move'], [4, 0],
-    second ? '1D' : card.ships ? 'E' : 'Q', { disabled: state.cargo === 0 }));
+  if (transport) {
+    const [actionId, title] = state.cargo === 0
+      ? ['ferry-army', 'Ferry nearby army to a shore']
+      : ['unload-transport', 'Unload passengers at a shore'];
+    general.push(command(actionId, title, ['ungarrison', 'move'], [4, 0],
+      second ? '1D' : card.ships ? 'E' : 'Q'));
+  }
   return second ? [...general, ...pageLinks('B')] : general;
 }
 

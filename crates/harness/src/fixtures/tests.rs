@@ -302,6 +302,7 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         0, // offices
         0, // Navy ferry assignments
         0, // Navy active Captain orders
+        0, // Navy passengers landed
         0, // formations
         0, // animals
         0, // relics on the ground

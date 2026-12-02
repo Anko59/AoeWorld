@@ -48,6 +48,53 @@ fn a_patrol_selection_appoints_the_warships_at_their_dock() {
 }
 
 #[test]
+fn a_patrol_selection_requires_every_ship_to_be_near_one_dock() {
+    let mut world = coast();
+    let (_, water) = bank(&world);
+    dock(&mut world, water);
+    let inside = TileCoord::new(water.x + 4, water.y);
+    let outside = TileCoord::new(water.x + 40, water.y);
+    let near = ship(&mut world, UnitKind::Galley, inside, 0);
+    let far = ship(&mut world, UnitKind::Galley, outside, 0);
+    let player = PlayerId(0);
+    let target = at(TileCoord::new(inside.x + 5, inside.y));
+    for pair in [[near, far], [far, near]] {
+        assert!(!world.issue_navy_patrol_selection(player, &pair, target));
+    }
+    for id in [near, far] {
+        assert!(world.office_held_by(OfficeRank::Captain, id).is_none());
+    }
+}
+
+#[test]
+fn reassigning_a_flagship_leaves_unselected_ships_with_their_original_dock() {
+    let mut world = coast();
+    let (_, water) = bank(&world);
+    let first_dock = dock(&mut world, water);
+    let second_dock = dock(&mut world, TileCoord::new(water.x, water.y + 24));
+    let player = PlayerId(0);
+    let [lead, wing, reserve] = [2, 4, 6].map(|offset| {
+        ship(
+            &mut world,
+            UnitKind::Galley,
+            TileCoord::new(water.x + offset, water.y + 2),
+            0,
+        )
+    });
+    let old = world
+        .appoint_navy(player, first_dock, &[lead, wing, reserve])
+        .unwrap();
+    let new = world
+        .appoint_navy(player, second_dock, &[lead, wing])
+        .unwrap();
+    for (ship, expected) in [(lead, new), (wing, new), (reserve, old)] {
+        let captain = world.office_held_by(OfficeRank::Captain, ship).unwrap();
+        let flotilla = world.office(captain.parent.unwrap()).unwrap();
+        assert_eq!(flotilla.parent, Some(expected));
+    }
+}
+
+#[test]
 fn a_dock_admiral_sends_a_warship_on_patrol_and_fishing_stays_with_the_economy() {
     let mut world = coast();
     let (_, water) = bank(&world);
@@ -187,6 +234,9 @@ fn a_ferry_lands_the_general_and_soldier_with_the_same_army_intent() {
         before
     );
     assert_eq!(world.navy_passengers_landed(), 2);
+    let (restored, _) =
+        crate::game_world::tests::snapshot_roundtrip::roundtrip(&world, super::crossing::river());
+    assert_eq!(restored.navy_passengers_landed(), 2);
 }
 
 #[test]
@@ -336,4 +386,61 @@ fn navy_office_replay_agrees_at_one_and_four_workers() {
             })
     };
     assert_eq!(run(1), run(4));
+}
+#[test]
+fn a_captain_reports_only_contacts_inside_its_own_sight() {
+    let mut world = coast();
+    let (_, water) = bank(&world);
+    let harbor = dock(&mut world, water);
+    let player = PlayerId(0);
+    let start = TileCoord::new(water.x + 4, water.y);
+    let observer = ship(&mut world, UnitKind::Galley, start, 0);
+    let (_, center, radius) = world.unit_observer(&world.unit(observer).unwrap()).unwrap();
+    let reach = i32::from(radius);
+    let corner = TileCoord::new(center.x + reach, center.y + reach);
+    let enemy = ship(&mut world, UnitKind::Galley, corner, 1);
+    let ally = ship(
+        &mut world,
+        UnitKind::Galley,
+        TileCoord::new(corner.x, corner.y + 2),
+        0,
+    );
+    world
+        .issue_stance(player, &[observer, ally], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    world
+        .issue_stance(PlayerId(1), &[enemy], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    assert!(world.unit_visible_to(player, enemy));
+    world.appoint_navy(player, harbor, &[observer]).unwrap();
+    advance(&mut world, 20);
+    let report = |world: &GameWorld| {
+        world
+            .office_held_by(OfficeRank::Captain, observer)
+            .unwrap()
+            .last_report
+            .as_ref()
+            .unwrap()
+            .threat
+    };
+    assert_eq!(
+        report(&world),
+        None,
+        "the allied observer is outside the Captain's disc"
+    );
+
+    let close = TileCoord::new(center.x + reach / 2, center.y);
+    world.issue_move(enemy, at(close)).unwrap();
+    for _ in 0..120 {
+        world.advance();
+        if let Some(sight) = report(&world) {
+            assert_eq!(sight.seen, world.tick().0);
+            assert_eq!(sight.at, world.unit(enemy).unwrap().position.tile_floor());
+            let dx = center.x - sight.at.x;
+            let dy = center.y - sight.at.y;
+            assert!(dx * dx + dy * dy <= reach * reach);
+            return;
+        }
+    }
+    panic!("the Captain never reported the enemy after it entered view");
 }

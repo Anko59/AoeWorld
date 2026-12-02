@@ -131,7 +131,13 @@ pub(in crate::gameplay) fn apply(
         PendingAction::Unload {
             transport_id,
             destination,
-        } => world.issue_unload(player, transport_id, destination),
+        } => {
+            if world.issue_navy_ferry_from_transport(player, transport_id, destination) {
+                Ok(())
+            } else {
+                world.issue_unload(player, transport_id, destination)
+            }
+        }
         PendingAction::Formation {
             unit_ids,
             formation,

@@ -10,7 +10,9 @@ use std::ops::RangeInclusive;
 
 mod captain;
 mod checkpoint;
+mod commands;
 mod ferry;
+mod roster;
 pub(crate) use checkpoint::FleetCheckpoint;
 use ferry::Ferry;
 
@@ -80,27 +82,8 @@ impl GameWorld {
         self.economy
             .offices
             .found(admiral, player, territory, Some(harbor), 5 * second);
-        let ids: Vec<_> = selected.into_iter().collect();
-        for ships in ids.chunks(FLOTILLA) {
-            let flagship = ships[0];
-            let commodore = OfficeId::new(flagship, OfficeRank::Commodore);
-            self.economy
-                .offices
-                .found(commodore, player, territory, Some(flagship), second);
-            self.economy.offices.relocate(commodore, territory);
-            self.economy.offices.link(admiral, commodore);
-            for &ship in ships {
-                self.release_navy_ferry(ship);
-                let captain = OfficeId::new(ship, OfficeRank::Captain);
-                self.economy
-                    .offices
-                    .found(captain, player, territory, Some(ship), 1);
-                self.economy.offices.relocate(captain, territory);
-                self.economy.offices.appoint(captain, ship);
-                self.economy.offices.link(commodore, captain);
-                self.economy.offices.clear_intent(captain);
-            }
-        }
+        self.economy.offices.appoint(admiral, harbor);
+        self.seat_navy_fleet(admiral, player, territory, selected, second);
         Ok(admiral)
     }
 
@@ -168,27 +151,9 @@ impl GameWorld {
         else {
             return false;
         };
-        let harbor = self
-            .economy
-            .dropoffs
-            .get(&(player, BuildingKind::Dock))
-            .into_iter()
-            .flatten()
-            .filter_map(|&id| {
-                let building = self.building(id)?;
-                (building.hp > 0 && building.is_complete()).then_some(())?;
-                let berth = self.navy_berth(id)?;
-                let distance = distance_squared(positions[0], berth);
-                (in_navy_reach(distance)
-                    && !self.naval_route_disconnected(berth, at)
-                    && positions
-                        .iter()
-                        .all(|&ship| !self.naval_route_disconnected(ship, berth)))
-                .then_some((distance, id))
-            })
-            .min()
-            .map(|(_, harbor)| harbor);
-        let Some(harbor) = harbor else { return false };
+        let Some(harbor) = self.navy_dock_near(player, &positions, at) else {
+            return false;
+        };
         if self.appoint_navy(player, harbor, ships).is_err() {
             return false;
         }
@@ -204,6 +169,36 @@ impl GameWorld {
                 .direct(player, OfficeId::new(ship, OfficeRank::Captain), intent);
         }
         true
+    }
+
+    fn navy_dock_near(
+        &self,
+        player: PlayerId,
+        starts: &[TileCoord],
+        target: TileCoord,
+    ) -> Option<EntityId> {
+        self.economy
+            .dropoffs
+            .get(&(player, BuildingKind::Dock))
+            .into_iter()
+            .flatten()
+            .filter_map(|&id| {
+                let building = self.building(id)?;
+                (building.hp > 0 && building.is_complete()).then_some(())?;
+                let berth = self.navy_berth(id)?;
+                let distance = starts
+                    .iter()
+                    .map(|&tile| distance_squared(tile, berth))
+                    .max()?;
+                (in_navy_reach(distance)
+                    && !self.naval_route_disconnected(berth, target)
+                    && starts
+                        .iter()
+                        .all(|&ship| !self.naval_route_disconnected(ship, berth)))
+                .then_some((distance, id))
+            })
+            .min()
+            .map(|(_, harbor)| harbor)
     }
 
     pub(crate) fn advance_navy(&mut self, changed: &mut Vec<EntityId>) {

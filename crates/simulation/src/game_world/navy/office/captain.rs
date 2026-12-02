@@ -1,5 +1,5 @@
 use super::*;
-use crate::{GameUnit, OfficeAlert, OfficeThreat};
+use crate::{GameUnit, OfficeAlert, OfficeThreat, TileVisibility};
 use aoe_core::TileRect;
 
 pub(super) struct Turn {
@@ -132,8 +132,13 @@ impl GameWorld {
     }
 
     fn nearby_navy_threat(&self, ship: GameUnit) -> Option<OfficeThreat> {
-        let center = ship.position.tile_floor();
-        let reach = i32::from(self.unit_state_stats(&ship).los);
+        let (player, center, sight) = self.unit_observer(&ship)?;
+        let reach = i32::from(sight);
+        let sight_squared = u64::from(sight).pow(2);
+        let sees = |tile| {
+            distance_squared(center, tile) <= sight_squared
+                && self.visibility(player, tile) == TileVisibility::Visible
+        };
         let area = TileRect::from_xywh(
             center.x - reach,
             center.y - reach,
@@ -143,12 +148,12 @@ impl GameWorld {
         .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut closest = None;
         self.visit_units_in_rect(area, |target| {
+            let tile = target.position.tile_floor();
             if target.hp > 0
                 && target.kind.is_naval()
-                && self.is_enemy(ship.player, target.player)
-                && self.unit_visible_to(ship.player, target.id)
+                && self.is_enemy(player, target.player)
+                && sees(tile)
             {
-                let tile = target.position.tile_floor();
                 let key = (distance_squared(center, tile), target.id, tile);
                 if closest.is_none_or(|prior| key < prior) {
                     closest = Some(key);
@@ -156,17 +161,17 @@ impl GameWorld {
             }
         });
         let at = closest.map(|(_, _, tile)| tile).or_else(|| {
-            if !self.enemy_buildings_near(area, ship.player) {
+            if !self.enemy_buildings_near(area, player) {
                 return None;
             }
             (area.min.y..area.max.y)
                 .flat_map(|y| (area.min.x..area.max.x).map(move |x| TileCoord::new(x, y)))
+                .filter(|&tile| sees(tile))
                 .filter_map(|tile| self.building(self.building_at_tile(tile)?))
                 .filter(|dock| {
                     dock.hp > 0
                         && dock.kind == BuildingKind::Dock
-                        && self.is_enemy(ship.player, dock.player)
-                        && self.building_visible_to(ship.player, dock.footprint)
+                        && self.is_enemy(player, dock.player)
                 })
                 .min_by_key(|dock| (distance_squared(center, dock.footprint.min), dock.id))
                 .map(|dock| dock.footprint.min)

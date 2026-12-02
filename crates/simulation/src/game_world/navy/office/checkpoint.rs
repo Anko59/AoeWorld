@@ -4,6 +4,7 @@ use super::*;
 pub(crate) struct FleetCheckpoint {
     ferries: BTreeMap<EntityId, Ferry>,
     orders: BTreeMap<EntityId, Intent>,
+    landed: u64,
 }
 
 impl FleetCheckpoint {
@@ -31,6 +32,10 @@ impl FleetWork {
                 hash.update(&bytes);
             }
         }
+        if self.landed > 0 {
+            hash.update(b"navy-landed\0");
+            hash.update(&self.landed.to_le_bytes());
+        }
     }
 }
 
@@ -39,6 +44,7 @@ impl GameWorld {
         FleetCheckpoint {
             ferries: self.economy.navy.ferries.clone(),
             orders: self.economy.navy.orders.clone(),
+            landed: self.economy.navy.landed,
         }
     }
 
@@ -57,6 +63,7 @@ impl GameWorld {
         self.economy.navy.held_armies = snapshot.ferries.values().map(|job| job.holder).collect();
         self.economy.navy.ferries.clone_from(&snapshot.ferries);
         self.economy.navy.orders.clone_from(&snapshot.orders);
+        self.economy.navy.landed = snapshot.landed;
         true
     }
 }
