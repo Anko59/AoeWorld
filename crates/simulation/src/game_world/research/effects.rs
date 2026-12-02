@@ -170,6 +170,9 @@ impl GameWorld {
                 self.upgrade_sheltered_line(player, upgrade.from, upgrade.to);
             }
             self.apply_triggered_upgrades(player, tech, changed);
+            if researched != previous {
+                self.refresh_stock_unit_effects(player, tech, changed);
+            }
             return;
         }
         match tech.rules().effect {
@@ -287,7 +290,7 @@ impl GameWorld {
         self.upgrade_garrisoned_units(player, tech);
         self.apply_triggered_upgrades(player, tech, changed);
         if researched != previous {
-            self.refresh_age_unit_effects(player, tech, changed);
+            self.refresh_stock_unit_effects(player, tech, changed);
         }
         if matches!(
             tech,

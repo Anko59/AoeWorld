@@ -1,6 +1,6 @@
 use super::{
-    Age, BuildingKind, CivilisationRules, GameWorld, NativeUnitEffect, PlayerId, Stockpile, Tech,
-    UnitCombat, UnitKind, imported,
+    Age, BuildingKind, CivilisationRules, GameWorld, NativeUnitEffect, NativeUnitStat, PlayerId,
+    Stockpile, Tech, UnitCombat, UnitKind, imported,
 };
 use aoe_core::{DiplomaticStance, EntityId};
 use aoe_map::ResourceKind;
@@ -41,7 +41,7 @@ pub(super) struct Bonuses {
     team_building_sight: BTreeMap<BuildingKind, i16>,
     starting_stockpile: Option<Stockpile>,
     age_resources: [[i32; 4]; 3],
-    age_unit_effects: BTreeMap<UnitKind, Vec<NativeUnitEffect>>,
+    stock_unit_effects: BTreeMap<UnitKind, Vec<NativeUnitEffect>>,
 }
 
 impl Bonuses {
@@ -55,14 +55,15 @@ impl Bonuses {
                 .values()
                 .chain(self.team_building_sight.values())
                 .all(|value| (-64..=64).contains(value))
-            && self.age_unit_effects.iter().all(|(kind, effects)| {
+            && self.stock_unit_effects.iter().all(|(kind, effects)| {
                 !kind.is_imported()
                     && effects.len() <= 128
                     && effects.iter().all(|effect| {
-                        matches!(
-                            effect.tech,
-                            Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge
-                        )
+                        effect.tech.is_imported()
+                            || matches!(
+                                effect.tech,
+                                Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge
+                            )
                     })
             })
     }
@@ -104,9 +105,9 @@ impl CivilisationRules {
         }
     }
 
-    pub fn set_age_unit_effects(&mut self, kind: UnitKind, effects: Vec<NativeUnitEffect>) {
+    pub fn set_stock_unit_effects(&mut self, kind: UnitKind, effects: Vec<NativeUnitEffect>) {
         if !effects.is_empty() {
-            self.bonuses.age_unit_effects.insert(kind, effects);
+            self.bonuses.stock_unit_effects.insert(kind, effects);
         }
     }
 
@@ -129,13 +130,17 @@ impl CivilisationRules {
         let effects = self.imported_unit(kind).map_or_else(
             || {
                 self.bonuses
-                    .age_unit_effects
+                    .stock_unit_effects
                     .get(&kind)
                     .map_or(&[][..], Vec::as_slice)
             },
             |unit| unit.stat_effects.as_slice(),
         );
-        imported::effects::project(base, effects, age_techs)
+        if kind.is_imported() {
+            imported::effects::project(base, effects, age_techs)
+        } else {
+            imported::effects::project_stock(base, effects, age_techs)
+        }
     }
 }
 
@@ -168,27 +173,48 @@ fn merge_sight<K: Copy + Ord>(total: &mut BTreeMap<K, i16>, bonuses: &BTreeMap<K
 }
 
 impl GameWorld {
-    pub(crate) fn age_unit_effects(&self, player: PlayerId, kind: UnitKind) -> &[NativeUnitEffect] {
+    pub(crate) fn stock_unit_effects(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+    ) -> &[NativeUnitEffect] {
         self.civilisation_rules(player)
-            .and_then(|rules| rules.bonuses.age_unit_effects.get(&kind))
+            .and_then(|rules| rules.bonuses.stock_unit_effects.get(&kind))
             .map_or(&[], Vec::as_slice)
     }
 
-    pub(crate) fn age_unit_combat(
+    pub(crate) fn stock_unit_combat(
         &self,
         player: PlayerId,
         researched: u128,
         combat: UnitCombat,
     ) -> UnitCombat {
-        imported::effects::project(
+        imported::effects::project_stock(
             combat,
-            self.age_unit_effects(player, combat.kind),
+            self.stock_unit_effects(player, combat.kind),
             researched,
         )
     }
 
-    /// Recompute live health on the age transition while retaining damage.
-    pub(crate) fn refresh_age_unit_effects(
+    pub(crate) fn stock_unit_sight(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+        researched: u128,
+        base: u8,
+    ) -> u8 {
+        if researched == 0 {
+            return base;
+        }
+        let effects = self.stock_unit_effects(player, kind);
+        if effects.is_empty() {
+            return base;
+        }
+        imported::effects::line_of_sight(base, effects, researched)
+    }
+
+    /// Refresh existing units when research changes their maximum health or sight.
+    pub(crate) fn refresh_stock_unit_effects(
         &mut self,
         player: PlayerId,
         tech: Tech,
@@ -198,31 +224,48 @@ impl GameWorld {
             return;
         };
         let mut current = [0; crate::UNIT_COMBAT.len()];
-        for (&kind, effects) in &profile.bonuses.age_unit_effects {
-            if effects.iter().any(|effect| effect.tech == tech) {
-                current[kind as usize] = self.unit_max_hit_points(player, kind);
+        let mut sight = [false; crate::UNIT_COMBAT.len()];
+        let mut affected = [false; crate::UNIT_COMBAT.len()];
+        for (&kind, effects) in &profile.bonuses.stock_unit_effects {
+            for effect in effects.iter().filter(|effect| effect.tech == tech) {
+                affected[kind as usize] = true;
+                match effect.stat {
+                    NativeUnitStat::HitPoints => {
+                        current[kind as usize] = self.unit_max_hit_points(player, kind)
+                    }
+                    NativeUnitStat::LineOfSight => sight[kind as usize] = true,
+                    _ => {}
+                }
             }
         }
-        if current.iter().all(|&hp| hp == 0) {
+        let health_changed = current.iter().any(|&hp| hp != 0);
+        if !affected.contains(&true) {
             return;
         }
         let apply = |unit: &mut crate::GameUnit| {
             let maximum = current.get(unit.kind as usize).copied().unwrap_or_default();
-            if maximum != 0 && unit.hp != 0 {
+            if maximum != 0 && unit.hp != 0 && unit.max_hp != maximum {
                 super::set_unit_max_hp(unit, maximum);
-                true
-            } else {
-                false
             }
         };
+        let mut vision = Vec::new();
         for stored in &mut self.units {
-            if stored.state.player == player && apply(&mut stored.state) {
-                changed.push(stored.state.id);
+            let unit = &mut stored.state;
+            let kind = unit.kind as usize;
+            if unit.player == player && unit.hp != 0 && affected.get(kind) == Some(&true) {
+                apply(unit);
+                if sight[kind] {
+                    vision.push(unit.id);
+                }
+                changed.push(unit.id);
             }
         }
-        self.refresh_sheltered_units(player, |unit| {
-            apply(unit);
-        });
+        if health_changed {
+            self.refresh_sheltered_units(player, apply);
+        }
+        for id in vision {
+            self.update_unit_vision(id);
+        }
     }
 
     pub fn civilisation_id(&self, player: PlayerId) -> Option<u16> {

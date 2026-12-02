@@ -203,10 +203,8 @@ impl GameWorld {
         if target.state.hp == 0 {
             self.kill_animal(job.animal);
         }
-        self.units[index].next_hit_tick = self
-            .tick
-            .0
-            .saturating_add(u64::from(self.attack_period_ticks(&u)));
+        let period = self.attack_period_ticks(self.unit_state_stats(&u).attack_period_centiseconds);
+        self.units[index].next_hit_tick = self.tick.0.saturating_add(u64::from(period));
         true
     }
 

@@ -295,3 +295,4 @@ fn civilisation_movement_is_deterministic_across_worker_counts() {
 mod bonuses;
 mod native_combat;
 mod production;
+mod stock_effects;

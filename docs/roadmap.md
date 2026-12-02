@@ -66,10 +66,11 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    In the final eight-seat France comparison at minute 60, population rose from 550 to 623 and completed
    buildings from 351 to 407. The matching scout incursion drew an order in 8.3 s instead of 5.3 s, and
    responses fell from three of nine incursions to one of ten. Defence, counter-attacks and the 99-seat recheck remain open.
-6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289). Setup choices and seeded opponents carry
-   through to visible names and emblems in play. Native art covers projectiles, architecture and train icons. Rust
-   opponents use their civilisation's roster and supported research. Match-start modifiers now include unit and
-   building creation time, builder work rate, movement speed and reload. Remaining native effects stay open.
+6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296). Setup choices and seeded opponents
+   carry through to visible names and emblems in play. Native art covers projectiles, architecture and train icons.
+   Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit
+   and building creation, movement and reload. Native stat research reaches stock and imported units. Remaining
+   native effects stay open.
 7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
    stances, private AI messages and sortable military, economy, technology and society scores landed.
    #1178 already shipped surrender with asset transfer. Full DE message and allied command parity remain open.

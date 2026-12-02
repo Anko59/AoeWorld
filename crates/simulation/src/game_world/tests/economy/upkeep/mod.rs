@@ -43,7 +43,12 @@ fn supplies_change_the_speed_of_an_attack_cooldown_in_progress() {
     let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 96)).unwrap();
     let attacker = world.spawn_kind(PLAYER, UnitKind::Militia, at(96)).unwrap();
     set_stock(&mut world, 0, 0, 0, 0);
-    let period = world.attack_period_ticks(&world.unit(attacker).unwrap());
+    let period = world.attack_period_ticks(
+        world
+            .unit_stats(attacker)
+            .unwrap()
+            .attack_period_centiseconds,
+    );
     let first_bill = 300;
     advance(&mut world, first_bill - 8);
     let victim = world.spawn_villager(PlayerId(1), at(97)).unwrap();

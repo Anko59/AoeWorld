@@ -23,7 +23,7 @@ pub(super) fn unit_effects(
         .collect()
 }
 
-pub(in crate::civilisations) fn age_unit_effects(
+fn age_unit_effects(
     civ: &Civilisation,
     id: u16,
     unit: &NativeObject,
@@ -32,11 +32,9 @@ pub(in crate::civilisations) fn age_unit_effects(
         .into_iter()
         .zip(&civ.age_passive)
         .flat_map(move |(tech, commands)| {
-            commands.iter().filter_map(move |&command| {
-                matches!(command.3, 0 | 9)
-                    .then(|| attribute_effect(tech, id, unit.unit_class, command))
-                    .flatten()
-            })
+            commands
+                .iter()
+                .filter_map(move |&command| attribute_effect(tech, id, unit.unit_class, command))
         })
 }
 

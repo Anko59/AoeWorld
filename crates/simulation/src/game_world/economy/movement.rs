@@ -247,11 +247,26 @@ impl GameWorld {
             )
         };
         let hundredths = hundredths.map(|speed| {
-            if imported.is_none() && kind.is_naval() {
+            if imported.is_some() {
+                return speed;
+            }
+            let speed = if kind.is_naval() {
                 super::super::combat::military::naval_speed(kind, speed, researched)
             } else {
                 speed
+            };
+            if let Some(seat) = economy
+                && researched != 0
+            {
+                return crate::civilisation::native_stat_value(
+                    self.stock_unit_effects(seat.player, kind),
+                    crate::civilisation::NativeUnitStat::Speed,
+                    researched,
+                    i64::from(speed),
+                )
+                .max(0) as u32;
             }
+            speed
         });
         if let Some(hundredths) = hundredths {
             (

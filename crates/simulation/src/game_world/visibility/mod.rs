@@ -337,12 +337,15 @@ impl GameWorld {
                     4
                 }
             }
-            _ => super::combat::military::researched_los(
-                u.kind,
-                self.base_unit_stats(u.player, u.kind).los,
-                economy.is_some_and(|p| p.age >= super::Age::Feudal),
-                researched,
-            ),
+            kind => {
+                let base = super::combat::military::researched_los(
+                    kind,
+                    self.base_unit_stats(u.player, kind).los,
+                    economy.is_some_and(|p| p.age >= super::Age::Feudal),
+                    researched,
+                );
+                self.stock_unit_sight(u.player, kind, researched, base)
+            }
         };
         Some((
             u.player,

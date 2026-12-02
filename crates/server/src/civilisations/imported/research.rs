@@ -62,7 +62,7 @@ fn is_supported_unique(
             && node.node_type.as_deref() == Some("UniqueTech")
     }) && active.iter().any(|node| {
         node.kind == TreeKind::Unit
-            && slots.units.contains_key(&node.id)
+            && slots.unit(node.id).is_some()
             && civ.objects.get(&node.id).is_some_and(|unit| {
                 research.unit_attributes.iter().any(|&command| {
                     effects::attribute_change(node.id, unit.unit_class, command).is_some()
