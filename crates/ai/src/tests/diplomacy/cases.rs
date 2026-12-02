@@ -370,3 +370,43 @@ fn an_attack_on_our_villager_can_end_neutrality_but_nearby_fighting_cannot() {
     let orders = crate::tests::play::play(&world, &mut brain, &[]);
     assert!(orders.orders.contains(&hostility));
 }
+
+#[test]
+fn an_outmatched_camp_requests_help_once_and_a_stronger_force_does_not_request_it() {
+    use crate::tests::fake::{building, enemy};
+    use aoe_sdk::{BuildingKind, DiplomacyMessage, TileCoord, UnitKind};
+
+    let (mut units, mut buildings) = base(6);
+    buildings.push(building(650, BuildingKind::LumberCamp, (145, 150)));
+    let at = TileCoord::new(148, 151);
+    let ally = PlayerId(3);
+    let mut world = FakeWorld::new(units.clone(), buildings);
+    world.enemies = (0..3)
+        .map(|id| enemy(800 + id, UnitKind::Spearman, (at.x, at.y + id as i32)))
+        .collect();
+    world.diplomacy = Some(DiplomacyView {
+        seats: vec![DiplomacySeat {
+            player: ally,
+            name: None,
+            stance: DiplomaticStance::Ally,
+            offer: AllianceOffer::None,
+        }],
+        ..Default::default()
+    });
+    let request = Order::DiplomacyMessage {
+        player: ally,
+        message: DiplomacyMessage::Defend(at),
+    };
+
+    let (mut brain, orders) = play_fresh(&world);
+    assert!(orders.orders.contains(&request));
+    world.tick += 10;
+    assert!(
+        !crate::tests::play::play(&world, &mut brain, &[])
+            .orders
+            .contains(&request)
+    );
+    units.extend((0..4).map(|id| crate::tests::fake::soldier(900 + id, (140, 150))));
+    world.units = units;
+    assert!(!play_fresh(&world).1.orders.contains(&request));
+}

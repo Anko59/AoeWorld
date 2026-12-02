@@ -58,6 +58,10 @@ pub(crate) async fn reset(
                 Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
             }
         }
+        Some("ai-raid") => match GameplayService::ai_raid_demo(state.diagnostic_scenario.seed) {
+            Ok(service) => service,
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
+        },
         Some("relics") => {
             let Ok((world, monk)) =
                 aoe_simulation::GameWorld::relic_demo(state.diagnostic_scenario.seed)
@@ -261,7 +265,7 @@ pub(crate) async fn reset(
     state.generation.fetch_add(1, Ordering::SeqCst);
     if matches!(
         options.scenario.as_deref(),
-        Some("diplomacy" | "diplomacy-conquest")
+        Some("diplomacy" | "diplomacy-conquest" | "ai-raid")
     ) {
         crate::gameplay_match::play_ai_seats(&state, crate::AiRuntime::Rust).await;
     }

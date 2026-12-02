@@ -6,6 +6,7 @@ mod tests;
 
 mod combat_statistics;
 mod diplomacy;
+mod raid;
 
 impl GameplayService {
     pub fn volley_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {

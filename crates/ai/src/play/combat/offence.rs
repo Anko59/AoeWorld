@@ -4,8 +4,8 @@ use std::f64::consts::PI;
 
 use aoe_sdk::{BuildingKind, EntityId, Order};
 
-use super::CombatManager;
 use super::march::{Purpose, march};
+use super::{CombatManager, raid};
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{centroid, clamp_tile, dist, nearest};
 use crate::view::{Building, Tile, Unit};
@@ -17,37 +17,27 @@ impl CombatManager {
         origin: Tile,
         unit: Option<u32>,
     ) -> Option<Building> {
-        let countering =
-            ctx.board.counter_owner.is_some() && ctx.board.counter_until > ctx.tick as i64;
+        let countering = raid::countering(ctx);
         let mut known: Vec<Building> = ctx
             .world
             .known_enemy_buildings()
             .into_iter()
             .filter(|b| {
-                !ctx.board.cooling(&format!("target:{}", b.id), ctx.tick)
+                b.hp > 0
+                    && !ctx.board.cooling(&format!("target:{}", b.id), ctx.tick)
                     && unit.is_none_or(|u| self.available_target(ctx, u, b.id))
             })
             .collect();
         if countering {
             let owner = ctx.board.counter_owner;
-            let key = |b: &Building| {
-                let base = matches!(b.kind, BuildingKind::TownCenter | BuildingKind::Castle);
-                (!base, dist(origin, b.center()), b.id)
-            };
-            return known
-                .into_iter()
-                .filter(|b| Some(b.owner) == owner)
-                .min_by(|a, b| {
-                    let (ka, kb) = (key(a), key(b));
-                    ka.0.cmp(&kb.0)
-                        .then(ka.1.total_cmp(&kb.1))
-                        .then(ka.2.cmp(&kb.2))
-                });
+            known.retain(|b| Some(b.owner) == owner);
         }
         let current = ctx.board.attack_target;
+        let base = |b: &Building| matches!(b.kind, BuildingKind::TownCenter | BuildingKind::Castle);
         known.sort_by(|a, b| {
-            (Some(a.id) != current)
-                .cmp(&(Some(b.id) != current))
+            (countering && !base(a))
+                .cmp(&(countering && !base(b)))
+                .then((Some(a.id) != current).cmp(&(Some(b.id) != current)))
                 .then(dist(origin, a.center()).total_cmp(&dist(origin, b.center())))
                 .then(a.id.cmp(&b.id))
         });
@@ -71,6 +61,7 @@ impl CombatManager {
 
     pub fn attack(&self, ctx: &mut Context<'_>, army: &[Unit]) -> Result<(), OrderBudgetExhausted> {
         let cfg = ctx.config;
+        let purpose = attack_purpose(ctx);
         if army.is_empty() {
             let mem = &mut *ctx.board;
             mem.attacking = false;
@@ -108,7 +99,14 @@ impl CombatManager {
         // Goals in the order the first soldier of each was assigned.
         let mut marching: Vec<(Tile, Vec<Unit>)> = Vec::new();
         for unit in army {
-            if !unit.idle || ctx.busy.contains(&unit.id) {
+            let replace_recall = purpose == Purpose::Counter
+                && unit.attack_target.is_none()
+                && ctx
+                    .board
+                    .marched
+                    .get(&unit.id)
+                    .is_none_or(|&tick| tick < ctx.board.attack_launch_tick);
+            if (!unit.idle && !replace_recall) || ctx.busy.contains(&unit.id) {
                 continue;
             }
             // Shared-origin queries are cached; each march group checks its hop.
@@ -128,6 +126,9 @@ impl CombatManager {
                     target: EntityId(target.id),
                 };
                 ctx.order_or_stop("attack", order)?;
+                if purpose == Purpose::Counter {
+                    ctx.board.marched.insert(unit.id, ctx.tick);
+                }
             } else {
                 let goal = if target.visible {
                     target.center()
@@ -141,7 +142,7 @@ impl CombatManager {
             }
         }
         for (goal, members) in &marching {
-            march(ctx, members, middle, *goal, Purpose::Attack)?;
+            march(ctx, members, middle, *goal, purpose)?;
         }
         Ok(())
     }
@@ -204,33 +205,41 @@ impl CombatManager {
         ring.sort_by(|a, b| dist(*b, home).total_cmp(&dist(*a, home)));
         let mut points = vec![far];
         points.extend(ring);
-        if let Some(bearing) = ctx.board.counter_bearing
-            && (ctx.tick as i64) < ctx.board.counter_until
-        {
+        let countering = raid::countering(ctx);
+        if let Some(bearing) = ctx.board.counter_bearing.filter(|_| countering) {
             let (bx, by) = (f64::from(bearing.0), f64::from(bearing.1));
             let scale = f64::from(width.min(height)) / bx.hypot(by).max(1.0);
             let aim = (
                 (f64::from(home.0) + bx * scale).round_ties_even() as i32,
                 (f64::from(home.1) + by * scale).round_ties_even() as i32,
             );
-            points.insert(0, clamp_tile(aim, size, 3));
+            points = vec![clamp_tile(aim, size, 3)];
         }
         let leg = |index: usize| clamp_tile(points[index % points.len()], size, 3);
         let mut target = ctx.unrefused(leg(ctx.board.search_index));
         if dist(middle, target) <= 10.0 {
+            if countering {
+                end_counter_search(ctx);
+                return Ok(());
+            }
             ctx.board.search_index += 1;
             ctx.board.bump("search_legs");
             target = ctx.unrefused(leg(ctx.board.search_index));
         }
         if self.stalled(ctx, middle, target) {
+            if countering {
+                end_counter_search(ctx);
+                return Ok(());
+            }
             ctx.board.search_index += 1;
             ctx.board.bump("search_unreachable");
             return Ok(());
         }
-        if !army.iter().any(|u| u.idle) {
+        let purpose = attack_purpose(ctx);
+        if purpose != Purpose::Counter && !army.iter().any(|u| u.idle) {
             return Ok(());
         }
-        march(ctx, army, middle, target, Purpose::Attack)
+        march(ctx, army, middle, target, purpose)
     }
 
     /// Track motion along detours, including legs away from the goal.
@@ -248,5 +257,20 @@ impl CombatManager {
             return false;
         }
         tick.saturating_sub(mem.march_since) > stall
+    }
+}
+
+fn end_counter_search(ctx: &mut Context<'_>) {
+    ctx.board.counter_owner = None;
+    ctx.board.attacking = false;
+    ctx.board.attack_members.clear();
+    ctx.board.march_goal = None;
+}
+
+fn attack_purpose(ctx: &Context<'_>) -> Purpose {
+    if raid::countering(ctx) {
+        Purpose::Counter
+    } else {
+        Purpose::Attack
     }
 }

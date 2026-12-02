@@ -1,4 +1,4 @@
-//! Refresh the public view over large idle settlements away from the army
+//! Refresh the public view over idle settlements away from the army
 //! (`ai/aoe_ai/worker_view.py`).
 use std::collections::BTreeMap;
 
@@ -30,9 +30,6 @@ pub fn survey_workers(ctx: &mut Context<'_>) {
         }
         return;
     }
-    if !ctx.late_economy && ctx.board.worker_view_until == 0 {
-        return;
-    }
     let threat = match ctx.board.threat_tile {
         Some(at) if ctx.board.threat_until > tick => {
             ctx.settlement_distance(at) <= f64::from(config.defend_radius)
@@ -46,7 +43,7 @@ pub fn survey_workers(ctx: &mut Context<'_>) {
         }
         return;
     }
-    if !ctx.late_economy || threat || ctx.board.cooling("worker-view", ctx.tick) {
+    if threat || ctx.board.cooling("worker-view", ctx.tick) {
         return;
     }
     if ctx.villagers.len() < config.worker_view_idle_minimum {
@@ -61,7 +58,8 @@ pub fn survey_workers(ctx: &mut Context<'_>) {
         {
             continue;
         }
-        if !ctx.world.land_known(worker.tile()) {
+        if !ctx.world.land_known(worker.tile()) && ctx.world.passable(worker.tile()) != Some(false)
+        {
             *missing
                 .entry((worker.x.div_euclid(side), worker.y.div_euclid(side)))
                 .or_insert(0) += 1;

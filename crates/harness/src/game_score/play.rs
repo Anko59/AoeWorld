@@ -165,6 +165,13 @@ impl Game {
             Self::Staged { orders, .. } => orders.clone(),
         }
     }
+
+    fn counter_attacks(&self) -> u64 {
+        match self {
+            Self::Match(game) => game.ai_counter_attacks(),
+            Self::Staged { .. } => 0,
+        }
+    }
 }
 
 async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measurement, BoxError> {
@@ -215,11 +222,12 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
         recorder.blows(hits);
         let hash = n % hash_every == 0 || n == plan.ticks;
         let sample = sampled.contains(&n);
+        let counter_attacks = if sample { game.counter_attacks() } else { 0 };
         let digest = game
             .look(|world| {
                 recorder.tick(world, spent);
                 if sample {
-                    recorder.sample(world);
+                    recorder.sample(world, counter_attacks);
                 }
                 hash.then(|| measure::digest(world))
             })

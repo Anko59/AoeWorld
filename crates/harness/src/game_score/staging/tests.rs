@@ -176,7 +176,7 @@ fn played(world: &mut GameWorld, staging: &Staging, ticks: u64) -> WindowReport 
         recorder.blows(hits);
         recorder.tick(world, Duration::ZERO);
     }
-    recorder.sample(world);
+    recorder.sample(world, 0);
     let record = Record {
         rows: &recorder.rows,
         samples: &recorder.samples,

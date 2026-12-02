@@ -114,6 +114,7 @@ pub struct Context<'a> {
     pub production_drain: bool,
     /// Units that already got an order this decision.
     pub busy: BTreeSet<u32>,
+    pub scout_intercept_target: Option<u32>,
     resources: [Option<Vec<Node>>; 4],
     spots: [Option<Vec<Tile>>; 4],
     land_routes: BTreeMap<(Tile, Tile), Option<Vec<Tile>>>,
@@ -240,6 +241,7 @@ impl<'a> Context<'a> {
             draining: BTreeSet::new(),
             production_drain: false,
             busy: BTreeSet::new(),
+            scout_intercept_target: None,
             resources: Default::default(),
             spots: Default::default(),
             land_routes: BTreeMap::new(),

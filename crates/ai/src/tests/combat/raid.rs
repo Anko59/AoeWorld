@@ -7,6 +7,7 @@ use aoe_sdk::{BuildingKind, EntityId, Event, Order, UnitKind, UnitTask, Visibili
 use super::{house, ids, raider, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
+use crate::geometry::dist2;
 use crate::play::combat::CombatManager;
 use crate::play::combat::march::{Purpose, march};
 use crate::tests::fake::{
@@ -30,7 +31,10 @@ fn raid(soldiers: &[Unit], tick: u64, raider_visible: bool) -> (FakeWorld, Event
 
 /// A worker of base(6) standing at (68, 52), gathering beside the raiders' path.
 fn endangered_worker(units: &mut [Unit]) -> u32 {
-    let worker = &mut units[0];
+    let (worker, rest) = units.split_first_mut().unwrap();
+    for villager in rest.iter_mut().filter(|u| u.kind == UnitKind::Villager) {
+        villager.y = 38;
+    }
     worker.x = 68;
     worker.y = 52;
     worker.task = UnitTask::Gathering;
@@ -42,6 +46,18 @@ fn raiders_at_home(count: u32) -> Vec<Unit> {
     (0..count)
         .map(|i| enemy(800 + i, UnitKind::Spearman, (53 + i as i32, 52)))
         .collect()
+}
+
+fn assert_escaped(seat: &crate::tests::fake::Recorder, worker: u32) {
+    let dest = seat
+        .moves()
+        .into_iter()
+        .find(|&(id, _)| id == worker)
+        .unwrap()
+        .1;
+    let raiders = raiders_at_home(10);
+    let nearest = |tile| raiders.iter().map(|u| dist2(tile, u.tile())).min().unwrap();
+    assert!(nearest(dest) > nearest((68, 52)));
 }
 
 #[test]
@@ -58,7 +74,7 @@ fn test_two_defenders_still_pull_workers_back_from_ten_raiders() {
         CombatManager::default().step(ctx).expect("within budget");
         ctx.land_queries()
     });
-    assert!(seat.moves().contains(&(worker, (56, 56))));
+    assert_escaped(&seat, worker);
     assert!(
         !seat.attacks().is_empty(),
         "route budget must still leave room to defend"
@@ -81,7 +97,7 @@ fn test_reported_raid_preserves_worker_retreat_when_the_army_is_outnumbered() {
         &Config::default(),
     );
 
-    assert!(seat.moves().contains(&(worker, (56, 56))));
+    assert_escaped(&seat, worker);
     assert!(!seat.attacks().is_empty());
 }
 
@@ -95,9 +111,10 @@ fn test_unconnected_raiders_do_not_trigger_defence() {
     world.disconnected = true;
     let mut board = Blackboard::default();
     let (defended, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
-        CombatManager::default().defend(ctx, &[])
+        CombatManager::default().defend(ctx)
     });
     assert_eq!(defended, Ok(false));
+    assert!(board.raid_tile.is_none());
     assert!(seat.orders.is_empty());
 }
 
@@ -271,10 +288,11 @@ fn test_unreachable_raider_does_not_keep_defence_mode_alive() {
     // Later decisions see the same raider: the raid must expire, not renew.
     let late = u64::from(world.tick_hz) * config.raid_hold_seconds + 1;
     world.tick = first_until as u64 + late;
-    let (defended, _) = with_context(&world, &[], &mut board, &config, |ctx| {
-        CombatManager::default().defend(ctx, &army)
+    let (defended, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+        CombatManager::default().defend(ctx)
     });
     assert_eq!(defended, Ok(false));
+    assert!(seat.orders.is_empty());
     assert_eq!(board.raid_until, first_until);
 }
 

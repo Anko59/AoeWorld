@@ -296,7 +296,7 @@ fn best_node(ctx: &mut Context<'_>, villager: &Unit, kind: ResourceKind) -> Opti
         if ctx.settlement_distance(node.tile()) > f64::from(reach)
             || ctx
                 .board
-                .cooling(&format!("unreachable:{}:villager", node.id), ctx.tick)
+                .cooling(&format!("gather:{}:{}", villager.id, node.id), ctx.tick)
         {
             continue;
         }

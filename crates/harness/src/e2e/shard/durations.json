@@ -200,6 +200,7 @@
   "[webgpu] › village/market-bulk.play.spec.ts › sell 100,000 food from the far Trade tab and watch the price recover": 17,
   "[webgpu] › village/market.play.spec.ts › reach Feudal, build a Market, sell food and buy wood for gold": 15,
   "[webgpu] › village/military/capture.spec.ts › capture real Feudal military and prepare its narrated showcase": 1,
+  "[webgpu] › village/military/ai-raid.play.spec.ts › the Rust opponent repels an incursion and attacks the raiders' Town Center": 51,
   "[webgpu] › village/military/combat.play.spec.ts › a Castle rally survives reload without poisoning the game snapshot": 7, "[webgpu] › village/military/combat.play.spec.ts › military stance buttons update the authoritative server state": 4,
   "[webgpu] › village/military/defensive-attack.play.spec.ts › right-clicking an enemy building commands the selected Castle weapon": 3,
   "[webgpu] › village/military/man-at-arms.play.spec.ts › Barracks explains the upgrade gate and researches existing and future Men-at-Arms": 25,

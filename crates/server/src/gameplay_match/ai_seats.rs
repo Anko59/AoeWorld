@@ -80,6 +80,17 @@ impl AiSeats {
     pub(super) fn record_orders(&self, on: bool) {
         self.record_orders.store(on, Ordering::Relaxed);
     }
+
+    pub(super) fn counter_attacks(&self) -> u64 {
+        use aoe_ai::play::combat::COUNTER_ATTACKS_LAUNCHED;
+        self.stats
+            .seats
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .values()
+            .filter_map(|stats| stats.get(COUNTER_ATTACKS_LAUNCHED))
+            .sum()
+    }
 }
 
 /// Records an order an in-process seat had applied (test builds only, see
