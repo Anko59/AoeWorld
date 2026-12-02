@@ -57,6 +57,7 @@
     "tests/camera/subscription-limit.play.spec.ts",
     "tests/camera/holdings-stream.play.spec.ts",
     "tests/village/vassal/panel.spec.ts",
+    "tests/village/diplomacy/flares.play.spec.ts",
     "tests/village/hud/live-state.play.spec.ts",
     "tests/village/finders/idle-villagers.play.spec.ts",
     "tests/village/steward/settings.spec.ts"

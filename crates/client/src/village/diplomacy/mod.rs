@@ -1,5 +1,5 @@
 use super::{Client, orders};
-use aoe_core::{EntityId, PlayerId};
+use aoe_core::{EntityId, PlayerId, TileCoord};
 use aoe_protocol::{
     CommandResult, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacyView,
     DiplomaticStance, GameplayClientMessage, ResourceKind,
@@ -11,12 +11,14 @@ export function update_diplomacy(info, names, markets) { window.aoeDiplomacy?.up
 export function scoreboard(points) { window.aoeDiplomacy?.scoreboard(points); }
 export function diplomacy_log(log) { window.aoeDiplomacy?.log(log); }
 export function diplomacy_result(accepted) { window.aoeDiplomacy?.result(accepted); }
+export function allied_flares(flares, ready) { window.aoeNavigation?.flares?.(flares, ready); }
 ")]
 extern "C" {
     fn update_diplomacy(info: &[u32], names: &js_sys::Array, markets: &[u32]);
     fn scoreboard(points: &[u32]);
     fn diplomacy_log(log: &js_sys::Array);
     fn diplomacy_result(accepted: bool);
+    fn allied_flares(flares: &[f64], ready: bool);
 }
 
 #[derive(Default)]
@@ -50,6 +52,7 @@ pub(crate) fn map_colour(client: &Client, player: PlayerId, owner: PlayerId) -> 
 }
 
 pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
+    let can_signal = view.surrendered_to.is_none() && !view.seats.is_empty();
     client.village.diplomacy.market = view.tribute_market;
     client.village.diplomacy.relations.clear();
     let names = js_sys::Array::new();
@@ -94,6 +97,19 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         })
         .collect();
     update_diplomacy(&rows, &names, &markets);
+    let flares: Vec<_> = view
+        .flares
+        .into_iter()
+        .map(|flare| {
+            [
+                f64::from(flare.player.0),
+                f64::from(flare.tile.x),
+                f64::from(flare.tile.y),
+                flare.expires_at as f64,
+            ]
+        })
+        .collect();
+    allied_flares(flares.as_flattened(), can_signal);
     let points: Vec<_> = view
         .scoreboard
         .into_iter()
@@ -123,6 +139,15 @@ pub(crate) fn clear() {
     update_diplomacy(&[], &js_sys::Array::new(), &[]);
     scoreboard(&[]);
     diplomacy_log(&js_sys::Array::new());
+    allied_flares(&[], false);
+}
+
+pub(in super::super) fn signal(client: &mut Client, [x, y]: [f64; 2]) {
+    let message = GameplayClientMessage::AlliedFlareOrder {
+        sequence: client.next_sequence,
+        tile: TileCoord::new(x.floor() as i32, y.floor() as i32),
+    };
+    orders::send(client, message);
 }
 
 pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) {

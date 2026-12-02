@@ -161,6 +161,6 @@ test("the native minimap fills its art opening and every control fits its socket
       near(socket.width, 36);
       near(socket.height, 36);
     }
-    expect(geometry.controls).toEqual(Array<boolean>(7).fill(true));
+    expect(geometry.controls).toEqual(Array<boolean>(8).fill(true));
   }
 });
