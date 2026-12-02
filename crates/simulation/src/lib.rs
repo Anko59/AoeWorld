@@ -31,7 +31,7 @@ pub type OfficeZone = (aoe_core::EntityId, std::sync::Arc<[OfficeZoneChunk]>);
 pub use game_world::relics::RelicVictory;
 pub use game_world::{
     ArmyGoal, Goal, Intent, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat,
-    Territory,
+    Territory, WorksGoal,
 };
 pub use game_world::{HumanView, StateCensus, TileVisibility};
 pub use game_world::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};

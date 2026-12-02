@@ -74,6 +74,7 @@ impl<'a> View<'a> {
         self.free_tiles.get(tile, || {
             !self.avoid.contains(&tile)
                 && !self.gate_tiles.contains(&tile)
+                && self.w.economy.provinces.contains(self.province, tile)
                 && self.w.building_at_for(self.player, tile).is_none()
                 && self.passable(tile)
         })
@@ -83,15 +84,17 @@ impl<'a> View<'a> {
     /// must keep the span it already laid, not lay a parallel one).
     pub(super) fn existing(&self, tile: TileCoord) -> bool {
         self.existing_tiles.get(tile, || {
-            self.w
-                .building_at_for(self.player, tile)
-                .and_then(|id| self.w.building(id))
-                .is_some_and(|b| {
-                    b.player == self.player
-                        && (b.kind == BuildingKind::Road
-                            || b.kind == BuildingKind::Bridge
-                            || b.kind.is_gate() && b.is_complete())
-                })
+            self.w.economy.provinces.contains(self.province, tile)
+                && self
+                    .w
+                    .building_at_for(self.player, tile)
+                    .and_then(|id| self.w.building(id))
+                    .is_some_and(|b| {
+                        b.player == self.player
+                            && (b.kind == BuildingKind::Road
+                                || b.kind == BuildingKind::Bridge
+                                || b.kind.is_gate() && b.is_complete())
+                    })
         })
     }
 
@@ -132,10 +135,10 @@ impl<'a> View<'a> {
         if self.roads.contains(&a) || self.roads.contains(&b) || near(a) || near(b) {
             return false;
         }
-        let (w, player) = (self.w, self.player);
-        *self
-            .bridge_ok
-            .entry((a, b))
-            .or_insert_with(|| w.bridge_site_valid(player, a, b))
+        let (w, player, province) = (self.w, self.player, self.province);
+        *self.bridge_ok.entry((a, b)).or_insert_with(|| {
+            aoe_core::BridgeSpan::new(a, b).is_some_and(|span| w.works_bridge(province, span))
+                && w.bridge_site_valid(player, a, b)
+        })
     }
 }

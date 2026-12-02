@@ -31,6 +31,7 @@ impl VassalJobs {
 pub(super) struct Workload {
     pub(super) deficits: Vec<(usize, Site)>,
     pub(super) open: Vec<(EntityId, VassalJob)>,
+    pub(super) repairs: Vec<(EntityId, VassalJob)>,
     complete: usize,
     total: usize,
     fortifications: [[u16; 2]; 3],
@@ -91,7 +92,7 @@ impl GameWorld {
         let mut current = VassalJobs::default();
         let mut planned = VassalJobs::default();
         let mut builders = 0;
-        for (building, job) in work.open {
+        for (building, job) in work.repairs.into_iter().chain(work.open) {
             let assigned = self.economy.builders.assigned_count(building);
             builders += assigned;
             if assigned == 0 {
@@ -157,7 +158,7 @@ fn serves_site(actual: BuildingKind, planned: BuildingKind) -> bool {
     }
 }
 
-fn job(b: &crate::GameBuilding) -> VassalJob {
+pub(super) fn job(b: &crate::GameBuilding) -> VassalJob {
     VassalJob {
         kind: b.kind,
         tile: b.footprint.min,

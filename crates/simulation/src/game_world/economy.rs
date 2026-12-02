@@ -304,6 +304,7 @@ pub(crate) struct GatherTask {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct BuildTask {
     pub(crate) building: EntityId,
+    pub(crate) works_repair: bool,
     pub(crate) attempts: u8,
     pub(crate) queue: Vec<EntityId>,
 }

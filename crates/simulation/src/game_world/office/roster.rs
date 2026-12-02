@@ -28,7 +28,7 @@ impl Offices {
         self.holders.get(&(rank, holder)).copied()
     }
 
-    pub(super) fn spread_vacant(&mut self, id: OfficeId) {
+    pub(crate) fn spread_vacant(&mut self, id: OfficeId) {
         let Some(office) = self
             .records
             .get(&id)

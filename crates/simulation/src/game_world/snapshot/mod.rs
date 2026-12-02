@@ -70,7 +70,7 @@ impl GameWorld {
                     .economy
                     .builders
                     .get(&stored.state.id)
-                    .map(|task| task.building),
+                    .map(|task| (task.building, task.works_repair)),
                 garrison_in: None,
                 move_to: stored
                     .formation
@@ -289,6 +289,7 @@ impl GameWorld {
             for record in &snapshot.buildings {
                 world.expect_id(record.id);
                 world.restore_building(record, &mut report);
+                world.note_works_damage(record.id);
             }
         });
         probe(RestorePhase::Buildings);
@@ -306,12 +307,7 @@ impl GameWorld {
                     .is_some_and(|b| b.kind == BuildingKind::TownCenter && b.is_complete())
             }));
         for &(site, vassal) in &snapshot.dispatch_sites {
-            if self
-                .building(site)
-                .is_some_and(|b| !b.is_complete() && b.hp > 0)
-            {
-                self.economy.dispatch.sites.insert(site, vassal);
-            }
+            self.restore_construction_site(site, vassal);
         }
         self.economy.dispatch.cursor = snapshot.dispatch_cursor;
         self.economy.office_income = snapshot.office_income.clone();

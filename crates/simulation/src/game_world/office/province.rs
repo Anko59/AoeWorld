@@ -1,5 +1,5 @@
 use super::{GameWorld, Territory, TileCoord};
-use aoe_map::{CHUNK_TILES, ProvinceAtlas};
+use aoe_map::{CHUNK_TILES, ProvinceAtlas, ProvinceCrossing};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug)]
@@ -16,6 +16,7 @@ pub(crate) struct Provinces {
     side: i32,
     chunks: BTreeMap<u32, Vec<Run>>,
     seats: BTreeMap<u64, TileCoord>,
+    crossings: BTreeMap<u64, Vec<(u64, ProvinceCrossing)>>,
 }
 
 impl GameWorld {
@@ -23,8 +24,17 @@ impl GameWorld {
     pub fn install_provinces(&mut self, atlas: ProvinceAtlas) {
         let mut chunks = BTreeMap::<_, Vec<Run>>::new();
         let mut seats = BTreeMap::new();
+        let mut crossings = BTreeMap::new();
         for province in atlas.provinces {
             seats.insert(province.id, province.seat);
+            crossings.insert(
+                province.id,
+                province
+                    .neighbors
+                    .into_iter()
+                    .filter_map(|neighbor| Some((neighbor.id, neighbor.crossing?)))
+                    .collect(),
+            );
             for run in province.runs {
                 chunks.entry(run.chunk).or_default().push(Run {
                     start: run.start,
@@ -41,6 +51,7 @@ impl GameWorld {
             chunks_across: (atlas.side + CHUNK_TILES - 1) / CHUNK_TILES,
             chunks,
             seats,
+            crossings,
         };
     }
 
@@ -55,6 +66,14 @@ impl GameWorld {
 impl Provinces {
     pub(super) fn seat(&self, province: u64) -> Option<TileCoord> {
         self.seats.get(&province).copied()
+    }
+
+    pub(crate) fn crossings(&self, province: u64) -> &[(u64, ProvinceCrossing)] {
+        self.crossings.get(&province).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn contains(&self, province: Option<u64>, tile: TileCoord) -> bool {
+        province.is_none() || self.at(tile) == province
     }
 
     pub(in crate::game_world) fn at(&self, tile: TileCoord) -> Option<u64> {

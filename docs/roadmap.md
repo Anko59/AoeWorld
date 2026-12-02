@@ -115,8 +115,11 @@ Items 10–15 are IN FLIGHT together on `ui/playtest-1130-polish`.
 - **AI and combat** IN FLIGHT. Civilisation-aware AI (`ai/civ-aware`), defence and counter-attacks
   (`ai/defence-reaction`), and units engaging enemies (`combat/units-engage`).
 - **Provinces** DONE (#1290). Generated geographic territories and a strategic map layer shipped in step 1.
-- **Office engine** IN FLIGHT (`hierarchy/office-engine`). Step 2 binds the General, Prefect and Castellan
+- **Office engine** DONE (#1298). Step 2 binds the General, Prefect and Castellan
   to province territory and routes the existing panels through their offices. See [hierarchy](roadmap/hierarchy.md).
+- **Works** IN FLIGHT (`hierarchy/office-tracks`). Wardens select border crossings to fortify. Castellans
+  commission sites within their province and give damaged defences the first available crews. On seeded
+  eight-seat France, all seven armies arrived and throughput rose from 212 to 255 ticks/s against #1302.
 - **Interface and client** IN FLIGHT. Playtest polish (`ui/playtest-1130-polish`), RAM growth and Firefox freeze
   (`client/ram-growth`), and unit occlusion (`rendering/unit-occlusion`, #1267).
 

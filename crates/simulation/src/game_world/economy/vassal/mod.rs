@@ -91,6 +91,7 @@ pub(crate) struct Domain {
     network_dirty: bool,
     /// Next visit of the local construction and defence routine.
     next_work: u64,
+    border: Option<(TileCoord, TileCoord)>,
     /// Where the latest raider was seen: the threatened side is walled first.
     hot: Option<TileCoord>,
 }
@@ -156,6 +157,7 @@ impl GameWorld {
                 pending: None,
                 network_dirty: false,
                 next_work: self.tick.0,
+                border: None,
                 hot: None,
                 status: VassalStatus::default(),
             },
@@ -193,6 +195,7 @@ impl GameWorld {
                 .offices
                 .held_by(crate::OfficeRank::Castellan, id)
             {
+                self.vacate_warden(seat, id);
                 self.notify_holder_lost(seat);
                 self.vacate_province_steward(seat, id);
             }
@@ -238,7 +241,12 @@ impl GameWorld {
         }
         self.advance_castellans(changed);
     }
-    fn visit_vassal(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
+    fn visit_vassal(
+        &mut self,
+        id: EntityId,
+        changed: &mut Vec<EntityId>,
+        march_goals: Option<&BTreeSet<TileCoord>>,
+    ) {
         {
             let d = &self.economy.vassals.domains[&id];
             if !self.building(d.castle).is_some_and(|b| {
@@ -329,7 +337,7 @@ impl GameWorld {
                 self.economy.vassals.controlled.insert(u.id, id);
             }
             self.vassal_defend(id, &units, changed);
-            self.vassal_develop(id);
+            self.vassal_develop(id, march_goals);
             let squads = self.vassal_squads(id);
             let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
                 return;

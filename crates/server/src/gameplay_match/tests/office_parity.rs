@@ -24,6 +24,7 @@ fn process_cpu_ticks() -> Option<u64> {
 }
 
 struct March {
+    player: PlayerId,
     members: Vec<EntityId>,
     start: WorldPosition,
     goal: TileCoord,
@@ -210,6 +211,7 @@ fn towns(world: &mut GameWorld) -> Vec<March> {
                 )
                 .unwrap();
             Some(March {
+                player,
                 members,
                 start,
                 goal,
@@ -299,5 +301,45 @@ async fn office_parity_on_source_france() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.cache/office-parity.json");
     std::fs::write(evidence, serde_json::to_vec_pretty(&metrics).unwrap()).unwrap();
     println!("{metrics}");
+    for march in &marches {
+        if march.arrival.is_none() {
+            report_stalled(&world, march);
+        }
+    }
     assert!(arrivals.iter().all(Option::is_some), "{arrivals:?}");
+}
+
+fn report_stalled(world: &GameWorld, march: &March) {
+    eprintln!(
+        "seat {:?} stalled from {:?} to {:?}",
+        march.player,
+        march.start.tile_floor(),
+        march.goal,
+    );
+    let units: Vec<_> = march
+        .members
+        .iter()
+        .filter_map(|&id| {
+            let u = world.unit(id)?;
+            let slot = world
+                .formation_destination_slot(id)
+                .map(WorldPosition::tile_floor);
+            let order = world.movement_order(id).map(|o| o.destination.tile_floor());
+            Some((
+                id,
+                u.position.tile_floor(),
+                slot,
+                order,
+                u.task,
+                world.movement_failure(id),
+            ))
+        })
+        .collect();
+    eprintln!("units: {units:?}");
+    let sites: Vec<_> = world
+        .buildings()
+        .filter(|b| distance(b.footprint.min, march.goal) <= 12)
+        .map(|b| (b.kind, b.footprint, b.is_complete()))
+        .collect();
+    eprintln!("sites near goal: {sites:?}");
 }

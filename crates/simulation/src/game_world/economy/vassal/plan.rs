@@ -81,6 +81,9 @@ impl GameWorld {
             d.hot,
             d.status.settings,
         );
+        if let Some((at, toward)) = d.border {
+            super::ring::fortify_crossing(self, &mut plan, d, age, at, toward);
+        }
         let paid = self.paid_vassal_work(id, d.player, d.center);
         // Keep useful roads while a regular refresh searches for replacements.
         // Slider changes discard the old blueprint and retain paid work.
@@ -121,6 +124,7 @@ impl GameWorld {
         center: TileCoord,
     ) -> Vec<EntityId> {
         let radius_squared = u64::from(VASSAL_RADIUS.unsigned_abs()).pow(2);
+        let province = self.economy.provinces.at(center);
         [
             BuildingKind::PalisadeWall,
             BuildingKind::StoneWall,
@@ -140,6 +144,7 @@ impl GameWorld {
                 && (super::super::placement::distance_squared(center, b.footprint.min)
                     <= radius_squared
                     || self.economy.dispatch.sites.get(&b.id) == Some(&Some(domain)))
+                && self.works_building(province, b)
         })
         .map(|b| b.id)
         .collect()
@@ -184,13 +189,14 @@ fn within(center: TileCoord, r: TileRect, reach: i32) -> bool {
 }
 
 /// First placeable tile on rings of growing radius around `at`, or `None`.
-fn spot(
+pub(super) fn spot(
     w: &GameWorld,
     player: PlayerId,
     kind: BuildingKind,
     at: TileCoord,
     reach: i32,
     refused: &BTreeMap<TileCoord, u64>,
+    province: Option<u64>,
 ) -> Option<TileCoord> {
     (0..=reach).find_map(|r| {
         (-r..=r)
@@ -199,6 +205,7 @@ fn spot(
             .map(|(dx, dy)| TileCoord::new(at.x + dx, at.y + dy))
             .find(|t| {
                 !refused.contains_key(t)
+                    && w.works_footprint(province, footprint(kind, *t))
                     && w.validate_building_placement(player, kind, *t).is_ok()
                     && w.validate_explored_footprint(player, footprint(kind, *t))
                         .is_ok()
@@ -238,6 +245,30 @@ pub(super) fn threat_vector(
     }
 }
 
+/// Find the tower already serving a work point or crossing.
+pub(super) fn standing_tower(
+    w: &GameWorld,
+    player: PlayerId,
+    at: TileCoord,
+    near: i32,
+    refused: &BTreeMap<TileCoord, u64>,
+    province: Option<u64>,
+) -> Option<(EntityId, TileCoord)> {
+    (at.y - near..=at.y + near)
+        .flat_map(|y| (at.x - near..=at.x + near).map(move |x| TileCoord::new(x, y)))
+        .filter_map(|tile| {
+            let b = w.building(w.building_at_for(player, tile)?)?;
+            (b.player == player
+                && b.kind.is_tower()
+                && center_of(b.footprint) == tile
+                && b.hp > 0
+                && w.works_footprint(province, b.footprint)
+                && (b.is_complete() || !refused.contains_key(&b.footprint.min)))
+            .then_some((b.id, b.footprint.min))
+        })
+        .min()
+}
+
 pub(super) fn sites(
     w: &GameWorld,
     center: TileCoord,
@@ -249,30 +280,18 @@ pub(super) fn sites(
 ) -> Vec<Site> {
     let mut sites: Vec<Site> = Vec::new();
     let reach = super::ring::RING - 2;
+    let province = w.economy.provinces.at(center);
     let toward = threat_vector(w, center, player, hot);
     let add = |sites: &mut Vec<Site>, kind: BuildingKind, at: TileCoord, near: i32, tier: u8| {
         let existing = if kind == BuildingKind::WatchTower {
-            // A tower occupies its centre cell. Check only the cells that
-            // could guard this work point, regardless of how many towers
-            // are elsewhere in the domain or owned by this player.
-            (at.y - near..=at.y + near)
-                .flat_map(|y| (at.x - near..=at.x + near).map(move |x| TileCoord::new(x, y)))
-                .filter_map(|tile| {
-                    let b = w.building(w.building_at_for(player, tile)?)?;
-                    (b.player == player
-                        && b.kind.is_tower()
-                        && center_of(b.footprint) == tile
-                        && b.hp > 0
-                        && (b.is_complete() || !refused.contains_key(&b.footprint.min)))
-                    .then_some((b.id, b.footprint.min))
-                })
-                .min()
+            standing_tower(w, player, at, near, refused, province)
         } else {
             // Existing production in the inner domain serves the plan.
             w.player_buildings_of(player, kind)
                 .filter(|b| {
                     b.hp > 0
                         && within(center, b.footprint, reach / 2)
+                        && w.works_footprint(province, b.footprint)
                         && (b.is_complete() || !refused.contains_key(&b.footprint.min))
                 })
                 .map(|b| (b.id, b.footprint.min))
@@ -280,8 +299,8 @@ pub(super) fn sites(
         };
         if let Some((_, tile)) = existing {
             sites.push(Site::new(kind, tile, tier));
-        } else if let Some(tile) = spot(w, player, kind, at, near, refused)
-            .or_else(|| spot(w, player, kind, at, near * 3 + 3, refused))
+        } else if let Some(tile) = spot(w, player, kind, at, near, refused, province)
+            .or_else(|| spot(w, player, kind, at, near * 3 + 3, refused, province))
         {
             sites.push(Site::new(kind, tile, tier));
         } else {
@@ -312,7 +331,13 @@ pub(super) fn sites(
         ]
         .into_iter()
         .flat_map(|k| w.player_buildings_of(player, k))
-        .filter(|b| b.hp > 0 && within(center, b.footprint, reach))
+        .filter(|b| {
+            b.hp > 0
+                && within(center, b.footprint, reach)
+                && w.economy
+                    .provinces
+                    .contains(province, center_of(b.footprint))
+        })
         .map(|b| (b.id, b.footprint))
         .collect();
         points.sort_by_key(|(id, _)| *id);
@@ -364,7 +389,10 @@ pub(super) fn sites(
     }
     sites.extend(super::ring::sites(w, center, player, age, toward, settings));
     let mut seen = BTreeSet::new();
-    sites.retain(|s| seen.insert((s.kind as u8, s.tile)));
+    sites.retain(|s| {
+        w.works_footprint(province, super::roads::footprint_of(s))
+            && seen.insert((s.kind as u8, s.tile))
+    });
     sites
 }
 

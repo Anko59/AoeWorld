@@ -49,6 +49,82 @@ pub(super) fn side_of(center: TileCoord, at: TileCoord) -> usize {
     }
 }
 
+pub(super) fn fortify_crossing(
+    w: &GameWorld,
+    plan: &mut Vec<Site>,
+    d: &Domain,
+    age: crate::Age,
+    crossing: TileCoord,
+    toward: TileCoord,
+) {
+    if age < crate::Age::Feudal || d.status.settings.fortification == 0 {
+        return;
+    }
+    let dx = toward.x - crossing.x;
+    let dy = toward.y - crossing.y;
+    let (out_x, out_y) = if dx.abs() >= dy.abs() {
+        (dx.signum(), 0)
+    } else {
+        (0, dy.signum())
+    };
+    let origin = TileCoord::new(crossing.x - out_x * 2, crossing.y - out_y * 2);
+    let at = |across, inward| {
+        TileCoord::new(
+            origin.x + out_y.abs() * across - out_x * inward,
+            origin.y + out_x.abs() * across - out_y * inward,
+        )
+    };
+    let province = w.economy.provinces.at(d.center);
+    let placeable = |tile| w.economy.provinces.contains(province, tile) && open(w, d.player, tile);
+    let (wall, gate) = if age >= crate::Age::Castle {
+        (BuildingKind::StoneWall, BuildingKind::StoneGate)
+    } else {
+        (BuildingKind::PalisadeWall, BuildingKind::PalisadeGate)
+    };
+    let mut line = Vec::new();
+    if (-1..=2).all(|n| placeable(at(n, 0))) {
+        line.push(Site {
+            vertical: out_x != 0,
+            ..Site::new(gate, at(-1, 0), 0)
+        });
+    }
+    for n in (-6..=-2).chain(3..=6) {
+        let tile = at(n, 0);
+        if placeable(tile) {
+            line.push(Site::new(wall, tile, 0));
+        }
+    }
+    for n in [-4, 4] {
+        let target = at(n, 3);
+        let tower = super::plan::standing_tower(w, d.player, target, 2, &d.refused, province)
+            .map(|(_, tile)| tile)
+            .or_else(|| {
+                super::plan::spot(
+                    w,
+                    d.player,
+                    BuildingKind::WatchTower,
+                    target,
+                    2,
+                    &d.refused,
+                    province,
+                )
+            });
+        if let Some(tile) = tower {
+            line.push(Site::new(BuildingKind::WatchTower, tile, 0));
+        }
+    }
+    let cells = |site: &Site| {
+        let r = super::roads::footprint_of(site);
+        (r.min.y..r.max.y).flat_map(move |y| (r.min.x..r.max.x).map(move |x| TileCoord::new(x, y)))
+    };
+    let occupied: BTreeSet<_> = line.iter().flat_map(cells).collect();
+    line.extend(
+        plan.drain(..)
+            .filter(|site| !cells(site).any(|tile| occupied.contains(&tile))),
+    );
+    *plan = line;
+}
+
 pub(super) fn sites(
     w: &GameWorld,
     center: TileCoord,

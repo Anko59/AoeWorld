@@ -211,6 +211,7 @@ pub(crate) async fn reset(
         Some(
             name @ ("roads"
             | "vassal-defense"
+            | "province-works"
             | "feudal-economy"
             | "steward-economy"
             | "steward-territory"
@@ -234,6 +235,7 @@ pub(crate) async fn reset(
             let constructor = match name {
                 "roads" => GameplayService::roads_demo,
                 "vassal-defense" => GameplayService::vassal_defense_demo,
+                "province-works" => GameplayService::province_works_demo,
                 "feudal-economy" => GameplayService::feudal_demo,
                 "steward-economy" => GameplayService::steward_demo,
                 "steward-territory" => GameplayService::steward_territory_demo,

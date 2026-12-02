@@ -16,6 +16,8 @@ mod settings;
 mod staffing;
 #[path = "vassal/towers.rs"]
 mod towers;
+#[path = "vassal/works.rs"]
+mod works;
 
 fn setup() -> (GameWorld, EntityId, EntityId) {
     let (mut w, _, _) = village();

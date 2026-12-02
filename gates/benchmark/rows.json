@@ -17,6 +17,7 @@
   {"path": "size.units_produced", "label": "units produced", "kind": "effect", "better": "neither"},
   {"path": "size.buildings_produced", "label": "buildings produced", "kind": "effect", "better": "neither"},
   {"path": "size.technologies_researched", "label": "technologies researched", "kind": "effect", "better": "neither"},
+  {"path": "size.works_defences_repaired", "label": "defences repaired by Works", "kind": "effect", "better": "neither"},
   {"path": "size.idle_villagers_permille", "label": "villagers standing idle", "kind": "effect", "better": "lower", "declare": "idle", "headline": true},
   {"path": "arrival.orders_given", "label": "movement orders given", "kind": "effect", "better": "neither", "headline": true},
   {"path": "arrival.orders_arrived", "label": "orders arrived", "kind": "effect", "better": "neither"},

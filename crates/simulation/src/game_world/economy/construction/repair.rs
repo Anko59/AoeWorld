@@ -41,6 +41,7 @@ impl GameWorld {
         }
         if next == max {
             self.combat.hp_quarters[id.0 as usize] = 0;
+            self.finish_works_repair(id);
         }
     }
 }

@@ -295,6 +295,7 @@ impl GameWorld {
                     builder,
                     BuildTask {
                         building,
+                        works_repair: false,
                         attempts: 0,
                         queue: Vec::new(),
                     },

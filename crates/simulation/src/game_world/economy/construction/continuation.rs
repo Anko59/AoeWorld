@@ -52,6 +52,7 @@ impl GameWorld {
                 worker,
                 BuildTask {
                     building: farm,
+                    works_repair: false,
                     attempts: 0,
                     queue: Vec::new(),
                 },
@@ -208,6 +209,7 @@ impl GameWorld {
                 builder,
                 BuildTask {
                     building: target,
+                    works_repair: false,
                     attempts: u8::from(!walking),
                     queue: queue[index + 1..].to_vec(),
                 },

@@ -208,6 +208,7 @@
     "tests/village/selection-density.play.spec.ts",
     "tests/village/steward/fishery.play.spec.ts",
     "tests/village/steward/steward.play.spec.ts",
+    "tests/village/vassal/works.spec.ts",
     "tests/village/video-prepare.spec.ts"
   ]
 }

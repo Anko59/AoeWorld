@@ -23,6 +23,7 @@ fn paid_foundation_clears_friendly_bystanders_while_every_builder_is_busy() {
         worker,
         BuildTask {
             building: active,
+            works_repair: false,
             attempts: 0,
             queue: Vec::new(),
         },
@@ -61,6 +62,7 @@ fn completion_membership_visits_only_builders_of_the_completed_sites() {
                 builder,
                 BuildTask {
                     building,
+                    works_repair: false,
                     attempts: 0,
                     queue: Vec::new(),
                 },
@@ -80,6 +82,7 @@ fn completion_membership_visits_only_builders_of_the_completed_sites() {
         unrelated,
         BuildTask {
             building: EntityId(40_001),
+            works_repair: false,
             attempts: 0,
             queue: Vec::new(),
         },

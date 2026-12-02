@@ -285,6 +285,7 @@ impl GameWorld {
                 .unwrap_or_else(|| {
                     super::table::damage_components(attack, kind, melee, pierce, bonus)
                 });
+            let first_damage = building.hp == building.max_hp;
             let hp = self.apply_combat_damage(
                 source,
                 target,
@@ -304,6 +305,9 @@ impl GameWorld {
             let completed_center =
                 building_kind == crate::BuildingKind::TownCenter && building.is_complete();
             let (player, killed) = (building.player, building.hp == 0);
+            if first_damage && hp < building.max_hp {
+                self.note_works_damage(target);
+            }
             self.record_battle_impact(BattleImpact {
                 source,
                 victim: (target, player),

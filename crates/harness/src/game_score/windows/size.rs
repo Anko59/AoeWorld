@@ -17,4 +17,6 @@ pub(in crate::game_score) struct Size {
     pub buildings_produced: u64,
     /// Technologies completed during the window, including age advances.
     pub technologies_researched: u64,
+    /// Defences brought to full health by a Works crew.
+    pub works_defences_repaired: u64,
 }
