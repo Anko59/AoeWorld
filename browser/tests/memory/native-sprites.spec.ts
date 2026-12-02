@@ -61,6 +61,11 @@ test("zooming out releases native sprite downloads and keeps uploaded cells", as
     manifestReads++;
     return route.fulfill({ json: { ...manifest, frames, chunks: [chunk] } });
   });
+  let buildingManifestReads = 0;
+  await page.route("**/asset-pack/buildings/manifest.json", (route) => {
+    buildingManifestReads++;
+    return route.fallback();
+  });
   let downloads = 0;
   await page.route(
     (url) => url.pathname === "/asset-pack/tree.bin",
@@ -72,9 +77,17 @@ test("zooming out releases native sprite downloads and keeps uploaded cells", as
   await page.goto("/?play=1#x=128&y=128&zoom=0.5");
   await expect(page.locator("#connection")).toHaveText("connected");
   await expect
-    .poll(async () => (await memorySnapshot(page)).owned.native_resident_frames)
-    .toBeGreaterThan(0);
-  expect(downloads).toBe(1);
+    .poll(async () => {
+      const { owned } = await memorySnapshot(page);
+      return {
+        downloads,
+        bytes: owned.native_chunk_bytes,
+        resident: owned.native_resident_frames,
+        failed: owned.native_failed,
+      };
+    })
+    .toEqual({ downloads: 1, bytes: body.length, resident: 1, failed: 0 });
+  expect(buildingManifestReads).toBe(1);
   await page.evaluate(() => {
     location.hash = "x=128&y=128&zoom=0.05";
   });
@@ -89,6 +102,7 @@ test("zooming out releases native sprite downloads and keeps uploaded cells", as
     )
     .toBe(true);
   expect(manifestReads).toBe(1);
+  expect(buildingManifestReads).toBe(1);
   await expect(page.locator("html")).toHaveAttribute(
     "data-manifest-decoded-in-place",
     "true",
@@ -104,6 +118,7 @@ test("zooming out releases native sprite downloads and keeps uploaded cells", as
   const { owned } = await memorySnapshot(page);
   expect(owned.backend).toBe(firefox ? "webgl2" : "webgpu");
   expect(owned.native_failed).toBe(0);
-  expect(owned.native_resident_frames).toBeGreaterThan(0);
+  expect(owned.native_resident_frames).toBe(1);
+  expect(owned.native_chunk_bytes).toBe(0);
   expect(downloads).toBe(1);
 });
