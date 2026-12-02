@@ -4,7 +4,7 @@ use super::{raider, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
 use crate::tests::fake::{
-    FakeWorld, base, enemy, foreign_building, marching, soldier, under_attack, with_task,
+    FakeWorld, base, building, enemy, foreign_building, marching, soldier, under_attack, with_task,
 };
 
 #[test]
@@ -28,6 +28,23 @@ fn a_scout_in_close_contact_does_not_redirect_the_whole_local_army() {
     world.enemies = vec![enemy(800, UnitKind::Scout, (60, 52))];
 
     let sent = step(&world, &[], &mut Blackboard::default(), &Config::default());
+
+    assert_eq!(sent.attacks(), vec![(300, 800)]);
+    assert!(sent.formation_moves().is_empty());
+}
+
+#[test]
+fn a_scout_at_the_edge_can_draw_a_defender_from_the_other_side_of_town() {
+    let (mut units, buildings) = base(3);
+    let (x, y) = buildings[0].center();
+    let cfg = Config::default();
+    let radius = cfg.defend_radius;
+    units.push(soldier(300, (x - radius + 3, y)));
+    units.push(soldier(301, (x, y + 3 * radius)));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![enemy(800, UnitKind::Scout, (x + radius - 1, y))];
+
+    let sent = step(&world, &[], &mut Blackboard::default(), &cfg);
 
     assert_eq!(sent.attacks(), vec![(300, 800)]);
     assert!(sent.formation_moves().is_empty());
@@ -68,6 +85,36 @@ fn a_visible_push_recalls_a_marching_army_before_the_first_hit() {
 
     assert!(sent.attacks().contains(&(301, 800)));
     assert!(sent.formation_moves().iter().any(|order| order.0 == [300]));
+}
+
+#[test]
+fn a_second_town_intercepts_its_raider_while_the_first_defence_continues() {
+    let (mut units, mut buildings) = base(3);
+    buildings.push(building(600, BuildingKind::TownCenter, (145, 150)));
+    units.push(soldier(300, (59, 52)));
+    units.push(soldier(301, (143, 148)));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![raider(800, (61, 52))];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    let first = step(&world, &[], &mut board, &cfg);
+    assert!(first.attacks().contains(&(300, 800)));
+    let first_raid = board.raid_tile;
+
+    world
+        .enemies
+        .push(enemy(801, UnitKind::Pikeman, (150, 150)));
+    world.tick += 1;
+    let second = step(&world, &[], &mut board, &cfg);
+
+    assert!(second.attacks().contains(&(301, 801)));
+    assert!(
+        second
+            .formation_moves()
+            .iter()
+            .all(|(soldiers, ..)| !soldiers.contains(&301))
+    );
+    assert_eq!(board.raid_tile, first_raid);
 }
 
 #[test]
