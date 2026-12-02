@@ -86,8 +86,11 @@ compressed bytes. Rerun the art command after changing the local art catalogue.
 Passive effects use the DAT object or class targets. Supported effects cover
 villager gathering, including separate rates for farmers, hunters, shepherds
 and shore fishers, starting and age-up resources, baseline prices, health,
-attack, armour and technology availability. Recognized age prerequisites also
-enable unit health and attack modifiers at the corresponding advance. The
+attack, armour, movement speed, reload and technology availability. Match-start
+creation-time commands compose in DAT order for each existing training or
+construction site. Construction combines creation time and the builder's work
+rate before rounding to the runtime's whole-second recipes. Recognized age
+prerequisites also enable unit health and attack modifiers at the corresponding advance. The
 simulation keeps damage already taken when a health modifier takes effect.
 Team unit and building sight and supported gather modifiers apply once per civilisation among
 the player and their mutual allies. They are recomputed when an alliance changes
