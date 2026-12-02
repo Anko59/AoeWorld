@@ -33,6 +33,13 @@ pub struct AlliedMarket {
     pub tile: TileCoord,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct AlliedFlare {
+    pub player: PlayerId,
+    pub tile: TileCoord,
+    pub expires_at: u64,
+}
+
 /// A public score and the seat's membership of an alliance network.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ScoreboardSeat {
@@ -59,6 +66,8 @@ pub struct DiplomacyView {
     pub surrendered_to: Option<PlayerId>,
     #[serde(deserialize_with = "bounded_scoreboard")]
     pub scoreboard: Vec<ScoreboardSeat>,
+    #[serde(deserialize_with = "bounded_flares")]
+    pub flares: Vec<AlliedFlare>,
 }
 
 impl DiplomacyView {
@@ -119,6 +128,17 @@ impl DiplomacyView {
                     && market.tile.y >= 0
                     && self.stance(market.player) == DiplomaticStance::Ally
             })
+            && self.flares.len() <= MAX_ECONOMY_PLAYERS
+            && self
+                .flares
+                .windows(2)
+                .all(|pair| pair[0].player < pair[1].player)
+            && self.flares.iter().all(|flare| {
+                flare.tile.x >= 0
+                    && flare.tile.y >= 0
+                    && flare.expires_at > 0
+                    && self.stance(flare.player) == DiplomaticStance::Ally
+            })
     }
 }
 
@@ -152,5 +172,9 @@ fn bounded_log<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<DiplomacyEntry>, D
 }
 
 fn bounded_scoreboard<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ScoreboardSeat>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
+}
+
+fn bounded_flares<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<AlliedFlare>, D::Error> {
     bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
 }

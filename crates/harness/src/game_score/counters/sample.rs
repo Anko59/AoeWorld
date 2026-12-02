@@ -81,6 +81,7 @@ pub(in crate::game_score) struct Sample {
     /// Retaliation orders issued by Rust AI seats since the start.
     pub counter_attacks: u64,
     pub diplomacy_messages: u64,
+    pub diplomacy_flares: u64,
     /// Buildings whose id showed for the first time, since the start.
     pub buildings_born: u64,
     /// Technologies completed by every seat since the match started.
@@ -143,6 +144,7 @@ pub(in crate::game_score) fn capture(
         losses,
         counter_attacks: 0,
         diplomacy_messages: world.diplomacy_messages_sent(),
+        diplomacy_flares: world.diplomacy_flares_sent(),
         buildings_born,
         technologies_researched: world
             .players()

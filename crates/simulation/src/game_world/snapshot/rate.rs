@@ -26,6 +26,7 @@ impl WorldSnapshot {
             shot.impact.0 = at(shot.impact.0).max(self.tick.saturating_add(1));
         }
         self.relics.retime(at);
+        self.flares.retime(at, self.tick);
         for office in &mut self.offices {
             office.retime(at);
         }

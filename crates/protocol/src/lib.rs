@@ -4,8 +4,8 @@ pub use gameplay::HUMAN_COMMAND_BURST;
 pub use gameplay::MoveQueue;
 pub use gameplay::NativeAction;
 pub use gameplay::{
-    AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacySeat,
-    DiplomacyView, DiplomaticStance, ScoreboardSeat, valid_diplomacy_name,
+    AllianceOffer, AlliedFlare, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice,
+    DiplomacySeat, DiplomacyView, DiplomaticStance, ScoreboardSeat, valid_diplomacy_name,
 };
 pub use gameplay::{AnimalKind, AnimalState, AnimalTask, MAX_ANIMALS};
 pub use gameplay::{CombatStance, FogState, Formation};
