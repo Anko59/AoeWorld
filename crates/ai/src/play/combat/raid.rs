@@ -33,22 +33,32 @@ pub fn observe(ctx: &mut Context<'_>) {
 
     let workers: BTreeSet<u32> = ctx.villagers.iter().map(|u| u.id).collect();
     let wildlife: BTreeSet<u32> = ctx.world.animals().iter().map(|a| a.id).collect();
-    for (target, attacker, building, tile) in std::iter::once(last).chain(hits) {
-        if !building && !workers.contains(&target)
-            || attacker.is_some_and(|a| wildlife.contains(&a))
-        {
-            continue;
+    let mut hostile_hits = std::iter::once(last)
+        .chain(hits)
+        .filter(|&(_, attacker, _, _)| attacker.is_none_or(|id| !wildlife.contains(&id)));
+    let town_hit = hostile_hits
+        .clone()
+        .find(|&(target, _, building, _)| building || workers.contains(&target));
+    // Damage near a raid can invalidate a pending counter even if only troops are hit.
+    let hit = town_hit.or_else(|| {
+        let raid = ctx.board.raid_tile?;
+        if !countering(ctx) || ctx.board.counter_launched {
+            return None;
         }
-        let enemy = attacker
-            .and_then(|id| ctx.enemies.iter().find(|e| e.id == id))
-            .cloned();
-        // A town contact can arrive outside the subscribed terrain and fog frame.
-        if ctx.world.visibility(tile) != Visibility::Visible {
-            crate::worker_view::focus_army(ctx, tile);
-        }
-        begin(ctx, tile, enemy.as_ref());
+        let radius = f64::from(ctx.config.defend_radius);
+        hostile_hits.find(|&(_, _, _, tile)| dist(raid, tile) <= radius)
+    });
+    let Some((_, attacker, _, tile)) = hit else {
         return;
+    };
+    let enemy = attacker
+        .and_then(|id| ctx.enemies.iter().find(|e| e.id == id))
+        .cloned();
+    // A town contact can arrive outside the subscribed terrain and fog frame.
+    if ctx.world.visibility(tile) != Visibility::Visible {
+        crate::worker_view::focus_army(ctx, tile);
     }
+    begin(ctx, tile, enemy.as_ref());
 }
 
 fn begin(ctx: &mut Context<'_>, tile: Tile, enemy: Option<&Unit>) {

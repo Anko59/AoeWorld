@@ -303,6 +303,42 @@ fn a_raider_returning_invalidates_the_earlier_clearance() {
 }
 
 #[test]
+fn an_unseen_hit_on_a_defender_revokes_confirmed_raid_clearance() {
+    let (mut units, buildings) = base(3);
+    units.extend(spearmen(300, 6, (57, 52)));
+    let mut world = FakeWorld::new(units, buildings);
+    let mut attacker_base = foreign_building(901, BuildingKind::TownCenter, (120, 55));
+    attacker_base.owner = 2;
+    world.enemy_buildings = vec![attacker_base];
+    let contact = (66, 52);
+    world.enemies = vec![raider(800, contact)];
+    let mut board = Blackboard::default();
+    let cfg = Config::default();
+    step(&world, &[], &mut board, &cfg);
+
+    world.enemies.clear();
+    world.tick += 1;
+    step(&world, &[], &mut board, &cfg);
+    assert!(board.raid_clear_confirmed);
+
+    world.visibility_fn = Some(Box::new(move |tile| {
+        if tile == contact {
+            aoe_sdk::Visibility::Explored
+        } else {
+            aoe_sdk::Visibility::Visible
+        }
+    }));
+    world.tick += 1;
+    let hit = under_attack(300, Some(800), false, (57, 52));
+    step(&world, &[hit], &mut board, &cfg);
+    world.tick = board.raid_until as u64 + 1;
+    let sent = step(&world, &[], &mut board, &cfg);
+
+    assert_eq!(board.counter_owner, None);
+    assert!(!sent.formation_moves().iter().any(|order| order.3));
+}
+
+#[test]
 fn retaliation_uses_the_raiders_reachable_base_when_the_closer_one_is_cut_off() {
     let (mut units, buildings) = base(3);
     units.extend(spearmen(300, 6, (57, 52)));
