@@ -98,7 +98,7 @@ impl<'a> Context<'a> {
     pub fn building_price(&self, kind: BuildingKind) -> Cost {
         self.civilisation().map_or_else(
             || roster::building_price(kind),
-            |civ| cost(civ.building_cost(kind)),
+            |civ| cost(civ.building_cost(kind, self.researched())),
         )
     }
 

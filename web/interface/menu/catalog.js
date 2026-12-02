@@ -91,3 +91,10 @@ export function installNative(rows) {
     native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name });
   }
 }
+
+export function updateNativePrices(rows) {
+  for (let i = 0; i < rows.length; i += 6) {
+    const entry = native[rows[i]]?.get(rows[i + 1]);
+    if (entry) entry.cost = [rows[i + 2], rows[i + 3], rows[i + 4], rows[i + 5]];
+  }
+}

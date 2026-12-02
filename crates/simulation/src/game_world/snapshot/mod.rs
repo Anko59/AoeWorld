@@ -435,6 +435,7 @@ impl GameWorld {
         building.last_hit = record.last_hit;
         building.work_done = record.work_done;
         building.work_total = record.work_total;
+        building.construction_paid = record.construction_paid;
         building.hp = record.hp;
         building.max_hp = record.max_hp;
         // Outpost sight comes from the shared rule and the restored owner's research

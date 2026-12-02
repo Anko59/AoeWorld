@@ -12,6 +12,8 @@ fn browser_roster_accepts_only_complete_sorted_seat_bindings() {
                 buildings: vec![],
                 research: vec![],
                 automatic: vec![],
+                prices: NativePrices::default(),
+                price_technologies: 0,
             },
         )],
     };

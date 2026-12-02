@@ -221,7 +221,7 @@ impl Civilisation {
     }
 }
 
-fn matches_object(id: u16, row_class: i16, object: i16, class: i16) -> bool {
+pub(super) fn matches_object(id: u16, row_class: i16, object: i16, class: i16) -> bool {
     if object >= 0 {
         id == object as u16
     } else {
@@ -296,6 +296,16 @@ fn apply_attribute(row: &mut NativeObject, op: u8, attribute: i16, value: f32) {
             if let Some(combat) = &mut row.combat {
                 combat.reload_centiseconds =
                     hundredths(combat.reload_centiseconds, op, value).max(1);
+            }
+        }
+        100 if op == 5 && value >= 0.0 => {
+            for cost in [
+                &mut row.cost.food,
+                &mut row.cost.wood,
+                &mut row.cost.gold,
+                &mut row.cost.stone,
+            ] {
+                *cost = scalar(*cost, op, value);
             }
         }
         100 => {

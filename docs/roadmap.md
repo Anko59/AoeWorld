@@ -84,7 +84,9 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit
    and building creation, movement and reload. Native stat research reaches stock and imported units. Team creation
    bonuses speed up eligible training and construction. Production-site work-rate bonuses apply to training and
-   research for the provider and their reciprocal allies. Remaining native effects stay open.
+   research for the provider and their reciprocal allies. Native research and age bonuses can change unit and
+   building prices in play. Players and Rust opponents see the updated recipe, and refunds use the amount paid.
+   Remaining native effects stay open.
 7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
    stances, private AI messages and sortable military, economy, technology and society scores landed.
    #1178 already shipped surrender with asset transfer. Full DE message and allied command parity remain open.

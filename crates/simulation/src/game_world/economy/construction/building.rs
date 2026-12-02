@@ -18,6 +18,8 @@ pub struct GameBuilding {
     /// Work done and work needed; one builder adds 3 per tick, n add n + 2.
     pub work_done: u64,
     pub work_total: u64,
+    /// What was paid for the foundation before any later price changes.
+    pub(crate) construction_paid: crate::Stockpile,
     pub hp: u16,
     pub max_hp: u16,
     pub los: u8,

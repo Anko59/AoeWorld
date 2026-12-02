@@ -67,6 +67,14 @@ fn busy() -> GameWorld {
         crate::civilisation::CreationTarget::Site(crate::BuildingKind::TownCenter),
         9_000,
     );
+    civilisation.set_price_effects(
+        crate::civilisation::PriceTarget::Unit(crate::UnitKind::Villager),
+        vec![crate::civilisation::NativePriceEffect {
+            tech: crate::Tech::Loom,
+            resource: Some(aoe_core::ResourceKind::Food),
+            change: crate::civilisation::NativeStatChange::Multiply(8_000),
+        }],
+    );
     world
         .set_civilisation_rules(PlayerId(0), civilisation)
         .unwrap();

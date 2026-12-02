@@ -120,6 +120,26 @@ pub struct Stockpile {
     pub gold: u32,
     pub stone: u32,
 }
+impl From<crate::UnitCost> for Stockpile {
+    fn from(cost: crate::UnitCost) -> Self {
+        Self {
+            food: cost.food,
+            wood: cost.wood,
+            gold: cost.gold,
+            stone: cost.stone,
+        }
+    }
+}
+impl From<Stockpile> for crate::UnitCost {
+    fn from(cost: Stockpile) -> Self {
+        Self {
+            food: cost.food,
+            wood: cost.wood,
+            gold: cost.gold,
+            stone: cost.stone,
+        }
+    }
+}
 impl Stockpile {
     pub(crate) fn deposit(&mut self, load: CarriedResource) {
         let amount = match load.kind {

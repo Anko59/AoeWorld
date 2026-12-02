@@ -15,7 +15,7 @@ pub(super) fn unit_effects(
         .iter()
         .filter_map(|(&id, row)| Some((technology(id)?, row)))
         .flat_map(|(tech, row)| {
-            row.unit_attributes
+            row.commands
                 .iter()
                 .filter_map(move |&command| attribute_effect(tech, id, unit.unit_class, command))
         })

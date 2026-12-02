@@ -61,13 +61,11 @@ fn selects_named_and_seeded_random_seats_in_canonical_order() {
 #[test]
 fn projects_counted_native_prerequisites_onto_supported_techs() {
     let row = NativeResearch {
-        unit_attributes: vec![],
+        commands: vec![],
         cost: Default::default(),
         locations: vec![],
         prerequisites: vec![101, 202, 9000],
         required_count: 2,
-        upgrades: vec![],
-        enables: vec![],
     };
     let requirement = compile::projected_prerequisites(&row).unwrap();
     assert_eq!(
@@ -77,7 +75,7 @@ fn projects_counted_native_prerequisites_onto_supported_techs() {
     assert_eq!(requirement.required, 2);
 
     let row = NativeResearch {
-        unit_attributes: vec![],
+        commands: vec![],
         required_count: 1,
         ..row
     };
@@ -91,13 +89,11 @@ fn hidden_alternatives_do_not_skip_hand_cart_or_champion_predecessors() {
         (103, 217, Tech::ImperialAge, Tech::TwoHandedSwordsman),
     ] {
         let row = NativeResearch {
-            unit_attributes: vec![],
+            commands: vec![],
             cost: Default::default(),
             locations: vec![],
             prerequisites: vec![age_id, prior_id, 9000],
             required_count: 2,
-            upgrades: vec![],
-            enables: vec![],
         };
         let requirement = compile::projected_prerequisites(&row).unwrap();
         assert_eq!(requirement.technologies, age.bit() | prior.bit());
@@ -160,6 +156,7 @@ fn town_center_uses_construction_cost_and_operating_stats() {
 }
 
 mod imported;
+mod prices;
 mod production;
 mod research;
 mod team;

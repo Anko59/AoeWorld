@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use aoe_simulation::{self as sim, civilisation::CivilisationRules};
+use aoe_simulation::{
+    self as sim,
+    civilisation::{CivilisationRules, PriceTarget, unit_production_price},
+};
 
 use super::{
     Technology, UnitProfile, native_age, native_building, native_tech, native_unit, public_age,
@@ -72,7 +75,7 @@ impl Civilisation {
                 })
                 .map(|unit| public_unit(unit.combat.kind))
                 .collect();
-            let improves = rules
+            let mut improves: Vec<_> = rules
                 .imported_units()
                 .filter(|unit| {
                     unit.stat_effects
@@ -81,6 +84,16 @@ impl Civilisation {
                 })
                 .map(|unit| public_unit(unit.combat.kind))
                 .collect();
+            let mut economic = false;
+            for target in rules.prices().targets_for(native_tech(tech)) {
+                match target {
+                    PriceTarget::Unit(kind) if !improves.contains(&public_unit(kind)) => {
+                        improves.push(public_unit(kind));
+                    }
+                    PriceTarget::Building(_) => economic = true,
+                    _ => {}
+                }
+            }
             Some(Technology {
                 tech,
                 building,
@@ -91,7 +104,7 @@ impl Civilisation {
                 upgrades,
                 unlocks,
                 improves,
-                economic: false,
+                economic,
             })
         }));
         Self {
@@ -123,31 +136,31 @@ impl Civilisation {
         self.rules.building_available(native_building(kind))
     }
 
-    pub fn building_cost(&self, kind: BuildingKind) -> Stockpile {
-        self.rules
+    pub fn building_cost(&self, kind: BuildingKind, researched: &[Tech]) -> Stockpile {
+        let cost = self
+            .rules
             .building(native_building(kind))
-            .map_or_else(|| super::building_cost(kind), |row| stock(row.cost))
+            .map_or_else(|| native_stock(super::building_cost(kind)), |row| row.cost);
+        stock(self.rules.prices().price(
+            PriceTarget::Building(native_building(kind)),
+            research_mask(researched),
+            cost,
+        ))
     }
 
     pub fn unit_cost(&self, kind: UnitKind, researched: &[Tech]) -> Stockpile {
         let native = native_unit(kind);
-        let mut cost = self
+        let cost = self
             .rules
             .unit(native)
             .and_then(|row| row.training)
-            .map_or_else(
-                || unit_cost(kind),
-                |row| Stockpile {
-                    food: row.cost.food,
-                    wood: row.cost.wood,
-                    gold: row.cost.gold,
-                    stone: row.cost.stone,
-                },
-            );
-        if native.is_naval() && researched.contains(&Tech::Shipwright) {
-            cost.wood = cost.wood * 4 / 5;
-        }
-        cost
+            .map_or_else(|| native_stock(unit_cost(kind)), |row| row.cost.into());
+        stock(unit_production_price(
+            Some(self.rules.prices()),
+            native,
+            research_mask(researched),
+            cost,
+        ))
     }
 
     pub fn tech_cost(&self, tech: Tech) -> Stockpile {
@@ -256,6 +269,15 @@ fn research_mask(researched: &[Tech]) -> u128 {
     researched
         .iter()
         .fold(0, |mask, &tech| mask | native_tech(tech).bit())
+}
+
+fn native_stock(pile: Stockpile) -> sim::Stockpile {
+    sim::Stockpile {
+        food: pile.food,
+        wood: pile.wood,
+        gold: pile.gold,
+        stone: pile.stone,
+    }
 }
 
 /// Project the standard Blacksmith and other shared combat effects once for

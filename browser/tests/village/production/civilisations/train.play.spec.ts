@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../../server.js";
-import { productionFixture } from "../fixture.js";
+import { playerState, productionFixture } from "../fixture.js";
 
 const inventedUnit = 60;
 
@@ -49,6 +49,15 @@ function nativeCatalog() {
     ...u16(0),
     ...u16(0),
     ...u16(0),
+    // One unit recipe, halved by this test's price research.
+    ...u16(1),
+    0,
+    inventedUnit,
+    ...u16(1),
+    12,
+    255,
+    2,
+    ...u32(5000),
   ]);
 }
 
@@ -93,7 +102,7 @@ test("trains an imported unit through the Castle command card", async ({
     await route.fulfill({ contentType: "application/octet-stream", body });
   });
   const buildings = [{ id: 40, kind: 16, x: 8185, y: 8190 }];
-  const { commands } = await productionFixture(
+  const { commands, update } = await productionFixture(
     page,
     buildings,
     2,
@@ -117,6 +126,9 @@ test("trains an imported unit through the Castle command card", async ({
     exact: true,
   });
   await expect(train).toBeEnabled();
+  await expect(train).toHaveAttribute("title", /20 wood · 35 gold/);
+  update(playerState(2, (1 << 2) | (1 << 14) | (1 << 12)));
+  await expect(train).toHaveAttribute("title", /10 wood · 18 gold/);
   await expect(
     train.locator('[data-ui-id="3001"] .original-icon image'),
   ).toHaveAttribute("href", "/asset-pack/civilisations/review-icon.svg");

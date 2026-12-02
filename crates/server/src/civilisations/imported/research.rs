@@ -13,9 +13,9 @@ pub(super) fn compile_slots(
             (active
                 .iter()
                 .any(|node| node.kind == TreeKind::Tech && node.id == id)
-                && (row.enables.iter().any(|id| slots.units.contains_key(id))
+                && (row.enables().any(|id| slots.units.contains_key(&id))
                     || is_supported_unique(civ, active, slots, id, row)
-                    || row.upgrades.iter().any(|&(from, to)| {
+                    || row.upgrades().any(|(from, to)| {
                         slots.units.contains_key(&from) || slots.units.contains_key(&to)
                     })))
             .then_some(id)
@@ -60,15 +60,16 @@ fn is_supported_unique(
         node.id == id
             && node.kind == TreeKind::Tech
             && node.node_type.as_deref() == Some("UniqueTech")
-    }) && active.iter().any(|node| {
+    }) && (active.iter().any(|node| {
         node.kind == TreeKind::Unit
             && slots.unit(node.id).is_some()
             && civ.objects.get(&node.id).is_some_and(|unit| {
-                research.unit_attributes.iter().any(|&command| {
+                research.commands.iter().any(|&command| {
                     effects::attribute_change(node.id, unit.unit_class, command).is_some()
                 })
             })
-    })
+    }) || (!research.commands.iter().any(|&(op, _, _, _, _)| op == 102)
+        && prices::has_target(civ, active, slots, &research.commands)))
 }
 
 pub(super) fn compile_rows(

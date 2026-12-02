@@ -114,9 +114,7 @@ fn unsupported_coupled_native_effects_leave_manual_prices_and_work_rates_intact(
                 locations: vec![],
                 prerequisites: vec![],
                 required_count: 0,
-                upgrades: vec![],
-                enables: vec![],
-                unit_attributes: vec![],
+                commands: vec![],
             },
         );
     }

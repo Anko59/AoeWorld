@@ -99,8 +99,24 @@ pub struct NativeResearch {
     pub locations: Vec<NativeLocation>,
     pub prerequisites: Vec<u16>,
     pub required_count: u16,
-    pub upgrades: Vec<(u16, u16)>,
-    pub enables: Vec<u16>,
-    /// DAT operation, object ID, unit class, attribute and operand.
-    pub unit_attributes: Vec<(u8, i16, i16, i16, f32)>,
+    /// Ordered operation and operands from the native effect table.
+    pub commands: Vec<NativeEffectCommand>,
+}
+
+impl NativeResearch {
+    pub(super) fn upgrades(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+        self.commands.iter().filter_map(|&(op, from, to, _, _)| {
+            (op == 3)
+                .then(|| Some((u16::try_from(from).ok()?, u16::try_from(to).ok()?)))
+                .flatten()
+        })
+    }
+
+    pub(super) fn enables(&self) -> impl Iterator<Item = u16> + '_ {
+        self.commands.iter().filter_map(|&(op, id, enabled, _, _)| {
+            (op == 2 && enabled == 1)
+                .then(|| u16::try_from(id).ok())
+                .flatten()
+        })
+    }
 }

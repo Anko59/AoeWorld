@@ -51,6 +51,16 @@ impl GameWorld {
             .player_economy(player)
             .map_or(crate::Age::Dark, |p| p.age);
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let construction_paid = if complete {
+            Stockpile::default()
+        } else {
+            let segments = if kind == BuildingKind::Bridge {
+                (footprint.width().max(footprint.height()) - 2) as u32
+            } else {
+                1
+            };
+            super::construction::scaled(self.building_cost(player, kind), segments)
+        };
         let kind = crate::game_world::research::researched_building_kind(kind, researched);
         let rules = kind.rules();
         let (base_hp, los) = self.building_age_stats(player, kind, age);
@@ -115,6 +125,7 @@ impl GameWorld {
                 },
                 work_done: if complete { work_total } else { 0 },
                 work_total,
+                construction_paid,
                 hp: if complete { max_hp } else { 1 },
                 max_hp,
                 los: los

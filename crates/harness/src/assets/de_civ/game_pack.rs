@@ -384,28 +384,7 @@ fn research(
                     .collect(),
                 prerequisites,
                 required_count: row.required_count,
-                unit_attributes: commands
-                    .iter()
-                    .copied()
-                    .filter(|&(op, _, _, attribute, _)| {
-                        matches!(op, 0 | 4 | 5)
-                            && matches!(attribute, 0 | 1 | 5 | 8 | 9 | 10 | 12 | 23)
-                    })
-                    .collect(),
-                upgrades: commands
-                    .iter()
-                    .filter_map(|&(op, a, b, _, _)| {
-                        (op == 3)
-                            .then(|| Some((u16::try_from(a).ok()?, u16::try_from(b).ok()?)))
-                            .flatten()
-                    })
-                    .collect(),
-                enables: commands
-                    .iter()
-                    .filter_map(|&(op, a, b, _, _)| {
-                        (op == 2 && b == 1).then(|| u16::try_from(a).ok()).flatten()
-                    })
-                    .collect(),
+                commands: commands.to_vec(),
             },
         );
     }

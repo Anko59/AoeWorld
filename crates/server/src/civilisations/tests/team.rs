@@ -176,9 +176,7 @@ fn team_site_work_rate_scales_research_training_and_queued_upgrades() {
             }],
             prerequisites: vec![],
             required_count: 0,
-            upgrades: vec![],
-            enables: vec![],
-            unit_attributes: vec![],
+            commands: vec![],
         },
     );
     let catalog = Catalog::from_pack(

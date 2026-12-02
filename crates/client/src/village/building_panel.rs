@@ -7,11 +7,18 @@ use crate::{
 use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayClientMessage as Message, Tech, UnitKind,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 
 mod catalog;
 mod imported;
+
+thread_local! {
+    static PRICE_RESEARCH: Cell<u128> = const { Cell::new(0) };
+}
 
 #[wasm_bindgen(
     inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
@@ -60,6 +67,16 @@ pub(super) fn update(client: &Client, scale: f64) {
         .players
         .iter()
         .find(|p| p.player == owner(client));
+    let researched = player.map_or(0, |player| player.researched);
+    let price_research = (researched & Tech::Shipwright.bit())
+        | building_ui::content::native_roster()
+            .as_ref()
+            .and_then(|roster| roster.owner())
+            .map_or(0, |seat| seat.price_research(researched));
+    if PRICE_RESEARCH.replace(price_research) != price_research {
+        buildings_catalog(&catalog::values(price_research));
+        imported::update_prices(price_research);
+    }
     let completed = construction::completed(client);
     // Age, selected kind, HP, max HP, construction, farm food,
     // research availability, build availability and viewport foundations.
@@ -335,7 +352,7 @@ pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsVal
             }
         },
     );
-    buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values())?;
+    buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values(0))?;
     imported::install_catalog();
     callback.forget();
     Ok(())
@@ -417,7 +434,8 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
 }
 
 pub(in super::super) fn refresh_catalog() {
-    buildings_catalog(&catalog::values());
+    PRICE_RESEARCH.set(0);
+    buildings_catalog(&catalog::values(0));
     imported::install_catalog();
 }
 

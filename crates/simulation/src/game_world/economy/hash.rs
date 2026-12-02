@@ -157,6 +157,12 @@ impl Economy {
             for value in [building.work_done, building.work_total] {
                 hash.update(&value.to_le_bytes());
             }
+            if !building.is_complete() {
+                let paid = building.construction_paid;
+                for value in [paid.food, paid.wood, paid.gold, paid.stone] {
+                    hash.update(&value.to_le_bytes());
+                }
+            }
             for value in [building.hp, building.max_hp] {
                 hash.update(&value.to_le_bytes());
             }

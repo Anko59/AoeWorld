@@ -6,6 +6,8 @@ use aoe_protocol::{
     Age, BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState, Stockpile,
     Tech, UnitKind,
 };
+use aoe_simulation as sim;
+use sim::civilisation::{PriceTarget, unit_production_price};
 
 /// Inputs shared by every build button during one synchronous HUD update.
 /// Own the small player values; never retain a client/world cache across updates.
@@ -43,20 +45,56 @@ impl BuildMenu {
         };
         if kind.is_imported() {
             let native = super::content::native_roster();
-            return aoe_simulation::BuildingKind::from_code(kind as u8)
-                .and_then(|kind| native.as_ref()?.owner()?.building(kind))
-                .is_some_and(|row| {
+            return sim::BuildingKind::from_code(kind as u8)
+                .and_then(|kind| {
+                    let seat = native.as_ref()?.owner()?;
+                    Some((kind, seat, seat.building(kind)?))
+                })
+                .is_some_and(|(kind, seat, row)| {
                     age as u8 >= row.age as u8
                         && row.required.is_none_or(|tech| researched & tech.bit() != 0)
-                        && super::affordable(stockpile, stock(row.cost))
+                        && super::affordable(
+                            stockpile,
+                            stock(seat.prices().price(
+                                PriceTarget::Building(kind),
+                                researched,
+                                row.cost,
+                            )),
+                        )
                 });
         }
-        let mut cost = stock(rules(kind).cost);
-        cost.wood = cost.wood.saturating_mul(count);
-        cost.stone = cost.stone.saturating_mul(count);
-        super::build_enabled(kind, stockpile, self.completed, age)
-            && super::affordable(stockpile, cost)
+        stock_build_enabled(kind, stockpile, self.completed, age, researched, count)
     }
+}
+
+pub(super) fn stock_build_enabled(
+    kind: BuildingKind,
+    stockpile: Stockpile,
+    completed: u32,
+    age: Age,
+    researched: u128,
+    count: u32,
+) -> bool {
+    let rule = rules(kind);
+    if !rule.buildable
+        || (age as u8) < rule.age
+        || rule
+            .requires
+            .is_some_and(|required| completed & (1 << required as u8) == 0)
+    {
+        return false;
+    }
+    let Some(native) = sim::BuildingKind::from_code(kind as u8) else {
+        return false;
+    };
+    let cost = building_price(native, rule.cost, researched);
+    let price = Stockpile {
+        food: cost.food.saturating_mul(count),
+        wood: cost.wood.saturating_mul(count),
+        gold: cost.gold.saturating_mul(count),
+        stone: cost.stone.saturating_mul(count),
+    };
+    super::affordable(stockpile, price)
 }
 
 #[derive(Clone, Copy)]
@@ -181,7 +219,12 @@ pub(crate) fn training(
     {
         return Availability::Unavailable;
     }
-    ready_to_train(b, p, unit.age, stock_training_cost(kind, &rules))
+    ready_to_train(
+        b,
+        p,
+        unit.age,
+        stock_training_cost(kind, &rules, p.researched),
+    )
 }
 
 #[inline(never)]
@@ -202,36 +245,64 @@ fn ready_to_train(
     })
 }
 
-pub(crate) fn training_cost(kind: UnitKind) -> Option<Stockpile> {
+pub(crate) fn training_cost(kind: UnitKind, researched: u128) -> Option<Stockpile> {
+    let native_kind = sim::UnitKind::from_code(kind as u8)?;
     if kind.is_imported() {
         let native = super::content::native_roster()?;
-        let row = native
-            .owner()?
-            .unit(aoe_simulation::UnitKind::from_code(kind as u8)?)?;
-        return unit_training_cost(row.combat);
+        let owner = native.owner()?;
+        let base = owner.unit(native_kind)?.combat.training?.cost.into();
+        return Some(stock(unit_production_price(
+            Some(owner.prices()),
+            native_kind,
+            researched,
+            base,
+        )));
     }
-    stock_training_cost(kind, &super::content::menu_rules())
+    stock_training_cost(kind, &super::content::menu_rules(), researched)
 }
 
 fn stock_training_cost(
     kind: UnitKind,
     rules: &aoe_simulation::BrowserContent,
+    researched: u128,
 ) -> Option<Stockpile> {
-    unit_training_cost(rules.units[kind as usize].combat).or_else(|| {
-        (kind == UnitKind::Villager).then_some(Stockpile {
-            food: rules.villager_food,
-            ..Default::default()
-        })
-    })
+    let native = super::content::native_roster();
+    let prices = native
+        .as_ref()
+        .and_then(|catalog| catalog.owner())
+        .map(|seat| seat.prices());
+    let native_kind = sim::UnitKind::from_code(kind as u8)?;
+    let base = rules.units[kind as usize]
+        .combat
+        .training
+        .map(|training| training.cost.into())
+        .or_else(|| {
+            (kind == UnitKind::Villager).then_some(sim::Stockpile {
+                food: rules.villager_food,
+                ..Default::default()
+            })
+        })?;
+    Some(stock(unit_production_price(
+        prices,
+        native_kind,
+        researched,
+        base,
+    )))
 }
 
-fn unit_training_cost(unit: aoe_simulation::UnitCombat) -> Option<Stockpile> {
-    unit.training.map(|t| Stockpile {
-        food: t.cost.food,
-        wood: t.cost.wood,
-        gold: t.cost.gold,
-        stone: t.cost.stone,
-    })
+pub(crate) fn building_price(
+    kind: sim::BuildingKind,
+    base: sim::Stockpile,
+    researched: u128,
+) -> sim::Stockpile {
+    let native = super::content::native_roster();
+    native
+        .as_ref()
+        .and_then(|catalog| catalog.owner())
+        .map_or(base, |seat| {
+            seat.prices()
+                .price(PriceTarget::Building(kind), researched, base)
+        })
 }
 
 pub(crate) fn primary_training(
@@ -309,5 +380,13 @@ fn native_training(
     {
         return Availability::Unavailable;
     }
-    ready_to_train(site, p, unit.age as u8, unit_training_cost(unit.combat))
+    let price = unit.combat.training.map(|training| {
+        stock(unit_production_price(
+            Some(rules.prices()),
+            kind_id,
+            p.researched,
+            training.cost.into(),
+        ))
+    });
+    ready_to_train(site, p, unit.age as u8, price)
 }
