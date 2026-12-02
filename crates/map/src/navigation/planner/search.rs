@@ -189,6 +189,21 @@ impl ExpansionContext<'_> {
         (delta_x, delta_y): (i32, i32),
     ) -> Result<bool, Terminal> {
         let same = std::ptr::eq(snapshot, self.overlay);
+        // A clear kept step back from `next` holds both reverse reads (and
+        // `tile`'s own ground besides): one mask read instead of the ground
+        // (#978: 4M slow diagonal reads on Eurasia 11-30). Blocked or not
+        // kept still reads the ground, as `tile` itself may be unwalkable.
+        if same
+            && self
+                .terrain
+                .route_neighbor_known(self.overlay, next, (-delta_x, -delta_y))
+                == Some(true)
+        {
+            if (self.cancelled)() {
+                return Err(Terminal::Environment(EnvironmentPageError::Cancelled));
+            }
+            return Ok(true);
+        }
         if !same && !checked_walkable(self.terrain, snapshot, next, self.cancelled)? {
             return Ok(false);
         }
