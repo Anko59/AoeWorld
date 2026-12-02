@@ -183,7 +183,7 @@ impl GameWorld {
         self.economy.offices.hash(&mut hash);
         self.economy.office_income.hash(&mut hash);
         self.combat.update_hash(&mut hash);
-        self.diplomacy.hash(&mut hash);
+        self.diplomacy.hash(self.tick.0, &mut hash);
         self.wildlife.update_hash(&mut hash);
         self.hash_relics(&mut hash);
         self.vision.update_hash(&mut hash);

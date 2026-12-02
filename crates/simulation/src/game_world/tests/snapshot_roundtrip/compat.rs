@@ -166,6 +166,7 @@ fn busy() -> GameWorld {
     let casualty = world
         .spawn_kind(PlayerId(1), crate::UnitKind::Villager, at(32, 33))
         .unwrap();
+    world.signal_allies(PlayerId(0), start).unwrap();
     world
         .set_diplomatic_stance(PlayerId(0), PlayerId(1), aoe_core::DiplomaticStance::Enemy)
         .unwrap();

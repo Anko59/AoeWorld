@@ -9,6 +9,7 @@ mod flares;
 mod messages;
 mod surrender;
 mod transfer;
+pub(crate) use flares::SavedFlares;
 pub(crate) use messages::History;
 pub(crate) use surrender::Conquests;
 pub(crate) use transfer::reset_conquered_unit;
@@ -23,7 +24,7 @@ pub(crate) type StanceRecord = (PlayerId, PlayerId, DiplomaticStance);
 pub(crate) struct Diplomacy {
     pub(crate) history: History,
     pub(crate) conquests: Conquests,
-    // Transient minimap markers and a run counter, cleared on restore.
+    // Live minimap markers and a diagnostic counter for this run.
     flares: flares::Flares,
     stances: BTreeMap<(PlayerId, PlayerId), DiplomaticStance>,
     pub(crate) last_hostile_ticks: BTreeMap<(PlayerId, PlayerId), u64>,
@@ -38,8 +39,12 @@ impl Diplomacy {
             .map(|(&(from, to), &stance)| (from, to, stance))
     }
 
-    pub(crate) fn restore(&mut self, records: &[StanceRecord]) {
-        self.flares = flares::Flares::default();
+    pub(crate) fn saved_flares(&self, now: u64) -> SavedFlares {
+        self.flares.snapshot(now)
+    }
+
+    pub(crate) fn restore(&mut self, records: &[StanceRecord], flares: SavedFlares) {
+        self.flares = flares::Flares::restored(flares);
         self.stances = records
             .iter()
             .map(|&(from, to, stance)| ((from, to), stance))
@@ -52,7 +57,8 @@ impl Diplomacy {
         }
     }
 
-    pub(crate) fn hash(&self, hash: &mut blake3::Hasher) {
+    pub(crate) fn hash(&self, now: u64, hash: &mut blake3::Hasher) {
+        self.flares.hash(now, hash);
         self.history.hash(hash);
         self.conquests.hash(hash);
         if !self.last_hostile_ticks.is_empty() {

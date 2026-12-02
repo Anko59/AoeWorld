@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 54;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 55;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -22,6 +22,7 @@ pub struct WorldSnapshot {
     pub(crate) civilisations: Vec<(PlayerId, crate::civilisation::CivilisationRules)>,
     pub(crate) stances: Vec<super::super::diplomacy::StanceRecord>,
     pub(crate) diplomacy_history: super::super::diplomacy::History,
+    pub(crate) flares: super::super::diplomacy::SavedFlares,
     pub(crate) conquests: super::super::diplomacy::Conquests,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
     /// Last damage tick for each unordered pair of seats that fought.

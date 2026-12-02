@@ -156,6 +156,7 @@ impl GameWorld {
                 .collect(),
             stances: self.diplomacy.records().collect(),
             diplomacy_history: self.diplomacy.history.clone(),
+            flares: self.diplomacy.saved_flares(self.tick.0),
             conquests: self.diplomacy.conquests.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
             last_hostile_ticks: self
@@ -239,10 +240,19 @@ impl GameWorld {
             .iter()
             .map(|player| player.player)
             .collect();
-        if !snapshot.diplomacy_history.valid(&players) || !snapshot.conquests.valid(&players) {
+        if !snapshot.diplomacy_history.valid(&players)
+            || !snapshot.conquests.valid(&players)
+            || !snapshot.flares.valid(
+                &players,
+                self.config.width_tiles,
+                self.config.height_tiles,
+                snapshot.tick,
+                REFERENCE_HZ,
+            )
+        {
             return Err(SnapshotError::Diplomacy);
         }
-        let snapshot = snapshot.clone().retimed(REFERENCE_HZ, self.config.tick_hz);
+        let mut snapshot = snapshot.clone().retimed(REFERENCE_HZ, self.config.tick_hz);
         let offices = super::office::Offices::restore(snapshot.offices.clone())
             .ok_or(SnapshotError::Offices)?;
         for (player, rules) in &snapshot.civilisations {
@@ -262,7 +272,8 @@ impl GameWorld {
         for player in &snapshot.players {
             self.economy.players.insert(player.player, *player);
         }
-        self.diplomacy.restore(&snapshot.stances);
+        self.diplomacy
+            .restore(&snapshot.stances, std::mem::take(&mut snapshot.flares));
         for player in &snapshot.players {
             self.refresh_team_bonuses(player.player);
         }

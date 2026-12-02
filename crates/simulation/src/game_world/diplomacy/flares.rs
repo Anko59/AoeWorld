@@ -1,5 +1,6 @@
 use super::*;
 use crate::GameWorldError;
+use serde::{Deserialize, Serialize};
 
 const FLARE_SECONDS: u64 = 3;
 
@@ -10,11 +11,94 @@ pub(super) struct Flares {
     sent: u64,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 struct Flare {
     tile: TileCoord,
     expires_at: u64,
     allies: BTreeSet<PlayerId>,
+}
+
+/// Only live signals and their original audience are kept in saves.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SavedFlares(BTreeMap<PlayerId, Flare>);
+
+impl SavedFlares {
+    pub(crate) fn valid(
+        &self,
+        players: &BTreeSet<PlayerId>,
+        width: i32,
+        height: i32,
+        now: u64,
+        tick_hz: u32,
+    ) -> bool {
+        let latest = now.saturating_add(FLARE_SECONDS * u64::from(tick_hz));
+        self.0.iter().all(|(sender, flare)| {
+            players.contains(sender)
+                && !flare.allies.contains(sender)
+                && flare.allies.is_subset(players)
+                && (0..width).contains(&flare.tile.x)
+                && (0..height).contains(&flare.tile.y)
+                && flare.expires_at > now
+                && flare.expires_at <= latest
+        })
+    }
+
+    pub(crate) fn retime(&mut self, at: impl Fn(u64) -> u64, now: u64) {
+        for flare in self.0.values_mut() {
+            flare.expires_at = at(flare.expires_at).max(now.saturating_add(1));
+        }
+    }
+}
+
+impl Flares {
+    pub(super) fn snapshot(&self, now: u64) -> SavedFlares {
+        if self.latest_expiry <= now {
+            return SavedFlares::default();
+        }
+        SavedFlares(
+            self.by_sender
+                .iter()
+                .filter(|(_, flare)| flare.expires_at > now)
+                .map(|(&sender, flare)| (sender, flare.clone()))
+                .collect(),
+        )
+    }
+
+    pub(super) fn restored(saved: SavedFlares) -> Self {
+        Self {
+            latest_expiry: saved
+                .0
+                .values()
+                .map(|flare| flare.expires_at)
+                .max()
+                .unwrap_or(0),
+            by_sender: saved.0,
+            sent: 0,
+        }
+    }
+
+    pub(super) fn hash(&self, now: u64, hash: &mut blake3::Hasher) {
+        if self.latest_expiry <= now {
+            return;
+        }
+        hash.update(b"active allied flares\0");
+        let active = || {
+            self.by_sender
+                .iter()
+                .filter(|(_, flare)| flare.expires_at > now)
+        };
+        hash.update(&(active().count() as u64).to_le_bytes());
+        for (sender, flare) in active() {
+            hash.update(&sender.0.to_le_bytes());
+            hash.update(&flare.tile.x.to_le_bytes());
+            hash.update(&flare.tile.y.to_le_bytes());
+            hash.update(&flare.expires_at.to_le_bytes());
+            hash.update(&(flare.allies.len() as u64).to_le_bytes());
+            for ally in &flare.allies {
+                hash.update(&ally.0.to_le_bytes());
+            }
+        }
+    }
 }
 
 impl GameWorld {
