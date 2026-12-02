@@ -149,3 +149,96 @@ test("only one actor scan is needed across camera animation frames", async ({
   expect(work.scans).toBe(1);
   expect(work.synchronousMeasurements).toBe(0);
 });
+
+test("far groups refresh their native portraits when the match roster arrives or changes", async ({
+  page,
+}) => {
+  for (const prefix of ["", "buildings/"]) {
+    await page.route(`**/asset-pack/${prefix}interface.json`, (route) =>
+      route.fulfill({ status: 404 }),
+    );
+  }
+  await page.route("**/asset-pack/civilisations/interface.json", (route) =>
+    route.fulfill({
+      json: {
+        units: Object.fromEntries(
+          [3001, 3002].map((id) => [
+            id,
+            {
+              page: `test-${id}.svg`,
+              x: 0,
+              y: 0,
+              width: 32,
+              height: 32,
+              page_width: 32,
+              page_height: 32,
+            },
+          ]),
+        ),
+      },
+    }),
+  );
+  for (const [id, fill] of [
+    [3001, "magenta"],
+    [3002, "cyan"],
+  ] as const) {
+    await page.route(`**/asset-pack/civilisations/test-${id}.svg`, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="${fill}"/></svg>`,
+      }),
+    );
+  }
+
+  await far(page, 1280, group(800, 500, 1, MINE, 60));
+  for (const [id, colour] of [
+    [3001, [255, 0, 255, 255]],
+    [3002, [0, 255, 255, 255]],
+  ] as const) {
+    await page.evaluate(async (id) => {
+      // @ts-expect-error Served browser module.
+      const { installNative } = await import("/interface/menu/catalog.js");
+      // @ts-expect-error Served browser module.
+      const { initArt, artReady } = await import("/interface/ui-art.js");
+      if (id === 3001) {
+        initArt();
+        await artReady;
+      }
+      installNative([[0, 60, id, 0, 0, 0, 0, 0, `Unit ${id}`]]);
+    }, id);
+    const canvas = page.locator("#strategic-scene");
+    await expect
+      .poll(() =>
+        canvas.evaluate((element) => {
+          const row = (
+            JSON.parse(element.getAttribute("data-picks") ?? "[]") as Pick[]
+          )[0];
+          if (!row) return [];
+          const context = (element as HTMLCanvasElement).getContext("2d");
+          return Array.from(
+            context?.getImageData(row.x, row.y, 1, 1).data ?? [],
+          );
+        }),
+      )
+      .toEqual(colour);
+  }
+});
+
+test("the installed interface pack supplies every stock far portrait", async ({
+  page,
+}) => {
+  const pack = await page.request.get("/asset-pack/buildings/interface.json");
+  test.skip(!pack.ok(), "The Definitive Edition pack is private");
+  await far(page, 1280, []);
+  const missing = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const { trainingKinds } = await import("/interface/menu/catalog.js");
+    // @ts-expect-error Served browser module.
+    const { initArt, artReady, kindSprite } =
+      await import("/interface/ui-art.js");
+    initArt();
+    await artReady;
+    return (trainingKinds as string[]).filter((kind) => !kindSprite(kind));
+  });
+  expect(missing, `Missing stock portraits: ${missing.join(", ")}`).toEqual([]);
+});

@@ -9,7 +9,8 @@ import { initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits } from '/navigation/landscape/units.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
-import { artReady, kindSprite, trainingKinds } from '/interface/ui-art.js';
+import { artReady, kindSprite } from '/interface/ui-art.js';
+import { onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
 import { createSpace, observeHud } from '/navigation/landscape/space.js';
@@ -50,7 +51,8 @@ export function initStrategic(fog, actors) {
   const settlements = initSettlements(), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace(), unitGroups = initUnitGroups();
   const resourceMarkers = initResourceMarkers();
-  const portrait = kind => kindSprite(trainingKinds[kind]);
+  const portrait = kind => kindSprite(unitKind(kind));
+  onNativeCatalog(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
   artReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
   onSprites(() => { modelRevision++; previous = ''; if (lastState && !canvas.hidden) frame(lastState); });
   const layerChanged = () => {
