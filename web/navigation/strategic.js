@@ -12,13 +12,17 @@ import { initUnitGroups } from '/navigation/landscape/groups.js';
 import { artReady, kindSprite, trainingKinds } from '/interface/ui-art.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
-import { createSpace } from '/navigation/landscape/space.js';
-import { onSprites } from '/navigation/landscape/sprites.js';
+import { createSpace, observeHud } from '/navigation/landscape/space.js';
+import { installSprites, onSprites } from '/navigation/landscape/sprites.js';
 
 // A backend-independent, cached strategic plane. The detailed renderer keeps
 // its GPU/context alive, but emits no terrain, resources or sprites at these LODs.
 export function initStrategic(fog, actors) {
   const initialScene = document.getElementById('scene');
+  const layout = observeHud(initialScene, () => {
+    modelRevision++;
+    if (lastState && !canvas.hidden) frame(lastState);
+  });
   const canvas = document.createElement('canvas');
   canvas.id = 'strategic-scene';
   canvas.hidden = true;
@@ -42,13 +46,13 @@ export function initStrategic(fog, actors) {
   let modelRevision = 0, modelSignature = '', lastState = null;
   let controlsVisible = null;
   const tokens = initTokens(), contacts = initContacts();
-  const cockpit = initCockpit(() => { tokens.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
+  const cockpit = initCockpit(() => { layout.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
   const settlements = initSettlements(), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace(), unitGroups = initUnitGroups();
   const resourceMarkers = initResourceMarkers();
   const portrait = kind => kindSprite(trainingKinds[kind]);
   artReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
-  onSprites(() => { modelRevision++; previous = ''; if (lastState) frame(lastState); });
+  onSprites(() => { modelRevision++; previous = ''; if (lastState && !canvas.hidden) frame(lastState); });
   const layerChanged = () => {
     modelRevision++;
     if (lastState) frame(lastState);
@@ -62,6 +66,7 @@ export function initStrategic(fog, actors) {
   function showControls(value) {
     if (controlsVisible === value) return;
     controlsVisible = value;
+    if (value) layout.invalidate();
     tokens.show(value); layers.show(value); cockpit.show(value);
     settlements.show(value); mapKey.show(value);
     window.aoeNavigation?.views?.show(value);
@@ -89,8 +94,10 @@ export function initStrategic(fog, actors) {
       previous = ''; picks = [];
       return false;
     }
-    const camera = [cx, cy, width, height, zoom].join(',');
     const revision = actors.revision(), now = performance.now();
+    layout.sample(scene, now);
+    const scale = layout.scale(width);
+    const camera = [cx, cy, width, height, zoom, scale].join(',');
     const regroup = layers.enabled.armies && unitGroups.ready(revision, camera, now);
     const resourceSource = `${resourceRevision},${terrainRevision},${fog.revision}`;
     const remapResources = layers.enabled.resources && resourceMarkers.ready(resourceSource, camera, now);
@@ -121,7 +128,6 @@ export function initStrategic(fog, actors) {
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
       height / 2 + (x - cx + y - cy) * 32 * zoom];
     pickRadius = 22;
-    const scale = scene.clientWidth / width;
     if (regroup) unitGroups.update(actors.records(), revision, camera, now, project, width, height, scale);
     context.setTransform(1, 0, 0, 1, 0, 0);
     mapKey.update(zoom, scale);
@@ -129,7 +135,7 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project);
     // One screen-space grid arbitrates every symbol: HUD, places, army tokens, then unit groups.
-    space.clear(); tokens.hud(space, width, height);
+    space.clear(); layout.reserve(space);
     const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space);
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
@@ -208,7 +214,7 @@ export function initStrategic(fog, actors) {
       if (next === modelSignature) return;
       modelSignature = next; tokens.update(a, e, b, portraits); modelRevision++;
   }
-  return { frame, pick, present,
+  return { frame, pick, present, installSprites,
     visibleUnits: () => canvas.hidden ? null : representedUnits,
     navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
     // All arrays are the bounded, authorized HUD stream. Aggregate jobs once

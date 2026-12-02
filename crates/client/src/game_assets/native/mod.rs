@@ -11,7 +11,8 @@ use std::collections::{HashMap, HashSet};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::prelude::wasm_bindgen;
 
-mod far;
+mod demand;
+pub(super) mod far;
 mod pixels;
 mod prepare;
 mod retry;
@@ -51,6 +52,8 @@ struct Encoded {
 pub(crate) struct NativeFrames {
     chunks: Vec<FrameChunk>,
     cells: Vec<Cell>,
+    sources: demand::Sources,
+    detailed: bool,
     cache: FrameCache,
     encoded: Vec<Option<Encoded>>,
     inflight: Vec<u16>,
@@ -147,6 +150,8 @@ impl NativeFrames {
         Ok(Self {
             chunks,
             cells,
+            sources: demand::Sources::default(),
+            detailed: false,
             cache,
             encoded,
             inflight: Vec::with_capacity(MAX_REQUESTS),
@@ -193,6 +198,7 @@ impl NativeFrames {
         let metadata = size_of::<Self>()
             + self.directory.capacity()
             + self.cache.metadata_bytes()
+            + self.sources.metadata_bytes()
             + self.cells.capacity() * size_of::<Cell>()
             + self.chunks.capacity() * size_of::<FrameChunk>()
             + self
@@ -289,7 +295,10 @@ impl NativeFrames {
             .verify_payload(&bytes)
             .map_err(error)?;
         self.finish_request(id);
-        self.retries[id as usize] = Retry::default();
+        self.retries[id as usize] = Retry {
+            verified: true,
+            ..Retry::default()
+        };
         self.clock += 1;
         self.encoded[id as usize] = Some(Encoded {
             bytes,
@@ -320,7 +329,12 @@ impl NativeFrames {
 #[wasm_bindgen(module = "/src/game_assets/native/fetch.js")]
 extern "C" {
     #[wasm_bindgen(catch)]
-    async fn fetch_chunk(name: &str, expected: u32) -> Result<JsValue, JsValue>;
+    async fn fetch_chunk(
+        name: &str,
+        expected: u32,
+        digest: &str,
+        verified: bool,
+    ) -> Result<Uint8Array, JsValue>;
 }
 
 #[cfg(test)]

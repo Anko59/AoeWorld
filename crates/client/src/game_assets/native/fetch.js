@@ -1,16 +1,20 @@
 // Reserve one exact bounded chunk, then cancel incomplete or excessive streams.
-export async function fetch_chunk(name, expected) {
+export async function fetch_chunk(name, expected, digest, verified) {
     const file = name.startsWith('buildings/actors/') ? name.slice(17) :
         name.startsWith('buildings/') ? name.slice(10) :
         name.startsWith('civilisations/') ? name.slice('civilisations/'.length) : name;
     if (!/^[a-zA-Z0-9_.-]+\.bin$/.test(file) ||
-        !Number.isInteger(expected) || expected <= 0 || expected > 67108864)
+        !/^[a-f0-9]{64}$/i.test(digest) || !Number.isInteger(expected) || expected <= 0 || expected > 67108864)
         throw Error('Invalid native chunk request');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     let reader;
     try {
-        const response = await fetch('/asset-pack/' + name, {signal:controller.signal});
+        // The manifest digest distinguishes packs sharing a component path.
+        // Revisited bytes still pass the ordinary BLAKE3 check in the caller.
+        const response = await fetch(`/asset-pack/${name}?digest=${digest}`, {
+            signal: controller.signal, cache: verified ? 'force-cache' : 'default',
+        });
         if (!response.ok || !response.body) throw Error('Native chunk unavailable');
         const length = response.headers.get('Content-Length');
         if (length !== null && Number(length) !== expected) throw Error('Native chunk length mismatch');

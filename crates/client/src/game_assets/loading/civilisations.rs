@@ -27,7 +27,7 @@ pub(super) async fn load(manifest: &mut Manifest) -> Result<Option<CivilisationA
     let Some(bytes) = fetch_optional(&path).await? else {
         return Ok(None);
     };
-    let catalogue = CivilisationArt::decode(&bytes).map_err(JsValue::from_str)?;
+    let catalogue = CivilisationArt::decode(&bytes.to_vec()).map_err(JsValue::from_str)?;
     if !building_sprites::append_category(manifest, CATEGORY).await? {
         return Err(JsValue::from_str(
             "Civilisation art catalogue has no sprite manifest",

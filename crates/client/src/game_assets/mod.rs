@@ -74,7 +74,7 @@ fn missing_pack() -> JsValue {
     JsValue::from_str("AoE II assets are unavailable. Start AoeWorld with a local asset pack.")
 }
 
-async fn fetch_optional(path: &str) -> Result<Option<Vec<u8>>, JsValue> {
+async fn fetch_optional(path: &str) -> Result<Option<Uint8Array>, JsValue> {
     let window = web_sys::window().ok_or("No window")?;
     let response: Response = JsFuture::from(window.fetch_with_str(path))
         .await?
@@ -86,11 +86,14 @@ async fn fetch_optional(path: &str) -> Result<Option<Vec<u8>>, JsValue> {
         return Err(missing_pack());
     }
     let bytes = JsFuture::from(response.array_buffer()?).await?;
-    Ok(Some(Uint8Array::new(&bytes).to_vec()))
+    Ok(Some(Uint8Array::new(&bytes)))
 }
 
 pub(crate) async fn fetch(path: &str) -> Result<Vec<u8>, JsValue> {
-    fetch_optional(path).await?.ok_or_else(missing_pack)
+    Ok(fetch_optional(path)
+        .await?
+        .ok_or_else(missing_pack)?
+        .to_vec())
 }
 
 async fn page(name: &str) -> Result<Vec<u8>, JsValue> {
@@ -111,10 +114,9 @@ fn error(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 
-// Both the base pack and DE overlay share one JSON parser instantiation.
-#[inline(never)]
+#[cfg(test)]
 fn decode_manifest(bytes: &[u8]) -> Result<Manifest, JsValue> {
-    manifest::decode(bytes)
+    manifest::decode(Uint8Array::from(bytes))
 }
 
 // Startup-only lists are bounded by reviewed catalogue frame counts (`MAX_REVIEWED_FRAMES`).

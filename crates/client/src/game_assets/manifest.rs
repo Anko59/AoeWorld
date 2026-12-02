@@ -137,13 +137,13 @@ mod tests;
 #[cfg(test)]
 pub(super) use tests::fixture;
 
-use js_sys::Array;
-use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+use js_sys::{Array, Uint8Array};
+use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 
 #[wasm_bindgen(module = "/src/game_assets/manifest.js")]
 extern "C" {
     #[wasm_bindgen(catch)]
-    fn parse_manifest(bytes: &[u8]) -> Result<Array, JsValue>;
+    fn parse_manifest(bytes: Uint8Array) -> Result<Array, JsValue>;
     #[wasm_bindgen(catch, js_name = parse_chunk)]
     fn chunk_json(text: &str) -> Result<Array, JsValue>;
     #[wasm_bindgen(catch, js_name = parse_chunks)]
@@ -167,12 +167,17 @@ fn number(fields: &Array, index: u32) -> Result<f64, JsValue> {
         .ok_or_else(|| JsValue::from_str("invalid manifest number projection"))
 }
 
-pub(super) fn decode(bytes: &[u8]) -> Result<Manifest, JsValue> {
+// The browser owns the downloaded buffer and the parser creates these arrays.
+// Borrow their objects directly: copying a large pack into WASM would raise
+// its linear-memory high-water mark for the rest of the session.
+pub(super) fn decode(bytes: Uint8Array) -> Result<Manifest, JsValue> {
     let root = parse_manifest(bytes)?;
-    let pages = Array::from(&root.get(2))
+    let pages = root
+        .get(2)
+        .unchecked_into::<Array>()
         .iter()
         .map(|value| {
-            let fields = Array::from(&value);
+            let fields = value.unchecked_into::<Array>();
             Ok(AtlasPage {
                 color: text(&fields, 0)?,
                 player: text(&fields, 1)?,
@@ -192,17 +197,19 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Manifest, JsValue> {
             })
         })
         .collect::<Result<Vec<_>, JsValue>>()?;
-    let frames = Array::from(&root.get(3))
+    let frames = root
+        .get(3)
+        .unchecked_into::<Array>()
         .iter()
         .map(|value| {
-            let fields = Array::from(&value);
+            let fields = value.unchecked_into::<Array>();
             Ok(FrameRecord {
                 source: text(&fields, 0)?,
                 frame: number(&fields, 1)? as u32,
                 native: if fields.get(9).is_null() {
                     None
                 } else {
-                    let native = Array::from(&fields.get(9));
+                    let native = fields.get(9).unchecked_into::<Array>();
                     Some(aoe_assets::pack::frame_chunks::FrameLocation {
                         chunk: number(&native, 0)? as u16,
                         offset: number(&native, 1)? as u32,
@@ -224,10 +231,12 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Manifest, JsValue> {
     Ok(Manifest {
         version: number(&root, 0)? as u16,
         building_data: text(&root, 1)?,
-        terrains: Array::from(&root.get(5))
+        terrains: root
+            .get(5)
+            .unchecked_into::<Array>()
             .iter()
             .map(|value| {
-                let f = Array::from(&value);
+                let f = value.unchecked_into::<Array>();
                 Ok(aoe_assets::pack::TerrainSheet {
                     id: number(&f, 0)? as u16,
                     source: text(&f, 1)?,
@@ -237,10 +246,12 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Manifest, JsValue> {
             })
             .collect::<Result<Vec<_>, JsValue>>()?,
         pages,
-        chunks: Array::from(&root.get(4))
+        chunks: root
+            .get(4)
+            .unchecked_into::<Array>()
             .iter()
             .map(|value| {
-                let fields = Array::from(&value);
+                let fields = value.unchecked_into::<Array>();
                 Ok(aoe_assets::pack::frame_chunks::FrameChunk {
                     file: text(&fields, 0)?,
                     hash: text(&fields, 1)?,

@@ -176,3 +176,67 @@ fn browser_chunk_projection_rejects_wrong_types_ranges_and_duplicate_fields() {
         assert!(super::decode_chunk(invalid).is_err());
     }
 }
+
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
+let originalMatch, largest;
+export function track_token_lists() {
+    originalMatch = String.prototype.match;
+    largest = 0;
+    String.prototype.match = function(pattern) {
+        const value = originalMatch.call(this, pattern);
+        if (pattern?.global && value) largest = Math.max(largest, value.length);
+        return value;
+    };
+}
+export function finish_token_lists() {
+    String.prototype.match = originalMatch;
+    return largest;
+}
+")]
+extern "C" {
+    fn track_token_lists();
+    fn finish_token_lists() -> usize;
+}
+
+#[wasm_bindgen_test]
+fn validating_many_sibling_records_does_not_allocate_a_document_wide_token_list() {
+    let count = 4096;
+    let chunk = r#"{"x":1,"y":2,"payload_hex":"abcd"}"#;
+    let input = format!("[{}]", vec![chunk; count].join(","));
+    track_token_lists();
+    let result = super::decode_chunks(&input);
+    let largest = finish_token_lists();
+    assert_eq!(result.unwrap().len(), count);
+    assert!(largest < count, "allocated a list of {largest} tokens");
+}
+
+#[wasm_bindgen_test]
+fn validation_tracks_escaped_names_and_container_depth_at_each_value() {
+    let parse = |extra: &str| {
+        super::decode_chunk(&format!(
+            r#"{{"x":0,"y":0,"payload_hex":"00","extra":{extra}}}"#
+        ))
+    };
+    assert!(parse(r#"[{"a":1}, {"a":2}, {"quoted \"key\"":"{[,:]}"}]"#).is_ok());
+    assert!(parse(r#"{"x":1,"\u0078":2}"#).is_err());
+    assert!(parse(r#"{"\uD800":1}"#).is_err());
+    let nested = |n: usize, inner: &str| format!("{}{inner}{}", "[".repeat(n), "]".repeat(n));
+    assert!(parse(&nested(127, "1")).is_ok());
+    assert!(parse(&nested(128, "")).is_ok());
+    assert!(parse(&nested(128, "1")).is_err());
+}
+
+#[wasm_bindgen_test]
+fn parsing_releases_the_owned_download_buffer() {
+    let encoded = serde_json::to_vec(&fixture()).unwrap();
+    let input = js_sys::Uint8Array::from(encoded.as_slice());
+    let buffer = input.buffer();
+    assert!(buffer.byte_length() > 0);
+    let parsed = super::decode(input).unwrap();
+    assert_eq!(parsed.frames.len(), 1);
+    // Browsers with transferable ArrayBuffers can free the original bytes
+    // immediately, even when developer tools retain the response wrapper.
+    if js_sys::Reflect::has(&buffer, &"transfer".into()).unwrap() {
+        assert_eq!(buffer.byte_length(), 0);
+    }
+}

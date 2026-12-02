@@ -3,7 +3,6 @@ import { PNG } from "pngjs";
 import { test } from "../../server.js";
 
 // Native ids resolve through DAT recipes; the fixture supplies two compositions.
-const slps = [109, 82];
 const solid = (rgba: [number, number, number, number]) => {
   const png = new PNG({ width: 128, height: 128 });
   for (let i = 0; i < png.data.length; i += 4) png.data.set(rgba, i);
@@ -13,26 +12,6 @@ const solid = (rgba: [number, number, number, number]) => {
 test("the far view paints terrain and real building sprites, not a black plane with chips", async ({
   page,
 }) => {
-  const frames = slps.map((slp) => ({
-    source: `fixture:${slp}`,
-    frame: 0,
-    native: null,
-    page: 0,
-    x: 0,
-    y: 0,
-    width: 96,
-    height: 96,
-    anchor_x: 48,
-    anchor_y: 80,
-  }));
-  await page.route("**/asset-pack/buildings/manifest.json", (route) =>
-    route.fulfill({
-      json: {
-        frames,
-        pages: [{ color: "color-000.png", player: "player-000.png" }],
-      },
-    }),
-  );
   await page.route("**/asset-pack/buildings/color-000.png", (route) =>
     route.fulfill({
       contentType: "image/png",
@@ -41,12 +20,6 @@ test("the far view paints terrain and real building sprites, not a black plane w
   );
   await page.route("**/asset-pack/buildings/player-000.png", (route) =>
     route.fulfill({ contentType: "image/png", body: solid([200, 0, 0, 255]) }),
-  );
-  await page.route("**/pkg/aoe_client.js", (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: "export function strategic_building_parts() { return new Float64Array([109,1,0,0,0,82,1,1,0,0]); }",
-    }),
   );
   await page.route("**/landscape-test", (route) =>
     route.fulfill({
@@ -65,6 +38,28 @@ test("the far view paints terrain and real building sprites, not a black plane w
     const s = initStrategic(
       { disabled: true, canvas: document.createElement("canvas"), revision: 0 },
       { records: () => [], revision: () => 0 },
+    );
+    s.installSprites(
+      new Map(
+        [109, 82].map((id) => [
+          id,
+          [
+            {
+              frame: {
+                x: 0,
+                y: 0,
+                width: 96,
+                height: 96,
+                anchor_x: 48,
+                anchor_y: 80,
+                images: ["buildings/color-000.png", "buildings/player-000.png"],
+              },
+              dx: 0,
+              dy: 0,
+            },
+          ],
+        ]),
+      ),
     );
     // Grass everywhere: a raster is available, so the plane must not be black.
     const raster = paintTerrain({
@@ -202,4 +197,78 @@ test("fish cluster separately from forage and known wood markers respect fog", a
     ["5", "1", "2"],
     ["5", "0", "0"],
   ]);
+});
+
+test("strategic portraits use the prepared crop on their first draw", async ({
+  page,
+}) => {
+  await page.route("**/portrait-test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<section id="bottom-panel"></section>',
+    }),
+  );
+  const art = {
+    page: "colour.png",
+    x: 16,
+    y: 8,
+    width: 32,
+    height: 32,
+    page_width: 128,
+    page_height: 128,
+  };
+  await page.route("**/asset-pack/**/interface.json", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.route("**/asset-pack/interface.json", (route) =>
+    route.fulfill({ json: { units: { 109: art, 83: art } } }),
+  );
+  const sheet = new PNG({ width: 128, height: 128 });
+  for (let y = 8; y < 40; y++)
+    for (let x = 16; x < 48; x++)
+      sheet.data.set([55, 121, 82, 255], (128 * y + x) * 4);
+  await page.route("**/asset-pack/colour.png", (route) =>
+    route.fulfill({ contentType: "image/png", body: PNG.sync.write(sheet) }),
+  );
+  await page.goto("/portrait-test");
+  const result = await page.evaluate(async () => {
+    // @ts-expect-error Served browser module.
+    const ui = await import("/interface/ui-art.js");
+    ui.initArt();
+    await ui.artReady;
+    const prototype = CanvasRenderingContext2D.prototype;
+    const draw = prototype.drawImage;
+    let atlasDraws = 0;
+    prototype.drawImage = new Proxy(draw, {
+      apply(target, context, args) {
+        if (args[0] instanceof HTMLImageElement) atlasDraws++;
+        return Reflect.apply(target, context, args);
+      },
+    });
+    try {
+      const portraits = [
+        ["TownCenter", 96],
+        ["Villager", 64],
+      ] as const;
+      const crops = portraits.map(([kind, size]) => {
+        const canvas: HTMLCanvasElement | null = ui.kindSprite(kind, size);
+        const context = canvas?.getContext("2d");
+        if (!canvas || !context)
+          throw new Error(`Missing portrait canvas for ${kind}`);
+        return [
+          canvas.width,
+          canvas.height,
+          ...context.getImageData(4, 4, 1, 1).data,
+        ];
+      });
+      return { crops, atlasDraws };
+    } finally {
+      prototype.drawImage = draw;
+    }
+  });
+  expect(result.crops).toEqual([
+    [96, 96, 55, 121, 82, 255],
+    [64, 64, 55, 121, 82, 255],
+  ]);
+  expect(result.atlasDraws).toBe(0);
 });
