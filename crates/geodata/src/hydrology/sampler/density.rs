@@ -1,7 +1,7 @@
 use aoe_map::MapRequest;
 use std::f64::consts::{PI, TAU};
 
-const EARTH_RADIUS_KM: f64 = 6_371.0088;
+const EARTH_RADIUS_KM: f64 = 6_371.008_8;
 
 /// Approximate physical land area from the Natural Earth ocean coverage.
 /// The world grid needs equal-latitude strip areas. Regional grids use the
