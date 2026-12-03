@@ -1,4 +1,4 @@
-import { buildingKinds, buildingNames } from '/interface/menu/catalog.js';
+import { buildingKind, buildingKinds, names, nativeEntry } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { settlementSymbols } from '/navigation/landscape/symbols.js';
 import { buildingSprite } from '/navigation/landscape/sprites.js';
@@ -19,7 +19,7 @@ function groupSites(values) {
     const row = Array.from(values.subarray(at, at + STRIDE));
     const [, x0, y0, x1, y1, kind, colour, owned] = row;
     if (!row.every(Number.isFinite) || (owned !== 0 && owned !== 1)
-      || !buildingKinds[kind] || x1 <= x0 || y1 <= y0) continue;
+      || !(buildingKinds[kind] || nativeEntry(1, kind)) || x1 <= x0 || y1 <= y0) continue;
     const key = `${Math.floor(x0 / GROUP_TILES)},${Math.floor(y0 / GROUP_TILES)}`;
     let group = groups.get(key);
     if (!group) {
@@ -144,10 +144,10 @@ export function initSettlements() {
         // Accessible labels are retained for every drawn place.
         let node = nodes.get(id);
         if (!node) { node = document.createElement('span'); node.className = 'settlement-label'; nodes.set(id,node); layer.append(node); }
-        const name = buildingKinds[kind], flag = String(!!owned);
+        const name = buildingKind(kind), flag = String(!!owned);
         if (node.dataset.kind !== name || node.dataset.owned !== flag) {
-          node.dataset.owned = flag; node.dataset.kind = name; node.textContent = buildingNames[kind];
-          node.setAttribute('aria-label', `${owned ? 'Your ' : ''}${buildingNames[kind]}`);
+          node.dataset.owned = flag; node.dataset.kind = name; node.textContent = names[name];
+          node.setAttribute('aria-label', `${owned ? 'Your ' : ''}${names[name]}`);
         }
         if (node.dataset.native !== String(native)) node.dataset.native = String(native);
         live.add(id);

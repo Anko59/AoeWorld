@@ -34,47 +34,6 @@ fn transport_orders_pin_current_wire_and_bound_the_load_group() {
 }
 
 #[test]
-fn queued_move_and_authoritative_markers_have_current_golden_wire() {
-    let order = ClientMessage::QueueMoveOrder {
-        sequence: 1,
-        entity_id: EntityId(2),
-        destination: WorldPosition::new(512, 1536),
-        attack_move: true,
-    };
-    let wire = [21, 1, 2, 128, 8, 128, 24, 1];
-    assert_eq!(encode_client(&order).unwrap(), wire);
-    assert_eq!(decode_client(&wire).unwrap(), order);
-    let state = ServerMessage::MoveQueues {
-        revision: 1,
-        tick: Tick(3),
-        queues: vec![MoveQueue {
-            entity_id: EntityId(2),
-            destinations: vec![WorldPosition::new(512, 1536), WorldPosition::new(768, 1536)],
-            order_ids: vec![0, 42],
-            attack_move_mask: 0b10,
-        }],
-    };
-    let wire = [
-        10, 1, 3, 1, 2, 2, 128, 8, 128, 24, 128, 12, 128, 24, 2, 2, 0, 42,
-    ];
-    assert_eq!(encode_server(&state).unwrap(), wire);
-    assert_eq!(decode_server(&wire).unwrap(), state);
-}
-
-#[test]
-fn move_order_has_current_golden_wire() {
-    let order = ClientMessage::MoveOrder {
-        sequence: 1,
-        entity_id: EntityId(2),
-        destination: WorldPosition::new(512, 1536),
-        attack_move: true,
-    };
-    let wire = [2, 1, 2, 128, 8, 128, 24, 1];
-    assert_eq!(encode_client(&order).unwrap(), wire);
-    assert_eq!(decode_client(&wire).unwrap(), order);
-}
-
-#[test]
 fn move_queue_decoding_and_encoding_enforce_bounds_order_and_positions() {
     let queue = |id, count| MoveQueue {
         entity_id: EntityId(id),

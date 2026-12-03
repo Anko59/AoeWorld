@@ -5,7 +5,7 @@ use aoe_rendering::{ProjectedSurfaceTriangle, SceneCamera, WorldKeyIndex};
 mod actors;
 #[path = "scene/civilisations.rs"]
 mod civilisations;
-pub(crate) use civilisations::preview_building;
+pub(crate) use civilisations::{far_building_key, preview_building};
 #[path = "scene/units.rs"]
 mod unit_scene;
 pub(in super::super) use unit_scene::units;
@@ -411,20 +411,9 @@ pub(crate) fn building_kind(
 ) -> aoe_rendering::SceneUnitKind {
     #[cfg(test)]
     cache_tests::KEY_ENTRIES.with(|count| count.set(count.get() + 1));
-    use aoe_protocol::{BuildingKind as Kind, ConstructionState};
     use aoe_rendering::SceneUnitKind as Art;
-    let kind = if building.kind == Kind::TownCenter && building.age == aoe_protocol::Age::Dark {
-        Art::TownCenter
-    } else if building.age == aoe_protocol::Age::Feudal && building.kind == Kind::LumberCamp {
-        Art::FeudalLumberCamp
-    } else if building.age == aoe_protocol::Age::Feudal && building.kind == Kind::MiningCamp {
-        Art::FeudalMiningCamp
-    } else {
-        Art::building(
-            crate::building_ui::age_sprite_slot(building.kind, 1000, false, building.age) as u8,
-        )
-    };
-    if building.construction == ConstructionState::Complete {
+    let kind = standing_building_kind(building);
+    if building.construction == aoe_protocol::ConstructionState::Complete {
         kind
     } else if let Some(art) =
         crate::building_ui::stone_foundation(building.kind, building.progress_permille)
@@ -433,6 +422,24 @@ pub(crate) fn building_kind(
     } else {
         kind.building_id()
             .map_or(kind, |id| Art::foundation(id as i16))
+    }
+}
+
+fn standing_building_kind(
+    building: &aoe_protocol::GameplayBuildingState,
+) -> aoe_rendering::SceneUnitKind {
+    use aoe_protocol::{Age, BuildingKind as Kind};
+    use aoe_rendering::SceneUnitKind as Art;
+    if building.kind == Kind::TownCenter && building.age == Age::Dark {
+        Art::TownCenter
+    } else if building.age == Age::Feudal && building.kind == Kind::LumberCamp {
+        Art::FeudalLumberCamp
+    } else if building.age == Age::Feudal && building.kind == Kind::MiningCamp {
+        Art::FeudalMiningCamp
+    } else {
+        Art::building(
+            crate::building_ui::age_sprite_slot(building.kind, 1000, false, building.age) as u8,
+        )
     }
 }
 

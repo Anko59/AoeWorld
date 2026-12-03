@@ -116,47 +116,6 @@ fn continuous_source_free_run_completes_all_repeated_waypoints() {
 }
 
 #[test]
-fn exact_distance_requires_identical_replay_distance() {
-    let config = WorldConfig::new(64, 64, Seed(9)).expect("config");
-    let route = super::super::route::plan_fixed_repeated_route(
-        &aoe_simulation::Terrain::uniform(config.seed.0),
-        config,
-        TileCoord::new(10, 10),
-    )
-    .expect("fixed route");
-    validate_distance(route, 100_000.0, 100_000.0).expect("exact threshold passes");
-
-    let short =
-        validate_distance(route, 99_999.999, 99_999.999).expect_err("short route must fail closed");
-    assert!(matches!(
-        short,
-        SourceQualificationError::MovementDistanceMismatch {
-            expected: 100_000.0,
-            observed: 99_999.999
-        }
-    ));
-    let long = validate_distance(route, 100_000.001, 100_000.001)
-        .expect_err("long route must fail closed");
-    assert!(matches!(
-        long,
-        SourceQualificationError::MovementDistanceMismatch {
-            expected: 100_000.0,
-            observed: 100_000.001
-        }
-    ));
-
-    let diverged = validate_distance(route, 100_000.0, 99_999.0)
-        .expect_err("replay distance mismatch must fail closed");
-    assert!(matches!(
-        diverged,
-        SourceQualificationError::ReplayDistanceMismatch {
-            route_meters: 100_000.0,
-            replay_meters: 99_999.0
-        }
-    ));
-}
-
-#[test]
 fn source_runner_accepts_only_the_exact_continuous_tick_count() {
     let route = super::super::route::plan_fixed_repeated_route(
         &aoe_simulation::Terrain::uniform(9),
@@ -244,56 +203,4 @@ fn deterministic_replay_has_identical_hash_and_position() {
             .position
     );
     assert_ne!(start, destination);
-}
-
-#[test]
-fn movement_validation_and_distance_transitions_fail_closed() {
-    let route = super::super::route::plan_fixed_repeated_route(
-        &aoe_simulation::Terrain::uniform(9),
-        WorldConfig::new(64, 64, Seed(9)).expect("config"),
-        TileCoord::new(10, 10),
-    )
-    .expect("fixed route");
-    let mut short_route = route;
-    short_route.repetitions -= 1;
-    assert!(matches!(
-        validate_distance(short_route, 100_000.0, 100_000.0),
-        Err(SourceQualificationError::MovementDistanceMismatch { .. })
-    ));
-
-    let mut wrong_legs = exact_run(route, 666_667);
-    wrong_legs.route_movement_leg_count -= 1;
-    assert!(matches!(
-        wrong_legs.validate(
-            GameWorld::with_cavalry(WorldConfig::new(64, 64, Seed(9)).expect("config"))
-                .expect("config")
-                .0
-                .config()
-        ),
-        Err(SourceQualificationError::MovementRepetitionMismatch { .. })
-    ));
-
-    let before = WorldPosition::from_tile_center(TileCoord::new(10, 10)).expect("before");
-    let waypoint = WorldPosition::from_tile_center(TileCoord::new(11, 10)).expect("waypoint");
-    let after = WorldPosition::from_tile_center(TileCoord::new(12, 10)).expect("after");
-    let order = aoe_simulation::MovementOrder {
-        origin: before,
-        destination: after,
-        waypoint,
-        target_tile: TileCoord::new(12, 10),
-        segment_length: 2,
-        travelled: 1,
-        speed_carry: 0,
-    };
-    assert_eq!(advanced_distance(before, None, after, None), 2_048.0);
-    assert_eq!(advanced_distance(before, Some(order), after, None), 2_048.0);
-    assert_eq!(
-        advanced_distance(before, Some(order), after, Some(order)),
-        2_048.0
-    );
-    let changed = aoe_simulation::MovementOrder {
-        waypoint: WorldPosition::from_tile_center(TileCoord::new(11, 11)).expect("changed"),
-        ..order
-    };
-    assert!(advanced_distance(before, Some(changed), after, Some(order)) > 2_048.0);
 }

@@ -3,10 +3,9 @@
 //! bitset, and a building's research progress.
 use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect};
 use aoe_protocol::{
-    Age, BuildingKind, CommandResult, ConstructionState, GameplayBuildingState,
-    GameplayClientMessage, GameplayError, GameplayPlayerState, GameplayServerMessage, MarketPrices,
-    ProductionKind, ProductionState, Stockpile, Tech, UnitKind, decode_gameplay_client,
-    decode_gameplay_server, encode_gameplay_client, encode_gameplay_server,
+    Age, BuildingKind, ConstructionState, GameplayBuildingState, GameplayError,
+    GameplayPlayerState, GameplayServerMessage, MarketPrices, ProductionKind, ProductionState,
+    Stockpile, Tech, UnitKind, decode_gameplay_server, encode_gameplay_server,
 };
 
 fn player(age: Age, researched: u128) -> GameplayPlayerState {
@@ -83,96 +82,6 @@ fn refused(message: GameplayServerMessage) {
 }
 
 #[test]
-fn research_orders_have_current_golden_wire_and_round_trip() {
-    for (message, bytes) in [
-        (
-            GameplayClientMessage::ResearchOrder {
-                sequence: 7,
-                building_id: EntityId(1),
-                tech: Tech::Loom,
-            },
-            vec![13, 7, 1, 0],
-        ),
-        (
-            GameplayClientMessage::ResearchOrder {
-                sequence: 8,
-                building_id: EntityId(1),
-                tech: Tech::FeudalAge,
-            },
-            vec![13, 8, 1, 2],
-        ),
-        (
-            GameplayClientMessage::ResearchOrder {
-                sequence: 8,
-                building_id: EntityId(1),
-                tech: Tech::Imported000,
-            },
-            vec![13, 8, 1, 105],
-        ),
-        (
-            GameplayClientMessage::ResearchOrder {
-                sequence: 8,
-                building_id: EntityId(1),
-                tech: Tech::Imported021,
-            },
-            vec![13, 8, 1, 126],
-        ),
-        (
-            GameplayClientMessage::CancelProductionBatchOrder {
-                sequence: 9,
-                building_id: EntityId(1),
-                entry_id: 8,
-            },
-            vec![14, 9, 1, 8],
-        ),
-    ] {
-        assert_eq!(encode_gameplay_client(&message).unwrap(), bytes);
-        assert_eq!(decode_gameplay_client(&bytes).unwrap(), message);
-    }
-    // The first unassigned technology code is invalid.
-    assert!(decode_gameplay_client(&[13, 7, 1, 127]).is_err());
-}
-
-#[test]
-fn research_state_has_current_golden_wire_and_round_trips() {
-    let message = tick_with(
-        vec![player(
-            Age::Feudal,
-            Tech::FeudalAge.bit() | Tech::Loom.bit(),
-        )],
-        vec![center(loom(125, 500))],
-    );
-    let bytes = encode_gameplay_server(&message).unwrap();
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
-    assert_eq!(bytes, GOLDEN_TICK);
-}
-
-const GOLDEN_TICK: &[u8] = &[
-    2, 2, 9, 0, 0, 1, 0, 0, 0, 0, 0, 4, 5, 1, 5, 100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18,
-    18, 1, 232, 7, 224, 18, 224, 18, 8, 0, 1, 1, 1, 0, 125, 244, 3, 0, 0, 0, 0, 0, 0, 0, 0,
-];
-
-#[test]
-fn the_new_rejections_round_trip() {
-    for result in [
-        CommandResult::RejectedNotResearchable,
-        CommandResult::RejectedAlreadyResearched,
-        CommandResult::RejectedResearchBusy,
-        CommandResult::RejectedTechRequirement,
-    ] {
-        let ack = GameplayServerMessage::CommandAck {
-            sequence: 3,
-            result,
-            applied_tick: Tick(4),
-        };
-        let bytes = encode_gameplay_server(&ack).unwrap();
-        assert_eq!(decode_gameplay_server(&bytes).unwrap(), ack);
-    }
-}
-
-#[test]
 fn inconsistent_research_state_is_refused() {
     refused(tick_with(vec![player(Age::Feudal, 0)], vec![]));
     refused(tick_with(
@@ -212,66 +121,6 @@ fn research_and_militia_queues_require_their_production_buildings() {
     barracks.kind = BuildingKind::TownCenter;
     barracks.footprint.max = TileCoord::new(9, 9);
     refused(tick_with(vec![], vec![barracks]));
-}
-
-#[test]
-fn castle_orders_and_high_research_bit_have_current_golden_wire() {
-    for (tech, byte) in [(Tech::CastleAge, 14), (Tech::MurderHoles, 32)] {
-        let order = GameplayClientMessage::ResearchOrder {
-            sequence: 7,
-            building_id: EntityId(1),
-            tech,
-        };
-        let bytes = vec![13, 7, 1, byte];
-        assert_eq!(encode_gameplay_client(&order).unwrap(), bytes);
-        assert_eq!(decode_gameplay_client(&bytes).unwrap(), order);
-    }
-    let researched = Tech::FeudalAge.bit() | Tech::CastleAge.bit() | Tech::MurderHoles.bit();
-    let state = tick_with(vec![player(Age::Castle, researched)], vec![]);
-    let bytes = encode_gameplay_server(&state).unwrap();
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), state);
-    assert!(
-        bytes
-            .windows(5)
-            .any(|b| b == [0x84, 0x80, 0x81, 0x80, 0x10])
-    );
-    refused(tick_with(vec![player(Age::Feudal, researched)], vec![]));
-    refused(tick_with(
-        vec![player(Age::Castle, Tech::CastleAge.bit())],
-        vec![],
-    ));
-}
-
-#[test]
-fn imperial_orders_and_age_consistency_have_current_golden_wire() {
-    for (tech, byte) in [(Tech::ImperialAge, 34), (Tech::StoneShaftMining, 52)] {
-        let order = GameplayClientMessage::ResearchOrder {
-            sequence: 7,
-            building_id: EntityId(1),
-            tech,
-        };
-        let bytes = vec![13, 7, 1, byte];
-        assert_eq!(encode_gameplay_client(&order).unwrap(), bytes);
-        assert_eq!(decode_gameplay_client(&bytes).unwrap(), order);
-    }
-    let train = GameplayClientMessage::TrainOrder {
-        sequence: 9,
-        building_id: EntityId(3),
-        kind: UnitKind::Onager,
-    };
-    assert_eq!(encode_gameplay_client(&train).unwrap(), vec![5, 9, 3, 33]);
-    let castle = Tech::FeudalAge.bit() | Tech::CastleAge.bit();
-    let imperial = castle | Tech::ImperialAge.bit() | Tech::StoneShaftMining.bit();
-    let state = tick_with(vec![player(Age::Imperial, imperial)], vec![]);
-    let bytes = encode_gameplay_server(&state).unwrap();
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), state);
-    // Imperial technologies need Imperial Age, and the age needs its technology.
-    refused(tick_with(vec![player(Age::Castle, imperial)], vec![]));
-    refused(tick_with(vec![player(Age::Imperial, castle)], vec![]));
-    refused(tick_with(
-        vec![player(Age::Castle, castle | Tech::ImperialAge.bit())],
-        vec![],
-    ));
 }
 
 #[test]

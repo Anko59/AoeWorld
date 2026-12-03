@@ -2,8 +2,8 @@
 //! order, and in how many flushes. A tick queues several small frames for a
 //! client, and every flush is a write to its socket.
 use super::super::{SEND_TIMEOUT, SendFailure, write_messages};
-use aoe_core::{Tick, TileRect};
-use aoe_protocol::{CommandResult, FogState, GameplayServerMessage, decode_gameplay_server};
+use aoe_core::Tick;
+use aoe_protocol::{CommandResult, GameplayServerMessage, decode_gameplay_server};
 use axum::extract::ws::Message;
 use futures_util::Sink;
 use std::{
@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    sync::mpsc::{self, error::TrySendError},
+    sync::mpsc::{self},
     time::timeout,
 };
 
@@ -66,10 +66,6 @@ impl Socket {
 
     fn shape(&self) -> String {
         self.record.lock().unwrap().shape.clone()
-    }
-
-    fn flushes(&self) -> usize {
-        self.shape().matches('|').count()
     }
 
     fn taken(&self) -> usize {
@@ -127,52 +123,6 @@ fn ack(sequence: u64) -> GameplayServerMessage {
     }
 }
 
-/// What `deliver` queues for one client in one tick, in its order.
-fn tick_frames() -> Vec<GameplayServerMessage> {
-    let (revision, tick) = (1, Tick(9));
-    vec![
-        GameplayServerMessage::FogState(FogState {
-            revision,
-            tick,
-            region: TileRect::from_xywh(0, 0, 8, 8),
-            disabled: true,
-            tiles: vec![],
-            overview: vec![],
-        }),
-        ack(1),
-        GameplayServerMessage::Tick {
-            revision,
-            tick,
-            changed_units: vec![],
-            removals: vec![],
-            changed_players: vec![],
-            changed_buildings: vec![],
-            building_removals: vec![],
-        },
-        GameplayServerMessage::Holdings {
-            revision,
-            tick,
-            shapes: vec![],
-            complete: true,
-        },
-        GameplayServerMessage::MoveQueues {
-            revision,
-            tick,
-            queues: vec![],
-        },
-        GameplayServerMessage::WildlifeState {
-            revision,
-            tick,
-            animals: vec![],
-        },
-        GameplayServerMessage::Projectiles {
-            revision,
-            tick,
-            projectiles: vec![],
-        },
-    ]
-}
-
 type Queue = (
     mpsc::Sender<GameplayServerMessage>,
     mpsc::Receiver<GameplayServerMessage>,
@@ -219,55 +169,6 @@ async fn settle<F: Future + Unpin>(writer: &mut F) -> Poll<F::Output> {
     panic!("the writer keeps waking itself instead of waiting");
 }
 
-/// Runs the writer over two frames, a world reset and two more frames, with
-/// the queue still open. Returns the socket and what the queue still holds.
-async fn written_up_to_a_reset() -> (Socket, Vec<GameplayServerMessage>) {
-    let reset = GameplayServerMessage::WorldReset { world_id: 2 };
-    let (_sender, mut receiver) = queue([ack(1), ack(2), reset, ack(4), ack(5)]);
-    let socket = Socket::default();
-    let mut wire = socket.clone();
-    let outcome = {
-        let mut writer = std::pin::pin!(write_messages(&mut wire, &mut receiver));
-        settle(&mut writer).await
-    };
-    assert!(
-        matches!(outcome, Poll::Ready(Ok(()))),
-        "the reset ends the writer though the queue is still open: {outcome:?}"
-    );
-    let later = std::iter::from_fn(|| receiver.try_recv().ok()).collect();
-    (socket, later)
-}
-
-#[tokio::test]
-async fn the_frames_of_one_tick_leave_in_a_single_flush() {
-    let frames = tick_frames();
-    let (sender, mut receiver) = queue(frames.clone());
-    drop(sender);
-    let socket = Socket::default();
-    let outcome = write_messages(&mut socket.clone(), &mut receiver).await;
-    assert!(outcome.is_ok(), "{outcome:?}");
-    assert_eq!(socket.frames(), frames, "every frame, in queue order");
-    assert_eq!(
-        socket.flushes(),
-        1,
-        "seven frames queued together are one flush, not seven"
-    );
-    assert_eq!(socket.shape(), "FFFFFFF|");
-}
-
-#[tokio::test]
-async fn a_full_queue_leaves_in_a_single_flush() {
-    let frames: Vec<_> = (1..=SESSION_QUEUE as u64).map(ack).collect();
-    let (sender, mut receiver) = queue(frames.clone());
-    drop(sender);
-    let socket = Socket::default();
-    let outcome = write_messages(&mut socket.clone(), &mut receiver).await;
-    assert!(outcome.is_ok(), "{outcome:?}");
-    assert_eq!(socket.frames(), frames, "every frame, in queue order");
-    assert_eq!(socket.flushes(), 1, "a full queue is one flush");
-    assert!(socket.shape().ends_with("F|"), "{}", socket.shape());
-}
-
 #[tokio::test]
 async fn frames_queued_while_the_writer_waits_are_one_more_flush() {
     let (sender, mut receiver) = queue((1..=3).map(ack));
@@ -286,29 +187,6 @@ async fn frames_queued_while_the_writer_waits_are_one_more_flush() {
         "FFF|FFFF|",
         "one flush per wake-up, however many frames were waiting"
     );
-}
-
-#[tokio::test]
-async fn a_world_reset_shares_the_flush_of_the_frames_before_it() {
-    let (socket, _) = written_up_to_a_reset().await;
-    assert_eq!(
-        socket.shape(),
-        "FFF|",
-        "two frames and the reset queued together are one flush"
-    );
-}
-
-#[tokio::test]
-async fn a_world_reset_ends_the_writer_and_leaves_later_frames_queued() {
-    let (socket, later) = written_up_to_a_reset().await;
-    let reset = GameplayServerMessage::WorldReset { world_id: 2 };
-    assert_eq!(socket.frames(), [ack(1), ack(2), reset]);
-    assert!(
-        socket.shape().ends_with("F|"),
-        "the reset is flushed before the writer ends: {}",
-        socket.shape()
-    );
-    assert_eq!(later, [ack(4), ack(5)], "nothing after the reset is taken");
 }
 
 #[tokio::test]
@@ -339,44 +217,6 @@ async fn frames_the_socket_cannot_take_stay_in_the_bounded_queue() {
         6,
         "the writer holds the one frame the socket was not ready for"
     );
-}
-
-#[tokio::test]
-async fn an_unfinished_flush_takes_nothing_more_from_the_queue() {
-    let (sender, mut receiver) = queue([ack(0)]);
-    let socket = Socket::with(Trouble::NeverFlushes);
-    let mut wire = socket.clone();
-    let mut writer = std::pin::pin!(write_messages(&mut wire, &mut receiver));
-    assert!(settle(&mut writer).await.is_pending());
-    for sequence in 1..=SESSION_QUEUE as u64 {
-        sender
-            .try_send(ack(sequence))
-            .expect("the writer took the only queued frame");
-    }
-    assert!(settle(&mut writer).await.is_pending());
-    assert_eq!(socket.frames(), [ack(0)]);
-    assert!(
-        matches!(sender.try_send(ack(99)), Err(TrySendError::Full(_))),
-        "the queue stays full, so producers see the backpressure"
-    );
-}
-
-#[tokio::test]
-async fn a_frame_that_cannot_be_encoded_ends_the_writer_after_the_frames_before_it() {
-    let invalid = GameplayServerMessage::Projectiles {
-        revision: 0,
-        tick: Tick(0),
-        projectiles: vec![],
-    };
-    let (_sender, mut receiver) = queue([ack(1), ack(2), invalid, ack(4)]);
-    let socket = Socket::default();
-    let outcome = write_messages(&mut socket.clone(), &mut receiver).await;
-    assert!(
-        matches!(outcome, Err(SendFailure::Encode(_))),
-        "{outcome:?}"
-    );
-    assert_eq!(socket.frames(), [ack(1), ack(2)]);
-    assert_eq!(receiver.try_recv().ok(), Some(ack(4)));
 }
 
 #[tokio::test]

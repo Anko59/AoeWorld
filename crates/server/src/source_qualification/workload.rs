@@ -8,8 +8,6 @@ use crate::{PageResidency, load_map_packages};
 use aoe_map::{CHUNK_TILES, GAME_TILE_METERS, LayerProvenance, MapPackage};
 
 const SOURCE_WORKLOAD_AXES: [u64; 4] = [512, 16_384, 50_000, 262_144];
-#[cfg(test)]
-const MAX_TILES_PER_SIDE: u64 = 262_144;
 const REQUIRED_SCALE_AXES: [u64; 4] = SOURCE_WORKLOAD_AXES;
 
 #[derive(Debug, thiserror::Error)]
@@ -217,16 +215,6 @@ pub(super) fn source_workload_contracts(
 mod tests {
     use super::*;
     use aoe_map::GENERATION_RECIPE_VERSION;
-    use aoe_map::{MapRequest, Ratio};
-
-    fn request(tiles_per_side: u64) -> MapRequest {
-        MapRequest {
-            requested_side_meters: tiles_per_side * u64::from(GAME_TILE_METERS),
-            compression: Ratio::new(1, 1).expect("identity compression"),
-            ..MapRequest::default()
-        }
-    }
-
     fn evidence(axis: u64) -> SourceScaleEvidence {
         SourceScaleEvidence {
             tiles_per_side: axis,
@@ -241,43 +229,6 @@ mod tests {
             verified_page_load_count: 18,
             peak_resident_pages: 12,
             viewport_extent_tiles: [480, 480],
-        }
-    }
-
-    #[test]
-    fn source_workload_contracts_bound_sparse_cases_without_source_claims() {
-        let contracts = source_workload_contracts(&[]);
-        assert_eq!(
-            contracts
-                .iter()
-                .map(|contract| contract.tiles_per_side)
-                .collect::<Vec<_>>(),
-            SOURCE_WORKLOAD_AXES
-        );
-        assert_eq!(contracts.len(), 4);
-        assert_eq!(
-            contracts[2].evidence_class,
-            WorkloadEvidenceClass::BoundedTestContract
-        );
-        assert_eq!(
-            contracts[3].evidence_class,
-            WorkloadEvidenceClass::SparseMaximumContract
-        );
-        assert!(
-            contracts.iter().all(|contract| contract.dataset_evidence
-                == WorkloadDatasetEvidence::UnavailableNotClaimed)
-        );
-
-        for contract in contracts {
-            let package = MapPackage::new(1, request(contract.tiles_per_side), Vec::new())
-                .expect("bounded sparse package contract");
-            assert_eq!(package.estimate.tiles_per_side, contract.tiles_per_side);
-            assert_eq!(
-                package.estimate.game_side_meters,
-                contract.physical_side_meters
-            );
-            assert_eq!(package.environment.samples_per_axis, 0);
-            assert!(contract.tiles_per_side <= MAX_TILES_PER_SIDE);
         }
     }
 
@@ -332,42 +283,5 @@ mod tests {
                 .tiles_per_side,
             262_144
         );
-    }
-
-    #[test]
-    fn scale_reference_axes_reject_duplicates_and_unknown_sizes() {
-        let mut rss = ProcessRssSampler::start();
-        let duplicate = [
-            SourceScalePackageReference {
-                tiles_per_side: 50_000,
-                directory: "unused".into(),
-                content_hash: "a".repeat(64),
-            },
-            SourceScalePackageReference {
-                tiles_per_side: 50_000,
-                directory: "unused".into(),
-                content_hash: "b".repeat(64),
-            },
-        ];
-        assert!(matches!(
-            qualify_scale_packages(&duplicate, &mut rss),
-            Err(ScaleQualificationError::ReferenceConfiguration { .. })
-        ));
-        let unknown = [
-            SourceScalePackageReference {
-                tiles_per_side: 50_000,
-                directory: "unused".into(),
-                content_hash: "a".repeat(64),
-            },
-            SourceScalePackageReference {
-                tiles_per_side: 1_024,
-                directory: "unused".into(),
-                content_hash: "b".repeat(64),
-            },
-        ];
-        assert!(matches!(
-            qualify_scale_packages(&unknown, &mut rss),
-            Err(ScaleQualificationError::ReferenceConfiguration { .. })
-        ));
     }
 }

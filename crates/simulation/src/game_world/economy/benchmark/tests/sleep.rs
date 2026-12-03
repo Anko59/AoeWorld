@@ -125,6 +125,9 @@ fn run_pair(
     every: usize,
 ) -> (usize, Times, Times) {
     off.set_work_sleep(false);
+    // Unwatched trips are not exact by design (`gathering::remote`).
+    on.set_unwatched_trips(false);
+    off.set_unwatched_trips(false);
     assert_eq!(on.canonical_hash(), off.canonical_hash());
     let (mut on_times, mut off_times) = (Times::default(), Times::default());
     for tick in 1..=ticks {

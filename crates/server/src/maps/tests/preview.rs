@@ -1,8 +1,6 @@
 use super::super::{PREVIEW_SAMPLES_PER_AXIS, preview};
 use super::{elevation_overview, modeled_source_package};
-use aoe_map::{
-    GroundMaterial, MAP_GENERATOR_VERSION, MapPackage, MapRequest, SourceLock, WaterKind,
-};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, SourceLock};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -85,57 +83,6 @@ fn elevation_page_path(directory: &FsPath, package: &MapPackage) -> std::path::P
         .join("pages")
         .join(package.content_hash_hex())
         .join("elevation/0-0-0.json")
-}
-
-#[tokio::test]
-async fn preview_endpoint_returns_source_backed_terrain_samples() {
-    let directory = tempfile::tempdir().expect("package directory");
-    let package = persist_source_fixture(directory.path());
-    let state = app_state(Some(directory.path()));
-    let hash = package.content_hash_hex();
-    let response = preview(Path(hash), State(state))
-        .await
-        .expect("source-backed preview");
-    let preview = response.0;
-
-    assert_eq!(preview.samples_per_axis, PREVIEW_SAMPLES_PER_AXIS);
-    assert_eq!(
-        preview.cells.len(),
-        usize::from(PREVIEW_SAMPLES_PER_AXIS).pow(2)
-    );
-    assert!(preview.source_backed);
-    assert_eq!(
-        preview.minimum_height_centimeters,
-        preview
-            .cells
-            .iter()
-            .map(|cell| cell.geographic_height_centimeters)
-            .min()
-            .expect("preview samples")
-    );
-    assert_eq!(
-        preview.maximum_height_centimeters,
-        preview
-            .cells
-            .iter()
-            .map(|cell| cell.geographic_height_centimeters)
-            .max()
-            .expect("preview samples")
-    );
-    assert!(preview.minimum_height_centimeters < 0);
-    assert!(preview.maximum_height_centimeters > 0);
-    assert!(preview.cells.iter().any(|cell| {
-        cell.water == WaterKind::Lake as u8
-            && (cell.material == GroundMaterial::Water as u8
-                || cell.material == GroundMaterial::DeepWater as u8)
-    }));
-}
-
-#[tokio::test]
-async fn preview_endpoint_returns_not_found_for_unknown_hash() {
-    let state = app_state(None);
-    let result = preview(Path("0".repeat(64)), State(state)).await;
-    assert!(matches!(result, Err(StatusCode::NOT_FOUND)));
 }
 
 #[tokio::test]

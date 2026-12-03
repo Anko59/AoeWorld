@@ -22,7 +22,7 @@ pub(crate) async fn load(
     building_sprites::overlay(&mut manifest).await?;
     let civilisation_art = civilisations::load(&mut manifest).await?;
     // The strategic view also needs buildings that the gameplay atlas filters out.
-    let thumbnails = native::far::thumbnails(&manifest)?;
+    let thumbnails = native::far::thumbnails(&manifest, civilisation_art.as_ref())?;
     let prepared = prepare::prepare(manifest, team, civilisation_art.as_ref())?;
     streaming::Input {
         pages: prepared.pages,
