@@ -28,7 +28,7 @@ mod windows;
 
 use clap::Args;
 use measure::Measurement;
-use plan::Plan;
+use plan::{Plan, Unwatched};
 use report::Played;
 use scenarios::Scenario;
 use serde_json::json;
@@ -114,6 +114,10 @@ pub struct Options {
     /// Count every slice twice, in two separate plays, to show that a count repeats.
     #[arg(long)]
     count_twice: bool,
+    /// A probe row (#1370 B0): `still` keeps the units no person watches in place (row 3),
+    /// `no-economy` stops the economy of unwatched land too (row 4). Never a real game.
+    #[arg(long, value_enum, default_value_t = Unwatched::AsPlayed)]
+    unwatched: Unwatched,
 }
 
 impl Options {
@@ -139,6 +143,7 @@ impl Options {
             record_orders: !self.no_orders,
             count_slice: 0,
             stage_directory: self.stage_directory.clone(),
+            unwatched: self.unwatched,
         }
     }
 

@@ -96,34 +96,55 @@ fn phase_time_sums_to_the_advance_time_and_the_budget_follows_the_tick_rate() {
     assert_eq!(run.json()["tick_budget_ms"], run.budget_ms);
 }
 
-#[test]
-fn scale_tail_movers_have_a_bounded_obstruction_budget() {
+/// The worst obstructed-tick count after the 600-tick scale tail of one seed,
+/// with the unit that reached it.
+fn scale_tail_obstruction(seed: u64) -> (u16, String) {
     let mut built = world::build(&Params {
         players: 4,
         units_per_player: 1000,
         side_tiles: 16_000,
-        seed: 1,
+        seed,
         fight_pairs_size: 12,
         idle: false,
     })
     .unwrap();
-    let mut driver = Driver::new(1, 4, 3.0, 20);
+    let mut driver = Driver::new(seed, 4, 3.0, 20);
     run_ticks(&mut built.world, &mut built.players, &mut driver, 600, 0);
-    eprintln!("tail census: {}", census(&built.world, &built.players));
-    let out =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../reports/scale/settling-tail.json");
-    fs::create_dir_all(out.parent().unwrap()).unwrap();
-    fs::write(out, census(&built.world, &built.players).to_string()).unwrap();
-    for unit in built.world.units() {
-        assert!(
-            built.world.movement_obstruction_ticks(unit.id).unwrap_or(0) <= 128,
-            "blocked tail: {unit:?}, obstruction={:?}, formation={:?}, destination={:?}, gather={:?}",
-            built.world.movement_obstruction_ticks(unit.id),
-            built.world.formation(unit.id),
-            built.world.movement_order(unit.id),
-            built.world.gather_target(unit.id),
-        );
+    if seed == 1 {
+        let out = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../reports/scale/settling-tail.json");
+        fs::create_dir_all(out.parent().unwrap()).unwrap();
+        fs::write(out, census(&built.world, &built.players).to_string()).unwrap();
     }
+    let world = &built.world;
+    let worst = world
+        .units()
+        .map(|unit| (world.movement_obstruction_ticks(unit.id).unwrap_or(0), unit))
+        .max_by_key(|(blocked, unit)| (*blocked, std::cmp::Reverse(unit.id.0)));
+    worst.map_or((0, String::new()), |(blocked, unit)| {
+        let detail = format!(
+            "{unit:?}, formation={:?}, destination={:?}, gather={:?}",
+            world.formation(unit.id),
+            world.movement_order(unit.id),
+            world.gather_target(unit.id),
+        );
+        (blocked, detail)
+    })
+}
+
+/// Every seed of the scale tail, not one lucky one, keeps its movers below
+/// 128 obstructed ticks (6.4 s at 20 Hz).
+#[test]
+fn scale_tail_movers_have_a_bounded_obstruction_budget() {
+    let results: Vec<(u64, u16, String)> = (1..=12)
+        .map(|seed| {
+            let (blocked, detail) = scale_tail_obstruction(seed);
+            eprintln!("seed {seed}: max obstruction {blocked}");
+            (seed, blocked, detail)
+        })
+        .collect();
+    let failures: Vec<_> = results.iter().filter(|r| r.1 > 128).collect();
+    assert!(failures.is_empty(), "blocked tails: {failures:#?}");
 }
 
 fn small_scale_hashes() -> Vec<Value> {

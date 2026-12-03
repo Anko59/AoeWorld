@@ -12,8 +12,9 @@ Select a WGS84 geographic square and a compression ratio for circa 600 CE.
 Geographic fidelity wins over competitive balance. Tiles are two game meters;
 cavalry moves at three game meters/second and reference walking speed is 7/6
 meters/second. Elevation uses one-game-meter steps and shared ramps/cliffs.
-Support 250 m through 10,000 km selections, ratios 1 through 10,000, and 64
-through 262,144 tiles per side without dense fine-tile allocation.
+Support selections of at least 250 m, ratios from 1 through 10,000, and 64
+through 262,144 tiles per side without dense fine-tile allocation. At a nominal
+side of 20,000 km or larger, the square projects the whole Earth.
 Keep modern evidence, historical models, procedural detail, and fallback data
 distinguishable. No economy, buildings, combat, or naval units in this scope.
 

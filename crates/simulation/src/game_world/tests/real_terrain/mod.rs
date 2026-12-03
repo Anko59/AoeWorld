@@ -16,4 +16,5 @@ mod recovery_tests;
 mod terrain;
 mod unreachable_enemy;
 mod vassal_river;
+mod walkable;
 use metrics::{measure, reference_ticks};

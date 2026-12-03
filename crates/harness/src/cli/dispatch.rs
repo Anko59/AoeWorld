@@ -61,6 +61,7 @@ pub(super) fn run(
         Command::BenchmarkPool(options) => game_score::pool::make(options)?,
         Command::BenchmarkStages(options) => game_score::stages::run(options)?,
         Command::BenchmarkStageFromSave(options) => game_score::stages::save::run(options)?,
+        Command::BenchmarkSpread(options) => game_score::stages::spread::run(options)?,
         Command::BenchmarkNightlyPlan => game_score::stages::nightly::run_plan()?,
         Command::BenchmarkNightlyFetch {
             place,

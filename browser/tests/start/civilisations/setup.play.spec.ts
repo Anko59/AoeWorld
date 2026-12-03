@@ -117,15 +117,19 @@ test("compares the two chosen civilisations", async ({ page, request }) => {
   await page.getByRole("button", { name: "Civilisation tech tree" }).click();
   const dialog = page.getByRole("dialog", { name: "Civilisation tech tree" });
   await expect(dialog.getByText("Field Archer", { exact: true })).toBeVisible();
+  await dialog
+    .getByText("Civilisation and team bonuses", { exact: true })
+    .click();
   await expect(dialog.getByText("Team Bonus:", { exact: false })).toBeVisible();
+  await dialog
+    .getByText("Civilisation and team bonuses", { exact: true })
+    .click();
   const comparisonChoice = dialog.getByLabel("Compare civilisation");
   await comparisonChoice.selectOption({ label: roster[1].name });
   const comparisonEmblem = dialog.locator(".civilisation-heading img");
   await expect(comparisonEmblem).toHaveAttribute("src", roster[1].emblem);
   await expect(dialog.getByText("Navigation", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Field Archer", { exact: true })).toBeHidden();
-  await dialog.getByLabel("Show unavailable").check();
-  const cards = dialog.getByRole("listitem");
+  const cards = dialog.locator(".technology-tile");
   const archer = cards.filter({ hasText: "Field Archer" });
   await expect(archer).toContainText("Unavailable");
 });

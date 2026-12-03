@@ -5,15 +5,38 @@ use clap::Args;
 use std::{
     error::Error,
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
-const LEGACY_REVISION: &str = "ab7a1af338791e56b86646c27713bd17cfab535d";
 const LEGACY_MAIN: &str = include_str!("legacy/main.rs");
 const LEGACY_EXPORT: &str = include_str!("legacy/export.rs");
-const LEGACY_MANIFEST: &str = include_str!("legacy/dependencies.patch");
+
+/// A dev build whose save writer this upgrader can reproduce. `envelope` is the
+/// first field of its `.save`; `snapshot` is the world snapshot inside it.
+/// Add the next source here together with its migration in `import.rs`.
+struct Source {
+    envelope: u16,
+    snapshot: u16,
+    revision: &'static str,
+    manifest: &'static str,
+}
+
+const SOURCES: &[Source] = &[
+    Source {
+        envelope: 47,
+        snapshot: 53,
+        revision: "ab7a1af338791e56b86646c27713bd17cfab535d",
+        manifest: include_str!("legacy/v47/dependencies.patch"),
+    },
+    Source {
+        envelope: 52,
+        snapshot: 58,
+        revision: "0b58ffc84790ce5987d74d5003007f4796252eae",
+        manifest: include_str!("legacy/v52/dependencies.patch"),
+    },
+];
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 #[cfg(test)]
@@ -45,7 +68,7 @@ pub(crate) fn run(options: Options) -> Result<()> {
     let intermediate = std::path::absolute(options.intermediate)?;
     match fs::symlink_metadata(&intermediate) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            export(&source, &intermediate)?;
+            export(&source, &intermediate, source_for(&source)?)?;
         }
         Err(error) => return Err(error.into()),
         Ok(metadata) if metadata.is_file() => {}
@@ -61,17 +84,37 @@ pub(crate) fn run(options: Options) -> Result<()> {
     Ok(())
 }
 
-fn export(source: &Path, intermediate: &Path) -> Result<()> {
+/// The writer for a save, chosen from the envelope version at its start.
+fn source_for(save: &Path) -> Result<&'static Source> {
+    let mut head = [0u8; 3];
+    let read = fs::File::open(save)?.read(&mut head)?;
+    let envelope = postcard::take_from_bytes::<u16>(&head[..read])
+        .map_err(|error| format!("could not read the save envelope version: {error}"))?
+        .0;
+    SOURCES
+        .iter()
+        .find(|source| source.envelope == envelope)
+        .ok_or_else(|| {
+            let known = SOURCES.iter().map(|source| source.envelope.to_string());
+            format!(
+                "no pinned writer for save envelope {envelope}; supported: {}",
+                known.collect::<Vec<_>>().join(", ")
+            )
+            .into()
+        })
+}
+
+fn export(source: &Path, intermediate: &Path, writer: &Source) -> Result<()> {
     let cache = std::path::absolute(".cache/save-upgrade")?;
     fs::create_dir_all(&cache)?;
     let legacy = tempfile::Builder::new()
         .prefix("exporter-")
         .tempdir_in(&cache)?;
-    unpack(legacy.path())?;
-    patch(legacy.path())?;
+    unpack(legacy.path(), writer.revision)?;
+    patch(legacy.path(), writer.manifest)?;
     let server = legacy.path().join("crates/server/src");
     fs::create_dir_all(server.join("bin"))?;
-    fs::write(server.join("bin/aoe-save-export-v47.rs"), LEGACY_MAIN)?;
+    fs::write(server.join("bin/aoe-save-export.rs"), LEGACY_MAIN)?;
     fs::write(
         server.join("gameplay_match/saves/upgrade_export.rs"),
         LEGACY_EXPORT,
@@ -93,18 +136,20 @@ fn export(source: &Path, intermediate: &Path) -> Result<()> {
             "-p",
             "aoe-server",
             "--bin",
-            "aoe-save-export-v47",
+            "aoe-save-export",
             "--",
         ])
         .arg(source)
         .arg(intermediate)
+        .arg(writer.envelope.to_string())
+        .arg(writer.snapshot.to_string())
         .status()?;
     require_success(status, "pinned save exporter")
 }
 
-fn unpack(target: &Path) -> Result<()> {
+fn unpack(target: &Path, revision: &str) -> Result<()> {
     let mut archive = Command::new("git")
-        .args(["archive", "--format=tar", LEGACY_REVISION])
+        .args(["archive", "--format=tar", revision])
         .stdout(Stdio::piped())
         .spawn()?;
     let pipe = archive
@@ -120,7 +165,7 @@ fn unpack(target: &Path) -> Result<()> {
     require_success(extracted?, "extracting the pinned save writer")
 }
 
-fn patch(legacy: &Path) -> Result<()> {
+fn patch(legacy: &Path, manifest: &str) -> Result<()> {
     let mut process = Command::new("patch")
         .current_dir(legacy)
         .args(["--batch", "--forward", "--fuzz=0", "-p1"])
@@ -130,7 +175,7 @@ fn patch(legacy: &Path) -> Result<()> {
         .stdin
         .take()
         .ok_or("dependency patch stdin is unavailable")?;
-    let written = input.write_all(LEGACY_MANIFEST.as_bytes());
+    let written = input.write_all(manifest.as_bytes());
     drop(input);
     require_success(process.wait()?, "applying the pinned writer dependencies")?;
     Ok(written?)

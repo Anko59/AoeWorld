@@ -110,9 +110,11 @@ impl GameWorld {
         if motion.unseen {
             motion.certified = true;
         } else if !primary_static
-            && !motion.static_clear
-            && !self.body_step_clear(state.kind, from, position)
+            && !self.group_static_step_clear(state.kind, from, position, false)
         {
+            // The fallback towards the slot centre was never proven: check
+            // its tile, body footprint and buildings like any other step, or
+            // a squeezed member is pushed onto ground it cannot walk.
             position = from;
         } else {
             // Overflow samples only 32 bodies. Even if an earlier ordered

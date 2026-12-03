@@ -33,7 +33,7 @@ pub use game_world::{
     ArmyGoal, Goal, Intent, NavyGoal, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport,
     OfficeThreat, Territory, WorksGoal,
 };
-pub use game_world::{HumanView, StateCensus, TileVisibility};
+pub use game_world::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use game_world::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 pub use game_world::{browser_content, browser_content_for, browser_research_tooltips};

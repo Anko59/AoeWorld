@@ -263,7 +263,7 @@ fn vector_worker_options_reject_before_overview_acquisition_or_publication() {
                         .unwrap()
             }
             5 => input["hydrology_mode"] = "none".into(),
-            6 => input["request"]["requested_side_meters"] = 10_000_001.into(),
+            6 => input["request"]["requested_side_meters"] = 249.into(),
             // Valid but outside the pinned river extent: explicit vectors
             // must still refuse before any acquisition.
             8 => {

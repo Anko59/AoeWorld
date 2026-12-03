@@ -59,10 +59,14 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 
 ### Interface
 
-8. **Training queue hidden in Town Centers** PLANNED. "I think it shows below the menu, I can't scroll."
-9. **Building group training shows only 3 buildings per page** PLANNED; show more.
-10. **Steward sliders back in the centre** PLANNED. "Space usage and bottom menu still doesn't look appealing" (12-02
-    item 6 continues).
+8. **Training queue hidden in Town Centers** IN FLIGHT (`ui/queue-visibility`). "I think it shows below the menu, I can't
+   scroll." The queue gets its own full-height lane. In `asia-5` at 1920×1080, the queue moves up 134 px and all 15
+   orders fit as 48 px tiles without scrolling.
+9. **Building group training shows only 3 buildings per page** IN FLIGHT (`ui/queue-visibility`). Pages use the rows and
+   columns the panel can display, and the same mixed selection in `asia-5` shows four eligible queues on one page.
+10. **Steward sliders back in the centre** IN FLIGHT (`ui/queue-visibility`). "Space usage and bottom menu still doesn't
+    look appealing" (12-02 item 6 continues). The controls move between the selection summary and the queue or report.
+    The desktop menu uses larger labels and expands active queues to the minimap.
 
 ### Movement, combat and economy
 
@@ -75,6 +79,9 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 15. **Engagement drops in cramped places** PLANNED. With many buildings, units, trees and chokepoints, the engagement
     rate "decreases a lot". Measure on asia-5.
 16. **Steward domains expand into unexplored land** PLANNED; limit them to explored tiles.
+17. **Units pushed onto unwalkable tiles get stuck** DONE (`movement/push-walkable`). "When walking in formation,
+    units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
+    checks the tile and body footprint; a body already off the ground walks back onto the nearest walkable tile.
 
 ## Owner playtest 12-02: priorities
 
@@ -99,7 +106,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
    descriptions. Use the same picker for the player and each opponent.
 4. **Civilisation emblems** IN FLIGHT. Import the full-colour menu shields and show them in setup, diplomacy, the
    scoreboard and selection.
-5. **Setup tech tree** is ugly; "look at real DE tech tree": age columns, building rows, lines, greyed-out techs.
+5. **Setup tech tree** IN FLIGHT. Browse four age columns and building rows with native icons and linked upgrades.
+   Unavailable tiles are greyed out for the selected civilisation.
 6. **Bottom menu** "still needs work. I want more or less a tile system." Use larger, heavier text at 1920 and no
    empty space. IN FLIGHT. Use square command, selection, and production tiles with heavier desktop labels.
 
@@ -113,10 +121,12 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 10. Auto-scout biased towards the top left (minor).
 11. Hunters auto-target the next animal of the patch until the patch is finished.
 12. Builders only follow on to nearby foundations, or to queued ones, "it shouldn't travel through the map".
-13. Animals and relics are not hidden by fog once explored.
+13. Animals and relics disappear again under fog. `gameplay/playtest-1202-visibility` draws their last observed
+    positions in explored fog and clears the memory when the tile can be seen again.
 14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
     in the 256-unit chart.
-15. Every new unit shows its own icon in the far view.
+15. Every new unit needs its own far-view icon. `gameplay/playtest-1202-visibility` uses the match roster
+    for native portraits and checks the stock roster and all 62 civilisation bindings.
 16. Placement previews and far-view building thumbnails use the building owner’s architecture and age.
     The far view uses the last observed age for buildings remembered through fog.
 
@@ -125,8 +135,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 17. **Remove the 10,000 km map size limit** with river density about constant at every map size.
 18. **Map-generation estimate regressed.** "Instead I see 'estimating stage time' most of the creation time". Follows
     11-30 item 15 below: give a real estimate from the start.
-19. **AI names from real cities.** Download a large world city list (GeoNames, kept out of Git) and name each AI after
-    the biggest real city nearest its start, with distinct names.
+19. **AI names from real cities.** `map/playtest-1202-cities` fetches GeoNames into the local geodata cache.
+    AI seats get distinct, populous city names near their starting Town Centers.
 
 ## Owner playtest 11-30: priorities
 
