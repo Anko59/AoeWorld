@@ -58,7 +58,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
    descriptions. Use the same picker for the player and each opponent.
 4. **Civilisation emblems** IN FLIGHT. Import the full-colour menu shields and show them in setup, diplomacy, the
    scoreboard and selection.
-5. **Setup tech tree** is ugly; "look at real DE tech tree": age columns, building rows, lines, greyed-out techs.
+5. **Setup tech tree** IN FLIGHT. Browse four age columns and building rows with native icons and linked upgrades.
+   Unavailable tiles are greyed out for the selected civilisation.
 6. **Bottom menu** "still needs work. I want more or less a tile system." Use larger, heavier text at 1920 and no
    empty space. IN FLIGHT. Use square command, selection, and production tiles with heavier desktop labels.
 

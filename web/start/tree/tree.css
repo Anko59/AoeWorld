@@ -1,0 +1,132 @@
+#civilisation-dialog {
+  box-sizing:border-box;
+  width:min(2240px,calc(100vw - 56px));
+  max-width:none;
+  height:min(1280px,calc(100dvh - 48px));
+  max-height:none;
+  padding:0;
+  overflow:hidden;
+  background:#281d14;
+  color:#f3dfb5;
+  border:1px solid #b79457;
+  box-shadow:0 12px 80px #000c;
+}
+#civilisation-dialog[open] { display:grid; grid-template-rows:auto auto minmax(0,1fr); }
+#civilisation-dialog::backdrop { background:#090705a8; }
+#civilisation-dialog header, .civilisation-toolbar, .civilisation-heading {
+  display:flex;
+  align-items:center;
+  gap:12px 22px;
+  flex-wrap:wrap;
+  padding:12px 22px;
+}
+#civilisation-dialog header {
+  justify-content:space-between;
+  background:linear-gradient(125deg,#4c3824,#36281b);
+  border-bottom:1px solid #82633b;
+}
+#civilisation-dialog h2 { margin:0; font:600 24px Cinzel,Georgia,serif; }
+.civilisation-toolbar { background:#211910; }
+.civilisation-toolbar label { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:650; }
+.civilisation-toolbar :is(select,input[type="search"]) {
+  padding:5px 8px;
+  color:#392917;
+  background:#f1dfba;
+  border:1px solid #987a4b;
+  font:inherit;
+}
+.civilisation-toolbar input[type="search"] { max-width:32vw; }
+.civilisation-sheet { overflow:auto; min-width:0; }
+.civilisation-sheet > p { padding:0 22px; }
+.civilisation-heading {
+  --civilisation-emblem-size:62px;
+  border-block:1px solid #937249;
+  background:linear-gradient(110deg,#47331f,#302215);
+}
+.civilisation-heading h3 { margin:0; font:600 23px Cinzel,Georgia,serif; }
+.civilisation-heading details { flex:1 0 220px; }
+.civilisation-heading details p { margin:6px 0 0; white-space:pre-line; line-height:1.45; }
+.civilisation-heading details summary { cursor:pointer; font-weight:600; }
+.technology-grid {
+  --columns:minmax(122px,10%) repeat(4,minmax(170px,1fr));
+  position:relative;
+  isolation:isolate;
+  min-width:802px;
+  min-height:100%;
+  background:repeating-linear-gradient(45deg,#d9af7303 0 2px,transparent 2px 6px),#241a12;
+}
+.technology-ages, .technology-row { display:grid; grid-template-columns:var(--columns); }
+.technology-ages {
+  position:sticky;
+  top:0;
+  z-index:3;
+  background:#3c2a1b;
+  border-bottom:1px solid #ab8451;
+  font:650 16px Cinzel,Georgia,serif;
+  text-align:center;
+}
+.technology-ages > div { padding:11px 6px; border-right:1px solid #b68b514f; }
+.technology-row > div { border-right:1px solid #b68b5141; border-bottom:1px solid #b68b5173; }
+.technology-row:nth-of-type(even) { background:#a8793410; }
+.technology-site {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-content:start;
+  align-items:center;
+  padding:14px 12px;
+  background:#16100760;
+  font:650 15px/1.2 system-ui,sans-serif;
+}
+.technology-cell {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(91px,1fr));
+  align-items:start;
+  align-content:start;
+  gap:12px 8px;
+  min-height:102px;
+  padding:12px 14px;
+}
+.technology-tile {
+  position:relative;
+  z-index:2;
+  display:grid;
+  justify-items:center;
+  align-content:start;
+  gap:4px;
+  min-height:78px;
+  padding:5px 4px;
+  text-align:center;
+  background:#402e20;
+  border:1px solid #967144;
+  box-shadow:inset 0 1px #e6bf7366,0 1px 3px #100a07;
+  color:#fae9c5;
+}
+.technology-icon {
+  display:flex;
+  width:42px;
+  height:42px;
+  overflow:hidden;
+  background:var(--ui-button-image,#472e19) center/100% 100%;
+  border:1px solid #ba945c;
+}
+.technology-icon :is(.art-icon,.icon) { width:100%; height:100%; }
+.technology-name { font:650 13px/1.18 system-ui,sans-serif; overflow-wrap:anywhere; }
+.technology-tile[data-unavailable] { background:#332e29; color:#d5c9b8; border-color:#766e61; }
+.technology-tile[data-unavailable] .technology-icon { filter:grayscale(1) brightness(.66); }
+.technology-status { font:550 11px/1.1 system-ui,sans-serif; }
+.technology-links {
+  position:absolute;
+  z-index:1;
+  inset:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  pointer-events:none;
+}
+.technology-links path { fill:none; stroke:#d4ad72; stroke-width:1.25; opacity:.82; }
+.technology-links path[data-unavailable] { stroke:#a39786; stroke-dasharray:3 2; opacity:.72; }
+@media (max-width:900px) {
+  #civilisation-dialog { width:calc(100vw - 20px); height:calc(100dvh - 20px); }
+  #civilisation-dialog header, .civilisation-toolbar, .civilisation-heading { padding:9px 12px; }
+}

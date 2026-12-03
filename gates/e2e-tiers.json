@@ -38,6 +38,7 @@
     "tests/start/saves.play.spec.ts",
     "tests/start/saves/transition.play.spec.ts",
     "tests/start/entry-requests.play.spec.ts",
+    "tests/start/civilisations/tree.play.spec.ts",
     "tests/village/commands.play.spec.ts",
     "tests/village/production/queue.play.spec.ts",
     "tests/village/production/selection.play.spec.ts",
