@@ -270,3 +270,46 @@ fn the_committed_spread_says_what_it_was_measured_on_and_when() {
 fn a_spread_that_is_not_json_is_an_error_with_its_file_name() {
     assert!(Spread::parse("{").is_err());
 }
+
+#[test]
+fn a_stage_is_judged_with_the_night_spread_of_its_very_list() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("spread.json");
+    let committed = Spread {
+        measured: measured(),
+        scenarios: BTreeMap::new(),
+    };
+    let path = "arrival.arrived_permille";
+    // No file: the placeholder, said so.
+    let (spread, line) = committed.with_stage(&file, "stage-early", "list-a");
+    assert!(spread.entry("stage-early", "measure", path).is_none());
+    assert!(line.contains("none measured"), "{line}");
+    let entry = Entry {
+        median: 850.0,
+        mad_percent: 0.8,
+        min: 834.0,
+        max: 855.0,
+    };
+    let mut night = Spread {
+        measured: Measured {
+            lists: [("stage-early".to_owned(), "list-a".to_owned())].into(),
+            ..measured()
+        },
+        scenarios: BTreeMap::new(),
+    };
+    night
+        .scenarios
+        .entry("stage-early".to_owned())
+        .or_default()
+        .entry("measure".to_owned())
+        .or_default()
+        .insert(path.to_owned(), entry);
+    fs::write(&file, serde_json::to_string(&night).expect("json")).expect("write");
+    let (spread, line) = committed.with_stage(&file, "stage-early", "list-a");
+    assert_eq!(spread.entry("stage-early", "measure", path), Some(&entry));
+    assert!(line.contains("this list at 8 seeds"), "{line}");
+    // Another list: the night's spread says nothing about it.
+    let (spread, line) = committed.with_stage(&file, "stage-early", "list-b");
+    assert!(spread.entry("stage-early", "measure", path).is_none());
+    assert!(line.contains("another list"), "{line}");
+}

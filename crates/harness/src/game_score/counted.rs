@@ -142,6 +142,20 @@ pub(super) fn add(slice: &mut Slice, file: &str, text: &str) {
     }
 }
 
+/// The first ticks of the windows that are counted: every window but `whole`, once per tick.
+pub(super) fn counted_starts<'a>(
+    windows: impl IntoIterator<Item = (&'a str, u64)>,
+) -> BTreeSet<u64> {
+    windows
+        .into_iter()
+        .filter(|(id, _)| *id != WHOLE)
+        .map(|(_, from)| from)
+        .collect()
+}
+
+/// The window that is never counted.
+const WHOLE: &str = "whole";
+
 /// Plays `plan` at one worker under Callgrind once per window, each play stopping where its
 /// window's slice ends and counting that slice, every thread: the counts and the units alive at
 /// each slice's start, by the window's first tick. Files are named from `prefix` in `directory`.
@@ -153,12 +167,16 @@ pub(super) fn run(
 ) -> Result<BTreeMap<u64, Slice>, BoxError> {
     let scenario = super::scenarios::find(&plan.scenario)?;
     let mut counts = BTreeMap::new();
-    // Two windows that start on the same tick share one count: one play.
-    let starts: BTreeSet<u64> = scenario
-        .spans_for(plan.ticks)
-        .iter()
-        .map(|span| span.from)
-        .collect();
+    // Two windows that start on the same tick share one count: one play. `whole` is not counted:
+    // its slice is the first ticks of the game, which in a game laid from a list is its start-up
+    // (route planners, region chunks and caches filling: 4.0G instructions a tick on england's
+    // early stage, against 112M after the settle), not a tick of the game.
+    let starts = counted_starts(
+        scenario
+            .spans_for(plan.ticks)
+            .iter()
+            .map(|span| (span.id, span.from)),
+    );
     for from in starts {
         let stop = from + slice;
         if stop > plan.ticks {
@@ -235,7 +253,7 @@ pub(super) fn count(
         let Some(first) = one.runs.first_mut() else {
             continue;
         };
-        for window in &mut first.windows {
+        for window in first.windows.iter_mut().filter(|window| window.id != WHOLE) {
             let Some(&counted) = counts.get(&window.from_tick) else {
                 continue;
             };
@@ -271,6 +289,19 @@ mod tests {
         add(&mut slice, "stage-early-w0-callgrind.out-12", text);
         assert_eq!(slice.all, 3 * 123_456);
         assert_eq!(slice.main, 123_456, "only thread 1 is the loop's");
+    }
+
+    #[test]
+    fn whole_is_never_counted_and_a_shared_start_is_played_once() {
+        let starts = counted_starts([
+            ("whole", 0),
+            ("early", 0),
+            ("measure", 1200),
+            ("late", 1200),
+        ]);
+        assert_eq!(starts, BTreeSet::from([0, 1200]));
+        assert!(counted_starts([("whole", 0), ("measure", 1200)]).contains(&1200));
+        assert!(!counted_starts([("whole", 0), ("measure", 1200)]).contains(&0));
     }
 
     #[test]

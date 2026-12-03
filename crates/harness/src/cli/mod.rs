@@ -55,6 +55,8 @@ enum Command {
     BenchmarkStages(game_score::stages::Options),
     /// Write a save of a real game as a stage list (`make benchmark-stage-from-save`).
     BenchmarkStageFromSave(game_score::stages::save::Options),
+    /// Play each stored stage list at several seeds and write how far each judged number moves (`make benchmark-spread`).
+    BenchmarkSpread(game_score::stages::spread::Options),
     /// The nightly benchmark game's plan: the place of the day, its map, the key of the game code.
     BenchmarkNightlyPlan,
     /// Fetch the map of a place from the private draft release `benchmark-pool`.

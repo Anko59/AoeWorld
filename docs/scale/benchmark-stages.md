@@ -119,8 +119,14 @@ counts, or left no outcome; never on a number that moved. A stage's seed is the 
 laid in (#1109 step 11): until 2026-12-03 a stage game used no randomness and every seed played
 the same game. Five seeds of england's early list (laid locally, 4,282 units) now spread: share
 of orders arrived 83.4% to 85.5%, resources delivered 44,314 to 45,591, route orders stuck 5,450
-to 6,129, wait for a route at the worst sample 572 to 593 ticks. Until the nightly measures each
-list's spread, stage numbers are judged with the unmeasured tolerance.
+to 6,129, wait for a route at the worst sample 572 to 593 ticks. A stage is judged with the spread
+of its very list when the night measured one (#1109 step 11b): after the summary and the browser
+jobs, the `spread` job of `benchmark-nightly.yml` plays every stage at six seeds on the night's
+commit (`make benchmark-spread`, one worker each, as many at once as the runner has cores), writes
+`spread.json` beside the lists with the hash of each list, and saves a newer
+`benchmark-stages-…-spread` entry, which the stage jobs restore. A stage job uses it only for the
+list it was measured on, and its comment says which spread it used; otherwise a number is judged at
+the unmeasured 25%.
 
 ## A real game as a stage
 
