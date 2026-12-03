@@ -1,7 +1,7 @@
 use super::{Client, owner};
 use crate::playground::game::{map, position_at};
 use aoe_core::{EntityId, ScreenPoint};
-use aoe_protocol::ResourceKind;
+use aoe_protocol::{ResourceKind, UnitKind};
 use aoe_rendering::{SceneCamera, resource_sprite_bounds, scene_resource_frame};
 
 /// Shared pointer target for orders and cursor feedback, units before scenery.
@@ -350,6 +350,17 @@ fn resource_target(client: &Client, point: ScreenPoint) -> Option<(f64, u64, Res
     let height = scene
         .height(world)
         .unwrap_or_else(|| map::elevation_at_world(client, world));
+    let depth = world[0] + world[1] + height * 2.0 + 1.5;
+    // Intent first: scenery must not swallow a click meant for the unit or
+    // building behind it (left click, orders and the hover cursor alike).
+    if crate::unit_visuals::resource_hidden(
+        gatherer_selected(client),
+        target(client, point, false).is_some(),
+        building_target(client, point).map(|(depth, _)| depth),
+        depth,
+    ) {
+        return None;
+    }
     if client.map_content_hash.is_some()
         && aoe_rendering::cliff_face_in_front(
             &scene.triangles,
@@ -359,7 +370,17 @@ fn resource_target(client: &Client, point: ScreenPoint) -> Option<(f64, u64, Res
     {
         return None;
     }
-    Some((world[0] + world[1] + height * 2.0 + 1.5, id, kind))
+    Some((depth, id, kind))
+}
+
+/// Villagers and fishing ships are the selection that works resources.
+fn gatherer_selected(client: &Client) -> bool {
+    let player = owner(client);
+    client.selected.units.iter().any(|id| {
+        client.units.get(id).is_some_and(|u| {
+            u.player == player && matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)
+        })
+    })
 }
 
 fn resource_unchecked(
@@ -417,8 +438,8 @@ fn resource_unchecked(
         .filter_map(|r| {
             let bounds = scene_resource_frame(&client.art, r)
                 .and_then(|f| resource_sprite_bounds(r, f, camera));
-            let body = bounds.is_some_and(|[l, t, right, b]| {
-                point.x >= l && point.x <= right && point.y >= t && point.y <= b
+            let body = bounds.is_some_and(|bounds| {
+                crate::unit_visuals::resource_hull_hit(bounds, [point.x, point.y])
             });
             let tile = world.is_some_and(|p| {
                 p[0].floor() == r.position[0].floor() && p[1].floor() == r.position[1].floor()
