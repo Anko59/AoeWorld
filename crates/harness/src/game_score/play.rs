@@ -207,11 +207,12 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     let mut slices = super::counted::Slices::new(
         scenario.spans_for(u64::MAX).iter().map(|span| span.from),
         plan.count_slice,
+        plan.ticks,
     );
     for n in 1..=plan.ticks {
         if slices.opens(n) {
             let units = game.look(|world| world.unit_count() as u64).await;
-            slices.units(units);
+            fs::write(super::counted::units_file(out), units.to_string())?;
         }
         slices.before(n);
         let begun = Instant::now();
