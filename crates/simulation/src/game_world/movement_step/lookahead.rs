@@ -33,6 +33,7 @@ impl GameWorld {
             .filter_map(|id| self.lookup.get(&id).copied())
             .filter(|&index| {
                 self.units[index].order.is_some()
+                    && !self.villager_route_stops(index)
                     && self.units[index]
                         .planner
                         .as_deref()

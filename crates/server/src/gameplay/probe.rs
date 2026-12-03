@@ -128,6 +128,12 @@ impl GameplayService {
         inspect(&world)
     }
 
+    /// Turns a probe row on for a measurement (`UnwatchedProbe`, #1370 B0);
+    /// a real game never does.
+    pub async fn set_unwatched_probe(&self, probe: aoe_simulation::UnwatchedProbe) {
+        self.world.write().await.set_unwatched_probe(probe);
+    }
+
     pub(crate) async fn memory_usage(&self) -> MemoryUsage {
         let worlds = WORLDS
             .lock()

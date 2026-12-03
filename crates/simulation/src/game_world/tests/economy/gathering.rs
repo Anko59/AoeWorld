@@ -198,6 +198,7 @@ fn gatherer_at(world: &mut GameWorld, node: ResourceNode) -> EntityId {
 
 mod crowd;
 mod replay;
+mod unwatched;
 
 fn place_at_work(world: &mut GameWorld, id: EntityId) {
     let to = world.economy.gatherers[&id].work_position.unwrap();
