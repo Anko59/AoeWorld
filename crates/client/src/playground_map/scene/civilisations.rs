@@ -140,6 +140,17 @@ fn building_binding(
         .or_else(|| imported.and_then(|id| rows.buildings.iter().position(|art| art.id == id)))
 }
 
+pub(crate) fn far_building_key(state: &GameplayBuildingState) -> i32 {
+    let facing = crate::building_ui::building_facing(state.kind, 1000, state.footprint, |_| false);
+    let stock = super::standing_building_kind(state).oriented_building_id(facing);
+    building_art(state.player, state.kind, stock)
+        .and_then(|(catalogue, index)| catalogue.buildings[index].idle)
+        .map_or_else(
+            || stock.filter(|_| !state.kind.is_imported()).unwrap_or(-1),
+            crate::game_assets::civilisation_thumbnail_key,
+        )
+}
+
 pub(super) fn rubble_millis(state: &GameplayBuildingState) -> Option<u64> {
     let (catalogue, index) = building_art(
         state.player,

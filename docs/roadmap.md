@@ -127,8 +127,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
     in the 256-unit chart.
 15. Every new unit needs its own far-view icon. `gameplay/playtest-1202-visibility` uses the match roster
     for native portraits and checks the stock roster and all 62 civilisation bindings.
-16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
-    age for the placement preview. Far-view building art is still open.
+16. Placement previews and far-view building thumbnails use the building owner’s architecture and age.
+    The far view uses the last observed age for buildings remembered through fog.
 
 ### Map and naming (IN FLIGHT, `map/playtest-1202`)
 

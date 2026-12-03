@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import { test } from "../../server.js";
@@ -67,4 +68,80 @@ test("far thumbnails distinguish observed Dark and Imperial building recipes", a
     [220, 50, 20, 255],
     [20, 80, 220, 255],
   ]);
+});
+
+test("far thumbnails decode streamed civilisation architecture", async ({
+  page,
+}) => {
+  const palettes = [
+    [61, 110, 63, 255],
+    [197, 81, 46, 255],
+  ];
+  const frames = palettes.map((rgba) => {
+    // Width and height followed by the colour, player-mask and shadow planes.
+    const colour = Buffer.from(rgba);
+    return deflateSync(
+      Buffer.concat([Buffer.from([1, 0, 1, 0]), colour, Buffer.alloc(8)]),
+    );
+  });
+  const chunk = Buffer.concat(frames);
+  await page.route("**/asset-pack/civilisations/frames-0000.bin", (route) =>
+    route.fulfill({ contentType: "application/octet-stream", body: chunk }),
+  );
+  await page.route("**/architecture-test", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<body></body>" }),
+  );
+  await page.goto("/architecture-test");
+  const colours = await page.evaluate(
+    async (lengths) => {
+      // @ts-expect-error Served browser module.
+      const wasm = await import("/pkg/aoe_client.js");
+      await wasm.default();
+      // @ts-expect-error Served browser module.
+      const sprites = await import("/navigation/landscape/sprites.js");
+      const keys = [65546, 65556];
+      sprites.installSprites(
+        new Map(
+          keys.map((key, i) => [
+            key,
+            [
+              {
+                frame: {
+                  width: 1,
+                  height: 1,
+                  anchor_x: 0,
+                  anchor_y: 1,
+                  bytes: [
+                    "civilisations/frames-0000.bin",
+                    i === 0 ? 0 : lengths[0],
+                    lengths[i],
+                  ],
+                },
+                dx: 0,
+                dy: 0,
+                scale: 1,
+              },
+            ],
+          ]),
+        ),
+      );
+      const pixels = [];
+      for (const key of keys) {
+        let sprite = sprites.buildingSprite(key, 0x4191f5);
+        if (!sprite) {
+          await new Promise<void>((resolve) => sprites.onSprites(resolve));
+          sprite = sprites.buildingSprite(key, 0x4191f5);
+        }
+        if (!sprite) throw new Error(`Missing civilisation thumbnail ${key}`);
+        pixels.push(
+          Array.from(
+            sprite.canvas.getContext("2d").getImageData(0, 0, 1, 1).data,
+          ),
+        );
+      }
+      return pixels;
+    },
+    frames.map((frame) => frame.length),
+  );
+  expect(colours).toEqual(palettes);
 });
