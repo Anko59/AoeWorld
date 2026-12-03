@@ -139,15 +139,39 @@ pub(super) fn emit(
                     sprite.pages[3] |= Sprite::OCCLUDER;
                 }
                 sprite.pages[3] |= u32::from(r.highlight & 3) << 4;
-                out((
-                    sprite,
-                    scaled(frame, camera.zoom as f32),
-                    object_depth(WorldObject::Resource(r, logical, None)),
-                    r.id,
-                ));
+                let depth = object_depth(WorldObject::Resource(r, logical, None));
+                let plane = Plane::at(r.position, r.elevation_meters, camera);
+                place(
+                    r,
+                    plane,
+                    (sprite, scaled(frame, camera.zoom as f32), depth, r.id),
+                    out,
+                );
             }
         },
     );
+}
+
+/// Felled trunks, stumps and deadwood lie on the ground. A tree stands on it
+/// and casts its translucent shadow texels onto it.
+pub(super) fn place(
+    r: SceneResource,
+    plane: Plane,
+    entry: (Sprite, GameFrame, f64, u64),
+    out: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+) {
+    match r.kind {
+        _ if lies_flat(r) => plane.lay(entry, out),
+        1 => plane.standing(entry, out),
+        _ => out(entry),
+    }
+}
+
+pub(super) fn lies_flat(r: SceneResource) -> bool {
+    matches!(
+        r.kind,
+        SceneResource::CHOPPED_TREE | SceneResource::TREE_STUMP | SceneResource::DEADWOOD
+    )
 }
 
 pub(super) fn animation_frame(

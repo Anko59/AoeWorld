@@ -130,7 +130,7 @@ void main() {
         }
     } else {
         vec2 corner = corners[vertex];
-        float quadDepth = pages.w == 2u && corner.y < 0.0 ? depths.y : depths.x;
+        float quadDepth = (pages.w == 2u || (pages.w & 512u) != 0u) && corner.y < 0.0 ? depths.y : depths.x;
         gl_Position = vec4(positionRadius.xy + corner * positionRadius.zw,
                            2.0 * quadDepth - 1.0, 1);
         vUv = uv.xy + vec2((corner.x + 1.0) * .5, (1.0 - corner.y) * .5) * uv.zw;
@@ -371,6 +371,7 @@ void main() {
         vec4 texel = (vPages.w & 1u) == 0u ? boxAverage(vUv, vPages.x, vRect, dx, dy) : vec4(-1.0);
         if (texel.a < 0.0) texel = ownerSample(vUv, vPages.x);
         if (texel.a <= 0.0) discard;
+        if ((vPages.w & 3072u) != 0u && ((vPages.w & 1024u) != 0u) != (texel.a < .7)) discard;
         if (vColor.r > 1.0) texel.r = min(texel.r, 1.0 / vColor.r);
         result = texel * vColor;
         return;

@@ -155,11 +155,6 @@ pub(super) fn frames_visible(
 /// farther below their hotspot receive additional clearance at emission.
 /// Ordinary frames retain their relative ordering.
 const GROUND_CLEARANCE: f64 = 1.5;
-/// Corpses start flatter than standing actors; the frame below the hotspot
-/// still lifts a tall one clear of the ground (`frame_clearance`).
-pub(super) const CORPSE_CLEARANCE: f64 = 0.5;
-/// Clearance for living actors overlapping the native corpse frame.
-pub(super) const CORPSE_CEILING: f64 = 2.0;
 
 const FOOTPRINT_MARGIN: f64 = 0.01;
 
@@ -246,7 +241,6 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
         WorldObject::Unit(unit) if unit.kind.building_side().is_some() => {
             return building_depth(unit, None);
         }
-        WorldObject::Unit(unit) if unit.kind.is_corpse() => CORPSE_CLEARANCE,
         _ => GROUND_CLEARANCE,
     };
     crate::ground_contact::depth(position, object.elevation_meters()) + clearance

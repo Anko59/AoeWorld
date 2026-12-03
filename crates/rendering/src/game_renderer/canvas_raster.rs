@@ -336,8 +336,9 @@ pub(super) fn raster_sprite(
         )
     };
     for y in bounds[1]..bounds[3] {
-        let texture_v =
-            v + (f64::from(y) + 0.5 - origin_y) / f64::from(frame.size[1]) * source_height;
+        let row = (f64::from(y) + 0.5 - origin_y) / f64::from(frame.size[1]);
+        let texture_v = v + row * source_height;
+        let layer_depth = filter::row_depth(sprite, layer_depth, row);
         for x in bounds[0]..bounds[2] {
             if layer_depth < depth[y as usize * width as usize + x as usize] {
                 continue;
@@ -370,7 +371,7 @@ pub(super) fn raster_sprite(
                     source,
                 );
             }
-            if source[3] == 0 {
+            if source[3] == 0 || !filter::texel_kept(sprite, source[3]) {
                 continue;
             }
             if !untinted {

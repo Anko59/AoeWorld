@@ -1,9 +1,10 @@
+use super::ground_art_tests::ground;
 use super::tests::{art, unit};
 use super::*;
 use aoe_core::EntityId;
 use wasm_bindgen_test::wasm_bindgen_test;
 
-fn art_with_archers() -> GameArt {
+pub(super) fn art_with_archers() -> GameArt {
     let mut art = art();
     art.actors = vec![Vec::new(); 135];
     for (pose, size, anchor) in [
@@ -23,18 +24,23 @@ fn art_with_archers() -> GameArt {
     art
 }
 
-fn camera() -> SceneCamera {
+pub(super) fn camera() -> SceneCamera {
     SceneCamera {
         center: [10.5; 2],
         ..super::tests::camera()
     }
 }
 
-fn depths(frames: &[(Sprite, GameFrame, f64, u64)], id: u64) -> Vec<f64> {
-    frames.iter().filter(|f| f.3 == id).map(|f| f.2).collect()
+/// Sort depths of the standing parts; ground art lies on the terrain plane.
+pub(super) fn depths(frames: &[(Sprite, GameFrame, f64, u64)], id: u64) -> Vec<f64> {
+    frames
+        .iter()
+        .filter(|f| f.3 == id && f.0.pages[3] & Sprite::GROUND == 0)
+        .map(|f| f.2)
+        .collect()
 }
 
-fn actor(kind: SceneUnitKind, id: u32, position: [f64; 2]) -> SceneUnit {
+pub(super) fn actor(kind: SceneUnitKind, id: u32, position: [f64; 2]) -> SceneUnit {
     let mut actor = unit(kind);
     actor.id = EntityId(id);
     actor.position = position;
@@ -224,23 +230,6 @@ fn imported_building_art_keeps_rectangular_footprint_order() {
 }
 
 #[wasm_bindgen_test]
-fn a_corpse_lies_under_an_actor_standing_just_behind_it() {
-    let art = art_with_archers();
-    let corpse = actor(SceneUnitKind::ArcherDie, 20, [10.5, 10.5]);
-    let standing = actor(SceneUnitKind::ArcherStand, 21, [10.3, 10.3]);
-    let frames =
-        super::super::world_sprite_frames(&art, &[], &[], &[corpse, standing], camera(), 0);
-    let lying = depths(&frames, 20);
-    let upright = depths(&frames, 21);
-    assert!(!lying.is_empty() && !upright.is_empty());
-    for (lying, upright) in lying.iter().zip(&upright) {
-        assert!(upright > lying, "corpse {lying} hides the actor {upright}");
-    }
-    // Still above the flat ground it lies on.
-    assert!(lying.iter().all(|d| *d > surface_depth([10.5, 10.5, 0.0])));
-}
-
-#[wasm_bindgen_test]
 fn an_actor_away_from_a_corpse_keeps_its_ground_depth() {
     let art = art_with_archers();
     let corpse = actor(SceneUnitKind::ArcherDie, 20, [10.5, 10.5]);
@@ -252,7 +241,7 @@ fn an_actor_away_from_a_corpse_keeps_its_ground_depth() {
 }
 
 #[wasm_bindgen_test]
-fn destruction_and_ruins_keep_the_footprint_order() {
+fn destruction_keeps_the_footprint_order_and_ruins_lie_flat() {
     let mut art = art_with_archers();
     let mut collapse = art.compositions[0].parts[0].clone();
     collapse.animation = art.village[1][..2].to_vec();
@@ -279,12 +268,18 @@ fn destruction_and_ruins_keep_the_footprint_order() {
         );
         let base = surface_depth([12.5, 12.5, 0.0]);
         let building = depths(&frames, 1);
-        assert_eq!(building.len(), 1);
         assert!(
             frames
                 .iter()
-                .any(|f| f.3 == 1 && f.1.atlas.uv == expected_uv)
+                .any(|f| f.3 == 1 && f.1.atlas.uv == expected_uv
+                    || f.3 == 1 && f.0.uv[0] == expected_uv[0])
         );
+        if !collapsing {
+            assert!(building.is_empty(), "ruins lie on the ground");
+            assert!(!ground(&frames, 1).is_empty());
+            continue;
+        }
+        assert_eq!(building.len(), 1);
         assert!(building.iter().all(|d| (base..base + 0.1).contains(d)));
         let (front, back) = (depths(&frames, 11), depths(&frames, 12));
         assert!(!front.is_empty() && !back.is_empty());
@@ -361,6 +356,10 @@ fn contour_coverage_includes_imperial_buildings_and_excludes_decks() {
         art.buildings[slot] = vec![art.village[1][0]];
         let building = actor(kind, 1, [10.5; 2]);
         let frames = super::super::world_sprite_frames(&art, &[], &[], &[building], camera(), 0);
+        let frames: Vec<_> = frames
+            .iter()
+            .filter(|f| f.0.pages[3] & Sprite::GROUND == 0)
+            .collect();
         assert_eq!(frames.len(), 1);
         assert_eq!(
             frames[0].0.pages[3] & Sprite::OCCLUDER != 0,
@@ -376,11 +375,7 @@ fn hill_crossings_keep_footprint_order_through_every_building_state() {
     let part = art.compositions[0].parts[0].clone();
     art.compositions[0].construction = vec![part.clone()];
     art.compositions[0].states = vec![(1, vec![part])];
-    for kind in [
-        SceneUnitKind::TownCenter,
-        SceneUnitKind::foundation(109),
-        SceneUnitKind::RubbleTownCenter,
-    ] {
+    for kind in [SceneUnitKind::TownCenter, SceneUnitKind::foundation(109)] {
         let mut building = actor(kind, 1, [10.5; 2]);
         building.elevation_meters = 2.0;
         for step in 0..=24 {
