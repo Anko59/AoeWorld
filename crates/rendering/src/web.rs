@@ -58,6 +58,11 @@ impl Sprite {
 
     pub(crate) const PLAYER_MASK: u32 = 64;
     const PAINTER_ORDER: u32 = 256;
+    /// Ground art on the terrain plane: top vertices take `depths[0]`, bottom `depths[1]`.
+    pub(crate) const GROUND: u32 = 512;
+    /// Keep only the translucent (shadow) texels, or only the opaque body.
+    pub(crate) const SHADOW_TEXELS: u32 = 1024;
+    pub(crate) const BODY_TEXELS: u32 = 2048;
 
     /// Ordered quads test against the world's contact depth without updating it.
     /// The sort key occupies a spare object word in the shared instance packet.

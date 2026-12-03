@@ -168,3 +168,18 @@ pub(super) fn transform_sample(
     }
     source
 }
+
+/// Ground art follows the terrain plane down its rows, as the GPU quads do.
+pub(super) fn row_depth(sprite: Sprite, layer_depth: f64, vertical: f64) -> f64 {
+    if sprite.pages[3] & Sprite::GROUND == 0 {
+        return layer_depth;
+    }
+    let [top, bottom, ..] = sprite.depths.map(f64::from);
+    layer_depth + top + (bottom - top) * vertical.clamp(0.0, 1.0)
+}
+
+/// Split shadow and body texels exactly as the shaders' 0.7 alpha test.
+pub(super) fn texel_kept(sprite: Sprite, alpha: u8) -> bool {
+    let classes = sprite.pages[3] & (Sprite::SHADOW_TEXELS | Sprite::BODY_TEXELS);
+    classes == 0 || (classes == Sprite::SHADOW_TEXELS) == (f32::from(alpha) / 255.0 < 0.7)
+}

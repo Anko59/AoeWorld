@@ -207,11 +207,15 @@ pub(super) fn append_building(
             .unwrap_or(0.0)
             / 1000.0;
         let death = art.death.and_then(clip).map_or(0.0, |(_, a)| a.duration());
-        let (graphic, time) = if time < death {
+        let collapsing = time < death;
+        let (graphic, time) = if collapsing {
             (art.death, time)
         } else {
             (art.rubble.or(art.death), time - death)
         };
+        // The renderer stands a collapse at its footprint and lays rubble flat.
+        let mut body = body;
+        body.visual.set_moving(collapsing);
         sprite(&catalogue, graphic, (time, false), 0, body, true, true)
     } else if state.progress_permille < 1000 {
         let phase = |clip: NativeAnimation| {
