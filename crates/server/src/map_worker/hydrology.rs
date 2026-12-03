@@ -53,7 +53,13 @@ fn vector_locks_are_marked(package: &MapPackage) -> bool {
         .collect::<Vec<_>>();
     lakes == 1
         && !rivers.is_empty()
-        && rivers.iter().all(marked)
+        && rivers.iter().all(|lock| {
+            lock.preprocessing_version.contains(MARKER)
+                && lock
+                    .preprocessing_version
+                    .split(';')
+                    .any(|step| step == aoe_map::RIVER_DENSITY_PREPROCESSING)
+        })
         && aoe_map::overview_base_lock_count(&package.source_locks)
             == aoe_map::LANDSCAPE_OVERVIEW_SOURCE_LOCKS + lakes + rivers.len()
 }

@@ -11,9 +11,11 @@ fn channel_width_uses_discharge_and_short_reaches_have_a_ford() {
         vector_features(&mut rivers, (-180.0, -90.0, 180.0, 90.0), &definition, true)
             .expect("source lines");
     let bounds = [-15000.0, -15000.0, 15000.0, 15000.0];
-    let ordinary = segments(&features, 30000.0, 500, bounds, None).expect("ordinary scale");
+    let ordinary =
+        segments(&features, 30000.0, 500, bounds, usize::MAX, None).expect("ordinary scale");
     assert!(!ordinary.is_empty());
-    let compressed = segments(&features, 30000.0, 50, bounds, None).expect("compressed scale");
+    let compressed =
+        segments(&features, 30000.0, 50, bounds, usize::MAX, None).expect("compressed scale");
     let widths = |segments: &[aoe_map::RiverSegment]| {
         segments.iter().map(|s| s.width_units).collect::<Vec<_>>()
     };
@@ -26,13 +28,14 @@ fn channel_width_uses_discharge_and_short_reaches_have_a_ford() {
         let reach = feature.river_reach.as_mut().expect("reach");
         reach.discharge = 100_000.0;
     }
-    let large = segments(&features, 30000.0, 500, bounds, None).expect("large river");
+    let large = segments(&features, 30000.0, 500, bounds, usize::MAX, None).expect("large river");
     assert!(large.iter().all(|s| s.width_units == 10 * 256));
     for feature in &mut features {
         let reach = feature.river_reach.as_mut().expect("reach");
         reach.line_points = vec![(-30.0, 0.0), (30.0, 0.0)];
     }
-    let short = segments(&features, 30000.0, 500, bounds, None).expect("inter-lake reach");
+    let short =
+        segments(&features, 30000.0, 500, bounds, usize::MAX, None).expect("inter-lake reach");
     assert!(!short.is_empty());
     assert!(short.iter().all(|s| {
         s.sample([250 * 256, 250 * 256], 0)
@@ -85,6 +88,7 @@ fn written_segments_are_split_at_page_half_width_margin() {
         30000.0,
         500,
         [-1000.0, -1000.0, 1000.0, 1000.0],
+        usize::MAX,
         None,
     )
     .expect("clipped lines");

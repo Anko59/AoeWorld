@@ -60,24 +60,19 @@ limits also apply. Geometry, width, distance stations and original segment metad
 content root. The required geometry field changes the single current format
 in place: regenerate packages and clear chunk caches; there is no old reader.
 
-Small rivers disappear as compression rises. A reach is kept only when its
-real channel width (`10 * sqrt(discharge)` m) is at least the same fraction of
-a tile as the smallest HydroRIVERS reach (0.1 m³/s, 3.2 m) is of the 60 m tile of
-the default 30x compression (about 5%). The discharge floor is therefore
-`0.1 * max(1, metres_per_tile / 60)²` m³/s (`minimum_discharge` in
-`crates/geodata/src/hydrology/sampler/channels.rs`): 0.1 at compression up to
-30, 0.4 at 60, 1.6 at 120, 6.4 at 240, where only streams at least four tiles
-wide remain. It is a pure function of the compression, applied to the reaches of
-every page before evidence cells, topology and segments are built, so it is
-deterministic and the same area on maps of the same compression keeps the same
-rivers whatever the tile count. Compression 30 and finer maps are unchanged. Regenerate packages
-after changing it (`make map-generate`, then `make map-verify`); there is no
-migration. A page holds at most 1024 segments and 48 KiB of serialized
-segments, which keeps a dense page inside the 128 KiB directory page limit.
-When its reaches would exceed either bound, whole reaches are kept by falling
-discharge (lower reach id first on a tie) and the rest are dropped: a
-deterministic safety cap that only dense pages reach (on Giant, whose pages are
-120 km wide), not a cutoff. The evidence cells and topology are not capped.
+The sampler apportions river reaches by physical land area. The Natural Earth
+ocean mask supplies land coverage, with geographic area corrected for the map
+projection. Pages share a target of one reach per 100 km² of land (10 per 1,000 km²) and carry
+fractional allocations across pages in grid order. The strongest reaches are
+selected by mean discharge, with lower HydroRIVERS IDs breaking ties.
+Compression still determines how many game tiles a reach crosses.
+
+A page holds at most 1,024 segments and 48 KiB of serialized segments, which
+keeps it within the 128 KiB directory page limit. Where the source has fewer
+reaches or a page hits either geometry limit, it can retain fewer reaches than
+its target. A reach crossing a page boundary may contribute geometry to both.
+`AOE_PREP_TRACE=1 make map-generate` reports distinct retained HydroRIVERS IDs
+per 1,000 km² of land along with the stage timings.
 Evidence cells intersecting the line corridor are retained
 by exact segment-to-cell-rectangle distance at most the river half-width.
 This data stage persists and validates geometry; terrain composition and river

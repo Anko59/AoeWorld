@@ -150,6 +150,16 @@ impl Sampler {
                 coordinates.push((x, y));
             }
         }
+        let side = self
+            .request
+            .estimate()
+            .map_err(|_| GeodataError::Projection)?
+            .effective_side_meters;
+        let land_areas = density::page_land_areas(self.request, side, self.axis, &self.ocean);
+        let coordinates = coordinates
+            .into_iter()
+            .zip(density::page_reach_limits(&land_areas))
+            .collect::<Vec<_>>();
         let outputs = self.sample_pages(&coordinates, cancelled)?;
         let mut hydrology = Vec::with_capacity(coordinates.len());
         let mut land_cover = Vec::with_capacity(coordinates.len());
@@ -169,15 +179,8 @@ impl Sampler {
             land_cover.push(output.land_cover);
         }
         self.river_topology = self.resolve_river_topology()?;
-        if crate::preparation_progress::tracing_enabled()
-            && let Ok(estimate) = self.request.estimate()
-        {
-            let land = density::land_area_km2(
-                self.request,
-                estimate.effective_side_meters,
-                self.axis,
-                &self.ocean,
-            );
+        if crate::preparation_progress::tracing_enabled() {
+            let land: f64 = land_areas.iter().sum();
             let reaches = kept_river_ids.len();
             let per_thousand = if land > 0.0 {
                 reaches as f64 * 1000.0 / land
@@ -201,6 +204,7 @@ impl Sampler {
         &mut self,
         x: u16,
         y: u16,
+        reach_limit: usize,
         projections: &Projections,
     ) -> Result<PageOutput, GeodataError> {
         let width = (self.axis - x).min(PAGE) as u8;
@@ -278,20 +282,47 @@ impl Sampler {
             .estimate()
             .map_err(|_| GeodataError::Preparation("invalid river scale"))?
             .tiles_per_side;
-        let river_floor = channels::minimum_discharge(side / tiles_per_side as f64);
-        let river_features = vector_features_with(
-            &self.rivers,
-            &bounds,
-            &projections.wgs84_to_local,
-            VectorSelection::Rivers {
-                minimum_discharge: river_floor,
-                prioritize: self.request.is_whole_world(),
-            },
-        )?;
+        let mut river_features = if reach_limit == 0 {
+            Vec::new()
+        } else {
+            vector_features_with(
+                &self.rivers,
+                &bounds,
+                &projections.wgs84_to_local,
+                VectorSelection::Rivers {
+                    minimum_discharge: channels::MINIMUM_DISCHARGE_CMS,
+                    prioritize: true,
+                },
+            )?
+        };
         let reaches = river_features
             .iter()
             .filter_map(|feature| feature.river_reach.as_ref().and_then(reach_metadata))
             .collect::<Vec<_>>();
+        let mut kept_river_ids = Vec::new();
+        let river_segments = channels::segments(
+            &river_features,
+            side,
+            tiles_per_side,
+            [
+                east[0] - spacing / 2.0,
+                *north.last().ok_or(GeodataError::Projection)? - spacing / 2.0,
+                *east.last().ok_or(GeodataError::Projection)? + spacing / 2.0,
+                north[0] + spacing / 2.0,
+            ],
+            reach_limit,
+            Some(&mut kept_river_ids),
+        )?;
+        let kept = kept_river_ids.iter().copied().collect::<BTreeSet<_>>();
+        river_features.retain(|feature| {
+            feature
+                .river_reach
+                .as_ref()
+                .is_some_and(|reach| kept.contains(&reach.id))
+        });
+        if !crate::preparation_progress::tracing_enabled() {
+            kept_river_ids.clear();
+        }
         let mut cells = Vec::new();
         let classes = if self.tiles.is_empty() {
             // Explicit vector-only mode: zero is unobserved, never inferred land.
@@ -334,23 +365,10 @@ impl Sampler {
             kinds.push(kind as u8);
             methods.push(method as u8);
         }
-        let mut kept_river_ids = crate::preparation_progress::tracing_enabled().then(Vec::new);
-        let river_segments = channels::segments(
-            &river_features,
-            side,
-            tiles_per_side,
-            [
-                east[0] - spacing / 2.0,
-                *north.last().ok_or(GeodataError::Projection)? - spacing / 2.0,
-                *east.last().ok_or(GeodataError::Projection)? + spacing / 2.0,
-                north[0] + spacing / 2.0,
-            ],
-            kept_river_ids.as_mut(),
-        )?;
         Ok(PageOutput {
             reaches,
             cells,
-            kept_river_ids: kept_river_ids.unwrap_or_default(),
+            kept_river_ids,
             hydrology: HydrologyPage {
                 river_segments,
                 level: 0,
