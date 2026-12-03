@@ -133,7 +133,7 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    In the scout follow-up, seat 94's scout received an accepted order to intercept a visible raider from across
    its own town 0.5 s after first sight. The paired 99-seat Eurasia replay through minute 33 matched all starting
    Town Centers. Responses, including existing pursuit, fell from 31 of 67 on dev (`fdaa18da2`) to 23 of 55 with
-   the fallback. New orders against scouts rose from 6 of 24 to 8 of 26. Counter-attacks fell from 11 to nine.
+   the initial fallback. New orders against scouts rose from 6 of 24 to 8 of 26. Counter-attacks fell from 11 to nine.
    Defender losses fell from 131 to 65, and invader losses from 117 to 103. Ten visible scout incursions still
    had no available interceptor in range at first sight. The majority target remains open. The November 25-code
    reconstruction is pending. The original owner archive records combat totals without a dispatch count.

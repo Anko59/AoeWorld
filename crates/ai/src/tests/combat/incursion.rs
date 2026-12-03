@@ -158,6 +158,31 @@ fn a_second_town_intercepts_its_raider_while_the_first_defence_continues() {
 }
 
 #[test]
+fn a_scout_does_not_cross_its_town_to_intercept_an_escorted_raider() {
+    let (mut units, mut buildings) = base(3);
+    units.retain(|unit| unit.kind != UnitKind::Scout);
+    let second_town = building(600, BuildingKind::TownCenter, (145, 150));
+    let (x, y) = second_town.center();
+    buildings.push(second_town);
+    units.push(soldier(300, (59, 52)));
+    units.push(unit_of(301, UnitKind::Scout, (x - 19, y)));
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemies = vec![raider(800, (61, 52))];
+    let (mut board, cfg) = (Blackboard::default(), Config::default());
+    let first = step(&world, &[], &mut board, &cfg);
+    assert!(first.attacks().contains(&(300, 800)));
+
+    world.enemies.extend([
+        enemy(801, UnitKind::Scout, (x + 19, y)),
+        raider(802, (x + 20, y)),
+    ]);
+    world.tick += 1;
+    let second = step(&world, &[], &mut board, &cfg);
+
+    assert_eq!(second.attacks(), vec![(300, 800)]);
+}
+
+#[test]
 fn a_raided_worker_shelters_even_with_no_army_and_releases_after_the_raid() {
     let (mut units, mut buildings) = base(1);
     units[0] = with_task(units[0].clone(), UnitTask::Gathering);
