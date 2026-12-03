@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { productionFixture } from "./fixture.js";
 import { zoom } from "../../rendering/fixtures/bigview.js";
+import { nativeMenu } from "../fixtures/native-menu.js";
 
 test.setTimeout(90_000);
 
@@ -68,6 +69,73 @@ test("native queue rows keep both Town Center portraits individually selectable"
   await page.locator('#selected-icons [data-unit-id="41"]').click();
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "1");
   await expect(page.locator("#production-queue .unit-token")).toHaveCount(1);
+});
+
+test("desktop group training fills the available panel and pages every building", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const buildings = Array.from({ length: 16 }, (_, index) => 40 + index);
+  await nativeMenu(page);
+  await page.addScriptTag({
+    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
+  });
+  await page.waitForFunction(() => "__h" in window);
+  await page.evaluate(
+    (count) =>
+      (
+        window as unknown as { __h: { trainingGroup: (n: number) => void } }
+      ).__h.trainingGroup(count),
+    buildings.length,
+  );
+
+  const panel = page.getByRole("region", {
+    name: "Building production queues",
+  });
+  const rows = panel.locator(".training-row");
+  const next = panel.locator(".training-page");
+  const pageIds = () =>
+    rows.evaluateAll((entries) =>
+      entries.map((row) => {
+        const host = row.closest(".training-rows");
+        const tokens = row.querySelector(".training-tokens");
+        const title = row
+          .querySelector(".training-site")
+          ?.getAttribute("title");
+        if (!host || !tokens || !title) throw new Error("Queue row incomplete");
+        const box = host.getBoundingClientRect();
+        const bounds = row.getBoundingClientRect();
+        if (
+          bounds.right > box.right + 1 ||
+          bounds.bottom > box.bottom + 1 ||
+          tokens.scrollWidth > tokens.clientWidth + 1
+        )
+          throw new Error(`Queue for ${title} overflows`);
+        return Number(title.split(" · ")[1]);
+      }),
+    );
+
+  let previousCapacity = 3;
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => rows.count()).toBeGreaterThan(previousCapacity);
+    const firstPage = await pageIds();
+    previousCapacity = firstPage.length;
+    const seen: number[] = [];
+    while (seen.length < buildings.length) {
+      const ids = await pageIds();
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) expect(seen).not.toContain(id);
+      seen.push(...ids);
+      if (seen.length < buildings.length) await next.click();
+    }
+    expect(seen).toEqual(buildings);
+    if (await next.isVisible()) await next.click();
+    expect(await pageIds()).toEqual(firstPage);
+  }
 });
 
 test("double-click selects on-screen owned production buildings and balances queues", async ({
