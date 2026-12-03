@@ -3,7 +3,25 @@ use super::{AnimalKind, GameAnimal, cell_of, distance, radius};
 use crate::{GameWorld, TileVisibility, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PreyPatch {
+    pub(super) herd: Option<EntityId>,
+    pub(super) kind: AnimalKind,
+    pub(super) tile: TileCoord,
+}
+
 impl GameWorld {
+    pub(super) fn prey_patch(&self, id: EntityId) -> Option<PreyPatch> {
+        self.wildlife.carcass_patches.get(&id).copied().or_else(|| {
+            let a = self.animal(id)?;
+            Some(PreyPatch {
+                herd: self.wildlife.recovery.membership.get(&id).copied(),
+                kind: a.kind,
+                tile: a.position.tile_floor(),
+            })
+        })
+    }
+
     /// At most sixteen eight-tile cells for the shared ten-tile replacement
     /// radius. Work depends on nearby animals, never on distant seats or map
     /// area. Equal distances choose the smaller identity on every replay.
@@ -15,6 +33,7 @@ impl GameWorld {
         exclude: EntityId,
         worker: EntityId,
     ) -> Option<GameAnimal> {
+        let herd = self.prey_patch(exclude).and_then(|patch| patch.herd);
         let reach = VILLAGE_RULES.replacement_radius_tiles;
         let min = cell_of(TileCoord::new(from.x - reach, from.y - reach));
         let max = cell_of(TileCoord::new(from.x + reach, from.y + reach));
@@ -34,17 +53,19 @@ impl GameWorld {
                     let Some(a) = self.wildlife.animals.get(id).map(|a| a.state) else {
                         continue;
                     };
-                    let same_kind = if kind == AnimalKind::Sheep {
-                        a.kind == AnimalKind::Sheep && a.owner == Some(player)
-                    } else {
-                        matches!(a.kind, AnimalKind::Deer | AnimalKind::Boar)
-                    };
+                    let same_patch = a.kind == kind
+                        && kind != AnimalKind::Wolf
+                        && (kind != AnimalKind::Sheep || a.owner == Some(player))
+                        && herd.is_none_or(|herd| {
+                            self.prey_patch(a.id)
+                                .is_some_and(|patch| patch.herd == Some(herd))
+                        });
                     let gap = distance(origin, a.position);
                     // The work-spot search is by far the dearest test, so it
                     // runs last and only for an animal that would be chosen.
                     if *id == exclude
                         || a.food_remaining == 0
-                        || !same_kind
+                        || !same_patch
                         || gap > squared
                         || nearest
                             .as_ref()

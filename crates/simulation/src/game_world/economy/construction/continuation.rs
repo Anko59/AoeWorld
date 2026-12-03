@@ -235,7 +235,12 @@ impl GameWorld {
             self.steward_controller(builder)
         };
         let active_vassals = self.vassal_domains_exist();
-        let mut candidates = self.economy.foundations.nearest(player, from);
+        let max_gap = if fishing {
+            u64::MAX
+        } else {
+            (AUTOMATIC_REACH as u64).pow(2)
+        };
+        let mut candidates = self.economy.foundations.nearest(player, from, max_gap);
         while let Some(target) = candidates.next(&self.economy.foundations) {
             let Some(building) = self.building(target).filter(|b| !b.is_complete()) else {
                 continue;

@@ -1,7 +1,7 @@
 //! Continuation uses the same ten-tile replacement radius as trees and mines.
 use super::*;
 
-fn harvesting(kind: AnimalKind, far_dropoff: bool) -> (GameWorld, EntityId, EntityId) {
+fn hunting(kind: AnimalKind, far_dropoff: bool) -> (GameWorld, EntityId, EntityId) {
     let mut w = world();
     w.set_fog_disabled(true);
     w.place_town_center(
@@ -13,12 +13,21 @@ fn harvesting(kind: AnimalKind, far_dropoff: bool) -> (GameWorld, EntityId, Enti
     let old = w.spawn_animal(kind, at(101, 100)).unwrap();
     w.advance();
     w.issue_hunt(PlayerId(0), &[worker], old).unwrap();
+    (w, worker, old)
+}
+
+fn leave_one_unit_of_food(w: &mut GameWorld, worker: EntityId, old: EntityId) {
     assert!(w.strike_animal(old, worker, 100));
-    run(&mut w, 25);
+    run(w, 25);
     while w.animal(old).unwrap().food_remaining > 1 {
         w.deplete_carcass(old).unwrap();
     }
     assert_eq!(w.gathering_kind(worker), Some(aoe_map::ResourceKind::Food));
+}
+
+fn harvesting(kind: AnimalKind, far_dropoff: bool) -> (GameWorld, EntityId, EntityId) {
+    let (mut w, worker, old) = hunting(kind, far_dropoff);
+    leave_one_unit_of_food(&mut w, worker, old);
     (w, worker, old)
 }
 
@@ -80,4 +89,60 @@ fn replacement_query_uses_distance_then_identity_and_ignores_foreign_sheep() {
     assert_eq!(next.id, low);
     assert_ne!(next.id, foreign);
     assert_eq!(w.hunting_target(worker), Some(old));
+}
+
+#[test]
+fn hunters_work_through_their_deer_herd_before_the_nearer_other_patch() {
+    let (mut w, worker, old) = hunting(AnimalKind::Deer, true);
+    let distant_herdmate = w.spawn_animal(AnimalKind::Deer, at(108, 100)).unwrap();
+    let unrelated = w.spawn_animal(AnimalKind::Deer, at(103, 100)).unwrap();
+    let other_patch = w.spawn_animal(AnimalKind::Deer, at(102, 102)).unwrap();
+    w.register_herd(AnimalKind::Deer, &[old, distant_herdmate]);
+    w.register_herd(AnimalKind::Deer, &[unrelated, other_patch]);
+    leave_one_unit_of_food(&mut w, worker, old);
+    until_target(&mut w, worker, distant_herdmate, 1800);
+    assert!(w.animal(old).is_none());
+    assert_ne!(w.hunting_target(worker), Some(unrelated));
+}
+
+#[test]
+fn starting_sheep_fill_three_separate_groups_in_scouting_range() {
+    let center = TileCoord::new(100, 100);
+    let mut w = world();
+    assert_eq!(w.initialize_wildlife(center, center), 0);
+    let sheep: Vec<_> = w
+        .animals()
+        .filter(|a| a.kind == AnimalKind::Sheep)
+        .collect();
+    let mut bands = [0; 3];
+    for a in &sheep {
+        let tile = a.position.tile_floor();
+        let gap = tile.x.abs_diff(center.x).pow(2) + tile.y.abs_diff(center.y).pow(2);
+        let band = match gap {
+            9..=64 => 0,
+            100..=196 => 1,
+            225..=400 => 2,
+            _ => panic!("sheep outside the starting bands: {tile:?}"),
+        };
+        bands[band] += 1;
+    }
+    assert!(matches!(bands, [3 | 4, 2, 2]), "{bands:?}");
+    assert!(sheep.iter().all(|a| sheep.iter().any(|b| {
+        let a_tile = a.position.tile_floor();
+        let b_tile = b.position.tile_floor();
+        a.id != b.id && a_tile.x.abs_diff(b_tile.x) + a_tile.y.abs_diff(b_tile.y) <= 3
+    })));
+}
+
+#[test]
+fn a_hunter_waiting_at_an_exhausted_carcass_takes_the_next_carcass_in_its_herd() {
+    let (mut w, worker, old) = hunting(AnimalKind::Deer, false);
+    let next = w.spawn_animal(AnimalKind::Deer, at(104, 100)).unwrap();
+    w.register_herd(AnimalKind::Deer, &[old, next]);
+    leave_one_unit_of_food(&mut w, worker, old);
+    assert!(w.strike_animal(next, worker, 100));
+    let waiting = w.spawn_villager(PlayerId(0), at(101, 101)).unwrap();
+    w.issue_hunt(PlayerId(0), &[waiting], old).unwrap();
+    assert_eq!(w.deplete_carcass(old), Some(0));
+    until_target(&mut w, waiting, next, 20);
 }

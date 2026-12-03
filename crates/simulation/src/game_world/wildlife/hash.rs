@@ -3,6 +3,17 @@ use super::Wildlife;
 impl Wildlife {
     pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
         self.recovery.update_hash(hash);
+        if !self.carcass_patches.is_empty() {
+            hash.update(b"carcass patches\0");
+            hash.update(&(self.carcass_patches.len() as u64).to_le_bytes());
+            for (&id, patch) in &self.carcass_patches {
+                hash.update(&id.0.to_le_bytes());
+                hash.update(&patch.herd.map_or(u32::MAX, |herd| herd.0).to_le_bytes());
+                hash.update(&[patch.kind as u8]);
+                hash.update(&patch.tile.x.to_le_bytes());
+                hash.update(&patch.tile.y.to_le_bytes());
+            }
+        }
         if self.next_herd_recruit != 0 {
             hash.update(b"herd recruit identity\0");
             hash.update(&self.next_herd_recruit.to_le_bytes());

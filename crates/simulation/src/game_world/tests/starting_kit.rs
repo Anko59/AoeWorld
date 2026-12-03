@@ -11,14 +11,19 @@ fn barren() -> GameWorld {
     world
 }
 
-fn connected(world: &GameWorld, origin: TileCoord, center: TileCoord) -> BTreeSet<TileCoord> {
+fn connected(
+    world: &GameWorld,
+    origin: TileCoord,
+    center: TileCoord,
+    radius: u32,
+) -> BTreeSet<TileCoord> {
     let mut seen = BTreeSet::from([origin]);
     let mut queue = VecDeque::from([origin]);
     while let Some(tile) = queue.pop_front() {
         for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
             let next = TileCoord::new(tile.x + dx, tile.y + dy);
-            if next.x.abs_diff(center.x) <= 18
-                && next.y.abs_diff(center.y) <= 18
+            if next.x.abs_diff(center.x) <= radius
+                && next.y.abs_diff(center.y) <= radius
                 && world.tile_passable(next)
                 && world.terrain().crossable(tile, next, world.config())
                 && seen.insert(next)
@@ -46,7 +51,7 @@ fn barren_start_gets_complete_deterministic_reachable_clusters() {
         .units()
         .find(|u| u.kind == crate::UnitKind::Villager)
         .unwrap();
-    let reached = connected(&a, villager.position.tile_floor(), center);
+    let reached = connected(&a, villager.position.tile_floor(), center, 18);
     for (kind, low, high) in [
         (ResourceKind::Food, 7, 8),
         (ResourceKind::Gold, 7, 7),
@@ -195,7 +200,7 @@ fn natural_starts_vary_by_seed_and_seat_with_tight_resource_bands() {
                 .unwrap()
                 .position
                 .tile_floor();
-            let reached = connected(&world, root, center);
+            let reached = connected(&world, root, center, 18);
             let nodes: Vec<_> = world
                 .starting_resources()
                 .into_iter()
@@ -262,21 +267,29 @@ fn natural_starts_vary_by_seed_and_seat_with_tight_resource_bands() {
             deer.insert(count(crate::AnimalKind::Deer));
             let food: u32 = animals.iter().map(|a| u32::from(a.food_remaining)).sum();
             assert!((2620..=2660).contains(&food), "food {food}");
+            let reached_animals = connected(&world, root, center, 24);
+            let mut sheep_bands = [0; 3];
             for a in animals {
                 let tile = a.position.tile_floor();
                 let d2 = tile.x.abs_diff(center.x).pow(2) + tile.y.abs_diff(center.y).pow(2);
-                let band = if a.kind == crate::AnimalKind::Sheep {
-                    9..=36
+                if a.kind == crate::AnimalKind::Sheep {
+                    let band = match d2 {
+                        9..=64 => 0,
+                        100..=196 => 1,
+                        225..=400 => 2,
+                        _ => panic!("sheep outside a starting band: {tile:?}"),
+                    };
+                    sheep_bands[band] += 1;
                 } else {
-                    81..=225
-                };
-                assert!(band.contains(&d2));
+                    assert!((81..=225).contains(&d2));
+                }
                 assert!(
-                    reached.contains(&a.position.tile_floor()),
+                    reached_animals.contains(&a.position.tile_floor()),
                     "unreachable {:?}",
                     a.kind
                 );
             }
+            assert!(matches!(sheep_bands, [3 | 4, 2, 2]), "{sheep_bands:?}");
         }
         let mut again = barren();
         again.config.seed = Seed(seed);
