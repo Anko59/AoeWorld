@@ -317,10 +317,16 @@ fn worse_key_rows(facts: &Facts<'_>) -> Vec<String> {
         for window in diff.windows.iter().filter(|window| window.id != "whole") {
             for row in window.changed.iter().chain(&window.noisy).filter(|row| {
                 numbers::find(&row.path).is_some_and(|known| known.key)
-                    && row.direction() == Direction::Worse
+                    && matches!(row.direction(), Direction::Worse | Direction::Neither)
                     && (facts.spread.tolerance(&diff.id, &window.id, &row.path)).beyond(row)
             }) {
-                worse.push(describe(&diff.id, window, row));
+                // A key row with no better side (fights) is flagged when it moves either way.
+                let moved = if row.direction() == Direction::Neither {
+                    " (moved)"
+                } else {
+                    ""
+                };
+                worse.push(format!("{}{moved}", describe(&diff.id, window, row)));
             }
         }
     }
