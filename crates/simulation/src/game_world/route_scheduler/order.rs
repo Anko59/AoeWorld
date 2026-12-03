@@ -256,11 +256,14 @@ impl GameWorld {
     /// Where a route from `at` starts: `at` itself, or, when a land body
     /// stands over the edge of a tile no route can start from (the water
     /// beside a bridge deck, #1040), the nearest point just inside a
-    /// passable tile it overlaps. Otherwise every search from there fails.
+    /// passable tile it overlaps, or the nearest walkable tile's centre when
+    /// it stands deeper. Otherwise every search from there fails.
     pub(crate) fn route_origin(&self, kind: crate::UnitKind, at: WorldPosition) -> WorldPosition {
         let passable = |tile: TileCoord| {
-            self.unit_tile_passable(kind, tile, &|| false)
-                .unwrap_or(false)
+            !self.economy.blocked_tiles.contains(&tile)
+                && self
+                    .unit_tile_passable(kind, tile, &|| false)
+                    .unwrap_or(false)
         };
         let here = at.tile_floor();
         if kind.is_naval() || passable(here) {
@@ -283,7 +286,12 @@ impl GameWorld {
                 best = Some((key, inside));
             }
         }
-        best.map_or(at, |(_, inside)| inside)
+        // A body further in (an older save, a foundation) walks back onto
+        // the nearest ground first; its route starts there.
+        best.map_or_else(
+            || self.nearest_ground(kind, at).unwrap_or(at),
+            |(_, inside)| inside,
+        )
     }
 
     #[track_caller]
