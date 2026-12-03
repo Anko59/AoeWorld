@@ -160,7 +160,7 @@ pub(super) fn nearest_river_reach(
         let Some((distance, station)) = line_position(&reach.line_points, x, y) else {
             continue;
         };
-        if reach.discharge < super::channels::base_discharge()
+        if reach.discharge < super::channels::MINIMUM_DISCHARGE_CMS
             || !super::channels::corridor_intersects_cell(
                 &reach.line_points,
                 x,
