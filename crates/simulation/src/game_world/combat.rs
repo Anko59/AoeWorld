@@ -275,6 +275,19 @@ impl GameWorld {
             return Ok(());
         } else {
             match self.attack_search(id, &goal) {
+                // Behind hostile buildings: break the first one on the way.
+                Ok(search)
+                    if search.wait.is_none()
+                        && (search.far || search.destination.is_none())
+                        && self.breach_toward(
+                            id,
+                            target,
+                            &goal,
+                            search.far && search.destination.is_some(),
+                        ) =>
+                {
+                    return Ok(());
+                }
                 Ok(search) if search.destination.is_some() || search.wait.is_some() => {
                     if let Some(destination) = search.destination {
                         self.issue_task_move(id, destination)?;

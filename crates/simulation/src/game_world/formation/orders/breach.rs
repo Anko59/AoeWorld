@@ -90,8 +90,15 @@ impl GameWorld {
                         && crate::unit_combat(unit.kind).attack > 0
                 })
             };
+            // The widest member decides whether the building can be walked round.
+            let widest = ids
+                .iter()
+                .map(|&id| self.units[self.lookup[&id]].state.kind)
+                .max_by_key(|kind| kind.collision_radius())
+                .unwrap_or(UnitKind::Militia);
             if let Some((approach, blocker)) = self.direct_blocker(player, origin, requested)
                 && can_breach()
+                && !self.short_way_round(player, widest, approach, blocker, requested)
                 && self.land_reachable(player, bucket, from, approach)?
             {
                 let at = WorldPosition::from_tile_center(approach)
