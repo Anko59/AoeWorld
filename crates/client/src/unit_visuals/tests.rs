@@ -352,3 +352,23 @@ fn native_scorpion_windup_reaches_its_release_cell_on_the_server_tick() {
     assert_eq!(frame(3.0), 19);
     assert_eq!(frame(9.0), 0);
 }
+
+#[wasm_bindgen_test]
+fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
+    use super::{resource_hidden, resource_hull_hit};
+    let tree = [0.0, 0.0, 100.0, 200.0];
+    assert!(resource_hull_hit(tree, [50.0, 100.0]));
+    assert!(resource_hull_hit(tree, [50.0, 40.0]));
+    for corner in [[2.0, 2.0], [98.0, 2.0], [2.0, 198.0], [98.0, 198.0]] {
+        assert!(!resource_hull_hit(tree, corner));
+    }
+    assert!(!resource_hull_hit([5.0, 5.0, 5.0, 9.0], [5.0, 7.0]));
+    // Without a gatherer every unit or building takes the click; a gatherer
+    // yields only to a building that is nearer than the resource.
+    assert!(resource_hidden(false, true, None, 10.0));
+    assert!(resource_hidden(false, false, Some(1.0), 10.0));
+    assert!(!resource_hidden(false, false, None, 10.0));
+    assert!(!resource_hidden(true, false, Some(5.0), 10.0));
+    assert!(resource_hidden(true, true, None, 10.0));
+    assert!(resource_hidden(true, false, Some(11.0), 10.0));
+}
