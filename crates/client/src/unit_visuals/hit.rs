@@ -40,18 +40,22 @@ pub(crate) fn actor_hit_projected(
 }
 
 /// A resource's tight hull: the ellipse inscribed in its sprite rectangle,
-/// shrunk a little. Crowns and ore piles are blobs, so the rectangle's empty
-/// corners and the transparent margin around a trunk stay clickable ground.
-pub(crate) fn resource_hull_hit(bounds: [f64; 4], point: [f64; 2]) -> bool {
+/// shrunk a little, plus a trunk-base box around the foot (the anchor, which
+/// may lie at or below the sprite's bottom edge). Crowns and ore piles are
+/// blobs, so the rectangle's empty corners stay clickable ground, but the
+/// base of a tree is where players click.
+pub(crate) fn resource_hull_hit(bounds: [f64; 4], foot: [f64; 2], point: [f64; 2]) -> bool {
     const SCALE: f64 = 0.85;
-    let a = (bounds[2] - bounds[0]) / 2.0 * SCALE;
-    let b = (bounds[3] - bounds[1]) / 2.0 * SCALE;
+    let (width, height) = (bounds[2] - bounds[0], bounds[3] - bounds[1]);
+    let (a, b) = (width / 2.0 * SCALE, height / 2.0 * SCALE);
     if a <= 0.0 || b <= 0.0 {
         return false;
     }
     let dx = (point[0] - (bounds[0] + bounds[2]) / 2.0) / a;
     let dy = (point[1] - (bounds[1] + bounds[3]) / 2.0) / b;
-    dx * dx + dy * dy <= 1.0
+    let base = (point[0] - foot[0]).abs() <= (width * 0.25).max(6.0)
+        && (-height * 0.15..=height * 0.05 + 6.0).contains(&(point[1] - foot[1]));
+    dx * dx + dy * dy <= 1.0 || base
 }
 
 /// Whether a resource under the pointer yields to what stands there. A

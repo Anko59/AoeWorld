@@ -110,6 +110,13 @@ async fn presented_picking_waits_for_resource_pixels_and_rejects_exhausted_nodes
     client.canvas.remove();
 }
 
+fn foot_point(foot: ScreenPoint) -> ScreenPoint {
+    ScreenPoint {
+        x: foot.x,
+        y: foot.y + 2.0,
+    }
+}
+
 fn fog_off(client: &mut Client) {
     client.fog.apply(aoe_protocol::FogState {
         revision: 1,
@@ -160,11 +167,11 @@ async fn a_tree_is_hit_through_its_hull_but_food_gold_and_stone_keep_their_tile(
             &client,
             [f64::from(node.tile.x) + 0.5, f64::from(node.tile.y) + 0.5],
         );
-        // The ellipse ends just below the anchor; this point is still on the
-        // node's ground tile and inside its sprite rectangle.
+        // Beside the trunk base: on the node's ground tile and inside its sprite
+        // rectangle, but outside the ellipse and the base box.
         let ground = ScreenPoint {
-            x: foot.x,
-            y: foot.y + 8.0,
+            x: foot.x + 15.0,
+            y: foot.y,
         };
         let crown = ScreenPoint {
             x: foot.x,
@@ -174,6 +181,12 @@ async fn a_tree_is_hit_through_its_hull_but_food_gold_and_stone_keep_their_tile(
             picking::resource(&client, crown).map(|(id, _)| id),
             Some(node.id),
             "{:?} body",
+            node.kind
+        );
+        assert_eq!(
+            picking::resource(&client, foot_point(foot)).map(|(id, _)| id),
+            Some(node.id),
+            "{:?} foot",
             node.kind
         );
         let tile = picking::resource(&client, ground).map(|(id, _)| id);
@@ -270,5 +283,42 @@ async fn a_selected_own_building_rallies_to_a_resource_a_friendly_worker_stands_
     );
     client.selected = Default::default();
     assert_eq!(picking::resource(&client, point), None, "nothing rallying");
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+async fn a_villager_right_clicking_a_trees_foot_targets_the_tree() {
+    let mut client = fixture(1.0).await;
+    client.village.buildings.clear();
+    let mut villager = client.units.get(&EntityId(1)).unwrap().clone();
+    villager.id = EntityId(2);
+    villager.kind = aoe_protocol::UnitKind::Villager;
+    villager.position = WorldPosition::from_tile_center(TileCoord::new(110, 110)).unwrap();
+    client.units.insert(villager.id, villager);
+    client.primary = Some(EntityId(2));
+    client.selected.units(vec![EntityId(2)]);
+    // A tree frame with the foot at its bottom edge, as in the art.
+    let frame = client.art.resources[0][0];
+    client.art.resources[1] = vec![frame];
+    // The scout stands higher on screen, behind the canopy, and is friendly.
+    client.units.get_mut(&EntityId(1)).unwrap().player = owner(&client);
+    client.units.get_mut(&EntityId(1)).unwrap().position =
+        WorldPosition::from_tile_center(TileCoord::new(97, 97)).unwrap();
+    let tree = aoe_map::ResourceNode::starting(TileCoord::new(98, 98), aoe_map::ResourceKind::Wood)
+        .unwrap();
+    amount(&mut client, tree, tree.initial_amount, 0);
+    fog_off(&mut client);
+    let foot = crate::playground::game::map::screen_position(&client, [98.5, 98.5]);
+    for dy in [-4.0, 0.0, 4.0] {
+        let point = ScreenPoint {
+            x: foot.x,
+            y: foot.y + dy,
+        };
+        assert_eq!(
+            picking::resource(&client, point),
+            Some((tree.id, aoe_protocol::ResourceKind::Wood)),
+            "foot {dy:+}"
+        );
+    }
     client.canvas.remove();
 }

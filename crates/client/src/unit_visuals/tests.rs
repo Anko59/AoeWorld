@@ -357,12 +357,20 @@ fn native_scorpion_windup_reaches_its_release_cell_on_the_server_tick() {
 fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
     use super::{resource_hidden, resource_hull_hit};
     let tree = [0.0, 0.0, 100.0, 200.0];
-    assert!(resource_hull_hit(tree, [50.0, 100.0]));
-    assert!(resource_hull_hit(tree, [50.0, 40.0]));
+    let foot = [50.0, 190.0];
+    assert!(resource_hull_hit(tree, foot, [50.0, 100.0]));
+    assert!(resource_hull_hit(tree, foot, [50.0, 40.0]));
+    // The trunk base counts, even at and just below the anchor.
+    assert!(resource_hull_hit(tree, foot, foot));
+    assert!(resource_hull_hit(tree, foot, [60.0, 196.0]));
     for corner in [[2.0, 2.0], [98.0, 2.0], [2.0, 198.0], [98.0, 198.0]] {
-        assert!(!resource_hull_hit(tree, corner));
+        assert!(!resource_hull_hit(tree, foot, corner));
     }
-    assert!(!resource_hull_hit([5.0, 5.0, 5.0, 9.0], [5.0, 7.0]));
+    assert!(!resource_hull_hit(
+        [5.0, 5.0, 5.0, 9.0],
+        [5.0, 9.0],
+        [5.0, 7.0]
+    ));
     // Without a gatherer every unit or building takes the click; a gatherer
     // yields only to a building that is nearer than the resource.
     assert!(resource_hidden(false, true, None, 10.0));

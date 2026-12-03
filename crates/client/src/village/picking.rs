@@ -403,17 +403,25 @@ fn resource_unchecked(
         Some(shown) => shown.collect(),
         None => map::scene_resources(client),
     };
+    // Whether the pointer is on the drawn body; none while it has no bounds.
+    let hull = |r: &aoe_rendering::SceneResource| {
+        let frame = scene_resource_frame(&client.art, *r)?;
+        let bounds = resource_sprite_bounds(*r, frame, camera)?;
+        let foot = client
+            .camera
+            .world_to_screen_at_height(r.position, r.elevation_meters);
+        Some(crate::unit_visuals::resource_hull_hit(
+            bounds,
+            [foot.x, foot.y],
+            [point.x, point.y],
+        ))
+    };
     let outside_hull = |id: u64| {
         resources
             .iter()
             .find(|r| r.id == id && is_tree(r.kind))
-            .and_then(|r| {
-                scene_resource_frame(&client.art, *r)
-                    .and_then(|f| resource_sprite_bounds(*r, f, camera))
-            })
-            .is_some_and(|bounds| {
-                !crate::unit_visuals::resource_hull_hit(bounds, [point.x, point.y])
-            })
+            .and_then(hull)
+            == Some(false)
     };
     if let Some(point) = world {
         let tile = aoe_core::TileCoord::new(point[0].floor() as i32, point[1].floor() as i32);
@@ -447,18 +455,15 @@ fn resource_unchecked(
         .copied()
         .filter(|r| r.kind <= aoe_rendering::SceneResource::CHOPPED_TREE)
         .filter_map(|r| {
-            let bounds = scene_resource_frame(&client.art, r)
-                .and_then(|f| resource_sprite_bounds(r, f, camera));
-            let body = bounds.is_some_and(|bounds| {
-                crate::unit_visuals::resource_hull_hit(bounds, [point.x, point.y])
-            });
+            let hit = hull(&r);
+            let body = hit == Some(true);
             let tile = world.is_some_and(|p| {
                 p[0].floor() == r.position[0].floor() && p[1].floor() == r.position[1].floor()
             });
             // Live state wins over old pixels, including starting nodes absent
             // from a replacement snapshot (unknown natural nodes default full).
             // A tree's ground tile only stands in for a sprite that has no bounds yet.
-            let current = (body || (tile && (bounds.is_none() || !is_tree(r.kind))))
+            let current = (body || (tile && (hit.is_none() || !is_tree(r.kind))))
                 && client.resources.visible(r.id)
                 && client.fog.state(r.position.map(|v| v.floor() as i32)) > 0
                 && (aoe_map::ResourceNode::starting_from_id(r.id).is_none()
