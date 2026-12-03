@@ -24,6 +24,11 @@ pub(crate) fn sync(client: &mut Client, view: aoe_protocol::RelicView) {
         .relics
         .as_ref()
         .is_none_or(|before| before.ground != view.ground || before.carriers != view.carriers);
+    client.village.relic_sightings.observe(&view.ground);
+    client
+        .village
+        .relic_sightings
+        .refute(&client.fog, client.revision, &view.ground);
     let before = client.village.relics.replace(view);
     if changed_actors {
         if let Some(before) = before {
@@ -111,8 +116,10 @@ pub(super) fn update(client: &Client) {
         f64::from(u8::from(owns_carrier)),
         f64::from(u8::from(owns_store)),
     ];
-    let marks = ground(client)
-        .iter()
+    let marks = client
+        .village
+        .relic_sightings
+        .entries()
         .flat_map(|r| r.position.as_tiles())
         .collect::<Vec<_>>();
     relic_hud(&info, &marks);

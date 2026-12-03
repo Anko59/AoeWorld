@@ -82,6 +82,7 @@ impl GameWorld {
         });
         probe(TickPhase::Movement);
         self.advance_transports(&mut changed);
+        self.advance_navy(&mut changed);
         self.advance_spacing(&mut changed);
         self.advance_relics();
         probe(TickPhase::Spacing);

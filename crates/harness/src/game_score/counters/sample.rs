@@ -88,6 +88,7 @@ pub(in crate::game_score) struct Sample {
     /// Technologies completed by every seat since the match started.
     pub technologies_researched: u64,
     pub works_defences_repaired: u64,
+    pub navy_passengers_landed: u64,
     /// What the watch at the choke counts, in the staged scenarios; `None` elsewhere.
     pub choke: Option<ChokeTotals>,
     /// The necks of the map watched, in a game played from a stage; `None` elsewhere.
@@ -153,6 +154,7 @@ pub(in crate::game_score) fn capture(
             .map(|seat| u64::from(seat.researched.count_ones()))
             .sum(),
         works_defences_repaired: world.works_defences_repaired(),
+        navy_passengers_landed: world.navy_passengers_landed(),
         choke: None,
         necks_watched: None,
         resident_mib: memory()["rss_mib"].as_u64().unwrap_or(0),

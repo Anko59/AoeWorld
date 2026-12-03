@@ -9,7 +9,8 @@ import { initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits } from '/navigation/landscape/units.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
-import { artReady, kindSprite, trainingKinds } from '/interface/ui-art.js';
+import { artReady, kindSprite } from '/interface/ui-art.js';
+import { onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
 import { createSpace, observeHud } from '/navigation/landscape/space.js';
@@ -50,7 +51,8 @@ export function initStrategic(fog, actors) {
   const settlements = initSettlements(), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace(), unitGroups = initUnitGroups();
   const resourceMarkers = initResourceMarkers();
-  const portrait = kind => kindSprite(trainingKinds[kind]);
+  const portrait = kind => kindSprite(unitKind(kind));
+  onNativeCatalog(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
   artReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
   onSprites(() => { modelRevision++; previous = ''; if (lastState && !canvas.hidden) frame(lastState); });
   const layerChanged = () => {
@@ -88,7 +90,8 @@ export function initStrategic(fog, actors) {
       if (canvas.hidden) canvas.hidden = false;
       if (label.hidden) label.hidden = false;
     }
-    const title = `${level === 2 ? 'Kingdom' : 'Province'} · ${worldWidth.toLocaleString()} × ${worldHeight.toLocaleString()} tiles · ${(zoom * 100).toPrecision(3)}%`;
+    const terrainStatus = terrain ? '' : ' · Terrain pending';
+    const title = `${level === 2 ? 'Kingdom' : 'Province'} · ${worldWidth.toLocaleString()} × ${worldHeight.toLocaleString()} tiles · ${(zoom * 100).toPrecision(3)}%${terrainStatus}`;
     if (label.textContent !== title) label.textContent = title;
     if (!drawing || !context) {
       previous = ''; picks = [];
@@ -119,10 +122,12 @@ export function initStrategic(fog, actors) {
     const plane = () => context.setTransform(64 * zoom, 32 * zoom, -64 * zoom, 32 * zoom,
       width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
     plane();
-    context.fillStyle = '#587b45';
-    context.fillRect(0, 0, worldWidth, worldHeight);
     context.imageSmoothingEnabled = true;
     if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
+    else {
+      context.fillStyle = '#383e3c';
+      context.fillRect(0, 0, worldWidth, worldHeight);
+    }
     window.aoeTelemetry?.mark(17);
     window.aoeTelemetry?.mark(11);
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
@@ -269,19 +274,18 @@ export function initStrategic(fog, actors) {
       retiredResources.clear(); resourceSnapshot = false; resourceRevision++;
       modelSignature = ''; modelRevision++; previous = '';
     },
-    terrain(value, raster) {
+    terrain(raster) {
       const started = performance.now();
       window.aoeTelemetry?.mark(10);
       try {
-        const painted = raster ? paintTerrain(raster) : null;
-        terrain = painted ?? value;
-        resourceMarkers.terrain(painted ? raster : null);
+        terrain = raster ? paintTerrain(raster) : null;
+        resourceMarkers.terrain(terrain ? raster : null);
       } finally {
         window.aoeTelemetry?.mark(17);
       }
       canvas.dataset.terrainBuildMs = (performance.now() - started).toFixed(3);
       canvas.dataset.terrainBytes = String(terrain ? terrain.width * terrain.height * 4 : 0);
-      canvas.dataset.relief = raster ? 'source-shaded' : 'schematic';
+      canvas.dataset.relief = terrain ? 'source-shaded' : 'schematic';
       terrainRevision++;
     },
     resources(values) {

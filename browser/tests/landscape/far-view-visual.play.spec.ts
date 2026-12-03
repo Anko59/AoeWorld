@@ -62,12 +62,9 @@ test("the far view paints terrain and real building sprites, not a black plane w
       ),
     );
     // Grass everywhere: a raster is available, so the plane must not be black.
-    const raster = paintTerrain({
-      samples: 64,
-      cells: new Uint8Array(64 * 64).fill(0x80),
-    });
+    const raster = { samples: 64, cells: new Uint8Array(64 * 64).fill(0x80) };
     (window as unknown as { rasterPixel: number[] }).rasterPixel = Array.from(
-      raster.getContext("2d").getImageData(8, 8, 1, 1).data,
+      paintTerrain(raster).getContext("2d").getImageData(8, 8, 1, 1).data,
     ) as number[];
     s.terrain(raster);
     s.settlements([
@@ -162,7 +159,7 @@ test("fish cluster separately from forage and known wood markers respect fog", a
     });
     const cells = new Uint8Array(64 * 64).fill(0x80);
     cells[25 * 64 + 25] = cells[25 * 64 + 26] = cells[40 * 64 + 40] = 0x82;
-    strategic.terrain(null, { samples: 64, cells });
+    strategic.terrain({ samples: 64, cells });
     strategic.resources([
       4, 119, 130, 10, 0, 5, 123, 133, 11, 0, 5, 247, 37, 12, 0, 0, 121, 130,
       13, 0, 1, 102, 102, 14, 0, 1, 106, 102, 15, 0, 1, 162, 162, 16, 0,

@@ -235,6 +235,9 @@ impl GameWorld {
         let Some(&index) = self.lookup.get(&id) else {
             return Err(EconomyError::UnknownEntity);
         };
+        if unit.kind.is_naval() {
+            self.navy_player_override(id);
+        }
         // Repeating an accepted target does not restart a route or spend a
         // second firing-position search (nor reset the weapon cooldown).
         if self
@@ -272,6 +275,19 @@ impl GameWorld {
             return Ok(());
         } else {
             match self.attack_search(id, &goal) {
+                // Behind hostile buildings: break the first one on the way.
+                Ok(search)
+                    if search.wait.is_none()
+                        && (search.far || search.destination.is_none())
+                        && self.breach_toward(
+                            id,
+                            target,
+                            &goal,
+                            search.far && search.destination.is_some(),
+                        ) =>
+                {
+                    return Ok(());
+                }
                 Ok(search) if search.destination.is_some() || search.wait.is_some() => {
                     if let Some(destination) = search.destination {
                         self.issue_task_move(id, destination)?;

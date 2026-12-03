@@ -5,7 +5,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 pub const MIN_SIDE_METERS: u64 = 250;
-pub const MAX_SIDE_METERS: u64 = 10_000_000;
 /// Nominal side of the square projection that covers the entire Earth.
 pub const WHOLE_WORLD_SIDE_METERS: u64 = 20_000_000;
 pub const MIN_TILES_PER_SIDE: u64 = 64;
@@ -76,7 +75,7 @@ impl Default for MapRequest {
 
 impl MapRequest {
     pub fn is_whole_world(self) -> bool {
-        self.requested_side_meters == WHOLE_WORLD_SIDE_METERS
+        self.requested_side_meters >= WHOLE_WORLD_SIDE_METERS
     }
 
     pub fn normalized(self) -> Result<Self, MapRequestError> {
@@ -86,18 +85,8 @@ impl MapRequest {
 
     pub fn estimate(self) -> Result<MapEstimate, MapRequestError> {
         let request = self.normalized_without_estimate()?;
-        let numerator = u128::from(request.requested_side_meters)
-            .checked_mul(u128::from(request.compression.denominator))
-            .ok_or(MapRequestError::Overflow)?;
-        let denominator = u128::from(GAME_TILE_METERS)
-            .checked_mul(u128::from(request.compression.numerator))
-            .ok_or(MapRequestError::Overflow)?;
-        let tiles = numerator
-            .checked_add(denominator - 1)
-            .ok_or(MapRequestError::Overflow)?
-            / denominator;
-        if !(MIN_TILES_PER_SIDE..=MAX_TILES_PER_SIDE).contains(&(tiles as u64)) {
-            let tiles = tiles.min(u128::from(u64::MAX)) as u64;
+        let tiles = request.tiles_at(request.compression);
+        if !(MIN_TILES_PER_SIDE..=MAX_TILES_PER_SIDE).contains(&tiles) {
             let Some(suggestion) = request.compatible_compression() else {
                 return Err(MapRequestError::NoCompatibleCompression { tiles });
             };
@@ -107,7 +96,7 @@ impl MapRequest {
                 suggested_denominator: suggestion.denominator,
             });
         }
-        let tiles = u64::try_from(tiles).map_err(|_| MapRequestError::Overflow)?;
+        let denominator = u128::from(GAME_TILE_METERS) * u128::from(request.compression.numerator);
         let effective_side_meters = u128::from(tiles)
             .checked_mul(denominator)
             .ok_or(MapRequestError::Overflow)?
@@ -138,15 +127,11 @@ impl MapRequest {
 
     pub fn compatible_compression(self) -> Option<Ratio> {
         let request = self.normalized_without_estimate().ok()?;
-        let numerator = u128::from(request.requested_side_meters)
-            .checked_mul(u128::from(request.compression.denominator))?;
-        let denominator =
-            u128::from(GAME_TILE_METERS).checked_mul(u128::from(request.compression.numerator))?;
-        let tiles = numerator.checked_add(denominator - 1)? / denominator;
-        if (MIN_TILES_PER_SIDE..=MAX_TILES_PER_SIDE).contains(&(tiles as u64)) {
+        let tiles = request.tiles_at(request.compression);
+        if (MIN_TILES_PER_SIDE..=MAX_TILES_PER_SIDE).contains(&tiles) {
             return Some(request.compression);
         }
-        let target = if tiles > u128::from(MAX_TILES_PER_SIDE) {
+        let target = if tiles > MAX_TILES_PER_SIDE {
             MAX_TILES_PER_SIDE
         } else {
             MIN_TILES_PER_SIDE
@@ -159,16 +144,18 @@ impl MapRequest {
         };
         let raw = raw.clamp(1, 10_000);
         let ratio = Ratio::new(u32::try_from(raw).ok()?, 1).ok()?;
-        request
-            .with_compression(ratio)
-            .estimate()
-            .ok()
-            .map(|_| ratio)
+        (MIN_TILES_PER_SIDE..=MAX_TILES_PER_SIDE)
+            .contains(&request.tiles_at(ratio))
+            .then_some(ratio)
     }
 
-    fn with_compression(mut self, compression: Ratio) -> Self {
-        self.compression = compression;
-        self
+    fn tiles_at(self, compression: Ratio) -> u64 {
+        let numerator =
+            u128::from(self.requested_side_meters) * u128::from(compression.denominator);
+        let denominator = u128::from(GAME_TILE_METERS) * u128::from(compression.numerator);
+        // A validated compression is at least 1:1, so even u64::MAX metres
+        // produces at most u64::MAX tiles.
+        numerator.div_ceil(denominator) as u64
     }
 
     fn normalized_without_estimate(mut self) -> Result<Self, MapRequestError> {
@@ -179,11 +166,12 @@ impl MapRequest {
             return Err(MapRequestError::InvalidLatitude);
         }
         self.center_longitude_e7 = normalize_longitude(self.center_longitude_e7);
+        if self.requested_side_meters < MIN_SIDE_METERS {
+            return Err(MapRequestError::InvalidSide);
+        }
         if self.is_whole_world() {
             self.center_latitude_e7 = 0;
             self.center_longitude_e7 = 0;
-        } else if !(MIN_SIDE_METERS..=MAX_SIDE_METERS).contains(&self.requested_side_meters) {
-            return Err(MapRequestError::InvalidSide);
         }
         self.compression = Ratio::new(self.compression.numerator, self.compression.denominator)?;
         if self.year_ce != 600 {
@@ -209,7 +197,7 @@ pub enum MapRequestError {
     UnsupportedSchema,
     #[error("latitude must be within WGS84 bounds")]
     InvalidLatitude,
-    #[error("side length must be 250 m through 10,000 km or the 20,000 km whole-world preset")]
+    #[error("side length must be at least 250 m")]
     InvalidSide,
     #[error("compression must be within 1:1 through 10,000:1")]
     InvalidCompression,
@@ -247,8 +235,8 @@ fn gcd(mut left: u32, mut right: u32) -> u32 {
 }
 
 #[cfg(test)]
-#[path = "request/tests/whole_world.rs"]
-mod whole_world_tests;
+#[path = "request/tests/sizes.rs"]
+mod size_tests;
 
 #[cfg(test)]
 mod tests {
@@ -301,23 +289,6 @@ mod tests {
             request.compatible_compression(),
             Some(Ratio::new(1, 1).expect("ratio"))
         );
-    }
-
-    #[test]
-    fn accepts_the_10_000_kilometer_boundary_and_rejects_larger_requests_early() {
-        let valid = MapRequest {
-            requested_side_meters: 10_000_000,
-            compression: Ratio::new(40, 1).expect("ratio"),
-            ..MapRequest::default()
-        };
-        assert!(valid.normalized().is_ok());
-
-        let invalid = MapRequest {
-            requested_side_meters: 10_000_001,
-            ..valid
-        };
-        assert_eq!(invalid.normalized(), Err(MapRequestError::InvalidSide));
-        assert_eq!(invalid.estimate(), Err(MapRequestError::InvalidSide));
     }
 
     #[test]

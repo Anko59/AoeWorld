@@ -172,10 +172,9 @@ impl GameWorld {
         let mut work = GeneralWork::default();
         for turn in turns {
             let id = turn.office;
-            let Some(unit) = self
-                .unit(turn.holder)
-                .filter(|unit| unit.hp > 0 && !self.embarked(unit.id))
-            else {
+            let Some(unit) = self.unit(turn.holder).filter(|unit| {
+                unit.hp > 0 && !self.embarked(unit.id) && !self.navy_ferry_holds(unit.id)
+            }) else {
                 continue;
             };
             let Some(office) = self
@@ -266,9 +265,9 @@ impl GameWorld {
     fn prepare_tactics(&self, id: OfficeId, now: u64) -> Option<ArmyTurn> {
         let office = self.office(id)?;
         let holder = office.holder?;
-        let unit = self
-            .unit(holder)
-            .filter(|unit| unit.hp > 0 && !self.embarked(holder))?;
+        let unit = self.unit(holder).filter(|unit| {
+            unit.hp > 0 && !self.embarked(holder) && !self.navy_ferry_holds(holder)
+        })?;
         let army = self.economy.generals.armies.get(&holder)?;
         let intent = office.intent(now);
         let action = match intent.map(|intent| intent.goal) {

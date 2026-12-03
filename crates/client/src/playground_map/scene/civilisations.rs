@@ -2,7 +2,9 @@
 use super::*;
 use crate::game_assets::{civilisation_animation, civilisation_art};
 use aoe_assets::catalog::civilisations::{CivilisationArt, NativeAnimation};
-use aoe_protocol::{GameplayBuildingState, GameplayUnitState, NativeAction, UnitTask};
+use aoe_protocol::{
+    BuildingKind, GameplayBuildingState, GameplayUnitState, NativeAction, UnitTask,
+};
 use aoe_rendering::{SceneUnit, SceneUnitKind};
 
 fn native_tick(client: &Client) -> (f64, f64) {
@@ -103,9 +105,13 @@ pub(super) fn unit(
 #[inline(never)]
 fn building_art(
     player: aoe_core::PlayerId,
-    kind: aoe_protocol::BuildingKind,
+    kind: BuildingKind,
     stock: Option<i32>,
 ) -> Option<(std::rc::Rc<CivilisationArt>, usize)> {
+    // Standard walls use the connectivity rows in their composition.
+    if kind.is_wall() {
+        return None;
+    }
     let roster = crate::building_ui::content::native_roster()?;
     let imported = if kind.is_imported() {
         let kind = aoe_simulation::BuildingKind::from_code(kind as u8)?;
@@ -151,10 +157,9 @@ pub(super) fn rubble_millis(state: &GameplayBuildingState) -> Option<u64> {
 pub(crate) fn preview_building(
     client: &Client,
     player: aoe_core::PlayerId,
-    kind: aoe_protocol::BuildingKind,
+    kind: BuildingKind,
     body: SceneUnit,
 ) -> Option<SceneUnit> {
-    use aoe_protocol::BuildingKind;
     // These are rendered by the terrain and bridge rules. Their scene slots
     // can alias a stock building (for example Roads use the palisade slot).
     if matches!(
@@ -207,11 +212,15 @@ pub(super) fn append_building(
             .unwrap_or(0.0)
             / 1000.0;
         let death = art.death.and_then(clip).map_or(0.0, |(_, a)| a.duration());
-        let (graphic, time) = if time < death {
+        let collapsing = time < death;
+        let (graphic, time) = if collapsing {
             (art.death, time)
         } else {
             (art.rubble.or(art.death), time - death)
         };
+        // The renderer stands a collapse at its footprint and lays rubble flat.
+        let mut body = body;
+        body.visual.set_moving(collapsing);
         sprite(&catalogue, graphic, (time, false), 0, body, true, true)
     } else if state.progress_permille < 1000 {
         let phase = |clip: NativeAnimation| {

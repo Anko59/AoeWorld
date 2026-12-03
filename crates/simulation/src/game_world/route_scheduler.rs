@@ -119,6 +119,14 @@ impl GameWorld {
         unit.state.planning && unit.order.is_some() && unit.route.is_empty()
     }
 
+    /// A probe run's row 4 (`UnwatchedProbe::NoEconomy`): no route is
+    /// searched for a villager no person watches.
+    pub(crate) fn villager_route_stops(&self, index: usize) -> bool {
+        let unit = &self.units[index].state;
+        unit.kind == crate::UnitKind::Villager
+            && self.unwatched_economy_stops(unit.position.tile_floor())
+    }
+
     pub(crate) fn count_route_slots(
         &mut self,
         player: PlayerId,
@@ -158,7 +166,7 @@ impl GameWorld {
                 continue;
             };
             let unit = &self.units[index];
-            if unit.order.is_none() {
+            if unit.order.is_none() || self.villager_route_stops(index) {
                 continue;
             }
             if unit.state.planning

@@ -29,6 +29,9 @@ pub enum OfficeRank {
     Castellan,
     WardenOfTheMarch,
     MasterBuilder,
+    Admiral,
+    Commodore,
+    Captain,
 }
 
 impl OfficeRank {
@@ -41,6 +44,8 @@ impl OfficeRank {
                 | (Self::Steward, Self::Prefect)
                 | (Self::WardenOfTheMarch, Self::Castellan)
                 | (Self::Castellan, Self::MasterBuilder)
+                | (Self::Admiral, Self::Commodore)
+                | (Self::Commodore, Self::Captain)
         )
     }
 
@@ -59,6 +64,7 @@ impl OfficeRank {
                 goal,
                 Goal::WorksOrder(WorksGoal::Build(_) | WorksGoal::Repair)
             ),
+            Self::Admiral | Self::Commodore | Self::Captain => matches!(goal, Goal::Navy(_)),
         }
     }
 }
@@ -123,6 +129,7 @@ pub enum Goal {
     Economy(StewardSettings),
     Works(VassalSettings),
     WorksOrder(WorksGoal),
+    Navy(crate::NavyGoal),
 }
 
 impl Goal {
@@ -203,6 +210,10 @@ impl Office {
         self.active_intent(0, tick)
     }
 
+    pub(crate) fn direct_intent(&self, tick: u64) -> Option<Intent> {
+        self.direct[0].filter(|intent| intent.deadline.is_none_or(|deadline| tick < deadline))
+    }
+
     pub fn recruitment_intent(&self, tick: u64) -> Option<Intent> {
         self.active_intent(1, tick)
     }
@@ -226,6 +237,10 @@ pub(crate) struct Offices {
 }
 
 impl Offices {
+    pub(crate) fn has_rank(&self, rank: OfficeRank) -> bool {
+        self.phases.contains_key(&rank)
+    }
+
     pub(crate) fn get(&self, id: OfficeId) -> Option<&Office> {
         self.records.get(&id)
     }

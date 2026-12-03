@@ -19,4 +19,6 @@ pub(in crate::game_score) struct Size {
     pub technologies_researched: u64,
     /// Defences brought to full health by a Works crew.
     pub works_defences_repaired: u64,
+    /// Soldiers and commanders landed by a Navy office ferry.
+    pub navy_passengers_landed: u64,
 }

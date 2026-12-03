@@ -169,11 +169,12 @@ impl GameplayService {
         entity_ids: Vec<EntityId>,
         destination: WorldPosition,
     ) {
-        let actions = entity_ids
-            .into_iter()
-            .map(|id| PendingAction::Patrol(id, destination))
-            .collect();
-        self.queue_each(session_id, sequence, actions).await;
+        self.queue_command(
+            session_id,
+            sequence,
+            PendingAction::PatrolSelection(entity_ids, destination),
+        )
+        .await;
     }
 
     pub(crate) async fn queue_garrison_selection(

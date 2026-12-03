@@ -40,6 +40,7 @@ mod movement_step;
 #[path = "game_world/navy/mod.rs"]
 mod navy;
 mod office;
+pub use navy::NavyGoal;
 pub use office::{
     ArmyGoal, Goal, Intent, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat,
     Territory, WorksGoal,
@@ -85,7 +86,7 @@ pub use route_scheduler::{
     ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS, RouteAttribution, RouteCaller, RouteClass,
     RouteQueueBreakdown, RouteQueueCell, RouteSchedulerStats,
 };
-pub use visibility::{HumanView, StateCensus, TileVisibility};
+pub use visibility::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use wildlife::*;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GameUnit {

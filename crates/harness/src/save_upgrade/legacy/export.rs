@@ -21,22 +21,25 @@ struct Portable {
 impl GameplayService {
     pub fn export_legacy_save() -> Result<(), Box<dyn Error>> {
         let paths = std::env::args_os().skip(1).map(PathBuf::from).collect::<Vec<_>>();
-        let [source, target] = paths.as_slice() else {
-            return Err("usage: aoe-save-export-v47 SOURCE.save OUTPUT.cbor".into());
+        let [source, target, envelope, snapshot] = paths.as_slice() else {
+            return Err("usage: aoe-save-export SOURCE.save OUTPUT.cbor ENVELOPE SNAPSHOT".into());
         };
-        export(source, target)
+        let number = |value: &PathBuf| -> Result<u16, Box<dyn Error>> {
+            Ok(value.to_str().ok_or("invalid version")?.parse()?)
+        };
+        export(source, target, (number(envelope)?, number(snapshot)?))
     }
 }
 
-fn export(source: &Path, target: &Path) -> Result<(), Box<dyn Error>> {
+fn export(source: &Path, target: &Path, versions: (u16, u16)) -> Result<(), Box<dyn Error>> {
     if fs::metadata(source)?.len() > MAX_SAVE_BYTES {
         return Err("the saved game is too large".into());
     }
     let bytes = fs::read(source)?;
     let (save, trailing) = postcard::take_from_bytes::<SaveFile>(&bytes)
         .map_err(|error| format!("could not decode the original saved game: {error}"))?;
-    if !trailing.is_empty() || save.version != 47 || save.world.version != 53 {
-        return Err("expected exactly one save with envelope 47 and snapshot 53".into());
+    if !trailing.is_empty() || (save.version, save.world.version) != versions {
+        return Err("expected exactly one save at the pinned envelope and snapshot".into());
     }
     let card: SaveCard = serde_json::from_slice(&fs::read(source.with_extension("json"))?)?;
     if card.tick != save.world.tick

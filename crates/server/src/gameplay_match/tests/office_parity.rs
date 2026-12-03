@@ -15,6 +15,9 @@ use std::{
 const SEATS: usize = 8;
 const TICKS: usize = 1_200;
 
+#[path = "office_parity/navy.rs"]
+mod navy;
+
 fn process_cpu_ticks() -> Option<u64> {
     let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
     let mut fields = stat.rsplit_once(')')?.1.split_whitespace().skip(11);

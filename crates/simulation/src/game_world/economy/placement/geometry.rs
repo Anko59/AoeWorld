@@ -23,9 +23,6 @@ pub(crate) fn perimeter(rect: TileRect) -> Vec<TileCoord> {
     tiles
 }
 
-pub(crate) fn rects_overlap(a: TileRect, b: TileRect) -> bool {
-    a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
-}
 /// Is `tile` in the one-tile ring around `rect`, corners included?
 pub(crate) fn adjacent(rect: TileRect, tile: TileCoord) -> bool {
     tile.x >= rect.min.x - 1

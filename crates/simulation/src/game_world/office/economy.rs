@@ -6,6 +6,8 @@ use crate::game_world::office::worker::map_due;
 pub(super) enum District {
     Province(u64),
     Site(TileCoord),
+    /// A fixed slot in one Admiral's flotilla list.
+    Flotilla(u32),
 }
 
 impl From<Territory> for District {

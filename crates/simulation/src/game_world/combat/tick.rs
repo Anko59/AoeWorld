@@ -255,6 +255,24 @@ impl GameWorld {
                     }
                     return;
                 }
+                // An ordered attack breaks the enemy building in its way
+                // rather than walking round (or giving up behind) it.
+                if attacker.origin.is_none()
+                    && search
+                        .as_ref()
+                        .is_none_or(|s| s.far || s.destination.is_none())
+                    && self.breach_toward(
+                        id,
+                        attacker.target,
+                        &goal,
+                        search
+                            .as_ref()
+                            .is_some_and(|s| s.far && s.destination.is_some()),
+                    )
+                {
+                    changed.push(id);
+                    return;
+                }
                 let far = search
                     .as_ref()
                     .filter(|search| search.far)

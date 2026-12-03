@@ -95,9 +95,12 @@ static TRACE_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 pub fn trace_start() {
     TRACE_START.get_or_init(Instant::now);
 }
+pub(crate) fn tracing_enabled() -> bool {
+    *TRACE_ON.get_or_init(|| std::env::var_os("AOE_PREP_TRACE").is_some())
+}
 /// Same line for a named step inside a phase.
 pub fn trace_mark(label: &str) {
-    if !*TRACE_ON.get_or_init(|| std::env::var_os("AOE_PREP_TRACE").is_some()) {
+    if !tracing_enabled() {
         return;
     }
     trace_line(label);
@@ -106,7 +109,7 @@ pub fn trace_mark(label: &str) {
 /// process CPU seconds since the first report. CPU/wall near 1 means one thread.
 fn trace(phase: Phase) {
     static LAST: std::sync::Mutex<Option<Phase>> = std::sync::Mutex::new(None);
-    if !*TRACE_ON.get_or_init(|| std::env::var_os("AOE_PREP_TRACE").is_some()) {
+    if !tracing_enabled() {
         return;
     }
     let Ok(mut last) = LAST.lock() else {

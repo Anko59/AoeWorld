@@ -97,6 +97,9 @@ impl GameWorld {
         // An accepted manual waypoint takes ownership of the current route;
         // autonomous frontier selection must not replace the queued legs.
         self.player_override(id);
+        if self.unit(id).is_some_and(|unit| unit.kind.is_naval()) {
+            self.navy_player_override(id);
+        }
         self.cancel_auto_scout(id);
         self.cancel_patrol(id);
         self.move_queues

@@ -315,5 +315,7 @@ fn region_orders_replay_identically_with_one_and_four_workers() {
     assert_eq!(run(1), run(4));
 }
 
+#[path = "regions/attack_breach.rs"]
+mod attack_breach;
 #[path = "regions/breach.rs"]
 mod breach;

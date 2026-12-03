@@ -97,6 +97,17 @@ pub(in crate::gameplay) fn apply(
         }
         PendingAction::StopSelection(ids) => world.issue_stop_selection(player, &ids),
         PendingAction::Patrol(entity_id, at) => world.issue_patrol(player, entity_id, at),
+        PendingAction::PatrolSelection(entities, at) => {
+            if world.issue_navy_patrol_selection(player, &entities, at) {
+                Ok(())
+            } else {
+                return selections::apply_each(
+                    world,
+                    player,
+                    entities.into_iter().map(|id| PendingAction::Patrol(id, at)),
+                );
+            }
+        }
         PendingAction::VassalSettings {
             vassal_id,
             settings: [fortification, roads, speed],
@@ -124,7 +135,13 @@ pub(in crate::gameplay) fn apply(
         PendingAction::Unload {
             transport_id,
             destination,
-        } => world.issue_unload(player, transport_id, destination),
+        } => {
+            if world.issue_navy_ferry_from_transport(player, transport_id, destination) {
+                Ok(())
+            } else {
+                world.issue_unload(player, transport_id, destination)
+            }
+        }
         PendingAction::Formation {
             unit_ids,
             formation,

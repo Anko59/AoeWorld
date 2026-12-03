@@ -265,7 +265,14 @@ pub(super) fn pack_world(
         }
         WorldLayer::Sprite(sprite, _, depth, _) => {
             let mut sprite = *sprite;
-            sprite.depths = [(*depth - depth_origin) as f32; 4];
+            let base = (*depth - depth_origin) as f32;
+            sprite.depths = if sprite.pages[3] & Sprite::GROUND != 0 {
+                // Top and bottom offsets from the sort depth, as for selections.
+                let [top, bottom, ..] = sprite.depths.map(|offset| base + offset);
+                [top, bottom, bottom, top]
+            } else {
+                [base; 4]
+            };
             sprite
         }
     };

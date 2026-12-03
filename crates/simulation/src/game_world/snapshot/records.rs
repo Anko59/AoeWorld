@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 59;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 61;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -38,6 +38,7 @@ pub struct WorldSnapshot {
     pub(crate) office_income: super::super::office::OfficeIncome,
     pub units: Vec<UnitRecord>,
     pub(crate) offices: Vec<crate::Office>,
+    pub(crate) navy: super::super::navy::FleetCheckpoint,
     pub formations: Vec<FormationRecord>,
     pub animals: Vec<AnimalRecord>,
     pub(crate) relics: super::super::relics::Relics,

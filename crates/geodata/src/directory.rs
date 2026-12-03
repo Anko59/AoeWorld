@@ -268,7 +268,10 @@ fn write_immutable(path: &Path, bytes: &[u8], limit: u64) -> Result<(), GeodataE
     }
 }
 
-fn write_temporary(path: &Path, bytes: &[u8]) -> Result<std::path::PathBuf, GeodataError> {
+pub(crate) fn write_temporary(
+    path: &Path,
+    bytes: &[u8],
+) -> Result<std::path::PathBuf, GeodataError> {
     static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)

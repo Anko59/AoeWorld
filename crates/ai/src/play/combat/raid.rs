@@ -148,7 +148,17 @@ pub(super) fn watch_sites(
         return Ok(());
     };
     if reachable.len() == 1 && first.kind == UnitKind::Scout && first.attack_target.is_none() {
-        let troops = town_defenders(ctx, first.tile(), threatened_town(ctx, first.tile()), true);
+        let scout_interception = if candidates.len() == 1 {
+            ScoutInterception::AcrossTown
+        } else {
+            ScoutInterception::Nearby
+        };
+        let troops = town_defenders(
+            ctx,
+            first.tile(),
+            threatened_town(ctx, first.tile()),
+            scout_interception,
+        );
         if !troops.is_empty() {
             ctx.scout_intercept_target = Some(first.id);
             if troops.iter().all(|u| u.attack_target != Some(first.id)) {
@@ -170,27 +180,42 @@ fn threatened_town(ctx: &Context<'_>, contact: Tile) -> Option<Tile> {
         .filter(|&center| dist(center, contact) <= f64::from(ctx.config.defend_radius))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScoutInterception {
+    None,
+    Nearby,
+    AcrossTown,
+}
+
 fn town_defenders(
     ctx: &Context<'_>,
     contact: Tile,
     town: Option<Tile>,
-    include_scouts: bool,
+    scout_interception: ScoutInterception,
 ) -> Vec<Unit> {
     let radius = f64::from(ctx.config.defend_radius);
     let close = |u: &Unit| dist(u.tile(), contact) <= radius;
-    let mut troops: Vec<Unit> = ctx
+    let same_town = |u: &Unit| town.is_some_and(|at| dist(u.tile(), at) <= radius);
+    let mut troops: Vec<_> = ctx
         .army
         .iter()
-        .filter(|u| u.alive && (close(u) || town.is_some_and(|at| dist(u.tile(), at) <= radius)))
+        .filter(|u| u.alive && (close(u) || same_town(u)))
+        .map(|u| (false, u))
         .chain(
             ctx.scouts
                 .iter()
-                .filter(|u| include_scouts && u.alive && close(u)),
+                .filter(|u| scout_interception != ScoutInterception::None && u.alive)
+                .filter_map(|u| {
+                    let across_town = !close(u);
+                    (!across_town
+                        || scout_interception == ScoutInterception::AcrossTown && same_town(u))
+                    .then_some((across_town, u))
+                }),
         )
-        .cloned()
         .collect();
-    troops.sort_by_key(|u| (dist2(u.tile(), contact), u.id));
-    troops
+    // Keep the existing interceptors ahead of the scouts exploring across town.
+    troops.sort_by_key(|(across_town, u)| (*across_town, dist2(u.tile(), contact), u.id));
+    troops.into_iter().map(|(_, u)| u.clone()).collect()
 }
 
 /// Send spare local troops before recalling field soldiers to the active raid.
@@ -214,12 +239,13 @@ fn guard_other_towns(
         if ctx.orders >= ctx.order_limit {
             break;
         }
-        let troops = town_defenders(
-            ctx,
-            raider.tile(),
-            Some(town),
-            raider.kind == UnitKind::Scout && raider.attack_target.is_none(),
-        );
+        let scout_interception = if raider.kind == UnitKind::Scout && raider.attack_target.is_none()
+        {
+            ScoutInterception::Nearby
+        } else {
+            ScoutInterception::None
+        };
+        let troops = town_defenders(ctx, raider.tile(), Some(town), scout_interception);
         if troops.iter().all(|u| u.attack_target != Some(raider.id)) {
             manager.intercept(ctx, &troops, std::slice::from_ref(&raider), 1)?;
         }

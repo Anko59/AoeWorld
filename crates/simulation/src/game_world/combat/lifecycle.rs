@@ -25,6 +25,9 @@ impl GameWorld {
             return Err(crate::EconomyError::NotOwner);
         }
         self.demand_cancelled(id);
+        if unit.kind.is_naval() {
+            self.navy_player_override(id);
+        }
         if let Some(g) = self.general_controller(id) {
             self.restore_general_stance(g, id);
         }
@@ -199,6 +202,9 @@ impl GameWorld {
         self.forget_vassal_unit(id);
         self.forget_steward(id);
         self.forget_general(id);
+        if unit.kind.is_naval() {
+            self.forget_navy_holder(id);
+        }
         self.forget_order_demand(id);
         self.sink_cargo(id, cause.cargo());
         let death_hunt = self
@@ -293,6 +299,9 @@ impl GameWorld {
         };
         let unit = self.units[index].state;
         self.forget_foundation_worker(unit);
+        if unit.kind.is_naval() && unit.hp > 0 {
+            self.forget_navy_holder(id);
+        }
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
         }

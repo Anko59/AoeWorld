@@ -423,4 +423,4 @@ impl GameWorld {
 }
 
 mod geometry;
-pub(crate) use geometry::{adjacent, distance_squared, perimeter, position, rects_overlap};
+pub(crate) use geometry::{adjacent, distance_squared, perimeter, position};

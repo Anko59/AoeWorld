@@ -411,6 +411,7 @@ pub(in crate::game_score) fn service(
                 first.works_defences_repaired,
                 last.works_defences_repaired,
             ),
+            navy_passengers_landed: grew(first.navy_passengers_landed, last.navy_passengers_landed),
         },
         arrival: Arrival {
             orders_given: row.orders_given,

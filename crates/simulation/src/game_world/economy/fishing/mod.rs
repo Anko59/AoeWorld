@@ -90,11 +90,12 @@ impl GameWorld {
             || footprint.min.y < 0
             || footprint.max.x > self.config.width_tiles
             || footprint.max.y > self.config.height_tiles
-            || self
-                .units()
-                .any(|u| !self.embarked(u.id) && footprint.contains(u.position.tile_floor()))
-            || self.buildings().any(|b| {
-                !b.is_unstarted() && super::placement::rects_overlap(b.footprint, footprint)
+            // Indexed: a scan of every unit and building per check grew with
+            // the map (3.3G of France's steady ticks, Steward docks).
+            || self.any_unit_in_rect(footprint)
+            || (footprint.min.y..footprint.max.y).any(|y| {
+                (footprint.min.x..footprint.max.x)
+                    .any(|x| self.building_at(TileCoord::new(x, y)).is_some())
             })
         {
             return Err(EconomyError::InvalidFootprint);
