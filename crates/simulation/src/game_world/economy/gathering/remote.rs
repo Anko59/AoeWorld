@@ -1,8 +1,9 @@
 //! Office mode (#1370 B2): a gatherer no person watches does not walk its
-//! trips. At its work spot on a map resource or a farm, with a finished
-//! drop-off, it banks one load a trip (from a farm, what it has grown, up
-//! to a load) and dozes in between: no step, no route. A trip is the work of
-//! a full load at its gather rate plus the walk out and back at its speed,
+//! trips. At its work spot on a map resource, fish or a farm, with a
+//! finished drop-off it may use (a fishing ship: a Dock on its water), it
+//! banks one load a trip (from a farm, what it has grown, up to a load) and
+//! dozes in between: no step, no route. A trip is the work of a full load
+//! at its gather rate plus the way out and back at its speed,
 //! `DETOUR_PERCENT` of the straight line. Watched again, given an order or
 //! out of resource, it takes the ordinary step from where it stands. Like
 //! the unwatched tier, nothing changes without a human seat. Not an exact
@@ -113,20 +114,49 @@ impl GameWorld {
         self.economy.gatherers.doze_until(id, trip.due);
     }
 
-    /// The first trip of a gatherer that works a map resource or a farm, unwatched,
-    /// with no order and a finished drop-off for it; false when it does not
-    /// qualify.
+    /// A gatherer at work holds no drop-off yet: the nearest one it may turn
+    /// back to, by a return's rule (`return_dropoff_allowed`): a ship only a
+    /// Dock its water reaches, a villager a Dock only with fish.
+    fn trip_dropoff(
+        &self,
+        unit: &crate::GameUnit,
+        task: &GatherTask,
+    ) -> Option<crate::GameBuilding> {
+        let from = unit.position.tile_floor();
+        let ship = unit.kind == UnitKind::FishingShip;
+        self.dropoff_order(unit.player, from, task.kind)
+            .into_iter()
+            .filter_map(|id| self.building(id))
+            .find(|b| {
+                let dock = b.kind == crate::BuildingKind::Dock;
+                if ship {
+                    dock && crate::game_world::economy::placement::perimeter(b.footprint)
+                        .into_iter()
+                        .any(|tile| {
+                            self.unit_tile_passable(unit.kind, tile, &|| false)
+                                .unwrap_or(false)
+                                && !self.naval_route_disconnected(from, tile)
+                        })
+                } else {
+                    !dock || task.fish.is_some()
+                }
+            })
+            .map(|b| b.into_owned())
+    }
+
+    /// The first trip of a villager or fishing ship that works a map
+    /// resource, fish or a farm, unwatched, with no order and a finished
+    /// drop-off for it; false when it does not qualify.
     fn start_trips(&mut self, id: EntityId, index: usize) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
         let stored = &self.units[index];
         let unit = stored.state;
-        if unit.kind != UnitKind::Villager
+        if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
             || task.phase != GatherPhase::Gathering
             || task.sleep.is_some()
             || task.animal.is_some()
-            || task.fish.is_some()
             || stored.order.is_some()
             || unit.moving
             || unit.planning
@@ -135,12 +165,7 @@ impl GameWorld {
         {
             return false;
         }
-        // A gatherer at work holds no drop-off yet: it picks the nearest one
-        // when it turns back, by the same rule.
-        let Some(dropoff) = self
-            .nearest_dropoff(unit.player, unit.position.tile_floor(), task.kind)
-            .and_then(|id| self.building(id))
-        else {
+        let Some(dropoff) = self.trip_dropoff(&unit, task) else {
             return false;
         };
         let rate = self.gather_tick_rate(index, task);
