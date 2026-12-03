@@ -115,8 +115,14 @@ the merge base, keyed by the game code, the map, the scenario and the list's has
 night's list is another game state and a push to `dev` leaves the reference of each. The
 `game-score` job then joins the three sections into the performance comment
 (`make game-score-join`) and fails when a stage crashed, played two different games at two worker
-counts, or left no outcome; never on a number that moved. A stage has no spread over seeds: its
-numbers are judged with the unmeasured tolerance.
+counts, or left no outcome; never on a number that moved. A stage is judged with the spread of its very list when the
+night measured one (#1109 step 11b): after the summary, the `spread` job of `benchmark-nightly.yml`
+plays every stage at six seeds on the night's commit (`make benchmark-spread`, one worker each, as
+many at once as the runner has cores), writes `spread.json` beside the lists with the hash of each
+list, and saves a newer `benchmark-stages-…-spread` entry, which the stage jobs restore. A stage
+job uses it only for the list it was measured on, and its comment says which spread it used;
+otherwise a number is judged at the unmeasured 25%. A stage's seed is the order its units are laid
+in (#1372).
 
 ## A real game as a stage
 

@@ -30,7 +30,7 @@ pub(super) const UNMEASURED_PERCENT: f64 = 25.0;
 
 /// What one number did across the seeds, in its own unit.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Entry {
+pub(crate) struct Entry {
     pub median: f64,
     /// The median absolute deviation over the median, in percent (0 when the median is 0).
     pub mad_percent: f64,
@@ -46,19 +46,23 @@ impl Entry {
 
 /// What the spread was measured on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Measured {
+pub(crate) struct Measured {
     pub commit: String,
     pub date: String,
     pub seeds: Vec<u64>,
     pub workers: usize,
     /// In words, so a reader of the file knows what `mad_percent` is.
     pub measure: String,
+    /// For a stage's spread (`make benchmark-spread`): the hash of the list each stage scenario
+    /// was measured on, so a job judges with it only on that list.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lists: BTreeMap<String, String>,
 }
 
 type Numbers = BTreeMap<String, Entry>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct Spread {
+pub(crate) struct Spread {
     pub measured: Measured,
     /// scenario, window, number path.
     pub scenarios: BTreeMap<String, BTreeMap<String, Numbers>>,
@@ -95,6 +99,52 @@ impl Spread {
             .get_or_init(|| Spread::parse(COMMITTED).map_err(|error| error.to_string()))
             .as_ref()
             .map_err(|error| format!("game_score/scenarios/spread.json: {error}").into())
+    }
+
+    /// The committed spread, with the spread the night measured on `list_hash` for `scenario`
+    /// when the file `measured` holds one for that very list. The line says which was used.
+    pub(crate) fn with_stage(
+        &self,
+        measured: &std::path::Path,
+        scenario: &str,
+        list_hash: &str,
+    ) -> (Spread, String) {
+        let mut spread = self.clone();
+        let night = fs::read_to_string(measured)
+            .ok()
+            .and_then(|text| Spread::parse(&text).ok());
+        let Some(night) = night else {
+            return (
+                spread,
+                format!(
+                    "spread: none measured for this list; a number is judged at {UNMEASURED_PERCENT}%"
+                ),
+            );
+        };
+        if night.measured.lists.get(scenario).map(String::as_str) != Some(list_hash) {
+            return (
+                spread,
+                format!(
+                    "spread: the stored one is of another list; a number is judged at {UNMEASURED_PERCENT}%"
+                ),
+            );
+        }
+        let Some(windows) = night.scenarios.get(scenario) else {
+            return (
+                spread,
+                format!("spread: none for {scenario}; a number is judged at {UNMEASURED_PERCENT}%"),
+            );
+        };
+        spread
+            .scenarios
+            .insert(scenario.to_owned(), windows.clone());
+        let line = format!(
+            "spread: this list at {} seeds on {} ({}), a number is a finding beyond twice its spread",
+            night.measured.seeds.len(),
+            night.measured.date,
+            &night.measured.commit[..12.min(night.measured.commit.len())]
+        );
+        (spread, line)
     }
 
     pub(super) fn entry(&self, scenario: &str, window: &str, path: &str) -> Option<&Entry> {
@@ -161,7 +211,7 @@ fn value_at(window: &Value, path: &str) -> Option<f64> {
 
 /// The spread of every judged number of every named window, from the reports of the same code at
 /// several seeds. `whole` is never judged, so it has no entry.
-pub(super) fn measure(reports: &[Value], measured: Measured) -> Result<Spread, BoxError> {
+pub(crate) fn measure(reports: &[Value], measured: Measured) -> Result<Spread, BoxError> {
     if reports.len() < 3 {
         return Err("a spread needs the same game at three seeds at least".into());
     }
@@ -209,7 +259,7 @@ pub(super) fn measure(reports: &[Value], measured: Measured) -> Result<Spread, B
 }
 
 /// The table of `docs/scale/game-score.md`: one row per judged number and window.
-pub(super) fn table(spread: &Spread) -> String {
+pub(crate) fn table(spread: &Spread) -> String {
     let mut out = String::from(
         "| scenario | window | number | median | spread (MAD / median) | range | tolerance |\n|---|---|---|---|---|---|---|\n",
     );
@@ -283,6 +333,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         measure: "mad_percent is the median absolute deviation over the median across the seeds, in percent; \
                   min and max are the extremes across the seeds, in the number's own unit"
             .to_owned(),
+            lists: Default::default(),
     };
     let reports: Vec<Value> = found.into_iter().map(|(_, report)| report).collect();
     let spread = measure(&reports, measured)?;

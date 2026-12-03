@@ -83,6 +83,13 @@ benchmark-stages: job-bootstrap
 benchmark-stage-from-save: job-bootstrap
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- benchmark-stage-from-save $(BENCHMARK_STAGE_FROM_SAVE_ARGS)
 
+# How far each stage row moves by chance (docs/scale/benchmark-stages.md): every stored list at several seeds,
+# written beside the lists as spread.json. BENCHMARK_SPREAD_ARGS: [--stages early,middle,late] [--seeds 6]
+# [--stage-directory <dir>] [--package-directory <dir>].
+.PHONY: benchmark-spread
+benchmark-spread: job-bootstrap
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- benchmark-spread $(BENCHMARK_SPREAD_ARGS)
+
 # The nightly workflow's steps around benchmark-stages (.github/workflows/benchmark-nightly.yml): the plan of
 # the night, the map of the place from the private draft release (needs GH_TOKEN), the morning summary.
 benchmark-nightly-plan: orchestrator-tools

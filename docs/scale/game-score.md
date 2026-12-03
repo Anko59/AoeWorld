@@ -128,7 +128,9 @@ calling thread alone, so until then the row counted the loop's glue: on the
 early stage of england, 5.2M instructions a tick, against 105M a tick for every
 thread (2,096,739,609 over ticks 1,201 to 1,220, the same as Valgrind's own
 total). Two counts of that window differed by 0.07%: thread scheduling under
-Valgrind is not exactly repeatable.
+Valgrind is not exactly repeatable. The `whole` window is not counted: its first
+ticks are, in a game laid from a list, the start-up of the restored game (4.0G
+instructions a tick on that early stage), not a tick of the game.
 
 The window then holds:
 

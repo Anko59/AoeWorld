@@ -95,6 +95,31 @@ jobs:
             .cache/benchmark/stages
             .cache/benchmark/map
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+  spread:
+    # How far each stage row moves by chance on the lists of the night (#1109 step 11b): every stage at six
+    # seeds, written beside the lists, saved as a newer entry so pull requests restore lists, map and spread.
+    needs: [plan, summary]
+    if: needs.summary.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+          fail-on-cache-miss: true
+      - run: make benchmark-spread
+      - uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}-spread
   browser:
     # Every night (#1109 step 8): the browser frame benchmark in Chromium and Firefox over the newest stored map,
     # with CI's generated art. Its numbers go to the run page only: no map, list or picture leaves the runner.

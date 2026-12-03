@@ -195,6 +195,7 @@ pub(crate) fn measured() -> Measured {
         seeds: (1..=8).collect(),
         workers: 1,
         measure: "a fixture".to_owned(),
+        lists: Default::default(),
     }
 }
 

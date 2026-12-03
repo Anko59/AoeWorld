@@ -153,10 +153,14 @@ pub(super) fn run(
 ) -> Result<BTreeMap<u64, Slice>, BoxError> {
     let scenario = super::scenarios::find(&plan.scenario)?;
     let mut counts = BTreeMap::new();
-    // Two windows that start on the same tick share one count: one play.
+    // Two windows that start on the same tick share one count: one play. `whole` is not counted:
+    // its slice is the first ticks of the game, which in a game laid from a list is its start-up
+    // (route planners, region chunks and caches filling: 4.0G instructions a tick on england's
+    // early stage, against 112M after the settle), not a tick of the game.
     let starts: BTreeSet<u64> = scenario
         .spans_for(plan.ticks)
         .iter()
+        .filter(|span| span.id != "whole")
         .map(|span| span.from)
         .collect();
     for from in starts {
