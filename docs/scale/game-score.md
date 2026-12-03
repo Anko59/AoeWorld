@@ -275,7 +275,8 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
 2. **The stages and their map.** Since #1109 step 6 the job is three `game-stage` jobs, one per
-   stage of the nightly benchmark game, 15 minutes at most each, then `game-score`, which joins
+   stage of the nightly benchmark game, 40 minutes at most each (only the early stage counts
+   instructions), then `game-score`, which joins
    their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
