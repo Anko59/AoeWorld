@@ -1,6 +1,14 @@
 use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
+fn roster(civ: u16) -> std::sync::Arc<aoe_simulation::civilisation::NativeBrowserContent> {
+    // One owner seat and its civilisation, with five empty imported lists.
+    let bytes = [civ, 1, 0, civ, 1, civ, 0, 0, 0, 0, 0].map(u16::to_le_bytes);
+    std::sync::Arc::new(
+        aoe_simulation::civilisation::NativeBrowserContent::decode(bytes.as_flattened()).unwrap(),
+    )
+}
+
 #[wasm_bindgen_test]
 fn owner_review_untimed_native_arrows_use_level_pitch() {
     let arrow = NativeAnimation {
@@ -93,14 +101,6 @@ async fn placement_uses_the_players_age_and_architecture() {
     client.village.placement = Some(BuildingKind::House);
     client.pointer = Some(ScreenPoint { x: 256.0, y: 256.0 });
 
-    let roster = |civ: u16| {
-        // One owner seat and its civilisation, with five empty imported lists.
-        let bytes = [civ, 1, 0, civ, 1, civ, 0, 0, 0, 0, 0].map(u16::to_le_bytes);
-        std::sync::Arc::new(
-            aoe_simulation::civilisation::NativeBrowserContent::decode(bytes.as_flattened())
-                .unwrap(),
-        )
-    };
     let id = SceneUnitKind::building(crate::building_ui::age_sprite_slot(
         BuildingKind::House,
         1000,
@@ -169,5 +169,88 @@ async fn placement_uses_the_players_age_and_architecture() {
             [SceneUnitKind::imported_actor(slot, false, true).unwrap()]
         );
         assert_eq!(preview[1], [road]);
+    }
+}
+
+#[wasm_bindgen_test]
+async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() {
+    use aoe_assets::catalog::civilisations::BuildingArt;
+    use aoe_core::{EntityId, PlayerId, TileRect};
+    use aoe_protocol::{Age, BuildingKind, ConstructionState};
+
+    let scene = super::super::review_tests::contact_scene();
+    let mut client = super::super::review_tests::client(&scene).await;
+    client.units.clear();
+    let previous_roster = crate::building_ui::content::replace_native_roster(Some(roster(1)));
+    let previous_art =
+        crate::game_assets::replace_civilisation_art(Some(std::rc::Rc::new(CivilisationArt {
+            buildings: [72, 117]
+                .map(|id| BuildingArt {
+                    civ: 1,
+                    id,
+                    idle: Some(0),
+                    open: None,
+                    construction: None,
+                    death: None,
+                    rubble: None,
+                    damaged: Vec::new(),
+                })
+                .to_vec(),
+            animations: vec![NativeAnimation {
+                id: 100,
+                frames: 1,
+                source_frames: 1,
+                rows: 5,
+                frame_seconds: 0.0,
+                replay_seconds: 0.0,
+                scale: 1,
+            }],
+            ..Default::default()
+        })));
+
+    let mut observed = Vec::new();
+    for (kind, scene_kind) in [
+        (BuildingKind::PalisadeWall, SceneUnitKind::PalisadeWall),
+        (BuildingKind::StoneWall, SceneUnitKind::StoneWall),
+    ] {
+        for (dx, dy, facing) in [(0, 1, 0), (1, 0, 1), (1, -1, 3), (1, 1, 4)] {
+            client.village.buildings = [-1, 0, 1]
+                .into_iter()
+                .enumerate()
+                .map(|(index, offset)| GameplayBuildingState {
+                    id: EntityId(index as u32 + 10),
+                    player: PlayerId(0),
+                    kind,
+                    footprint: TileRect::from_xywh(282 + dx * offset, 603 + dy * offset, 1, 1),
+                    construction: ConstructionState::Complete,
+                    progress_permille: 1000,
+                    hp: 100,
+                    max_hp: 100,
+                    los: 1,
+                    food_remaining: None,
+                    production_queue: Vec::new(),
+                    last_hit: None,
+                    age: Age::Castle,
+                    flags: Default::default(),
+                    rally_point: None,
+                    farm_reseeds: 0,
+                    garrison: Vec::new(),
+                    bridge_span: None,
+                })
+                .collect();
+            let actual: Vec<_> = super::super::units(&client, &scene)
+                .into_iter()
+                .filter(|wall| (10..13).contains(&wall.id.0))
+                .map(|wall| (wall.kind, wall.facing))
+                .collect();
+            observed.push((kind, [dx, dy], actual, (scene_kind, facing)));
+        }
+    }
+    crate::game_assets::replace_civilisation_art(previous_art);
+    crate::building_ui::content::replace_native_roster(previous_roster);
+    client.canvas.remove();
+
+    for (kind, direction, actual, expected) in observed {
+        assert_eq!(actual, [expected; 3], "{kind:?} in direction {direction:?}");
     }
 }
