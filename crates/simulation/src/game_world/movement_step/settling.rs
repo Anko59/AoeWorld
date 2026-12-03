@@ -267,3 +267,121 @@ impl GameWorld {
         true
     }
 }
+
+/// Rings of tiles searched around a stranded body for walkable ground. A body
+/// is only ever a fraction of a tile off it; older saves and foundations can
+/// leave it a few tiles deep.
+const GROUND_RINGS: i32 = 8;
+
+impl GameWorld {
+    /// A land body whose centre stands on a tile it may not walk: pushed there
+    /// by an older build, or left there by a save. Every ordinary step from
+    /// such a tile is refused, so it would freeze.
+    pub(crate) fn stranded_off_ground(&self, index: usize) -> bool {
+        let unit = self.units[index].state;
+        if unit.kind.is_naval() || unit.hp == 0 || self.near_deck(unit.position) {
+            return false;
+        }
+        let tile = unit.position.tile_floor();
+        self.economy.blocked_tiles.contains(&tile)
+            || !self
+                .unit_tile_passable(unit.kind, tile, &|| false)
+                .unwrap_or(false)
+    }
+
+    /// The centre of the walkable tile nearest to `at`, searched ring by ring.
+    pub(crate) fn nearest_ground(
+        &self,
+        kind: crate::UnitKind,
+        at: WorldPosition,
+    ) -> Option<WorldPosition> {
+        let here = at.tile_floor();
+        for ring in 1..=GROUND_RINGS {
+            let mut best = None;
+            for dy in -ring..=ring {
+                for dx in -ring..=ring {
+                    if dx.abs() != ring && dy.abs() != ring {
+                        continue;
+                    }
+                    let tile = aoe_core::TileCoord::new(here.x + dx, here.y + dy);
+                    let Ok(centre) = WorldPosition::from_tile_center(tile) else {
+                        continue;
+                    };
+                    if !self.config.valid_ground_position(centre)
+                        || self.economy.blocked_tiles.contains(&tile)
+                        || !self
+                            .unit_tile_passable(kind, tile, &|| false)
+                            .unwrap_or(false)
+                    {
+                        continue;
+                    }
+                    let (x, y) = (
+                        i64::from(centre.x) - i64::from(at.x),
+                        i64::from(centre.y) - i64::from(at.y),
+                    );
+                    let key = (x * x + y * y, tile.y, tile.x);
+                    if best.is_none_or(|(old, _)| key < old) {
+                        best = Some((key, centre));
+                    }
+                }
+            }
+            if let Some((_, centre)) = best {
+                return Some(centre);
+            }
+        }
+        None
+    }
+
+    /// One walking step of a stranded body towards the nearest walkable tile,
+    /// at its own speed: it walks off, it is never placed. Its order stays.
+    /// False when it is not stranded or no ground is near.
+    pub(crate) fn step_onto_ground(&mut self, index: usize) -> bool {
+        if !self.stranded_off_ground(index) {
+            return false;
+        }
+        let unit = self.units[index].state;
+        let Some(goal) = self.nearest_ground(unit.kind, unit.position) else {
+            return false;
+        };
+        let (speed, denominator) = self.movement_speed(unit.kind, unit.player);
+        let budget = (speed / denominator).clamp(1, 512) as i32;
+        let next = crate::game_world::formation::group_step(unit.position, goal, budget);
+        if next == unit.position {
+            return false;
+        }
+        let stored = &mut self.units[index].state;
+        stored.previous_position = unit.position;
+        stored.position = next;
+        stored.facing = super::facing_for(
+            i64::from(next.x - unit.position.x),
+            i64::from(next.y - unit.position.y),
+            unit.facing,
+        );
+        let after = *stored;
+        self.track_unit_step(unit.id, unit.position.tile_floor(), &after);
+        let bucket = aoe_core::ChunkCoord::from_position(next);
+        if self.units[index].bucket != bucket {
+            self.move_bucket(index, bucket);
+        }
+        if unit.position.tile_floor() != next.tile_floor() {
+            self.update_unit_vision(unit.id);
+        }
+        // Its own leg now starts where it stands; a member's leg is its group's.
+        if self.units[index].formation.is_none()
+            && let Some(order) = self.units[index].order
+        {
+            self.units[index].order = Some(crate::MovementOrder {
+                origin: next,
+                segment_length: crate::game_path::segment_length(
+                    i64::from(order.waypoint.x - next.x),
+                    i64::from(order.waypoint.y - next.y),
+                )
+                .max(1),
+                travelled: 0,
+                speed_carry: 0,
+                ..order
+            });
+        }
+        true
+    }
+}

@@ -79,6 +79,9 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 15. **Engagement drops in cramped places** PLANNED. With many buildings, units, trees and chokepoints, the engagement
     rate "decreases a lot". Measure on asia-5.
 16. **Steward domains expand into unexplored land** PLANNED; limit them to explored tiles.
+17. **Units pushed onto unwalkable tiles get stuck** DONE (`movement/push-walkable`). "When walking in formation,
+    units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
+    checks the tile and body footprint; a body already off the ground walks back onto the nearest walkable tile.
 
 ## Owner playtest 12-02: priorities
 
