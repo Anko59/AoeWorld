@@ -153,7 +153,13 @@ pub(super) fn run(
 ) -> Result<BTreeMap<u64, Slice>, BoxError> {
     let scenario = super::scenarios::find(&plan.scenario)?;
     let mut counts = BTreeMap::new();
-    for from in scenario.spans_for(plan.ticks).iter().map(|span| span.from) {
+    // Two windows that start on the same tick share one count: one play.
+    let starts: BTreeSet<u64> = scenario
+        .spans_for(plan.ticks)
+        .iter()
+        .map(|span| span.from)
+        .collect();
+    for from in starts {
         let stop = from + slice;
         if stop > plan.ticks {
             continue;
