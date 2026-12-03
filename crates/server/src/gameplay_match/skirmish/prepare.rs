@@ -1,7 +1,7 @@
 use super::{Phase, StartRequest};
 use crate::{
     AppState,
-    gameplay_match::{MatchRules, fresh_seed, hex, play_ai_seats, saves},
+    gameplay_match::{MatchPaths, MatchRules, fresh_seed, hex, play_ai_seats, saves},
     maps,
 };
 use aoe_map::{EnvironmentPageProvider, MapPackage};
@@ -49,7 +49,7 @@ pub(super) async fn prepare(
         humans,
         (rules, placed.clone()),
         cancelled.clone(),
-        state.map_package_directory.clone(),
+        MatchPaths::from_state(state),
     )
     .await?;
     tracing::info!(

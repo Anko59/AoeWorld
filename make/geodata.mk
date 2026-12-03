@@ -1,6 +1,10 @@
 geodata-bootstrap:
 	@$(GEODATA_RUN) cargo run --locked -p aoe-geodata --bin aoe-map-worker -- bootstrap
 
+.PHONY: geodata-cities
+geodata-cities:
+	@$(GEODATA_RUN) cargo run --locked -p aoe-geodata --bin aoe-map-worker -- cities
+
 geodata-verify:
 	@$(GEODATA_RUN) cargo run --locked -p aoe-geodata --bin aoe-map-worker -- verify
 
