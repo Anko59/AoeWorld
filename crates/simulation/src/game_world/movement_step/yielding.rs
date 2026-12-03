@@ -1,4 +1,4 @@
-//! A settled friendly body steps aside for a blocked group member, as AoE2 units
+//! A settled friendly body steps aside for a blocked mover, as AoE2 units
 //! nudge an idle friend. The mover asks; the bodies in its way walk clear of its
 //! line, wait for it to pass and walk back only if they hold a slot. A body yields
 //! once per cooldown and nobody else wakes up: its group stays settled and arrived.
@@ -10,6 +10,12 @@ use std::collections::BTreeMap;
 /// Blocked ticks before a mover asks, and how often it asks after that.
 /// Every count here is in reference ticks (`WorldConfig::ticks`).
 const ASK_AFTER: u16 = 120;
+/// A lone mover asks once its friendly squeeze has been granted and still not
+/// moved it (`settling::PASS_AFTER_TICKS`): an idle friend is not a wall.
+const LONE_ASK_AFTER: u16 = super::settling::PASS_AFTER_TICKS;
+/// Chebyshev subunits within which a lone mover's goal counts as its arrival
+/// (two tiles), so a body standing on it is asked to step off.
+const GOAL_REACH: u32 = 2048;
 const ASK_EVERY: u64 = 8;
 const ASKS_PER_TICK: usize = 8;
 const BODIES_PER_ASK: usize = 2;
@@ -39,6 +45,8 @@ pub(crate) struct Yielding {
     /// When the current phase ends.
     until: u64,
     asked: u64,
+    /// The mover that asked: another mover may ask a resting body again.
+    by: EntityId,
 }
 
 #[derive(Debug, Default)]
@@ -64,17 +72,23 @@ impl Yields {
             }
             hash.update(&entry.until.to_le_bytes());
             hash.update(&entry.asked.to_le_bytes());
+            hash.update(&entry.by.0.to_le_bytes());
         }
     }
 }
 
 impl GameWorld {
-    /// Called once per blocked tick. Only group members ask: a lone unit keeps
-    /// its own bounded give-up rule.
+    /// Called once per blocked tick. A group member asks late, after its own
+    /// files had their chance; a lone mover asks once its friendly squeeze has
+    /// not moved it, so an idle friend never plugs a work spot or a lane.
     pub(super) fn note_blocked_for_yield(&mut self, index: usize, blocked: u16) {
         let id = self.units[index].state.id;
-        if blocked >= ASK_AFTER
-            && self.units[index].formation.is_some()
+        let after = if self.units[index].formation.is_some() {
+            ASK_AFTER
+        } else {
+            LONE_ASK_AFTER
+        };
+        if blocked >= after
             && (self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(ASK_EVERY))
         {
             self.yields.asks.push(id);
@@ -110,38 +124,68 @@ impl GameWorld {
         (heading != (0, 0)).then_some(heading)
     }
 
-    /// The nearest bodies ahead of the mover that are free to step aside.
+    /// A lone mover's nearby end point: the body standing on it must clear it,
+    /// not only the line towards it, or the arrival stays plugged for good.
+    fn yield_goal(&self, index: usize) -> Option<WorldPosition> {
+        let stored = &self.units[index];
+        let goal = stored
+            .order
+            .filter(|_| stored.formation.is_none())?
+            .destination;
+        let at = stored.state.position;
+        (at.x.abs_diff(goal.x).max(at.y.abs_diff(goal.y)) <= GOAL_REACH).then_some(goal)
+    }
+
+    /// The nearest bodies ahead of the mover, or on its nearby end point, that
+    /// are free to step aside.
     fn bodies_in_the_way(&self, index: usize, heading: (i64, i64)) -> Vec<usize> {
         let mover = self.units[index].state;
         let radius = mover.kind.collision_radius();
         let reach = radius + self.collisions.maximum_radii()[0] + IN_THE_WAY as i32;
         let mut found: Vec<(i64, EntityId, usize)> = Vec::new();
-        self.collisions.blocked(
-            (mover.position, reach),
-            false,
-            self.tick.0.wrapping_add(u64::from(mover.id.0)),
-            &self.group_work,
-            |id| {
-                let at = self.collisions.unit_index(id);
-                let other = &self.units[at].state;
-                let (x, y) = (
-                    i64::from(other.position.x - mover.position.x),
-                    i64::from(other.position.y - mover.position.y),
-                );
-                let contact = i64::from(radius + other.kind.collision_radius()) + IN_THE_WAY;
-                let squared = x * x + y * y;
-                if id != mover.id
-                    && other.player == mover.player
-                    && squared < contact * contact
-                    && x * heading.0 + y * heading.1 > 0
-                    && self.may_yield(at)
-                {
-                    found.push((squared, id, at));
-                }
-                false
-            },
-            |_| false,
-        );
+        let goal = self.yield_goal(index);
+        let centres = [Some(mover.position), goal.filter(|&g| g != mover.position)];
+        for (ahead, centre) in centres.into_iter().enumerate() {
+            let Some(centre) = centre else {
+                continue;
+            };
+            self.collisions.blocked(
+                (centre, reach),
+                false,
+                self.tick.0.wrapping_add(u64::from(mover.id.0)),
+                &self.group_work,
+                |id| {
+                    let at = self.collisions.unit_index(id);
+                    let other = &self.units[at].state;
+                    let (x, y) = (
+                        i64::from(other.position.x - mover.position.x),
+                        i64::from(other.position.y - mover.position.y),
+                    );
+                    let (cx, cy) = (
+                        i64::from(other.position.x - centre.x),
+                        i64::from(other.position.y - centre.y),
+                    );
+                    let contact = i64::from(radius + other.kind.collision_radius());
+                    // Ahead of the mover with a margin; on the goal, its body.
+                    let near = if ahead == 0 {
+                        let contact = contact + IN_THE_WAY;
+                        cx * cx + cy * cy < contact * contact && x * heading.0 + y * heading.1 > 0
+                    } else {
+                        cx * cx + cy * cy < contact * contact
+                    };
+                    if id != mover.id
+                        && other.player == mover.player
+                        && near
+                        && found.iter().all(|&(_, seen, _)| seen != id)
+                        && self.may_yield(at)
+                    {
+                        found.push((x * x + y * y, id, at));
+                    }
+                    false
+                },
+                |_| false,
+            );
+        }
         found.sort_unstable_by_key(|&(squared, id, _)| (squared, id));
         found.truncate(BODIES_PER_ASK);
         found.into_iter().map(|(_, _, at)| at).collect()
@@ -164,6 +208,13 @@ impl GameWorld {
         };
         let clear = i64::from(from.kind.collision_radius() + body.kind.collision_radius()) + 32;
         let base = (clear - lateral.abs()).max(0);
+        let goal = self.yield_goal(mover);
+        let off_goal = |spot: WorldPosition| {
+            goal.is_none_or(|g| {
+                let (x, y) = (i64::from(spot.x - g.x), i64::from(spot.y - g.y));
+                x * x + y * y >= clear * clear
+            })
+        };
         for extra in [0, 256, 512, 768, 1024] {
             for along in [0, 384, -384, 768, -768] {
                 let out = (base + extra) * side;
@@ -172,6 +223,7 @@ impl GameWorld {
                     body.position.y + ((heading.0 * out + heading.1 * along) / length) as i32,
                 );
                 if spot != body.position
+                    && off_goal(spot)
                     && self.body_position_clear(body.kind, spot)
                     && !self.economy.blocked_tiles.contains(&spot.tile_floor())
                     && self
@@ -199,9 +251,17 @@ impl GameWorld {
             let Some(heading) = self.yield_heading(index) else {
                 continue;
             };
+            let by = self.units[index].state.id;
             for at in self.bodies_in_the_way(index, heading) {
                 let id = self.units[at].state.id;
-                if self.yields.active.contains_key(&id) {
+                // A body still walking aside or back keeps its answer; one at
+                // rest that now blocks someone else steps aside again.
+                if self
+                    .yields
+                    .active
+                    .get(&id)
+                    .is_some_and(|entry| entry.phase != Phase::Rest || entry.by == by)
+                {
                     continue;
                 }
                 let Some(to) = self.yield_spot(at, index, heading) else {
@@ -215,6 +275,7 @@ impl GameWorld {
                         home: self.units[at].state.position,
                         until: self.tick.0 + self.config.ticks(ASIDE_TICKS),
                         asked: self.tick.0,
+                        by,
                     },
                 );
             }
