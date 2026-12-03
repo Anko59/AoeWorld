@@ -142,8 +142,8 @@ alias. The content-addressed compiler object cache can still be reused.
 
 ## Current save format
 
-Save envelope 54 retains the match statistics checkpoint and sealed journal
-cursor. World snapshot 60 retains each seat's recent chat and the next message
+Save envelope 55 retains the match statistics checkpoint and sealed journal
+cursor. World snapshot 61 retains each seat's recent chat and the next message
 ID, Allied Victory choices, relic winners, active allied flares, diplomatic
 notices, civilisation rules, territorial offices, Vassal settings, and delivery
 histories. It also retains the native blast research active when an in-flight
