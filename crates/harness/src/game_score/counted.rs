@@ -1,11 +1,18 @@
 //! Instructions counted by Callgrind in a short slice of every measured window (#1109, step 4b).
 //!
 //! Wall time on a shared runner is noise; an instruction count is not. A scenario is played once
-//! more, at one worker, under `valgrind --tool=callgrind` with counting off. Valgrind runs the code
-//! about seven times slower even then, and a counted tick about fifty times slower (measured on a
-//! late game, 2026-11-30). So only the first `slice` ticks of each window are counted, the ticks
-//! alone: the observer and the person between them are not. At the end of a slice the child dumps
-//! the count under the window's first tick, and the parent reads the dumps back.
+//! more, at one worker, under `valgrind --tool=callgrind` with instrumentation off. Valgrind runs
+//! the code about seven times slower even then, and a counted tick about fifty times slower
+//! (measured on a late game, 2026-11-30). So only the first `slice` ticks of each window are
+//! counted, the ticks alone: the observer and the person between them are not.
+//!
+//! Every thread counts (#1109 step 10). The tick does its work on the runtime's blocking threads
+//! and the rayon pool, not on the thread that runs the loop: until 2026-12-03 only the loop's
+//! thread counted (Callgrind's collect switch is per thread), so the row was the loop's glue. Now
+//! the counters of every thread are zeroed before each counted tick and dumped after it, one file
+//! per thread (`--separate-threads=yes`); what runs between two ticks is zeroed with the next. The
+//! parent adds the dumps up by window: every thread, and the loop's thread (Callgrind's thread 1)
+//! apart.
 use super::BoxError;
 use super::plan::Plan;
 use gungraun::client_requests::callgrind;
@@ -22,8 +29,12 @@ use std::{
 pub(super) struct Counted {
     /// Ticks counted, from the window's first.
     pub slice_ticks: u64,
+    /// Every thread.
     pub instructions: u64,
     pub per_tick: u64,
+    /// The thread that runs the loop only: what the row counted until 2026-12-03.
+    #[serde(default)]
+    pub per_tick_main: Option<u64>,
     /// Per tick and per unit alive when the slice began: "the game does more" divided out.
     pub per_tick_per_unit: Option<u64>,
     /// The same slice counted in a second, separate play, when the run asked for one: the proof
@@ -68,33 +79,32 @@ impl Slices {
         self.units = units;
     }
 
-    /// Before tick `n`: a slice may open; counting is on for the tick if one is open.
+    /// Before tick `n`: a slice may open; every thread's counters start from zero for the tick.
     pub(super) fn before(&mut self, n: u64) {
         if self.opens(n) {
             self.open = Some(n - 1);
             if self.live {
                 callgrind::start_instrumentation();
-                callgrind::zero_stats();
             }
         }
         if self.open.is_some() && self.live {
-            callgrind::toggle_collect();
+            callgrind::zero_stats();
         }
     }
 
-    /// After tick `n`: counting goes off, and the slice is dumped when it is complete.
+    /// After tick `n`: the tick's counts of every thread are dumped, and instrumentation goes off
+    /// when the slice is complete.
     pub(super) fn after(&mut self, n: u64) {
         let Some(from) = self.open else {
             return;
         };
-        if self.live {
-            callgrind::toggle_collect();
+        if self.live
+            && let Ok(name) = CString::new(format!("window-{from}-units-{}-tick-{n}", self.units))
+        {
+            callgrind::dump_stats_at(name);
         }
         if n == from + self.slice {
             if self.live {
-                if let Ok(name) = CString::new(format!("window-{from}-units-{}", self.units)) {
-                    callgrind::dump_stats_at(name);
-                }
                 callgrind::stop_instrumentation();
             }
             self.open = None;
@@ -102,13 +112,15 @@ impl Slices {
     }
 }
 
-/// The window's first tick, its count and the units alive when the slice began, from one dump.
+/// The window's first tick, one thread's count of one tick and the units alive when the slice
+/// began, from one dump.
 pub(super) fn parse(text: &str) -> Option<(u64, u64, u64)> {
     let mut named = None;
     let mut total = None;
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("desc: Trigger: Client Request: window-") {
-            let (from, units) = rest.trim().split_once("-units-")?;
+            let (from, rest) = rest.trim().split_once("-units-")?;
+            let units = rest.split_once("-tick-").map_or(rest, |(units, _)| units);
             named = Some((from.parse().ok()?, units.parse().ok()?));
         } else if let Some(rest) = line
             .strip_prefix("totals:")
@@ -121,6 +133,38 @@ pub(super) fn parse(text: &str) -> Option<(u64, u64, u64)> {
     Some((from, total?, units))
 }
 
+/// One window's slice, added up over its ticks.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Slice {
+    /// Every thread.
+    pub all: u64,
+    /// The thread that runs the loop (Callgrind's thread 1).
+    pub main: u64,
+    /// Units alive when the slice began.
+    pub units: u64,
+}
+
+/// Callgrind's thread number of a dump file, the digits after its last `-`; 1 when the run did
+/// not separate threads.
+fn thread_of(file: &str) -> u64 {
+    file.rsplit_once('-')
+        .and_then(|(_, thread)| thread.parse().ok())
+        .unwrap_or(1)
+}
+
+/// Adds one dump (`file`, its `text`) to the slices.
+pub(super) fn add(slices: &mut BTreeMap<u64, Slice>, file: &str, text: &str) {
+    let Some((from, total, units)) = parse(text) else {
+        return;
+    };
+    let slice = slices.entry(from).or_default();
+    slice.all += total;
+    if thread_of(file) == 1 {
+        slice.main += total;
+    }
+    slice.units = units;
+}
+
 /// Plays `plan` at one worker under Callgrind, counting `slice` ticks from each window's start:
 /// the counts and the units alive at each slice's start, by the window's first tick. Dumps are
 /// named from `prefix` in `directory`.
@@ -129,7 +173,7 @@ pub(super) fn run(
     slice: u64,
     directory: &Path,
     prefix: &str,
-) -> Result<BTreeMap<u64, (u64, u64)>, BoxError> {
+) -> Result<BTreeMap<u64, Slice>, BoxError> {
     let base = directory.join(format!("{prefix}callgrind.out"));
     let scenario = super::scenarios::find(&plan.scenario)?;
     // The play stops after the last slice: what follows would only be slow and is not counted.
@@ -149,7 +193,8 @@ pub(super) fn run(
         .args([
             "--tool=callgrind",
             "--instr-atstart=no",
-            "--collect-atstart=no",
+            "--collect-atstart=yes",
+            "--separate-threads=yes",
             &format!("--callgrind-out-file={}", base.display()),
         ])
         .arg(std::env::current_exe()?)
@@ -170,12 +215,13 @@ pub(super) fn run(
     let mut counts = BTreeMap::new();
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
-        let dump = path
-            .file_name()
-            .and_then(|file| file.to_str())
-            .is_some_and(|file| file.starts_with(&format!("{name}.")));
-        if dump && let Some((from, total, units)) = parse(&fs::read_to_string(&path)?) {
-            counts.insert(from, (total, units));
+        let Some(file) = path.file_name().and_then(|file| file.to_str()) else {
+            continue;
+        };
+        if file.starts_with(&format!("{name}.")) {
+            add(&mut counts, file, &fs::read_to_string(&path)?);
+            // A dump per tick and thread: read once, it is not kept.
+            fs::remove_file(&path)?;
         }
     }
     Ok(counts)
@@ -206,19 +252,20 @@ pub(super) fn count(
             continue;
         };
         for window in &mut first.windows {
-            let Some(&(instructions, units)) = counts.get(&window.from_tick) else {
+            let Some(&counted) = counts.get(&window.from_tick) else {
                 continue;
             };
             let ticks = slice.min(window.to_tick - window.from_tick).max(1);
-            let per_tick = instructions / ticks;
+            let per_tick = counted.all / ticks;
             window.cost.counted = Some(Counted {
                 slice_ticks: ticks,
-                instructions,
+                instructions: counted.all,
                 per_tick,
-                per_tick_per_unit: per_tick.checked_div(units),
+                per_tick_main: Some(counted.main / ticks),
+                per_tick_per_unit: per_tick.checked_div(counted.units),
                 again: again
                     .as_ref()
-                    .and_then(|again| again.get(&window.from_tick).map(|&(count, _)| count)),
+                    .and_then(|again| again.get(&window.from_tick).map(|counted| counted.all)),
             });
         }
     }
@@ -231,8 +278,22 @@ mod tests {
 
     #[test]
     fn a_dump_names_its_window_and_its_total() {
-        let text = "version: 1\ncreator: callgrind-3.19.0\ncmd: x\npart: 2\n\ndesc: I1 cache: \ndesc: Timerange: Basic block 1 - 2\ndesc: Trigger: Client Request: window-600-units-9600\n\npositions: line\nevents: Ir\nsummary: 123456\n\nfn=main\n0 5\ntotals: 123456\n";
+        let text = "version: 1\ncreator: callgrind-3.19.0\ncmd: x\npart: 2\n\ndesc: I1 cache: \ndesc: Timerange: Basic block 1 - 2\ndesc: Trigger: Client Request: window-600-units-9600-tick-601\n\npositions: line\nevents: Ir\nsummary: 123456\n\nfn=main\n0 5\ntotals: 123456\n";
         assert_eq!(parse(text), Some((600, 123_456, 9_600)));
+        // Each tick of each thread is its own dump: the window adds them up, the loop's thread
+        // (Callgrind's thread 1) apart.
+        let mut slices = BTreeMap::new();
+        add(&mut slices, "x-callgrind.out.1-01", text);
+        add(&mut slices, "x-callgrind.out.1-03", text);
+        add(&mut slices, "x-callgrind.out.2-01", text);
+        assert_eq!(
+            slices[&600],
+            Slice {
+                all: 3 * 123_456,
+                main: 2 * 123_456,
+                units: 9_600
+            }
+        );
         assert_eq!(
             parse("desc: Trigger: Program termination\ntotals: 7\n"),
             None
