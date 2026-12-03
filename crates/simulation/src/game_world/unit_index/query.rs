@@ -37,6 +37,13 @@ impl GameWorld {
         });
     }
 
+    /// True when a unit that is not embarked stands on `rect`.
+    pub(in crate::game_world) fn any_unit_in_rect(&self, rect: TileRect) -> bool {
+        let mut found = false;
+        self.visit_units_in_rect(rect, |_| found = true);
+        found
+    }
+
     fn unit_in_rect(&self, id: EntityId, bounds: WorldRect) -> Option<&GameUnit> {
         let unit = &self.units[*self.lookup.get(&id)?].state;
         (!self.embarked(id) && bounds.contains(unit.position)).then_some(unit)
