@@ -1,7 +1,8 @@
 {
  "doc": "Every number the game section of the performance comment shows, in this order (instruction costs first, effects, runner timings last), and the numbers it hides on purpose. Recipe: docs/scale/benchmark-rows.md.",
  "rows": [
-  {"path": "cost.counted.per_tick", "label": "instructions per tick (Callgrind, the first ticks of the window)", "kind": "cost", "better": "lower"},
+  {"path": "cost.counted.per_tick", "label": "instructions per tick, all threads (Callgrind, the first ticks of the window)", "kind": "cost", "better": "lower"},
+  {"path": "cost.counted.per_tick_main", "label": "instructions per tick, the loop's thread only (the tick works on other threads)", "kind": "cost", "better": "neither"},
   {"path": "cost.counted.per_tick_per_unit", "label": "instructions per tick per unit alive", "kind": "cost", "better": "lower"},
   {"path": "cost.counted.slice_ticks", "label": "ticks counted under Callgrind", "kind": "cost", "better": "neither"},
   {"path": "efficiency.per_arrival", "label": "cost per arrival", "kind": "cost", "better": "lower", "declare": "cost-per-arrival"},
