@@ -196,3 +196,52 @@ fn site_record_uses_each_buildings_observed_age() {
         assert_eq!(site_record(&b, aoe_core::PlayerId(0), [0; 3])[8], id);
     }
 }
+
+#[wasm_bindgen_test]
+fn far_buildings_use_their_owners_architecture_and_observed_age() {
+    use crate::{
+        building_ui::content::replace_native_roster, game_assets::replace_civilisation_art,
+    };
+    use aoe_assets::catalog::civilisations::{BuildingArt, CivilisationArt};
+    use aoe_core::PlayerId;
+    use aoe_protocol::{Age, BuildingKind};
+    use aoe_simulation::civilisation::NativeBrowserContent;
+
+    // Two seats and their matching civilisation records, with empty native rosters.
+    let bytes = [
+        6_u16, 2, 0, 6, 1, 28, 2, 6, 0, 0, 0, 0, 0, 28, 0, 0, 0, 0, 0,
+    ]
+    .map(u16::to_le_bytes);
+    let roster = NativeBrowserContent::decode(bytes.as_flattened()).unwrap();
+    let previous_roster = replace_native_roster(Some(std::sync::Arc::new(roster)));
+    let art = CivilisationArt {
+        buildings: [(6, 463, 10), (6, 464, 11), (28, 463, 20), (28, 464, 21)]
+            .into_iter()
+            .map(|(civ, id, clip)| BuildingArt {
+                civ,
+                id,
+                idle: Some(clip),
+                open: None,
+                construction: None,
+                death: None,
+                rubble: None,
+                damaged: Vec::new(),
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let previous_art = replace_civilisation_art(Some(std::rc::Rc::new(art)));
+    let mut building = super::buildings::building(77);
+    building.kind = BuildingKind::House;
+    let keys = [0, 1].map(|seat| {
+        building.player = PlayerId(seat);
+        [Age::Feudal, Age::Castle].map(|age| {
+            building.age = age;
+            crate::playground::game::strategic::site_record(&building, PlayerId(0), [0; 3])[8]
+        })
+    });
+    replace_civilisation_art(previous_art);
+    replace_native_roster(previous_roster);
+
+    assert_eq!(keys, [[65546.0, 65547.0], [65556.0, 65557.0]]);
+}

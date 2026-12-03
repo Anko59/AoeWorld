@@ -117,8 +117,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
     in the 256-unit chart.
 15. Every new unit shows its own icon in the far view.
-16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
-    age for the placement preview. Far-view building art is still open.
+16. Placement previews and far-view building thumbnails use the building owner’s architecture and age.
+    The far view uses the last observed age for buildings remembered through fog.
 
 ### Map and naming (IN FLIGHT, `map/playtest-1202`)
 
