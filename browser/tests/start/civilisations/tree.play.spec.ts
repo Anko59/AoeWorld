@@ -16,6 +16,8 @@ const range = {
   kind: "building",
   age: 2,
   node_type: "BuildingTech",
+  link: 12,
+  link_kind: "BuildingTech",
 };
 const spear = {
   id: 93,
@@ -45,6 +47,32 @@ const unrelated = {
   link: 93,
   link_kind: "BuildingTech",
 };
+const dock = { ...barracks, id: 45, name: "Dock" };
+const blacksmith = { ...range, id: 103, name: "Blacksmith", link: null };
+const fishTrap = {
+  ...dock,
+  id: 199,
+  name: "Fish Trap",
+  building: dock.id,
+  age: 2,
+  node_type: "BuildingNonTech",
+};
+const fletching = {
+  ...unrelated,
+  id: 199,
+  name: "Fletching",
+  building: blacksmith.id,
+  age: 2,
+  link: null,
+};
+const fishingLines = {
+  ...fletching,
+  id: 906,
+  name: "Fishing Lines",
+  building: dock.id,
+  link: fishTrap.id,
+  link_kind: "Research",
+};
 
 test("maps DE icons and typed upgrade lines to building rows and age columns", async ({
   page,
@@ -63,6 +91,11 @@ test("maps DE icons and typed upgrade lines to building rows and age columns", a
     pike,
     unrelated,
     { ...spear, building: 87, name: "Guard Spearman" },
+    dock,
+    blacksmith,
+    fishTrap,
+    fletching,
+    fishingLines,
   ];
   await page.route("**/civilisations", (route) =>
     route.fulfill({ json: roster }),
@@ -139,7 +172,25 @@ test("maps DE icons and typed upgrade lines to building rows and age columns", a
   const to = await target.getAttribute("data-node");
   const links = tree.locator(".technology-links > path");
   const curve = tree.locator(`path[data-from="${from}"][data-to="${to}"]`);
-  await expect(links).toHaveCount(1);
+  const tile = (name: string) =>
+    tree
+      .locator(".technology-tile")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  await expect(tile("Fishing Lines")).toHaveAttribute(
+    "title",
+    /Linked from Fish Trap/,
+  );
+  const fishTrapKey = await tile("Fish Trap").getAttribute("data-node");
+  const fishingLinesKey = await tile("Fishing Lines").getAttribute("data-node");
+  const dockCurve = tree.locator(
+    `path[data-from="${fishTrapKey}"][data-to="${fishingLinesKey}"]`,
+  );
+  await expect(dockCurve).toHaveCount(1);
+  await expect(tile("Archery Range")).toHaveAttribute(
+    "title",
+    /Linked from Barracks/,
+  );
+  await expect(links).toHaveCount(3);
   await expect(curve).toHaveAttribute("d", /^M.+H.+V.+H/);
   const before = await curve.getAttribute("d");
   expect(before).toBeTruthy();
@@ -155,7 +206,7 @@ test("maps DE icons and typed upgrade lines to building rows and age columns", a
   await expect(curve).toHaveAttribute("data-unavailable", "");
   await dialog.getByLabel("Show unavailable").uncheck();
   await expect(target).toHaveCount(0);
-  await expect(links).toHaveCount(0);
+  await expect(links).toHaveCount(2);
   await dialog.getByLabel("Show unavailable").check();
   await dialog.getByLabel("Search tree").fill("Pikeman");
   await expect(target).toBeVisible();

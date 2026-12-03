@@ -5,14 +5,21 @@ const unique = choices => choices.length === 1 ? choices[0] : undefined;
 function linkedParent(node, candidates) {
   const older = candidates.filter(parent => parent.key !== node.key && parent.age <= node.age);
   const exact = older.filter(parent => parent.node_type === node.link_kind);
-  if (exact.length) return unique(exact.filter(parent => parent.site === node.site)) ?? unique(exact);
+  const atSite = parent => parent.site === node.site;
+  const exactHere = exact.filter(atSite);
+  if (exactHere.length) return unique(exactHere);
+  if (node.kind === 'building' && exact.length) return unique(exact);
+  // DE also uses Research links for upgrades to non-tech structures at that site.
+  if (node.kind === 'tech' && node.link_kind === 'Research') {
+    return unique(older.filter(parent => atSite(parent) && parent.node_type === 'BuildingNonTech'));
+  }
   // Some DE entries describe a research or a non-tech structure as BuildingTech.
   // Require the same site for research. Units and research share numeric IDs.
   if (node.link_kind === 'BuildingTech') {
     return unique(older.filter(parent => parent.kind === 'building' &&
-      (parent.site === node.site || node.kind === 'building')))
+      (atSite(parent) || node.kind === 'building')))
       ?? unique(older.filter(parent => parent.kind === 'tech' &&
-        node.kind === 'tech' && parent.site === node.site));
+        node.kind === 'tech' && atSite(parent)));
   }
   if (node.link_kind === 'BuildingNonTech' && node.kind === 'building') {
     return unique(older.filter(parent => parent.kind === 'building'));
