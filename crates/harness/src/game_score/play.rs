@@ -110,6 +110,14 @@ impl Game {
         )))
     }
 
+    /// Turns the plan's probe row on (`Unwatched`).
+    async fn probe(&mut self, probe: aoe_simulation::UnwatchedProbe) {
+        match self {
+            Self::Match(game) => game.gameplay().set_unwatched_probe(probe).await,
+            Self::Staged { world, .. } => world.set_unwatched_probe(probe),
+        }
+    }
+
     /// One tick; the hits it landed, as (attacker, target) ids, in a staged world.
     async fn tick(&mut self) -> Vec<(u32, u32)> {
         match self {
@@ -177,6 +185,7 @@ impl Game {
 async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measurement, BoxError> {
     let started = Instant::now();
     let mut game = Game::start(plan, scenario).await?;
+    game.probe(plan.unwatched.probe()).await;
     let setup_seconds = started.elapsed().as_secs_f64();
     let tick_hz = game.look(|world| world.config().tick_hz).await;
     let mut recorder = Recorder::new(plan.seats, tick_hz);

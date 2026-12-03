@@ -36,11 +36,13 @@ impl GameWorld {
         chased.dedup();
         self.combat.chased = chased;
         movers.retain(|&id| {
-            let rides = self
-                .lookup
-                .get(&id)
-                .copied()
-                .is_some_and(|index| self.ride(index, changed));
+            // A probe row keeps unwatched riders still too.
+            let rides = !self.unwatched_still()
+                && self
+                    .lookup
+                    .get(&id)
+                    .copied()
+                    .is_some_and(|index| self.ride(index, changed));
             let park = rides || self.park_unseen(id, false);
             if park {
                 parked.push(id);
@@ -62,8 +64,9 @@ impl GameWorld {
         let id = self.units[index].state.id;
         let phase = self.units[index].formation.unwrap_or(id);
         !self.vision.human_seats.is_empty()
-            && !(self.tick.0 + u64::from(phase.0))
-                .is_multiple_of(self.config.ticks(self.stride_of(phase)))
+            && (self.unwatched_still()
+                || !(self.tick.0 + u64::from(phase.0))
+                    .is_multiple_of(self.config.ticks(self.stride_of(phase))))
             && self.unseen_bystander(index)
     }
 
@@ -112,8 +115,9 @@ impl GameWorld {
     /// members fight or walk on their own and never read those targets.
     pub(crate) fn group_sits_out(&self, leader: EntityId, group: &Group) -> bool {
         !self.vision.human_seats.is_empty()
-            && !(self.tick.0 + u64::from(leader.0))
-                .is_multiple_of(self.config.ticks(self.stride_of(leader)))
+            && (self.unwatched_still()
+                || !(self.tick.0 + u64::from(leader.0))
+                    .is_multiple_of(self.config.ticks(self.stride_of(leader))))
             && group.members.iter().filter(|m| !m.detached).all(|m| {
                 // A member on this leader's phase has just passed its stride
                 // test above: only its own sight is left to ask (the repeated

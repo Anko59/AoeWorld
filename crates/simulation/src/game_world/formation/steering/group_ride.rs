@@ -17,6 +17,7 @@ impl GameWorld {
     /// its end.
     pub(crate) fn group_rides(&self, leader: EntityId, group: &Group) -> bool {
         !self.vision.human_seats.is_empty()
+            && !self.unwatched_still()
             && !group.settled
             && !group.attack_move
             && group.breach.is_none()

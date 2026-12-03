@@ -180,6 +180,9 @@ every 30 ticks. Every 300 ticks it moves its four lowest-id units to where it lo
 follows the tick number and its order budget counts game ticks, so two runs stay one game.
 The messages are encoded after the timed tick, since a socket encodes on its own task.
 The other 99 seats are the Rust AI.
+`--unwatched still` (row 3 of #1370) keeps every unit outside that view in place;
+`--unwatched no-economy` (row 4) also stops the economy of land outside it: no Steward visit,
+no villager job, no villager route. Probes only, never a real game.
 
 ## Reading the files
 
