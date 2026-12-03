@@ -217,3 +217,82 @@ fn upgraded_save_uses_the_native_types_and_keeps_its_statistics_archive() {
     assert_eq!(fs::read(&source).unwrap(), legacy_bytes);
     assert_eq!(fs::read(source.with_extension("json")).unwrap(), json);
 }
+
+#[test]
+fn a_save_52_export_gains_only_the_navy_checkpoint() {
+    let staging = tempfile::tempdir().unwrap();
+    let source = staging.path().join("old.save");
+    let upgrade = staging.path().join("new");
+    let intermediate = staging.path().join("old.cbor");
+    let legacy_bytes = b"sentinel from the pinned save writer";
+    fs::write(&source, legacy_bytes).unwrap();
+    let archive = source.with_extension("statistics");
+    fs::create_dir(&archive).unwrap();
+    fs::write(archive.join("history"), b"last game's history").unwrap();
+    let mut snapshot = GameWorld::new(WorldConfig::new(64, 64, Seed(3)).unwrap())
+        .unwrap()
+        .snapshot([0; 32])
+        .unwrap();
+    snapshot.tick = 123;
+    snapshot.version = 58;
+    let mut world = Value::serialized(&snapshot).unwrap();
+    world.as_map_mut().unwrap().retain(|(key, _)| {
+        !key.as_text()
+            .is_some_and(|name| defaults::SINCE_58.contains(&name))
+    });
+    let legacy = Value::Map(vec![
+        ("version".into(), 52u16.into()),
+        ("seats".into(), Value::Array(Vec::new())),
+        ("world".into(), world),
+        ("history".into(), Value::Null),
+    ]);
+    let card = SaveCard {
+        id: "old".to_owned(),
+        name: "Original".to_owned(),
+        saved_at: 52,
+        tick: 123,
+        game_seconds: 6,
+        map_hash: "ab".repeat(32),
+        opponents: 0,
+        units: 0,
+        buildings: 0,
+        bytes: legacy_bytes.len() as u64,
+        save_ms: 52,
+    };
+    let json = serde_json::to_vec(&card).unwrap();
+    fs::write(source.with_extension("json"), &json).unwrap();
+    let portable = Value::Map(vec![
+        ("schema".into(), 1u16.into()),
+        ("save".into(), legacy),
+        ("card".into(), Value::serialized(&card).unwrap()),
+        (
+            "source_checksum".into(),
+            Value::serialized(blake3::hash(legacy_bytes).as_bytes()).unwrap(),
+        ),
+    ]);
+    ciborium::into_writer(&portable, fs::File::create(&intermediate).unwrap()).unwrap();
+
+    fs::write(&source, vec![0; legacy_bytes.len()]).unwrap();
+    assert!(super::import_legacy_save(&intermediate, &source, &upgrade).is_err());
+    assert!(!upgrade.exists());
+    fs::write(&source, legacy_bytes).unwrap();
+
+    let upgraded = super::import_legacy_save(&intermediate, &source, &upgrade).unwrap();
+    let bytes = fs::read(&upgraded).unwrap();
+    let (loaded, trailing) = postcard::take_from_bytes::<SaveFile>(&bytes).unwrap();
+    assert!(trailing.is_empty());
+    assert_eq!(loaded.version, aoe_server::SAVE_VERSION);
+    assert_eq!(loaded.world.version, aoe_simulation::WORLD_SNAPSHOT_VERSION);
+    assert_eq!(loaded.world.tick, 123);
+    let card: SaveCard =
+        serde_json::from_slice(&fs::read(upgraded.with_extension("json")).unwrap()).unwrap();
+    assert_eq!(card.tick, loaded.world.tick);
+    assert_eq!(card.bytes, bytes.len() as u64);
+    assert_eq!(
+        fs::read(upgrade.join("old.statistics/history")).unwrap(),
+        b"last game's history"
+    );
+    assert!(super::import_legacy_save(&intermediate, &source, &upgrade).is_err());
+    assert_eq!(fs::read(&source).unwrap(), legacy_bytes);
+    assert_eq!(fs::read(source.with_extension("json")).unwrap(), json);
+}

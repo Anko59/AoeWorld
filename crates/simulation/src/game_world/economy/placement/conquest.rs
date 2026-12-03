@@ -33,6 +33,9 @@ impl GameWorld {
             self.economy.town_bells.remove(&id);
             self.forget_works_damage(id);
             self.retire_construction_site(id);
+            if kind == BuildingKind::Dock {
+                self.forget_navy_holder(id);
+            }
             self.combat.tower_targets.remove(&id);
             self.combat.target_rounds.remove(&id);
             self.update_observer(id, None);

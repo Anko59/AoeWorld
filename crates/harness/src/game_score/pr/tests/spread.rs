@@ -151,12 +151,15 @@ fn every_judged_number_of_every_named_window_is_measured_and_the_whole_run_is_no
     let spread =
         measure(&seeds(&[970, 972, 960, 975, 968, 971, 969]), measured()).expect("a spread");
     let early = &spread.scenarios["natural"]["early"];
+    // Key rows are measured too, judged or not (fights have no better side).
+    let measured_paths = judged()
+        .chain(key_effects().filter(|path| !judged().any(|j| j == *path)))
+        .filter(|path| scenarios::NATURAL.measures(path))
+        .count();
     assert_eq!(
         early.len(),
-        judged()
-            .filter(|path| scenarios::NATURAL.measures(path))
-            .count(),
-        "every judged number a fresh game has, and none of a staged scenario's"
+        measured_paths,
+        "every judged number and key row a fresh game has, and none of a staged scenario's"
     );
     assert!(!early.contains_key("choke.crossed"));
     let arrived = early["arrival.arrived_permille"];
@@ -266,4 +269,47 @@ fn the_committed_spread_says_what_it_was_measured_on_and_when() {
 #[test]
 fn a_spread_that_is_not_json_is_an_error_with_its_file_name() {
     assert!(Spread::parse("{").is_err());
+}
+
+#[test]
+fn a_stage_is_judged_with_the_night_spread_of_its_very_list() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("spread.json");
+    let committed = Spread {
+        measured: measured(),
+        scenarios: BTreeMap::new(),
+    };
+    let path = "arrival.arrived_permille";
+    // No file: the placeholder, said so.
+    let (spread, line) = committed.with_stage(&file, "stage-early", "list-a");
+    assert!(spread.entry("stage-early", "measure", path).is_none());
+    assert!(line.contains("none measured"), "{line}");
+    let entry = Entry {
+        median: 850.0,
+        mad_percent: 0.8,
+        min: 834.0,
+        max: 855.0,
+    };
+    let mut night = Spread {
+        measured: Measured {
+            lists: [("stage-early".to_owned(), "list-a".to_owned())].into(),
+            ..measured()
+        },
+        scenarios: BTreeMap::new(),
+    };
+    night
+        .scenarios
+        .entry("stage-early".to_owned())
+        .or_default()
+        .entry("measure".to_owned())
+        .or_default()
+        .insert(path.to_owned(), entry);
+    fs::write(&file, serde_json::to_string(&night).expect("json")).expect("write");
+    let (spread, line) = committed.with_stage(&file, "stage-early", "list-a");
+    assert_eq!(spread.entry("stage-early", "measure", path), Some(&entry));
+    assert!(line.contains("this list at 8 seeds"), "{line}");
+    // Another list: the night's spread says nothing about it.
+    let (spread, line) = committed.with_stage(&file, "stage-early", "list-b");
+    assert!(spread.entry("stage-early", "measure", path).is_none());
+    assert!(line.contains("another list"), "{line}");
 }

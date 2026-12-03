@@ -150,8 +150,41 @@
     setSel(1, "Steward", "Steward", { task: "Managing", unit: true });
     O["aoeSteward.update"](
       [],
-      "Steward: 23 villagers · food 40% wood 30% gold 20% stone 10% · cap 50 · training on",
-      new Uint8Array([1, 40, 30, 20, 10, 50, 1]),
+      "Steward: 23 villagers · food 40% wood 30% gold 20% stone 10% · cap 100 · training on",
+      new Uint8Array([1, 40, 30, 20, 10, 100, 1]),
+    );
+    await frames();
+  };
+  H.trainingGroup = async (count) => {
+    setSel(count, "Barracks", `Barracks x${count}`);
+    grid.renderSelectionIcons(
+      $("#selected-icons"),
+      Array.from({ length: count }, (_, index) => ({
+        id: 40 + index,
+        kind: "Barracks",
+        name: "Barracks",
+        tint,
+      })),
+      ui.entityIcon,
+    );
+    // Rebind the real queue presenter after muting HUD updates above.
+    const list = $("#training-multi");
+    const queue = $("#production-queue");
+    list.replaceWith(list.cloneNode(true));
+    queue.replaceWith(queue.cloneNode(true));
+    const { productionRows } = await import("/interface/menu/production.js");
+    const render = productionRows(() => {});
+    render(
+      { kind: 6 },
+      { building: true, count, owned: true },
+      {
+        queue: null,
+        trainingRows: Array.from({ length: count }, (_, index) => ({
+          id: 40 + index,
+          kind: 6,
+          entries: Array.from({ length: 15 }, (_, slot) => [slot + 1, 0, 7]),
+        })),
+      },
     );
     await frames();
   };

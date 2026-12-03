@@ -249,10 +249,16 @@ fn objects_share_one_clearance_that_covers_the_art_below_a_hotspot() {
     let mut art = art();
     art.resources[2] = vec![frame([82.0, 52.0], [38.0, 20.0])];
     let drawn = world_sprite_frames(&art, &ground(), &[resource(2)], &[unit], camera(1.0), 0);
-    let pile =
-        drawn.iter().find(|entry| entry.3 == 3).unwrap().2 - surface_depth([10.5, 10.5, 0.0]);
-    let rider =
-        drawn.iter().find(|entry| entry.3 == 7).unwrap().2 - surface_depth([10.25, 10.5, 0.0]);
+    // Bodies only: their cast shadows lie on the ground plane.
+    let body = |id| {
+        drawn
+            .iter()
+            .find(|e| e.3 == id && e.0.pages[3] & Sprite::GROUND == 0)
+            .unwrap()
+            .2
+    };
+    let pile = body(3) - surface_depth([10.5, 10.5, 0.0]);
+    let rider = body(7) - surface_depth([10.25, 10.5, 0.0]);
     // Equal offsets keep objects ordered among themselves by where they stand.
     assert_eq!(pile, rider);
     // Flat ground is one depth unit nearer per 32 pixels down the screen; the
@@ -340,7 +346,7 @@ fn canvas_draws_a_whole_pile_over_its_tile() {
 }
 
 #[wasm_bindgen_test]
-fn decay_body_keeps_its_anchor_and_clears_ground_below_the_hotspot() {
+fn decay_body_keeps_its_anchor_and_lies_above_the_ground_below_the_hotspot() {
     let mut art = art();
     let kind = crate::SceneUnitKind::ScoutDecay;
     let slot = kind.actor_slot().unwrap();
@@ -356,7 +362,10 @@ fn decay_body_keeps_its_anchor_and_clears_ground_below_the_hotspot() {
         facing: 0,
     };
     let drawn = world_sprite_frames(&art, &[], &[], &[unit], camera(1.0), 0);
-    let (_, frame, depth, _) = drawn.last().unwrap();
+    let (sprite, frame, depth, _) = drawn.last().unwrap();
     assert!((f64::from(frame.anchor[1]) - f64::from(native.anchor[1]) * WORLD).abs() < 0.001);
-    assert!((depth - 21.0) * 32.0 > f64::from(frame.size[1] - frame.anchor[1]));
+    // A corpse lies on the ground plane: its last row clears flat ground there.
+    assert!(sprite.pages[3] & Sprite::GROUND != 0);
+    let bottom = depth + f64::from(sprite.depths[1]);
+    assert!((bottom - 21.0) * 32.0 > f64::from(frame.size[1] - frame.anchor[1]));
 }

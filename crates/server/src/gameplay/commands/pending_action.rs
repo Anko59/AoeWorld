@@ -171,6 +171,7 @@ pub(super) enum PendingAction {
         amount: u32,
     },
     AlliedFlare(aoe_core::TileCoord),
+    PatrolSelection(Vec<EntityId>, WorldPosition),
     MatchChat {
         audience: aoe_core::MatchChatAudience,
         body: aoe_core::MatchChatBody,

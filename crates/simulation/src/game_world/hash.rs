@@ -181,6 +181,7 @@ impl GameWorld {
         hash.update(&self.next_entity_id.to_le_bytes());
         self.economy.update_hash(&mut hash, self.tick.0);
         self.economy.offices.hash(&mut hash);
+        self.economy.navy.hash(&mut hash);
         self.economy.office_income.hash(&mut hash);
         self.combat.update_hash(&mut hash);
         self.diplomacy.hash(self.tick.0, &mut hash);

@@ -1,7 +1,13 @@
-# Upgrade a save from envelope 47
+# Upgrade an older save
 
-Use the offline upgrader for saves written by the dev build at
-`ab7a1af338791e56b86646c27713bd17cfab535d` (save 47, world snapshot 53).
+Use the offline upgrader for saves written by one of these dev builds. It reads
+the envelope version at the start of the `.save` and picks the writer itself.
+
+| Save | Snapshot | Writer revision |
+| ---- | -------- | --------------- |
+| 47 | 53 | `ab7a1af338791e56b86646c27713bd17cfab535d` |
+| 52 | 58 | `0b58ffc84790ce5987d74d5003007f4796252eae` |
+
 Run it from the checkout you intend to play. A full Git checkout is needed to
 build the pinned exporter the first time.
 
@@ -28,12 +34,16 @@ file and card. Use a fresh output directory when rerunning the import from a
 newer checkout.
 
 The import checks that the current types retain every exported field and
-sequence. It reconstructs the original cost of unfinished foundations for
+sequence. A save 52 gains only the Navy checkpoint (empty), the one field
+added by snapshot 60. Save 47 additionally reconstructs the original cost of unfinished foundations for
 cancellation refunds. New civilisation price effects start empty.
 When present in the target format, flares, chat, Navy orders, and native
 blast and accuracy settings start with their current new-game defaults.
 The loader still accepts only the native save version for its build.
-If a later format introduces another field, add its migration to
-`crates/harness/src/save_upgrade/import.rs` and rerun the import.
+When a format change adds a field, add it to the migration in
+`crates/harness/src/save_upgrade/import.rs`. To support a newer source build,
+add a row to `SOURCES` in `save_upgrade/mod.rs` with that revision's
+`legacy/vNN/dependencies.patch` (it adds `ciborium` and `blake3` to the old
+server crate), and a branch in `migrate` for the fields added since.
 
 Keep the original, intermediate, output, and terrain data outside Git.

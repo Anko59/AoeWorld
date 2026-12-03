@@ -35,6 +35,54 @@ Owner 11-24: "priority goes to any decisions we still have to take that block th
 5. **Players and AI cost.** Python AIs cost about 47 ms CPU per decision (#942); 2M units with 99 AIs or with hundreds of
    players decides whether AI decisions move into Rust.
 
+## Owner playtest 12-03: priorities
+
+Build play28 (dev 0b58ffc84) continued the 12-02 Asia game from the upgraded asia-2 save (#1322). Saves asia-3 to asia-5
+(save 52 / snapshot 58) are in `/home/anko/Work/evidence/game-2026-12-02-asia/saves-52-58`. Owner: "Most if not all of
+what I said previous session still holds", so the 12-02 and 11-30 sections below stay open. Owner order: none given.
+Items are grouped by area, with occlusion first because the owner wrote the most about it.
+
+### Rendering and view
+
+1. **Occlusion still broken for ground-like sprites** PLANNED. Unit-to-unit "looks good". Destroyed buildings, ruins,
+   destroy animations, dying and dead units and rubble "often take top of the stack while they are mostly ground
+   texture". The building destroy animation "takes top of the pile for no reason", hides things in front of it, "and
+   has holes". Forest soil hides units standing on it ("weird z index mixup around tree bottoms"). Follows 11-30 occlusion.
+2. **Click target attribution** PLANNED. "Trees intercept too many clicks". Without villagers selected, prefer units and
+   buildings behind a tree. "Click target attribution is far from perfect in the whole game."
+3. **Garrison and relic flags on buildings** PLANNED. They are "ugly and poorly placed compared to DE"; use DE art and anchors.
+4. **Far view after reload shows sea where there is land** PLANNED (sometimes).
+5. **Far-view bridges that are not straight point the wrong way** PLANNED.
+6. **Wall orientation broken again** PLANNED (regression).
+7. **Frame rate, and far/close view transitions** PLANNED. "Frame rate isn't ideal, transitions far view close view can
+   be difficult."
+
+### Interface
+
+8. **Training queue hidden in Town Centers** IN FLIGHT (`ui/queue-visibility`). "I think it shows below the menu, I can't
+   scroll." The queue gets its own full-height lane. In `asia-5` at 1920×1080, the queue moves up 134 px and all 15
+   orders fit as 48 px tiles without scrolling.
+9. **Building group training shows only 3 buildings per page** IN FLIGHT (`ui/queue-visibility`). Pages use the rows and
+   columns the panel can display, and the same mixed selection in `asia-5` shows four eligible queues on one page.
+10. **Steward sliders back in the centre** IN FLIGHT (`ui/queue-visibility`). "Space usage and bottom menu still doesn't
+    look appealing" (12-02 item 6 continues). The controls move between the selection summary and the queue or report.
+    The desktop menu uses larger labels and expands active queues to the minimap.
+
+### Movement, combat and economy
+
+11. **Villager pathfinding seems weaker than military** PLANNED. Owner asks whether it differs; answer from code and measure.
+12. **Offensive movement still routes around enemy buildings** PLANNED. Attack orders should path through them (11-19 ask).
+13. **Builders no longer help nearby foundations** PLANNED. "You over corrected too hard" (12-02 item 12): after a
+    foundation completes, builders must join foundations close to them.
+14. **New units have no formation or stance** PLANNED. "Maybe that deserves a refactoring? Having to add units to a bunch
+    of lists is usually bad practice." Derive both from unit class data so every unit gets them.
+15. **Engagement drops in cramped places** PLANNED. With many buildings, units, trees and chokepoints, the engagement
+    rate "decreases a lot". Measure on asia-5.
+16. **Steward domains expand into unexplored land** PLANNED; limit them to explored tiles.
+17. **Units pushed onto unwalkable tiles get stuck** DONE (`movement/push-walkable`). "When walking in formation,
+    units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
+    checks the tile and body footprint; a body already off the ground walks back onto the nearest walkable tile.
+
 ## Owner playtest 12-02: priorities
 
 Build play27 (dev ab7a1af33). Fresh Asia map, 99 Rust AIs, played to tick 50,516 (6,833 units, 3,451 buildings).
@@ -45,7 +93,7 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 
 ### Save compatibility
 
-1. **Continue the Asia save next session** IN FLIGHT (`tool/save-upgrade`). Owner: "Make sure it stays compatible
+1. **Continue the Asia save next session** DONE (#1322); played 12-03 on play28. Owner: "Make sure it stays compatible
    (unless you have a good reason to ask me to restart)". asia-2 is save 47 / snapshot 53. A save upgrader carries it
    to the current dev, keeping entity ids, and the result is played for two game minutes before handoff.
 
@@ -58,7 +106,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
    descriptions. Use the same picker for the player and each opponent.
 4. **Civilisation emblems** IN FLIGHT. Import the full-colour menu shields and show them in setup, diplomacy, the
    scoreboard and selection.
-5. **Setup tech tree** is ugly; "look at real DE tech tree": age columns, building rows, lines, greyed-out techs.
+5. **Setup tech tree** IN FLIGHT. Browse four age columns and building rows with native icons and linked upgrades.
+   Unavailable tiles are greyed out for the selected civilisation.
 6. **Bottom menu** "still needs work. I want more or less a tile system." Use larger, heavier text at 1920 and no
    empty space. IN FLIGHT. Use square command, selection, and production tiles with heavier desktop labels.
 
@@ -72,10 +121,12 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 10. Auto-scout biased towards the top left (minor).
 11. Hunters auto-target the next animal of the patch until the patch is finished.
 12. Builders only follow on to nearby foundations, or to queued ones, "it shouldn't travel through the map".
-13. Animals and relics are not hidden by fog once explored.
+13. Animals and relics disappear again under fog. `gameplay/playtest-1202-visibility` draws their last observed
+    positions in explored fog and clears the memory when the tile can be seen again.
 14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
     in the 256-unit chart.
-15. Every new unit shows its own icon in the far view.
+15. Every new unit needs its own far-view icon. `gameplay/playtest-1202-visibility` uses the match roster
+    for native portraits and checks the stock roster and all 62 civilisation bindings.
 16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
     age for the placement preview. Far-view building art is still open.
 
@@ -84,8 +135,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 17. **Remove the 10,000 km map size limit** with river density about constant at every map size.
 18. **Map-generation estimate regressed.** "Instead I see 'estimating stage time' most of the creation time". Follows
     11-30 item 15 below: give a real estimate from the start.
-19. **AI names from real cities.** Download a large world city list (GeoNames, kept out of Git) and name each AI after
-    the biggest real city nearest its start, with distinct names.
+19. **AI names from real cities.** `map/playtest-1202-cities` fetches GeoNames into the local geodata cache.
+    AI seats get distinct, populous city names near their starting Town Centers.
 
 ## Owner playtest 11-30: priorities
 
@@ -114,7 +165,7 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
 
 ### P1: features the owner could not see or use
 
-5. **AIs weaker than on 11-25** PARTIAL (#1266, #1294, #1301). Reachable construction sites, short defensive hops,
+5. **AIs weaker than on 11-25** PARTIAL (#1266, #1294, #1301, #1310). Reachable construction sites, short defensive hops,
    villager shelter and counter-attacks landed. #1266's France comparison raised population from 550 to 623
    and completed buildings from 351 to 407. An 8.1 s scout response came from the AI camera following
    its army away from a town that could already see the scout. Rust seats now keep those visible contacts.
@@ -129,8 +180,14 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
    with all 99 openings matched through minute 33, dispatches rose from five to 13. New defence orders stayed
    at 25. Counting existing pursuit, both runs fell short of a majority (29 of 63 on dev and 28 of 59 with the
    patch). Median response after sight fell from 0.6 s to 0.5 s, and defender losses rose from 116 to 138 while
-   invader losses stayed at 130. The 11-25 counter-attack count and the cause of the higher defender losses
-   remain unverified.
+   invader losses stayed at 130. The cause of the higher defender losses in that pair remains unverified.
+   In the scout follow-up, seat 94's scout received an accepted order to intercept a visible raider from across
+   its own town 0.5 s after first sight. The paired 99-seat Eurasia replay through minute 33 matched all starting
+   Town Centers. Responses, including existing pursuit, fell from 31 of 67 on dev (`fdaa18da2`) to 23 of 55 with
+   the initial fallback. New orders against scouts rose from 6 of 24 to 8 of 26. Counter-attacks fell from 11 to nine.
+   Defender losses fell from 131 to 65, and invader losses from 117 to 103. Ten visible scout incursions still
+   had no available interceptor in range at first sight. The majority target remains open. The November 25-code
+   reconstruction is pending. The original owner archive records combat totals without a dispatch count.
 6. **Civilisations invisible** PARTIAL (#1211, #1234, #1242, #1283, #1289, #1296, #1299, #1302, #1306). Setup choices and seeded opponents
    carry through to visible names and emblems in play. Native art covers projectiles, architecture and train icons.
    Rust opponents use their civilisation's roster and supported research. Match-start timing bonuses apply to unit
@@ -181,9 +238,13 @@ Items 10–15 are IN FLIGHT together on `ui/playtest-1130-polish`.
 - **Provinces** DONE (#1290). Generated geographic territories and a strategic map layer shipped in step 1.
 - **Office engine** DONE (#1298). Step 2 binds the General, Prefect and Castellan
   to province territory and routes the existing panels through their offices. See [hierarchy](roadmap/hierarchy.md).
-- **Works** IN FLIGHT (`hierarchy/office-tracks`). Wardens select border crossings to fortify. Castellans
+- **Works** DONE (#1307). Wardens select border crossings to fortify. Castellans
   commission sites within their province and give damaged defences the first available crews. On seeded
   eight-seat France, all seven armies arrived and throughput rose from 212 to 255 ticks/s against #1302.
+- **Navy** IN FLIGHT (#1311). Dock-based Admirals direct patrols and army ferries through Commodores and Captains.
+  An empty Transport Ship can ferry a nearby General's army. Coastal Stewards manage fishing boats. All six ships
+  sailed in the seeded eight-seat France probe. Median throughput was 344.3 ticks/s against 323.0 on `dev`, with
+  substantial run-to-run variation.
 - **Interface and client** IN FLIGHT. Playtest polish (`ui/playtest-1130-polish`), RAM growth and Firefox freeze
   (`client/ram-growth`), and unit occlusion (`rendering/unit-occlusion`, #1267).
 

@@ -18,6 +18,23 @@ const LEFT_VIEW_TICKS: u64 = 40;
 /// Reference ticks a region stays watched once its client left unit zoom.
 const LEFT_ZOOM_TICKS: u64 = 200;
 
+/// What a probe run leaves out of what no person watches (#1370 B0): rows
+/// 3 and 4 of the scale roadmap, run by CI to measure the floor a simplified
+/// simulation can reach. Set by the host, off in every real game, never
+/// saved or hashed. Like the unwatched tier, it does nothing without a human
+/// seat.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum UnwatchedProbe {
+    /// Row 1: the game as played.
+    #[default]
+    AsPlayed,
+    /// Row 3: units no person watches do not move (no step, no ride).
+    Still,
+    /// Row 4: as `Still`, and the economy of land no person watches stops:
+    /// no Steward visit, no villager job, no villager route.
+    NoEconomy,
+}
+
 /// One human client's subscription: `unit_zoom` when it draws single units
 /// (`lod_for_viewport` at sprite level), not markers or the map.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -64,8 +81,48 @@ impl GameWorld {
         &self.vision.human_views
     }
 
+    /// Turns a probe row on (`UnwatchedProbe`); a real game never does.
+    pub fn set_unwatched_probe(&mut self, probe: UnwatchedProbe) {
+        self.vision.unwatched = probe;
+    }
+
+    /// Row 3 or 4: an unwatched bystander never moves.
+    pub(crate) fn unwatched_still(&self) -> bool {
+        self.vision.unwatched != UnwatchedProbe::AsPlayed
+    }
+
+    /// Row 4, and no person watches `tile`: its economy stops.
+    pub(crate) fn unwatched_economy_stops(&self, tile: TileCoord) -> bool {
+        self.vision.unwatched == UnwatchedProbe::NoEconomy
+            && !self.vision.human_seats.is_empty()
+            && !self.watched_tile(tile)
+    }
+
+    /// Row 4, and no person watches the unit `id`: its job stops. The probe
+    /// is read first, so a real game pays no lookup.
+    pub(crate) fn unwatched_unit_stops(&self, id: aoe_core::EntityId) -> bool {
+        self.vision.unwatched == UnwatchedProbe::NoEconomy
+            && self
+                .unit(id)
+                .is_some_and(|u| self.unwatched_economy_stops(u.position.tile_floor()))
+    }
+
+    /// Row 4, and no person watches any tile of `rect`.
+    pub(crate) fn unwatched_land_stops(&self, rect: TileRect) -> bool {
+        self.vision.unwatched == UnwatchedProbe::NoEconomy
+            && !self.vision.human_seats.is_empty()
+            && !self.watched_rect(rect)
+    }
+
     /// Whether a unit on `tile` is watched (see the module comment).
     pub(crate) fn watched_tile(&self, tile: TileCoord) -> bool {
+        self.watched_regions()
+            .any(|region| within_margin(region, tile))
+    }
+
+    /// The views at unit zoom, and the regions just left that are still
+    /// watched; each is watched with `WATCH_MARGIN_TILES` around it.
+    fn watched_regions(&self) -> impl Iterator<Item = TileRect> + '_ {
         let now = self.tick.0;
         self.vision
             .human_views
@@ -76,10 +133,19 @@ impl GameWorld {
                 self.vision
                     .recent_views
                     .iter()
-                    .filter(|&&(_, _, until)| until > now)
+                    .filter(move |&&(_, _, until)| until > now)
                     .map(|&(_, region, _)| region),
             )
-            .any(|region| within_margin(region, tile))
+    }
+
+    /// Whether some tile of `rect` is watched (see `watched_tile`).
+    fn watched_rect(&self, rect: TileRect) -> bool {
+        self.watched_regions().any(|region| {
+            rect.min.x < region.max.x + WATCH_MARGIN_TILES
+                && rect.max.x > region.min.x - WATCH_MARGIN_TILES
+                && rect.min.y < region.max.y + WATCH_MARGIN_TILES
+                && rect.max.y > region.min.y - WATCH_MARGIN_TILES
+        })
     }
 }
 

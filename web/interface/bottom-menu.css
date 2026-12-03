@@ -33,10 +33,10 @@
 /* Text on parchment. */
 #bottom-panel[data-frame=native] #selection { color:#302418; }
 #bottom-panel[data-frame=native] #selection-content { display:block; }
-#bottom-panel[data-frame=native] #selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); }
+#bottom-panel[data-frame=native] #selection-content:where(:not(:has(>#building-panel:not([hidden])))):has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px); }
 #bottom-panel[data-frame=native] #selection-content:has(#general-panel:not([hidden])) { grid-template-columns:minmax(150px,max-content) minmax(250px,560px); }
 #bottom-panel[data-frame=native] #selection-content>:is(#general-panel,#vassal-panel,#steward-controls) { align-self:stretch; min-width:0; min-height:0; overflow:hidden; }
-#bottom-panel[data-frame=native] #selection-content:has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden]))>#steward-status { grid-column:1; grid-row:2; white-space:normal; overflow:hidden; text-overflow:clip; line-height:12px; margin:3px 0 0; }
+#bottom-panel[data-frame=native] #selection-content:where(:not(:has(>#building-panel:not([hidden])))):has(:is(#steward-controls,#general-panel,#vassal-panel):not([hidden]))>#steward-status { grid-column:1; grid-row:2; white-space:normal; overflow:hidden; text-overflow:clip; line-height:12px; margin:3px 0 0; }
 #bottom-panel[data-frame=native] :is(#general-panel,#vassal-panel) { background:none; border:0; box-shadow:none; padding:0 8px 0 2px; color:#302418; font-size:11px; }
 #bottom-panel[data-frame=native] #vassal-panel[data-alert=true] { color:#7a2415; }
 #bottom-panel[data-frame=native] #general-army { color:#5b3a14; font-weight:600; margin:2px 0; }
@@ -100,27 +100,27 @@
 #selected-icons .unit-token { min-height:0; padding:0; position:relative; overflow:hidden; flex:none; width:var(--token,36px); height:var(--token,36px); }
 #selected-icons .token-count { position:absolute; right:2px; bottom:1px; font:700 clamp(11px,calc(var(--token,36px) * .3),20px)/1 sans-serif; color:#fff; text-shadow:0 0 2px #000,0 0 2px #000,1px 1px #000; pointer-events:none; }
 
-/* A building uses the same slots with or without the management controls. */
-#bottom-panel[data-frame=native] #selection-content:has(>#building-panel:not([hidden])) {
+/* Give the queue a full-height lane. Summary text can wrap without moving the
+   orders down or taking height away from the tiles. */
+#bottom-panel #selection-content:has(>#building-panel:not([hidden])) {
   display:grid;
-  grid-template-columns:var(--building-columns,minmax(210px,min(40%,290px)) minmax(0,1fr));
-  grid-template-rows:var(--building-rows,auto minmax(0,1fr));
-  grid-template-areas:"card details" "shelter queue";
+  grid-template-columns:var(--building-columns,minmax(114px,min(34%,244px)) minmax(0,1fr));
+  grid-template-rows:auto auto auto minmax(0,1fr);
+  grid-template-areas:"card queue" "details queue" "report queue" "shelter queue";
   column-gap:var(--building-gap,12px);
   align-items:stretch;
 }
-#bottom-panel[data-frame=native] #selection-content:has(>#vassal-panel:not([hidden])):has(>#building-panel:not([hidden])) {
-  --building-columns:minmax(142px,min(30%,240px)) minmax(0,1fr) minmax(240px,min(48%,330px));
+#bottom-panel #selection-content:has(>#vassal-panel:not([hidden])):has(>#building-panel:not([hidden])) {
+  --building-columns:minmax(120px,min(28%,218px)) minmax(0,1fr) minmax(220px,min(48%,330px));
   --building-gap:8px;
-  grid-template-areas:"card details manager" "shelter queue manager";
+  grid-template-areas:"card queue manager" "details queue manager" "report queue manager" "shelter queue manager";
 }
-#bottom-panel[data-frame=native] #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) {
-  --building-columns:minmax(154px,min(31%,210px)) minmax(0,1fr) minmax(130px,min(28%,200px));
-  --building-rows:auto auto minmax(0,1fr);
+#bottom-panel #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) {
+  --building-columns:minmax(125px,min(28%,218px)) minmax(138px,min(33%,230px)) minmax(0,1fr);
   --building-gap:8px;
-  grid-template-areas:"card details manager" "shelter report manager" "shelter queue manager";
+  grid-template-areas:"card manager queue" "details manager queue" "report manager queue" "shelter manager queue";
 }
-#bottom-panel[data-frame=native] #selection-content:has(>#building-panel:not([hidden])) {
+#bottom-panel #selection-content:has(>#building-panel:not([hidden])) {
   #selection-heading { grid-area:card; gap:8px; }
   #selection-heading, #selection-heading>div:last-child { min-width:0; }
   #selection-heading .eyebrow:not(:has(.civilisation-identity)) { display:none; }
@@ -129,11 +129,11 @@
   #selection-portrait .art-icon>.icon { width:100%; height:100%; }
   #selection-name { font-size:14px; line-height:16px; margin:0; }
   :is(#selection-task,#selection-load) { font-size:9px; line-height:10px; margin:0; white-space:normal; }
-  >#building-panel { grid-area:details; align-self:start; min-width:0; min-height:fit-content; margin:0; }
-  >#production:not([hidden]) { grid-area:queue; min-height:0; margin:2px 0 0; max-width:none; display:flex; flex-direction:column; }
+  >#building-panel { grid-area:details; align-self:start; min-width:0; margin:2px 0 0; }
+  >#production:not([hidden]) { grid-area:queue; min-width:0; min-height:0; margin:0; max-width:none; display:flex; flex-direction:column; }
   >#garrison-panel { grid-area:shelter; min-height:0; margin:0; }
   >:is(#vassal-panel,#steward-controls) { grid-area:manager; }
-  >#steward-status { grid-area:details; align-self:end; margin:0; font-size:9px; line-height:11px; white-space:normal; }
+  >#steward-status { grid-area:report; align-self:start; margin:2px 0; font-size:9px; line-height:11px; white-space:normal; }
   >#steward-controls { align-self:start; font-size:9px; line-height:12px; gap:1px; padding-right:8px; }
   >#steward-controls label { gap:3px; }
   >#steward-controls input[type=range] { min-width:40px; width:50px; height:14px; }
@@ -141,10 +141,8 @@
   >#steward-controls input[type=checkbox] { margin:0; }
   >#steward-controls button { --button-height:16px; font-size:9px; line-height:10px; padding:1px 2px; }
 }
-#bottom-panel[data-frame=native] #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) >#steward-status { grid-area:report; align-self:start; }
-#bottom-panel[data-frame=native] #selection-content:has(>#steward-status:not([hidden])):has(>#steward-controls[hidden]) >#building-panel { padding-bottom:12px; }
+#bottom-panel #selection-content:has(>#production:not([hidden])) #selection-task { display:none; }
 #bottom-panel[data-frame=native] #selection[data-type=enemy] #selection-content #selection-heading .eyebrow { display:block; }
-#bottom-panel[data-frame=native] #selection-content:has(>#production[hidden]):not(:has(>#steward-controls:not([hidden]))) >#building-panel { grid-row:1 / 3; }
 #bottom-panel[data-frame=native] #vassal-panel { font-size:10px; line-height:11px; }
 #bottom-panel[data-frame=native] #vassal-panel .vassal-effect { line-height:10px; margin-bottom:1px; }
 #bottom-panel[data-frame=native] #vassal-panel:not([hidden]) { grid-template-columns:minmax(0,1fr) minmax(84px,32%); }
@@ -166,28 +164,35 @@
 #bottom-panel[data-frame=native] :is(#selected-icons,#production-queue) .unit-token>.art-icon { position:absolute; inset:0; width:auto; height:auto; }
 
 #bottom-panel #selection #selection-content:has(#training-multi:not([hidden])) {
-  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  display:grid; grid-template-columns:minmax(94px,21%) minmax(0,1fr) min(26%,170px);
   grid-template-rows:auto minmax(0,1fr); gap:3px 8px;
 }
 #selection #selection-content:has(#training-multi:not([hidden])) > #selected-icons {
-  position:static; grid-column:2; grid-row:1; max-height:36px; margin:0;
+  position:static; grid-column:2 / -1; grid-row:1; max-height:36px; margin:0;
 }
 #selection #selection-content > #training-multi:not([hidden]) {
-  grid-column:1 / -1; grid-row:2; max-width:none; min-height:0; position:relative;
+  grid-column:1 / -1; grid-row:2; max-width:none; min-height:0;
+  display:grid; grid-template-columns:minmax(0,1fr) 42px; gap:4px;
 }
 #bottom-panel #selection #selection-content:has(#training-multi:not([hidden])) > #garrison-panel {
-  grid-column:2; grid-row:2; min-width:0; min-height:0; margin:0;
+  grid-column:3; grid-row:2; min-width:0; min-height:0; margin:0;
 }
 #bottom-panel #selection #selection-content:has(#garrison-panel:not([hidden])) > #training-multi {
-  grid-column:1;
+  grid-column:1 / 3;
 }
-.training-row { display:flex; align-items:center; gap:6px; min-height:25px; font-size:11px; }
-#training-multi:has(.training-page:not([hidden])) .training-row { min-height:22px; }
-#training-multi:has(.training-page:not([hidden])) { padding-right:40px; }
-.training-page { --button-height:20px; position:absolute; right:0; bottom:0; padding:1px 4px; font-size:10px; }
-.training-site { flex:0 1 108px; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.training-tokens { display:flex; align-items:center; gap:2px; flex:1; min-width:0; overflow-x:auto; }
-#training-multi .unit-token { min-height:0; display:inline-flex; flex:none; width:18px; height:18px; padding:0; }
+.training-rows {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));
+  grid-auto-rows:24px; gap:3px 10px; align-content:start; min-height:0;
+}
+.training-row { display:flex; align-items:center; gap:6px; min-width:0; font-size:11px; }
+.training-page { --button-height:24px; align-self:end; padding:1px 4px; font-size:11px; }
+.training-site { flex:0 0 min(28%,106px); min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.training-tokens { display:flex; align-items:center; gap:2px; flex:1; min-width:0; container-type:inline-size; }
+#training-multi .unit-token {
+  min-height:0; display:inline-flex; flex:none; padding:0;
+  /* The queue holds fifteen orders. Leave room for the gaps between them. */
+  width:clamp(8px,calc((100cqw - 28px) / 15),22px); height:auto; aspect-ratio:1;
+}
 .training-row .unit-token :is(.art-icon,.icon) { width:100%; height:100%; }
 /* Desktop cards use the extra room for larger artwork and type. The minimap
    keeps its original geometry so its button sockets and hit area still align. */
@@ -204,7 +209,7 @@
     :has(>#selection[data-count="0"]),
     :has(>#selection[data-count="1"]):not(:has(
       :is(#general-panel,#steward-controls,#vassal-panel):not([hidden]),
-      #production:not([hidden]) .production-slot:nth-child(4),
+      #production:not([hidden]),
       #garrison-panel:not([hidden]) #garrison-units:not(:empty)
     ))
   ) { --selection-width:560px; --minimap-offset:auto; }
@@ -230,6 +235,7 @@
   #bottom-panel[data-frame=native] #garrison-panel>b {
     font:600 13px/1.25 system-ui,sans-serif;
   }
+  #bottom-panel #production-label { font:700 14px/1.25 system-ui,sans-serif; }
   #bottom-panel #selection-empty h2 { font-weight:700; }
   #bottom-panel #selection-empty p { font-size:15px; font-weight:600; }
   #bottom-panel #selection-portrait { width:76px; height:76px; }
@@ -247,20 +253,29 @@
     #selection-portrait { width:54px; height:54px; }
     #selection-portrait>.art-icon { width:100%; height:100%; }
   }
-  #bottom-panel #selection-content>#steward-controls input[type=range] { width:140px; }
-  .training-row { min-height:38px; font-weight:600; }
-  #training-multi:has(.training-page:not([hidden])) .training-row { min-height:36px; }
-  .training-tokens { container-type:inline-size; }
-  #training-multi .unit-token {
-    /* A production site holds up to fifteen orders, with a 2px gap. */
-    width:clamp(18px,calc((100cqw - 28px) / 15),32px);
-    height:auto;
-    aspect-ratio:1;
-  }
-  #bottom-panel[data-frame=native] #selection-content:has(>#vassal-panel:not([hidden])):has(>#building-panel:not([hidden])) {
+  .training-rows { grid-auto-rows:32px; }
+  .training-row { font:700 12px/1.2 system-ui,sans-serif; }
+  #training-multi .unit-token { width:clamp(8px,calc((100cqw - 28px) / 15),28px); }
+  #bottom-panel #selection-content:has(>#vassal-panel:not([hidden])):has(>#building-panel:not([hidden])) {
     --building-columns:minmax(190px,min(26%,290px)) minmax(0,1fr) minmax(280px,min(34%,480px));
   }
-  #bottom-panel[data-frame=native] #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) {
-    --building-columns:minmax(180px,min(24%,250px)) minmax(0,1fr) minmax(260px,min(30%,370px));
+  #bottom-panel #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) {
+    --building-columns:minmax(0,1fr) minmax(260px,1.08fr) minmax(0,1fr);
+  }
+  #bottom-panel #selection #selection-content:has(>#steward-controls:not([hidden])):not(:has(>#building-panel:not([hidden]))) {
+    grid-template-columns:minmax(0,1fr) minmax(260px,1.08fr) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    grid-template-areas:"card manager report";
+    column-gap:12px;
+    >#selection-heading { grid-area:card; }
+    >#steward-controls { grid-area:manager; }
+    >#steward-status { grid-area:report; margin:0; }
+  }
+  #bottom-panel #selection #selection-content:has(>#steward-controls:not([hidden])) {
+    >#steward-controls { width:min(100%,400px); justify-self:center; font:650 13px/1.25 system-ui,sans-serif; gap:3px; padding:0; }
+    >#steward-controls input[type=range] { width:140px; height:17px; }
+    >#steward-controls output { flex:0 0 3ch; width:3ch; }
+    >#steward-controls button { --button-height:23px; font:650 12px/1.2 system-ui,sans-serif; }
+    >#steward-status { font:650 12px/1.3 system-ui,sans-serif; }
   }
 }

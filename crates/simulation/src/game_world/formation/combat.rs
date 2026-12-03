@@ -139,6 +139,10 @@ impl GameWorld {
             let mut target = self.reachable_group_contact(id, &mut seen);
             if target.is_none() && self.enemy_buildings_near(bounds, player) {
                 seen.clear();
+                // With enemy soldiers about, a member leaves houses and other
+                // harmless buildings to the march's end: members peeling off
+                // to raze a town never met its defenders (roadmap 12-03 item 15).
+                let defended = self.enemy_units_near(player, tile);
                 for cell in look_chunks(bounds, PRESENCE_CELL_TILES) {
                     let contacts = buildings
                         .entry(cell)
@@ -146,6 +150,7 @@ impl GameWorld {
                     seen.extend(
                         contacts
                             .iter()
+                            .filter(|&&(enemy, _)| !defended || !self.harmless_building(enemy))
                             .filter_map(|&(enemy, goal)| sees(goal).map(|d| (true, d, enemy))),
                     );
                 }

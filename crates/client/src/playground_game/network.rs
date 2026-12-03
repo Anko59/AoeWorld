@@ -10,6 +10,8 @@ mod tests;
 pub(super) mod alerts;
 #[path = "network/lifecycle.rs"]
 mod lifecycle;
+#[path = "network/sightings.rs"]
+mod sightings;
 pub(super) use lifecycle::merge_buildings;
 use lifecycle::{clear_world, leave_rubble, reconnect, record_shots};
 
@@ -158,7 +160,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     client.focus_map_hash = None;
                 }
                 let focused = client.village.focused && !map_changed;
-                clear_world(&mut client);
+                sightings::welcome(&mut client, (world_id, primary_unit_id));
                 crate::building_ui::content::load_seat(
                     world_id,
                     primary_unit_id.0,
@@ -360,7 +362,8 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 super::map::fog::minimap(&client, &state);
                 let was_disabled = client.fog.disabled();
-                if client.fog.apply(state) {
+                let Client { village, fog, .. } = &mut *client;
+                if sightings::sync_fog(village, fog, state) {
                     client.rendered_frame.invalidate();
                     if was_disabled != client.fog.disabled() {
                         client.terrain_scene.borrow_mut().take();
@@ -396,32 +399,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 tick,
                 animals,
             }) => {
-                if revision == client.revision && tick.0 >= client.village.wildlife_tick {
-                    let _ = client
-                        .canvas
-                        .set_attribute("data-animals", &animals.len().to_string());
-                    let _ = client.canvas.set_attribute(
-                        "data-wolves",
-                        &animals
-                            .iter()
-                            .filter(|a| a.kind == aoe_protocol::AnimalKind::Wolf)
-                            .count()
-                            .to_string(),
-                    );
-                    client.village.wildlife_tick = tick.0;
-                    client.village.remember_animals(animals);
-                    let Client {
-                        units,
-                        selected,
-                        village,
-                        ..
-                    } = &mut *client;
-                    selected.units.retain(|id| {
-                        units.contains_key(id)
-                            || village.animals.iter().any(|a| a.id == *id)
-                            || village.knows_ground_relic(*id)
-                    });
-                }
+                sightings::sync_animals(&mut client, revision, tick, animals);
             }
             Ok(GameplayServerMessage::WorldReset { .. }) => {
                 client.order_feedback.clear();

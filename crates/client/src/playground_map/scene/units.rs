@@ -71,7 +71,14 @@ pub(in super::super::super) fn units(
         })
         .flatten()
         .collect::<Vec<_>>();
-    for animal in &client.village.animals {
+    let animals = &client.village.animals;
+    let remembered = client.village.animal_sightings.hidden(&client.fog, animals);
+    for (animal, live) in animals
+        .iter()
+        .copied()
+        .map(|a| (a, true))
+        .chain(remembered.map(|a| (a, false)))
+    {
         let position = animal.position.as_tiles();
         let height = scene
             .height(position)
@@ -79,7 +86,7 @@ pub(in super::super::super) fn units(
         if !visible(client, scene, position, height, false) {
             continue;
         }
-        let base_pose = crate::unit_visuals::animal_pose(animal);
+        let base_pose = crate::unit_visuals::animal_pose(&animal);
         let pose = crate::unit_visuals::lifecycle_pose(
             base_pose,
             animal.death_tick,
@@ -112,14 +119,21 @@ pub(in super::super::super) fn units(
             position,
             visual: aoe_rendering::SceneUnitVisual::new(animal.moving)
                 .with_player(animal.owner, player, client.team_colour, animal.hp > 0)
-                .with_selected(client.selected.units.contains(&animal.id) && animal.hp > 0),
+                .with_selected(live && client.selected.units.contains(&animal.id) && animal.hp > 0),
             facing: 0,
             elevation_meters: height,
         }
         .with_actor_frame(frame);
         units.push(unit);
     }
-    for relic in crate::playground::game::village::relics::ground(client) {
+    let ground = crate::playground::game::village::relics::ground(client);
+    let remembered = client.village.relic_sightings.hidden(&client.fog, ground);
+    for (relic, live) in ground
+        .iter()
+        .copied()
+        .map(|r| (r, true))
+        .chain(remembered.map(|r| (r, false)))
+    {
         let position = relic.position.as_tiles();
         let height = scene
             .height(position)
@@ -132,7 +146,7 @@ pub(in super::super::super) fn units(
             id: relic.id,
             position,
             visual: aoe_rendering::SceneUnitVisual::new(false)
-                .with_selected(client.selected.units.contains(&relic.id)),
+                .with_selected(live && client.selected.units.contains(&relic.id)),
             facing: 0,
             elevation_meters: height,
         });

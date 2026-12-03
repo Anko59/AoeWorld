@@ -1,52 +1,13 @@
 import { playerCivilisation } from '/interface/diplomacy/civilisations.js';
-import { civilisationEmblem } from '/interface/diplomacy/emblems.js';
 import { initSeats } from './civ/seats.js';
+import { showTree } from './tree/view.js';
 
-const ages = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
-const groups = [['building', 'Buildings'], ['unit', 'Units'], ['tech', 'Technologies']];
 const el = id => document.getElementById(id);
 
 function element(tag, text) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
   return node;
-}
-
-function showTree(sheet, civ, kind, showUnavailable, query) {
-  const heading = element('div');
-  heading.className = 'civilisation-heading';
-  heading.append(civilisationEmblem(civ), element('h3', civ.name));
-  const description = element('details');
-  description.open = true;
-  description.append(element('summary', 'Civilisation and team bonuses'), element('p', civ.description));
-  const tree = element('div');
-  tree.className = 'civilisation-ages';
-  const nodes = civ.tree.filter(n => (showUnavailable || n.available) && (!kind || n.kind === kind)
-    && n.name.toLocaleLowerCase().includes(query));
-  if (!nodes.length) {
-    sheet.replaceChildren(heading, description, element('p', 'No matching entries.'));
-    return;
-  }
-  ages.forEach((age, index) => {
-    const column = element('section');
-    column.append(element('h4', age));
-    for (const [category, label] of groups) {
-      const entries = nodes.filter(n => n.kind === category && (n.age || 1) === index + 1);
-      if (!entries.length) continue;
-      const list = element('ul');
-      for (const entry of entries) {
-        const item = element('li', entry.name);
-        if (!entry.available) {
-          item.className = 'civilisation-unavailable-node';
-          item.append(element('small', 'Unavailable'));
-        }
-        list.append(item);
-      }
-      column.append(element('h5', label), list);
-    }
-    tree.append(column);
-  });
-  sheet.replaceChildren(heading, description, tree);
 }
 
 export function initCivilisations(readJson) {
@@ -60,6 +21,7 @@ export function initCivilisations(readJson) {
   const details = new Map();
   let activeRequest = 0;
   let focusReturn;
+  let disconnectTree;
   const get = async path => readJson(await fetch(path, { signal: AbortSignal.timeout(5000) }));
   const pick = select => {
     const id = Number(select.value);
@@ -86,18 +48,25 @@ export function initCivilisations(readJson) {
   }).catch(() => {});
 
   async function render() {
+    if (!dialog.open) return;
     const request = ++activeRequest;
     const id = pick(selector);
     if (id === null) return;
     try {
       let civ = details.get(id);
       if (!civ) {
+        disconnectTree?.();
         sheet.replaceChildren(element('p', 'Loading tech tree…'));
         civ = await get(`/civilisations/${id}`);
         details.set(id, civ);
       }
-      if (request === activeRequest) showTree(sheet, civ, el('tree-kind').value, el('tree-unavailable').checked,
-        search.value.trim().toLocaleLowerCase());
+      if (request !== activeRequest) return;
+      disconnectTree?.();
+      disconnectTree = showTree(sheet, civ, {
+        kind: el('tree-kind').value,
+        showUnavailable: el('tree-unavailable').checked,
+        query: search.value.trim().toLocaleLowerCase(),
+      });
     } catch {
       if (request === activeRequest) sheet.replaceChildren(element('p', 'This tech tree could not be loaded.'));
     }
@@ -113,7 +82,12 @@ export function initCivilisations(readJson) {
     control.addEventListener('change', render);
   }
   search.addEventListener('input', render);
-  dialog.addEventListener('close', () => focusReturn?.focus());
+  dialog.addEventListener('close', () => {
+    activeRequest++;
+    disconnectTree?.();
+    disconnectTree = undefined;
+    focusReturn?.focus();
+  });
   el('setup-tech-tree')?.addEventListener('click', event => open(seats?.player(), event.currentTarget));
   button.addEventListener('click', () => {
     if (!dialog.open) open(playerCivilisation(window.aoeDiplomacy?.viewer)?.civilisation, button);

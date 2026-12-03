@@ -2,19 +2,21 @@
 //
 // The stages below run in this order: the map job's own phases, the match
 // build, then the terrain wait. Each has an expected duration, scaled by map
-// size and opponents and calibrated by this machine's recent runs. These are
-// weights for the monotonic bar. The ETA uses measured progress and can
-// include later stages when a comparable run measured them.
+// size and opponents and calibrated by this machine's recent runs. These seed
+// both the time estimate and the monotonic bar before the first server count.
+import { wholeWorldSide } from './world-picker.js';
+
 export const STAGES = [
   // Measured 2026-11-06, Paris 480 km, 7 opponents, a busy 12-core machine
-  // (load 15-20); unmeasured stages carry a stated guess.
+  // (load 15-20), and 2026-12-02, Asia at 480, 1,920 and 10,000 km.
+  // Source stages grow more slowly than geographic area as sample grids are bounded.
   ['queued', 500, 0, 0],
-  ['preparing_sources', 34000, 1, 0], // measured 34 s
-  ['downloading_source', 20000, 1, 0], // guess: skipped when sources are cached
-  ['sampling_overview', 40000, 1, 0], // measured 40 s (1,388 pages)
-  ['sampling_water', 100000, 1, 0], // measured 102 s
-  ['building_pyramids', 20000, 1, 0], // guess: not seen in this run
-  ['publishing_package', 800, 0, 0], // measured 0.8 s
+  ['preparing_sources', 5000, 0, 0], // warm source estimate was 3 s for Asia
+  ['downloading_source', 20000, 0.25, 0], // prior when a source download is needed
+  ['sampling_overview', 14000, 0.25, 0], // 14 s at 480 km, 58 s at 10,000 km
+  ['sampling_water', 100000, 0.35, 0], // 69–102 s at 480 km, 170 s at 1,920 km
+  ['building_pyramids', 20000, 0.25, 0], // prior for preparation modes that build pyramids
+  ['publishing_package', 110000, 1, 0], // includes province generation (114 s at 480 km, 419 s at 1,920 km / 60:1)
   ['verifying_package', 1500, 0, 0], // measured 1.4 s
   ['building_navigation', 80000, 1, 0], // new map only, scaled by area; measured 118 s at 480 km, 6 s at 120 km (was 18 min / 76 s)
   ['activating', 300, 0, 0],
@@ -24,7 +26,7 @@ export const STAGES = [
   ['connecting_ai', 700, 0, 1], // measured 0.7 s
   ['opening_terrain', 6000, 0, 0], // see README: the measured wait included a hidden pane
 ];
-const REFERENCE = { size: 480, opponents: 7 };
+const REFERENCE = { size: 480, compression: 30, opponents: 7 };
 const HISTORY_KEY = 'aoeworld.load-history';
 const RUNS_KEPT = 6;
 const CEILING = 0.995; // Only the real finish reaches 100%.
@@ -32,6 +34,8 @@ const SMOOTHING_MS = 450;
 const PRIOR_SHARE = 0.08; // Of the expected total: shrinks the speed ratio toward 1 while little is seen.
 
 const index = key => STAGES.findIndex(stage => stage[0] === key);
+const lastPreparationStage = index('building_navigation');
+const isPreparationStage = at => at > 0 && at <= lastPreparationStage;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const median = values => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -39,11 +43,18 @@ const median = values => {
 };
 
 /** Expected duration of one stage for a request, before calibration. */
-export function expectedMs(key, { size, opponents }) {
+export function expectedMs(key, { size, opponents, compression, signature }) {
   const stage = STAGES[index(key)];
   if (!stage) return 3000;
   const [, base, sizePower, opponentPower] = stage;
-  const scaledSize = Math.max(size, 1) / REFERENCE.size;
+  const nominalSize = Math.max(size, 1);
+  const geographicSize = Math.min(nominalSize, wholeWorldSide / 1000);
+  // The recorded request signature carries the selected compression.
+  const scale = compression ?? (typeof signature === 'string' ? Number(signature.split('|')[3]) : NaN);
+  const tileCompression = Number.isFinite(scale) && scale >= 1 ? scale : REFERENCE.compression;
+  const scaledSize = ['publishing_package', 'building_navigation', 'opening_map'].includes(key)
+    ? nominalSize * REFERENCE.compression / tileCompression / REFERENCE.size
+    : geographicSize / REFERENCE.size;
   const scaledOpponents = Math.max(opponents, 1) / REFERENCE.opponents;
   return base * scaledSize ** (sizePower * 2) * scaledOpponents ** opponentPower;
 }
@@ -51,27 +62,35 @@ export function expectedMs(key, { size, opponents }) {
 export function loadHistory(storage) {
   try {
     const runs = JSON.parse(storage.getItem(HISTORY_KEY));
-    return Array.isArray(runs) ? runs.filter(run => run && run.stages && typeof run.stages === 'object').slice(-RUNS_KEPT) : [];
+    return Array.isArray(runs) ? runs.filter(run => run && run.stages && typeof run.stages === 'object'
+      && Number.isFinite(run.size) && run.size > 0 && Number.isFinite(run.opponents) && run.opponents >= 0
+      && (run.compression === undefined || (Number.isFinite(run.compression) && run.compression > 0))).slice(-RUNS_KEPT) : [];
   } catch { return []; }
 }
 
 /** Machine speed per stage: median of recorded / default over recent runs. */
-function calibration(history, key) {
-  const ratios = history
-    .filter(run => Number.isFinite(run.stages[key]) && run.stages[key] > 0)
+function calibration(history, key, request) {
+  const preparation = isPreparationStage(index(key));
+  const measured = history.filter(run => Number.isFinite(run.stages[key]) && run.stages[key] > 0
+    && (!preparation || run.cached !== true));
+  const sameSize = measured.filter(run => run.size === request.size);
+  const ratios = (sameSize.length ? sameSize : measured)
     .map(run => run.stages[key] / expectedMs(key, run));
-  return ratios.length ? clamp(median(ratios), 0.2, 8) : 1;
+  const ratio = median(ratios);
+  // Keep the measurements from the same footprint size, even when the
+  // extrapolation from the small reference map was far from that workload.
+  return sameSize.length ? ratio : clamp(ratio, 0.2, 8);
 }
 
 export function createProgressModel({ now, storage, request }) {
   const history = loadHistory(storage);
-  const run = { size: request.size, opponents: request.opponents, signature: request.signature, stages: {} };
+  const run = { size: request.size, compression: request.compression, opponents: request.opponents, signature: request.signature, stages: {} };
   // The same request last time completed its map stages at once: a stored map.
   const comparable = history.filter(entry => request.signature && entry.signature === request.signature
     && entry.size === request.size && entry.opponents === request.opponents);
-  const cached = comparable.some(entry => entry.cached);
-  const weight = STAGES.map(([key]) => expectedMs(key, request) * calibration(history, key));
-  const skipped = STAGES.map(([key], at) => cached && at >= 1 && at <= index('building_navigation'));
+  const expectingReuse = comparable.at(-1)?.cached === true;
+  const weight = STAGES.map(([key]) => expectedMs(key, request) * calibration(history, key, request));
+  const skipped = STAGES.map((_, at) => expectingReuse && isPreparationStage(at));
   const actual = STAGES.map(() => null);
   const started = now();
   let current = 0;
@@ -81,7 +100,8 @@ export function createProgressModel({ now, storage, request }) {
   let shown = 0;
   let last = started;
   let finished = false;
-  let activatedAt = null;
+  let activated = false;
+  let preparedSources = false;
   const trace = [];
   let traced = -1e9;
 
@@ -92,9 +112,17 @@ export function createProgressModel({ now, storage, request }) {
     actual[current] = t - stageStart;
     for (let at = current + 1; at < next; at++) skipped[at] = true;
     skipped[next] = false;
-    if (key === 'activating') activatedAt = t;
+    // A worker phase before navigation means the server is building the map.
+    if (next < lastPreparationStage) {
+      if (expectingReuse && !preparedSources) {
+        for (let at = next + 1; at <= lastPreparationStage; at++) skipped[at] = false;
+      }
+      preparedSources = true;
+    }
+    if (key === 'activating') activated = true;
     current = next;
-    const tails = comparable.filter(entry => entry.stages[key] > 0).map(entry =>
+    const tails = comparable.filter(entry => entry.stages[key] > 0
+      && (current >= lastPreparationStage || entry.cached !== true)).map(entry =>
       STAGES.slice(current + 1).reduce((sum, [stage]) => {
         const measured = entry.stages[stage];
         return sum + (Number.isFinite(measured) && measured > 0 ? measured : 0);
@@ -153,14 +181,15 @@ export function createProgressModel({ now, storage, request }) {
     const ratio = clamp(seen / expectedSeen, 0.15, 6);
     let remaining = weight[current] > 0 ? Math.max(weight[current] * (1 - p), 0.25 * weight[current] * (inStage > weight[current] ? 1 : 0)) * ratio : 0;
     remaining = currentEta ?? remaining;
-    for (let at = current + 1; at < STAGES.length; at++) if (!skipped[at]) remaining += weight[at] * ratio;
+    if (measuredTail !== null) remaining += measuredTail;
+    else for (let at = current + 1; at < STAGES.length; at++) if (!skipped[at]) remaining += weight[at] * ratio;
     return { elapsed, remaining };
   }
   function sample() {
     const t = now();
     const dt = Math.max(0, t - last);
     last = t;
-    if (finished) { shown = Math.min(1, shown + dt / 400); return { fraction: shown, etaMs: 0, stage: STAGES[current][0] }; }
+    if (finished) { shown = Math.min(1, shown + dt / 400); return { fraction: shown, etaMs: 0, etaScope: 'run', stage: STAGES[current][0] }; }
     const currentEta = stageEta(t);
     const { elapsed, remaining } = barEstimate(t, currentEta);
     const target = clamp(elapsed / Math.max(1, elapsed + remaining), 0, CEILING);
@@ -168,10 +197,9 @@ export function createProgressModel({ now, storage, request }) {
     const eased = shown + (target - shown) * (1 - Math.exp(-dt / SMOOTHING_MS));
     const creep = shown + (CEILING - shown) * Math.min(dt, 1000) / Math.max(remaining * 3, 20000);
     shown = Math.max(shown, Math.min(CEILING, Math.max(eased, creep)));
-    const etaMs = currentEta === null ? null : currentEta + (measuredTail ?? 0);
-    const etaScope = measuredTail === null ? 'stage' : 'run';
+    const etaMs = Math.round(remaining);
     if (t - traced >= 1000) { traced = t; trace.push({ at: Math.round(elapsed), shown: +shown.toFixed(4), eta: etaMs, stage: STAGES[current][0] }); }
-    return { fraction: shown, etaMs, etaScope, stage: STAGES[current][0] };
+    return { fraction: shown, etaMs, etaScope: 'run', stage: STAGES[current][0] };
   }
   /** The game opened: remember how long each observed stage took. */
   function finish() {
@@ -180,8 +208,8 @@ export function createProgressModel({ now, storage, request }) {
     actual[current] = t - stageStart;
     finished = true;
     STAGES.forEach(([key], at) => { if (!skipped[at] && actual[at] !== null) run.stages[key] = Math.round(actual[at]); });
-    // A stored map completes its job stages at once; the next run can expect that.
-    run.cached = activatedAt !== null && activatedAt - started < 3000;
+    // Reuse may still spend time preparing the stored map’s navigation index.
+    run.cached = activated && !preparedSources;
     run.total = Math.round(t - started);
     if (request.record === false) return; // Resuming can start midway through an existing stage.
     try { storage.setItem(HISTORY_KEY, JSON.stringify([...history, run].slice(-RUNS_KEPT))); } catch { /* Estimates fall back to defaults. */ }

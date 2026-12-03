@@ -1,4 +1,6 @@
 use super::*;
+use aoe_core::PlayerId;
+use aoe_simulation::GameWorld;
 
 #[test]
 fn a_seeded_flat_match_scout_clears_the_starting_traffic() {

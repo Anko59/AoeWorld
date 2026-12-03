@@ -4,7 +4,7 @@
 //! `WorldSnapshot`, with a small JSON card next to it for listing. Resuming
 //! builds the same map, restores the snapshot into it, and starts the AI
 //! opponents again with the ordinary skirmish machinery.
-use super::{MatchError, MatchRules, skirmish, warmup};
+use super::{MatchError, MatchPaths, MatchRules, skirmish, warmup};
 use crate::{AppState, GameplayService};
 use aoe_core::PlayerId;
 use aoe_map::{EnvironmentPageProvider, MapPackage};
@@ -264,7 +264,7 @@ pub(super) async fn build(
     humans: Vec<bool>,
     (rules, placed): (MatchRules, Arc<std::sync::atomic::AtomicUsize>),
     cancelled: Arc<std::sync::atomic::AtomicBool>,
-    directory: Option<PathBuf>,
+    paths: MatchPaths,
 ) -> Result<(GameplayService, timing::Spent), String> {
     use std::sync::atomic::Ordering;
     let recording = if resume.is_some() {
@@ -282,7 +282,7 @@ pub(super) async fn build(
                     provider,
                     &loaded,
                     &cancelled,
-                    directory.as_deref(),
+                    paths.packages.as_deref(),
                     hz,
                     timing::restore,
                 )
@@ -292,13 +292,7 @@ pub(super) async fn build(
                 })
             }
             None => GameplayService::from_match_rules_stored(
-                package,
-                provider,
-                &humans,
-                &rules,
-                &placed,
-                &cancelled,
-                directory.as_deref(),
+                package, provider, &humans, &rules, &placed, &cancelled, &paths,
             )
             .map(|built| (built.0, (None, None))),
         }
