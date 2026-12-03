@@ -2,8 +2,8 @@
 //! blocks the way. A house in a town of one-tile alleys is walked round in a
 //! few steps; razing it first left armies hacking at houses while the
 //! defenders stood unfought in the next alley (cramped engagement, roadmap
-//! 12-03 item 15). A wall, a gate or a building closing a passage has no
-//! short way round and is still broken (the 11-19 rule, item 12).
+//! 12-03 item 15). A wall or gate is always broken, and so is a building
+//! closing a passage, which has no short way round (the 11-19 rule, item 12).
 use super::*;
 use crate::game_world::movement_step::{CellHasher, tile_key};
 use std::cmp::Reverse;
@@ -11,7 +11,8 @@ use std::collections::{BinaryHeap, HashMap};
 use std::hash::BuildHasherDefault;
 
 /// Path a march may spend walking round a building, beyond the building's
-/// own width plus one: round a 2x2 house is about four tiles of path and
+/// own width plus one (walls and gates are never walked round): round a
+/// 2x2 house is about four tiles of path and
 /// round a 4x4 Town Centre about eight, while round a wall line, or in at a
 /// fort's far entrance (13 tiles in `breach.rs`'s test), is more.
 const DETOUR_SLACK_TILES: u64 = 6;
@@ -39,7 +40,17 @@ impl GameWorld {
         blocker: EntityId,
         goal: WorldPosition,
     ) -> bool {
-        let Some(footprint) = self.economy.buildings.get(&blocker).map(|b| b.footprint) else {
+        // A wall or gate on the line is always broken: it is what an
+        // offensive order is for, even when its line could be skirted (the
+        // army-orders showpiece breaks one lone palisade). Only other
+        // buildings, a town's houses, are walked round.
+        let Some(footprint) = self
+            .economy
+            .buildings
+            .get(&blocker)
+            .filter(|b| !b.kind.is_barrier())
+            .map(|b| b.footprint)
+        else {
             return false;
         };
         let squared = |tile: TileCoord| {
