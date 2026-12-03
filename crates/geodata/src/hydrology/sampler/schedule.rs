@@ -19,6 +19,7 @@ pub(super) struct PageOutput {
     pub(super) land_cover: ModernLandCoverPage,
     pub(super) reaches: Vec<(u32, RiverReachMetadata)>,
     pub(super) cells: Vec<(usize, RiverCellProjection)>,
+    pub(super) kept_river_ids: Vec<u32>,
 }
 
 /// Coordinate transforms are built once per thread, not per page.

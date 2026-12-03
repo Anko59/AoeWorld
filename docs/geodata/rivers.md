@@ -11,10 +11,11 @@ rejects an uncovered footprint. Without rivers explicitly requests an overview.
 Detailed regional elevation is an explicit choice and includes hydrology.
 
 The Whole world picker preset uses the landscape overview and selects all
-nine HydroRIVERS archives. Its 20,000 km square equirectangular projection
-includes both poles and spans 360 degrees of longitude. The projection
-distorts scale with latitude. Elevation uses ETOPO, and detailed regional
-preparation remains limited to regional selections.
+nine HydroRIVERS archives. At 20,000 km and larger nominal sides, the square
+equirectangular projection includes both poles and spans 360 degrees of
+longitude. Larger squares have more game tiles at the same compression.
+The projection distorts scale with latitude. Elevation uses ETOPO, and
+detailed preparation is available for regional selections.
 
 The global HYDE overview intersects source and target cells along meridians
 and parallels and weights each contribution by WGS84 surface area. A source

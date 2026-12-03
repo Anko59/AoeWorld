@@ -3,7 +3,7 @@ import { createCinematic } from './cinematic.js';
 import { menuImage } from './art.js';
 import { createLoadingArt } from './loading-art.js';
 import { createLoadingBar } from './loading-bar.js';
-import { createWorldPicker, wholeWorldSide } from './world-picker.js';
+import { createWorldPicker, isWholeWorld } from './world-picker.js';
 import { createMapEstimate } from './map-estimate.js';
 
 const introKey = 'aoeworld.intro-seen';
@@ -146,7 +146,7 @@ export function initStartSequence({ readJson, start, cancel }) {
   }
 
   function locationName() {
-    if (Number(el('start-size').value) * 1000 === wholeWorldSide) {
+    if (isWholeWorld(Number(el('start-size').value) * 1000)) {
       for (const button of root.querySelectorAll('[data-preset]')) button.setAttribute('aria-pressed', 'false');
       el('chosen-location').textContent = 'Whole world';
       return 'Whole world';
@@ -168,7 +168,7 @@ export function initStartSequence({ readJson, start, cancel }) {
   el('start-scale').addEventListener('input', estimateMap);
   el('start-size').addEventListener('change', () => {
     const [lat, lon, size] = fields.map(id => Number(el(id).value));
-    if (size * 1000 === wholeWorldSide) el('start-scale').value = '240';
+    if (isWholeWorld(size * 1000)) el('start-scale').value = '240';
     picker.place(lat, lon, size);
     estimateMap();
   });
@@ -176,7 +176,7 @@ export function initStartSequence({ readJson, start, cancel }) {
     button.addEventListener('click', () => {
       const preset = presets.find(([id]) => id === button.dataset.preset);
       const size = Number(el('start-size').value);
-      const leavingWorld = size * 1000 === wholeWorldSide;
+      const leavingWorld = isWholeWorld(size * 1000);
       if (leavingWorld || presetSizes[preset[0]]) el('start-scale').value = '30';
       picker.place(preset[3], preset[4], Number(presetSizes[preset[0]] ?? (leavingWorld ? 480 : size)));
       estimateMap();
@@ -208,7 +208,7 @@ export function initStartSequence({ readJson, start, cancel }) {
     bar.update(key, completed, total, label);
   }
   function loadRequest() {
-    return { size: Number(el('start-size').value) || 480, opponents: opponents(),
+    return { size: Number(el('start-size').value) || 480, compression: Number(el('start-scale').value) || 30, opponents: opponents(),
       signature: fields.map(id => el(id).value).join('|') };
   }
   function begin() {

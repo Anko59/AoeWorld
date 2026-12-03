@@ -34,12 +34,16 @@ phases, activation, match build, terrain wait); each has an expected duration
 scaled by map size (area) and opponents, and calibrated by the median ratio of
 this browser's last six runs (`aoeworld.load-history` in local storage). The bar
 uses the timings to weight stages, eases every frame, and never goes
-backwards. Only the real finish reaches 100%. The time label covers the
-current stage once two server counts establish a processing rate. It includes
-the later stages when a completed run of the same request measured them.
-A stalled count increases the estimated time left, and a new stage or total
-starts a fresh measurement. The server's text and counts stay in the status
-line. `aoeStart.loadingReport()` returns timing and progress samples.
+backwards. Only the real finish reaches 100%. The first time label uses
+recorded stage timings, scaled to the new request. Province generation during
+publication and navigation use in-game tile area. Preparation timings come from
+runs that generated the map. As server counts establish
+a processing rate, that rate replaces the current stage's estimate. A
+completed run of the same request supplies a measured tail when available.
+A stalled count increases the time left. A new stage or total uses the
+initial estimate until it has its own measurements. The server's text and
+counts stay in the status line. `aoeStart.loadingReport()` returns timing and
+progress samples.
 After activation, loading waits for the
 activated map hash, zero pending and failed scene chunks, a new presented frame,
 and a connected game. The minimap may still be loading or using its schematic;
@@ -82,7 +86,12 @@ France start with 99 opponents, at 960 km and 240:1 compression. Point
 Prepare that source-backed request with `AOE_PRESET_MAPS` before measuring.
 Restart the server and use a fresh browser context for each cold minimap run.
 Results under `.cache/startup/` separate the playable frame from the optional
-raster's completion and retain resource timings, status phases and screenshots.
+raster's completion and retain resource timings, screenshots, the first
+estimate's error and the loading phase and estimated time displayed every
+30 seconds. Set `startup.map` to the latitude, longitude, side in kilometres
+and compression as strings to measure a different request. Set
+`startup.requireFreshMap` to require both a first estimate and a measured
+water-sampling stage.
 
 **Opponents** sets 0 to 99 AI players (default 7, saved in session storage),
 each with the standard start and uncapped population. A server

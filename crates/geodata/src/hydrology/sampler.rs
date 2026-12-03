@@ -11,12 +11,14 @@ use super::{
 use aoe_map::{HydrologyEvidenceMethod, HydrologyKind};
 use gdal::Dataset;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
 #[path = "sampler/channels.rs"]
 mod channels;
+#[path = "sampler/density.rs"]
+mod density;
 #[path = "sampler/lakes.rs"]
 mod lakes;
 #[path = "sampler/schedule.rs"]
@@ -151,6 +153,7 @@ impl Sampler {
         let outputs = self.sample_pages(&coordinates, cancelled)?;
         let mut hydrology = Vec::with_capacity(coordinates.len());
         let mut land_cover = Vec::with_capacity(coordinates.len());
+        let mut kept_river_ids = BTreeSet::new();
         // Merge strictly in page order: the reach cap and the first error
         // keep their sequential meaning whatever the thread count.
         for output in outputs {
@@ -161,10 +164,30 @@ impl Sampler {
             for (index, projection) in output.cells {
                 self.river_cells[index] = Some(projection);
             }
+            kept_river_ids.extend(output.kept_river_ids);
             hydrology.push(output.hydrology);
             land_cover.push(output.land_cover);
         }
         self.river_topology = self.resolve_river_topology()?;
+        if crate::preparation_progress::tracing_enabled()
+            && let Ok(estimate) = self.request.estimate()
+        {
+            let land = density::land_area_km2(
+                self.request,
+                estimate.effective_side_meters,
+                self.axis,
+                &self.ocean,
+            );
+            let reaches = kept_river_ids.len();
+            let per_thousand = if land > 0.0 {
+                reaches as f64 * 1000.0 / land
+            } else {
+                0.0
+            };
+            crate::preparation_progress::trace_mark(&format!(
+                "river density reaches={reaches} land_km2={land:.2} reaches_per_1000_km2={per_thousand:.4}"
+            ));
+        }
         Ok((hydrology, land_cover))
     }
 
@@ -311,21 +334,25 @@ impl Sampler {
             kinds.push(kind as u8);
             methods.push(method as u8);
         }
+        let mut kept_river_ids = crate::preparation_progress::tracing_enabled().then(Vec::new);
+        let river_segments = channels::segments(
+            &river_features,
+            side,
+            tiles_per_side,
+            [
+                east[0] - spacing / 2.0,
+                *north.last().ok_or(GeodataError::Projection)? - spacing / 2.0,
+                *east.last().ok_or(GeodataError::Projection)? + spacing / 2.0,
+                north[0] + spacing / 2.0,
+            ],
+            kept_river_ids.as_mut(),
+        )?;
         Ok(PageOutput {
             reaches,
             cells,
+            kept_river_ids: kept_river_ids.unwrap_or_default(),
             hydrology: HydrologyPage {
-                river_segments: channels::segments(
-                    &river_features,
-                    side,
-                    tiles_per_side,
-                    [
-                        east[0] - spacing / 2.0,
-                        *north.last().ok_or(GeodataError::Projection)? - spacing / 2.0,
-                        *east.last().ok_or(GeodataError::Projection)? + spacing / 2.0,
-                        north[0] + spacing / 2.0,
-                    ],
-                )?,
+                river_segments,
                 level: 0,
                 x: x / PAGE,
                 y: y / PAGE,

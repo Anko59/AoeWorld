@@ -1,7 +1,6 @@
-//! The river discharge cutoff rises with the tile size (compression): coarse
-//! maps keep only major rivers, fine maps keep every HydroRIVERS reach.
+//! The retained river network uses the same geographic criterion at every scale.
 use super::super::super::hydrology_sampling::VectorFeature;
-use super::super::channels::{MAX_PAGE_SEGMENT_BYTES, base_discharge, minimum_discharge, segments};
+use super::super::channels::{MAX_PAGE_SEGMENT_BYTES, segments};
 use super::*;
 
 pub(super) fn river_features(
@@ -41,25 +40,7 @@ pub(super) fn river_features(
 }
 
 #[test]
-fn discharge_floor_scales_with_the_square_of_the_tile_size() {
-    // Compression c means 2 m * c per tile. Up to the 60 m reference tile every
-    // listed reach is kept; beyond it the floor grows with the tile size squared.
-    let floor = |compression: f64| minimum_discharge(2.0 * compression);
-    assert_eq!(base_discharge(), 0.1);
-    assert_eq!(floor(1.0), 0.1);
-    assert_eq!(floor(30.0), 0.1);
-    assert!((floor(60.0) - 0.4).abs() < 1e-9);
-    assert!((floor(120.0) - 1.6).abs() < 1e-9);
-    assert!((floor(240.0) - 6.4).abs() < 1e-9);
-    let mut previous = 0.0;
-    for compression in [1.0, 30.0, 45.0, 90.0, 180.0, 240.0, 480.0] {
-        assert!(floor(compression) >= previous, "monotonic in compression");
-        previous = floor(compression);
-    }
-}
-
-#[test]
-fn coarse_maps_drop_small_rivers_and_fine_maps_keep_them() {
+fn the_same_landscape_keeps_the_same_rivers_at_different_compressions() {
     let directory = TestDirectory::new();
     let discharges = [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 20.0, 100.0];
     let reaches = discharges
@@ -68,27 +49,19 @@ fn coarse_maps_drop_small_rivers_and_fine_maps_keep_them() {
         .map(|(i, d)| (i as i64 + 1, *d, -2_000.0 + 400.0 * i as f64))
         .collect::<Vec<_>>();
     let bounds = [-15_000.0, -15_000.0, 15_000.0, 15_000.0];
-    let kept_at = |compression: f64, tiles: u64| {
-        let side = tiles as f64 * 2.0 * compression;
-        let floor = minimum_discharge(side / tiles as f64);
-        let surviving = reaches
-            .iter()
-            .copied()
-            .filter(|&(_, discharge, _)| discharge >= floor)
-            .collect::<Vec<_>>();
-        let kept = river_features(&directory, &surviving);
-        segments(&kept, side, tiles, bounds)
+    let features = river_features(&directory, &reaches);
+    let kept_at = |tiles| {
+        segments(&features, 30_000.0, tiles, bounds, None)
             .expect("segments")
             .iter()
             .map(|s| s.width_units)
             .collect::<std::collections::BTreeSet<_>>()
-            .len()
     };
-    // Distinct widths track distinct kept discharges: fewer rivers at 240.
-    assert!(kept_at(30.0, 500) > kept_at(120.0, 125));
-    assert!(kept_at(120.0, 125) > kept_at(240.0, 62));
-    assert!(kept_at(240.0, 62) >= 1, "major rivers remain at 240");
-    assert_eq!(kept_at(30.0, 500), kept_at(10.0, 1500));
+    let representative = kept_at(500);
+    assert!(!representative.is_empty());
+    assert_eq!(kept_at(1500), representative);
+    assert_eq!(kept_at(125), representative);
+    assert_eq!(kept_at(62), representative);
 }
 
 #[test]
@@ -108,7 +81,7 @@ fn an_over_budget_page_keeps_the_highest_discharge_reaches_in_a_fixed_order() {
         .collect::<Vec<_>>();
     let features = river_features(&directory, &reaches);
     let bounds = [-15_000.0, -15_000.0, 15_000.0, 15_000.0];
-    let kept = segments(&features, 30_000.0, 500, bounds)
+    let kept = segments(&features, 30_000.0, 500, bounds, None)
         .expect("an over-budget page is capped, not rejected");
     assert!(kept.len() <= aoe_map::MAX_RIVER_SEGMENTS_PER_PAGE);
     assert!(
@@ -134,7 +107,7 @@ fn an_over_budget_page_keeps_the_highest_discharge_reaches_in_a_fixed_order() {
         ((total - kept.len()) as i64..total as i64).collect::<Vec<_>>()
     );
     assert_eq!(
-        segments(&features, 30_000.0, 500, bounds).expect("repeat"),
+        segments(&features, 30_000.0, 500, bounds, None).expect("repeat"),
         kept,
         "the cap is deterministic"
     );

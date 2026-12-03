@@ -61,6 +61,7 @@ pub(super) fn segments(
     side: f64,
     tiles: u64,
     bounds: [f64; 4],
+    mut retained: Option<&mut Vec<u32>>,
 ) -> Result<Vec<RiverSegment>, GeodataError> {
     let meters_per_tile = side / tiles as f64;
     let halo = 5.0 * meters_per_tile;
@@ -86,7 +87,7 @@ pub(super) fn segments(
     reaches.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     let mut output = Vec::new();
     let mut bytes = 0_usize;
-    for (_, _, lines) in reaches {
+    for (_, id, lines) in reaches {
         let size = lines
             .iter()
             .map(|line| serde_json::to_vec(line).map_or(usize::MAX, |json| json.len() + 1))
@@ -102,6 +103,9 @@ pub(super) fn segments(
             break;
         }
         bytes += size;
+        if let Some(retained) = retained.as_deref_mut() {
+            retained.push(id);
+        }
         output.extend(lines);
     }
     Ok(output)
