@@ -51,7 +51,7 @@ fn the_same_landscape_keeps_the_same_rivers_at_different_compressions() {
     let bounds = [-15_000.0, -15_000.0, 15_000.0, 15_000.0];
     let features = river_features(&directory, &reaches);
     let kept_at = |tiles| {
-        segments(&features, 30_000.0, tiles, bounds, usize::MAX, None)
+        segments(&features, 30_000.0, tiles, bounds, None)
             .expect("segments")
             .iter()
             .map(|s| s.width_units)
@@ -81,7 +81,7 @@ fn an_over_budget_page_keeps_the_highest_discharge_reaches_in_a_fixed_order() {
         .collect::<Vec<_>>();
     let features = river_features(&directory, &reaches);
     let bounds = [-15_000.0, -15_000.0, 15_000.0, 15_000.0];
-    let kept = segments(&features, 30_000.0, 500, bounds, usize::MAX, None)
+    let kept = segments(&features, 30_000.0, 500, bounds, None)
         .expect("an over-budget page is capped, not rejected");
     assert!(kept.len() <= aoe_map::MAX_RIVER_SEGMENTS_PER_PAGE);
     assert!(
@@ -107,7 +107,7 @@ fn an_over_budget_page_keeps_the_highest_discharge_reaches_in_a_fixed_order() {
         ((total - kept.len()) as i64..total as i64).collect::<Vec<_>>()
     );
     assert_eq!(
-        segments(&features, 30_000.0, 500, bounds, usize::MAX, None).expect("repeat"),
+        segments(&features, 30_000.0, 500, bounds, None).expect("repeat"),
         kept,
         "the cap is deterministic"
     );

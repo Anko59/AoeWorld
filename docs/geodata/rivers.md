@@ -60,12 +60,15 @@ limits also apply. Geometry, width, distance stations and original segment metad
 content root. The required geometry field changes the single current format
 in place: regenerate packages and clear chunk caches; there is no old reader.
 
-The sampler apportions river reaches by physical land area. The Natural Earth
-ocean mask supplies land coverage, with geographic area corrected for the map
-projection. Pages share a target of one reach per 100 km² of land (10 per 1,000 km²) and carry
-fractional allocations across pages in grid order. The strongest reaches are
-selected by mean discharge, with lower HydroRIVERS IDs breaking ties.
-Compression still determines how many game tiles a reach crosses.
+Every map draws the HydroRIVERS reaches whose mean discharge is at least
+0.5 m³/s, whatever the compression. The floor belongs to the landscape rather
+than the tile size, so the river network has the same density per square
+kilometre of land from a district to a whole continent; compression only
+decides how many game tiles a reach crosses. Where a page holds more reaches
+than its geometry budget, the strongest are kept (mean discharge, lower
+HydroRIVERS ID first). The vector source lock records the
+`river-density=fixed-discharge-floor` preprocessing, so a package prepared
+with another selection is never reused; saved maps keep their stored rivers.
 
 A page holds at most 1,024 segments and 48 KiB of serialized segments, which
 keeps it within the 128 KiB directory page limit. Where the source has fewer

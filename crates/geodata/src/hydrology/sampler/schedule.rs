@@ -77,7 +77,7 @@ impl Sampler {
 
     pub(super) fn sample_pages(
         &mut self,
-        coordinates: &[((u16, u16), usize)],
+        coordinates: &[(u16, u16)],
         cancelled: &std::sync::atomic::AtomicBool,
     ) -> Result<Vec<Result<PageOutput, GeodataError>>, GeodataError> {
         use std::sync::atomic::{AtomicUsize, Ordering};
@@ -111,11 +111,11 @@ impl Sampler {
             };
             loop {
                 let index = next.fetch_add(1, Ordering::SeqCst);
-                let &((x, y), reach_limit) = coordinates.get(index)?;
+                let &(x, y) = coordinates.get(index)?;
                 if cancelled.load(Ordering::SeqCst) {
                     return Some(crate::CacheError::Cancelled.into());
                 }
-                let output = sampler.page(x, y, reach_limit, &projections);
+                let output = sampler.page(x, y, &projections);
                 let failed = output.is_err();
                 slots
                     .lock()
