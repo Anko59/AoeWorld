@@ -1,11 +1,12 @@
-//! Office mode, first slice (#1370 B2a): a gatherer no person watches does
-//! not walk its trips. At its work spot on a map resource, with a finished
-//! drop-off, it banks one load a trip and dozes in between: no step, no
-//! route. A trip is the work of a full load at its gather rate plus the walk
-//! out and back at its speed, `DETOUR_PERCENT` of the straight line. Watched
-//! again, given an order or out of resource, it takes the ordinary step from
-//! where it stands. Like the unwatched tier, nothing changes without a human
-//! seat. Not an exact shortcut: the replay oracle of work sleep turns it off
+//! Office mode (#1370 B2): a gatherer no person watches does not walk its
+//! trips. At its work spot on a map resource or a farm, with a finished
+//! drop-off, it banks one load a trip (from a farm, what it has grown, up
+//! to a load) and dozes in between: no step, no route. A trip is the work of
+//! a full load at its gather rate plus the walk out and back at its speed,
+//! `DETOUR_PERCENT` of the straight line. Watched again, given an order or
+//! out of resource, it takes the ordinary step from where it stands. Like
+//! the unwatched tier, nothing changes without a human seat. Not an exact
+//! shortcut: the replay oracle of work sleep turns it off
 //! (`set_unwatched_trips`), as it does with sleep off.
 use super::*;
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
@@ -85,18 +86,24 @@ impl GameWorld {
             let Some(task) = self.economy.gatherers.get(&id) else {
                 return;
             };
-            let (node, kind, source) = (task.node, task.kind, task.tile);
-            let depletion = match self.prepare_resource_depletion(node, trip.load) {
-                Ok(mutation) if sink(&mutation) => Some(mutation.commit()),
-                _ => None,
+            let (node, farm, kind, source) = (task.node, task.farm, task.kind, task.tile);
+            let amount = match farm {
+                // A farm yields what it has grown, one food at a time.
+                Some(farm) => (0..trip.load)
+                    .take_while(|_| self.deplete_farm(farm).is_some())
+                    .count() as u16,
+                None => match self.prepare_resource_depletion(node, trip.load) {
+                    Ok(mutation) if sink(&mutation) => {
+                        let depletion = mutation.commit();
+                        self.economy.depletions.push(depletion);
+                        depletion.removed
+                    }
+                    _ => 0,
+                },
             };
-            if let Some(depletion) = depletion.filter(|d| d.removed > 0) {
-                let load = CarriedResource {
-                    kind,
-                    amount: depletion.removed,
-                };
+            if amount > 0 {
+                let load = CarriedResource { kind, amount };
                 self.record_worker_delivery(trip.unit.player, trip.unit.kind, load, Some(source));
-                self.economy.depletions.push(depletion);
             }
             trip.due = trip.due.saturating_add(trip.period);
         }
@@ -106,7 +113,7 @@ impl GameWorld {
         self.economy.gatherers.doze_until(id, trip.due);
     }
 
-    /// The first trip of a gatherer that works a map resource, unwatched,
+    /// The first trip of a gatherer that works a map resource or a farm, unwatched,
     /// with no order and a finished drop-off for it; false when it does not
     /// qualify.
     fn start_trips(&mut self, id: EntityId, index: usize) -> bool {
@@ -118,7 +125,6 @@ impl GameWorld {
         if unit.kind != UnitKind::Villager
             || task.phase != GatherPhase::Gathering
             || task.sleep.is_some()
-            || task.farm.is_some()
             || task.animal.is_some()
             || task.fish.is_some()
             || stored.order.is_some()
