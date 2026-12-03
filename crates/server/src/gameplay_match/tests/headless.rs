@@ -310,6 +310,26 @@ async fn a_match_laid_from_its_stage_list_seats_the_same_players_and_their_units
         sorted(&list.units),
         "the same units on the same tiles, in the seed's order"
     );
+    // The plan's seed is the order the units are laid in: another seed, other ids, same units.
+    let other = HeadlessPlan {
+        seed: plan.seed + 1,
+        ..plan.clone()
+    };
+    let (reordered, _) = HeadlessMatch::from_stage(&other, &list)
+        .await
+        .expect("laid at another seed");
+    // The id each position got: `stage_list` sorts its units, ids show the laying order.
+    let ids = |world: &aoe_simulation::GameWorld| {
+        let mut ids: Vec<String> = world
+            .units()
+            .map(|unit| format!("{:?} {:?}", unit.position, unit.id))
+            .collect();
+        ids.sort();
+        ids
+    };
+    let first = laid.gameplay().inspect_scale_world(ids).await;
+    let second = reordered.gameplay().inspect_scale_world(ids).await;
+    assert_ne!(first, second, "another seed, other ids");
     for _ in 0..20 {
         laid.tick().await;
     }
