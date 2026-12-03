@@ -6,14 +6,17 @@ use aoe_simulation::{
 };
 use ciborium::value::Value;
 
+/// World fields added after snapshot 53 (save 47).
 pub(super) const EMPTY_WORLD_FIELDS: &[&str] = &["flares", "chat", "navy"];
+/// World fields added after snapshot 58 (save 52).
+pub(super) const SINCE_58: &[&str] = &["navy"];
 
-pub(super) fn world(snapshot: &mut Value) -> UpgradeResult<()> {
+pub(super) fn world(snapshot: &mut Value, fields: &[&str]) -> UpgradeResult<()> {
     let world = GameWorld::new(WorldConfig::new(64, 64, Seed(0))?)?;
     let empty = world
         .snapshot([0; 32])
         .ok_or("could not take a new-game snapshot for upgrade defaults")?;
-    copy_defaults(snapshot, &Value::serialized(&empty)?, EMPTY_WORLD_FIELDS)
+    copy_defaults(snapshot, &Value::serialized(&empty)?, fields)
 }
 
 pub(super) fn civilisation(rules: &mut Value, damage: &Value) -> UpgradeResult<()> {
