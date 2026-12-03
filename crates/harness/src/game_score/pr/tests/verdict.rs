@@ -109,7 +109,7 @@ fn a_different_game_says_how_many_numbers_moved_and_how_many_beyond_their_usual_
     );
     assert_eq!(
         verdicts.summary,
-        "informational: different game: 2 numbers moved, 1 beyond their usual spread (1 worse, 0 explained)"
+        "informational: different game: 2 numbers moved, 1 beyond their usual spread (1 worse, 0 explained); key rows worse"
     );
 }
 
@@ -421,4 +421,40 @@ fn a_game_with_no_move_beyond_its_spread_has_no_row() {
     );
     let verdicts = judged(&base, &branch, &[]);
     assert!(verdicts.beyond.is_empty() && verdicts.moves.is_empty());
+}
+
+#[test]
+fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
+    let base = standard();
+    let same = judged(&base, &base, &[]);
+    assert!(
+        has(&same, "**no key row worse** beyond its spread"),
+        "{:?}",
+        same.lines
+    );
+    assert!(!same.key_rows_worse);
+    assert!(
+        same.summary.ends_with("; no key row worse"),
+        "{}",
+        same.summary
+    );
+    // The share of orders arrived is a key row: 900 per mille against the fixture's is worse.
+    let mut branch = standard();
+    worse(&mut branch, "natural", "early");
+    let worse = judged(&base, &branch, &[]);
+    assert!(worse.key_rows_worse, "{:?}", worse.lines);
+    assert!(
+        has(
+            &worse,
+            "**key rows worse** beyond their spread: natural/early share of orders arrived"
+        ),
+        "{:?}",
+        worse.lines
+    );
+    assert!(
+        worse.summary.ends_with("; key rows worse"),
+        "{}",
+        worse.summary
+    );
+    assert!(numbers::keys().contains(&"arrival.arrived_permille"));
 }
