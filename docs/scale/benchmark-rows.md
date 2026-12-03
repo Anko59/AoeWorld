@@ -36,6 +36,23 @@ when the move is beyond the row's usual spread
      (`game-score: <scenario>/<window> <name> <change> because <reason>`).
    - `headline`: optional. When `true`, the row is shown even when nothing
      is there to compare with.
+   - `key`: optional. When `true`, the row is a key row (#1370 rule 6.2):
+     the CI rows decide whether a change may ship, and the key rows decide
+     "no worse". Each stage's verdict has one line, "no key row worse", or
+     the key rows that are worse beyond their spread with both values, and
+     the stage's summary ends with the same words. Today: instructions per
+     tick per unit alive; share of orders arrived; order to arrival, p95;
+     resources delivered; villagers standing idle; route orders stuck;
+     movers waiting for a route, peak; wait for a route, p95 at the worst
+     sample; hits landed; kills. A key row added later needs a reason in
+     the pull request.
+   - Fights (asked 2026-12-03, for the simplified simulation of land nobody
+     watches): hits and kills have no better side, so they are flagged when
+     they move either way beyond their spread ("moved"). Slice 4c of #978
+     cut kills from 341 to 288 while arrivals fell only 5%. "Ticks the first
+     blows waited" is not a key row: it is a sum over first blows, so more
+     fighting raises it; a mean is not exposed yet. The night's stage spread
+     measures key rows too.
 
    Or, to keep a number out of the comment, add it under `hidden` with a
    `why`. `*` stands for any run of characters.
