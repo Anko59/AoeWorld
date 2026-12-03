@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/start/setup/screen.css">
   <link rel="stylesheet" href="/start/civilisations.css">
   <link rel="stylesheet" href="/start/civ/picker.css">
+  <link rel="stylesheet" href="/start/tree/tree.css">
 </head>
 <body data-start-state="intro">
   <div id="start-sequence" aria-label="AoeWorld start sequence"></div>
@@ -212,7 +213,7 @@
       <label>Compare civilisation <select id="tree-civilisation"></select></label>
       <label>Show <select id="tree-kind"><option value="">All</option><option value="unit">Units</option><option value="tech">Technologies</option><option value="building">Buildings</option></select></label>
       <label>Search tree <input id="tree-search" type="search" maxlength="80" autocomplete="off"></label>
-      <label class="civilisation-unavailable"><input id="tree-unavailable" type="checkbox"> Show unavailable</label>
+      <label class="civilisation-unavailable"><input id="tree-unavailable" type="checkbox" checked> Show unavailable</label>
     </div>
     <div class="civilisation-sheet" id="civilisation-sheet" aria-live="polite"></div>
   </dialog>
