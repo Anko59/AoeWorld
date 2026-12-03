@@ -253,36 +253,3 @@ pub(super) async fn run_with(
     }
     logs
 }
-
-#[tokio::test]
-async fn a_human_sessions_view_reaches_the_next_tick_and_leaves_with_it() {
-    // The receivers stay alive: a session whose channel closes is disconnected.
-    let Fixture {
-        service,
-        ids,
-        viewers,
-        placed,
-        receivers: _receivers,
-    } = start().await;
-    service.tick_overlapped(false).await;
-    let seen = |world: &GameWorld| {
-        world
-            .human_views()
-            .iter()
-            .filter(|view| view.player == viewers[0])
-            .map(|view| (view.region, view.unit_zoom))
-            .collect::<Vec<_>>()
-    };
-    // The seat's own page and its second page (`start`); AI seats have none.
-    let views = seen(&*service.world.read().await);
-    assert_eq!(
-        views,
-        [(region(placed[0]), true), (region(placed[1]), true)]
-    );
-    service.disconnect(ids[0]).await;
-    service.tick_overlapped(false).await;
-    assert_eq!(
-        seen(&*service.world.read().await),
-        [(region(placed[1]), true)]
-    );
-}

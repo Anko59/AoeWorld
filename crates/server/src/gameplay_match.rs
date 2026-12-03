@@ -378,8 +378,6 @@ pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record
 pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub use rules::{MatchError, MatchRules, StartUnits};
 use seats::place_villages;
-#[cfg(test)]
-use seats::ring_tiles;
 pub(crate) use seats::{Rng, fresh_seed, mean_nearest_ideal_distance};
 pub(crate) use skirmish::{MAX_OPPONENTS, Skirmish};
 pub use stats::telemetry::MatchTelemetryRow;

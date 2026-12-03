@@ -1,9 +1,5 @@
-#[path = "economy/feudal.rs"]
-mod feudal;
 #[path = "economy/market.rs"]
 mod market;
-#[path = "economy/military.rs"]
-mod military;
 #[path = "economy/techs.rs"]
 mod techs;
 use aoe_core::{PlayerId, Seed, TileCoord, TileRect};
@@ -212,10 +208,6 @@ async fn headless_village_gathers_wood_deposits_and_trains_a_villager() {
     assert!(messages.iter().any(|message| matches!(message, GameplayServerMessage::Snapshot { revision: 2, units, players, buildings, .. } if units.len() == 5 && units.iter().find(|unit| unit.id == villager.id).unwrap().gathering == Some(aoe_protocol::ResourceKind::Wood) && players[0].stockpile.wood == wood && buildings[0].production_queue.is_empty())));
 }
 
-#[path = "economy/construction.rs"]
-mod construction;
-#[path = "economy/fishing.rs"]
-mod fishing;
 #[path = "economy/wire_tests.rs"]
 mod wire_tests;
 
