@@ -1,0 +1,22 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -275,6 +275,8 @@
+  "aoe-sdk",
+  "aoe-simulation",
+  "axum",
++ "blake3",
++ "ciborium",
+  "futures-util",
+  "gungraun",
+  "memmap2",
+--- a/crates/server/Cargo.toml
++++ b/crates/server/Cargo.toml
+@@ -31,6 +31,8 @@
+ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ tower-http = { version = "0.6", features = ["fs", "set-header"] }
+ memmap2 = "0.9.12"
++ciborium = "=0.2.2"
++blake3 = "1.8"
+ tempfile = "3"
+ pprof = { version = "0.15", default-features = false, optional = true }
+ 
