@@ -23,6 +23,8 @@ pub(super) mod relics;
 pub(super) mod selection;
 #[path = "selection/orders.rs"]
 mod selection_orders;
+#[path = "sightings/mod.rs"]
+mod sightings;
 pub(super) mod steward;
 pub(super) mod waypoints;
 
@@ -64,6 +66,10 @@ pub(crate) struct Village {
     pub relics: Option<aoe_protocol::RelicView>,
     diplomacy: diplomacy::Diplomacy,
     pub animals: Vec<aoe_protocol::AnimalState>,
+    pub animal_sightings: sightings::Sightings<aoe_protocol::AnimalState>,
+    pub relic_sightings: sightings::Sightings<aoe_protocol::GroundRelic>,
+    pub animal_revision: u64,
+    pub sightings_owner: Option<(u64, aoe_core::EntityId)>,
     /// Every boar the server told of, and what his villagers hunted: the
     /// animals are told near the camera only. No id is used twice.
     pub game: std::collections::BTreeSet<aoe_core::EntityId>,
@@ -95,6 +101,7 @@ impl Village {
             .iter()
             .filter(|animal| animal.kind == aoe_protocol::AnimalKind::Boar);
         self.game.extend(boars.map(|animal| animal.id));
+        self.animal_sightings.observe(&animals);
         self.animals = animals;
     }
 

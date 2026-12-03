@@ -113,10 +113,12 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 10. Auto-scout biased towards the top left (minor).
 11. Hunters auto-target the next animal of the patch until the patch is finished.
 12. Builders only follow on to nearby foundations, or to queued ones, "it shouldn't travel through the map".
-13. Animals and relics are not hidden by fog once explored.
+13. Animals and relics disappear again under fog. `gameplay/playtest-1202-visibility` draws their last observed
+    positions in explored fog and clears the memory when the tile can be seen again.
 14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
     in the 256-unit chart.
-15. Every new unit shows its own icon in the far view.
+15. Every new unit needs its own far-view icon. `gameplay/playtest-1202-visibility` uses the match roster
+    for native portraits and checks the stock roster and all 62 civilisation bindings.
 16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
     age for the placement preview. Far-view building art is still open.
 
