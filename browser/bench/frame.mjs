@@ -1,5 +1,5 @@
 /* global window, navigator, document, performance, setTimeout */
-import { chromium } from "@playwright/test";
+import { chromium, firefox } from "@playwright/test";
 import { Buffer } from "node:buffer";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,14 +12,23 @@ const [inputPath, outputPath, recording] = process.argv.slice(2);
 const input = JSON.parse(await fs.readFile(inputPath, "utf8"));
 const privatePkg = input.client_package_directory;
 const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
-const browser = await chromium.launch({
-  headless: true,
-  args: [
-    "--no-sandbox",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-  ],
-});
+// Chromium renders WebGL2 with SwiftShader; Firefox with its own software path.
+const browser =
+  input.browser === "firefox"
+    ? await firefox.launch({
+        // Headless Firefox exposes no WebGL2 (getContext returns null); the
+        // driver runs under Xvfb so the headed browser gets software GL.
+        headless: false,
+        firefoxUserPrefs: { "webgl.force-enabled": true },
+      })
+    : await chromium.launch({
+        headless: true,
+        args: [
+          "--no-sandbox",
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+        ],
+      });
 try {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },
@@ -79,6 +88,10 @@ try {
       pause() {
         paused = true;
       },
+      // The client may ask for its next frame after a timeout (#1112): a sample waits for it.
+      pending() {
+        return pending.size;
+      },
       step(time) {
         const callbacks = [...pending.values()];
         pending.clear();
@@ -86,6 +99,11 @@ try {
       },
     };
   });
+  // No original art (CI): the generated fixture pack the end-to-end tests use, drawn in the page.
+  if (!input.original_art) {
+    const { gameAssets } = await import("../tests/game-assets.ts");
+    await gameAssets(page, true);
+  }
   await page.goto(input.url + "/?play=1#renderer=webgl2");
   await page.waitForFunction(
     () =>
@@ -195,6 +213,17 @@ try {
   const frames = [];
   for (let frame = 0; frame < input.script.length; frame++) {
     if (frame % 8 === 0) await warm(input.script[frame]);
+    await page
+      // Polled on a timer: the page's own animation frames are frozen.
+      .waitForFunction(() => window.__frameClock.pending() > 0, null, {
+        polling: 10,
+        timeout: 30000,
+      })
+      .catch((error) => {
+        throw new Error(
+          `frame ${frame}: the client asked for no frame (${error.message}); page errors: ${errors.join(" | ")}`,
+        );
+      });
     const row = await page.evaluate(
       ({ view, frame }) => {
         const api = window.__bench,

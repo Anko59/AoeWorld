@@ -1,6 +1,4 @@
-use super::{
-    Facing, GameUnit, GameWorld, GameWorldError, StoredUnit, UnitKind, UnitTask, unit_combat,
-};
+use super::{Facing, GameUnit, GameWorld, GameWorldError, StoredUnit, UnitKind, UnitTask};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
@@ -49,6 +47,9 @@ impl GameWorld {
         kind: UnitKind,
         position: WorldPosition,
     ) -> Result<EntityId, GameWorldError> {
+        if kind.is_imported() && self.imported_unit_stats(player, kind).is_none() {
+            return Err(GameWorldError::UnknownEntity);
+        }
         if !self.config.valid_ground_position(position) {
             return Err(GameWorldError::InvalidPosition);
         }
@@ -59,6 +60,7 @@ impl GameWorld {
             return Err(GameWorldError::InvalidPosition);
         }
         let id = self.allocate_entity_id()?;
+        let hp = self.unit_max_hit_points(player, kind);
         let state = GameUnit {
             id,
             player,
@@ -71,8 +73,8 @@ impl GameWorld {
             task: UnitTask::Idle,
             carried: None,
             holds_relic: false,
-            hp: unit_combat(kind).hp + self.researched_hp_bonus(player, kind),
-            max_hp: unit_combat(kind).hp + self.researched_hp_bonus(player, kind),
+            hp,
+            max_hp: hp,
             attack_target: None,
             last_hit: None,
             death_tick: None,
@@ -95,7 +97,7 @@ impl GameWorld {
             self.register_general(id);
         }
         if kind == UnitKind::Steward {
-            self.register_steward(id);
+            self.register_steward(id, player, position);
         }
         Ok(id)
     }

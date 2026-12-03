@@ -394,7 +394,7 @@ fn preflight_runs_the_light_checks_for_docs_and_source_checks_do_not_leak_into_p
     let pr = registry.plan(Cadence::Pr, &everything.suites).unwrap();
     assert!(!pr.gates.iter().any(|g| g.starts_with("release-")));
     assert!(!pr.gates.contains(&"test-creator-source".into()));
-    for gate in ["perf-instructions", "perf-wasm-size", "build-wasm"] {
+    for gate in ["perf-bundle", "perf-wasm-size", "build-wasm"] {
         assert!(pr.gates.contains(&gate.into()));
     }
     let qualification = registry

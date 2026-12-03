@@ -100,7 +100,11 @@ async fn step(
 /// Lockstep has no schedule lateness, but each tick must retain its measured
 /// work just like a clock-driven tick. Never include the driver's quiet wait.
 async fn advance_recorded(state: &AppState, gameplay: &crate::GameplayService, ticks: u32) {
+    let mut seats = gameplay.ai_seats.arena.lock().await;
     for _ in 0..ticks {
+        if let Some(seats) = seats.as_mut() {
+            seats.before_tick(gameplay).await;
+        }
         let started = tokio::time::Instant::now();
         gameplay.tick().await;
         state.observe_tick(gameplay, started, started).await;

@@ -45,15 +45,15 @@ fn management_settings_use_the_same_public_orders_as_the_browser() {
         })
     );
     assert_eq!(
-        Order::VassalDevelopment {
+        Order::VassalSettings {
             unit: id(18),
-            enabled: true
+            settings: [67, 38, 92],
         }
         .message(8),
-        Some(M::VassalDevelopmentOrder {
+        Some(M::VassalSettingsOrder {
             sequence: 8,
             vassal_id: id(18),
-            enabled: true
+            settings: [67, 38, 92],
         })
     );
 }

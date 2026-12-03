@@ -44,7 +44,12 @@ impl GameWorld {
             }
             return None;
         }
-        self.economy.buildings.get_mut(&id)?.state = ConstructionState::Complete;
+        let building = self.economy.buildings.get_mut(&id)?;
+        building.state = ConstructionState::Complete;
+        building.construction_paid = crate::Stockpile::default();
+        if building.hp < building.max_hp {
+            self.note_works_damage(id);
+        }
         self.unindex_foundation(id, player, footprint);
         if kind.is_gate() {
             self.management_barrier_changed(footprint);
@@ -59,11 +64,14 @@ impl GameWorld {
         if kind == BuildingKind::TownCenter {
             self.open_town_center_arches(footprint);
         }
-        if kind.is_tower() || kind == BuildingKind::Castle {
+        if kind.is_tower()
+            || kind == BuildingKind::Castle
+            || (kind.is_imported() && self.building_attack(player, kind).is_some())
+        {
             self.combat.tower_ready.insert(id, 0);
         }
         self.refresh_population_cap(player);
-        if let Some(Some(vassal)) = self.economy.dispatch.sites.remove(&id) {
+        if let Some(vassal) = self.retire_construction_site(id) {
             self.finish_vassal_job(vassal, id);
         }
         Some((player, kind, footprint))

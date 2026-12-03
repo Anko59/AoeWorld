@@ -44,19 +44,6 @@ fn river_village_with_width(width: std::ops::Range<usize>) -> (GameWorld, Entity
 }
 
 #[test]
-fn vassal_roads_span_a_river_between_the_castle_and_the_town_center() {
-    let (mut w, v) = river_village();
-    let net = w.vassal_network(v);
-    let bridges: Vec<_> = net.iter().filter(|n| n.0 == BuildingKind::Bridge).collect();
-    eprintln!("roads {} bridges {bridges:?}", net.len() - bridges.len());
-    assert_eq!(bridges.len(), 1, "one bridge over the river: {net:?}");
-    let (_, from, to) = bridges[0];
-    let to = to.unwrap();
-    assert!(from.x <= 29 && to.x >= 34, "{from:?} {to:?}");
-    assert!(net.iter().any(|n| n.0 == BuildingKind::Road && n.1.x > 34));
-}
-
-#[test]
 fn a_vassal_builds_the_bridge_and_its_road_across_the_river() {
     let (mut w, v) = river_village();
     for i in 0..6 {

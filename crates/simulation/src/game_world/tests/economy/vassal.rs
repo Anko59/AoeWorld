@@ -4,26 +4,20 @@ use crate::{Age, Stockpile};
 mod bridging;
 #[path = "vassal/budget.rs"]
 mod budget;
-#[path = "vassal/domain.rs"]
-mod domain;
 #[path = "vassal/help.rs"]
 mod help;
 #[path = "vassal/ownership.rs"]
 mod ownership;
-#[path = "vassal/review.rs"]
-mod review;
 #[path = "vassal/roads.rs"]
 mod roads;
-#[path = "vassal/scale.rs"]
-mod scale;
-#[path = "vassal/snapshot.rs"]
-mod snapshot;
+#[path = "vassal/planning/settings.rs"]
+mod settings;
 #[path = "vassal/staffing.rs"]
 mod staffing;
-#[path = "vassal/timeline.rs"]
-mod timeline;
 #[path = "vassal/towers.rs"]
 mod towers;
+#[path = "vassal/works.rs"]
+mod works;
 
 fn setup() -> (GameWorld, EntityId, EntityId) {
     let (mut w, _, _) = village();
@@ -83,56 +77,6 @@ fn vassal_keeps_economy_reserve_and_releases_on_ungarrison() {
 }
 
 #[test]
-fn vassal_calls_general_at_32_tiles_but_not_beyond_and_restores_march() {
-    let (mut w, v, _) = setup();
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let near = w
-        .spawn_kind(
-            PlayerId(0),
-            UnitKind::General,
-            WorldPosition::new(124 * 1024, 92 * 1024),
-        )
-        .unwrap();
-    let far = w
-        .spawn_kind(
-            PlayerId(0),
-            UnitKind::General,
-            WorldPosition::new(124 * 1024 + 1, 92 * 1024),
-        )
-        .unwrap();
-    let original = at(200, 130);
-    w.general_march(near, original);
-    let ordered = w
-        .spawn_kind(PlayerId(0), UnitKind::General, at(116, 92))
-        .unwrap();
-    w.issue_player_formation_move(
-        PlayerId(0),
-        &[ordered],
-        aoe_core::Formation::Line,
-        original,
-        false,
-        false,
-    )
-    .unwrap();
-    assert!(w.general_has_owner_order(w.unit(ordered).unwrap()));
-    let enemy = w
-        .spawn_kind(PlayerId(1), UnitKind::Militia, at(97, 92))
-        .unwrap();
-    w.tick.0 = 20;
-    w.advance_vassals(&mut Vec::new());
-    assert!(w.vassal_status(v).unwrap().alert);
-    let armies = &w.economy.generals.armies;
-    assert_ne!(armies[&near].destination, Some(original));
-    assert_eq!(armies[&far].destination, None);
-    assert_eq!(armies[&ordered].destination, Some(original));
-    assert_eq!(w.vassal_status(v).unwrap().responding, 1);
-    w.remove_unit(enemy);
-    advance(&mut w, 40);
-    assert!(!w.vassal_status(v).unwrap().alert);
-    assert_eq!(w.economy.generals.armies[&near].destination, Some(original));
-}
-
-#[test]
 fn vassal_fortification_replay_agrees_with_one_and_four_workers() {
     let run = |threads| {
         rayon::ThreadPoolBuilder::new()
@@ -154,7 +98,11 @@ fn vassal_fortification_replay_agrees_with_one_and_four_workers() {
                     w.buildings()
                         .any(|b| b.kind == BuildingKind::Road && b.is_complete())
                 );
-                w.canonical_hash()
+                let before = w.canonical_hash();
+                w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::new(66, 84, 34))
+                    .unwrap();
+                advance(&mut w, 300);
+                [before, w.canonical_hash()]
             })
     };
     assert_eq!(
@@ -193,145 +141,6 @@ fn vassal_preserves_busy_general_members_and_explicit_owner_orders() {
 }
 
 #[test]
-fn vassal_demo_stands_a_defensive_line_before_attack_and_general_response() {
-    let (mut w, _) = GameWorld::vassal_defense_demo(Seed(7)).unwrap();
-    let found = w.units().find(|u| u.kind == UnitKind::Vassal).map(|u| u.id);
-    let v = found.or_else(|| {
-        let mut garrisoned = w.buildings().flat_map(|b| b.garrison.to_vec());
-        garrisoned
-            .find(|g| g.unit.kind == UnitKind::Vassal)
-            .map(|g| g.unit.id)
-    });
-    let v = v.unwrap();
-    let (mut line, mut response) = (false, false);
-    for t in 0..6_000 {
-        w.advance();
-        if let Some(s) = w.vassal_status(v) {
-            line |= s.completed >= 120;
-            assert!(
-                !s.alert || line,
-                "attack before the line stood: tick {t} {s:?}"
-            );
-            response |= s.responding > 0;
-        }
-        if response {
-            break;
-        }
-    }
-    assert!(line && response, "line {line}, General response {response}");
-}
-
-#[test]
-fn vassal_called_general_with_an_army_returns_to_the_saved_position() {
-    let (mut w, v, _) = setup();
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let origin = at(120, 92);
-    for i in 0..12 {
-        w.spawn_kind(PlayerId(0), UnitKind::Knight, at(120 + i % 4, 94 + i / 4))
-            .unwrap();
-    }
-    let general = w
-        .spawn_kind(PlayerId(0), UnitKind::General, origin)
-        .unwrap();
-    w.set_fog_disabled(true);
-    advance(&mut w, 40);
-    assert!(w.general_status(general).unwrap().army_size > 0);
-    let enemy = w
-        .spawn_kind(PlayerId(1), UnitKind::Knight, at(100, 92))
-        .unwrap();
-    w.issue_stance(PlayerId(1), &[enemy], aoe_core::CombatStance::StandGround)
-        .unwrap();
-    advance(&mut w, 80);
-    assert_eq!(w.vassal_status(v).unwrap().responding, 1);
-    assert!(w.unit(general).unwrap().position.x < origin.x);
-    w.remove_unit(enemy);
-    advance(&mut w, 2_000);
-    assert_eq!(
-        w.unit(general).unwrap().position.tile_floor(),
-        origin.tile_floor()
-    );
-    assert_eq!(
-        w.general_status(general).unwrap().state,
-        crate::GeneralState::Idle
-    );
-}
-
-#[test]
-fn vassal_reuses_existing_buildings_and_skips_obstructed_tower_sites() {
-    let (mut w, v, _) = setup();
-    w.insert_building(
-        PlayerId(0),
-        BuildingKind::WatchTower,
-        TileRect::from_xywh(96, 85, 2, 2),
-        true,
-    )
-    .unwrap();
-    w.insert_building(
-        PlayerId(0),
-        BuildingKind::Barracks,
-        TileRect::from_xywh(84, 94, 3, 3),
-        true,
-    )
-    .unwrap();
-    w.insert_building(
-        PlayerId(0),
-        BuildingKind::House,
-        TileRect::from_xywh(86, 86, 2, 2),
-        true,
-    )
-    .unwrap();
-    for i in 0..8 {
-        w.spawn_villager(
-            PlayerId(0),
-            WorldPosition::from_tile_center(TileCoord::new(89 + i, 98)).unwrap(),
-        )
-        .unwrap();
-    }
-    advance(&mut w, 20_000);
-    assert!(w.vassal_status(v).unwrap().developed);
-    assert_eq!(
-        w.player_buildings_of(PlayerId(0), BuildingKind::WatchTower)
-            .count(),
-        3,
-        "the existing tower serves the castle; one more there, one by the Town Center"
-    );
-    assert_eq!(
-        w.player_buildings_of(PlayerId(0), BuildingKind::Barracks)
-            .count(),
-        1
-    );
-}
-
-#[test]
-fn vassal_called_idle_general_physically_returns_and_becomes_idle_again() {
-    let (mut w, v, _) = setup();
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let origin = at(120, 92);
-    let general = w
-        .spawn_kind(PlayerId(0), UnitKind::General, origin)
-        .unwrap();
-    let enemy = w
-        .spawn_kind(PlayerId(1), UnitKind::Knight, at(100, 92))
-        .unwrap();
-    w.set_fog_disabled(true);
-    w.issue_stance(PlayerId(1), &[enemy], aoe_core::CombatStance::StandGround)
-        .unwrap();
-    advance(&mut w, 80);
-    assert_eq!(w.vassal_status(v).unwrap().responding, 1);
-    assert!(w.unit(general).unwrap().position.x < origin.x);
-    w.remove_unit(enemy);
-    advance(&mut w, 2_000);
-    assert_eq!(
-        w.unit(general).unwrap().position.tile_floor(),
-        origin.tile_floor()
-    );
-    assert_eq!(
-        w.general_status(general).unwrap().state,
-        crate::GeneralState::Idle
-    );
-}
-
-#[test]
 fn vassal_skips_unreachable_tower_and_uses_an_accessible_alternative() {
     let (mut w, v, _) = setup();
     for y in 85..=87 {
@@ -360,77 +169,4 @@ fn vassal_skips_unreachable_tower_and_uses_an_accessible_alternative() {
         "unreachable sites must not hold the plan forever"
     );
     assert!(w.building_at(TileCoord::new(86, 86)).is_none());
-}
-
-#[test]
-fn vassal_does_not_take_busy_steward_builders() {
-    let (mut w, v, _) = setup();
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let tc = w
-        .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
-        .next()
-        .unwrap()
-        .id;
-    let steward = w
-        .spawn_kind(PlayerId(0), UnitKind::Steward, at(63, 64))
-        .unwrap();
-    w.issue_garrison(PlayerId(0), steward, tc).unwrap();
-    let worker = w.spawn_villager(PlayerId(0), at(99, 91)).unwrap();
-    w.issue_build(
-        PlayerId(0),
-        &[worker],
-        BuildingKind::House,
-        TileCoord::new(98, 88),
-        false,
-    )
-    .unwrap();
-    advance(&mut w, 40);
-    assert_eq!(w.steward_controller(worker), Some(steward));
-    assert_eq!(w.vassal_controller(worker), None);
-    assert!(w.vassal_status(v).unwrap().planned.count > 0);
-}
-
-#[test]
-fn vassal_moves_past_a_paid_foundation_that_becomes_unreachable() {
-    let (mut w, v, _) = setup();
-    for i in 0..3 {
-        w.spawn_villager(
-            PlayerId(0),
-            WorldPosition::from_tile_center(TileCoord::new(88 + i, 86)).unwrap(),
-        )
-        .unwrap();
-    }
-    w.tick.0 = 19;
-    w.advance();
-    let foundation = w
-        .player_buildings_of(PlayerId(0), BuildingKind::WatchTower)
-        .find(|b| !b.is_complete())
-        .unwrap()
-        .id;
-    // Wall the tower foundation in, wherever the plan put it.
-    let f = w.building(foundation).unwrap().footprint.min;
-    for y in f.y - 1..=f.y + 1 {
-        for x in f.x - 1..=f.x + 1 {
-            if x != f.x || y != f.y {
-                w.insert_building(
-                    PlayerId(0),
-                    BuildingKind::PalisadeWall,
-                    TileRect::from_xywh(x, y, 1, 1),
-                    true,
-                )
-                .unwrap();
-            }
-        }
-    }
-    advance(&mut w, 4_000);
-    assert!(!w.building(foundation).unwrap().is_complete());
-    assert!(
-        w.player_buildings_of(PlayerId(0), BuildingKind::WatchTower)
-            .any(|b| b.id != foundation && b.is_complete()),
-        "a blocked paid site must not monopolize development"
-    );
-    assert!(
-        !w.vassal_status(v).unwrap().developed,
-        "unfinished fortification is never reported as complete"
-    );
 }

@@ -36,6 +36,10 @@ async function setup(page: Page) {
     .getByRole("button", { name: "Single Player", exact: true })
     .click();
   await ready(page);
+  // This fixture qualifies terrain. A running AI match would resume on the
+  // next visit and cover the menu needed to select the other source profile.
+  const opponents = page.getByLabel("AI opponents");
+  if (await opponents.isEnabled()) await opponents.fill("0");
 }
 async function ready(page: Page) {
   await expect(page.locator("#connection")).toHaveText("connected", {
@@ -118,6 +122,10 @@ test("Single Player setup creates and activates both source preparation profiles
     await page.locator("#start-size").selectOption("30");
     await page.locator("#start-scale").fill("30");
     await expect(page.locator("#skirmish-estimate")).toContainText("30 km");
+    await expect(page.locator("#world-selection-footprint")).toHaveAttribute(
+      "d",
+      /^M.+Z$/,
+    );
     const estimate = await page.locator("#skirmish-estimate").innerText();
     const acknowledgement = page.waitForResponse(
       (response) =>

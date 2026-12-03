@@ -38,7 +38,7 @@ fn valid_source_response_cannot_silently_downgrade_sample_detail() {
         hydrology_evidence: None,
     };
     let package = MapPackage::with_prepared_environment(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         vec![source],
         aoe_map::ProjectionMetadata::default(),
@@ -156,12 +156,14 @@ pub(crate) fn overview_response(covered: bool) -> MapPackage {
         for id in ["hydrolakes-v1.0-global-gdb", "hydrorivers-v1.0-eu-shp"] {
             let mut lock = sources[0].clone();
             lock.id = id.into();
-            lock.preprocessing_version="modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only".into();
+            lock.preprocessing_version = format!(
+                "modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only;{RIVER_DENSITY_PREPROCESSING}"
+            );
             sources.push(lock);
         }
     }
     let package = MapPackage::with_prepared_environment(
-        1,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         sources,
         ProjectionMetadata::default(),

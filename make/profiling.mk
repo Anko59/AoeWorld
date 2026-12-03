@@ -1,9 +1,11 @@
-# Match telemetry stays outside Git. Mount just the chosen input as read-only.
+# Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
+# telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
 .PHONY: match-telemetry
-MATCH_TELEMETRY_INPUT = $(if $(MATCH_TELEMETRY),$(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY))))
+MATCH_TELEMETRY ?= local-assets/map-packages/matches
+MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
 match-telemetry:
-	$(if $(strip $(MATCH_TELEMETRY_INPUT)),,$(error set MATCH_TELEMETRY to a match telemetry.jsonl file))
-	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(MATCH_TELEMETRY_INPUT),/match-telemetry.jsonl,readonly) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --quiet --locked -p aoe-harness -- match-telemetry /match-telemetry.jsonl
+	$(if $(strip $(MATCH_TELEMETRY_INPUT)),,$(error no match telemetry at $(MATCH_TELEMETRY): play a game with make dev, or set MATCH_TELEMETRY))
+	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(MATCH_TELEMETRY_INPUT),/match-telemetry,readonly) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --quiet --locked -p aoe-harness -- match-telemetry /match-telemetry
 
 # Same army builder as perf-groups; instrument movement at tick 201, then whole ticks per stage
 # (instructions and cache-simulation LL misses, reports/perf/group-stages.json).
@@ -101,11 +103,19 @@ game-score-pr-steps:
 # orchestrator image has `gh` (the reference of `dev`, the comment). The release harness is built first, in a
 # container that has no token (a build script of the code under test never sees it), and then plays: the second
 # container has the token for the orchestrating process, which takes it out of the environment of every child.
-# The workflow's variables reach it by name, as for `perf-comment` and `ci-select`.
+# The workflow's variables reach it by name, as for `perf-comment` and `ci-select`. Both containers build with
+# CALLGRIND_ENV: the image has Valgrind, and the counted plays need real client requests (#1109 step 4b).
 .PHONY: game-score-ci
 game-score-ci: orchestrator-tools
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked -p aoe-harness
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_BASE_SHA -e AOE_MAP_EXACT -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-score-ci $(GAME_SCORE_CI_ARGS)
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked -p aoe-harness
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_BASE_SHA -e AOE_MAP_EXACT -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-score-ci $(GAME_SCORE_CI_ARGS)
+
+# The `game-score` job of CI after its `game-stage` jobs (#1109 step 6): joins their sections into the game
+# section of the performance comment. Built without the token first, as above; it plays nothing.
+.PHONY: game-score-join
+game-score-join: orchestrator-tools
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) cargo build --locked -p aoe-harness
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) target/debug/aoe-harness game-score-join
 
 # How much each judged number moves across seeds on the same code: the reports of `make game-score` at
 # seeds 1 to 8 (docs/scale/game-score.md) become scenarios/spread.json, which the verdict reads.

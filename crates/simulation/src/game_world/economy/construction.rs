@@ -34,7 +34,7 @@ fn affordable(have: Stockpile, need: Stockpile) -> bool {
         && have.gold >= need.gold
         && have.stone >= need.stone
 }
-fn scaled(cost: Stockpile, times: u32) -> Stockpile {
+pub(super) fn scaled(cost: Stockpile, times: u32) -> Stockpile {
     Stockpile {
         food: cost.food.saturating_mul(times),
         wood: cost.wood.saturating_mul(times),
@@ -99,10 +99,23 @@ impl GameWorld {
         segments: u32,
     ) -> Result<Stockpile, EconomyError> {
         let rules = kind.rules();
-        if !rules.buildable {
+        let profile = self.civilisation_rules(player);
+        let imported = profile.and_then(|p| p.imported_building(kind));
+        let buildable = if kind.is_imported() {
+            imported.is_some()
+        } else {
+            rules.buildable && profile.is_none_or(|rules| rules.building_available(kind))
+        };
+        if !buildable {
             return Err(EconomyError::NotBuildable);
         }
-        self.require_age(player, rules.age)?;
+        self.require_age(player, imported.map_or(rules.age, |row| row.age))?;
+        if imported
+            .and_then(|row| row.required)
+            .is_some_and(|tech| !self.has_researched(player, tech))
+        {
+            return Err(EconomyError::TechRequirementMissing);
+        }
         if let Some(required) = rules.requires
             && !self
                 .player_buildings_of(player, required)
@@ -120,7 +133,7 @@ impl GameWorld {
         {
             return Err(EconomyError::Capacity);
         }
-        let cost = scaled(rules.cost, segments);
+        let cost = scaled(self.building_cost(player, kind), segments);
         let state = self
             .economy
             .players
@@ -159,12 +172,12 @@ impl GameWorld {
         let builders = self.placement_builders(player, builders, kind == BuildingKind::FishTrap)?;
         self.validate_build_queue(&builders, 1, queued)?;
         let cost = self.check_buildable(player, kind, 1)?;
-        let side = kind.rules().side;
+        let [side, depth] = self.building_footprint(player, kind);
         let footprint = TileRect::new(
             origin,
             TileCoord::new(
                 origin.x.saturating_add(side),
-                origin.y.saturating_add(kind.rules().depth),
+                origin.y.saturating_add(depth),
             ),
         );
         self.validate_explored_footprint(player, footprint)?;
@@ -237,7 +250,7 @@ impl GameWorld {
             return Err(EconomyError::AlreadyComplete);
         }
         let (done, total) = (u128::from(state.work_done), u128::from(state.work_total));
-        let cost = state.construction_cost();
+        let cost = state.construction_paid;
         let refund = |amount: u32| (u128::from(amount) * (total - done) / total.max(1)) as u32;
         let refund = Stockpile {
             food: refund(cost.food),
@@ -263,16 +276,14 @@ impl GameWorld {
     ) -> bool {
         let mut any = false;
         for &builder in builders {
-            if self.economy.stewards.automatic
-                && self.steward_controller(builder).is_some()
-                && self.unit(builder).is_some_and(|u| u.carried.is_some())
-            {
-                continue;
-            }
             let building = target(builder);
-            let Some(footprint) = self.building(building).map(|b| b.footprint) else {
+            let Some((kind, footprint)) = self.building(building).map(|b| (b.kind, b.footprint))
+            else {
                 continue;
             };
+            if self.steward_protects_builder_load(builder, kind) {
+                continue;
+            }
             // Only a builder that found a route changes jobs; a refusal
             // leaves its current gather or build task as it was.
             if self.approach_building(builder, footprint, 0).is_ok() {
@@ -284,6 +295,7 @@ impl GameWorld {
                     builder,
                     BuildTask {
                         building,
+                        works_repair: false,
                         attempts: 0,
                         queue: Vec::new(),
                     },
@@ -350,6 +362,9 @@ impl GameWorld {
                 self.economy.builders.remove(&id);
                 continue;
             };
+            if self.unwatched_economy_stops(self.units[index].state.position.tile_floor()) {
+                continue;
+            }
             let Some(building) = self.building(target) else {
                 self.next_queued_build(id);
                 continue;

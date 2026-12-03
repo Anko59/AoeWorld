@@ -99,11 +99,32 @@ impl GameplayService {
     }
 
     pub(crate) fn from_named_world_slots(
+        world: GameWorld,
+        setups: Vec<SlotSetup>,
+        map_content_hash: Option<[u8; 32]>,
+        map_metadata: Option<MapMetadata>,
+        names: BTreeMap<PlayerId, String>,
+    ) -> Self {
+        Self::from_named_world_slots_with_history(
+            world,
+            setups,
+            map_content_hash,
+            map_metadata,
+            names,
+            None,
+        )
+    }
+
+    pub(crate) fn from_named_world_slots_with_history(
         mut world: GameWorld,
         setups: Vec<SlotSetup>,
         map_content_hash: Option<[u8; 32]>,
         map_metadata: Option<MapMetadata>,
-        mut names: BTreeMap<PlayerId, String>,
+        names: BTreeMap<PlayerId, String>,
+        checkpoint: Option<(
+            crate::gameplay_match::history::SavedHistory,
+            Option<Arc<tempfile::TempDir>>,
+        )>,
     ) -> Self {
         let primary_unit_id = setups.first().map_or(EntityId(0), |s| s.primary_unit_id);
         // A fresh world built at the default rate steps at the rate the
@@ -134,6 +155,8 @@ impl GameplayService {
             .map(|seat| seat.player)
             .collect();
         world.set_diplomacy_ai_seats(&ai_seats);
+        let mut names =
+            crate::gameplay_match::unique_names(setups.iter().map(|setup| setup.player), names);
         let slots = setups
             .into_iter()
             .zip(1..)
@@ -150,6 +173,12 @@ impl GameplayService {
         if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
             generator.set_navigation_probe(probe.clone());
         }
+        let history = Arc::new(match checkpoint {
+            Some((saved, directory)) => {
+                crate::gameplay_match::history::History::restored(&mut world, saved, directory)
+            }
+            None => crate::gameplay_match::history::History::new(&mut world),
+        });
         let world = Arc::new(RwLock::new(world));
         super::probe::track(&world);
         Self {
@@ -158,6 +187,7 @@ impl GameplayService {
             slots,
             next_session: Arc::new(AtomicU64::new(1)),
             world_id,
+            history,
             telemetry: Arc::default(),
             map_content_hash,
             map_metadata,
@@ -271,6 +301,7 @@ impl GameplayService {
                 sender,
                 subscription_delivery: None,
                 subscription: None,
+                subscription_tick: None,
                 last_sequence: None,
                 acknowledgements: VecDeque::new(),
                 pending_acks: VecDeque::new(),
@@ -293,6 +324,7 @@ impl GameplayService {
                 office_zones: Default::default(),
                 vision_revision: None,
                 resource_vision_revision: None,
+                rust_ai: false,
                 command_tick: None,
                 resident_resources: Vec::new(),
             },

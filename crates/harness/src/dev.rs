@@ -362,6 +362,8 @@ fn start_with<R: Runtime>(
         "-e",
         &asset_env,
         "-e",
+        "AOE_CIVILISATIONS",
+        "-e",
         "AOE_FOG_DISABLED",
         "-e",
         "AOE_FOG_SHOWCASE",

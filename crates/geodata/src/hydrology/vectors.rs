@@ -56,10 +56,10 @@ impl PreparedHydrology {
     }
 }
 
-/// Prepares pinned HydroLAKES and the footprint's HydroRIVERS region without requesting modern
+/// Prepares pinned HydroLAKES and the footprint's HydroRIVERS regions without requesting modern
 /// land cover. Input overview pages are context only, not newly acquired locks:
 /// callers must retain their overview source locks when packaging both results.
-/// The returned locks describe only the two vector datasets actually acquired.
+/// The returned locks describe the vector datasets actually acquired.
 /// Modern page roots remain wire-compatible, but all modern classes are nodata.
 pub fn prepare_hydrology_vectors(
     cache_root: PathBuf,
@@ -112,7 +112,7 @@ pub(crate) fn prepare_vectors_validated(
     )?;
     let plan = HydrologySourcePlan {
         worldcover: Vec::new(),
-        sources: hydrology_vector_sources(footprint.rivers()?),
+        sources: hydrology_vector_sources(footprint.rivers()),
         footprint,
     };
     check_cancelled(cancelled)?;
@@ -150,34 +150,35 @@ fn validate_vector_request(request: MapRequest, axis: u16) -> Result<MapRequest,
         .map_err(|_| GeodataError::Preparation("invalid map request"))
 }
 
-// Check every cell's vertices, edge midpoints and center, not a degree approximation
-// or only four corners. Row-sized coordinate buffers retain the existing axis cap.
-// Coverage uses each SHA-pinned regional shapefile header extent, inset by query
-// padding; the first wired region containing the whole footprint supplies rivers.
+/// Pinned sources that overlap the projected page queries for this request.
 #[derive(Clone, Debug)]
 pub(crate) struct RiverFootprint {
     request: MapRequest,
     axis: u16,
-    rivers: Option<&'static HydroRiversRegion>,
+    rivers: Vec<&'static HydroRiversRegion>,
 }
 
 impl RiverFootprint {
     pub(crate) fn covered(&self) -> bool {
-        self.rivers.is_some()
+        !self.rivers.is_empty()
     }
-    /// The HydroRIVERS region selected for this footprint.
-    pub(crate) fn rivers(&self) -> Result<&'static HydroRiversRegion, GeodataError> {
-        self.rivers.ok_or(GeodataError::Preparation(
-            "vector hydrology footprint is outside the pinned river dataset extent",
-        ))
+
+    pub(crate) fn rivers(&self) -> &[&'static HydroRiversRegion] {
+        &self.rivers
     }
+
     pub(crate) fn check_binding(&self, request: MapRequest, axis: u16) -> Result<(), GeodataError> {
         if request.normalized().ok() != Some(self.request) || axis != self.axis {
             return Err(GeodataError::Preparation(
                 "hydrology preflight grid does not match sampling request",
             ));
         }
-        self.rivers().map(|_| ())
+        if !self.covered() {
+            return Err(GeodataError::Preparation(
+                "vector hydrology footprint is outside the pinned river dataset extent",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -196,12 +197,11 @@ pub(crate) fn project_river_footprint(
 ) -> Result<RiverFootprint, GeodataError> {
     check_cancelled(cancelled)?;
     let request = validate_vector_request(request, axis)?;
-    let side = request
+    let estimate = request
         .estimate()
-        .map_err(|_| GeodataError::Preparation("invalid request estimate"))?
-        .effective_side_meters as f64;
-    let definition =
-        crate::local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+        .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
+    let side = estimate.effective_side_meters as f64;
+    let definition = crate::request_projection(request)?;
     let mut local =
         SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
     let mut geographic = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;
@@ -210,37 +210,34 @@ pub(crate) fn project_river_footprint(
     let transform =
         CoordTransform::new(&local, &geographic).map_err(|_| GeodataError::Projection)?;
     let spacing = side / f64::from(axis);
-    let padding = 0.01;
-    let mut candidates = vec![true; HYDRORIVERS_REGIONS.len()];
-    for row in 0..=u32::from(axis) * 2 {
+    let halo = side / estimate.tiles_per_side as f64 * 6.0;
+    let mut selected = [false; HYDRORIVERS_REGIONS.len()];
+    for y in (0..axis).step_by(usize::from(PAGE)) {
         check_cancelled(cancelled)?;
-        let mut longitude = (0..=u32::from(axis) * 2)
-            .map(|column| -side / 2.0 + f64::from(column) * spacing / 2.0)
-            .collect::<Vec<_>>();
-        let mut latitude = vec![side / 2.0 - f64::from(row) * spacing / 2.0; longitude.len()];
-        transform
-            .transform_coords(&mut longitude, &mut latitude, &mut [])
-            .map_err(|_| GeodataError::Coordinate)?;
-        for (candidate, region) in candidates.iter_mut().zip(&HYDRORIVERS_REGIONS) {
-            let extent = region.extent;
-            let longitudes = extent.min_longitude + padding..=extent.max_longitude - padding;
-            let latitudes = extent.min_latitude + padding..=extent.max_latitude - padding;
-            *candidate = *candidate
-                && longitude.iter().zip(&latitude).all(|(&lon, &lat)| {
-                    lon.is_finite()
-                        && lat.is_finite()
-                        && longitudes.contains(&lon)
-                        && latitudes.contains(&lat)
-                });
-        }
-        if !candidates.contains(&true) {
-            break;
+        for x in (0..axis).step_by(usize::from(PAGE)) {
+            let width = (axis - x).min(PAGE);
+            let height = (axis - y).min(PAGE);
+            let west = -side / 2.0 + f64::from(x) * spacing - halo;
+            let east = -side / 2.0 + f64::from(x + width) * spacing + halo;
+            let top = side / 2.0 - f64::from(y) * spacing + halo;
+            let bottom = side / 2.0 - f64::from(y + height) * spacing - halo;
+            let bounds = hydrology_sampling::projected_query_bounds(
+                [west, bottom, east, top],
+                &transform,
+                request.is_whole_world().then_some(side),
+            )?;
+            for (selected, region) in selected.iter_mut().zip(&HYDRORIVERS_REGIONS) {
+                *selected |= bounds
+                    .iter()
+                    .any(|&bounds| hydrology_sampling::intersects(bounds, region.extent));
+            }
         }
     }
-    let rivers = candidates
+    let rivers = HYDRORIVERS_REGIONS
         .iter()
-        .position(|candidate| *candidate)
-        .map(|index| &HYDRORIVERS_REGIONS[index]);
+        .zip(selected)
+        .filter_map(|(region, selected)| selected.then_some(region))
+        .collect();
     Ok(RiverFootprint {
         request,
         axis,

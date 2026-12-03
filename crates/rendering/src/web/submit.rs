@@ -80,7 +80,16 @@ impl Renderer {
                 &self.mask.view,
             ));
         }
-        draw::write_draw_ranges(instances, &mut self.draws);
+        let painter_start = Sprite::painter_start(instances);
+        self.painter_start = painter_start as u32;
+        draw::write_draw_ranges(&instances[..painter_start], &mut self.draws);
+        if self.painter_pipeline.is_none() && painter_start < instances.len() {
+            self.painter_pipeline = Some(draw::painter_pipeline(
+                &self.device,
+                &self.pipeline.get_bind_group_layout(0),
+                self.config.format,
+            ));
+        }
         if self.mixed_pipeline.is_none() && self.draws.iter().any(|(_, mixed)| *mixed) {
             self.mixed_pipeline = Some(draw::pipeline(
                 &self.device,
@@ -120,13 +129,16 @@ impl Renderer {
             did_present,
             visible,
             draw_calls: if did_present {
-                self.draws.len() + self.contour_draws.len()
+                self.draws.len()
+                    + self.contour_draws.len()
+                    + usize::from((self.painter_start as usize) < visible)
             } else {
                 0
             },
             gpu_buffer_bytes: self.instances.bytes(),
             persistent_gpu_resources: 10
                 + usize::from(self.mixed_pipeline.is_some())
+                + usize::from(self.painter_pipeline.is_some())
                 + 2 * usize::from(self.occlusion.is_some()),
             atlas_pages: self._atlas.size().depth_or_array_layers as usize,
             atlas_uploads: 1,

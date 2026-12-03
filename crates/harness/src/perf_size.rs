@@ -79,7 +79,7 @@ pub(crate) fn comparison_at(
 }
 
 /// `make perf-wasm-size`: the optimized gzip bundle against the baseline, with
-/// the comparison `perf-ci` makes in CI (same threshold): it reports the trend and
+/// the comparison `perf-bundle` makes in CI (same threshold): it reports the trend and
 /// fails only on a jump over [`crate::perf::THRESHOLD_PERCENT`].
 pub fn check() -> Result<(), Box<dyn Error>> {
     check_at(Path::new("."))
@@ -116,23 +116,6 @@ pub(crate) fn verdict(result: &Comparison) -> Result<(), Box<dyn Error>> {
         result.threshold_percent
     );
     Ok(())
-}
-
-/// What a bundle-size-only report says in its notes.
-pub(crate) const SIZE_ONLY_NOTE: &str = "scope size: the change reaches no simulation, protocol, asset or server crate, so the instruction kernels and the network workloads were not run; the push to dev runs them";
-
-/// Whether `AOE_PERF_SCOPE` asks for the bundle-size comparison alone: the selection hands it to the
-/// performance job of a change that reaches it only through the client crates
-/// (`docs/ci-selection.md`). Unset or `full` runs everything; any other value is an error, never
-/// a silent fallback to less measurement.
-pub(crate) fn scope_is_size(scope: Option<String>) -> Result<bool, Box<dyn std::error::Error>> {
-    match scope.as_deref() {
-        None | Some("" | "full") => Ok(false),
-        Some("size") => Ok(true),
-        Some(other) => {
-            Err(format!("AOE_PERF_SCOPE must be `size` or `full`, not `{other}`").into())
-        }
-    }
 }
 
 #[path = "perf_size/tests.rs"]

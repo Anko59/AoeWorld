@@ -12,6 +12,20 @@ pub enum ResourceKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum DiplomacyNotice {
+    Challenge,
+    AllianceOffered,
+    StanceChanged(DiplomaticStance),
+    TributeSent { resource: ResourceKind, amount: u32 },
+}
+
+impl DiplomacyNotice {
+    fn valid(self) -> bool {
+        !matches!(self, Self::TributeSent { amount: 0, .. })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum DiplomacyMessage {
     RequestStance(DiplomaticStance),
     RequestTribute { resource: ResourceKind, amount: u32 },
@@ -19,15 +33,37 @@ pub enum DiplomacyMessage {
     Defend(TileCoord),
     Reply { request: u64, accepted: bool },
     Surrender,
+    Notice(DiplomacyNotice),
+    HoldOffensive,
 }
 
 impl DiplomacyMessage {
+    pub fn valid_entry(self) -> bool {
+        match self {
+            Self::Surrender => true,
+            Self::Notice(notice) => notice.valid(),
+            _ => self.valid_request(),
+        }
+    }
+
+    pub fn replyable(self) -> bool {
+        matches!(
+            self,
+            Self::RequestStance(_)
+                | Self::RequestTribute { .. }
+                | Self::AttackPlayer(_)
+                | Self::Defend(_)
+                | Self::HoldOffensive
+        )
+    }
+
     pub fn valid_request(self) -> bool {
         match self {
             Self::RequestTribute { amount, .. } => amount > 0,
             Self::Defend(at) => at.x >= 0 && at.y >= 0,
             Self::Reply { request, .. } => request > 0,
             Self::Surrender => false,
+            Self::Notice(notice) => notice == DiplomacyNotice::Challenge,
             _ => true,
         }
     }
@@ -41,7 +77,9 @@ pub struct DiplomacyEntry {
     pub message: DiplomacyMessage,
 }
 
-pub const MAX_DIPLOMACY_LOG: usize = 32;
+// Retain a same-tick burst even when several dozen opposing seats issue an
+// event together. Recipients are selected by AI relevance before admission.
+pub const MAX_DIPLOMACY_LOG: usize = 512;
 
 /// The recent messages a seat can read after subscribing or loading a save.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

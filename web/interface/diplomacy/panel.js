@@ -1,8 +1,7 @@
 import { diplomacyMessages } from './messages.js';
 import { icon } from '/interface/ui-art.js';
-import { actorColour } from '/minimap.js';
+import { playerLabel, scoreboard, stances } from './scoreboard.js';
 
-const stances = ['Enemy', 'Neutral', 'Ally'];
 const resources = ['Food', 'Wood', 'Gold', 'Stone'];
 const byId = id => document.getElementById(id);
 const element = (tag, text) => {
@@ -15,11 +14,15 @@ export function initDiplomacy() {
   const panel = byId('diplomacy-panel');
   const toggle = byId('diplomacy-toggle');
   const body = byId('diplomacy-rows');
-  const scores = byId('scoreboard');
-  const roster = byId('scoreboard-players');
+  const scores = scoreboard();
+  const chat = byId('match-chat');
+  const chatToggle = byId('match-chat-toggle');
   const markets = byId('minimap-allied-markets');
   const fee = byId('tribute-fee');
-  const result = byId('diplomacy-result');
+  const status = text => {
+    byId('diplomacy-result').textContent = text;
+    byId('match-chat-result').textContent = text;
+  };
   const amount = byId('tribute-amount');
   const resource = byId('tribute-resource');
   let pending, previous = '';
@@ -34,9 +37,23 @@ export function initDiplomacy() {
   };
   resource.addEventListener('change', updateResourceIcon);
   updateResourceIcon();
-  toggle.addEventListener('click', () => {
+  function open(dialog) {
     window.dispatchEvent(new Event('blur'));
-    panel.showModal();
+    dialog.showModal();
+    messages.refresh();
+  }
+  toggle.addEventListener('click', () => open(panel));
+  chatToggle.addEventListener('click', () => {
+    chatToggle.textContent = 'Chat';
+    open(chat);
+  });
+  byId('match-chat-close').addEventListener('click', () => chat.close());
+  byId('match-chat-diplomacy').addEventListener('click', () => {
+    chat.close();
+    open(panel);
+  });
+  chat.addEventListener('close', () => {
+    if (!panel.open) byId('scene').focus();
   });
   byId('diplomacy-close').addEventListener('click', () => panel.close());
   panel.addEventListener('close', () => byId('scene').focus());
@@ -44,16 +61,14 @@ export function initDiplomacy() {
   const order = (action, code, player, count, message) => {
     if (pending) return;
     pending = { action, message };
-    result.textContent = 'Sending…';
+    status('Sending…');
     window.aoeBuildings.command(action, code, player, count);
   };
   const messages = diplomacyMessages(order, amount, resource, resources, panel);
   function row(player, stance, offer, colour, name, hasMarket) {
     const line = element('tr');
-    const label = element('th', name);
+    const label = playerLabel('th', name, player, colour);
     label.scope = 'row';
-    label.className = 'diplomacy-name';
-    label.style.setProperty('--seat-colour', actorColour(colour));
     line.append(label);
     const relation = element('td');
     const choice = element('select');
@@ -69,6 +84,7 @@ export function initDiplomacy() {
       choice.value = stance;
       order(21, value, player, 0, value === 2 ? `Alliance offered to ${name}.` : `Stance set to ${stances[value]}.`);
     });
+    relation.dataset.stance = stance;
     relation.append(choice);
     if (offer) {
       const text = offer === 1 ? 'Offer sent' : 'Accept alliance';
@@ -95,33 +111,31 @@ export function initDiplomacy() {
   window.aoeDiplomacy = {
     update(info, names, marks) {
       const [viewer, hasMarket, rate, width, height] = info;
+      this.viewer = viewer;
       const key = `${info.join(',')}/${JSON.stringify(Array.from(names))}`;
       toggle.disabled = names.length < 2;
-      scores.hidden = names.length < 2;
+      chatToggle.disabled = names.length < 2;
       if (!names.length) {
         panel.close();
-        result.textContent = '';
+        chat.close();
+        status('');
         pending = undefined;
       }
       if (key !== previous) {
         previous = key;
         fee.textContent = hasMarket ? `Tribute fee ${rate / 100}%` : 'Tribute requires a completed Market.';
         const rows = [];
-        const players = [];
         const seats = new Map();
         for (let i = 0; i < names.length; i++) {
           const [player, stance, offer, colour] = info.subarray(5 + i * 4, 9 + i * 4);
-          const name = player === viewer ? 'You' : names[i] ?? `Player ${player + 1}`;
-          seats.set(player, { name, stance });
-          const item = element('li', name);
-          item.className = 'diplomacy-name';
-          item.style.setProperty('--seat-colour', actorColour(colour));
-          players.push(item);
+          const realm = names[i] ?? 'Unknown realm';
+          const name = player === viewer ? 'You' : realm;
+          seats.set(player, { id: player, name, realm, stance, offer, colour });
           if (player !== viewer) rows.push(row(player, stance, offer, colour, name, hasMarket));
         }
         messages.setPlayers(viewer, seats);
         body.replaceChildren(...rows);
-        roster.replaceChildren(...players);
+        scores.setPlayers(viewer, seats);
       }
       let path = '';
       for (let i = 0; i + 2 < marks.length; i += 3) {
@@ -131,13 +145,15 @@ export function initDiplomacy() {
       }
       if (markets.getAttribute('d') !== path) markets.setAttribute('d', path);
     },
+    scoreboard(values) { scores.update(values); },
     log(entries) { messages.log(entries); },
+    name(player) { return messages.playerName(player); },
     result(accepted) {
       if (!pending) return;
-      result.textContent = accepted ? pending.message
+      status(accepted ? pending.message
         : pending.action === 21 ? 'Diplomacy order refused. End fighting before offering an alliance.'
           : pending.action === 22 ? 'Tribute refused. Check your Market and available resources.'
-            : 'This diplomatic request could not be completed.';
+            : 'This diplomatic request could not be completed.');
       pending = undefined;
     }
   };

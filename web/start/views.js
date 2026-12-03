@@ -1,3 +1,5 @@
+import { setupView } from './setup/view.js';
+
 export const colours = [
   ['blue', '#0000ff'], ['red', '#ff0000'], ['green', '#00ff00'], ['yellow', '#ffff00'],
   ['cyan', '#00ffff'], ['purple', '#ff00ff'], ['grey', '#808080'], ['orange', '#ff8000'],
@@ -27,48 +29,26 @@ export function views() {
       <div class="intro-shade"></div>
       <div class="intro-caption"><span class="eyebrow">A WORLD AWAITS</span><p id="intro-line">Every story begins with a place.</p></div>
       <div class="intro-title">${logo}${rule}<p>A world to discover. A history to shape.</p></div>
-      <button id="skip-cinematic" class="quiet-button" type="button">Skip intro <span>· any key or click</span></button>
+      <button id="skip-cinematic" class="button-compact" type="button">Skip intro <span>· any key or click</span></button>
     </section>
     <section id="main-menu" class="entry-screen" aria-label="Main menu" hidden>
       <div class="menu-rail">
         ${logo}<p class="eyebrow menu-subtitle">A WORLD TO DISCOVER</p>${rule}
         <nav aria-label="Game modes">
-          <button id="single-player" class="gold-button primary" type="button"><span aria-hidden="true">⚔</span> Single Player <span aria-hidden="true">›</span></button>
-          <button id="load-game" class="gold-button" type="button"><span aria-hidden="true">⚑</span> Load Game <span aria-hidden="true">›</span></button>
-          ${['Multiplayer', 'Campaign', 'Settings'].map(name => `<button class="gold-button" type="button" disabled>${name}<small>Coming later</small></button>`).join('')}
+          <button id="single-player" class="button-large button-primary" type="button"><span aria-hidden="true">⚔</span> Single Player <span aria-hidden="true">›</span></button>
+          <button id="load-game" class="button-large" type="button"><span aria-hidden="true">⚑</span> Load Game <span aria-hidden="true">›</span></button>
+          ${['Multiplayer', 'Campaign', 'Settings'].map(name => `<button class="button-large" type="button" disabled>${name}<small>Coming later</small></button>`).join('')}
         </nav>
         ${rule}<p class="menu-note">Choose your colours.<br>Chart your corner of the world.</p>
       </div>
       <div class="menu-caption"><span class="eyebrow">THE ROYAL ARCHIVE</span><p>The world is yours to unfold.</p></div>
       <footer class="start-footer"><span>AOEWORLD</span><span>SINGLE PLAYER SKIRMISH</span></footer>
     </section>
-    <section id="skirmish-setup" class="entry-screen" aria-labelledby="setup-title" hidden>
-      <header class="setup-heading">${logo}<span class="eyebrow">SINGLE PLAYER · SKIRMISH</span><h1 id="setup-title">Game Setup</h1></header>
-      <form id="skirmish-form" class="walnut-panel">
-        <div class="setup-columns">
-          <section class="colour-panel" aria-labelledby="colour-title"><span class="eyebrow">I · YOUR BANNER</span><h2 id="colour-title">Choose your colour</h2><p>The colour of your place in the world.</p>
-            <div class="colour-grid" role="radiogroup" aria-label="Player colour">${colours.map(([name, hex], index) => `<label class="colour-option" style="--swatch:${hex}"><input type="radio" name="player-colour" value="${name}" aria-label="${name[0].toUpperCase() + name.slice(1)}" ${index === 0 ? 'checked' : ''}><span class="colour-swatch" aria-hidden="true">✦</span><span>${name[0].toUpperCase() + name.slice(1)}</span></label>`).join('')}</div>
-            <div class="banner-preview"><span id="player-banner" aria-hidden="true">⚑</span><div><span class="eyebrow">YOUR COLOUR</span><strong id="colour-name">Blue</strong></div></div>
-          </section>
-          <section class="map-panel" aria-labelledby="map-title"><span class="eyebrow">II · YOUR WORLD</span><h2 id="map-title">Choose your map</h2>
-            <div class="preset-grid">${presets.map(([id, name, caption], index) => `<button type="button" class="map-preset" data-preset="${id}" aria-label="${name}" aria-pressed="${index === 0}"><strong>${name}</strong><span>${caption}</span></button>`).join('')}</div>
-            <div class="parchment-panel">
-              <div class="map-heading"><strong id="chosen-location">Paris basin</strong><button type="button" id="custom-location" class="parchment-link">Custom location</button></div>
-              <div class="coordinate-row"><label>Latitude<input id="start-latitude" aria-label="Starting latitude" type="number" min="-90" max="90" step="any" value="48.8566" required></label><label>Longitude<input id="start-longitude" aria-label="Starting longitude" type="number" min="-180" max="180" step="any" value="2.3522" required></label></div>
-              <div class="coordinate-row size-row"><label>Map size <span>real landscape per side</span><select id="start-size" aria-label="Map size" required><option value="30">Tiny · 30 km square</option><option value="120">Small · 120 km square</option><option value="480" selected>Large · 480 km square</option><option value="960">Country · 960 km square</option><option value="1920">Giant · 1,920 km square</option></select></label><label>Scale <span>compression to one</span><input id="start-scale" aria-label="Map compression" type="number" min="1" max="10000" step="0.001" value="30" required></label><label>Opponents <span id="opponents-note">AI players, standard start</span><input id="start-opponents" aria-label="AI opponents" type="number" min="0" max="99" step="1" value="7" required></label></div>
-              <label class="victory-option"><input id="start-relic-victory" type="checkbox"> Relic victory <span>Hold every relic for 200 years</span></label>
-              <output id="skirmish-estimate" aria-live="polite">Estimating your landscape…</output>
-            </div>
-          </section>
-        </div>
-        <div class="setup-actions"><button id="setup-back" class="quiet-button" type="button">‹ Back to menu</button><p id="setup-status" role="status">Connecting to your world…</p><button id="start-game" class="gold-button primary" type="submit" disabled>Start Game <span aria-hidden="true">›</span></button></div>
-      </form>
-      <footer class="start-footer"><span>CHART A REAL PLACE. BEGIN YOUR STORY.</span><span>AOEWORLD</span></footer>
-    </section>
+    ${setupView({ logo, colours, presets })}
     <section id="load-menu" class="entry-screen" aria-labelledby="load-title" hidden>
       <header class="setup-heading">${logo}<span class="eyebrow">SINGLE PLAYER · SAVED GAMES</span><h1 id="load-title">Load Game</h1></header>
       <div class="walnut-panel saves-panel"><p id="saves-status" role="status"></p><ul id="saves-list"></ul>
-        <div class="setup-actions"><button id="load-back" class="quiet-button" type="button">‹ Back to menu</button></div></div>
+        <div class="setup-actions"><button id="load-back" class="button-compact" type="button">‹ Back to menu</button></div></div>
       <footer class="start-footer"><span>RESUME WHERE YOU LEFT OFF.</span><span>AOEWORLD</span></footer>
     </section>
     <section id="loading-screen" class="entry-screen" aria-labelledby="loading-title" hidden>
@@ -77,8 +57,8 @@ export function views() {
         <p id="loading-location"></p><div id="loading-progress" role="progressbar" aria-label="Map preparation progress"><span></span></div>
         <p id="loading-estimate" aria-hidden="true"></p>
         <p id="loading-phase" role="status" aria-live="polite">Submitting your map request…</p>
-        <button id="loading-cancel" class="gold-button" type="button" disabled>Cancel</button>
-        <p id="loading-error" role="alert" hidden></p><button id="loading-back" class="gold-button" type="button" hidden>Back to setup</button>
+        <button id="loading-cancel" class="button-large" type="button" disabled>Cancel</button>
+        <p id="loading-error" role="alert" hidden></p><button id="loading-back" class="button-large" type="button" hidden>Back to setup</button>
       </div>
       <div class="loading-tip">${rule}<span class="eyebrow">FIELD NOTES</span><p id="loading-tip">Use the minimap to find your way across the landscape.</p></div>
     </section>`;

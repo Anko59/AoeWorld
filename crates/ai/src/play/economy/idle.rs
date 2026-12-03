@@ -58,10 +58,11 @@ pub fn assign_idle(ctx: &mut Context<'_>) -> Done {
     let alive: BTreeSet<u32> = ctx.villagers.iter().map(|v| v.id).collect();
     ctx.board.assigned.retain(|id, _| alive.contains(id));
     learn_unreachable(ctx, idle.iter().map(|(_, worker)| worker));
-    if ctx.late_economy {
+    let rotate = ctx.late_economy || idle.len() > MAX_ASSIGN_PER_DECISION;
+    if rotate {
         idle.sort_by_key(|(id, _)| *id);
     }
-    let start = if ctx.late_economy {
+    let start = if rotate {
         let after = ctx.board.idle_after + 1;
         idle.partition_point(|(id, _)| i64::from(*id) < after)
     } else {
@@ -103,30 +104,42 @@ fn give_jobs(
         }
         ctx.require_order_budget()?;
         ctx.board.idle_after = i64::from(worker_id);
-        ctx.board.assigned.insert(worker_id, ctx.tick);
         given += 1;
-        if large_roster {
-            ctx.land_query_limit = limit.min(ctx.land_queries() + quantum);
-        }
+        let worker_limit = if idle.len() > 1 {
+            limit.min(ctx.land_queries() + quantum)
+        } else {
+            limit
+        };
+        ctx.land_query_limit = worker_limit;
+        let before = ctx.orders;
         let mut order = [0usize, 1, 2, 3];
         order.sort_by(|a, b| {
             let gap = |k: usize| shares[k] * total - f64::from(counts[k]);
-            gap(*b).total_cmp(&gap(*a))
+            (shares[*a] <= 0.0)
+                .cmp(&(shares[*b] <= 0.0))
+                .then(gap(*b).total_cmp(&gap(*a)))
         });
         let mut sent = false;
-        for key in order {
-            if shares[key] <= 0.0 && key != order[0] {
-                continue;
-            }
+        let spare = worker_limit.saturating_sub(ctx.land_queries() + 1);
+        for (index, key) in order.into_iter().enumerate() {
+            // Preserve a query for each fallback when a preferred resource
+            // has several disconnected nodes.
+            let reserve = ((order.len() - index - 1) as u32).min(spare);
+            ctx.land_query_limit = worker_limit - reserve;
             if send(ctx, villager, key)? {
                 counts[key] += 1;
                 sent = true;
                 break;
             }
         }
+        ctx.land_query_limit = worker_limit;
         if !sent {
             explore(ctx, villager)?;
         }
+        if ctx.orders > before {
+            ctx.board.assigned.insert(worker_id, ctx.tick);
+        }
+        ctx.land_query_limit = limit;
     }
     Ok(())
 }
@@ -153,8 +166,11 @@ fn learn_unreachable<'a>(ctx: &mut Context<'_>, idle: impl Iterator<Item = &'a U
         if age > window {
             continue;
         }
-        ctx.board
-            .cool(&format!("unreachable:{}:villager", last.0), ctx.tick, wait);
+        ctx.board.cool(
+            &format!("gather:{}:{}", villager.id, last.0),
+            ctx.tick,
+            wait,
+        );
         ctx.board.bump("gather_unreachable");
     }
 }
@@ -173,9 +189,7 @@ fn explore(ctx: &mut Context<'_>, villager: &Unit) -> Done {
         ctx.world.map_size(),
         3,
     );
-    let routed = ctx
-        .land_route(villager.tile(), goal)
-        .is_some_and(|route| !route.is_empty());
+    let routed = ctx.land_reachable(villager.tile(), goal);
     let target = if routed {
         Some(goal)
     } else {

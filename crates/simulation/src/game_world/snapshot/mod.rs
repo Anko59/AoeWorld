@@ -18,13 +18,14 @@ mod phase;
 mod production;
 mod rate;
 mod records;
+mod stage;
+mod unit;
 use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError};
-use aoe_core::{EntityId, REFERENCE_HZ, TileCoord, TileRect, WorldPosition};
+use aoe_core::{EntityId, REFERENCE_HZ};
 
-/// How far from its place a restored unit may be put when that tile is taken.
-const NEAREST_RADIUS: i32 = 12;
 pub use phase::RestorePhase;
 pub use records::*;
+pub use stage::{STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit};
 use std::collections::BTreeMap;
 
 impl GameWorld {
@@ -54,7 +55,10 @@ impl GameWorld {
                     .trebuchets_transforming
                     .get(&stored.state.id)
                     .copied(),
-                swing_started: if crate::native_attack_windup_millis(stored.state.kind).is_some() {
+                swing_started: if self
+                    .attack_windup(stored.state.player, stored.state.kind)
+                    .is_some()
+                {
                     self.native_attack_started(stored.state.id).map(|t| t.0)
                 } else {
                     None
@@ -66,7 +70,7 @@ impl GameWorld {
                     .economy
                     .builders
                     .get(&stored.state.id)
-                    .map(|task| task.building),
+                    .map(|task| (task.building, task.works_repair)),
                 garrison_in: None,
                 move_to: stored
                     .formation
@@ -138,8 +142,21 @@ impl GameWorld {
             fog_disabled: self.fog_disabled(),
             hp_quarters: self.combat.hp_quarters.clone(),
             players: self.economy.players.values().copied().collect(),
+            civilisations: self
+                .economy
+                .civilisations
+                .iter()
+                .enumerate()
+                .filter_map(|(index, seat)| {
+                    Some((
+                        aoe_core::PlayerId(index as u16),
+                        seat.as_ref()?.rules.clone(),
+                    ))
+                })
+                .collect(),
             stances: self.diplomacy.records().collect(),
             diplomacy_history: self.diplomacy.history.clone(),
+            flares: self.diplomacy.saved_flares(self.tick.0),
             conquests: self.diplomacy.conquests.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
             last_hostile_ticks: self
@@ -159,6 +176,7 @@ impl GameWorld {
                 .map(|(&site, &v)| (site, v))
                 .collect(),
             dispatch_cursor: self.economy.dispatch.cursor,
+            office_income: self.economy.office_income.clone(),
             units,
             formations: self.formation_records(),
             animals: self.animal_records(),
@@ -168,7 +186,12 @@ impl GameWorld {
             explored: self.explored_records(),
             building_memory: self.building_memory_records(),
             resource_memory: self.resource_memory_records(),
+            next_projectile: self.combat.next_projectile,
+            projectiles: self.projectiles().copied().collect(),
             town_bells: self.economy.town_bells.iter().copied().collect(),
+            combat_records: self.combat.records.checkpoint(self.projectiles()),
+            offices: self.economy.offices.snapshot(),
+            navy: self.fleet_checkpoint(),
         };
         Some(snapshot.retimed(self.config.tick_hz, REFERENCE_HZ))
     }
@@ -198,6 +221,7 @@ impl GameWorld {
             return Err(SnapshotError::Version);
         }
         if !self.units.is_empty()
+            || !self.economy.civilisations.is_empty()
             || !self.economy.buildings.is_empty()
             || self.animals().next().is_some()
         {
@@ -205,6 +229,9 @@ impl GameWorld {
         }
         if !snapshot.entity_ids_fit() {
             return Err(SnapshotError::EntityIds);
+        }
+        if !self.saved_projectiles_valid(snapshot) {
+            return Err(SnapshotError::Projectiles);
         }
         if !snapshot.production_is_valid() {
             return Err(SnapshotError::Production);
@@ -214,10 +241,25 @@ impl GameWorld {
             .iter()
             .map(|player| player.player)
             .collect();
-        if !snapshot.diplomacy_history.valid(&players) || !snapshot.conquests.valid(&players) {
+        if !snapshot.diplomacy_history.valid(&players)
+            || !snapshot.conquests.valid(&players)
+            || !snapshot.flares.valid(
+                &players,
+                self.config.width_tiles,
+                self.config.height_tiles,
+                snapshot.tick,
+                REFERENCE_HZ,
+            )
+        {
             return Err(SnapshotError::Diplomacy);
         }
-        let snapshot = snapshot.clone().retimed(REFERENCE_HZ, self.config.tick_hz);
+        let mut snapshot = snapshot.clone().retimed(REFERENCE_HZ, self.config.tick_hz);
+        let offices = super::office::Offices::restore(snapshot.offices.clone())
+            .ok_or(SnapshotError::Offices)?;
+        for (player, rules) in &snapshot.civilisations {
+            self.set_civilisation_rules(*player, rules.clone())
+                .map_err(|_| SnapshotError::Civilisation)?;
+        }
         probe(RestorePhase::Rest);
         if let Some(resources) = &snapshot.resources {
             self.restore_resources_at(resources, content_hash, cancelled, snapshot.tick)
@@ -231,7 +273,11 @@ impl GameWorld {
         for player in &snapshot.players {
             self.economy.players.insert(player.player, *player);
         }
-        self.diplomacy.restore(&snapshot.stances);
+        self.diplomacy
+            .restore(&snapshot.stances, std::mem::take(&mut snapshot.flares));
+        for player in &snapshot.players {
+            self.refresh_team_bonuses(player.player);
+        }
         self.diplomacy.history = snapshot.diplomacy_history.clone();
         self.diplomacy.conquests = snapshot.conquests.clone();
         self.diplomacy
@@ -255,6 +301,7 @@ impl GameWorld {
             for record in &snapshot.buildings {
                 world.expect_id(record.id);
                 world.restore_building(record, &mut report);
+                world.note_works_damage(record.id);
             }
         });
         probe(RestorePhase::Buildings);
@@ -272,14 +319,10 @@ impl GameWorld {
                     .is_some_and(|b| b.kind == BuildingKind::TownCenter && b.is_complete())
             }));
         for &(site, vassal) in &snapshot.dispatch_sites {
-            if self
-                .building(site)
-                .is_some_and(|b| !b.is_complete() && b.hp > 0)
-            {
-                self.economy.dispatch.sites.insert(site, vassal);
-            }
+            self.restore_construction_site(site, vassal);
         }
         self.economy.dispatch.cursor = snapshot.dispatch_cursor;
+        self.economy.office_income = snapshot.office_income.clone();
         self.restore_general_ownership(&snapshot.units);
         for record in &snapshot.units {
             if let Some(transport) = record.embarked_in {
@@ -303,6 +346,11 @@ impl GameWorld {
         self.next_entity_id = snapshot.next_entity_id;
         self.restore_relics(snapshot.relics.clone())?;
         self.combat.hp_quarters.clone_from(&snapshot.hp_quarters);
+        self.combat.next_projectile = snapshot.next_projectile;
+        for &p in &snapshot.projectiles {
+            self.combat.impacts.insert((p.impact, p.id));
+            self.combat.projectiles.insert(p.id, p);
+        }
         if report.units_lost + report.buildings_lost > 0 {
             return Err(SnapshotError::Unplaced {
                 units: report.units_lost,
@@ -320,8 +368,17 @@ impl GameWorld {
         self.order_diagnostics.restoring_jobs = true;
         self.resume_jobs(&snapshot, &mut report);
         self.resume_relic_orders(&mut report);
+        // Reissued unit orders reconstruct routes and UI controls. The
+        // checkpoint owns the offices' original parent and player intents.
+        self.economy.offices = offices;
+        if !self.restore_fleet(&snapshot.navy) {
+            return Err(SnapshotError::Offices);
+        }
         self.order_diagnostics.restoring_jobs = false;
         self.rebind_trade_units();
+        self.combat
+            .records
+            .restore(&snapshot.combat_records, &snapshot.projectiles);
         probe(RestorePhase::JobsAndOrders);
         for player in &snapshot.players {
             if let Some(slot) = self.economy.players.get_mut(&player.player) {
@@ -335,6 +392,21 @@ impl GameWorld {
         drop(snapshot);
         probe(RestorePhase::Rest);
         Ok(report)
+    }
+
+    fn saved_projectiles_valid(&self, snapshot: &WorldSnapshot) -> bool {
+        snapshot.projectiles.len() <= self.economy.limits.projectiles
+            && snapshot
+                .projectiles
+                .windows(2)
+                .all(|pair| pair[0].id < pair[1].id)
+            && snapshot.projectiles.iter().all(|p| {
+                p.id < snapshot.next_projectile
+                    && p.launched.0 <= snapshot.tick
+                    && snapshot.tick < p.impact.0
+                    && self.config.valid_ground_position(p.from)
+                    && self.config.valid_ground_position(p.to)
+            })
     }
 
     /// The next allocation hands out `id`.
@@ -378,6 +450,7 @@ impl GameWorld {
         building.last_hit = record.last_hit;
         building.work_done = record.work_done;
         building.work_total = record.work_total;
+        building.construction_paid = record.construction_paid;
         building.hp = record.hp;
         building.max_hp = record.max_hp;
         // Outpost sight comes from the shared rule and the restored owner's research
@@ -409,88 +482,5 @@ impl GameWorld {
             self.restore_bridge_deck(span);
         }
         report.buildings += 1;
-    }
-
-    fn restore_unit(&mut self, record: &UnitRecord, report: &mut RestoreReport) {
-        let state = record.unit;
-        let spawned = self.place_restored(&state, record.garrison_in);
-        let Ok(id) = spawned else {
-            report.units_lost += 1;
-            return;
-        };
-        if id != state.id {
-            report.units_lost += 1;
-            return;
-        }
-        let slot = self.lookup[&id];
-        let stored = &mut self.units[slot];
-        stored.next_hit_tick = record.next_hit_tick;
-        let unit = &mut stored.state;
-        unit.hp = state.hp;
-        unit.max_hp = state.max_hp;
-        unit.facing = state.facing;
-        unit.carried = state.carried;
-        unit.stance = state.stance;
-        unit.sergeant = state.sergeant;
-        unit.last_hit = state.last_hit;
-        if state.kind.is_trebuchet()
-            && let Some(until) = record.transform_until.filter(|&until| until > self.tick.0)
-        {
-            self.combat.trebuchets_transforming.insert(id, until);
-        }
-        if let Some(building) = record.garrison_in
-            && !self.shelter_restored(id, building, record.shelter_intent)
-        {
-            report.units_lost += 1;
-            return;
-        }
-        report.units += 1;
-    }
-
-    /// Spawns a unit at its saved place, or at the nearest free tile (around
-    /// its shelter for a sheltered unit, whose saved place is meaningless).
-    fn place_restored(
-        &mut self,
-        state: &GameUnit,
-        shelter: Option<EntityId>,
-    ) -> Result<EntityId, GameWorldError> {
-        let around = match shelter.and_then(|id| self.building(id)) {
-            Some(building) => building.footprint,
-            None => {
-                if shelter.is_none() {
-                    let first = self.spawn_kind(state.player, state.kind, state.position);
-                    if first.is_ok() {
-                        return first;
-                    }
-                }
-                let tile = state.position.tile_floor();
-                TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1))
-            }
-        };
-        for radius in 0..=NEAREST_RADIUS {
-            let (min, max) = (
-                TileCoord::new(around.min.x - radius, around.min.y - radius),
-                TileCoord::new(around.max.x + radius, around.max.y + radius),
-            );
-            for x in min.x..max.x {
-                for y in min.y..max.y {
-                    let edge = x < around.min.x - radius + 1
-                        || x >= max.x - 1
-                        || y < around.min.y - radius + 1
-                        || y >= max.y - 1;
-                    let tile = TileCoord::new(x, y);
-                    if (!edge && radius > 0) || around.contains(tile) {
-                        continue;
-                    }
-                    let Ok(at) = WorldPosition::from_tile_center(tile) else {
-                        continue;
-                    };
-                    if let Ok(id) = self.spawn_kind(state.player, state.kind, at) {
-                        return Ok(id);
-                    }
-                }
-            }
-        }
-        Err(GameWorldError::InvalidPosition)
     }
 }

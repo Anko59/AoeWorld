@@ -9,8 +9,8 @@ fn relic_orders_and_view_round_trip_at_the_current_version() {
             relic: EntityId(4),
         },
     };
-    assert_eq!(encode_client(&pickup).unwrap(), [49, 6, 0, 2, 4]);
-    assert_eq!(decode_client(&[49, 6, 0, 2, 4]).unwrap(), pickup);
+    assert_eq!(encode_client(&pickup).unwrap(), [48, 6, 0, 2, 4]);
+    assert_eq!(decode_client(&[48, 6, 0, 2, 4]).unwrap(), pickup);
     let view = ServerMessage::Relics(RelicView {
         revision: 7,
         ground: vec![GroundRelic {

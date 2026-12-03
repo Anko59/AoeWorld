@@ -202,11 +202,6 @@ impl<T> Reports<T> {
     pub(crate) fn mark(&mut self, ids: impl IntoIterator<Item = EntityId>) {
         self.dirty.extend(ids);
     }
-    #[cfg(test)]
-    pub(crate) fn clear(&mut self) {
-        self.dirty.extend(self.values.keys().copied());
-        self.values.clear();
-    }
     pub(crate) fn take_changes(&mut self) -> BTreeSet<EntityId> {
         std::mem::take(&mut self.dirty)
     }

@@ -4,7 +4,7 @@ use crate::{
 use aoe_map::{ENVIRONMENT_PAGE_SAMPLES, LayerProvenance, MapPackage, MapRequest};
 #[cfg(test)]
 use aoe_map::{
-    EnvironmentalProvenance, MAP_SCHEMA_VERSION, PreparedEnvironment, ProjectionMetadata,
+    EnvironmentalProvenance, MAP_GENERATOR_VERSION, PreparedEnvironment, ProjectionMetadata,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -82,6 +82,11 @@ pub(crate) fn prepare_with_staging_and_corrections(
     let request = request
         .normalized()
         .map_err(|_| GeodataError::Preparation("invalid map request"))?;
+    if request.is_whole_world() {
+        return Err(GeodataError::Preparation(
+            "whole-world maps require overview preparation",
+        ));
+    }
     let historical_axis = samples_per_axis.min(crate::MAX_HISTORICAL_GRID_SAMPLES_PER_AXIS);
     if let Some(document) = historical_corrections {
         document.validate_for(

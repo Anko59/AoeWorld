@@ -12,6 +12,7 @@ pub(super) fn set_controller_ready(client: &Client, ready: bool) {
 
 /// Forgets the resume token: the next connection is a new controller.
 pub(super) fn forget_session(client: &mut Client) {
+    crate::building_ui::content::clear_civilisation_world();
     client.token = None;
     storage::save_token(None);
     set_controller_ready(client, false);
@@ -33,6 +34,8 @@ pub(super) fn record_close(client: &mut Client, event: &Event) {
         Some(_) => {}
         None => client.last_error = Some(reason),
     }
+    client.status = "reconnecting".to_owned();
+    client.socket = None;
 }
 
 pub(super) fn reconnect(client: &mut Client, status: &str) {

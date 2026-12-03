@@ -1,14 +1,5 @@
 //! Foundation progress reported by the castle, independent of who builds it.
 use super::{plan::Site, *};
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub enum VassalFocus {
-    #[default]
-    Fortify,
-    Roads,
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VassalJob {
     pub kind: BuildingKind,
@@ -40,21 +31,14 @@ impl VassalJobs {
 pub(super) struct Workload {
     pub(super) deficits: Vec<(usize, Site)>,
     pub(super) open: Vec<(EntityId, VassalJob)>,
+    pub(super) repairs: Vec<(EntityId, VassalJob)>,
     complete: usize,
     total: usize,
+    fortifications: [[u16; 2]; 3],
+    road_tiles_left: u16,
 }
 
 impl GameWorld {
-    pub fn issue_vassal_focus(
-        &mut self,
-        player: PlayerId,
-        id: EntityId,
-        focus: VassalFocus,
-    ) -> Result<(), EconomyError> {
-        self.owned_vassal(player, id)?.status.focus = focus;
-        Ok(())
-    }
-
     pub(super) fn vassal_workload(&self, d: &Domain, sites: &[Site]) -> Workload {
         let mut work = Workload {
             total: sites.len(),
@@ -71,6 +55,20 @@ impl GameWorld {
                         && (b.kind == site.kind
                             || b.is_complete() && serves_site(b.kind, site.kind))
                 });
+            let complete = building.as_ref().is_some_and(|b| b.is_complete());
+            let fortification = match site.kind {
+                kind if kind.is_tower() => Some(0),
+                kind if kind.is_wall() => Some(1),
+                kind if kind.is_gate() => Some(2),
+                _ => None,
+            };
+            if let Some(index) = fortification {
+                let [planned, built] = &mut work.fortifications[index];
+                *planned = planned.saturating_add(1);
+                *built = built.saturating_add(u16::from(complete));
+            } else if site.kind == BuildingKind::Road && !complete {
+                work.road_tiles_left = work.road_tiles_left.saturating_add(1);
+            }
             match building.as_deref() {
                 Some(b) if b.is_complete() => work.complete += 1,
                 Some(b) if counted.insert(b.id) => work.open.push((b.id, job(b))),
@@ -93,8 +91,11 @@ impl GameWorld {
     pub(super) fn publish_vassal_work(&mut self, id: EntityId, work: Workload) {
         let mut current = VassalJobs::default();
         let mut planned = VassalJobs::default();
-        for (building, job) in work.open {
-            if self.economy.builders.assigned_count(building) == 0 {
+        let mut builders = 0;
+        for (building, job) in work.repairs.into_iter().chain(work.open) {
+            let assigned = self.economy.builders.assigned_count(building);
+            builders += assigned;
+            if assigned == 0 {
                 planned.preview(job);
             } else {
                 current.preview(job);
@@ -106,10 +107,28 @@ impl GameWorld {
                 tile: site.tile,
             });
         }
+        let Some(domain) = self.economy.vassals.domains.get(&id) else {
+            return;
+        };
+        let settings = domain.status.settings;
+        let villagers = self
+            .unit_census()
+            .get(&domain.player)
+            .map_or(0, |row| row[UnitKind::Villager as usize] as usize);
+        let effects = VassalEffects {
+            fortifications: work.fortifications,
+            ring_radius: settings.ring_radius() as u16,
+            road_tiles_left: work.road_tiles_left,
+            surveying_roads: domain.pending.is_some(),
+            builders: u16::try_from(builders).unwrap_or(u16::MAX),
+            builder_limit: u16::try_from(settings.crew_limits(villagers).0).unwrap_or(u16::MAX),
+            foundation_limit: settings.foundation_limit() as u16,
+        };
         let Some(domain) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
         let status = &mut domain.status;
+        status.effects = effects;
         status.completed = u16::try_from(work.complete).unwrap_or(u16::MAX);
         status.total = u16::try_from(work.total).unwrap_or(u16::MAX);
         status.planned = planned;
@@ -139,7 +158,7 @@ fn serves_site(actual: BuildingKind, planned: BuildingKind) -> bool {
     }
 }
 
-fn job(b: &crate::GameBuilding) -> VassalJob {
+pub(super) fn job(b: &crate::GameBuilding) -> VassalJob {
     VassalJob {
         kind: b.kind,
         tile: b.footprint.min,

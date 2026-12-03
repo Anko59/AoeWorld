@@ -20,7 +20,7 @@ focused test stay available by hand; only the automatic cadences shrank.
 | edit hook (after each file edit) | UTF-8, 500 lines, 14 files per directory, in the judge process: no container | not applicable |
 | stop hook (`check-fast`) | `fmt-check`, `structure-check`, `architecture-check`, `docs-check`, `browser-check` (browser changes only) | all of them, and the rest |
 | commit hook (`make pre-commit`) | the same checks on the staged index: nothing compiles | `static (checks)` compiles with clippy and the wasm check |
-| `make ship` preflight | the stop hook's checks plus `check-fixtures-report` (local packages CI does not have) | `static (checks)`: clippy (`lint`), `deny`, `build-wasm`; `static (unit)`: `test-unit`, `perf-smoke`; `target-performance`: `perf-ci` with the wasm size cap |
+| `make ship` preflight | the stop hook's checks plus `check-fixtures-report` (local packages CI does not have) | `static (checks)`: clippy (`lint`), `deny`, `build-wasm`; `static (unit)`: `test-unit`, `perf-smoke`; `target-performance`: `perf-bundle`, the wasm size cap |
 | pre-push (without ship evidence) | `make preflight-light` | the same |
 | ship's review | the adversarial review and signing, which need the Mac | `harness/review` status |
 | what ship starts beside the review | nothing: the playtest child (its `make playtest` target never existed) is removed, and the game score moved to CI | the game score, in the performance comment CI writes on the pull request |
@@ -32,7 +32,7 @@ legs: an agent may run them, no hook does.
 
 `make fmt-check`, `structure-check`, `architecture-check`, `docs-check`, `check-fixtures-report`,
 `pre-commit` and `preflight-light` run the judge that `.agents/hooks/harness.sh` builds from
-origin/dev (`harness.sh path` prints it, building it if missing). Every worktree shares it, so a
+origin/dev (`harness.sh program` prints it, building it if missing). Every worktree shares it, so a
 change to a game crate rebuilds nothing before these checks: each takes under a second plus its own
 work, instead of 40 to 55 seconds and 3 GB to rebuild the harness first. The judge itself is built
 once per change of dev's compiled inputs (26 builds in 4.4 days on this Mac: median 51 s, p90 74 s).
@@ -42,6 +42,23 @@ The trade: a branch that changes a gate's own code (a structure limit, the archi
 docs-check or the generated `docs/gates.md`) is judged locally by dev's version and in CI by its
 own. Run the gate with `AOE_BRANCH_GATES=1 make <gate>` to test the branch's version. A gate the
 branch adds is unknown to dev's judge until the branch merges.
+
+## Data pins
+
+`make docs-check` also runs the data pins (`crates/harness/src/gates/pins`): checks that read only
+tracked files and repository data and compile nothing, about a second. They were harness unit
+tests, which failed in CI after 20 minutes and about 170 runner-minutes. Now they fail in the
+stop hook, the commit hook and `make preflight-light`, with the entry to add or edit:
+
+- every tracked path has a rule in `gates/ci-rules.json`;
+- every `*.spec.ts` under `browser/tests` is in exactly one tier of `gates/e2e-tiers.json`, and
+  every listed path exists;
+- every job of `gates/registry.json` is a job of `ci.yml` that `required` waits for, and the
+  nightly cadence lists the gates `nightly.yml` runs.
+
+The judge reads the rules, the tiers and the workflows from the checkout at run time and embeds
+none of them, so a branch that adds a file with its rule passes under dev's judge. The harness unit
+tests still call the same functions.
 
 ## The failure loop
 

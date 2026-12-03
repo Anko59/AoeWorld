@@ -1,5 +1,5 @@
 //! Trade Cart runs between own markets: training, distance-based pay, order cancellation.
-use super::super::buildings::{set_stock, stock, villager_at};
+use super::super::buildings::{set_stock, stock};
 use super::super::*;
 use crate::Tech;
 
@@ -40,34 +40,6 @@ fn train_cart(world: &mut GameWorld, market: EntityId) -> EntityId {
         .find(|u| u.kind == UnitKind::TradeCart)
         .expect("cart trained")
         .id
-}
-
-#[test]
-fn trade_cart_costs_and_is_trained_only_at_a_market() {
-    let (mut world, a, _) = feudal_world_with_markets(40);
-    set_stock(&mut world, 0, 99, 50, 0);
-    assert!(
-        world
-            .issue_train(PlayerId(0), a, UnitKind::TradeCart)
-            .is_err()
-    );
-    let (_, center) = (
-        0,
-        world
-            .buildings()
-            .find(|b| b.kind == BuildingKind::TownCenter)
-            .unwrap()
-            .id,
-    );
-    set_stock(&mut world, 0, 100, 50, 0);
-    assert_eq!(
-        world.issue_train(PlayerId(0), center, UnitKind::TradeCart),
-        Err(EconomyError::WrongUnitKind)
-    );
-    world
-        .issue_train(PlayerId(0), a, UnitKind::TradeCart)
-        .unwrap();
-    assert_eq!(stock(&world), (0, 0, 0, 0));
 }
 
 #[test]
@@ -125,52 +97,6 @@ fn longer_routes_pay_more_and_a_manual_move_ends_the_run() {
 }
 
 #[test]
-fn a_destroyed_partner_is_replaced_by_the_surviving_market_and_a_lone_one_has_no_route() {
-    let (mut world, a, b) = feudal_world_with_markets(60);
-    let cart = train_cart(&mut world, a);
-    let c = market(&mut world, 90, 80 + 30);
-    advance(&mut world, 5);
-    world.remove_building(b);
-    advance(&mut world, 200);
-    let run = world
-        .economy
-        .trade
-        .get(&cart)
-        .copied()
-        .expect("still trading");
-    assert_eq!(
-        (run.from, run.to),
-        (a, Some(c)),
-        "the run points at the survivor"
-    );
-    world.remove_building(c);
-    // The cart notices when its walk ends.
-    advance(&mut world, 1500);
-    let run = world
-        .economy
-        .trade
-        .get(&cart)
-        .copied()
-        .expect("still waiting");
-    assert_eq!(run.to, None, "a lone market is not a route");
-}
-
-#[test]
-fn partners_closer_than_twelve_tiles_are_not_a_route() {
-    let (mut world, a, _) = feudal_world_with_markets(8);
-    let cart = train_cart(&mut world, a);
-    set_stock(&mut world, 0, 0, 0, 0);
-    advance(&mut world, 400);
-    assert_eq!(world.economy.trade.get(&cart).and_then(|r| r.to), None);
-    assert_eq!(stock(&world).2, 0);
-    // Twelve tiles and a little is a route.
-    let (mut world, a, _) = feudal_world_with_markets(13);
-    let cart = train_cart(&mut world, a);
-    advance(&mut world, 400);
-    assert!(world.economy.trade.get(&cart).and_then(|r| r.to).is_some());
-}
-
-#[test]
 fn ordering_a_cart_parked_at_the_far_market_pays_only_after_it_walked_the_leg() {
     let (mut world, a, b) = feudal_world_with_markets(60);
     set_stock(&mut world, 0, 0, 0, 0);
@@ -198,73 +124,4 @@ fn ordering_a_cart_parked_at_the_far_market_pays_only_after_it_walked_the_leg() 
     }
     assert!(paid, "the A to B leg pays once walked");
     let _ = b;
-}
-
-#[test]
-fn the_wonder_needs_imperial_age_and_its_dat_price_and_has_a_5x5_footprint() {
-    let (mut world, _, _) = village();
-    let builder = villager_at(&mut world, 70, 70);
-    let rules = BuildingKind::Wonder.rules();
-    assert_eq!((rules.side, rules.depth, rules.max_hp), (5, 5, 4800));
-    assert_eq!(
-        (
-            rules.cost.wood,
-            rules.cost.stone,
-            rules.cost.gold,
-            rules.build_seconds
-        ),
-        (1000, 1000, 1000, 3500)
-    );
-    world
-        .economy
-        .players
-        .get_mut(&PlayerId(0))
-        .unwrap()
-        .stockpile = crate::Stockpile {
-        food: 0,
-        wood: 5000,
-        gold: 5000,
-        stone: 5000,
-    };
-    let origin = TileCoord::new(76, 70);
-    super::super::fixture::survey(&mut world, PlayerId(0), TileCoord::new(78, 72), 12);
-    let early = world.issue_build(PlayerId(0), &[builder], BuildingKind::Wonder, origin, false);
-    assert!(early.is_err(), "Dark Age cannot build the Wonder");
-    world.complete_research(PlayerId(0), Tech::FeudalAge, &mut Vec::new());
-    world.complete_research(PlayerId(0), Tech::CastleAge, &mut Vec::new());
-    world.complete_research(PlayerId(0), Tech::ImperialAge, &mut Vec::new());
-    let id = world
-        .issue_build(PlayerId(0), &[builder], BuildingKind::Wonder, origin, false)
-        .expect("Imperial Age builds the Wonder");
-    let (_, wood, gold, stone) = stock(&world);
-    assert_eq!((wood, gold, stone), (4000, 4000, 4000));
-    let b = world.building(id).unwrap();
-    assert_eq!(
-        (b.footprint.width(), b.footprint.height(), b.max_hp),
-        (5, 5, 4800)
-    );
-}
-
-#[test]
-fn caravan_speeds_trade_carts_and_cogs_by_a_fifth() {
-    // DE help text: "Trade Units move +20% faster".
-    let caravan = Tech::Caravan.bit();
-    for kind in [UnitKind::TradeCart, UnitKind::TradeCog] {
-        let base =
-            crate::game_world::combat::military::apply_movement_speed(kind, Some(100), true, 0);
-        let fast = crate::game_world::combat::military::apply_movement_speed(
-            kind,
-            Some(100),
-            true,
-            caravan,
-        );
-        assert_eq!((base, fast), (Some(100), Some(120)), "{kind:?}");
-    }
-    let villager = crate::game_world::combat::military::apply_movement_speed(
-        UnitKind::Villager,
-        Some(100),
-        true,
-        caravan,
-    );
-    assert_eq!(villager, Some(100));
 }

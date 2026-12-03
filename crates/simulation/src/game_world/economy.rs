@@ -14,8 +14,6 @@ mod dropoff;
 mod farm;
 #[path = "economy/fishing/mod.rs"]
 mod fishing;
-#[cfg(test)]
-pub(crate) use fishing::navigation::NavalNavigation;
 #[path = "economy/garrison/mod.rs"]
 mod garrison;
 pub(crate) use garrison::controls::ShelterIntent;
@@ -25,6 +23,7 @@ mod gathering;
 #[path = "economy/construction/insert.rs"]
 mod insertion;
 pub use garrison::GarrisonedUnit;
+pub(super) use gathering::DELIVERY_ONLY;
 pub(crate) use gathering::WorkTarget;
 mod hash;
 mod land;
@@ -45,6 +44,7 @@ mod start_site;
 mod starting_kit;
 #[path = "economy/state/mod.rs"]
 mod state;
+pub(crate) use state::Income;
 mod tick;
 pub use gathering::GatherWork;
 pub(crate) use state::Economy;
@@ -59,8 +59,6 @@ pub(crate) mod bridge;
 mod general;
 mod steward;
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
-#[cfg(test)]
-pub(crate) use steward::steward_stall;
 pub use steward::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, StewardRules, StewardSettings,
     StewardStatus, StewardWait, StewardWork,
@@ -68,8 +66,8 @@ pub use steward::{
 mod vassal;
 mod wall;
 pub use vassal::{
-    VASSAL_LIMIT, VASSAL_RADIUS, VassalFocus, VassalJob, VassalJobs, VassalSquad, VassalStatus,
-    VassalWait,
+    VASSAL_LIMIT, VASSAL_RADIUS, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad,
+    VassalStatus, VassalWait,
 };
 
 pub use buildings::{BUILDING_RULES, BuildingRules, trainable_units};
@@ -79,104 +77,9 @@ pub use market::{MARKET_RULES, MarketPrices};
 /// Builder IDs one construction order may hold, matching bounded wire decoding.
 pub const MAX_BUILD_GROUP: usize = 16_384;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[repr(u8)]
-pub enum UnitKind {
-    Villager,
-    Scout,
-    Militia,
-    FishingShip,
-    Archer,
-    Skirmisher,
-    Spearman,
-    ManAtArms,
-    LongSwordsman,
-    Pikeman,
-    Crossbowman,
-    EliteSkirmisher,
-    Knight,
-    LightCavalry,
-    Monk,
-    Mangonel,
-    BatteringRam,
-    Galley,
-    FireShip,
-    DemolitionShip,
-    TransportShip,
-    WarGalley,
-    Vassal,
-    General,
-    TwoHandedSwordsman,
-    Champion,
-    Halberdier,
-    Arbalester,
-    Cavalier,
-    Paladin,
-    Hussar,
-    CappedRam,
-    SiegeRam,
-    Onager,
-    Steward,
-    TradeCart,
-    TradeCog,
-    FireGalley,
-    FastFireShip,
-    DemolitionRaft,
-    HeavyDemolitionShip,
-    Galleon,
-    CannonGalleon,
-    EliteCannonGalleon,
-    Hulk,
-    WarHulk,
-    Carrack,
-    CatapultGalleon,
-    CavalryArcher,
-    HeavyCavalryArcher,
-    CamelRider,
-    HeavyCamelRider,
-    Scorpion,
-    HeavyScorpion,
-    HandCannoneer,
-    BombardCannon,
-    Trebuchet,
-    TrebuchetUnpacked,
-    Petard,
-    SiegeOnager,
-}
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[repr(u8)]
-pub enum BuildingKind {
-    TownCenter,
-    House,
-    LumberCamp,
-    MiningCamp,
-    Mill,
-    Farm,
-    Barracks,
-    PalisadeWall,
-    Outpost,
-    Dock,
-    ArcheryRange,
-    Stable,
-    Blacksmith,
-    Market,
-    WatchTower,
-    PalisadeGate,
-    Castle,
-    Monastery,
-    University,
-    SiegeWorkshop,
-    Bridge,
-    StoneWall,
-    StoneGate,
-    Road,
-    Wonder,
-    FishTrap,
-    GuardTower,
-    Keep,
-}
+aoe_core::define_unit_kinds!();
+aoe_core::define_building_kinds!();
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
 pub enum ConstructionState {
@@ -216,6 +119,26 @@ pub struct Stockpile {
     pub wood: u32,
     pub gold: u32,
     pub stone: u32,
+}
+impl From<crate::UnitCost> for Stockpile {
+    fn from(cost: crate::UnitCost) -> Self {
+        Self {
+            food: cost.food,
+            wood: cost.wood,
+            gold: cost.gold,
+            stone: cost.stone,
+        }
+    }
+}
+impl From<Stockpile> for crate::UnitCost {
+    fn from(cost: Stockpile) -> Self {
+        Self {
+            food: cost.food,
+            wood: cost.wood,
+            gold: cost.gold,
+            stone: cost.stone,
+        }
+    }
 }
 impl Stockpile {
     pub(crate) fn deposit(&mut self, load: CarriedResource) {
@@ -298,6 +221,8 @@ pub enum EconomyError {
     StewardExists,
     #[error("Steward settings are outside their allowed ranges")]
     InvalidStewardSettings,
+    #[error("Vassal slider values must be between 0 and 100")]
+    InvalidVassalSettings,
     #[error("entity does not exist")]
     UnknownEntity,
     #[error("the building garrison is full")]
@@ -399,6 +324,7 @@ pub(crate) struct GatherTask {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct BuildTask {
     pub(crate) building: EntityId,
+    pub(crate) works_repair: bool,
     pub(crate) attempts: u8,
     pub(crate) queue: Vec<EntityId>,
 }

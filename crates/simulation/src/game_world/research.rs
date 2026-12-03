@@ -20,7 +20,7 @@ mod upgrades;
 
 pub use content::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-pub use content::{browser_content, browser_research_tooltips};
+pub use content::{browser_content, browser_content_for, browser_research_tooltips};
 
 pub use effects::villager_capacity;
 pub(crate) use effects::{carry_capacity, villager_speed_percent};
@@ -29,7 +29,7 @@ pub use generic_effects::{
     training_speed_percent, tribute_fee_permyriad,
 };
 pub(crate) use generic_effects::{
-    building_armour_bonus, tower_attack, unit_hp_bonus, unit_speed_percent,
+    building_armour_bonus, building_hp_from_base, tower_attack, unit_hp_bonus, unit_speed_percent,
 };
 pub use rule_effect::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
 pub use table::{
@@ -63,7 +63,16 @@ impl GameWorld {
         building: EntityId,
         tech: Tech,
     ) -> Result<(), EconomyError> {
+        let imported = self
+            .civilisation_rules(player)
+            .and_then(|r| r.imported_research(tech));
+        if tech.is_imported() && imported.is_none() {
+            return Err(EconomyError::NotResearchable);
+        }
         let rules = tech.rules();
+        let site_kind = imported.map_or(rules.building, |row| row.site);
+        let age = imported.map_or(rules.age, |row| row.age);
+        let requires = imported.map_or(rules.requires, |_| TechRequirement::None);
         let site = self
             .economy
             .buildings
@@ -75,13 +84,17 @@ impl GameWorld {
         if !site.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if site.kind != rules.building {
+        if site.kind != site_kind
+            || self
+                .civilisation_rules(player)
+                .is_some_and(|rules| !rules.tech_available(tech))
+        {
             return Err(EconomyError::NotResearchable);
         }
         if self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
-        self.require_age(player, rules.age)?;
+        self.require_age(player, age)?;
         if self
             .economy
             .queued_technologies
@@ -92,17 +105,34 @@ impl GameWorld {
         if site.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
             return Err(EconomyError::TrainingQueueFull);
         }
-        if !self.requirement_met(player, rules.requires) {
+        let baseline = self.research_baseline(player, tech);
+        let meets_requirement = baseline.requirement.map_or_else(
+            || self.requirement_met(player, requires),
+            |requires| {
+                let researched = self
+                    .player_economy(player)
+                    .map_or(0, |state| state.researched);
+                (researched & requires.technologies).count_ones() >= u32::from(requires.required)
+            },
+        );
+        if !meets_requirement
+            || (matches!(requires, TechRequirement::BuildingKinds { .. })
+                && !self.requirement_met(player, requires))
+        {
             return Err(EconomyError::TechRequirementMissing);
         }
-        let need = rules.cost;
+        let need = baseline.cost;
         let paid = UnitCost {
             food: need.food,
             wood: need.wood,
             gold: need.gold,
             stone: need.stone,
         };
-        let total_ticks = u64::from(self.config.tick_hz) * u64::from(rules.seconds);
+        let total_ticks = u64::from(self.config.tick_hz) * u64::from(baseline.seconds);
+        let total_ticks = crate::civilisation::scale_creation_time(
+            total_ticks,
+            self.team_creation_factor(player, crate::civilisation::CreationTarget::Site(site.kind)),
+        );
         self.enqueue_production(
             building,
             player,

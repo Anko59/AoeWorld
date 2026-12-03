@@ -1,12 +1,14 @@
 const byId = id => document.getElementById(id);
+const replyable = kind => kind < 4 || kind === 11;
 const key = (lo, hi) => `${hi}:${lo}`;
 const requests = [
   ['ally', 'Agree to an alliance'],
   ['neutral', 'Agree to neutrality'],
-  ['enemy', 'Declare hostility'],
   ['tribute', 'Send resources'],
   ['attack', 'Attack a player'],
   ['defend', 'Defend this view'],
+  ['hold', 'Hold your next offensive'],
+  ['challenge', 'Challenge a rival'],
 ];
 
 function options(select, values) {
@@ -22,7 +24,9 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
   const attackTarget = byId('diplomacy-target');
   const list = byId('diplomacy-log');
   const notice = byId('diplomacy-notice');
-  let viewer, players = new Map(), previous = '', last, timer;
+  const chat = byId('match-chat'), chatList = byId('match-chat-log');
+  const chatToggle = byId('match-chat-toggle');
+  let viewer, players = new Map(), entries = [], previous = '', last, timer, unread = 0;
 
   function choices() {
     const recipientId = Number(recipient.value);
@@ -30,7 +34,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
     const targets = [...players].filter(([id, player]) =>
       id !== viewer && id !== recipientId && player.stance !== 2);
     options(request, requests.filter(([kind]) =>
-      kind === 'attack' ? allies && targets.length : !['defend', 'tribute'].includes(kind) || allies));
+      kind === 'attack' ? allies && targets.length : kind === 'challenge' ? !allies : !['defend', 'tribute', 'hold'].includes(kind) || allies));
     options(attackTarget, targets.map(([id, player]) => [id, player.name]));
     byId('diplomacy-target-label').hidden = request.value !== 'attack';
   }
@@ -41,7 +45,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
     event.preventDefault();
     const player = Number(recipient.value);
     if (recipient.value === '') return;
-    const code = { enemy: 0, neutral: 1, ally: 2, attack: 3, defend: 4, tribute: 5 }[request.value];
+    const code = { neutral: 1, ally: 2, attack: 3, defend: 4, tribute: 5, challenge: 9, hold: 10 }[request.value];
     if (code === undefined) return;
     let count = 0;
     if (code === 5) {
@@ -54,15 +58,20 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
   });
 
   function name(player) {
-    return players.get(player)?.name ?? `Player ${player + 1}`;
+    return players.get(player)?.name ?? 'Unknown realm';
   }
 
   function requestText([,,,, kind, detail, extra]) {
     switch (kind) {
+      case 11: return 'Hold your next offensive.';
       case 0: return ['Declare hostility', 'Agree to neutrality', 'Agree to an alliance'][detail];
       case 1: return `Send ${extra} ${resources[detail].toLowerCase()}`;
       case 2: return `Attack ${name(detail)}`;
-      case 3: return `Help defend (${detail}, ${extra})`;
+      case 3: return `We are under attack. Help defend (${detail}, ${extra}).`;
+      case 7: return 'Our scouts have sighted your forces.';
+      case 8: return 'We offer you an alliance.';
+      case 9: return ['We declare war.', 'We are now neutral.', 'We are now allies.'][detail];
+      case 10: return `Sent ${extra} ${resources[detail].toLowerCase()} in tribute.`;
       default: return '';
     }
   }
@@ -79,7 +88,51 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
     return `${name(from)} → ${name(to)}: ${body}`;
   }
 
+  function render() {
+    const requestsById = new Map(entries.filter(row => replyable(row[4])).map(row => [key(row[0], row[1]), row]));
+    const targets = [[panel, list], [chat, chatList]].filter(([dialog]) => dialog.open);
+    if (!targets.length) return requestsById;
+    const answered = new Set(entries.filter(row => row[4] === 4 || row[4] === 5).map(row => key(row[5], row[6])));
+    const make = entry => {
+      const [lo, hi, from, to, kind] = entry;
+      const li = document.createElement('li');
+      const sentence = document.createElement('span');
+      sentence.textContent = text(entry, requestsById);
+      li.append(sentence);
+      function add(label, callback) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.addEventListener('click', callback);
+        li.append(button);
+      }
+      if (to === viewer && replyable(kind) && !answered.has(key(lo, hi))) {
+        add('Accept', () => order(24, 1, lo, hi, 'Reply sent.'));
+        add('Decline', () => order(24, 0, lo, hi, 'Reply sent.'));
+      } else if (to === viewer && kind === 8 && players.get(from)?.offer === 2
+          && !entries.some(other => other[2] === from && other[4] === 8 && newer(other, entry))) {
+        add('Accept alliance', () => order(21, 2, from, 0, `Allied with ${name(from)}.`));
+      }
+      return li;
+    };
+    for (const [, target] of targets) {
+      const atEnd = target.scrollHeight - target.scrollTop - target.clientHeight < 32;
+      target.replaceChildren(...entries.map(make));
+      if (atEnd) target.scrollTop = target.scrollHeight;
+    }
+    return requestsById;
+  }
+
+  function newer(entry, old) {
+    return !old || entry[1] > old[1] || (entry[1] === old[1] && entry[0] > old[0]);
+  }
+
+  chat.addEventListener('close', () => { unread = 0; });
+  chatToggle.addEventListener('click', () => { unread = 0; });
+
   return {
+    playerName: name,
+    refresh: render,
     setPlayers(local, roster) {
       viewer = local;
       players = roster;
@@ -87,44 +140,30 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
       choices();
       if (!players.size) {
         last = undefined;
+        unread = 0;
+        chatToggle.textContent = 'Chat';
         notice.hidden = true;
         window.clearTimeout(timer);
       }
+      render();
     },
-    log(entries) {
-      const encoded = JSON.stringify(entries);
+    log(values) {
+      const encoded = JSON.stringify(values);
       if (encoded === previous) return;
       previous = encoded;
-      const requestsById = new Map(entries.filter(row => row[4] < 4).map(row => [key(row[0], row[1]), row]));
-      const answered = new Set(entries.filter(row => row[4] === 4 || row[4] === 5).map(row => key(row[5], row[6])));
-      list.replaceChildren(...entries.map(entry => {
-        const [lo, hi,, to, kind] = entry;
-        const li = document.createElement('li');
-        const sentence = document.createElement('span');
-        sentence.textContent = text(entry, requestsById);
-        li.append(sentence);
-        if (to === viewer && kind < 4 && !answered.has(key(lo, hi))) {
-          for (const [accepted, label] of [[1, 'Accept'], [0, 'Decline']]) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = label;
-            button.addEventListener('click', () => order(24, accepted, lo, hi, 'Reply sent.'));
-            li.append(button);
-          }
-        }
-        return li;
-      }));
-      list.scrollTop = list.scrollHeight;
-      const newest = entries.at(-1);
-      if (!newest) return;
-      const id = key(newest[0], newest[1]);
-      if (id !== last && newest[3] === viewer && (!panel.open || newest[4] === 6)) {
-        notice.textContent = text(newest, requestsById);
-        notice.hidden = false;
-        window.clearTimeout(timer);
-        timer = window.setTimeout(() => { notice.hidden = true; }, 8_000);
-      }
-      last = id;
-    }
+      entries = values;
+      const requestsById = render();
+      const incoming = entries.filter(entry => entry[3] === viewer && newer(entry, last));
+      last = entries.at(-1);
+      if (!incoming.length || chat.open || panel.open && incoming.every(entry => entry[4] !== 6)) return;
+      unread += incoming.length;
+      chatToggle.textContent = `Chat (${unread})`;
+      const latest = incoming.at(-1);
+      const line = text(latest, requestsById);
+      notice.textContent = incoming.length === 1 ? line : `${line} (+${incoming.length - 1} in chat)`;
+      notice.hidden = false;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { notice.hidden = true; }, 8_000);
+    },
   };
 }

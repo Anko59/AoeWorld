@@ -1,6 +1,9 @@
-//! Tick-local queries against the live world; no validity cache crosses ticks.
+//! Queries against the live world, remembered for the life of one road plan.
+//! A plan runs over several ticks, so an answer can be a few ticks old: a road
+//! site laid on a tile that was built on since is refused at placement, and
+//! the next replan reads the world afresh.
 use super::plan::Site;
-use super::road_cache::Memo;
+use super::road_cache::{Memo, Store};
 use super::road_job::Network;
 use super::*;
 use std::ops::{Deref, DerefMut};
@@ -20,6 +23,17 @@ pub(super) fn footprint_of(site: &Site) -> TileRect {
 
 pub(super) fn center_of(r: TileRect) -> TileCoord {
     TileCoord::new((r.min.x + r.max.x) / 2, (r.min.y + r.max.y) / 2)
+}
+
+/// World answers one plan has read; owned by its planner across polls and
+/// lent to each poll's view.
+#[derive(Default)]
+pub(super) struct Reads {
+    passability: Store<TileCoord>,
+    free_tiles: Store<TileCoord>,
+    existing_tiles: Store<TileCoord>,
+    edges: Store<(TileCoord, TileCoord)>,
+    bridge_ok: BTreeMap<(TileCoord, TileCoord), bool>,
 }
 
 pub(super) struct View<'a> {
@@ -43,17 +57,28 @@ impl DerefMut for View<'_> {
     }
 }
 impl<'a> View<'a> {
-    pub(super) fn new(w: &'a GameWorld, net: &'a mut Network) -> Self {
+    pub(super) fn new(w: &'a GameWorld, net: &'a mut Network, reads: Reads) -> Self {
         #[cfg(test)]
-        super::super::bridge::work::begin_plan();
+        super::super::bridge::work::begin_poll();
         Self {
             w,
             net,
-            passability: Memo::default(),
-            free_tiles: Memo::default(),
-            existing_tiles: Memo::default(),
-            edges: Memo::default(),
-            bridge_ok: BTreeMap::new(),
+            passability: Memo::lend(reads.passability),
+            free_tiles: Memo::lend(reads.free_tiles),
+            existing_tiles: Memo::lend(reads.existing_tiles),
+            edges: Memo::lend(reads.edges),
+            bridge_ok: reads.bridge_ok,
+        }
+    }
+
+    /// Hands the answers back to the planner for its next poll.
+    pub(super) fn keep(self) -> Reads {
+        Reads {
+            passability: self.passability.keep(),
+            free_tiles: self.free_tiles.keep(),
+            existing_tiles: self.existing_tiles.keep(),
+            edges: self.edges.keep(),
+            bridge_ok: self.bridge_ok,
         }
     }
     pub(super) fn passable(&self, tile: TileCoord) -> bool {
@@ -74,6 +99,7 @@ impl<'a> View<'a> {
         self.free_tiles.get(tile, || {
             !self.avoid.contains(&tile)
                 && !self.gate_tiles.contains(&tile)
+                && self.w.economy.provinces.contains(self.province, tile)
                 && self.w.building_at_for(self.player, tile).is_none()
                 && self.passable(tile)
         })
@@ -83,15 +109,17 @@ impl<'a> View<'a> {
     /// must keep the span it already laid, not lay a parallel one).
     pub(super) fn existing(&self, tile: TileCoord) -> bool {
         self.existing_tiles.get(tile, || {
-            self.w
-                .building_at_for(self.player, tile)
-                .and_then(|id| self.w.building(id))
-                .is_some_and(|b| {
-                    b.player == self.player
-                        && (b.kind == BuildingKind::Road
-                            || b.kind == BuildingKind::Bridge
-                            || b.kind.is_gate() && b.is_complete())
-                })
+            self.w.economy.provinces.contains(self.province, tile)
+                && self
+                    .w
+                    .building_at_for(self.player, tile)
+                    .and_then(|id| self.w.building(id))
+                    .is_some_and(|b| {
+                        b.player == self.player
+                            && (b.kind == BuildingKind::Road
+                                || b.kind == BuildingKind::Bridge
+                                || b.kind.is_gate() && b.is_complete())
+                    })
         })
     }
 
@@ -132,10 +160,10 @@ impl<'a> View<'a> {
         if self.roads.contains(&a) || self.roads.contains(&b) || near(a) || near(b) {
             return false;
         }
-        let (w, player) = (self.w, self.player);
-        *self
-            .bridge_ok
-            .entry((a, b))
-            .or_insert_with(|| w.bridge_site_valid(player, a, b))
+        let (w, player, province) = (self.w, self.player, self.province);
+        *self.bridge_ok.entry((a, b)).or_insert_with(|| {
+            aoe_core::BridgeSpan::new(a, b).is_some_and(|span| w.works_bridge(province, span))
+                && w.bridge_site_valid(player, a, b)
+        })
     }
 }

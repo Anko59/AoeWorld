@@ -1,5 +1,5 @@
 use super::*;
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage};
 use std::{fs, os::unix::fs::PermissionsExt};
 
 const REQUEST: &str = r#"{"schema_version":1,"center_latitude_e7":390000000,"center_longitude_e7":340000000,"requested_side_meters":960000,"compression":{"numerator":240,"denominator":1},"year_ce":600,"seed":1,"reconstruction_profile":"circa600_v1"}"#;
@@ -10,9 +10,10 @@ fn request() -> MapRequest {
 
 /// A package manifest and its page directory, as the generator leaves them.
 fn publish_package(directory: &Path, request: MapRequest) -> String {
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).unwrap();
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).unwrap();
     let hash = package.content_hash_hex();
     fs::create_dir_all(directory.join("pages").join(&hash)).unwrap();
+    aoe_server::bake_package_provinces(directory, &package).unwrap();
     fs::write(
         directory.join(format!("{hash}.json")),
         serde_json::to_vec(&package).unwrap(),

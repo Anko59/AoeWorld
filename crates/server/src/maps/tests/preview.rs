@@ -1,6 +1,8 @@
 use super::super::{PREVIEW_SAMPLES_PER_AXIS, preview};
 use super::{elevation_overview, modeled_source_package};
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, SourceLock};
+use aoe_map::{
+    GroundMaterial, MAP_GENERATOR_VERSION, MapPackage, MapRequest, SourceLock, WaterKind,
+};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -43,7 +45,7 @@ fn source_lock() -> SourceLock {
 fn persist_source_fixture(directory: &FsPath) -> MapPackage {
     let (prepared, _, elevation, hydrology, land_cover) = modeled_source_package();
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         prepared.request,
         vec![source_lock()],
         prepared.projection,
@@ -106,7 +108,7 @@ async fn preview_endpoint_fails_when_a_verified_source_page_is_missing_or_corrup
 #[tokio::test]
 async fn fallback_preview_endpoint_marks_samples_as_not_source_backed() {
     let directory = tempfile::tempdir().expect("package directory");
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), Vec::new())
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
         .expect("fallback package");
     crate::map_store::persist(Some(directory.path()), &package).expect("persist fallback package");
     let state = app_state(Some(directory.path()));

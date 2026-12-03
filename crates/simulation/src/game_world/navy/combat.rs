@@ -1,5 +1,5 @@
 //! Deterministic demolition blast over the bounded spatial query.
-use crate::{DamageKind, GameWorld, unit_combat};
+use crate::{DamageKind, GameWorld};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileRect};
 
 const INCENDIARY_RADIUS_HUNDREDTHS: i64 = 200;
@@ -58,7 +58,7 @@ impl GameWorld {
             self.resolve_hit(
                 (attacker, ship.player),
                 id,
-                unit_combat(ship.kind).attack,
+                self.base_unit_stats(ship.player, ship.kind).attack,
                 bonus,
                 DamageKind::Melee,
                 changed,
@@ -111,6 +111,9 @@ impl GameWorld {
                         changed,
                     );
                 }
+                self.combat
+                    .records
+                    .finish_attack((ship, player), self.statistics_tick());
             }
         }
     }

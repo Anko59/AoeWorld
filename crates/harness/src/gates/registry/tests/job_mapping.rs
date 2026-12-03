@@ -1,10 +1,16 @@
 use super::*;
+use crate::gates::pins::workflow_job as try_workflow_job;
+
+/// The text of one top-level job of the workflow, up to the next job.
+fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
+    try_workflow_job(workflow, job).unwrap_or_else(|| panic!("workflow job {job}"))
+}
 
 #[test]
 fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
     let mut value = proposal();
-    value["jobs"]["target-performance"] = json!(["perf-ci", "perf-pressure", "perf-wasm-size"]);
-    // perf-ci still depends on perf-instructions, but direct selection must
+    value["jobs"]["target-performance"] = json!(["perf-bundle", "perf-pressure"]);
+    // perf-bundle still depends on perf-wasm-size, but direct selection must
     // nevertheless identify the job that executes the selected prerequisite.
     assert!(
         parse(&value)
@@ -17,12 +23,12 @@ fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
 #[test]
 fn independent_prerequisite_selects_its_executing_job_without_broadening_suites() {
     let mut value = proposal();
-    gate_mut(&mut value, "perf-instructions")["suites"] = json!(["static"]);
+    gate_mut(&mut value, "perf-wasm-size")["suites"] = json!(["static"]);
     let registry = parse(&value).expect("valid covered gate");
     let impact = registry.classify(&paths(&["docs/testing.md"]));
     let plan = registry.plan(Cadence::Ci, &impact.suites).expect("CI plan");
     assert_eq!(plan.suites, suite_set(&["docs", "static"]));
-    assert!(plan.gates.contains(&"perf-instructions".into()));
+    assert!(plan.gates.contains(&"perf-wasm-size".into()));
     assert!(plan.jobs["target-performance"]);
     assert!(!plan.jobs["native-coverage"]);
 }
@@ -84,53 +90,12 @@ fn workflow() -> String {
     .expect("CI workflow")
 }
 
-/// The text of one top-level job of the workflow, up to the next job.
-fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
-    let start = workflow
-        .find(&format!("\n  {job}:\n"))
-        .unwrap_or_else(|| panic!("workflow job {job}"))
-        + 1;
-    let rest = &workflow[start..];
-    let next_job = |line: &&str| {
-        line.starts_with("  ") && !line.starts_with("   ") && !line.trim_start().starts_with('#')
-    };
-    let length: usize = rest
-        .split_inclusive('\n')
-        .enumerate()
-        .take_while(|(index, line)| *index == 0 || !next_job(line))
-        .map(|(_, line)| line.len())
-        .sum();
-    &rest[..length]
-}
-
 #[test]
 fn every_registry_job_is_a_workflow_job_the_aggregate_requires() {
-    let registry = registry();
-    let workflow = workflow();
-    let required = workflow_job(&workflow, "required");
-    for job in registry.jobs.keys() {
-        let id = job.replace('-', "_");
-        let block = workflow_job(&workflow, job);
-        if job != "static" {
-            assert!(
-                block.contains(&format!("needs.select.outputs.{id} == 'true'")),
-                "{job} runs when its selection output is true"
-            );
-            assert!(
-                workflow.contains(&format!("{id}: ${{{{ steps.manifest.outputs.{id} }}}}")),
-                "select exports {job}"
-            );
-        }
-        assert!(
-            required.contains(&format!("{job}, ")) || required.contains(&format!(" {job}]")),
-            "{job} in required needs"
-        );
-        assert!(
-            required.contains(&format!("\"{job}\":\"${{{{ needs['{job}'].result }}}}\""))
-                || required.contains(&format!("\"{job}\":\"${{{{ needs.{job}.result }}}}\"")),
-            "{job} result reaches ci-check"
-        );
-    }
+    // The pin is a light gate (`make docs-check`); the harness tests run the same function.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let problems = crate::gates::pins::registry_jobs(&root).expect("pin");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
@@ -252,26 +217,9 @@ fn the_qualification_job_runs_after_merge_and_never_on_pull_requests() {
 
 #[test]
 fn the_nightly_cadence_lists_exactly_the_gates_the_nightly_workflow_runs() {
-    // The push jobs and the daily full run of ci.yml use the `ci` cadence; the nightly keeps the
-    // long fuzz, the scaling and soak runs and the advisory audit, and the registry says so.
-    let registry = registry();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let nightly = std::fs::read_to_string(root.join(".github/workflows/nightly.yml")).unwrap();
-    let run: BTreeSet<&str> = nightly
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("- run: make "))
-        .collect();
-    for gate in &registry.gates {
-        let in_registry = gate.cadences.contains(&Cadence::Nightly);
-        assert_eq!(
-            in_registry,
-            run.contains(gate.id.as_str()),
-            "{}: nightly cadence {in_registry}, run by nightly.yml {}",
-            gate.id,
-            run.contains(gate.id.as_str())
-        );
-    }
-    assert!(run.contains("fuzz-nightly") && run.contains("deny"));
+    let problems = crate::gates::pins::nightly_cadence(&root).expect("pin");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
@@ -417,7 +365,7 @@ fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes
         .1;
     assert!(shard_upload.contains("path: 'reports/e2e/shard-*-of-*.json'"));
     let performance = workflow_job(&workflow, "target-performance");
-    assert!(performance.contains("run: make perf-ci"));
+    assert!(performance.contains("run: make perf-bundle"));
     assert!(performance.contains("name: performance-report, path: reports/perf/"));
     assert_eq!(dev.matches("uses: actions/download-artifact@").count(), 2);
     for (artifact, path) in [

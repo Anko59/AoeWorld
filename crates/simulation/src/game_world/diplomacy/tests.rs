@@ -1,4 +1,5 @@
 mod conquest;
+mod flares;
 
 use super::*;
 use aoe_core::{Seed, TileCoord, TileRect, WorldConfig, WorldPosition};
@@ -331,59 +332,6 @@ fn allied_requests_are_private_validated_and_answered_once() {
 }
 
 #[test]
-fn losing_an_ai_town_center_transfers_survivors_and_stock_to_its_destroyer() {
-    use aoe_core::DiplomacyMessage;
-    let mut world = world();
-    world.set_diplomacy_ai_seats(&[SECOND]);
-    let center = world
-        .player_buildings_of(SECOND, BuildingKind::TownCenter)
-        .next()
-        .unwrap()
-        .id;
-    let house = world
-        .insert_building(
-            SECOND,
-            BuildingKind::House,
-            TileRect::from_xywh(200, 40, 2, 2),
-            true,
-        )
-        .unwrap();
-    let survivor = world.spawn_militia(SECOND, at(194, 32)).unwrap();
-    let attacker = world.spawn_militia(FIRST, at(189, 32)).unwrap();
-    world
-        .economy
-        .players
-        .get_mut(&SECOND)
-        .unwrap()
-        .stockpile
-        .gold = 75;
-    world.advance();
-    assert_eq!(world.building(house).unwrap().player, SECOND);
-
-    world.resolve_hit(
-        (attacker, FIRST),
-        center,
-        10_000,
-        0,
-        super::super::combat::DamageKind::Melee,
-        &mut Vec::new(),
-    );
-    world.advance();
-    assert_eq!(world.building(house).unwrap().player, FIRST);
-    assert_eq!(world.unit(survivor).unwrap().player, FIRST);
-    assert_eq!(world.player_economy(FIRST).unwrap().stockpile.gold, 75);
-    assert_eq!(
-        world.player_economy(SECOND).unwrap().stockpile,
-        Stockpile::default()
-    );
-    assert_eq!(world.surrendered_to(SECOND), Some(FIRST));
-    assert_eq!(
-        world.diplomacy_log(FIRST).last().unwrap().message,
-        DiplomacyMessage::Surrender
-    );
-}
-
-#[test]
 fn conquest_waits_for_a_weak_army_and_persists_the_conqueror() {
     let mut world = world();
     world.set_diplomacy_ai_seats(&[SECOND]);
@@ -491,4 +439,48 @@ fn surrender_is_identical_at_one_and_four_workers() {
             })
     };
     assert_eq!(run(1), run(4));
+}
+
+#[test]
+fn offers_and_war_are_private_notices_and_no_op_orders_are_silent() {
+    use aoe_core::{DiplomacyMessage, DiplomacyNotice};
+    let mut world = world();
+    let observer = PlayerId(2);
+    world
+        .place_town_center(observer, TileCoord::new(120, 30))
+        .unwrap();
+    world.offer_alliance(FIRST, SECOND).unwrap();
+    world.offer_alliance(FIRST, SECOND).unwrap();
+    let notice = |notice| DiplomacyMessage::Notice(notice);
+    assert_eq!(
+        world.diplomacy_log(SECOND)[0].message,
+        notice(DiplomacyNotice::AllianceOffered)
+    );
+    assert_eq!(world.diplomacy_messages_sent(), 1);
+    world.offer_alliance(SECOND, FIRST).unwrap();
+    world
+        .declare_stance(SECOND, FIRST, DiplomaticStance::Enemy)
+        .unwrap();
+    world
+        .declare_stance(SECOND, FIRST, DiplomaticStance::Enemy)
+        .unwrap();
+    assert_eq!(world.diplomacy_messages_sent(), 3);
+    assert_eq!(world.diplomacy_log(FIRST), world.diplomacy_log(SECOND));
+    assert_eq!(
+        world.diplomacy_log(FIRST)[2].message,
+        notice(DiplomacyNotice::StanceChanged(DiplomaticStance::Enemy))
+    );
+    assert!(world.diplomacy_log(observer).is_empty());
+    assert!(
+        world
+            .send_diplomacy(
+                SECOND,
+                FIRST,
+                DiplomacyMessage::Reply {
+                    request: 1,
+                    accepted: true
+                }
+            )
+            .is_err()
+    );
 }

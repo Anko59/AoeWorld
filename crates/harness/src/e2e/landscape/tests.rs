@@ -111,6 +111,7 @@ fn isolated_staging_preserves_existing_packages_without_writing_the_input() {
         .directory
         .path()
         .join(format!("{}.json", extra.content_hash_hex()));
+    aoe_server::bake_package_provinces(first.directory.path(), &extra).unwrap();
     publish(&extra_path, &serde_json::to_vec(&extra).unwrap()).unwrap();
     let second = prepare(root.path(), Some(first.directory.path())).expect("isolated copy");
     assert_ne!(first.directory.path(), second.directory.path());

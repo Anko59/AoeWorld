@@ -18,7 +18,6 @@ pub struct GarrisonUnitState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct VassalReport {
     pub military: u8,
-    pub development: bool,
     pub developed: bool,
     pub alert: bool,
     pub next: Option<BuildingKind>,
@@ -27,7 +26,9 @@ pub struct VassalReport {
     pub completed: u16,
     pub total: u16,
     pub responding: u16,
-    pub focus: VassalFocus,
+    /// Fortification strength, road density and building speed percentages.
+    pub settings: [u8; 3],
+    pub effects: VassalEffects,
     pub current: VassalJobs,
     pub planned: VassalJobs,
     pub finished: VassalJobs,
@@ -35,10 +36,16 @@ pub struct VassalReport {
     pub squads: [[u8; 3]; 5],
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum VassalFocus {
-    Fortify,
-    Roads,
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct VassalEffects {
+    /// Planned and complete counts for towers, wall tiles and gates.
+    pub fortifications: [[u16; 2]; 3],
+    pub ring_radius: u16,
+    pub road_tiles_left: u16,
+    pub surveying_roads: bool,
+    pub builders: u16,
+    pub builder_limit: u16,
+    pub foundation_limit: u16,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -88,6 +95,7 @@ pub enum StewardWait {
 impl BuildingKind {
     pub const fn garrison_capacity(self) -> u8 {
         match self {
+            kind if kind.is_imported() => 20,
             Self::TownCenter => 15,
             Self::Castle => 20,
             Self::WatchTower | Self::GuardTower | Self::Keep => 5,
@@ -100,6 +108,7 @@ impl BuildingKind {
             && !kind.is_trader()
             && self.garrison_capacity() > 0
             && (matches!(self, Self::Castle)
+                || self.is_imported()
                 || matches!(
                     kind,
                     UnitKind::Villager
@@ -158,6 +167,11 @@ fn vassal_valid(u: &GarrisonUnitState) -> bool {
             && r.military <= 20
             && squad_total == u16::from(r.military)
             && r.wait <= 6
+            && r.settings.iter().all(|&value| value <= 100)
+            && r.effects
+                .fortifications
+                .iter()
+                .all(|[planned, built]| built <= planned)
             && r.completed <= r.total
             && (!r.developed || r.completed == r.total)
             && [r.current, r.planned, r.finished]

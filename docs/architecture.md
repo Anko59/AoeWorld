@@ -24,6 +24,10 @@ independently; command application runs on a blocking worker. Failed outgoing
 delivery distinguishes encoding, socket failure and timeout, sends an error
 where possible, and closes only that session. The browser retains the reason
 through reconnect attempts and offers a reload link.
+Live Rust AI seats consume the same bounded delivery off the tick. A separate
+worker pool applies the messages and runs each brain. A seat can have one
+decision in flight, and the next decision reads the latest available view.
+Orders go through the socket's dispatch and terrain-readiness checks.
 The single current rules table is described in [village economy](economy.md).
 
 The `/diagnostics.html` adapter retains the synthetic compatibility world and
@@ -34,7 +38,12 @@ subscription and its timing counters remain separate from gameplay health.
 
 The main `/` page is a presentation client. It receives authoritative
 fixed-point positions, keeps a bounded two-tick interpolation history, and
-contains only camera, selection, connection, and rendering state. Shared Rust
+contains only camera, selection, connection, and rendering state. Public seat
+names, alliance networks and four aggregate score categories are delivered to
+human sessions through the diplomacy view. The score uses the cached unit
+census, research, population space, credited kills and stored relics. Private
+diplomatic messages go only to their sender and recipient. An alliance shares
+Market positions while terrain and actors continue to use per-seat fog. Shared Rust
 projection math provides the 2:1 isometric camera and inverse picking. Rendering
 prefers WebGPU and falls back to Canvas 2D; both paths use native-scale local
 AoE II sprite frames, viewport culling, and semantic temperate, dry, dirt,

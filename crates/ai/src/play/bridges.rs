@@ -5,7 +5,6 @@ use aoe_sdk::{Age, BuildingKind, EntityId, Order, TileCoord, UnitTask};
 use crate::blackboard::Plan;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, nearest};
-use crate::roster::building_price;
 use crate::view::Unit;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -43,7 +42,7 @@ impl BridgeManager {
             return Ok(());
         };
         let target = nearest_target.center();
-        if ctx.land_route(soldier, target).is_some() {
+        if ctx.land_reachable(soldier, target) {
             return Ok(());
         }
         let Some(bank) = ctx.land_frontier(soldier, target) else {
@@ -65,11 +64,13 @@ impl BridgeManager {
         let Some(worker) = nearest(&workers, start, Unit::tile) else {
             return Ok(());
         };
-        if ctx.land_route(worker.tile(), start).is_none() {
+        if !ctx.land_reachable(worker.tile(), start) {
             return Ok(());
         }
         let count = (end.0 - start.0).abs().max((end.1 - start.1).abs()) - 1;
-        let cost = building_price(BuildingKind::Bridge).map(|n| n * count.max(0) as u32);
+        let cost = ctx
+            .building_price(BuildingKind::Bridge)
+            .map(|n| n * count.max(0) as u32);
         if !ctx.can_afford(cost) {
             return Ok(());
         }

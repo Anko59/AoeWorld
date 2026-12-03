@@ -113,14 +113,22 @@ pub(super) fn dev_commits(git: Git) -> Result<Vec<Commit>> {
     parse_commits(&git(&["log", "origin/dev", "--format=%H%x09%ct%x09%s"])?)
 }
 
-/// Each commit of `origin/dev` that changed `path` with the file's text at
-/// it, oldest first, as (index in `commits`, text).
+/// Each commit of `origin/dev` that added or modified `path` with the file's
+/// text at it, oldest first, as (index in `commits`, text). The commit that
+/// deleted it has no text and is left out (`baselines/perf/micro.json`, #1109).
 pub(super) fn file_history(
     git: Git,
     commits: &[Commit],
     path: &str,
 ) -> Result<Vec<(usize, String)>> {
-    let listed = git(&["log", "origin/dev", "--format=%H", "--", path])?;
+    let listed = git(&[
+        "log",
+        "origin/dev",
+        "--diff-filter=AM",
+        "--format=%H",
+        "--",
+        path,
+    ])?;
     let mut history = Vec::new();
     for sha in listed.lines().filter(|line| !line.is_empty()) {
         let Some(position) = commits.iter().position(|commit| commit.sha == sha) else {

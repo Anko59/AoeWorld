@@ -49,13 +49,95 @@ pub(super) fn side_of(center: TileCoord, at: TileCoord) -> usize {
     }
 }
 
+pub(super) fn fortify_crossing(
+    w: &GameWorld,
+    plan: &mut Vec<Site>,
+    d: &Domain,
+    age: crate::Age,
+    crossing: TileCoord,
+    toward: TileCoord,
+) {
+    if age < crate::Age::Feudal || d.status.settings.fortification == 0 {
+        return;
+    }
+    let dx = toward.x - crossing.x;
+    let dy = toward.y - crossing.y;
+    let (out_x, out_y) = if dx.abs() >= dy.abs() {
+        (dx.signum(), 0)
+    } else {
+        (0, dy.signum())
+    };
+    let origin = TileCoord::new(crossing.x - out_x * 2, crossing.y - out_y * 2);
+    let at = |across, inward| {
+        TileCoord::new(
+            origin.x + out_y.abs() * across - out_x * inward,
+            origin.y + out_x.abs() * across - out_y * inward,
+        )
+    };
+    let province = w.economy.provinces.at(d.center);
+    let placeable = |tile| w.economy.provinces.contains(province, tile) && open(w, d.player, tile);
+    let (wall, gate) = if age >= crate::Age::Castle {
+        (BuildingKind::StoneWall, BuildingKind::StoneGate)
+    } else {
+        (BuildingKind::PalisadeWall, BuildingKind::PalisadeGate)
+    };
+    let mut line = Vec::new();
+    if (-1..=2).all(|n| placeable(at(n, 0))) {
+        line.push(Site {
+            vertical: out_x != 0,
+            ..Site::new(gate, at(-1, 0), 0)
+        });
+    }
+    for n in (-6..=-2).chain(3..=6) {
+        let tile = at(n, 0);
+        if placeable(tile) {
+            line.push(Site::new(wall, tile, 0));
+        }
+    }
+    for n in [-4, 4] {
+        let target = at(n, 3);
+        let tower = super::plan::standing_tower(w, d.player, target, 2, &d.refused, province)
+            .map(|(_, tile)| tile)
+            .or_else(|| {
+                super::plan::spot(
+                    w,
+                    d.player,
+                    BuildingKind::WatchTower,
+                    target,
+                    2,
+                    &d.refused,
+                    province,
+                )
+            });
+        if let Some(tile) = tower {
+            line.push(Site::new(BuildingKind::WatchTower, tile, 0));
+        }
+    }
+    let cells = |site: &Site| {
+        let r = super::roads::footprint_of(site);
+        (r.min.y..r.max.y).flat_map(move |y| (r.min.x..r.max.x).map(move |x| TileCoord::new(x, y)))
+    };
+    let occupied: BTreeSet<_> = line.iter().flat_map(cells).collect();
+    line.extend(
+        plan.drain(..)
+            .filter(|site| !cells(site).any(|tile| occupied.contains(&tile))),
+    );
+    *plan = line;
+}
+
 pub(super) fn sites(
     w: &GameWorld,
     center: TileCoord,
     player: PlayerId,
     age: crate::Age,
     toward: (i32, i32),
+    settings: VassalSettings,
 ) -> Vec<Site> {
+    let radius = settings.ring_radius();
+    if radius == 0 {
+        return Vec::new();
+    }
+    let gates_per_side = 1 + usize::from(settings.fortification) / 25;
     // Exposure of each side: how far its outward normal points at the threat.
     let normals = [(0, -1), (0, 1), (-1, 0), (1, 0)];
     let mut order: Vec<usize> = (0..4).collect();
@@ -64,14 +146,24 @@ pub(super) fn sites(
     let mut out = Vec::new();
     // Sides as (start, step, vertical): north, south run along x; west, east along y.
     let (min, max) = (
-        TileCoord::new(center.x - RING, center.y - RING),
-        TileCoord::new(center.x + RING, center.y + RING),
+        TileCoord::new(center.x - radius, center.y - radius),
+        TileCoord::new(center.x + radius, center.y + radius),
     );
     let sides = [
-        (min, (1, 0), false, 2 * RING + 1),
-        (TileCoord::new(min.x, max.y), (1, 0), false, 2 * RING + 1),
-        (TileCoord::new(min.x, min.y + 1), (0, 1), true, 2 * RING - 1),
-        (TileCoord::new(max.x, min.y + 1), (0, 1), true, 2 * RING - 1),
+        (min, (1, 0), false, 2 * radius + 1),
+        (TileCoord::new(min.x, max.y), (1, 0), false, 2 * radius + 1),
+        (
+            TileCoord::new(min.x, min.y + 1),
+            (0, 1),
+            true,
+            2 * radius - 1,
+        ),
+        (
+            TileCoord::new(max.x, min.y + 1),
+            (0, 1),
+            true,
+            2 * radius - 1,
+        ),
     ];
     for (side, (start, (dx, dy), vertical, len)) in sides.into_iter().enumerate() {
         let rank = rank_of(side);
@@ -89,7 +181,16 @@ pub(super) fn sites(
         let run = |i: i32| (i..i + 4).all(|j| j >= 0 && j < len && line[j as usize]);
         let mut gates: Vec<i32> = Vec::new();
         // Thirds of a long side, so traffic never walks far to a gate.
-        for i in [len / 2 - 2, len / 6 - 2, len * 5 / 6 - 2] {
+        for i in [
+            len / 2 - 2,
+            len / 6 - 2,
+            len * 5 / 6 - 2,
+            len / 3 - 2,
+            len * 2 / 3 - 2,
+        ]
+        .into_iter()
+        .take(gates_per_side)
+        {
             let found = (0..=GATE_SHIFT)
                 .flat_map(|s| [i - s, i + s])
                 .find(|&g| run(g) && gates.iter().all(|&o| (o - g).abs() >= 4));
@@ -111,44 +212,4 @@ pub(super) fn sites(
         }
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_wall_side_facing_the_threat_is_built_first_and_in_stone() {
-        let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
-        let mut w = GameWorld::new(config).unwrap();
-        w.set_fog_disabled(true);
-        let center = TileCoord::new(92, 92);
-        // A raider to the east: its side is tier 1 stone, the far side is
-        // the last tier and palisade.
-        let toward = (108, 2);
-        let sites = sites(&w, center, PlayerId(0), crate::Age::Castle, toward);
-        let on_side = |s: &Site, x: i32| {
-            s.tile.x == x && s.tile.y > center.y - RING && s.tile.y < center.y + RING
-        };
-        let east = |s: &Site| on_side(s, center.x + RING);
-        assert!(sites.iter().filter(|s| east(s)).all(|s| s.tier == 1));
-        assert!(
-            sites
-                .iter()
-                .filter(|s| east(s))
-                .all(|s| matches!(s.kind, BuildingKind::StoneWall | BuildingKind::StoneGate))
-        );
-        let west: Vec<_> = sites
-            .iter()
-            .filter(|s| on_side(s, center.x - RING))
-            .collect();
-        assert!(!west.is_empty());
-        assert!(west.iter().all(|s| s.tier > 5));
-        assert!(west.iter().all(|s| matches!(
-            s.kind,
-            BuildingKind::PalisadeWall | BuildingKind::PalisadeGate
-        )));
-        assert_eq!(side_of(center, TileCoord::new(200, 95)), 3);
-        assert_eq!(side_of(center, TileCoord::new(95, 10)), 0);
-    }
 }

@@ -1,8 +1,10 @@
 //! Several controllers on one world: each owns exactly its player's units and
 //! sees only what its own fog allows.
-use aoe_core::{TileCoord, TileRect};
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
-use aoe_protocol::{GameplayServerMessage, GameplayUnitState, ResumeToken};
+use aoe_core::{PlayerId, TileCoord, TileRect, WorldPosition};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
+use aoe_protocol::{
+    CommandResult, GameplayServerMessage, GameplayUnitState, ResumeToken, UnitKind,
+};
 use aoe_server::GameplayService;
 use tokio::sync::mpsc;
 
@@ -14,7 +16,7 @@ fn match_service(humans: &[bool]) -> GameplayService {
         compression: Ratio::new(1, 1).unwrap(),
         ..MapRequest::default()
     };
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).unwrap();
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).unwrap();
     GameplayService::from_match(package, None, humans, &|| false).unwrap()
 }
 

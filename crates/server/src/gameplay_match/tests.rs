@@ -1,4 +1,6 @@
 use super::*;
+use aoe_core::PlayerId;
+use aoe_simulation::GameWorld;
 
 #[test]
 fn a_seeded_flat_match_scout_clears_the_starting_traffic() {
@@ -75,7 +77,7 @@ fn ideal_starts_spread_over_the_whole_map() {
 }
 
 #[path = "tests/ai_seats.rs"]
-mod ai_seats;
+pub(crate) mod ai_seats;
 #[path = "tests/headless.rs"]
 mod headless;
 #[path = "tests/real_package.rs"]

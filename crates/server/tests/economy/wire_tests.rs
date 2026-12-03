@@ -115,7 +115,7 @@ async fn economy_updates_reach_both_pages_and_resync_is_complete() {
 #[tokio::test]
 async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     let service = GameplayService::new(Seed(1));
-    // Two slots: the snapshot and the wildlife fit, fog and projectiles wait.
+    // Two slots: the snapshot and wildlife fit while the sideband frames wait.
     let (tx, mut rx) = mpsc::channel(2);
     let (id, _) = service.register(None, tx).await;
     let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
@@ -123,12 +123,12 @@ async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     let mut got = Vec::new();
     for _ in 0..200 {
         got.extend(drain_without_holdings(&mut rx));
-        if got.len() >= 4 {
+        if got.len() >= 5 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
-    assert_eq!(got.len(), 4, "every held-back frame is delivered");
+    assert_eq!(got.len(), 5, "every held-back frame is delivered");
     assert!(matches!(
         got[0],
         GameplayServerMessage::Snapshot { revision: 1, .. }
@@ -141,6 +141,10 @@ async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     assert!(matches!(
         got[3],
         GameplayServerMessage::Projectiles { revision: 1, .. }
+    ));
+    assert!(matches!(
+        &got[4],
+        GameplayServerMessage::Diplomacy(view) if view.revision == 1 && view.scoreboard.len() == 1
     ));
 }
 

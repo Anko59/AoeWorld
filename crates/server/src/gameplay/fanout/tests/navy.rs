@@ -120,6 +120,7 @@ fn unit_frames_deliver_cargo_counts_and_hide_passengers_from_owners_and_enemies(
                     viewer,
                     primary,
                     region,
+                    watch_towns: false,
                 },
                 &mut Scratch::default(),
             )

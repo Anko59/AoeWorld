@@ -5,14 +5,20 @@ use aoe_assets::catalog::packing::residency::{GUTTER, TILE_SIDE};
 pub(crate) struct Request {
     index: u16,
     chunk: FrameChunk,
+    verified: bool,
     completed: Rc<RefCell<Vec<(u16, Result<Vec<u8>, JsValue>)>>>,
 }
 impl Request {
     pub(crate) fn spawn(self) {
         wasm_bindgen_futures::spawn_local(async move {
-            let result = fetch_chunk(&self.chunk.file, self.chunk.bytes)
-                .await
-                .map(|value| Uint8Array::new(&value).to_vec());
+            let result = fetch_chunk(
+                &self.chunk.file,
+                self.chunk.bytes,
+                &self.chunk.hash,
+                self.verified,
+            )
+            .await
+            .map(|value| value.to_vec());
             self.completed.borrow_mut().push((self.index, result));
         });
     }
@@ -75,7 +81,7 @@ impl NativeFrames {
             match bytes {
                 Ok(bytes) => self.accept(index, bytes)?,
                 Err(_) => {
-                    if !self.inflight.remove(&index) {
+                    if !self.finish_request(index) {
                         return Err(error("Unexpected native chunk response"));
                     }
                     self.retries[index as usize].fail(retry::now());
@@ -85,9 +91,7 @@ impl NativeFrames {
         if art.resident.len() != self.cells.len() {
             return Err(error("Native residency inventory changed"));
         }
-        for &id in required.iter().chain(prefetch).chain(keep) {
-            self.cell(id)?;
-        }
+        self.retain_demand(required.iter().chain(prefetch).chain(keep).copied())?;
         let keys: Vec<_> = required
             .iter()
             .chain(keep)
@@ -204,6 +208,7 @@ impl NativeFrames {
             .map(|index| Request {
                 index,
                 chunk: self.chunks[index as usize].clone(),
+                verified: self.retries[index as usize].verified,
                 completed: self.completed.clone(),
             })
             .collect();

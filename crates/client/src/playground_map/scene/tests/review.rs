@@ -376,7 +376,7 @@ async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() 
 
         last_hit: None,
         age: Age::Feudal,
-        gate_open: true,
+        flags: aoe_protocol::BuildingFlags::new(true, false),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -390,7 +390,7 @@ async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() 
         assert_eq!(gate.kind, aoe_rendering::SceneUnitKind::OpenPalisadeGate);
     }
     assert_eq!(client.village.gate_art.borrow().updates(), 1);
-    client.village.buildings[0].gate_open = false;
+    client.village.buildings[0].flags = Default::default();
     assert_eq!(
         units(&client, &scene)[0].kind,
         aoe_rendering::SceneUnitKind::PalisadeGate

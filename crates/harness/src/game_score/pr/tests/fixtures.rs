@@ -50,7 +50,8 @@ pub(crate) fn service() -> Value {
         },
         "size": {
             "buildings": 581, "buildings_produced": 236, "idle_villagers": 2,
-            "idle_villagers_permille": 1, "units": 1344, "units_produced": 648, "villagers": 1199
+            "idle_villagers_permille": 1, "technologies_researched": 45,
+            "units": 1344, "units_produced": 648, "villagers": 1199
         }
     })
 }
@@ -134,7 +135,7 @@ pub(crate) fn standard() -> Value {
     report(vec![natural(), late()])
 }
 
-fn window_mut<'a>(report: &'a mut Value, scenario: &str, window: &str) -> &'a mut Value {
+pub(crate) fn window_mut<'a>(report: &'a mut Value, scenario: &str, window: &str) -> &'a mut Value {
     report["scenarios"]
         .as_array_mut()
         .expect("scenarios")
@@ -194,6 +195,7 @@ pub(crate) fn measured() -> Measured {
         seeds: (1..=8).collect(),
         workers: 1,
         measure: "a fixture".to_owned(),
+        lists: Default::default(),
     }
 }
 

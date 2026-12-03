@@ -39,8 +39,6 @@ html:is([data-lod=map],[data-lod=markers]) #kingdom-activity {
   width: 100%;
   min-height: 32px;
   padding: 2px 4px;
-  background: #211b16;
-  border-color: #816c43;
   text-align: left;
 }
 .activity-rows :is(.icon,.art-icon) { flex:none; width:26px; height:26px; }

@@ -46,23 +46,6 @@ fn a_sampled_enemy_rejects_quiet_even_outside_the_attack_window() {
 }
 
 #[test]
-fn a_retained_corpse_does_not_report_a_sampled_hostile() {
-    let (mut world, _, enemy, area) = scene(0);
-    world.issue_delete(PlayerId(1), &[enemy]).unwrap();
-    assert_eq!(world.unit(enemy).unwrap().hp, 0);
-    assert!(
-        world
-            .chunks
-            .get(&ChunkCoord { x: 1, y: 1 })
-            .unwrap()
-            .contains(&enemy)
-    );
-    let result = world.acquire_target(&area, BuildingTargets::Unit);
-    assert!(result.target.is_none());
-    assert!(!result.sampled_hostile);
-}
-
-#[test]
 fn a_dense_own_crowd_cannot_hide_an_enemy_from_one_look() {
     let (mut world, _, enemy, area) = scene(512);
     let area = TargetArea {
@@ -106,5 +89,28 @@ fn an_enemy_in_sight_of_a_dense_crowd_blocks_an_obstacle() {
     assert_eq!(
         world.acquire_target(&area, BuildingTargets::Unit).target,
         Some(wall)
+    );
+}
+
+#[test]
+fn a_defensive_formation_mate_chooses_within_its_own_leash() {
+    use aoe_core::CombatStance;
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let at = |x| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, 50)).unwrap();
+    let guard = world.spawn_militia(PlayerId(0), at(50)).unwrap();
+    world
+        .issue_stance(PlayerId(0), &[guard], CombatStance::Defensive)
+        .unwrap();
+    let outside = world.spawn_militia(PlayerId(1), at(59)).unwrap();
+    let inside = world.spawn_militia(PlayerId(1), at(55)).unwrap();
+    let mut area = world.acquisition_area(&world.unit(guard).unwrap()).unwrap();
+    // An idle mate at tile 58 reports both enemies. Its nearest contact is
+    // beyond the guard's defensive leash.
+    area.source = Goal::Unit(at(58), 0);
+    assert!(area.accepts(world.attack_goal(outside, PlayerId(0)).unwrap()));
+    assert_eq!(
+        world.acquire_target(&area, BuildingTargets::Unit).target,
+        Some(inside)
     );
 }

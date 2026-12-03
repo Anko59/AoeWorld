@@ -109,6 +109,33 @@ export async function ownersFixture(page: Page, awayFromPlace = 0) {
         ]),
       );
       socket.send(disabledFog(revision));
+      const seats = [
+        [1, "Ashford"],
+        [3, "Briarford"],
+      ] as const;
+      socket.send(
+        Buffer.from([
+          15,
+          ...revision,
+          0,
+          seats.length,
+          ...seats.flatMap(([id, name]) => [
+            id,
+            1,
+            name.length,
+            ...Buffer.from(name),
+            0,
+            0,
+          ]),
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0, // Allied flares.
+        ]),
+      );
     });
   });
   return orders;

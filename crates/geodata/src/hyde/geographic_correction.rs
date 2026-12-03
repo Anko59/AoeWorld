@@ -1,6 +1,6 @@
 //! Geographic binding and application for sparse circa-600 history patches.
 use super::HydeAreaAllocation;
-use crate::{GeodataError, local_aeqd_definition};
+use crate::GeodataError;
 use aoe_map::MapRequest;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -96,10 +96,7 @@ impl GeographicHistoricalCorrectionDocument {
                     .estimate()
                     .map_err(|_| invalid("historical correction footprint is invalid"))?
                     .effective_side_meters,
-                projection: local_aeqd_definition(
-                    request.center_latitude_e7,
-                    request.center_longitude_e7,
-                ),
+                projection: crate::request_projection(request)?,
                 samples_per_axis,
                 preprocessing_identity: preprocessing_identity.to_owned(),
             },
@@ -202,10 +199,7 @@ impl GeographicHistoricalCorrectionDocument {
                 .estimate()
                 .map_err(|_| invalid("historical correction footprint is invalid"))?
                 .effective_side_meters,
-            projection: local_aeqd_definition(
-                request.center_latitude_e7,
-                request.center_longitude_e7,
-            ),
+            projection: crate::request_projection(request)?,
             samples_per_axis,
             preprocessing_identity: preprocessing_identity.to_owned(),
         })

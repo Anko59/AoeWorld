@@ -1,6 +1,6 @@
 # Local release rehearsal
 
-Builds start from a clean `dev` commit. Run `make test-e2e` and `make perf-ci`
+Builds start from a clean `dev` commit. Run `make test-e2e` and `make perf-bundle`
 against that commit, then `make release-build`. The Rust harness rejects stale,
 dirty, or failing reports. It compiles the server and WASM client once in a
 single artifact image, then creates the server and browser runtime images from
@@ -35,7 +35,7 @@ not trigger CI, and release branch dispatches retain cancellation. On a `dev`
 push, `dev-artifacts` waits for the same run's `required` check and `e2e-evidence`, then downloads
 `release-e2e-evidence` (the revision-bound `pass.json` that the `e2e-evidence` job
 joins from the four e2e shards) and `performance-report` (including
-`perf-ci`'s `ci.json`). It reuses those reports without repeating validation;
+`perf-bundle`'s `bundle.json`). It reuses those reports without repeating validation;
 `release-build` still rejects stale or failing evidence and dirty performance
 reports. Coverage remains uploaded by `native-coverage`; the artifact job's
 unused coverage and `perf-full` reruns are removed. Nightly still uploads

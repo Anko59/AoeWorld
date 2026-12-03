@@ -16,6 +16,7 @@ type Cell = (i64, i64, i64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Purpose {
     Attack,
+    Counter,
     Recall,
     Rally,
 }
@@ -23,7 +24,7 @@ pub enum Purpose {
 impl Purpose {
     fn name(self) -> &'static str {
         match self {
-            Purpose::Attack => "attack",
+            Purpose::Attack | Purpose::Counter => "attack",
             Purpose::Recall => "recall",
             Purpose::Rally => "rally",
         }
@@ -41,6 +42,7 @@ pub fn march(
     let pause = (config.march_pause_seconds * ctx.hz()) as i64;
     let side = config.march_group_tiles;
     let recalling = purpose == Purpose::Recall;
+    let attacking = matches!(purpose, Purpose::Attack | Purpose::Counter);
     let tick = ctx.tick as i64;
     let mut cells: BTreeMap<Cell, Vec<Unit>> = BTreeMap::new();
     for soldier in army {
@@ -54,11 +56,12 @@ pub fn march(
         if ctx.busy.contains(&soldier.id) || soldier.attack_target.is_some() {
             continue;
         }
-        let replace = recalling && last < ctx.board.raid_started;
+        let replace = (recalling && last < ctx.board.raid_started)
+            || (purpose == Purpose::Counter && last < ctx.board.attack_launch_tick as i64);
         if !(replace || (soldier.idle && tick - last >= pause)) {
             continue;
         }
-        let independent = purpose == Purpose::Attack
+        let independent = attacking
             && ctx
                 .board
                 .cooling(&format!("march-alone:{}", soldier.id), ctx.tick);
@@ -81,9 +84,7 @@ pub fn march(
         None => 0,
     };
     for cell in keys[start..].iter().chain(&keys[..start]) {
-        if ctx.orders >= ctx.order_limit
-            || (purpose != Purpose::Attack && ctx.land_budget_exhausted())
-        {
+        if ctx.orders >= ctx.order_limit || (!attacking && ctx.land_budget_exhausted()) {
             return Ok(());
         }
         ctx.board
@@ -100,19 +101,27 @@ pub fn march(
                 .unwrap_or(origin);
         }
         let mut target = ctx.land_hop(origin, goal);
-        if target == origin
-            && purpose == Purpose::Attack
-            && (!ctx.world.land_known(origin) || !ctx.world.land_known(goal))
-        {
-            target = mission_destination(ctx, goal).unwrap_or(origin);
-        }
+        let exploring = target == origin
+            && attacking
+            && (!ctx.world.land_known(origin) || !ctx.world.land_known(goal));
+        // The edge of known land the army can reach comes before a point in
+        // the unknown: the server found 26k of S2's attack-moves unreachable
+        // (#1202), each costing a frontier walk on its side.
+        // Only a march that can continue into the unknown skips a close edge.
         if target == origin
             && purpose != Purpose::Rally
             && let Some(reachable) = ctx.land_frontier(origin, goal)
+            && (!exploring || dist(origin, reachable) > f64::from(side) / 2.0)
         {
             target = ctx.land_hop(origin, reachable);
         }
-        if target == origin && recalling {
+        if target == origin && exploring {
+            target = mission_destination(ctx, goal).unwrap_or(origin);
+        }
+        if target == origin
+            && recalling
+            && (!ctx.world.land_known(origin) || !ctx.world.land_known(goal))
+        {
             // A player can order a short move toward their own raided base
             // when their terrain view is elsewhere. The server checks the hop.
             let reach = (f64::from(config.march_hop_tiles) / dist(origin, goal).max(1.0)).min(1.0);
@@ -147,7 +156,7 @@ pub fn march(
                 formation: config.army_formation,
                 to: TileCoord::new(target.0, target.1),
                 queued: false,
-                attack_move: purpose == Purpose::Attack,
+                attack_move: attacking,
             };
             ctx.order_or_stop("formation_move", order)?;
             for unit in members {

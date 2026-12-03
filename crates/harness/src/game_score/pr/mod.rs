@@ -19,10 +19,12 @@ mod compare;
 mod declare;
 pub(crate) mod home;
 mod key;
+use key::{git, merge_base};
 mod launch;
 mod numbers;
 mod real;
 mod render;
+mod rows;
 pub(crate) mod spread;
 mod verdict;
 
@@ -33,7 +35,6 @@ use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -82,8 +83,9 @@ pub(crate) struct Outcome {
     pub section: String,
     /// The same, for the terminal.
     pub terminal: String,
-    /// Why the run is a fault: the game crashed, or two runs of one game differed. Never a number
-    /// that moved.
+    /// Why the run is a fault: the game crashed, two runs of one game differed, or a number crossed
+    /// a limit of `rows.json` (or a limit stands without seven days of still `dev` numbers). Never
+    /// a number that moved without a limit.
     pub fault: Option<String>,
     /// The fault is a crash.
     pub crashed: bool,
@@ -109,6 +111,8 @@ pub(super) struct Run {
     pub run_link: Option<String>,
     /// Lines worth saying beside the numbers, before the run adds its own.
     pub notes: Vec<String>,
+    /// The stage of the nightly benchmark game played alone; `None`: the scenarios of the map.
+    pub stage: Option<ci::staged::Staged>,
 }
 
 pub(super) enum Plan {
@@ -139,37 +143,6 @@ pub(super) trait Runner {
     fn play_base(&self, run: &Run, scenarios: &[String]) -> Result<BasePlayed, BoxError>;
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, BoxError> {
-    let output = Command::new("git").current_dir(root).args(args).output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "git {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-}
-
-/// The merge base of `base` (a branch of origin, or any ref) and HEAD.
-fn merge_base(root: &Path, base: &str) -> Result<String, BoxError> {
-    let reference = match base.strip_prefix("origin/") {
-        Some(tail) => format!("refs/remotes/origin/{tail}"),
-        None => base.to_owned(),
-    };
-    let commit = git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{reference}^{{commit}}"),
-        ],
-    )?;
-    git(root, &["merge-base", &commit, "HEAD"])
-}
-
 /// What to run on: the branch is HEAD, `base` the ref whose merge base with HEAD it is compared
 /// with (`None`: nothing to compare with).
 pub(super) struct Request<'a> {
@@ -177,6 +150,8 @@ pub(super) struct Request<'a> {
     pub description: Option<&'a Path>,
     pub package_directory: Option<&'a Path>,
     pub map_hash: Option<&'a str>,
+    /// A stage of the nightly benchmark game to play alone: its list names the map.
+    pub stage: Option<&'a ci::staged::Staged>,
 }
 
 /// Decides from the repository what to play and the keys of both sides. Nothing is played when
@@ -190,10 +165,14 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
             .package_directory
             .map_or_else(home::default_packages, Path::to_owned),
     );
-    let map_hash = match super::resolve_hash(&package_directory, request.map_hash) {
+    let wanted = request.stage.map(|stage| stage.map_hash.as_str());
+    let map_hash = match super::resolve_hash(&package_directory, wanted.or(request.map_hash)) {
         Ok(hash) => hash,
         Err(error) => return Ok(Plan::Skip(format!("map unavailable: {error}"))),
     };
+    if let Some(stale) = stale_schema(&package_directory.join(format!("{map_hash}.json"))) {
+        return Ok(Plan::Skip(format!("map unavailable: {stale}")));
+    }
     let head = git(root, &["rev-parse", "HEAD"])?;
     let base = request
         .base
@@ -201,7 +180,11 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         .transpose()?;
     let ignored = |path: &str| inputs.ignores(path);
     let keyed = |rev: &str| -> Result<String, BoxError> {
-        Ok(key::Inputs::read(root, rev, &map_hash, &inputs.paths, &ignored)?.key())
+        // A stage is another game than the map's scenarios: its scenario and list join the key.
+        let played = request
+            .stage
+            .map_or_else(|| map_hash.clone(), |stage| stage.keyed_map());
+        Ok(key::Inputs::read(root, rev, &played, &inputs.paths, &ignored)?.key())
     };
     let description = match request.description {
         Some(path) => fs::read_to_string(path)
@@ -221,7 +204,16 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
         description,
         run_link: None,
         notes: Vec::new(),
+        stage: request.stage.cloned(),
     })))
+}
+
+/// The key of the game code at `rev` on the map `map_hash`: what the numbers of a game are a
+/// function of (`key.rs`). The nightly benchmark game skips a night when it is unchanged.
+pub(crate) fn game_key(root: &Path, rev: &str, map_hash: &str) -> Result<String, BoxError> {
+    let inputs = crate::gates::job_inputs(JOB)?;
+    let ignored = |path: &str| inputs.ignores(path);
+    Ok(key::Inputs::read(root, rev, map_hash, &inputs.paths, &ignored)?.key())
 }
 
 fn unix_now() -> u64 {
@@ -379,7 +371,7 @@ fn base_side(
 /// that moved is never one.
 fn fault(verdicts: &verdict::Verdicts, crash: Option<&str>) -> Option<String> {
     if let Some(crash) = crash {
-        return Some(format!("the game score crashed on this branch: {crash}"));
+        return Some(format!("a real-map game crashed on this branch: {crash}"));
     }
     (!verdicts.determinism_holds)
         .then(|| "two runs of the same game played different games".to_owned())
@@ -409,6 +401,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         Some(branch) => compare::compare(base.as_ref(), branch),
         None => Vec::new(),
     };
+    notes.push(rows::counted_note(run, base.as_ref(), branch.as_ref()));
     let (declarations, unreadable) = declare::parse(&run.description);
     let verdicts = verdict::verdicts(&verdict::Facts {
         branch: branch.as_ref(),
@@ -461,6 +454,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         description: options.description.as_deref(),
         package_directory: options.package_directory.as_deref(),
         map_hash: options.map_hash.as_deref(),
+        stage: None,
     };
     let outcome = match plan(&root, &request)? {
         Plan::Skip(reason) => skipped(&root, &reason)?,
@@ -475,6 +469,26 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     }
     eprintln!("game score: {}", outcome.summary);
     Ok(())
+}
+
+/// Why a stored package cannot be played by this code: another package schema wrote it. Only the
+/// owner's Mac makes the pool again (`make benchmark-pool`, docs/scale/benchmark-locations.md).
+/// A missing or unreadable file is left to the game itself.
+pub(crate) fn stale_schema(package: &Path) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        schema_version: u16,
+    }
+    let file = fs::File::open(package).ok()?;
+    let header: Header = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
+    (header.schema_version != aoe_map::MAP_SCHEMA_VERSION).then(|| {
+        format!(
+            "the stored map is package schema {}, this code reads {}; the benchmark pool must be \
+             made again (make benchmark-pool, docs/scale/benchmark-locations.md)",
+            header.schema_version,
+            aoe_map::MAP_SCHEMA_VERSION
+        )
+    })
 }
 
 #[cfg(test)]

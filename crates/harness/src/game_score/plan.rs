@@ -2,6 +2,31 @@
 use super::judge::Comparison;
 use std::path::{Path, PathBuf};
 
+/// What a measurement leaves out of what no person watches: a probe row of
+/// the scale roadmap (#1370 B0), never a real game. Without a person seated
+/// it changes nothing.
+#[derive(clap::ValueEnum, Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum Unwatched {
+    /// Row 1: the game as played.
+    #[default]
+    AsPlayed,
+    /// Row 3: units no person watches do not move.
+    Still,
+    /// Row 4: as `still`, and the economy of land no person watches stops:
+    /// no Steward visit, no villager job, no villager route.
+    NoEconomy,
+}
+
+impl Unwatched {
+    pub(super) fn probe(self) -> aoe_simulation::UnwatchedProbe {
+        match self {
+            Self::AsPlayed => aoe_simulation::UnwatchedProbe::AsPlayed,
+            Self::Still => aoe_simulation::UnwatchedProbe::Still,
+            Self::NoEconomy => aoe_simulation::UnwatchedProbe::NoEconomy,
+        }
+    }
+}
+
 /// One scenario at one worker count: everything a child needs to play it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Plan {
@@ -19,6 +44,12 @@ pub(super) struct Plan {
     pub hash_every: u64,
     pub sample_every: u64,
     pub record_orders: bool,
+    /// Ticks counted by Callgrind from the start of each window (`counted`); 0: none.
+    pub count_slice: u64,
+    /// The directory of the nightly game's stage lists, for a `stage-…` scenario.
+    pub stage_directory: PathBuf,
+    /// The probe row played (`Unwatched`).
+    pub unwatched: Unwatched,
 }
 
 impl Plan {
@@ -44,6 +75,8 @@ impl Plan {
             self.hash_every.to_string(),
             "--sample-every".into(),
             self.sample_every.to_string(),
+            "--stage-directory".into(),
+            self.stage_directory.display().to_string(),
             "--child".into(),
             out.display().to_string(),
         ];
@@ -52,6 +85,14 @@ impl Plan {
         }
         if !self.record_orders {
             args.push("--no-orders".into());
+        }
+        if self.count_slice > 0 {
+            args.extend(["--count-slice".to_owned(), self.count_slice.to_string()]);
+        }
+        if let Some(row) = clap::ValueEnum::to_possible_value(&self.unwatched)
+            .filter(|_| self.unwatched != Unwatched::AsPlayed)
+        {
+            args.extend(["--unwatched".to_owned(), row.get_name().to_owned()]);
         }
         args
     }

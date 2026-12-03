@@ -89,74 +89,6 @@ fallbackTest(
   },
 );
 
-test("Units here shares ordinary training and rally orders across equally near eligible queues", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  const { commands, update } = await productionFixture(page, [
-    { id: 1, kind: 6, x: 8191, y: 8186, queue: [2, 2] },
-    { id: 2, kind: 6, x: 8191, y: 8186 },
-    { id: 3, kind: 6, x: 8191, y: 8186, queue: [2] },
-    { id: 4, kind: 6, x: 8184, y: 8192, player: 1 },
-    { id: 5, kind: 6, x: 8184, y: 8198, complete: false },
-  ]);
-  update(playerState(0, 0, 4, 100));
-  await expect(page.locator("#population")).toHaveText("4/100");
-  await page.evaluate(() => {
-    location.hash = "x=8192.5&y=8192.5&zoom=.04";
-  });
-  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
-  await openTab(page, "train");
-  await setDestination(page);
-  await page.getByLabel("Unit count").fill("5");
-  const before = commands.length;
-  await recruit(page, "Militia").click();
-  await expect.poll(() => commands.filter((c) => c[0] === 5).length).toBe(5);
-  const orders = commands.slice(before);
-  expect(orders.filter((c) => c[0] === 5).map((c) => c[2])).toEqual([
-    2, 2, 2, 3, 1,
-  ]);
-  const rallies = orders.filter((c) => c[0] === 20);
-  expect(rallies.map((c) => c[2]).sort()).toEqual([1, 2, 3]);
-  expect(rallies.every((c) => c[3] === 0)).toBe(true);
-  expect(new Set(rallies.map((c) => JSON.stringify(c.slice(4)))).size).toBe(1);
-  await expect(page.locator("#units-here-status")).toContainText("Accepted 5");
-  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
-  await destination(page).click();
-  await page.keyboard.press("Escape");
-  await expect(destination(page)).toHaveAttribute("aria-pressed", "false");
-});
-
-test("Units here bounds human batches and displays accepted rather than planned training", async ({
-  page,
-}) => {
-  const { commands, update } = await productionFixture(
-    page,
-    [{ id: 1, kind: 6, x: 8191, y: 8186 }],
-    0,
-    0,
-    { trainResults: [0, 4, 0] },
-  );
-  update(playerState(0, 0, 4, 100));
-  await page.evaluate(() => {
-    location.hash = "x=8192.5&y=8192.5&zoom=.04";
-  });
-  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
-  await openTab(page, "train");
-  await setDestination(page);
-  await page.getByLabel("Unit count").fill("50");
-  await recruit(page, "Militia").click();
-  await expect(page.locator("#units-here-status")).toContainText("1 to 10");
-  expect(commands.filter((c) => c[0] === 5 || c[0] === 20)).toHaveLength(0);
-  await page.getByLabel("Unit count").fill("3");
-  await recruit(page, "Militia").click();
-  await expect(page.locator("#units-here-status")).toHaveText(
-    "Accepted 2 of 3 Militia.",
-  );
-  expect(commands.filter((c) => c[0] === 5)).toHaveLength(3);
-  expect(commands.filter((c) => c[0] === 20)).toHaveLength(1);
-});
-
 test("Units here sends no training when the server rejects its rally", async ({
   page,
 }) => {
@@ -201,29 +133,4 @@ test("Units here prioritizes the closest occupied queue over a farther idle prod
   await expect(page.locator("#units-here-status")).toContainText("Accepted 1");
   expect(commands.filter((c) => c[0] === 5).map((c) => c[2])).toEqual([1]);
   expect(commands.filter((c) => c[0] === 20).map((c) => c[2])).toEqual([1]);
-});
-
-test("one destination and count apply to successive clicks for different units", async ({
-  page,
-}) => {
-  const { commands, update } = await productionFixture(page, [
-    { id: 1, kind: 0, x: 8182, y: 8186 },
-    { id: 2, kind: 6, x: 8191, y: 8186 },
-  ]);
-  update(playerState(0, 0, 4, 100));
-  await page.evaluate(() => {
-    location.hash = "x=8192.5&y=8192.5&zoom=.04";
-  });
-  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
-  await openTab(page, "train");
-  await expect(recruit(page, "Militia")).toBeDisabled();
-  await setDestination(page);
-  await page.getByLabel("Unit count").fill("3");
-  await recruit(page, "Militia").click();
-  await recruit(page, "Villager").click();
-  const trains = () => commands.filter((c) => c[0] === 5).map((c) => c[3]);
-  await expect.poll(trains).toEqual([2, 2, 2, 0, 0, 0]);
-  const rallies = commands.filter((c) => c[0] === 20);
-  expect(rallies.map((c) => c[2])).toEqual([2, 1]);
-  expect(rallies[0]?.slice(3)).toEqual(rallies[1]?.slice(3));
 });

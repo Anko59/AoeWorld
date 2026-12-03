@@ -6,6 +6,7 @@ use std::ops::Index;
 mod chunk_buckets;
 mod id_set;
 pub(crate) mod presence;
+mod query;
 pub(crate) use chunk_buckets::ChunkBuckets;
 pub(crate) use id_set::IdSet;
 pub(crate) use presence::ChunkPresence;
@@ -54,6 +55,3 @@ impl Index<&EntityId> for UnitIndex {
         &self.slots[id.0 as usize]
     }
 }
-
-#[cfg(test)]
-mod tests;

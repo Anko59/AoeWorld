@@ -170,8 +170,7 @@ pub(in super::super) fn update(client: &Client) {
     let armies: Vec<_> = generals
         .into_iter()
         .filter_map(|u| {
-            let [r, g, b] =
-                aoe_rendering::player_colour(u.player, owner, client.team_colour).map(u32::from);
+            let [r, g, b] = village::diplomacy::map_colour(client, u.player, owner).map(u32::from);
             army_record(
                 u,
                 owner,
@@ -190,7 +189,7 @@ pub(in super::super) fn update(client: &Client) {
             site_record(
                 b,
                 owner,
-                aoe_rendering::player_colour(b.player, owner, client.team_colour),
+                village::diplomacy::map_colour(client, b.player, owner),
             )
         })
         .collect();
@@ -198,16 +197,22 @@ pub(in super::super) fn update(client: &Client) {
         if !crate::strategic::far_building_visible(b.hp, b.construction) {
             continue;
         }
-        if matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road)
-            && crate::strategic::far_crossing_visible(b.hp, b.construction)
-        {
-            bridges.extend([
-                f64::from(b.footprint.min.x),
-                f64::from(b.footprint.min.y),
-                f64::from(b.footprint.max.x),
-                f64::from(b.footprint.max.y),
-                b.kind as u8 as f64,
-            ]);
+        if crate::strategic::far_crossing_visible(b.hp, b.construction) {
+            match b.kind {
+                BuildingKind::Bridge => {
+                    if let Some(span) = b.bridge_span {
+                        crate::strategic::append_bridge_crossings(&mut bridges, span);
+                    }
+                }
+                BuildingKind::Road => bridges.extend([
+                    f64::from(b.footprint.min.x),
+                    f64::from(b.footprint.min.y),
+                    f64::from(b.footprint.max.x),
+                    f64::from(b.footprint.max.y),
+                    f64::from(BuildingKind::Road as u8),
+                ]),
+                _ => {}
+            }
         }
         if b.player != owner || b.kind != BuildingKind::TownCenter {
             continue;
@@ -248,8 +253,7 @@ pub(in super::super) fn update(client: &Client) {
         .holdings
         .iter()
         .flat_map(|s| {
-            let [r, g, b] =
-                aoe_rendering::player_colour(s.player, owner, client.team_colour).map(u32::from);
+            let [r, g, b] = village::diplomacy::map_colour(client, s.player, owner).map(u32::from);
             [
                 f64::from(s.x0),
                 f64::from(s.y),

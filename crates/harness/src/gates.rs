@@ -2,6 +2,7 @@
 pub(crate) mod dispatch_status;
 pub(crate) mod flaky;
 mod paths;
+pub(crate) mod pins;
 pub(crate) mod registry;
 mod resource_limits;
 pub(crate) mod review;
@@ -112,6 +113,12 @@ fn local_links_exist(path: &Path) -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// `make docs-check`: the documentation checks, then the data pins (`gates/pins`).
+pub fn docs_gate(root: &Path) -> Result<(), Box<dyn Error>> {
+    docs_check(root)?;
+    pins::check(root)
 }
 
 pub fn docs_check(root: &Path) -> Result<(), Box<dyn Error>> {

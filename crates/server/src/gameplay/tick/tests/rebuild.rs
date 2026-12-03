@@ -164,10 +164,10 @@ async fn a_subscribe_that_races_the_tick_still_learns_the_ticks_buildings() {
     assert!(!complete(&fixture, house).await);
     assert_converged(&fixture, &clients).await;
     let (session, region) = (fixture.ids[0], view_region(fixture.placed[0]));
-    // Order: the tick queues for the sessions lock first, a subscribe that
-    // already holds the world read lock queues behind it. The tick copies its
-    // views, then waits for the write lock; the subscribe publishes a
-    // baseline from the world as it stood before the tick advanced.
+    // The tick queues for command intake first. The subscribe holds the
+    // world read lock while waiting behind it, so it publishes a pre-tick
+    // baseline before the tick can advance. The later view capture must
+    // deliver the house's completion to this new subscription.
     let held = fixture.service.sessions.lock().await;
     let mut tick = Box::pin(fixture.service.tick());
     poll_once(&mut tick).await;

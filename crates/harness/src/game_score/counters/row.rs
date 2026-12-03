@@ -106,6 +106,17 @@ pub(in crate::game_score) struct TickRow {
     pub still_inside_peak: u64,
     pub fighters_new: u64,
     pub alive_by_seat: [u64; 2],
+    /// At the necks of the map (a game played from a stage): crossings of a neck line this tick,
+    /// and the longest a unit has stood still inside a neck as of this tick (a window takes the
+    /// highest).
+    pub neck_crossed: u64,
+    pub neck_still_peak: u64,
+    /// What the scripted person of a match received this tick (messages, encoded bytes) and the
+    /// server's fan-out phases in microseconds: fanout_wait, viewers, frame, session_views,
+    /// delivery. Zero in a staged world, which nobody watches.
+    pub viewer_messages: u64,
+    pub viewer_bytes: u64,
+    pub viewer_us: [u64; 5],
 }
 
 /// A delay observed at a tick: how many ticks an order took to show a

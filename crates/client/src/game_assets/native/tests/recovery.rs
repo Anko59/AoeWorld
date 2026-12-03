@@ -332,3 +332,39 @@ async fn native_context_loss_during_patch_restores_resident_cells_and_presentati
     );
     canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn revisiting_an_evicted_verified_chunk_reuses_its_content_key() {
+    let (mut native, mut art, mut renderer, canvas, bytes) = fixture("canvas").await;
+    let url = format!(
+        "/asset-pack/frames-0001.bin?digest={}",
+        native.chunks[1].hash
+    );
+    for mode in ["default", "force-cache"] {
+        let (_, requests) = native
+            .update(&[2], &[], &[], &mut art, &mut renderer)
+            .unwrap();
+        assert_eq!(requests.len(), 1);
+        native_response(&bytes[1], bytes[1].len() as u32);
+        for request in requests {
+            request.spawn();
+        }
+        for _ in 0..100 {
+            if !native.completed.borrow().is_empty() {
+                break;
+            }
+            wait(10).await;
+        }
+        native_restore_fetch();
+        assert_eq!(native_request_policy(), format!("{url} {mode}"));
+        native
+            .update(&[2], &[], &[], &mut art, &mut renderer)
+            .unwrap();
+        assert!(art.resident[1].is_some());
+        // Leave this view, then revisit after its uploaded cell has been evicted.
+        native.suspend();
+        native.cache = FrameCache::new(8, 1, 10).unwrap();
+        art.resident.fill(None);
+    }
+    canvas.remove();
+}

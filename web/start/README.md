@@ -33,13 +33,17 @@ Loading shows one monotonic bar from submission until the game opens
 phases, activation, match build, terrain wait); each has an expected duration
 scaled by map size (area) and opponents, and calibrated by the median ratio of
 this browser's last six runs (`aoeworld.load-history` in local storage). The bar
-is elapsed / (elapsed + estimated remaining), eased every frame and clamped so
-it never goes backwards and never stops; only the real finish reaches 100%. Server counts
-(pages, villages, chunks) refine the current stage and extrapolate between polls.
-The remaining-time estimate rescales the unfinished stages by this run's observed
-speed and blends toward each new estimate, so it converges. A stage the server
-skips (a stored map) leaves the bar's total. The server's text and counts stay in
-the status line; `aoeStart.loadingReport()` returns the last run's samples.
+uses the timings to weight stages, eases every frame, and never goes
+backwards. Only the real finish reaches 100%. The first time label uses
+recorded stage timings, scaled to the new request. Province generation during
+publication and navigation use in-game tile area. Preparation timings come from
+runs that generated the map. As server counts establish
+a processing rate, that rate replaces the current stage's estimate. A
+completed run of the same request supplies a measured tail when available.
+A stalled count increases the time left. A new stage or total uses the
+initial estimate until it has its own measurements. The server's text and
+counts stay in the status line. `aoeStart.loadingReport()` returns timing and
+progress samples.
 After activation, loading waits for the
 activated map hash, zero pending and failed scene chunks, a new presented frame,
 and a connected game. The minimap may still be loading or using its schematic;
@@ -82,7 +86,12 @@ France start with 99 opponents, at 960 km and 240:1 compression. Point
 Prepare that source-backed request with `AOE_PRESET_MAPS` before measuring.
 Restart the server and use a fresh browser context for each cold minimap run.
 Results under `.cache/startup/` separate the playable frame from the optional
-raster's completion and retain resource timings, status phases and screenshots.
+raster's completion and retain resource timings, screenshots, the first
+estimate's error and the loading phase and estimated time displayed every
+30 seconds. Set `startup.map` to the latitude, longitude, side in kilometres
+and compression as strings to measure a different request. Set
+`startup.requireFreshMap` to require both a first estimate and a measured
+water-sampling stage.
 
 **Opponents** sets 0 to 99 AI players (default 7, saved in session storage),
 each with the standard start and uncapped population. A server
@@ -118,10 +127,15 @@ Country size, 960 km at 30:1 (16,000 tiles a side): the map of
 server holds it and was started with that request in `AOE_PRESET_MAPS`;
 otherwise the server prepares it like any other request.
 
-Map size is a fixed choice rather than a free number. At the default 30:1
-compression, Large covers 480 km of real landscape (16 km / 8,000 tiles in game);
-Country covers 960 km (32 km / 16,000 tiles); Giant covers 1,920 km (64 km / 32,000 tiles). The estimate reflects custom
-compression. Tiny retains the 30 km preset used for geographic regressions.
+Click the locator map to place a square, drag its centre to move it, or
+pull a corner to resize it. World view and the zoom controls change the view
+without changing the request. The map size menu still offers the standard
+sizes, including the 30 km Tiny preset used by geographic regressions.
+The readout shows rounded map dimensions, a straight crossing at the base
+villager speed, and the mean nearest-enemy distance of the ideal village
+positions. Terrain and the match seed can move the actual starts. The solid
+projected outline comes from the geographic worker; an approximate outline
+remains usable when that worker is unavailable.
 
 On load, a saved submission is resent once after the controller connects, using
 its original idempotency key and body. Acceptance is adopted for Start/Resume;

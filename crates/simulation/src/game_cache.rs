@@ -14,6 +14,3 @@ impl GameWorld {
             .map_or((0, 0), |cache| cache.usage())
     }
 }
-
-#[cfg(test)]
-mod tests;

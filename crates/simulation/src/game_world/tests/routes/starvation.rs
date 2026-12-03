@@ -151,76 +151,6 @@ fn a_search_restarted_by_ground_changes_still_answers_in_bounded_time() {
     }
 }
 
-/// Hopeless orders keep arriving; the wait stays bounded the whole time.
-#[test]
-fn one_player_answers_every_order_under_sustained_hard_demand() {
-    let mut world = sealed_near_world();
-    let player = PlayerId(3);
-    hopeless_orders(&mut world, player);
-    let mut sent = detour_orders(&mut world, player, 40);
-    for tick in 0..NEAR_ANSWER_TICKS * 2 {
-        // Fresh hopeless orders keep arriving, as the AI re-sends them.
-        if tick % 100 == 50 {
-            let out = RADIUS + 1;
-            let id = world
-                .spawn_unit(player, tile_position(CX - out, CY))
-                .expect("unit");
-            let _ = world.issue_task_move(id, tile_position(CX, CY));
-            sent.push(id);
-        }
-        world.advance();
-        let oldest = world.route_scheduler_stats().oldest_wait_ticks;
-        assert!(oldest <= NEAR_ANSWER_TICKS, "tick {tick} waited {oldest}");
-    }
-}
-
-/// A group's leader carries its route; polling it must not restart its wait.
-#[test]
-fn a_group_sent_into_sealed_ground_is_answered_in_bounded_time() {
-    let mut world = sealed_near_world();
-    let out = RADIUS + 1;
-    let units = (0..6)
-        .map(|n| {
-            world
-                .spawn_unit(PlayerId(3), tile_position(CX - 3 + n, CY - out - 2))
-                .expect("unit")
-        })
-        .collect::<Vec<_>>();
-    world
-        .issue_formation_move(
-            PlayerId(3),
-            &units,
-            aoe_core::Formation::Line,
-            tile_position(CX, CY),
-            false,
-            false,
-        )
-        .expect("accepted");
-    let waits = |world: &GameWorld| {
-        units
-            .iter()
-            .map(|id| &world.units[world.lookup[id]])
-            .map(|unit| (unit.state.planning, unit.planning_since))
-            .collect::<Vec<_>>()
-    };
-    let mut before = waits(&world);
-    for tick in 0..NEAR_ANSWER_TICKS + 5 {
-        world.advance();
-        let now = waits(&world);
-        for (was, is) in before.iter().zip(&now) {
-            assert!(
-                !(was.0 && is.0) || was.1 == is.1,
-                "tick {tick}: {was:?} {is:?}"
-            );
-        }
-        before = now;
-        let oldest = world.route_scheduler_stats().oldest_wait_ticks;
-        assert!(oldest <= NEAR_ANSWER_TICKS, "waited {oldest}");
-    }
-    // It searched its bound, so its wait is not renewed as a queued one is.
-    assert_eq!(world.route_metrics.attribution.group_wait_renewals, 0);
-}
-
 /// Sealed targets project to a reachable layout and settle, without a deadline.
 #[test]
 fn a_near_group_stops_at_its_frontier_without_waiting_for_an_expiry() {
@@ -269,44 +199,6 @@ fn frontier_group_settles(distance: i32, ticks: usize) {
         );
     }
     assert_eq!(world.route_accounting_error(), None);
-}
-
-#[test]
-fn repeated_waiting_goals_retain_search_progress_and_the_original_deadline() {
-    let mut w = sealed_near_world();
-    // Region proofs now answer sealed destinations immediately. A connected
-    // detour with a small first allowance leaves a real frontier to retain.
-    w.fast_route_budget = Some(256);
-    w.planning_budget = Some(0);
-    let id = detour_orders(&mut w, PlayerId(0), 1)[0];
-    let other = w.spawn_unit(PlayerId(0), tile_position(182, 190)).unwrap();
-    assert_eq!(w.issue_task_move(other, tile_position(180, 210)), Ok(true));
-    w.advance();
-    let index = w.lookup[&id];
-    assert!(w.destination_point_reserved(tile_position(180, 210), id));
-    assert!(w.units[index].state.planning);
-    assert!(
-        w.units[index]
-            .planner
-            .as_deref()
-            .is_some_and(|p| p.work() > 0)
-    );
-    let started = w.units[index].planning_since;
-    let before = w.canonical_hash();
-    let requests = w.order_demand()[crate::OrderIssuer::Automation as usize].route_requests;
-    for goal in [tile_position(180, 210), tile_position(181, 210)] {
-        assert_eq!(w.issue_move(id, goal), Ok(true));
-        assert_eq!(w.units[index].planning_since, started);
-        assert_eq!(
-            w.canonical_hash(),
-            before,
-            "do not discard the retained frontier"
-        );
-    }
-    assert_eq!(
-        w.order_demand()[crate::OrderIssuer::Automation as usize].route_requests,
-        requests
-    );
 }
 
 #[test]

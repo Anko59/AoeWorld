@@ -186,6 +186,9 @@ fn plan(scenario: &str) -> Plan {
         hash_every: 4,
         sample_every: 5,
         record_orders: false,
+        count_slice: 0,
+        stage_directory: PathBuf::from("stages"),
+        unwatched: super::Unwatched::Still,
     }
 }
 
@@ -374,4 +377,26 @@ fn the_slowest_tick_is_counted_from_one() {
     assert_eq!(super::play::slowest_tick(&[1.0, 30.0, 2.0]), 2);
     assert_eq!(super::play::slowest_tick(&[9.0]), 1);
     assert_eq!(super::play::slowest_tick(&[]), 0);
+}
+
+#[test]
+fn a_stage_list_is_read_from_the_stage_directory_and_refused_on_another_map() {
+    let directory = tempfile::tempdir().expect("directory");
+    let stored = r#"{"place":"po-valley","package_hash":"aaaa","commit":"c","stage":"early","tick":18000,
+        "list":{"version":1,"tick":18000,"players":[],"buildings":[],"units":[]}}"#;
+    std::fs::write(directory.path().join("early.json"), stored).expect("list");
+    let on = |map: &str| Plan {
+        map_hash: map.to_owned(),
+        stage_directory: directory.path().to_path_buf(),
+        ..plan("stage-early")
+    };
+    let read = super::play::read_stage(&on("aaaa"), "early").expect("the list of its map");
+    assert_eq!((read.place.as_str(), read.tick), ("po-valley", 18_000));
+    let other = super::play::read_stage(&on("bbbb"), "early").expect_err("another map");
+    assert!(other.to_string().contains("played on map aaaa"), "{other}");
+    let missing = super::play::read_stage(&on("aaaa"), "late").expect_err("no list");
+    assert!(
+        missing.to_string().contains("make benchmark-stages"),
+        "{missing}"
+    );
 }

@@ -59,6 +59,9 @@ pub(in super::super::super) fn units(
                 elevation_meters: height,
             }
             .with_actor_frame(facing);
+            if let Some(body) = civilisations::unit(client, unit, travelled, body) {
+                return [Some(body), None];
+            }
             // DAT unit 440 has a detonation effect and no corpse unit.
             let has_body = unit.kind != aoe_protocol::UnitKind::Petard || unit.death_tick.is_none();
             [
@@ -68,7 +71,14 @@ pub(in super::super::super) fn units(
         })
         .flatten()
         .collect::<Vec<_>>();
-    for animal in &client.village.animals {
+    let animals = &client.village.animals;
+    let remembered = client.village.animal_sightings.hidden(&client.fog, animals);
+    for (animal, live) in animals
+        .iter()
+        .copied()
+        .map(|a| (a, true))
+        .chain(remembered.map(|a| (a, false)))
+    {
         let position = animal.position.as_tiles();
         let height = scene
             .height(position)
@@ -76,22 +86,31 @@ pub(in super::super::super) fn units(
         if !visible(client, scene, position, height, false) {
             continue;
         }
+        let base_pose = crate::unit_visuals::animal_pose(&animal);
         let pose = crate::unit_visuals::lifecycle_pose(
-            crate::unit_visuals::animal_pose(animal),
+            base_pose,
             animal.death_tick,
             client.village.tick.max(client.village.wildlife_tick),
             client.config.tick_hz,
         );
+        let live_tick = client
+            .presentation
+            .live_tick(client.last_frame)
+            .unwrap_or(client.village.tick as f64)
+            .max(client.village.wildlife_tick as f64);
+        // The fall plays once. The native decay sheet's first frame rests on
+        // the ground; the following frames sink. Hold it while food remains.
+        let animation_tick = if pose != base_pose && animal.food_remaining > 0 {
+            animal.death_tick.map_or(live_tick, |died| died.0 as f64)
+        } else {
+            live_tick
+        };
         let frame = crate::unit_visuals::packed_frame(
             pose,
             animal.facing,
             client.last_frame,
             animal.death_tick,
-            client
-                .presentation
-                .live_tick(client.last_frame)
-                .unwrap_or(client.village.tick as f64)
-                .max(client.village.wildlife_tick as f64),
+            animation_tick,
             client.config.tick_hz,
         );
         let unit = aoe_rendering::SceneUnit {
@@ -100,14 +119,21 @@ pub(in super::super::super) fn units(
             position,
             visual: aoe_rendering::SceneUnitVisual::new(animal.moving)
                 .with_player(animal.owner, player, client.team_colour, animal.hp > 0)
-                .with_selected(client.selected.units.contains(&animal.id) && animal.hp > 0),
+                .with_selected(live && client.selected.units.contains(&animal.id) && animal.hp > 0),
             facing: 0,
             elevation_meters: height,
         }
         .with_actor_frame(frame);
         units.push(unit);
     }
-    for relic in crate::playground::game::village::relics::ground(client) {
+    let ground = crate::playground::game::village::relics::ground(client);
+    let remembered = client.village.relic_sightings.hidden(&client.fog, ground);
+    for (relic, live) in ground
+        .iter()
+        .copied()
+        .map(|r| (r, true))
+        .chain(remembered.map(|r| (r, false)))
+    {
         let position = relic.position.as_tiles();
         let height = scene
             .height(position)
@@ -120,7 +146,7 @@ pub(in super::super::super) fn units(
             id: relic.id,
             position,
             visual: aoe_rendering::SceneUnitVisual::new(false)
-                .with_selected(client.selected.units.contains(&relic.id)),
+                .with_selected(live && client.selected.units.contains(&relic.id)),
             facing: 0,
             elevation_meters: height,
         });
@@ -150,7 +176,7 @@ pub(in super::super::super) fn units(
         }
         let kind = crate::building_ui::gate_kind(
             building.kind,
-            building.gate_open,
+            building.flags.gate_open(),
             building.progress_permille,
         )
         .unwrap_or_else(|| building_kind(building));
@@ -174,14 +200,17 @@ pub(in super::super::super) fn units(
             visual: aoe_rendering::SceneUnitVisual::new(false)
                 .with_player(Some(building.player), player, client.team_colour, false)
                 .with_selected(client.selected.has_building(building.id))
+                .with_building_size(building_size(building))
                 .with_damage_stage(stage),
             facing,
             elevation_meters: height,
         };
+        let first = units.len();
+        let native = civilisations::append_building(client, building, unit, false, &mut units);
         if building.kind.is_gate() {
             if !aoe_rendering::scene_building_visible(
                 &client.art,
-                unit,
+                units.get(first).copied().unwrap_or(unit),
                 SceneCamera {
                     center: client.camera.center,
                     zoom: client.camera.zoom,
@@ -190,16 +219,19 @@ pub(in super::super::super) fn units(
                 },
                 0,
             ) {
+                units.truncate(first);
                 continue;
             }
             client.village.gate_art.borrow_mut().observe(
                 building.id,
-                building.gate_open,
+                building.flags.gate_open(),
                 building.progress_permille,
                 true,
             );
         }
-        units.push(unit);
+        if !native {
+            units.push(unit);
+        }
     }
     for (building, expiry) in &client.village.rubble {
         if *expiry <= client.village.tick || building.kind == aoe_protocol::BuildingKind::Bridge {
@@ -223,7 +255,7 @@ pub(in super::super::super) fn units(
             position,
             visual: aoe_rendering::SceneUnitVisual::new(true)
                 .with_player(Some(building.player), player, client.team_colour, false)
-                .with_selected(false),
+                .with_building_size(building_size(building)),
             facing: crate::building_ui::building_facing(
                 building.kind,
                 1000,
@@ -232,7 +264,9 @@ pub(in super::super::super) fn units(
             ),
             elevation_meters: height,
         };
-        units.push(unit);
+        if !civilisations::append_building(client, building, unit, true, &mut units) {
+            units.push(unit);
+        }
     }
     order(&mut units);
     projectiles::append(client, scene, &mut units);
@@ -240,8 +274,55 @@ pub(in super::super::super) fn units(
     units
 }
 
-/// One stable sort avoids shifting the growing actor tail for every building.
-/// Equal-ID bridge pieces retain their native span order.
+/// Equal-ID art layers retain their submission order. Scene identities are
+/// integers, so unsorted large scenes use four stable byte passes.
+#[inline(never)]
 pub(super) fn order(units: &mut [aoe_rendering::SceneUnit]) {
-    units.sort_by_key(|unit| unit.id);
+    if units.windows(2).all(|pair| pair[0].id <= pair[1].id) {
+        return;
+    }
+    if units.len() < 24 {
+        for index in 1..units.len() {
+            let unit = units[index];
+            let mut slot = index;
+            while slot > 0 && units[slot - 1].id > unit.id {
+                units[slot] = units[slot - 1];
+                slot -= 1;
+            }
+            units[slot] = unit;
+        }
+        return;
+    }
+    let mut scratch = units.to_vec();
+    let mut in_scratch = false;
+    for shift in [0, 8, 16, 24] {
+        let (source, target) = if in_scratch {
+            (&scratch[..], &mut units[..])
+        } else {
+            (&units[..], &mut scratch[..])
+        };
+        let bucket = |unit: &aoe_rendering::SceneUnit| ((unit.id.0 >> shift) & 255) as usize;
+        let mut offsets = [0; 256];
+        for unit in source {
+            offsets[bucket(unit)] += 1;
+        }
+        if offsets[bucket(&source[0])] == source.len() {
+            continue;
+        }
+        let mut start = 0;
+        for offset in &mut offsets {
+            let count = *offset;
+            *offset = start;
+            start += count;
+        }
+        for unit in source {
+            let offset = &mut offsets[bucket(unit)];
+            target[*offset] = *unit;
+            *offset += 1;
+        }
+        in_scratch = !in_scratch;
+    }
+    if in_scratch {
+        units.copy_from_slice(&scratch);
+    }
 }

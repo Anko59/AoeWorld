@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod blocked;
 mod census;
 mod income;
+pub(crate) use income::Income;
 mod query;
 use blocked::BlockedTiles;
 
@@ -45,6 +46,9 @@ pub(crate) struct Economy {
     pub(crate) census: std::sync::Mutex<census::Cache>,
     /// Living villagers on the map, used by foundation placement.
     pub(crate) villagers: BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    pub(crate) office_income: crate::game_world::office::OfficeIncome,
+    pub(crate) offices: crate::game_world::office::Offices,
+    pub(crate) provinces: crate::game_world::office::Provinces,
     pub(crate) vassals: super::vassal::Manager,
     pub(crate) generals: super::general::Manager,
     pub(crate) stewards: steward::Manager,
@@ -62,10 +66,13 @@ pub(crate) struct Economy {
     pub(crate) ejections: BTreeMap<EntityId, (TileRect, Vec<GarrisonedUnit>)>,
     pub(crate) cargo: crate::game_world::changes::Reports<Vec<EntityId>>,
     pub(crate) transport_journeys: BTreeMap<EntityId, super::super::navy::Journey>,
+    pub(crate) navy: super::super::navy::FleetWork,
     pub(crate) embarked: BTreeMap<EntityId, EntityId>,
     pub(crate) players: BTreeMap<PlayerId, PlayerEconomy>,
     /// Derived from living units, including garrisons and passengers.
     pub(crate) upkeep_units: BTreeMap<PlayerId, u32>,
+    pub(crate) civilisations: Vec<Option<crate::civilisation::SeatRules>>,
+    pub(crate) team_bonuses: BTreeMap<PlayerId, crate::civilisation::TeamBonuses>,
     /// Owners whose population space is counted when the bulk load under way
     /// ends (`GameWorld::count_housing_once`); `None` outside one.
     pub(crate) housing_due: Option<BTreeSet<PlayerId>>,

@@ -136,28 +136,43 @@ impl GameWorld {
                 self.set_weapon_cooldown(index, rest);
             }
         }
-        if !is_unit {
-            self.convert_building(target, owner);
+        let reportable =
+            self.unit_visible_to(owner, target) || self.building_entity_visible_to(owner, target);
+        let converted = if !is_unit {
+            self.convert_building(target, owner)
         } else if theirs & Tech::Heresy.bit() != 0 {
             // Heresy: the unit dies instead of changing sides.
             if let Some(&index) = self.lookup.get(&target) {
                 self.kill_unit(index);
                 changed.push(target);
             }
+            false
         } else {
-            self.convert_unit(target, owner, changed);
+            self.convert_unit(target, owner, changed)
+        };
+        if converted {
+            self.credit_combat_record(
+                (monk, owner),
+                crate::game_world::match_statistics::Credit::Conversion,
+                reportable,
+            );
         }
     }
 
     /// Hands a unit to `to`: a new unit of the same kind, position, facing and
     /// hit points under the new owner replaces it (a new identity), so no
     /// order, job or formation of the old owner survives.
-    pub(crate) fn convert_unit(&mut self, id: EntityId, to: PlayerId, changed: &mut Vec<EntityId>) {
+    pub(crate) fn convert_unit(
+        &mut self,
+        id: EntityId,
+        to: PlayerId,
+        changed: &mut Vec<EntityId>,
+    ) -> bool {
         let Some(old) = self.unit(id).filter(|u| u.hp > 0) else {
-            return;
+            return false;
         };
         let Ok(new) = self.spawn_kind(to, old.kind, old.position) else {
-            return;
+            return false;
         };
         if let Some(economy) = self.economy.players.get_mut(&old.player) {
             economy.population_used = economy.population_used.saturating_sub(1);
@@ -175,23 +190,27 @@ impl GameWorld {
         }
         changed.push(new);
         self.update_unit_vision(new);
+        true
     }
 
     /// Hands a finished building to `to`: it is rebuilt under the new owner on
     /// the same footprint with its hit points (garrison ejected, queues lost).
-    pub(crate) fn convert_building(&mut self, id: EntityId, to: PlayerId) {
+    pub(crate) fn convert_building(&mut self, id: EntityId, to: PlayerId) -> bool {
         let Some((kind, footprint, span, hp)) = self
             .building(id)
             .map(|b| (b.kind, b.footprint, b.bridge_span, b.hp))
         else {
-            return;
+            return false;
         };
         self.remove_building(id);
-        if let Ok(new) = self.insert_building_shape(to, kind, footprint, true, span) {
-            if let Some(b) = self.building_mut(new) {
-                b.hp = hp.min(b.max_hp).max(1);
-            }
-            self.mark_building_changed(new);
+        let Ok(new) = self.insert_building_shape(to, kind, footprint, true, span) else {
+            return false;
+        };
+        if let Some(b) = self.building_mut(new) {
+            b.hp = hp.min(b.max_hp).max(1);
         }
+        self.note_works_damage(new);
+        self.mark_building_changed(new);
+        true
     }
 }

@@ -4,6 +4,7 @@
 //! manager calls `CombatManager` (or `march`) on a `Context` here too; only
 //! the ones Python plays through `Brain.decide` go through `Brain::decide`.
 mod brain_level;
+mod incursion;
 mod navigation;
 mod orders;
 mod predator;

@@ -1,15 +1,16 @@
-// Graphics-only WebGL2 adapter. Rust passes the separately registered shader
-// module directly: no unregistered transitive shader/JS asset imports.
+// Graphics-only WebGL2 adapter. Rust passes the separately registered shaders
+// and draw helpers directly: no unregistered transitive JS asset imports.
+const FRAME_PROGRESS_MS = 60_000;
 const SIDE = 2048;
-const STRIDE = 112;
 const MAX_PAGES = 64;
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_PIXELS = 4194304;
 const COVERAGE_IDLE_FRAMES = 60;
 
 export class AoeWebGl {
-    constructor(canvas, sources) {
+    constructor(canvas, sources, draws) {
         this.shaderSources = sources;
+        this.draws = draws;
         const gl = canvas.getContext('webgl2', {
             alpha: false, antialias: false, depth: true, stencil: false,
             // The client skips unchanged frames. Retain their pixels after
@@ -51,11 +52,14 @@ export class AoeWebGl {
         canvas.addEventListener('webglcontextlost', this.onLost);
         canvas.addEventListener('webglcontextrestored', this.onRestored);
         this.onPageHide = event => { if (!event.persisted) this.dispose(); };
+        this.onVisibility = () => { this.frameProgressAt = performance.now(); };
+        canvas.ownerDocument.addEventListener('visibilitychange', this.onVisibility);
         window.addEventListener('pagehide', this.onPageHide);
     }
     initialize() {
         const gl = this.gl;
         this.pendingFrames = [];
+        this.frameProgressAt = 0;
         this.frameError = null;
         this.waitingForStorage = false;
         this.patching = this.patchesPending = this.drainingForAtlas = this.needsFrameValidation = false;
@@ -108,7 +112,7 @@ export class AoeWebGl {
             this.buffer = gl.createBuffer();
             this.texture = gl.createTexture();
             if (!this.buffer || !this.texture) throw new Error('WebGL2 resource allocation failed');
-            this.vao = this.instanceLayout(this.buffer);
+            this.vao = this.draws.instanceLayout(gl, this.buffer);
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture);
             gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -128,21 +132,6 @@ export class AoeWebGl {
             throw error;
         }
     }
-    instanceLayout(buffer) {
-        const gl = this.gl, vao = gl.createVertexArray();
-        if (!vao) throw new Error('WebGL2 instance layout allocation failed');
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        for (let slot = 0; slot < 6; slot++) {
-            gl.enableVertexAttribArray(slot);
-            gl.vertexAttribPointer(slot, 4, gl.FLOAT, false, STRIDE, slot * 16);
-            gl.vertexAttribDivisor(slot, 1);
-        }
-        gl.enableVertexAttribArray(6);
-        gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_INT, STRIDE, 96);
-        gl.vertexAttribDivisor(6, 1);
-        return vao;
-    }
     createCoverage() {
         const gl = this.gl;
         this.coverage = gl.createFramebuffer();
@@ -152,7 +141,7 @@ export class AoeWebGl {
             throw new Error('WebGL2 coverage allocation failed');
         this.contourBuffer = gl.createBuffer();
         if (!this.contourBuffer) throw new Error('WebGL2 contour buffer allocation failed');
-        this.contourVao = this.instanceLayout(this.contourBuffer);
+        this.contourVao = this.draws.instanceLayout(gl, this.contourBuffer);
     }
     releaseCoverage() {
         const gl = this.gl;
@@ -224,9 +213,14 @@ export class AoeWebGl {
         try {
             while (this.pendingFrames.length) {
                 const sync = this.pendingFrames[0], status = gl.clientWaitSync(sync, 0, 0);
-                if (status === gl.TIMEOUT_EXPIRED) break;
+                if (status === gl.TIMEOUT_EXPIRED) {
+                    if (!this.canvas.ownerDocument.hidden && performance.now() - this.frameProgressAt >= FRAME_PROGRESS_MS)
+                        throw new Error('WebGL2 produced no completed frame within 60 seconds');
+                    break;
+                }
                 if (status === gl.WAIT_FAILED) throw new Error('WebGL2 frame completion failed');
                 gl.deleteSync(sync); this.pendingFrames.shift(); this.needsFrameValidation = true;
+                this.frameProgressAt = performance.now();
             }
             // getError can wait for newer drawing even after the oldest fence signals.
             if (this.atlasUpdatesReady) {
@@ -235,7 +229,10 @@ export class AoeWebGl {
                     this.check(); this.needsFrameValidation = false;
                 }
             }
-        } catch (error) { this.frameError = error; throw error; }
+        } catch (error) {
+            if (gl.isContextLost()) return false;
+            this.frameError = error; throw error;
+        }
         return true;
     }
     get atlasUpdatesReady() { return this.pendingFrames.length === 0; }
@@ -348,24 +345,27 @@ export class AoeWebGl {
             if (this.disposed || !gl.isContextLost()) throw error;
         }
     }
-    render(instances, contours, black, effects, start, end) {
+    render(instances, contours, worldCount, black, effects, start, end) {
         if (!this.poll() || this.frameBacklogged) return false;
         if (this.drainingForAtlas) {
             this.prioritizeAtlasUpdates();
             return false;
         }
         if (!this.atlasReady) throw new Error('WebGL2 atlas not uploaded');
-        if (instances.byteLength % STRIDE !== 0 || instances.byteLength > MAX_BYTES) {
+        const stride = this.draws.stride;
+        if (instances.byteLength % stride !== 0 || instances.byteLength > MAX_BYTES) {
             throw new Error('WebGL2 instance-buffer limit exceeded');
         }
-        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > instances.byteLength || start % STRIDE || end % STRIDE) throw new Error('WebGL2 upload range invalid');
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > instances.byteLength || start % stride || end % stride) throw new Error('WebGL2 upload range invalid');
         const gl = this.gl;
         this.validateSize(this.canvas.width, this.canvas.height);
         if (!this.canvas.width || !this.canvas.height) {
             this.releaseCoverage();
             return false;
         }
-        const count = instances.byteLength / STRIDE;
+        const count = instances.byteLength / stride;
+        if (!Number.isInteger(worldCount) || worldCount < 0 || worldCount > count)
+            throw new Error('WebGL2 world instance range invalid');
         // Allocation validation is synchronous. Keep existing storage while
         // an earlier frame is in flight, then retry the latest complete view.
         if (!this.atlasUpdatesReady &&
@@ -413,14 +413,12 @@ export class AoeWebGl {
         gl.clearDepth(1);
         gl.clearColor(...clear);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        // Branch on the existing packet tags in the shader. One ordered
-        // instanced draw keeps interleaved shoreline and actor pixels intact.
         if (!count) {
             this.needsFrameValidation = true;
             return true;
         }
         gl.useProgram(this.programs[0]);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+        this.draws.drawWorld(gl, count, worldCount);
         if (effects) {
             // Coverage/depth only: the default framebuffer already owns the
             // full-resolution world colour and depth used by the contour pass.
@@ -429,7 +427,7 @@ export class AoeWebGl {
             gl.clearBufferuiv(gl.COLOR, 1, [0, 0, 0, 0]);
             gl.clear(gl.DEPTH_BUFFER_BIT);
             gl.useProgram(this.programs[1]);
-            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+            this.draws.drawWorld(gl, count, worldCount);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             gl.activeTexture(gl.TEXTURE1);
@@ -446,12 +444,13 @@ export class AoeWebGl {
                 gl.bufferData(gl.ARRAY_BUFFER, this.contourBytes, gl.DYNAMIC_DRAW);
             }
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, contours);
-            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, contours.byteLength / STRIDE);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, contours.byteLength / stride);
             gl.bindTexture(gl.TEXTURE_2D, null);
             gl.activeTexture(gl.TEXTURE0);
         }
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (!sync) throw new Error('WebGL2 frame completion unavailable');
+        if (!this.pendingFrames.length) this.frameProgressAt = performance.now();
         this.pendingFrames.push(sync);
         gl.flush();
         // poll() validates completed submissions without flushing this one.
@@ -462,6 +461,7 @@ export class AoeWebGl {
         if (this.disposed) return;
         const gl = this.gl;
         window.removeEventListener('pagehide', this.onPageHide);
+        this.canvas.ownerDocument.removeEventListener('visibilitychange', this.onVisibility);
         for (const sync of this.pendingFrames) gl.deleteSync(sync);
         this.pendingFrames = [];
         for (const shader of this.shaders) gl.deleteShader(shader);

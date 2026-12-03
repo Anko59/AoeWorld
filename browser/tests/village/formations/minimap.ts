@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { gameAssets } from "../../game-assets.js";
 import { postcardFields } from "../../wire/combat.js";
+import { patrolSelectionOrder } from "../../wire/handshake.js";
 import { fiveVillagerFixture } from "../fixtures/village.js";
 
 export type Point = { x: number; y: number };
@@ -14,7 +15,7 @@ export type Order = {
 };
 
 // Client message variants carrying a counted list of members.
-const groups = new Set([29, 41, 46]);
+const groups = new Set([29, 41, patrolSelectionOrder]);
 // Fields between the members and the destination.
 const between = new Map([
   [20, 1],
@@ -117,7 +118,7 @@ export async function nativeFrame(page: Page) {
     for (const [id, width, height] of [
       ["commands", 276.5, 189.5],
       ["selection", 661, 188.5],
-      ["minimap", 413.5, 201.5],
+      ["minimap", 413.5, 202],
     ] as const) {
       const style = document.getElementById(id)?.style;
       style?.setProperty("--frame-width", `${width}px`);
@@ -130,9 +131,7 @@ export async function nativeFrame(page: Page) {
       .getElementById("minimap-map")
       ?.setAttribute("preserveAspectRatio", "none");
   });
-  await expect
-    .poll(async () => (await mapBox(page)).width)
-    .toBeCloseTo(339.5, 0);
+  await expect.poll(async () => (await mapBox(page)).width).toBeCloseTo(346, 0);
 }
 
 export async function mapBox(page: Page) {

@@ -2,21 +2,11 @@ use super::*;
 use crate::Stockpile;
 use std::collections::BinaryHeap;
 
-/// Paid foundations a domain may keep in flight.
-const PIPELINE: usize = 24;
-
 #[derive(Debug)]
 pub(super) enum FoundationProgress {
     Watching { done: u64, since: u64 },
     Disconnected,
 }
-
-const RESERVE: Stockpile = Stockpile {
-    food: 200,
-    wood: 200,
-    gold: 100,
-    stone: 200,
-};
 
 impl GameWorld {
     /// A finished own palisade wall or gate standing where stone is planned.
@@ -68,29 +58,50 @@ impl GameWorld {
         }
     }
 
-    fn vassal_can_spend(&self, player: PlayerId, cost: Stockpile, n: u32) -> bool {
+    pub(super) fn vassal_can_spend(
+        &self,
+        player: PlayerId,
+        reserve: Stockpile,
+        cost: Stockpile,
+        n: u32,
+    ) -> bool {
         self.player_economy(player).is_some_and(|p| {
-            p.stockpile.food >= RESERVE.food + cost.food * n
-                && p.stockpile.wood >= RESERVE.wood + cost.wood * n
-                && p.stockpile.gold >= RESERVE.gold + cost.gold * n
-                && p.stockpile.stone >= RESERVE.stone + cost.stone * n
+            let available = p.stockpile;
+            let covers = |stock: u32, keep: u32, price: u32| {
+                u64::from(stock) >= u64::from(keep) + u64::from(price) * u64::from(n)
+            };
+            covers(available.food, reserve.food, cost.food)
+                && covers(available.wood, reserve.wood, cost.wood)
+                && covers(available.gold, reserve.gold, cost.gold)
+                && covers(available.stone, reserve.stone, cost.stone)
         })
     }
 
-    pub(super) fn vassal_develop(&mut self, id: EntityId) {
+    pub(super) fn vassal_develop(
+        &mut self,
+        id: EntityId,
+        march_goals: Option<&BTreeSet<TileCoord>>,
+    ) {
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
         d.refused.retain(|_, until| *until > self.tick.0);
+        let (enabled, player, center) = (d.status.settings.speed > 0, d.player, d.center);
+        if enabled {
+            self.choose_works_repair(id, player, center);
+        }
         let sites = self.vassal_plan(id);
         let d = &self.economy.vassals.domains[&id];
         let mut work = self.vassal_workload(d, &sites);
-        let developed = work.deficits.is_empty() && work.open.is_empty() && d.pending.is_none();
-        let enabled = d.development;
-        let focus = d.status.focus;
+        work.repairs = self
+            .active_works_repairs(id)
+            .filter_map(|site| self.building(site).map(|b| (site, super::work::job(&b))))
+            .collect();
+        let waiting_work = work.open.is_empty() && work.repairs.is_empty();
+        let developed = work.deficits.is_empty() && waiting_work && d.pending.is_none();
         let has_soldiers = !d.soldiers.is_empty();
         work.deficits
-            .sort_unstable_by_key(|(index, site)| (site.build_priority(focus), site.tier, *index));
+            .sort_unstable_by_key(|(index, site)| (site.after_bridge(), site.tier, *index));
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
@@ -100,7 +111,7 @@ impl GameWorld {
             VassalWait::Paused
         } else if developed {
             VassalWait::Developed
-        } else if work.open.is_empty() {
+        } else if waiting_work {
             VassalWait::Blocked
         } else {
             VassalWait::Building
@@ -114,7 +125,7 @@ impl GameWorld {
                 }
             }
             self.observe_vassal_progress(id, &work);
-            self.vassal_build(id, &sites, &work);
+            self.vassal_build(id, &sites, &work, march_goals);
         }
         self.publish_vassal_work(id, work);
     }
@@ -180,9 +191,29 @@ impl GameWorld {
         }
     }
 
-    fn vassal_build(&mut self, id: EntityId, sites: &[plan::Site], work: &super::work::Workload) {
+    fn vassal_build(
+        &mut self,
+        id: EntityId,
+        sites: &[plan::Site],
+        work: &super::work::Workload,
+        march_goals: Option<&BTreeSet<TileCoord>>,
+    ) {
         let d = &self.economy.vassals.domains[&id];
-        let (player, cursor, focus, anchor) = (d.player, d.cursor, d.status.focus, d.center);
+        let (player, cursor, anchor) = (d.player, d.cursor, d.center);
+        let settings = d.status.settings;
+        let limit = settings.foundation_limit();
+        let income = if settings.speed == 50 {
+            [0; 4]
+        } else {
+            self.economy
+                .office_income
+                .sites
+                .get(&id)
+                .map_or([0; 4], |income| {
+                    income.recent(self.tick.0, self.config.tick_hz)
+                })
+        };
+        let reserve = settings.reserve(income);
         let threatened = d.hot.is_some();
         // Start near the castle while the road survey runs. Filling the entire
         // queue with distant walls first makes builders repeatedly cross the
@@ -190,7 +221,7 @@ impl GameWorld {
         let survey_pending = d.pending.is_some() && !threatened && d.paid.is_empty();
         let mut open = work.open.len();
         let mut wait = d.status.wait;
-        if open >= PIPELINE {
+        if open >= limit {
             return;
         }
         // Leave work beside crews already building a line. On completion
@@ -211,7 +242,7 @@ impl GameWorld {
         // as this pipeline can use, including successors to refused sites.
         #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
         struct Priority {
-            focus: (bool, bool),
+            after_bridge: bool,
             threatened_tier: u8,
             new: bool,
             separate_run: bool,
@@ -225,7 +256,9 @@ impl GameWorld {
             .iter()
             .copied()
             .filter_map(|(index, site)| {
-                if d.refused.contains_key(&site.tile) {
+                if d.refused.contains_key(&site.tile)
+                    || super::office::blocks_march(site, march_goals)
+                {
                     return None;
                 }
                 let occupied = self.building_at_for(player, site.tile).is_some();
@@ -236,7 +269,7 @@ impl GameWorld {
                 ((!occupied || replacement) && (!survey_pending || near || replacement)).then(
                     || {
                         std::cmp::Reverse(Priority {
-                            focus: site.build_priority(focus),
+                            after_bridge: site.after_bridge(),
                             threatened_tier: if threatened { site.tier } else { 0 },
                             new: !replacement,
                             separate_run: !extensions.contains(&(site.kind, site.tile)),
@@ -251,7 +284,7 @@ impl GameWorld {
             })
             .collect();
         let mut placed = BTreeSet::new();
-        while open < PIPELINE {
+        while open < limit {
             let Some(std::cmp::Reverse(Priority { index: i, .. })) = candidates.pop() else {
                 break;
             };
@@ -272,7 +305,7 @@ impl GameWorld {
                 for next in sites.iter().skip(i + 1) {
                     let (k, t) = (&next.kind, &next.tile);
                     let last = run[run.len() - 1];
-                    if open + run.len() >= PIPELINE
+                    if open + run.len() >= limit
                         || *k != kind
                         || (t.x - last.x).abs() + (t.y - last.y).abs() != 1
                         || (run.len() > 1
@@ -281,6 +314,7 @@ impl GameWorld {
                         || (self.building_at_for(player, *t).is_some()
                             && self.upgradable(player, *t, kind).is_none())
                         || self.economy.vassals.domains[&id].refused.contains_key(t)
+                        || super::office::blocks_march(*next, march_goals)
                     {
                         break;
                     }
@@ -292,7 +326,7 @@ impl GameWorld {
             }
             let n = run.len() as u32;
             let cost = kind.rules().cost;
-            if !self.vassal_can_spend(player, cost, n) {
+            if !self.vassal_can_spend(player, reserve, cost, n) {
                 wait = VassalWait::Reserve;
                 break;
             }

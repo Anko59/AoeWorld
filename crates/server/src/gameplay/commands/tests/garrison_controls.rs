@@ -43,6 +43,11 @@ fn garrison_orders_and_occupant_views_share_ownership_and_fog_rules() {
     let own = crate::gameplay::economy::wire_building_state(&native, Some(PlayerId(0)));
     let enemy = crate::gameplay::economy::wire_building_state(&native, Some(PlayerId(1)));
     assert_eq!(own.garrison[0].id, worker);
+    assert!(own.flags.occupied());
+    assert!(
+        enemy.flags.occupied(),
+        "observers see the flag without the roster"
+    );
     assert!(
         enemy.garrison.is_empty(),
         "enemy memory never discloses occupants"
@@ -70,6 +75,12 @@ fn garrison_orders_and_occupant_views_share_ownership_and_fog_rules() {
         CommandResult::Accepted
     );
     assert!(world.unit(worker).is_some());
+    let empty = world.building(center).unwrap();
+    assert!(
+        !crate::gameplay::economy::wire_building_state(&empty, Some(PlayerId(1)))
+            .flags
+            .occupied()
+    );
 }
 
 #[test]

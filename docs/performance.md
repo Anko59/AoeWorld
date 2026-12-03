@@ -27,8 +27,8 @@ or Firefox/GTX 1660 Ti hardware qualification.
 
 `make perf-smoke` runs the 8-client, 8,000-entity scenario through the
 authoritative gameplay WebSocket at `/game/ws`, using the production
-`GameWorld`. `make perf-ci` adds the 64-client, 128,000-entity
-distributed and hotspot scenarios. `make perf-full` adds a comparable
+`GameWorld`. `make perf-full` (nightly) adds the 64-client, 128,000-entity
+distributed and hotspot scenarios, a a comparable
 8k/32k/64k/128k population series with 2,000 units per client and fixed seed
 and map dimensions. It also adds two sparse-world scenarios: they contain
 identical active entities in 1,024² and 16,384² logical maps. The runner
@@ -94,10 +94,11 @@ and this real available-source measurement are separate evidence.
 
 The [generated late-game workload](scale/late-game.md) adds 100 seats and
 14,000 units with gathering/drop-off trips, full production queues, research,
-idle and marching armies, and wildlife. It runs in `perf-ci` and `perf-full`, not `perf-smoke`;
+idle and marching armies, and wildlife. It runs in `perf-full` (nightly), not on pull requests;
 `make perf-late-game` isolates its three repetitions. Reports include every
 simulation and fan-out phase's raw samples, p50/p95 and median run percentiles.
-Its instruction baseline was re-taken on 2026-10-26 at 143,767,781 (from the
+Its Callgrind count was gated until the instruction gate was deleted on 2026-11-30;
+the history follows. Its instruction baseline was re-taken on 2026-10-26 at 143,767,781 (from the
 pre-optimisation 240,341,066) with `make perf-baseline-propose`, so the threshold
 guards the active worksets, route-cache index and walking proposals; viewport
 queries were re-taken at 183,030 (from 257,593) for the ordered collection; the late
@@ -119,12 +120,9 @@ melee candidate checks in `attack_search`, a second full swept-collision and
 terrain pass in `apply_step`, a `BTreeMap` probe per nearby tile in
 `destination_point_reserved`, and a 16 MiB zero-fill on the first movement tick
 of a 16,384-tile map. `simulation::smoke_ticks` and `simulation::distributed_ticks`
-(`make perf-instructions`; `--bench movement_instructions` iterates the same
-kernels with late game alone) count those four ticks over the exact
-`perf-smoke`/`perf-ci` population and orders, single-worker, and are baselined
-in `baselines/perf/micro.json` and shown in the CI performance comment. The
-fix leaves smoke at 4.96M, distributed at 10.3M and late game at 236.8M, which
-became the baselines.
+counted those four ticks with Callgrind (kernels deleted on 2026-11-30 with
+the instruction gate). The fix left smoke at 4.96M, distributed at 10.3M and late game at 236.8M, which
+became the baselines then.
 
 ## Native building atlas
 
@@ -281,50 +279,12 @@ The comparison logic has explicit `PASS`, `REGRESSION`, `UNBASELINED`, and
 trend, not a budget: only a jump of more than 25% (`perf::THRESHOLD_PERCENT`; 5%
 until 2026-10-27) is a `REGRESSION`.
 
-### Instruction gate
-
-CI runners are noisy, so performance is gated on Callgrind instruction counts (deterministic), never elapsed time. The
-pinned analysis image counts eight kernels (simulation, protocol, palette decoding; `crates/harness/src/perf_micro.rs`)
-in ten rows: late_game and late_game_x4 run on 4 workers with `--separate-threads=yes`, and its main thread (`late_game_main`, the
-serial path a tick waits on) is gated as below, while its total over all threads fails only above +10% (owner 11-19:
-the gates must see parallel work). Each row is compared with its `instructions` baseline in `baselines/perf/micro.json`:
-
-| Row against its baseline | Result |
-|---|---|
-| above +1% | warning note in `make perf-ci` output and the PR comment |
-| above +3% | `REGRESSION`: `make perf-ci` fails |
-| below -3% | note asking for a refresh with `make perf-baseline-propose` |
-| more than +10% over `instruction_reference` | `REGRESSION` (creep guard), whatever the baseline says |
-
-`instruction_reference` is a fixed anchor per kernel, so many accepted small steps cannot add up. `make
-perf-baseline-propose` writes a proposal that keeps the committed reference; only a deliberate, reviewed edit of the
-reference (with the reason recorded here) moves it. Baselines are lowered or raised only in a reviewed commit. On pull
-requests a row also fails above +3% of the latest passing dev run; a deliberate increase (owner 11-24, cap removals
-"would raise cost") raises the row's `instructions` (and `instruction_reference` if needed) and names it in
-`accepted_increase` with its reason and the dev count it was raised over: it is then gated against that baseline, not
-the dev run, until dev counts more. A refresh drops it. Elapsed-time rows (tick p50/p95, protocol pressure, scale and
-multi-thread workloads) stay informational and never gate.
-
-**Critical path (informational).** Owner 11-24: instructions must compare to wall time once work runs on workers. For
-each kernel run on workers, `make perf-ci` adds a row `<kernel>_critical` (`late_game_critical`,
-`late_game_x4_critical`) with no baseline that never fails, and its PR comment note gives the parts. Definition: the main
-thread's instructions plus, for each parallel phase, the busiest worker's instructions in that phase. A phase is one
-parallel call site: the jobs a worker starts from its idle loop (`wait_until_cold` at recursion level 1, so a nested
-job counts once in its parent), labelled by the last `aoe_` path in the job's type name; the work-stealing search and
-sleep are not phase work. Per label the maximum is over the whole measured window, so the figure is a lower bound of
-the sum of per-call maxima, never below the workers' total divided by their number. The numbers come from Callgrind's
-`--separate-threads=yes` files `callgrind.<kernel>.tN.pM.out` under `target/gungraun` (`perf_micro/critical.rs`); a
-kernel whose files are gone reports the row unavailable. The row can be gated only after a dev run sets its baseline.
-With one worker the helpers run inline on the main thread, so the critical path equals the main thread and the total
-(measured 2026-11-25 on `late_game`: 9,673,500,814 for all three). With four workers: main 7,367,750,783, critical path
-8,015,510,075 (four phases, 647,759,292), total 9,709,560,236.
-
 Binaryen optimizes the WASM bundle before gzip
 size comparison. Reviewed baselines live in `baselines/perf/`;
 `make perf-baseline-propose` writes proposed replacements to ignored reports
 without changing the baselines. The WASM size baseline is re-taken in a reviewed commit when merged product code
 leaves `dev` itself under the allowance (2026-10-10 at 228410 B, 10-11 at 236275 B, 10-12 at 248103 B, 10-14 at
-261677 B, 10-17 at 274135 B, 10-20 at 287702 B, each measured on `dev`). The growth that last re-take absorbed, by
+261677 B, 10-17 at 274135 B, 10-20 at 287702 B, 11-04 at 375952 B, 12-01 at 469674 B, each measured on `dev`). The growth that last re-take absorbed, by
 pull request branch:
 
 | Pull request | Change | Growth |
@@ -344,7 +304,7 @@ On 2026-10-24, PR #567's
 at merge revision `67f1947dabe77cd8d86c544aa776a30564107bef` measured gameplay
 WASM at 302106 B: 19 B above the unchanged 302087 B cap (287702 B + 5%).
 All twelve instruction/allocation comparisons passed. The corresponding head
-`a4920de316ec43e661ffc3e6f8d1bd3e6920e24a` passed local `make perf-ci` at
+`a4920de316ec43e661ffc3e6f8d1bd3e6920e24a` passed local `make perf-ci` (now `make perf-bundle`) at
 302032 B, leaving only 55 B; the local/CI size difference was 74 B.
 The memory diagnostic serializer constructed a second nineteen-element array
 of keys and counter values on each observation. Keeping the keys in static
@@ -353,12 +313,12 @@ storage and serializing a compact counter array in place reduced local
 The JSON fields, integer values and renderer pairs are unchanged and covered
 by a browser WASM regression test. The diagnostic bundle remains 84994 B.
 No baseline or threshold changed; these are bundle sizes, not gameplay timing
-or dedicated Firefox/GTX 1660 Ti qualification. `make perf-ci` now prints every
+or dedicated Firefox/GTX 1660 Ti qualification. `make perf-bundle` prints the
 comparison's metric, observed value, baseline, allowance and verdict, and
-includes the same rows in its Markdown report.
+includes the same row in its Markdown report.
 
-The instruction baselines below were re-taken for the toolchain change, same tree,
-using `make perf-instructions` with Gungraun 0.19.4 and Valgrind 3.19.0:
+On 2026-10-20 the instruction baselines (deleted on 2026-11-30) were re-taken for
+the toolchain change, same tree, with Gungraun 0.19.4 and Valgrind 3.19.0:
 
 | Kernel | Rust 1.93.1 instructions | Rust 1.99.1 instructions | Baseline action |
 |---|---|---|---|
@@ -386,12 +346,12 @@ recorded in [ground variety evidence](geodata/landscape/ground-variety.md).
 
 `make perf-wasm-cap` measures (`make perf-wasm-size`) and then runs
 `aoe-harness perf-wasm-size-check`, the same comparison against
-`baselines/perf/wasm.json` that `perf-ci` makes. Size is a trend, not a budget:
+`baselines/perf/wasm.json` that `perf-bundle` makes. Size is a trend, not a budget:
 every run prints the growth over the baseline, and the check fails only on a jump
 of more than 25% (`perf::THRESHOLD_PERCENT`), so ordinary growth never costs a
 ship cycle or a baseline re-take. It is a
 gate agents run by hand after a client, rendering, web or gameplay change; it is on
-no cadence, and CI's `perf-ci` makes the same comparison on the pull request. It measures in its
+no cadence, and CI's `perf-bundle` makes the same comparison on the pull request. It measures in its
 own gate snapshot, because each gate runs in a separate checkout, and it is
 heavy, so its slot and load wait come before its deadline. `make perf-wasm-size`
 alone only measures, so `make perf-baseline-propose` still works when the size
@@ -403,8 +363,7 @@ runs; `make ci-report` charts its numbers over time ([CI report page](ci-report.
 ("same game", or "different game: N numbers moved, M beyond their usual spread"), the numbers beyond their
 spread and the full table folded. The `target-performance` job (`make perf-comment`) writes the rest: the
 optimized WASM size as `baseline …, cap …` (the size gate's own comparison threshold applied to
-`baselines/perf/wasm.json`) and the pinned kernels' instruction counts as deterministic rows with the gate's
-warning, failure or refresh note. Tick and protocol-pressure timings appear only when the PR value falls outside
+`baselines/perf/wasm.json`). Protocol-pressure timings appear only when the PR value falls outside
 the band `dev` itself spans across its latest runs whose `target-performance` job passed and which have a
 `performance-report` artifact — their `[min, max]` widened by the factor in
 `crates/harness/src/perf_comment/noise.json` (25% of the range over up to 5 runs); with fewer than 3 such runs no

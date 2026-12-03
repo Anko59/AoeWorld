@@ -1,4 +1,5 @@
 //! HTTP and bounded WebSocket adapter for the synthetic world.
+pub mod civilisations;
 mod config;
 mod gameplay;
 mod gameplay_map;
@@ -15,12 +16,16 @@ mod sampling;
 mod source_qualification;
 pub use gameplay::replay;
 mod terrain_cache;
-pub use config::{AiRuntime, Config, SamplingProfile};
+pub use config::{AiRuntime, AppStateError, Config, SamplingProfile};
 pub use gameplay::{GameplayService, PersistedDepletion, ResourceLifecycleError, SlotInfo};
 pub use gameplay_match::admin::client_perf::Cadence as FrameCadence;
 pub use gameplay_match::routes::{queue_json, scheduler_json};
-pub use gameplay_match::{HeadlessError, HeadlessMatch, HeadlessPlan, MatchTelemetryRow};
+pub use gameplay_match::save_upgrade;
+pub use gameplay_match::{
+    Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, MatchTelemetryRow, ViewerMicros,
+};
 pub use gameplay_match::{MAX_MATCH_SLOTS, SAVE_VERSION};
+pub use map_store::provinces::bake_package_provinces;
 pub use map_store::{MAX_PACKAGE_BYTES, MapStoreError, verify_package};
 pub(crate) use map_store::{PageResidency, load as load_map_packages};
 #[cfg(feature = "sampling-profiler")]
@@ -38,7 +43,7 @@ use aoe_protocol::{
     ClientMessage, EntityState, MAX_ENTITIES, ServerMessage, VERSION, decode_client, encode_server,
 };
 use aoe_scenario::Scenario;
-use aoe_simulation::{Entity, GameWorldError, World};
+use aoe_simulation::{Entity, World};
 use axum::{
     Json, Router,
     extract::{
@@ -61,7 +66,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::{Mutex, RwLock},
+    sync::{Mutex, RwLock, Semaphore},
     time::{MissedTickBehavior, timeout},
 };
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
@@ -84,11 +89,13 @@ pub struct AppState {
     terrain_cache: Arc<Mutex<terrain_cache::TerrainCache>>,
     minimaps: maps::Minimaps,
     map_jobs: Arc<Mutex<map_jobs::Manager>>,
+    inline_map_preparation: Arc<Semaphore>,
     gameplay: Arc<RwLock<GameplayService>>,
     /// Secret for `POST /match`; without it match hosting is refused.
     match_admin_token: Option<Arc<str>>,
     tick_stats: Arc<gameplay_match::TickStats>,
     client_perf: Arc<Mutex<gameplay_match::admin::client_perf::Reports>>,
+    client_stops: Arc<Mutex<gameplay_transport::client_stop::Reports>>,
     skirmish: Arc<gameplay_match::Skirmish>,
     /// Where AI seats are played (`AOE_AI_RUNTIME`).
     ai_runtime: config::AiRuntime,
@@ -121,11 +128,13 @@ impl AppState {
             terrain_cache: Arc::new(Mutex::new(terrain_cache::TerrainCache::default())),
             minimaps: maps::Minimaps::default(),
             map_jobs: Arc::new(Mutex::new(map_jobs)),
+            inline_map_preparation: Arc::new(Semaphore::new(1)),
             gameplay: Arc::new(RwLock::new(GameplayService::new(config.scenario.seed))),
             match_admin_token: Config::match_admin_token_from_env().map(Into::into),
             tick_stats: Arc::default(),
             client_perf: Arc::default(),
-            skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())),
+            client_stops: Arc::default(),
+            skirmish: Arc::new(gameplay_match::Skirmish::from_env(config.bind.port())?),
             ai_runtime: Config::ai_runtime_from_env().unwrap_or_default(),
         })
     }
@@ -199,16 +208,6 @@ impl AppState {
     pub fn tick_deadline_misses(&self) -> u64 {
         self.tick_deadline_misses.load(Ordering::Relaxed)
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum AppStateError {
-    #[error("map job history error: {0}")]
-    MapJobs(String),
-    #[error(transparent)]
-    MapStore(#[from] MapStoreError),
-    #[error(transparent)]
-    GameWorld(#[from] GameWorldError),
 }
 
 #[path = "gameplay/health.rs"]
@@ -292,6 +291,7 @@ pub fn app(state: AppState) -> Router {
         .route("/ws", get(websocket))
         .route("/game/ws", get(gameplay_websocket))
         .merge(gameplay_match::routes())
+        .merge(gameplay_transport::client_stop::routes())
         .merge(gameplay::arena::routes())
         .fallback_service(ServeDir::new("web").append_index_html_on_directories(true))
         .with_state(state);

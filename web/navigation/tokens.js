@@ -18,7 +18,6 @@ export function initTokens() {
   document.body.append(layer);
   const nodes = new Map();
   let armies = [], economy = [], bridges = [], portraits = new Map(), hits = [];
-  let hudRects = null, hudRectsAt = 0, hudRectsFor = '';
   const zones = new Map();
   function button(key, className) {
     let node = nodes.get(key);
@@ -62,7 +61,6 @@ export function initTokens() {
     hits.push({ id, x, y, width: width / scale, height: height / scale });
   }
   return {
-    invalidate() { hudRects = null; },
     show(value) {
       if (layer.hidden === !value) return;
       layer.hidden = !value; if (!value) hits = [];
@@ -79,19 +77,11 @@ export function initTokens() {
       return [...hits].reverse().find(h => Math.abs(x - h.x) <= h.width / 2
         && Math.abs(y - h.y) <= h.height / 2)?.id ?? NaN;
     },
-    // HUD rectangles are reserved first; reading them forces layout, so they are cached for 250 ms (HUD cadence).
-    hud(space, width, height) {
-      const stamp = performance.now();
-      if (!hudRects || stamp - hudRectsAt > 250 || hudRectsFor !== `${width}x${height}`) {
-        hudRects = [...document.querySelectorAll('#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay')]
-          .map(panel => panel.getBoundingClientRect());
-        hudRectsAt = stamp; hudRectsFor = `${width}x${height}`;
-      }
-      for (const r of hudRects) if (r.width && r.height) space.take(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4, -1);
-    },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
     drawRoads(context, project) {
-      context.strokeStyle = '#f8dfac'; context.lineWidth = 4;
+      if (!bridges.length) return;
+      context.save();
+      const decks = new Path2D();
       for (const [x0, y0, x1, y1, kind] of bridges) {
         if (kind === 23) {
           const corners = [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(project);
@@ -99,9 +89,12 @@ export function initTokens() {
           for (const p of corners.slice(1)) context.lineTo(...p);
           context.closePath(); context.fill(); continue;
         }
-        const a = project([x0, y0]), b = project([x1, y1]);
-        context.beginPath(); context.moveTo(...a); context.lineTo(...b); context.stroke();
+        decks.moveTo(...project([x0, y0]));
+        decks.lineTo(...project([x1, y1]));
       }
+      context.strokeStyle = '#f8dfac'; context.lineWidth = 4;
+      context.lineCap = 'round'; context.stroke(decks);
+      context.restore();
     },
     zone(id, vassal, edges) {
       if (!edges.length) {
@@ -211,7 +204,7 @@ export function initTokens() {
           const portrait = document.createElement('canvas'); portrait.width = portrait.height = 64;
           portrait.className = 'army-portrait';
           drawPortraitToken(portrait.getContext('2d'), 32, 31, 56, 0, colour, art);
-          node.style.borderColor = colour;
+          node.style.setProperty('--army-colour', colour);
           const bar = document.createElement('span'); bar.className = 'army-mix';
           counts.forEach((count, i) => {
             const part = document.createElement('i');

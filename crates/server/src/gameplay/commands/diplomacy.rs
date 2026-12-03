@@ -20,6 +20,9 @@ pub(super) async fn dispatch(
             sequence,
             PendingAction::DiplomacyMessage { player, message },
         ),
+        GameplayClientMessage::AlliedFlareOrder { sequence, tile } => {
+            (sequence, PendingAction::AlliedFlare(tile))
+        }
         GameplayClientMessage::TributeOrder {
             sequence,
             player,

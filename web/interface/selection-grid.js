@@ -23,14 +23,19 @@ export function groupUnits(units) {
   return [...groups.values()];
 }
 const states = new WeakMap();
-const token = (unit, html, count) => count
-  ? `<span class="unit-token unit-group" data-unit-id="${unit.id}" data-count="${count}" title="${unit.name} x${count}">${html}<b class="token-count">${count}</b></span>`
-  : `<span class="unit-token" data-unit-id="${unit.id}" title="${unit.name}">${html}</span>`;
+export const escapeMarkup = value => String(value).replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const token = (unit, html, count) => {
+  const name = escapeMarkup(unit.name ?? unit.kind);
+  const label = count ? `${name} x${count}` : name;
+  return `<button type="button" class="unit-token${count ? ' unit-group' : ''}" data-unit-id="${unit.id}"${count ? ` data-count="${count}"` : ''} title="${label}" aria-label="${label}">${html}${count ? `<b class="token-count" aria-hidden="true">${count}</b>` : ''}</button>`;
+};
 function layout(container, state) {
   const width = container.clientWidth, height = container.clientHeight;
   if (!state.units.length) { container.replaceChildren(); state.mode = ''; return; }
   if (width <= 0 || height <= 0) return;
-  let size = tokenSize(width, height, state.units.length), mode = 'units';
+  const minimum = parseFloat(getComputedStyle(container).getPropertyValue('--selection-tile-min')) || SMALLEST;
+  let size = tokenSize(width, height, state.units.length, BIGGEST, minimum), mode = 'units';
   if (!size) {
     mode = 'groups'; state.groups ??= groupUnits(state.units);
     size = tokenSize(width, height, state.groups.length, BIGGEST, TINIEST) || TINIEST;

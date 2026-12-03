@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { gatherSelectionOrder } from "../../wire/handshake.js";
 import {
   building,
   inputFixture,
@@ -43,7 +44,7 @@ export async function regressPickingProof(page: Page, url: string) {
     "gather",
   );
   await page.mouse.click(berry.x, berry.y, { button: "right" });
-  await expect.poll(() => commands.at(-1)?.[0]).toBe(45); // GatherSelectionOrder
+  await expect.poll(() => commands.at(-1)?.[0]).toBe(gatherSelectionOrder);
   await page.screenshot({
     path: "../.cache/showcase/berries-behind-tc-order.png",
   });

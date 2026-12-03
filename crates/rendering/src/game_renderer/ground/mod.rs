@@ -1,6 +1,7 @@
 //! Footprint wear and Farm textures share ground triangles across backends.
 use super::*;
 use crate::surface_mesh::{FARM_FIELD, UNSEEDED_FARM_FIELD};
+pub(super) mod contacts;
 
 pub(super) struct BuildingGround {
     centers: Vec<[f64; 2]>,
@@ -42,7 +43,9 @@ pub fn apply_building_foundations(
             }
             let id = unit.kind.oriented_building_id(unit.facing)?;
             let building = art.compositions.iter().find(|b| b.unit_id == id);
-            let half = super::world_sprites::bounds::building_half_extent(*unit, building);
+            let half = unit.visual.building_half_size().unwrap_or_else(|| {
+                super::world_sprites::bounds::building_half_extent(*unit, building)
+            });
             let lower = [0, 1].map(|axis| unit.position[axis] - half[axis]);
             let upper = [0, 1].map(|axis| unit.position[axis] + half[axis]);
             if (0..2).any(|axis| upper[axis] + 1.0 <= min[axis] || lower[axis] - 1.0 > max[axis]) {

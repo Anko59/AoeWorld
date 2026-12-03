@@ -7,10 +7,12 @@ use aoe_sdk::{BuildingKind, EntityId, Event, Order, UnitKind, UnitTask, Visibili
 use super::{house, ids, raider, spearmen, step};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
+use crate::geometry::dist2;
 use crate::play::combat::CombatManager;
 use crate::play::combat::march::{Purpose, march};
 use crate::tests::fake::{
-    FakeWorld, base, building, enemy, marching, soldier, under_attack, with_context, with_task,
+    FakeWorld, base, building, enemy, marching, soldier, under_attack, unit_of, with_context,
+    with_task,
 };
 use crate::view::Unit;
 
@@ -30,7 +32,10 @@ fn raid(soldiers: &[Unit], tick: u64, raider_visible: bool) -> (FakeWorld, Event
 
 /// A worker of base(6) standing at (68, 52), gathering beside the raiders' path.
 fn endangered_worker(units: &mut [Unit]) -> u32 {
-    let worker = &mut units[0];
+    let (worker, rest) = units.split_first_mut().unwrap();
+    for villager in rest.iter_mut().filter(|u| u.kind == UnitKind::Villager) {
+        villager.y = 38;
+    }
     worker.x = 68;
     worker.y = 52;
     worker.task = UnitTask::Gathering;
@@ -42,6 +47,18 @@ fn raiders_at_home(count: u32) -> Vec<Unit> {
     (0..count)
         .map(|i| enemy(800 + i, UnitKind::Spearman, (53 + i as i32, 52)))
         .collect()
+}
+
+fn assert_escaped(seat: &crate::tests::fake::Recorder, worker: u32) {
+    let dest = seat
+        .moves()
+        .into_iter()
+        .find(|&(id, _)| id == worker)
+        .unwrap()
+        .1;
+    let raiders = raiders_at_home(10);
+    let nearest = |tile| raiders.iter().map(|u| dist2(tile, u.tile())).min().unwrap();
+    assert!(nearest(dest) > nearest((68, 52)));
 }
 
 #[test]
@@ -58,7 +75,7 @@ fn test_two_defenders_still_pull_workers_back_from_ten_raiders() {
         CombatManager::default().step(ctx).expect("within budget");
         ctx.land_queries()
     });
-    assert!(seat.moves().contains(&(worker, (56, 56))));
+    assert_escaped(&seat, worker);
     assert!(
         !seat.attacks().is_empty(),
         "route budget must still leave room to defend"
@@ -81,7 +98,7 @@ fn test_reported_raid_preserves_worker_retreat_when_the_army_is_outnumbered() {
         &Config::default(),
     );
 
-    assert!(seat.moves().contains(&(worker, (56, 56))));
+    assert_escaped(&seat, worker);
     assert!(!seat.attacks().is_empty());
 }
 
@@ -95,9 +112,10 @@ fn test_unconnected_raiders_do_not_trigger_defence() {
     world.disconnected = true;
     let mut board = Blackboard::default();
     let (defended, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
-        CombatManager::default().defend(ctx, &[])
+        CombatManager::default().defend(ctx)
     });
     assert_eq!(defended, Ok(false));
+    assert!(board.raid_tile.is_none());
     assert!(seat.orders.is_empty());
 }
 
@@ -123,6 +141,44 @@ fn test_damage_to_a_town_center_recalls_only_unengaged_soldiers() {
     world.tick += 20 * config.march_pause_seconds + 1;
     let seat = step(&world, &[], &mut board, &config);
     assert!(seat.formation_moves().is_empty());
+}
+
+#[test]
+fn test_reported_home_raid_focuses_the_hit_tile_when_only_the_attacker_is_in_view() {
+    let (mut world, hit) = raid(&[], 100, true);
+    world.visibility_fn = Some(Box::new(|_| Visibility::Unexplored));
+    let mut board = Blackboard::default();
+
+    step(&world, &[hit], &mut board, &Config::default());
+
+    assert_eq!(board.counter_owner, Some(2));
+    assert!(board.army_view_until > world.tick as i64);
+}
+
+#[test]
+fn a_supported_scout_engages_the_raider_that_is_chasing_it() {
+    let (mut units, buildings) = base(3);
+    units.retain(|unit| unit.id != 100);
+    units.push(Unit {
+        kind: UnitKind::Scout,
+        military: false,
+        ..marching(100, (52, 52))
+    });
+    units.push(unit_of(101, UnitKind::Scout, (51, 52)));
+    units.push(soldier(300, (53, 50)));
+    let mut world = FakeWorld::new(units, buildings);
+    let mut pursuer = raider(901, (54, 52));
+    pursuer.attack_target = Some(100);
+    world.enemies = vec![enemy(900, UnitKind::Archer, (51, 51)), pursuer];
+
+    let seat = step(&world, &[], &mut Blackboard::default(), &Config::default());
+
+    let scout_orders: Vec<_> = seat
+        .attacks()
+        .into_iter()
+        .filter(|&(id, _)| id == 100 || id == 101)
+        .collect();
+    assert_eq!(scout_orders, vec![(100, 901)]);
 }
 
 #[test]
@@ -201,6 +257,39 @@ fn test_a_hit_on_a_worker_recalls_the_army_even_when_the_attacker_is_out_of_view
 }
 
 #[test]
+fn a_recalled_army_takes_a_short_known_hop_towards_the_raid() {
+    assert_short_known_approach(Purpose::Recall);
+}
+
+#[test]
+fn a_march_towards_a_known_enemy_takes_a_short_known_hop() {
+    assert_short_known_approach(Purpose::Attack);
+}
+
+fn assert_short_known_approach(purpose: Purpose) {
+    let origin = (110, 50);
+    let goal = (60, 50);
+    let frontier = (105, 50);
+    let army = vec![soldier(300, origin)];
+    let mut world = FakeWorld::new(army.clone(), Vec::new());
+    world.route_fn = Some(Box::new(move |from, to| {
+        (to == frontier).then(|| FakeWorld::straight(from, to))
+    }));
+    world.frontier_fn = Some(Box::new(move |_, _| Some(frontier)));
+
+    let mut board = Blackboard::default();
+    let (result, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        march(ctx, &army, origin, goal, purpose)
+    });
+
+    result.unwrap();
+    let orders = seat.formation_moves();
+    assert_eq!(orders.len(), 1);
+    assert_eq!(orders[0].1, frontier);
+    assert_eq!(orders[0].3, purpose == Purpose::Attack);
+}
+
+#[test]
 fn test_a_field_force_can_march_to_a_goal_outside_its_terrain_view() {
     let army = spearmen(300, 4, (145, 150));
     let (mut units, buildings) = base(3);
@@ -238,10 +327,11 @@ fn test_unreachable_raider_does_not_keep_defence_mode_alive() {
     // Later decisions see the same raider: the raid must expire, not renew.
     let late = u64::from(world.tick_hz) * config.raid_hold_seconds + 1;
     world.tick = first_until as u64 + late;
-    let (defended, _) = with_context(&world, &[], &mut board, &config, |ctx| {
-        CombatManager::default().defend(ctx, &army)
+    let (defended, seat) = with_context(&world, &[], &mut board, &config, |ctx| {
+        CombatManager::default().defend(ctx)
     });
     assert_eq!(defended, Ok(false));
+    assert!(seat.orders.is_empty());
     assert_eq!(board.raid_until, first_until);
 }
 
@@ -356,4 +446,54 @@ fn test_an_unarmed_visitor_at_a_camp_does_not_pull_the_army() {
     let seat = step(&world, &[], &mut Blackboard::default(), &Config::default());
 
     assert!(seat.formation_moves().is_empty() && seat.attacks().is_empty());
+}
+
+#[test]
+fn test_an_attack_march_takes_the_edge_of_known_land_before_the_unknown() {
+    let army = spearmen(300, 4, (145, 150));
+    let (mut units, buildings) = base(3);
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    // Known and walkable up to x 180; the goal lies past it, unseen.
+    world.known_fn = Some(Box::new(|tile| tile.0 <= 180));
+    world.route_fn = Some(Box::new(|from, to| {
+        (to.0 <= 180).then(|| FakeWorld::straight(from, to))
+    }));
+    world.frontier_fn = Some(Box::new(|_, _| Some((170, 170))));
+    let mut board = Blackboard::default();
+    let (done, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        march(ctx, &army, (145, 150), (215, 215), Purpose::Attack)
+    });
+    done.expect("within budget");
+    let sent: Vec<(i32, i32)> = seat.formation_moves().into_iter().map(|g| g.1).collect();
+    assert_eq!(
+        sent,
+        vec![(170, 170)],
+        "the reachable edge, not a point in the unknown"
+    );
+}
+
+#[test]
+fn test_an_attack_march_at_the_edge_of_known_land_goes_on_into_the_unknown() {
+    let army = spearmen(300, 4, (170, 170));
+    let (mut units, buildings) = base(3);
+    units.extend(army.clone());
+    let mut world = FakeWorld::new(units, buildings);
+    world.known_fn = Some(Box::new(|tile| tile.0 <= 180));
+    world.route_fn = Some(Box::new(|from, to| {
+        (to.0 <= 180).then(|| FakeWorld::straight(from, to))
+    }));
+    // The edge it already stands on is the nearest known land to the goal.
+    world.frontier_fn = Some(Box::new(|_, _| Some((171, 170))));
+    let mut board = Blackboard::default();
+    let (done, seat) = with_context(&world, &[], &mut board, &Config::default(), |ctx| {
+        march(ctx, &army, (170, 170), (215, 215), Purpose::Attack)
+    });
+    done.expect("within budget");
+    let sent: Vec<(i32, i32)> = seat.formation_moves().into_iter().map(|g| g.1).collect();
+    assert_eq!(
+        sent,
+        vec![(215, 215)],
+        "past its own edge, into the unknown"
+    );
 }

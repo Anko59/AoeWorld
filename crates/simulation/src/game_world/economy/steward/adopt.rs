@@ -109,7 +109,10 @@ impl GameWorld {
             .collect();
         for id in victims {
             if let Some(&index) = self.lookup.get(&id) {
-                self.kill_unit(index);
+                self.kill_unit_with_cause(
+                    index,
+                    crate::game_world::match_statistics::Death::Voluntary,
+                );
             }
         }
         Ok(())
@@ -132,13 +135,14 @@ impl GameWorld {
             return false;
         }
         let controller = self.steward_controller(worker);
-        let waiting =
-            || {
-                self.economy.gatherers.get(&worker).is_some_and(|t| {
-                    t.phase == crate::game_world::economy::GatherPhase::WaitingDropoff
-                }) && controller == Some(id)
-            };
         let home = &self.economy.steward_homes[&id];
+        let waiting = || {
+            controller == Some(id)
+                && home.stalls.get(&worker).is_some_and(|stall| stall.stalled)
+                && self.economy.gatherers.get(&worker).is_some_and(|task| {
+                    task.phase == crate::game_world::economy::GatherPhase::WaitingDropoff
+                })
+        };
         (!self.economy.gatherers.contains_key(&worker) || waiting())
             && controller.is_none_or(|v| v == id)
             && (home.workers.contains(&worker) || home.workers.len() < home.cap())

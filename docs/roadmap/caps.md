@@ -46,7 +46,7 @@ orders, display and AI caps are in the landscape lane.
 | Target-finding work (16,384 inspections per tick) | 11-23 x1 | DONE: dropped (#1026) | #1026: Removed with the 128-entry bucket window that let a dense own crowd hide an enemy (a look now reads every visible enemy of its chunks) | Merge |
 | Firing-spot searches (16 per tick) and spread-out position searches (4 per tick) | 11-23 x1, 11-24 (moved to the scale session) | DONE: dropped (#1029) | crates/simulation/src/game_world/combat/approach.rs (#597, #606). Merged in #1029: R1 491.4M to 483.2M instructions a tick, kills 364 to 367, first blows +7.8%; attackers no longer re-ask every tick after a refusal. A far melee attacker that finds every spot taken now walks up instead of waiting | Consider a per-target cache only if searches grow with army size. |
 | Arrows drawn (4,096) | 11-23 x1 | DONE: dropped (#1026) | #1026: `MAX_PROJECTILES` removed from protocol decode and validation, server view and client effect map; the 16 MiB gameplay frame bounds a message. 5,000-shot round trip, view and client effect tests | None (merged with the browser suites green) |
-| Melee attackers per enemy (8) | 11-23 | PLANNED: keep | Game rule: room around a target | Keep |
+| Melee attackers per enemy (8) | 11-23 | IN FLIGHT: removal | A distant attacker no longer reserves a place at the target. Each marcher checks the actual space at contact and considers the next reachable enemy when the preferred one has no room. | Track units queued behind a fight with the `battle.queued` benchmark row. |
 
 ## Economy, Steward, Vassal, General
 

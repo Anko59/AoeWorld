@@ -60,30 +60,42 @@ impl GameWorld {
 
     /// The credit one ordinary gather tick adds for this worker and task.
     pub(super) fn gather_tick_rate(&self, index: usize, task: &GatherTask) -> u64 {
+        use crate::civilisation::GatherSource;
+        let unit = &self.units[index].state;
+        let rate = |base, source| {
+            base * u64::from(self.civilisation_gather_multiplier(unit.player, source))
+        };
         // Fish rates use current DE naval balance, independent of land technologies.
-        match (task.fish, self.units[index].state.kind) {
+        match (task.fish, unit.kind) {
             (Some(aoe_map::ObjectKind::DeepFish), UnitKind::FishingShip) => {
-                416500 * self.fishing_ship_percent(self.units[index].state.player) / 100
+                416500 * self.fishing_ship_percent(unit.player) / 100
             }
             (Some(aoe_map::ObjectKind::ShoreFish), UnitKind::FishingShip) => {
-                238000 * self.fishing_ship_percent(self.units[index].state.player) / 100
+                238000 * self.fishing_ship_percent(unit.player) / 100
             }
-            (Some(_), _) => 430000,
+            (Some(_), _) => rate(43, GatherSource::ShoreFish),
             // The Fish Trap rate is the Fishing Ship's DE 0.35 food/s, raised by
             // Fishing Lines and Gillnets like fish.
-            _ if task.farm.is_some() && self.units[index].state.kind == UnitKind::FishingShip => {
-                350000 * self.fishing_ship_percent(self.units[index].state.player) / 100
+            _ if task.farm.is_some() && unit.kind == UnitKind::FishingShip => {
+                350000 * self.fishing_ship_percent(unit.player) / 100
             }
-            _ if task.farm.is_some() => {
-                u64::from(super::super::farm::FARMER_WORK_HUNDREDTHS) * 10_000
-            }
+            _ if task.farm.is_some() => rate(
+                u64::from(super::super::farm::FARMER_WORK_HUNDREDTHS),
+                GatherSource::Farm,
+            ),
             _ => task.animal.and_then(|id| self.animal(id)).map_or_else(
                 || {
-                    let (numerator, denominator) =
-                        self.gather_rate(self.units[index].state.player, task.kind);
+                    let (numerator, denominator) = self.gather_rate(unit.player, task.kind);
                     u64::from(numerator) * 10_000 / u64::from(denominator)
                 },
-                |a| u64::from(a.kind.rules().gather_hundredths) * 10_000,
+                |a| {
+                    let source = if a.kind == crate::AnimalKind::Sheep {
+                        GatherSource::Herd
+                    } else {
+                        GatherSource::Hunt
+                    };
+                    rate(u64::from(a.kind.rules().gather_hundredths), source)
+                },
             ),
         }
     }

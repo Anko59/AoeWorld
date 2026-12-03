@@ -24,6 +24,11 @@ pub(crate) fn sync(client: &mut Client, view: aoe_protocol::RelicView) {
         .relics
         .as_ref()
         .is_none_or(|before| before.ground != view.ground || before.carriers != view.carriers);
+    client.village.relic_sightings.observe(&view.ground);
+    client
+        .village
+        .relic_sightings
+        .refute(&client.fog, client.revision, &view.ground);
     let before = client.village.relics.replace(view);
     if changed_actors {
         if let Some(before) = before {
@@ -45,28 +50,27 @@ pub(crate) fn carries(client: &Client, id: EntityId) -> bool {
     view(client).is_some_and(|view| view.carriers.binary_search(&id).is_ok())
 }
 
-fn count(client: &Client, monastery: EntityId) -> u16 {
-    view(client)
-        .and_then(|view| {
-            let slot = view
-                .monasteries
-                .binary_search_by_key(&monastery, |m| m.id)
-                .ok()?;
-            Some(view.monasteries[slot].count)
-        })
-        .unwrap_or(0)
+pub(super) fn stored(
+    client: &Client,
+    monastery: EntityId,
+) -> Option<aoe_protocol::MonasteryRelics> {
+    let view = view(client)?;
+    let slot = view
+        .monasteries
+        .binary_search_by_key(&monastery, |m| m.id)
+        .ok()?;
+    Some(view.monasteries[slot])
+}
+
+pub(super) fn pickup_monk(client: &Client, relic: EntityId) -> Option<EntityId> {
+    ground(client).binary_search_by_key(&relic, |r| r.id).ok()?;
+    super::selection::owned_units(client)
+        .find(|u| u.kind == UnitKind::Monk && !carries(client, u.id))
+        .map(|u| u.id)
 }
 
 pub(super) fn pick_up(client: &mut Client, relic: EntityId) -> bool {
-    if ground(client)
-        .binary_search_by_key(&relic, |r| r.id)
-        .is_err()
-    {
-        return false;
-    }
-    let monk = super::selection::owned_units(client)
-        .find(|u| u.kind == UnitKind::Monk && !carries(client, u.id))
-        .map(|u| u.id);
+    let monk = pickup_monk(client, relic);
     monk.is_some_and(|monk| {
         super::orders::send(
             client,
@@ -98,7 +102,9 @@ pub(super) fn update(client: &Client) {
             .iter()
             .find(|b| b.id == id && b.kind == BuildingKind::Monastery)
     });
-    let stored = selected_monastery.map_or(-1.0, |m| f64::from(count(client, m.id)));
+    let stored = selected_monastery.map_or(-1.0, |m| {
+        stored(client, m.id).map_or(0.0, |store| f64::from(store.count))
+    });
     let owns_store = stored > 0.0 && selected_monastery.is_some_and(|m| m.player == viewer);
     let victory = view(client).and_then(|view| view.victory);
     let info = [
@@ -110,8 +116,10 @@ pub(super) fn update(client: &Client) {
         f64::from(u8::from(owns_carrier)),
         f64::from(u8::from(owns_store)),
     ];
-    let marks = ground(client)
-        .iter()
+    let marks = client
+        .village
+        .relic_sightings
+        .entries()
         .flat_map(|r| r.position.as_tiles())
         .collect::<Vec<_>>();
     relic_hud(&info, &marks);
@@ -125,7 +133,7 @@ pub(super) fn menu_action(client: &mut Client, code: u32) {
         1 => client
             .selected
             .building_id
-            .filter(|&id| count(client, id) > 0)
+            .filter(|&id| stored(client, id).is_some_and(|store| store.count > 0))
             .map(|monastery| RelicAction::Eject { monastery }),
         _ => None,
     };

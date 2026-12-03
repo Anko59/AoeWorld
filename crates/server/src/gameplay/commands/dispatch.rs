@@ -16,7 +16,8 @@ impl GameplayService {
         match message {
             GameplayClientMessage::DiplomacyOrder { .. }
             | GameplayClientMessage::DiplomacyMessageOrder { .. }
-            | GameplayClientMessage::TributeOrder { .. } => {
+            | GameplayClientMessage::TributeOrder { .. }
+            | GameplayClientMessage::AlliedFlareOrder { .. } => {
                 super::diplomacy::dispatch(service, session_id, message).await
             }
             GameplayClientMessage::TrainOrder { .. }
@@ -276,22 +277,13 @@ impl GameplayService {
                     .queue_set_rally(session_id, sequence, building_id, target)
                     .await
             }
-            GameplayClientMessage::VassalDevelopmentOrder {
+            GameplayClientMessage::VassalSettingsOrder {
                 sequence,
                 vassal_id,
-                enabled,
+                settings,
             } => {
                 service
-                    .queue_vassal_development(session_id, sequence, vassal_id, enabled)
-                    .await
-            }
-            GameplayClientMessage::VassalFocusOrder {
-                sequence,
-                vassal_id,
-                focus,
-            } => {
-                service
-                    .queue_vassal_focus(session_id, sequence, vassal_id, focus)
+                    .queue_vassal_settings(session_id, sequence, vassal_id, settings)
                     .await
             }
             GameplayClientMessage::StewardDismissOrder {

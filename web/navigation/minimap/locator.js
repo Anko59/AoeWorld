@@ -9,7 +9,9 @@ const JUMP_PX = 24, MOTION_MS = 420, STILL_MS = 700;
 const SIDE = 100;     // the width of #minimap-marker before any CSS zoom
 const LARGE = 400;    // the whole-map overview gets thicker strokes
 
-const f = value => String(Math.round(value * 100) / 100);
+// Hundredths, with a tie broken the same way whatever the float noise below it:
+// a half-width of 4.325 px must not flip between 4.32 and 4.33 as a pan moves.
+const f = value => String(Math.round(value * 100 + 1e-7) / 100);
 const rectangle = (w, h) => `M${f(-w / 2)} ${f(-h / 2)}h${f(w)}v${f(h)}h${f(-w)}z`;
 
 // The outlines around two points: `base` for the brackets, `exact` for the view.

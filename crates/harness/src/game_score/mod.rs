@@ -10,14 +10,17 @@
 pub(crate) mod balance;
 mod children;
 mod choke;
+mod counted;
 mod counters;
 mod judge;
 mod measure;
 mod plan;
 mod play;
+pub(crate) mod pool;
 pub(crate) mod pr;
 mod report;
 mod scenarios;
+pub(crate) mod stages;
 mod staging;
 #[cfg(test)]
 mod tests;
@@ -25,7 +28,7 @@ mod windows;
 
 use clap::Args;
 use measure::Measurement;
-use plan::Plan;
+use plan::{Plan, Unwatched};
 use report::Played;
 use scenarios::Scenario;
 use serde_json::json;
@@ -46,8 +49,9 @@ pub struct Options {
     /// The package to play on. Omitted: the only package of the directory.
     #[arg(long)]
     map_hash: Option<String>,
-    /// The scenario to play: `natural`, `late`, `march` or `battle`. Omitted: the pull request set
-    /// (every scenario that is one of the map).
+    /// The scenario to play: `natural`, `late`, `march`, `battle`, or a stage of the nightly game:
+    /// `stage-early`, `stage-middle`, `stage-late`. Omitted: the pull request set (every scenario
+    /// that is one of the map, the stages left out).
     #[arg(long)]
     scenario: Option<String>,
     /// Seats, all played by the Rust AI (the staged scenarios have the seats of their armies).
@@ -88,6 +92,10 @@ pub struct Options {
     parallel: bool,
     #[arg(long, default_value = ".cache/game-score/game-score.json")]
     out: PathBuf,
+    /// The directory of the nightly game's stage lists (`<stage>.json`, written by
+    /// `make benchmark-stages`), read by the `stage-…` scenarios.
+    #[arg(long, default_value = ".cache/benchmark/stages")]
+    stage_directory: PathBuf,
     /// Survey the map for chokes instead of playing it, and write the text to `chokes.txt` beside
     /// `--out` (docs/scale/game-score-chokes.md).
     #[arg(long)]
@@ -99,6 +107,17 @@ pub struct Options {
     /// Internal: play one scenario once and write its measurement here.
     #[arg(long, hide = true)]
     child: Option<PathBuf>,
+    /// Count the instructions of this many ticks from the start of each window, in one more play
+    /// of each scenario under Callgrind at one worker (`valgrind` must be installed); 0: none.
+    #[arg(long, default_value_t = 0)]
+    count_slice: u64,
+    /// Count every slice twice, in two separate plays, to show that a count repeats.
+    #[arg(long)]
+    count_twice: bool,
+    /// A probe row (#1370 B0): `still` keeps the units no person watches in place (row 3),
+    /// `no-economy` stops the economy of unwatched land too (row 4). Never a real game.
+    #[arg(long, value_enum, default_value_t = Unwatched::AsPlayed)]
+    unwatched: Unwatched,
 }
 
 impl Options {
@@ -122,6 +141,9 @@ impl Options {
             hash_every: self.hash_every.unwrap_or(scenario.hash_every),
             sample_every: self.sample_every.unwrap_or(scenario.sample_every),
             record_orders: !self.no_orders,
+            count_slice: 0,
+            stage_directory: self.stage_directory.clone(),
+            unwatched: self.unwatched,
         }
     }
 
@@ -136,7 +158,13 @@ impl Options {
             None => {
                 let set = scenarios::pull_request_set(map_hash);
                 let in_set = |scenario: &Scenario| set.iter().any(|kept| kept.id == scenario.id);
-                for left_out in scenarios::ALL.iter().copied().filter(|s| !in_set(s)) {
+                let staged_elsewhere =
+                    |s: &Scenario| !in_set(s) && !matches!(s.start, scenarios::Start::Stage(_));
+                for left_out in scenarios::ALL
+                    .iter()
+                    .copied()
+                    .filter(|s| staged_elsewhere(s))
+                {
                     eprintln!(
                         "game score: {} is left out, it is staged on another map",
                         left_out.id
@@ -371,7 +399,11 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
             .as_deref()
             .ok_or("game-score: a child plays one named scenario")?;
         let hash = resolve_hash(&options.package_directory(), options.map_hash.as_deref())?;
-        return play::run(&options.plan(scenarios::find(id)?, &hash, workers), out);
+        let plan = Plan {
+            count_slice: options.count_slice,
+            ..options.plan(scenarios::find(id)?, &hash, workers)
+        };
+        return play::run(&plan, out);
     }
     let hash = resolve_hash(&options.package_directory(), options.map_hash.as_deref())?;
     if options.survey_chokes {
@@ -409,6 +441,17 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         played.push(conclude(
             &options, scenario, &hash, counts, runs, &directory,
         )?);
+    }
+    // A failed count costs the instruction rows, never the numbers already played.
+    if options.count_slice > 0
+        && let Err(error) = counted::count(
+            &mut played,
+            options.count_slice,
+            options.count_twice,
+            &directory,
+        )
+    {
+        eprintln!("game score: instructions not counted: {error}");
     }
     let title = format!(
         "game score: {} seats, seed {}, map {}",

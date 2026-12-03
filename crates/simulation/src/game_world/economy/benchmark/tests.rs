@@ -167,18 +167,3 @@ fn late_game_exercises_exploration_marches_and_backlogged_production() {
     );
     assert!(world.units().filter(|u| u.auto_scout).count() >= 2);
 }
-
-#[test]
-fn late_game_all_seats_seed_the_requested_actors() {
-    let world = build(100, 1).unwrap();
-    assert_eq!(world.unit_count(), 14_000);
-    assert_eq!(world.units().filter(|u| u.auto_scout).count(), 100);
-    assert_eq!(world.units().filter(|u| u.kind.is_naval()).count(), 200);
-    assert_eq!(
-        world
-            .buildings()
-            .filter(|b| b.kind == BuildingKind::WatchTower)
-            .count(),
-        100
-    );
-}

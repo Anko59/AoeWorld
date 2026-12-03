@@ -12,7 +12,7 @@
 //! The comment has two writers: this one, and the `game-score` job, which writes the game section
 //! that comes first (`blocks`, `publish_game`). Each keeps the other's part as it finds it.
 pub(crate) mod blocks;
-mod reference;
+mod browser;
 mod render;
 mod reports;
 mod settle;
@@ -24,8 +24,6 @@ use render::Noise;
 use reports::Report;
 use serde::Deserialize;
 use std::{fs, path::Path};
-
-pub(crate) use reference::run as run_reference;
 
 pub(crate) struct Job {
     pub(crate) name: String,

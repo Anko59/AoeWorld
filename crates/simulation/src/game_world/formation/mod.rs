@@ -9,6 +9,8 @@ mod anchor;
 mod breach;
 mod combat;
 mod detach;
+#[path = "orders/detour.rs"]
+mod detour;
 mod hash;
 pub(super) mod layout;
 mod orders;

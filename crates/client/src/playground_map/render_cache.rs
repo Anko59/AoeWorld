@@ -132,6 +132,15 @@ impl<S> RenderFrameCache<S> {
         Some(units[index])
     }
 
+    pub(crate) fn building_parts(&self, id: aoe_core::EntityId) -> &[SceneUnit] {
+        let Some(frame) = &self.previous else {
+            return &[];
+        };
+        let start = frame.units.partition_point(|unit| unit.id < id);
+        let matching = &frame.units[start..];
+        &matching[..matching.partition_point(|unit| unit.id == id)]
+    }
+
     fn cleared_selection(&self) -> Option<SelectionRepaint<S>> {
         let frame = self.previous.as_ref()?;
         if !frame.units.iter().any(|unit| unit.visual.selected()) {

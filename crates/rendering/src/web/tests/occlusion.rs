@@ -2,6 +2,70 @@
 use super::terrain_blend::{assert_pixel, read_pixels, surface_renderer_with_atlas};
 use super::*;
 
+pub(crate) const FRONT: [u8; 4] = [30, 80, 220, 255];
+pub(crate) const BACK: [u8; 4] = [220, 30, 80, 255];
+pub(crate) const BLOCKER: [u8; 4] = [8, 160, 50, 255];
+
+pub(crate) fn foot_order_scene() -> (Vec<u8>, [Sprite; 3]) {
+    let mut atlas = vec![0; crate::GAME_ATLAS_BYTES];
+    for (x, color) in [BLOCKER, BACK, FRONT].into_iter().enumerate() {
+        atlas[x * 4..x * 4 + 4].copy_from_slice(&color);
+    }
+    let sprite = |x: f32, depth| Sprite {
+        position: [0.0; 2],
+        radius: [0.4; 2],
+        color: [1.0; 4],
+        uv: [x / 2048.0, 0.0, 1.0 / 2048.0, 1.0 / 2048.0],
+        depths: [depth; 4],
+        terrain_blend: [[0.0; 4]; 2],
+        pages: [0; 4],
+    };
+    (
+        atlas,
+        [
+            Sprite {
+                position: [0.375, 0.0],
+                radius: [0.1875, 0.4],
+                ..sprite(0.0, 2.0)
+            },
+            sprite(1.0, 3.0).with_painter_order(60.0),
+            sprite(2.0, 1.0).with_painter_order(70.0),
+        ],
+    )
+}
+
+#[wasm_bindgen_test]
+async fn webgpu_foot_order_keeps_each_body_behind_its_world_occluders() {
+    let (atlas, sprites) = foot_order_scene();
+    let mut renderer = surface_renderer_with_atlas(&atlas).await;
+    let counters = renderer.render_sprites(&sprites).unwrap();
+    assert_eq!(counters.draw_calls, 2);
+    let pixels = read_pixels(&renderer, 3, [[64, 64], [80, 64], [96, 64]]).await;
+    assert_eq!(pixels, [FRONT, BACK, BLOCKER]);
+    renderer.device.destroy();
+}
+
+#[wasm_bindgen_test]
+async fn shutting_down_a_renderer_unconfigures_its_canvas() {
+    let canvas = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .create_element("canvas")
+        .unwrap()
+        .dyn_into::<web_sys::HtmlCanvasElement>()
+        .unwrap();
+    let renderer = Renderer::new(canvas.clone()).await.unwrap();
+    let context = canvas.get_context("webgpu").unwrap().unwrap();
+    let get_configuration = js_sys::Reflect::get(&context, &"getConfiguration".into())
+        .unwrap()
+        .dyn_into::<js_sys::Function>()
+        .unwrap();
+    assert!(get_configuration.call0(&context).unwrap().is_object());
+    renderer.shutdown();
+    assert!(get_configuration.call0(&context).unwrap().is_null());
+}
+
 #[wasm_bindgen_test]
 async fn resource_hover_modes_follow_visible_sprite_alpha_and_preserve_the_interior() {
     let mut renderer = surface_renderer_with_atlas(&atlas()).await;

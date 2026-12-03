@@ -11,6 +11,7 @@ use web_sys::{Document, HtmlCanvasElement, WebSocket};
 
 #[wasm_bindgen(inline_js = "
 export function schedule_game_frame(callback, delay) {
+    if (window.aoeClientHealth?.frame() === false) return;
     if (delay === 0) requestAnimationFrame(callback);
     else setTimeout(() => requestAnimationFrame(callback), delay);
 }")]
@@ -117,11 +118,13 @@ pub(super) fn resize(client: &mut Client) {
     let changed = client.canvas.width() != backing[0]
         || client.canvas.height() != backing[1]
         || client.camera.viewport != viewport;
-    if client.canvas.width() != backing[0] {
-        client.canvas.set_width(backing[0]);
-    }
-    if client.canvas.height() != backing[1] {
-        client.canvas.set_height(backing[1]);
+    if !matches!(&client.renderer, GameRenderer::WebGpu(_)) {
+        if client.canvas.width() != backing[0] {
+            client.canvas.set_width(backing[0]);
+        }
+        if client.canvas.height() != backing[1] {
+            client.canvas.set_height(backing[1]);
+        }
     }
     client.camera.viewport = viewport;
     if changed {
@@ -193,10 +196,13 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let _frame = perf::Scope::new(41);
         let mut client = shared.borrow_mut();
         if let Err(error) = recovery::check(&client.renderer) {
-            match recovery::restart(&client.renderer, Some(client.camera), &error) {
-                Ok(true) => return,
-                _ => client.status = error,
+            if !matches!(
+                recovery::restart(&client.renderer, Some(client.camera), &error),
+                Ok(true)
+            ) {
+                recovery::graphics_failure(&error);
             }
+            return;
         }
         let update = perf::Scope::stage(0);
         resize(&mut client);
@@ -229,6 +235,9 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             matches!(&client.renderer, GameRenderer::WebGl(gl) if gl.frame_backlogged());
         let detailed_view =
             !controls::navigation::overview_active() && !strategic::render(&mut client);
+        if !detailed_view && let Some(native) = &mut client.native {
+            native.suspend();
+        }
         let scene = if detailed_view && !backlogged {
             #[cfg(feature = "frame-bench")]
             let _terrain = perf::Scope::stage(3);
@@ -379,13 +388,13 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 Ok(false) => {}
                 Err(error) => {
-                    if matches!(
+                    if !matches!(
                         recovery::restart(&client.renderer, Some(client.camera), &error),
                         Ok(true)
                     ) {
-                        return;
+                        recovery::graphics_failure(&error);
                     }
-                    client.status = error;
+                    return;
                 }
             }
         }

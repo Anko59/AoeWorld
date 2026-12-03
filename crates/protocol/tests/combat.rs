@@ -77,7 +77,7 @@ fn center(hp: u16) -> GameplayBuildingState {
         hp,
         max_hp: 2400,
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),

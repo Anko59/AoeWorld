@@ -1,7 +1,7 @@
 //! WebGL2 middle tier sharing the WebGPU sprite ABI and depth normalization.
 //! The parent must replace a context-bound canvas before Canvas 2D recovery.
 use crate::web::{ContourStats, InstanceUpload, Sprite, normalize_depths_with_stats};
-use wasm_bindgen::prelude::*;
+use wasm_bindgen::{JsCast, prelude::*};
 use web_sys::HtmlCanvasElement;
 
 const MAX_INSTANCE_BYTES: usize = 64 * 1024 * 1024;
@@ -15,7 +15,11 @@ extern "C" {
     #[wasm_bindgen(js_name = AoeWebGl)]
     type GlBridge;
     #[wasm_bindgen(constructor, catch, js_class = AoeWebGl)]
-    fn create(canvas: &HtmlCanvasElement, sources: &JsValue) -> Result<GlBridge, JsValue>;
+    fn create(
+        canvas: &HtmlCanvasElement,
+        sources: &JsValue,
+        draws: &JsValue,
+    ) -> Result<GlBridge, JsValue>;
     #[wasm_bindgen(method, catch)]
     fn upload(this: &GlBridge, pixels: &[u8], memory: &JsValue) -> Result<(), JsValue>;
     #[wasm_bindgen(method, catch, js_name = beginPatches)]
@@ -47,6 +51,7 @@ extern "C" {
         this: &GlBridge,
         instances: &[u8],
         contours: &[u8],
+        world_count: usize,
         black: bool,
         effects: bool,
         start: usize,
@@ -76,6 +81,12 @@ extern "C" {
     fn coverage_shaders(sources: &JsValue) -> JsValue;
 }
 
+#[wasm_bindgen(module = "/src/game_renderer/webgl/instance_draws.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = instanceDraws)]
+    fn instance_draws() -> JsValue;
+}
+
 pub struct WebGlRenderer {
     bridge: GlBridge,
     source_atlas: Vec<u8>,
@@ -89,7 +100,13 @@ pub struct WebGlRenderer {
 impl WebGlRenderer {
     /// Poll submitted work without waiting for an unfinished GPU fence.
     pub fn check_health(&self) -> Result<(), String> {
-        self.bridge.poll().map(|_| ()).map_err(error)
+        self.bridge
+            .poll()
+            .map(|_| ())
+            .map_err(|value| match value.dyn_ref::<js_sys::Error>() {
+                Some(cause) => cause.message().into(),
+                None => error(value),
+            })
     }
 
     /// Check whether a new frame must wait for drawing already in the queue.
@@ -175,8 +192,12 @@ impl WebGlRenderer {
 
     pub(super) fn new(canvas: &HtmlCanvasElement) -> Result<Self, String> {
         Ok(Self {
-            bridge: GlBridge::create(canvas, &coverage_shaders(&terrain_shaders()))
-                .map_err(error)?,
+            bridge: GlBridge::create(
+                canvas,
+                &coverage_shaders(&terrain_shaders()),
+                &instance_draws(),
+            )
+            .map_err(error)?,
             source_atlas: Vec::new(),
             stats: ContourStats::default(),
             upload: InstanceUpload::default(),
@@ -230,6 +251,7 @@ impl WebGlRenderer {
             .checked_mul(INSTANCE_BYTES)
             .filter(|bytes| *bytes <= MAX_INSTANCE_BYTES)
             .ok_or_else(|| "WebGL2 instance buffer exceeds 64 MiB".to_owned())?;
+        let world_count = Sprite::painter_start(sprites);
         let depth = normalize_depths_with_stats(sprites);
         // wasm-bindgen borrows a memory view for this synchronous import.
         // JS uploads the changed range synchronously and never retains its view.
@@ -250,6 +272,7 @@ impl WebGlRenderer {
             .render(
                 bytes,
                 bytemuck::cast_slice(&self.contours),
+                world_count,
                 black,
                 depth.effects(),
                 changed.start,

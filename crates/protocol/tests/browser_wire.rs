@@ -11,10 +11,37 @@
 //! Unit tails append the authoritative combat stance (Aggressive = 0).
 use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::{
-    BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState,
-    GameplayServerMessage, GameplayUnitState, Stockpile, UnitKind, UnitTask,
-    decode_gameplay_server, encode_gameplay_server,
+    BuildingKind, ConstructionState, GameplayBuildingState, GameplayClientMessage,
+    GameplayPlayerState, GameplayServerMessage, GameplayUnitState, Stockpile, UnitKind, UnitTask,
+    decode_gameplay_client, decode_gameplay_server, encode_gameplay_client, encode_gameplay_server,
 };
+
+#[test]
+fn browser_selection_order_tags_match_the_gameplay_codec() {
+    let fixture = include_str!("../../../browser/tests/wire/handshake.ts");
+    let gather = GameplayClientMessage::GatherSelectionOrder {
+        sequence: 1,
+        entity_ids: vec![EntityId(2)],
+        resource_id: 3,
+    };
+    let patrol = GameplayClientMessage::PatrolSelectionOrder {
+        sequence: 1,
+        entity_ids: vec![EntityId(2)],
+        destination: WorldPosition::new(8192, 8192),
+    };
+    for (name, message) in [
+        ("gatherSelectionOrder", gather),
+        ("patrolSelectionOrder", patrol),
+    ] {
+        let bytes = encode_gameplay_client(&message).unwrap();
+        let declaration = format!("export const {name} = {};", bytes[0]);
+        assert!(
+            fixture.lines().any(|line| line == declaration),
+            "{declaration}"
+        );
+        assert_eq!(decode_gameplay_client(&bytes).unwrap(), message);
+    }
+}
 
 fn hex(text: &str) -> Vec<u8> {
     text.split_whitespace()
@@ -130,7 +157,7 @@ fn browser_building_combat_fragment_matches_the_current_codec() {
         max_hp: 2400,
         last_hit: None,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -154,7 +181,7 @@ fn browser_dock_fragment_matches_current_codec() {
         player: PlayerId(0),
         kind: BuildingKind::Dock,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -190,7 +217,7 @@ fn upgraded_tower_kinds_have_current_wire_encodings() {
             los: 10,
             production_queue: vec![],
             last_hit: None,
-            gate_open: false,
+            flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
             garrison: vec![],
@@ -244,7 +271,7 @@ fn snapshot() -> GameplayServerMessage {
             production_queue: vec![],
             last_hit: None,
             age: aoe_protocol::Age::Dark,
-            gate_open: false,
+            flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
             garrison: Vec::new(),

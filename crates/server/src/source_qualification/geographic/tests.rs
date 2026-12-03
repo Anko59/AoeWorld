@@ -89,7 +89,7 @@ fn prepared_route_fixture(
         ..PreparedEnvironment::default()
     };
     let package = MapPackage::with_prepared_environment(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         Vec::new(),
         ProjectionMetadata::default(),
@@ -187,7 +187,7 @@ fn synthetic_reference_package(center: (i32, i32)) -> (MapPackage, ElevationPage
         ..PreparedEnvironment::default()
     };
     let package = MapPackage::with_prepared_environment(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         vec![source_lock()],
         ProjectionMetadata::default(),
@@ -216,6 +216,7 @@ fn persist_synthetic_reference(directory: &Path, package: &MapPackage, page: &El
         serde_json::to_vec(page).expect("synthetic source page"),
     )
     .expect("write synthetic source page");
+    super::super::tests::persist_synthetic_atlas(directory, package);
 }
 
 #[test]

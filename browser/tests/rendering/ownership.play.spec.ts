@@ -21,8 +21,8 @@ test("foreign selections show their owner and have no commands or orders", async
   await activateSyntheticMap(page, () => false);
   await freshHud(page);
   for (const [id, owner] of [
-    [1, "Player 2"],
-    [40, "Player 4"],
+    [1, "Ashford"],
+    [40, "Briarford"],
   ] as const) {
     const actor = (await actors(page)).find((a) => a.id === id);
     if (!actor) throw new Error(`Missing foreign actor ${id}`);

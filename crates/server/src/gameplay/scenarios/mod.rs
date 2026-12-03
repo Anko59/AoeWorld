@@ -1,7 +1,12 @@
 //! Server-side demo constructors using the ordinary authoritative world.
 use super::{GameWorld, GameplayService, Seed};
 
+#[cfg(test)]
+mod tests;
+
+mod combat_statistics;
 mod diplomacy;
+mod raid;
 
 impl GameplayService {
     pub fn volley_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
@@ -49,6 +54,10 @@ impl GameplayService {
     }
     pub fn vassal_defense_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
         let (world, primary) = GameWorld::vassal_defense_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
+    pub fn province_works_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::province_works_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
     /// Seed the existing geographic world off the async runtime. Its package,
@@ -185,8 +194,29 @@ impl GameplayService {
             Some(metadata),
         ))
     }
+    pub(crate) fn navy_offices_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::navy_offices_demo(seed)?;
+        let (package, _, _) = GameWorld::naval_battle_environment(seed)?;
+        let metadata = crate::gameplay_map::map_metadata(&package);
+        Ok(Self::from_world(
+            world,
+            primary,
+            Some(package.content_hash),
+            Some(metadata),
+        ))
+    }
     pub fn steward_fishing_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
         let (world, primary) = GameWorld::steward_fishing_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
+    pub(crate) fn steward_clearings_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::steward_clearings_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
+    pub(crate) fn steward_spent_fishery_demo(
+        seed: Seed,
+    ) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::steward_spent_fishery_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
     pub fn steward_throughput_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {

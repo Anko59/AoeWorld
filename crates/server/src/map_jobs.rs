@@ -1,5 +1,5 @@
 use crate::{AppState, map_store, map_worker};
-use aoe_map::{MAP_SCHEMA_VERSION, MapEstimate, MapPackage, MapRequest};
+use aoe_map::{MAP_GENERATOR_VERSION, MapEstimate, MapPackage, MapRequest};
 use map_worker::progress;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -352,15 +352,17 @@ fn launch(state: AppState, id: u64) {
                 progress::stage(&progress_state, progress::Phase::VerifyingPackage);
                 map_store::verify_stored(directory, &package).map_err(|error| error.to_string())?
             } else {
-                let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new())
+                let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new())
                     .and_then(|package| {
                         package.with_preparation_note(
                             aoe_map::PreparationNote::GeographicWorkerUnavailable,
                         )
                     })
                     .map_err(|error| error.to_string())?;
-                map_store::persist(directory.as_deref(), &package)
-                    .map_err(|error| error.to_string())?;
+                map_store::persist_cancelled(directory.as_deref(), &package, &|| {
+                    cancelled.load(Ordering::Acquire)
+                })
+                .map_err(|error| error.to_string())?;
                 package
             };
             if cancelled.load(Ordering::SeqCst) {

@@ -105,3 +105,75 @@ async fn placement_preview_rejects_a_relic_on_the_interior_tile() {
     assert_eq!(ghosts[0].visual, clear.visual.with_ghost(false));
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn fogged_sightings_draw_at_the_last_visible_position_without_targeting() {
+    use aoe_core::{Tick, TileRect, WorldPosition};
+    use aoe_protocol::{AnimalKind, AnimalState, AnimalTask, FogState};
+
+    let scene = contact_scene();
+    let mut client = client_with_backend(&scene, Some("canvas")).await;
+    client.revision = 7;
+    let tile = aoe_core::TileCoord::new(283, 602);
+    let at = WorldPosition::from_tile_center(tile).unwrap();
+    let animal = AnimalState {
+        id: EntityId(22),
+        kind: AnimalKind::Deer,
+        owner: None,
+        hp: 5,
+        position: at,
+        task: AnimalTask::Fleeing,
+        food_remaining: 140,
+        target: None,
+        facing: 4,
+        moving: true,
+        death_tick: None,
+    };
+    let relic = GroundRelic {
+        id: EntityId(23),
+        position: at,
+    };
+    let revision = client.revision;
+    for (state, seen, expected) in [(2, true, 2), (1, false, 2), (2, false, 0), (1, false, 0)] {
+        assert!(client.fog.apply(FogState {
+            revision,
+            tick: Tick(1),
+            region: TileRect::from_xywh(tile.x, tile.y, 1, 1),
+            tiles: vec![state],
+            overview: Vec::new(),
+            disabled: false,
+        }));
+        client
+            .village
+            .remember_animals(if seen { vec![animal] } else { Vec::new() });
+        let village = &mut client.village;
+        village
+            .animal_sightings
+            .refute(&client.fog, revision, &village.animals);
+        relics::sync(
+            &mut client,
+            RelicView {
+                revision,
+                ground: if seen { vec![relic] } else { Vec::new() },
+                ..RelicView::default()
+            },
+        );
+        let actual: Vec<_> = super::units(&client, &scene)
+            .into_iter()
+            .filter(|u| u.id == animal.id || u.id == relic.id)
+            .collect();
+        assert_eq!(actual.len(), expected);
+        assert!(actual.iter().all(|u| u.position == at.as_tiles()));
+        if state == 1 && !seen {
+            assert!(relics::ground(&client).is_empty());
+            assert!(client.village.animals.is_empty());
+        }
+    }
+    let final_units = super::units(&client, &scene);
+    assert!(
+        !final_units
+            .iter()
+            .any(|u| u.id == animal.id || u.id == relic.id)
+    );
+    client.canvas.remove();
+}

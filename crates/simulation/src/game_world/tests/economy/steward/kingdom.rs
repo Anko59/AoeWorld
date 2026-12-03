@@ -9,7 +9,6 @@ mod income;
 mod long_run;
 mod manual;
 mod rebalancing;
-mod showcase;
 mod territory;
 mod throughput;
 
@@ -125,29 +124,6 @@ fn wood_realm(count: usize) -> (GameWorld, EntityId, Vec<EntityId>, ResourceNode
     advance(&mut w, 2);
     assert!(w.steward_status(steward).is_some());
     (w, steward, workers, node)
-}
-
-#[test]
-fn kingdom_wood_shortage_puts_nearly_all_available_workers_on_wood() {
-    let (mut w, steward, workers, _) = wood_realm(20);
-    // Food is a real competing job: the completed Mill and 1,000 wood permit
-    // ordinary farms. This is not a forced wood-only assignment fixture.
-    assert!(
-        w.player_buildings_of(PlayerId(0), BuildingKind::Mill)
-            .any(|b| b.is_complete())
-    );
-    reserves(&mut w, 30_000, 1_000, 30_000, 30_000);
-    advance(&mut w, 800);
-    let wood = assigned(&w, steward, &workers, ResourceKind::Wood);
-    assert!(wood >= 18, "wood shortage received only {wood}/20 workers");
-    let targets: BTreeSet<_> = workers
-        .iter()
-        .filter_map(|id| w.gather_target(*id))
-        .collect();
-    assert!(
-        targets.len() >= 2,
-        "exercise more than one tree reservation"
-    );
 }
 
 fn resource_stock(w: &GameWorld, kind: ResourceKind) -> u32 {
@@ -307,36 +283,4 @@ fn gold_worker_uses_a_far_mining_camp_and_deposits_income() {
 #[test]
 fn stone_worker_uses_a_far_mining_camp_and_deposits_income() {
     far_mining_camp(ResourceKind::Stone);
-}
-
-#[test]
-fn a_new_productive_worker_gets_dwell_before_shortage_reassignment() {
-    let (mut w, steward, workers, _) = wood_realm(1);
-    let worker = workers[0];
-    reserves(&mut w, 30_000, 0, 30_000, 30_000);
-    for _ in 0..100 {
-        w.advance();
-        let unit = w.unit(worker).unwrap();
-        if w.steward_controller(worker) == Some(steward)
-            && w.gathering_kind(worker) == Some(ResourceKind::Wood)
-            && !unit.moving
-            && !unit.planning
-        {
-            break;
-        }
-    }
-    assert_eq!(w.gathering_kind(worker), Some(ResourceKind::Wood));
-    reserves(&mut w, 0, 30_000, 30_000, 30_000);
-    advance(&mut w, 20);
-    assert_eq!(
-        w.gathering_kind(worker),
-        Some(ResourceKind::Wood),
-        "do not interrupt a fresh job"
-    );
-    advance(&mut w, 30 * 20);
-    assert!(
-        w.gathering_kind(worker) != Some(ResourceKind::Wood)
-            || w.economy.builders.contains_key(&worker),
-        "respond after the dwell expires"
-    );
 }

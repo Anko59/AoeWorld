@@ -51,19 +51,20 @@ pub(in crate::gameplay) fn apply(
             if stance == aoe_protocol::DiplomaticStance::Ally {
                 world.offer_alliance(player, other)
             } else {
-                world.set_diplomatic_stance(player, other, stance)
+                world.declare_stance(player, other, stance)
             }
         }
         PendingAction::DiplomacyMessage {
             player: other,
             message,
         } => world.send_diplomacy(player, other, message),
+        PendingAction::AlliedFlare(tile) => world.signal_allies(player, tile),
         PendingAction::Tribute {
             player: other,
             market,
             resource,
             amount,
-        } => world.issue_tribute(player, other, market, resource, amount),
+        } => world.send_tribute(player, other, market, resource, amount),
         PendingAction::Relic(action) => match action {
             aoe_protocol::RelicAction::PickUp { monk, relic } => {
                 world.issue_pickup_relic(player, monk, relic)
@@ -92,16 +93,25 @@ pub(in crate::gameplay) fn apply(
         }
         PendingAction::StopSelection(ids) => world.issue_stop_selection(player, &ids),
         PendingAction::Patrol(entity_id, at) => world.issue_patrol(player, entity_id, at),
-        PendingAction::VassalDevelopment { vassal_id, enabled } => {
-            world.issue_vassal_development(player, vassal_id, enabled)
+        PendingAction::PatrolSelection(entities, at) => {
+            if world.issue_navy_patrol_selection(player, &entities, at) {
+                Ok(())
+            } else {
+                return selections::apply_each(
+                    world,
+                    player,
+                    entities.into_iter().map(|id| PendingAction::Patrol(id, at)),
+                );
+            }
         }
-        PendingAction::VassalFocus { vassal_id, focus } => {
-            let focus = match focus {
-                aoe_protocol::VassalFocus::Fortify => aoe_simulation::VassalFocus::Fortify,
-                aoe_protocol::VassalFocus::Roads => aoe_simulation::VassalFocus::Roads,
-            };
-            world.issue_vassal_focus(player, vassal_id, focus)
-        }
+        PendingAction::VassalSettings {
+            vassal_id,
+            settings: [fortification, roads, speed],
+        } => world.issue_vassal_settings(
+            player,
+            vassal_id,
+            aoe_simulation::VassalSettings::new(fortification, roads, speed),
+        ),
         PendingAction::Stance { unit_ids, stance } => world.issue_stance(player, &unit_ids, stance),
         PendingAction::Garrison {
             entity_id,
@@ -121,7 +131,13 @@ pub(in crate::gameplay) fn apply(
         PendingAction::Unload {
             transport_id,
             destination,
-        } => world.issue_unload(player, transport_id, destination),
+        } => {
+            if world.issue_navy_ferry_from_transport(player, transport_id, destination) {
+                Ok(())
+            } else {
+                world.issue_unload(player, transport_id, destination)
+            }
+        }
         PendingAction::Formation {
             unit_ids,
             formation,
@@ -338,9 +354,12 @@ pub(in crate::gameplay) fn apply(
         Err(E::StewardExists) => CommandResult::RejectedStewardExists,
         Err(E::InvalidStewardSettings) => CommandResult::RejectedInvalidStewardSettings,
         Err(E::GarrisonFull) => CommandResult::RejectedGarrisonFull,
-        Err(E::InvalidTarget | E::InvalidDiplomaticSeat | E::DiplomacyAtWar) => {
-            CommandResult::RejectedInvalidTarget
-        }
+        Err(
+            E::InvalidTarget
+            | E::InvalidVassalSettings
+            | E::InvalidDiplomaticSeat
+            | E::DiplomacyAtWar,
+        ) => CommandResult::RejectedInvalidTarget,
         Err(E::InvalidTributeAmount) => CommandResult::RejectedInvalidResource,
         Err(E::InsufficientResources) => CommandResult::RejectedInsufficientResources,
         Err(E::NotOwner) => CommandResult::RejectedNotOwner,

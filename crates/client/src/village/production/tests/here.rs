@@ -80,7 +80,11 @@ fn units_here_split_rejects_ineligible_and_pending_full_producers() {
     };
     assert_eq!(choose(&PendingTraining::default()), vec![EntityId(5)]);
     let mut pending = PendingTraining::default();
-    pending.record(1, EntityId(5), UnitKind::Militia);
+    pending.record(
+        1,
+        EntityId(5),
+        availability::training_cost(UnitKind::Militia, 0).unwrap(),
+    );
     assert!(choose(&pending).is_empty());
 }
 
@@ -96,7 +100,11 @@ fn units_here_split_reserves_resources_and_population_for_queued_and_unobserved_
         };
     let mut pending = PendingTraining::default();
     assert_eq!(choose(&buildings, &p, &pending).len(), 2);
-    pending.record(1, EntityId(1), UnitKind::Militia);
+    pending.record(
+        1,
+        EntityId(1),
+        availability::training_cost(UnitKind::Militia, 0).unwrap(),
+    );
     assert_eq!(choose(&buildings, &p, &pending).len(), 1);
     p.population_cap = 5;
     assert!(choose(&buildings, &p, &pending).is_empty());

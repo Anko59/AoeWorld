@@ -2,7 +2,7 @@
 //! between the two markers of `perf_comment::blocks`, in aligned plain text for the agent.
 use super::{
     compare::{Direction, ScenarioDiff, Status, WindowDiff},
-    numbers,
+    numbers, rows,
     verdict::{self, Beyond, Verdicts},
 };
 use crate::perf_comment::blocks::{GAME_BEGIN as MARKER, GAME_END};
@@ -153,15 +153,11 @@ impl Table {
     }
 }
 
-/// The rows of the numbers that changed: those the table names (`named` true), the others
-/// (`named` false), or all of them (`None`).
-fn changed_table(diff: &ScenarioDiff, named: Option<bool>) -> Table {
+/// The rows of the numbers that changed, for the terminal.
+fn changed_table(diff: &ScenarioDiff) -> Table {
     let mut rows = Vec::new();
     for window in &diff.windows {
         for row in &window.changed {
-            if named.is_some_and(|named| named != numbers::find(&row.path).is_some()) {
-                continue;
-            }
             // With nothing to compare with, the merge base's column is empty, not "none".
             let base = if diff.status == Status::Compared {
                 numbers::show(&row.path, row.base)
@@ -297,7 +293,7 @@ pub(super) fn terminal(page: &Page<'_>) -> String {
         if let Status::NoBase(why) | Status::NotComparable(why) = &diff.status {
             out.push_str(&format!("  not compared ({why}); this branch alone:\n"));
         }
-        let changed = changed_table(diff, None);
+        let changed = changed_table(diff);
         if !changed.rows.is_empty() {
             out.push_str(&changed.text());
         }
@@ -327,8 +323,8 @@ enum Fold {
     Nothing,
 }
 
-/// The tables of every scenario: the numbers that moved (the long tail folded), how many did not,
-/// and wall time and memory.
+/// The table of every scenario: every row of `gates/benchmark/rows.json` its windows hold, always
+/// visible; the cost rows go first when the comment is too long.
 fn full_table(page: &Page<'_>, fold: Fold) -> String {
     let mut out = String::new();
     for diff in page.diffs {
@@ -341,33 +337,7 @@ fn full_table(page: &Page<'_>, fold: Fold) -> String {
                 "Not compared ({why}); the numbers of this branch alone:\n\n"
             ));
         }
-        let named = changed_table(diff, Some(true));
-        if !named.rows.is_empty() {
-            out.push_str(&named.markdown());
-            out.push('\n');
-        }
-        // The long tail of a game that went another way stays one click away.
-        let rest = changed_table(diff, Some(false));
-        if !rest.rows.is_empty() {
-            out.push_str(&format!(
-                "<details><summary>{} more number{} changed (work per issuer, deliveries by resource, samples)</summary>\n\n{}\n</details>\n\n",
-                rest.rows.len(),
-                if rest.rows.len() == 1 { "" } else { "s" },
-                rest.markdown()
-            ));
-        }
-        let unchanged = unchanged_line(diff);
-        if !unchanged.is_empty() {
-            out.push_str(&format!("{unchanged}\n\n"));
-        }
-        let noisy = noisy_table(diff);
-        if fold == Fold::Everything && !noisy.rows.is_empty() {
-            out.push_str(
-                "<details><summary>Wall time and memory (noisy, never judged)</summary>\n\n",
-            );
-            out.push_str(&noisy.markdown());
-            out.push_str("\n</details>\n");
-        }
+        out.push_str(&rows::table(diff, page.verdicts, fold == Fold::Everything));
     }
     out
 }
@@ -410,10 +380,10 @@ fn beyond_table(verdicts: &Verdicts) -> Table {
 
 fn body(page: &Page<'_>, fold: Fold) -> String {
     let job = page.run_link.map_or_else(String::new, |link| {
-        format!("The `game-score` job of {link}: ")
+        format!("The real-map games of {link}: ")
     });
     let mut out = format!(
-        "{MARKER}\n### Game score (informational)\n\n{job}{}. Nothing here gates the pull request: the \
+        "{MARKER}\n### Real-map games (informational)\n\n{job}{}. Nothing here gates the pull request: the \
          job fails only when the game crashes or when two runs of one game differ.\n\n**Verdict**\n\n",
         title(page)
     );
@@ -439,10 +409,16 @@ fn body(page: &Page<'_>, fold: Fold) -> String {
         );
     } else {
         out.push_str(&format!(
-            "\n<details><summary>Full table: every scenario, every number that moved</summary>\n{}\n</details>\n",
+            "\n**Every row** (each cell: `dev` → this pull request, one value when they are the \
+             same, **bold** beyond the row's usual spread)\n{}",
             full_table(page, fold)
         ));
     }
+    out.push_str(&format!(
+        "\nRows: `gates/benchmark/rows.json`. [Add a row]({}): one counter in the game, one line \
+         in the file.\n",
+        rows::RECIPE
+    ));
     out.push_str("\n**How long it took**\n\n");
     for line in timing_lines(page) {
         out.push_str(&format!("- {line}\n"));

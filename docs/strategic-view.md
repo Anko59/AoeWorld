@@ -89,7 +89,7 @@ focus. Only the visible tile request is clipped to the map bounds.
 The far view has an original-art kingdom panel with held resources,
 population used/cap, recent credited deliveries, held tile area and map share, and
 living owned military/support units by type, including embarked/garrisoned units and
-commanders. Villagers, Fishing Ships and Vassals are excluded from the army.
+commanders. Villagers, Fishing Ships, trade units, unarmed transports, Stewards and Vassals are excluded from the army.
 The General token counts its soldiers; the kingdom total also counts the
 General himself. A missing economic report is shown as `?`.
 
@@ -122,15 +122,41 @@ immediately.
 
 The cockpit is an icon rail (Build, Train, Research, Trade, Stats) that opens
 one iron-framed drawer; collapsing leaves only the rail, and keyboard layer
-shortcuts keep working. Choices are icon grids cut from the pack's own interface
-art (no drop-downs). The numbers already in the top bar are not repeated: the
-Stats tab shows history charts (stockpile with each line scaled to its own
-peak, collected per minute, army by type, population against its cap). History
-is one fixed ring of 240 samples taken every 5 seconds from the cockpit report,
-about 20 minutes. Panel frames are nine-sliced from the pack's frames, so the
-art always covers its container. A session-stored choice (tab and collapse) is
-keyed by a digest of the match resume identity, so reloading the same match
-retains it without copying the private token into another storage entry.
+shortcuts keep working. The three Stats views share the parchment frame.
+
+- **Economy** shows stockpile, credited deliveries per minute, used population
+  and cap, villagers, and credited resources per villager-minute. Villager time
+  includes sheltered and embarked villagers. A zero denominator gives no rate.
+- **Military** shows replacement cost by resource, their unweighted total, and
+  living army composition. Unit losses include wildlife and cargo deaths.
+  Voluntary removals have their own series. Pick an encountered realm to see
+  observed kills and losses by stance at the time of each death.
+- **Territory** shows exact held tiles and share of the full map rectangle. The
+  ownership rules and denominator above apply to every sample.
+
+Choose the last 2, 5, 10, 20 or 60 simulation minutes, or all recorded time.
+Drag across a chart to zoom all charts to that interval. The Zoom in button
+zooms around the centre and Reset zoom returns to the selected live window.
+Each history bucket contributes its end reading. A weighted average smooths
+nearby gauge and rate readings where the history is continuous. Cumulative
+counts and the endpoints of each recorded run keep their exact readings.
+Rates use actual deliveries and time. Shaded spans indicate missing history.
+
+The server publishes an initial sample, a sample every five simulation seconds
+and a final partial interval. Deaths, deposits and villager-count changes
+update counters as they occur. A bounded queue feeds the journal writer outside
+the tick loop. Saving seals a journal prefix and saves its cursor with the
+counters. The save owns its adjacent `.statistics` directory. Restoring an
+earlier save starts a new journal and retains its own links to the sealed
+files. Deleting a save releases its links. A save moved without its
+statistics directory starts reporting at the restored tick.
+
+The drawer requests only the open view and subscribes to its tail while
+visible. Each player receives their own realm's data and witnessed encounters.
+Enemy stocks, army value and land are private. A concealed attacker or
+passenger can affect a realm's own losses without disclosing the hidden
+opponent details. The session layout is keyed by a digest of the resume
+identity so reconnecting restores the selected drawer.
 
 Research lists every technology that has a building able to teach it and is not
 yet researched; Rust reports one availability code and one candidate building per
@@ -182,6 +208,15 @@ the focus: it presses that button. These jumps preserve zoom; a saved view resto
 Missing targets stay disabled. Bookmarks and alerts clear when the world resets
 and when the client connects again.
 Typing in a form or opening a dialog suppresses these shortcuts.
+
+The alert and the selected unit or General show the active fight. A reported
+hostile impact starts a fight and subsequent impacts within 24 tiles of its
+first blow keep it active. It expires after 30 quiet simulation seconds.
+The split includes military units nearby and civilians that took or dealt
+hits and are still nearby. It uses living units' current replacement value plus observed
+losses, and current HP over the combined maximum HP of the living and lost
+participants. Value is the unweighted sum of resources. Enemy numbers cover
+visible units and observed losses. Enemy costs use standard prices independent of research.
 
 ## Units here
 

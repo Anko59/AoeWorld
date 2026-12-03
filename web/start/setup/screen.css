@@ -1,0 +1,157 @@
+/* The atlas is the centre of setup. Seats and match settings share the frame. */
+#skirmish-setup {
+  padding:clamp(16px,2.4vh,36px) clamp(18px,4vw,112px);
+  justify-content:flex-start;
+  align-items:center;
+  gap:clamp(12px,2vh,24px);
+}
+#skirmish-setup .setup-heading {
+  width:min(100%,2320px);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  margin:0;
+  text-align:left;
+}
+#skirmish-setup .setup-heading .start-wordmark {
+  width:clamp(140px,12vw,250px);
+  margin:0;
+}
+#skirmish-setup h1 { font-size:clamp(25px,2.5vw,46px); }
+#skirmish-form {
+  position:relative;
+  display:flex;
+  flex:1 0 auto;
+  flex-direction:column;
+  width:min(100%,2320px);
+  padding:clamp(14px,1.45vw,28px);
+  background:linear-gradient(125deg,#30261ce8,#211813f7);
+  border:1px solid #c0985d;
+  box-shadow:inset 0 0 0 4px #18110d,inset 0 0 0 5px #b58b515c,0 16px 70px #000b;
+}
+#skirmish-form::before {
+  content:"";
+  position:absolute;
+  inset:1px;
+  pointer-events:none;
+  border:9px solid transparent;
+  border-image:var(--ui-setup-frame,none) 9 stretch;
+}
+#skirmish-form .setup-columns {
+  flex:1;
+  grid-template-columns:clamp(230px,17vw,360px) minmax(0,1fr) clamp(220px,16vw,320px);
+  gap:clamp(14px,1.55vw,28px);
+}
+#skirmish-form :is(.colour-panel,.map-panel,.match-panel) {
+  min-width:0;
+  padding:clamp(12px,1.05vw,22px);
+  border:1px solid #9a774e;
+  background:linear-gradient(150deg,#59412833,#130e0a99);
+  box-shadow:inset 0 0 0 3px #20160f;
+}
+#skirmish-form :is(.colour-panel,.match-panel) { align-self:stretch; }
+#skirmish-form h2 { margin:0 0 12px; }
+#skirmish-form button {
+  --button-art:var(--ui-button-image,var(--button-grain));
+}
+#skirmish-form .colour-grid {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  row-gap:18px;
+}
+#skirmish-form .colour-option { font:650 14px/1.2 system-ui,sans-serif; }
+#skirmish-form .colour-swatch, #skirmish-form .colour-option input {
+  width:clamp(32px,3vw,58px);
+  height:clamp(32px,3vw,58px);
+}
+#skirmish-form .banner-preview {
+  margin-block:28px 20px;
+  padding-block:20px;
+  border-block:1px solid #97774980;
+}
+#skirmish-form .banner-preview strong { font-weight:700; font-size:22px; }
+#skirmish-form .map-panel { display:flex; flex-direction:column; }
+#skirmish-form .preset-grid { margin:0 0 14px; gap:7px; }
+#skirmish-form .map-preset { min-height:56px; padding:7px 10px; }
+#skirmish-form .map-preset strong { font-size:15px; }
+#skirmish-form .map-preset span { font-size:13px; }
+#skirmish-form .parchment-panel {
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  padding:clamp(10px,.85vw,18px);
+}
+#skirmish-form .map-heading strong { font-size:17px; }
+#skirmish-form .locator-coordinates { font:600 13px/1.3 system-ui,sans-serif; }
+#skirmish-form .locator-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+#skirmish-form #world-picker { max-width:80vh; justify-self:center; }
+#skirmish-form .locator-details {
+  display:grid;
+  grid-template-columns:max-content minmax(0,1.3fr) minmax(0,1fr);
+  gap:10px 16px;
+  padding-top:4px;
+}
+#skirmish-form .locator-tools { flex-wrap:wrap; }
+#skirmish-form .locator-tools button { --button-height:32px; --button-font-size:13px; }
+#skirmish-form :is(#skirmish-estimate,#world-picker-help) {
+  font:570 13px/1.4 system-ui,sans-serif;
+}
+#skirmish-form #map-estimate-note { font-size:12px; }
+#skirmish-form .match-panel .coordinate-row {
+  grid-template-columns:minmax(0,1fr);
+  margin:0;
+  gap:18px;
+}
+#skirmish-form .match-panel :is(label,.victory-option) {
+  font:650 15px/1.4 system-ui,sans-serif;
+}
+#skirmish-form .match-panel label span { color:var(--start-muted); font:500 13px/1.4 system-ui,sans-serif; }
+#skirmish-form .match-panel :is(select,input:not([type=checkbox])) {
+  font:600 16px/1.2 system-ui,sans-serif;
+  color:#f7e7c7;
+  background:#251b14;
+  color-scheme:dark;
+  min-height:42px;
+}
+#skirmish-form .victory-option { display:grid; grid-template-columns:auto 1fr; gap:2px 8px; margin-block:22px; }
+#skirmish-form .victory-option span { grid-column:2; }
+#skirmish-form #opponent-civilisations { color:#f3dfb5; margin-top:18px; }
+#skirmish-form .setup-actions { margin-top:18px; }
+#skirmish-form #setup-status { font:600 14px/1.3 system-ui,sans-serif; }
+#skirmish-form #setup-back { --button-height:40px; --button-font-size:14px; }
+#skirmish-form #start-game { --button-height:48px; --button-font-size:17px; }
+@media (max-width:1450px) {
+  #skirmish-form .setup-columns { grid-template-columns:minmax(190px,1fr) minmax(0,2.6fr) minmax(195px,1fr); }
+  #skirmish-form .locator-details { grid-template-columns:1fr 1fr; }
+  #skirmish-form #world-picker-help { grid-column:1 / -1; }
+  #skirmish-form .preset-grid { grid-template-columns:repeat(auto-fit,minmax(95px,1fr)); }
+}
+@media (max-height:780px) and (min-width:1021px) {
+  #skirmish-setup { padding-block:12px; gap:12px; }
+  #skirmish-setup .setup-heading .start-wordmark { width:164px; }
+  #skirmish-form { padding:14px; }
+  #skirmish-form :is(.colour-panel,.map-panel,.match-panel) { padding:12px; }
+  #skirmish-form .map-preset { min-height:40px; }
+  #skirmish-form .parchment-panel { padding-block:8px; }
+  #skirmish-form #world-picker { max-width:60vh; }
+  #skirmish-form .locator-details { grid-template-columns:max-content minmax(0,1.3fr) minmax(0,1fr); }
+  #skirmish-form #world-picker-help { grid-column:auto; }
+  #skirmish-form :is(.locator-layout,.locator-details) { gap:8px; }
+  #skirmish-form .setup-actions { margin-top:12px; padding-top:10px; }
+}
+@media (max-width:1020px) {
+  #skirmish-form .setup-columns { grid-template-columns:minmax(178px,1fr) minmax(0,2.2fr); }
+  #skirmish-form .match-panel { grid-column:1 / -1; }
+  #skirmish-form .match-panel .coordinate-row { grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+}
+@media (max-width:800px) {
+  #skirmish-form .setup-columns { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:560px) {
+  #skirmish-form .match-panel .coordinate-row,
+  #skirmish-form .locator-details { grid-template-columns:minmax(0,1fr); }
+  #skirmish-setup .setup-heading .start-wordmark { width:125px; }
+  #skirmish-form .setup-actions { gap:8px; }
+  #skirmish-form #start-game { min-width:0; }
+}

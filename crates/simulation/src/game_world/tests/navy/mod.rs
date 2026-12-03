@@ -9,9 +9,10 @@ mod healing;
 mod journeys;
 mod movement;
 mod navigation;
+mod office;
 mod overhaul;
 mod research;
-mod stats;
+mod seas;
 mod trade;
 mod transport;
 

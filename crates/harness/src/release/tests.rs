@@ -121,7 +121,7 @@ fn release_evidence_for(root: &Path, revision: &str) {
     )
     .expect("E2E report");
     fs::write(
-        root.join("reports/perf/ci.json"),
+        root.join("reports/perf/bundle.json"),
         serde_json::to_vec(
             &serde_json::json!({"revision":revision,"verdict":"PASS","dirty":false}),
         )
@@ -247,7 +247,7 @@ impl GitRuntime {
                 let path = self.root.join(if matches!(self.mutation, Mutation::E2e) {
                     "reports/e2e/pass.json"
                 } else {
-                    "reports/perf/ci.json"
+                    "reports/perf/bundle.json"
                 });
                 let mut report: Value = serde_json::from_slice(&fs::read(&path)?)?;
                 report["concurrent"] = Value::Bool(true);

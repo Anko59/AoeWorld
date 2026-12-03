@@ -1,6 +1,7 @@
 use super::{STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, TileCoord, TileRect};
+use aoe_map::LandBucket;
 
 pub(super) const FARM_DROPOFF_DISTANCE_SQUARED: u64 = 36;
 
@@ -9,6 +10,7 @@ struct PlacementSpec {
     near: TileCoord,
     max_dropoff_distance: Option<u64>,
     cursor: SiteCursor,
+    recover_delivery: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -23,6 +25,39 @@ pub(super) struct FarmRepairSite {
 }
 
 impl GameWorld {
+    /// An automatic building order must leave a managed worker's load alone
+    /// unless its own Steward is providing a depot for a stalled delivery.
+    pub(in super::super) fn steward_protects_builder_load(
+        &self,
+        worker: EntityId,
+        target: BuildingKind,
+    ) -> bool {
+        if !self.economy.stewards.automatic {
+            return false;
+        }
+        let Some(unit) = self.unit(worker) else {
+            return false;
+        };
+        let Some((steward, load)) = self.steward_controller(worker).zip(unit.carried) else {
+            return false;
+        };
+        let recovering = self.economy.stewards.ordering == Some(steward)
+            && !unit.moving
+            && !unit.planning
+            && matches!(unit.task, crate::UnitTask::Idle | crate::UnitTask::Carrying)
+            && matches!(
+                target,
+                BuildingKind::Mill | BuildingKind::LumberCamp | BuildingKind::MiningCamp
+            )
+            && target.accepts(load.kind)
+            && self
+                .economy
+                .gatherers
+                .get(&worker)
+                .is_none_or(|task| task.phase == super::super::GatherPhase::WaitingDropoff);
+        !recovering
+    }
+
     /// Fixed-size local rings, no map-wide site searches. Ordinary placement,
     /// fog, costs, path budgets and construction time remain authoritative.
     pub(super) fn steward_build_near(
@@ -41,6 +76,46 @@ impl GameWorld {
                 near,
                 max_dropoff_distance: None,
                 cursor: SiteCursor::Shared,
+                recover_delivery: false,
+            },
+            s,
+            budget,
+            work,
+        )
+    }
+
+    /// A stalled delivery needs a depot on the worker's side of the
+    /// obstruction. Continue a vacant nearby foundation before buying one.
+    pub(super) fn steward_recover_depot(
+        &mut self,
+        worker: EntityId,
+        kind: BuildingKind,
+        near: TileCoord,
+        s: &mut Snapshot,
+        budget: &mut Budget,
+        work: &mut StewardWork,
+    ) -> bool {
+        for b in &s.buildings {
+            if b.kind == kind
+                && !b.is_complete()
+                && self.economy.builders.assigned_count(b.id) == 0
+                && super::super::dropoff::ring_distance(b.footprint, near) <= 64
+                && self.steward_site_walkable(worker, b.footprint, s)
+            {
+                budget.order(work);
+                if self.issue_construct(s.player, &[worker], b.id).is_ok() {
+                    return true;
+                }
+            }
+        }
+        self.steward_build_local(
+            worker,
+            PlacementSpec {
+                kind,
+                near,
+                max_dropoff_distance: None,
+                cursor: SiteCursor::Shared,
+                recover_delivery: true,
             },
             s,
             budget,
@@ -63,6 +138,7 @@ impl GameWorld {
                 near: repair.near,
                 max_dropoff_distance: Some(FARM_DROPOFF_DISTANCE_SQUARED),
                 cursor: SiteCursor::Farm(repair.farm),
+                recover_delivery: false,
             },
             s,
             budget,
@@ -84,6 +160,7 @@ impl GameWorld {
             near,
             max_dropoff_distance,
             cursor,
+            recover_delivery,
         } = site;
         if !s.complete {
             return false;
@@ -96,13 +173,18 @@ impl GameWorld {
             return false;
         }
         let side = kind.rules().side;
-        // A pending camp already serves this work area; do not build duplicates.
+        // Cargo recovery already offered vacant foundations through ordinary
+        // construction. Only an attended camp in reach can still serve it.
         if kind != BuildingKind::Farm
             && kind != BuildingKind::House
             && s.buildings.iter().any(|b| {
                 b.kind == kind
                     && super::super::dropoff::ring_distance(b.footprint, near)
                         <= max_dropoff_distance.unwrap_or(64)
+                    && (!recover_delivery
+                        || (!b.is_complete()
+                            && self.economy.builders.assigned_count(b.id) != 0
+                            && self.steward_depot_reachable(worker, b.footprint, s)))
             })
         {
             return false;
@@ -150,6 +232,24 @@ impl GameWorld {
             }
         }
         false
+    }
+
+    fn steward_depot_reachable(&self, worker: EntityId, depot: TileRect, s: &Snapshot) -> bool {
+        let Some(unit) = self.unit(worker) else {
+            return false;
+        };
+        let Some(bucket) = LandBucket::for_radius(unit.kind.collision_radius()) else {
+            return false;
+        };
+        let from = self.route_origin(unit.kind, unit.position).tile_floor();
+        let contacts: Vec<_> = super::super::placement::perimeter(depot)
+            .into_iter()
+            .filter(|&tile| self.tile_passable(tile) && s.home.connects_contact(from, tile))
+            .collect();
+        !contacts.is_empty()
+            && self
+                .land_reachable_each(s.player, bucket, from, &contacts)
+                .is_ok_and(|reachable| reachable.contains(&true))
     }
 
     /// The builder can walk to the site without leaving the territory.

@@ -1,16 +1,12 @@
 //! Resolve overlaps between standing actors and nearby footprint-sorted sprites.
 use super::*;
-use bounds::{
-    ROCK_HALF_EXTENT, bridge_deck, building_depth, building_half_extent, footprint_depth,
-};
-use std::collections::HashMap;
+use bounds::{ROCK_HALF_EXTENT, bridge_deck, building_half_extent, footprint_depth};
+use std::collections::{BTreeMap, HashMap};
 
 /// Cell side, in tiles, of the lookup that keeps the scan off distant buildings.
 const CELL: f64 = 8.0;
 /// Allow sprite overlap around the footprint while keeping queries local.
 const REACH: f64 = 3.0;
-/// Half side, in tiles, of the box a corpse covers.
-const CORPSE_REACH: f64 = 1.0;
 /// Tie-break above the building so the actor wins the equal-depth comparison.
 const MARGIN: f64 = 0.01;
 
@@ -19,8 +15,6 @@ struct Footprint {
     lower: [f64; 2],
     upper: [f64; 2],
     depth: f64,
-    /// A corpse covers every actor standing within its box, not just before it.
-    beside: bool,
 }
 
 #[derive(Default)]
@@ -33,34 +27,43 @@ fn cell(value: f64) -> i32 {
 }
 
 impl Fronts {
-    pub(super) fn new(art: &GameArt, units: &[SceneUnit], resources: &[SceneResource]) -> Self {
+    pub(super) fn new(
+        art: &GameArt,
+        units: &[SceneUnit],
+        resources: &[SceneResource],
+        foundation_depths: &BTreeMap<aoe_core::EntityId, f64>,
+    ) -> Self {
         let mut fronts = Self::default();
         for unit in units {
-            if unit.kind.is_corpse() {
-                let base =
-                    crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
-                fronts.insert(Footprint {
-                    lower: unit.position.map(|v| v - CORPSE_REACH),
-                    upper: unit.position.map(|v| v + CORPSE_REACH),
-                    depth: base + super::bounds::CORPSE_CEILING,
-                    beside: true,
-                });
+            if unit.visual.ghost() {
                 continue;
             }
-            if unit.kind.building_side().is_none()
-                || unit.visual.ghost()
-                || bridge_deck(*unit)
-                || unit.kind.building_id() == Some(50)
-            {
-                continue;
-            }
-            let id = unit.kind.oriented_building_id(unit.facing);
-            let art = art.compositions.iter().find(|b| Some(b.unit_id) == id);
-            fronts.insert_footprint(
-                unit.position,
-                building_half_extent(*unit, art),
-                building_depth(*unit, art),
-            );
+            // Rubble lies on the ground and never hides an actor.
+            let half = if unit.kind.imported_building() {
+                let Some(half) = unit.visual.building_half_size() else {
+                    continue;
+                };
+                if unit.kind.imported_corpse() && !unit.visual.moving() {
+                    continue;
+                }
+                half
+            } else {
+                if unit.kind.building_side().is_none()
+                    || bridge_deck(*unit)
+                    || unit.kind.building_id() == Some(50)
+                    || super::village::lies_flat(art, *unit)
+                {
+                    continue;
+                }
+                let id = unit.kind.oriented_building_id(unit.facing);
+                let art = art.compositions.iter().find(|b| Some(b.unit_id) == id);
+                building_half_extent(*unit, art)
+            };
+            let depth = footprint_depth(unit.position, f64::from(unit.elevation_meters), half);
+            let depth = foundation_depths
+                .get(&unit.id)
+                .map_or(depth, |&ground| depth.max(ground));
+            fronts.insert_footprint(unit.position, half, depth);
         }
         for &rock in resources.iter().filter(|r| r.kind == SceneResource::ROCK) {
             if !environment::present(art, rock) && scenery::frame(art, rock).is_none() {
@@ -80,14 +83,12 @@ impl Fronts {
             lower: [0, 1].map(|axis| center[axis] - half[axis]),
             upper: [0, 1].map(|axis| center[axis] + half[axis]),
             depth,
-            beside: false,
         });
     }
 
     fn insert(&mut self, entry: Footprint) {
-        let reach = if entry.beside { 0.0 } else { REACH };
-        let (x0, x1) = (cell(entry.lower[0] - reach), cell(entry.upper[0] + reach));
-        let (y0, y1) = (cell(entry.lower[1] - reach), cell(entry.upper[1] + reach));
+        let (x0, x1) = (cell(entry.lower[0] - REACH), cell(entry.upper[0] + REACH));
+        let (y0, y1) = (cell(entry.lower[1] - REACH), cell(entry.upper[1] + REACH));
         for x in x0..=x1 {
             for y in y0..=y1 {
                 self.cells.entry([x, y]).or_default().push(entry);
@@ -108,14 +109,6 @@ impl Fronts {
             if (0..2).any(|axis| {
                 position[axis] < b.lower[axis] - REACH || position[axis] > b.upper[axis] + REACH
             }) {
-                continue;
-            }
-            if b.beside {
-                if (0..2)
-                    .all(|axis| position[axis] >= b.lower[axis] && position[axis] <= b.upper[axis])
-                {
-                    floor = floor.max(b.depth + MARGIN);
-                }
                 continue;
             }
             // Classify feet against the footprint in the ground plane. Height

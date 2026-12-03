@@ -1,8 +1,11 @@
-import { bindResearchTooltip, updateResearchTooltip } from '/interface/dom/research-tooltip.js';
+import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { artReady, entityIcon, icon, playerTint } from '/interface/ui-art.js';
 import { renderSelectionIcons } from '/interface/selection-grid.js';
+import { playerLabel } from '/interface/diplomacy/civilisations.js';
 import { gridKeys } from './layout.js';
+
+export { escapeMarkup } from '/interface/selection-grid.js';
 
 export const byId = id => document.getElementById(id);
 export const show = (id, visible) => set(byId(id), 'hidden', !visible);
@@ -40,7 +43,10 @@ export function selectionCard() {
   return (card, selected) => {
     const { type, kind, count, first } = card;
     const health = count === 1 && card.hp != null;
-    for (const key of ['name', 'owner', 'task', 'load']) text('selection-' + key, card[key] ?? '');
+    for (const key of ['name', 'task', 'load']) text('selection-' + key, card[key] ?? '');
+    const player = first?.player >= 0 && selected.every(actor => actor.player === first.player)
+      ? first.player : undefined;
+    playerLabel(byId('selection-owner'), card.owner ?? '', player);
     renderFields({
       selection: { 'data-count': count, 'data-kind': kind ?? '', 'data-owned': Boolean(card.owned), 'data-type': type },
       'selection-empty': { hidden: Boolean(count) },
@@ -67,8 +73,8 @@ export function selectionCard() {
 }
 
 export function commandSlots(commands, page = 0) {
-  const last = commands.some(command => command.page === 1) ? 1 : 0;
-  page = Math.min(page, last);
+  const last = commands.reduce((last, command) => Math.max(last, command.page), 0);
+  page = Math.max(0, Math.min(page, last));
   const slots = Array.from(gridKeys, cell => commands.find(command =>
     command.page === page && command.cell === cell));
   return { slots, page };
@@ -88,7 +94,7 @@ export function commandButtons() {
     const signature = JSON.stringify([artLoaded, entry.icon, entry.label, entry.key, entry.badge, entry.glyph, entry.cost, hasNote, entry.batch]);
     if (button.dataset.artKey !== signature) {
       button.innerHTML = (entry.icon ? drawIcon(entry.icon) : '') +
-        '<span class="command-label"></span><kbd></kbd><span class="trade-side" hidden></span>' +
+        '<span class="command-label"></span><kbd class="button-corner-key"></kbd><span class="trade-side" hidden></span>' +
         (entry.batch ? '<b class="train-batch" aria-hidden="true">×5</b>' : '') +
         (hasNote ? '<small class="command-note"></small>' : '') +
         (entry.glyph ? '<span class="command-page-arrow" aria-hidden="true"></span>' : '');
@@ -107,15 +113,11 @@ export function commandButtons() {
     set(button, 'disabled', Boolean(entry.disabled));
     const title = [entry.label, entry.cost, entry.reason, entry.key].filter(Boolean).join(' · ');
     attribute(button, 'aria-label', entry.name ?? entry.label);
-    if (entry.tooltip) {
-      // Research cards describe the technology in a popover; the title keeps the
-      // cost and requirement text (hidden only while the popover is open).
-      if (!button.dataset.tooltip) { button.dataset.tooltip = '1'; bindResearchTooltip(button); }
-      updateResearchTooltip(button, [entry.label.replace(/^Research /, ''), entry.tooltip, entry.reason].filter(Boolean).join(' · '), entry.title ?? title);
-    } else {
-      set(button, 'title', entry.title ?? title);
-      attribute(button, 'aria-description', [entry.cost, entry.reason].filter(Boolean).join(' · '));
-    }
+    const detail = entry.tooltip
+      ? [entry.label.replace(/^Research /, ''), entry.tooltip, entry.reason].filter(Boolean).join(' · ')
+      : '';
+    updateButtonTooltip(button, detail, entry.title ?? title);
+    if (!detail) attribute(button, 'aria-description', [entry.cost, entry.reason].filter(Boolean).join(' · '));
     if (entry.key !== undefined) attribute(button, 'aria-keyshortcuts', entry.escape ? entry.key + ' Escape' : entry.key);
     if (entry.pressed !== undefined) attribute(button, 'aria-pressed', entry.pressed);
     if (entry.price !== undefined) attribute(button, 'data-price', entry.price);
@@ -128,7 +130,7 @@ export function commandGrid(dispatch) {
   const unavailable = document.createElement('div');
   unavailable.hidden = true;
   host.after(unavailable);
-  let entries = [], deleteEntry, hiddenIds = '';
+  let entries = [], deleteEntry, escapeEntry, hiddenIds = '';
   const emptyCells = Array.from(gridKeys, () => {
     const empty = document.createElement('span');
     empty.className = 'empty-command';
@@ -147,6 +149,7 @@ export function commandGrid(dispatch) {
     update(commands, page) {
       const layout = commandSlots(commands.filter(command => !command.hidden), page);
       deleteEntry = commands.find(command => command.key === 'Delete');
+      escapeEntry = commands.find(command => command.escape);
       const moved = layout.slots.some((entry, index) => entry?.id !== entries[index]?.id);
       entries = layout.slots;
       const next = entries.map((entry, index) => entry ? renderButton(entry) : emptyCells[index]);
@@ -167,7 +170,8 @@ export function commandGrid(dispatch) {
     key(event) {
       const key = event.key.toUpperCase();
       const entry = entries.find(command => command && (command.key.toUpperCase() === key ||
-        (command.escape && key === 'ESCAPE'))) ?? (key === 'DELETE' ? deleteEntry : undefined);
+        (command.escape && key === 'ESCAPE'))) ??
+        (key === 'DELETE' ? deleteEntry : key === 'ESCAPE' ? escapeEntry : undefined);
       if (!entry) return false;
       event.preventDefault();
       if (!entry.disabled) dispatch(entry.order, event.shiftKey);

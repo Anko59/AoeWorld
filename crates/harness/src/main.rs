@@ -26,7 +26,6 @@ mod native;
 mod perf;
 mod perf_comment;
 mod perf_hardware;
-mod perf_micro;
 mod perf_pressure;
 mod perf_scale;
 mod perf_size;
@@ -45,6 +44,8 @@ mod repo_policy;
 mod resources;
 mod review;
 mod roadmap;
+#[cfg(any(test, feature = "save-upgrade"))]
+mod save_upgrade;
 mod sdk_python;
 mod ship;
 mod timeline;

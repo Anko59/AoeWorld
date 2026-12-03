@@ -4,12 +4,12 @@ use crate::game_world::{
     Age, BuildingKind, ConstructionState, GameBuilding, GameUnit, GameWorldError, HitRecord,
     PlayerEconomy, ProductionEntry, RallyPoint,
 };
-use crate::game_world::{AnimalKind, Facing, StewardSettings, VassalFocus};
+use crate::game_world::{AnimalKind, Facing, StewardSettings, VassalSettings};
 use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 41;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 60;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -19,8 +19,10 @@ pub struct WorldSnapshot {
     pub fog_disabled: bool,
     pub hp_quarters: Vec<u8>,
     pub players: Vec<PlayerEconomy>,
+    pub(crate) civilisations: Vec<(PlayerId, crate::civilisation::CivilisationRules)>,
     pub(crate) stances: Vec<super::super::diplomacy::StanceRecord>,
     pub(crate) diplomacy_history: super::super::diplomacy::History,
+    pub(crate) flares: super::super::diplomacy::SavedFlares,
     pub(crate) conquests: super::super::diplomacy::Conquests,
     pub(crate) alliance_offers: Vec<(PlayerId, PlayerId)>,
     /// Last damage tick for each unordered pair of seats that fought.
@@ -32,7 +34,10 @@ pub struct WorldSnapshot {
     pub buildings: Vec<BuildingRecord>,
     pub(crate) dispatch_sites: Vec<(EntityId, Option<EntityId>)>,
     pub(crate) dispatch_cursor: Option<EntityId>,
+    pub(crate) office_income: super::super::office::OfficeIncome,
     pub units: Vec<UnitRecord>,
+    pub(crate) offices: Vec<crate::Office>,
+    pub(crate) navy: super::super::navy::FleetCheckpoint,
     pub formations: Vec<FormationRecord>,
     pub animals: Vec<AnimalRecord>,
     pub(crate) relics: super::super::relics::Relics,
@@ -43,6 +48,9 @@ pub struct WorldSnapshot {
     pub(crate) building_memory: Vec<BuildingMemoryRecord>,
     /// Per player, the last seen amount of each changed resource node.
     pub(crate) resource_memory: Vec<(PlayerId, Vec<(u64, u16)>)>,
+    pub(crate) next_projectile: u64,
+    pub(crate) projectiles: Vec<crate::Projectile>,
+    pub(crate) combat_records: super::super::match_statistics::CombatCheckpoint,
 }
 
 /// A player's last sight of foreign buildings, including unseen destruction.
@@ -99,10 +107,7 @@ pub enum Management {
         /// Presence marks an owner march, and the flag records attack-move.
         owner_march: Option<bool>,
     },
-    Vassal {
-        development: bool,
-        focus: VassalFocus,
-    },
+    Vassal(VassalSettings),
 }
 
 impl WorldSnapshot {
@@ -117,6 +122,7 @@ impl WorldSnapshot {
             && self.next_entity_id == self.hp_quarters.len() as u64
             && self.units.iter().all(|u| ordinary_id(u.unit.id))
             && self.buildings.iter().all(|b| ordinary_id(b.id))
+            && self.combat_records.valid_ids(ordinary_id)
             && self.animals.iter().all(|a| {
                 a.hp_quarters < 4
                     && (ordinary_id(a.id) || (HERD_RECRUIT_ID_START..recruit_end).contains(&a.id.0))
@@ -140,6 +146,7 @@ pub struct BuildingRecord {
     pub last_hit: Option<HitRecord>,
     pub work_done: u64,
     pub work_total: u64,
+    pub construction_paid: crate::Stockpile,
     pub hp: u16,
     pub max_hp: u16,
     pub los: u8,
@@ -166,6 +173,7 @@ impl From<&GameBuilding> for BuildingRecord {
             last_hit: building.last_hit,
             work_done: building.work_done,
             work_total: building.work_total,
+            construction_paid: building.construction_paid,
             hp: building.hp,
             max_hp: building.max_hp,
             los: building.los,
@@ -193,6 +201,7 @@ impl BuildingRecord {
             last_hit: self.last_hit,
             work_done: self.work_done,
             work_total: self.work_total,
+            construction_paid: self.construction_paid,
             hp: self.hp,
             max_hp: self.max_hp,
             los: self.los,
@@ -215,10 +224,10 @@ pub struct UnitRecord {
     pub(crate) swing_started: Option<u64>,
     pub(crate) scalar_attack_move: Option<WorldPosition>,
     pub(crate) patrol: Option<[WorldPosition; 2]>,
-    /// The resource node and farm this worker was working.
+    /// The resource or farm this worker was working, or a delivery-only trip.
     pub gather: Option<(u64, Option<EntityId>)>,
-    /// The foundation this villager was building.
-    pub build: Option<EntityId>,
+    /// The building this villager was working on and whether Works assigned the repair.
+    pub build: Option<(EntityId, bool)>,
     /// The building this unit was sheltering in.
     pub garrison_in: Option<EntityId>,
     /// The scalar movement destination of a unit outside formations.
@@ -258,14 +267,20 @@ pub struct RestoreReport {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SnapshotError {
+    #[error("the snapshot contains invalid in-flight projectiles")]
+    Projectiles,
     #[error("the snapshot is from an unsupported version")]
     Version,
     #[error("invalid herd recovery records")]
     Recovery,
     #[error("invalid saved diplomacy records")]
     Diplomacy,
+    #[error("invalid saved civilisation rules")]
+    Civilisation,
     #[error("invalid saved entity identities")]
     EntityIds,
+    #[error("invalid saved office records")]
+    Offices,
     #[error("invalid saved production queue")]
     Production,
     #[error("the world already holds units or buildings")]

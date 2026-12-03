@@ -33,13 +33,14 @@ pub use environment::{
     MAX_HYDROLOGY_EVIDENCE_SAMPLES_PER_AXIS, MAX_RIVER_SEGMENTS_PER_PAGE, MAX_RIVER_WIDTH_UNITS,
     MAX_WADEABLE_WIDTH_UNITS, MAX_WATER_CORRECTION_BYTES, MAX_WATER_CORRECTIONS,
     MIN_RIVER_WIDTH_UNITS, MODELLING_GRID_LIMIT, ModernLandCoverPage, OverviewFieldAxes,
-    OverviewHydrologyMode, PotentialBiomePage, PreparedEnvironment, PyramidLevel, RiverSegment,
-    VECTOR_HYDROLOGY_SOURCE_LOCKS, WATER_CORRECTION_SCHEMA_VERSION,
-    WATER_CORRECTION_TARGET_YEAR_CE, WORLD_COVER_OBSERVATION_YEAR, WaterCorrectionDocument,
-    WaterCorrectionOperation, WaterCorrectionProjection, WaterCorrectionVertex, WaterFlowDirection,
-    WaterModelProvenance, WaterPage, is_hydrorivers_lock, is_vector_hydrology_lock,
-    ordered_biome_page_root, ordered_hydrology_page_root, ordered_modern_land_cover_page_root,
-    ordered_page_root, ordered_water_page_root, overview_base_lock_count,
+    OverviewHydrologyMode, PotentialBiomePage, PreparedEnvironment, PyramidLevel,
+    RIVER_DENSITY_PREPROCESSING, RiverSegment, VECTOR_HYDROLOGY_SOURCE_LOCKS,
+    WATER_CORRECTION_SCHEMA_VERSION, WATER_CORRECTION_TARGET_YEAR_CE, WORLD_COVER_OBSERVATION_YEAR,
+    WaterCorrectionDocument, WaterCorrectionOperation, WaterCorrectionProjection,
+    WaterCorrectionVertex, WaterFlowDirection, WaterModelProvenance, WaterPage,
+    is_hydrorivers_lock, is_vector_hydrology_lock, ordered_biome_page_root,
+    ordered_hydrology_page_root, ordered_modern_land_cover_page_root, ordered_page_root,
+    ordered_water_page_root, overview_base_lock_count,
 };
 pub use land_use::{
     HistoricalCoverage, HistoricalLandUseObservation, HistoricalLandUsePage,
@@ -62,11 +63,18 @@ pub use overlay::{
     RESOURCE_OVERLAY_SCHEMA_VERSION, ResourceChange, ResourceOverlay, ResourceOverlayError,
     ResourceOverlaySnapshot,
 };
+pub use package::provinces::{
+    ChunkRun, CrossingKind, MAX_PROVINCE_ATLAS_BYTES, MAX_PROVINCE_VIEW_BYTES, Province,
+    ProvinceAtlas, ProvinceCrossing, ProvinceFileError, ProvinceLabel, ProvinceLayout,
+    ProvinceNeighbor, ProvinceView,
+};
 pub use package::{
     EnvironmentalProvenance, LayerProvenance, MapPackage, MapPackageError, PreparationNote,
     ProjectionMetadata, SourceLock, VerticalDatum,
 };
-pub use request::{MapEstimate, MapRequest, MapRequestError, Ratio, ReconstructionProfile};
+pub use request::{
+    MapEstimate, MapRequest, MapRequestError, Ratio, ReconstructionProfile, WHOLE_WORLD_SIDE_METERS,
+};
 pub use terrain::{
     Chunk, DecorationFamily, EcologicalPalette, EdgePassability, GroundMaterial,
     LandscapeAppearance, LandscapeChunk, LandscapeDecoration, LandscapePoint, LandscapePolicy,
@@ -80,7 +88,10 @@ pub use wire::{CHUNK_FORMAT_VERSION, CompactChunk, CompactChunkError, MAX_DECODE
 pub const CHUNK_TILES: i32 = 32;
 /// The only package schema. Before v1.0 formats change in place: there is no
 /// reader for earlier schemas and local packages are regenerated instead.
-pub const MAP_SCHEMA_VERSION: u16 = 1;
+pub const MAP_SCHEMA_VERSION: u16 = 2;
+/// Generator namespace used by existing terrain inputs. Package layout has
+/// its own version and does not change the terrain geography key.
+pub const MAP_GENERATOR_VERSION: u16 = 1;
 pub const GAME_TILE_METERS: u32 = 2;
 pub const ELEVATION_LEVEL_CENTIMETERS: i32 = 100;
 pub const REFERENCE_WALK_METERS_PER_SECOND_NUMERATOR: u32 = 7;

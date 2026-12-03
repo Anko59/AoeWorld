@@ -3,6 +3,35 @@ use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
+fn native_architecture_ghost_uses_normal_art_at_half_alpha_without_occluding() {
+    let mut art = art();
+    let slot = art.actors.len();
+    art.actors.push(vec![art.compositions[0].parts[0].frame]);
+    art.actor_rows.resize(slot + 1, 1);
+    let mut hall = unit(SceneUnitKind::imported_actor(slot as u16, false, true).unwrap());
+    hall.visual =
+        hall.visual
+            .with_building_size([4, 4])
+            .with_owner(Some([65, 145, 245]), false, false);
+    let draw = |unit| super::super::world_sprite_frames(&art, &[], &[], &[unit], camera(), 0);
+    let normal = draw(hall);
+    let (body, frame, _, _) = normal.last().unwrap();
+    assert_ne!(body.pages[3] & Sprite::OCCLUDER, 0);
+    for (valid, colour) in [(true, [1.0, 1.0, 1.0, 0.5]), (false, [3.0, 0.2, 0.2, 0.5])] {
+        let ghost = draw(SceneUnit {
+            visual: hall.visual.with_ghost(valid),
+            ..hall
+        });
+        assert_eq!(ghost.len(), 1);
+        let (sprite, actual, _, _) = ghost[0];
+        assert_eq!(actual.atlas, frame.atlas);
+        assert_eq!(sprite.color, colour);
+        assert_eq!(sprite.pages[3] & Sprite::OCCLUDER, 0);
+        assert!(sprite.has_painter_order());
+    }
+}
+
+#[wasm_bindgen_test]
 fn placement_ghost_preserves_native_parts_and_tints_only_invalid_sites() {
     let art = art();
     let mut original = unit(SceneUnitKind::TownCenter);

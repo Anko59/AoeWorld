@@ -3,7 +3,9 @@ use aoe_core::{EntityId, PlayerId, TileCoord};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::borrow::Cow;
 
-pub use aoe_core::{DiplomacyEntry, DiplomacyMessage, DiplomaticStance, MAX_DIPLOMACY_LOG};
+pub use aoe_core::{
+    DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomaticStance, MAX_DIPLOMACY_LOG,
+};
 
 pub const MAX_DIPLOMACY_NAME: usize = 96;
 
@@ -31,6 +33,24 @@ pub struct AlliedMarket {
     pub tile: TileCoord,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct AlliedFlare {
+    pub player: PlayerId,
+    pub tile: TileCoord,
+    pub expires_at: u64,
+}
+
+/// A public score and the seat's membership of an alliance network.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ScoreboardSeat {
+    pub player: PlayerId,
+    pub team: PlayerId,
+    pub toward_viewer: DiplomaticStance,
+    pub surrendered: bool,
+    /// Military, economy, technology, society. Total is their sum.
+    pub points: [u32; 4],
+}
+
 #[derive(Clone, Default, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct DiplomacyView {
     pub revision: u64,
@@ -44,6 +64,10 @@ pub struct DiplomacyView {
     #[serde(deserialize_with = "bounded_log")]
     pub log: Vec<DiplomacyEntry>,
     pub surrendered_to: Option<PlayerId>,
+    #[serde(deserialize_with = "bounded_scoreboard")]
+    pub scoreboard: Vec<ScoreboardSeat>,
+    #[serde(deserialize_with = "bounded_flares")]
+    pub flares: Vec<AlliedFlare>,
 }
 
 impl DiplomacyView {
@@ -71,11 +95,22 @@ impl DiplomacyView {
                 entry.id != 0
                     && entry.from != entry.to
                     && (entry.from == self.viewer || entry.to == self.viewer)
-                    && (entry.message == DiplomacyMessage::Surrender
-                        || entry.message.valid_request())
+                    && entry.message.valid_entry()
             })
             && self.surrendered_to != Some(self.viewer)
             && self.seats.len() <= MAX_ECONOMY_PLAYERS
+            && (self.scoreboard.is_empty()
+                || (self.scoreboard.len() == self.seats.len()
+                    && self
+                        .scoreboard
+                        .iter()
+                        .zip(&self.seats)
+                        .all(|(score, seat)| {
+                            score.player == seat.player
+                                && self.seat(score.team).is_some()
+                                && (score.player != self.viewer
+                                    || score.toward_viewer == DiplomaticStance::Ally)
+                        })))
             && self.markets.len() <= MAX_RETAINED_BUILDINGS
             && self
                 .seats
@@ -92,6 +127,17 @@ impl DiplomacyView {
                     && market.tile.x >= 0
                     && market.tile.y >= 0
                     && self.stance(market.player) == DiplomaticStance::Ally
+            })
+            && self.flares.len() <= MAX_ECONOMY_PLAYERS
+            && self
+                .flares
+                .windows(2)
+                .all(|pair| pair[0].player < pair[1].player)
+            && self.flares.iter().all(|flare| {
+                flare.tile.x >= 0
+                    && flare.tile.y >= 0
+                    && flare.expires_at > 0
+                    && self.stance(flare.player) == DiplomaticStance::Ally
             })
     }
 }
@@ -123,4 +169,12 @@ fn bounded_markets<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<AlliedMarket>,
 
 fn bounded_log<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<DiplomacyEntry>, D::Error> {
     bounded::<D, _, MAX_DIPLOMACY_LOG>(d)
+}
+
+fn bounded_scoreboard<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ScoreboardSeat>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
+}
+
+fn bounded_flares<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<AlliedFlare>, D::Error> {
+    bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
 }

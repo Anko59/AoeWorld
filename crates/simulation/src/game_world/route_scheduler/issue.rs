@@ -118,8 +118,10 @@ impl GameWorld {
         kind: UnitKind,
         player: PlayerId,
     ) -> bool {
-        !kind.is_naval()
-            && !super::far_route(planner.origin(), planner.destination())
+        if kind.is_naval() {
+            return self.naval_route_disconnected(planner.origin(), planner.destination());
+        }
+        !super::far_route(planner.origin(), planner.destination())
             && aoe_map::LandBucket::for_radius(kind.collision_radius())
                 .is_some_and(|bucket| self.near_route_disconnected(player, bucket, planner))
     }

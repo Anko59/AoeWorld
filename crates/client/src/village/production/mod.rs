@@ -12,7 +12,7 @@ pub(crate) mod here;
 #[derive(Clone, Default)]
 pub(crate) struct PendingTraining {
     // Accepted requests remain reserved until the resulting tick arrives.
-    entries: Vec<(u64, EntityId, Option<u64>, UnitKind)>,
+    entries: Vec<(u64, EntityId, Option<u64>, Stockpile)>,
     observed: u64,
 }
 impl PendingTraining {
@@ -26,9 +26,9 @@ impl PendingTraining {
     pub fn count(&self, id: EntityId) -> usize {
         self.entries.iter().filter(|entry| entry.1 == id).count()
     }
-    pub fn record(&mut self, sequence: u64, id: EntityId, kind: UnitKind) {
+    pub fn record(&mut self, sequence: u64, id: EntityId, price: Stockpile) {
         if self.can_send() {
-            self.entries.push((sequence, id, None, kind));
+            self.entries.push((sequence, id, None, price));
         }
     }
     pub fn acknowledge(
@@ -54,17 +54,14 @@ impl PendingTraining {
     fn unspent(&self, mut stockpile: Stockpile) -> Stockpile {
         for entry in &self.entries {
             if entry.2.is_none_or(|tick| tick > self.observed) {
-                subtract(
-                    &mut stockpile,
-                    availability::training_cost(entry.3).unwrap_or_default(),
-                );
+                subtract(&mut stockpile, entry.3);
             }
         }
         stockpile
     }
 
     pub fn resident_bytes(&self) -> usize {
-        self.entries.capacity() * std::mem::size_of::<(u64, EntityId, Option<u64>, UnitKind)>()
+        self.entries.capacity() * std::mem::size_of::<(u64, EntityId, Option<u64>, Stockpile)>()
     }
 }
 
@@ -267,7 +264,7 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
     else {
         return;
     };
-    let Some(cost) = availability::training_cost(kind) else {
+    let Some(cost) = availability::training_cost(kind, player.researched) else {
         return;
     };
     let mut stockpile = client.village.pending_training.unspent(player.stockpile);
@@ -289,7 +286,7 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
         client
             .village
             .pending_training
-            .record(sequence, building_id, kind);
+            .record(sequence, building_id, cost);
         subtract(&mut stockpile, cost);
     }
     if building_ids.is_empty() {

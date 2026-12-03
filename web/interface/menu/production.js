@@ -1,7 +1,7 @@
 import { artReady, entityIcon, icon } from '/interface/ui-art.js';
 import { autoFit } from '/interface/selection-grid.js';
-import { buildingKinds, names, techIds, techKinds, techName, trainingKinds } from './catalog.js';
-import { byId, renderFields, show } from './render.js';
+import { buildingKind, names, techArt, techTitle, unitKind } from './catalog.js';
+import { byId, escapeMarkup, renderFields, show } from './render.js';
 
 export function shelterRows(send) {
   const occupants = byId('garrison-units');
@@ -23,7 +23,7 @@ export function shelterRows(send) {
       let markup = '';
       for (let at = 4; at < values.length; at += 4) {
         const [id, unit, hp, maxHp] = values.slice(at, at + 4);
-        const kind = trainingKinds[unit], label = `Ungarrison ${names[kind]} · ${hp} / ${maxHp} HP`;
+        const kind = unitKind(unit), label = escapeMarkup(`Ungarrison ${names[kind] ?? "unit"} · ${hp} / ${maxHp} HP`);
         markup += `<button type="button" data-unit-id="${id}" title="${label}" aria-label="${label}">${entityIcon(kind)}</button>`;
       }
       renderFields({ 'garrison-units': { innerHTML: markup } });
@@ -33,12 +33,12 @@ export function shelterRows(send) {
 }
 
 function entryName(kind) {
-  return kind < 0 ? techName(techKinds[-kind - 1]) : names[trainingKinds[kind]];
+  return kind < 0 ? techTitle(-kind - 1) : names[unitKind(kind)] ?? "Civilisation unit";
 }
 
 function queueIcon([low, high, kind], building, progressId) {
-  const name = entryName(kind);
-  const art = kind < 0 ? icon('technologies', techIds[-kind - 1], 'technology') : entityIcon(trainingKinds[kind]);
+  const name = escapeMarkup(entryName(kind));
+  const art = kind < 0 ? icon('technologies', techArt(-kind - 1), 'technology') : entityIcon(unitKind(kind));
   const progress = progressId ? `<progress id="${progressId}" max="100" value="0" aria-label="${name} progress"></progress>` : '';
   return `<span class="production-slot"><button type="button" class="unit-token" data-production="${low},${high},${building}"
     title="Cancel ${name}${kind >= 0 ? ' · Shift-click cancels up to five waiting units of this type' : ''}"
@@ -73,11 +73,19 @@ function productionFields(state, card, queue) {
   };
 }
 
+function pageCapacity(host) {
+  const layout = getComputedStyle(host);
+  const columns = layout.gridTemplateColumns.split(' ').length;
+  const row = parseFloat(layout.gridAutoRows), gap = parseFloat(layout.rowGap);
+  const rows = Math.floor((host.clientHeight + gap) / (row + gap));
+  return Math.max(1, rows * columns);
+}
+
 export function productionRows(send) {
   const list = byId('training-multi');
   const [host, pager] = list.children;
   const queue = byId('production-queue');
-  autoFit(queue);
+  autoFit(queue, 48);
   const cancel = event => {
     const button = event.target.closest('button[data-production]');
     if (!button) return;
@@ -86,30 +94,40 @@ export function productionRows(send) {
   };
   queue.addEventListener('click', cancel);
   host.addEventListener('click', cancel);
-  let page = 0, queueKey = '', groupsKey = '', groups = [];
+  let page = 0, pageSize = 1, queueKey = '', groupsKey = '', groups = [];
   artReady.then(() => { queueKey = ''; groupsKey = ''; });
-  const visibleGroups = () => groups.slice(page * 3, page * 3 + 3);
+  const visibleGroups = () => groups.slice(page * pageSize, (page + 1) * pageSize);
+  const pageCount = () => Math.ceil(groups.length / pageSize);
   function groupProgress() {
     for (const group of visibleGroups()) {
       if (group.entries.length) renderFields({ ['production-progress-' + group.id]: { value: percentDone(group) } });
     }
   }
   function drawGroups() {
-    const pages = Math.ceil(groups.length / 3);
+    const pages = pageCount();
     page = Math.min(page, Math.max(0, pages - 1));
     pager.hidden = pages <= 1;
     pager.textContent = `${page + 1} / ${pages} ›`;
     host.innerHTML = visibleGroups().map(({ id, kind, entries }, i) => {
-      const site = names[buildingKinds[kind]];
+      const site = escapeMarkup(names[buildingKind(kind)] ?? "Civilisation building");
       return `<div class="training-row">
-        <span class="training-site" title="${site} · ${id}">${site} ${page * 3 + i + 1}</span>
+        <span class="training-site" title="${site} · ${id}">${site} ${page * pageSize + i + 1}</span>
         <span class="training-tokens">${entries.map((entry, index) => queueIcon(entry, id, index === 0 ? "production-progress-" + id : "")).join('') || 'Empty'}</span>
       </div>`;
     }).join('');
     groupProgress();
   }
+  new ResizeObserver(() => {
+    if (!host.clientWidth || !host.clientHeight) return;
+    const capacity = pageCapacity(host);
+    if (capacity === pageSize) return;
+    page = Math.floor(page * pageSize / capacity);
+    pageSize = capacity;
+    drawGroups();
+  }).observe(host);
   pager.addEventListener('click', () => {
-    page = (page + 1) % Math.ceil(groups.length / 3);
+    if (pageCount() <= 1) return;
+    page = (page + 1) % pageCount();
     drawGroups();
   });
   return (state, card, { queue: production, trainingRows }) => {

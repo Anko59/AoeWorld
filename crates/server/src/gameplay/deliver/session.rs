@@ -2,7 +2,7 @@
 //! budget and the baselines its deltas are diffed against.
 use super::super::commands::queue::QueuedCommand;
 use super::super::fanout;
-use aoe_core::{EntityId, PlayerId, TileRect};
+use aoe_core::{EntityId, PlayerId, Tick, TileRect};
 use aoe_protocol::GameplayServerMessage;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -18,9 +18,12 @@ pub(crate) struct Session {
     pub(crate) primary_unit_id: EntityId,
     /// AI slots get a higher order budget and quiet idle ticks.
     pub(crate) ai: bool,
+    pub(crate) rust_ai: bool,
     pub(crate) sender: mpsc::Sender<GameplayServerMessage>,
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,
+    /// World tick covered by the latest subscription's retained snapshot.
+    pub(crate) subscription_tick: Option<Tick>,
     pub(crate) last_sequence: Option<u64>,
     pub(crate) acknowledgements: VecDeque<u64>,
     /// Acks (one-shot verdicts) waiting for room in the outgoing queue.
@@ -47,7 +50,7 @@ pub(crate) struct Session {
     /// lists alone (a new point of view, fog switched).
     pub(crate) rebuild_buildings: bool,
     pub(crate) resource_vision_revision: Option<u64>,
-    /// Set for a seat played in process: its order budget refills by game
+    /// Set for a seat on the headless driver: its order budget refills by game
     /// ticks (the last one it was refilled on), not by the wall clock.
     pub(crate) command_tick: Option<u64>,
     pub(crate) resident_resources: Vec<aoe_protocol::ResourceAmount>,

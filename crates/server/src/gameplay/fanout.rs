@@ -28,6 +28,7 @@ pub(super) struct View {
     pub viewer: PlayerId,
     pub primary: EntityId,
     pub ai: bool,
+    pub watch_towns: bool,
     /// The session's building baseline cannot be advanced by change lists.
     pub rebuild: bool,
 }
@@ -211,6 +212,7 @@ fn build_session(
         viewer: view.viewer,
         primary: view.primary,
         region,
+        watch_towns: view.watch_towns,
     };
     let slots = frame.current(world, &lens, scratch);
     // The frame already holds each unit's owner and health this tick, so
@@ -338,11 +340,12 @@ pub(super) fn build(
         workers.lock().unwrap().push(std::thread::current().id());
         (Scratch::default(), Vec::new())
     };
-    let diplomacy_due = slots.len() > 1
-        && world
-            .tick()
-            .0
-            .is_multiple_of(u64::from((world.config().tick_hz / 4).max(1)));
+    let diplomacy_due = world
+        .tick()
+        .0
+        .is_multiple_of(u64::from((world.config().tick_hz / 4).max(1)));
+    let scores = (diplomacy_due && views.iter().any(|view| !view.ai))
+        .then(|| super::diplomacy::scores::Scores::new(world, slots));
     let one = |scratch: &mut (Scratch, Vec<u32>), view: &View| {
         let mut built = build_session(world, &frame, &viewers, view, &nearby, scratch)?;
         if diplomacy_due {
@@ -352,6 +355,7 @@ pub(super) fn build(
                 view.viewer,
                 view.subscription.revision,
                 view.ai,
+                scores.as_ref().filter(|_| !view.ai),
             ));
         }
         Some(built)
@@ -390,6 +394,9 @@ pub(super) fn build(
         phases: [viewers_took, frame_took, done - frame_done],
     })
 }
+
+#[path = "fanout/defence.rs"]
+pub(super) mod defence;
 
 #[path = "fanout/nearby.rs"]
 mod nearby;

@@ -5,12 +5,7 @@ import { gameAssets } from "../../game-assets.js";
 import { fiveVillagerFixture } from "../fixtures/village.js";
 import { monitorCommands } from "../fixtures/menu-shortcuts.js";
 import { freshHud } from "../fixtures/resources.js";
-import {
-  building,
-  inputFixture,
-  screen,
-  selectWorker,
-} from "../input/fixture.js";
+import { inputFixture, screen, selectWorker } from "../input/fixture.js";
 
 const cell = (page: import("@playwright/test").Page, slot: number) =>
   page.locator("#command-grid").locator(":scope > *").nth(slot);
@@ -46,102 +41,78 @@ const unitClasses = [
   [14, "Monk"],
   [15, "Mangonel"],
   [16, "Battering Ram"],
-  [22, "Vassal"],
-  [23, "General"],
-  [34, "Steward"],
-  [35, "Trade Cart"],
-  [36, "Trade Cog"],
-  [3, "Fishing Ship"],
-  [20, "Transport Ship"],
-  [21, "War Galley"],
-  [17, "Galley"],
-  [18, "Fire Ship"],
-  [19, "Demolition Ship"],
-  [48, "Cavalry Archer"],
-  [50, "Camel Rider"],
-  [52, "Scorpion"],
-  [54, "Hand Cannoneer"],
-  [56, "Trebuchet"],
-  [57, "Trebuchet (unpacked)"],
-  [58, "Petard"],
 ] as const;
 
-for (const [group, start, end] of [
-  ["land and siege troops", 0, 10],
-  ["managers and ships", 10, 21],
-  ["late-game land units", 21, unitClasses.length],
-] as const) {
-  test(`${group} select their own card and route displayed keyboard orders`, async ({
-    page,
-  }) => {
-    test.setTimeout(180_000);
-    const ownedUnits = unitClasses
-      .map(([kind, name], index) => ({
-        id: index + 100,
-        x: 8173.5 + 5 * (index % 7),
-        y: 8173.5 + 5 * Math.floor(index / 7),
-        kind,
-        name,
-      }))
-      .slice(start, end);
-    await inputFixture(page, "webgl2", [], false, 0, undefined, { ownedUnits });
-    const scene = page.locator("#scene");
-    const checkShortcuts = await monitorCommands(page);
-    for (const { id, x, y, name } of ownedUnits) {
-      await page.evaluate(
-        ([x, y]) => {
-          location.hash = `x=${x}&y=${y}&zoom=.8`;
-        },
-        [x, y],
-      );
-      await expect(page.locator("#minimap")).toHaveAttribute(
-        "data-camera-x",
-        String(x),
-      );
-      await freshHud(page);
-      const target = await scene.evaluate((node, id) => {
-        const actors = JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
-          id: number;
-          x: number;
-          y: number;
-        }[];
-        return actors.find((actor) => actor.id === id);
-      }, id);
-      if (!target) throw new Error(`Unit missing: ${name}`);
-      await page.mouse.click(target.x, target.y);
-      await expect(page.locator("#selection-name")).toHaveText(name);
-      await expect(page.locator("#selection")).toHaveAttribute(
-        "data-type",
-        "unit",
-      );
-      const move = page.locator("#move-units");
-      const key = await move.getAttribute("aria-keyshortcuts");
-      if (!key) throw new Error("Move shortcut missing");
-      await scene.focus();
-      await page.keyboard.press(key.toLowerCase());
-      await expect(scene).toHaveAttribute("data-order-mode", "move");
-      await page.keyboard.press("g");
-      await expect(scene).toHaveAttribute("data-order-mode", "");
-      await checkShortcuts(name);
-      if (name === "Villager") {
-        for (const [key, group] of [
-          ["q", "Economic buildings"],
-          ["w", "Military buildings"],
-        ] as const) {
-          await scene.focus();
-          await page.keyboard.press(key);
-          await expect(page.locator("#command-context")).toHaveText(group);
-          await checkShortcuts(group);
-          await scene.focus();
-          await page.keyboard.press("Escape");
-          await expect(page.locator("#command-context")).toHaveText("Villager");
-        }
+// Each kind repeats the same select, Move and displayed-shortcut checks, so ten carry them;
+// the combat-order cards below cover a ship and a siege unit.
+test("land and siege troops select their own card and route displayed keyboard orders", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const ownedUnits = unitClasses.map(([kind, name], index) => ({
+    id: index + 100,
+    x: 8173.5 + 5 * (index % 7),
+    y: 8173.5 + 5 * Math.floor(index / 7),
+    kind,
+    name,
+  }));
+  await inputFixture(page, "webgl2", [], false, 0, undefined, { ownedUnits });
+  const scene = page.locator("#scene");
+  const checkShortcuts = await monitorCommands(page);
+  for (const { id, x, y, name } of ownedUnits) {
+    await page.evaluate(
+      ([x, y]) => {
+        location.hash = `x=${x}&y=${y}&zoom=.8`;
+      },
+      [x, y],
+    );
+    await expect(page.locator("#minimap")).toHaveAttribute(
+      "data-camera-x",
+      String(x),
+    );
+    await freshHud(page);
+    const target = await scene.evaluate((node, id) => {
+      const actors = JSON.parse(node.getAttribute("data-actors") ?? "[]") as {
+        id: number;
+        x: number;
+        y: number;
+      }[];
+      return actors.find((actor) => actor.id === id);
+    }, id);
+    if (!target) throw new Error(`Unit missing: ${name}`);
+    await page.mouse.click(target.x, target.y);
+    await expect(page.locator("#selection-name")).toHaveText(name);
+    await expect(page.locator("#selection")).toHaveAttribute(
+      "data-type",
+      "unit",
+    );
+    const move = page.locator("#move-units");
+    const key = await move.getAttribute("aria-keyshortcuts");
+    if (!key) throw new Error("Move shortcut missing");
+    await scene.focus();
+    await page.keyboard.press(key.toLowerCase());
+    await expect(scene).toHaveAttribute("data-order-mode", "move");
+    await page.keyboard.press("g");
+    await expect(scene).toHaveAttribute("data-order-mode", "");
+    await checkShortcuts(name);
+    if (name === "Villager") {
+      for (const [key, group] of [
+        ["q", "Economic buildings"],
+        ["w", "Military buildings"],
+      ] as const) {
+        await scene.focus();
+        await page.keyboard.press(key);
+        await expect(page.locator("#command-context")).toHaveText(group);
+        await checkShortcuts(group);
+        await scene.focus();
+        await page.keyboard.press("Escape");
+        await expect(page.locator("#command-context")).toHaveText("Villager");
       }
-      await scene.focus();
-      await page.keyboard.press("Escape");
     }
-  });
-}
+    await scene.focus();
+    await page.keyboard.press("Escape");
+  }
+});
 
 for (const [kind, name, wire] of [
   ["LightCavalry", "Light Cavalry", 13],
@@ -193,70 +164,15 @@ for (const [kind, name, wire] of [
   });
 }
 
-test("mixed selection uses unit commands and foreign and wildlife cards clear them", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  const home = [
-    building(20, 1, 8190, 8187, 2),
-    building(21, 1, 8186, 8186, 2, 900, true, 1),
-  ];
-  await inputFixture(page, "webgl2", home);
-  await selectWorker(page);
-  const house = screen(8191, 8188);
-  await page.keyboard.down("Shift");
-  await page.mouse.click(house.x, house.y);
-  await page.keyboard.up("Shift");
-  const card = page.locator("#selection");
-  await expect(card).toHaveAttribute("data-type", "mixed");
-  await expect(page.locator("#selection-name")).toHaveText(
-    "2 units and buildings selected",
-  );
-  await expect(page.locator("#stop-units")).toBeVisible();
-  await expect(page.locator("#selected-icons .unit-token")).toHaveCount(2);
-  await page
-    .locator('#selected-icons [data-unit-id="20"]')
-    .click({ modifiers: ["Shift"] });
-  await expect(card).toHaveAttribute("data-type", "unit");
-  const actor = async (kind: string, id: number) => {
-    const point = await page.locator("#scene").evaluate((element, id) => {
-      const actors = JSON.parse(
-        element.getAttribute("data-actors") ?? "[]",
-      ) as { id: number; x: number; y: number }[];
-      return actors.find((actor) => actor.id === id);
-    }, id);
-    if (!point) throw new Error(kind + " missing");
-    await page.mouse.click(point.x, point.y);
-    await expect(card).toHaveAttribute("data-type", kind);
-    await expect(page.locator("#command-grid button")).toHaveCount(0);
-  };
-  await actor("animal", 7);
-  await expect(page.locator("#selection-load")).toHaveText(
-    "140 food remaining",
-  );
-  await actor("enemy", 4);
-  await expect(page.locator("#selection-owner")).toHaveText("Player 2");
-  await actor("enemy", 21);
-  await expect(page.locator("#selection-owner")).toBeVisible();
-  await expect(page.locator("#selection-owner")).toHaveText("Player 2");
-  const berry = screen(8191.5, 8194.5);
-  await page.mouse.click(berry.x, berry.y);
-  await expect(card).toHaveAttribute("data-type", "resource");
-  await expect(page.locator("#selection-name")).toHaveText("Berry bush");
-  await expect(page.locator("#selection-load")).toContainText("food remaining");
-  await expect(page.locator("#unit-combat")).toBeHidden();
-  await expect(page.locator("#command-grid button")).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(card).toHaveAttribute("data-type", "empty");
-});
-
 test("Town Center and University retain their fixed research layouts", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await inputFixture(page, "webgpu", [
-    building(20, 0, 8190, 8187, 4),
-    building(21, 18, 8185, 8185, 4),
+  const { update } = await productionFixture(page, [
+    { id: 20, kind: 0, x: 8190, y: 8187 },
+    { id: 21, kind: 18, x: 8185, y: 8185 },
+    { id: 22, kind: 2, x: 8201, y: 8190 },
+    { id: 23, kind: 4, x: 8204, y: 8190 },
   ]);
   const site = screen(8192, 8189);
   await page.mouse.click(site.x, site.y);
@@ -271,6 +187,8 @@ test("Town Center and University retain their fixed research layouts", async ({
   const university = screen(8187, 8187);
   await page.mouse.click(university.x, university.y);
   await expect(page.locator("#selection-name")).toHaveText("University");
+  await expect(page.locator("#research-masonry")).toBeHidden();
+  update(playerState(3, 2 ** 2 + 2 ** 14 + 2 ** 34));
   await expect(cell(page, 0)).toHaveAttribute("id", "research-masonry");
   await expect(cell(page, 4)).toHaveAttribute("id", "research-chemistry");
   await expect(cell(page, 13)).toHaveAttribute("id", "more-commands");

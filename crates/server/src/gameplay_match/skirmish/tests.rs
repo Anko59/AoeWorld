@@ -1,8 +1,9 @@
 use super::*;
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_protocol::GameplayServerMessage;
 use axum::http::HeaderValue;
 
+mod civilisations;
 mod hosts;
 fn state(launch: Option<Launch>) -> AppState {
     let config = crate::Config {
@@ -30,7 +31,7 @@ async fn small_map(state: &AppState) -> String {
         compression: Ratio::new(1, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     let hash = package.content_hash_hex();
     state
         .map_packages
@@ -85,6 +86,7 @@ async fn refusals_name_the_reason() {
             map_hash: hash.clone(),
             opponents,
             save: None,
+            civilisations: None,
         })
     };
     let anonymous = start(State(state.clone()), HeaderMap::new(), request(1)).await;
@@ -119,6 +121,7 @@ async fn no_opponents_is_ready_once_the_match_is_in() {
         map_hash: hash,
         opponents: 0,
         save: None,
+        civilisations: None,
     });
     let _ = start(State(state.clone()), headers, request)
         .await
@@ -142,6 +145,7 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
             map_hash: hash.clone(),
             opponents: 0,
             save: None,
+            civilisations: None,
         }),
     )
     .await
@@ -160,6 +164,7 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
             map_hash: hash,
             opponents: 0,
             save: None,
+            civilisations: None,
         }),
     )
     .await;

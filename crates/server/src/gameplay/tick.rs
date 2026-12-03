@@ -3,10 +3,18 @@ use super::fanout::{self, Built, View};
 use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
+use aoe_simulation::OrderIssuer;
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
 
-type Intake = Vec<(u64, PlayerId, PendingCommand)>;
+pub(super) struct IntakeOrder {
+    session_id: u64,
+    pub(super) player: PlayerId,
+    issuer: OrderIssuer,
+    pub(super) command: PendingCommand,
+}
+
+type Intake = Vec<IntakeOrder>;
 type Acks = BTreeMap<u64, Vec<GameplayServerMessage>>;
 type Resources = (Vec<super::resources::ResourceUpdate>, Vec<u64>);
 
@@ -40,7 +48,19 @@ impl GameplayService {
                 let Some(command) = session.pending.pop_front() else {
                     break;
                 };
-                commands.push((id, session.viewer, command.into_pending()));
+                let issuer = if !session.ai {
+                    OrderIssuer::Player
+                } else if session.rust_ai {
+                    OrderIssuer::RustAi
+                } else {
+                    OrderIssuer::PythonAi
+                };
+                commands.push(IntakeOrder {
+                    session_id: id,
+                    player: session.viewer,
+                    issuer,
+                    command: command.into_pending(),
+                });
             }
         }
         commands
@@ -61,26 +81,21 @@ impl GameplayService {
             }),
             None => self.intake(&mut *self.sessions.lock().await),
         };
-        // The seats send what their last decision made, after this tick's
-        // commands are fixed: those orders enter the next tick.
-        self.flush_ai_seats().await;
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
         let orders = pending.len();
-        // The tick this one starts at, for the AI seats' beat.
+        // The tick at intake, before orders and advancement.
         let barrier = world.tick().0;
-        let seats = self.ai_seats.sessions();
         let seat_log = self.ai_seats.log_handle();
-        let humans: Vec<_> = self
+        let human_players: Vec<_> = self
             .slots
             .iter()
             .filter(|s| s.human)
             .map(|s| s.player)
             .collect();
-        let human_players = humans.clone();
         let views: Vec<_> = self
             .human_views
             .lock()
@@ -94,17 +109,15 @@ impl GameplayService {
         let applied = tokio::task::spawn_blocking(move || {
             let mut acknowledgements = BTreeMap::<u64, Vec<GameplayServerMessage>>::new();
             world.set_human_views(&views);
-            for (session_id, player, command) in pending {
-                let in_process = seats.contains(&session_id);
-                let issuer = if humans.contains(&player) {
-                    aoe_simulation::OrderIssuer::Player
-                } else if in_process {
-                    aoe_simulation::OrderIssuer::RustAi
-                } else {
-                    aoe_simulation::OrderIssuer::PythonAi
-                };
+            for IntakeOrder {
+                session_id,
+                player,
+                issuer,
+                command,
+            } in pending
+            {
                 let sequence = command.sequence;
-                let order = (in_process && seat_log.is_some())
+                let order = (issuer == OrderIssuer::RustAi && seat_log.is_some())
                     .then(|| serde_json::to_string(&command.action).unwrap_or_default());
                 let result = world.with_order_issuer(issuer, |w| {
                     w.record_order_decisions(command.action.decision_count());
@@ -156,8 +169,8 @@ impl GameplayService {
         if world.tick().0 != barrier && world.tick().0.is_multiple_of(ROUTE_LOG_TICKS) {
             log_route_scheduler(&world);
         }
-        // AI sessions are viewed every `AI_VIEW_TICKS`: an AI decides about
-        // 1.6 times a second. Its players keep their building changes until then.
+        // AI sessions receive views every `AI_VIEW_TICKS`. Their players keep
+        // their building changes until then.
         let ai_due = world.tick().0 != barrier
             && (world.relic_winner().is_some() || world.tick().0.is_multiple_of(AI_VIEW_TICKS));
         let changes = if ai_due {
@@ -187,9 +200,6 @@ impl GameplayService {
                 .collect::<Vec<_>>()
         };
         self.probe.phase("sessions", started.elapsed());
-        if world.tick().0 != barrier {
-            self.collect_ai_seats(barrier).await;
-        }
         let fanout_started = std::time::Instant::now();
         let last = self.fanout_probe.take_last_frame();
         let slots = self.slots.clone();
@@ -292,6 +302,7 @@ fn view(session_id: u64, session: &Session) -> Option<View> {
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
+        watch_towns: session.rust_ai,
         rebuild: session.rebuild_buildings,
     })
 }

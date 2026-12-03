@@ -1,23 +1,27 @@
-use super::{
-    GeodataError, HydrologyKind, MAX_PAGE_FEATURES, MAX_PAGE_GEOMETRY_BYTES, OpenTile, PAGE,
-    WORLD_COVER_NODATA,
-};
+use super::{GeodataError, OpenTile, PAGE, WORLD_COVER_NODATA};
 use aoe_map::MapRequest;
-use gdal::{
-    Dataset, DatasetOptions, GdalOpenFlags,
-    spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef},
-    vector::{FieldValue, LayerAccess},
-};
 use std::collections::BTreeMap;
-use std::path::Path;
 
 #[path = "sampling/river_geometry.rs"]
 mod river_geometry;
-pub(super) use river_geometry::{RiverReachGeometry, line_position, river_reach_geometry};
+#[path = "sampling/vectors.rs"]
+mod vectors;
+pub(super) use river_geometry::{RiverReachGeometry, line_position};
+#[cfg(test)]
+pub(super) use vectors::vector_features;
+pub(super) use vectors::{
+    VectorFeature, VectorSelection, intersects, local_transform, open_vector_source,
+    projected_query_bounds, vector_features_with, visit_lake_batches,
+};
+#[cfg(test)]
+use vectors::{checked_geometry_bytes, page_bounds};
 
 const MAX_WORLD_COVER_WINDOW_PIXELS: usize = 4 * 1024 * 1024;
 const WORLD_COVER_BLOCK_PIXELS: usize = 2_048;
 type PixelGroups = BTreeMap<(usize, usize), Vec<(usize, usize, usize)>>;
+
+#[path = "sampling/ranked_rivers.rs"]
+mod ranked_rivers;
 
 pub(super) struct Bounds {
     pub(super) min_latitude: f64,
@@ -66,58 +70,6 @@ fn check_window_bound(width: usize, height: usize) -> Result<(), GeodataError> {
         ));
     }
     Ok(())
-}
-
-pub(super) struct VectorFeature {
-    pub(super) geometry: gdal::vector::Geometry,
-    pub(super) kind: HydrologyKind,
-    pub(super) river_reach: Option<RiverReachGeometry>,
-}
-
-pub(super) fn page_bounds(
-    east: &[f64],
-    north: &[f64],
-) -> Result<(f64, f64, f64, f64), GeodataError> {
-    if east.is_empty() || east.len() != north.len() {
-        return Err(GeodataError::Preparation(
-            "hydrology page has no coordinates",
-        ));
-    }
-    let min_x = east.iter().copied().fold(f64::INFINITY, f64::min);
-    let max_x = east.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let min_y = north.iter().copied().fold(f64::INFINITY, f64::min);
-    let max_y = north.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let latitude_padding = 0.01;
-    let longitude_padding = 0.01;
-    Ok((
-        min_x - longitude_padding,
-        min_y - latitude_padding,
-        max_x + longitude_padding,
-        max_y + latitude_padding,
-    ))
-}
-
-pub(super) fn open_vector_source(archive: &Path, member: &str) -> Result<Dataset, GeodataError> {
-    let path = format!("/vsizip/{{{}}}/{}", archive.display(), member);
-    let dataset = Dataset::open_ex(
-        &path,
-        DatasetOptions {
-            open_flags: GdalOpenFlags::GDAL_OF_VECTOR,
-            ..DatasetOptions::default()
-        },
-    )?;
-    {
-        let layer = dataset.layer(0)?;
-        let spatial_ref = layer
-            .spatial_ref()
-            .ok_or(GeodataError::Preparation("hydrology vector CRS is missing"))?;
-        if spatial_ref.auth_name().as_deref() != Some("EPSG") || spatial_ref.auth_code()? != 4326 {
-            return Err(GeodataError::Preparation(
-                "hydrology vector CRS is not EPSG:4326",
-            ));
-        }
-    }
-    Ok(dataset)
 }
 
 pub(super) fn sample_worldcover_page(
@@ -321,117 +273,6 @@ pub(super) fn resample_ocean_coverage(
         }
     }
     Ok(target)
-}
-
-#[cfg(test)]
-pub(super) fn vector_features(
-    dataset: &mut Dataset,
-    bounds: (f64, f64, f64, f64),
-    definition: &str,
-    rivers: bool,
-) -> Result<Vec<VectorFeature>, GeodataError> {
-    vector_features_with(dataset, bounds, &local_transform(definition)?, rivers)
-}
-
-/// As `vector_features`, with a transform the caller built once and reuses.
-pub(super) fn vector_features_with(
-    dataset: &mut Dataset,
-    bounds: (f64, f64, f64, f64),
-    transform: &CoordTransform,
-    rivers: bool,
-) -> Result<Vec<VectorFeature>, GeodataError> {
-    let mut layer = dataset.layer(0)?;
-    layer.set_spatial_filter_rect(bounds.0, bounds.1, bounds.2, bounds.3);
-    let mut features = Vec::new();
-    let mut geometry_bytes = 0_usize;
-    // gdal-rs queries the feature count while constructing this iterator.
-    // OpenFileGDB can consume the filtered cursor during that query, even
-    // with force=false. Rewind afterward through another handle to this layer.
-    let iterator = layer.features();
-    dataset.layer(0)?.reset_feature_reading();
-    for feature in iterator {
-        if features.len() >= MAX_PAGE_FEATURES {
-            return Err(GeodataError::Preparation(
-                "hydrology page has too many vector features",
-            ));
-        }
-        let Some(geometry) = feature.geometry() else {
-            continue;
-        };
-        let transformed = geometry.transform(transform)?;
-        let source_bytes = transformed.wkb()?.len();
-        let kind = if rivers {
-            HydrologyKind::River
-        } else {
-            let index = feature.field_index("Lake_type")?;
-            match feature.field(index)? {
-                Some(FieldValue::IntegerValue(1)) => HydrologyKind::Lake,
-                Some(FieldValue::IntegerValue(2)) => HydrologyKind::Reservoir,
-                Some(FieldValue::IntegerValue(3)) => HydrologyKind::RegulatedLake,
-                _ => HydrologyKind::UnknownWater,
-            }
-        };
-        let river_reach = if rivers {
-            river_reach_geometry(&feature, &transformed)
-        } else {
-            None
-        };
-        let line_bytes = river_reach
-            .as_ref()
-            .map(|reach| {
-                reach
-                    .line_points
-                    .len()
-                    .checked_mul(std::mem::size_of::<(f64, f64)>())
-                    .ok_or(GeodataError::Preparation(
-                        "HydroRIVERS line geometry size overflows",
-                    ))
-            })
-            .transpose()?
-            .unwrap_or(0);
-        let geometry = transformed;
-        let retained_bytes = geometry.wkb()?.len();
-        let retained_and_line_bytes =
-            retained_bytes
-                .checked_add(line_bytes)
-                .ok_or(GeodataError::Preparation(
-                    "hydrology page geometry exceeds its memory bound",
-                ))?;
-        geometry_bytes = checked_geometry_bytes(
-            geometry_bytes,
-            if rivers { source_bytes } else { 0 },
-            retained_and_line_bytes,
-        )?;
-        features.push(VectorFeature {
-            geometry,
-            kind,
-            river_reach,
-        });
-    }
-    Ok(features)
-}
-
-pub(super) fn local_transform(definition: &str) -> Result<CoordTransform, GeodataError> {
-    let mut source = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;
-    let mut target =
-        SpatialRef::from_definition(definition).map_err(|_| GeodataError::Projection)?;
-    source.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    target.set_axis_mapping_strategy(AxisMappingStrategy::TraditionalGisOrder);
-    CoordTransform::new(&source, &target).map_err(|_| GeodataError::Projection)
-}
-
-fn checked_geometry_bytes(
-    retained: usize,
-    source: usize,
-    buffered: usize,
-) -> Result<usize, GeodataError> {
-    retained
-        .checked_add(source)
-        .and_then(|value| value.checked_add(buffered))
-        .filter(|value| *value <= MAX_PAGE_GEOMETRY_BYTES)
-        .ok_or(GeodataError::Preparation(
-            "hydrology page geometry exceeds its memory bound",
-        ))
 }
 
 pub(super) fn tile_latitude(id: &str) -> Result<i32, GeodataError> {

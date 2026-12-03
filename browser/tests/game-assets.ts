@@ -179,17 +179,10 @@ function encodeAtlasPages(): AtlasPages {
 // go only to route handlers, and `route.fulfill` only reads them.
 let atlasPages: AtlasPages | undefined;
 
-/** Public CI uses original generated fixtures; local runs use the real pack. */
-export async function gameAssets(
-  page: Page,
-  forceSynthetic = false,
+export function syntheticManifest(
   additionalSprites: readonly (readonly [number, number])[] = [],
   omitSprites: readonly number[] = [],
-): Promise<string> {
-  if (!forceSynthetic) {
-    const response = await page.request.get("/asset-pack/manifest.json");
-    if (response.ok()) return "local AoE II pack";
-  }
+) {
   const frames = [
     ["graphics", 3008, 50],
     ["graphics", 3004, 50],
@@ -251,7 +244,7 @@ export async function gameAssets(
       anchor_y: source ? 0 : 42,
     }));
   });
-  const manifest = {
+  return {
     version: 1,
     converter: "test fixture",
     input_hash: "fixture",
@@ -277,6 +270,20 @@ export async function gameAssets(
       },
     ],
   };
+}
+
+/** Public CI uses original generated fixtures; local runs use the real pack. */
+export async function gameAssets(
+  page: Page,
+  forceSynthetic = false,
+  additionalSprites: readonly (readonly [number, number])[] = [],
+  omitSprites: readonly number[] = [],
+): Promise<string> {
+  if (!forceSynthetic) {
+    const response = await page.request.get("/asset-pack/manifest.json");
+    if (response.ok()) return "local AoE II pack";
+  }
+  const manifest = syntheticManifest(additionalSprites, omitSprites);
   atlasPages ??= encodeAtlasPages();
   const { colored, shadows, empty } = atlasPages;
   await page.route("**/asset-pack/*", async (route) => {

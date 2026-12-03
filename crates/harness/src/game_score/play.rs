@@ -4,6 +4,7 @@
 use super::counters::Recorder;
 use super::measure::{self, Measurement};
 use super::scenarios::{self, Scenario, Start};
+use super::stages::Stored;
 use super::staging;
 use super::windows::{self, Record};
 use super::{BoxError, Plan};
@@ -25,6 +26,28 @@ pub(super) fn run(plan: &Plan, out: &Path) -> Result<(), BoxError> {
     let measurement = runtime.block_on(play(plan, scenario, out))?;
     fs::write(out, serde_json::to_string_pretty(&measurement)? + "\n")?;
     Ok(())
+}
+
+/// The stored list of `stage` in the plan's stage directory, refused when it was played on
+/// another map than the plan's.
+pub(super) fn read_stage(plan: &Plan, stage: &str) -> Result<Stored, BoxError> {
+    let path = plan.stage_directory.join(format!("{stage}.json"));
+    let text = fs::read_to_string(&path).map_err(|error| {
+        format!(
+            "game score: no list of the {stage} stage at {} ({error}): `make benchmark-stages` writes one",
+            path.display()
+        )
+    })?;
+    let stored: Stored = serde_json::from_str(&text)?;
+    if stored.package_hash != plan.map_hash {
+        return Err(format!(
+            "game score: the {stage} stage was played on map {}, not on {}",
+            &stored.package_hash[..12.min(stored.package_hash.len())],
+            &plan.map_hash[..12.min(plan.map_hash.len())]
+        )
+        .into());
+    }
+    Ok(stored)
 }
 
 /// Where the order log of the run written to `out` goes.
@@ -55,17 +78,44 @@ impl Game {
                 orders: staged.orders,
             });
         }
+        let headless = HeadlessPlan {
+            package_directory: plan.package_directory.clone(),
+            map_hash: plan.map_hash.clone(),
+            seats: plan.seats,
+            seed: plan.seed,
+            late_game_percent: scenario.late_percent(plan.late_percent),
+            record_orders: plan.record_orders,
+            // Seat 0 is the scripted person: what a browser costs the server is measured.
+            human: true,
+        };
+        if let Start::Stage(stage) = scenario.start {
+            let stored = read_stage(plan, stage)?;
+            let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
+            // A unit sheltered in a building, or on ground that closed, finds no room.
+            eprintln!(
+                "game score: laid the {stage} stage of {} (tick {}, commit {}): {} buildings and {} units placed ({} moved to the nearest free tile), {} and {} skipped",
+                stored.place,
+                stored.tick,
+                &stored.commit[..12.min(stored.commit.len())],
+                applied.buildings_placed,
+                applied.units_placed,
+                applied.units_moved,
+                applied.buildings_skipped,
+                applied.units_skipped
+            );
+            return Ok(Self::Match(Box::new(game)));
+        }
         Ok(Self::Match(Box::new(
-            HeadlessMatch::start(&HeadlessPlan {
-                package_directory: plan.package_directory.clone(),
-                map_hash: plan.map_hash.clone(),
-                seats: plan.seats,
-                seed: plan.seed,
-                late_game_percent: scenario.late_percent(plan.late_percent),
-                record_orders: plan.record_orders,
-            })
-            .await?,
+            HeadlessMatch::start(&headless).await?,
         )))
+    }
+
+    /// Turns the plan's probe row on (`Unwatched`).
+    async fn probe(&mut self, probe: aoe_simulation::UnwatchedProbe) {
+        match self {
+            Self::Match(game) => game.gameplay().set_unwatched_probe(probe).await,
+            Self::Staged { world, .. } => world.set_unwatched_probe(probe),
+        }
     }
 
     /// One tick; the hits it landed, as (attacker, target) ids, in a staged world.
@@ -93,6 +143,29 @@ impl Game {
         }
     }
 
+    /// What the scripted person received since the last call, and the fan-out phases the server
+    /// spent on its viewers (microseconds: fanout_wait, viewers, frame, session_views, delivery).
+    async fn viewer(&self) -> (u64, u64, [u64; 5]) {
+        match self {
+            Self::Match(game) => {
+                let micros = game.take_viewer_micros();
+                let delivered = game.take_delivered().await;
+                (
+                    delivered.messages,
+                    delivered.bytes,
+                    [
+                        micros.fanout_wait,
+                        micros.viewers,
+                        micros.frame,
+                        micros.session_views,
+                        micros.delivery,
+                    ],
+                )
+            }
+            Self::Staged { .. } => (0, 0, [0; 5]),
+        }
+    }
+
     /// The orders the seats gave: the AI's, or those of the staging.
     fn order_log(&self) -> Vec<String> {
         match self {
@@ -100,16 +173,35 @@ impl Game {
             Self::Staged { orders, .. } => orders.clone(),
         }
     }
+
+    fn counter_attacks(&self) -> u64 {
+        match self {
+            Self::Match(game) => game.ai_counter_attacks(),
+            Self::Staged { .. } => 0,
+        }
+    }
 }
 
 async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measurement, BoxError> {
     let started = Instant::now();
     let mut game = Game::start(plan, scenario).await?;
+    game.probe(plan.unwatched.probe()).await;
     let setup_seconds = started.elapsed().as_secs_f64();
     let tick_hz = game.look(|world| world.config().tick_hz).await;
     let mut recorder = Recorder::new(plan.seats, tick_hz);
     if let Start::Staged(staging) = scenario.start {
         recorder.stage(staging.choke);
+    }
+    if let Start::Stage(_) = scenario.start {
+        let necks = game
+            .look(|world| {
+                super::choke::MapGround::of(world)
+                    .map(|ground| super::choke::neck_lines(&ground))
+                    .unwrap_or_default()
+            })
+            .await;
+        eprintln!("game score: watching {} necks of the map", necks.len());
+        recorder.watch_necks(&necks);
     }
     let sampled = scenario.sample_ticks(plan.ticks, plan.sample_every);
     let hash_every = plan.hash_every.max(1);
@@ -120,24 +212,40 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     })
     .await;
     let mut tick_time = Duration::ZERO;
+    // Every window of the scenario: a counted play stops after its last slice.
+    let mut slices = super::counted::Slices::new(
+        scenario.spans_for(u64::MAX).iter().map(|span| span.from),
+        plan.count_slice,
+        plan.ticks,
+    );
     for n in 1..=plan.ticks {
+        if slices.opens(n) {
+            let units = game.look(|world| world.unit_count() as u64).await;
+            fs::write(super::counted::units_file(out), units.to_string())?;
+        }
+        slices.before(n);
         let begun = Instant::now();
         let hits = game.tick().await;
         let spent = begun.elapsed();
+        slices.after(n);
         tick_time += spent;
         recorder.blows(hits);
         let hash = n % hash_every == 0 || n == plan.ticks;
         let sample = sampled.contains(&n);
+        let counter_attacks = if sample { game.counter_attacks() } else { 0 };
         let digest = game
             .look(|world| {
                 recorder.tick(world, spent);
                 if sample {
-                    recorder.sample(world);
+                    recorder.sample(world, counter_attacks);
                 }
                 hash.then(|| measure::digest(world))
             })
             .await;
         digests.extend(digest);
+        // Outside the timed tick: a socket encodes on its own task.
+        let (messages, bytes, micros) = game.viewer().await;
+        recorder.viewer(messages, bytes, micros);
         if n % 500 == 0 {
             eprintln!(
                 "game score: {} {} workers, tick {n} of {}, {:.1} ms per tick so far",

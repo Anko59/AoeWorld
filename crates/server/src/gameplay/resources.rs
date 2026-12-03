@@ -155,6 +155,12 @@ impl GameplayService {
             }
             GameWorld::from_map(package)?
         };
+        crate::map_store::provinces::install(
+            &mut world,
+            content_hash,
+            package_directory.as_deref(),
+        )
+        .map_err(ResourceLifecycleError::Navigation)?;
         crate::map_store::navigation::prepare_world(
             &world,
             content_hash,

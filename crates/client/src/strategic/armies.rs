@@ -16,7 +16,9 @@ impl Default for ArmyKinds {
 
 impl ArmyKinds {
     pub(crate) fn add(&mut self, kind: UnitKind) {
-        self.counts[kind as usize] += 1;
+        if let Some(count) = self.counts.get_mut(kind as usize) {
+            *count += 1;
+        }
         self.total += 1;
     }
 

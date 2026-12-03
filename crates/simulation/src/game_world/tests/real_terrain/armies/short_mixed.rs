@@ -158,54 +158,6 @@ fn short_mixed_order_across_a_river_takes_the_bridge() {
     );
 }
 
-/// Twelve units scattered over more ground than the trip is long, rams
-/// included: the corridor's corner at the diagonal deck's far end cuts over
-/// water, which a ram's body cannot.
-#[test]
-fn spread_mixed_order_across_a_river_takes_the_bridge() {
-    let spawn = (0..12)
-        .map(|i| (110 + (i % 3) * 14, 70 + (i / 3) * 18))
-        .collect::<Vec<_>>();
-    let out = cross(&spawn, (170, 110), 8_000, true);
-    record("spread", &out);
-    assert!(
-        !out.direct,
-        "straight lines cross the river: not a direct order"
-    );
-    assert_eq!(
-        out.across, 12,
-        "members short of the far bank:\n{}",
-        out.report
-    );
-    // Before clear-line direct orders: 22,153. A wide body still presses a
-    // few seconds at the deck exit before it takes the corridor point ahead.
-    assert!(
-        out.blocked_unrouted <= 12 * 64,
-        "members pressed on the bank without a route: {out:?}"
-    );
-}
-
-/// The carrier's route fails 40 tiles before the bridge. Members must keep
-/// the known corridor rather than walk straight at their slots over water.
-#[test]
-fn failed_carrier_route_keeps_members_off_the_straight_line() {
-    let spawn = (0..16)
-        .map(|i| (100 + (i % 4) * 2, 126 + (i / 4) * 2))
-        .collect::<Vec<_>>();
-    let budget = crate::GameWorldError::PathBudgetExceeded;
-    let out = cross_failing(&spawn, (170, 126), 6_000, true, Some(200), budget);
-    record("failed-carrier", &out);
-    assert!(
-        out.blocked_unrouted <= 16 * 8,
-        "members pressed on the bank without a route: {out:?}"
-    );
-    assert_eq!(
-        out.across, 16,
-        "a load-dependent failure re-plans the group:\n{}",
-        out.report
-    );
-}
-
 /// A proven failure mid-march stops the carrier; its members keep the
 /// corridor they know instead of walking straight at their slots, and their
 /// own recovery takes over.

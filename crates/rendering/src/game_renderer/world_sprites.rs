@@ -18,14 +18,18 @@ pub(super) mod bounds;
 mod decks;
 #[path = "village/fronts.rs"]
 mod fronts;
-use bounds::object_depth;
+#[path = "village/ground_art.rs"]
+pub(super) mod ground_art;
+pub(super) use bounds::resource_sprite_bounds;
+use bounds::{object_depth, sprite_screen_bounds};
+use ground_art::{Plane, alpha_shadow};
 #[path = "village/actors.rs"]
 mod actor_frames;
 pub use actor_frames::actor_frame_index;
 use actor_frames::{unit_direction, unit_frame_index};
 pub use bounds::{
-    scene_building_hit, scene_building_visible, scene_unit_bounds, scene_unit_depth,
-    scene_unit_render_key,
+    scene_building_hit, scene_building_top, scene_building_visible, scene_unit_bounds,
+    scene_unit_depth, scene_unit_render_key,
 };
 
 /// Fallback broadleaf selection retains its paired shadow index.
@@ -152,7 +156,8 @@ pub(super) fn emit_world_sprite_frames(
         focus_elevation_meters: camera.focus_elevation_meters,
     };
     let decks = decks::Decks::new(units);
-    let fronts = fronts::Fronts::new(art, units, resources);
+    let foundation_depths = super::ground::contacts::depths(units, terrain);
+    let fronts = fronts::Fronts::new(art, units, resources, &foundation_depths);
     // Preserve resource-before-unit submission without allocating/copying an
     // unsorted intermediate object vector on every frame.
     for &r in resources.iter().filter(|&&r| environment::present(art, r)) {
@@ -182,6 +187,7 @@ pub(super) fn emit_world_sprite_frames(
                 scenery::emit_flag(resource, camera, depth, &mut emit);
                 continue;
             }
+            let plane = Plane::at(resource.position, resource.elevation_meters, camera);
             if let Some(shadow_frame) = paired_shadow {
                 if let Some(sprite) = scene_sprite(
                     shadow_frame,
@@ -189,12 +195,8 @@ pub(super) fn emit_world_sprite_frames(
                     resource.elevation_meters,
                     camera,
                 ) {
-                    emit((
-                        sprite,
-                        scaled(shadow_frame, camera.zoom as f32),
-                        depth,
-                        object.stable_id(),
-                    ));
+                    let shadow_frame = scaled(shadow_frame, camera.zoom as f32);
+                    plane.lay((sprite, shadow_frame, depth, object.stable_id()), &mut emit);
                 }
             } else if let Some((sprite, shadow_frame)) = alpha_shadow(
                 frame,
@@ -203,7 +205,7 @@ pub(super) fn emit_world_sprite_frames(
                 camera,
                 0.2,
             ) {
-                emit((sprite, shadow_frame, depth, object.stable_id()));
+                plane.lay((sprite, shadow_frame, depth, object.stable_id()), &mut emit);
             }
             if let Some(mut sprite) =
                 scene_sprite(frame, resource.position, resource.elevation_meters, camera)
@@ -214,18 +216,31 @@ pub(super) fn emit_world_sprite_frames(
                     sprite.pages[3] |= Sprite::OCCLUDER;
                 }
                 sprite.pages[3] |= u32::from(resource.highlight & 3) << 4;
-                emit((
+                let entry = (
                     sprite,
                     scaled(frame, camera.zoom as f32),
                     depth,
-                    object.stable_id(),
-                ));
+                    resource.id,
+                );
+                if environment::lies_flat(resource) {
+                    plane.lay(entry, &mut emit);
+                } else {
+                    emit(entry);
+                }
             }
             continue;
         };
         let screen =
             projection.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
+        let above_foundation = |depth: f64| {
+            foundation_depths
+                .get(&unit.id)
+                .map_or(depth, |&ground| depth.max(ground))
+        };
+        let plane = Plane::at(unit.position, f64::from(unit.elevation_meters), camera);
         if unit.kind.building_side().is_some() {
+            let flat = village::lies_flat(art, unit);
+            let collapse = unit.visual.moving() && !flat && !unit.visual.ghost();
             village::resident_building(art, unit, camera, animation, &mut |(
                 mut sprite,
                 frame,
@@ -233,11 +248,7 @@ pub(super) fn emit_world_sprite_frames(
                 id,
             )| {
                 if unit.visual.ghost() {
-                    sprite.color = if unit.visual.invalid_ghost() {
-                        [3.0, 0.2, 0.2, 0.5]
-                    } else {
-                        [1.0, 1.0, 1.0, 0.5]
-                    };
+                    sprite = tint_ghost(sprite, unit);
                 } else if !unit.visual.moving()
                     && !unit.kind.rubble()
                     && !bounds::bridge_deck(unit)
@@ -248,21 +259,44 @@ pub(super) fn emit_world_sprite_frames(
                 if let Some(frame) = art.resident_frame(frame) {
                     sprite.uv = frame.atlas.uv;
                     sprite.pages[0] = frame.atlas.page;
-                    emit((sprite, frame, depth, id));
+                    let entry = (sprite, frame, above_foundation(depth), id);
+                    if flat {
+                        plane.lay(entry, &mut emit);
+                    } else if collapse {
+                        plane.footprint(entry, &mut emit);
+                    } else {
+                        emit(entry);
+                    }
                 }
             });
             continue;
         }
-        let actor_depth = |depth| {
-            if unit.kind.is_corpse() {
-                depth
+        let corpse = unit.kind.is_corpse() || unit.kind.imported_corpse();
+        // A collapse sorts like the building it replaces; its rubble and every
+        // dead body lie on the ground.
+        let collapse = unit.kind.imported_building() && unit.visual.moving();
+        let flat = corpse && !collapse && !unit.visual.ghost();
+        let actor_depth = |depth| fronts.actor_depth(unit.position, depth);
+        // Player bodies share the emitter with projectiles and scenery. Only
+        // living player actors paint by their projected ground contact.
+        let screen_foot = (!corpse && unit.visual.colour().is_some()).then_some(screen.y as f32);
+        let order = |sprite| {
+            if let Some(y) = screen_foot {
+                Sprite::with_painter_order(sprite, y)
             } else {
-                fronts.actor_depth(unit.position, depth)
+                sprite
             }
         };
+        let building_depth = bounds::building_sprite_depth(unit).map(above_foundation);
         let Some((frames, stride, animated)) = village::frames(art, unit) else {
             village::marker(unit, camera, &mut |(sprite, frame, depth, id)| {
-                emit((sprite, frame, actor_depth(depth), id));
+                let depth = building_depth.unwrap_or_else(|| actor_depth(depth));
+                let sprite = if unit.visual.ghost() {
+                    tint_ghost(sprite, unit)
+                } else {
+                    order(sprite)
+                };
+                emit((sprite, frame, depth, id));
             });
             continue;
         };
@@ -309,7 +343,7 @@ pub(super) fn emit_world_sprite_frames(
                 f64::from(frame.anchor[0]) * camera.zoom
             };
         let y = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
-        let sprite = Sprite {
+        let mut sprite = Sprite {
             position: [
                 ((x + width / 2.0) / camera.viewport[0] * 2.0 - 1.0) as f32,
                 (1.0 - (y + height / 2.0) / camera.viewport[1] * 2.0) as f32,
@@ -325,27 +359,60 @@ pub(super) fn emit_world_sprite_frames(
             pages: [frame.atlas.page, 0, 0, 0],
         }
         .with_owner(unit.visual);
+        sprite = order(sprite);
+        if unit.visual.ghost() {
+            sprite = tint_ghost(sprite, unit);
+        } else if unit.kind.imported_building() && !unit.kind.imported_corpse() {
+            sprite.pages[3] |= Sprite::OCCLUDER;
+        }
         let mut scaled_frame = frame;
         scaled_frame.size = scaled_frame.size.map(|value| value * scale);
         scaled_frame.anchor = scaled_frame.anchor.map(|value| value * scale);
-        let base = crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
-        let clearance = crate::ground_contact::frame_clearance(
-            object_depth(object) - base,
-            frame.size[1],
-            frame.anchor[1],
-        );
-        let depth = actor_depth(base + clearance + decks.lift(unit.position));
-        if let Some((shadow, shadow_frame)) = alpha_shadow(
-            frame,
-            unit.position,
-            f64::from(unit.elevation_meters),
-            camera,
-            0.28,
-        ) {
-            emit((shadow, shadow_frame, depth, object.stable_id()));
+        let depth = building_depth.unwrap_or_else(|| {
+            let base =
+                crate::ground_contact::depth(unit.position, f64::from(unit.elevation_meters));
+            let clearance = crate::ground_contact::frame_clearance(
+                object_depth(object) - base,
+                frame.size[1],
+                frame.anchor[1],
+            );
+            actor_depth(base + clearance + decks.lift(unit.position))
+        });
+        let id = object.stable_id();
+        let painted = screen_foot.is_some() || unit.visual.ghost();
+        if !unit.visual.ghost()
+            && let Some((shadow, shadow_frame)) = alpha_shadow(
+                frame,
+                unit.position,
+                f64::from(unit.elevation_meters),
+                camera,
+                0.28,
+            )
+        {
+            if painted {
+                emit((order(shadow), shadow_frame, depth, id));
+            } else {
+                plane.lay((shadow, shadow_frame, depth, id), &mut emit);
+            }
         }
-        emit((sprite, scaled_frame, depth, object.stable_id()));
+        let entry = (sprite, scaled_frame, depth, id);
+        if flat {
+            plane.lay(entry, &mut emit);
+        } else if collapse && building_depth.is_some() {
+            plane.footprint(entry, &mut emit);
+        } else {
+            emit(entry);
+        }
     }
+}
+
+fn tint_ghost(mut sprite: Sprite, unit: SceneUnit) -> Sprite {
+    sprite.color = if unit.visual.invalid_ghost() {
+        [3.0, 0.2, 0.2, 0.5]
+    } else {
+        [1.0, 1.0, 1.0, 0.5]
+    };
+    sprite.with_painter_order(f32::INFINITY)
 }
 
 /// Art frames are authored for the original 96 by 48 pixel tile diamond, so
@@ -411,67 +478,6 @@ fn scene_sprite(
         terrain_blend: [[0.0; 4]; 2],
         pages: [frame.atlas.page, 0, 0, 0],
     })
-}
-
-fn alpha_shadow(
-    frame: GameFrame,
-    position: [f64; 2],
-    elevation_meters: f64,
-    camera: SceneCamera,
-    opacity: f32,
-) -> Option<(Sprite, GameFrame)> {
-    let mut shadow_frame = frame;
-    shadow_frame.size[0] *= 0.88;
-    shadow_frame.size[1] *= 0.2;
-    shadow_frame.anchor[0] *= 0.88;
-    shadow_frame.anchor[1] *= 0.2;
-    let mut sprite = scene_sprite(shadow_frame, position, elevation_meters, camera)?;
-    // Fixed sun: six screen pixels right and four down at unit zoom (NDC × 2).
-    sprite.position[0] += (12.0 * camera.zoom / camera.viewport[0]) as f32;
-    sprite.position[1] -= (8.0 * camera.zoom / camera.viewport[1]) as f32;
-    sprite.color = [0.0, 0.0, 0.0, opacity];
-    Some((sprite, scaled(shadow_frame, camera.zoom as f32)))
-}
-
-pub(super) fn resource_sprite_bounds(
-    resource: SceneResource,
-    frame: GameFrame,
-    camera: SceneCamera,
-) -> Option<[f64; 4]> {
-    sprite_screen_bounds(
-        world_frame(frame),
-        resource.position,
-        resource.elevation_meters,
-        camera,
-    )
-}
-
-fn sprite_screen_bounds(
-    frame: GameFrame,
-    position: [f64; 2],
-    elevation_meters: f64,
-    camera: SceneCamera,
-) -> Option<[f64; 4]> {
-    if camera.viewport[0] <= 0.0 || camera.viewport[1] <= 0.0 {
-        return None;
-    }
-    let projection = Camera {
-        center: camera.center,
-        zoom: camera.zoom,
-        viewport: camera.viewport,
-        focus_elevation_meters: camera.focus_elevation_meters,
-    };
-    let screen = projection.world_to_screen_at_height(position, elevation_meters);
-    let width = f64::from(frame.size[0]) * camera.zoom;
-    let height = f64::from(frame.size[1]) * camera.zoom;
-    let left = screen.x - f64::from(frame.anchor[0]) * camera.zoom;
-    let top = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
-    let right = left + width;
-    let bottom = top + height;
-    if right < 0.0 || bottom < 0.0 || left > camera.viewport[0] || top > camera.viewport[1] {
-        return None;
-    }
-    Some([left, top, right, bottom])
 }
 
 fn scaled(mut frame: GameFrame, scale: f32) -> GameFrame {

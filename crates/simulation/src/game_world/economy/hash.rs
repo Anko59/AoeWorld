@@ -157,6 +157,12 @@ impl Economy {
             for value in [building.work_done, building.work_total] {
                 hash.update(&value.to_le_bytes());
             }
+            if !building.is_complete() {
+                let paid = building.construction_paid;
+                for value in [paid.food, paid.wood, paid.gold, paid.stone] {
+                    hash.update(&value.to_le_bytes());
+                }
+            }
             for value in [building.hp, building.max_hp] {
                 hash.update(&value.to_le_bytes());
             }
@@ -236,6 +242,9 @@ impl Economy {
             hash.update(&(task.queue.len() as u64).to_le_bytes());
             for target in &task.queue {
                 hash.update(&target.0.to_le_bytes());
+            }
+            if task.works_repair {
+                hash.update(b"works-repair");
             }
         }
         // Footprints are already hashed as buildings; depletion notifications

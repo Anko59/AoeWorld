@@ -1,10 +1,10 @@
 //! How the villagers are meant to split across food, wood, gold and stone.
-use aoe_sdk::{Tech, UnitTask};
+use aoe_sdk::rules::GatherSource;
+use aoe_sdk::{ResourceKind, UnitTask};
 
 use super::{FOOD, GOLD, STONE, WOOD};
 use crate::context::Context;
 use crate::play::buildorder;
-use crate::roster::research_price;
 
 /// Villagers on each resource: hunters and farmers count as food.
 pub fn counts(ctx: &Context<'_>) -> [u32; 4] {
@@ -37,9 +37,7 @@ pub fn shares(ctx: &Context<'_>) -> [f64; 4] {
         shares[WOOD] -= 0.10;
         shares[GOLD] = (shares[GOLD] - 0.05).max(0.0);
     }
-    if buildorder::wants_castle_food(ctx)
-        && eco.gold >= research_price(Tech::CastleAge)[2] + research_price(Tech::Crossbowman)[2]
-    {
+    if buildorder::wants_castle_food(ctx) && eco.gold >= buildorder::castle_gold_goal(ctx) {
         shares[FOOD] += shares[GOLD];
         shares[GOLD] = 0.0;
     }
@@ -80,6 +78,27 @@ pub fn shares(ctx: &Context<'_>) -> [f64; 4] {
     if villagers < 10 {
         shares[GOLD] = 0.0;
         shares[STONE] = 0.0;
+    }
+    if !ctx.feudal()
+        && let Some(civ) = ctx.civilisation()
+    {
+        let total: f64 = shares.iter().sum();
+        let resources = [
+            ResourceKind::Food,
+            ResourceKind::Wood,
+            ResourceKind::Gold,
+            ResourceKind::Stone,
+        ];
+        for (share, resource) in shares.iter_mut().zip(resources) {
+            let rate = civ.gather_multiplier(GatherSource::Resource(resource));
+            *share *= 10_000.0 / f64::from(rate.max(1));
+        }
+        let adjusted: f64 = shares.iter().sum();
+        if adjusted > 0.0 {
+            shares
+                .iter_mut()
+                .for_each(|share| *share *= total / adjusted);
+        }
     }
     // Additional food jobs cover the army's running costs. Keep the basic
     // distribution of the other jobs so the extra farms still have timber.

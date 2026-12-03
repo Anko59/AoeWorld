@@ -57,6 +57,7 @@ pub struct GameplayService {
     pub(super) slots: Arc<[Slot]>,
     next_session: Arc<AtomicU64>,
     pub(super) world_id: u64,
+    pub(crate) history: Arc<crate::gameplay_match::history::History>,
     pub(crate) telemetry: Arc<crate::gameplay_match::MatchTelemetry>,
     map_content_hash: Option<[u8; 32]>,
     map_metadata: Option<MapMetadata>,
@@ -190,10 +191,9 @@ impl GameplayService {
         {
             session.subscription_times.pop_front();
         }
-        // An in-process seat resubscribes on game time; a wall-clock limit would
-        // make its view, and its decisions, depend on how fast the arena steps.
-        let in_process = session.command_tick.is_some();
-        if !in_process && session.subscription_times.len() >= 10 {
+        // The headless driver has a game clock and no wall-clock limit.
+        let stepped = session.command_tick.is_some();
+        if !stepped && session.subscription_times.len() >= 10 {
             let _ = session.sender.try_send(GameplayServerMessage::Error {
                 code: 429,
                 message: "subscription updates are rate limited".to_owned(),
@@ -211,10 +211,10 @@ impl GameplayService {
             return;
         }
         // Admission bounds view construction to ten updates per second.
-        (!in_process).then(|| session.subscription_times.push_back(now));
+        (!stepped).then(|| session.subscription_times.push_back(now));
         let player = session.viewer;
-        let units = economy::query_units(&world, region, session.primary_unit_id, player);
-        if units.len() > MAX_SUBSCRIBED_UNITS {
+        let mut units = economy::query_units(&world, region, session.primary_unit_id, player);
+        let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {
             let sender = session.sender.clone();
             drop((sessions, world));
             let rejection = GameplayServerMessage::SubscriptionRejected {
@@ -223,6 +223,16 @@ impl GameplayService {
             };
             let _ = sender.send(rejection).await;
             return;
+        };
+        if session.rust_ai {
+            units.extend(fanout::defence::contacts(
+                &world,
+                player,
+                region,
+                &mut Vec::new(),
+                remaining,
+            ));
+            units.sort_unstable_by_key(|unit| unit.id);
         }
         let players = economy::player(&world, player)
             .into_iter()
@@ -259,6 +269,7 @@ impl GameplayService {
         let fog_state = fog::state(&world, player, revision, region);
         session.resident_fog = Some(fog_state.clone());
         session.rebuild_buildings = more_buildings;
+        session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
         let vision_revision = world.player_vision_revision(player);
         let wildlife = GameplayServerMessage::WildlifeState {
@@ -296,8 +307,15 @@ impl GameplayService {
         session.resident_land = Some(land);
         let mut initial = vec![snapshot, wildlife, fog, projectile_message, holding_message];
         let had_diplomacy = session.resident_diplomacy.is_some();
-        session.resident_diplomacy =
-            diplomacy::view(&world, &self.slots, player, revision, session.ai);
+        let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
+        session.resident_diplomacy = diplomacy::view(
+            &world,
+            &self.slots,
+            player,
+            revision,
+            session.ai,
+            scores.as_ref(),
+        );
         if had_diplomacy || session.resident_diplomacy.is_some() {
             initial.push(diplomacy::replacement(
                 player,

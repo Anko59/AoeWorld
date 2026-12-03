@@ -2,7 +2,7 @@
 //! Maps and sets are ordered, so every iteration is deterministic.
 use std::collections::{BTreeMap, BTreeSet};
 
-use aoe_sdk::{BuildingKind, Order, ResourceKind};
+use aoe_sdk::{BuildingKind, Order, PlayerId, ResourceKind};
 
 use crate::view::Tile;
 
@@ -20,6 +20,22 @@ pub struct Plan {
     pub kind: BuildingKind,
     pub tile: Tile,
     pub tick: u64,
+}
+
+/// A construction search paused by the decision's site or land budget.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct BuildSiteSearch {
+    pub phase: usize,
+    pub skipped: BTreeSet<Tile>,
+    pub approach: Option<BuildSiteApproach>,
+    pub last_used: u64,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct BuildSiteApproach {
+    pub site: Tile,
+    pub probes: Vec<(Tile, Tile)>,
+    pub next: usize,
 }
 
 /// Index of a resource kind in the per-resource tables.
@@ -50,16 +66,30 @@ pub enum DiplomacyProgress {
     Answered,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum DiplomacyTopic {
+    Contact,
+    Defence,
+    Alliance,
+    Tribute,
+    Offensive,
+    War,
+}
+
 /// Everything the managers share between decisions: orders in flight,
 /// refusals learned, plans, scouting progress and the attack state.
 #[derive(Clone, Debug)]
 pub struct Blackboard {
     pub tracked: BTreeMap<u64, Tracked>,
+    pub(crate) diplomacy_outreach: BTreeMap<(PlayerId, DiplomacyTopic), u64>,
+    pub(crate) diplomacy_recipient_ready: BTreeMap<PlayerId, u64>,
     pub diplomacy_replies: BTreeMap<u64, DiplomacyProgress>,
     /// Resource nodes (or animals) a gather or hunt order was refused for.
     pub bad_resources: BTreeSet<u64>,
     /// (kind name, x, y) sites the server refused.
     pub bad_sites: BTreeSet<(String, i32, i32)>,
+    /// (kind, anchor, radius, gap) -> progress through the current site search.
+    pub(crate) build_site_searches: BTreeMap<(BuildingKind, Tile, i32, i32), BuildSiteSearch>,
     /// Unit kinds the server refused to train (cleared when the age changes).
     pub blocked_units: BTreeSet<String>,
     pub plans: Vec<Plan>,
@@ -93,15 +123,20 @@ pub struct Blackboard {
     pub threat_until: i64,
     pub threat_tile: Option<Tile>,
     pub raid_tile: Option<Tile>,
+    pub raid_contact: Option<Tile>,
+    pub(crate) raid_clear_confirmed: bool,
     pub raid_started: i64,
     pub raid_until: i64,
-    pub raid_reach: BTreeMap<u32, bool>,
+    pub raid_workers: BTreeMap<u32, (Option<u32>, u64)>,
+    pub raid_needs_help: bool,
     pub counter_owner: Option<u16>,
     pub counter_bearing: Option<Tile>,
     pub counter_until: i64,
+    pub counter_launched: bool,
     pub march_after: BTreeMap<String, (i64, i64, i64)>,
     pub army_view_until: i64,
     pub attack_launch_size: u32,
+    pub attack_launch_tick: u64,
     pub attack_target: Option<u32>,
     pub attacking: bool,
     pub attack_members: BTreeSet<u32>,
@@ -110,6 +145,7 @@ pub struct Blackboard {
     pub bad_moves: BTreeSet<Tile>,
     /// Failed land queries, with the tick from which they are retried.
     pub land_failures: BTreeMap<(Tile, Tile), u64>,
+    pub land_revision: u64,
     /// villager id -> tick of its last job
     pub assigned: BTreeMap<u32, u64>,
     pub idle_after: i64,
@@ -162,9 +198,12 @@ impl Default for Blackboard {
     fn default() -> Self {
         Self {
             tracked: BTreeMap::new(),
+            diplomacy_outreach: BTreeMap::new(),
+            diplomacy_recipient_ready: BTreeMap::new(),
             diplomacy_replies: BTreeMap::new(),
             bad_resources: BTreeSet::new(),
             bad_sites: BTreeSet::new(),
+            build_site_searches: BTreeMap::new(),
             blocked_units: BTreeSet::new(),
             plans: Vec::new(),
             farmers: BTreeMap::new(),
@@ -189,21 +228,27 @@ impl Default for Blackboard {
             threat_until: -1,
             threat_tile: None,
             raid_tile: None,
+            raid_contact: None,
+            raid_clear_confirmed: false,
             raid_started: -1,
             raid_until: -1,
-            raid_reach: BTreeMap::new(),
+            raid_workers: BTreeMap::new(),
+            raid_needs_help: false,
             counter_owner: None,
             counter_bearing: None,
             counter_until: -1,
+            counter_launched: false,
             march_after: BTreeMap::new(),
             army_view_until: 0,
             attack_launch_size: 0,
+            attack_launch_tick: 0,
             attack_target: None,
             attacking: false,
             attack_members: BTreeSet::new(),
             search_index: 0,
             bad_moves: BTreeSet::new(),
             land_failures: BTreeMap::new(),
+            land_revision: 0,
             assigned: BTreeMap::new(),
             idle_after: -1,
             worker_view_until: 0,

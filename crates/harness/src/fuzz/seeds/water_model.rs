@@ -2,7 +2,7 @@ use super::{Result, Seed, write};
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, HYDROLOGY_WATER_MODEL_VERSION, HydrologyEvidenceIndex,
     HydrologyEvidencePage, HydrologyKind, HydrologyWaterModelIndex, HydrologyWaterModelPage,
-    HydrologyWaterPolicy, MAP_SCHEMA_VERSION, MapPackage, MapRequest, ModernLandCoverPage,
+    HydrologyWaterPolicy, MAP_GENERATOR_VERSION, MapPackage, MapRequest, ModernLandCoverPage,
     PreparedEnvironment, PyramidLevel, WATER_CORRECTION_TARGET_YEAR_CE,
     WORLD_COVER_OBSERVATION_YEAR, WaterCorrectionDocument, WaterFlowDirection,
     WaterModelProvenance, ordered_hydrology_page_root, ordered_modern_land_cover_page_root,
@@ -83,7 +83,7 @@ pub(super) fn prepare(
         ..PreparedEnvironment::default()
     };
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         request,
         Vec::new(),
         Default::default(),

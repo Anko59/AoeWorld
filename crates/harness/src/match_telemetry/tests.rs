@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::{Value, json};
 
-fn server(at: u64, ticks: u32, units: usize) -> Value {
+pub(super) fn server(at: u64, ticks: u32, units: usize) -> Value {
     json!({
         "kind": "server", "elapsed_ms": at, "window_ms": 60_000,
         "tick": 1000, "ticks": ticks, "ticks_per_second": f64::from(ticks) / 60.0,
@@ -9,7 +9,7 @@ fn server(at: u64, ticks: u32, units: usize) -> Value {
     })
 }
 
-fn client(at: u64, frames: u32, bin: u8, max: f64, panning: bool) -> Value {
+pub(super) fn client(at: u64, frames: u32, bin: u8, max: f64, panning: bool) -> Value {
     let zero = json!([0, 0, 0]);
     let empty =
         json!({"frames": 0, "max_ms": 0, "over_50_ms": 0, "over_100_ms": 0, "histogram": []});

@@ -82,7 +82,7 @@ export async function stillMap(
       element("bottom-panel").dataset["frame"] = "native";
       for (const [id, width, height] of [
         ["commands", "276.5px", "189.5px"],
-        ["minimap", "413.5px", "201.5px"],
+        ["minimap", "413.5px", "202px"],
       ] as const) {
         element(id).style.setProperty("--frame-width", width);
         element(id).style.setProperty("--frame-height", height);

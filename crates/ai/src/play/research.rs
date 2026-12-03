@@ -8,7 +8,7 @@ use aoe_sdk::{Age, BuildingKind, EntityId, Order, Tech, UnitKind};
 use super::buildorder::{self, Stage, stat};
 use super::management::funding_reserve;
 use crate::context::{Context, Lines, OrderBudgetExhausted};
-use crate::roster::{age_rank, land_producers, profile, research_price, technology_rows};
+use crate::roster::age_rank;
 use crate::view::Building;
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
@@ -44,7 +44,7 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
         ctx.hold_military_training = true;
         ctx.hold_town_center = true;
         if !research(ctx, Tech::ImperialAge, &center)? {
-            ctx.reserve(research_price(Tech::ImperialAge));
+            ctx.reserve(ctx.research_price(Tech::ImperialAge));
         }
         return Ok(());
     }
@@ -79,6 +79,14 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
 }
 
 fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool> {
+    if ctx.civilisation().is_some()
+        && !ctx
+            .technologies()
+            .iter()
+            .any(|row| row.tech == tech && ctx.meets_technology_prerequisite(row))
+    {
+        return Ok(false);
+    }
     let key = format!("research:{tech:?}");
     if ctx
         .buildings
@@ -89,7 +97,7 @@ fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool
     {
         return Ok(false);
     }
-    let cost = research_price(tech);
+    let cost = ctx.research_price(tech);
     if ctx.can_afford(cost) {
         if building.queue_length == 0 {
             ctx.spend(cost)?;
@@ -144,7 +152,8 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             researching_kinds.push(building.kind);
         }
     }
-    let candidates: Vec<&Technology> = technology_rows()
+    let candidates: Vec<&Technology> = ctx
+        .technologies()
         .iter()
         .filter(|row| {
             !AGE_TECHS.contains(&row.tech)
@@ -152,7 +161,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
                 && !active.contains(&row.tech)
                 && has_site(&sites, row.building)
                 && age_rank(row.age) <= age_rank(eco.age)
-                && row.prerequisite.is_none_or(|p| researched.contains(&p))
+                && ctx.meets_technology_prerequisite(row)
                 && row
                     .building_kinds
                     .iter()
@@ -181,16 +190,17 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
     let wood_float =
         ctx.config.optional_research_wood_float + buildorder::castle_prerequisite_wood(ctx);
     let mut gold_goal = 0;
-    let producers =
-        |kind: BuildingKind| kind == BuildingKind::Dock || land_producers().contains(&kind);
     let mut ranked: Vec<_> = candidates
         .iter()
-        .map(|row| (priority(row, &fielded), *row))
+        .map(|row| (priority(ctx, row, &fielded), *row))
         .collect();
     ranked.sort_by_key(|(priority, _)| *priority);
     for (priority, row) in ranked {
         let free_count = available(&mut sites, row.building).map_or(0, |list| list.len());
-        if free_count == 0 || (producers(row.building) && researching_kinds.contains(&row.building))
+        let producer = ctx.land_producer(row.building);
+        if free_count == 0
+            || ((producer || row.building == BuildingKind::Dock)
+                && researching_kinds.contains(&row.building))
         {
             continue;
         }
@@ -201,17 +211,17 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         {
             continue;
         }
-        if !ctx.imperial() && land_producers().contains(&row.building) {
+        if !ctx.imperial() && producer && !row.tech.is_imported() {
             let affects_army = row.upgrades.iter().any(|line| fielded.get(*line) > 0)
                 || row
                     .improves
                     .iter()
-                    .any(|unit| fielded.get(profile(*unit).line) > 0);
+                    .any(|unit| fielded.get(ctx.unit_profile(*unit).line) > 0);
             if castle_opening || !affects_army {
                 continue;
             }
         }
-        let cost = research_price(row.tech);
+        let cost = ctx.research_price(row.tech);
         let arms = !row.upgrades.is_empty()
             || !row.unlocks.is_empty()
             || !row.improves.is_empty()
@@ -251,7 +261,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         if !ctx.imperial() {
             return Ok(());
         }
-        if producers(row.building) || !building.idle {
+        if producer || row.building == BuildingKind::Dock || !building.idle {
             list.clear(); // keep sibling military producers training
         } else {
             list.retain(|b| b.id != building.id);
@@ -273,7 +283,7 @@ fn first_castle_upgrade(
     sites: &Sites,
     fielded: &Lines,
 ) -> Done<bool> {
-    if technology_rows().iter().any(|row| {
+    if ctx.technologies().iter().any(|row| {
         row.age == Age::Castle && !row.upgrades.is_empty() && started.contains(&row.tech)
     }) {
         return Ok(false);
@@ -282,21 +292,25 @@ fn first_castle_upgrade(
         .iter()
         .copied()
         .filter(|row| {
-            row.age == Age::Castle
-                && !row.upgrades.is_empty()
-                && land_producers().contains(&row.building)
+            row.age == Age::Castle && !row.upgrades.is_empty() && ctx.land_producer(row.building)
         })
         .collect();
+    let order = |row: &&Technology| {
+        ctx.civilisation()
+            .map_or((0, 0, 0), |_| priority(ctx, row, fielded))
+    };
     let mut chosen = upgrades
         .iter()
-        .find(|row| row.upgrades.iter().any(|line| fielded.get(*line) > 0))
-        .copied();
+        .copied()
+        .filter(|row| row.upgrades.iter().any(|line| fielded.get(*line) > 0))
+        .min_by_key(order);
     if chosen.is_none() && ctx.army.len() + ctx.led.len() >= ctx.config.castle_army_min as usize {
         let core: Vec<UnitKind> = ctx.config.army_mix.iter().map(|(kind, _)| *kind).collect();
         chosen = upgrades
             .iter()
-            .find(|row| row.upgrades.iter().any(|line| core.contains(line)))
-            .copied();
+            .copied()
+            .filter(|row| row.upgrades.iter().any(|line| core.contains(line)))
+            .min_by_key(order);
     }
     let Some(row) = chosen else {
         return Ok(false);
@@ -309,7 +323,7 @@ fn first_castle_upgrade(
     else {
         return Ok(false);
     };
-    let cost = research_price(row.tech);
+    let cost = ctx.research_price(row.tech);
     ctx.hold_town_center = true;
     if building.idle && ctx.can_afford(cost) {
         claim(ctx, row, &building)?;
@@ -322,7 +336,7 @@ fn first_castle_upgrade(
 }
 
 fn claim(ctx: &mut Context<'_>, row: &Technology, building: &Building) -> Done {
-    ctx.spend(research_price(row.tech))?;
+    ctx.spend(ctx.research_price(row.tech))?;
     ctx.draining.insert(building.id);
     if building.idle {
         let order = Order::Research {
@@ -333,27 +347,68 @@ fn claim(ctx: &mut Context<'_>, row: &Technology, building: &Building) -> Done {
         let wait = ctx.config.research_retry_seconds * ctx.hz();
         ctx.board
             .cool(&format!("research:{:?}", row.tech), ctx.tick, wait);
-    } else if land_producers().contains(&building.kind) {
+    } else if ctx.land_producer(building.kind) {
         ctx.production_drain = true;
     }
     Ok(())
 }
 
-fn priority(row: &Technology, fielded: &Lines) -> (i64, i64, i64) {
-    let beneficiaries: i64 = row
+fn priority(ctx: &Context<'_>, row: &Technology, fielded: &Lines) -> (i64, i64, i64) {
+    let age = -(age_rank(row.age) as i64);
+    let Some(civ) = ctx.civilisation() else {
+        let beneficiaries: i64 = row
+            .upgrades
+            .iter()
+            .map(|line| i64::from(fielded.get(*line)))
+            .sum();
+        return (
+            priority_band(ctx, row, beneficiaries > 0),
+            -beneficiaries,
+            age,
+        );
+    };
+    let combat_age = ctx.economy.as_ref().map_or(row.age, |eco| eco.age);
+    let beneficiaries = row
         .upgrades
         .iter()
-        .map(|line| i64::from(fielded.get(*line)))
-        .sum();
-    let age = -(age_rank(row.age) as i64);
-    if beneficiaries > 0 {
-        return (0, -beneficiaries, age);
+        .copied()
+        .chain(row.improves.iter().copied())
+        .map(|kind| {
+            let line = ctx.unit_profile(kind).line;
+            let affinity = civ
+                .unit_advantage(kind, combat_age)
+                .max(civ.unit_advantage(line, combat_age));
+            f64::from(fielded.get(line)) * (1.0 + ctx.config.civilisation_army_bias * affinity)
+        })
+        .fold(0.0, f64::max);
+    let favoured = row
+        .upgrades
+        .iter()
+        .chain(&row.unlocks)
+        .chain(&row.improves)
+        .map(|&kind| civ.unit_advantage(kind, combat_age))
+        .fold(0.0, f64::max);
+    (
+        priority_band(ctx, row, beneficiaries > 0.0),
+        -((beneficiaries + favoured) * 100.0) as i64,
+        age,
+    )
+}
+
+fn priority_band(ctx: &Context<'_>, row: &Technology, affects_army: bool) -> i64 {
+    if affects_army {
+        return 0;
     }
-    if row.unlocks.iter().any(|unit| profile(*unit).line == *unit) {
-        return (1, 0, age);
+    if (row.tech.is_imported() && row.building == BuildingKind::Castle)
+        || row
+            .unlocks
+            .iter()
+            .any(|unit| ctx.unit_profile(*unit).line == *unit)
+    {
+        return 1;
     }
     if !row.upgrades.is_empty() || row.economic || ARMS_RESEARCH.contains(&row.building) {
-        return (2, 0, age);
+        return 2;
     }
-    (3, 0, age)
+    3
 }

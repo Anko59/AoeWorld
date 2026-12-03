@@ -102,6 +102,7 @@ test("a preset submits the creator request and loading waits for visible terrain
   await expect(page.getByLabel("Starting longitude")).toHaveValue("10.5");
   let original: Record<string, unknown> = {};
   let completed = false;
+  let pages = 4;
   await page.route("**/maps/jobs", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     original = route.request().postDataJSON();
@@ -136,7 +137,7 @@ test("a preset submits the creator request and loading waits for visible terrain
         },
         progress: {
           phase: "building_pyramids",
-          completed: 4,
+          completed: pages,
           total: 16,
           unit: "pages",
         },
@@ -151,7 +152,11 @@ test("a preset submits the creator request and loading waits for visible terrain
     "aria-valuemax",
     "100",
   );
-  await expect(page.locator("#loading-estimate")).toContainText("remaining");
+  const estimate = page.locator("#loading-estimate");
+  await expect(estimate).toHaveText(/^\d+% · about \d+.* remaining$/);
+  pages = 8;
+  await expect(page.locator("#loading-phase")).toContainText("8 / 16 pages");
+  await expect(estimate).toContainText("remaining");
   expect(original).toMatchObject({
     schema_version: 1,
     center_latitude_e7: 466000000,
@@ -311,14 +316,24 @@ test("skirmish offers bounded AoE map sizes and persists the selection", async (
     "Large · 480 km square",
     "Country · 960 km square",
     "Giant · 1,920 km square",
+    "Whole world",
   ]);
   await expect(page.locator("#skirmish-estimate")).toContainText(
-    "compressed to 16 km in game",
+    "8,000 × 8,000 tiles",
   );
   await size.selectOption("30");
   await expect(page.locator("#skirmish-estimate")).toContainText(
-    "compressed to 1 km in game",
+    "500 × 500 tiles",
   );
+  await expect(page.locator("#map-crossing")).toHaveText(
+    "Villager crossing: 10 min 25 s",
+  );
+  const compression = page.getByLabel("Map compression");
+  await compression.fill("234.375");
+  await expect(page.locator("#map-crossing")).toHaveText(
+    "Villager crossing: 1 min 20 s",
+  );
+  await compression.fill("30");
   await size.selectOption("1920");
   await expect(page.locator("#skirmish-estimate")).toContainText("1,920 km");
   await page.reload();

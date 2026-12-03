@@ -104,6 +104,61 @@ pub(super) fn fetch(
     Ok(true)
 }
 
+/// The names of the reference artifacts `dev` left, newest first, from GitHub's artifact listing.
+pub(super) fn dev_names(listing: &str) -> Result<Vec<(String, u64)>, BoxError> {
+    let listing: Listing = serde_json::from_str(listing)?;
+    Ok(listing
+        .artifacts
+        .into_iter()
+        .filter(|artifact| artifact.name.starts_with("game-score-") && !artifact.expired)
+        .filter_map(|artifact| {
+            let run = artifact.workflow_run?;
+            run.is_dev().then_some((artifact.name, run.id))
+        })
+        .collect())
+}
+
+/// Every reference entry `dev` still holds (the artifacts are kept 30 days), downloaded: the
+/// history a limit stands on (`limits`).
+pub(super) fn history(root: &Path, repository: &str) -> Result<Vec<cache::Entry>, BoxError> {
+    let mut entries = Vec::new();
+    for page in 1..=10 {
+        let listing = crate::ship::gh(
+            root,
+            &[
+                "api",
+                &format!("repos/{repository}/actions/artifacts?per_page=100&page={page}"),
+            ],
+        )?;
+        let names = dev_names(&listing)?;
+        let last = serde_json::from_str::<Listing>(&listing)?.artifacts.len() < 100;
+        for (name, run) in names {
+            let directory = tempfile::tempdir()?;
+            crate::ship::gh(
+                root,
+                &[
+                    "run",
+                    "download",
+                    &run.to_string(),
+                    "--repo",
+                    repository,
+                    "--name",
+                    &name,
+                    "--dir",
+                    &directory.path().display().to_string(),
+                ],
+            )?;
+            entries.push(serde_json::from_str(&fs::read_to_string(
+                directory.path().join(FILE),
+            )?)?);
+        }
+        if last {
+            break;
+        }
+    }
+    Ok(entries)
+}
+
 #[cfg(test)]
 #[path = "tests/reference.rs"]
 mod tests;

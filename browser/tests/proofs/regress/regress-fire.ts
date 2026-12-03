@@ -6,7 +6,11 @@ export async function regressFireProof(page: Page, url: string) {
   await inputFixture(
     page,
     "webgpu",
-    [building(20, 0, 8190, 8190, 4, 350)],
+    [
+      building(20, 0, 8190, 8190, 4, 350),
+      building(21, 2, 8204, 8204, 2),
+      building(22, 4, 8207, 8204, 2),
+    ],
     false,
     0,
     undefined,

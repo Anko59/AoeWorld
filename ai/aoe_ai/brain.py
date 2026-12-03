@@ -174,7 +174,7 @@ class Brain:
     def on_rejected(self, ctx: Context, tracked: Any, result: Any) -> None:
         mem = ctx.board
         name, args = tracked.name, tracked.args
-        if name in ("steward_settings", "vassal_development"):
+        if name in ("steward_settings", "vassal_settings"):
             mem.manager_settings.pop(args[0], None)
         elif name == "general_train":
             mem.general_training.pop(args[0], None)

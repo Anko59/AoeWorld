@@ -118,7 +118,7 @@ fn complete_actor_inventory_and_dat_damage_cells_fit_without_startup_animation_p
             },
             frames.len(),
         ));
-        selected.extend(frames);
+        selected.extend_from_slice(frames);
     }
     let ranges = actors::select(&manifest, &mut selected, &mut domains).unwrap();
     assert!(ranges.iter().all(Option::is_some));

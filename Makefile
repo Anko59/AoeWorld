@@ -6,7 +6,7 @@ GID := $(shell id -g)
 # The patch revision keeps concurrent worktrees on their own WASM runner.
 TOOL_IMAGE := aoeworld/rust-tools:1.99.1-sccache0.19.0-wasm0.2.128-p1
 BROWSER_IMAGE := aoeworld/browser-tools:1.65.1
-ORCH_IMAGE := aoeworld/orchestrator:1.99.1-sccache0.19.0-wasm0.2.128-p1
+ORCH_IMAGE := aoeworld/orchestrator:1.99.1-sccache0.19.0-wasm0.2.128-p2
 ANALYSIS_IMAGE := aoeworld/analysis:0.19.4-sccache0.19.0
 # Callgrind benches: the client requests must find the image's Valgrind
 # headers. A `valgrind-requests` build reused from a container without them
@@ -151,7 +151,7 @@ SOURCE_QUAL_RUN := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --
 SOURCE_QUAL_GEOGRAPHIC_ARGS := $(if $(AOE_SOURCE_QUAL_GEOGRAPHIC_PACKAGE_DIRECTORY),--geographic-package-directory '$(AOE_SOURCE_QUAL_GEOGRAPHIC_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_GEOGRAPHIC_CONTENT_HASH),--geographic-content-hash '$(AOE_SOURCE_QUAL_GEOGRAPHIC_CONTENT_HASH)')
 SOURCE_QUAL_SCALE_ARGS := $(if $(AOE_SOURCE_QUAL_512_PACKAGE_DIRECTORY),--scale-512-package-directory '$(AOE_SOURCE_QUAL_512_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_512_CONTENT_HASH),--scale-512-content-hash '$(AOE_SOURCE_QUAL_512_CONTENT_HASH)') $(if $(AOE_SOURCE_QUAL_16384_PACKAGE_DIRECTORY),--scale-16384-package-directory '$(AOE_SOURCE_QUAL_16384_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_16384_CONTENT_HASH),--scale-16384-content-hash '$(AOE_SOURCE_QUAL_16384_CONTENT_HASH)') $(if $(AOE_SOURCE_QUAL_262144_PACKAGE_DIRECTORY),--scale-262144-package-directory '$(AOE_SOURCE_QUAL_262144_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_262144_CONTENT_HASH),--scale-262144-content-hash '$(AOE_SOURCE_QUAL_262144_CONTENT_HASH)')
 BROWSER_RUN := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --ipc host --user $(UID):$(GID) -e HOME=$(ROOT)/.cache/browser-home $(ROOT_MOUNTS) -w $(ROOT)/browser $(BROWSER_IMAGE) $(RESOURCE_OBSERVER)
-DEV_ORCH_BASE := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_SCENARIO -e AOE_ASSET_PACK -e AOE_OPEN_MAP_PACKAGE -e AOE_FOG_DISABLED -e AOE_FOG_SHOWCASE -e AOE_MATCH_TOKEN -e AOE_ARENA -e AOE_PRESET_MAPS -e DEV_PORT $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT)
+DEV_ORCH_BASE := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_SCENARIO -e AOE_ASSET_PACK -e AOE_CIVILISATIONS -e AOE_OPEN_MAP_PACKAGE -e AOE_FOG_DISABLED -e AOE_FOG_SHOWCASE -e AOE_MATCH_TOKEN -e AOE_ARENA -e AOE_PRESET_MAPS -e DEV_PORT $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT)
 DEV_ORCH_RUN := $(DEV_ORCH_BASE) $(ORCH_IMAGE)
 HARNESS_EVIDENCE_DIR ?= /tmp/aoeworld-harness-evidence
 HARNESS_CADENCE ?= edit
@@ -318,12 +318,8 @@ perf-baseline-propose: resource-bootstrap
 perf-baseline-propose-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory perf-baseline-propose-steps
 
-perf-baseline-propose-steps: perf-instructions perf-wasm-size
+perf-baseline-propose-steps: perf-wasm-size
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-baseline-propose
-
-# The latest passing dev instruction counts for the perf-ci gate (CI, pull requests).
-perf-dev-reference: orchestrator-tools
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- perf-dev-reference
 
 # The pull request's informational performance comment (item 12 of #388).
 # PR and run arrive through the environment; GITHUB_TOKEN authorizes gh.
@@ -430,6 +426,9 @@ CARGO_PIN_VERSION ?=
 cargo-pin:
 	@$(DOCKER_RUN) cargo update --package '$(CARGO_PIN_PACKAGE)' --precise '$(CARGO_PIN_VERSION)' --config net.offline=false
 
-.PHONY: cargo-resolve
+.PHONY: cargo-resolve save-upgrade
 cargo-resolve:
 	@$(DOCKER_RUN) cargo update --workspace --config net.offline=false
+
+save-upgrade: resource-bootstrap
+	@$(DOCKER_RUN) cargo --config profile.dev.debug=0 run --locked --jobs 1 -p aoe-harness --features save-upgrade -- save-upgrade $(SAVE_UPGRADE_ARGS)

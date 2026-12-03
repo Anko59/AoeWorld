@@ -3,6 +3,10 @@ use aoe_core::TileCoord;
 use aoe_protocol::BuildingKind as B;
 use aoe_protocol::Stockpile;
 
+fn build_enabled(kind: B, stock: Stockpile, completed: u32, age: aoe_protocol::Age) -> bool {
+    availability::stock_build_enabled(kind, stock, completed, age, 0, 1)
+}
+
 #[wasm_bindgen_test::wasm_bindgen_test]
 fn gate_art_uses_authoritative_state_without_any_resident_unit_input() {
     assert_eq!(gate_sprite_slot(true, 1000), Some(42));

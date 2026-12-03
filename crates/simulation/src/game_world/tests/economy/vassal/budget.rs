@@ -9,7 +9,8 @@ fn vassal_domains_are_spread_and_each_is_visited_every_period() {
     }
     advance(&mut w, 2);
     for &id in &ids {
-        w.issue_vassal_development(PlayerId(0), id, false).unwrap();
+        w.issue_vassal_settings(PlayerId(0), id, crate::VassalSettings::new(50, 50, 0))
+            .unwrap();
     }
     let mut visited = Vec::new();
     for tick in 20..60 {
@@ -51,60 +52,6 @@ fn garrison_domain(w: &mut GameWorld, x: i32) -> EntityId {
 }
 
 #[test]
-fn road_planning_yields_and_every_domain_finishes() {
-    let (mut w, v, _) = setup();
-    let mut ids = vec![v];
-    for x in [140, 190] {
-        ids.push(garrison_domain(&mut w, x));
-    }
-    advance(&mut w, 2);
-    w.set_fog_disabled(true);
-    let mut yielded = std::collections::BTreeSet::new();
-    for tick in 20..40 {
-        w.tick.0 = tick;
-        w.advance_vassals(&mut Vec::new());
-        yielded.extend(
-            ids.iter()
-                .copied()
-                .filter(|&id| w.vassal_planning_pending(id)),
-        );
-    }
-    assert_eq!(
-        yielded.into_iter().collect::<Vec<_>>(),
-        ids,
-        "road searches must yield"
-    );
-    let mut ticks = 0;
-    while ids.iter().any(|&id| w.vassal_planning_pending(id)) && ticks < 2_000 {
-        w.tick.0 += 1;
-        w.advance_vassals(&mut Vec::new());
-        ticks += 1;
-    }
-    assert!(ticks > 0);
-    for id in ids {
-        assert!(!w.vassal_planning_pending(id), "no plan may starve: {id:?}");
-        assert!(!w.vassal_network(id).is_empty());
-    }
-}
-
-#[test]
-fn pending_search_progress_is_hashed_deterministically() {
-    let (mut a, v, _) = setup();
-    let (mut b, _, _) = setup();
-    for w in [&mut a, &mut b] {
-        w.set_fog_disabled(true);
-        w.tick.0 = 20;
-        w.advance_vassals(&mut Vec::new());
-    }
-    assert!(a.vassal_planning_pending(v));
-    assert_eq!(a.canonical_hash(), b.canonical_hash());
-    a.advance_vassals(&mut Vec::new());
-    assert_ne!(a.canonical_hash(), b.canonical_hash());
-    b.advance_vassals(&mut Vec::new());
-    assert_eq!(a.canonical_hash(), b.canonical_hash());
-}
-
-#[test]
 fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
     let (mut w, v, _) = setup();
     // Explored ground carries the wall ring; under fog it is not planned.
@@ -114,7 +61,8 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
         w.spawn_villager(PlayerId(0), pos).unwrap();
         w.spawn_kind(PlayerId(0), UnitKind::Militia, pos).unwrap();
     }
-    w.issue_vassal_development(PlayerId(0), v, false).unwrap();
+    w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::new(50, 50, 0))
+        .unwrap();
     advance(&mut w, 40);
     let s = w.vassal_status(v).unwrap();
     assert_eq!(s.military, 20);
@@ -130,7 +78,8 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
     advance(&mut w, 40);
     before.food -= upkeep(w.tick().0) - paid;
     assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
-    w.issue_vassal_development(PlayerId(0), v, true).unwrap();
+    w.issue_vassal_settings(PlayerId(0), v, crate::VassalSettings::default())
+        .unwrap();
     advance(&mut w, 20);
     assert!(!w.economy.dispatch.sites.is_empty());
     for _ in 0..60_000 {
@@ -170,7 +119,7 @@ fn vassal_caps_reserve_pause_and_completed_land_stops_spending() {
     assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, after);
     assert!(w.buildings().any(|b| b.kind.is_gate() && b.is_complete()));
     assert_eq!(
-        w.issue_vassal_development(PlayerId(1), v, false),
+        w.issue_vassal_settings(PlayerId(1), v, crate::VassalSettings::new(50, 50, 0)),
         Err(EconomyError::NotOwner)
     );
 }

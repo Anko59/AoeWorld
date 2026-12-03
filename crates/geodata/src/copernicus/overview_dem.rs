@@ -55,6 +55,9 @@ pub(crate) fn plan_overview_tiles(request: MapRequest) -> Result<Option<Bounds>,
     let request = request
         .normalized()
         .map_err(|_| GeodataError::Preparation("invalid map request"))?;
+    if request.is_whole_world() {
+        return Ok(None);
+    }
     let side = request
         .estimate()
         .map_err(|_| GeodataError::Preparation("invalid map request estimate"))?

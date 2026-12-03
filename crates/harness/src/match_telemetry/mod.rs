@@ -1,4 +1,6 @@
-//! Pool observed counts in ten-minute windows of match wall time.
+//! Pool observed counts in ten-minute windows of match wall time, for one match or for every
+//! match the owner's build recorded (`games`).
+mod games;
 use aoe_server::{FrameCadence, MatchTelemetryRow};
 use serde::Serialize;
 use std::{
@@ -39,6 +41,17 @@ struct FrameSummary {
 }
 
 impl FrameTotals {
+    /// The frames of `other` as well: a whole match from its windows.
+    fn merge(&mut self, other: &Self) {
+        self.frames += other.frames;
+        self.max_ms = self.max_ms.max(other.max_ms);
+        self.over_50_ms += other.over_50_ms;
+        self.over_100_ms += other.over_100_ms;
+        for (&bucket, &count) in &other.bins {
+            *self.bins.entry(bucket).or_default() += count;
+        }
+    }
+
     fn add(&mut self, report: FrameCadence) {
         self.frames += u64::from(report.frames);
         self.max_ms = self.max_ms.max(report.max_ms);
@@ -79,6 +92,11 @@ struct Summary {
 }
 
 fn summarize(reader: impl BufRead) -> io::Result<Vec<Summary>> {
+    Ok(summaries(collect(reader)?))
+}
+
+/// The records of one match, by ten-minute window.
+fn collect(reader: impl BufRead) -> io::Result<BTreeMap<u64, Window>> {
     let mut windows = BTreeMap::<u64, Window>::new();
     for (index, line) in reader.lines().enumerate() {
         let invalid = |msg: &str| {
@@ -125,7 +143,11 @@ fn summarize(reader: impl BufRead) -> io::Result<Vec<Summary>> {
             }
         }
     }
-    Ok(windows
+    Ok(windows)
+}
+
+fn summaries(windows: BTreeMap<u64, Window>) -> Vec<Summary> {
+    windows
         .into_iter()
         .map(|(index, window)| {
             let server_seconds = window.server_ms as f64 / 1000.0;
@@ -141,12 +163,18 @@ fn summarize(reader: impl BufRead) -> io::Result<Vec<Summary>> {
                 panning: window.panning.summary(),
             }
         })
-        .collect())
+        .collect()
 }
 
+/// One match file: its ten-minute windows. A directory: every match recorded under it, newest
+/// first, each with its whole-match frame numbers (`games`).
 pub(crate) fn run(path: &Path) -> io::Result<()> {
-    let windows = summarize(BufReader::new(File::open(path)?))?;
-    serde_json::to_writer_pretty(io::stdout().lock(), &windows)?;
+    let mut out = io::stdout().lock();
+    if path.is_dir() {
+        serde_json::to_writer_pretty(&mut out, &games::read(path)?)?;
+    } else {
+        serde_json::to_writer_pretty(&mut out, &summarize(BufReader::new(File::open(path)?))?)?;
+    }
     println!();
     Ok(())
 }

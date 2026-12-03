@@ -22,7 +22,8 @@ than fails, when that does not work.
 
 1. One sentence on the latest measured `dev` commit: how many gated rows fail
    or warn, the late-game count and the bundle against its limit.
-2. Instruction counts on `dev` over time, one chart per family (late-game rows,
+2. Instruction counts on `dev` over time, up to the deletion of the instruction
+   gate on 2026-11-30, one chart per family (late-game rows,
    small-world rows `*_ticks`, single operations), and the compressed client
    bundle against its baseline and limit. A row whose baseline in
    `baselines/perf/micro.json` changed by more than two times between two
@@ -34,7 +35,8 @@ than fails, when that does not work.
 3. CI time: the median duration of each job per UTC day, the longest job of a
    run, and machine-minutes per run (every job's time added up).
 4. Where each gated row stands against its baseline and limit, with the gate's
-   own thresholds (`perf_micro`: warn above +1%, fail above +3%, +10% for the
+   own thresholds (those of the deleted instruction gate, kept in
+   `ci_report/series.rs`: warn above +1%, fail above +3%, +10% for the
    total of a kernel that also reports its main thread or for creep over the
    fixed reference, a new baseline due below -3%; the bundle fails above +25%).
 5. Every move of 2% or more of a row between two measured commits, with the
@@ -57,8 +59,8 @@ than fails, when that does not work.
   since. Delete `.cache/ci-report/` to start over.
 - Commit dates and titles come from `git log origin/dev`; baselines, their
   redefinitions and accepted increases from the Git history of
-  `baselines/perf/micro.json` and `wasm.json`; thresholds from the constants of
-  `crates/harness/src/perf_micro.rs` and `perf.rs`.
+  `baselines/perf/micro.json` (deleted on 2026-11-30; its history stays in Git) and
+  `wasm.json`; thresholds from the constants of `ci_report/series.rs` and `perf.rs`.
 - Actions runs and jobs come from `gh api`; runs that completed are cached in
   `.cache/ci-report/actions.json` and fetched again only after a rerun.
 

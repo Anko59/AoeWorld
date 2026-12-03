@@ -65,8 +65,8 @@ impl GameplayService {
         {
             result = Some(CommandResult::RejectedSequence);
         } else {
-            // A seat played in process is refilled by game time, so what it
-            // may send never depends on how fast the server runs.
+            // The headless driver uses game time, independent of how fast
+            // it runs. Live clients all refill on the wall clock.
             let elapsed = match session.command_tick {
                 Some(last) => {
                     session.command_tick = Some(current_tick.0);
@@ -169,11 +169,12 @@ impl GameplayService {
         entity_ids: Vec<EntityId>,
         destination: WorldPosition,
     ) {
-        let actions = entity_ids
-            .into_iter()
-            .map(|id| PendingAction::Patrol(id, destination))
-            .collect();
-        self.queue_each(session_id, sequence, actions).await;
+        self.queue_command(
+            session_id,
+            sequence,
+            PendingAction::PatrolSelection(entity_ids, destination),
+        )
+        .await;
     }
 
     pub(crate) async fn queue_garrison_selection(

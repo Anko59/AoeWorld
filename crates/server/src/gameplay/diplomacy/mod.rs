@@ -1,10 +1,13 @@
 use super::{Session, Slot};
 use aoe_core::PlayerId;
 use aoe_protocol::{
-    AllianceOffer, AlliedMarket, DiplomacySeat, DiplomacyView, GameplayServerMessage,
+    AllianceOffer, AlliedFlare, AlliedMarket, DiplomacySeat, DiplomacyView, GameplayServerMessage,
+    ScoreboardSeat,
 };
 use aoe_simulation::{DiplomaticStance, GameWorld};
 use std::collections::BTreeSet;
+
+pub(super) mod scores;
 
 #[cfg(test)]
 mod tests;
@@ -15,10 +18,8 @@ pub(super) fn view(
     viewer: PlayerId,
     revision: u64,
     ai: bool,
+    scores: Option<&scores::Scores>,
 ) -> Option<DiplomacyView> {
-    if slots.len() < 2 {
-        return None;
-    }
     let seat = |player, name| DiplomacySeat {
         player,
         name,
@@ -53,7 +54,15 @@ pub(super) fn view(
     };
     let log = world.diplomacy_log(viewer);
     let surrendered_to = world.surrendered_to(viewer);
-    if seats.is_empty() && log.is_empty() && surrendered_to.is_none() {
+    let mut flares: Vec<_> = world
+        .allied_flares(viewer)
+        .map(|(player, tile, expires_at)| AlliedFlare {
+            player,
+            tile,
+            expires_at,
+        })
+        .collect();
+    if seats.is_empty() && log.is_empty() && surrendered_to.is_none() && flares.is_empty() {
         return None;
     }
     seats.sort_unstable_by_key(|seat| seat.player);
@@ -63,6 +72,7 @@ pub(super) fn view(
         .collect();
     markets.sort_unstable();
     markets.dedup();
+    flares.sort_unstable_by_key(|flare| flare.player);
     Some(DiplomacyView {
         revision,
         viewer,
@@ -70,6 +80,8 @@ pub(super) fn view(
         markets,
         log: log.to_vec(),
         surrendered_to,
+        scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
+        flares,
         tribute_market: (!ai).then(|| world.tribute_market(viewer)).flatten(),
         tribute_fee_permyriad: if ai {
             0
@@ -102,4 +114,22 @@ pub(super) fn replacement(
         viewer,
         ..DiplomacyView::default()
     }))
+}
+
+fn seats_scores(
+    world: &GameWorld,
+    viewer: PlayerId,
+    scores: &scores::Scores,
+) -> Vec<ScoreboardSeat> {
+    scores
+        .points
+        .iter()
+        .map(|(&player, &points)| ScoreboardSeat {
+            player,
+            team: scores.teams[&player],
+            toward_viewer: world.diplomatic_stance(player, viewer),
+            surrendered: world.surrendered_to(player).is_some(),
+            points,
+        })
+        .collect()
 }

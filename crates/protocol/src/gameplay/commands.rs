@@ -232,10 +232,11 @@ pub enum ClientMessage {
         sequence: u64,
         steward_id: EntityId,
     },
-    VassalDevelopmentOrder {
+    VassalSettingsOrder {
         sequence: u64,
         vassal_id: EntityId,
-        enabled: bool,
+        /// Fortification strength, road density and building speed percentages.
+        settings: [u8; 3],
     },
     /// Buy or sell up to `lots` consecutive lots of 100 units at a completed,
     /// owned Market. It is exactly `lots` single trades in a row: each lot is
@@ -291,11 +292,6 @@ pub enum ClientMessage {
         #[serde(deserialize_with = "bounded_training_batch")]
         building_ids: Vec<EntityId>,
     },
-    VassalFocusOrder {
-        sequence: u64,
-        vassal_id: EntityId,
-        focus: super::VassalFocus,
-    },
     /// One click for a whole selection: every unit gathers the same resource.
     GatherSelectionOrder {
         sequence: u64,
@@ -343,6 +339,10 @@ pub enum ClientMessage {
         player: PlayerId,
         message: DiplomacyMessage,
     },
+    AlliedFlareOrder {
+        sequence: u64,
+        tile: TileCoord,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;
@@ -366,6 +366,16 @@ fn bounded_members<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<EntityId>, D::
 }
 
 pub(super) fn validate(message: &ClientMessage) -> Result<(), Error> {
+    if let ClientMessage::AlliedFlareOrder { tile, .. } = message
+        && (tile.x < 0 || tile.y < 0)
+    {
+        return Err(Error::InvalidEconomyState);
+    }
+    if let ClientMessage::VassalSettingsOrder { settings, .. } = message
+        && settings.iter().any(|&value| value > 100)
+    {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::DiplomacyMessageOrder { message, .. } = message
         && !message.valid_request()
     {

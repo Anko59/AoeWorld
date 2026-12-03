@@ -49,18 +49,23 @@ impl GameWorld {
         kind: BuildingKind,
         origin: TileCoord,
     ) -> Result<(), EconomyError> {
-        let side = kind.rules().side;
+        let [side, depth] = self.building_footprint(player, kind);
         let footprint = TileRect::new(
             origin,
             TileCoord::new(
                 origin.x.saturating_add(side),
-                origin.y.saturating_add(kind.rules().depth),
+                origin.y.saturating_add(depth),
             ),
         );
         if kind == BuildingKind::Bridge {
             return Err(EconomyError::InvalidFootprint);
         }
-        if matches!(kind, BuildingKind::Dock | BuildingKind::FishTrap)
+        let shore = kind == BuildingKind::Dock
+            || (kind.is_imported()
+                && self
+                    .imported_building_stats(player, kind)
+                    .is_some_and(|row| row.shoreline));
+        if (shore || kind == BuildingKind::FishTrap)
             && self
                 .ground_relics()
                 .any(|(_, at)| footprint.contains(at.tile_floor()))
@@ -70,7 +75,7 @@ impl GameWorld {
         if kind == BuildingKind::FishTrap {
             return self.validate_fish_trap_placement(player, footprint);
         }
-        if kind != BuildingKind::Dock {
+        if !shore {
             self.validate_footprint_ground(player, footprint)?;
             // Gates cross fords like the walls they sit in, either orientation.
             if kind.is_gate() {
@@ -85,11 +90,12 @@ impl GameWorld {
             || footprint.min.y < 0
             || footprint.max.x > self.config.width_tiles
             || footprint.max.y > self.config.height_tiles
-            || self
-                .units()
-                .any(|u| !self.embarked(u.id) && footprint.contains(u.position.tile_floor()))
-            || self.buildings().any(|b| {
-                !b.is_unstarted() && super::placement::rects_overlap(b.footprint, footprint)
+            // Indexed: a scan of every unit and building per check grew with
+            // the map (3.3G of France's steady ticks, Steward docks).
+            || self.any_unit_in_rect(footprint)
+            || (footprint.min.y..footprint.max.y).any(|y| {
+                (footprint.min.x..footprint.max.x)
+                    .any(|x| self.building_at(TileCoord::new(x, y)).is_some())
             })
         {
             return Err(EconomyError::InvalidFootprint);

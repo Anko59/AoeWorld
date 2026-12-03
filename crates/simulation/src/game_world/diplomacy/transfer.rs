@@ -37,7 +37,7 @@ impl GameWorld {
             self.change_unit_census(to, None, Some(unit.kind), 1);
             match unit.kind {
                 UnitKind::General => self.register_general(id),
-                UnitKind::Steward => self.register_steward(id),
+                UnitKind::Steward => self.register_steward(id, to, unit.position),
                 _ => {}
             }
             changed.push(id);
@@ -50,14 +50,17 @@ impl GameWorld {
                 .iter_mut()
                 .filter(|occupant| occupant.unit.player == from)
             {
-                sheltered.push(occupant.unit.kind);
+                sheltered.push((occupant.unit.id, occupant.unit.kind));
                 reset_conquered_unit(&mut occupant.unit, to);
                 occupant.intent = Default::default();
                 occupant.steward = None;
                 occupant.vassal = None;
             }
         }
-        for kind in sheltered {
+        for (id, kind) in sheltered {
+            self.combat
+                .records
+                .retire((id, from), false, self.statistics_tick());
             self.change_unit_census(from, Some(kind), None, 1);
             self.change_unit_census(to, None, Some(kind), 1);
         }

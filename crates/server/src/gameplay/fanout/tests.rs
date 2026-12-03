@@ -5,6 +5,9 @@ use aoe_simulation::{GameWorld, RallyTarget};
 #[path = "tests/buildings.rs"]
 mod buildings;
 
+#[path = "tests/defence.rs"]
+mod defence;
+
 #[path = "tests/navy.rs"]
 mod navy;
 
@@ -55,6 +58,7 @@ fn rally_is_private_in_fog_and_a_hundred_no_fog_viewers_share_one_building_map()
             viewer: PlayerId(player),
             primary: EntityId(0),
             ai: true,
+            watch_towns: false,
             rebuild: true,
         })
         .collect::<Vec<_>>();
@@ -192,6 +196,10 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         receiver.recv().await.unwrap(),
         M::Holdings { revision: 1, .. }
     ));
+    assert!(matches!(
+        receiver.recv().await.unwrap(),
+        M::Diplomacy(view) if view.revision == 1 && view.scoreboard.len() == 1
+    ));
     tokio::task::yield_now().await;
     assert!(
         !service.sessions.lock().await[&id]
@@ -206,6 +214,22 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     // The current-thread runtime therefore cannot poll the worker between
     // queuing revision 2 and delivering changes captured after its snapshot.
     service.subscribe(id, 2, region, true).await;
+    let covered = buildings::capture_buildings(&service, id).await;
+    {
+        let mut sessions = service.sessions.lock().await;
+        assert!(
+            sessions[&id]
+                .subscription_delivery
+                .as_ref()
+                .unwrap()
+                .pending()
+        );
+        assert!(deliver(&mut sessions, &covered, BTreeMap::new()).is_empty());
+        assert!(
+            !sessions[&id].rebuild_buildings,
+            "a pending snapshot already covers building changes from its own tick"
+        );
+    }
     {
         let mut world = service.world.write().await;
         world.set_fog_disabled(true);
@@ -229,6 +253,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     let before_animals = session.resident_animals.clone();
     let before_projectiles = session.resident_projectiles.clone();
     let before_land = session.resident_land.clone();
+    let before_diplomacy = session.resident_diplomacy.clone();
     let views = [View {
         session_id: id,
         subscription: session.subscription.unwrap(),
@@ -237,10 +262,11 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         viewer: session.viewer,
         primary,
         ai: false,
+        watch_towns: false,
         rebuild: true,
     }];
     let world = service.world.read().await;
-    let mut built = build(&world, &[], &views, &BTreeMap::new(), (None, 1)).unwrap();
+    let mut built = build(&world, &service.slots, &views, &BTreeMap::new(), (None, 1)).unwrap();
     drop(world);
     // A projectile starting on this tick exercises its independent baseline
     // without depending on combat wind-up or attack-range timing.
@@ -263,13 +289,15 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     );
     let fresh = &built.sessions[0];
     let (expected_fog, expected_vision) = fresh.fog.clone().unwrap();
+    let expected_diplomacy = fresh.diplomacy.as_ref().unwrap().as_ref().unwrap();
+    assert_ne!(before_diplomacy.as_ref(), Some(expected_diplomacy));
     assert_ne!(before_fog.as_ref().unwrap().tiles, expected_fog.tiles);
     assert_ne!(before_animals, fresh.animals);
     assert_ne!(before_projectiles, fresh.projectiles);
     assert!(deliver(&mut sessions, &built, BTreeMap::new()).is_empty());
     assert!(
         receiver.is_empty(),
-        "fog, wildlife, projectiles and ticks must wait for their snapshot"
+        "every revision update must wait for its snapshot"
     );
     let session = &sessions[&id];
     assert_eq!(session.resident_fog, before_fog);
@@ -278,11 +306,12 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
     assert_eq!(session.resident_animals, before_animals);
     assert_eq!(session.resident_projectiles, before_projectiles);
     assert_eq!(session.resident_land, before_land);
+    assert_eq!(session.resident_diplomacy, before_diplomacy);
     assert!(session.rebuild_buildings);
     drop(sessions);
 
     // With no further world changes, replaying the skipped view must repair
-    // every baseline after the five initial frames have arrived in order.
+    // every baseline after the initial frames have arrived in order.
     tokio::task::yield_now().await;
     assert!(matches!(
         receiver.try_recv().unwrap(),
@@ -295,6 +324,10 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
         receiver.try_recv().unwrap(),
         M::Holdings { revision: 2, .. }
     ));
+    assert!(matches!(
+        receiver.try_recv().unwrap(),
+        M::Diplomacy(view) if Some(&view) == before_diplomacy.as_ref()
+    ));
     assert!(receiver.is_empty());
     let mut sessions = service.sessions.lock().await;
     assert!(
@@ -305,7 +338,7 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
             .pending()
     );
     assert!(deliver(&mut sessions, &built, BTreeMap::new()).is_empty());
-    let mut delivered = [false; 5];
+    let mut delivered = [false; 6];
     while let Ok(message) = receiver.try_recv() {
         match message {
             M::FogState(fog) => {
@@ -337,15 +370,23 @@ async fn pending_subscription_holds_all_revision_updates_until_snapshot() {
                 assert!(!shapes.is_empty());
                 delivered[4] = true;
             }
+            M::Diplomacy(view) => {
+                assert_eq!(&view, expected_diplomacy);
+                delivered[5] = true;
+            }
             message => panic!("unexpected retry message: {message:?}"),
         }
     }
-    assert_eq!(delivered, [true; 5]);
+    assert_eq!(delivered, [true; 6]);
     let session = &sessions[&id];
     assert_eq!(session.resident_fog, Some(expected_fog));
     assert_eq!(session.vision_revision, Some(expected_vision));
     assert_eq!(session.resident_animals, fresh.animals);
     assert_eq!(session.resident_projectiles, fresh.projectiles);
+    assert_eq!(
+        session.resident_diplomacy.as_ref(),
+        Some(expected_diplomacy)
+    );
 }
 
 #[test]
@@ -369,6 +410,7 @@ fn session_views_reuse_the_same_bounded_worker_pool_across_ticks() {
             viewer: PlayerId(player),
             primary: EntityId(u32::from(player)),
             ai: true,
+            watch_towns: false,
             fog_disabled: Some(world.fog_disabled()),
             rebuild: false,
         })

@@ -36,6 +36,9 @@ pub(super) fn report(
             market = Some(b.id);
         }
         // Shorter queues start research sooner.
+        if b.kind.is_imported() {
+            continue;
+        }
         let slot = &mut candidate[(b.kind as usize) & 31];
         if (*slot)
             .is_none_or(|c| (b.production_queue.len(), b.id) < (c.production_queue.len(), c.id))
@@ -50,7 +53,7 @@ pub(super) fn report(
         f64::from(prices.food),
         f64::from(prices.stone),
     ];
-    for r in building_ui::content::rules().techs.iter() {
+    for r in building_ui::content::menu_rules().techs.iter() {
         let duplicate = researching & (1 << r.tech) != 0;
         match candidate[(r.building as usize) & 31] {
             Some(b) => {

@@ -102,37 +102,16 @@ pub(super) fn resolve(
     );
     let technologies = crate::dat::de_survey::technology_icons(&dat)?;
     let tech_files = named_inventory(&install.join("widgetui/textures/ingame/tech"), None)?;
-    let mut sources = Vec::new();
     hash.update(b"DE DAT native unit interface icons\0");
     hash.update(&serde_json::to_vec(&units)?);
     hash.update(&serde_json::to_vec(&technologies)?);
-    for (technology, files, wanted) in [
-        (
-            false,
-            &files,
-            units.values().copied().collect::<BTreeSet<_>>(),
-        ),
-        (
-            true,
-            &tech_files,
-            technologies.iter().map(|&(_, icon)| icon).collect(),
-        ),
-    ] {
-        for icon in wanted {
-            let path = files
-                .get(&icon)
-                .ok_or_else(|| invalid("DE icons", 0, format!("missing sheet index {icon}")))?;
-            let bytes = read_bounded(path)?;
-            let digest = blake3::hash(&bytes);
-            hash.update(digest.as_bytes());
-            sources.push(Source {
-                icon,
-                technology,
-                path: path.clone(),
-                hash: digest.to_hex().to_string(),
-            });
-        }
-    }
+    let mut sources = collect_sources(&files, units.values().copied().collect(), false, hash)?;
+    sources.extend(collect_sources(
+        &tech_files,
+        technologies.iter().map(|&(_, icon)| icon).collect(),
+        true,
+        hash,
+    )?);
     let ui = ui::resolve(install, hash)?;
     Ok(Icons {
         sources,
@@ -141,6 +120,47 @@ pub(super) fn resolve(
         technologies,
     })
 }
+/// Imported roster IDs use the same unit sheet as the stock command card.
+pub(super) fn resolve_imported(
+    install: &Path,
+    units: BTreeMap<i16, i16>,
+    hash: &mut blake3::Hasher,
+) -> Result<Icons, Error> {
+    hash.update(&serde_json::to_vec(&units)?);
+    let files = inventory(&install.join("widgetui/textures/ingame/units"))?;
+    let sources = collect_sources(&files, units.values().copied().collect(), false, hash)?;
+    Ok(Icons {
+        sources,
+        ui: Vec::new(),
+        units: units.into_iter().collect(),
+        technologies: Vec::new(),
+    })
+}
+
+fn collect_sources(
+    files: &BTreeMap<i16, PathBuf>,
+    wanted: BTreeSet<i16>,
+    technology: bool,
+    hash: &mut blake3::Hasher,
+) -> Result<Vec<Source>, Error> {
+    wanted
+        .into_iter()
+        .map(|icon| {
+            let path = files
+                .get(&icon)
+                .ok_or_else(|| invalid("DE icons", 0, format!("missing sheet index {icon}")))?;
+            let digest = blake3::hash(&read_bounded(path)?);
+            hash.update(digest.as_bytes());
+            Ok(Source {
+                icon,
+                technology,
+                path: path.clone(),
+                hash: digest.to_hex().to_string(),
+            })
+        })
+        .collect()
+}
+
 impl Icons {
     pub(super) fn refs(&self) -> Vec<SpriteRef> {
         self.sources
@@ -182,10 +202,9 @@ impl Icons {
             serde_json::from_slice(&read_bounded(&directory.join("manifest.json"))?)?;
         let mut icons = catalog(&manifest, &self.units, &self.technologies)?;
         ui::apply(&manifest, &self.ui, &mut icons)?;
-        fs::write(
-            directory.join("interface.json"),
-            serde_json::to_vec_pretty(&icons)?,
-        )?;
+        let draft = directory.join(format!(".interface-{}.tmp", std::process::id()));
+        fs::write(&draft, serde_json::to_vec_pretty(&icons)?)?;
+        fs::rename(draft, directory.join("interface.json"))?;
         Ok(())
     }
 }

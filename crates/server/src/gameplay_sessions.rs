@@ -10,6 +10,7 @@ impl GameplayService {
     /// Ends all sessions bound to this world before a replacement is activated.
     pub async fn retire(&self, replacement_world_id: u64) {
         self.cancel_preparation();
+        self.history.observe(&mut *self.world.write().await, true);
         let mut sessions = self.sessions.lock().await;
         for session in sessions.values() {
             let _ = session.sender.try_send(GameplayServerMessage::WorldReset {
@@ -21,6 +22,18 @@ impl GameplayService {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clear();
+    }
+
+    pub(crate) async fn mark_rust_ai(&self, id: u64, stepped: bool) {
+        let tick = if stepped {
+            Some(self.world.read().await.tick().0)
+        } else {
+            None
+        };
+        if let Some(session) = self.sessions.lock().await.get_mut(&id) {
+            session.rust_ai = true;
+            session.command_tick = tick;
+        }
     }
 
     pub async fn disconnect(&self, session_id: u64) {

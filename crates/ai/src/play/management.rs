@@ -22,7 +22,6 @@ use aoe_sdk::{BuildingKind, UnitKind};
 
 use super::fortification::threat::threatened;
 use crate::context::{Context, OrderBudgetExhausted};
-use crate::roster::price;
 use crate::view::Building;
 
 type Done = Result<(), OrderBudgetExhausted>;
@@ -96,7 +95,7 @@ pub fn funding_reserve(ctx: &Context<'_>) -> [u32; 4] {
                     .any(|(tick, _)| ctx.tick.saturating_sub(*tick) < window)
             });
         if !present && !pending {
-            for (total, cost) in result.iter_mut().zip(price(kind)) {
+            for (total, cost) in result.iter_mut().zip(ctx.unit_price(kind)) {
                 *total += cost;
             }
         }

@@ -19,7 +19,7 @@ is still to be confirmed by the owner before any package is shared.
 | Potential biome v0.2, Zenodo record 3526620 (raster and class table) | **CC BY-SA 4.0** | credit the authors, link the licence, state changes; **share-alike**: an adaptation is shared under the same licence |
 | HYDE 3.2.1, DANS-25G-GEZ3 (baseline, general supplementary, README) | dataset metadata CC0; release README CC BY 3.0 | credit the HYDE authors and cite the dataset for the README terms |
 | HydroLAKES v1.0 | HydroSHEDS license; CC BY 4.0 product attribution | credit the HydroSHEDS / HydroLAKES authors, link the licence |
-| HydroRIVERS v1.0 Europe and Middle East (the region that holds Anatolia) | HydroSHEDS license for scientific, educational, and commercial use | credit HydroSHEDS as that licence states |
+| HydroRIVERS v1.0 regional archives | HydroSHEDS license for scientific, educational, and commercial use | credit HydroSHEDS as that licence states |
 
 Two more layers exist in the code for small maps only (a footprint of at most 96 one-degree
 tiles; Anatolia needs more): Copernicus GLO-90 ("Copernicus DEM public COG licence") and ESA
@@ -28,14 +28,15 @@ neither. Package manifests list the lock of every source they used (`source_lock
 
 ## City names
 
-AI seat names come from the [GeoNames gazetteer](https://www.geonames.org/export/) under its CC BY licence. Install the UTF-8 text member of a GeoNames city export such as `cities15000.zip` at `local-assets/geodata/cities.txt` before starting the server. Each seat takes the name of the nearest retained city to its starting Town Center. The data stays local. Matches without an installed gazetteer use numbered seats, and saves preserve the names assigned at match creation.
+Run `make geodata-cities` to put the GeoNames cities15000 extract in the local geodata cache. Each AI takes the most populous available city name within 250 km of its starting Town Center, with distance breaking ties. If that radius has no unused name, the server uses the nearest unused city. The data stays local, and saves preserve the names assigned at match creation. City data is provided by GeoNames under CC BY 4.0. [GeoNames extract documentation](https://download.geonames.org/export/dump/readme.txt)
 
 ## Where generated packages and sources may be kept
 
-- **Caches and one private draft only.** CI keeps the generated package in the GitHub Actions cache,
-  and the one archive that seeds that cache (GitHub's runners cannot generate the package) is the
-  asset of the **draft** release `game-map-seed`, which only people with write access to the
-  repository can see ([workflow](workflow.md#the-owners-pinned-map-make-game-map)). It is never a
+- **Caches and private drafts only.** CI keeps the maps of the benchmark places in the GitHub
+  Actions cache, beside the stage lists of the nightly benchmark game. The maps of the place pool
+  are assets of the **draft** release `benchmark-pool`, and one archive of the Anatolia package is
+  the asset of the **draft** release `game-map-seed`; only people with write access to the
+  repository can see a draft ([workflow](workflow.md#the-owners-pinned-map-make-game-map)). It is never a
   published release asset and never a workflow artifact, and the draft is never published; the
   sources are never uploaded anywhere. A package carries data derived from the CC BY-SA 4.0 layer,
   so handing it to anyone (a published release, an artifact that every reader of the repository can

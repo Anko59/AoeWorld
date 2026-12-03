@@ -4,8 +4,8 @@ pub use gameplay::HUMAN_COMMAND_BURST;
 pub use gameplay::MoveQueue;
 pub use gameplay::NativeAction;
 pub use gameplay::{
-    AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacySeat, DiplomacyView,
-    DiplomaticStance, valid_diplomacy_name,
+    AllianceOffer, AlliedFlare, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice,
+    DiplomacySeat, DiplomacyView, DiplomaticStance, ScoreboardSeat, valid_diplomacy_name,
 };
 pub use gameplay::{AnimalKind, AnimalState, AnimalTask, MAX_ANIMALS};
 pub use gameplay::{CombatStance, FogState, Formation};
@@ -17,20 +17,21 @@ pub use gameplay::{ProjectileKind, ProjectileState};
 
 use aoe_core::{EntityId, PlayerId, Position, Region, Tick};
 pub use gameplay::{
-    Age, BuildingKind, CarriedResource, ClientMessage as GameplayClientMessage, CommandResult,
-    ConstructionState, Error as GameplayError, GameplayBuildingState, GameplayPlayerState,
-    GarrisonUnitState, GeneralCommand, GeneralState, GeneralStatus, HitState, MARKET_MAX_LOTS,
-    MARKET_MAX_PRICE, MARKET_MIN_PRICE, MAX_ACK_HISTORY, MAX_BUILD_GROUP, MAX_ECONOMY_BUILDINGS,
-    MAX_ECONOMY_PLAYERS, MAX_MESSAGE as GAMEPLAY_MAX_MESSAGE, MAX_PENDING_COMMANDS_GLOBAL,
-    MAX_PENDING_COMMANDS_PER_CONNECTION, MAX_PRODUCTION_QUEUE, MAX_RESOURCE_CACHE,
-    MAX_RESOURCE_CHANGES, MAX_RETAINED_BUILDINGS, MAX_SUBSCRIBED_UNITS, MAX_SUBSCRIPTION_TILES,
-    MAX_TRAIN_BATCH, MapMetadata, MarketPrices, ProductionKind, ProductionState, RallyPoint,
-    RallyTarget, ResourceAmount, ResourceKind, ResourceState, ResumeToken,
-    ServerMessage as GameplayServerMessage, SquadKind, SquadStatus, StewardReport, StewardWait,
-    Stockpile, Tech, TechMask, TradeResource, UnitKind, UnitState as GameplayUnitState, UnitTask,
-    VERSION as GAMEPLAY_VERSION, VassalFocus, VassalJob, VassalJobs, VassalReport,
-    decode_client as decode_gameplay_client, decode_server as decode_gameplay_server,
-    encode_client as encode_gameplay_client, encode_server as encode_gameplay_server,
+    Age, BuildingFlags, BuildingKind, CarriedResource, ClientMessage as GameplayClientMessage,
+    CommandResult, ConstructionState, Error as GameplayError, GameplayBuildingState,
+    GameplayPlayerState, GarrisonUnitState, GeneralCommand, GeneralState, GeneralStatus, HitState,
+    MARKET_MAX_LOTS, MARKET_MAX_PRICE, MARKET_MIN_PRICE, MAX_ACK_HISTORY, MAX_BUILD_GROUP,
+    MAX_ECONOMY_BUILDINGS, MAX_ECONOMY_PLAYERS, MAX_MESSAGE as GAMEPLAY_MAX_MESSAGE,
+    MAX_PENDING_COMMANDS_GLOBAL, MAX_PENDING_COMMANDS_PER_CONNECTION, MAX_PRODUCTION_QUEUE,
+    MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, MAX_RETAINED_BUILDINGS, MAX_SUBSCRIBED_UNITS,
+    MAX_SUBSCRIPTION_TILES, MAX_TRAIN_BATCH, MapMetadata, MarketPrices, ProductionKind,
+    ProductionState, RallyPoint, RallyTarget, ResourceAmount, ResourceKind, ResourceState,
+    ResumeToken, ServerMessage as GameplayServerMessage, SquadKind, SquadStatus, StewardReport,
+    StewardWait, Stockpile, Tech, TechMask, TradeResource, UnitKind,
+    UnitState as GameplayUnitState, UnitTask, VERSION as GAMEPLAY_VERSION, VassalEffects,
+    VassalJob, VassalJobs, VassalReport, decode_client as decode_gameplay_client,
+    decode_server as decode_gameplay_server, encode_client as encode_gameplay_client,
+    encode_server as encode_gameplay_server,
 };
 #[cfg(feature = "server-repair")]
 pub use gameplay::{

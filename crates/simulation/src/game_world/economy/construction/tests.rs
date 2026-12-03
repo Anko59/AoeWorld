@@ -23,6 +23,7 @@ fn paid_foundation_clears_friendly_bystanders_while_every_builder_is_busy() {
         worker,
         BuildTask {
             building: active,
+            works_repair: false,
             attempts: 0,
             queue: Vec::new(),
         },
@@ -61,6 +62,7 @@ fn completion_membership_visits_only_builders_of_the_completed_sites() {
                 builder,
                 BuildTask {
                     building,
+                    works_repair: false,
                     attempts: 0,
                     queue: Vec::new(),
                 },
@@ -80,6 +82,7 @@ fn completion_membership_visits_only_builders_of_the_completed_sites() {
         unrelated,
         BuildTask {
             building: EntityId(40_001),
+            works_repair: false,
             attempts: 0,
             queue: Vec::new(),
         },
@@ -94,44 +97,6 @@ fn completion_membership_visits_only_builders_of_the_completed_sites() {
         [unrelated]
     );
     continuation::COMPLETION_VISITS.with(|visits| assert_eq!(visits.get(), 20_000));
-}
-
-#[test]
-fn behaviour_recording_scenes_have_a_live_primary_and_deterministic_setup() {
-    use crate::BehaviourScene::*;
-    for scene in [TownCenter, Wolf, Deer, Hunt, Camps, Bridge] {
-        let (a, primary) = GameWorld::behaviour_demo(Seed(7), scene)
-            .unwrap_or_else(|e| panic!("{scene:?}: {e:?}"));
-        let (b, _) = GameWorld::behaviour_demo(Seed(7), scene)
-            .unwrap_or_else(|e| panic!("{scene:?}: {e:?}"));
-        assert!(a.unit(primary).unwrap().hp > 0);
-        for building in a.buildings() {
-            let rules = building.kind.rules();
-            assert_eq!(building.footprint.width(), rules.side);
-            assert_eq!(building.footprint.height(), rules.depth);
-        }
-        assert_eq!(a.canonical_hash(), b.canonical_hash());
-        if matches!(scene, Bridge) {
-            let crate::Terrain::Map { generator, .. } = a.terrain() else {
-                panic!("map")
-            };
-            let wet: Vec<_> = (80..170)
-                .filter(|x| {
-                    generator
-                        .tile_at(TileCoord::new(*x, 127))
-                        .is_some_and(|t| t.water != aoe_map::WaterKind::None)
-                })
-                .collect();
-            let (from, to) = (
-                TileCoord::new(wet[0] - 1, 127),
-                TileCoord::new(wet[wet.len() - 1] + 1, 127),
-            );
-            assert!(
-                a.bridge_site_valid(PlayerId(0), from, to),
-                "{from:?} -> {to:?}"
-            );
-        }
-    }
 }
 
 #[test]

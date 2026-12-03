@@ -36,7 +36,7 @@ async fn remembered_building_art_uses_last_seen_age_instead_of_live_owner_age() 
         production_queue: vec![],
         last_hit: None,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),

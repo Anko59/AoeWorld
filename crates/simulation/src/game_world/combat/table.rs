@@ -4,7 +4,7 @@
 use super::super::{BuildingKind, UnitKind};
 
 /// Which armour class reduces a hit: melee units or Watch Tower arrows.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum DamageKind {
     Melee,
     Pierce,
@@ -20,13 +20,13 @@ pub struct UnitCost {
 }
 
 /// Cost and build time for a unit that a production building can queue.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UnitTraining {
     pub cost: UnitCost,
     pub seconds: u32,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UnitCombat {
     pub kind: UnitKind,
     pub hp: u16,
@@ -56,7 +56,7 @@ pub use units::UNIT_COMBAT;
 /// A Fishing Ship sails at 1.26 tiles per second; it has no `UNIT_COMBAT` speed.
 pub const FISHING_SHIP_SPEED_HUNDREDTHS: u32 = 126;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BuildingAttack {
     pub attack: u16,
     pub kind: DamageKind,
@@ -176,10 +176,20 @@ pub(crate) fn age_armour(kind: BuildingKind, age: crate::Age) -> BuildingCombat 
 }
 
 pub const fn unit_combat(kind: UnitKind) -> &'static UnitCombat {
-    &UNIT_COMBAT[kind as usize]
+    if kind.is_imported_naval() {
+        &UNIT_COMBAT[UnitKind::Galley as usize]
+    } else if kind.is_imported() {
+        &UNIT_COMBAT[UnitKind::Militia as usize]
+    } else {
+        &UNIT_COMBAT[kind as usize]
+    }
 }
 pub const fn building_combat(kind: BuildingKind) -> &'static BuildingCombat {
-    &BUILDING_COMBAT[kind as usize]
+    if kind.is_imported() {
+        &BUILDING_COMBAT[BuildingKind::House as usize]
+    } else {
+        &BUILDING_COMBAT[kind as usize]
+    }
 }
 
 /// Age of Empires II damage: the attack minus the matching armour, at least 1.

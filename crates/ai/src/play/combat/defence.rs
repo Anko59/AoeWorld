@@ -4,10 +4,9 @@ use std::collections::BTreeMap;
 
 use aoe_sdk::{AnimalKind, AnimalTask, EntityId, Order, TileCoord};
 
-use super::march::{Purpose, march};
 use super::{CombatManager, walking};
 use crate::context::{Context, OrderBudgetExhausted};
-use crate::geometry::{clamp_tile, dist, nearest};
+use crate::geometry::{dist, dist2};
 use crate::view::{Tile, Unit};
 
 fn attack_order(unit: u32, target: u32) -> Order {
@@ -140,7 +139,7 @@ impl CombatManager {
                     .then(a.id.cmp(&b.id))
             });
             for target in targets {
-                if on_march || ctx.land_route(origin, target.tile()).is_some() {
+                if on_march || ctx.land_reachable(origin, target.tile()) {
                     let slot = *index.entry(cell).or_insert_with(|| {
                         picks.push(Vec::new());
                         picks.len() - 1
@@ -180,112 +179,41 @@ impl CombatManager {
         Ok(())
     }
 
-    /// Engage enemies near home. True when the army is busy defending.
-    pub fn defend(
+    /// Intercept visible raiders even if a soldier was already walking.
+    /// A cell shares a connectivity check while each soldier picks a target.
+    pub(super) fn intercept(
         &self,
         ctx: &mut Context<'_>,
         army: &[Unit],
-    ) -> Result<bool, OrderBudgetExhausted> {
-        let Some(home) = ctx.home else {
-            return Ok(false);
-        };
-        let cfg = ctx.config;
-        let mut candidates: Vec<Unit> = ctx
-            .enemies
-            .iter()
-            .filter(|e| dist(e.tile(), home) <= f64::from(cfg.defend_radius))
-            .cloned()
-            .collect();
-        candidates.sort_by(|a, b| {
-            dist(a.tile(), home)
-                .total_cmp(&dist(b.tile(), home))
-                .then(a.id.cmp(&b.id))
-        });
-        // Bound attack-target queries, leaving work for the soldiers' routes.
-        // Visible raiders outside this shortlist still count toward danger.
-        let shortlist = ((cfg.land_queries_per_decision / 4) as usize).max(1);
-        let mut near: Vec<Unit> = Vec::new();
-        for enemy in candidates.iter().take(shortlist) {
-            if ctx.land_route(home, enemy.tile()).is_some() {
-                near.push(enemy.clone());
-            }
-        }
-        if near.is_empty() {
-            return Ok(false);
-        }
-        // A lone raider (an enemy scout) is not worth abandoning the economy for.
-        if candidates.len() >= 3 && army.len() * 2 < candidates.len() {
-            self.pull_back(ctx, &candidates, None, 20)?;
-        }
-        if army.is_empty() {
-            return Ok(true);
-        }
+        enemies: &[Unit],
+        limit: usize,
+    ) -> Result<(), OrderBudgetExhausted> {
+        let side = ctx.config.combat_engage_tiles;
+        let mut origins = BTreeMap::new();
         let mut sent = 0;
         for unit in army {
-            if sent >= 30 {
+            if sent == limit || ctx.orders >= ctx.order_limit {
                 break;
             }
-            if !ctx.busy.contains(&unit.id) && (unit.idle || unit.attack_target.is_none()) {
-                let open: Vec<Unit> = near
-                    .iter()
-                    .filter(|e| self.available_target(ctx, unit.id, e.id))
-                    .cloned()
-                    .collect();
-                let Some(target) = nearest(&open, unit.tile(), Unit::tile) else {
-                    continue;
-                };
-                if ctx.land_route(unit.tile(), target.tile()).is_none() {
-                    continue;
-                }
-                if dist(unit.tile(), target.tile()) > f64::from(cfg.march_hop_tiles) {
-                    let alone = std::slice::from_ref(unit);
-                    march(ctx, alone, unit.tile(), target.tile(), Purpose::Attack)?;
-                } else {
-                    ctx.order_or_stop("attack", attack_order(unit.id, target.id))?;
-                }
-                // Reserve a paused defender too: rally must not override it.
-                ctx.busy.insert(unit.id);
+            if unit.attack_target.is_some() || ctx.busy.contains(&unit.id) {
+                continue;
+            }
+            let cell = (unit.x.div_euclid(side), unit.y.div_euclid(side));
+            let origin = *origins.entry(cell).or_insert(unit.tile());
+            let target = enemies
+                .iter()
+                .filter(|e| self.available_target(ctx, unit.id, e.id))
+                .min_by_key(|e| (dist2(unit.tile(), e.tile()), e.id));
+            let Some(target) = target else { continue };
+            if ctx.land_reachable(origin, target.tile())
+                || !ctx.world.land_known(origin)
+                || !ctx.world.land_known(target.tile())
+            {
+                ctx.order_or_stop("intercept", attack_order(unit.id, target.id))?;
                 sent += 1;
             }
         }
-        ctx.board.bump("defences");
-        Ok(sent > 0)
-    }
-
-    /// Order endangered villagers back to a Town Center when outnumbered.
-    pub fn pull_back(
-        &self,
-        ctx: &mut Context<'_>,
-        near: &[Unit],
-        shelter: Option<Tile>,
-        limit: usize,
-    ) -> Result<(), OrderBudgetExhausted> {
-        let Some(shelter) = shelter.or(ctx.home) else {
-            return Ok(());
-        };
-        let target = clamp_tile((shelter.0 + 4, shelter.1 + 4), ctx.world.map_size(), 3);
-        let mut pulled = 0;
-        let villagers = ctx.villagers.clone();
-        for villager in &villagers {
-            if pulled >= limit || ctx.orders >= ctx.order_limit {
-                break;
-            }
-            if !ctx.busy.contains(&villager.id)
-                && dist(villager.tile(), shelter) > 3.0
-                && near.iter().any(|e| dist(e.tile(), villager.tile()) <= 7.0)
-            {
-                let order = Order::Move {
-                    unit: EntityId(villager.id),
-                    to: TileCoord::new(target.0, target.1),
-                };
-                ctx.order_or_stop("move", order)?;
-                ctx.board.builders.remove(&villager.id);
-                pulled += 1;
-            }
-        }
-        if pulled > 0 {
-            ctx.board.bump_by("villagers_pulled_back", pulled as u64);
-        }
+        ctx.board.bump_by("interceptors_ordered", sent as u64);
         Ok(())
     }
 }

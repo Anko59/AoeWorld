@@ -1,4 +1,7 @@
 use super::*;
+use std::cmp::Ordering;
+
+const PAINTER_LAYER: u8 = 3;
 
 impl GameRenderer {
     pub(super) fn world_layers(
@@ -133,14 +136,19 @@ fn capacity(surfaces: usize, objects: usize, units: &[SceneUnit]) -> usize {
 #[inline(never)]
 fn append_selections(entries: &mut Vec<WorldLayer>, units: &[SceneUnit], camera: SceneCamera) {
     for unit in units.iter().filter(|unit| unit.visual.selected()) {
-        let [(mut sprite, depth)] = if let Some(side) = unit.kind.building_side() {
+        let half = unit.visual.building_half_size().or_else(|| {
+            unit.kind
+                .building_side()
+                .map(|_| world_sprites::bounds::building_half_extent(*unit, None))
+        });
+        let [(mut sprite, depth)] = if let Some([x, y]) = half {
             game_grid::selection_ellipse(
                 camera,
                 unit.position,
                 f64::from(unit.elevation_meters),
                 [
-                    side / 2.0 * aoe_core::ISO_TILE_WIDTH,
-                    side / 2.0 * aoe_core::ISO_TILE_HEIGHT,
+                    (x + y) / 2.0 * aoe_core::ISO_TILE_WIDTH,
+                    (x + y) / 2.0 * aoe_core::ISO_TILE_HEIGHT,
                 ],
             )
         } else {
@@ -186,11 +194,11 @@ impl LayerSort {
         // Sort the small keys in place. The original ordinal keeps exact ties
         // stable, including shadow/body and source order.
         keys.sort_unstable_by(|left, right| {
-            left.depth
-                .total_cmp(&right.depth)
-                .then(left.kind.cmp(&right.kind))
-                .then(left.id.cmp(&right.id))
-                .then(left.source.cmp(&right.source))
+            compare_order(
+                (left.depth, left.kind, left.id),
+                (right.depth, right.kind, right.id),
+            )
+            .then(left.source.cmp(&right.source))
         });
         // Each sorted key maps a destination to its original source. Move
         // one cycle at a time and mark its finished destinations in the keys.
@@ -215,8 +223,65 @@ pub(super) fn layer_order(layer: &WorldLayer) -> (f64, u8, u64) {
     match layer {
         WorldLayer::Surface(triangle) => (triangle_depth(triangle), 0, 0),
         WorldLayer::Selection(_, depth) => (*depth, 1, 0),
+        WorldLayer::Sprite(sprite, _, _, id) if sprite.has_painter_order() => {
+            (f64::from(sprite.terrain_blend[0][3]), PAINTER_LAYER, *id)
+        }
         WorldLayer::Sprite(_, _, depth, id) => (*depth, 2, *id),
     }
+}
+
+pub(super) fn compare_order(a: (f64, u8, u64), b: (f64, u8, u64)) -> Ordering {
+    (a.1 == PAINTER_LAYER)
+        .cmp(&(b.1 == PAINTER_LAYER))
+        .then_with(|| a.0.total_cmp(&b.0))
+        .then(a.1.cmp(&b.1))
+        .then(a.2.cmp(&b.2))
+}
+
+pub(super) fn painter_start(layers: &[WorldLayer]) -> usize {
+    layers.partition_point(
+        |layer| !matches!(layer, WorldLayer::Sprite(sprite, ..) if sprite.has_painter_order()),
+    )
+}
+
+pub(super) fn pack_world(
+    instances: &mut Vec<Sprite>,
+    layers: &[WorldLayer],
+    camera: SceneCamera,
+    depth_origin: f64,
+    grid: bool,
+    light: &dyn Fn([f64; 2]) -> f32,
+) {
+    let packet = |layer: &WorldLayer| match layer {
+        WorldLayer::Surface(triangle) => {
+            let mut packet = crate::web::surface_instance(triangle, camera.viewport, depth_origin);
+            fog::surface_packet(&mut packet, fog::vertices(triangle, light));
+            packet
+        }
+        WorldLayer::Selection(sprite, depth) => {
+            let mut sprite = *sprite;
+            sprite.depths = game_grid::selection_instance_depths(&sprite, *depth, depth_origin);
+            sprite
+        }
+        WorldLayer::Sprite(sprite, _, depth, _) => {
+            let mut sprite = *sprite;
+            let base = (*depth - depth_origin) as f32;
+            sprite.depths = if sprite.pages[3] & Sprite::GROUND != 0 {
+                // Top and bottom offsets from the sort depth, as for selections.
+                let [top, bottom, ..] = sprite.depths.map(|offset| base + offset);
+                [top, bottom, bottom, top]
+            } else {
+                [base; 4]
+            };
+            sprite
+        }
+    };
+    let (world, painter) = layers.split_at(painter_start(layers));
+    instances.extend(world.iter().map(packet));
+    if grid {
+        instances.extend(fog::grid_sprites(world, camera, light, depth_origin));
+    }
+    instances.extend(painter.iter().map(packet));
 }
 
 pub(super) fn triangle_depth(triangle: &ProjectedSurfaceTriangle) -> f64 {

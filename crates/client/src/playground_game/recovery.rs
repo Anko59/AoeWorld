@@ -6,6 +6,7 @@ use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 #[wasm_bindgen(module = "/src/playground_game/recovery.js")]
 extern "C" {
     pub(super) fn report();
+    pub(super) fn graphics_failure(reason: &str);
     #[wasm_bindgen(catch)]
     fn restart_renderer(reason: &str, view: &[f64]) -> Result<(), JsValue>;
 }

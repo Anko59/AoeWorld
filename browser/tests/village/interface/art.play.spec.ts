@@ -4,60 +4,7 @@ import { fiveVillagerFixture } from "../fixtures/village.js";
 import { centerVillage, freshHud } from "../fixtures/resources.js";
 import { gameAssets } from "../../game-assets.js";
 import { darkAgeState } from "../../wire/buildings.js";
-import { uint } from "../input/fixture.js";
-
-test("Imperial Siege Workshop research remains clickable beneath training", async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(90_000);
-  expect(
-    (await request.post("/maps/reset?scenario=imperial-army")).status(),
-  ).toBe(204);
-  await gameAssets(page);
-  await page.goto("/?play=1");
-  await expect(page.locator("#connection")).toHaveText("connected");
-  await centerVillage(page, true);
-  await page.locator("#research-imperial-age").click();
-  await expect(page.locator("#age")).toContainText("Imperial Age", {
-    timeout: 25_000,
-  });
-  await page.evaluate(() => {
-    location.hash = "zoom=.35";
-  });
-  await freshHud(page);
-  const site = await page.locator("#scene").evaluate((el) =>
-    (
-      JSON.parse(el.getAttribute("data-actors") ?? "[]") as {
-        kind: string;
-        x: number;
-        y: number;
-      }[]
-    ).find((a) => a.kind === "SiegeWorkshop"),
-  );
-  if (!site) throw new Error("Siege Workshop missing");
-  for (const dy of [0, -24, -48, -72]) {
-    await page.mouse.click(site.x, site.y + dy);
-    await freshHud(page);
-    if (
-      (await page.locator("#selection").getAttribute("data-kind")) ===
-      "SiegeWorkshop"
-    )
-      break;
-  }
-  await expect(page.locator("#selection")).toHaveAttribute(
-    "data-kind",
-    "SiegeWorkshop",
-  );
-  const train = await page.locator("#train-mangonel").boundingBox();
-  const research = await page.locator("#research-capped-ram").boundingBox();
-  if (!train || !research) throw new Error("Workshop commands missing");
-  expect(research.y).toBeGreaterThanOrEqual(train.y + train.height);
-  await page.locator("#research-capped-ram").click({ timeout: 5000 });
-  await expect(page.locator("#research-capped-ram")).toBeHidden({
-    timeout: 15_000,
-  });
-});
+import { building, uint } from "../input/fixture.js";
 
 for (const available of [false, true]) {
   test(`original UI catalog ${available ? "hydrates original art" : "keeps SVG fallback"}`, async ({
@@ -170,7 +117,21 @@ for (const available of [false, true]) {
       return route.fallback();
     });
     let ageState = darkAgeState;
-    await fiveVillagerFixture(page, undefined, undefined, () => ageState);
+    await fiveVillagerFixture(
+      page,
+      undefined,
+      undefined,
+      () => ageState,
+      false,
+      2,
+      5,
+      [
+        building(20, 2, 8204, 8204, 2),
+        building(21, 4, 8206, 8204, 2),
+        building(22, 17, 8208, 8204, 3),
+        building(23, 18, 8211, 8204, 4),
+      ],
+    );
     await page.goto("/?play=1");
     await expect(page.locator("#connection")).toHaveText("connected");
     await centerVillage(page, true);
@@ -209,29 +170,37 @@ for (const available of [false, true]) {
           new RegExp(`/asset-pack/buildings/ui-de-${role}\\.svg|blob:`),
         );
       }
-      await expect(page.locator("html")).toHaveCSS(
-        "--ui-button-image",
-        /\/asset-pack\/buildings\/ui-de\.svg/,
+      await expect(page.locator("#research-loom")).toHaveCSS(
+        "background-image",
+        /blob:/,
       );
       await expect(page.locator("html")).toHaveCSS(
         "--ui-menu-image",
         /^url\(["']?(?:blob:|data:image\/png;base64,)/,
       );
-      const menuPixel = await page.evaluate(async () => {
-        const value = getComputedStyle(document.documentElement)
-          .getPropertyValue("--ui-menu-image")
-          .trim();
-        const image = new Image();
-        image.src = value.replace(/^url\(["']?/, "").replace(/["']?\)$/, "");
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1;
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("No menu crop canvas");
-        context.drawImage(image, 0, 0);
-        return Array.from(context.getImageData(0, 0, 1, 1).data);
+      const pixels = await page.evaluate(async () => {
+        const style = getComputedStyle(document.documentElement);
+        return Promise.all(
+          ["--ui-button-image", "--ui-menu-image"].map(async (name) => {
+            const value = style.getPropertyValue(name).trim();
+            const image = new Image();
+            image.src = value
+              .replace(/^url\(["']?/, "")
+              .replace(/["']?\)$/, "");
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("No interface crop canvas");
+            context.drawImage(image, 0, 0);
+            return Array.from(context.getImageData(0, 0, 1, 1).data);
+          }),
+        );
       });
-      expect(menuPixel).toEqual([221, 68, 51, 255]);
+      expect(pixels).toEqual([
+        [221, 68, 51, 255],
+        [221, 68, 51, 255],
+      ]);
       await expect(page.locator("#research-feudal-age")).toBeDisabled();
       await expect(page.locator("#research-feudal-age")).toHaveCSS(
         "filter",

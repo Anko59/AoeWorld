@@ -18,6 +18,58 @@ mod minimap_waiting;
 mod preview;
 mod stored;
 
+#[tokio::test]
+async fn inline_preparation_keeps_its_slot_until_cancelled_work_stops() {
+    use std::time::{Duration, Instant};
+    use tokio::sync::oneshot;
+
+    let directory = tempfile::tempdir().expect("package directory");
+    let state = stored::started(directory.path());
+    let (started, wait_started) = oneshot::channel();
+    let (observed, wait_observed) = oneshot::channel();
+    let (finish, wait_finish) = std::sync::mpsc::channel();
+    let running = tokio::spawn({
+        let state = state.clone();
+        async move {
+            prepare_inline_package::<()>(&state, move |cancelled| {
+                started.send(()).expect("caller waits for work to start");
+                let deadline = Instant::now() + Duration::from_secs(2);
+                while !cancelled() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                observed
+                    .send(cancelled())
+                    .expect("caller waits for cancellation");
+                let _ = wait_finish.recv_timeout(Duration::from_secs(2));
+                Err("test work ended".to_owned())
+            })
+            .await
+        }
+    });
+    wait_started.await.expect("work started");
+    let check_busy = || async {
+        let result =
+            prepare_inline_package::<()>(&state, |_| panic!("work admitted while busy")).await;
+        assert_eq!(
+            result.expect_err("work is still busy").0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    };
+    check_busy().await;
+    running.abort();
+    assert!(running.await.expect_err("caller cancelled").is_cancelled());
+    assert!(wait_observed.await.expect("worker reached cancellation"));
+    check_busy().await;
+    finish.send(()).expect("worker is waiting to stop");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while state.inline_map_preparation.available_permits() == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("worker released admission");
+}
+
 #[derive(Debug, Default)]
 struct MemoryPageProvider {
     pages: BTreeMap<EnvironmentPageKey, Arc<EnvironmentPage>>,
@@ -58,6 +110,7 @@ fn modeled_source_package() -> (
     ModernLandCoverPage,
 ) {
     let request = MapRequest {
+        requested_side_meters: 256,
         compression: aoe_map::Ratio::new(1, 1).expect("compression"),
         ..MapRequest::default()
     };
@@ -157,7 +210,7 @@ fn modeled_source_package() -> (
         }),
     };
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         request,
         Vec::new(),
         ProjectionMetadata::default(),
@@ -171,7 +224,7 @@ fn modeled_source_package() -> (
 #[tokio::test]
 async fn source_height_bounds_include_all_elevation_and_modeled_water_samples() {
     let directory = tempfile::tempdir().expect("package directory");
-    let (package, pages) = stored::modeled(MAP_SCHEMA_VERSION);
+    let (package, pages) = stored::modeled(MAP_GENERATOR_VERSION);
     stored::publish(directory.path(), &package, &pages);
     let state = stored::started(directory.path());
     assert_eq!(
@@ -183,7 +236,7 @@ async fn source_height_bounds_include_all_elevation_and_modeled_water_samples() 
 #[tokio::test]
 async fn fallback_height_bounds_cover_the_procedural_relief_range() {
     let directory = tempfile::tempdir().expect("package directory");
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), Vec::new())
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
         .expect("fallback package");
     stored::publish(directory.path(), &package, &[]);
     let state = stored::started(directory.path());
@@ -196,7 +249,7 @@ async fn fallback_height_bounds_cover_the_procedural_relief_range() {
 
 #[test]
 fn fallback_preview_is_bounded_and_does_not_require_activation() {
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), Vec::new())
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())
         .expect("fallback package");
     let preview = preview_package(package, None, &|| false).expect("fallback preview");
     assert_eq!(preview.samples_per_axis, PREVIEW_SAMPLES_PER_AXIS);

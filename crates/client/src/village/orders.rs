@@ -378,6 +378,17 @@ pub(super) fn can_choose_stance(kind: UnitKind) -> bool {
 }
 
 pub(super) fn can_attack_move(kind: UnitKind) -> bool {
+    if kind.is_imported() {
+        let Some(view) = crate::building_ui::content::native_roster() else {
+            return false;
+        };
+        let kind = aoe_simulation::UnitKind::from_code(kind as u8)
+            .unwrap_or(aoe_simulation::UnitKind::Villager);
+        return view
+            .owner()
+            .and_then(|r| r.unit(kind))
+            .is_some_and(|row| row.combat.attack > 0);
+    }
     crate::building_ui::content::rules().units[kind as usize]
         .combat
         .attack

@@ -8,10 +8,9 @@ impl GameWorld {
     pub(super) fn management_of(&self, id: EntityId, kind: crate::UnitKind) -> Option<Management> {
         match kind {
             crate::UnitKind::Steward => self.steward_settings(id).map(Management::Steward),
-            crate::UnitKind::Vassal => self.vassal_status(id).map(|status| Management::Vassal {
-                development: status.development,
-                focus: status.focus,
-            }),
+            crate::UnitKind::Vassal => self
+                .vassal_status(id)
+                .map(|status| Management::Vassal(status.settings)),
             crate::UnitKind::General => {
                 self.economy
                     .generals
@@ -134,10 +133,9 @@ impl GameWorld {
             Some(Management::Steward(settings)) => {
                 self.issue_steward_settings(player, id, settings).is_ok()
             }
-            Some(Management::Vassal { development, focus }) => self
-                .issue_vassal_focus(player, id, focus)
-                .and_then(|()| self.issue_vassal_development(player, id, development))
-                .is_ok(),
+            Some(Management::Vassal(settings)) => {
+                self.issue_vassal_settings(player, id, settings).is_ok()
+            }
             Some(Management::General {
                 training,
                 mix,

@@ -9,6 +9,8 @@ mod admission;
 mod construction;
 #[path = "tests/garrison_controls.rs"]
 mod garrison_controls;
+#[path = "tests/navy.rs"]
+mod navy;
 
 #[test]
 fn formation_commands_validate_ownership_and_share_the_queued_route() {

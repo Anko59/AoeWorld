@@ -39,8 +39,8 @@ mod world;
 mod tests;
 
 pub use aoe_protocol::{
-    AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacySeat, DiplomacyView,
-    DiplomaticStance,
+    AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacySeat,
+    DiplomacyView, DiplomaticStance,
 };
 pub use aoe_protocol::{CombatStance, GeneralState, GeneralStatus, SquadKind, SquadStatus};
 pub use aoe_protocol::{GroundRelic, MonasteryRelics, RelicAction, RelicVictory, RelicView};
@@ -64,3 +64,5 @@ pub use orders::Order;
 pub use world::World;
 
 pub use aoe_core::{EntityId, Formation, PlayerId, TileCoord, TileRect, WorldPosition};
+#[doc(hidden)]
+pub use aoe_core::{define_building_kinds, define_technology_kinds, define_unit_kinds};

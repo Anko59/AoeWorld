@@ -76,3 +76,32 @@ fn diplomacy_resubscribe_empty_view_clears_the_previous_offer() {
     }));
     assert!(world.diplomacy().unwrap().seats.is_empty());
 }
+
+#[test]
+fn neutrals_are_visible_contacts_and_never_ordinary_combat_targets() {
+    let mut world = started();
+    let other = PlayerId(1);
+    world
+        .units
+        .insert(EntityId(10), unit(10, other, UnitKind::Scout));
+    world.apply(S::Diplomacy(DiplomacyView {
+        revision: world.subscription,
+        viewer: world.me().unwrap(),
+        seats: vec![DiplomacySeat {
+            player: other,
+            name: None,
+            stance: DiplomaticStance::Neutral,
+            offer: AllianceOffer::None,
+        }],
+        ..Default::default()
+    }));
+    assert!(world.visible_enemies().is_empty());
+    assert_eq!(
+        world
+            .visible_neutrals()
+            .iter()
+            .map(|unit| unit.id())
+            .collect::<Vec<_>>(),
+        [EntityId(10)]
+    );
+}

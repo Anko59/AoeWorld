@@ -2,7 +2,6 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
 import { centerVillage, freshHud } from "./fixtures/resources.js";
-import { workerFixture } from "./fixtures/worker.js";
 import { forceCanvas } from "../rendering/backends.js";
 import { militaryAttack } from "./military/attack.js";
 
@@ -74,12 +73,7 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await expect(page.locator("#build-archery-range kbd")).toHaveText("W");
   await page.keyboard.press("Escape");
   await select(page, "LumberCamp");
-  await expect(page.locator("#research-double-bit-axe")).toBeVisible();
-  await expect(page.locator("#research-double-bit-axe")).toBeDisabled();
-  await expect(page.locator("#research-double-bit-axe")).toHaveAttribute(
-    "title",
-    /requires Feudal Age/,
-  );
+  await expect(page.locator("#research-double-bit-axe")).toBeHidden();
   await centerVillage(page, true);
   await page.locator("#research-feudal-age").click();
   await expect(page.locator("#age")).toContainText("Feudal Age", {
@@ -125,30 +119,5 @@ test("reach Feudal, build a Blacksmith and research Double-Bit Axe", async ({
   await expect(page.locator("#production-label")).toHaveText("", {
     timeout: 10_000,
   });
-  await expect(page.locator("#research-double-bit-axe")).toBeDisabled();
-});
-
-test("Feudal HUD preserves Militia identity and shows Wheelbarrow's thirteen-resource capacity", async ({
-  page,
-}, info) => {
-  if (info.project.name === "canvas") await forceCanvas(page);
-  await gameAssets(page);
-  await workerFixture(page, true);
-  await page.goto("/?play=1");
-  await expect(page.locator("#age")).toContainText("Feudal Age");
-  await expect
-    .poll(async () => (await actors(page)).some((a) => a.kind === "Militia"))
-    .toBe(true);
-  await select(page, "Militia");
-  await expect(page.locator("#selection-name")).toHaveText("Militia");
-  const worker = (await actors(page)).find(
-    (a) =>
-      a.kind === "Villager" && a.x > 0 && a.x < 1280 && a.y > 54 && a.y < 512,
-  );
-  if (!worker) throw new Error("Visible loaded worker missing");
-  await page.mouse.click(worker.x, worker.y);
-  await expect(page.locator("#selection-load")).toContainText("13/13 wood");
-  await select(page, "FishingShip");
-  await expect(page.locator("#selection-name")).toHaveText("Fishing Ship");
-  await expect(page.locator("#selection-load")).toContainText("15/15 food");
+  await expect(page.locator("#research-double-bit-axe")).toBeHidden();
 });

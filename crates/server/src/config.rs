@@ -1,6 +1,18 @@
 use aoe_scenario::{Scenario, named};
 use std::{env, net::SocketAddr, path::PathBuf};
 
+#[derive(Debug, thiserror::Error)]
+pub enum AppStateError {
+    #[error("map job history error: {0}")]
+    MapJobs(String),
+    #[error("civilisation catalogue error: {0}")]
+    Civilisations(String),
+    #[error(transparent)]
+    MapStore(#[from] crate::MapStoreError),
+    #[error(transparent)]
+    GameWorld(#[from] aoe_simulation::GameWorldError),
+}
+
 #[derive(Debug)]
 pub struct Config {
     pub bind: SocketAddr,
@@ -33,6 +45,14 @@ pub struct SamplingProfile {
 }
 
 impl Config {
+    pub(crate) fn civilisation_pack_from_env() -> Option<PathBuf> {
+        let path = PathBuf::from("local-assets/civilisations.json");
+        match env::var("AOE_CIVILISATIONS").as_deref() {
+            Ok("0") => None,
+            Ok("1") => Some(path),
+            _ => path.is_file().then_some(path),
+        }
+    }
     /// Local saved-match command recording; the benchmark owns these paths.
     pub(crate) fn command_recording_from_env() -> Result<Option<(PathBuf, usize)>, String> {
         let Some(path) = env::var_os("AOE_RECORD_COMMANDS") else {

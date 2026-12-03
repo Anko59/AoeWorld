@@ -17,6 +17,10 @@ pub(crate) struct Builders {
 }
 
 impl Builders {
+    pub(in super::super) fn first_assigned(&self, building: EntityId) -> Option<EntityId> {
+        self.members.get(&building)?.first().copied()
+    }
+
     pub(in super::super) fn assigned_count(&self, building: EntityId) -> usize {
         self.members.get(&building).map_or(0, BTreeSet::len)
     }

@@ -5,17 +5,19 @@ from ._native_enums import (
     CombatStance as CombatStance,
     Formation as Formation,
     GeneralState as GeneralState,
-    UnitKind as UnitKind,
-    BuildingKind as BuildingKind,
     ResourceKind as ResourceKind,
     TradeResource as TradeResource,
-    Tech as Tech,
     Age as Age,
     UnitTask as UnitTask,
     AnimalKind as AnimalKind,
     AnimalTask as AnimalTask,
     Visibility as Visibility,
     CommandResult as CommandResult,
+)
+from ._native_production_enums import (
+    BuildingKind as BuildingKind,
+    Tech as Tech,
+    UnitKind as UnitKind,
 )
 
 class AoeError(Exception): ...
@@ -216,7 +218,7 @@ class Client:
     def general_move(self, unit: int, x: int, y: int) -> int: ...
     def general_train(self, unit: int, enabled: bool = True) -> int: ...
     def steward_settings(self, unit: int, weights: Sequence[int], cap: int = 100, training: bool = True) -> int: ...
-    def vassal_development(self, unit: int, enabled: bool) -> int: ...
+    def vassal_settings(self, unit: int, settings: Sequence[int]) -> int: ...
     def general_mix(self, unit: int, mix: Sequence[int]) -> int: ...
     def set_rally_resource(self, building: int, resource: int) -> int: ...
     def set_rally_building(self, building: int, target: int) -> int: ...

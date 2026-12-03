@@ -201,6 +201,7 @@ pub type SiteFn = Box<dyn Fn(BuildingKind, Tile, i32, i32) -> Option<Tile>>;
 
 /// `fakes.FakeWorld`. Fields are public so a test edits the world between decisions.
 pub struct FakeWorld {
+    pub civilisation: Option<aoe_sdk::rules::Civilisation>,
     pub diplomacy: Option<aoe_sdk::DiplomacyView>,
     pub relics: Option<aoe_sdk::RelicView>,
     /// Replaces `find_build_site` (kind, near, radius, gap); queries still land in `sites`.
@@ -230,8 +231,10 @@ pub struct FakeWorld {
     pub enemy_buildings: Vec<Building>,
     /// When true `land_route` and `land_frontier` find no route at all.
     pub disconnected: bool,
+    pub land_revision: u64,
     /// Every `land_route` the world answered, in order.
     pub route_queries: RefCell<Vec<(Tile, Tile)>>,
+    pub reachability_queries: RefCell<Vec<(Tile, Tile)>>,
     /// Every `land_frontier` the world answered, in order.
     pub frontier_queries: RefCell<Vec<(Tile, Tile)>>,
     /// Every `find_build_site` the world answered (`fakes.FakeWorld.sites`).
@@ -241,6 +244,7 @@ pub struct FakeWorld {
 impl FakeWorld {
     pub fn new(units: Vec<Unit>, buildings: Vec<Building>) -> Self {
         Self {
+            civilisation: None,
             relics: None,
             diplomacy: None,
             site_fn: None,
@@ -262,7 +266,9 @@ impl FakeWorld {
             enemies: Vec::new(),
             enemy_buildings: Vec::new(),
             disconnected: false,
+            land_revision: 0,
             route_queries: RefCell::new(Vec::new()),
+            reachability_queries: RefCell::new(Vec::new()),
             frontier_queries: RefCell::new(Vec::new()),
             sites: RefCell::new(Vec::new()),
         }
@@ -305,6 +311,10 @@ impl FakeWorld {
 }
 
 impl View for FakeWorld {
+    fn civilisation(&self) -> Option<&aoe_sdk::rules::Civilisation> {
+        self.civilisation.as_ref()
+    }
+
     fn diplomacy(&self) -> Option<&aoe_sdk::DiplomacyView> {
         self.diplomacy.as_ref()
     }
@@ -334,6 +344,17 @@ impl View for FakeWorld {
     }
     fn visible_enemies(&self) -> Vec<Unit> {
         self.enemies.clone()
+    }
+    fn visible_neutrals(&self) -> Vec<Unit> {
+        self.diplomacy.as_ref().map_or_else(Vec::new, |view| {
+            self.enemies
+                .iter()
+                .filter(|unit| {
+                    view.stance(aoe_sdk::PlayerId(unit.owner)) == aoe_sdk::DiplomaticStance::Neutral
+                })
+                .cloned()
+                .collect()
+        })
     }
     fn known_enemy_buildings(&self) -> Vec<Building> {
         self.enemy_buildings.clone()
@@ -372,6 +393,13 @@ impl View for FakeWorld {
     }
     fn land_known(&self, tile: Tile) -> bool {
         self.known(tile)
+    }
+    fn land_revision(&self) -> u64 {
+        self.land_revision
+    }
+    fn land_reachable(&self, from: Tile, to: Tile) -> bool {
+        self.reachability_queries.borrow_mut().push((from, to));
+        self.route(from, to).is_some_and(|path| !path.is_empty())
     }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>> {
         self.route_queries.borrow_mut().push((from, to));

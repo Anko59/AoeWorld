@@ -1,50 +1,18 @@
 // Native building ids come from each observed building's age, including fog
 // memories. Bake requested DAT compositions once; never decode on a draw frame.
 const BAKE = 160, LIMIT = 256;
-const recipes = new Map(), baked = new Map(), pending = new Set();
-let state = 'idle', wake = () => {}, assets = null, queue = Promise.resolve();
-export const spriteReady = () => state === 'ready';
+let assets = null, wake = () => {}, queue = Promise.resolve();
+export const spriteReady = () => assets !== null;
 export function onSprites(callback) { wake = callback; }
-
-async function load() {
-  state = 'loading';
-  try {
-    let prefix = '/asset-pack/buildings/';
-    let response = await fetch(`${prefix}manifest.json`);
-    if (response.status === 404) { prefix = '/asset-pack/'; response = await fetch(`${prefix}manifest.json`); }
-    if (!response.ok) { state = 'missing'; return; }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const wasm = await import('/pkg/aoe_client.js');
-    const parts = wasm.strategic_building_parts(bytes);
-    const manifest = JSON.parse(new TextDecoder().decode(bytes));
-    const category = prefix.slice('/asset-pack/'.length);
-    for (let at = 0; at < parts.length;) {
-      const id = parts[at++], count = parts[at++], list = [];
-      for (let i = 0; i < count; i++) {
-        const frame = manifest.frames[parts[at++]];
-        if (frame.native) {
-          const { chunk, offset, length } = frame.native;
-          frame.bytes = [category + manifest.chunks[chunk].file, offset, length];
-        } else {
-          const { color, player } = manifest.pages[frame.page];
-          frame.images = [category + color, category + player];
-        }
-        list.push({ frame, dx: parts[at++], dy: parts[at++] });
-      }
-      if (list.length) recipes.set(id, list);
-    }
-    assets = { wasm, chunks: new Map(), pages: new Map() };
-    state = 'ready'; wake();
-  } catch { state = 'missing'; }
-}
-export function loadSprites() {
-  if (state === 'idle') { state = 'queued'; (window.requestIdleCallback ?? setTimeout)(load); }
+export function installSprites(recipes) {
+  assets = { recipes, baked: new Map(), pending: new Set(), chunks: new Map(), pages: new Map() };
+  wake();
 }
 async function image(path) {
   const value = new Image(); value.src = path; await value.decode(); return value;
 }
 async function spritePixels(assets, frame, colour) {
-  const { wasm, chunks, pages } = assets;
+  const { chunks, pages } = assets;
   if (frame.bytes) {
     const [file, offset, length] = frame.bytes;
     let chunk = chunks.get(file);
@@ -57,6 +25,7 @@ async function spritePixels(assets, frame, colour) {
       if (chunks.size === 2) chunks.delete(chunks.keys().next().value);
       chunks.set(file, chunk);
     }
+    const wasm = await (assets.wasm ??= import('/pkg/aoe_client.js'));
     const rgba = wasm.strategic_frame(chunk.subarray(offset, offset + length), frame.width, frame.height, colour);
     return new ImageData(new Uint8ClampedArray(rgba), frame.width, frame.height);
   }
@@ -84,7 +53,8 @@ async function spritePixels(assets, frame, colour) {
   }
   return output;
 }
-async function bake(id, colour, key) {
+async function bake(assets, id, colour, key) {
+  const { recipes, baked } = assets;
   const parts = recipes.get(id);
   const left = Math.min(...parts.map(p => p.dx - p.frame.anchor_x));
   const top = Math.min(...parts.map(p => p.dy - p.frame.anchor_y));
@@ -103,19 +73,22 @@ async function bake(id, colour, key) {
   baked.set(key, { canvas, width: canvas.width, height: canvas.height, ox: -left * scale, oy: -top * scale, native: width });
 }
 export function buildingSprite(id, colour) {
+  const pack = assets;
+  if (!pack) return null;
+  const { baked, pending, recipes } = pack;
   const key = `${id}:${colour & 0xffffff}`;
   if (baked.has(key)) return baked.get(key);
-  if (state === 'ready' && recipes.has(id) && !pending.has(key) && pending.size < LIMIT) {
+  if (recipes.has(id) && !pending.has(key) && pending.size < LIMIT) {
     pending.add(key);
     // Yield between compositions so cached native decodes cannot monopolize input.
     queue = queue.then(async () => {
       await new Promise(resolve => setTimeout(resolve, 0));
-      return bake(id, colour, key);
+      if (pack === assets) await bake(pack, id, colour, key);
     }).catch(() => {
       // A missing source keeps its generic symbol without a request/redraw loop.
       if (baked.size === LIMIT) baked.delete(baked.keys().next().value);
       baked.set(key, null);
-    }).finally(() => { pending.delete(key); wake(); });
+    }).finally(() => { pending.delete(key); if (pack === assets) wake(); });
   }
   return null;
 }

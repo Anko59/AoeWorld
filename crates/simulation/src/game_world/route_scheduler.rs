@@ -20,6 +20,7 @@ mod fields;
 mod group_end;
 mod issue;
 mod metrics;
+mod naval;
 mod order;
 mod passes;
 mod queue;
@@ -30,8 +31,6 @@ pub use attribution::{
 };
 #[cfg(test)]
 pub(crate) use deadline::NEAR_ROUTE_ANSWER_TICKS;
-#[cfg(test)]
-pub(crate) use fields::FIELD_CHUNK;
 pub(crate) use fields::RouteGuides;
 pub(crate) use metrics::{GroupWork, PlanningMeasurement};
 pub use metrics::{PLANNING_SPANS, PlanningProbe, RouteMetrics};
@@ -120,6 +119,14 @@ impl GameWorld {
         unit.state.planning && unit.order.is_some() && unit.route.is_empty()
     }
 
+    /// A probe run's row 4 (`UnwatchedProbe::NoEconomy`): no route is
+    /// searched for a villager no person watches.
+    pub(crate) fn villager_route_stops(&self, index: usize) -> bool {
+        let unit = &self.units[index].state;
+        unit.kind == crate::UnitKind::Villager
+            && self.unwatched_economy_stops(unit.position.tile_floor())
+    }
+
     pub(crate) fn count_route_slots(
         &mut self,
         player: PlayerId,
@@ -159,7 +166,7 @@ impl GameWorld {
                 continue;
             };
             let unit = &self.units[index];
-            if unit.order.is_none() {
+            if unit.order.is_none() || self.villager_route_stops(index) {
                 continue;
             }
             if unit.state.planning

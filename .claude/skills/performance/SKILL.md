@@ -1,6 +1,6 @@
 ---
 name: performance
-description: Change hot paths, workloads, benchmarks or performance baselines (make perf-smoke, make perf-ci, make perf-baseline-propose).
+description: Change hot paths, workloads, benchmarks or performance baselines (make perf-smoke, make perf-bundle, make perf-baseline-propose).
 ---
 
 # Performance

@@ -79,13 +79,16 @@ pub(crate) struct Vision {
     /// Per player, the region its view at unit zoom left last, watched until
     /// its tick (`views.rs`).
     pub(crate) recent_views: Vec<(PlayerId, TileRect, u64)>,
+    /// The probe row a measurement asked for (`views.rs`). Set by the host,
+    /// never hashed.
+    pub(crate) unwatched: views::UnwatchedProbe,
 }
 
 mod batch;
 mod explored;
 mod views;
 pub(crate) use explored::ExploredChunks;
-pub use views::HumanView;
+pub use views::{HumanView, UnwatchedProbe};
 mod census;
 pub use census::StateCensus;
 mod change;
@@ -313,11 +316,12 @@ impl GameWorld {
         if self.embarked(u.id) {
             return None;
         }
-        Self::unit_observer_with(u, self.player_economy(u.player))
+        self.unit_observer_with(u, self.player_economy(u.player))
     }
 
     /// `unit_observer` for an already fetched owner economy.
     pub(crate) fn unit_observer_with(
+        &self,
         u: &GameUnit,
         economy: Option<super::PlayerEconomy>,
     ) -> Option<(PlayerId, TileCoord, u8)> {
@@ -326,7 +330,8 @@ impl GameWorld {
         }
         let researched = economy.map_or(0, |p| p.researched);
         let los = match u.kind {
-            UnitKind::Scout => {
+            kind if kind.is_imported() => self.imported_unit_sight(u.player, kind, researched),
+            UnitKind::Scout if self.civilisation_rules(u.player).is_none() => {
                 if researched & super::Tech::CastleAge.bit() != 0 {
                     8
                 } else if researched & super::Tech::FeudalAge.bit() != 0 {
@@ -335,16 +340,21 @@ impl GameWorld {
                     4
                 }
             }
-            _ => super::combat::military::researched_los(
-                u.kind,
-                economy.is_some_and(|p| p.age >= super::Age::Feudal),
-                researched,
-            ),
+            kind => {
+                let base = super::combat::military::researched_los(
+                    kind,
+                    self.base_unit_stats(u.player, kind).los,
+                    economy.is_some_and(|p| p.age >= super::Age::Feudal),
+                    researched,
+                );
+                self.stock_unit_sight(u.player, kind, researched, base)
+            }
         };
         Some((
             u.player,
             u.position.tile_floor(),
-            los.saturating_sub(2 * u8::from(u.holds_relic)),
+            self.team_sight(u.player, u.kind, los)
+                .saturating_sub(2 * u8::from(u.holds_relic)),
         ))
     }
 
@@ -358,11 +368,13 @@ impl GameWorld {
         if self.vision.disabled {
             return false;
         }
-        let observer = Self::unit_observer_with(u, economy).map(|(player, center, los)| Observer {
-            player,
-            center,
-            los,
-        });
+        let observer = self
+            .unit_observer_with(u, economy)
+            .map(|(player, center, los)| Observer {
+                player,
+                center,
+                los,
+            });
         self.vision.observers.get(&u.id) != observer
     }
 
@@ -384,10 +396,11 @@ impl GameWorld {
                 // Untouched foundations have no observer at all (even radius zero
                 // would reveal their centre). Worked buildings grow their radius
                 // with construction, rounded up to the next whole sight tile.
+                let full_sight = self.team_building_sight(b.player, b.kind, b.los);
                 let los = if b.is_complete() {
-                    b.los
+                    full_sight
                 } else {
-                    (u64::from(b.los) * b.work_done).div_ceil(b.work_total.max(1)) as u8
+                    (u64::from(full_sight) * b.work_done).div_ceil(b.work_total.max(1)) as u8
                 };
                 (
                     b.player,
@@ -399,36 +412,6 @@ impl GameWorld {
                 )
             });
         self.update_observer(id, observer);
-    }
-    /// What `player` remembers of a building: its last observation.
-    pub fn remembered_building(&self, player: PlayerId, id: EntityId) -> Option<&GameBuilding> {
-        self.vision.players.get(&player)?.remembered.get(&id)
-    }
-
-    /// `take_remembered_building_changes` for the players `take` accepts;
-    /// the others keep theirs for a later call.
-    pub fn take_remembered_building_changes_of(
-        &mut self,
-        take: impl Fn(PlayerId) -> bool,
-    ) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
-        self.vision
-            .players
-            .iter_mut()
-            .filter(|(player, vision)| take(**player) && !vision.changed.is_empty())
-            .map(|(player, vision)| (*player, std::mem::take(&mut vision.changed)))
-            .collect()
-    }
-
-    /// Takes, per player, the buildings whose memory changed since the last
-    /// call, in id order. A consumer that tracks `remembered_building` per
-    /// player needs to look at no other building.
-    pub fn take_remembered_building_changes(&mut self) -> BTreeMap<PlayerId, BTreeSet<EntityId>> {
-        self.vision
-            .players
-            .iter_mut()
-            .filter(|(_, vision)| !vision.changed.is_empty())
-            .map(|(player, vision)| (*player, std::mem::take(&mut vision.changed)))
-            .collect()
     }
 
     /// `player`'s knowledge of every tile in `rect`, row-major: 0 unexplored,

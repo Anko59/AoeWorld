@@ -40,7 +40,7 @@ pub(super) fn selection(
         }
         let start = selected.len();
         domains.extend(std::iter::repeat_n(AtlasDomain::Terrain, frames.len()));
-        selected.extend(frames);
+        selected.extend_from_slice(frames);
         Ok((start..selected.len(), topology))
     };
     for (slot, id) in IDS.into_iter().enumerate() {

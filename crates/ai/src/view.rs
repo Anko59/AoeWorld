@@ -280,10 +280,7 @@ impl From<aoe_sdk::Economy> for Economy {
             population: economy.population(),
             population_cap: economy.population_cap(),
             age: economy.age(),
-            researched: Tech::ALL
-                .into_iter()
-                .filter(|tech| economy.has_researched(*tech))
-                .collect(),
+            researched: economy.researched().collect(),
             wood_price: prices.wood,
             food_price: prices.food,
             stone_price: prices.stone,
@@ -298,10 +295,17 @@ pub trait View {
     fn tick_hz(&self) -> u32;
     fn map_size(&self) -> (i32, i32);
     fn me(&self) -> Option<u16>;
+    fn civilisation(&self) -> Option<&aoe_sdk::rules::Civilisation> {
+        None
+    }
+    fn primary_unit_id(&self) -> Option<u32> {
+        None
+    }
     fn economy(&self) -> Option<Economy>;
     fn my_units(&self) -> Vec<Unit>;
     fn my_buildings(&self) -> Vec<Building>;
     fn visible_enemies(&self) -> Vec<Unit>;
+    fn visible_neutrals(&self) -> Vec<Unit>;
     fn known_enemy_buildings(&self) -> Vec<Building>;
     fn town_center(&self) -> Option<Building>;
     fn animals(&self) -> Vec<Animal>;
@@ -311,6 +315,13 @@ pub trait View {
     fn visibility(&self, tile: Tile) -> Visibility;
     fn passable(&self, tile: Tile) -> Option<bool>;
     fn land_known(&self, tile: Tile) -> bool;
+    fn land_revision(&self) -> u64 {
+        0
+    }
+    fn land_reachable(&self, from: Tile, to: Tile) -> bool {
+        self.land_route(from, to)
+            .is_some_and(|path| !path.is_empty())
+    }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>>;
     fn land_frontier(&self, from: Tile, to: Tile) -> Option<Tile>;
     fn first_reachable_monastery(&self, from: Tile, candidates: &[EntityId]) -> Option<EntityId>;

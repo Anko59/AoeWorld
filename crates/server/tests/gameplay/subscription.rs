@@ -34,6 +34,7 @@ fn classify(message: &GameplayServerMessage, expected_code: u16) -> Result<bool,
             ..
         } if projectiles.is_empty() => Ok(false),
         GameplayServerMessage::Holdings { revision: 1, .. } => Ok(false),
+        GameplayServerMessage::Diplomacy(view) if view.revision == 1 => Ok(false),
         GameplayServerMessage::Tick {
             revision: 1,
             changed_units,
@@ -96,6 +97,10 @@ fn subscription_response_classification_rejects_changed_revision_or_nonstationar
         stance: Default::default(),
     };
     let messages = [
+        GameplayServerMessage::Diplomacy(aoe_protocol::DiplomacyView {
+            revision: 2,
+            ..Default::default()
+        }),
         GameplayServerMessage::Holdings {
             revision: 2,
             tick: Tick(1),
@@ -140,7 +145,7 @@ fn subscription_response_classification_rejects_changed_revision_or_nonstationar
         },
     ];
     for message in messages {
-        let error = classify(&message, 400).expect_err("unexpected tick must not be drained");
+        let error = classify(&message, 400).expect_err("unexpected frames must not be drained");
         assert!(error.contains("expected subscription Error 400"));
         assert!(error.contains(&format!("received {message:?}")));
     }

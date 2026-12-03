@@ -54,6 +54,11 @@ enum Source {
         counter: Mutex<Counter>,
         thread: ThreadId,
     },
+    /// No hardware counter on this host (`perf_event_paranoid` above 2, no `PERFMON`, not Linux),
+    /// chosen by the caller (`ReplayCounting::Uncounted`): the replay plays on with thread CPU
+    /// time and hashes, and counts no instruction. Spans keep to the simulation thread, as with a
+    /// counter.
+    Uncounted { thread: ThreadId },
     #[cfg(test)]
     Fixture(AtomicU64),
 }
@@ -108,6 +113,12 @@ impl Probe {
             thread: thread::current().id(),
         }))
     }
+    /// A probe that counts no instruction, for a host without a hardware counter.
+    pub(super) fn uncounted() -> io::Result<Self> {
+        Ok(Self::new(Source::Uncounted {
+            thread: thread::current().id(),
+        }))
+    }
     #[cfg(test)]
     pub(super) fn fixture() -> Self {
         Self::new(Source::Fixture(AtomicU64::new(0)))
@@ -130,6 +141,9 @@ impl Probe {
         if let Source::Fixture(count) = &self.0.source {
             return Ok(count.fetch_add(100, Ordering::Relaxed));
         }
+        if let Source::Uncounted { .. } = self.0.source {
+            return Ok(0);
+        }
         Ok(self.hardware()?.read_count_and_time()?.count)
     }
     pub(super) fn sample(&self) -> io::Result<Sample> {
@@ -143,6 +157,9 @@ impl Probe {
         #[cfg(test)]
         if let Source::Fixture(_) = &self.0.source {
             return self.read();
+        }
+        if let Source::Uncounted { .. } = self.0.source {
+            return Ok(0);
         }
         let mut counter = self.hardware()?;
         counter.disable()?;
@@ -208,7 +225,8 @@ impl Probe {
     fn span(&self, name: &'static str) -> Box<dyn aoe_map::NavigationSpan> {
         // A span opened on a pool worker (a replay with several workers) is
         // not counted: the counter belongs to the simulation thread.
-        if let Source::Hardware { thread: owner, .. } = &self.0.source
+        if let Source::Hardware { thread: owner, .. } | Source::Uncounted { thread: owner } =
+            &self.0.source
             && *owner != thread::current().id()
         {
             return Box::new(Detached);

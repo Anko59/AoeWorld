@@ -26,7 +26,11 @@ async fn office_shapes_are_private_and_camera_changes_do_not_resend_them() {
     world.issue_garrison(player, steward, town.id).unwrap();
     world.advance();
     world
-        .issue_vassal_development(player, vassal, false)
+        .issue_vassal_settings(
+            player,
+            vassal,
+            aoe_simulation::VassalSettings::new(50, 50, 0),
+        )
         .unwrap();
     let service = crate::GameplayService::from_scale_world_slots(
         world,

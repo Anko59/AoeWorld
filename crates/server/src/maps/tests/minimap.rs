@@ -7,7 +7,7 @@ use super::MemoryPageProvider;
 use aoe_core::TileCoord;
 use aoe_map::{
     ElevationPage, EnvironmentPage, EnvironmentPageError, EnvironmentalProvenance, FieldPyramid,
-    MAP_SCHEMA_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
+    MAP_GENERATOR_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
     PreparedEnvironment, ProjectionMetadata, PyramidLevel, Ratio, WaterPage,
 };
 use axum::http::StatusCode;
@@ -19,7 +19,7 @@ fn small_fallback_package() -> MapPackage {
         compression: Ratio::new(2, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("fallback package")
+    MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("fallback package")
 }
 
 fn pyramid() -> FieldPyramid {
@@ -52,7 +52,7 @@ fn coast_forest_mountain() -> (MapPackage, MapChunkGenerator) {
         hydrology_evidence: None,
     };
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         request,
         Vec::new(),
         ProjectionMetadata::default(),

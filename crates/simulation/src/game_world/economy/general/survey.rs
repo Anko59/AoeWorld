@@ -36,11 +36,7 @@ impl GameWorld {
         }
     }
 
-    pub(super) fn general_survey(
-        &mut self,
-        id: EntityId,
-        work: &mut GeneralWork,
-    ) -> Option<Survey> {
+    pub(super) fn general_survey(&self, id: EntityId) -> Option<(Survey, (usize, usize), usize)> {
         let u = self.unit(id)?;
         let center = u.position.tile_floor();
         let first = ChunkCoord {
@@ -80,9 +76,7 @@ impl GameWorld {
                 offset = 0;
             }
         }
-        work.unit_visits += visits;
-        let a = self.economy.generals.armies.get_mut(&id)?;
-        a.scan = if chunk == count {
+        let scan = if chunk == count {
             (0, 0)
         } else {
             (chunk, offset)
@@ -123,7 +117,6 @@ impl GameWorld {
         let mut buildings = BTreeSet::new();
         for y in center.y - 12..=center.y + 12 {
             for x in center.x - 12..=center.x + 12 {
-                work.building_visits += 1;
                 if let Some(b) = self
                     .building_at_tile(TileCoord::new(x, y))
                     .and_then(|id| self.building(id))
@@ -135,9 +128,13 @@ impl GameWorld {
                 }
             }
         }
-        Some(Survey {
-            enemies,
-            buildings: buildings.into_iter().collect(),
-        })
+        Some((
+            Survey {
+                enemies,
+                buildings: buildings.into_iter().collect(),
+            },
+            scan,
+            visits,
+        ))
     }
 }

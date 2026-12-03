@@ -129,3 +129,37 @@ fn canvas_selection_uses_packet_colour_including_hostile_red() {
         assert_eq!(&presentation.color_buffer[at..at + 4], &colour);
     }
 }
+
+#[wasm_bindgen_test]
+fn selected_native_building_uses_its_rectangular_footprint() {
+    let art = crate::game_renderer::tests::synthetic_art();
+    let building = SceneUnit {
+        kind: crate::SceneUnitKind::imported_actor(0, false, true).unwrap(),
+        id: aoe_core::EntityId(1),
+        position: [10.5; 2],
+        visual: crate::SceneUnitVisual::new(false)
+            .with_building_size([2, 4])
+            .with_selected(true),
+        facing: 0,
+        elevation_meters: 0.0,
+    };
+    let camera = SceneCamera {
+        center: building.position,
+        zoom: 0.8,
+        viewport: [800.0, 600.0],
+        focus_elevation_meters: 0.0,
+    };
+    let layers = direct_world_layers([], &art, &[], &[], &[building], camera, 0);
+    let ring = layers
+        .iter()
+        .find_map(|layer| match layer {
+            WorldLayer::Selection(sprite, _) => Some(sprite),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        ring.uv[..2],
+        [aoe_core::ISO_TILE_WIDTH, aoe_core::ISO_TILE_HEIGHT]
+            .map(|tile| (1.5 * tile * camera.zoom) as f32)
+    );
+}

@@ -3,9 +3,9 @@
 //! A seat joins its slot like a socket client (`join_slot`, with an in-memory
 //! queue instead of a socket), sees the same fog-filtered message stream,
 //! keeps an `aoe_sdk::Mirror` of it and sends its orders through the same
-//! dispatch as a socket client's requests. The tick calls the seats at two
-//! fixed points (see `driver`), so the orders of a given seeded match land on
-//! the same ticks at any worker count and whether or not the server is behind.
+//! dispatch as a socket client's requests. The live tick takes ready orders
+//! without waiting for a seat. Replaying a match uses its recorded orders,
+//! since live order arrival depends on wall-clock timing.
 use crate::{AppState, GameplayService, config::AiRuntime};
 use aoe_core::PlayerId;
 use aoe_protocol::CommandResult;
@@ -19,6 +19,8 @@ use std::{
 };
 
 mod driver;
+mod stepped;
+pub(super) use stepped::SteppedSeats;
 
 /// One order an in-process seat had applied.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,19 +34,11 @@ pub(crate) struct AppliedOrder {
     pub order: String,
 }
 
-/// Decisions made and thread CPU they cost, over the whole match, and the
-/// seats' work on the tick's own thread (applying the delivered messages).
+/// Decisions made and the CPU they cost on the AI workers.
 #[derive(Default)]
 pub(super) struct Stats {
     decisions: AtomicU64,
     cpu_nanos: AtomicU64,
-    tick_calls: AtomicU64,
-    tick_cpu_nanos: AtomicU64,
-    /// Ticks whose user-mode instructions were counted, and those instructions.
-    counted_ticks: AtomicU64,
-    tick_instructions: AtomicU64,
-    /// Wall time the tick's thread spends in each wait, by `Wait`.
-    waits: [Counter; 4],
     /// Each seat's own counters (the Python AI's `board.stats`), by session.
     seats:
         std::sync::Mutex<std::collections::BTreeMap<u64, std::collections::BTreeMap<String, u64>>>,
@@ -58,91 +52,44 @@ impl Stats {
             .unwrap_or_else(|error| error.into_inner())
             .insert(session, stats.clone());
     }
-}
-
-/// The waits of the tick's thread that the seats cause, reported separately.
-#[derive(Clone, Copy)]
-pub(super) enum Wait {
-    /// Applying what was delivered to every seat.
-    Feed,
-    /// Taking in and asking for map chunks at a decision.
-    Chunks,
-    /// Joining the decisions of the previous tick.
-    Join,
-    /// Awaiting the terrain warm-ups the seats' orders launched.
-    Settle,
-}
-
-/// Times a wait was entered and the wall time it took.
-#[derive(Default)]
-struct Counter {
-    calls: AtomicU64,
-    nanos: AtomicU64,
-}
-
-impl Stats {
-    pub(super) fn wait(&self, wait: Wait, wall: std::time::Duration) {
-        let counter = &self.waits[wait as usize];
-        counter.calls.fetch_add(1, Ordering::Relaxed);
-        counter
-            .nanos
-            .fetch_add(wall.as_nanos() as u64, Ordering::Relaxed);
-    }
-
     pub(super) fn record(&self, cpu: std::time::Duration) {
         self.decisions.fetch_add(1, Ordering::Relaxed);
         self.cpu_nanos
             .fetch_add(cpu.as_nanos() as u64, Ordering::Relaxed);
     }
-
-    pub(super) fn record_tick(&self, cpu: std::time::Duration, instructions: Option<u64>) {
-        self.tick_calls.fetch_add(1, Ordering::Relaxed);
-        self.tick_cpu_nanos
-            .fetch_add(cpu.as_nanos() as u64, Ordering::Relaxed);
-        if let Some(count) = instructions {
-            self.counted_ticks.fetch_add(1, Ordering::Relaxed);
-            self.tick_instructions.fetch_add(count, Ordering::Relaxed);
-        }
-    }
 }
 
 #[derive(Default)]
 pub(crate) struct AiSeats {
-    inner: tokio::sync::Mutex<driver::Inner>,
-    /// Whether any seat exists: the tick skips the seats otherwise.
-    active: AtomicBool,
-    /// Sessions played in process.
-    sessions: std::sync::Mutex<BTreeSet<u64>>,
+    /// Slots started live, guarded only during seating.
+    players: tokio::sync::Mutex<BTreeSet<PlayerId>>,
+    pub(crate) arena: tokio::sync::Mutex<Option<SteppedSeats>>,
     log: Arc<std::sync::Mutex<Vec<AppliedOrder>>>,
-    /// Keep the log in a live build too (`HeadlessPlan::record_orders`).
+    /// Keep the log when the headless driver requests it.
     record_orders: AtomicBool,
     stats: Arc<Stats>,
 }
 
 impl AiSeats {
-    pub(crate) fn sessions(&self) -> BTreeSet<u64> {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
-    }
-
     /// The applied-order log, kept only in test builds and in a headless
     /// match that asked for it: a live match would serialize every AI order on
     /// the tick path for nobody to read.
     pub(crate) fn log_handle(&self) -> Option<Arc<std::sync::Mutex<Vec<AppliedOrder>>>> {
         (cfg!(test) || self.record_orders.load(Ordering::Relaxed)).then(|| self.log.clone())
     }
-
     pub(super) fn record_orders(&self, on: bool) {
         self.record_orders.store(on, Ordering::Relaxed);
     }
 
-    fn add_session(&self, id: u64) {
-        self.sessions
+    pub(super) fn counter_attacks(&self) -> u64 {
+        use aoe_ai::play::combat::COUNTER_ATTACKS_LAUNCHED;
+        self.stats
+            .seats
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .insert(id);
+            .values()
+            .filter_map(|stats| stats.get(COUNTER_ATTACKS_LAUNCHED))
+            .sum()
     }
 }
 
@@ -164,43 +111,30 @@ impl GameplayService {
             .clone()
     }
 
-    /// Makes the session's order budget count game ticks from now on.
-    async fn start_command_clock(&self, session: u64) {
+    /// Gives the scripted headless human a game-time order budget.
+    pub(crate) async fn start_command_clock(&self, session: u64) {
         let tick = self.world.read().await.tick().0;
         if let Some(session) = self.sessions.lock().await.get_mut(&session) {
             session.command_tick = Some(tick);
         }
     }
 
-    /// The Rust AI's cost over this match: decisions and their thread CPU
-    /// (worker threads), and per tick what it costs the tick's thread: the CPU
-    /// of applying the delivery and, as wall time, each of its waits (`feed`,
-    /// `chunk_waits`, `join` of the decisions, `settle` of the terrain
-    /// warm-ups) with how often it was entered. `instructions_per_tick` is
-    /// null where no hardware counter is available.
+    /// The Rust AI's cost over the match. The former tick waits are
+    /// reported as zero: feed, terrain fetching and decisions are off tick.
     pub(crate) fn rust_ai_perf(&self) -> Value {
         let stats = &self.ai_seats.stats;
         let load = |value: &AtomicU64| value.load(Ordering::Relaxed);
-        let per = |total: u64, count: u64| (count > 0).then(|| total as f64 / count as f64);
-        let ticks = load(&stats.tick_calls);
-        let wait = |wait: Wait| {
-            let counter = &stats.waits[wait as usize];
-            json!({
-                "calls": load(&counter.calls),
-                "wall_us_per_tick": per(load(&counter.nanos), ticks).map(|ns| ns / 1e3),
-            })
-        };
+        let no_wait = json!({"calls": 0, "wall_us_per_tick": 0.0});
         json!({
             "decisions": load(&stats.decisions),
             "cpu_ms": load(&stats.cpu_nanos) as f64 / 1e6,
             "tick_thread": {
-                "ticks": load(&stats.tick_calls),
-                "cpu_us_per_tick": per(load(&stats.tick_cpu_nanos), load(&stats.tick_calls)).map(|ns| ns / 1e3),
-                "instructions_per_tick": per(load(&stats.tick_instructions), load(&stats.counted_ticks)),
-                "feed": wait(Wait::Feed),
-                "chunk_waits": wait(Wait::Chunks),
-                "join": wait(Wait::Join),
-                "settle": wait(Wait::Settle),
+                "cpu_us_per_tick": 0.0,
+                "instructions_per_tick": 0,
+                "feed": no_wait,
+                "chunk_waits": no_wait,
+                "join": no_wait,
+                "settle": no_wait,
             },
             "seats": stats.seats.lock().unwrap_or_else(|error| error.into_inner()).values().collect::<Vec<_>>(),
         })
@@ -215,5 +149,16 @@ pub(crate) async fn play_ai_seats(state: &AppState, runtime: AiRuntime) -> usize
         return 0;
     }
     let gameplay = state.gameplay.read().await.clone();
-    gameplay.seat_ai(state.clone()).await
+    if crate::gameplay::arena::enabled() {
+        let mut arena = gameplay.ai_seats.arena.lock().await;
+        if arena.is_some() {
+            return 0;
+        }
+        let seats = SteppedSeats::new(state, &gameplay).await;
+        let count = seats.len();
+        *arena = Some(seats);
+        count
+    } else {
+        gameplay.seat_ai(state).await
+    }
 }

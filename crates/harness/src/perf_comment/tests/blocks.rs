@@ -21,7 +21,7 @@ fn job(name: &str, conclusion: Option<&str>) -> Job {
 
 fn game(run: u64) -> String {
     format!(
-        "{GAME_BEGIN}\n### Game score (informational)\n\nThe `game-score` job of [run {run}](https://github.com/o/r/actions/runs/{run}): same game.\n{GAME_END}"
+        "{GAME_BEGIN}\n### Real-map games (informational)\n\nThe real-map games of [run {run}](https://github.com/o/r/actions/runs/{run}): same game.\n{GAME_END}"
     )
 }
 
@@ -78,7 +78,7 @@ fn a_part_not_written_yet_says_what_its_job_is_doing() {
     ];
     let game = game_placeholder(&jobs).expect("the run has the job");
     assert!(game.starts_with(GAME_BEGIN) && game.ends_with(GAME_END));
-    assert!(game.contains("The `game-score` job is still running; it writes its part"));
+    assert!(game.contains("The real-map games job is still running; it writes its part"));
     assert_eq!(
         perf_placeholder(&jobs),
         "The `target-performance` job did not run: no changed path can affect what it measures."

@@ -1,7 +1,8 @@
 import { set, attribute } from '/interface/dom/update.js';
 import { transportLoads } from '/interface/navy/indicators.js';
 import { artReady } from '/interface/ui-art.js';
-import { buildableKinds, buildingKinds, names, price, techIds, techKinds, techName, trainingKinds } from './menu/catalog.js';
+import { combatStatistics } from '/interface/combat-statistics.js';
+import { buildableKinds, buildingKinds, installNative, names, price, techIds, techKinds, techName, trainingKinds, updateNativePrices } from './menu/catalog.js';
 import { describeBuilding, describeSelection } from './menu/selection.js';
 import { describeCommands } from './menu/commands.js';
 import { byId, commandGrid, renderFields, selectionCard, show, text } from './menu/render.js';
@@ -82,7 +83,7 @@ export function initBuildings() {
   }
   let page = 'closed', commandPage = 0, formation = 0, selectionKey = '';
   let selection = { selected: [], queue: null, trainingRows: [] }, resource = null;
-  let state, rules, previewScene, lastPreview, rendered = '', callback;
+  let state, rules, previewScene, lastPreview, rendered = '', callback, native = [];
   const dispatch = (order, shift) => {
     if (Array.isArray(order)) {
       const [action, code] = order;
@@ -122,6 +123,7 @@ export function initBuildings() {
       garrison, stance, page, commandPage, formation, scene.dataset.orderMode]);
     if (signature === rendered) return;
     rendered = signature;
+    combatStatistics.select(selected);
     const card = describeSelection(selected, resource, rules.unitRules);
     rows(state, card, selection);
     if (card.building && card.count === 1) card.load = describeBuilding(card, rules.buildings[state.kind], state.tower);
@@ -141,7 +143,15 @@ export function initBuildings() {
     techs: [],
     // Research tooltips arrive with the game content, before or after the catalog.
     setResearchTooltips(list) { tooltips = list; this.techs.forEach(tech => { tech.tooltip = tooltips[tech.index]; }); },
-    catalog(values) { rules = readCatalog(values); this.techs = rules.techs; this.setResearchTooltips(tooltips); },
+    catalog(values) {
+      rules = readCatalog(values);
+      this.techs = rules.techs;
+      this.setResearchTooltips(tooltips);
+      rendered = '';
+    },
+    nativeCatalog(rows) { installNative(rows); rendered = ''; },
+    nativeActions(rows) { native = Array.from(rows); },
+    nativePrices(rows) { updateNativePrices(rows); rendered = ''; },
     selection(value) { selection = value; },
     resource(value) { resource = value; },
     bind(send) { callback = send; this.command = send; },
@@ -160,7 +170,7 @@ export function initBuildings() {
       // The WASM slice expires when this callback returns. Keyboard and button
       // actions redraw from this small, browser-owned snapshot.
       const { foundations, transport, ...panel } = readBuildingState(values.slice(), tower);
-      state = panel;
+      state = { ...panel, native };
       window.aoeNavigation?.strategic?.building?.ready(state.build);
       text('age-name', ['I', 'II', 'III', 'IV'][state.age] + '  ' + ageNames[state.age] + ' Age');
       const next = foundations.join(',');

@@ -45,4 +45,12 @@ path.alert-core { stroke-width:3px; }
 [data-minimap-ping=move] .ping-core { stroke:#fffbe8; }
 [data-minimap-ping=patrol] .ping-core { stroke:#f2cf50; }
 /* Read out, never seen. */
-#minimap-news { position:absolute; left:0; top:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#minimap-news, #minimap-flare-news { position:absolute; left:0; top:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#minimap-map.flare-cursor { cursor:cell; }
+#minimap-flares { pointer-events:none; fill:none; stroke-linecap:round; }
+.flare-ink { stroke:#0d0a06; stroke-width:5px; }
+.flare-mark { stroke:#b0ffdc; stroke-width:2.5px; }
+@keyframes flare-pulse { 50% { opacity:.3; } }
+@media (prefers-reduced-motion:no-preference) {
+  [data-allied-flare] { animation:flare-pulse .65s ease-in-out infinite; }
+}

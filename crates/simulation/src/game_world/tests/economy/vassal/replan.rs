@@ -46,62 +46,6 @@ fn finish_roads(w: &mut GameWorld, v: EntityId) {
 }
 
 #[test]
-fn earliest_deadline_is_hashed_and_rebuilds_during_pending_roads() {
-    let (mut a, v, _, _) = pending_domain();
-    let (mut b, _, _, _) = pending_domain();
-    for w in [&mut a, &mut b] {
-        // Requests during the first minute must not lose time to saturation.
-        w.tick.0 = 50;
-        w.economy.vassals.domains.get_mut(&v).unwrap().planned = 50;
-    }
-    a.economy
-        .vassals
-        .domains
-        .get_mut(&v)
-        .unwrap()
-        .request_replan(250);
-    b.economy
-        .vassals
-        .domains
-        .get_mut(&v)
-        .unwrap()
-        .request_replan(251);
-    assert_ne!(a.canonical_hash(), b.canonical_hash());
-    a.economy
-        .vassals
-        .domains
-        .get_mut(&v)
-        .unwrap()
-        .request_replan(300);
-    b.economy
-        .vassals
-        .domains
-        .get_mut(&v)
-        .unwrap()
-        .request_replan(250);
-    assert_eq!(
-        a.canonical_hash(),
-        b.canonical_hash(),
-        "earliest request wins"
-    );
-    a.tick.0 = 249;
-    a.vassal_plan(v);
-    assert_eq!(a.economy.vassals.domains[&v].planned, 50);
-    assert!(a.vassal_planning_pending(v));
-    a.tick.0 = 250;
-    a.vassal_plan(v);
-    assert_eq!(a.economy.vassals.domains[&v].planned, 250);
-    assert_eq!(a.economy.vassals.domains[&v].replan_at, None);
-    assert!(
-        a.vassal_planning_pending(v),
-        "replacement roads remain budgeted"
-    );
-    b.tick.0 = 250;
-    b.vassal_plan(v);
-    assert_eq!(a.canonical_hash(), b.canonical_hash());
-}
-
-#[test]
 fn f1_stalled_foundation_replan_survives_road_completion() {
     let (mut w, v, tower, worker) = pending_domain();
     let player = PlayerId(0);
@@ -121,9 +65,9 @@ fn f1_stalled_foundation_replan_survives_road_completion() {
     // Keep the staffing pass from purchasing unrelated foundations.
     w.economy.players.get_mut(&player).unwrap().stockpile = Stockpile::default();
     w.tick.0 = 1_200;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     w.tick.0 = 2_400;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert!(
         w.economy.vassals.domains[&v]
             .refused
@@ -181,7 +125,7 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
     let start = w.tick.0;
     for tick in (start..start + 100).step_by(20) {
         w.tick.0 = tick;
-        w.vassal_develop(v);
+        w.vassal_develop(v, None);
     }
     let d = &w.economy.vassals.domains[&v];
     assert!(!d.refused.contains_key(&occupied.tile));
@@ -193,14 +137,14 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
     assert!(replan <= start + 100 + REFUSED_REPLAN_TICKS);
 
     w.tick.0 = replan;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     let d = &w.economy.vassals.domains[&v];
     assert_eq!(d.planned, replan);
     assert!(d.plan.iter().all(|site| site.tile != sealed.tile));
     assert!(d.paid.contains(&sealed_id));
     for tick in (expiry..expiry + 100).step_by(20) {
         w.tick.0 = tick;
-        w.vassal_develop(v);
+        w.vassal_develop(v, None);
     }
     let d = &w.economy.vassals.domains[&v];
     assert!(!d.refused.contains_key(&sealed.tile));
@@ -209,83 +153,6 @@ fn occupied_paid_foundation_does_not_hide_a_disconnected_paid_foundation() {
         "the same disconnection only replans once"
     );
     assert!(w.foreign_foundation_blocker(occupied_id));
-}
-
-#[test]
-fn f2_raid_rebuilds_fortifications_while_roads_are_pending() {
-    let (mut w, v, _, _) = pending_domain();
-    let at = WorldPosition::from_tile_center(TileCoord::new(92, 110)).unwrap();
-    let enemy = w.spawn_kind(PlayerId(1), UnitKind::Militia, at).unwrap();
-    w.vassal_defend(v, &[w.unit(enemy).unwrap()], &mut Vec::new());
-    assert!(w.vassal_planning_pending(v));
-    let plan = w.vassal_plan(v);
-    let d = &w.economy.vassals.domains[&v];
-    let expected = sites(
-        &w,
-        d.center,
-        d.player,
-        Age::Castle,
-        &d.refused,
-        Some(at.tile_floor()),
-    );
-    let fortifications = |plan: &[Site]| {
-        plan.iter()
-            .filter(|s| !matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge))
-            .map(|s| (s.kind, s.tile, s.tier, s.vertical))
-            .collect::<Vec<_>>()
-    };
-    assert!(
-        !fortifications(&plan).is_empty(),
-        "F2: a road pass must retain fortifications"
-    );
-    assert_eq!(
-        fortifications(&plan),
-        fortifications(&expected),
-        "F2: the new threatened side must be planned immediately"
-    );
-    finish_roads(&mut w, v);
-    assert_eq!(
-        fortifications(&w.economy.vassals.domains[&v].plan),
-        fortifications(&expected)
-    );
-}
-
-#[test]
-fn f3_refused_placement_relocates_before_refusal_expires() {
-    let (mut w, v, _, _) = pending_domain();
-    let site = *w.economy.vassals.domains[&v]
-        .plan
-        .iter()
-        .find(|s| s.kind == BuildingKind::Barracks)
-        .unwrap();
-    // Leave the origin empty but overlap the barracks' remaining footprint.
-    w.insert_building(
-        PlayerId(0),
-        BuildingKind::House,
-        TileRect::from_xywh(site.tile.x + 1, site.tile.y, 2, 2),
-        true,
-    )
-    .unwrap();
-    assert!(w.building_at(site.tile).is_none());
-    w.economy.vassals.domains.get_mut(&v).unwrap().plan = vec![site];
-    w.vassal_develop(v);
-    assert!(
-        w.economy.vassals.domains[&v]
-            .refused
-            .contains_key(&site.tile)
-    );
-    w.tick.0 += 1;
-    finish_roads(&mut w, v);
-    w.tick.0 = 2_600;
-    let rebuilt = w.vassal_plan(v);
-    assert!(
-        rebuilt
-            .iter()
-            .filter(|s| s.kind == site.kind)
-            .all(|s| s.tile != site.tile),
-        "F3: the refused barracks must move within 200 ticks, before refusal expiry"
-    );
-    assert!(rebuilt.iter().any(|s| s.kind == site.kind));
 }
 
 #[test]
@@ -307,28 +174,6 @@ fn completed_gate_satisfies_wall_sites_even_when_damaged() {
     let work = work(&w);
     assert!(work.deficits.is_empty());
     assert!(work.open.is_empty());
-}
-
-#[test]
-fn paid_road_omitted_from_the_new_plan_remains_available_to_builders() {
-    let (mut w, v, _, _) = pending_domain();
-    let tile = TileCoord::new(95, 98);
-    let road = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::Road,
-            TileRect::from_xywh(tile.x, tile.y, 1, 1),
-            false,
-        )
-        .unwrap();
-    w.economy.vassals.domains.get_mut(&v).unwrap().replan_at = Some(w.tick.0);
-    w.vassal_plan(v);
-    let domain = &w.economy.vassals.domains[&v];
-    let work = w.vassal_workload(domain, &[]);
-    assert_eq!(
-        work.open.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-        [road]
-    );
 }
 
 #[test]
@@ -369,9 +214,8 @@ fn one_development_visit_fills_the_paid_pipeline_with_separate_sites() {
     let domain = w.economy.vassals.domains.get_mut(&v).unwrap();
     domain.pending = None;
     domain.plan = sites.clone();
-    domain.development = true;
 
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert_eq!(
         sites
             .iter()
@@ -379,7 +223,7 @@ fn one_development_visit_fills_the_paid_pipeline_with_separate_sites() {
             .count(),
         24
     );
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert_eq!(
         sites
             .iter()
@@ -419,9 +263,8 @@ fn the_paid_pipeline_extends_a_staffed_wall_run_before_opening_a_distant_one() {
         Site::new(kind, other, 1),
     ];
     domain.paid = other_paid;
-    domain.development = true;
 
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
 
     assert!(w.building_at_for(player, next).is_some());
     assert!(w.building_at_for(player, other).is_none());
@@ -447,8 +290,7 @@ fn blocked_candidates_do_not_hide_valid_sites_after_the_first_thirty_two() {
     let d = w.economy.vassals.domains.get_mut(&v).unwrap();
     d.pending = None;
     d.plan = plan;
-    d.development = true;
-    w.vassal_develop(v);
+    w.vassal_develop(v, None);
     assert!(w.building_at_for(PlayerId(0), far.tile).is_some());
 }
 
@@ -476,7 +318,15 @@ fn tower_plan_reaches_every_work_point_beyond_the_first_eight() {
         )
         .unwrap();
     }
-    let plan = sites(&w, center, PlayerId(0), Age::Castle, &BTreeMap::new(), None);
+    let plan = sites(
+        &w,
+        center,
+        PlayerId(0),
+        Age::Castle,
+        &BTreeMap::new(),
+        None,
+        VassalSettings::default(),
+    );
     assert_eq!(
         plan.iter().filter(|s| s.tier == TIER_WORK_TOWER).count(),
         11

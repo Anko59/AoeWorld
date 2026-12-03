@@ -1,5 +1,5 @@
 use aoe_geodata::GeneratedMap;
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -192,7 +192,7 @@ fn verification_accepts_one_canonical_manifest_and_rejects_ambiguity_and_tamperi
     let fixture = Fixture::new();
     let output = fixture.0.join("package");
     let generated = GeneratedMap {
-        package: MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), vec![]).unwrap(),
+        package: MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), vec![]).unwrap(),
         elevation_pages: vec![],
         water_pages: vec![],
         vegetation_pages: vec![],

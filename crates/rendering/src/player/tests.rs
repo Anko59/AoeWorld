@@ -71,7 +71,11 @@ fn ownership_visual_keeps_motion_and_colours_dead_bodies_without_a_hidden_contou
     assert!(!dead.moving());
     assert_eq!(dead.colour(), Some([245, 65, 65]));
     assert_eq!(dead.outline_colour(), None);
-    assert_eq!(std::mem::size_of::<SceneUnitVisual>(), 2);
+}
+
+#[test]
+fn scene_unit_visual_fits_flags_and_building_dimensions_in_four_bytes() {
+    assert_eq!(std::mem::size_of::<SceneUnitVisual>(), 4);
 }
 
 #[test]

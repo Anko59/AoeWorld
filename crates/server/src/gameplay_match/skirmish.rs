@@ -7,7 +7,6 @@
 //! nobody has held the human seat for a while.
 use super::MAX_MATCH_SLOTS;
 use crate::{AppState, gameplay_transport::same_token, maps};
-use aoe_map::EnvironmentPageProvider;
 use aoe_protocol::ResumeToken;
 use axum::{Json, extract::State, http::HeaderMap, http::StatusCode};
 use serde::Serialize;
@@ -21,6 +20,8 @@ use std::{
 
 mod fleet;
 use fleet::Launch;
+mod prepare;
+use prepare::prepare;
 
 /// Opponents beside the person: the match's seats minus one, at most 99.
 pub(crate) const MAX_OPPONENTS: usize = if MAX_MATCH_SLOTS > 100 {
@@ -98,6 +99,7 @@ struct Inner {
 /// The server's one skirmish: its phase and its AI processes.
 #[derive(Default)]
 pub(crate) struct Skirmish {
+    pub(crate) catalog: Option<crate::civilisations::Catalog>,
     launch: Option<Launch>,
     inner: std::sync::Mutex<Inner>,
 }
@@ -105,17 +107,23 @@ pub(crate) struct Skirmish {
 impl Skirmish {
     pub(crate) fn new(launch: Option<Launch>) -> Self {
         Self {
+            catalog: None,
             launch,
             inner: std::sync::Mutex::default(),
         }
     }
 
     /// AI hosts from `AOE_AI_COMMAND`, joining the server on its own port.
-    pub(crate) fn from_env(port: u16) -> Self {
-        Self::new(crate::Config::ai_command_from_env().map(|command| Launch {
+    pub(crate) fn from_env(port: u16) -> Result<Self, crate::AppStateError> {
+        let mut skirmish = Self::new(crate::Config::ai_command_from_env().map(|command| Launch {
             command,
             url: format!("http://127.0.0.1:{port}"),
-        }))
+        }));
+        skirmish.catalog = crate::Config::civilisation_pack_from_env()
+            .map(|path| crate::civilisations::Catalog::load(&path))
+            .transpose()
+            .map_err(crate::AppStateError::Civilisations)?;
+        Ok(skirmish)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -250,6 +258,9 @@ async fn start(
             format!("choose 0 to {MAX_OPPONENTS} opponents"),
         ));
     }
+    request
+        .validate_civilisations(state.skirmish.catalog.as_ref(), resume.is_some())
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
     let hosted = state.skirmish.launch.is_some() || state.ai_runtime == crate::AiRuntime::Rust;
     if request.opponents > 0 && !hosted {
         return Err((
@@ -311,85 +322,6 @@ async fn start(
         }
     });
     Ok((StatusCode::ACCEPTED, Json(status(&state).await)))
-}
-
-/// Makes the match, swaps it in and starts the AI hosts.
-async fn prepare(
-    state: &AppState,
-    id: u64,
-    package: aoe_map::MapPackage,
-    request: StartRequest,
-    resume: Option<Arc<super::saves::Loaded>>,
-    cancelled: &Arc<AtomicBool>,
-    placed: &Arc<AtomicUsize>,
-) -> Result<(), String> {
-    let provider = maps::page_residency(state, &package, cancelled.clone())
-        .await
-        .map_err(|(_, error)| error)?;
-    if !state.skirmish.advance(id, Phase::PlacingVillages) {
-        return Ok(());
-    }
-    let opponents = request.opponents;
-    let mut humans = vec![false; opponents + 1];
-    humans[0] = true;
-    let seed = super::fresh_seed();
-    tracing::info!(seed, "village layout seed");
-    let started = Instant::now();
-    let mut rules = super::MatchRules::default().with_seed(seed);
-    rules.relic_victory = request.relic_victory;
-    let (service, (restore_us, restore_phases_us)) = super::saves::build(
-        package,
-        provider.map(|value| value as Arc<dyn EnvironmentPageProvider>),
-        resume,
-        humans,
-        (rules, placed.clone()),
-        cancelled.clone(),
-        state.map_package_directory.clone(),
-    )
-    .await?;
-    tracing::info!(
-        seats = opponents + 1,
-        seconds = started.elapsed().as_secs_f64(),
-        restore_us,
-        restore_phases_us,
-        "skirmish match created"
-    );
-    if !state.skirmish.advance(id, Phase::StartingAi) {
-        return Ok(());
-    }
-    let tokens: Vec<String> = service
-        .slot_infos()
-        .await
-        .into_iter()
-        .filter(|slot| !slot.human)
-        .map(|slot| super::hex(slot.token))
-        .collect();
-    let world_id = service.world_id();
-    let previous = {
-        let mut gameplay = state.gameplay.write().await;
-        let mut inner = state.skirmish.lock();
-        if inner.status.id != id
-            || !inner.status.phase.active()
-            || inner.starter_world != Some(gameplay.world_id())
-        {
-            return Err("the starting world was replaced".to_owned());
-        }
-        inner.starter_world = Some(world_id);
-        std::mem::replace(&mut *gameplay, service)
-    };
-    previous.retire(world_id).await;
-    state.generation.fetch_add(1, Ordering::SeqCst);
-    let rust = super::play_ai_seats(state, state.ai_runtime).await > 0;
-    let launch = state.skirmish.launch.as_ref();
-    if let Some(launch) = launch.filter(|_| opponents > 0 && !rust) {
-        let fleet = launch.spawn(world_id, &tokens)?;
-        let mut inner = state.skirmish.lock();
-        if inner.status.id == id && inner.status.phase.active() {
-            inner.fleet = Some(fleet);
-        }
-    }
-    state.skirmish.advance(id, Phase::ConnectingAi);
-    Ok(())
 }
 
 /// Waits for every AI to hold its slot, then keeps the hosts while the match
@@ -487,6 +419,7 @@ pub(super) fn routes() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/skirmish", get(get_status).post(start))
         .route("/skirmish/stop", post(stop))
+        .merge(crate::civilisations::routes())
 }
 
 #[cfg(test)]

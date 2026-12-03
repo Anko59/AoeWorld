@@ -2,12 +2,15 @@
 //! window the scenario names, and one per game minute (`series`).
 mod cost;
 mod service;
+mod size;
 #[cfg(test)]
 mod tests;
 
 pub(super) use cost::{Cost, Efficiency};
 #[cfg(test)]
-pub(super) use service::{Battle, Crossing};
+pub(super) use service::Necks;
+#[cfg(test)]
+pub(super) use service::{Battle, Crossing, Viewer};
 pub(super) use service::{Record, Service};
 
 use super::scenarios::Span;

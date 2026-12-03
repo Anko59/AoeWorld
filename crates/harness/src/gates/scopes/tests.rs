@@ -67,6 +67,30 @@ fn clean_working_identity_is_not_an_isolation_or_trusted_judge_claim() {
 }
 
 #[test]
+fn a_dirty_working_tree_with_stale_stat_data_is_still_one_source() {
+    // `git diff` rewrites the index to store refreshed stat data (a touched file, a tree built by
+    // another machine's git); the two probes of one preparation must not read that as an edit.
+    let repo = repo();
+    let root = repo.path();
+    put(root, "code.rs", "pub fn edited() {}\n");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    for name in ["Cargo.lock", "fuzz/Cargo.lock"] {
+        let file = fs::File::options()
+            .write(true)
+            .open(root.join(name))
+            .unwrap();
+        file.set_modified(later).unwrap();
+    }
+    let before = index_bytes(root);
+    let snapshot = Snapshot::prepare(root, Kind::Working).expect("dirty tree");
+    assert!(!snapshot.identity.clean_commit);
+    assert_ne!(before, index_bytes(root), "the probes refreshed the index");
+    snapshot.run_checked(|_| Ok(())).expect("same source");
+    put(root, "code.rs", "pub fn edited_again() {}\n");
+    assert!(snapshot.verify_source().is_err(), "a real edit still shows");
+}
+
+#[test]
 fn partial_staging_checks_invalid_index_not_valid_worktree() {
     let repo = repo();
     let root = repo.path();

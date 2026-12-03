@@ -84,9 +84,20 @@ impl GameWorld {
             } else if let Some((_, Some(farm))) = record.gather {
                 self.issue_farm(player, id, farm)
             } else if let Some((node, None)) = record.gather {
-                self.issue_gather(player, id, node)
-            } else if let Some(building) = record.build {
-                self.issue_construct(player, &[id], building)
+                if node == super::super::economy::DELIVERY_ONLY {
+                    self.issue_cargo_return(id)
+                } else {
+                    self.issue_gather(player, id, node)
+                }
+            } else if let Some((building, works_repair)) = record.build {
+                let result = self.issue_construct(player, &[id], building);
+                if result.is_ok()
+                    && works_repair
+                    && let Some(task) = self.economy.builders.get_mut(&id)
+                {
+                    task.works_repair = true;
+                }
+                result
             } else if let Some(animal) = record.hunt {
                 self.issue_hunt(player, &[id], animal)
             } else if let Some(target) = record.unit.attack_target {

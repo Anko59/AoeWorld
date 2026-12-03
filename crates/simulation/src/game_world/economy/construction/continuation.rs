@@ -52,6 +52,7 @@ impl GameWorld {
                 worker,
                 BuildTask {
                     building: farm,
+                    works_repair: false,
                     attempts: 0,
                     queue: Vec::new(),
                 },
@@ -208,6 +209,7 @@ impl GameWorld {
                 builder,
                 BuildTask {
                     building: target,
+                    works_repair: false,
                     attempts: u8::from(!walking),
                     queue: queue[index + 1..].to_vec(),
                 },
@@ -232,12 +234,18 @@ impl GameWorld {
         } else {
             self.steward_controller(builder)
         };
+        let active_vassals = self.vassal_domains_exist();
         let mut candidates = self.economy.foundations.nearest(player, from);
         while let Some(target) = candidates.next(&self.economy.foundations) {
             let Some(building) = self.building(target).filter(|b| !b.is_complete()) else {
                 continue;
             };
             if (building.kind == BuildingKind::FishTrap) != fishing
+                // A slower domain takes fresh assignments through dispatch,
+                // so continuing crews cannot keep filling its old larger quota.
+                || (active_vassals && self.economy.dispatch.sites.get(&target).copied().flatten()
+                    .and_then(|vassal| self.vassal_status(vassal))
+                    .is_some_and(|status| status.settings.speed < 50))
                 || self.economy.builders.assigned_count(target)
                     >= self.automatic_builder_limit(&building)
                 || self.foundation_has_other_blocker(target, builder)

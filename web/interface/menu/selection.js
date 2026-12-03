@@ -1,4 +1,4 @@
-import { buildingKinds, names } from './catalog.js';
+import { isBuilding, isUnit, names } from './catalog.js';
 
 const wildlife = new Set(['Sheep', 'Deer', 'Boar', 'Wolf']);
 const resources = [
@@ -15,7 +15,6 @@ const orderHints = {
   Monk: 'Right-click: collect relics, convert or move · heals nearby injured units automatically',
   Sheep: 'Right-click: herd owned sheep',
 };
-const isBuilding = kind => buildingKinds.includes(kind);
 
 export function describeBuilding(card, rule, tower) {
   if (!rule) return '';
@@ -54,19 +53,19 @@ export function describeSelection(selected, resource, unitRules = {}) {
     ? buildings === count ? 'buildings' : buildings ? 'mixed' : 'units'
     : isAnimal ? 'animal' : buildings ? 'building' : 'unit';
   const available = actor => actor.owned && actor.hp > 0;
-  const moveable = actor => available(actor) && (actor.kind === 'Sheep' || unitRules[actor.kind]);
+  const moveable = actor => available(actor) && (actor.kind === 'Sheep' || unitRules[actor.kind] || isUnit(actor.kind));
   const fighters = selected.filter(actor => available(actor) && unitRules[actor.kind]?.stance);
   const moves = selected.some(moveable);
   const commands = [];
   if (moves) commands.push('move-units');
   if (moves || fighters.length) commands.push('stop-units');
   if (owned && selected.some(a => available(a) && !wildlife.has(a.kind))) commands.push('delete-units');
-  if (selected.some(a => available(a) && unitRules[a.kind] && a.attack > 0)) commands.push('attack-move-units');
+  if (selected.some(a => available(a) && isUnit(a.kind) && a.attack > 0)) commands.push('attack-move-units');
   if (fighters.length) commands.push('patrol-units');
   if (fighters.length) commands.push('stance');
   if (selected.filter(a => available(a) && unitRules[a.kind]?.formation).length > 1) commands.push('formation');
   if (owned && count === 1 && first.kind === 'General') commands.push('general-only-move');
-  const firstName = names[first.kind] ?? first.kind;
+  const firstName = names[first.kind] ?? (isBuilding(first.kind) ? 'Civilisation building' : 'Civilisation unit');
   const groupKind = buildings === count ? 'buildings' : buildings ? 'units and buildings' : 'units';
   const groupName = selected.every(a => a.kind === first.kind)
     ? firstName + ' x' + count : count + ' ' + groupKind + ' selected';
@@ -75,7 +74,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
     villagers: selected.some(a => available(a) && a.kind === 'Villager'),
     ships: selected.some(a => available(a) && a.kind === 'FishingShip'),
     name: group ? groupName : firstName,
-    owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : 'Player ' + (first.player + 1),
+    owner: first.player < 0 ? 'Wildlife' : owned ? 'Your village' : window.aoeDiplomacy?.name(first.player) ?? 'Unknown realm',
     task: group ? '' : buildings ? '' : (first.task ?? '') + (first.resource && first.task === 'Gathering' ? ' ' + first.resource : ''),
     load: group || first.kind === 'Wolf' ? '' : isAnimal ? first.amount + ' food remaining'
       : first.amount ? 'Carrying ' + first.amount + '/' + first.capacity + ' ' + first.resource : '',

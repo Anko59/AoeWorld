@@ -63,6 +63,17 @@ async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_uploa
     assert!(!changed);
     assert!(requests.is_empty());
     assert_eq!(art.resident[0], Some(address));
+    // The camera leaves these sprites. The atlas can reuse their pixels on
+    // return without keeping the download for every view we have visited.
+    native
+        .update(&[], &[], &[], &mut art, &mut renderer)
+        .unwrap();
+    assert_eq!(native.memory_usage(&art)[0], 0);
+    let (changed, requests) = native
+        .update(&[1], &[], &[], &mut art, &mut renderer)
+        .unwrap();
+    assert!(!changed && requests.is_empty());
+    assert_eq!(art.resident[0], Some(address));
     art.resident.clear();
     assert!(
         native

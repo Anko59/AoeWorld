@@ -147,7 +147,9 @@ impl GameWorld {
             interpolate(order, order.travelled)
         };
         let (previous_tile, tile) = (unit.position.tile_floor(), position.tile_floor());
-        if !self.tile_passable(tile) {
+        // The legs are clear, but a ridden point between two waypoints is
+        // only proven by its own tile and the body around it.
+        if !self.tile_passable(tile) || !self.body_position_clear(unit.kind, position) {
             return false;
         }
         let stored = &mut self.units[index];

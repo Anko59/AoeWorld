@@ -1,12 +1,13 @@
 //! Runtime presentation data projected from the authoritative simulation tables.
+use crate::civilisation::ResearchPrerequisites;
 use crate::{Stockpile, UnitCombat, UnitCost, UnitKind, UnitTraining};
 
-const MAGIC: i32 = 0x414f4543;
+const MAGIC: i32 = 0x414f4544;
 const BUILDING_WORDS: usize = 15;
-const TECH_WORDS: usize = 12;
+const TECH_WORDS: usize = 18;
 const UNIT_WORDS: usize = 22;
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct BrowserBuilding {
     pub kind: u8,
     pub cost: Stockpile,
@@ -21,8 +22,29 @@ pub struct BrowserBuilding {
     pub population_support: u16,
 }
 impl BrowserBuilding {
+    pub fn imported(
+        kind: crate::BuildingKind,
+        row: &crate::civilisation::NativeBrowserBuilding,
+    ) -> Self {
+        Self {
+            kind: kind as u8,
+            cost: row.cost,
+            side: i32::from(row.footprint[0]),
+            depth: i32::from(row.footprint[1]),
+            age: row.age as u8,
+            buildable: true,
+            requires: None,
+            trainable: 0,
+            blocks: true,
+            max_hp: row.hp,
+            population_support: row.population_support,
+        }
+    }
+
     pub fn trains(&self, kind: u8) -> bool {
-        self.trainable & (1 << kind) != 0
+        self.trainable
+            .checked_shr(u32::from(kind))
+            .is_some_and(|bits| bits & 1 != 0)
     }
 }
 
@@ -37,6 +59,8 @@ pub struct BrowserTech {
     pub building_count: u8,
     pub seconds: u32,
     pub capacity_permyriad: u32,
+    pub available: bool,
+    pub counted_prerequisites: Option<ResearchPrerequisites>,
 }
 
 #[derive(Debug)]
@@ -91,9 +115,13 @@ impl BrowserContent {
         // absent-speed sentinel and upgrade masks can be signed.
         for (index, &word) in data[5..].iter().enumerate() {
             let unit_start = buildings * BUILDING_WORDS + techs * TECH_WORDS;
-            let signed =
-                index >= unit_start && matches!((index - unit_start) % UNIT_WORDS, 4 | 7 | 18..=21);
             let building = index < buildings * BUILDING_WORDS;
+            let tech_mask = !building
+                && index < unit_start
+                && (index - buildings * BUILDING_WORDS) % TECH_WORDS >= 14;
+            let signed = tech_mask
+                || (index >= unit_start
+                    && matches!((index - unit_start) % UNIT_WORDS, 4 | 7 | 18..=21));
             let training_low = building && index % BUILDING_WORDS == 10;
             let training_high = building && index % BUILDING_WORDS == 11;
             // The high upgrade-mask word carries technology bits 32..63.
@@ -157,8 +185,21 @@ impl BrowserContent {
                 || r[7] > techs as i32
                 || r[8] >= 1 << buildings
                 || r[9] > buildings as i32
+                || r[12] > 1
+                || r[13] > techs as i32
             {
                 return Err("invalid game content technology");
+            }
+            let technologies = r[14..18]
+                .iter()
+                .enumerate()
+                .fold(0_u128, |mask, (i, &word)| {
+                    mask | (u128::from(word as u32) << (32 * i))
+                });
+            if r[13] as u32 > technologies.count_ones()
+                || (techs < 128 && technologies >> techs != 0)
+            {
+                return Err("invalid game content research requirements");
             }
             result.techs.push(BrowserTech {
                 tech: r[0] as u8,
@@ -170,6 +211,11 @@ impl BrowserContent {
                 building_count: r[9] as u8,
                 seconds: r[10] as u32,
                 capacity_permyriad: r[11] as u32,
+                available: r[12] != 0,
+                counted_prerequisites: (r[13] > 0).then_some(ResearchPrerequisites {
+                    technologies,
+                    required: r[13] as u8,
+                }),
             });
         }
         for kind in UnitKind::ALL {
@@ -246,7 +292,7 @@ impl BrowserContent {
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 mod source;
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-pub use source::browser_content;
+pub use source::{browser_content, browser_content_for};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
 mod tooltips;
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]

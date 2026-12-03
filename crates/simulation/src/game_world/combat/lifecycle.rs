@@ -1,4 +1,5 @@
 //! Death, removal and building destruction.
+use crate::game_world::match_statistics::Death;
 use crate::{GameWorld, UnitTask};
 use aoe_core::EntityId;
 
@@ -24,6 +25,9 @@ impl GameWorld {
             return Err(crate::EconomyError::NotOwner);
         }
         self.demand_cancelled(id);
+        if unit.kind.is_naval() {
+            self.navy_player_override(id);
+        }
         if let Some(g) = self.general_controller(id) {
             self.restore_general_stance(g, id);
         }
@@ -100,7 +104,7 @@ impl GameWorld {
         }
         for id in sorted {
             if let Some(&index) = self.lookup.get(&id) {
-                self.kill_unit(index);
+                self.kill_unit_with_cause(index, Death::Voluntary);
             } else if self
                 .economy
                 .buildings
@@ -157,6 +161,10 @@ impl GameWorld {
 
     /// Population is freed now; native death playback precedes thirty seconds of corpse decay.
     pub(crate) fn kill_unit(&mut self, index: usize) {
+        self.kill_unit_with_cause(index, Death::Unattributed);
+    }
+
+    pub(in crate::game_world) fn kill_unit_with_cause(&mut self, index: usize, cause: Death) {
         let unit = self.units[index].state;
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
@@ -165,6 +173,7 @@ impl GameWorld {
             self.combat.trebuchets_transforming.remove(&unit.id);
         }
         if unit.death_tick.is_none() {
+            self.record_unit_outcome(unit.id, unit.player, cause);
             self.forget_foundation_worker(unit);
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);
             // The corpse stays in its bucket but no longer counts as present.
@@ -173,10 +182,14 @@ impl GameWorld {
             if unit.kind.is_fire_line()
                 && self.has_researched(unit.player, crate::Tech::Incendiaries)
             {
+                self.combat.records.launch((unit.id, unit.player));
                 self.combat
                     .blasts
                     .push((unit.id, unit.player, unit.position));
             }
+            self.combat
+                .records
+                .retire((unit.id, unit.player), true, self.statistics_tick());
         }
         self.cancel_auto_scout(self.units[index].state.id);
         self.stop_movement(index);
@@ -189,8 +202,11 @@ impl GameWorld {
         self.forget_vassal_unit(id);
         self.forget_steward(id);
         self.forget_general(id);
+        if unit.kind.is_naval() {
+            self.forget_navy_holder(id);
+        }
         self.forget_order_demand(id);
-        self.sink_cargo(id);
+        self.sink_cargo(id, cause.cargo());
         let death_hunt = self
             .hunting_target(id)
             .and_then(|target| self.animal(target))
@@ -219,6 +235,10 @@ impl GameWorld {
         }
         self.wake_player_training(player);
         let die_millis = match self.units[index].state.kind {
+            kind if kind.is_imported() => self
+                .imported_unit_stats(player, kind)
+                .and_then(|row| row.death_millis)
+                .map_or(1000, u64::from),
             crate::UnitKind::Villager => 1500_u64,
             crate::UnitKind::Scout => 1900,
             crate::UnitKind::Militia => 1000,
@@ -250,6 +270,15 @@ impl GameWorld {
 
     /// Removes a unit from every index. Its slot is filled by the last unit.
     pub(crate) fn remove_unit(&mut self, id: EntityId) {
+        if let Some(unit) = self.unit(id).filter(|u| u.hp > 0) {
+            self.combat
+                .records
+                .retire((id, unit.player), false, self.statistics_tick());
+        }
+        self.detach_map_unit(id);
+    }
+
+    pub(in crate::game_world) fn detach_map_unit(&mut self, id: EntityId) {
         self.clear_scalar_march(id);
         self.cancel_patrol(id);
         self.combat.trebuchets_transforming.remove(&id);
@@ -270,6 +299,9 @@ impl GameWorld {
         };
         let unit = self.units[index].state;
         self.forget_foundation_worker(unit);
+        if unit.kind.is_naval() && unit.hp > 0 {
+            self.forget_navy_holder(id);
+        }
         if unit.kind == crate::UnitKind::Monk {
             self.drop_monks_relic(unit);
         }

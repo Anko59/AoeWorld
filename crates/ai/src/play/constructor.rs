@@ -1,5 +1,7 @@
 //! Placing buildings: houses, camps, the mill and farms, and production
 //! (`ai/aoe_ai/play/constructor.py`).
+mod sites;
+
 use std::collections::BTreeSet;
 
 use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, TileCoord, TileRect, UnitTask};
@@ -8,7 +10,6 @@ use super::buildorder;
 use crate::blackboard::Plan;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, nearest};
-use crate::roster::building_price;
 use crate::view::{Node, Tile, Unit};
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
@@ -54,45 +55,20 @@ pub fn place(
     radius: Option<i32>,
     gap: i32,
 ) -> Done<bool> {
-    if builders.is_empty() || ctx.board.cooling("world-limit:build", ctx.tick) {
+    if builders.is_empty()
+        || !ctx.building_available(kind)
+        || ctx.board.cooling("world-limit:build", ctx.tick)
+    {
         return Ok(false);
     }
-    let cost = building_price(kind);
+    let cost = ctx.building_price(kind);
     if !ctx.can_afford(cost) {
         return Ok(false);
     }
     let radius = radius
         .filter(|r| *r != 0)
         .unwrap_or(ctx.config.build_search_radius);
-    let mut site = None;
-    // A cramped village (rivers, cliffs, forest) has no site close by: widen the search.
-    for (reach, spacing) in [
-        (radius, gap),
-        (radius, 0),
-        (2 * radius, gap),
-        (3 * radius, 0),
-    ] {
-        if let Some(found) = ctx.find_build_site(kind, near, reach, spacing)
-            && !ctx
-                .board
-                .bad_sites
-                .contains(&(format!("{kind:?}"), found.0, found.1))
-        {
-            // The server refuses a site no villager can walk to, after a
-            // reach test costing ~2M instructions; ask the land view first.
-            // Unanswered (land budget spent), the server judges as before.
-            if kind != BuildingKind::Dock && reachable(ctx, kind, found, builders[0]) == Some(false)
-            {
-                ctx.board
-                    .bad_sites
-                    .insert((format!("{kind:?}"), found.0, found.1));
-                continue;
-            }
-            site = Some(found);
-            break;
-        }
-    }
-    let Some(site) = site else {
+    let Some(site) = sites::select(ctx, kind, near, builders, radius, gap) else {
         ctx.board.bump(&format!("no_site:{kind:?}"));
         return Ok(false);
     };
@@ -114,35 +90,6 @@ pub fn place(
     }
     ctx.board.bump("build_orders");
     Ok(true)
-}
-
-/// Whether `builder` has a known land route to a tile beside the footprint;
-/// `None` while the land view has not answered.
-fn reachable(ctx: &mut Context<'_>, kind: BuildingKind, site: Tile, builder: u32) -> Option<bool> {
-    let from = ctx.villagers.iter().find(|v| v.id == builder)?.tile();
-    let (x, y) = site;
-    let mut edges = [
-        (x - 1, y),
-        (x + kind.side(), y),
-        (x, y - 1),
-        (x, y + kind.depth()),
-    ];
-    edges.sort_by_key(|&(ex, ey)| (ex - from.0).pow(2) + (ey - from.1).pow(2));
-    let mut known = false;
-    for edge in edges {
-        // Ground the land view has not seen is left to the server to judge.
-        if !(ctx.world.land_known(from) && ctx.world.land_known(edge)) {
-            continue;
-        }
-        known = true;
-        if ctx.land_route(from, edge).is_some() {
-            return Some(true);
-        }
-        if ctx.land_unanswered(from, edge) {
-            return None;
-        }
-    }
-    Some(!known)
 }
 
 /// The villager closest to `tile` that is not already building.
@@ -190,7 +137,7 @@ pub fn ensure_camp(
         return Ok(false);
     }
     // Saving wood is not a failed site: do not cancel that budget's priority.
-    if !ctx.can_afford(building_price(kind)) {
+    if !ctx.can_afford(ctx.building_price(kind)) {
         return Ok(false);
     }
     let placed = place(ctx, kind, node.tile(), &[builder], Some(7), 0)?;
@@ -361,7 +308,7 @@ pub fn fund_market(ctx: &mut Context<'_>) -> Done {
         let have = ctx.economy.as_ref().map_or(0, |e| i64::from(e.wood));
         let free = (have - i64::from(ctx.spent[1]) - i64::from(ctx.config.expansion_wood_float))
             .max(0) as u32;
-        ctx.reserve([0, free.min(building_price(market)[1]), 0, 0]);
+        ctx.reserve([0, free.min(ctx.building_price(market)[1]), 0, 0]);
     }
     Ok(())
 }
@@ -384,7 +331,7 @@ pub fn production(ctx: &mut Context<'_>, only: Option<BuildingKind>) -> Done {
         {
             continue;
         }
-        let cost = building_price(kind);
+        let cost = ctx.building_price(kind);
         let first_barracks = ctx.feudal()
             && kind == BuildingKind::Barracks
             && buildorder::unpaid_age_up_barracks(ctx);

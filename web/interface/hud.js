@@ -1,8 +1,8 @@
 import { actorLabels } from '/interface/dom/actors.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { initBuildings } from '/interface/buildings.js';
-import { initArt, icon as packIcon } from '/interface/ui-art.js';
-import { actorKinds, buildingKinds, names } from '/interface/menu/catalog.js';
+import { initArt, playerTint, icon as packIcon } from '/interface/ui-art.js';
+import { actorKind, isBuilding, names } from '/interface/menu/catalog.js';
 import { initSteward, initVassal } from '/interface/steward/panel.js';
 import { initGeneralPanel } from '/interface/general-panel.js';
 import { updateDetails } from '/interface/details.js';
@@ -10,6 +10,7 @@ import { initPause } from '/interface/pause.js';
 import { initSaveGame } from '/interface/saves.js';
 import { initRelics } from '/interface/relics/panel.js';
 import { initDiplomacy } from '/interface/diplomacy/panel.js';
+import { initPlayerCivilisations } from '/interface/diplomacy/civilisations.js';
 import { initActivity } from '/interface/activity/panel.js';
 // Original interface artwork and DOM presentation. Authoritative values arrive
 // from Rust at most four times per second; no frame loop or gameplay rules here.
@@ -18,6 +19,7 @@ const byId = id => document.getElementById(id);
 const text = (id,value) => { const node = byId(id); if (node) set(node, 'textContent', String(value)); };
 
 export function initInterface() {
+  initPlayerCivilisations();
   initBuildings();
   initActivity();
   initRelics();
@@ -37,7 +39,6 @@ export function initInterface() {
   byId('reconnect').addEventListener('click', () => menu.close());
   initPause(menu);
   initSaveGame();
-  byId('reload-game').addEventListener('click', event => { event.preventDefault(); location.reload(); });
   let drag = null;
   const box = byId('drag-box');
   document.addEventListener('pointerdown', event => { if (event.target===scene() && event.button===0) drag=[event.clientX,event.clientY]; });
@@ -53,7 +54,7 @@ export function initInterface() {
   new ResizeObserver(() => {
     bottom = panel.getBoundingClientRect().height || 208;
   }).observe(panel);
-  const labels = actorLabels(icon);
+  const labels = actorLabels(icon, playerTint);
   const update = state => {
     ['wood','food','gold','stone'].forEach((resource,index) => {
       text(`stockpile-${resource}`,state.stockpile[index]); text(`workers-${resource}`,state.workers[index]);
@@ -69,15 +70,17 @@ export function initInterface() {
     byId('idle-military').classList.toggle('has-idle',state.idleMilitary>0);
     const minutes=Math.floor(state.seconds/60), seconds=state.seconds%60;
     text('game-clock',`${String(minutes).padStart(2,'0')}:${String(seconds).padStart(2,'0')}`);
-    text('connection',state.status);
-    byId('game-notice').classList.toggle('connected',state.status==='connected');
+    if (!byId('game-error').hasAttribute('data-client-fatal')) {
+      text('connection',state.status);
+      byId('game-notice').classList.toggle('connected',state.status==='connected');
+    }
     window.aoeBuildings.selection(state);
     attribute(scene(),'data-actors',JSON.stringify(state.actors));
     attribute(scene(),'data-village-art',state.art?'native':'markers');
-    labels.health(state.actors.filter(a=>a.selected && a.hp>0 && !buildingKinds.includes(a.kind)));
+    labels.health(state.actors.filter(a=>a.selected && a.hp>0 && !isBuilding(a.kind)));
     const onMap = a => a.hp>0 && a.x>0 && a.y>54 && a.y<innerHeight-bottom;
     labels.idle(state.actors.filter(a=>onMap(a) && a.owned && a.task==='Idle' && (a.kind==='Villager' || a.kind==='FishingShip')));
-    labels.flags(state.actors.filter(a=>onMap(a) && a.garrison>0));
+    labels.flags(state.actors.filter(a=>a.garrison && a.hp>0 && a.x>0 && a.head>54 && a.head<innerHeight-bottom));
     labels.loads(state.actors.filter(a=>onMap(a) && a.load));
   };
   window.aoeInterface = { details: updateDetails, numeric(values,status) {
@@ -91,13 +94,13 @@ export function initInterface() {
     let at=17;
     for (let index=0;index<values[12];index++,at+=19) {
       const [id,kind,x,y,selected,task,resource,amount,hp,maxHp,attack,melee,pierce,head,capacity,range,player,owned,colour]=values.subarray(at,at+19);
-      const actorKind = actorKinds[kind];
-      const taskName = actorKind === 'FishingShip' && tasks[task] === 'Farming' ? 'Fishing' : tasks[task];
-      const load = actorKind === 'Monk' && resource === 5
+      const key = actorKind(kind);
+      const taskName = key === 'FishingShip' && tasks[task] === 'Farming' ? 'Fishing' : tasks[task];
+      const load = key === 'Monk' && resource === 5
         ? ['relic', '']
-        : actorKind === 'Villager' && amount ? [resources[resource], amount] : null;
-      state.actors.push({id,player,owned:!!owned,kind:actorKind,x,y,selected:!!selected,hp,maxHp,head,task:taskName,load,garrison:owned&&buildingKinds.includes(actorKind)?capacity:0});
-      if (selected) state.selected.push({id,player,owned:!!owned,colour,kind:actorKind,name:names[actorKind],task:taskName,resource:resources[resource],amount,hp,maxHp,attack,melee,pierce,capacity,range});
+        : key === 'Villager' && amount ? [resources[resource], amount] : null;
+      state.actors.push({id,player,owned:!!owned,kind:key,x,y,selected:!!selected,hp,maxHp,head,task:taskName,load,colour,garrison:isBuilding(key)?capacity:0});
+      if (selected) state.selected.push({id,player,owned:!!owned,colour,kind:key,name:names[key],task:taskName,resource:resources[resource],amount,hp,maxHp,attack,melee,pierce,capacity,range});
     }
     while (at < values.length) {
       const [id, kind, length, elapsed, total] = values.subarray(at, at + 5);

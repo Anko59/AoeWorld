@@ -146,7 +146,7 @@ window.aoeOrderPing = (x, y) => {
 export function updateDetails(values) {
   attribute(byId('scene'), 'data-connected', String(values[0] === 1));
   window.aoeBuildings?.resource(values[1] < 0 ? null : { kind: values[1], amount: values[2] });
-  const cursor = ['', 'gather', 'move', 'forbidden', 'attack', 'hunt', 'gather', 'gather', 'gather', 'gather', 'build', 'garrison', 'board'][values[3]];
+  const cursor = ['', 'gather', 'move', 'forbidden', 'attack', 'hunt', 'gather', 'gather', 'gather', 'gather', 'build', 'garrison', 'board', 'relic-pickup', 'relic-drop'][values[3]];
   attribute(byId('scene'), 'data-command-cursor', cursor);
   transportHint(cursor === 'board');
   attribute(byId('scene'), 'data-gather-kind', ['fish', 'forage', 'chop', 'mine'][values[3] - 6] ?? '');

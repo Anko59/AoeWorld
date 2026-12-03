@@ -11,10 +11,16 @@ work at different scale scenarios (early game, middle game, late game ...) all
 of it on real maps that are really in the game". The name is "game score";
 "scoreboard" is the owner-save replay of [scoreboard](scoreboard.md).
 
-Four scenarios exist. `natural` and `late` are played by the Rust AI; `march` and
+Four scenarios exist. `natural` and `late` are played by the Rust AI, except seat 0: a
+scripted person who watches like a browser and gives a few orders ([below](#the-scripted-person));
+the headless driver schedules the AI clients in game time before calling the
+tick. Live matches run the same brains asynchronously and can apply orders on
+different ticks across runs. Replays use the applied order stream.
+`march` and
 `battle` are staged at a real choke of the map, with no AI seat
 ([the choke scenarios](game-score-chokes.md)). Everything here is informational:
-nothing gates. The Callgrind child comes in a later change. The `game-score` job of CI
+nothing gates. Instructions are counted by Callgrind in a short slice of every window
+([below](#counted-instructions)). The `game-score` job of CI
 writes the game score into the pull request's performance comment ([below](#in-ci)).
 
 ## Run it
@@ -92,12 +98,57 @@ Each is a whole number per window (`service`), the same at any worker count.
 | management units | the Steward's and the General's `StewardWork` and `GeneralWork`, summed over the ticks; orders by issuer (`OrderDemand`) for the Vassal, the Rust AI, the automations and the others. The Vassal keeps no per-tick work counter: its orders are its work |
 | fights | hits, attacker-ticks, attack searches, first blows after contact and the ticks they waited (all summed over the ticks), kills and losses of every seat (a loss may be a building) |
 | economy | food, wood, gold and stone delivered, every tick, from `recent_deliveries` (below) |
+| viewer | in `natural` and `late`: the messages and encoded bytes the scripted person received, and the bytes per tick; beside them, in the costs, the server's fan-out phases (`fanout_wait`, `viewers`, `frame`, `session_views`, `delivery`) in milliseconds |
 | choke, battle | in `march` and `battle` only: units across the line of the choke, the neck's throughput, standing still in the neck, arrival at the goal; the first blow, who fought and who only queued, who survived ([chokes](game-score-chokes.md#the-numbers)) |
 
-The cost of a window (`cost`) is wall time and memory, so noisy and never
-compared between runs: seconds inside the ticks, tick milliseconds (mean, p50,
-p95, p99, max), peak resident memory at a census sample, and `instructions`,
-`null` until the Callgrind child counts them.
+The cost of a window (`cost`) is twofold:
+
+- **The instructions counted**, `cost.counted`, when the run counts. They are
+  the cost rows that compare between runs (below).
+- **Wall time and memory.** These are noisy and never compared between runs:
+  seconds inside the ticks, tick milliseconds (mean, p50, p95, p99, max), and
+  peak resident memory at a census sample. The pull-request comment shows them
+  last, under a label that says they are runner timings and are not comparable.
+
+### Counted instructions
+
+Owner, 2026-11-30: "I don't see instruction counts, just tick speed, which is
+known to be unreliable on shared runners" (#1109, step 4b). With
+`--count-slice <ticks>`, every scenario is played once more per window at one
+worker, under `valgrind --tool=callgrind` with instrumentation off
+(`game_score/counted.rs`). Each play stops where its window's first `<ticks>`
+ticks end and counts those ticks alone: instrumentation, which every thread
+shares, is on during each tick and off between them (the observer, the scripted
+person). At the end Callgrind writes one file per thread, added up.
+
+**Every thread since 2026-12-03 (#1109 step 10).** The tick works on the
+runtime's blocking threads and the rayon pool, not on the thread that runs the
+loop. Callgrind's collect switch and its zero and dump requests act on the
+calling thread alone, so until then the row counted the loop's glue: on the
+early stage of england, 5.2M instructions a tick, against 105M a tick for every
+thread (2,096,739,609 over ticks 1,201 to 1,220, the same as Valgrind's own
+total). Two counts of that window differed by 0.07%: thread scheduling under
+Valgrind is not exactly repeatable. The `whole` window is not counted: its first
+ticks are, in a game laid from a list, the start-up of the restored game (4.0G
+instructions a tick on that early stage), not a tick of the game.
+
+The window then holds:
+
+- `cost.counted.per_tick`, every thread;
+- `cost.counted.per_tick_main`, the loop's thread only (Callgrind's thread 1);
+- `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
+  that a game that does more is not read as a regression;
+- the total and the slice length, hidden.
+
+`--count-twice` counts every slice in a second, separate play (`again`), and
+the comment says how many windows gave the same count. The CI job counts 20
+ticks wherever Valgrind is installed (its image has it), and twice on a push
+to `dev`, so every pull request's merge-base column carries the proof.
+
+Measured on the owner's Mac (arm64, OrbStack) on the `late` game of about 9,600
+units: 200 ticks took 17 s natively and 117 s under Valgrind with counting off.
+Setup takes about 86 s of that. A counted tick takes about fifty times its
+native time.
 
 The efficiency rows (`efficiency`) are the cost for each unit of service: per
 arrival, per 1,000 resources delivered, per hit, per unit produced. They are
@@ -117,6 +168,21 @@ of the window is the tick's own credits minus the bucket that left it when a
 bucket ended, and that bucket is a sum of ticks already known, so each tick's
 credits come back exactly, with no engine change. A tick where that bookkeeping
 contradicts itself is counted in `income_faults`, which stays 0.
+
+
+### The scripted person
+
+Owner, 2026-11-30: one simulated human player (#1109, step 3). In a match, seat 0 is a
+person, not an AI (`crates/server/src/gameplay_match/headless/human.rs`). It joins as a
+browser's `Hello` does, through an in-memory channel in place of the socket. It subscribes
+a 64 by 36 tile view: on its home, then each of the eight directions 40 tiles around it, one
+every 30 ticks. Every 300 ticks it moves its four lowest-id units to where it looks. All of it
+follows the tick number and its order budget counts game ticks, so two runs stay one game.
+The messages are encoded after the timed tick, since a socket encodes on its own task.
+The other 99 seats are the Rust AI.
+`--unwatched still` (row 3 of #1370) keeps every unit outside that view in place;
+`--unwatched no-economy` (row 4) also stops the economy of land outside it: no Steward visit,
+no villager job, no villager route. Probes only, never a real game.
 
 ## Reading the files
 
@@ -196,9 +262,8 @@ aoe-game-score/
 ```
 
 `make game-map` and `make game-score` use `packages` by default; `--package-directory`
-and `AOE_MAP_PACKAGE` still name another place. In CI (`GITHUB_ACTIONS` set) the default
-stays `.cache/game-map/packages`, where the `game-map` workflow and its restore action
-keep the package. The geodata sources (7 GB) stay in `.cache/geodata` of the checkout.
+and `AOE_MAP_PACKAGE` still name another place. CI names its own: the map of the stage
+lists, `.cache/benchmark/map`. The geodata sources (7 GB) stay in `.cache/geodata` of the checkout.
 
 ## In CI
 
@@ -225,14 +290,16 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    path in the build closure of `aoe-server` (simulation, Rust AI, map, protocol, SDK, core, scenario),
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
-2. **The map.** GitHub's runners cannot generate the real map (one data provider refuses them), and
-   nothing derived from the geodata is published, so the package is seeded by hand: one archive of
-   it is the asset of the private draft release `game-map-seed`, and the
-   [`game-map`](../../.github/workflows/game-map.yml) workflow saves it into the Actions cache under
-   the key `game-map-restore` reads ([the geodata workflow](../geodata/workflow.md#the-owners-pinned-map-make-game-map)
-   says how to re-seed). The job restores that cache and reads the package from it. When the cache
-   holds none, the section says "map unavailable" and the job passes.
-3. **The branch.** Every scenario of the set at 1 and 4 workers (the determinism check: two different
+2. **The stages and their map.** Since #1109 step 6 the job is three `game-stage` jobs, one per
+   stage of the nightly benchmark game, 40 minutes at most each (only the early stage counts
+   instructions), then `game-score`, which joins
+   their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
+   A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
+   and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
+   is published. Without a list its part says "not played" and the job passes. The owner's
+   Anatolia map and its four scenes (`natural`, `late`, `march`, `battle`) are no longer in CI:
+   `make game-map` and `make game-score` play them by hand.
+3. **The branch.** Its stage's scenario (by hand: every scenario of the set) at 1 and 4 workers (the determinism check: two different
    counts; `Real::CI` in `crates/harness/src/game_score/pr/real.rs`), every run in a process of its own
    and all at once (`--parallel`), by the release binary the job built (`make game-score-ci`). The
    commit is the one the runner checks out: for a pull request, GitHub's merge of the branch into
@@ -250,11 +317,11 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    `dev` and not expired, and uses it. Only when there is none (the merge base's game code is new and
    `dev` has not finished playing it) the job builds the merge base in a scratch worktree, into
    the same `target/`, and plays it at one worker, then compares.
-5. **The comparison.** A table per scenario: number, merge base, this branch, change.
-   `service` numbers are compared exactly. A number that changed is a row (those the table
-   names first, the rest collapsed under them); the others are a count ("93 numbers
-   unchanged"). Wall time and memory sit beside, in a collapsed block labelled noisy, and are
-   never judged: a reference made on another runner has other wall times. A cost per unit of
+5. **The comparison.** A table per scenario, always visible: one line per row of
+   `gates/benchmark/rows.json` (costs first), one column per window, each cell the merge
+   base's value then this branch's ([benchmark rows](benchmark-rows.md)). `service` numbers
+   are compared exactly. Wall time and memory are the cost rows, never judged: a reference made
+   on another runner has other wall times. The terminal lists every number that changed. A cost per unit of
    service (`efficiency`) is judged only when both sides counted instructions
    (`cost.instructions`), which no run does yet. A scenario whose definition differs between the
    two sides (ticks, seats, seed, windows) is not compared, and says why.
@@ -427,5 +494,6 @@ and cost seconds ([the choke scenarios](game-score-chokes.md)).
 
 ## What is not here yet
 
-The Callgrind child (instructions per window, memory per unit), which makes the
-cost per unit of service judgeable; benchmark states taken from nightly long games; the gate.
+Memory per unit; a measured spread for the counted rows, so that one can be
+bold; benchmark states taken from nightly long games (#1109, steps 5 and 6),
+which count the same way; the gate.

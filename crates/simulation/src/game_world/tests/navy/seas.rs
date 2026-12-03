@@ -1,0 +1,130 @@
+//! Bodies of water that never meet: the region layer over water refuses a
+//! ship's route between them before any search, and never one within either.
+use super::*;
+use aoe_map::{FieldPyramid, PyramidLevel, WaterPage, ordered_water_page_root};
+
+/// Water east of x = 150, and a lake in 40..70 x 40..70, land between.
+fn wet(x: u16, y: u16) -> bool {
+    x >= 150 || ((40..70).contains(&x) && (40..70).contains(&y))
+}
+
+/// Two seas, west of x = 100 and east of x = 150, land between. Each is a
+/// comb: two-tile lanes, one land row apart, joined by a column at the map
+/// edge, so every chunk holds many regions, more than a bounded proof could
+/// run dry, as a real coast does.
+fn two_seas(x: u16, y: u16) -> bool {
+    let lane = y % 3 != 2;
+    (x < 100 && (lane || x < 2)) || (x >= 150 && (lane || x >= 254))
+}
+
+/// A 256-tile map with the sea and the lake, and a wet tile in each.
+fn sea_and_lake() -> (GameWorld, TileCoord, TileCoord) {
+    let world = water_world(wet);
+    let (sea, lake) = (TileCoord::new(200, 128), TileCoord::new(55, 55));
+    assert_wet(&world, &[sea, lake]);
+    (world, sea, lake)
+}
+
+fn assert_wet(world: &GameWorld, tiles: &[TileCoord]) {
+    for &tile in tiles {
+        assert!(
+            world
+                .unit_tile_passable(UnitKind::FishingShip, tile, &|| false)
+                .unwrap()
+        );
+    }
+}
+
+/// A 256-tile map whose water is exactly `wet`, at full resolution.
+fn water_world(wet: fn(u16, u16) -> bool) -> GameWorld {
+    let (mut package, pages, _) = economy::fixture::flat_fixture(true);
+    package.request.requested_side_meters = 15_360;
+    let mut water = Vec::new();
+    let mut levels = Vec::new();
+    for level in 0..=8 {
+        let axis = 256_u16 >> level;
+        let mut level_pages = Vec::new();
+        for py in 0..axis.div_ceil(64) {
+            for px in 0..axis.div_ceil(64) {
+                let side = axis.min(64) as u8;
+                let ocean = (0..u16::from(side) * u16::from(side))
+                    .map(|i| {
+                        let x = (px * 64 + i % u16::from(side)) << level;
+                        let y = (py * 64 + i / u16::from(side)) << level;
+                        if wet(x, y) { 100 } else { 0 }
+                    })
+                    .collect();
+                level_pages.push(WaterPage {
+                    level,
+                    x: px,
+                    y: py,
+                    width: side,
+                    height: side,
+                    ocean_coverage_percent: ocean,
+                    inland_coverage_percent: vec![0; usize::from(side).pow(2)],
+                });
+            }
+        }
+        levels.push(PyramidLevel {
+            samples_per_axis: axis,
+            ordered_page_root: ordered_water_page_root(&level_pages).unwrap(),
+        });
+        water.extend(level_pages);
+    }
+    package.environment.water = Some(FieldPyramid { levels });
+    let package = MapPackage::with_prepared_environment(
+        1,
+        package.request,
+        Vec::new(),
+        package.projection,
+        package.provenance,
+        package.environment,
+    )
+    .unwrap();
+    GameWorld::from_prepared_map(package, pages, water, Vec::new(), Vec::new()).unwrap()
+}
+
+fn searches(world: &GameWorld) -> u64 {
+    world
+        .order_diagnostics
+        .demand
+        .iter()
+        .map(|d| d.route_searches)
+        .sum()
+}
+
+#[test]
+fn a_ship_is_refused_a_route_to_another_body_of_water_without_a_search() {
+    let (mut world, sea, lake) = sea_and_lake();
+    assert!(world.naval_route_disconnected(sea, lake));
+    assert!(world.naval_route_disconnected(lake, sea));
+    let boat = ship(&mut world, UnitKind::FishingShip, sea, 0);
+    let before = searches(&world);
+    assert!(world.issue_task_move(boat, at(lake)).is_err());
+    assert_eq!(searches(&world), before, "the region layer answers alone");
+}
+
+#[test]
+fn a_ship_still_plans_within_its_own_body_of_water() {
+    let (mut world, sea, lake) = sea_and_lake();
+    let along = TileCoord::new(sea.x + 30, sea.y + 60);
+    let across = TileCoord::new(lake.x + 10, lake.y - 10);
+    assert!(!world.naval_route_disconnected(sea, along));
+    assert!(!world.naval_route_disconnected(lake, across));
+    let boat = ship(&mut world, UnitKind::FishingShip, sea, 0);
+    assert_eq!(world.issue_task_move(boat, at(along)), Ok(true));
+}
+
+#[test]
+fn a_ship_is_refused_a_route_between_two_large_seas_without_a_search() {
+    let mut world = water_world(two_seas);
+    let (west, east) = (TileCoord::new(50, 129), TileCoord::new(200, 129));
+    assert_wet(&world, &[west, east]);
+    assert!(world.naval_route_disconnected(east, west));
+    let boat = ship(&mut world, UnitKind::FishingShip, east, 0);
+    let before = searches(&world);
+    assert!(world.issue_task_move(boat, at(west)).is_err());
+    assert_eq!(searches(&world), before, "the region layer answers alone");
+    let north = TileCoord::new(west.x, 30);
+    assert!(!world.naval_route_disconnected(west, north));
+}

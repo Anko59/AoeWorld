@@ -3,6 +3,7 @@ use super::{
     BuildingKind, ConstructionState, EconomyError, GameBuilding, MarketPrices, PlayerEconomy,
     Stockpile,
 };
+use crate::civilisation::{CreationTarget, scale_creation_time};
 use crate::{GameWorld, GameWorldError, Terrain};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::VecDeque;
@@ -50,10 +51,20 @@ impl GameWorld {
             .player_economy(player)
             .map_or(crate::Age::Dark, |p| p.age);
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let construction_paid = if complete {
+            Stockpile::default()
+        } else {
+            let segments = if kind == BuildingKind::Bridge {
+                (footprint.width().max(footprint.height()) - 2) as u32
+            } else {
+                1
+            };
+            super::construction::scaled(self.building_cost(player, kind), segments)
+        };
         let kind = crate::game_world::research::researched_building_kind(kind, researched);
         let rules = kind.rules();
-        let los = kind.age_stats(age).1;
-        let max_hp = crate::building_max_hp(kind, age, researched);
+        let (base_hp, los) = self.building_age_stats(player, kind, age);
+        let max_hp = crate::game_world::research::building_hp_from_base(kind, base_hp, researched);
         if complete {
             self.install_building_collision(kind, footprint, true, bridge_span)?;
         }
@@ -79,7 +90,10 @@ impl GameWorld {
             researched: 0,
             market_prices: MarketPrices::default(),
         });
-        let work_total = u64::from(rules.build_seconds)
+        let seconds = self
+            .building_baseline(player, kind)
+            .map_or(rules.build_seconds, |base| base.seconds);
+        let work_total = u64::from(seconds)
             * u64::from(self.config.tick_hz)
             * super::buildings::BUILD_WORK_PER_BASE_TICK
             * if kind == BuildingKind::Bridge {
@@ -89,6 +103,10 @@ impl GameWorld {
             }
             * 100
             / crate::build_speed_percent(researched);
+        let work_total = scale_creation_time(
+            work_total,
+            self.team_creation_factor(player, CreationTarget::Building(kind)),
+        );
         self.economy.buildings.insert(
             id,
             GameBuilding {
@@ -107,6 +125,7 @@ impl GameWorld {
                 },
                 work_done: if complete { work_total } else { 0 },
                 work_total,
+                construction_paid,
                 hp: if complete { max_hp } else { 1 },
                 max_hp,
                 los: los
@@ -152,7 +171,10 @@ impl GameWorld {
         self.steward_building_added(id, player, kind, footprint);
         if complete {
             self.register_gate_footprint(id, kind, footprint);
-            if kind.is_tower() || kind == BuildingKind::Castle {
+            if kind.is_tower()
+                || kind == BuildingKind::Castle
+                || (kind.is_imported() && self.building_attack(player, kind).is_some())
+            {
                 self.combat.tower_ready.insert(id, 0);
             }
             self.update_building_vision(id);

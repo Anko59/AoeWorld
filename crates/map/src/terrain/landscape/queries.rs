@@ -228,7 +228,7 @@ impl MapChunkGenerator {
 
 impl MapChunkGenerator {
     /// Raw year-600 land-use observation at a tile, from pages or dense data.
-    pub(super) fn land_use_observation_at(
+    pub(crate) fn land_use_observation_at(
         &self,
         tile: TileCoord,
         cancelled: &dyn Fn() -> bool,

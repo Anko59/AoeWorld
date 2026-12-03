@@ -167,11 +167,11 @@ fn a_cost_per_unit_of_service_is_judged_on_instructions_and_left_out_on_wall_tim
     assert_eq!(early.changed[0].direction(), Direction::Worse);
     assert_eq!(early.changed[0].label(), "cost per arrival");
     assert!(
-        early
+        !early
             .noisy
             .iter()
             .any(|row| row.path == "cost.instructions"),
-        "the count itself is shown beside"
+        "the count is hidden by gates/benchmark/rows.json: no run has one"
     );
 }
 

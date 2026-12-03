@@ -7,9 +7,12 @@ assets-import:
 # The owner's licensed install is mounted read-only; the pack, previews and table go to local-assets/.
 DE_DIR ?= $(HOME)/.steam/steam/steamapps/common/AoE2DE
 export DE_DIR
-.PHONY: assets-de-civ-roster
+.PHONY: assets-de-civ-roster assets-de-civilisations
 assets-de-civ-roster:
 	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(DE_DIR),/de-install,1) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --locked -p aoe-harness -- assets de-civ-roster /de-install
+
+assets-de-civilisations:
+	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(DE_DIR),/de-install,1) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --locked -p aoe-harness -- assets de-civilisations /de-install
 
 .PHONY: assets-unit-table-de
 assets-unit-table-de:
@@ -85,3 +88,7 @@ test-assets-ui-local: job-bootstrap
 
 test-assets-ui-local-steps:
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-assets --run-ignored only --no-tests fail -E 'test(interface_trial_dat_icon_ids)'
+
+.PHONY: assets-de-civilisations-art
+assets-de-civilisations-art:
+	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(DE_DIR),/de-install,1) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --release --locked -p aoe-harness -- assets de-civilisations-art /de-install $(call MOUNT_QUOTE,$(AOE_ASSET_PACK))

@@ -94,10 +94,10 @@ pub enum Order {
         cap: u8,
         training: bool,
     },
-    /// Enable or pause an owned Vassal's fortification spending.
-    VassalDevelopment {
+    /// Set an owned Vassal's fortification strength, road density and building speed (0–100).
+    VassalSettings {
         unit: EntityId,
-        enabled: bool,
+        settings: [u8; 3],
     },
     /// Set the General's unit-mix sliders, 0..=100 per role (infantry,
     /// archers, cavalry, siege, scouts).
@@ -342,10 +342,10 @@ impl Order {
                 cap,
                 training,
             },
-            Order::VassalDevelopment { unit, enabled } => M::VassalDevelopmentOrder {
+            Order::VassalSettings { unit, settings } => M::VassalSettingsOrder {
                 sequence,
                 vassal_id: unit,
-                enabled,
+                settings,
             },
             Order::GeneralMix { unit, mix } => M::GeneralOrder {
                 sequence,

@@ -47,6 +47,32 @@ enum Command {
     GatesDocs,
     /// Make sure the owner's pinned map package exists locally; print its hash and directory (`make game-map`).
     GameMap(game_map::Options),
+    /// Make the map of every place of gates/benchmark/locations.json, check its start, write gates/benchmark/pool.json (`make benchmark-pool`).
+    BenchmarkPool(game_score::pool::MakeOptions),
+    /// Say whether gates/benchmark/pool.json still matches the map generator (`make benchmark-pool-check`); never fails for that.
+    BenchmarkPoolCheck,
+    /// Play the nightly benchmark game on the place of the day and keep its stages (`make benchmark-stages`).
+    BenchmarkStages(game_score::stages::Options),
+    /// Write a save of a real game as a stage list (`make benchmark-stage-from-save`).
+    BenchmarkStageFromSave(game_score::stages::save::Options),
+    /// Play each stored stage list at several seeds and write how far each judged number moves (`make benchmark-spread`).
+    BenchmarkSpread(game_score::stages::spread::Options),
+    /// The nightly benchmark game's plan: the place of the day, its map, the key of the game code.
+    BenchmarkNightlyPlan,
+    /// Fetch the map of a place from the private draft release `benchmark-pool`.
+    BenchmarkNightlyFetch {
+        #[arg(long)]
+        place: String,
+        #[arg(long)]
+        package_hash: String,
+        #[arg(long, default_value = ".cache/benchmark/map")]
+        out: std::path::PathBuf,
+    },
+    /// The morning summary of the nightly benchmark game's stage lists.
+    BenchmarkNightlySummary {
+        #[arg(long, default_value = ".cache/benchmark/stages")]
+        directory: std::path::PathBuf,
+    },
     ScopeCheck {
         #[arg(long)]
         revision: Option<String>,
@@ -123,13 +149,12 @@ enum Command {
     PerfLateGame {
         #[arg(long)]
         check: bool,
-        #[arg(long)]
-        instructions: bool,
         /// Measure with economy sleep off (the replay oracle's other side).
         #[arg(long)]
         no_work_sleep: bool,
     },
-    PerfCi,
+    /// Compare the optimized client bundle with its baseline: the performance job's report.
+    PerfBundle,
     /// Summarize a match telemetry JSONL in ten-minute windows.
     MatchTelemetry {
         path: PathBuf,
@@ -147,6 +172,9 @@ enum Command {
     ScaleMatch(perf_scale::scale_match::Options),
     /// Replay recorded owner-save commands without AIs, measuring instructions and thread CPU time.
     SaveReplay(perf_scale::save_replay::Options),
+    #[cfg(any(test, feature = "save-upgrade"))]
+    /// Convert a save from envelope 47 to the current game format.
+    SaveUpgrade(crate::save_upgrade::Options),
     /// Open roadmap items by priority with status counts (docs/roadmap.md).
     Roadmap,
     /// Fail when a DONE roadmap row names no merged pull request.
@@ -163,6 +191,8 @@ enum Command {
     GameScorePr(game_score::pr::Options),
     /// The `game-score` job of CI: this commit against its merge base on the map of the Actions cache, written into the performance comment (`make game-score-ci`).
     GameScoreCi(game_score::pr::ci::Options),
+    /// The `game-score` job of CI after its stage jobs: joins their sections into the performance comment and fails on a stage's fault (`make game-score-join`).
+    GameScoreJoin(game_score::pr::ci::join::Options),
     /// Measure how much each judged number of the game score moves across seeds on the same code (`make game-score-spread`).
     GameScoreSpread(game_score::pr::spread::Options),
     #[command(name = "perf-soak-10")]
@@ -170,12 +200,10 @@ enum Command {
     #[command(name = "perf-soak-30")]
     PerfSoak30,
     PerfBaselinePropose,
-    /// Fail when the optimized gzip WASM is over its baseline cap (the perf-ci rule).
+    /// Fail when the optimized gzip WASM is over its baseline cap (the perf-bundle rule).
     PerfWasmSizeCheck,
     /// Post or rewrite the pull request's one informational CI performance comment.
     PerfComment,
-    /// Write the latest passing dev instruction counts for the perf-ci gate (never fails the job).
-    PerfDevReference,
     PerfHardwareCheck {
         #[arg(long, default_value = "reports/perf/hardware-environment.json")]
         environment: PathBuf,

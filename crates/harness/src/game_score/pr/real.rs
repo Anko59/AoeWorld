@@ -28,25 +28,77 @@ impl Real {
     };
 }
 
-/// The flags every game score child takes to find the map.
-fn map_flags(run: &Run) -> Vec<String> {
-    vec![
+/// Ticks counted by Callgrind from the start of every window (`game_score::counted`): about a
+/// minute of Valgrind per counted window on a late game, the rest of the play at its slow pace.
+pub(super) const COUNT_SLICE: u64 = 20;
+
+/// The counting flags where Valgrind is installed (the image of the CI job) and `binary` knows
+/// them: a merge base from before counting has no such flag. A push to `dev` counts twice: the
+/// merge-base column of every pull request then shows that a count repeats.
+fn count_flags(binary: &Path) -> Vec<String> {
+    let valgrind = std::process::Command::new("valgrind")
+        .arg("--version")
+        .output()
+        .is_ok_and(|output| output.status.success());
+    let knows = std::process::Command::new(binary)
+        .args(["game-score", "--help"])
+        .output()
+        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("--count-slice"));
+    if !valgrind || !knows {
+        return Vec::new();
+    }
+    let mut flags = vec!["--count-slice".to_owned(), COUNT_SLICE.to_string()];
+    if std::env::var("GITHUB_EVENT_NAME").is_ok_and(|event| event == "push") {
+        flags.push("--count-twice".to_owned());
+    }
+    flags
+}
+
+/// The stages whose instructions a `game-stage` job counts. Valgrind replays a stage's 1,220 ticks
+/// at about seven times their pace: 6 minutes on the early stage, about 13 on the middle one and 33
+/// on the late one (england, 2026-12-03), twice per job when the merge base is played too. Only the
+/// early stage fits the job's 40 minutes beside the rest of CI; the others report native numbers.
+pub(super) const COUNTED_STAGES: &[&str] = &["stage-early"];
+
+/// Whether `run` counts instructions: every run but a stage outside `COUNTED_STAGES`.
+pub(super) fn counts(run: &Run) -> bool {
+    run.stage
+        .as_ref()
+        .is_none_or(|stage| COUNTED_STAGES.contains(&stage.scenario.as_str()))
+}
+
+/// The flags every game score child takes to find the map, and to count where `binary` can.
+fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
+    let mut flags = vec![
         "--package-directory".to_owned(),
         run.package_directory.display().to_string(),
         "--map-hash".to_owned(),
         run.map_hash.clone(),
-    ]
+    ];
+    if let Some(stage) = &run.stage {
+        flags.extend([
+            "--stage-directory".to_owned(),
+            stage.directory.display().to_string(),
+        ]);
+    }
+    if counts(run) {
+        flags.extend(count_flags(binary));
+    }
+    flags
 }
 
 /// The flags of the branch's run: every scenario at every count, all at once. The numbers of the
 /// game do not depend on the count: two different counts are the determinism check.
-pub(super) fn branch_flags(run: &Run, out: &Path, workers: &str) -> Vec<String> {
-    let mut flags = map_flags(run);
+pub(super) fn branch_flags(run: &Run, binary: &Path, out: &Path, workers: &str) -> Vec<String> {
+    let mut flags = map_flags(run, binary);
     flags.extend([
         "--workers".to_owned(),
         workers.to_owned(),
         "--parallel".to_owned(),
     ]);
+    if let Some(stage) = &run.stage {
+        flags.extend(["--scenario".to_owned(), stage.scenario.clone()]);
+    }
     flags.extend(["--out".to_owned(), out.display().to_string()]);
     flags
 }
@@ -82,14 +134,16 @@ impl Runner for Real {
             });
         }
         let out = directory.join("game-score.json");
-        let flags = branch_flags(run, &out, self.workers);
-        let command = launch::game_score(&launch::binary(&target), &run.root, &target, &flags);
-        let played = launch::run(command, launch::PLAY_DEADLINE)?;
+        let binary = launch::binary(&target);
+        let flags = branch_flags(run, &binary, &out, self.workers);
+        let deadline = launch::deadline(&flags);
+        let command = launch::game_score(&binary, &run.root, &target, &flags);
+        let played = launch::run(command, deadline)?;
         let report = read(&out);
         // A run that differs between worker counts still writes its report and says so in it.
         let crash = report.is_none().then(|| {
             format!(
-                "the game score of this branch did not finish: {}",
+                "the real-map games of this branch did not finish: {}",
                 played.fault_text()
             )
         });
@@ -126,14 +180,15 @@ impl Runner for Real {
                 .iter()
                 .map(|id| {
                     let out = directory.join(format!("{id}.json"));
-                    let mut flags = map_flags(run);
+                    let mut flags = map_flags(run, &binary);
                     flags.extend(["--scenario".to_owned(), id.clone()]);
                     flags.extend(["--workers".to_owned(), "1".to_owned(), "--out".to_owned()]);
                     flags.push(out.display().to_string());
+                    let deadline = launch::deadline(&flags);
                     let command = launch::game_score(&binary, &checkout, &target, &flags);
                     scope.spawn(move || -> Result<Option<Value>, String> {
-                        let finished = launch::run(command, launch::PLAY_DEADLINE)
-                            .map_err(|error| error.to_string())?;
+                        let finished =
+                            launch::run(command, deadline).map_err(|error| error.to_string())?;
                         if let Some(report) = read(&out) {
                             return Ok(Some(report));
                         }

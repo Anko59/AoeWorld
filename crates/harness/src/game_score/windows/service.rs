@@ -1,12 +1,16 @@
 //! What the game did in a window of ticks, in whole numbers: the same match
 //! gives the same ones at any worker count, so two runs can be compared
 //! exactly. (Wall time and memory are in `cost`.)
+use super::size::Size;
 use crate::game_score::counters::{
     Delay, Events, GeneralTotals, ISSUERS, IssuerTotals, RouteTotals, Sample, StewardTotals,
     TickRow,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+mod battle;
+pub(in crate::game_score) use battle::Battle;
 
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
@@ -37,21 +41,6 @@ impl Quantiles {
             p95: rank(95),
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Size {
-    /// At the end of the window.
-    pub units: u64,
-    pub buildings: u64,
-    pub villagers: u64,
-    pub idle_villagers: u64,
-    /// Share of villagers standing idle, in parts per thousand, over the
-    /// samples of the window.
-    pub idle_villagers_permille: u64,
-    /// Units and buildings whose id showed for the first time in the window.
-    pub units_produced: u64,
-    pub buildings_produced: u64,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -87,6 +76,31 @@ pub(in crate::game_score) struct Planning {
     pub wait_p95_ticks_end: u64,
     pub wait_p95_ticks_peak: u64,
     pub oldest_wait_ticks_peak: u64,
+    /// Route searches that ended without a route, and the search nodes they spent: wasted route
+    /// work, in all and by the kind of unit that asked.
+    pub failed_searches: u64,
+    pub failed_search_work: u64,
+    pub failed_search_work_by_kind: ByKind,
+}
+
+/// One number for each kind of unit that asks for routes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct ByKind {
+    pub villager: u64,
+    pub soldier: u64,
+    pub siege: u64,
+    pub ship: u64,
+}
+
+impl From<[u64; 4]> for ByKind {
+    fn from([villager, soldier, siege, ship]: [u64; 4]) -> Self {
+        Self {
+            villager,
+            soldier,
+            siege,
+            ship,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -110,6 +124,8 @@ pub(in crate::game_score) struct Fights {
     pub kills: u64,
     /// Units and buildings lost.
     pub losses: u64,
+    /// Retaliation orders issued by Rust AI seats in the window.
+    pub counter_attacks: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -157,20 +173,44 @@ pub(in crate::game_score) struct Crossing {
     pub all_arrived: bool,
 }
 
-/// The fight of the `battle` scenario, two armies that meet at the choke.
+/// What crossed the necks of the map in a game played from a stage (#1109, step 6): a line across
+/// every neck the survey keeps, a unit counted once per neck. Where armies queue to cross a river.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Battle {
-    /// The tick of the first hit in the window.
-    pub first_blow_tick: Option<u64>,
-    /// Units that struck or were struck for the first time in the window, and units that had done
-    /// neither by its end: they only queued behind.
-    pub fought: u64,
-    pub queued: u64,
-    /// The first tick in the window with no unit of one army left alive, if there was one.
-    pub fight_ended_tick: Option<u64>,
-    /// The share of each army still alive at the end of the window, in parts per thousand.
-    pub alive_seat_0_permille: u64,
-    pub alive_seat_1_permille: u64,
+pub(in crate::game_score) struct Necks {
+    pub watched: u64,
+    /// Crossings of a neck line in the window, and the most in any one game minute of it.
+    pub crossed: u64,
+    pub crossed_per_minute_peak: u64,
+    /// The longest a unit stood still inside a neck, in the window (ticks).
+    pub standing_still_inside_ticks: u64,
+}
+
+/// The most of `value` over the rows of any one game minute: a sliding sum over the ticks.
+fn minute_peak(rows: &[TickRow], value: fn(&TickRow) -> u64) -> u64 {
+    let minute = super::TICKS_PER_MINUTE as usize;
+    let (mut inside, mut peak) = (0_u64, 0_u64);
+    for (index, row) in rows.iter().enumerate() {
+        inside += value(row);
+        if let Some(gone) = index.checked_sub(minute).and_then(|old| rows.get(old)) {
+            inside -= value(gone);
+        }
+        peak = peak.max(inside);
+    }
+    peak
+}
+
+/// The neck numbers of `rows`, for a run watched at the necks of its map.
+fn neck_numbers(rows: &[TickRow], last: &Sample) -> Option<Necks> {
+    Some(Necks {
+        watched: last.necks_watched?,
+        crossed: rows.iter().map(|row| row.neck_crossed).sum(),
+        crossed_per_minute_peak: minute_peak(rows, |row| row.neck_crossed),
+        standing_still_inside_ticks: rows
+            .iter()
+            .map(|row| row.neck_still_peak)
+            .max()
+            .unwrap_or(0),
+    })
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -180,11 +220,27 @@ pub(in crate::game_score) struct Service {
     pub planning: Planning,
     pub management: Management,
     pub fights: Fights,
+    pub diplomacy_messages: u64,
+    pub diplomacy_flares: u64,
     pub economy: Economy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choke: Option<Crossing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub battle: Option<Battle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub necks: Option<Necks>,
+    /// What the scripted person received: a match only (#1109, step 3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<Viewer>,
+}
+
+/// The messages and encoded bytes the scripted person of a match received in the window, as its
+/// socket would have written them: a function of the game alone.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct Viewer {
+    pub messages: u64,
+    pub bytes: u64,
+    pub bytes_per_tick: u64,
 }
 
 fn sample_at(samples: &[Sample], tick: u64) -> Result<&Sample, String> {
@@ -208,6 +264,8 @@ fn routes_between(a: &RouteTotals, b: &RouteTotals) -> RouteTotals {
         stuck: grew(a.stuck, b.stuck),
         expired: grew(a.expired, b.expired),
         approached: grew(a.approached, b.approached),
+        failed: std::array::from_fn(|kind| grew(a.failed[kind], b.failed[kind])),
+        failed_work: std::array::from_fn(|kind| grew(a.failed_work[kind], b.failed_work[kind])),
     }
 }
 
@@ -235,16 +293,7 @@ fn choke_numbers(rows: &[TickRow], from: u64, last: &Sample) -> Option<(Crossing
         .iter()
         .rfind(crossing)
         .map(|(index, _)| tick_of(*index));
-    // The most crossings in any game minute: a sliding sum over the ticks.
-    let minute = super::TICKS_PER_MINUTE as usize;
-    let (mut inside, mut peak) = (0_u64, 0_u64);
-    for (index, row) in rows.iter().enumerate() {
-        inside += row.crossed;
-        if index >= minute {
-            inside -= rows[index - minute].crossed;
-        }
-        peak = peak.max(inside);
-    }
+    let peak = minute_peak(rows, |row| row.crossed);
     let arrived = totals.at_goal;
     let crossing = Crossing {
         units_sent: totals.sent,
@@ -261,26 +310,7 @@ fn choke_numbers(rows: &[TickRow], from: u64, last: &Sample) -> Option<(Crossing
         arrived_at_goal: arrived,
         all_arrived: totals.sent > 0 && arrived == totals.sent,
     };
-    // Two armies staged: a battle.
-    let battle = (totals.sent_by_seat[1] > 0).then(|| {
-        let share = |seat: usize| {
-            (totals.alive_by_seat[seat] * 1000)
-                .checked_div(totals.sent_by_seat[seat])
-                .unwrap_or(0)
-        };
-        Battle {
-            first_blow_tick: rows.iter().position(|row| row.hits > 0).map(tick_of),
-            fought: rows.iter().map(|row| row.fighters_new).sum(),
-            queued: totals.sent.saturating_sub(totals.fought),
-            fight_ended_tick: rows
-                .iter()
-                .position(|row| row.alive_by_seat.contains(&0))
-                .map(tick_of),
-            alive_seat_0_permille: share(0),
-            alive_seat_1_permille: share(1),
-        }
-    });
-    Some((crossing, battle))
+    Some((crossing, Battle::summarize(rows, from, totals)))
 }
 
 /// The ticks `from + 1` through `to`, given a sample at each end.
@@ -319,6 +349,8 @@ pub(in crate::game_score) fn service(
         row.orders_arrived += tick.orders_arrived;
         row.orders_abandoned += tick.orders_abandoned;
         row.income_faults += tick.income_faults;
+        row.viewer_messages += tick.viewer_messages;
+        row.viewer_bytes += tick.viewer_bytes;
         steward += &tick.steward;
         general += &tick.general;
         for (sum, amount) in delivered.iter_mut().zip(tick.delivered) {
@@ -350,17 +382,35 @@ pub(in crate::game_score) fn service(
         stone: delivered[3],
     };
     let (choke, battle) = choke_numbers(rows, from, last).unzip();
+    let viewer = (row.viewer_messages > 0).then(|| Viewer {
+        messages: row.viewer_messages,
+        bytes: row.viewer_bytes,
+        bytes_per_tick: row.viewer_bytes / (rows.len() as u64).max(1),
+    });
     Ok(Service {
+        necks: neck_numbers(rows, last),
+        viewer,
         choke,
         battle: battle.flatten(),
         size: Size {
             units: last.units,
+            castle_unique_units: last.castle_unique_units,
             buildings: last.buildings,
+            visible_tiles: last.visible_tiles,
             villagers: last.villagers,
             idle_villagers: last.idle_villagers,
             idle_villagers_permille: (idle * 1000).checked_div(villagers).unwrap_or(0),
             units_produced: row.units_born,
             buildings_produced: grew(first.buildings_born, last.buildings_born),
+            technologies_researched: grew(
+                first.technologies_researched,
+                last.technologies_researched,
+            ),
+            works_defences_repaired: grew(
+                first.works_defences_repaired,
+                last.works_defences_repaired,
+            ),
+            navy_passengers_landed: grew(first.navy_passengers_landed, last.navy_passengers_landed),
         },
         arrival: Arrival {
             orders_given: row.orders_given,
@@ -383,12 +433,17 @@ pub(in crate::game_score) fn service(
             wait_p95_ticks_end: last.wait_p95_ticks,
             wait_p95_ticks_peak: peak(|s| s.wait_p95_ticks),
             oldest_wait_ticks_peak: peak(|s| s.oldest_wait_ticks),
+            failed_searches: routes.failed.iter().sum(),
+            failed_search_work: routes.failed_work.iter().sum(),
+            failed_search_work_by_kind: routes.failed_work.into(),
         },
         management: Management {
             steward,
             general,
             orders_by_issuer,
         },
+        diplomacy_messages: grew(first.diplomacy_messages, last.diplomacy_messages),
+        diplomacy_flares: grew(first.diplomacy_flares, last.diplomacy_flares),
         fights: Fights {
             hits: row.hits,
             attacker_ticks: row.attackers,
@@ -397,6 +452,7 @@ pub(in crate::game_score) fn service(
             first_blow_wait_ticks: row.first_blow_wait_ticks,
             kills: grew(first.kills, last.kills),
             losses: grew(first.losses, last.losses),
+            counter_attacks: grew(first.counter_attacks, last.counter_attacks),
         },
         economy: Economy {
             delivered,

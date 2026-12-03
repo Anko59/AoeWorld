@@ -67,6 +67,7 @@ pub(super) fn run_for(home: &Path) -> Run {
         description: String::new(),
         run_link: None,
         notes: Vec::new(),
+        stage: None,
     }
 }
 
@@ -141,6 +142,7 @@ fn a_miss_plays_both_sides_stores_both_entries_and_compares() {
 fn the_branch_is_played_at_one_worker_and_four_not_at_every_core() {
     let flags = real::branch_flags(
         &run_for(Path::new("/h")),
+        Path::new("/nonexistent/aoe-harness"),
         Path::new("/o/report.json"),
         real::Real::LOCAL.workers,
     );
@@ -473,4 +475,26 @@ fn the_reports_of_the_scenarios_played_apart_become_one() {
     assert_eq!(merged["header"]["map_hash"], MAP);
     assert_eq!(merged["schema"], 1);
     assert_eq!(worker_counts(&merged), [1, 15]);
+}
+
+#[test]
+fn a_stored_map_of_another_package_schema_is_unavailable_not_a_crash() {
+    let dir = tempfile::tempdir().expect("dir");
+    let package = dir.path().join("map.json");
+    let current = aoe_map::MAP_SCHEMA_VERSION;
+    fs::write(
+        &package,
+        format!(r#"{{"schema_version":{},"tiles":[]}}"#, current - 1),
+    )
+    .unwrap();
+    let why = stale_schema(&package).expect("an older schema is stale");
+    assert!(why.contains(&format!("schema {}", current - 1)), "{why}");
+    assert!(why.contains("make benchmark-pool"), "{why}");
+    fs::write(
+        &package,
+        format!(r#"{{"schema_version":{current},"tiles":[]}}"#),
+    )
+    .unwrap();
+    assert_eq!(stale_schema(&package), None);
+    assert_eq!(stale_schema(&dir.path().join("missing.json")), None);
 }

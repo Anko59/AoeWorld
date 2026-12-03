@@ -24,11 +24,18 @@ impl GameWorld {
             {
                 continue;
             }
+            self.combat
+                .records
+                .retire((id, from), false, self.statistics_tick());
             self.wake_construction(id);
             self.forget_queues(id);
             self.cancel_general_recruit(id);
             self.economy.town_bells.remove(&id);
-            self.economy.dispatch.sites.remove(&id);
+            self.forget_works_damage(id);
+            self.retire_construction_site(id);
+            if kind == BuildingKind::Dock {
+                self.forget_navy_holder(id);
+            }
             self.combat.tower_targets.remove(&id);
             self.combat.target_rounds.remove(&id);
             self.update_observer(id, None);
@@ -68,11 +75,14 @@ impl GameWorld {
                         occupant.steward = None;
                         occupant.vassal = None;
                     }
-                    (old, kind)
+                    (occupant.unit.id, old, kind)
                 })
                 .collect::<Vec<_>>();
-            for (old, kind) in occupants {
+            for (id, old, kind) in occupants {
                 if old == from {
+                    self.combat
+                        .records
+                        .retire((id, from), false, self.statistics_tick());
                     self.change_unit_census(from, Some(kind), None, 1);
                     self.change_unit_census(to, None, Some(kind), 1);
                 }
@@ -84,6 +94,7 @@ impl GameWorld {
             self.steward_building_added(id, to, kind, footprint);
             self.update_building_vision(id);
             self.mark_building_changed(id);
+            self.note_works_damage(id);
         }
     }
 }

@@ -1,0 +1,58 @@
+#civilisation-picker {
+  width:min(1720px,calc(100vw - 52px));
+  max-height:calc(100dvh - 60px);
+  padding:0;
+  overflow:hidden;
+  color:#f7ecd5;
+  background:linear-gradient(130deg,#37291d,#211711 72%);
+  border:1px solid #a68a59;
+  box-shadow:0 12px 80px #000c,inset 0 0 0 4px #17100b;
+}
+#civilisation-picker[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }
+#civilisation-picker::backdrop { background:#15100bba; }
+.civilisation-picker-header {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:14px 22px;
+  padding:18px 24px;
+  border-bottom:1px solid #8a6c45;
+}
+.civilisation-picker-header h2 { font:600 24px Cinzel,Georgia,serif; margin-right:auto; }
+.civilisation-picker-header label { display:flex; align-items:center; gap:9px; font-size:14px; font-weight:600; }
+#civilisation-picker-search {
+  width:min(24ch,48vw);
+  min-height:36px;
+  padding:6px 9px;
+  font:inherit;
+  color:#f8eaca;
+  background:#1b130e;
+  border:1px solid #93764d;
+}
+#civilisation-picker-gallery {
+  min-height:0;
+  overflow:auto;
+  padding:18px 24px 24px;
+}
+#civilisation-picker-gallery h3 { margin:0 0 8px; font:600 17px Cinzel,Georgia,serif; }
+#civilisation-picker-gallery section + section { margin-top:20px; }
+.civilisation-picker-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:8px; }
+.civilisation-card {
+  --civilisation-emblem-size:62px;
+  display:grid;
+  justify-items:center;
+  align-content:start;
+  gap:3px;
+  min-height:128px;
+  padding:9px 8px;
+  font:650 15px/1.2 system-ui,sans-serif;
+  --button-art:var(--ui-button-image,var(--button-grain));
+}
+.civilisation-card:not(:has(img)) { align-content:center; }
+.civilisation-card span { font-size:12px; color:#e7d0ac; font-weight:550; }
+.civilisation-card img { margin-bottom:2px; }
+@media (max-width:640px) {
+  #civilisation-picker { width:calc(100vw - 24px); max-height:calc(100dvh - 30px); }
+  .civilisation-picker-header,#civilisation-picker-gallery { padding:12px; }
+  .civilisation-picker-grid { grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); }
+}

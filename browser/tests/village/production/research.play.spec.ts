@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { test } from "../../../server.js";
 import { openTab } from "../../rendering/fixtures/cockpit-tabs.js";
-import { productionFixture } from "./fixture.js";
+import { playerState, productionFixture } from "./fixture.js";
 
 test("Loom explains its effect, cost and time in both research panels", async ({
   page,
@@ -23,6 +23,31 @@ test("Loom explains its effect, cost and time in both research panels", async ({
   const farLoom = townCenter.getByRole("button", { name: "Loom" });
   await farLoom.focus();
   await expect(page.getByRole("tooltip")).toHaveText(detail);
+});
+
+test("far research hides age and prerequisite locks and shows resource locks", async ({
+  page,
+}) => {
+  const { update } = await productionFixture(page, [
+    { id: 40, kind: 0, x: 8187, y: 8190 },
+    { id: 41, kind: 2, x: 8188, y: 8196 },
+    { id: 42, kind: 12, x: 8195, y: 8187 },
+  ]);
+  await page.evaluate(() => {
+    location.hash = "x=8192.5&y=8192.5&zoom=.04";
+  });
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+  await openTab(page, "research");
+  const axe = page.getByRole("button", { name: "Double-Bit Axe" });
+  const casting = page.getByRole("button", { name: "Iron Casting" });
+  await expect(axe).toBeHidden();
+  update(playerState(1, 2 ** 2));
+  await expect(axe).toBeEnabled();
+  update(playerState(2, 2 ** 2 + 2 ** 14));
+  await expect(casting).toBeHidden();
+  update(playerState(2, 2 ** 2 + 2 ** 9 + 2 ** 14, 4, 5, 0));
+  await expect(casting).toBeVisible();
+  await expect(casting).toBeDisabled();
 });
 
 test("the original DE pack resolves every research and unit portrait", async ({
@@ -52,7 +77,7 @@ test("the original DE pack resolves every research and unit portrait", async ({
       expected: [rules[2], rules[3]],
       actual: [art.techIds.length, art.trainingKinds.length],
       missingTechs: art.techIds.filter(
-        (id: number) => !art.iconSprite("technologies", id),
+        (id: number) => !native(art.icon("technologies", id)),
       ),
       missingUnits: art.trainingKinds.filter(
         (kind: string) => !art.kindSprite(kind),

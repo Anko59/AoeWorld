@@ -18,7 +18,6 @@ use crate::play::management::ManagementManager;
 use crate::play::naval::NavalManager;
 use crate::play::scouting::ScoutManager;
 use crate::play::{buildorder, constructor, market, military, research};
-use crate::roster::profile;
 use crate::seat::Seat;
 use crate::view::{Tile, View};
 use crate::worker_view::survey_workers;
@@ -58,7 +57,7 @@ impl Brain {
                 .army
                 .iter()
                 .chain(&ctx.led)
-                .filter(|u| u.alive && profile(u.kind).age == Age::Castle)
+                .filter(|u| u.alive && ctx.unit_profile(u.kind).age == Age::Castle)
                 .count();
             peak(ctx.board, "castle_units_peak", castle_units);
         }
@@ -78,7 +77,6 @@ impl Brain {
         {
             return;
         }
-        diplomacy::step(&mut ctx);
         run_managers(&mut ctx);
         ctx.board.bump("decisions");
     }
@@ -114,6 +112,21 @@ fn run_managers(ctx: &mut Context<'_>) {
         ctx.land_query_limit -= config.idle_land_query_reserve.min(ctx.land_query_limit / 2);
     }
     constructor::refresh(ctx);
+    let combat = CombatManager::default();
+    let mut defending = true;
+    run(ctx, 14, |c| {
+        defending = combat.defend(c)?;
+        Ok(())
+    });
+    let remaining_combat = 14_u32.saturating_sub(ctx.orders);
+    run(ctx, 1, |c| {
+        diplomacy::seek_support(c);
+        Ok(())
+    });
+    run(ctx, config.orders_per_decision, |c| {
+        diplomacy::step(c);
+        Ok(())
+    });
     if ctx.center.is_some()
         && buildorder::imperial_ready(ctx)
         && buildorder::imperial_requirement_kinds(ctx) < 2
@@ -125,7 +138,10 @@ fn run_managers(ctx: &mut Context<'_>) {
     }
     run(ctx, 2, research::step);
     run(ctx, 1, market::step);
-    run(ctx, 14, |c| CombatManager::default().step(c));
+    run(ctx, 1, military::train_first_castle_unit);
+    if !defending {
+        run(ctx, remaining_combat, |c| combat.field_step(c));
+    }
     run(ctx, 2, |c| {
         ManagementManager::default().lead(c, &CombatManager::default())
     });
@@ -261,8 +277,24 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
     }
     let mem = &mut *ctx.board;
     let name = tracked.name.as_str();
+    if name == "shelter_worker" {
+        match tracked.order {
+            Order::Garrison { unit, building } => {
+                mem.raid_workers.remove(&unit.0);
+                mem.cool(
+                    &format!("shelter:{}:{}", unit.0, building.0),
+                    tick,
+                    config.raid_worker_retry_seconds * hz,
+                );
+            }
+            Order::Move { unit, .. } => {
+                mem.raid_workers.remove(&unit.0);
+            }
+            _ => {}
+        }
+    }
     match &tracked.order {
-        Order::StewardSettings { unit, .. } | Order::VassalDevelopment { unit, .. } => {
+        Order::StewardSettings { unit, .. } | Order::VassalSettings { unit, .. } => {
             mem.manager_settings.remove(&unit.0);
         }
         Order::GeneralTrain { unit, .. } => {
@@ -289,8 +321,20 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
         return;
     }
     match &tracked.order {
-        Order::Gather { resource, .. } if hopeless(result) => {
-            mem.bad_resources.insert(*resource);
+        Order::Gather { unit, resource } if hopeless(result) => {
+            if result == CommandResult::RejectedUnreachable {
+                if mem.gather_sent.get(&unit.0) == Some(&(*resource, tracked.tick)) {
+                    mem.gather_sent.remove(&unit.0);
+                    mem.assigned.remove(&unit.0);
+                }
+                mem.cool(
+                    &format!("gather:{}:{resource}", unit.0),
+                    tick,
+                    config.gather_unreachable_seconds * hz,
+                );
+            } else {
+                mem.bad_resources.insert(*resource);
+            }
         }
         Order::Build {
             builders,

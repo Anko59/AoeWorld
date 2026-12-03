@@ -3,13 +3,9 @@ use super::*;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(super) enum PendingAction {
-    VassalDevelopment {
+    VassalSettings {
         vassal_id: EntityId,
-        enabled: bool,
-    },
-    VassalFocus {
-        vassal_id: EntityId,
-        focus: aoe_protocol::VassalFocus,
+        settings: [u8; 3],
     },
     Stance {
         unit_ids: Vec<EntityId>,
@@ -174,4 +170,6 @@ pub(super) enum PendingAction {
         resource: aoe_protocol::ResourceKind,
         amount: u32,
     },
+    AlliedFlare(aoe_core::TileCoord),
+    PatrolSelection(Vec<EntityId>, WorldPosition),
 }

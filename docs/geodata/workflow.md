@@ -97,8 +97,7 @@ download: the package, or the cached sources, or "map unavailable") and `--soft`
 exit 0, so a cold cache does not fail a pull request). Without the two variables
 the sources go to `.cache/geodata` and the package to `packages` of the game score's
 [shared home](../scale/game-score.md#the-shared-home) (`aoe-game-score` beside `aoe-cargo`
-in the common Git directory), so every worktree and container finds one map; in CI the
-package stays in `.cache/game-map/packages`, where the workflow caches it. Measured on 2026-11-26 (Apple
+in the common Git directory), so every worktree and container finds one map. Measured on 2026-11-26 (Apple
 silicon, OrbStack): 9 sources, 6.87 GB to download in about 9 minutes, 7.0 GB on
 disk, generation about 20 s from a warm cache, package 66 MiB in 1,901 files.
 The `61633e71` package that scale docs cite was made by the generator before #1036
@@ -107,35 +106,16 @@ The `61633e71` package that scale docs cite was made by the generator before #10
 CI cannot generate the map, and it cannot cache 7 GB of sources (the repository's 10 GB cache is
 shared with the build caches): `data.hydrosheds.org` (HydroLAKES, HydroRIVERS) answers the GitHub
 runner HTTP 403, a Cloudflare challenge (the first warm run on 2026-11-26 fetched the 6.0 GB
-overview stack in about 4 minutes and then failed there), and nobody works around that. So the
-package is seeded. A machine that can fetch the sources makes it with `make game-map`, and one
-archive of it is the asset `game-map-package.tar.gz` of the private **draft** release `game-map-seed`
-of the repository (the package of hash `2636a423…`, generation recipe 5, 66 MiB, 1,901 files, 4 MiB compressed). A draft
-is visible only to people with write access. The `game-map` workflow, started by hand, downloads
-that asset with its own token and saves the package into the Actions cache under a key made of the
-request file and a hash of the generator's code. The `game-score` job of CI restores it with
-`./.github/actions/game-map-restore` and reads the package from `.cache/game-map/packages`: without
-it the job says "map unavailable" and passes. A pull request that changes the page-writing code
-finds no exact key and gets the package of `dev`'s generator (`exact` is `false`: the section says
-so next to its numbers).
+overview stack in about 4 minutes and then failed there), and nobody works around that. So CI
+plays no map of its own: since #1109 step 6 the pull request games play the stage lists of the
+nightly benchmark game, whose summary job stores them in the Actions cache with the map of their
+place ([stages](../scale/benchmark-stages.md)). The `game-map` workflow and its restore action are
+gone. The private **draft** release `game-map-seed` still holds one archive of the Anatolia package
+(hash `2636a423…`); it is never published.
 
-**Licence.** One source layer is CC BY-SA 4.0, so the package lives in the Actions cache and in
-that draft, and nowhere else: never a public release asset, never a workflow artifact, never a
-published draft ([licences](licences.md)). The workflow refuses a seed whose release is not a draft.
-
-**Re-seeding**, when the map generator changes (the package gets another hash, and the
-scenarios staged on a map name its hash) or when the cache entry is gone (an entry unread for
-seven days is evicted, and every run of the game score reads it):
-
-```sh
-make game-map                    # on a machine that can fetch the sources: prints hash= and directory=
-tar -czf game-map-package.tar.gz -C <directory> <hash>.json pages
-gh release upload game-map-seed game-map-package.tar.gz --clobber    # the draft: never `gh release edit --draft=false`
-gh workflow run game-map.yml --ref dev                               # its log prints the hash, the files, the size, the cache key
-```
-
-When the key did not change but the package did, delete the entry first (`gh cache delete <key>`).
-The sources and the package are never workflow artifacts or published release assets: see [licences](licences.md).
+**Licence.** One source layer is CC BY-SA 4.0, so a package lives in the Actions cache and in
+private drafts, and nowhere else: never a public release asset, never a workflow artifact, never a
+published draft ([licences](licences.md)).
 
 ## Terrain, history, and compatibility limits
 
@@ -166,7 +146,7 @@ cap are unchanged; the overview axis stays 1024 because hydrology, water,
 vegetation and history are bound to it. The
 explicit [detailed preparation command](detailed-preparation.md) adds regional
 Copernicus elevation and samples modern WorldCover, HydroLAKES, and the pinned
-regional HydroRIVERS release (Europe/Middle East or Asia) covering the footprint while retaining the overview's coarse
+regional HydroRIVERS releases intersecting the footprint while retaining the overview's coarse
 vegetation and historical inputs. Packages persist typed hydrology and modern
 land-cover evidence in bounded, independently verified pages. Terrain consumes
 those observations through the package provider; the optional water coverage
@@ -183,11 +163,12 @@ than evidence for a particular real-world mine, herd, or stand of trees.
 `MapPackage` is the game-facing protocol boundary. Its schema version,
 normalized request, projection metadata, source locks, prepared-page roots,
 generation recipe version, and content hash are validated before activation.
-There is exactly one current schema (`MAP_SCHEMA_VERSION = 1`) and one recipe
+There is exactly one current schema (`MAP_SCHEMA_VERSION = 2`) and one recipe
 (`GENERATION_RECIPE_VERSION = 5`); the strict reader rejects unknown fields and
 any other schema or recipe. The server persists prepared pages alongside the
 manifest, serves immutable chunk responses keyed by that hash, and rejects
-missing or inconsistent roots. Keep package artifacts outside Git. When the
+missing or inconsistent roots. The province atlas in `pages/<content-hash>/provinces.bin`
+is part of every published package and travels with its pages. Keep package artifacts outside Git. When the
 package format or generation changes, regenerate packages from the cached
 source inputs; old packages are not read. The default server package directory
 is `local-assets/map-packages`.

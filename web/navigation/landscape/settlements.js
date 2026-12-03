@@ -1,7 +1,7 @@
 import { buildingKinds, buildingNames } from '/interface/menu/catalog.js';
 import { actorColour } from '/minimap.js';
 import { settlementSymbols } from '/navigation/landscape/symbols.js';
-import { buildingSprite, loadSprites } from '/navigation/landscape/sprites.js';
+import { buildingSprite } from '/navigation/landscape/sprites.js';
 import { drawChips } from '/navigation/landscape/chips.js';
 
 // Minimum on-screen width (CSS px) per building kind; true size takes over when zoomed in.
@@ -108,7 +108,6 @@ export function initSettlements() {
         }
       }
       context.setTransform(1, 0, 0, 1, 0, 0);
-      loadSprites();
       // One strong symbol per place: highest rank first, each symbol reserves
       // its screen rectangle, and anything that would overlap folds into it as a count.
       placed = []; hits = [];

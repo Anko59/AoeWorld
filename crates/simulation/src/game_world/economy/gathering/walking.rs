@@ -5,9 +5,6 @@ use aoe_core::TileRect;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasherDefault;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Walk {
     until: u64,

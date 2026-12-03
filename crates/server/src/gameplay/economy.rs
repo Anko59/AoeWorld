@@ -106,6 +106,15 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         world.gathering_kind(unit.id),
         world.hunting_target(unit.id),
     );
+    if unit.hp > 0
+        && unit.task != aoe_simulation::UnitTask::Idle
+        && world.worker_activity(unit) == aoe_simulation::UnitTask::Idle
+    {
+        state.task = UnitTask::Idle;
+        state.moving = false;
+        state.planning = false;
+        state.gathering = None;
+    }
     state.cargo_count = world.transport_cargo(unit.id).len() as u8;
     command_state(world, unit, &mut state);
     if unit.kind.is_trebuchet()
@@ -115,7 +124,8 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.moving = false;
         state.planning = false;
     } else if unit.task == aoe_simulation::UnitTask::Attacking
-        && aoe_simulation::native_attack_windup_millis(unit.kind).is_some()
+        && (unit.kind.is_imported()
+            || aoe_simulation::native_attack_windup_millis(unit.kind).is_some())
     {
         state.native_action = world
             .native_attack_started(unit.id)
@@ -305,7 +315,7 @@ pub(super) fn wire_building_state(
             aoe_simulation::Age::Imperial => aoe_protocol::Age::Imperial,
         },
         id: state.id,
-        gate_open: state.gate_open,
+        flags: aoe_protocol::BuildingFlags::new(state.gate_open, !state.garrison.is_empty()),
         rally_point: state
             .rally_point
             .filter(|_| viewer.is_none_or(|player| state.player == player))
@@ -407,6 +417,7 @@ impl GameplayService {
         let persistence = self.resource_persistence.clone();
         let journal = self.resource_journal.clone();
         let probe = self.probe.clone();
+        let history = self.history.clone();
         let advance = move || {
             let recovery_before_tick = persistence
                 .as_ref()
@@ -436,6 +447,8 @@ impl GameplayService {
                     phase_started = now;
                 },
             );
+            let terminal = world.relic_winner().is_some();
+            history.observe(&mut world, terminal);
             let journal_started = std::time::Instant::now();
             if let Some(store) = persistence {
                 store.checkpoint_recovery(&world, recovery_before_tick);

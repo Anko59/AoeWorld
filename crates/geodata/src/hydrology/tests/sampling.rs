@@ -1,4 +1,11 @@
 use super::*;
+use crate::hydrology::MAX_PAGE_GEOMETRY_BYTES;
+use aoe_map::HydrologyKind;
+use gdal::{
+    Dataset, DatasetOptions, GdalOpenFlags,
+    spatial_ref::{AxisMappingStrategy, SpatialRef},
+    vector::LayerAccess,
+};
 
 #[test]
 fn file_geodatabase_lake_cursor_is_rewound_after_iterator_count() {
@@ -30,12 +37,16 @@ fn file_geodatabase_lake_cursor_is_rewound_after_iterator_count() {
             })
             .unwrap();
         layer
-            .create_defn_fields(&[("Lake_type", OGRFieldType::OFTInteger)])
+            .create_defn_fields(&[
+                ("Lake_type", OGRFieldType::OFTInteger),
+                ("Lake_area", OGRFieldType::OFTReal),
+            ])
             .unwrap();
         for (west, kind) in [(25.0, 1), (27.0, 2)] {
             let east = west + 1.0;
             let mut feature = Feature::new(layer.defn()).unwrap();
             feature.set_field_integer(0, kind).unwrap();
+            feature.set_field_double(1, f64::from(kind) * 10.0).unwrap();
             feature
                 .set_geometry(
                     Geometry::from_wkt(&format!(
@@ -78,6 +89,19 @@ fn file_geodatabase_lake_cursor_is_rewound_after_iterator_count() {
                 .contains(&Geometry::from_wkt("POINT (0 0)").unwrap())
         );
     }
+    let transform =
+        local_transform(&crate::local_aeqd_definition(615_000_000, 260_000_000)).unwrap();
+    let large_lakes = vector_features_with(
+        [&database],
+        &[(24.0, 60.0, 29.0, 63.0)],
+        &transform,
+        VectorSelection::Lakes {
+            minimum_area_km2: Some(15.0),
+        },
+    )
+    .unwrap();
+    assert_eq!(large_lakes.len(), 1);
+    assert_eq!(large_lakes[0].kind, HydrologyKind::Reservoir);
     drop(database);
     fs::remove_dir_all(path).unwrap();
 }
@@ -205,7 +229,7 @@ fn vector_geometry_budget_counts_retained_buffer_and_transient_source() {
 fn hydrology_page_bounds_pad_the_query_without_accepting_empty_or_mismatched_shapes() {
     assert_eq!(
         page_bounds(&[2.0, 3.0], &[48.0, 49.0]).expect("bounds"),
-        (1.99, 47.99, 3.01, 49.01)
+        vec![(1.99, 47.99, 3.01, 49.01)]
     );
     assert!(matches!(
         page_bounds(&[], &[]),

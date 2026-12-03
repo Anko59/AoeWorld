@@ -5,7 +5,7 @@ use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, UnitKind};
 use super::constructor;
 use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, nearest};
-use crate::roster::{best_recruit, options, price, visible_composition, warship};
+use crate::roster::{best_recruit, visible_composition, warship};
 use crate::view::{Building, Node, Unit};
 
 type Done = Result<(), OrderBudgetExhausted>;
@@ -17,7 +17,7 @@ pub fn water_food(ctx: &Context<'_>, node: &Node) -> bool {
 /// Fish are reached from an adjacent bank, never by a land route into water.
 pub fn food_reachable(ctx: &mut Context<'_>, villager: &Unit, node: &Node) -> bool {
     if !water_food(ctx, node) {
-        return ctx.land_route(villager.tile(), node.tile()).is_some();
+        return ctx.land_reachable(villager.tile(), node.tile());
     }
     let (x, y) = node.tile();
     let mut banks = Vec::new();
@@ -32,7 +32,7 @@ pub fn food_reachable(ctx: &mut Context<'_>, villager: &Unit, node: &Node) -> bo
     banks.sort_by(|a, b| dist(*a, villager.tile()).total_cmp(&dist(*b, villager.tile())));
     banks
         .into_iter()
-        .any(|bank| ctx.land_route(villager.tile(), bank).is_some())
+        .any(|bank| ctx.land_reachable(villager.tile(), bank))
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -98,7 +98,7 @@ impl NavalManager {
             return Ok(());
         }
         if let Some(kind) = Self::recruit(ctx, &dock, &fish)
-            && ctx.try_spend(price(kind))?
+            && ctx.try_spend(ctx.unit_price(kind))?
         {
             let order = Order::Train {
                 building: EntityId(dock.id),
@@ -121,7 +121,7 @@ impl NavalManager {
             .count();
         if !fish.is_empty()
             && ships < ctx.config.fishing_ships as usize
-            && ctx.can_afford(price(fishing))
+            && ctx.can_afford(ctx.unit_price(fishing))
             && !ctx.board.blocked_units.contains(&format!("{fishing:?}"))
         {
             return Some(fishing);
@@ -140,16 +140,17 @@ impl NavalManager {
         let have = ctx.combat_lines().clone();
         let fleet: u32 = have
             .iter()
-            .filter(|(kind, _)| warship(*kind))
+            .filter(|(kind, _)| ctx.warship(*kind))
             .map(|(_, n)| n)
             .sum();
         if fleet >= ctx.config.warships {
             return None;
         }
         let economy = ctx.economy.as_ref()?;
-        let choices: Vec<UnitKind> = options(dock.kind, economy.age, &economy.researched)
+        let choices: Vec<UnitKind> = ctx
+            .training_options(dock.kind, economy.age)
             .into_iter()
-            .filter(|kind| warship(*kind))
+            .filter(|kind| ctx.warship(*kind))
             .collect();
         best_recruit(ctx, &choices, &have, &enemies, None, None)
     }

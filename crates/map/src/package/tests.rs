@@ -219,7 +219,7 @@ fn unsupported_schemas_and_vector_access_without_typed_pages_are_rejected() {
         water_model: None,
     });
     let package = MapPackage::with_prepared_environment(
-        crate::MAP_SCHEMA_VERSION,
+        crate::MAP_GENERATOR_VERSION,
         MapRequest::default(),
         Vec::new(),
         ProjectionMetadata::default(),
@@ -301,4 +301,18 @@ fn missing_worker_note_identifies_only_procedural_packages_and_is_content_hashed
     )
     .unwrap();
     assert!(prepared.with_preparation_note(note).is_err());
+}
+
+#[test]
+fn province_layout_is_required_in_the_current_package_manifest() {
+    let package = MapPackage::new(1, MapRequest::default(), Vec::new()).unwrap();
+    let mut manifest = serde_json::to_value(&package).unwrap();
+    assert!(
+        manifest
+            .as_object_mut()
+            .unwrap()
+            .remove("provinces")
+            .is_some()
+    );
+    assert!(serde_json::from_value::<MapPackage>(manifest).is_err());
 }

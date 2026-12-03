@@ -174,6 +174,11 @@ impl Tiers {
         if everything {
             return all("everything is selected");
         }
+        // The tiers themselves changed: every spec checks them (the rule of the file runs the e2e
+        // job alone, not every job).
+        if paths.iter().any(|path| path == "gates/e2e-tiers.json") {
+            return all("gates/e2e-tiers.json changed");
+        }
         if self.pull_request.is_empty() {
             return all("no pull-request tier is declared");
         }
@@ -223,7 +228,6 @@ impl Tiers {
 
     /// What is wrong between the data and the specs on disk, as one instruction per problem:
     /// the other session that adds or removes a spec edits the data in the same pull request.
-    #[cfg(test)]
     pub(crate) fn disk_problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
         let listed: Vec<&String> = self.pull_request.iter().chain(&self.post_merge).collect();

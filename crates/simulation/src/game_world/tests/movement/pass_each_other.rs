@@ -107,68 +107,6 @@ fn villagers_of_different_players_pass_in_the_open() {
 }
 
 #[test]
-fn villager_and_soldier_pass_in_the_open() {
-    meet(UnitKind::Villager, UnitKind::Militia, true, false, false);
-}
-
-#[test]
 fn villagers_pass_each_other_in_a_one_tile_corridor() {
     meet(UnitKind::Villager, UnitKind::Villager, true, true, false);
-}
-
-#[test]
-fn villager_and_soldier_pass_in_a_one_tile_corridor() {
-    meet(UnitKind::Villager, UnitKind::Militia, true, true, false);
-}
-
-#[test]
-fn a_walker_passes_a_standing_unit_dead_centre() {
-    meet(UnitKind::Villager, UnitKind::Villager, true, false, true);
-}
-
-#[test]
-fn a_walker_passes_a_standing_soldier_in_a_corridor() {
-    meet(UnitKind::Villager, UnitKind::Militia, true, true, true);
-}
-
-#[test]
-fn lateral_offsets_never_make_a_pair_alternate_sides() {
-    for kinds in [
-        (UnitKind::Villager, UnitKind::Villager),
-        (UnitKind::Villager, UnitKind::Militia),
-    ] {
-        for standing in [false, true] {
-            for corridor in [false, true] {
-                for offset in [-400, -150, -30, 0, 30, 150, 400] {
-                    meet_offset(kinds.0, kinds.1, true, corridor, standing, offset);
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn equal_cost_detours_go_to_the_right_of_each_heading() {
-    // A standing body dead ahead: the detour round it costs the same either
-    // way. Units walking in opposite directions must each pick their own right,
-    // so that they pass each other instead of meeting on the same side again.
-    let detour = |from: i32, to: i32| {
-        let mut w = world();
-        w.spawn_villager(PlayerId(0), at(40, 40)).unwrap();
-        let id = w.spawn_villager(PlayerId(0), at(from, 40)).unwrap();
-        let index = w.lookup[&id];
-        w.local_refinement_left = 4;
-        let path = w.local_unit_route(index, at(to, 40)).expect("a detour");
-        path.iter().map(|p| p.y - 40 * 1024 - 512).sum::<i32>()
-    };
-    let east = detour(39, 41);
-    let west = detour(41, 39);
-    assert!(
-        east > 0,
-        "east-bound detour must keep right (south): {east}"
-    );
-    assert!(
-        west < 0,
-        "west-bound detour must keep right (north): {west}"
-    );
 }

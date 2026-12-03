@@ -19,8 +19,10 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         .map_err(|error| JsValue::from_str(&error))?;
     let assets = load(&mut RendererSink::new(&mut renderer)).await;
     if let Err(error) = super::recovery::check(&renderer) {
-        super::recovery::restart(&renderer, None, &error)?;
-        return Ok(());
+        if super::recovery::restart(&renderer, None, &error)? {
+            return Ok(());
+        }
+        return Err(JsValue::from_str(&error));
     }
     let (art, colour, native) = assets?;
     if let Some(element) = document.get_element_by_id("playground") {

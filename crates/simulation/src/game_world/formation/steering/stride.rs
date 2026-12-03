@@ -36,11 +36,13 @@ impl GameWorld {
         chased.dedup();
         self.combat.chased = chased;
         movers.retain(|&id| {
-            let rides = self
-                .lookup
-                .get(&id)
-                .copied()
-                .is_some_and(|index| self.ride(index, changed));
+            // A probe row keeps unwatched riders still too.
+            let rides = !self.unwatched_still()
+                && self
+                    .lookup
+                    .get(&id)
+                    .copied()
+                    .is_some_and(|index| self.ride(index, changed));
             let park = rides || self.park_unseen(id, false);
             if park {
                 parked.push(id);
@@ -62,8 +64,9 @@ impl GameWorld {
         let id = self.units[index].state.id;
         let phase = self.units[index].formation.unwrap_or(id);
         !self.vision.human_seats.is_empty()
-            && !(self.tick.0 + u64::from(phase.0))
-                .is_multiple_of(self.config.ticks(self.stride_of(phase)))
+            && (self.unwatched_still()
+                || !(self.tick.0 + u64::from(phase.0))
+                    .is_multiple_of(self.config.ticks(self.stride_of(phase))))
             && self.unseen_bystander(index)
     }
 
@@ -112,12 +115,20 @@ impl GameWorld {
     /// members fight or walk on their own and never read those targets.
     pub(crate) fn group_sits_out(&self, leader: EntityId, group: &Group) -> bool {
         !self.vision.human_seats.is_empty()
-            && !(self.tick.0 + u64::from(leader.0))
-                .is_multiple_of(self.config.ticks(self.stride_of(leader)))
+            && (self.unwatched_still()
+                || !(self.tick.0 + u64::from(leader.0))
+                    .is_multiple_of(self.config.ticks(self.stride_of(leader))))
             && group.members.iter().filter(|m| !m.detached).all(|m| {
-                self.lookup
-                    .get(&m.id)
-                    .is_some_and(|&index| self.sits_out(index))
+                // A member on this leader's phase has just passed its stride
+                // test above: only its own sight is left to ask (the repeated
+                // test was half of group preparation at 250k units, #978).
+                self.lookup.get(&m.id).is_some_and(|&index| {
+                    if self.units[index].formation == Some(leader) {
+                        self.unseen_bystander(index)
+                    } else {
+                        self.sits_out(index)
+                    }
+                })
             })
     }
 
@@ -136,26 +147,60 @@ impl GameWorld {
 
     /// `bank_rest` for every steered member of the resting group led by
     /// `leader`: one group lookup, and a member's credit computed once per
-    /// kind, owner and road state.
+    /// kind, owner and road state. The steering banks all resting groups at
+    /// once (`bank_resting_groups`); tests bank one.
+    #[cfg(test)]
     pub(crate) fn bank_group_rest(&mut self, leader: EntityId) {
-        let Some(group) = self.formations.get(&leader) else {
+        let Some(mut group) = self.formations.remove(&leader) else {
             return;
         };
+        let mut others = Vec::new();
+        self.credit_rest(leader, &mut group, &mut others);
+        self.formations.insert(leader, group);
+        for (index, id) in others {
+            self.bank_rest(index, id, true);
+        }
+    }
+
+    /// `bank_group_rest` for every group in `resting`, with the group map
+    /// taken once: one lookup a group, not one per helper (about 10k resting
+    /// groups a tick at 250k units, #978).
+    pub(crate) fn bank_resting_groups(&mut self, resting: &std::collections::BTreeSet<EntityId>) {
+        let mut groups = std::mem::take(&mut self.formations);
+        let mut others = Vec::new();
+        for &leader in resting {
+            let Some(group) = groups.get_mut(&leader) else {
+                continue;
+            };
+            self.group_work.members(group.members.len() as u64);
+            self.credit_rest(leader, group, &mut others);
+        }
+        self.formations = groups;
+        for (index, id) in others {
+            self.bank_rest(index, id, true);
+        }
+    }
+
+    /// Adds a tick's walk to each steered member of `group`; the carrier and
+    /// members of another group go to `others` for `bank_rest`.
+    fn credit_rest(
+        &self,
+        leader: EntityId,
+        group: &mut Group,
+        others: &mut Vec<(usize, EntityId)>,
+    ) {
         // A group waiting for its route holds a still anchor: its members'
         // slots do not move, so their skipped walk is not banked.
-        if self.waits_for_route(leader) {
+        if self
+            .lookup
+            .get(&leader)
+            .is_some_and(|&index| self.waiting_for_route(index))
+        {
             return;
         }
         let pace = group.pace;
         let mut credits = Vec::<((UnitKind, aoe_core::PlayerId, bool), u64)>::new();
-        let mut members = Vec::with_capacity(group.members.len());
-        let mut others = Vec::new();
-        for (at, member) in group
-            .members
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| !m.detached)
-        {
+        for member in group.members.iter_mut().filter(|m| !m.detached) {
             let Some(&index) = self.lookup.get(&member.id) else {
                 continue;
             };
@@ -181,15 +226,7 @@ impl GameWorld {
                     credit
                 }
             };
-            members.push((at, credit));
-        }
-        if let Some(group) = self.formations.get_mut(&leader) {
-            for (at, credit) in members {
-                group.members[at].carry = group.members[at].carry.saturating_add(credit);
-            }
-        }
-        for (index, id) in others {
-            self.bank_rest(index, id, true);
+            member.carry = member.carry.saturating_add(credit);
         }
     }
 

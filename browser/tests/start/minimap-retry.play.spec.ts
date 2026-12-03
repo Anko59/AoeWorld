@@ -1,6 +1,74 @@
 import { expect } from "@playwright/test";
 import { test } from "../../server.js";
 
+test("far view waits for the fine terrain when a reload has only coarse water", async ({
+  page,
+}) => {
+  await page.route("**/start/bootstrap.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `
+        import { initInterface } from '/interface/hud.js';
+        import { initNavigation } from '/navigation.js';
+        initInterface(); initNavigation();
+      `,
+    }),
+  );
+  const raster = (axis: number, kind: number) => {
+    const bytes = Buffer.alloc(8 + axis * axis, 128 | kind);
+    bytes.write("AWMM");
+    bytes.writeUInt16LE(axis, 4);
+    bytes.writeUInt16LE(0, 6);
+    return { contentType: "application/octet-stream", body: bytes };
+  };
+  const hash = "b".repeat(64);
+  await page.route(`**/maps/${hash}/minimap/coarse`, (route) =>
+    route.fulfill(raster(64, 11)),
+  );
+  let releaseFine: () => void = () => {};
+  const fine = new Promise<void>((resolve) => (releaseFine = resolve));
+  await page.route(`**/maps/${hash}/minimap`, async (route) => {
+    await fine;
+    await route.fulfill(raster(512, 0));
+  });
+  await page.goto("/?play=1");
+  await page.reload();
+  await page.evaluate(() => {
+    const nav = Reflect.get(window, "aoeNavigation");
+    nav.present(
+      new Float64Array([
+        5000, 5000, 2500, 2500, 2500, 2500, 600, 400, 0.06, 1, 0,
+      ]),
+    );
+    void nav.map(new Uint8Array(32).fill(187));
+  });
+  const sample = () =>
+    page.evaluate(() => {
+      const nav = Reflect.get(window, "aoeNavigation");
+      nav.fog(true, []);
+      nav.strategic.frame([5000, 5000, 2500, 2500, 600, 400, 0.06, 1]);
+      const canvas =
+        document.querySelector<HTMLCanvasElement>("#strategic-scene");
+      const context = canvas?.getContext("2d");
+      if (!context || !canvas) throw new Error("Strategic canvas missing");
+      return {
+        draws: canvas.dataset.terrainDraws,
+        pixel: [...context.getImageData(300, 200, 1, 1).data],
+      };
+    });
+  const minimap = page.locator("#minimap");
+  try {
+    await expect(minimap).toHaveAttribute("data-raster", "coarse");
+    const pending = await sample();
+    expect(pending.draws).toBe("0");
+    expect(pending.pixel).not.toEqual([32, 74, 105, 255]);
+  } finally {
+    releaseFine();
+  }
+  await expect(minimap).toHaveAttribute("data-raster", "ready");
+  expect(await sample()).toEqual({ draws: "1", pixel: [124, 164, 82, 255] });
+});
+
 for (const resumed of [false, true]) {
   for (const unavailable of ["pending", "503", "404"]) {
     test(`${resumed ? "resumed" : "new"} match is playable while its minimap is ${unavailable}`, async ({
@@ -98,85 +166,3 @@ for (const resumed of [false, true]) {
     });
   }
 }
-
-test("publishes the fine minimap without reading a GPU-backed canvas or blocking on a data URL", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const probed = new WeakSet<HTMLCanvasElement>();
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      type: string,
-      options?: CanvasRenderingContext2DSettings,
-    ) {
-      if (type === "2d" && this.width === 32 && this.height === 32) {
-        if (!options?.willReadFrequently)
-          throw new Error("Minimap needs a CPU-backed raster");
-        probed.add(this);
-      }
-      return Reflect.apply(getContext, this, [type, options]);
-    } as typeof getContext;
-    const toDataURL = HTMLCanvasElement.prototype.toDataURL;
-    HTMLCanvasElement.prototype.toDataURL = function (...args) {
-      if (probed.has(this)) throw new Error("Synchronous minimap encoding");
-      return toDataURL.apply(this, args);
-    };
-  });
-  await page.route("**/maps/*/minimap/coarse", (route) =>
-    route.fulfill({ status: 503 }),
-  );
-  await page.route("**/maps/*/minimap", (route) =>
-    route.fulfill({
-      contentType: "application/octet-stream",
-      body: Buffer.concat([
-        Buffer.from([65, 87, 77, 77, 32, 0, 0, 0]),
-        Buffer.alloc(32 * 32, 0x80),
-      ]),
-    }),
-  );
-  await page.goto("/?skipIntro=1");
-  await page.evaluate(async () => {
-    const nav = Reflect.get(window, "aoeNavigation");
-    await nav.map(new Uint8Array(32).fill(187));
-  });
-  await expect(page.locator("#minimap")).toHaveAttribute(
-    "data-raster",
-    "ready",
-  );
-  const url = await page.locator("#minimap-terrain").getAttribute("href");
-  expect(url).toMatch(/^blob:/);
-  expect(
-    await page.evaluate(async (url) => {
-      const blob = await (await fetch(url ?? "")).blob();
-      const image = await createImageBitmap(blob);
-      const context = new OffscreenCanvas(32, 32).getContext("2d");
-      if (!context) throw new Error("Missing pixel observer");
-      context.drawImage(image, 0, 0);
-      image.close();
-      return Array.from(context.getImageData(0, 0, 1, 1).data);
-    }, url),
-  ).toEqual([118, 150, 76, 255]);
-
-  await page.evaluate(async () => {
-    const nav = Reflect.get(window, "aoeNavigation");
-    await nav.map(new Uint8Array(32).fill(204));
-  });
-  await expect(page.locator("#minimap")).toHaveAttribute(
-    "data-raster",
-    "ready",
-  );
-  expect(await page.locator("#minimap-terrain").getAttribute("href")).not.toBe(
-    url,
-  );
-  expect(
-    await page.evaluate(async (url) => {
-      try {
-        await fetch(url ?? "");
-        return false;
-      } catch {
-        return true;
-      }
-    }, url),
-  ).toBe(true);
-});

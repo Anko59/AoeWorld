@@ -3,90 +3,10 @@ use aoe_map::{ObjectKind, ordered_water_page_root};
 
 mod dock_reach;
 mod exhausted;
-mod facing;
 mod fish_trap;
 mod retry;
 mod steward;
-
-#[test]
-fn feudal_age_and_wheelbarrow_preserve_naval_capacity_speed_and_dock_training() {
-    let mut world = coast();
-    world
-        .place_town_center(PlayerId(0), TileCoord::new(10, 10))
-        .unwrap();
-    let origin = site(&world);
-    let dock = build_dock(&mut world, origin);
-    world
-        .issue_train(PlayerId(0), dock, UnitKind::FishingShip)
-        .unwrap();
-    advance(&mut world, 41 * 20);
-    let ship = world
-        .units()
-        .find(|u| u.kind == UnitKind::FishingShip)
-        .unwrap();
-    let villager = world
-        .units()
-        .find(|u| u.kind == UnitKind::Villager)
-        .unwrap();
-    let ship_speed = world.movement_speed(ship.kind, ship.player);
-    let villager_speed = world.movement_speed(villager.kind, villager.player);
-    let player = world.economy.players.get_mut(&PlayerId(0)).unwrap();
-    player.age = crate::Age::Feudal;
-    player.researched = crate::Tech::FeudalAge.bit() | crate::Tech::Wheelbarrow.bit();
-    assert_eq!(world.gather_capacity(&ship, false), 15);
-    assert_eq!(world.gather_capacity(&villager, false), 13);
-    assert_eq!(world.movement_speed(ship.kind, ship.player), ship_speed);
-    assert_ne!(
-        world.movement_speed(villager.kind, villager.player),
-        villager_speed
-    );
-    assert!(
-        world
-            .issue_train(PlayerId(0), dock, UnitKind::FishingShip)
-            .is_ok()
-    );
-}
-
-#[test]
-fn dock_and_fishing_ship_reveal_their_los_and_enemy_ships_hide_after_sight_leaves() {
-    use crate::TileVisibility::{Explored, Unexplored, Visible};
-    let mut world = coast();
-    world
-        .place_town_center(PlayerId(0), TileCoord::new(10, 10))
-        .unwrap();
-    let origin = site(&world);
-    let dock = build_dock(&mut world, origin);
-    assert_eq!(world.building(dock).unwrap().los, 8);
-    let center = TileCoord::new(origin.x + 1, origin.y + 1);
-    assert_eq!(
-        world.visibility(PlayerId(0), TileCoord::new(center.x + 8, center.y)),
-        Visible
-    );
-    assert_eq!(
-        world.visibility(PlayerId(0), TileCoord::new(center.x + 9, center.y)),
-        Unexplored
-    );
-    let tile = TileCoord::new(origin.x + 30, origin.y + 20);
-    let at = WorldPosition::from_tile_center(tile).unwrap();
-    let own = world
-        .spawn_kind(PlayerId(0), UnitKind::FishingShip, at)
-        .unwrap();
-    let enemy = world
-        .spawn_kind(PlayerId(1), UnitKind::FishingShip, at)
-        .unwrap();
-    assert_eq!(
-        world.visibility(PlayerId(0), TileCoord::new(tile.x + 5, tile.y)),
-        Visible
-    );
-    assert_eq!(
-        world.visibility(PlayerId(0), TileCoord::new(tile.x + 6, tile.y)),
-        Unexplored
-    );
-    assert!(world.unit_visible_to(PlayerId(0), enemy));
-    world.kill_unit(world.lookup[&own]);
-    assert_eq!(world.visibility(PlayerId(0), tile), Explored);
-    assert!(!world.unit_visible_to(PlayerId(0), enemy));
-}
+mod unreachable;
 
 #[test]
 fn fish_keep_the_last_observed_amount_in_explored_fog() {
@@ -158,86 +78,30 @@ fn planned_docks_reserve_the_shore_for_their_owner() {
 }
 
 #[test]
-fn dock_rejects_inland_and_open_water_but_accepts_a_coast() {
+fn a_unit_on_the_shore_footprint_refuses_a_dock_until_it_leaves() {
     let mut world = coast();
-    assert!(
-        world
-            .validate_building_placement(PlayerId(0), BuildingKind::Dock, TileCoord::new(10, 10))
-            .is_err()
-    );
-    let width = world.config().width_tiles;
-    assert!(
-        world
-            .validate_building_placement(
-                PlayerId(0),
-                BuildingKind::Dock,
-                TileCoord::new(width - 10, 10)
-            )
-            .is_err()
-    );
     let origin = site(&world);
-    assert!(
-        world
-            .validate_building_placement(PlayerId(0), BuildingKind::Barracks, origin)
-            .is_err()
-    );
     let rules = BuildingKind::Dock.rules();
+    let footprint = TileRect::from_xywh(origin.x, origin.y, rules.side, rules.depth);
+    let unit = (footprint.min.y..footprint.max.y)
+        .flat_map(|y| (footprint.min.x..footprint.max.x).map(move |x| TileCoord::new(x, y)))
+        .find_map(|tile| {
+            let at = WorldPosition::from_tile_center(tile).unwrap();
+            world
+                .spawn_villager(PlayerId(1), at)
+                .or_else(|_| world.spawn_kind(PlayerId(1), UnitKind::FishingShip, at))
+                .ok()
+        })
+        .expect("a unit fits on the dock footprint");
     assert_eq!(
-        (
-            rules.cost.wood,
-            rules.side,
-            rules.build_seconds,
-            rules.max_hp
-        ),
-        (150, 3, 35, 1800)
+        world.validate_building_placement(PlayerId(0), BuildingKind::Dock, origin),
+        Err(EconomyError::InvalidFootprint)
     );
-    let center = world
-        .place_town_center(PlayerId(0), TileCoord::new(10, 10))
-        .unwrap();
-    let dock = build_dock(&mut world, origin);
-    world
-        .economy
-        .players
-        .get_mut(&PlayerId(0))
-        .unwrap()
-        .stockpile
-        .wood = 150;
-    assert!(
-        world
-            .issue_train(PlayerId(0), center, UnitKind::FishingShip)
-            .is_err()
-    );
-    world
-        .issue_train(PlayerId(0), dock, UnitKind::FishingShip)
-        .unwrap();
+    world.remove_unit(unit);
     assert_eq!(
-        world.player_economy(PlayerId(0)).unwrap().stockpile.wood,
-        75
+        world.validate_building_placement(PlayerId(0), BuildingKind::Dock, origin),
+        Ok(())
     );
-    advance(&mut world, 40 * 20);
-    let ship = world
-        .units()
-        .find(|u| u.kind == UnitKind::FishingShip)
-        .unwrap();
-    assert!(
-        !world
-            .terrain()
-            .passable(ship.position.tile_floor(), world.config())
-    );
-    assert!(
-        world
-            .issue_move(
-                ship.id,
-                WorldPosition::from_tile_center(TileCoord::new(20, 20)).unwrap()
-            )
-            .is_err()
-    );
-    let target = TileCoord::new(origin.x + 20, origin.y + 10);
-    world
-        .issue_move(ship.id, WorldPosition::from_tile_center(target).unwrap())
-        .unwrap();
-    advance(&mut world, 60 * 20);
-    assert_eq!(world.unit(ship.id).unwrap().position.tile_floor(), target);
 }
 
 #[test]

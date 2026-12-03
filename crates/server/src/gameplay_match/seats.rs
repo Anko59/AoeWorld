@@ -12,10 +12,10 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// SplitMix64: a small seeded generator, so a layout is a pure function of its seed.
-pub(super) struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    pub(super) fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64) -> Self {
         Self(seed)
     }
 
@@ -28,7 +28,7 @@ impl Rng {
     }
 
     /// Uniform in `0..n` (`n > 0`).
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n as u64) as usize
     }
 
@@ -73,6 +73,28 @@ pub(super) fn match_ideals(side: i32, count: usize, seed: Option<u64>) -> Vec<Ti
         ideals.swap(at, rng.below(at + 1));
     }
     ideals
+}
+
+/// Mean distance in tiles to each ideal start's nearest rival. Preview the
+/// canonical layout because the match seed and walkable terrain are unknown.
+pub(crate) fn mean_nearest_ideal_distance(side: i32, count: usize) -> Option<u32> {
+    if count < 2 {
+        return None;
+    }
+    let ideals = match_ideals(side, count, None);
+    let sum: f64 = ideals
+        .iter()
+        .enumerate()
+        .map(|(index, start)| {
+            ideals
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != index)
+                .map(|(_, rival)| f64::from(start.x - rival.x).hypot(f64::from(start.y - rival.y)))
+                .fold(f64::INFINITY, f64::min)
+        })
+        .sum();
+    Some((sum / count as f64).round() as u32)
 }
 
 /// A start search reaches 32 tiles from a candidate and the Town Center

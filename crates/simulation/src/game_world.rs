@@ -1,11 +1,13 @@
 use crate::movement_speed::cavalry_config;
-use crate::{GameQueryStats, navigation_cache::NavigationCache, terrain::Terrain};
+use crate::{navigation_cache::NavigationCache, terrain::Terrain};
 use aoe_core::{
     ChunkCoord, EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, SPATIAL_CHUNK_TILES,
-    TILE_GROUND_RADIUS_SUBUNITS, Tick, TileCoord, TileRect, WorldConfig, WorldPosition, WorldRect,
+    TILE_GROUND_RADIUS_SUBUNITS, Tick, TileCoord, TileRect, WorldConfig, WorldPosition,
 };
 use aoe_map::{Depletion, ResourceNode, ResourceOverlayError, RoutePlanner};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+#[cfg(test)]
+use std::collections::BTreeSet;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 #[cfg(test)]
 #[path = "game_world/tests/scale_hooks/unit_access.rs"]
@@ -14,6 +16,7 @@ mod unit_access;
 pub(crate) type ChunkNodes = Arc<Vec<ResourceNode>>;
 #[path = "game_world/changes/mod.rs"]
 mod changes;
+pub mod civilisation;
 #[path = "terrain/clearance.rs"]
 mod clearance;
 mod combat;
@@ -24,6 +27,11 @@ mod facing;
 #[path = "game_world/formation/mod.rs"]
 mod formation;
 mod hash;
+mod match_statistics;
+pub use match_statistics::{
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
+    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint,
+};
 #[path = "game_world/orders/queue.rs"]
 mod move_queue;
 pub use move_queue::MovementWaypoint;
@@ -31,6 +39,12 @@ use move_queue::PlayerMoveQueue;
 mod movement_step;
 #[path = "game_world/navy/mod.rs"]
 mod navy;
+mod office;
+pub use navy::NavyGoal;
+pub use office::{
+    ArmyGoal, Goal, Intent, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport, OfficeThreat,
+    Territory, WorksGoal,
+};
 mod orders;
 pub use orders::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
 pub mod parallel;
@@ -59,8 +73,8 @@ pub use economy::{
     ProductionEntry, ProductionKind, RallyPoint, RallyTarget, STEWARD_RULES, STEWARD_SPANS,
     STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules, StewardSettings, StewardStatus,
     StewardWait, StewardWork, Stockpile, TickPhase, UnitKind, UnitTask, VASSAL_LIMIT,
-    VASSAL_RADIUS, VILLAGE_RULES, VassalFocus, VassalJob, VassalJobs, VassalSquad, VassalStatus,
-    VassalWait, VillageRules, WorldLimits, trainable_units,
+    VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs, VassalSettings,
+    VassalSquad, VassalStatus, VassalWait, VillageRules, WorldLimits, trainable_units,
 };
 pub use facing::Facing;
 pub(crate) use facing::facing_for;
@@ -72,7 +86,7 @@ pub use route_scheduler::{
     ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS, RouteAttribution, RouteCaller, RouteClass,
     RouteQueueBreakdown, RouteQueueCell, RouteSchedulerStats,
 };
-pub use visibility::{HumanView, StateCensus, TileVisibility};
+pub use visibility::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use wildlife::*;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GameUnit {
@@ -163,6 +177,7 @@ pub(crate) struct StoredUnit {
 }
 #[derive(Debug)]
 pub struct GameWorld {
+    pub(crate) statistics: Option<Box<match_statistics::Collector>>,
     pub(crate) config: WorldConfig,
     pub(crate) next_entity_id: u64,
     pub(crate) economy: economy::Economy,
@@ -203,8 +218,9 @@ pub struct GameWorld {
     /// As `planning_budget`, for this tick's fast attempts (`Some(0)` skips).
     pub(crate) fast_route_budget: Option<u32>,
     pub(crate) navigation_cache: NavigationCache,
-    /// Land regions over the planner's ground: a cache, never hashed.
-    pub(crate) regions: Mutex<[Option<aoe_map::Regions>; 3]>,
+    /// Land regions over the planner's ground, one per bucket, then water
+    /// for ships (`route_scheduler::naval`): a cache, never hashed.
+    pub(crate) regions: Mutex<[Option<aoe_map::Regions>; 4]>,
     pub(crate) planning_cursor: usize,
     pub(crate) active_planner_count: usize,
     pub(crate) active_route_searches: usize,
@@ -234,6 +250,7 @@ impl GameWorld {
             terrain: Terrain::uniform(config.seed.0),
             clearance: Mutex::new(Default::default()),
             config,
+            statistics: None,
             tick: Tick(0),
             next_entity_id: 0,
             economy: economy::Economy::default(),
@@ -420,38 +437,6 @@ impl GameWorld {
         requested: u16,
     ) -> Result<Depletion, ResourceOverlayError> {
         Ok(self.prepare_resource_depletion(id, requested)?.commit())
-    }
-
-    pub fn query(&self, rect: TileRect) -> (Vec<GameUnit>, GameQueryStats) {
-        let mut stats = GameQueryStats::default();
-        if !rect.valid(self.config.width_tiles, self.config.height_tiles) {
-            return (Vec::new(), stats);
-        }
-        let Ok(world_rect) = WorldRect::from_tiles(rect) else {
-            return (Vec::new(), stats);
-        };
-        let first_x = rect.min.x.div_euclid(SPATIAL_CHUNK_TILES);
-        let last_x = (rect.max.x - 1).div_euclid(SPATIAL_CHUNK_TILES);
-        let first_y = rect.min.y.div_euclid(SPATIAL_CHUNK_TILES);
-        let last_y = (rect.max.y - 1).div_euclid(SPATIAL_CHUNK_TILES);
-        let mut candidates = BTreeSet::new();
-        for y in first_y..=last_y {
-            for x in first_x..=last_x {
-                stats.visited_chunks += 1;
-                if let Some(bucket) = self.chunks.get(&ChunkCoord { x, y }) {
-                    stats.candidate_units += bucket.len() as u32;
-                    candidates.extend(bucket.iter().copied());
-                }
-            }
-        }
-        let result = candidates
-            .into_iter()
-            .filter_map(|id| self.unit(id))
-            .filter(|unit| !self.embarked(unit.id))
-            .filter(|unit| world_rect.contains(unit.position))
-            .collect::<Vec<_>>();
-        stats.returned_units = result.len() as u32;
-        (result, stats)
     }
 
     pub(crate) fn move_bucket(&mut self, index: usize, bucket: ChunkCoord) {

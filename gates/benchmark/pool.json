@@ -1,0 +1,119 @@
+{
+  "doc": "Written by `make benchmark-pool` from gates/benchmark/locations.json: one map per place, its start checked. Recipe: docs/scale/benchmark-locations.md.",
+  "schema_version": 2,
+  "generation_recipe_version": 5,
+  "places": [
+    {
+      "id": "anatolia",
+      "package_hash": "084f3d5cbfd43924463a7bf523e64ccfde7a6837a410d0f8027dcc939b0fb713",
+      "good": true,
+      "villages": 100,
+      "necks": 109,
+      "why": ""
+    },
+    {
+      "id": "po-valley",
+      "package_hash": "9cfd5722c058015c4e615d6152b85a49bb072106afd5b78fb07ee9fc1c97a941",
+      "good": true,
+      "villages": 100,
+      "necks": 135,
+      "why": ""
+    },
+    {
+      "id": "rhineland",
+      "package_hash": "a47dbbc8c5e7a4e73087be91cb2aece1ba69989387470a4c15954e07452762c2",
+      "good": true,
+      "villages": 100,
+      "necks": 76,
+      "why": ""
+    },
+    {
+      "id": "paris-basin",
+      "package_hash": "a64182761f2bfaf04104bafee81754579e6cd648952b69ba5c8b49860007f9ad",
+      "good": true,
+      "villages": 100,
+      "necks": 89,
+      "why": ""
+    },
+    {
+      "id": "meseta",
+      "package_hash": "276294c3e9fa049825bf13fda633b011ffb268d4d61f19b7336dbd90b0aeaacc",
+      "good": true,
+      "villages": 100,
+      "necks": 102,
+      "why": ""
+    },
+    {
+      "id": "danube",
+      "package_hash": "9467ccea3b31456e33160a24c92e64d081f767ceee8e854bd0bef0ded9dcb4d5",
+      "good": true,
+      "villages": 100,
+      "necks": 137,
+      "why": ""
+    },
+    {
+      "id": "pannonia",
+      "package_hash": "4fe626119c788a986f897b62e6995d069032db541654d04743ec846586c63767",
+      "good": true,
+      "villages": 100,
+      "necks": 136,
+      "why": ""
+    },
+    {
+      "id": "vistula",
+      "package_hash": "a5f3957cc5a9600376be482b2a612d3c5bb3e1f945f000e978306801e1cc2491",
+      "good": true,
+      "villages": 100,
+      "necks": 126,
+      "why": ""
+    },
+    {
+      "id": "levant",
+      "package_hash": "c1f48914f33bfe5b6cadb55251f06c8357dbb46cb2e7c4f43694d7ea5849d484",
+      "good": true,
+      "villages": 100,
+      "necks": 64,
+      "why": ""
+    },
+    {
+      "id": "mesopotamia",
+      "package_hash": "e52075818b73ebd04e24b173ea82df368dc736365ce4beca32c5663069e28a4f",
+      "good": true,
+      "villages": 100,
+      "necks": 91,
+      "why": ""
+    },
+    {
+      "id": "caucasus",
+      "package_hash": "77caa07ff60063c68a88270de0415def682ec0d8e78de35c3d587ad1eb9ce71c",
+      "good": true,
+      "villages": 100,
+      "necks": 116,
+      "why": ""
+    },
+    {
+      "id": "zagros",
+      "package_hash": "6b252dd54d6101b67e00f51a11e7616184ad4224a50a9609e24f09f4ae4b5432",
+      "good": true,
+      "villages": 100,
+      "necks": 115,
+      "why": ""
+    },
+    {
+      "id": "thrace",
+      "package_hash": "8a809bbfec3f1c0bac3d336a504d1d206ad192bebdb4135eb3594e0c04775d23",
+      "good": true,
+      "villages": 100,
+      "necks": 137,
+      "why": ""
+    },
+    {
+      "id": "england",
+      "package_hash": "12d6a125be461ce72a75cd599ef8a39b9984f92e5c06d7247a574c2364528925",
+      "good": true,
+      "villages": 100,
+      "necks": 63,
+      "why": ""
+    }
+  ]
+}

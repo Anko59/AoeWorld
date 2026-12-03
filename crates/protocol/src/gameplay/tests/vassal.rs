@@ -3,7 +3,16 @@ use super::*;
 #[test]
 fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     let report = crate::VassalReport {
-        focus: crate::VassalFocus::Fortify,
+        settings: [45, 50, 65],
+        effects: crate::VassalEffects {
+            fortifications: [[6, 3], [40, 22], [5, 2]],
+            ring_radius: 70,
+            road_tiles_left: 40,
+            surveying_roads: true,
+            builders: 8,
+            builder_limit: 10,
+            foundation_limit: 24,
+        },
         current: crate::VassalJobs::default(),
         planned: crate::VassalJobs {
             count: 76,
@@ -19,7 +28,6 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
         finished: crate::VassalJobs::default(),
         military: 20,
         squads: [[6, 0, 0], [0, 0, 7], [0, 7, 0], [0; 3], [0; 3]],
-        development: true,
         developed: false,
         alert: true,
         next: Some(BuildingKind::WatchTower),
@@ -31,8 +39,9 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     assert_eq!(
         postcard::to_allocvec(&report).unwrap(),
         [
-            20, 1, 0, 1, 1, 14, 0, 1, 77, 1, 0, 0, 0, 0, 0, 76, 1, 14, 40, 42, 0, 0, 0, 0, 0, 0, 6,
-            0, 0, 0, 0, 7, 0, 7, 0, 0, 0, 0, 0, 0, 0,
+            20, 0, 1, 1, 14, 0, 1, 77, 1, 45, 50, 65, 6, 3, 40, 22, 5, 2, 70, 40, 1, 8, 10, 24, 0,
+            0, 0, 0, 76, 1, 14, 40, 42, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 7, 0, 7, 0, 0, 0, 0, 0, 0,
+            0,
         ]
     );
     let mut b = GameplayBuildingState {
@@ -50,7 +59,7 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
 
         last_hit: None,
         age: Age::Castle,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: vec![],
@@ -80,6 +89,14 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     assert!(encode_server(&msg(b.clone())).is_err());
     let report = b.garrison[0].vassal.as_mut().unwrap();
     report.squads[0][0] = 6;
+    report.settings[1] = 101;
+    assert!(encode_server(&msg(b.clone())).is_err());
+    let report = b.garrison[0].vassal.as_mut().unwrap();
+    report.settings[1] = 50;
+    report.effects.fortifications[0][1] = 7;
+    assert!(encode_server(&msg(b.clone())).is_err());
+    let report = b.garrison[0].vassal.as_mut().unwrap();
+    report.effects.fortifications[0][1] = 3;
     report.planned.count = 0;
     assert!(encode_server(&msg(b)).is_err());
 }

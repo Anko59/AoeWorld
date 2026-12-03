@@ -1,14 +1,17 @@
-//! `make game-score-ci`: the `game-score` job of CI. It plays this commit on the real map against
-//! the pull request's merge base (a build and a run of the base only when no run of `dev` has
-//! played the same game state, see `reference`), writes the result as the game section of the
-//! performance comment, and on a push to `dev` leaves the entry of its game state for pull requests
-//! to compare with. The map comes from the Actions cache (`game-map-restore`): without it the
-//! section says "map unavailable" and the job passes.
+//! `make game-score-ci`: one `game-stage` job of CI. It plays this commit from one stage of the
+//! nightly benchmark game against the pull request's merge base (a build and a run of the base only
+//! when no run of `dev` has played the same game state, see `reference`), writes its part of the
+//! game section for `game-score-join`, and on a push to `dev` leaves the entry of its game state
+//! for pull requests to compare with. The stage list and its map come from the Actions cache that
+//! the nightly game fills: without them the part says the game was not played and the job passes.
 //!
 //! Informational. The job fails only on a fault: the game crashed, or two runs of one game played
 //! different games. A number that moved never fails it. Everything around the game (the reference,
 //! the comment) is soft: a failure there is one line in the log.
+pub(crate) mod join;
+mod limits;
 mod reference;
+pub(crate) mod staged;
 
 use super::{
     BoxError, Outcome, Plan, Request, cache, execute, git, home, real::Real, spread::Spread,
@@ -31,9 +34,15 @@ pub struct Options {
     /// Where the section, the summary and the entry for pull requests are written.
     #[arg(long, default_value = "reports/game-score")]
     out: PathBuf,
-    /// The directory that holds the map package. Omitted: the one CI restores from its cache.
+    /// The directory that holds the map package of the stage lists.
     #[arg(long)]
     package_directory: Option<PathBuf>,
+    /// The stage of the nightly benchmark game to play (`early`, `middle`, `late`), from the lists
+    /// of `--stage-directory`; `game-score-join` writes the comment.
+    #[arg(long)]
+    stage: String,
+    #[arg(long, default_value = ".cache/benchmark/stages")]
+    stage_directory: PathBuf,
 }
 
 /// What the workflow tells: the event, the pull request, the base, the run.
@@ -43,8 +52,6 @@ struct Context {
     branch: String,
     pull_request: Option<u64>,
     base_sha: Option<String>,
-    /// The map package was made by exactly this checkout's generator code (`game-map-restore`).
-    map_exact: Option<bool>,
     run_id: Option<u64>,
 }
 
@@ -59,7 +66,6 @@ impl Context {
             branch: variable("GITHUB_REF_NAME").unwrap_or_default(),
             pull_request: variable("AOE_PR_NUMBER").and_then(|number| number.parse().ok()),
             base_sha: variable("AOE_BASE_SHA"),
-            map_exact: variable("AOE_MAP_EXACT").map(|exact| exact == "true"),
             run_id: variable("GITHUB_RUN_ID").and_then(|id| id.parse().ok()),
         }
     }
@@ -93,12 +99,12 @@ impl Context {
     }
 }
 
-/// The section when there is no map: one sentence, and the job passes.
+/// The section when the game could not be played: one sentence, and the job passes.
 fn unavailable(link: Option<&str>, reason: &str) -> String {
     let job = link.map_or_else(String::new, |link| format!(" of {link}"));
     format!(
-        "{GAME_BEGIN}\n### Game score (informational)\n\nThe `game-score` job{job}: **map unavailable**. \
-         The game was not played, so there are no game numbers for this change ({reason}).\n{GAME_END}\n"
+        "{GAME_BEGIN}\n### Real-map games (informational)\n\nThe real-map games{job}: **not played**, \
+         so there are no game numbers for this change ({reason}).\n{GAME_END}\n"
     )
 }
 
@@ -153,24 +159,33 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         .and_then(|repository| context.run_link(repository));
     fs::create_dir_all(&options.out)?;
     let base = context.base(options.base.as_deref());
-    let request = Request {
-        base: base.as_deref(),
-        description: None,
-        package_directory: options.package_directory.as_deref(),
-        map_hash: None,
+    let staged = staged::Staged::read(&root.join(&options.stage_directory), &options.stage);
+    let planned = match &staged {
+        Ok(stage) => super::plan(
+            &root,
+            &Request {
+                base: base.as_deref(),
+                description: None,
+                package_directory: options.package_directory.as_deref(),
+                map_hash: None,
+                stage: Some(stage),
+            },
+        )?,
+        Err(reason) => Plan::Skip(format!("{}: {reason}", staged::UNAVAILABLE)),
     };
-    let outcome = match super::plan(&root, &request)? {
+    let outcome = match planned {
         Plan::Skip(reason) => {
             eprintln!("game score: {reason}");
-            let why = if reason.contains("no map package in") {
-                "the Actions cache holds no package of the owner's map; docs/geodata/workflow.md \
-                 says how to seed it"
+            let why = if reason.starts_with(staged::UNAVAILABLE) {
+                "the Actions cache holds no stage list of the nightly benchmark game yet"
+            } else if reason.contains("no map package in") {
+                "the Actions cache holds no map of the nightly benchmark game yet"
             } else {
                 &reason
             };
             Outcome {
                 ran: false,
-                summary: format!("informational: map unavailable ({why})")
+                summary: format!("informational: not played ({why})")
                     .chars()
                     .take(140)
                     .collect(),
@@ -192,13 +207,6 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                 .map_or_else(String::new, |repository| {
                     pull_request_text(&root, repository, &context)
                 });
-            if context.map_exact == Some(false) {
-                run.notes.push(
-                    "the map is the package of dev's generator: this branch changes how the map is \
-                     generated, so it may not read it"
-                        .to_owned(),
-                );
-            }
             let results = home::results(&run.home);
             let have = |key: &str| cache::load(&results, key).is_some();
             let look = |key: &str| {
@@ -212,7 +220,27 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             {
                 look(base_key);
             }
-            let outcome = execute(&run, &Real::CI, Spread::committed()?)?;
+            // A stage is judged with the spread the night measured on its very list, if any.
+            let (spread, line) = match &run.stage {
+                Some(stage) => Spread::committed()?.with_stage(
+                    &stage
+                        .directory
+                        .join(crate::game_score::stages::spread::FILE),
+                    &stage.scenario,
+                    &stage.list_hash,
+                ),
+                None => (Spread::committed()?.clone(), String::new()),
+            };
+            if !line.is_empty() {
+                run.notes.push(line);
+            }
+            let mut outcome = execute(&run, &Real::CI, &spread)?;
+            if outcome.fault.is_none()
+                && let Some(entry) = cache::load(&results, &run.branch_key)
+            {
+                outcome.fault =
+                    limit_faults(&root, repository.as_deref(), &options.stage, &entry.report);
+            }
             // The entry a push to `dev` leaves is the one it played itself, not one it found.
             if context.is_reference()
                 && !known
@@ -241,13 +269,57 @@ pub fn run(options: Options) -> Result<(), BoxError> {
     }
     eprintln!("game score: {}", outcome.summary);
     write_summary(&outcome);
-    if let Err(error) = crate::perf_comment::publish_game(&root, &outcome.section) {
-        eprintln!("game score: the comment was not written ({error})");
-    }
+    // The section is one part of the game section: `game-score-join` writes the comment.
     match outcome.fault {
-        Some(fault) if !(outcome.crashed && context.map_exact == Some(false)) => Err(fault.into()),
-        _ => Ok(()),
+        Some(fault) => Err(fault.into()),
+        None => Ok(()),
     }
+}
+
+/// The limits of the stage's scenario that this commit crosses, or that stand without seven days
+/// of still `dev` numbers (`limits`): one fault for all of them, or `None`.
+fn limit_faults(
+    root: &Path,
+    repository: Option<&str>,
+    stage: &str,
+    report: &serde_json::Value,
+) -> Option<String> {
+    let bounds = limits::of(&format!("stage-{stage}"));
+    if bounds.is_empty() {
+        return None;
+    }
+    let mut faults = limits::crossed(report, &bounds);
+    let history = match repository.map(|repository| reference::history(root, repository)) {
+        Some(Ok(entries)) => entries,
+        Some(Err(error)) => {
+            faults.push(format!(
+                "dev's reports, which a limit stands on, could not be read: {error}"
+            ));
+            Vec::new()
+        }
+        None => {
+            faults.push(
+                "no repository to read dev's reports from, which a limit stands on".to_owned(),
+            );
+            Vec::new()
+        }
+    };
+    let history: Vec<(u64, serde_json::Value)> = history
+        .into_iter()
+        .map(|entry| (entry.stored_at, entry.report))
+        .collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    match Spread::committed() {
+        Ok(spread) => faults.extend(
+            bounds
+                .iter()
+                .filter_map(|bound| limits::earned(bound, &history, spread, now).err()),
+        ),
+        Err(error) => faults.push(error.to_string()),
+    }
+    (!faults.is_empty()).then(|| faults.join("; "))
 }
 
 /// The description of the pull request: its `game-score:` lines explain the moves that were meant.

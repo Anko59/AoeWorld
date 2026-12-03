@@ -190,7 +190,10 @@ impl GameWorld {
         let Some(commander) = self.unit(id) else {
             return;
         };
-        self.hold_general_army(id);
+        // The explicit attack records own tactics until the order ends.
+        // Clear the standing intent so surveys resume at completion.
+        self.set_army_intent(id, None);
+        self.reset_general_army(id);
         let Some(army) = self.economy.generals.armies.get_mut(&id) else {
             return;
         };
@@ -253,6 +256,7 @@ impl GameWorld {
         if let Some(a) = self.economy.generals.armies.get_mut(&id) {
             a.training = enabled;
         }
+        self.set_army_recruitment(id);
         Ok(())
     }
 
@@ -270,10 +274,16 @@ impl GameWorld {
         if let Some(a) = self.economy.generals.armies.get_mut(&id) {
             a.mix = mix;
         }
+        self.set_army_recruitment(id);
         Ok(())
     }
 
-    fn hold_general_army(&mut self, id: EntityId) {
+    pub(super) fn hold_general_army(&mut self, id: EntityId) {
+        self.set_army_intent(id, Some(crate::ArmyGoal::Hold));
+        self.reset_general_army(id);
+    }
+
+    fn reset_general_army(&mut self, id: EntityId) {
         self.restore_general_stances(id);
         self.cancel_general_recall(id);
         let Some(a) = self.economy.generals.armies.get_mut(&id) else {

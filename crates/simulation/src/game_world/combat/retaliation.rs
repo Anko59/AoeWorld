@@ -48,7 +48,7 @@ impl GameWorld {
             return;
         }
         if unit.stance == CombatStance::StandGround {
-            let range = super::super::navy::attack_range(&stats);
+            let range = self.native_attack_ranges(unit.player, &stats).1;
             if flee || goal.distance_squared(unit.position) > range * range {
                 return;
             }

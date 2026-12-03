@@ -15,6 +15,7 @@ const states = [
   ["General roster, 10 squads", "general", "captain", 10],
   ["General trainer sliders", "general", "trainer", 10],
   ["Steward sliders", "steward"],
+  ["Town Center, queue 1, empty garrison", "tc", 1, 0],
   ["Town Center, queue 15, garrison 15", "tc", 15, 15],
   ["Town Center, queue and garrison with a Steward", "tc", 15, 15, true],
   ["Castle, queue 15, garrison 20, Vassal", "castle"],
@@ -28,51 +29,9 @@ type Measure = {
   icons: { layout: string; tokens: number; minTok: number } | null;
 };
 
-test("Town Center queued villagers and garrison portraits remain visible and clickable", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await nativeMenu(page);
-  await page.addScriptTag({
-    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
-  });
-  await page.waitForFunction(() => "__h" in window);
-  await page.evaluate(async () => {
-    await Reflect.get(window, "__h").tc(15, 15, true);
-  });
-  const queue = page.locator("#production-queue .unit-token");
-  await expect(queue).toHaveCount(15);
-  for (const token of await queue.all()) {
-    await expect(token).toBeVisible();
-    const box = await token.boundingBox();
-    if (!box) throw new Error("Queued villager is missing");
-    expect(box.height).toBeGreaterThanOrEqual(22);
-  }
-  const button = page.locator("#garrison-units button").last();
-  const portrait = button.locator(".art-icon");
-  const [target, art, container] = await Promise.all([
-    button.boundingBox(),
-    portrait.boundingBox(),
-    page.locator("#garrison-units").boundingBox(),
-  ]);
-  if (!target || !art || !container)
-    throw new Error("Garrison portrait is missing");
-  expect(target.width).toBeGreaterThanOrEqual(28);
-  expect(target.height).toBeGreaterThanOrEqual(28);
-  expect(art.x).toBeGreaterThanOrEqual(target.x);
-  expect(art.y).toBeGreaterThanOrEqual(target.y);
-  expect(art.x + art.width).toBeLessThanOrEqual(target.x + target.width + 0.1);
-  expect(art.y + art.height).toBeLessThanOrEqual(
-    target.y + target.height + 0.1,
-  );
-  expect(target.y + target.height).toBeLessThanOrEqual(
-    container.y + container.height + 0.1,
-  );
-  await button.click({ trial: true });
-});
-
 for (const [width, height] of [
   [1920, 1080],
+  [2560, 1440],
   [1366, 768],
   [1200, 800],
   [1201, 800],
@@ -117,44 +76,75 @@ for (const [width, height] of [
         if (name.startsWith("200") || name.startsWith("1000"))
           expect(m.icons.layout, `${name}: grouped`).toBe("groups");
       }
-      await page.locator("#bottom-panel").screenshot({
-        path: `../.cache/nosroll/synthetic-${width}-${name.replace(/\W+/g, "-")}.png`,
-      });
+      if (
+        width >= 1920 &&
+        (name === "5 villagers" || name.startsWith("Town Center, queue"))
+      ) {
+        const selector =
+          name === "5 villagers"
+            ? "#selected-icons .unit-token"
+            : "#production-queue .unit-token";
+        const tiles = await page.locator(selector).evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { width, height } = node.getBoundingClientRect();
+            return { width, height };
+          }),
+        );
+        expect(tiles).toHaveLength(
+          name === "5 villagers" ? 5 : Number(args[0]),
+        );
+        for (const tile of tiles) {
+          expect(tile.width).toBeGreaterThanOrEqual(40);
+          expect(tile.height).toBe(tile.width);
+        }
+      }
+      if (width >= 1920 && name === "Town Center, queue 1, empty garrison") {
+        const [selection, map] = await Promise.all([
+          page.locator("#selection").boundingBox(),
+          page.locator("#minimap").boundingBox(),
+        ]);
+        if (!selection || !map) throw new Error("HUD panels missing");
+        expect
+          .soft(map.x - (selection.x + selection.width))
+          .toBeLessThanOrEqual(8);
+      }
+      if (width >= 1920 && name.includes("queue")) {
+        const targets = await page
+          .locator("#production-queue .unit-token")
+          .evaluateAll((buttons) =>
+            buttons.every((button) => {
+              const { x, y, width, height } = button.getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                x + width / 2,
+                y + height / 2,
+              );
+              return width > 0 && height > 0 && button.contains(hit);
+            }),
+          );
+        expect
+          .soft(targets, `${name}: production tiles stay clickable`)
+          .toBe(true);
+      }
+      if (
+        width >= 1920 &&
+        (name === "Steward sliders" || name.endsWith("with a Steward"))
+      ) {
+        const [controls, selection] = await Promise.all([
+          page.locator("#steward-controls").boundingBox(),
+          page.locator("#selection-content").boundingBox(),
+        ]);
+        if (!controls || !selection) throw new Error("Steward panels missing");
+        const centre = controls.x + controls.width / 2;
+        expect
+          .soft(
+            Math.abs(centre - (selection.x + selection.width / 2)),
+            `${name}: sliders are in the centre of the selection panel`,
+          )
+          .toBeLessThan(selection.width * 0.13);
+        await expect(
+          page.getByLabel("Villager cap", { exact: true }),
+        ).toBeVisible();
+      }
     }
   });
 }
-
-test("Steward and Vassal controls use the centre of the full-width bottom menu", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 3840, height: 2160 });
-  await nativeMenu(page);
-  await page.addScriptTag({
-    path: new URL("../fixtures/selection-states.js", import.meta.url).pathname,
-  });
-  await page.waitForFunction(() => "__h" in window);
-  const panel = page.locator("#bottom-panel");
-  const frame = await panel.boundingBox();
-  expect(frame?.x).toBe(0);
-  expect(frame?.width).toBe(3840);
-  for (const [state, selector] of [
-    ["tc", "#steward-controls"],
-    ["castle", "#vassal-panel"],
-  ] as const) {
-    await page.evaluate(
-      (fn) => Reflect.get(window, "__h")[fn](15, 15, true),
-      state,
-    );
-    const content = await page.locator("#selection-content").boundingBox();
-    const controls = await page.locator(selector).boundingBox();
-    if (!content || !controls) throw new Error("Management controls missing");
-    // Wide, and clear of the right corner.
-    expect(controls.width).toBeGreaterThanOrEqual(240);
-    expect(controls.x + controls.width).toBeLessThan(
-      content.x + content.width * 0.8,
-    );
-    await page
-      .locator("#bottom-panel")
-      .screenshot({ path: `../.cache/nosroll/wide-${state}.png` });
-  }
-});

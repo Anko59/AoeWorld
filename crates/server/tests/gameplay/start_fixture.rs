@@ -73,5 +73,6 @@ pub(super) fn ocean_package(directory: &Path) -> String {
         serde_json::to_vec(&water).unwrap(),
     )
     .unwrap();
+    aoe_server::bake_package_provinces(directory, &package).unwrap();
     hash
 }

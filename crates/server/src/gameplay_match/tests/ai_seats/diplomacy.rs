@@ -7,10 +7,8 @@ async fn diplomacy_orders_reach_a_rust_seat_and_it_accepts_peaceful_offers() {
 
     let state = match_state(7).await;
     let game = state.gameplay.read().await.clone();
-    assert_eq!(
-        crate::gameplay_match::play_ai_seats(&state, AiRuntime::Rust).await,
-        2
-    );
+    let mut seats = SteppedSeats::new(&state, &game).await;
+    assert_eq!(seats.len(), 2);
     let human = PlayerId(0);
     let first = PlayerId(1);
     let second = PlayerId(2);
@@ -33,6 +31,7 @@ async fn diplomacy_orders_reach_a_rust_seat_and_it_accepts_peaceful_offers() {
         .await;
     }
     for _ in 0..80 {
+        seats.before_tick(&game).await;
         game.tick().await;
         if game.world.read().await.diplomatic_stance(human, first) == DiplomaticStance::Ally {
             break;

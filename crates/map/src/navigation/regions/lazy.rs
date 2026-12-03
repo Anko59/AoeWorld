@@ -5,7 +5,7 @@ use super::{CHUNK, RegionGround, Regions, label};
 use aoe_core::TileCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
-type Node = (u32, u16);
+pub(super) type Node = (u32, u16);
 
 /// What one frontier search has learned about where its start can go. A
 /// node that reaches an unreachable goal is unreachable too (one-way gates
@@ -85,14 +85,14 @@ impl Regions {
         }
     }
 
-    fn lazy_node(&mut self, ground: &dyn RegionGround, tile: TileCoord) -> Option<Node> {
+    pub(super) fn lazy_node(&mut self, ground: &dyn RegionGround, tile: TileCoord) -> Option<Node> {
         let chunk = self.chunk_of(tile)?;
         self.load(ground, chunk);
         let label = self.pending[&chunk].labels.at(label::index(tile));
         (label != 0).then_some((chunk, label))
     }
 
-    fn allowed_node(&self, player: u32, node: Node, start: Node) -> bool {
+    pub(super) fn allowed_node(&self, player: u32, node: Node, start: Node) -> bool {
         let gate = self.pending[&node.0].gates[usize::from(node.1) - 1];
         let initial = self.pending[&start.0].gates[usize::from(start.1) - 1];
         if self.locked(gate) {
@@ -101,7 +101,7 @@ impl Regions {
         node == start || (gate.is_some() && gate == initial) || self.admits(player, gate)
     }
 
-    fn adjacent(
+    pub(super) fn adjacent(
         &mut self,
         ground: &dyn RegionGround,
         player: u32,

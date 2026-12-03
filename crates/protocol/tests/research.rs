@@ -40,7 +40,7 @@ fn center(research: Option<ProductionState>) -> GameplayBuildingState {
         food_remaining: None,
         production_queue: research.into_iter().collect(),
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),

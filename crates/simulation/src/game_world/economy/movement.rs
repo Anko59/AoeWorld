@@ -206,26 +206,67 @@ impl GameWorld {
                 self.config.move_speed_subunits_per_tick_denominator,
             );
         }
-        if kind == UnitKind::FishingShip {
+        let researched = economy.map_or(0, |p| p.researched);
+        let imported = economy.and_then(|seat| {
+            kind.is_imported()
+                .then(|| self.imported_unit_with_research(seat.player, kind, researched))
+                .flatten()
+        });
+        let stats = imported.map_or_else(
+            || {
+                economy.map_or_else(
+                    || crate::unit_combat(kind),
+                    |seat| self.base_unit_stats(seat.player, kind),
+                )
+            },
+            |(row, _)| &row.combat,
+        );
+        if kind == UnitKind::FishingShip && stats.speed_hundredths.is_none() {
             return (
                 u64::from(super::super::combat::FISHING_SHIP_SPEED_HUNDREDTHS)
                     * FIXED_SUBUNITS_PER_TILE as u64,
                 100 * u64::from(self.config.tick_hz),
             );
         }
-        let researched = economy.map_or(0, |p| p.researched);
-        let hundredths = super::super::combat::military::apply_movement_speed(
-            kind,
-            super::super::combat::unit_combat(kind).speed_hundredths,
-            economy.is_some_and(|p| p.age >= crate::Age::Feudal),
-            researched,
-        );
+        let hundredths = if let Some((row, known)) = imported {
+            stats.speed_hundredths.map(|speed| {
+                crate::civilisation::native_stat_value(
+                    &row.stat_effects,
+                    crate::civilisation::NativeUnitStat::Speed,
+                    known,
+                    i64::from(speed),
+                )
+                .max(0) as u32
+            })
+        } else {
+            super::super::combat::military::apply_movement_speed(
+                kind,
+                stats.speed_hundredths,
+                economy.is_some_and(|p| p.age >= crate::Age::Feudal),
+                researched,
+            )
+        };
         let hundredths = hundredths.map(|speed| {
-            if kind.is_naval() {
+            if imported.is_some() {
+                return speed;
+            }
+            let speed = if kind.is_naval() {
                 super::super::combat::military::naval_speed(kind, speed, researched)
             } else {
                 speed
+            };
+            if let Some(seat) = economy
+                && researched != 0
+            {
+                return crate::civilisation::native_stat_value(
+                    self.stock_unit_effects(seat.player, kind),
+                    crate::civilisation::NativeUnitStat::Speed,
+                    researched,
+                    i64::from(speed),
+                )
+                .max(0) as u32;
             }
+            speed
         });
         if let Some(hundredths) = hundredths {
             (

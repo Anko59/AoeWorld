@@ -186,6 +186,7 @@ pub(crate) fn prepare(root: &Path, directory: &Path) -> Result<String> {
         fs::create_dir_all(&target)?;
         publish(&target.join(format!("{name}.json")), &bytes)?;
     }
+    aoe_server::bake_package_provinces(directory, &package)?;
     publish(
         &directory.join(format!("{hash}.json")),
         &serde_json::to_vec(&package)?,

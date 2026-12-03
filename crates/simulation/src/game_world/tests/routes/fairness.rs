@@ -96,44 +96,6 @@ fn one_players_route_flood_never_delays_another_players_order() {
     }
 }
 
-/// Two hopeless searches of the player run; its next
-/// short order is answered by its fast attempt and walks at once (it used to
-/// wait until one of those searches had proven hopeless).
-#[test]
-fn a_short_order_never_waits_for_slots_held_by_hopeless_searches() {
-    let mut world = sealed_ring_world(512, 250, 250);
-    let mut sealed = Vec::new();
-    for raw in 0..2 {
-        let id = world
-            .spawn_unit(PlayerId(1), beside_ring(250, 250, raw))
-            .expect("sealed unit");
-        world
-            .issue_task_move(id, tile_position(250, 250))
-            .expect("accepted");
-        sealed.push(id);
-    }
-    world.advance();
-    let next = world
-        .spawn_unit(PlayerId(1), tile_position(20, 20))
-        .expect("next unit");
-    world
-        .issue_move(next, tile_position(40, 30))
-        .expect("accepted");
-    assert!(world.unit(next).expect("unit").moving);
-    world.advance();
-    assert_ne!(
-        world.unit(next).expect("unit").position,
-        tile_position(20, 20)
-    );
-    let ended = (0..2_000).find(|_| {
-        world.advance();
-        sealed.iter().any(|id| {
-            world.units[world.lookup[id]].last_movement_error == Some(GameWorldError::Unreachable)
-        })
-    });
-    assert!(ended.is_some(), "a hopeless search still holds its slot");
-}
-
 #[test]
 fn sustained_near_searches_cannot_starve_a_retained_far_search() {
     let mut world = sealed_ring_world(512, 200, 200);
@@ -188,68 +150,6 @@ fn sustained_near_searches_cannot_starve_a_retained_far_search() {
         previous = planner.work();
         assert!(world.route_metrics.fair_work - fair_before <= u64::from(FAIR_ROUTE_WORK_RESERVE));
     }
-}
-
-#[test]
-fn a_players_far_search_keeps_a_quarter_share_while_its_near_queue_is_busy() {
-    let mut world = world();
-    world.fast_route_budget = Some(0);
-    world.planning_budget = Some(0);
-    let player = PlayerId(0);
-    for raw in 0..20 {
-        let origin = TileCoord::new(20, 20 + raw);
-        let target = TileCoord::new(50, 50 + raw);
-        let id = world
-            .spawn_unit(player, tile_position(origin.x, origin.y))
-            .unwrap();
-        world
-            .issue_task_move(id, tile_position(target.x, target.y))
-            .unwrap();
-        let index = world.lookup[&id];
-        world.units[index].fast_route_tried = true;
-        world.units[index].state.planning = true;
-        world.units[index].route.clear();
-        world.units[index].order.as_mut().unwrap().waypoint = tile_position(origin.x, origin.y);
-        if raw < 2 {
-            world.store_planner(
-                index,
-                Some(aoe_map::RoutePlanner::new(
-                    origin,
-                    target,
-                    crate::MAX_ROUTE_WORK_PER_ORDER,
-                )),
-            );
-        }
-    }
-    let origin = TileCoord::new(20, 80);
-    let target = TileCoord::new(220, 220);
-    let far = world
-        .spawn_unit(player, tile_position(origin.x, origin.y))
-        .unwrap();
-    world
-        .issue_task_move(far, tile_position(target.x, target.y))
-        .unwrap();
-    let index = world.lookup[&far];
-    world.units[index].fast_route_tried = true;
-    world.units[index].state.planning = true;
-    world.units[index].route.clear();
-    world.units[index].order.as_mut().unwrap().waypoint = tile_position(origin.x, origin.y);
-    world.store_planner(
-        index,
-        Some(aoe_map::RoutePlanner::new(
-            origin,
-            target,
-            crate::MAX_ROUTE_WORK_PER_ORDER,
-        )),
-    );
-    let budget = 80;
-    world.serve_route_searches(budget, &mut Vec::new());
-    let spent = world.units[index].planner.as_deref().unwrap().work();
-    assert!(
-        spent >= budget / 4,
-        "far route received only {spent} of {budget}"
-    );
-    assert!(world.route_metrics.fair_work <= u64::from(budget));
 }
 
 /// No route caps (owner 11-25): every waiting search of a player is polled

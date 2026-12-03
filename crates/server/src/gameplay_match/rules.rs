@@ -17,6 +17,8 @@ pub enum MatchError {
     StartUnits,
     #[error(transparent)]
     World(#[from] GameWorldError),
+    #[error(transparent)]
+    Civilisation(#[from] aoe_simulation::civilisation::CivilisationError),
 }
 
 /// Startup extras must leave room for the standard four-unit kit in the
@@ -117,6 +119,7 @@ pub struct MatchRules {
     pub seed: Option<u64>,
     /// Optional local start anchors for reproducible scenario benchmarks.
     pub start_tiles: Option<Vec<TileCoord>>,
+    pub(super) civilisations: Vec<aoe_simulation::civilisation::CivilisationRules>,
 }
 
 impl MatchRules {
@@ -138,6 +141,7 @@ impl MatchRules {
             relic_victory: false,
             seed: None,
             start_tiles: None,
+            civilisations: Vec::new(),
         })
     }
 

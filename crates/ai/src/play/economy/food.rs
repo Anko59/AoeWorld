@@ -2,6 +2,7 @@
 //! then deer and boar, then farms once the land runs dry.
 use std::collections::{BTreeMap, BTreeSet};
 
+use aoe_sdk::rules::GatherSource;
 use aoe_sdk::{AnimalKind, BuildingKind, EntityId, Order, ResourceKind, UnitTask};
 
 use super::{
@@ -11,7 +12,6 @@ use super::{
 use crate::context::Context;
 use crate::geometry::{dist, nearest};
 use crate::play::{buildorder, constructor};
-use crate::roster::building_price;
 use crate::view::{Animal, Building, Tile, Unit};
 
 /// Sheep first, then berries (with a Mill beside them), then deer and boar,
@@ -19,6 +19,16 @@ use crate::view::{Animal, Building, Tile, Unit};
 pub fn send_to_food(ctx: &mut Context<'_>, villager: &Unit) -> Done<bool> {
     if let Some(sheep) = huntable(ctx, &[AnimalKind::Sheep], Some(villager.tile())) {
         return hunt(ctx, villager, &sheep);
+    }
+    let wild = &[AnimalKind::Deer, AnimalKind::Boar];
+    if !ctx.feudal()
+        && ctx.civilisation().is_some_and(|civ| {
+            civ.gather_multiplier(GatherSource::Hunt)
+                > civ.gather_multiplier(GatherSource::Resource(ResourceKind::Food))
+        })
+        && let Some(game) = huntable(ctx, wild, Some(villager.tile()))
+    {
+        return hunt(ctx, villager, &game);
     }
     if let Some(node) = best_node(ctx, villager, ResourceKind::Food) {
         if ctx.dropoff_distance(&node) > f64::from(ctx.config.dropoff_distance)
@@ -29,11 +39,7 @@ pub fn send_to_food(ctx: &mut Context<'_>, villager: &Unit) -> Done<bool> {
         gather(ctx, villager, &node)?;
         return Ok(true);
     }
-    let game = huntable(
-        ctx,
-        &[AnimalKind::Deer, AnimalKind::Boar],
-        Some(villager.tile()),
-    );
+    let game = huntable(ctx, wild, Some(villager.tile()));
     if let Some(game) = game {
         return hunt(ctx, villager, &game);
     }
@@ -246,7 +252,7 @@ fn send_to_farm(ctx: &mut Context<'_>, villager: &Unit) -> Done<bool> {
     if farms as f64 >= f64::from(cfg.farm_target).max(wanted) {
         return Ok(false);
     }
-    let cost = building_price(BuildingKind::Farm);
+    let cost = ctx.building_price(BuildingKind::Farm);
     let reserve = buildorder::farm_wood_reserve(ctx);
     if !ctx.can_afford([cost[0], cost[1] + reserve, cost[2], cost[3]]) {
         return Ok(false);

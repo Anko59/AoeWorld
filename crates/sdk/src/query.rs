@@ -9,6 +9,16 @@ use crate::{
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 
 impl World {
+    /// The unit the seat started with, whether or not it still lives.
+    pub fn primary_unit_id(&self) -> EntityId {
+        self.primary
+    }
+
+    /// Static rules supplied to this seat when it joined the match.
+    pub fn civilisation(&self) -> Option<&crate::rules::Civilisation> {
+        self.civilisation.as_deref()
+    }
+
     /// Relics and Monasteries the current subscription can see.
     pub fn diplomacy(&self) -> Option<&aoe_protocol::DiplomacyView> {
         // Diplomacy is match-wide. Changing the camera does not reset a stance.
@@ -88,6 +98,24 @@ impl World {
         self.units
             .values()
             .filter(|state| self.hostile(state.player))
+            .map(|state| self.wrap_unit(*state))
+            .filter(Unit::alive)
+            .collect()
+    }
+
+    /// Neutral contacts in the same fog-filtered view as enemy units. Combat
+    /// queries continue to exclude them, even if they are visible.
+    pub fn visible_neutrals(&self) -> Vec<Unit> {
+        use aoe_protocol::DiplomaticStance::Neutral;
+        let Some(view) = self.diplomacy() else {
+            return Vec::new();
+        };
+        if !view.seats.iter().any(|seat| seat.stance == Neutral) {
+            return Vec::new();
+        }
+        self.units
+            .values()
+            .filter(|state| view.stance(state.player) == Neutral)
             .map(|state| self.wrap_unit(*state))
             .filter(Unit::alive)
             .collect()

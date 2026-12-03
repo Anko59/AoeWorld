@@ -25,6 +25,12 @@ impl View for World {
     fn me(&self) -> Option<u16> {
         World::me(self).map(|player| player.0)
     }
+    fn civilisation(&self) -> Option<&aoe_sdk::rules::Civilisation> {
+        World::civilisation(self)
+    }
+    fn primary_unit_id(&self) -> Option<u32> {
+        Some(World::primary_unit_id(self).0)
+    }
     fn economy(&self) -> Option<Economy> {
         World::economy(self).map(Economy::from)
     }
@@ -48,6 +54,12 @@ impl View for World {
     }
     fn visible_enemies(&self) -> Vec<Unit> {
         World::visible_enemies(self)
+            .into_iter()
+            .map(Unit::from)
+            .collect()
+    }
+    fn visible_neutrals(&self) -> Vec<Unit> {
+        World::visible_neutrals(self)
             .into_iter()
             .map(Unit::from)
             .collect()
@@ -78,6 +90,12 @@ impl View for World {
     }
     fn land_known(&self, at: Tile) -> bool {
         World::land_known(self, coord(at))
+    }
+    fn land_revision(&self) -> u64 {
+        World::land_revision(self)
+    }
+    fn land_reachable(&self, from: Tile, to: Tile) -> bool {
+        World::land_reachable(self, coord(from), coord(to))
     }
     fn land_route(&self, from: Tile, to: Tile) -> Option<Vec<Tile>> {
         World::land_route(self, coord(from), coord(to))

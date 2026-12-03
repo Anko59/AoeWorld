@@ -52,13 +52,19 @@ pub(in crate::game_score) struct RouteTotals {
     pub stuck: u64,
     pub expired: u64,
     pub approached: u64,
+    /// Route searches that ended without a route, and the search work they spent, by the kind of
+    /// unit that asked (villager, soldier, siege, ship): wasted route work.
+    pub failed: [u64; 4],
+    pub failed_work: [u64; 4],
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Sample {
     pub tick: u64,
     pub units: u64,
+    pub castle_unique_units: u64,
     pub buildings: u64,
+    pub visible_tiles: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
     /// Movers waiting for a route, the 95th percentile of how long they had
@@ -72,10 +78,21 @@ pub(in crate::game_score) struct Sample {
     /// building).
     pub kills: u64,
     pub losses: u64,
+    /// Retaliation orders issued by Rust AI seats since the start.
+    pub counter_attacks: u64,
+    pub diplomacy_messages: u64,
+    pub diplomacy_flares: u64,
     /// Buildings whose id showed for the first time, since the start.
     pub buildings_born: u64,
+    /// Technologies completed by every seat since the match started.
+    pub technologies_researched: u64,
+    pub works_defences_repaired: u64,
+    pub navy_passengers_landed: u64,
     /// What the watch at the choke counts, in the staged scenarios; `None` elsewhere.
     pub choke: Option<ChokeTotals>,
+    /// The necks of the map watched, in a game played from a stage; `None` elsewhere.
+    #[serde(default)]
+    pub necks_watched: Option<u64>,
     /// Resident memory of the process now, MiB: wall-clock noise, not game.
     pub resident_mib: u64,
 }
@@ -104,7 +121,9 @@ pub(in crate::game_score) fn capture(
     Sample {
         tick: world.tick().0,
         units: census.units,
+        castle_unique_units: census.castle_unique_units,
         buildings: world.buildings().count() as u64,
+        visible_tiles: world.visible_tile_count(),
         villagers: census.villagers,
         idle_villagers: census.idle_villagers,
         waiting: census.waiting,
@@ -118,12 +137,37 @@ pub(in crate::game_score) fn capture(
             stuck: metrics.stuck,
             expired: metrics.expired,
             approached: metrics.approached,
+            failed: failed_by_kind(&metrics.attribution, |class| class.failed),
+            failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
         issuers,
         kills,
         losses,
+        counter_attacks: 0,
+        diplomacy_messages: world.diplomacy_messages_sent(),
+        diplomacy_flares: world.diplomacy_flares_sent(),
         buildings_born,
+        technologies_researched: world
+            .players()
+            .map(|seat| u64::from(seat.researched.count_ones()))
+            .sum(),
+        works_defences_repaired: world.works_defences_repaired(),
+        navy_passengers_landed: world.navy_passengers_landed(),
         choke: None,
+        necks_watched: None,
         resident_mib: memory()["rss_mib"].as_u64().unwrap_or(0),
     }
+}
+
+/// One number of the scheduler's route attribution, summed over the distances, for each kind of
+/// unit (`ROUTE_CATEGORIES`: villager, soldier, siege, ship).
+fn failed_by_kind(
+    attribution: &aoe_simulation::RouteAttribution,
+    value: fn(&aoe_simulation::RouteClass) -> u64,
+) -> [u64; 4] {
+    let mut out = [0; 4];
+    for (total, by_distance) in out.iter_mut().zip(&attribution.classes) {
+        *total = by_distance.iter().map(value).sum();
+    }
+    out
 }

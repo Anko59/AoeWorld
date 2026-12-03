@@ -24,6 +24,8 @@ const SUMMARY_LIMIT: usize = 140;
 pub(super) struct Beyond {
     pub scenario: String,
     pub window: String,
+    /// The row's path in `gates/benchmark/rows.json`, and its label.
+    pub path: String,
     pub number: String,
     pub base: String,
     pub branch: String,
@@ -52,6 +54,8 @@ pub(super) struct Verdicts {
     pub unchanged: usize,
     pub compared: bool,
     pub same_game: bool,
+    /// A key row is worse beyond its spread (`key_line`).
+    pub key_rows_worse: bool,
     pub summary: String,
 }
 
@@ -216,7 +220,8 @@ impl Tally {
         row: &Row,
         tolerance: Option<f64>,
     ) {
-        let Some(declare) = numbers::find(&row.path).and_then(|known| known.declare) else {
+        let Some(declare) = numbers::find(&row.path).and_then(|known| known.declare.as_deref())
+        else {
             return;
         };
         let rule = match tolerance {
@@ -231,6 +236,7 @@ impl Tally {
             self.beyond.push(Beyond {
                 scenario: scenario.to_owned(),
                 window: window.id.clone(),
+                path: row.path.clone(),
                 number: row.label(),
                 base: numbers::show(&row.path, row.base),
                 branch: numbers::show(&row.path, row.branch),
@@ -302,9 +308,41 @@ fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally) {
     }
 }
 
+/// The key rows worse beyond their spread in a compared window but `whole`, whether or not the
+/// game is the same (two counts of one game differ by less than 1%, never beyond the 5% floor).
+/// Counted costs are in `noisy` beside wall time; only the key ones among them are judged here.
+fn worse_key_rows(facts: &Facts<'_>) -> Vec<String> {
+    let mut worse = Vec::new();
+    for diff in facts.diffs.iter().filter(|d| d.status == Status::Compared) {
+        for window in diff.windows.iter().filter(|window| window.id != "whole") {
+            for row in window.changed.iter().chain(&window.noisy).filter(|row| {
+                numbers::find(&row.path).is_some_and(|known| known.key)
+                    && matches!(row.direction(), Direction::Worse | Direction::Neither)
+                    && (facts.spread.tolerance(&diff.id, &window.id, &row.path)).beyond(row)
+            }) {
+                // A key row with no better side (fights) is flagged when it moves either way.
+                let moved = if row.direction() == Direction::Neither {
+                    " (moved)"
+                } else {
+                    ""
+                };
+                worse.push(format!("{}{moved}", describe(&diff.id, window, row)));
+            }
+        }
+    }
+    worse
+}
+
 fn summary(v: &Verdicts, branch_only: Option<&str>) -> String {
+    let key = if !v.compared || v.crashed || !v.determinism_holds {
+        ""
+    } else if v.key_rows_worse {
+        "; key rows worse"
+    } else {
+        "; no key row worse"
+    };
     let text = if v.crashed {
-        "informational: the game score crashed on this branch".to_owned()
+        "informational: a real-map game crashed on this branch".to_owned()
     } else if !v.determinism_holds {
         "informational: runs at different worker counts played different games".to_owned()
     } else if let Some(why) = branch_only {
@@ -321,7 +359,7 @@ fn summary(v: &Verdicts, branch_only: Option<&str>) -> String {
             v.moved, v.worse, v.explained
         )
     };
-    text.chars().take(SUMMARY_LIMIT).collect()
+    format!("{text}{key}").chars().take(SUMMARY_LIMIT).collect()
 }
 
 pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
@@ -360,6 +398,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     v.explained = tally.explained;
     v.improved = tally.improved.len();
     v.beyond = tally.beyond;
+    let worse_keys = worse_key_rows(facts);
     if v.same_game {
         v.lines.push(format!(
             "**same game**: every number of every compared window is the merge base's ({} numbers)",
@@ -371,6 +410,19 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
             "**different game**: {} numbers moved, {beyond} beyond their usual spread (one seed per scenario; the spread is measured across seeds on `dev`, docs/scale/game-score.md)",
             v.moved
         ));
+    }
+    if v.compared {
+        v.key_rows_worse = !worse_keys.is_empty();
+        v.lines.push(match v.key_rows_worse {
+            false => format!(
+                "**no key row worse** beyond its spread ({} key rows, gates/benchmark/rows.json)",
+                numbers::keys().len()
+            ),
+            true => format!(
+                "**key rows worse** beyond their spread: {}",
+                worse_keys.join("; ")
+            ),
+        });
     }
     match facts.crash {
         Some(text) => v.lines.push(format!("crash: {text}")),
@@ -411,7 +463,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
     for (declaration, used) in facts.declarations.iter().zip(&tally.used) {
         if numbers::by_declaration(&declaration.number).is_none() {
             v.lines.push(format!(
-                "a declaration names no number the game score knows: `{}` (the names: {})",
+                "a declaration names no row of gates/benchmark/rows.json: `{}` (the names: {})",
                 declaration.line(),
                 numbers::declarable().join(", ")
             ));

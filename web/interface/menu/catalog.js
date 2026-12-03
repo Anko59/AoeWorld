@@ -62,3 +62,43 @@ export const actorKinds = [...trainingKinds, ...buildingKinds, 'Sheep', 'Deer', 
 
 export const price = amounts => amounts.map((amount, index) =>
   amount ? amount + ' ' + ['food', 'wood', 'gold', 'stone'][index] : '').filter(Boolean).join(' · ');
+
+const native = [new Map(), new Map(), new Map()];
+const nativeKind = (group, code) => ['NativeUnit', 'NativeBuilding', 'NativeTech'][group] + code;
+export const unitKind = code => trainingKinds[code] ?? nativeKind(0, code);
+export const buildingKind = code => buildingKinds[code] ?? nativeKind(1, code);
+export const actorKind = code => code >= 1280 ? buildingKind(code - 1280) :
+  code >= 1024 ? unitKind(code - 1024) : actorKinds[code];
+export const isBuilding = kind => buildingKinds.includes(kind) || kind?.startsWith('NativeBuilding');
+export const isUnit = kind => trainingKinds.includes(kind) || kind?.startsWith('NativeUnit');
+export const nativeEntry = (group, code) => native[group].get(code);
+export const techTitle = code => techKinds[code] ? techName(techKinds[code]) : nativeEntry(2, code)?.name ?? 'Civilisation upgrade';
+export const techArt = code => techIds[code] ?? nativeEntry(2, code)?.id ?? -1;
+
+const nativeCatalogListeners = new Set();
+export function onNativeCatalog(listener) { nativeCatalogListeners.add(listener); }
+
+export function installNative(rows) {
+  for (const [group, entries] of native.entries()) {
+    for (const code of entries.keys()) {
+      const kind = nativeKind(group, code);
+      delete names[kind];
+      delete portraitIds[kind];
+    }
+    entries.clear();
+  }
+  for (const [group, code, id, f, w, g, s, flag, name] of rows) {
+    const kind = nativeKind(group, code);
+    names[kind] = name;
+    portraitIds[kind] = id;
+    native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name });
+  }
+  for (const listener of nativeCatalogListeners) listener();
+}
+
+export function updateNativePrices(rows) {
+  for (let i = 0; i < rows.length; i += 6) {
+    const entry = native[rows[i]]?.get(rows[i + 1]);
+    if (entry) entry.cost = [rows[i + 2], rows[i + 3], rows[i + 4], rows[i + 5]];
+  }
+}

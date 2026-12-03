@@ -198,13 +198,21 @@ impl GameWorld {
         // Only the player's own buildings of the kinds that house people,
         // through the per-kind index: walls, roads and farms (most of a big
         // kingdom) were summed at zero on every placement.
-        let cap = super::buildings::BUILDING_RULES
+        let built_in = super::buildings::BUILDING_RULES
             .iter()
-            .filter(|rules| rules.population_support > 0)
-            .flat_map(|rules| {
-                self.player_buildings_of(player, rules.kind)
+            .map(|rules| (rules.kind, rules.population_support));
+        let imported = self
+            .civilisation_rules(player)
+            .into_iter()
+            .flat_map(|rules| rules.imported_buildings())
+            .map(|(kind, row)| (kind, row.population_support));
+        let cap = built_in
+            .chain(imported)
+            .filter(|&(_, capacity)| capacity > 0)
+            .flat_map(|(kind, capacity)| {
+                self.player_buildings_of(player, kind)
                     .filter(|building| building.is_complete())
-                    .map(|_| u32::from(rules.population_support))
+                    .map(move |_| u32::from(capacity))
             })
             .fold(0_u32, u32::saturating_add);
         if let Some(state) = self.economy.players.get_mut(&player) {
@@ -311,10 +319,14 @@ impl GameWorld {
         };
         // Put the scout first in the shared allocator so the existing client's
         // primary unit and default unit id remain the scout.
-        let scout = self.spawn_kind(player, UnitKind::Scout, position(scout_tile)?)?;
+        let kind = self
+            .civilisation_rules(player)
+            .map_or(UnitKind::Scout, |rules| rules.starting_scout());
+        let scout = self.spawn_kind(player, kind, position(scout_tile)?)?;
         self.place_town_center(player, origin)?;
+        let stockpile = self.civilisation_starting_stockpile(player);
         if let Some(state) = self.economy.players.get_mut(&player) {
-            state.stockpile = VILLAGE_RULES.starting_stockpile;
+            state.stockpile = stockpile;
             state.clear_funded_shortage();
         }
         for tile in perimeter
@@ -411,4 +423,4 @@ impl GameWorld {
 }
 
 mod geometry;
-pub(crate) use geometry::{adjacent, distance_squared, perimeter, position, rects_overlap};
+pub(crate) use geometry::{adjacent, distance_squared, perimeter, position};

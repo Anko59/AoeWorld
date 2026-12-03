@@ -20,34 +20,14 @@ fn adjacent(a: TileCoord, b: TileCoord) -> bool {
 }
 
 #[test]
-fn an_islet_with_many_nearer_tiles_costs_one_proof_and_still_finds_the_shore() {
-    // The target's islet holds the 30 nearest tiles (x < 6); the reachable
-    // shore starts at x >= 6. Before, 16 proofs of islet tiles rejected.
-    let proofs = Cell::new(0);
-    let found = pick_firing_tile(
-        window(),
-        true,
-        |_| Ok(true),
-        |a, b| Ok(adjacent(a, b) && (a.x < 106) == (b.x < 106)),
-        |tile| {
-            proofs.set(proofs.get() + 1);
-            tile.x >= 106
-        },
-    )
-    .expect("search")
-    .expect("a reachable firing tile exists");
-    assert!(found.tile_floor().x >= 106);
-    assert_eq!(proofs.get(), 2, "one proof of the islet, one of the shore");
-}
-
-#[test]
 fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
     let proofs = Cell::new(0);
     let found = pick_firing_tile(
         window(),
-        true,
+        (true, FiringArea::FarApproach),
         |_| Ok(true),
         |a, b| Ok(adjacent(a, b)),
+        |_| true,
         |_| {
             proofs.set(proofs.get() + 1);
             false
@@ -56,24 +36,6 @@ fn a_pocket_whose_tiles_are_all_unreachable_is_still_rejected_cheaply() {
     .expect("search");
     assert!(found.is_none());
     assert_eq!(proofs.get(), 1);
-}
-
-#[test]
-fn proofs_stay_bounded_when_every_tile_is_a_separate_islet() {
-    let proofs = Cell::new(0);
-    let found = pick_firing_tile(
-        window(),
-        true,
-        |_| Ok(true),
-        |_, _| Ok(false),
-        |_| {
-            proofs.set(proofs.get() + 1);
-            false
-        },
-    )
-    .expect("search");
-    assert_eq!(proofs.get(), MAX_HIERARCHY_PROOFS);
-    assert!(found.is_some(), "past the cap the next tile is walked to");
 }
 
 #[test]

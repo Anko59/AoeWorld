@@ -56,13 +56,16 @@
       "effect": "harness",
       "globs": [
         ".github/workflows/nightly.yml", ".github/workflows/weekly.yml",
-        ".github/workflows/game-map.yml", ".github/workflows/e2e-repeat.yml",
+        ".github/workflows/e2e-repeat.yml",
         ".github/workflows/cache-trim.yml", ".github/workflows/post-push.yml",
-        ".github/workflows/dev-status.yml",
+        ".github/workflows/dev-status.yml", ".github/workflows/benchmark-nightly.yml",
+        ".github/workflows/benchmark-leg.yml",
         ".github/CODEOWNERS", ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"
       ]
     },
     { "effect": "reads", "globs": ["gates/movement-caps.json"] },
+    { "effect": "reads", "globs": ["gates/benchmark/**"], "jobs": ["game-score"] },
+    { "effect": "reads", "globs": ["gates/e2e-tiers.json"], "jobs": ["e2e"] },
     {
       "effect": "everything",
       "globs": [

@@ -1,5 +1,6 @@
 //! One decision's view: the world, the budget and the order helpers
 //! (`ai/aoe_ai/context.py`).
+mod civilisation;
 mod land;
 mod manager;
 
@@ -11,7 +12,6 @@ use aoe_sdk::{Age, BuildingKind, EntityId, Event, Order, ResourceKind, UnitKind}
 use crate::blackboard::{Blackboard, Settlements, Tracked, slot};
 use crate::config::Config;
 use crate::geometry::{clamp_tile, dist};
-use crate::roster::{land_soldier, profile, warship};
 use crate::seat::Seat;
 use crate::view::{Building, Economy, Node, Tile, Unit, View};
 
@@ -109,14 +109,16 @@ pub struct Context<'a> {
     pub hold_town_center: bool,
     pub saving_castle: bool,
     pub hold_military_training: bool,
-    /// Producer IDs held for research this decision.
+    /// Producers held for research or already given a Castle opening order.
     pub draining: BTreeSet<u32>,
     pub production_drain: bool,
     /// Units that already got an order this decision.
     pub busy: BTreeSet<u32>,
+    pub scout_intercept_target: Option<u32>,
     resources: [Option<Vec<Node>>; 4],
     spots: [Option<Vec<Tile>>; 4],
     land_routes: BTreeMap<(Tile, Tile), Option<Vec<Tile>>>,
+    land_checks: BTreeMap<(Tile, Tile), bool>,
     land_queries: u32,
     pub land_query_limit: u32,
     site_queries: u32,
@@ -125,6 +127,7 @@ pub struct Context<'a> {
     pub centers: Vec<Tile>,
     pub reserved_workers: BTreeSet<u32>,
     lines: OnceCell<Lines>,
+    specialists: [OnceCell<Option<BuildingKind>>; 4],
 }
 
 impl<'a> Context<'a> {
@@ -147,12 +150,7 @@ impl<'a> Context<'a> {
             .as_ref()
             .is_some_and(|e| matches!(e.age, Age::Castle | Age::Imperial));
         let late_economy = castle && villagers.len() >= config.late_economy_min_villagers;
-        let scouts = units
-            .iter()
-            .filter(|u| u.kind == UnitKind::Scout)
-            .cloned()
-            .collect();
-        let military: Vec<&Unit> = units.iter().filter(|u| land_soldier(u.kind)).collect();
+        let (scouts, military) = civilisation::scouts_and_army(world, &units);
         let led = military
             .iter()
             .filter(|u| u.commanded_by.is_some())
@@ -216,7 +214,7 @@ impl<'a> Context<'a> {
         let army_ids: BTreeSet<u32> = army.iter().filter(|u| u.alive).map(|u| u.id).collect();
         board.marched.retain(|i, _| army_ids.contains(i));
         board.march_sent.retain(|i, _| army_ids.contains(i));
-        board.land_failures.retain(|_, until| *until > tick);
+        land::refresh_memory(board, world, tick);
         Self {
             world,
             events,
@@ -243,9 +241,11 @@ impl<'a> Context<'a> {
             draining: BTreeSet::new(),
             production_drain: false,
             busy: BTreeSet::new(),
+            scout_intercept_target: None,
             resources: Default::default(),
             spots: Default::default(),
             land_routes: BTreeMap::new(),
+            land_checks: BTreeMap::new(),
             land_queries: 0,
             land_query_limit: config.land_queries_per_decision,
             site_queries: 0,
@@ -254,6 +254,7 @@ impl<'a> Context<'a> {
             centers,
             reserved_workers,
             lines: OnceCell::new(),
+            specialists: Default::default(),
         }
     }
 
@@ -389,26 +390,30 @@ impl<'a> Context<'a> {
             for unit in soldiers {
                 kinds.add(unit.kind, 1);
             }
-            for unit in self.units.iter().filter(|u| u.alive && warship(u.kind)) {
+            for unit in self
+                .units
+                .iter()
+                .filter(|u| u.alive && self.warship(u.kind))
+            {
                 kinds.add(unit.kind, 1);
             }
             for building in &self.buildings {
                 if building.queue_length > 0 {
                     for kind in &building.queued_units {
-                        if land_soldier(*kind) || warship(*kind) {
+                        if self.land_soldier(*kind) || self.warship(*kind) {
                             kinds.add(*kind, 1);
                         }
                     }
                 }
                 for (_, kind, hp, _) in &building.garrison {
-                    if *hp > 0 && land_soldier(*kind) {
+                    if *hp > 0 && self.land_soldier(*kind) {
                         kinds.add(*kind, 1);
                     }
                 }
             }
             let mut lines = Lines::default();
             for (kind, count) in kinds.iter() {
-                lines.add(profile(kind).line, count);
+                lines.add(self.unit_profile(kind).line, count);
             }
             lines
         })

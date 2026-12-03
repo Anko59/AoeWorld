@@ -23,11 +23,9 @@ impl Economy {
             for n in [d.center.x, d.center.y] {
                 h.update(&n.to_le_bytes());
             }
-            h.update(&[
-                u8::from(d.development),
-                d.status.focus as u8,
-                u8::from(d.census),
-            ]);
+            h.update(&[u8::from(d.network_dirty), u8::from(d.census)]);
+            h.update(&d.status.settings.percentages());
+            h.update(&d.next_work.to_le_bytes());
             h.update(&(d.members.len() as u64).to_le_bytes());
             for unit in &d.members {
                 h.update(&unit.0.to_le_bytes());
@@ -80,6 +78,12 @@ impl Economy {
             if let Some(t) = d.hot {
                 h.update(&t.x.to_le_bytes());
                 h.update(&t.y.to_le_bytes());
+            }
+            if let Some((at, toward)) = d.border {
+                h.update(b"crossing");
+                for n in [at.x, at.y, toward.x, toward.y] {
+                    h.update(&n.to_le_bytes());
+                }
             }
             h.update(&(d.refused.len() as u64).to_le_bytes());
             for (tile, until) in &d.refused {

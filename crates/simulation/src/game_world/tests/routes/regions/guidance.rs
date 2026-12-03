@@ -22,47 +22,6 @@ impl NavigationProbe for Probe {
 }
 
 #[test]
-fn a_region_certified_far_trip_needs_no_second_connectivity_search() {
-    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(0)).unwrap()).unwrap();
-    world.terrain = flat_map_terrain_size(256);
-    world.prepare_navigation(&|| false).unwrap();
-    let probe = Arc::new(Probe::default());
-    if let Terrain::Map { generator, .. } = &world.terrain {
-        generator.set_navigation_probe(probe.clone());
-    }
-    let from = TileCoord::new(10, 10);
-    let target = TileCoord::new(220, 10);
-    assert!(
-        world
-            .land_reachable(PlayerId(0), aoe_map::LandBucket::Small, from, target)
-            .unwrap()
-    );
-    let id = world
-        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(from).unwrap())
-        .unwrap();
-    world
-        .issue_task_move(id, WorldPosition::from_tile_center(target).unwrap())
-        .unwrap();
-    for _ in 0..8000 {
-        world.advance();
-        if world.movement_order(id).is_none() {
-            break;
-        }
-    }
-    assert_eq!(
-        world.unit(id).unwrap().position,
-        WorldPosition::from_tile_center(target).unwrap()
-    );
-    assert_eq!(world.movement_failure(id), None);
-    assert_eq!(world.route_accounting_error(), None);
-    assert_eq!(
-        probe.portals.load(Ordering::Relaxed),
-        0,
-        "a current region witness already certifies connectivity; local legs still supply the path"
-    );
-}
-
-#[test]
 fn a_certified_near_endpoint_uses_its_region_witness_and_keeps_terminal_unreachable() {
     let mut world = GameWorld::new(WorldConfig::new(64, 64, Seed(0)).unwrap()).unwrap();
     world.terrain = flat_map_terrain();

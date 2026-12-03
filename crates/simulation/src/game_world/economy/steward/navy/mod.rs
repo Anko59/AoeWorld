@@ -1,11 +1,12 @@
 //! Bounded coastal knowledge and a separate fleet, sharing domain work limits.
 use super::{STEWARD_RULES, StewardWork, rules::Budget, snapshot::Snapshot};
-use crate::{GameWorld, Terrain, TileVisibility, UnitKind, UnitTask};
+use crate::{BuildingKind, GameUnit, GameWorld, Terrain, TileVisibility, UnitKind, UnitTask};
 use aoe_core::{EntityId, WorldPosition};
 use aoe_map::{ObjectKind, ResourceNode};
 use std::collections::BTreeSet;
 mod docks;
 mod ships;
+mod traps;
 
 const KNOWN_FISH: usize = 8;
 
@@ -18,6 +19,15 @@ pub(super) struct Fleet {
 }
 
 impl Fleet {
+    pub(super) fn view(&self) -> Self {
+        Self {
+            ships: BTreeSet::new(),
+            fish: self.fish.clone(),
+            after: self.after,
+            site_after: self.site_after,
+        }
+    }
+
     pub(super) fn update_hash(&self, h: &mut blake3::Hasher) {
         h.update(&(self.ships.len() as u64).to_le_bytes());
         for id in &self.ships {
@@ -84,6 +94,7 @@ impl GameWorld {
                 && matches!(boat.task, UnitTask::Idle | UnitTask::Carrying)
                 && !self.economy.gatherers.contains_key(&boat.id)
                 && !self.economy.garrison_orders.contains_key(&boat.id)
+                && !self.economy.builders.contains_key(&boat.id)
             {
                 self.economy.stewards.manual.remove(&boat.id);
             }
@@ -101,6 +112,7 @@ impl GameWorld {
                 && matches!(u.task, UnitTask::Idle | UnitTask::Carrying)
         }) && !self.economy.garrison_orders.contains_key(&id)
             && !self.economy.gatherers.contains_key(&id)
+            && !self.economy.builders.contains_key(&id)
             && !self.economy.stewards.manual.contains(&id)
     }
 }

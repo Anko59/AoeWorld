@@ -1,5 +1,5 @@
 import { frame, FRAME_SPECS } from '/interface/panel-frame.js';
-import { portraitIds, trainingKinds, techIds } from '/interface/menu/catalog.js';
+import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
 const pageImages = new Map(), sprites = new Map();
@@ -19,17 +19,48 @@ function cropCanvas(art, region, size) {
 }
 
 export function kindSprite(kind, size = 64) {
-  const key = `${kind}:${size}`;
+  const id = portraitIds[kind];
+  const key = `${id}:${size}`;
   if (!sprites.has(key)) {
-    const sprite = cropCanvas(catalog?.units?.[portraitIds[kind]], undefined, [size, size]);
+    const sprite = cropCanvas(catalog?.units?.[id], undefined, [size, size]);
     if (sprite) sprites.set(key, sprite);
   }
   return sprites.get(key) ?? null;
 }
 
+// Prepare the small map portraits while each sheet is decoded. Firefox can
+// discard idle image pixels, so drawing that sheet on a later zoom would put a
+// full atlas decode inside the animation callback.
+async function prepareMapPortraits(data, imported) {
+  const pages = new Map();
+  const enqueue = (id, size) => {
+    const art = data.units?.[id];
+    if (!art) return;
+    if (!pages.has(art.page)) pages.set(art.page, new Map());
+    pages.get(art.page).set(`${id}:${size}`, [size, art]);
+  };
+  for (const kind of trainingKinds) enqueue(portraitIds[kind], 64);
+  for (const kind of buildingKinds) enqueue(portraitIds[kind], 96);
+  for (const id of Object.keys(imported ?? {})) enqueue(id, 64);
+  for (const [page, portraits] of pages) {
+    await pageImages.get(page).decode();
+    for (const [key, [size, art]] of portraits) {
+      const sprite = cropCanvas(art, undefined, [size, size]);
+      if (sprite) sprites.set(key, sprite);
+    }
+  }
+}
+
 export const panelCrop = (role, region) => cropCanvas(catalog?.panels?.[role], region)?.toDataURL() ?? '';
+
+async function panelUrl(role) {
+  const canvas = cropCanvas(catalog?.panels?.[role]);
+  if (!canvas) return null;
+  const blob = await new Promise(resolve => canvas.toBlob(resolve));
+  return blob && URL.createObjectURL(blob);
+}
 const fallback = name => `<svg class="icon fallback-icon" aria-hidden="true"><use href="/interface/icons.svg#${name}"></use></svg>`;
-const validArt = art => art && /^(?:buildings\/)?[\w-]+\.(png|svg)$/.test(art.page)
+const validArt = art => art && /^(?:(?:buildings|civilisations)\/)?[\w-]+\.(png|svg)$/.test(art.page)
   && ['x','y','width','height','page_width','page_height'].every(key => Number.isInteger(art[key]) && art[key]>=0)
   && art.width>0 && art.height>0 && art.page_width<=2048 && art.page_height<=2048
   && art.x+art.width<=art.page_width && art.y+art.height<=art.page_height;
@@ -54,11 +85,12 @@ export function icon(group, id, symbol='villager', alt=-1, tint='') {
   return `<span class="art-icon" data-ui-group="${group}" data-ui-id="${id}" data-ui-alt="${alt}"${style}>${validArt(art)?original(art):fallback(symbol)}</span>`;
 }
 export function entityIcon(kind, tint) {
+  if (!kind) return icon('units', -1, 'soldier');
   if (kind==='Bridge') return icon('commands','build','towncenter');
   if (kind === 'Road') return icon('commands', 'repair', 'build');
   const symbol = kind === 'Villager' ? 'villager' : kind.includes('Ship') || kind.includes('Galley') ? 'ship'
-    : trainingKinds.includes(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
-  return icon('units', portraitIds[kind] ?? -1, symbol, -1, trainingKinds.includes(kind) ? (tint ?? playerTint()) : '');
+    : isUnit(kind) ? 'soldier' : ['Sheep', 'Deer', 'Boar', 'Wolf'].includes(kind) ? 'animal' : 'towncenter';
+  return icon('units', portraitIds[kind] ?? -1, symbol, -1, isUnit(kind) ? (tint ?? playerTint()) : '');
 }
 // Officers use imported hero portraits only; absent art is never substituted.
 export function squadIcon(kind) {
@@ -96,21 +128,32 @@ export function initArt() {
   for (const [selector,kind] of [['#idle-villagers>.icon','Villager'],['#idle-military>.icon','Militia'],['#town-center>.icon','TownCenter']]) {
     const node=document.querySelector(selector);if(node)node.outerHTML=entityIcon(kind);
   }
-  Promise.all(['interface.json','buildings/interface.json'].map(path =>
+  Promise.all(['interface.json','buildings/interface.json','civilisations/interface.json'].map(path =>
     fetch(`/asset-pack/${path}`).then(response => response.ok?response.json():null).catch(() => null)
-  )).then(async ([base, overlay]) => {
-    if (!base && !overlay) return;
+  )).then(async ([base, overlay, civilisations]) => {
+    if (!base && !overlay && !civilisations) return;
     const data=base ?? {};
-    for (const group of ['units','technologies','commands','resources','panels']) if (overlay?.[group])
-      data[group]={...data[group],...Object.fromEntries(
-        Object.entries(overlay[group]).map(([id,art]) => [id,{...art,page:`buildings/${art.page}`}])
-      )};
+    for (const [pack, prefix, groups] of [
+      [overlay, 'buildings', ['units','technologies','commands','resources','panels']],
+      [civilisations, 'civilisations', ['units']],
+    ]) for (const group of groups) if (pack?.[group])
+        data[group]={...data[group],...Object.fromEntries(
+          Object.entries(pack[group]).map(([id,art]) => [id,{...art,page:`${prefix}/${art.page}`}])
+        )};
     const arts=Object.values(data).flatMap(group => Object.values(group));
     if (!arts.length || !arts.every(validArt)) return;
     await Promise.all([...new Set(arts.map(art=>art.page))].map(page=>new Promise((resolve,reject)=>{
       const image=new Image(); image.onload=()=>{pageImages.set(page,image);resolve();}; image.onerror=reject; image.src=`/asset-pack/${page}`;
     })));
+    await prepareMapPortraits(data, civilisations?.units);
     catalog=data;
+    const buttonFace = await panelUrl('button');
+    if (buttonFace) document.documentElement.style.setProperty('--ui-button-image', `url('${buttonFace}')`);
+    const setup = document.getElementById('skirmish-form');
+    if (setup) {
+      const setupFrame = await panelUrl('portrait');
+      if (setupFrame) setup.style.setProperty('--ui-setup-frame', 'url("' + setupFrame + '")');
+    }
     hydrate();
     const sliders = ['track', 'fill', 'thumb', 'thumb-hover', 'thumb-active'];
     const crops = sliders.map(role => panelCrop('slider-' + role));
@@ -119,17 +162,20 @@ export function initArt() {
       document.getElementById('bottom-panel').dataset.sliderArt = 'native';
     }
     artDone();
-    const menu = cropCanvas(catalog.panels?.['menu-background']);
-    if (menu) {
-      // The full crop exceeds Chromium's CSS custom-property text limit.
-      const blob = await new Promise(resolve => menu.toBlob(resolve));
-      if (blob) document.documentElement.style.setProperty('--ui-menu-image', `url('${URL.createObjectURL(blob)}')`);
+    const [flag, mask] = await Promise.all(['garrison-flag', 'garrison-flag-mask'].map(panelUrl));
+    if (flag && mask) {
+      document.documentElement.style.setProperty('--garrison-art', `url('${flag}')`);
+      document.documentElement.style.setProperty('--garrison-mask', `url('${mask}')`);
+      document.documentElement.dataset.nativeGarrisonFlag = '';
     }
-    for (const [role, key] of [['attack','attack'],['build','build-cursor'],['garrison','garrison']]) {
+    const menu = await panelUrl('menu-background');
+    if (menu) document.documentElement.style.setProperty('--ui-menu-image', `url('${menu}')`);
+    for (const [role, key] of [['attack','attack'],['build','build-cursor'],['garrison','garrison-cursor'],['relic-pickup','relic-pickup-cursor']]) {
       const art = catalog.commands?.[key];
       if (art?.width > 64 || art?.height > 64) continue;
       const cursor = cropCanvas(art);
-      if (cursor) document.documentElement.style.setProperty(`--cursor-${role}`, `url('${cursor.toDataURL()}') 0 0`);
+      const fallback = role === 'relic-pickup' ? ', grab' : role === 'garrison' ? ', pointer' : '';
+      if (cursor) document.documentElement.style.setProperty(`--cursor-${role}`, `url('${cursor.toDataURL()}') 0 0${fallback}`);
     }
     const style = document.documentElement.dataset.interfaceStyle ?? 'western';
     const hasTop = paintBackground('top-bar', catalog.panels?.[`${style}-top`]);
@@ -144,12 +190,6 @@ export function initArt() {
     // The native minimap frame is a 2:1 rhombus, the isometric projection itself.
     if (native && !document.getElementById('minimap').classList.contains('expanded')) document.getElementById('minimap-map').setAttribute('preserveAspectRatio','none');
     paintBackground('selection-portrait', catalog.panels?.portrait);
-    const button=catalog.panels?.button;
-    if (validArt(button)) {
-      const crop=background(button), style=document.documentElement.style;
-      style.setProperty('--ui-button-image',crop.image); style.setProperty('--ui-button-size',crop.size);
-      style.setProperty('--ui-button-position',crop.position);
-    }
     document.documentElement.dataset.interfaceArt=native && hasTop ? 'original' : 'icons';
   }).catch(()=>{ /* A missing local pack retains the complete SVG interface. */ });
 }

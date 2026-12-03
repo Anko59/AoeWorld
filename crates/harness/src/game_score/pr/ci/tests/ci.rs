@@ -51,20 +51,24 @@ fn the_run_is_linked_when_the_workflow_names_it() {
 }
 
 #[test]
-fn without_a_map_the_section_says_so_and_stays_one_block_of_the_comment() {
+fn a_game_not_played_says_so_and_stays_one_block_of_the_comment() {
     let section = unavailable(
         Some("[run 7](https://github.com/o/r/actions/runs/7)"),
         "no cache",
     );
     assert!(section.starts_with(GAME_BEGIN));
     assert!(section.ends_with(&format!("{GAME_END}\n")));
-    assert!(section.contains("The `game-score` job of [run 7]"));
-    assert!(section.contains("**map unavailable**"));
+    assert!(section.contains("The real-map games of [run 7]"));
+    assert!(section.contains("**not played**"));
+    assert!(
+        !section.contains("map unavailable"),
+        "the list, not the map, is what is missing"
+    );
     assert!(section.contains("(no cache)"));
     assert!(
         section.contains("/actions/runs/7"),
         "the other writer finds its run in it"
     );
     let alone = unavailable(None, "no cache");
-    assert!(alone.contains("The `game-score` job: **map unavailable**"));
+    assert!(alone.contains("The real-map games: **not played**"));
 }

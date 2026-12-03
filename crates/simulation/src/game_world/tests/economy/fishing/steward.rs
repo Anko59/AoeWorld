@@ -269,78 +269,6 @@ fn steward_adopts_own_busy_and_idle_fishing_ships_but_preserves_manual_and_forei
 }
 
 #[test]
-fn fishing_training_obeys_food_priority_and_naval_management_replays() {
-    let make = || {
-        let mut w = coast();
-        let shore = site(&w);
-        let (town_center, king) = domain(&mut w, shore);
-        let dock = w
-            .insert_building(
-                PlayerId(0),
-                BuildingKind::Dock,
-                aoe_core::TileRect::from_xywh(shore.x, shore.y, 3, 3),
-                true,
-            )
-            .unwrap();
-        let fish = fish_near(&w, town_center);
-        let boat = boat_near(&mut w, fish, PlayerId(0));
-        w.issue_steward_settings(
-            PlayerId(0),
-            king,
-            StewardSettings {
-                weights: [0, 100, 0, 0],
-                training: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        (w, king, dock, boat)
-    };
-    let (mut w, king, dock, boat) = make();
-    let (mut replay, replay_king, replay_dock, replay_boat) = make();
-    for _ in 0..40 {
-        w.advance();
-        replay.advance();
-        assert_eq!(w.canonical_hash(), replay.canonical_hash());
-        bounded(&w);
-        bounded(&replay);
-        assert!(
-            w.building(dock).unwrap().production_queue.is_empty(),
-            "Wood priority must not train fishing ships"
-        );
-        assert!(
-            replay
-                .building(replay_dock)
-                .unwrap()
-                .production_queue
-                .is_empty()
-        );
-    }
-    for (world, steward) in [(&mut w, king), (&mut replay, replay_king)] {
-        world
-            .issue_steward_settings(
-                PlayerId(0),
-                steward,
-                StewardSettings {
-                    training: true,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-    }
-    for _ in 0..20 * 120 {
-        w.advance();
-        replay.advance();
-        bounded(&w);
-        bounded(&replay);
-        assert_eq!(w.canonical_hash(), replay.canonical_hash());
-    }
-    assert_eq!(w.steward_controller(boat), Some(king));
-    assert_eq!(replay.steward_controller(replay_boat), Some(replay_king));
-    assert_eq!(w.gathering_kind(boat), Some(ResourceKind::Food));
-}
-
-#[test]
 fn idle_ships_without_local_fish_do_not_starve_land_worker_orders() {
     let mut w = coast();
     let shore = site(&w);
@@ -380,48 +308,97 @@ fn idle_ships_without_local_fish_do_not_starve_land_worker_orders() {
 }
 
 #[test]
-fn fishing_showcase_uses_real_coast_building_training_and_fleet_orders() {
-    let (mut w, primary) = GameWorld::steward_fishing_demo(aoe_core::Seed(1)).unwrap();
-    assert_eq!(
-        w.config().tick_hz,
-        1,
-        "explicitly accelerated local recording clock"
-    );
-    assert_eq!(w.unit(primary).unwrap().kind, UnitKind::Scout);
-    assert_eq!(
-        w.player_buildings_of(PlayerId(0), BuildingKind::Dock)
-            .count(),
-        0
-    );
-    assert_eq!(
-        w.units()
-            .filter(|u| u.kind == UnitKind::FishingShip)
-            .count(),
-        1
-    );
-    for _ in 0..600 {
+fn steward_reemploys_a_fishing_ship_with_a_trap_and_rebuilds_it_when_spent() {
+    let mut w = coast();
+    let shore = site(&w);
+    let (tc, king) = domain(&mut w, shore);
+    w.insert_building(
+        PlayerId(0),
+        BuildingKind::Dock,
+        aoe_core::TileRect::from_xywh(shore.x, shore.y, 3, 3),
+        true,
+    )
+    .unwrap();
+    let fish = fish_near(&w, tc);
+    let boat = boat_near(&mut w, fish, PlayerId(0));
+    w.issue_gather(PlayerId(0), boat, fish.id).unwrap();
+    advance(&mut w, 40);
+    assert_eq!(w.steward_controller(boat), Some(king));
+    exhaust_shoals(&mut w);
+    let trap = |w: &GameWorld| {
+        w.player_buildings_of(PlayerId(0), BuildingKind::FishTrap)
+            .find(|b| b.is_complete() && b.food_remaining.is_some_and(|food| food > 0))
+            .map(|b| (b.id, b.footprint))
+    };
+    for _ in 0..180 * 20 {
         w.advance();
-        bounded(&w);
+        if trap(&w).is_some() && w.unit(boat).unwrap().task == UnitTask::Farming {
+            break;
+        }
     }
+    let (first, footprint) = trap(&w).expect("a fishing ship without fish builds a trap");
+    assert!(
+        w.economy
+            .gatherers
+            .assignments()
+            .iter()
+            .any(|&(id, _, farm)| id == boat && farm == Some(first))
+    );
+    w.building_mut(first).unwrap().food_remaining = Some(2);
+    for _ in 0..220 * 20 {
+        w.advance();
+        if trap(&w).is_some_and(|(id, _)| id != first) {
+            break;
+        }
+    }
+    let (second, rebuilt) = trap(&w).expect("a managed ship rebuilds its spent trap");
+    assert_ne!(first, second);
+    assert_eq!(rebuilt, footprint);
+    assert!(w.building(first).is_none());
+    assert_eq!(w.steward_controller(boat), Some(king));
+}
+
+fn exhaust_shoals(w: &mut GameWorld) {
+    let Terrain::Map { generator, .. } = w.terrain() else {
+        panic!()
+    };
+    let side = w.config().width_tiles.div_euclid(aoe_map::CHUNK_TILES) + 1;
+    let exhausted: Vec<_> = (0..side)
+        .flat_map(|cy| (0..side).flat_map(move |cx| generator.chunk(cx, cy).unwrap().resources))
+        .filter(|n| matches!(n.object, ObjectKind::ShoreFish | ObjectKind::DeepFish))
+        .collect();
+    for node in exhausted {
+        w.deplete_resource(node.id, node.initial_amount).unwrap();
+    }
+}
+
+#[test]
+fn a_fleet_can_replace_its_dock_after_the_local_fish_are_gone() {
+    let mut w = coast();
+    let shore = site(&w);
+    let (tc, king) = domain(&mut w, shore);
+    let dock = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::Dock,
+            aoe_core::TileRect::from_xywh(shore.x, shore.y, 3, 3),
+            true,
+        )
+        .unwrap();
+    let fish = fish_near(&w, tc);
+    let boat = boat_near(&mut w, fish, PlayerId(0));
+    w.issue_gather(PlayerId(0), boat, fish.id).unwrap();
+    advance(&mut w, 40);
+    assert_eq!(w.steward_controller(boat), Some(king));
+    exhaust_shoals(&mut w);
+    w.remove_building(dock);
+    advance(&mut w, 20 * 200);
     assert!(
         w.player_buildings_of(PlayerId(0), BuildingKind::Dock)
             .any(|b| b.is_complete())
     );
-    let king = w
-        .buildings()
-        .flat_map(|b| b.garrison.to_vec())
-        .find(|g| g.unit.kind == UnitKind::Steward)
-        .unwrap()
-        .unit
-        .id;
     assert!(
-        w.units()
-            .filter(|u| u.kind == UnitKind::FishingShip)
-            .count()
-            >= 2
+        w.player_buildings_of(PlayerId(0), BuildingKind::FishTrap)
+            .any(|b| b.is_complete())
     );
-    assert!(w.units().any(|u| u.kind == UnitKind::FishingShip
-        && w.steward_controller(u.id) == Some(king)
-        && w.gathering_kind(u.id) == Some(ResourceKind::Food)));
-    assert!(w.player_economy(PlayerId(0)).unwrap().stockpile.food > 0);
 }

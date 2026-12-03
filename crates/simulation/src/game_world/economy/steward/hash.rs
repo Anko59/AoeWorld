@@ -107,9 +107,27 @@ impl Economy {
             }
             for (id, stall) in &home.stalls {
                 h.update(&id.0.to_le_bytes());
-                h.update(&stall.at.x.to_le_bytes());
-                h.update(&stall.at.y.to_le_bytes());
+                h.update(&stall.sample.at.x.to_le_bytes());
+                h.update(&stall.sample.at.y.to_le_bytes());
+                h.update(&[stall.sample.load.map_or(u8::MAX, |load| load.kind as u8)]);
+                h.update(
+                    &stall
+                        .sample
+                        .load
+                        .map_or(0, |load| load.amount)
+                        .to_le_bytes(),
+                );
+                h.update(&stall.sample.route_work.to_le_bytes());
+                if let Some((work, hp)) = stall.sample.construction {
+                    h.update(&[1]);
+                    h.update(&work.to_le_bytes());
+                    h.update(&hp.to_le_bytes());
+                } else {
+                    h.update(&[0]);
+                }
                 h.update(&stall.since.to_le_bytes());
+                h.update(&[u8::from(stall.stalled)]);
+                h.update(&stall.failed_at.unwrap_or(u64::MAX).to_le_bytes());
                 h.update(&[stall.strikes]);
                 h.update(
                     &stall

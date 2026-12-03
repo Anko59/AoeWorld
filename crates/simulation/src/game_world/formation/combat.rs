@@ -1,14 +1,10 @@
 use super::*;
-use crate::game_world::combat::tick::Goal;
+use crate::game_world::combat::{tick::Goal, unit_combat};
 use crate::game_world::unit_index::presence::{PRESENCE_CELL_TILES, cell_bit, cell_mask};
+use aoe_core::CombatStance;
 
 /// Ticks between an attack-move group's looks; groups are staggered by id.
 const ENGAGE_CADENCE: u64 = 4;
-/// Melee members one enemy unit can hold at once.
-const MELEE_SPOTS: usize = 8;
-/// Enemies with a melee spot left that a member weighs per look, nearest
-/// first: each costs a spot check, so the work stays per member.
-const TARGETS_PER_MEMBER: usize = 3;
 /// Shared contacts only expand the local pursuit window around each soldier.
 const GENERAL_CONTACT_RANGE: i64 = 12 * FIXED_SUBUNITS_PER_TILE as i64;
 
@@ -46,29 +42,13 @@ impl GameWorld {
             })
             .map(|(&id, _)| id)
             .collect::<Vec<_>>();
-        // Melee fighters already on each enemy, whoever released them: a man
-        // has eight spots around him, so more would only stand around him.
-        let mut fighting = BTreeMap::<EntityId, usize>::new();
-        for &id in self.combat.attackers.keys().filter(|_| !leaders.is_empty()) {
-            if let Some(unit) = self.unit(id)
-                && Self::uses_melee_position(unit.kind)
-                && let Some(target) = unit.attack_target
-            {
-                *fighting.entry(target).or_default() += 1;
-            }
-        }
         for leader in leaders {
-            self.engage_group(leader, &mut fighting, changed);
+            self.engage_group(leader, changed);
         }
         self.advance_resumes(changed);
     }
 
-    fn engage_group(
-        &mut self,
-        leader: EntityId,
-        fighting: &mut BTreeMap<EntityId, usize>,
-        changed: &mut Vec<EntityId>,
-    ) {
+    fn engage_group(&mut self, leader: EntityId, changed: &mut Vec<EntityId>) {
         let Some(group) = self.formations.get(&leader) else {
             return;
         };
@@ -99,11 +79,18 @@ impl GameWorld {
             .collect();
         let mut units = Contacts::new();
         let mut buildings = BuildingContacts::new();
+        let mut released = Vec::new();
+        let mut seen = Vec::new();
         for (id, resume) in lookers {
             let Some(unit) = self.unit(id) else {
                 continue;
             };
-            if unit.stance == aoe_core::CombatStance::NoAttack {
+            if unit.hp == 0
+                || unit.stance == CombatStance::NoAttack
+                || unit.holds_relic
+                || self.embarked(id)
+                || (unit_combat(unit.kind).attack == 0 && unit.kind != UnitKind::Monk)
+            {
                 continue;
             }
             let Some((_, tile, los)) = self.unit_observer(&unit) else {
@@ -129,7 +116,7 @@ impl GameWorld {
             let bounds =
                 TileRect::from_xywh(tile.x - tiles, tile.y - tiles, 2 * tiles + 1, 2 * tiles + 1)
                     .clamp(self.config.width_tiles, self.config.height_tiles);
-            let mut seen = Vec::new();
+            seen.clear();
             if let Some((enemy, goal)) = breach
                 && let Some(d) = sees(goal)
             {
@@ -143,10 +130,19 @@ impl GameWorld {
                     continue;
                 }
                 seen.extend(contacts.iter().filter_map(|&(enemy, goal)| {
-                    sees(goal).map(|d| (Some(enemy) != breach.map(|b| b.0), d, enemy))
+                    if unit.kind.is_ram() && self.unit(enemy).is_none_or(|u| !u.kind.is_siege()) {
+                        return None;
+                    }
+                    sees(goal).map(|d| (true, d, enemy))
                 }));
             }
-            if seen.is_empty() && self.enemy_buildings_near(bounds, player) {
+            let mut target = self.reachable_group_contact(id, &mut seen);
+            if target.is_none() && self.enemy_buildings_near(bounds, player) {
+                seen.clear();
+                // With enemy soldiers about, a member leaves houses and other
+                // harmless buildings to the march's end: members peeling off
+                // to raze a town never met its defenders (roadmap 12-03 item 15).
+                let defended = self.enemy_units_near(player, tile);
                 for cell in look_chunks(bounds, PRESENCE_CELL_TILES) {
                     let contacts = buildings
                         .entry(cell)
@@ -154,48 +150,61 @@ impl GameWorld {
                     seen.extend(
                         contacts
                             .iter()
+                            .filter(|&&(enemy, _)| !defended || !self.harmless_building(enemy))
                             .filter_map(|&(enemy, goal)| sees(goal).map(|d| (true, d, enemy))),
                     );
                 }
+                target = self.reachable_group_contact(id, &mut seen);
             }
-            if seen.is_empty() {
-                continue;
+            if let Some(target) = target {
+                released.push((
+                    id,
+                    unit.position,
+                    target,
+                    resume,
+                    self.detached_waypoints(id),
+                ));
             }
-            seen.sort_unstable();
-            seen.dedup();
-            // Checked one by one: an earlier member may just have taken
-            // the last free spot around the same enemy.
-            let melee = Self::uses_melee_position(unit.kind);
-            let target = seen
-                .into_iter()
-                .map(|(_, _, enemy)| enemy)
-                // Buildings have a wider perimeter; their spots are
-                // checked by `attack_spot_free` alone.
-                .filter(|enemy| {
-                    !melee
-                        || self.unit(*enemy).is_none()
-                        || fighting.get(enemy).copied().unwrap_or(0) < MELEE_SPOTS
-                })
-                .take(TARGETS_PER_MEMBER)
-                .find(|&enemy| self.attack_spot_free(id, enemy));
-            let Some(target) = target else {
-                continue;
-            };
-            let queue = self.detached_waypoints(id);
-            if self.issue_attack(player, id, target).is_err() {
-                continue;
-            }
-            if melee {
-                *fighting.entry(target).or_default() += 1;
-            }
-            if let Some(attacker) = self.combat.attackers.get_mut(&id) {
-                attacker.resume = Some(resume);
+        }
+
+        // Every fighter leaves on this look. Rebuild the remaining group
+        // once even when the carrier and the whole front column leave.
+        let ids: Vec<_> = released.iter().map(|&(id, ..)| id).collect();
+        self.leave_groups(&ids);
+        for (id, origin, target, resume, queue) in released {
+            // Start the chosen approach before the next movement step. If
+            // the front claims its last firing position on this look, the
+            // normal combat step can find another spot or resume the march.
+            if self.issue_attack(player, id, target).is_ok() {
+                if let Some(attacker) = self.combat.attackers.get_mut(&id) {
+                    attacker.origin = Some(origin);
+                    attacker.resume = Some(resume);
+                }
+            } else {
+                self.arm_autonomous_attack(id, target, origin, Some(resume));
             }
             if !queue.pending.is_empty() {
                 self.move_queues.insert(id, queue);
             }
             changed.push(id);
         }
+    }
+
+    fn reachable_group_contact(
+        &self,
+        id: EntityId,
+        contacts: &mut Vec<(bool, i64, EntityId)>,
+    ) -> Option<EntityId> {
+        let &(_, _, first) = contacts.iter().min()?;
+        if self.attack_spot_free(id, first) {
+            return Some(first);
+        }
+        contacts.sort_unstable();
+        contacts.dedup();
+        contacts
+            .iter()
+            .map(|&(_, _, enemy)| enemy)
+            .find(|&enemy| enemy != first && self.attack_spot_free(id, enemy))
     }
 
     /// Every visible living enemy unit in `chunk`; none at all is read where

@@ -1,5 +1,5 @@
-//! Every tunable of the player in one place (`ai/aoe_ai/config.py`), by the
-//! same names and with the same defaults.
+//! Generic strategy tunables from `ai/aoe_ai/config.py` and the Rust planner's
+//! civilisation preferences.
 use aoe_sdk::{Formation, UnitKind};
 
 /// Preferred share of villagers per resource: food, wood, gold, stone.
@@ -20,6 +20,10 @@ pub struct Config {
     pub diplomacy_detachment_size: usize,
     pub diplomacy_threat_radius: f64,
     pub diplomacy_offer_interval_seconds: u64,
+    pub diplomacy_recipient_interval_seconds: u64,
+    pub diplomacy_hold_seconds: u64,
+    pub diplomacy_tribute_amount: u32,
+    pub diplomacy_tribute_interval_seconds: u64,
     pub site_queries_per_decision: u32,
 
     // --- economy ---
@@ -109,6 +113,15 @@ pub struct Config {
     pub emergency_army_villagers: u32,
     /// Spearmen : archers : skirmishers, in this order.
     pub army_mix: Vec<(UnitKind, f64)>,
+    /// Scale a unit's relative combat or price advantage into recruitment weight.
+    pub civilisation_army_bias: f64,
+    /// A producer needs at least this advantage to reshape the build order.
+    pub civilisation_min_advantage: f64,
+    /// Additional recruitment weight for a Castle unit in its own roster.
+    pub civilisation_unique_weight: f64,
+    /// Reserve the first Castle training orders for the civilisation's army.
+    pub civilisation_castle_opening_units: u32,
+    pub civilisation_specialist_producers: usize,
     pub army_line_weight: f64,
     pub army_counter_weight: f64,
     pub army_counter_bonus_cap: u32,
@@ -170,6 +183,11 @@ pub struct Config {
     pub site_watch_seconds: u64,
     pub threat_seconds: u64,
     pub raid_hold_seconds: u64,
+    pub raid_shelter_radius: i32,
+    pub raid_worker_radius: i32,
+    pub raid_worker_orders: usize,
+    pub raid_worker_land_queries: u32,
+    pub raid_worker_retry_seconds: u64,
     pub raid_general_retry_seconds: u64,
     pub counter_seconds: u64,
     pub counter_min_soldiers: u32,
@@ -221,6 +239,10 @@ impl Default for Config {
             diplomacy_detachment_size: 12,
             diplomacy_threat_radius: 20.0,
             diplomacy_offer_interval_seconds: 60,
+            diplomacy_recipient_interval_seconds: 15,
+            diplomacy_hold_seconds: 90,
+            diplomacy_tribute_amount: 100,
+            diplomacy_tribute_interval_seconds: 180,
             site_queries_per_decision: 4,
             base_villagers: 60,
             castle_villagers: 28,
@@ -298,6 +320,11 @@ impl Default for Config {
                 (UnitKind::Archer, 3.0),
                 (UnitKind::Skirmisher, 3.0),
             ],
+            civilisation_army_bias: 5.0,
+            civilisation_min_advantage: 0.12,
+            civilisation_unique_weight: 8.0,
+            civilisation_castle_opening_units: 3,
+            civilisation_specialist_producers: 2,
             army_line_weight: 1.0,
             army_counter_weight: 3.0,
             army_counter_bonus_cap: 20,
@@ -331,7 +358,7 @@ impl Default for Config {
             late_economy_min_villagers: 128,
             idle_worker_land_queries: 4,
             worker_view_cell_tiles: 64,
-            worker_view_idle_minimum: 32,
+            worker_view_idle_minimum: 4,
             worker_view_seconds: 2,
             worker_view_interval_seconds: 6,
             worker_view_revisit_seconds: 30,
@@ -348,7 +375,12 @@ impl Default for Config {
             site_guard_tiles: 12,
             site_watch_seconds: 2,
             threat_seconds: 20,
-            raid_hold_seconds: 90,
+            raid_hold_seconds: 8,
+            raid_shelter_radius: 12,
+            raid_worker_radius: 8,
+            raid_worker_orders: 4,
+            raid_worker_land_queries: 4,
+            raid_worker_retry_seconds: 3,
             raid_general_retry_seconds: 20,
             counter_seconds: 300,
             counter_min_soldiers: 6,
@@ -385,3 +417,8 @@ impl Default for Config {
         }
     }
 }
+
+/// Keep the economy free in peace. Under threat, widen defences and staff them
+/// faster while connecting fewer roads.
+pub(crate) const VASSAL_PEACE: [u8; 3] = [50, 50, 0];
+pub(crate) const VASSAL_THREAT: [u8; 3] = [65, 35, 65];

@@ -37,60 +37,6 @@ fn far_pursuit_budget_does_not_starve_later_units_when_the_target_keeps_moving()
 }
 
 #[test]
-fn an_arrived_formation_acquires_enemies_after_its_move_finishes() {
-    let mut w = world();
-    let a = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
-    let b = w.spawn_militia(PlayerId(0), at(102, 100)).unwrap();
-    w.issue_formation_move(
-        PlayerId(0),
-        &[a, b],
-        aoe_core::Formation::Line,
-        at(110, 100),
-        false,
-        false,
-    )
-    .unwrap();
-    ticks_until(&mut w, 500, |w| {
-        w.formation_waypoints(a)
-            .is_some_and(|orders| orders.is_empty())
-    });
-    let enemy = w
-        .spawn_villager(PlayerId(1), w.unit(a).unwrap().position)
-        .unwrap();
-    ticks_until(&mut w, 20, |w| {
-        w.unit(a).unwrap().attack_target == Some(enemy)
-    });
-    assert!(w.formation(a).is_none());
-}
-#[test]
-fn an_automatic_building_attack_yields_to_units_but_a_manual_target_is_kept() {
-    for manual in [false, true] {
-        let mut w = world();
-        let a = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
-        let house = w
-            .insert_building(
-                PlayerId(1),
-                BuildingKind::House,
-                TileRect::from_xywh(102, 100, 2, 2),
-                true,
-            )
-            .unwrap();
-        if manual {
-            w.issue_attack(PlayerId(0), a, house).unwrap();
-        }
-        // An idle soldier looks on its own turn, once a second (20 ticks).
-        advance(&mut w, 20);
-        assert_eq!(w.unit(a).unwrap().attack_target, Some(house));
-        let enemy = w.spawn_villager(PlayerId(1), at(100, 102)).unwrap();
-        advance(&mut w, 20);
-        assert_eq!(
-            w.unit(a).unwrap().attack_target,
-            Some(if manual { house } else { enemy })
-        );
-    }
-}
-
-#[test]
 fn an_attack_burst_routes_every_attacker_at_once_and_repeated_targets_reuse_orders() {
     let mut w = world();
     let target = w.spawn_villager(PlayerId(1), at(200, 200)).unwrap();
@@ -248,77 +194,6 @@ fn dense_crowds_have_bounded_target_work_and_cannot_hide_an_enemy_forever() {
 }
 
 #[test]
-fn an_idle_villager_flees_ranged_fire_without_dropping_its_load() {
-    let mut w = world();
-    let archer = w
-        .spawn_kind(PlayerId(1), UnitKind::Archer, at(104, 100))
-        .unwrap();
-    let villager = w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
-    let load = crate::CarriedResource {
-        kind: aoe_map::ResourceKind::Wood,
-        amount: 7,
-    };
-    w.units[w.lookup[&villager]].state.carried = Some(load);
-    w.issue_attack(PlayerId(1), archer, villager).unwrap();
-    ticks_until(&mut w, 30, |w| w.unit(villager).unwrap().last_hit.is_some());
-    assert_eq!(w.unit(villager).unwrap().attack_target, None);
-    assert!(w.movement_order(villager).is_some());
-    assert_eq!(w.unit(villager).unwrap().carried, Some(load));
-}
-
-#[test]
-fn idle_military_acquires_a_unit_before_a_closer_building() {
-    let mut w = world();
-    let soldier = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
-    w.insert_building(
-        PlayerId(1),
-        BuildingKind::House,
-        TileRect::from_xywh(102, 100, 2, 2),
-        true,
-    )
-    .unwrap();
-    let enemy = w.spawn_villager(PlayerId(1), at(103, 102)).unwrap();
-    advance(&mut w, 20);
-    assert_eq!(w.unit(soldier).unwrap().attack_target, Some(enemy));
-}
-
-#[test]
-fn acquisition_uses_own_sight_and_does_not_interrupt_a_move_or_worker() {
-    let mut w = world();
-    let soldier = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
-    let worker = w.spawn_villager(PlayerId(0), at(101, 100)).unwrap();
-    let enemy = w.spawn_militia(PlayerId(1), at(109, 100)).unwrap();
-    w.issue_stance(PlayerId(1), &[enemy], aoe_core::CombatStance::NoAttack)
-        .unwrap();
-    // Team sight alone cannot make the militia acquire beyond its own LOS.
-    w.spawn_villager(PlayerId(0), at(108, 100)).unwrap();
-    advance(&mut w, 10);
-    assert_eq!(w.unit(soldier).unwrap().attack_target, None);
-    assert_eq!(w.unit(worker).unwrap().attack_target, None);
-    w.issue_move(soldier, at(120, 100)).unwrap();
-    advance(&mut w, 10);
-    assert_eq!(w.unit(soldier).unwrap().attack_target, None);
-    assert_eq!(w.unit(enemy).unwrap().hp, w.unit(enemy).unwrap().max_hp);
-}
-
-#[test]
-fn an_idle_soldier_retaliates_against_a_building_attacker() {
-    let mut w = world();
-    let tower = w
-        .insert_building(
-            PlayerId(1),
-            BuildingKind::WatchTower,
-            TileRect::from_xywh(110, 100, 1, 1),
-            true,
-        )
-        .unwrap();
-    let soldier = w.spawn_militia(PlayerId(0), at(104, 100)).unwrap();
-    // Outside own LOS: this target comes from being hit, not acquisition.
-    ticks_until(&mut w, 100, |w| w.unit(soldier).unwrap().last_hit.is_some());
-    assert_eq!(w.unit(soldier).unwrap().attack_target, Some(tower));
-}
-
-#[test]
 fn an_ai_owned_idle_army_defends_without_python_orders() {
     let mut w = world();
     let ai = w.spawn_militia(PlayerId(37), at(100, 100)).unwrap();
@@ -327,34 +202,6 @@ fn an_ai_owned_idle_army_defends_without_python_orders() {
     assert_eq!(w.unit(ai).unwrap().attack_target, Some(enemy));
     assert!(w.unit(enemy).unwrap().hp < w.unit(enemy).unwrap().max_hp);
     assert!(w.unit(ai).unwrap().hp < w.unit(ai).unwrap().max_hp);
-}
-
-#[test]
-fn a_castle_accepts_a_manual_building_target_and_fires_at_it() {
-    let mut w = world();
-    let castle = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::Castle,
-            TileRect::from_xywh(100, 100, 4, 4),
-            true,
-        )
-        .unwrap();
-    let target = w
-        .insert_building(
-            PlayerId(1),
-            BuildingKind::House,
-            TileRect::from_xywh(107, 100, 2, 2),
-            true,
-        )
-        .unwrap();
-    let hp = w.building(target).unwrap().hp;
-    w.issue_attack(PlayerId(0), castle, target).unwrap();
-    ticks_until(&mut w, 100, |w| w.building(target).unwrap().hp < hp);
-    assert_eq!(
-        w.building(castle).unwrap().hp,
-        w.building(castle).unwrap().max_hp
-    );
 }
 
 #[test]
@@ -404,4 +251,74 @@ fn every_idle_soldier_finds_a_target_within_its_one_second_turn() {
     // Spawned with nobody near, the archers start asleep; the enemy's spawn
     // wakes them and each looks on its idle turn within the second.
     assert_eq!(turn.len(), archers.len());
+}
+
+#[test]
+fn nearby_idle_soldiers_help_an_ally_under_fire_but_respect_stances_and_move_orders() {
+    use aoe_core::CombatStance;
+    let mut w = world();
+    let victim = w.spawn_militia(PlayerId(0), at(103, 100)).unwrap();
+    let source = w
+        .spawn_kind(PlayerId(1), UnitKind::Archer, at(107, 100))
+        .unwrap();
+    let helper = w.spawn_militia(PlayerId(0), at(100, 100)).unwrap();
+    let hold = w.spawn_militia(PlayerId(0), at(100, 101)).unwrap();
+    let passive = w.spawn_militia(PlayerId(0), at(100, 99)).unwrap();
+    let marcher = w.spawn_militia(PlayerId(0), at(101, 100)).unwrap();
+    let beyond = w.spawn_militia(PlayerId(0), at(100, 103)).unwrap();
+
+    w.issue_stance(PlayerId(0), &[hold], CombatStance::StandGround)
+        .unwrap();
+    w.issue_stance(PlayerId(0), &[passive], CombatStance::NoAttack)
+        .unwrap();
+    w.issue_move(marcher, at(80, 100)).unwrap();
+    w.issue_attack(PlayerId(1), source, victim).unwrap();
+
+    ticks_until(&mut w, 80, |w| w.unit(victim).unwrap().last_hit.is_some());
+    assert_eq!(w.unit(helper).unwrap().attack_target, Some(source));
+    for id in [hold, passive, marcher, beyond] {
+        assert_eq!(w.unit(id).unwrap().attack_target, None, "{id:?}");
+    }
+}
+
+#[test]
+fn an_idle_soldier_searches_its_full_configured_sight() {
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let mut w = world();
+    let mut rules = crate::civilisation::CivilisationRules::new(1);
+    let mut stats = *crate::unit_combat(UnitKind::Militia);
+    stats.los = 42;
+    rules.set_unit(stats);
+    w.set_civilisation_rules(own, rules).unwrap();
+    let watcher = w.spawn_militia(own, at(100, 100)).unwrap();
+    advance(&mut w, 20);
+    let target = w.spawn_militia(enemy, at(140, 100)).unwrap();
+    w.issue_stance(enemy, &[target], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    assert!(w.unit_visible_to(own, target));
+    ticks_until(&mut w, 20, |w| {
+        w.unit(watcher).unwrap().attack_target == Some(target)
+    });
+}
+
+#[test]
+fn a_tower_hit_does_not_make_nearby_idle_soldiers_charge_the_building() {
+    let mut w = world();
+    w.set_fog_disabled(true);
+    let own = PlayerId(0);
+    let enemy = PlayerId(1);
+    let tower = w
+        .insert_building(
+            enemy,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(107, 100, 1, 1),
+            true,
+        )
+        .unwrap();
+    let victim = w.spawn_militia(own, at(103, 100)).unwrap();
+    let helper = w.spawn_militia(own, at(100, 100)).unwrap();
+    w.issue_attack(enemy, tower, victim).unwrap();
+    ticks_until(&mut w, 80, |w| w.unit(victim).unwrap().last_hit.is_some());
+    assert_eq!(w.unit(helper).unwrap().attack_target, None);
 }

@@ -9,7 +9,7 @@ use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{clamp_tile, dist, dist2};
 use crate::play::buildorder;
 use crate::play::fortification::frontier;
-use crate::roster::{building_price, building_size};
+use crate::roster::building_size;
 use crate::view::{Tile, Unit};
 
 impl ManagementManager {
@@ -23,7 +23,7 @@ impl ManagementManager {
         {
             return Ok(());
         }
-        let cost = building_price(BuildingKind::TownCenter);
+        let cost = ctx.building_price(BuildingKind::TownCenter);
         if !ctx.can_afford(cost) {
             // Castle Age is bought: keep the wood back for the Town Center, shares lean to wood.
             let wood = ctx.economy.as_ref().map_or(0, |e| i64::from(e.wood));
@@ -75,7 +75,7 @@ impl ManagementManager {
             {
                 continue;
             }
-            if ctx.land_route(origin, near).is_none() {
+            if !ctx.land_reachable(origin, near) {
                 continue;
             }
             let builders = self.builders(ctx, near, 4);
@@ -109,7 +109,7 @@ impl ManagementManager {
         if total >= buildorder::wanted_castles(ctx) {
             return Ok(());
         }
-        if !ctx.can_afford(building_price(BuildingKind::Castle)) {
+        if !ctx.can_afford(ctx.building_price(BuildingKind::Castle)) {
             return Ok(());
         }
         let near = match ctx.centers.len() {
@@ -130,13 +130,12 @@ impl ManagementManager {
         for tile in tiles {
             let builders = self.builders(ctx, tile, 5);
             self.unanswered = false;
-            if let Some(first) = builders.first()
-                && ctx.land_route(first.tile(), tile).is_none()
-            {
-                if ctx.land_unanswered(first.tile(), tile) {
-                    break; // budget spent: retry later instead of treating it as unreachable
+            if let Some(first) = builders.first() {
+                match ctx.land_access(first.tile(), tile) {
+                    None => break,           // budget spent: retry later
+                    Some(false) => continue, // across water: spend no site queries here
+                    Some(true) => {}
                 }
-                continue; // across water or walls: spend no site queries here
             }
             if !builders.is_empty()
                 && self.place(ctx, BuildingKind::Castle, tile, &builders, (24, 2), true)?
@@ -183,7 +182,7 @@ impl ManagementManager {
         (radius, gap): (i32, i32),
         reachable: bool,
     ) -> Result<bool, OrderBudgetExhausted> {
-        let cost = building_price(kind);
+        let cost = ctx.building_price(kind);
         if ctx.board.cooling("world-limit:build", ctx.tick) || !ctx.try_spend(cost)? {
             return Ok(false);
         }
@@ -261,11 +260,8 @@ impl ManagementManager {
         let mut edges = [(x - 1, y), (x + width, y), (x, y - 1), (x, y + height)];
         edges.sort_by_key(|tile| dist2(from, *tile));
         for edge in edges {
-            if ctx.land_route(from, edge).is_some() {
+            if ctx.land_access(from, edge)? {
                 return Some(true);
-            }
-            if ctx.land_unanswered(from, edge) {
-                return None;
             }
         }
         Some(false)

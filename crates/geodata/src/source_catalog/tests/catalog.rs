@@ -91,7 +91,7 @@ fn worldcover_selection_keeps_every_closed_boundary_tile() {
 
 #[test]
 fn hydrology_vector_catalog_is_separate_from_dem_budget() {
-    let asia = hydrology_vector_sources(&HYDRORIVERS_REGIONS[1]);
+    let asia = hydrology_vector_sources(&[&HYDRORIVERS_REGIONS[1]]);
     assert_eq!(asia[1].id, "hydrorivers-v1.0-as-shp");
     assert_eq!(
         asia[1].url,
@@ -102,7 +102,7 @@ fn hydrology_vector_catalog_is_separate_from_dem_budget() {
         asia[1].cache_lock().expect("Asia HydroRIVERS lock").sha256,
         "29780b0a75f90024f22e7e2029e5e3045f7325cda0528db65c5cc4c864b98525"
     );
-    let sources = hydrology_vector_sources(&HYDRORIVERS_REGIONS[0]);
+    let sources = hydrology_vector_sources(&[&HYDRORIVERS_REGIONS[0]]);
     assert_eq!(sources[1].id, "hydrorivers-v1.0-eu-shp");
     assert_eq!(
         sources[1].url,

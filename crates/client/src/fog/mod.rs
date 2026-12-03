@@ -43,6 +43,12 @@ impl Fog {
         }
         state.tiles[((y - r.min.y) * r.width() + x - r.min.x) as usize]
     }
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn visible_at(&self, revision: u64, tile: aoe_core::TileCoord) -> bool {
+        self.state.as_ref().is_some_and(|s| {
+            s.revision == revision && s.region.contains(tile) && self.state([tile.x, tile.y]) == 2
+        })
+    }
     pub fn brightness(&self, world: [f64; 2]) -> f32 {
         if self.disabled() {
             return 1.0;

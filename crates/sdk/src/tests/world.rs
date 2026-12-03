@@ -11,6 +11,7 @@ mod dock;
 mod land;
 #[path = "steward.rs"]
 mod steward;
+mod unit_damage;
 
 const ME: PlayerId = PlayerId(3);
 const FOE: PlayerId = PlayerId(4);
@@ -111,7 +112,7 @@ fn building(id: u32, player: PlayerId, state: ConstructionState) -> GameplayBuil
         production_queue: Vec::new(),
         last_hit: None,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -232,33 +233,6 @@ fn deltas_report_spawns_deaths_and_enemies_leaving_view() {
 
     tick(&mut world, 8, |d| d.removals.push(EntityId(40)));
     assert!(world.unit(EntityId(40)).is_none());
-}
-
-#[test]
-fn own_units_hit_and_killed_raise_events() {
-    let mut world = started();
-    let mut hit = unit(2, ME, UnitKind::Villager);
-    hit.last_hit = Some(HitState {
-        attacker: EntityId(40),
-        tick: Tick(9),
-    });
-    hit.hp = 10;
-    let events = tick(&mut world, 9, |d| d.units.push(hit));
-    assert_eq!(
-        events,
-        [Event::UnderAttack {
-            target: EntityId(2),
-            attacker: Some(EntityId(40)),
-            building: false,
-            tile: hit.position.tile_floor(),
-        }]
-    );
-    hit.task = UnitTask::Dying;
-    hit.hp = 0;
-    hit.death_tick = Some(Tick(10));
-    let events = tick(&mut world, 10, |d| d.units.push(hit));
-    assert!(matches!(events[..], [Event::UnitDied { mine: true, .. }]));
-    assert_eq!(world.my_units(Some(UnitKind::Villager)).len(), 0);
 }
 
 #[test]

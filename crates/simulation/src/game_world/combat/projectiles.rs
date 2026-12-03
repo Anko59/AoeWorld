@@ -1,8 +1,9 @@
-//! Delayed hits with fixed launch/aim points. No collision or accuracy dice.
-use crate::GameWorld;
+//! Delayed hits with fixed launch and aim points and deterministic accuracy.
+use crate::{BuildingKind, DamageKind, GameWorld, civilisation::NativeUnitStat};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, WorldPosition};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum ProjectileKind {
     Arrow,
     Javelin,
@@ -12,11 +13,21 @@ pub enum ProjectileKind {
     Melee,
 }
 
+impl ProjectileKind {
+    fn damage_kind(self) -> DamageKind {
+        if self == Self::Melee {
+            DamageKind::Melee
+        } else {
+            DamageKind::Pierce
+        }
+    }
+}
+
 mod sources;
 mod volleys;
 pub use sources::{DatProjectile, dat_projectile};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Projectile {
     pub id: u64,
     pub player: PlayerId,
@@ -33,6 +44,9 @@ pub struct Projectile {
     /// The launching unit's kind (`None` for buildings): blast, accuracy,
     /// pass-through and secondary-victim bonuses follow it.
     pub(crate) source: Option<crate::UnitKind>,
+    pub(crate) building: Option<BuildingKind>,
+    /// Native projectile ID, damage kind and launch research. ID zero uses the stock art.
+    pub(super) native: Option<(u16, DamageKind, u128)>,
 }
 impl Projectile {
     pub fn source_kind(&self) -> Option<crate::UnitKind> {
@@ -40,11 +54,18 @@ impl Projectile {
     }
 
     pub fn native_projectile_id(&self) -> Option<u16> {
-        if self.is_secondary_stone() {
+        if let Some((id, _, _)) = self.native.filter(|(id, _, _)| *id != 0) {
+            Some(id)
+        } else if self.is_secondary_stone() {
             Some(369)
         } else {
             self.source_kind().and_then(dat_projectile).map(|p| p.id)
         }
+    }
+
+    pub(super) fn damage_kind(&self) -> DamageKind {
+        self.native
+            .map_or_else(|| self.kind.damage_kind(), |(_, kind, _)| kind)
     }
 
     pub(super) fn is_secondary_stone(&self) -> bool {
@@ -109,13 +130,31 @@ impl GameWorld {
             return;
         };
         // Licensed DE projectiles 363, 365 and 504 all move at 7 tiles/s.
-        let speed = source.and_then(dat_projectile).map_or(
-            if kind == ProjectileKind::Stone {
-                350
-            } else {
-                700
+        let building = source
+            .is_none()
+            .then(|| self.building(attacker).map(|b| b.kind))
+            .flatten();
+        let native = source
+            .filter(|kind| kind.is_imported())
+            .and_then(|kind| self.imported_unit_stats(player, kind))
+            .and_then(|unit| Some((unit.projectile?, unit.combat.attack_kind)))
+            .or_else(|| {
+                let kind = building.filter(|kind| kind.is_imported())?;
+                let row = self.imported_building_stats(player, kind)?;
+                Some((row.projectile?, row.baseline.attack?.kind))
+            });
+        let speed = native.map_or_else(
+            || {
+                source.and_then(dat_projectile).map_or(
+                    if kind == ProjectileKind::Stone {
+                        350
+                    } else {
+                        700
+                    },
+                    |p| p.speed_hundredths,
+                )
             },
-            |p| p.speed_hundredths,
+            |(shot, _)| shot.speed_hundredths,
         );
         let ticks = flight_ticks(from, to, speed, self.config.tick_hz);
         if !matches!(kind, ProjectileKind::Stone | ProjectileKind::Melee)
@@ -136,6 +175,27 @@ impl GameWorld {
                 ),
             );
         }
+        let researched = if source.is_some() {
+            self.player_economy(player).map_or(0, |p| p.researched)
+        } else {
+            0
+        };
+        let launch = native
+            .map(|(projectile, kind)| (projectile.id, kind, researched))
+            .or_else(|| {
+                let source = source?;
+                self.stock_unit_effects(player, source)
+                    .iter()
+                    .any(|effect| {
+                        researched & effect.tech.bit() != 0
+                            && (effect.stat.changes_blast()
+                                || matches!(
+                                    effect.stat,
+                                    NativeUnitStat::Attack(_) | NativeUnitStat::Accuracy
+                                ))
+                    })
+                    .then_some((0, kind.damage_kind(), researched))
+            });
         let shot = Projectile {
             id: self.combat.next_projectile,
             player,
@@ -150,6 +210,8 @@ impl GameWorld {
             bonus: damage.1,
             secondary,
             source,
+            building,
+            native: launch,
         };
         if self.insert_projectile(shot) && !secondary {
             self.launch_volley(shot, speed);
@@ -163,6 +225,7 @@ impl GameWorld {
         self.combat.next_projectile = next;
         self.combat.projectiles.insert(shot.id, shot);
         self.combat.impacts.insert((shot.impact, shot.id));
+        self.combat.records.launch((shot.attacker, shot.player));
         true
     }
     pub(super) fn advance_projectiles(&mut self, changed: &mut Vec<EntityId>) {
@@ -178,7 +241,9 @@ impl GameWorld {
         due.sort_unstable();
         for id in due {
             if let Some(p) = self.combat.projectiles.remove(&id) {
-                if p.kind == ProjectileKind::Stone {
+                if self.resolve_native_projectile_blast(p, changed) {
+                    // This shot resolved its main and surrounding impacts.
+                } else if p.kind == ProjectileKind::Stone {
                     self.resolve_splash(p, changed);
                 } else if p.source.is_some_and(crate::UnitKind::is_scorpion) {
                     self.resolve_pass_through(p, changed);
@@ -193,6 +258,9 @@ impl GameWorld {
                 {
                     self.resolve_projectile_hit(p, changed);
                 }
+                self.combat
+                    .records
+                    .finish_attack((p.attacker, p.player), self.statistics_tick());
             }
         }
     }
@@ -216,3 +284,6 @@ pub(super) fn projectile_roll(id: u64, attacker: EntityId) -> u64 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
 }
+
+#[cfg(test)]
+mod tests;

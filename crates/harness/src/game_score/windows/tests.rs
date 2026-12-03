@@ -66,6 +66,16 @@ fn span(id: &'static str, from: u64, to: u64) -> Span {
 }
 
 #[test]
+fn counter_attacks_are_counted_only_in_the_window_they_were_launched() {
+    let mut run = Run::new(10, 5, |_, _| {});
+    run.sample(5, |s| s.counter_attacks = 3);
+    run.sample(10, |s| s.counter_attacks = 5);
+
+    let found = service(run.record(), 5, 10).expect("a window");
+    assert_eq!(found.fights.counter_attacks, 2);
+}
+
+#[test]
 fn a_window_sums_the_ticks_after_its_start_through_its_end() {
     let run = Run::new(10, 1, |tick, row| {
         row.hits = tick;
@@ -99,8 +109,13 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
                 ..RouteTotals::default()
             };
             sample.kills = kills;
+            sample.diplomacy_messages = kills / 2;
+            sample.diplomacy_flares = kills / 3;
             sample.losses = kills + 1;
             sample.buildings_born = born;
+            sample.technologies_researched = born * 2;
+            sample.works_defences_repaired = tick / 5;
+            sample.navy_passengers_landed = tick / 2;
         });
     }
     let found = service(run.record(), 5, 10).expect("a window");
@@ -109,6 +124,11 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
     assert_eq!(found.planning.cache_hits, 15);
     assert_eq!((found.fights.kills, found.fights.losses), (7, 7));
     assert_eq!(found.size.buildings_produced, 6);
+    assert_eq!(found.size.technologies_researched, 12);
+    assert_eq!(found.size.works_defences_repaired, 1);
+    assert_eq!(found.size.navy_passengers_landed, 3);
+    assert_eq!(found.diplomacy_messages, 3);
+    assert_eq!(found.diplomacy_flares, 3);
 }
 
 #[test]
@@ -157,6 +177,7 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
             sample.villagers = villagers;
             sample.idle_villagers = idle;
             sample.units = 3 * villagers;
+            sample.castle_unique_units = waiting / 10;
         });
     }
     let found = service(run.record(), 0, 15).expect("a window");
@@ -173,6 +194,7 @@ fn waiting_and_idle_numbers_are_read_at_the_end_and_over_the_samples_inside() {
     );
     assert_eq!(found.planning.oldest_wait_ticks_peak, 30);
     assert_eq!(found.size.units, 600);
+    assert_eq!(found.size.castle_unique_units, 2);
     // (10 + 30 + 60) idle over (100 + 100 + 200) villagers: 250 per mille.
     assert_eq!(found.size.idle_villagers_permille, 250);
     let later = service(run.record(), 10, 15).expect("a window");

@@ -14,6 +14,26 @@ fn de_icon_inventory_handles_native_case_and_rejects_ambiguous_indices() {
 }
 
 #[test]
+fn owner_review_imported_rosters_use_dat_sheet_indices_for_train_icons() {
+    let install = tempfile::tempdir().unwrap();
+    let sheet = install.path().join("widgetui/textures/ingame/units");
+    fs::create_dir_all(&sheet).unwrap();
+    fs::write(sheet.join("041_50730.DDS"), b"reviewed icon source").unwrap();
+    let mut hasher = blake3::Hasher::new();
+    let icons = resolve_imported(
+        install.path(),
+        BTreeMap::from([(8, 41), (530, 41)]),
+        &mut hasher,
+    )
+    .unwrap();
+    assert_eq!(icons.units, [(8, 41), (530, 41)]);
+    let refs = icons.refs();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].id, "de/interface/41.dds");
+    assert!(icons.technologies.is_empty());
+}
+
+#[test]
 fn de_icon_catalog_uses_only_the_exact_unit_sheet_cell() {
     let hash = "a".repeat(64);
     let manifest: crate::pack::Manifest = serde_json::from_value(serde_json::json!({

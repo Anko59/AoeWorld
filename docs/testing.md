@@ -57,9 +57,9 @@ command prefix `CARGO_INCREMENTAL=0`; Make forwards it through Docker and nested
 slot commands without changing the target directory or the checks.
 Workspace test builds omit compiler debug symbols to fit the shared 4 GiB
 container cap, preserving assertions, overflow checks and the same test selection.
-On a disk-constrained shared checkout, `CARGO_PROFILE_DEV_DEBUG=0` also omits
-development symbols. Make forwards these optional Cargo profile settings;
-use the normal target directory.
+After a compiler OOM, `CARGO_BUILD_JOBS=1 make test-unit` compiles serially.
+On a disk-constrained checkout, `CARGO_PROFILE_DEV_DEBUG=0` omits development
+symbols. Make forwards both settings. Use the normal target directory.
 
 Before committing, use `make fmt-check`, `make structure-check` and focused tests for each
 touched crate; run `make lint` and `make perf-wasm-cap` yourself when you want clippy's or the
