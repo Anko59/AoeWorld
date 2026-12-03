@@ -104,7 +104,11 @@ a game minute, and the longest a unit stood still inside a neck: where armies qu
 ## Pull requests
 
 The `game-score` rule of `gates/ci-rules.json` runs three `game-stage` jobs, one per stage, each
-15 minutes at most. Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
+40 minutes at most. Only the early stage counts instructions with Callgrind
+(`real::COUNTED_STAGES`): Valgrind replays a stage at about seven times its pace,
+which costs about 13 minutes on the middle stage and 33 on the late one, twice when
+the merge base is played too (england, 2026-12-03). The middle and late stages
+report native numbers. Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
 lists and their place's map: a job that runs pull request code gets no token that lists the draft
 release), and runs `make game-score-ci GAME_SCORE_CI_ARGS="--stage <id> …"`: its stage against
 the merge base, keyed by the game code, the map, the scenario and the list's hash, so another
