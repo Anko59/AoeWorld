@@ -147,6 +147,9 @@ pub(super) fn populate(
         return Err("General did not adopt the complete quality cohort".into());
     }
     if path == OrderPath::Steward {
+        // The cohort is measured for movement, not for exploration: a domain
+        // reaches only ground its owner has explored, so see everything.
+        world.set_fog_disabled(true);
         // Adoption uses real accepted gather jobs. This is setup, before the
         // measured cap change that causes the Steward's own transfer orders.
         super::setup::assign_steward_jobs(&mut world, &ids, start)?;
