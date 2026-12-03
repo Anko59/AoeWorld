@@ -62,12 +62,9 @@ test("the far view paints terrain and real building sprites, not a black plane w
       ),
     );
     // Grass everywhere: a raster is available, so the plane must not be black.
-    const raster = paintTerrain({
-      samples: 64,
-      cells: new Uint8Array(64 * 64).fill(0x80),
-    });
+    const raster = { samples: 64, cells: new Uint8Array(64 * 64).fill(0x80) };
     (window as unknown as { rasterPixel: number[] }).rasterPixel = Array.from(
-      raster.getContext("2d").getImageData(8, 8, 1, 1).data,
+      paintTerrain(raster).getContext("2d").getImageData(8, 8, 1, 1).data,
     ) as number[];
     s.terrain(raster);
     s.settlements([
