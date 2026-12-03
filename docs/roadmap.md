@@ -59,10 +59,14 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 
 ### Interface
 
-8. **Training queue hidden in Town Centers** PLANNED. "I think it shows below the menu, I can't scroll."
-9. **Building group training shows only 3 buildings per page** PLANNED; show more.
-10. **Steward sliders back in the centre** PLANNED. "Space usage and bottom menu still doesn't look appealing" (12-02
-    item 6 continues).
+8. **Training queue hidden in Town Centers** IN FLIGHT (`ui/queue-visibility`). "I think it shows below the menu, I can't
+   scroll." The queue gets its own full-height lane. In `asia-5` at 1920×1080, the queue moves up 134 px and all 15
+   orders fit as 48 px tiles without scrolling.
+9. **Building group training shows only 3 buildings per page** IN FLIGHT (`ui/queue-visibility`). Pages use the rows and
+   columns the panel can display, and the same mixed selection in `asia-5` shows four eligible queues on one page.
+10. **Steward sliders back in the centre** IN FLIGHT (`ui/queue-visibility`). "Space usage and bottom menu still doesn't
+    look appealing" (12-02 item 6 continues). The controls move between the selection summary and the queue or report.
+    The desktop menu uses larger labels and expands active queues to the minimap.
 
 ### Movement, combat and economy
 
