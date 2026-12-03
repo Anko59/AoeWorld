@@ -8,7 +8,6 @@ impl Wildlife {
             hash.update(&(self.carcass_patches.len() as u64).to_le_bytes());
             for (&id, patch) in &self.carcass_patches {
                 hash.update(&id.0.to_le_bytes());
-                hash.update(&patch.herd.map_or(u32::MAX, |herd| herd.0).to_le_bytes());
                 hash.update(&[patch.kind as u8]);
                 hash.update(&patch.tile.x.to_le_bytes());
                 hash.update(&patch.tile.y.to_le_bytes());

@@ -3,9 +3,10 @@ use super::{AnimalKind, GameAnimal, cell_of, distance, radius};
 use crate::{GameWorld, TileVisibility, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 
+/// Where a hunt took place, kept after its carcass is gone so the hunter
+/// looks for its next prey around that spot.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PreyPatch {
-    pub(super) herd: Option<EntityId>,
     pub(super) kind: AnimalKind,
     pub(super) tile: TileCoord,
 }
@@ -15,7 +16,6 @@ impl GameWorld {
         self.wildlife.carcass_patches.get(&id).copied().or_else(|| {
             let a = self.animal(id)?;
             Some(PreyPatch {
-                herd: self.wildlife.recovery.membership.get(&id).copied(),
                 kind: a.kind,
                 tile: a.position.tile_floor(),
             })
@@ -33,7 +33,6 @@ impl GameWorld {
         exclude: EntityId,
         worker: EntityId,
     ) -> Option<GameAnimal> {
-        let herd = self.prey_patch(exclude).and_then(|patch| patch.herd);
         let reach = VILLAGE_RULES.replacement_radius_tiles;
         let min = cell_of(TileCoord::new(from.x - reach, from.y - reach));
         let max = cell_of(TileCoord::new(from.x + reach, from.y + reach));
@@ -53,19 +52,19 @@ impl GameWorld {
                     let Some(a) = self.wildlife.animals.get(id).map(|a| a.state) else {
                         continue;
                     };
-                    let same_patch = a.kind == kind
-                        && kind != AnimalKind::Wolf
-                        && (kind != AnimalKind::Sheep || a.owner == Some(player))
-                        && herd.is_none_or(|herd| {
-                            self.prey_patch(a.id)
-                                .is_some_and(|patch| patch.herd == Some(herd))
-                        });
+                    // Any huntable food near the spent one, live or a carcass
+                    // with food left, as DE hunters move on: no herd identity.
+                    let huntable = if kind == AnimalKind::Sheep {
+                        a.kind == AnimalKind::Sheep && a.owner == Some(player)
+                    } else {
+                        matches!(a.kind, AnimalKind::Deer | AnimalKind::Boar)
+                    };
                     let gap = distance(origin, a.position);
                     // The work-spot search is by far the dearest test, so it
                     // runs last and only for an animal that would be chosen.
                     if *id == exclude
                         || a.food_remaining == 0
-                        || !same_patch
+                        || !huntable
                         || gap > squared
                         || nearest
                             .as_ref()

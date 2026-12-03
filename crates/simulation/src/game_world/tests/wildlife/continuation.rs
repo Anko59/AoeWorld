@@ -91,18 +91,22 @@ fn replacement_query_uses_distance_then_identity_and_ignores_foreign_sheep() {
     assert_eq!(w.hunting_target(worker), Some(old));
 }
 
+/// The owner's scene: one deer of a cramped group is spent while live deer
+/// stand around it. The hunter takes the nearest one, whatever group it was
+/// spawned in, and never walks off to a deer beyond the ten-tile radius.
 #[test]
-fn hunters_work_through_their_deer_herd_before_the_nearer_other_patch() {
+fn a_hunter_moves_on_to_the_nearest_live_deer_around_a_depleted_one() {
     let (mut w, worker, old) = hunting(AnimalKind::Deer, true);
-    let distant_herdmate = w.spawn_animal(AnimalKind::Deer, at(108, 100)).unwrap();
-    let unrelated = w.spawn_animal(AnimalKind::Deer, at(103, 100)).unwrap();
-    let other_patch = w.spawn_animal(AnimalKind::Deer, at(102, 102)).unwrap();
-    w.register_herd(AnimalKind::Deer, &[old, distant_herdmate]);
-    w.register_herd(AnimalKind::Deer, &[unrelated, other_patch]);
+    let herdmate = w.spawn_animal(AnimalKind::Deer, at(108, 100)).unwrap();
+    let nearest = w.spawn_animal(AnimalKind::Deer, at(103, 100)).unwrap();
+    let other = w.spawn_animal(AnimalKind::Deer, at(102, 103)).unwrap();
+    let far = w.spawn_animal(AnimalKind::Deer, at(125, 100)).unwrap();
+    w.register_herd(AnimalKind::Deer, &[old, herdmate]);
+    w.register_herd(AnimalKind::Deer, &[nearest, other]);
     leave_one_unit_of_food(&mut w, worker, old);
-    until_target(&mut w, worker, distant_herdmate, 1800);
+    until_target(&mut w, worker, nearest, 1800);
     assert!(w.animal(old).is_none());
-    assert_ne!(w.hunting_target(worker), Some(unrelated));
+    assert_ne!(w.hunting_target(worker), Some(far));
 }
 
 #[test]
@@ -135,10 +139,9 @@ fn starting_sheep_fill_three_separate_groups_in_scouting_range() {
 }
 
 #[test]
-fn a_hunter_waiting_at_an_exhausted_carcass_takes_the_next_carcass_in_its_herd() {
+fn a_hunter_waiting_at_an_exhausted_carcass_takes_the_nearby_carcass_with_food() {
     let (mut w, worker, old) = hunting(AnimalKind::Deer, false);
     let next = w.spawn_animal(AnimalKind::Deer, at(104, 100)).unwrap();
-    w.register_herd(AnimalKind::Deer, &[old, next]);
     leave_one_unit_of_food(&mut w, worker, old);
     assert!(w.strike_animal(next, worker, 100));
     let waiting = w.spawn_villager(PlayerId(0), at(101, 101)).unwrap();
