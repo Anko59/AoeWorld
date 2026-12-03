@@ -70,6 +70,7 @@ fn exposed() -> Vec<String> {
             .insert((*issuer).to_owned(), IssuerTotals::default());
     }
     let counted = crate::game_score::counted::Counted {
+        per_tick_main: Some(0),
         per_tick_per_unit: Some(0),
         again: Some(0),
         ..Default::default()
