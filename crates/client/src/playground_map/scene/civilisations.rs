@@ -198,6 +198,7 @@ pub(super) fn append_building(
     let art = &catalogue.buildings[index];
     let clip = |id| civilisation_animation(&catalogue, id);
     let mut damage = None;
+    let mut flag = None;
     let front = if destroyed {
         let time = client
             .art
@@ -246,6 +247,19 @@ pub(super) fn append_building(
                 false,
             )
         });
+        // The flag stands at the DAT anchor of this architecture, above the roof.
+        if crate::playground::game::village::hud::flagged(client, state) {
+            // Sorted with the building it flies from, never as a unit at its centre.
+            flag = sprite(
+                &catalogue,
+                art.garrison,
+                (clock, true),
+                0,
+                body,
+                false,
+                true,
+            );
+        }
         let idle = if state.kind.is_gate() && state.flags.gate_open() {
             if art.open.is_none() {
                 return false;
@@ -261,9 +275,8 @@ pub(super) fn append_building(
     };
     let Some(front) = front else { return false };
     units.push(front);
-    if let Some(damage) = damage {
-        units.push(damage);
-    }
+    units.extend(damage);
+    units.extend(flag);
     true
 }
 

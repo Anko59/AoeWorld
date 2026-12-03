@@ -98,6 +98,7 @@ pub fn import(
                     (entry.construction, lifecycle),
                     (entry.death, lifecycle),
                     (entry.rubble, rubble),
+                    (entry.garrison, FLAG_SAMPLES),
                 ]
                 .into_iter()
                 .chain(
@@ -175,7 +176,7 @@ pub fn import(
     let mut selected = Vec::new();
     let mut sprites = Vec::new();
     let mut hasher = blake3::Hasher::new();
-    hasher.update(b"local streamed civilisation art and architecture 3\0");
+    hasher.update(b"local streamed civilisation art and architecture 4\0");
     hasher.update(dat_blake3.as_bytes());
     for (id, samples) in needed {
         if let Some(resolved) = source.resolve(id, samples, assemblies.roots(id))? {
@@ -216,12 +217,20 @@ pub fn import(
         );
     }
     for row in &mut catalogue.buildings {
-        (row.idle, row.open, row.construction, row.death, row.rubble) = (
+        (
+            row.idle,
+            row.open,
+            row.construction,
+            row.death,
+            row.rubble,
+            row.garrison,
+        ) = (
             available(row.idle),
             available(row.open),
             available(row.construction),
             available(row.death),
             available(row.rubble),
+            available(row.garrison),
         );
         row.damaged.retain_mut(|stage| {
             let Some(index) = slot(stage.graphic) else {
@@ -297,6 +306,10 @@ pub fn import(
         bytes,
     })
 }
+
+/// A flag waves for three seconds (90 native cells); thirty evenly spaced
+/// cells keep that cycle at ten frames per second.
+const FLAG_SAMPLES: u16 = 30;
 
 fn record_graphics(
     selected: &mut BTreeMap<u16, u16>,

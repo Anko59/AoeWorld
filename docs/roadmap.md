@@ -50,7 +50,9 @@ Items are grouped by area, with occlusion first because the owner wrote the most
    has holes". Forest soil hides units standing on it ("weird z index mixup around tree bottoms"). Follows 11-30 occlusion.
 2. **Click target attribution** PLANNED. "Trees intercept too many clicks". Without villagers selected, prefer units and
    buildings behind a tree. "Click target attribution is far from perfect in the whole game."
-3. **Garrison and relic flags on buildings** PLANNED. They are "ugly and poorly placed compared to DE"; use DE art and anchors.
+3. **Garrison and relic flags on buildings** IN REVIEW (`client/de-building-flags`). They were "ugly and poorly placed compared to DE". Each building
+   names its flag set in the DAT (the creatable `garrison_graphic`); the importer composes it at the DAT anchors and the world renderer
+   draws it above an occupied building. The HTML overlay is gone.
 4. **Far view after reload shows sea where there is land** PLANNED (sometimes).
 5. **Far-view bridges that are not straight point the wrong way** PLANNED.
 6. **Wall orientation broken again** PLANNED (regression).

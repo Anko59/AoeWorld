@@ -162,12 +162,6 @@ export function initArt() {
       document.getElementById('bottom-panel').dataset.sliderArt = 'native';
     }
     artDone();
-    const [flag, mask] = await Promise.all(['garrison-flag', 'garrison-flag-mask'].map(panelUrl));
-    if (flag && mask) {
-      document.documentElement.style.setProperty('--garrison-art', `url('${flag}')`);
-      document.documentElement.style.setProperty('--garrison-mask', `url('${mask}')`);
-      document.documentElement.dataset.nativeGarrisonFlag = '';
-    }
     const menu = await panelUrl('menu-background');
     if (menu) document.documentElement.style.setProperty('--ui-menu-image', `url('${menu}')`);
     for (const [role, key] of [['attack','attack'],['build','build-cursor'],['garrison','garrison-cursor'],['relic-pickup','relic-pickup-cursor']]) {

@@ -103,21 +103,8 @@ progress::-webkit-progress-value { background:linear-gradient(90deg,#8b9b62,#dec
 #game-frame-timeout { opacity:0; pointer-events:none; will-change:opacity; }
 #game-error a { color:#ffe2a0; text-decoration:underline; white-space:nowrap; }
 #drag-box { position:fixed; border:1px solid #eedb91; background:#d3d89e18; pointer-events:none; z-index:1; }
-#carried-loads,#idle-markers,#garrison-flags { position:fixed; inset:0; pointer-events:none; z-index:1; overflow:hidden; }
+#carried-loads,#idle-markers { position:fixed; inset:0; pointer-events:none; z-index:1; overflow:hidden; }
 .idle-marker { position:absolute; width:12px; height:14px; color:#1d1606; background:#f2c84b; border:1px solid #6b4f12; border-radius:3px; font:bold 10px/13px sans-serif; text-align:center; }
-.garrison-flag { position:absolute; transform:translate(-5px,-100%); display:flex; align-items:start; gap:2px; }
-.garrison-cloth { display:block; width:24px; height:23px; position:relative; border-left:2px solid #6c4a2d; }
-.garrison-cloth::after {
-  content:""; position:absolute; inset:0 0 6px; background:var(--flag-colour,#8c2f2a);
-  clip-path:polygon(0 0,100% 0,80% 50%,100% 100%,0 100%);
-}
-:root[data-native-garrison-flag] .garrison-cloth {
-  border:0; background:var(--garrison-art) center / contain no-repeat;
-}
-:root[data-native-garrison-flag] .garrison-cloth::after {
-  inset:0; clip-path:none; mask:var(--garrison-mask) center / contain no-repeat;
-}
-.garrison-count { color:#fff4d0; text-shadow:0 1px 2px #000,0 0 2px #000; font:700 11px/14px sans-serif; }
 .load-badge { position:absolute; display:flex; align-items:center; gap:2px; color:#f6e8bf; background:#17251de6; border:1px solid #8b9a7e; border-radius:3px; padding:1px 3px; font-size:9px; }
 .load-badge .icon { width:14px; height:14px; }
 .diagnostics { position:fixed; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); pointer-events:none; }
@@ -227,7 +214,6 @@ html[data-interface-art=original] #steward-status { color:#4b3218; font-weight:6
 html[data-lod=map] #unit-health-bars,html[data-lod=map] #carried-loads,
 html[data-lod=markers] #unit-health-bars,html[data-lod=markers] #carried-loads,
 html[data-lod=map] #idle-markers,html[data-lod=markers] #idle-markers,
-html[data-lod=map] #garrison-flags,html[data-lod=markers] #garrison-flags { display:none; }
 #strategic-label { position:fixed; top:64px; right:12px; pointer-events:none; padding:5px 9px; background:#142019ee; color:#e9efdb; font:12px monospace; z-index:1; }
 #strategic-layers[hidden], #strategic-layers button[hidden], #strategic-tokens[hidden], #strategic-tokens button[hidden] { display:none; }
 #strategic-tokens { position:fixed; inset:0; pointer-events:none; z-index:2; }

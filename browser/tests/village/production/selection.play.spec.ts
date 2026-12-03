@@ -247,19 +247,3 @@ test("double-click selects on-screen owned production buildings and balances que
   await page.mouse.dblclick(restored.x, restored.y);
   await expect(page.locator("#selection")).toHaveAttribute("data-count", "3");
 });
-
-test("visible enemy shelters show a flag without an occupant count", async ({
-  page,
-}) => {
-  await productionFixture(page, [
-    { id: 40, kind: 0, x: 8189, y: 8189, player: 1, occupied: true },
-    { id: 41, kind: 0, x: 8197, y: 8191, player: 1 },
-  ]);
-  const occupied = page.locator('#garrison-flags [data-building-id="40"]');
-  await expect(occupied).toBeVisible();
-  await expect(occupied).toHaveAttribute("title", "Garrisoned");
-  await expect(occupied).toHaveText("");
-  await expect(
-    page.locator('#garrison-flags [data-building-id="41"]'),
-  ).toHaveCount(0);
-});

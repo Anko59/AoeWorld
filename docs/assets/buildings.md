@@ -55,6 +55,12 @@ unimplemented snow/research/debris states do not occupy the live frame table.
 Native fire records live in the actor component's recipe budget. At load they
 join the world building's matching damage stage while preserving its architecture and SLD layers.
 
+Garrison and relic flags are not a building state. Each creatable building carries a `garrison_graphic`
+per civilisation (for example `Castle FRAN Age3 (Garrison)`) whose delta children are the architecture's
+`b_*_garrison_flag` sprites at DAT pixel offsets, usually two on a Castle. The civilisation catalogue composes
+that graphic like any other animation, thirty cells for the ninety-cell wave, and the world renderer draws it over
+the building while it holds units (or, for a Monastery, relics) the viewer may see.
+
 Building timelines share the unit cache, starting at four colour/mask page
 pairs and growing for visible demand within 512 MiB including startup layers.
 Current and recently presented cells stay pinned for three turns. Missing phases
