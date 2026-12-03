@@ -48,7 +48,10 @@ fn play(options: &Options, staged: &Staged, work: &std::path::Path) -> Result<Ve
     for batch in seeds.chunks(cores) {
         let mut children = Vec::new();
         for &seed in batch {
-            let out = work.join(format!("{}-seed-{seed}.json", staged.scenario));
+            // A directory per seed: `game-score` writes its children beside its report.
+            let directory = work.join(format!("{}-seed-{seed}", staged.scenario));
+            fs::create_dir_all(&directory)?;
+            let out = directory.join("report.json");
             let child = Command::new(&exe)
                 .args(["game-score", "--scenario", &staged.scenario, "--map-hash"])
                 .arg(&staged.map_hash)
