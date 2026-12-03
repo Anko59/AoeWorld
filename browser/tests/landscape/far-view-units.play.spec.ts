@@ -234,8 +234,8 @@ test("the installed interface pack supplies every stock far portrait", async ({
     // @ts-expect-error Served browser module.
     const { trainingKinds } = await import("/interface/menu/catalog.js");
     // @ts-expect-error Served browser module.
-    const { initArt, artReady, kindSprite } =
-      await import("/interface/ui-art.js");
+    const art = await import("/interface/ui-art.js");
+    const { initArt, artReady, kindSprite } = art;
     initArt();
     await artReady;
     return (trainingKinds as string[]).filter((kind) => !kindSprite(kind));
