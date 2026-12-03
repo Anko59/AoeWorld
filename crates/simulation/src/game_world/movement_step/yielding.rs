@@ -45,8 +45,6 @@ pub(crate) struct Yielding {
     /// When the current phase ends.
     until: u64,
     asked: u64,
-    /// The mover that asked: another mover may ask a resting body again.
-    by: EntityId,
 }
 
 #[derive(Debug, Default)]
@@ -72,7 +70,6 @@ impl Yields {
             }
             hash.update(&entry.until.to_le_bytes());
             hash.update(&entry.asked.to_le_bytes());
-            hash.update(&entry.by.0.to_le_bytes());
         }
     }
 }
@@ -251,16 +248,15 @@ impl GameWorld {
             let Some(heading) = self.yield_heading(index) else {
                 continue;
             };
-            let by = self.units[index].state.id;
             for at in self.bodies_in_the_way(index, heading) {
                 let id = self.units[at].state.id;
                 // A body still walking aside or back keeps its answer; one at
-                // rest that now blocks someone else steps aside again.
+                // rest that still blocks a mover steps aside again.
                 if self
                     .yields
                     .active
                     .get(&id)
-                    .is_some_and(|entry| entry.phase != Phase::Rest || entry.by == by)
+                    .is_some_and(|entry| entry.phase != Phase::Rest)
                 {
                     continue;
                 }
@@ -275,7 +271,6 @@ impl GameWorld {
                         home: self.units[at].state.position,
                         until: self.tick.0 + self.config.ticks(ASIDE_TICKS),
                         asked: self.tick.0,
-                        by,
                     },
                 );
             }

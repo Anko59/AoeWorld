@@ -252,8 +252,9 @@ impl GameWorld {
                     return false;
                 }
                 let r = if stalled_work && other.player == unit.player && !other.moving {
-                    // Two gatherers a tile apart no longer seal a lane.
-                    super::contact::stalled_work_distance(unit, other)
+                    // Two gatherers a tile apart no longer seal a lane; a
+                    // worker standing in a one-tile corridor is walked through.
+                    super::contact::stalled_work_distance(unit, other, blocked)
                 } else if !soft && !work_squeeze && !unit.kind.is_naval() {
                     i64::from(own_radius + other.kind.collision_radius())
                 } else {

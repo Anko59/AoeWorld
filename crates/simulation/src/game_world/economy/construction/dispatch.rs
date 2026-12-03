@@ -176,9 +176,9 @@ impl GameWorld {
             self.clear_foundation(id, changed);
             return (0, 0);
         }
-        if capacity == 0 {
-            return (0, 0);
-        }
+        // A full crew still takes villagers its Steward found no work for:
+        // the crew limit keeps gatherers gathering, and these gather nothing.
+        let jobless_only = capacity == 0;
         let (reach, target) = if works {
             (
                 WORKS_REACH,
@@ -243,9 +243,16 @@ impl GameWorld {
             } else {
                 continue;
             };
+            if jobless_only && (tier != 0 || !self.steward_found_no_work(u.id)) {
+                continue;
+            }
             candidates.push((tier, distance, u.id));
         }
-        let wanted = (need - assigned).min(capacity);
+        let wanted = if jobless_only {
+            need - assigned
+        } else {
+            (need - assigned).min(capacity)
+        };
         let tries = wanted + 2;
         if candidates.len() > tries {
             candidates.select_nth_unstable(tries);

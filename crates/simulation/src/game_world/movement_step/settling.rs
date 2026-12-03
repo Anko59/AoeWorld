@@ -71,12 +71,13 @@ impl GameWorld {
 
     /// Work traffic may leave a narrow pocket near its goal, but never
     /// compress into a work endpoint a body physically holds: a working
-    /// friend's hard circle, not its full separation, as at work contact.
+    /// friend's hard circle, not its full separation, as at work contact; an
+    /// idle friend on it is asked to step off and holds only its idle circle.
     pub(super) fn free_work_approach(&self, index: usize, goal: WorldPosition) -> bool {
         let id = self.units[index].state.id;
         match self.work_approach_clearance {
             Some((cached, at, clear)) if cached == id && at == goal => clear,
-            _ => self.has_work_task(id) && self.work_point_clear(index, goal),
+            _ => self.has_work_task(id) && self.work_goal_clear(index, goal),
         }
     }
 
@@ -103,7 +104,7 @@ impl GameWorld {
                 (
                     unit.id,
                     goal,
-                    self.has_work_task(unit.id) && self.work_point_clear(index, goal),
+                    self.has_work_task(unit.id) && self.work_goal_clear(index, goal),
                 )
             });
     }
