@@ -188,6 +188,7 @@ fn plan(scenario: &str) -> Plan {
         record_orders: false,
         count_slice: 0,
         stage_directory: PathBuf::from("stages"),
+        unwatched: super::Unwatched::Still,
     }
 }
 

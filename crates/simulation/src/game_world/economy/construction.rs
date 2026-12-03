@@ -362,6 +362,9 @@ impl GameWorld {
                 self.economy.builders.remove(&id);
                 continue;
             };
+            if self.unwatched_economy_stops(self.units[index].state.position.tile_floor()) {
+                continue;
+            }
             let Some(building) = self.building(target) else {
                 self.next_queued_build(id);
                 continue;

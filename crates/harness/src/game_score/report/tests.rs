@@ -22,6 +22,7 @@ fn plan(scenario: &Scenario) -> Plan {
         record_orders: true,
         count_slice: 0,
         stage_directory: std::path::PathBuf::new(),
+        unwatched: Default::default(),
     }
 }
 
