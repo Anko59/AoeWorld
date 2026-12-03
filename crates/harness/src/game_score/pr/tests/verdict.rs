@@ -457,4 +457,23 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
         worse.summary
     );
     assert!(numbers::keys().contains(&"arrival.arrived_permille"));
+    // The counted cost per unit alive is a key row too, though it sits beside wall time.
+    let counted = |per_unit: u64| {
+        json!({"slice_ticks": 20, "instructions": 2_000_000, "per_tick": 100_000,
+               "per_tick_main": 5_000, "per_tick_per_unit": per_unit, "again": null})
+    };
+    let (mut base, mut branch) = (standard(), standard());
+    crate::game_score::pr::fixtures::window_mut(&mut base, "natural", "early")["cost"]["counted"] =
+        counted(1_000);
+    crate::game_score::pr::fixtures::window_mut(&mut branch, "natural", "early")["cost"]["counted"] =
+        counted(2_000);
+    let costlier = judged(&base, &branch, &[]);
+    assert!(
+        has(
+            &costlier,
+            "**key rows worse** beyond their spread: natural/early instructions per tick per unit alive"
+        ),
+        "{:?}",
+        costlier.lines
+    );
 }
