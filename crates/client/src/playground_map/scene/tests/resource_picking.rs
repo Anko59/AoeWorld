@@ -249,3 +249,26 @@ async fn a_villager_yields_the_resource_to_enemies_and_animals_but_not_to_friend
     );
     client.canvas.remove();
 }
+
+#[wasm_bindgen_test]
+async fn a_selected_own_building_rallies_to_a_resource_a_friendly_worker_stands_on() {
+    let mut client = fixture(1.0).await;
+    client.village.buildings.clear();
+    client.village.buildings.push(building(8, 120, 120));
+    client.village.buildings[0].player = owner(&client);
+    client.selected.building(EntityId(8));
+    let me = owner(&client);
+    client.units.get_mut(&EntityId(1)).unwrap().player = me;
+    let tree = aoe_map::ResourceNode::starting(TileCoord::new(98, 98), aoe_map::ResourceKind::Wood)
+        .unwrap();
+    amount(&mut client, tree, tree.initial_amount, 0);
+    fog_off(&mut client);
+    let point = ScreenPoint { x: 640.0, y: 270.0 };
+    assert_eq!(
+        picking::resource(&client, point),
+        Some((tree.id, aoe_protocol::ResourceKind::Wood))
+    );
+    client.selected = Default::default();
+    assert_eq!(picking::resource(&client, point), None, "nothing rallying");
+    client.canvas.remove();
+}

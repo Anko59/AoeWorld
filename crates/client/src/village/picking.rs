@@ -1,7 +1,10 @@
+#[path = "picking/gatherer.rs"]
+mod gatherer;
+
 use super::{Client, owner};
 use crate::playground::game::{map, position_at};
 use aoe_core::{EntityId, ScreenPoint};
-use aoe_protocol::{ResourceKind, UnitKind};
+use aoe_protocol::ResourceKind;
 use aoe_rendering::{SceneCamera, resource_sprite_bounds, scene_resource_frame};
 
 /// Shared pointer target for orders and cursor feedback, units before scenery.
@@ -353,7 +356,7 @@ fn resource_target(client: &Client, point: ScreenPoint) -> Option<(f64, u64, Res
     let depth = world[0] + world[1] + height * 2.0 + 1.5;
     // Intent first: scenery must not swallow a click meant for the unit or
     // building behind it (left click, orders and the hover cursor alike).
-    let gatherer = gatherer_selected(client);
+    let gatherer = gatherer::selected(client);
     // A gatherer works beside friendly units; attack and hunt targets win.
     let actor =
         target(client, point, false).is_some_and(|(_, animal, enemy)| !gatherer || animal || enemy);
@@ -375,16 +378,6 @@ fn resource_target(client: &Client, point: ScreenPoint) -> Option<(f64, u64, Res
         return None;
     }
     Some((depth, id, kind))
-}
-
-/// Villagers and fishing ships are the selection that works resources.
-fn gatherer_selected(client: &Client) -> bool {
-    let player = owner(client);
-    client.selected.units.iter().any(|id| {
-        client.units.get(id).is_some_and(|u| {
-            u.player == player && matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)
-        })
-    })
 }
 
 fn resource_unchecked(
