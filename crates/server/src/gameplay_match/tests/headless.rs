@@ -300,9 +300,50 @@ async fn a_match_laid_from_its_stage_list_seats_the_same_players_and_their_units
         .gameplay()
         .inspect_scale_world(|world| world.stage_list())
         .await;
-    assert_eq!(again.units, list.units, "the same units on the same tiles");
+    let sorted = |units: &[aoe_simulation::StageUnit]| {
+        let mut units: Vec<String> = units.iter().map(|unit| format!("{unit:?}")).collect();
+        units.sort();
+        units
+    };
+    assert_eq!(
+        sorted(&again.units),
+        sorted(&list.units),
+        "the same units on the same tiles, in the seed's order"
+    );
     for _ in 0..20 {
         laid.tick().await;
     }
     assert!(laid.human_orders().await == 0, "no order before tick 300");
+}
+
+#[test]
+fn a_seed_is_an_order_of_the_units_and_keeps_every_unit() {
+    use crate::gameplay_match::headless::stage::in_seed_order;
+    let list = aoe_simulation::StageList {
+        version: 1,
+        tick: 0,
+        players: Vec::new(),
+        buildings: Vec::new(),
+        units: (0..40)
+            .map(|x| aoe_simulation::StageUnit {
+                player: aoe_core::PlayerId(1),
+                kind: aoe_simulation::UnitKind::Villager,
+                position: aoe_core::WorldPosition::new(x * 256, 0),
+            })
+            .collect(),
+    };
+    let one = in_seed_order(&list, 1);
+    assert_eq!(
+        one,
+        in_seed_order(&list, 1),
+        "a seed is always the same order"
+    );
+    assert_ne!(
+        one.units,
+        in_seed_order(&list, 2).units,
+        "another seed, another order"
+    );
+    let mut kept = one.units.clone();
+    kept.sort_by_key(|unit| unit.position.x);
+    assert_eq!(kept, list.units, "every unit is kept");
 }
