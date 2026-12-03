@@ -59,6 +59,8 @@ impl OverviewHydrologyMode {
 pub const LANDSCAPE_OVERVIEW_SOURCE_LOCKS: usize = 7;
 /// Locks added by vector hydrology: HydroLAKES and HydroRIVERS.
 pub const VECTOR_HYDROLOGY_SOURCE_LOCKS: usize = 2;
+/// Preprocessing of the current selection of HydroRIVERS reaches.
+pub const RIVER_DENSITY_PREPROCESSING: &str = "river-density=fixed-discharge-floor";
 /// Source-lock identifier of the pinned global HydroLAKES package.
 pub const HYDROLAKES_SOURCE_ID: &str = "hydrolakes-v1.0-global-gdb";
 

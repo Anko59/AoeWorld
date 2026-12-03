@@ -90,6 +90,23 @@ test("a dragged and resized geographic square is estimated and becomes the activ
   });
 });
 
+test("the picker can estimate a regional side greater than 10,000 km", async ({
+  page,
+}) => {
+  await gameAssets(page);
+  await setup(page);
+  await page.getByLabel("Map size", { exact: true }).selectOption("1920");
+  const map = page.getByRole("group", { name: "World map" });
+  const estimate = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/maps/estimate" &&
+      response.request().postDataJSON()?.requested_side_meters > 10_000_000,
+  );
+  for (let step = 0; step < 18; step++) await map.press("Shift+ArrowUp");
+  expect((await estimate).ok()).toBeTruthy();
+  await expect(page.locator("#map-tiles")).toHaveText(/[\d,]+ × [\d,]+ tiles/);
+});
+
 test("whole world selects the full geographic boundary at a playable compression", async ({
   page,
   request,
@@ -116,12 +133,22 @@ test("whole world selects the full geographic boundary at a playable compression
   expect(await (await estimate).json()).toMatchObject({
     tiles_per_side: 41_667,
   });
+  const larger = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/maps/estimate" &&
+      response.request().postDataJSON()?.requested_side_meters === 22_000_000,
+  );
+  await page.getByRole("group", { name: "World map" }).press("Shift+ArrowUp");
+  expect(await (await larger).json()).toMatchObject({
+    tiles_per_side: 45_834,
+  });
+  await expect(page.locator("#chosen-location")).toHaveText("Whole world");
   await page.reload();
   await page
     .getByRole("button", { name: "Single Player", exact: true })
     .click();
   await expect(page.getByLabel("Map size", { exact: true })).toHaveValue(
-    "20000",
+    "22000",
   );
   await page.locator('[data-preset="paris"]').click();
   await expect(page.getByLabel("Map size", { exact: true })).toHaveValue("480");

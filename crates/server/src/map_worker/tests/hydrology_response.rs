@@ -130,7 +130,7 @@ fn automatic_worker_requires_rivers_or_the_explicit_outside_coverage_note() {
         } else {
             assert!(hydrology::verify(&package, crate::map_jobs::HydrologyMode::Vectors).is_err());
             let silent = MapPackage::with_prepared_environment(
-                1,
+                aoe_map::MAP_GENERATOR_VERSION,
                 package.request,
                 package.source_locks.clone(),
                 package.projection.clone(),
@@ -150,7 +150,7 @@ fn vector_packages_require_lakes_and_accept_multiple_regional_river_releases() {
         let mut locks = package.source_locks.clone();
         edit(&mut locks);
         MapPackage::with_prepared_environment(
-            1,
+            aoe_map::MAP_GENERATOR_VERSION,
             package.request,
             locks,
             package.projection.clone(),
@@ -181,6 +181,12 @@ fn vector_packages_require_lakes_and_accept_multiple_regional_river_releases() {
         extra.id = "hydrorivers-v1.0-af-shp".into();
         locks.push(extra);
     });
+    let without_density = relock(&|locks| {
+        let index = river(locks);
+        locks[index].preprocessing_version = locks[index]
+            .preprocessing_version
+            .replace(aoe_map::RIVER_DENSITY_PREPROCESSING, "");
+    });
     let no_lakes = relock(&|locks| {
         let index = locks
             .iter()
@@ -196,6 +202,7 @@ fn vector_packages_require_lakes_and_accept_multiple_regional_river_releases() {
         assert!(hydrology::verify(&both, mode).is_ok());
         assert!(hydrology::verify(&missing_base, mode).is_err());
         assert!(hydrology::verify(&no_lakes, mode).is_err());
+        assert!(hydrology::verify(&without_density, mode).is_err());
     }
 }
 
@@ -258,12 +265,14 @@ pub(crate) fn overview_response(covered: bool) -> MapPackage {
         for id in ["hydrolakes-v1.0-global-gdb", "hydrorivers-v1.0-eu-shp"] {
             let mut lock = sources[0].clone();
             lock.id = id.into();
-            lock.preprocessing_version="modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only".into();
+            lock.preprocessing_version = format!(
+                "modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only;{RIVER_DENSITY_PREPROCESSING}"
+            );
             sources.push(lock);
         }
     }
     let package = MapPackage::with_prepared_environment(
-        1,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         sources,
         ProjectionMetadata::default(),
