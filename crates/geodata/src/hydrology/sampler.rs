@@ -278,15 +278,11 @@ impl Sampler {
             .estimate()
             .map_err(|_| GeodataError::Preparation("invalid river scale"))?
             .tiles_per_side;
-        let river_floor = channels::MINIMUM_RIVER_DISCHARGE_CMS;
         let river_features = vector_features_with(
             &self.rivers,
             &bounds,
             &projections.wgs84_to_local,
-            VectorSelection::Rivers {
-                minimum_discharge: river_floor,
-                prioritize: self.request.is_whole_world(),
-            },
+            river_selection(),
         )?;
         let reaches = river_features
             .iter()
@@ -416,3 +412,12 @@ mod tests;
 #[cfg(test)]
 #[path = "tests/sampler.rs"]
 mod pipeline_tests;
+
+/// Rivers of one page above the fixed floor, strongest first. Ranked selection
+/// keeps the page inside its feature budget however large the map's pages are.
+pub(super) fn river_selection() -> VectorSelection {
+    VectorSelection::Rivers {
+        minimum_discharge: channels::MINIMUM_RIVER_DISCHARGE_CMS,
+        prioritize: true,
+    }
+}

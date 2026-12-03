@@ -7,6 +7,13 @@ pub(super) fn river_features(
     directory: &TestDirectory,
     reaches: &[(i64, f64, f64)],
 ) -> Vec<VectorFeature> {
+    let mut rivers = river_dataset(directory, reaches);
+    let definition =
+        crate::local_aeqd_definition(request().center_latitude_e7, request().center_longitude_e7);
+    vector_features(&mut rivers, (-180.0, -90.0, 180.0, 90.0), &definition, true).expect("reaches")
+}
+
+fn river_dataset(directory: &TestDirectory, reaches: &[(i64, f64, f64)]) -> Dataset {
     let path = directory.path("cutoff-rivers.gpkg");
     let dataset = vector_dataset(&path, "rivers", OGRwkbGeometryType::wkbLineString);
     {
@@ -33,10 +40,7 @@ pub(super) fn river_features(
         }
     }
     drop(dataset);
-    let mut rivers = Dataset::open(path).expect("open rivers");
-    let definition =
-        crate::local_aeqd_definition(request().center_latitude_e7, request().center_longitude_e7);
-    vector_features(&mut rivers, (-180.0, -90.0, 180.0, 90.0), &definition, true).expect("reaches")
+    Dataset::open(path).expect("open rivers")
 }
 
 #[test]
@@ -111,4 +115,32 @@ fn an_over_budget_page_keeps_the_highest_discharge_reaches_in_a_fixed_order() {
         kept,
         "the cap is deterministic"
     );
+}
+
+#[test]
+fn a_page_with_more_reaches_than_its_feature_budget_keeps_the_strongest() {
+    use super::super::super::MAX_PAGE_FEATURES;
+    use super::super::super::hydrology_sampling::{local_transform, vector_features_with};
+    let directory = TestDirectory::new();
+    let total = MAX_PAGE_FEATURES + 5;
+    let reaches = (0..total)
+        .map(|i| (i as i64 + 1, 1.0 + i as f64, -1_000.0 + 0.1 * i as f64))
+        .collect::<Vec<_>>();
+    let rivers = river_dataset(&directory, &reaches);
+    let definition =
+        crate::local_aeqd_definition(request().center_latitude_e7, request().center_longitude_e7);
+    let kept = vector_features_with(
+        [&rivers],
+        &[(-180.0, -90.0, 180.0, 90.0)],
+        &local_transform(&definition).expect("transform"),
+        super::super::river_selection(),
+    )
+    .expect("a dense coarse page is ranked, not rejected");
+    assert_eq!(kept.len(), MAX_PAGE_FEATURES);
+    let weakest = kept
+        .iter()
+        .filter_map(|feature| feature.river_reach.as_ref())
+        .map(|reach| reach.discharge)
+        .fold(f64::INFINITY, f64::min);
+    assert_eq!(weakest, 6.0, "the five weakest reaches are dropped");
 }
