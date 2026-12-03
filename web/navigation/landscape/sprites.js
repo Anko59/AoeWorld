@@ -17,7 +17,7 @@ async function spritePixels(assets, frame, colour) {
     const [file, offset, length] = frame.bytes;
     let chunk = chunks.get(file);
     if (!chunk) {
-      if (!/^(?:buildings\/(?:actors\/)?)?[a-zA-Z0-9_-]+\.bin$/.test(file)) throw Error('Invalid native thumbnail chunk');
+      if (!/^(?:buildings\/(?:actors\/)?|civilisations\/)?[a-zA-Z0-9_-]+\.bin$/.test(file)) throw Error('Invalid native thumbnail chunk');
       const response = await fetch(`/asset-pack/${file}`);
       if (!response.ok) throw Error('Missing native thumbnail chunk');
       chunk = new Uint8Array(await response.arrayBuffer());
@@ -70,7 +70,7 @@ async function bake(assets, id, colour, key) {
   }
   // Tint before composing, so upper unmasked parts cover lower player masks.
   if (baked.size === LIMIT) baked.delete(baked.keys().next().value);
-  baked.set(key, { canvas, width: canvas.width, height: canvas.height, ox: -left * scale, oy: -top * scale, native: width });
+  baked.set(key, { canvas, width: canvas.width, height: canvas.height, ox: -left * scale, oy: -top * scale, native: width / (parts[0].scale ?? 1) });
 }
 export function buildingSprite(id, colour) {
   const pack = assets;

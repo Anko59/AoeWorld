@@ -99,24 +99,3 @@ fn owner_goal_truth() {
     out += &ascii(&world, min, max, &trail);
     std::fs::write(output().join("owner-truth.txt"), out).unwrap();
 }
-
-/// The whole map, one class byte a tile, row by row.
-#[test]
-fn class_grid() {
-    let Some(_) = label() else { return };
-    let world = france();
-    let side = world.config().width_tiles;
-    let began = Instant::now();
-    let mut grid = Vec::with_capacity((side * side) as usize);
-    for y in 0..side {
-        for x in 0..side {
-            grid.push(class(&world, TileCoord::new(x, y)));
-        }
-    }
-    std::fs::write(output().join("classes.bin"), grid).unwrap();
-    std::fs::write(
-        output().join("classes.txt"),
-        format!("{side} {:?}\n", began.elapsed()),
-    )
-    .unwrap();
-}

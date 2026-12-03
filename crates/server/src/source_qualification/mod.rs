@@ -27,15 +27,11 @@ pub use workload::ScaleQualificationError;
 
 use crate::{GameplayService, PageResidency, load_map_packages};
 use aoe_core::TileCoord;
-#[cfg(test)]
-use aoe_map::MapPackage;
 use aoe_map::{EnvironmentPageProvider, LayerProvenance, ResourceNode};
 use aoe_simulation::{GameWorld, StartSearchResult};
 use diagnostics::start_diagnostic;
 use movement::{MovementInput, exercise_movement};
 use pages::page_keys;
-#[cfg(test)]
-use pages::pyramid_page_count;
 use std::{
     fs,
     path::{Path, PathBuf},

@@ -197,6 +197,7 @@ fn gatherer_at(world: &mut GameWorld, node: ResourceNode) -> EntityId {
 }
 
 mod crowd;
+mod office_mode;
 mod replay;
 mod unwatched;
 

@@ -27,6 +27,7 @@ Owner judgement is by play. Metric rule: instructions per tick on `make save-rep
 | item | asked | status | evidence |
 | --- | --- | --- | --- |
 | Refuse ship routes across disconnected water | 12-01 | DONE | #1261 refuses the route at the region check. |
+| Cost of #1381 (corridor dithering) | 12-03 | DONE | #1381 kept: late game +0.28% instructions per tick, obstruction-test world -16.1%; the CI early-stage +11% was a 20-tick sample of a diverged game ([match-bench](../scale/match-bench.md#corridor-dithering-1381-instructions-before-and-after-2026-12-03)). |
 | Units of one group stack, sometimes hundreds on one tile | 11-19 x1 | DONE | #884 (members brush through members already at rest, not moving ones) and #913 (groups come to rest a body apart, also against a forest edge); 0 close pairs in the 100-militia forest-edge test. Recheck in the next owner game |
 | Radius movement (no tile exclusivity) and group block marching | 10-28 | DONE | #606, #628 |
 | Armies recover at rivers, chokepoints, one lane; typed squads cross bridges | 10-30, 11-05 | DONE | #710, #668, #689 |

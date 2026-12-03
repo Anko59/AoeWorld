@@ -54,11 +54,7 @@ pub(in super::super) fn site_record(
         b.kind as u8 as f64,
         f64::from(r << 16 | g << 8 | blue),
         f64::from(u8::from(b.player == owner)),
-        f64::from(
-            crate::playground::game::map::scene::building_kind(b)
-                .building_id()
-                .unwrap_or(-1),
-        ),
+        f64::from(crate::playground::game::map::scene::far_building_key(b)),
         f64::from(b.player.0),
     ]
 }

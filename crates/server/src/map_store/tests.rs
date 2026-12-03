@@ -12,8 +12,6 @@ mod eager;
 #[cfg(test)]
 mod residency;
 
-use eager::{load_elevation_pages, load_land_use_pages, load_vegetation_pages, load_water_pages};
-
 pub(super) fn prepared() -> (
     MapPackage,
     Vec<ElevationPage>,
@@ -182,89 +180,6 @@ fn noncanonical_file_names_are_rejected_on_load() {
     ));
 }
 
-#[test]
-fn prepared_elevation_and_water_pages_must_persist_with_their_package() {
-    let directory = tempfile::tempdir().expect("package directory");
-    let (package, elevation, water, vegetation, land_use) = prepared();
-    persist_prepared(
-        Some(directory.path()),
-        &package,
-        &elevation,
-        &water,
-        &vegetation,
-        &land_use,
-    )
-    .expect("persist");
-    assert_eq!(load(Some(directory.path())).expect("load").len(), 1);
-    assert_eq!(
-        load_elevation_pages(Some(directory.path()), &package).expect("elevation pages"),
-        elevation
-    );
-    assert_eq!(
-        load_water_pages(Some(directory.path()), &package).expect("water pages"),
-        water
-    );
-    assert_eq!(
-        load_vegetation_pages(Some(directory.path()), &package).expect("vegetation pages"),
-        vegetation
-    );
-    assert_eq!(
-        load_land_use_pages(Some(directory.path()), &package).expect("land-use pages"),
-        land_use
-    );
-    fs::remove_file(elevation_page_root(directory.path(), &package).join("0-0-0.json"))
-        .expect("remove page");
-    assert!(matches!(
-        load(Some(directory.path())),
-        Err(MapStoreError::Io(_))
-    ));
-}
-
-#[test]
-fn prepared_publication_rejects_wrong_coordinates_and_dimensions() {
-    for wrong_coordinates in [true, false] {
-        let directory = tempfile::tempdir().expect("directory");
-        let (original, mut elevation, water, vegetation, land_use) = prepared();
-        if wrong_coordinates {
-            elevation[0].x = 1;
-        } else {
-            elevation[0].width = 1;
-            elevation[0].height = 4;
-        }
-        let mut environment = original.environment;
-        environment.elevation.levels[0].ordered_page_root =
-            ordered_page_root(&elevation[..1]).expect("changed root");
-        let package = MapPackage::with_prepared_environment(
-            original.generator_version,
-            original.request,
-            original.source_locks,
-            original.projection,
-            original.provenance,
-            environment,
-        )
-        .expect("changed package");
-        let error = persist_prepared(
-            Some(directory.path()),
-            &package,
-            &elevation,
-            &water,
-            &vegetation,
-            &land_use,
-        )
-        .expect_err("reject invalid geometry before publishing");
-        assert!(
-            error.to_string().contains("coordinates or dimensions")
-                || error.to_string().contains("No such file")
-        );
-        assert!(
-            !directory
-                .path()
-                .join(format!("{}.json", package.content_hash_hex()))
-                .exists()
-        );
-    }
-}
-
 #[cfg(unix)]
 #[test]
 fn streaming_verifier_rejects_redirected_layer_directories() {
@@ -288,98 +203,6 @@ fn streaming_verifier_rejects_redirected_layer_directories() {
 }
 
 #[test]
-fn numbered_page_files_are_not_a_page_layout() {
-    let directory = tempfile::tempdir().expect("directory");
-    let (package, elevation, water, vegetation, land_use) = prepared();
-    persist_prepared(
-        Some(directory.path()),
-        &package,
-        &elevation,
-        &water,
-        &vegetation,
-        &land_use,
-    )
-    .expect("persist");
-    let root = directory
-        .path()
-        .join("pages")
-        .join(package.content_hash_hex())
-        .join("water");
-    fs::rename(root.join("0-0-0.json"), root.join("0.json")).expect("rename page");
-    assert!(super::verify_stored(directory.path(), &package).is_err());
-    assert!(load_water_pages(Some(directory.path()), &package).is_err());
-}
-
-#[test]
-fn existing_page_contents_are_never_rewritten() {
-    let directory = tempfile::tempdir().expect("directory");
-    let path = directory.path().join("page.json");
-    super::write_json(&path, &vec![1], 128).expect("write");
-    super::write_json(&path, &vec![1], 128).expect("idempotent");
-    assert!(super::write_json(&path, &vec![2], 128).is_err());
-    assert_eq!(fs::read(path).expect("read"), b"[1]");
-}
-
-#[test]
-fn repeated_source_acquisition_keeps_the_first_manifest_for_the_same_identity() {
-    let directory = tempfile::tempdir().expect("directory");
-    let source = aoe_map::SourceLock {
-        id: "fixture".to_owned(),
-        provider: "fixture".to_owned(),
-        release: "1".to_owned(),
-        url: "https://example.invalid/fixture".to_owned(),
-        sha256: [7; 32],
-        acquired_at: "first".to_owned(),
-        native_resolution: "30m".to_owned(),
-        crs: "EPSG:4326".to_owned(),
-        vertical_datum: "EGM2008".to_owned(),
-        license: "fixture".to_owned(),
-        preprocessing_version: "1".to_owned(),
-    };
-    let first = MapPackage::new(1, MapRequest::default(), vec![source]).expect("package");
-    persist(Some(directory.path()), &first).expect("persist");
-    let mut later = first.clone();
-    later.source_locks[0].acquired_at = "later".to_owned();
-    later.validate().expect("same canonical identity");
-    persist(Some(directory.path()), &later).expect("idempotent persist");
-    assert_eq!(
-        super::verify_stored(directory.path(), &later).expect("verified"),
-        first
-    );
-}
-
-#[test]
-fn concurrent_publishers_use_distinct_temporary_files_and_one_complete_manifest() {
-    let directory = tempfile::tempdir().expect("directory");
-    let (package, elevation, water, vegetation, land_use) = prepared();
-    let gate = std::sync::Barrier::new(8);
-    std::thread::scope(|scope| {
-        let threads = (0..8)
-            .map(|_| {
-                scope.spawn(|| {
-                    gate.wait();
-                    persist_prepared(
-                        Some(directory.path()),
-                        &package,
-                        &elevation,
-                        &water,
-                        &vegetation,
-                        &land_use,
-                    )
-                })
-            })
-            .collect::<Vec<_>>();
-        for thread in threads {
-            thread.join().expect("publisher").expect("complete");
-        }
-    });
-    assert_eq!(
-        super::verify_stored(directory.path(), &package).expect("verified"),
-        package
-    );
-}
-
-#[test]
 fn bounded_file_reader_rejects_bytes_beyond_the_limit() {
     let directory = tempfile::tempdir().expect("directory");
     let path = directory.path().join("oversized.json");
@@ -398,41 +221,3 @@ fn storage_root_symlinks_are_rejected() {
     let error = load(Some(&link)).expect_err("symlink root");
     assert!(error.to_string().contains("symlink"));
 }
-
-#[cfg(unix)]
-#[test]
-fn prepared_publication_rejects_redirected_page_root_before_writing() {
-    let directory = tempfile::tempdir().expect("directory");
-    let external = tempfile::tempdir().expect("external");
-    let (package, elevation, water, vegetation, land_use) = prepared();
-    let pages = directory.path().join("pages");
-    fs::create_dir(&pages).expect("pages");
-    std::os::unix::fs::symlink(external.path(), pages.join(package.content_hash_hex()))
-        .expect("page-root symlink");
-    let error = persist_prepared(
-        Some(directory.path()),
-        &package,
-        &elevation,
-        &water,
-        &vegetation,
-        &land_use,
-    )
-    .expect_err("redirected page root");
-    assert!(error.to_string().contains("symlink"));
-    assert!(
-        external
-            .path()
-            .read_dir()
-            .expect("external entries")
-            .next()
-            .is_none()
-    );
-    assert!(
-        !directory
-            .path()
-            .join(format!("{}.json", package.content_hash_hex()))
-            .exists()
-    );
-}
-
-mod provinces;

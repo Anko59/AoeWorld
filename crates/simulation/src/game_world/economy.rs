@@ -318,6 +318,8 @@ pub(crate) struct GatherTask {
     retry_tick: u64,
     /// Skipped pure credit ticks; never hashed, see `gathering::sleep`.
     sleep: Option<gathering::GatherSleep>,
+    /// The banked trips of a gatherer no person watches (`gathering::remote`).
+    remote: Option<gathering::RemoteTrip>,
 }
 
 /// A villager assigned to a foundation.
