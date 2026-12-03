@@ -56,7 +56,8 @@ pub(crate) fn resource_hull_hit(bounds: [f64; 4], point: [f64; 2]) -> bool {
 
 /// Whether a resource under the pointer yields to what stands there. A
 /// gatherer in the selection may work through the scenery that is in front of a
-/// building, so only a nearer building takes the click. Anything else rarely
+/// building, so only a nearer building takes the click (and `actor`, which the
+/// caller limits to attack or hunt targets for a gatherer). Anything else rarely
 /// wants a tree: every unit or building under the pointer wins over it.
 pub(crate) fn resource_hidden(
     gatherer: bool,
@@ -65,7 +66,7 @@ pub(crate) fn resource_hidden(
     resource_depth: f64,
 ) -> bool {
     if gatherer {
-        building_depth.is_some_and(|depth| depth > resource_depth)
+        actor || building_depth.is_some_and(|depth| depth > resource_depth)
     } else {
         actor || building_depth.is_some()
     }

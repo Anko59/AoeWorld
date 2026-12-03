@@ -368,6 +368,7 @@ fn a_resource_hull_excludes_the_corners_of_its_sprite_rectangle() {
     assert!(resource_hidden(false, true, None, 10.0));
     assert!(resource_hidden(false, false, Some(1.0), 10.0));
     assert!(!resource_hidden(false, false, None, 10.0));
-    assert!(!resource_hidden(true, true, Some(5.0), 10.0));
+    assert!(!resource_hidden(true, false, Some(5.0), 10.0));
+    assert!(resource_hidden(true, true, None, 10.0));
     assert!(resource_hidden(true, false, Some(11.0), 10.0));
 }

@@ -353,9 +353,13 @@ fn resource_target(client: &Client, point: ScreenPoint) -> Option<(f64, u64, Res
     let depth = world[0] + world[1] + height * 2.0 + 1.5;
     // Intent first: scenery must not swallow a click meant for the unit or
     // building behind it (left click, orders and the hover cursor alike).
+    let gatherer = gatherer_selected(client);
+    // A gatherer works beside friendly units; attack and hunt targets win.
+    let actor =
+        target(client, point, false).is_some_and(|(_, animal, enemy)| !gatherer || animal || enemy);
     if crate::unit_visuals::resource_hidden(
-        gatherer_selected(client),
-        target(client, point, false).is_some(),
+        gatherer,
+        actor,
         building_target(client, point).map(|(depth, _)| depth),
         depth,
     ) {
@@ -395,6 +399,29 @@ fn resource_unchecked(
     };
     let world = map::world_at_screen(client, point);
     let starting: Vec<_> = client.resources.starting_nodes().collect();
+    // The rendered body rectangle: a tree's crown must target the tree.
+    let scene = map::scene::prepare(client);
+    let displayed = client.rendered_frame.picking_resources(&scene);
+    // A drawn tree is hit through its hull only, its ground tile counting just
+    // while no sprite bounds exist for it yet. Ore and food piles are low and
+    // small, so their whole tile stays targetable.
+    let is_tree = |kind: u8| kind == 1 || kind == aoe_rendering::SceneResource::CHOPPED_TREE;
+    let resources: Vec<_> = match displayed {
+        Some(shown) => shown.collect(),
+        None => map::scene_resources(client),
+    };
+    let outside_hull = |id: u64| {
+        resources
+            .iter()
+            .find(|r| r.id == id && is_tree(r.kind))
+            .and_then(|r| {
+                scene_resource_frame(&client.art, *r)
+                    .and_then(|f| resource_sprite_bounds(*r, f, camera))
+            })
+            .is_some_and(|bounds| {
+                !crate::unit_visuals::resource_hull_hit(bounds, [point.x, point.y])
+            })
+    };
     if let Some(point) = world {
         let tile = aoe_core::TileCoord::new(point[0].floor() as i32, point[1].floor() as i32);
         if let Some(node) = client
@@ -404,6 +431,7 @@ fn resource_unchecked(
             .chain(starting.iter())
             .find(|node| {
                 node.tile == tile
+                    && !outside_hull(node.id)
                     && client.resources.visible(node.id)
                     && client.fog.state([tile.x, tile.y]) > 0
             })
@@ -421,19 +449,9 @@ fn resource_unchecked(
             ));
         }
     }
-    // Use the same reviewed body rectangle as rendering: clicking a tree's crown
-    // must target the tree, not the ground several tiles behind it.
-    let scene = map::scene::prepare(client);
-    let displayed = client.rendered_frame.picking_resources(&scene);
-    let fresh = if displayed.is_none() {
-        map::scene_resources(client)
-    } else {
-        Vec::new()
-    };
-    displayed
-        .into_iter()
-        .flatten()
-        .chain(fresh)
+    resources
+        .iter()
+        .copied()
         .filter(|r| r.kind <= aoe_rendering::SceneResource::CHOPPED_TREE)
         .filter_map(|r| {
             let bounds = scene_resource_frame(&client.art, r)
@@ -446,7 +464,8 @@ fn resource_unchecked(
             });
             // Live state wins over old pixels, including starting nodes absent
             // from a replacement snapshot (unknown natural nodes default full).
-            let current = (body || tile)
+            // A tree's ground tile only stands in for a sprite that has no bounds yet.
+            let current = (body || (tile && (bounds.is_none() || !is_tree(r.kind))))
                 && client.resources.visible(r.id)
                 && client.fog.state(r.position.map(|v| v.floor() as i32)) > 0
                 && (aoe_map::ResourceNode::starting_from_id(r.id).is_none()
