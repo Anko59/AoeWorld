@@ -45,13 +45,38 @@ impl GameWorld {
             .map(|o| o.blocked)
     }
 
+    /// The end point a work approach squeezes towards: the live order's, as a
+    /// redirect to another work spot keeps the obstruction's memory and goal.
+    pub(super) fn work_approach_goal(
+        &self,
+        index: usize,
+        obstruction: &Obstruction,
+    ) -> WorldPosition {
+        self.units[index]
+            .order
+            .map_or(obstruction.goal, |order| order.destination)
+    }
+
+    /// A work approach still obstructed twice the wait for its friendly
+    /// squeeze: settled friends, working or idle, then keep only the idle
+    /// friend's hard distance from it (`contact::stalled_work_distance`).
+    pub(super) fn stalled_work_approach(&self, index: usize) -> bool {
+        let unit = &self.units[index];
+        !unit.state.kind.is_naval()
+            && unit
+                .obstruction
+                .is_some_and(|o| o.blocked >= 2 * PASS_AFTER_TICKS)
+            && self.has_work_task(unit.state.id)
+    }
+
     /// Work traffic may leave a narrow pocket near its goal, but never
-    /// compress into a physically occupied work endpoint.
+    /// compress into a work endpoint a body physically holds: a working
+    /// friend's hard circle, not its full separation, as at work contact.
     pub(super) fn free_work_approach(&self, index: usize, goal: WorldPosition) -> bool {
         let id = self.units[index].state.id;
         match self.work_approach_clearance {
             Some((cached, at, clear)) if cached == id && at == goal => clear,
-            _ => self.has_work_task(id) && !self.local_position_occupied(index, goal),
+            _ => self.has_work_task(id) && self.work_point_clear(index, goal),
         }
     }
 
@@ -71,12 +96,14 @@ impl GameWorld {
             });
         self.work_approach_clearance = self.units[index]
             .obstruction
-            .filter(|o| o.pass_until > self.tick.0 && distance(unit.position, o.goal) <= 2048)
-            .map(|o| {
+            .filter(|o| o.pass_until > self.tick.0)
+            .map(|o| (o, self.work_approach_goal(index, &o)))
+            .filter(|&(_, goal)| distance(unit.position, goal) <= 2048)
+            .map(|(_, goal)| {
                 (
                     unit.id,
-                    o.goal,
-                    self.has_work_task(unit.id) && !self.local_position_occupied(index, o.goal),
+                    goal,
+                    self.has_work_task(unit.id) && self.work_point_clear(index, goal),
                 )
             });
     }

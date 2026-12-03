@@ -69,6 +69,35 @@ impl UnitKind {
     }
 }
 
+impl GameUnit {
+    /// A body working in place: friendly traffic keeps most of its distance.
+    #[inline(always)]
+    pub(crate) fn working(&self) -> bool {
+        !self.moving
+            // A pursuit waiting for a route still occupies a combat position.
+            // Its truthful Moving task must not grant friendly passing rights.
+            && (self.attack_target.is_some() || matches!(
+                self.task,
+                UnitTask::Gathering
+                    | UnitTask::Building
+                    | UnitTask::Seeding
+                    | UnitTask::Farming
+                    | UnitTask::Fishing
+                    | UnitTask::Hunting
+                    | UnitTask::Shepherding
+                    | UnitTask::Attacking
+            ))
+    }
+}
+
+/// A stalled work approach passes settled friends as idle friends pass each
+/// other (`collision::HARD_FRIEND_IDLE`), so working bodies cannot seal it in.
+#[inline(always)]
+pub(super) fn stalled_work_distance(unit: &GameUnit, other: &GameUnit) -> i64 {
+    let sum = i64::from(unit.kind.collision_radius() + other.kind.collision_radius());
+    (sum * super::collision::HARD_FRIEND_IDLE + 99) / 100
+}
+
 impl GameWorld {
     #[inline(always)]
     fn stationary_work_distance(&self, unit: &GameUnit, other: &GameUnit) -> Option<i64> {
