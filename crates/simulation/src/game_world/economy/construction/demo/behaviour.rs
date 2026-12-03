@@ -54,6 +54,9 @@ impl GameWorld {
                 .map(|x| TileCoord::new(x, 129))
                 .find(|tile| w.tile_free(*tile))
                 .ok_or(EconomyError::InvalidFootprint)?
+        } else if matches!(scene, BehaviourScene::HuntGroup | BehaviourScene::BuildNear) {
+            // Beside the Town Center, where the play camera opens.
+            TileCoord::new(104, 101)
         } else {
             TileCoord::new(127, 129)
         };
@@ -110,9 +113,9 @@ impl GameWorld {
                 let deer = |w: &mut Self, x, y| {
                     w.spawn_animal(AnimalKind::Deer, kingdom_position(TileCoord::new(x, y))?)
                 };
-                let spent = deer(&mut w, 131, 129)?;
-                let herdmate = deer(&mut w, 137, 131)?;
-                let near = [deer(&mut w, 133, 128)?, deer(&mut w, 133, 131)?];
+                let spent = deer(&mut w, 105, 99)?;
+                let herdmate = deer(&mut w, 110, 96)?;
+                let near = [deer(&mut w, 106, 97)?, deer(&mut w, 107, 100)?];
                 w.register_herd(AnimalKind::Deer, &[spent, herdmate]);
                 w.register_herd(AnimalKind::Deer, &near);
                 w.issue_hunt(PlayerId(0), &[worker], spent)?;
@@ -121,14 +124,14 @@ impl GameWorld {
                 for _ in 0..25 {
                     w.advance();
                 }
-                w.leave_carcass_food(spent, 10)?;
+                w.leave_carcass_food(spent, 2)?;
             }
             BehaviourScene::BuildNear => {
                 let house = w.issue_build(
                     PlayerId(0),
                     &[worker],
                     BuildingKind::House,
-                    TileCoord::new(129, 128),
+                    TileCoord::new(106, 98),
                     false,
                 )?;
                 w.start_foundation(house)?;
@@ -138,7 +141,7 @@ impl GameWorld {
                 w.insert_building(
                     PlayerId(0),
                     BuildingKind::House,
-                    TileRect::from_xywh(134, 129, 2, 2),
+                    TileRect::from_xywh(110, 97, 2, 2),
                     false,
                 )?;
             }
