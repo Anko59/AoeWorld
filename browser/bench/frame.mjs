@@ -16,7 +16,9 @@ const sha = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const browser =
   input.browser === "firefox"
     ? await firefox.launch({
-        headless: true,
+        // Headless Firefox exposes no WebGL2 (getContext returns null); the
+        // driver runs under Xvfb so the headed browser gets software GL.
+        headless: false,
         firefoxUserPrefs: { "webgl.force-enabled": true },
       })
     : await chromium.launch({

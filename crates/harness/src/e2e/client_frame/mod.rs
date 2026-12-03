@@ -421,6 +421,9 @@ fn run_browser(
         "-w".into(),
         root.join("browser").display().to_string(),
         "aoeworld/browser-tools:1.65.1".into(),
+        // Headless Firefox has no WebGL2 in the container; the headed one under Xvfb does.
+        "xvfb-run".into(),
+        "-a".into(),
         "node".into(),
         format!("bench/{driver}"),
         root.join(config).display().to_string(),
