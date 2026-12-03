@@ -54,6 +54,19 @@ fn count_flags(binary: &Path) -> Vec<String> {
     flags
 }
 
+/// The stages whose instructions a `game-stage` job counts. Valgrind replays a stage's 1,220 ticks
+/// at about seven times their pace: 6 minutes on the early stage, about 13 on the middle one and 33
+/// on the late one (england, 2026-12-03), twice per job when the merge base is played too. Only the
+/// early stage fits the job's 40 minutes beside the rest of CI; the others report native numbers.
+pub(super) const COUNTED_STAGES: &[&str] = &["stage-early"];
+
+/// Whether `run` counts instructions: every run but a stage outside `COUNTED_STAGES`.
+pub(super) fn counts(run: &Run) -> bool {
+    run.stage
+        .as_ref()
+        .is_none_or(|stage| COUNTED_STAGES.contains(&stage.scenario.as_str()))
+}
+
 /// The flags every game score child takes to find the map, and to count where `binary` can.
 fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
     let mut flags = vec![
@@ -68,7 +81,9 @@ fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
             stage.directory.display().to_string(),
         ]);
     }
-    flags.extend(count_flags(binary));
+    if counts(run) {
+        flags.extend(count_flags(binary));
+    }
     flags
 }
 
