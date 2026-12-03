@@ -101,14 +101,15 @@ pub(super) fn units_file(child_out: &Path) -> std::path::PathBuf {
     child_out.with_extension("units")
 }
 
-/// The total of one Callgrind output file.
+/// The total of one Callgrind output file: its `totals:` line. A thread's file at the program's
+/// end says `summary: 0` before it, so `summary:` counts only when no `totals:` is there.
 pub(super) fn parse(text: &str) -> Option<u64> {
-    text.lines()
-        .filter_map(|line| {
-            line.strip_prefix("totals:")
-                .or_else(|| line.strip_prefix("summary:"))
-        })
-        .find_map(|rest| rest.split_whitespace().next()?.parse().ok())
+    let number = |prefix: &str| {
+        text.lines()
+            .filter_map(|line| line.strip_prefix(prefix))
+            .find_map(|rest| rest.split_whitespace().next()?.parse().ok())
+    };
+    number("totals:").or_else(|| number("summary:"))
 }
 
 /// One window's slice.
@@ -255,7 +256,7 @@ mod tests {
 
     #[test]
     fn each_thread_file_adds_to_the_window_the_loop_thread_apart() {
-        let text = "version: 1\ncreator: callgrind-3.19.0\ndesc: Trigger: Program termination\n\npositions: line\nevents: Ir\nsummary: 123456\n\nfn=main\n0 5\ntotals: 123456\n";
+        let text = "version: 1\ncreator: callgrind-3.19.0\ndesc: Trigger: Program termination\n\npositions: line\nevents: Ir\nsummary: 0\n\nfn=main\n0 5\ntotals: 123456\n";
         assert_eq!(parse(text), Some(123_456));
         assert_eq!(parse("desc: I1 cache: \n"), None);
         let mut slice = Slice::default();
