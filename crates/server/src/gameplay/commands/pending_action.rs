@@ -171,4 +171,5 @@ pub(super) enum PendingAction {
         amount: u32,
     },
     AlliedFlare(aoe_core::TileCoord),
+    PatrolSelection(Vec<EntityId>, WorldPosition),
 }

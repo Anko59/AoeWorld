@@ -470,6 +470,10 @@ pub(crate) mod routes;
 mod rules;
 mod saves;
 pub use saves::SAVE_VERSION;
+pub mod save_upgrade {
+    #[cfg(feature = "save-upgrade")]
+    pub use super::saves::{MAX_SAVE_BYTES, SaveCard, SaveFile, SaveSeat, valid_id};
+}
 mod seats;
 pub(crate) use seats::cities::unique_names;
 mod skirmish;

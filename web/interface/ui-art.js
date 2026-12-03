@@ -19,9 +19,10 @@ function cropCanvas(art, region, size) {
 }
 
 export function kindSprite(kind, size = 64) {
-  const key = `${kind}:${size}`;
+  const id = portraitIds[kind];
+  const key = `${id}:${size}`;
   if (!sprites.has(key)) {
-    const sprite = cropCanvas(catalog?.units?.[portraitIds[kind]], undefined, [size, size]);
+    const sprite = cropCanvas(catalog?.units?.[id], undefined, [size, size]);
     if (sprite) sprites.set(key, sprite);
   }
   return sprites.get(key) ?? null;
@@ -30,21 +31,22 @@ export function kindSprite(kind, size = 64) {
 // Prepare the small map portraits while each sheet is decoded. Firefox can
 // discard idle image pixels, so drawing that sheet on a later zoom would put a
 // full atlas decode inside the animation callback.
-async function prepareMapPortraits(data) {
+async function prepareMapPortraits(data, imported) {
   const pages = new Map();
-  for (const [kinds, size] of [[trainingKinds, 64], [buildingKinds, 96]]) {
-    for (const kind of kinds) {
-      const art = data.units?.[portraitIds[kind]];
-      if (!art) continue;
-      if (!pages.has(art.page)) pages.set(art.page, []);
-      pages.get(art.page).push([kind, size, art]);
-    }
-  }
+  const enqueue = (id, size) => {
+    const art = data.units?.[id];
+    if (!art) return;
+    if (!pages.has(art.page)) pages.set(art.page, new Map());
+    pages.get(art.page).set(`${id}:${size}`, [size, art]);
+  };
+  for (const kind of trainingKinds) enqueue(portraitIds[kind], 64);
+  for (const kind of buildingKinds) enqueue(portraitIds[kind], 96);
+  for (const id of Object.keys(imported ?? {})) enqueue(id, 64);
   for (const [page, portraits] of pages) {
     await pageImages.get(page).decode();
-    for (const [kind, size, art] of portraits) {
+    for (const [key, [size, art]] of portraits) {
       const sprite = cropCanvas(art, undefined, [size, size]);
-      if (sprite) sprites.set(`${kind}:${size}`, sprite);
+      if (sprite) sprites.set(key, sprite);
     }
   }
 }
@@ -143,10 +145,15 @@ export function initArt() {
     await Promise.all([...new Set(arts.map(art=>art.page))].map(page=>new Promise((resolve,reject)=>{
       const image=new Image(); image.onload=()=>{pageImages.set(page,image);resolve();}; image.onerror=reject; image.src=`/asset-pack/${page}`;
     })));
-    await prepareMapPortraits(data);
+    await prepareMapPortraits(data, civilisations?.units);
     catalog=data;
     const buttonFace = await panelUrl('button');
     if (buttonFace) document.documentElement.style.setProperty('--ui-button-image', `url('${buttonFace}')`);
+    const setup = document.getElementById('skirmish-form');
+    if (setup) {
+      const setupFrame = await panelUrl('portrait');
+      if (setupFrame) setup.style.setProperty('--ui-setup-frame', 'url("' + setupFrame + '")');
+    }
     hydrate();
     const sliders = ['track', 'fill', 'thumb', 'thumb-hover', 'thumb-active'];
     const crops = sliders.map(role => panelCrop('slider-' + role));

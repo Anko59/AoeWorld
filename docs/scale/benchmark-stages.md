@@ -104,15 +104,23 @@ a game minute, and the longest a unit stood still inside a neck: where armies qu
 ## Pull requests
 
 The `game-score` rule of `gates/ci-rules.json` runs three `game-stage` jobs, one per stage, each
-15 minutes at most. Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
+40 minutes at most. Only the early stage counts instructions with Callgrind
+(`real::COUNTED_STAGES`): Valgrind replays a stage at about seven times its pace,
+which costs about 13 minutes on the middle stage and 33 on the late one, twice when
+the merge base is played too (england, 2026-12-03). The middle and late stages
+report native numbers. Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
 lists and their place's map: a job that runs pull request code gets no token that lists the draft
 release), and runs `make game-score-ci GAME_SCORE_CI_ARGS="--stage <id> …"`: its stage against
 the merge base, keyed by the game code, the map, the scenario and the list's hash, so another
 night's list is another game state and a push to `dev` leaves the reference of each. The
 `game-score` job then joins the three sections into the performance comment
 (`make game-score-join`) and fails when a stage crashed, played two different games at two worker
-counts, or left no outcome; never on a number that moved. A stage has no spread over seeds: its
-numbers are judged with the unmeasured tolerance.
+counts, or left no outcome; never on a number that moved. A stage's seed is the order its units are
+laid in (#1109 step 11): until 2026-12-03 a stage game used no randomness and every seed played
+the same game. Five seeds of england's early list (laid locally, 4,282 units) now spread: share
+of orders arrived 83.4% to 85.5%, resources delivered 44,314 to 45,591, route orders stuck 5,450
+to 6,129, wait for a route at the worst sample 572 to 593 ticks. Until the nightly measures each
+list's spread, stage numbers are judged with the unmeasured tolerance.
 
 ## A real game as a stage
 

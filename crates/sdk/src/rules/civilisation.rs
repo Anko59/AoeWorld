@@ -83,6 +83,11 @@ impl Civilisation {
                         .any(|e| e.tech == native_tech(tech))
                 })
                 .map(|unit| public_unit(unit.combat.kind))
+                .chain(
+                    rules
+                        .stock_blast_targets(native_tech(tech))
+                        .map(public_unit),
+                )
                 .collect();
             let mut economic = false;
             for target in rules.prices().targets_for(native_tech(tech)) {

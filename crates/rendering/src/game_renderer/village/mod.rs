@@ -148,6 +148,28 @@ pub(super) fn resident_building(
     );
 }
 
+/// Rubble, and a destroyed building once its collapse has played, lies flat.
+pub(super) fn lies_flat(art: &GameArt, unit: SceneUnit) -> bool {
+    if unit.kind.rubble() {
+        return true;
+    }
+    if !unit.visual.moving() {
+        return false;
+    }
+    let id = unit.kind.oriented_building_id(unit.facing);
+    art.compositions
+        .iter()
+        .find(|b| Some(b.unit_id) == id)
+        .is_some_and(|b| {
+            let elapsed = art
+                .building_clocks
+                .iter()
+                .find(|(id, _)| *id == unit.id.0)
+                .map_or(0.0, |(_, millis)| *millis);
+            elapsed >= f64::from(b.destruction_millis())
+        })
+}
+
 // Visibility and presentation share DAT selection, offsets and culling.
 #[inline(never)]
 pub(super) fn building_select(
@@ -434,6 +456,9 @@ mod deck_tests;
 #[cfg(test)]
 #[path = "tests/foundations.rs"]
 mod foundation_tests;
+#[cfg(test)]
+#[path = "tests/ground_art.rs"]
+mod ground_art_tests;
 #[cfg(test)]
 #[path = "tests/occlusion.rs"]
 mod occlusion_tests;

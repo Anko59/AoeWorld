@@ -78,6 +78,33 @@ fn planned_docks_reserve_the_shore_for_their_owner() {
 }
 
 #[test]
+fn a_unit_on_the_shore_footprint_refuses_a_dock_until_it_leaves() {
+    let mut world = coast();
+    let origin = site(&world);
+    let rules = BuildingKind::Dock.rules();
+    let footprint = TileRect::from_xywh(origin.x, origin.y, rules.side, rules.depth);
+    let unit = (footprint.min.y..footprint.max.y)
+        .flat_map(|y| (footprint.min.x..footprint.max.x).map(move |x| TileCoord::new(x, y)))
+        .find_map(|tile| {
+            let at = WorldPosition::from_tile_center(tile).unwrap();
+            world
+                .spawn_villager(PlayerId(1), at)
+                .or_else(|_| world.spawn_kind(PlayerId(1), UnitKind::FishingShip, at))
+                .ok()
+        })
+        .expect("a unit fits on the dock footprint");
+    assert_eq!(
+        world.validate_building_placement(PlayerId(0), BuildingKind::Dock, origin),
+        Err(EconomyError::InvalidFootprint)
+    );
+    world.remove_unit(unit);
+    assert_eq!(
+        world.validate_building_placement(PlayerId(0), BuildingKind::Dock, origin),
+        Ok(())
+    );
+}
+
+#[test]
 fn shore_fisher_and_deep_fishing_ship_gather_and_deliver_at_dat_rates() {
     let mut world = coast();
     world

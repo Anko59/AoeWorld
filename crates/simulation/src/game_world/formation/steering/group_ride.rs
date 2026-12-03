@@ -17,6 +17,7 @@ impl GameWorld {
     /// its end.
     pub(crate) fn group_rides(&self, leader: EntityId, group: &Group) -> bool {
         !self.vision.human_seats.is_empty()
+            && !self.unwatched_still()
             && !group.settled
             && !group.attack_move
             && group.breach.is_none()
@@ -59,6 +60,7 @@ impl GameWorld {
                 Rotation::new(heading).oriented(point, WorldPosition::new(member.offset.x, 0));
             let (from, to) = (unit.position.tile_floor(), slot.tile_floor());
             if self.near_deck(slot)
+                || !self.body_position_clear(unit.kind, slot)
                 || !matches!(
                     self.unit_position_step_clear(unit.kind, unit.position, slot),
                     Ok(true)

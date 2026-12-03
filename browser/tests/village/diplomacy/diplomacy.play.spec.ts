@@ -7,6 +7,7 @@ import { centerVillage, freshHud } from "../fixtures/resources.js";
 test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
 
 test("shows each seat's civilisation in play", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
   test.setTimeout(95_000);
   await gameAssets(page, true);
   await page.route(/\/civilisations\/match\/\d+$/, (route) =>
@@ -54,12 +55,14 @@ test("shows each seat's civilisation in play", async ({ page, request }) => {
       `/civilisations/${id}/emblem`,
     );
     await expect(row.locator("img")).toHaveJSProperty("naturalWidth", 12);
+    await expect(row.locator("img")).toHaveCSS("width", "32px");
   }
   await page.getByText("Scoreboard", { exact: true }).click();
   await page.getByRole("button", { name: "Diplomacy", exact: true }).click();
   const opponent = page.locator("#diplomacy-rows").getByRole("rowheader");
   await expect(opponent).toContainText("Riverfolk");
   await expect(opponent.locator("img")).toBeVisible();
+  await expect(opponent.locator("img")).toHaveCSS("width", "32px");
   await expect(opponent.locator("img")).toHaveAttribute(
     "src",
     "/civilisations/4/emblem",

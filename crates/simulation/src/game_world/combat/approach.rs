@@ -434,6 +434,7 @@ fn pick_firing_tile(
     Ok(None)
 }
 
+mod breach;
 mod prefetch;
 #[cfg(test)]
 mod tests;

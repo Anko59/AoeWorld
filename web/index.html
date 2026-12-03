@@ -10,7 +10,10 @@
   <link rel="apple-touch-icon" href="/art/icon-180.png" sizes="180x180">
   <link rel="icon" type="image/png" href="/art/icon-512.png" sizes="512x512">
   <link rel="stylesheet" href="/start/start.css">
+  <link rel="stylesheet" href="/start/setup/screen.css">
   <link rel="stylesheet" href="/start/civilisations.css">
+  <link rel="stylesheet" href="/start/civ/picker.css">
+  <link rel="stylesheet" href="/start/tree/tree.css">
 </head>
 <body data-start-state="intro">
   <div id="start-sequence" aria-label="AoeWorld start sequence"></div>
@@ -107,7 +110,7 @@
           </div>
           <div id="production" hidden><div class="queue-heading" id="production-label"></div><div id="production-queue" role="group" aria-label="Production queue"></div></div>
           <div id="training-multi" role="region" aria-label="Building production queues" tabindex="0" hidden>
-            <div class="training-rows"></div><button type="button" class="training-page" title="Show the next three building queues" hidden></button>
+            <div class="training-rows"></div><button type="button" class="training-page" title="Next page of building queues" aria-label="Next page of building queues" hidden></button>
           </div>
           <div id="garrison-panel" hidden><b>Garrison: <span id="garrison-count"></span></b><div id="garrison-units"></div></div>
         </div>
@@ -194,13 +197,23 @@
     <p id="unsupported" role="alert"></p>
     <pre id="performance-overlay" aria-label="Client performance" hidden></pre>
   </main>
+  <dialog id="civilisation-picker" aria-labelledby="civilisation-picker-title">
+    <header class="civilisation-picker-header">
+      <h2 id="civilisation-picker-title">Choose civilisation</h2>
+      <label>Search civilisations <input id="civilisation-picker-search" type="search" autocomplete="off"></label>
+      <form method="dialog"><button type="submit">Cancel</button></form>
+    </header>
+    <div id="civilisation-picker-gallery">
+      <p id="civilisation-picker-empty" role="status" hidden>No matching civilisations.</p>
+    </div>
+  </dialog>
   <dialog id="civilisation-dialog" aria-labelledby="civilisation-title">
     <header><h2 id="civilisation-title">Civilisation tech tree</h2><form method="dialog"><button>Close</button></form></header>
     <div class="civilisation-toolbar">
       <label>Compare civilisation <select id="tree-civilisation"></select></label>
       <label>Show <select id="tree-kind"><option value="">All</option><option value="unit">Units</option><option value="tech">Technologies</option><option value="building">Buildings</option></select></label>
       <label>Search tree <input id="tree-search" type="search" maxlength="80" autocomplete="off"></label>
-      <label class="civilisation-unavailable"><input id="tree-unavailable" type="checkbox"> Show unavailable</label>
+      <label class="civilisation-unavailable"><input id="tree-unavailable" type="checkbox" checked> Show unavailable</label>
     </div>
     <div class="civilisation-sheet" id="civilisation-sheet" aria-live="polite"></div>
   </dialog>

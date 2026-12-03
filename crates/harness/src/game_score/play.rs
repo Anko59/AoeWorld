@@ -110,6 +110,14 @@ impl Game {
         )))
     }
 
+    /// Turns the plan's probe row on (`Unwatched`).
+    async fn probe(&mut self, probe: aoe_simulation::UnwatchedProbe) {
+        match self {
+            Self::Match(game) => game.gameplay().set_unwatched_probe(probe).await,
+            Self::Staged { world, .. } => world.set_unwatched_probe(probe),
+        }
+    }
+
     /// One tick; the hits it landed, as (attacker, target) ids, in a staged world.
     async fn tick(&mut self) -> Vec<(u32, u32)> {
         match self {
@@ -177,6 +185,7 @@ impl Game {
 async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measurement, BoxError> {
     let started = Instant::now();
     let mut game = Game::start(plan, scenario).await?;
+    game.probe(plan.unwatched.probe()).await;
     let setup_seconds = started.elapsed().as_secs_f64();
     let tick_hz = game.look(|world| world.config().tick_hz).await;
     let mut recorder = Recorder::new(plan.seats, tick_hz);
@@ -207,11 +216,12 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     let mut slices = super::counted::Slices::new(
         scenario.spans_for(u64::MAX).iter().map(|span| span.from),
         plan.count_slice,
+        plan.ticks,
     );
     for n in 1..=plan.ticks {
         if slices.opens(n) {
             let units = game.look(|world| world.unit_count() as u64).await;
-            slices.units(units);
+            fs::write(super::counted::units_file(out), units.to_string())?;
         }
         slices.before(n);
         let begun = Instant::now();

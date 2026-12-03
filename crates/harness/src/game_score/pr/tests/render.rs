@@ -327,20 +327,33 @@ fn a_bar_in_a_cell_cannot_break_the_table() {
 
 #[test]
 fn the_instruction_note_says_the_slice_and_whether_a_count_repeats() {
+    let run = crate::game_score::pr::tests::run_for(std::path::Path::new("/h"));
     let with = |again: u64| {
         json!({"scenarios": [{"windows": [{"cost": {"counted": {
             "slice_ticks": 20, "instructions": 1000, "per_tick": 50, "again": again
         }}}]}]})
     };
-    assert!(rows::counted_note(None, None).contains("left no report"));
-    assert!(rows::counted_note(None, Some(&json!({"scenarios": []}))).contains("no Valgrind"));
-    let same = rows::counted_note(None, Some(&with(1000)));
+    assert!(rows::counted_note(&run, None, None).contains("left no report"));
+    assert!(
+        rows::counted_note(&run, None, Some(&json!({"scenarios": []}))).contains("no Valgrind")
+    );
+    // A stage its job does not count says so, not a missing Valgrind.
+    let mut late = crate::game_score::pr::tests::run_for(std::path::Path::new("/h"));
+    late.stage = Some(crate::game_score::pr::ci::staged::Staged {
+        scenario: "stage-late".to_owned(),
+        directory: "/stages".into(),
+        map_hash: run.map_hash.clone(),
+        list_hash: "list".to_owned(),
+    });
+    let skipped = rows::counted_note(&late, None, Some(&json!({"scenarios": []})));
+    assert!(skipped.contains("only the early stage"), "{skipped}");
+    let same = rows::counted_note(&run, None, Some(&with(1000)));
     assert!(same.contains("first 20 ticks"), "{same}");
     assert!(
         same.contains("1 of 1 windows gave the same count"),
         "{same}"
     );
-    let apart = rows::counted_note(Some(&with(1001)), Some(&with(1000)));
+    let apart = rows::counted_note(&run, Some(&with(1001)), Some(&with(1000)));
     assert!(
         apart.contains("1 of 2 windows") && apart.contains("0.100%"),
         "{apart}"

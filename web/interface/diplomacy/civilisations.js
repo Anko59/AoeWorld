@@ -1,3 +1,5 @@
+import { civilisationEmblem } from './emblems.js';
+
 const labels = new WeakMap();
 let world, seats = new Map(), request;
 
@@ -15,14 +17,7 @@ function draw(label) {
   if (!civilisation) return;
   const badge = document.createElement('span');
   badge.className = 'civilisation-identity';
-  if (civilisation.emblem) {
-    const emblem = document.createElement('img');
-    emblem.src = civilisation.emblem;
-    emblem.alt = '';
-    emblem.addEventListener('error', () => emblem.remove(), { once: true });
-    badge.append(emblem);
-  }
-  badge.append(civilisation.name);
+  badge.append(civilisationEmblem(civilisation), civilisation.name);
   label.append(' ', badge);
 }
 

@@ -88,3 +88,48 @@ fn seated_prices_follow_researched_native_recipes() {
         13
     );
 }
+
+#[test]
+fn castle_blast_research_names_the_stock_unit_that_benefits() {
+    use crate::{Tech, UnitKind};
+    use aoe_simulation::{
+        self as sim,
+        civilisation::{
+            CivilisationRules, ImportedResearch, NativeStatChange, NativeUnitEffect,
+            NativeUnitStat, ResearchBaseline,
+        },
+    };
+
+    let mut native = CivilisationRules::new(1);
+    let tech = sim::Tech::from_imported_slot(0).unwrap();
+    native.add_imported_research(
+        tech,
+        ImportedResearch {
+            native_id: 461,
+            name: "Warwolf".into(),
+            site: sim::BuildingKind::Castle,
+            age: sim::Age::Imperial,
+            baseline: ResearchBaseline {
+                cost: Default::default(),
+                seconds: 40,
+                requirement: None,
+            },
+            upgrades: Vec::new(),
+        },
+    );
+    native.set_stock_unit_effects(
+        sim::UnitKind::TrebuchetUnpacked,
+        vec![NativeUnitEffect {
+            tech,
+            stat: NativeUnitStat::BlastRadius,
+            change: NativeStatChange::Add(50),
+        }],
+    );
+    let civ = rules::Civilisation::from_rules(native);
+    let row = civ
+        .technologies()
+        .iter()
+        .find(|row| row.tech == Tech::from_code(tech as u8).unwrap())
+        .unwrap();
+    assert_eq!(row.improves, [UnitKind::TrebuchetUnpacked]);
+}

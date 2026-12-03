@@ -1,4 +1,4 @@
-//! Delayed hits with fixed launch/aim points. No collision or accuracy dice.
+//! Delayed hits with fixed launch and aim points and deterministic accuracy.
 use crate::{BuildingKind, DamageKind, GameWorld, civilisation::NativeUnitStat};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, WorldPosition};
 use serde::{Deserialize, Serialize};
@@ -187,8 +187,12 @@ impl GameWorld {
                 self.stock_unit_effects(player, source)
                     .iter()
                     .any(|effect| {
-                        matches!(effect.stat, NativeUnitStat::Attack(_))
-                            && researched & effect.tech.bit() != 0
+                        researched & effect.tech.bit() != 0
+                            && (effect.stat.changes_blast()
+                                || matches!(
+                                    effect.stat,
+                                    NativeUnitStat::Attack(_) | NativeUnitStat::Accuracy
+                                ))
                     })
                     .then_some((0, kind.damage_kind(), researched))
             });
@@ -237,7 +241,9 @@ impl GameWorld {
         due.sort_unstable();
         for id in due {
             if let Some(p) = self.combat.projectiles.remove(&id) {
-                if p.kind == ProjectileKind::Stone {
+                if self.resolve_native_projectile_blast(p, changed) {
+                    // This shot resolved its main and surrounding impacts.
+                } else if p.kind == ProjectileKind::Stone {
                     self.resolve_splash(p, changed);
                 } else if p.source.is_some_and(crate::UnitKind::is_scorpion) {
                     self.resolve_pass_through(p, changed);

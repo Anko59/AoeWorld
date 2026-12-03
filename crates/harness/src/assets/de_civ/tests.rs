@@ -167,3 +167,117 @@ fn report_replaces_fixed_file_without_following_a_destination_symlink() {
             .contains("synthetic")
     );
 }
+
+#[test]
+fn the_civilisation_emblem_uses_the_coloured_menu_shield() {
+    fn shield(directory: &Path, colour: [u8; 4]) -> Vec<u8> {
+        fs::create_dir_all(directory).unwrap();
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, 1, 1);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&colour).unwrap();
+        writer.finish().unwrap();
+        fs::write(directory.join("example.png"), &png).unwrap();
+        png
+    }
+
+    let install = tempfile::tempdir().unwrap();
+    let emblems = tempfile::tempdir().unwrap();
+    let root = install.path();
+    shield(
+        &root.join("resources/_common/wpfg/resources/civ_emblems"),
+        [20, 20, 20, 72],
+    );
+    let expected = shield(
+        &root.join("widgetui/textures/menu/civs"),
+        [200, 30, 50, 255],
+    );
+    let civilisation: CivInfo = serde_json::from_value(json!({
+        "internal_name": "Example",
+        "tech_tree_name": "EXAMPLE",
+        "era": "base",
+        "name_string_id": 1,
+        "emblem_image_path": "/resources/civ_emblems/example.png"
+    }))
+    .unwrap();
+    let imported = game_pack::import_emblem(root, emblems.path(), &civilisation).unwrap();
+    assert_eq!(fs::read(emblems.path().join(imported)).unwrap(), expected);
+}
+
+#[test]
+fn installed_far_portraits_cover_the_playable_civilisation_roster() {
+    use aoe_assets::catalog::{
+        civilisations::{CATALOGUE_FILE, CivilisationArt},
+        interface::Interface,
+    };
+    use aoe_server::civilisations::CivilisationPack;
+
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../local-assets");
+    let Ok(bytes) = std::fs::read(root.join("civilisations.json")) else {
+        eprintln!("Private civilisation roster unavailable");
+        return;
+    };
+    let roster: CivilisationPack = serde_json::from_slice(&bytes).unwrap();
+    let mut matched = 0;
+    for directory in std::fs::read_dir(root.join("packs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let path = directory.path().join("civilisations");
+        let Ok(bytes) = std::fs::read(path.join(CATALOGUE_FILE)) else {
+            continue;
+        };
+        let art = CivilisationArt::decode(&bytes).unwrap();
+        if art.dat_blake3 != roster.dat_blake3 {
+            continue;
+        }
+        let bytes = std::fs::read(path.join("interface.json")).unwrap();
+        let interface: Interface = serde_json::from_slice(&bytes).unwrap();
+        let mut missing = Vec::new();
+        let mut bindings = 0;
+        for (civ, id, building) in roster.native_art_objects() {
+            if building {
+                continue;
+            }
+            bindings += 1;
+            if !interface.units.get(&i32::from(id)).is_some_and(|icon| {
+                icon.width > 0
+                    && icon.height > 0
+                    && u32::from(icon.x) + u32::from(icon.width) <= u32::from(icon.page_width)
+                    && u32::from(icon.y) + u32::from(icon.height) <= u32::from(icon.page_height)
+                    && path.join(&icon.page).is_file()
+            }) {
+                let civilisation = roster
+                    .civilisations
+                    .iter()
+                    .find(|row| row.id == civ)
+                    .unwrap();
+                let unit = civilisation
+                    .tree
+                    .iter()
+                    .find(|row| {
+                        row.id == id && row.kind == aoe_server::civilisations::TreeKind::Unit
+                    })
+                    .unwrap();
+                missing.push(format!("{} / {} (DAT {id})", civilisation.name, unit.name));
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "{} missing portraits:\n{}",
+            path.display(),
+            missing.join("\n")
+        );
+        eprintln!(
+            "Checked {bindings} imported unit bindings across {} civilisations",
+            roster.civilisations.len()
+        );
+        matched += 1;
+    }
+    assert!(
+        matched > 0,
+        "the local roster has no matching installed civilisation art pack"
+    );
+}

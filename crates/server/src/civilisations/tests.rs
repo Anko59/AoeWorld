@@ -2,6 +2,7 @@ use super::*;
 use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_content_for};
 use std::collections::BTreeMap;
 
+mod blast;
 mod passive;
 
 fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
@@ -160,3 +161,13 @@ mod prices;
 mod production;
 mod research;
 mod team;
+
+#[test]
+fn roster_identity_projects_the_first_nonempty_description_line() {
+    let mut civilisation = invented(3, "Northlanders", true);
+    civilisation.description = "\n  Infantry civilisation  \n\nTeam Bonus:\nFaster trade".into();
+    let identity = routes::identity(&civilisation);
+    assert_eq!(identity["summary"], "Infantry civilisation");
+    assert_eq!(identity["emblem"], "/civilisations/3/emblem");
+    assert!(identity.get("tree").is_none());
+}

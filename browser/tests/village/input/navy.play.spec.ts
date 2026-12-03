@@ -84,3 +84,23 @@ test("selecting a worker after arming unload preserves its ordinary move order",
     .toBe(2);
   expect(commands.some((bytes) => bytes[0] === 28)).toBe(false);
 });
+
+test("an empty transport can send a ferry order to a shore", async ({
+  page,
+}) => {
+  const commands = await inputFixture(page, "webgl2", [], false, 0, undefined, {
+    cargo: 0,
+  });
+  const ship = screen(8193.5, 8194.5);
+  await page.mouse.click(ship.x, ship.y);
+  await expect(page.locator("#selection-name")).toHaveText("Transport Ship");
+  await page
+    .getByRole("button", { name: "Ferry nearby army to a shore" })
+    .click();
+  const bank = screen(8194.5, 8194.5);
+  await page.mouse.click(bank.x, bank.y, { button: "right" });
+  await expect
+    .poll(() => commands.find((bytes) => bytes[0] === 28)?.[2])
+    .toBe(5);
+  await expect(page.locator("#scene")).toHaveAttribute("data-order-mode", "");
+});

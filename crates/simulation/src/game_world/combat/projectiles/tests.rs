@@ -1,4 +1,168 @@
 use super::*;
+use crate::civilisation::{
+    CivilisationRules, NativeBlast, NativeDamage, NativeStatChange, NativeUnitEffect,
+};
+use crate::{Tech, UnitKind};
+use aoe_core::TileRect;
+
+fn trebuchet_blast_world(radius: i32, damage: i32) -> (GameWorld, EntityId) {
+    let owner = PlayerId(0);
+    let kind = UnitKind::TrebuchetUnpacked;
+    let mut profile = CivilisationRules::new(1);
+    profile.set_unit_damage(
+        kind,
+        NativeDamage {
+            blast: NativeBlast {
+                damage_hundredths: damage,
+                attack_level: 1,
+                ..Default::default()
+            },
+            accuracy: Some(100),
+            ..Default::default()
+        },
+    );
+    profile.set_stock_unit_effects(
+        kind,
+        vec![NativeUnitEffect {
+            tech: Tech::CastleAge,
+            stat: NativeUnitStat::BlastRadius,
+            change: NativeStatChange::Add(radius),
+        }],
+    );
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    world.set_fog_disabled(true);
+    world.set_civilisation_rules(owner, profile).unwrap();
+    world
+        .insert_building(
+            owner,
+            BuildingKind::House,
+            TileRect::from_xywh(8, 8, 2, 2),
+            true,
+        )
+        .unwrap();
+    let shooter = world
+        .spawn_kind(owner, kind, WorldPosition::new(26_000, 32_000))
+        .unwrap();
+    (world, shooter)
+}
+
+#[test]
+fn saved_projectiles_keep_their_blast_research_from_launch() {
+    let owner = PlayerId(0);
+    let enemy = PlayerId(1);
+    let (mut world, shooter) = trebuchet_blast_world(50, 100);
+    let centre = WorldPosition::new(32_000, 32_000);
+    let target = world.spawn_kind(enemy, UnitKind::Militia, centre).unwrap();
+    let neighbour = world
+        .spawn_kind(enemy, UnitKind::Militia, WorldPosition::new(32_000, 32_420))
+        .unwrap();
+    let hp = world.unit(neighbour).unwrap().hp;
+
+    world.launch_projectile(shooter, target, (8, 0), ProjectileKind::Stone, false);
+    world.complete_research(owner, Tech::CastleAge, &mut Vec::new());
+    world.tick = Tick(world.tick.0 + 1);
+    world.launch_projectile(shooter, target, (8, 0), ProjectileKind::Stone, false);
+    let mut shots = world.projectiles();
+    let first = *shots.next().unwrap();
+    let second = *shots.next().unwrap();
+    assert!(first.native.is_none());
+    assert_eq!(
+        second.native.unwrap().2 & Tech::CastleAge.bit(),
+        Tech::CastleAge.bit()
+    );
+
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    restored.tick = first.impact;
+    restored.advance_projectiles(&mut Vec::new());
+    assert_eq!(restored.unit(neighbour).unwrap().hp, hp);
+    restored.tick = second.impact;
+    restored.advance_projectiles(&mut Vec::new());
+    assert!(restored.unit(neighbour).unwrap().hp < hp);
+}
+
+#[test]
+fn researched_blast_hits_allied_units_and_buildings_at_their_friendly_fire_rate() {
+    let owner = PlayerId(0);
+    let enemy = PlayerId(1);
+    let ally = PlayerId(2);
+    let (mut world, shooter) = trebuchet_blast_world(150, -800);
+    let mut profile = CivilisationRules::new(2);
+    let protection = NativeDamage {
+        blast: NativeBlast {
+            friendly_fire_hundredths: 50,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    profile.set_unit_damage(UnitKind::Militia, protection.clone());
+    profile.set_building_damage(BuildingKind::House, protection);
+    world.set_civilisation_rules(ally, profile).unwrap();
+    let house = world
+        .insert_building(
+            ally,
+            BuildingKind::House,
+            TileRect::from_xywh(32, 32, 2, 2),
+            true,
+        )
+        .unwrap();
+    world
+        .set_diplomatic_stance(owner, ally, crate::DiplomaticStance::Ally)
+        .unwrap();
+    let target = world
+        .spawn_kind(enemy, UnitKind::Militia, WorldPosition::new(32_256, 33_024))
+        .unwrap();
+    let neighbour = world
+        .spawn_kind(ally, UnitKind::Militia, WorldPosition::new(32_000, 33_024))
+        .unwrap();
+    let unit_hp = world.unit(neighbour).unwrap().hp;
+    let house_hp = world.building(house).unwrap().hp;
+
+    world.complete_research(owner, Tech::CastleAge, &mut Vec::new());
+    world.launch_projectile(shooter, target, (20, 0), ProjectileKind::Stone, false);
+    let impact = world.projectiles().next().unwrap().impact;
+    world.tick = impact;
+    world.advance_projectiles(&mut Vec::new());
+
+    assert_eq!(world.unit(neighbour).unwrap().hp, unit_hp - 4);
+    assert_eq!(world.building(house).unwrap().hp, house_hp - 4);
+    assert!(
+        !world
+            .diplomacy
+            .last_hostile_ticks
+            .contains_key(&(owner, ally))
+    );
+}
+
+#[test]
+fn researched_blast_reaches_a_target_that_moves_out_of_the_direct_impact() {
+    let (mut world, shooter) = trebuchet_blast_world(150, -800);
+    let target = world
+        .spawn_kind(
+            PlayerId(1),
+            UnitKind::Militia,
+            WorldPosition::new(32_000, 32_000),
+        )
+        .unwrap();
+    let hp = world.unit(target).unwrap().hp;
+    world.complete_research(PlayerId(0), Tech::CastleAge, &mut Vec::new());
+    world.launch_projectile(shooter, target, (20, 0), ProjectileKind::Stone, false);
+    let impact = world.projectiles().next().unwrap().impact;
+    world.tick = impact;
+    let moved = WorldPosition::new(32_700, 32_000);
+    let index = world.lookup[&target];
+    assert_eq!(
+        world.units[index].state.position.tile_floor(),
+        moved.tile_floor()
+    );
+    world.units[index].state.position = moved;
+    world.advance_projectiles(&mut Vec::new());
+
+    assert_eq!(world.unit(target).unwrap().hp, hp - 8);
+}
 
 #[test]
 fn delayed_lethal_shot_finishes_dead_shooters_record() {

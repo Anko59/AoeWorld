@@ -58,6 +58,20 @@ fn busy() -> GameWorld {
     let mut scout = *crate::unit_combat(crate::UnitKind::Scout);
     scout.hp = 53;
     civilisation.set_unit(scout);
+    civilisation.set_unit_damage(
+        crate::UnitKind::Scout,
+        crate::civilisation::NativeDamage {
+            blast: crate::civilisation::NativeBlast {
+                radius_hundredths: 50,
+                damage_hundredths: -500,
+                attack_level: 2,
+                defence_level: 3,
+                friendly_fire_hundredths: 100,
+            },
+            accuracy: Some(100),
+            ..Default::default()
+        },
+    );
     civilisation.set_tech_available(crate::Tech::TownWatch, false);
     civilisation.set_team_creation_factor(
         crate::civilisation::CreationTarget::Unit(crate::UnitKind::Villager),

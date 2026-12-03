@@ -1,5 +1,15 @@
 use super::*;
 
+impl OfficeId {
+    pub(crate) const fn flotilla(harbor: EntityId, player: PlayerId, index: u32) -> Self {
+        Self {
+            anchor: harbor,
+            rank: OfficeRank::Commodore,
+            district: Some((player, economy::District::Flotilla(index))),
+        }
+    }
+}
+
 impl Offices {
     pub(crate) fn vacancy(
         &self,

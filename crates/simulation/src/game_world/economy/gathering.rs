@@ -190,7 +190,7 @@ impl GameWorld {
             cursor = Some(id);
             self.economy.gatherers.observe_crowd(id);
             self.refine_gather_approach(id);
-            if self.gather_visit_skips(id) {
+            if self.gather_visit_skips(id) || self.unwatched_unit_stops(id) {
                 continue;
             }
             let Some(mut task) = self.economy.gatherers.remove(&id) else {

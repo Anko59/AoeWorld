@@ -158,3 +158,34 @@ test("world view places a new region, and the keyboard can move and resize it", 
   await expect(longitude).toHaveValue(moved);
   await expect(size).toHaveValue("528");
 });
+
+test("the setup form makes the atlas and game controls fit at desktop sizes", async ({
+  page,
+}) => {
+  await gameAssets(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setup(page);
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const form = page.locator("#skirmish-form");
+    const atlas = page.getByRole("group", { name: "World map" });
+    const start = page.getByRole("button", { name: "Start Game", exact: true });
+    const formBox = await form.boundingBox();
+    const atlasBox = await atlas.boundingBox();
+    if (!formBox || !atlasBox) throw new Error("Missing setup geometry");
+    expect(formBox.width).toBeGreaterThan(width * 0.85);
+    expect(formBox.height).toBeGreaterThan(height * 0.72);
+    expect(formBox.y).toBeGreaterThanOrEqual(0);
+    expect(formBox.y + formBox.height).toBeLessThanOrEqual(height);
+    expect(atlasBox.width).toBeGreaterThan(width * 0.42);
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(atlas).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel("Map compression")).toHaveCSS(
+      "font-size",
+      "16px",
+    );
+  }
+});

@@ -66,6 +66,7 @@ pub(crate) struct Economy {
     pub(crate) ejections: BTreeMap<EntityId, (TileRect, Vec<GarrisonedUnit>)>,
     pub(crate) cargo: crate::game_world::changes::Reports<Vec<EntityId>>,
     pub(crate) transport_journeys: BTreeMap<EntityId, super::super::navy::Journey>,
+    pub(crate) navy: super::super::navy::FleetWork,
     pub(crate) embarked: BTreeMap<EntityId, EntityId>,
     pub(crate) players: BTreeMap<PlayerId, PlayerEconomy>,
     /// Derived from living units, including garrisons and passengers.

@@ -4,7 +4,9 @@ use aoe_core::PlayerId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod blast;
 mod bonuses;
+pub use blast::NativeBlast;
 pub use bonuses::{CreationTarget, GatherSource};
 pub(crate) use bonuses::{TeamBonuses, scale_creation_time};
 mod damage;

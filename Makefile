@@ -426,6 +426,9 @@ CARGO_PIN_VERSION ?=
 cargo-pin:
 	@$(DOCKER_RUN) cargo update --package '$(CARGO_PIN_PACKAGE)' --precise '$(CARGO_PIN_VERSION)' --config net.offline=false
 
-.PHONY: cargo-resolve
+.PHONY: cargo-resolve save-upgrade
 cargo-resolve:
 	@$(DOCKER_RUN) cargo update --workspace --config net.offline=false
+
+save-upgrade: resource-bootstrap
+	@$(DOCKER_RUN) cargo --config profile.dev.debug=0 run --locked --jobs 1 -p aoe-harness --features save-upgrade -- save-upgrade $(SAVE_UPGRADE_ARGS)

@@ -27,6 +27,7 @@ impl WorldSnapshot {
         }
         self.relics.retime(at);
         self.flares.retime(at, self.tick);
+        self.navy.retime(at);
         for office in &mut self.offices {
             office.retime(at);
         }

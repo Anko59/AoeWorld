@@ -23,6 +23,22 @@ fn dist2(a: WorldPosition, b: WorldPosition) -> i64 {
 }
 
 impl GameWorld {
+    /// A probe run's row 4 (`UnwatchedProbe::NoEconomy`): the Steward of a
+    /// domain no person watches is not visited.
+    fn steward_domain_stops(&self, id: EntityId) -> bool {
+        let Some(home) = self.economy.steward_homes.get(&id) else {
+            return false;
+        };
+        let center = home.center.tile_floor();
+        let r = super::rules::STEWARD_RULES.radius_tiles;
+        self.unwatched_land_stops(aoe_core::TileRect::from_xywh(
+            center.x - r,
+            center.y - r,
+            2 * r + 1,
+            2 * r + 1,
+        ))
+    }
+
     pub(crate) fn advance_stewards(&mut self, changed: &mut Vec<EntityId>) {
         let span = self.steward_span("steward_walk");
         self.refresh_steward_walk();
@@ -79,6 +95,9 @@ impl GameWorld {
         for (office, id) in seated {
             if !self.active_steward(id) {
                 self.set_steward_town_center(id, None);
+                continue;
+            }
+            if self.steward_domain_stops(id) {
                 continue;
             }
             if let Some(crate::Goal::Economy(settings)) = self

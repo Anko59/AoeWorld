@@ -35,9 +35,10 @@ fn the_preset_table_is_the_start_screens() {
             .count(),
         PRESETS.len()
     );
+    let setup = web("setup/view.js");
     for (_, km) in SIZES {
         assert!(
-            views.contains(&format!("<option value=\"{km}\"")),
+            setup.contains(&format!("<option value=\"{km}\"")),
             "size {km}"
         );
     }
@@ -53,7 +54,7 @@ fn the_request_has_the_fields_the_setup_form_submits() {
     ] {
         assert!(sequence.contains(needle), "{needle}");
     }
-    assert!(web("views.js").contains("id=\"start-scale\" aria-label=\"Map compression\" type=\"number\" min=\"1\" max=\"10000\" step=\"0.001\" value=\"30\""));
+    assert!(web("setup/view.js").contains("id=\"start-scale\" aria-label=\"Map compression\" type=\"number\" min=\"1\" max=\"10000\" step=\"0.001\" value=\"30\""));
     let value = request(615_000_000, 255_000_000, 30_000);
     assert_eq!(
         value["compression"],

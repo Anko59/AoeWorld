@@ -35,9 +35,9 @@ make dev AOE_ASSET_PACK=local-assets/packs/<base-pack-hash>
 ```
 
 The import writes `local-assets/civilisations.json` and digest-named PNGs in
-`local-assets/civilisation-emblems/`. It reads the standard and Chronicles
-records, English civilisation and team bonus descriptions, and each playable
-tech tree. Keep these files local alongside the sprite pack. The server loads
+`local-assets/civilisation-emblems/`. It reads the full-colour shields from
+`widgetui/textures/menu/civs`, plus the standard and Chronicles records, English
+civilisation and team bonus descriptions, and each playable tech tree. Keep these files local alongside the sprite pack. The server loads
 the catalogue once at startup when the pack is present. Set
 `AOE_CIVILISATIONS=0` to run a local game using the generic rules.
 

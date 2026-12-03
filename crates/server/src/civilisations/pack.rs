@@ -1,4 +1,7 @@
-use aoe_simulation::{Stockpile, civilisation::ImportedProjectile};
+use aoe_simulation::{
+    Stockpile,
+    civilisation::{ImportedProjectile, NativeBlast},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -80,6 +83,8 @@ pub struct NativeCombat {
     pub reload_centiseconds: i32,
     pub range_hundredths: i32,
     pub min_range_hundredths: i32,
+    pub blast: NativeBlast,
+    pub accuracy: u8,
     pub projectile: Option<ImportedProjectile>,
     pub windup_millis: Option<u16>,
 }

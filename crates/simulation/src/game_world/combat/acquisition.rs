@@ -248,7 +248,17 @@ impl GameWorld {
             // A melee unit does not take on an enemy whose every spot is
             // taken: it would only stand and wait out of reach.
             let probe = self.acquire_target(&area, buildings);
-            let target = probe.target;
+            // Among enemy soldiers an attack-move walks past houses and other
+            // harmless buildings: hacking at them left armies razing a town
+            // while its defenders stood unfought in the next alley (roadmap
+            // 12-03 item 15). Shooting buildings and obstacles are still
+            // fought; a blocking building is the group's breach, and the
+            // march's end fights whatever stands there.
+            let target = probe.target.filter(|&t| {
+                !(marching
+                    && self.harmless_building(t)
+                    && self.enemy_units_near(u.player, u.position.tile_floor()))
+            });
             if target.is_none()
                 && !probe.sampled_hostile
                 && matches!(u.task, UnitTask::Idle)

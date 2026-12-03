@@ -81,12 +81,16 @@
   margin-inline-start: .5em;
   vertical-align: middle;
 }
-.civilisation-identity img {
-  width: 1.25em;
-  height: 1.25em;
+.civilisation-emblem {
+  flex: none;
+  width: var(--civilisation-emblem-size, 32px);
+  height: var(--civilisation-emblem-size, 32px);
+  box-sizing: border-box;
   object-fit: contain;
-  background: #d7c59f;
-  border-radius: .15em;
+  padding: 2px;
+  border: 1px solid #ad8c59;
+  border-radius: 2px;
+  background: #e6d1a7;
 }
 #scoreboard[open] { min-width: min(470px, calc(100vw - 24px)); }
 .scoreboard-scroll { max-height: min(52vh, 480px); overflow: auto; }

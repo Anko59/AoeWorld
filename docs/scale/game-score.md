@@ -114,15 +114,26 @@ The cost of a window (`cost`) is twofold:
 
 Owner, 2026-11-30: "I don't see instruction counts, just tick speed, which is
 known to be unreliable on shared runners" (#1109, step 4b). With
-`--count-slice <ticks>`, every scenario is played once more at one worker,
-under `valgrind --tool=callgrind` with counting off (`game_score/counted.rs`).
-The child counts the first `<ticks>` ticks of each window: the ticks alone, not
-the observer or the scripted person between them. It dumps each slice's count,
-and the play stops after the last slice.
+`--count-slice <ticks>`, every scenario is played once more per window at one
+worker, under `valgrind --tool=callgrind` with instrumentation off
+(`game_score/counted.rs`). Each play stops where its window's first `<ticks>`
+ticks end and counts those ticks alone: instrumentation, which every thread
+shares, is on during each tick and off between them (the observer, the scripted
+person). At the end Callgrind writes one file per thread, added up.
+
+**Every thread since 2026-12-03 (#1109 step 10).** The tick works on the
+runtime's blocking threads and the rayon pool, not on the thread that runs the
+loop. Callgrind's collect switch and its zero and dump requests act on the
+calling thread alone, so until then the row counted the loop's glue: on the
+early stage of england, 5.2M instructions a tick, against 105M a tick for every
+thread (2,096,739,609 over ticks 1,201 to 1,220, the same as Valgrind's own
+total). Two counts of that window differed by 0.07%: thread scheduling under
+Valgrind is not exactly repeatable.
 
 The window then holds:
 
-- `cost.counted.per_tick`;
+- `cost.counted.per_tick`, every thread;
+- `cost.counted.per_tick_main`, the loop's thread only (Callgrind's thread 1);
 - `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
   that a game that does more is not read as a regression;
 - the total and the slice length, hidden.
@@ -167,6 +178,9 @@ every 30 ticks. Every 300 ticks it moves its four lowest-id units to where it lo
 follows the tick number and its order budget counts game ticks, so two runs stay one game.
 The messages are encoded after the timed tick, since a socket encodes on its own task.
 The other 99 seats are the Rust AI.
+`--unwatched still` (row 3 of #1370) keeps every unit outside that view in place;
+`--unwatched no-economy` (row 4) also stops the economy of land outside it: no Steward visit,
+no villager job, no villager route. Probes only, never a real game.
 
 ## Reading the files
 
@@ -275,7 +289,8 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
 2. **The stages and their map.** Since #1109 step 6 the job is three `game-stage` jobs, one per
-   stage of the nightly benchmark game, 15 minutes at most each, then `game-score`, which joins
+   stage of the nightly benchmark game, 40 minutes at most each (only the early stage counts
+   instructions), then `game-score`, which joins
    their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata

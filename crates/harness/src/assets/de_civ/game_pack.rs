@@ -292,6 +292,18 @@ fn object(dat: &Dat<impl AsRef<[u8]>>, civ: usize, unit: Unit) -> Result<NativeO
                     reload_centiseconds: hundredths(row.reload)?,
                     range_hundredths: hundredths(row.range)?,
                     min_range_hundredths: hundredths(row.min_range)?,
+                    blast: aoe_simulation::civilisation::NativeBlast {
+                        radius_hundredths: hundredths(row.blast_radius)?
+                            .clamp(0, i32::from(u16::MAX))
+                            as u16,
+                        damage_hundredths: hundredths(row.blast_damage)?,
+                        friendly_fire_hundredths: hundredths(row.friendly_fire_damage)?
+                            .clamp(0, i32::from(u16::MAX))
+                            as u16,
+                        attack_level: row.blast_attack_level,
+                        defence_level: unit.blast_defence_level,
+                    },
+                    accuracy: row.accuracy.clamp(0, 100) as u8,
                     projectile: projectile(dat, civ, row.projectile)?,
                     windup_millis: animation_millis(
                         dat,
@@ -448,15 +460,19 @@ pub(super) fn emblem_name(value: &str) -> Result<&str, Failure> {
     Ok(name.0)
 }
 
-fn import_emblem(install: &Path, emblems: &Path, info: &CivInfo) -> Result<String, Failure> {
+pub(super) fn import_emblem(
+    install: &Path,
+    emblems: &Path,
+    info: &CivInfo,
+) -> Result<String, Failure> {
     let filename = emblem_name(
         info.emblem_image_path
             .as_deref()
             .ok_or("missing emblem path")?,
     )?;
-    let source = install
-        .join("resources/_common/wpfg/resources/civ_emblems")
-        .join(filename);
+    // The metadata path names a translucent watermark. The menu textures hold
+    // the matching full-colour shield under the same basename.
+    let source = install.join("widgetui/textures/menu/civs").join(filename);
     let bytes = read(&source, 1)?;
     let mut decoder = png::Decoder::new(bytes.as_slice());
     let header = decoder.read_header_info()?;

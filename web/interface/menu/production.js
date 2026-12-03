@@ -73,6 +73,14 @@ function productionFields(state, card, queue) {
   };
 }
 
+function pageCapacity(host) {
+  const layout = getComputedStyle(host);
+  const columns = layout.gridTemplateColumns.split(' ').length;
+  const row = parseFloat(layout.gridAutoRows), gap = parseFloat(layout.rowGap);
+  const rows = Math.floor((host.clientHeight + gap) / (row + gap));
+  return Math.max(1, rows * columns);
+}
+
 export function productionRows(send) {
   const list = byId('training-multi');
   const [host, pager] = list.children;
@@ -86,30 +94,40 @@ export function productionRows(send) {
   };
   queue.addEventListener('click', cancel);
   host.addEventListener('click', cancel);
-  let page = 0, queueKey = '', groupsKey = '', groups = [];
+  let page = 0, pageSize = 1, queueKey = '', groupsKey = '', groups = [];
   artReady.then(() => { queueKey = ''; groupsKey = ''; });
-  const visibleGroups = () => groups.slice(page * 3, page * 3 + 3);
+  const visibleGroups = () => groups.slice(page * pageSize, (page + 1) * pageSize);
+  const pageCount = () => Math.ceil(groups.length / pageSize);
   function groupProgress() {
     for (const group of visibleGroups()) {
       if (group.entries.length) renderFields({ ['production-progress-' + group.id]: { value: percentDone(group) } });
     }
   }
   function drawGroups() {
-    const pages = Math.ceil(groups.length / 3);
+    const pages = pageCount();
     page = Math.min(page, Math.max(0, pages - 1));
     pager.hidden = pages <= 1;
     pager.textContent = `${page + 1} / ${pages} ›`;
     host.innerHTML = visibleGroups().map(({ id, kind, entries }, i) => {
       const site = escapeMarkup(names[buildingKind(kind)] ?? "Civilisation building");
       return `<div class="training-row">
-        <span class="training-site" title="${site} · ${id}">${site} ${page * 3 + i + 1}</span>
+        <span class="training-site" title="${site} · ${id}">${site} ${page * pageSize + i + 1}</span>
         <span class="training-tokens">${entries.map((entry, index) => queueIcon(entry, id, index === 0 ? "production-progress-" + id : "")).join('') || 'Empty'}</span>
       </div>`;
     }).join('');
     groupProgress();
   }
+  new ResizeObserver(() => {
+    if (!host.clientWidth || !host.clientHeight) return;
+    const capacity = pageCapacity(host);
+    if (capacity === pageSize) return;
+    page = Math.floor(page * pageSize / capacity);
+    pageSize = capacity;
+    drawGroups();
+  }).observe(host);
   pager.addEventListener('click', () => {
-    page = (page + 1) % Math.ceil(groups.length / 3);
+    if (pageCount() <= 1) return;
+    page = (page + 1) % pageCount();
     drawGroups();
   });
   return (state, card, { queue: production, trainingRows }) => {

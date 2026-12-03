@@ -159,22 +159,6 @@ impl GameWorld {
                 .min(i32::from(u16::MAX)) as u16,
         )
     }
-
-    fn damage_effects(
-        &self,
-        player: PlayerId,
-        kind: UnitKind,
-        researched: u128,
-    ) -> (&[NativeUnitEffect], u128, bool) {
-        if kind.is_imported() {
-            self.imported_unit_with_research(player, kind, researched)
-                .map_or((&[], 0, false), |(row, known)| {
-                    (&row.stat_effects, known, true)
-                })
-        } else {
-            (self.stock_unit_effects(player, kind), researched, false)
-        }
-    }
 }
 
 fn effective_class(
