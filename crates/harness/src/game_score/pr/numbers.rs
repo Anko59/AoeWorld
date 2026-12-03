@@ -42,6 +42,10 @@ pub(super) struct Known {
     /// Shown even when no merge base is there to compare with.
     #[serde(default)]
     pub headline: bool,
+    /// A key row (#1370 rule 6.2): the rows that decide whether a change is "no worse". Each
+    /// stage's verdict says in one line whether one of them is worse beyond its spread.
+    #[serde(default)]
+    pub key: bool,
     /// Limits a pull request may not cross (#1109, step 9; `ci::limits`).
     #[serde(default)]
     pub limits: Vec<Limit>,
@@ -160,6 +164,15 @@ pub(super) fn declarable() -> Vec<&'static str> {
     known()
         .iter()
         .filter_map(|known| known.declare.as_deref())
+        .collect()
+}
+
+/// The key rows (`Known::key`), by path.
+pub(super) fn keys() -> Vec<&'static str> {
+    known()
+        .iter()
+        .filter(|known| known.key)
+        .map(|known| known.path.as_str())
         .collect()
 }
 

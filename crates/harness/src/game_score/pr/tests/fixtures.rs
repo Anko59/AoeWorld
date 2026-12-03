@@ -135,7 +135,7 @@ pub(crate) fn standard() -> Value {
     report(vec![natural(), late()])
 }
 
-fn window_mut<'a>(report: &'a mut Value, scenario: &str, window: &str) -> &'a mut Value {
+pub(crate) fn window_mut<'a>(report: &'a mut Value, scenario: &str, window: &str) -> &'a mut Value {
     report["scenarios"]
         .as_array_mut()
         .expect("scenarios")
