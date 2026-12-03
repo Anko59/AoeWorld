@@ -98,8 +98,9 @@ jobs:
   spread:
     # How far each stage row moves by chance on the lists of the night (#1109 step 11b): every stage at six
     # seeds, written beside the lists, saved as a newer entry so pull requests restore lists, map and spread.
-    needs: [plan, summary]
-    if: needs.summary.result == 'success'
+    # After the two browser jobs, not beside them: the night holds at most two runner slots at a time.
+    needs: [plan, summary, browser]
+    if: always() && needs.summary.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
