@@ -71,11 +71,45 @@ pub(crate) fn player_texel(base: [u8; 4], mask: [u8; 4], colour: [u8; 3]) -> [u8
 mod tests;
 
 /// Seven palette bits plus movement, contour, disposition and selection flags.
-/// Shares the former visual/selection bytes, keeping SceneUnit at 32 bytes.
+/// Buildings carry tile dimensions and the native construction flag.
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
-#[repr(transparent)]
-pub struct SceneUnitVisual(u16);
+#[repr(C)]
+pub struct SceneUnitVisual(u16, [u8; 2]);
 impl SceneUnitVisual {
+    /// Keep a building's ground dimensions with its flat animation frame.
+    pub fn with_building_size(mut self, dimensions: [u8; 2]) -> Self {
+        let foundation = self.1[0] & 128;
+        self.1 = if dimensions.contains(&0) {
+            [foundation, 0]
+        } else {
+            let [width, height] = dimensions.map(|size| size.min(128));
+            [foundation | (width & 127), height]
+        };
+        self
+    }
+
+    pub fn with_construction_foundation(mut self) -> Self {
+        self.1[0] |= 128;
+        self
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn building_half_size(self) -> Option<[f64; 2]> {
+        let [packed, height] = self.1;
+        (height != 0).then(|| {
+            let width = match packed & 127 {
+                0 => 128,
+                width => width,
+            };
+            [width, height].map(|size| f64::from(size) / 2.0)
+        })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn construction_foundation(self) -> bool {
+        self.1[0] & 128 != 0
+    }
+
     /// Placement previews share native sprites without changing scene layout.
     pub fn with_ghost(mut self, valid: bool) -> Self {
         self.0 = (self.0 & !4096) | 2048 | u16::from(!valid) << 12;
@@ -97,7 +131,7 @@ impl SceneUnitVisual {
         (self.0 >> 13) as u8
     }
     pub fn new(moving: bool) -> Self {
-        Self(u16::from(moving))
+        Self(u16::from(moving), [0; 2])
     }
     pub fn moving(self) -> bool {
         self.0 & 1 != 0

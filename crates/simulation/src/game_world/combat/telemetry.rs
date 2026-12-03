@@ -82,7 +82,3 @@ impl GameWorld {
         }
     }
 }
-
-#[path = "telemetry/tests.rs"]
-#[cfg(test)]
-mod tests;

@@ -25,7 +25,7 @@ impl GameWorld {
         {
             return;
         }
-        let Some(goal) = self.attack_goal(attacker, unit.player) else {
+        let Some(goal) = self.attack_order_goal(attacker, unit.player, true) else {
             return;
         };
         let stats = self
@@ -48,7 +48,7 @@ impl GameWorld {
             return;
         }
         if unit.stance == CombatStance::StandGround {
-            let range = super::super::navy::attack_range(&stats);
+            let range = self.native_attack_ranges(unit.player, &stats).1;
             if flee || goal.distance_squared(unit.position) > range * range {
                 return;
             }

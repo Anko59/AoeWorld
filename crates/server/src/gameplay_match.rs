@@ -1,10 +1,9 @@
 //! Hosting a match: several seats on one map, each with its own village.
-use crate::gameplay::SlotSetup;
-use crate::{AppState, GameplayService, map_store, maps};
-use aoe_core::{PlayerId, TileCoord};
-use aoe_map::{EnvironmentPageProvider, MAP_SCHEMA_VERSION, MapPackage, MapRequest};
+use crate::gameplay_transport::same_secret;
+use crate::{AiRuntime, AppState, GameplayService, map_store, maps};
+use aoe_core::TileCoord;
+use aoe_map::{EnvironmentPageProvider, MAP_GENERATOR_VERSION, MapPackage, MapRequest};
 use aoe_protocol::ResumeToken;
-use aoe_simulation::{GameWorld, GameWorldError};
 use axum::{Json, extract::State, http::HeaderMap, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -13,107 +12,17 @@ use std::sync::{
 };
 
 /// Header carrying the match-hosting secret (`AOE_MATCH_TOKEN`).
-pub(crate) const ADMIN_TOKEN_HEADER: &str = "x-aoeworld-admin-token";
+const ADMIN_TOKEN_HEADER: &str = "x-aoeworld-admin-token";
 
 /// Upper bound on seats of one match (the simulation's player capacity).
 pub const MAX_MATCH_SLOTS: usize = aoe_protocol::MAX_ECONOMY_PLAYERS;
 
-impl GameplayService {
-    /// A match on `package`: `humans[i]` says whether slot `i` is a person
-    /// (claimable by a plain Hello) or an AI process (token only). Player ids
-    /// are the slot indices, and the villages are spread over the whole map.
-    pub fn from_match(
-        package: MapPackage,
-        provider: Option<Arc<dyn EnvironmentPageProvider>>,
-        humans: &[bool],
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Self, MatchError> {
-        let rules = MatchRules::default();
-        Self::from_match_rules(
-            package,
-            provider,
-            humans,
-            &rules,
-            &AtomicUsize::new(0),
-            cancelled,
-        )
-        .map(|(service, _)| service)
-    }
-
-    /// `from_match` under `rules`: extra start units for every seat and
-    /// independent per-seat world storage budgets.
-    /// Also returns how many start units were placed; `placed` counts the
-    /// villages settled so far (a loading screen's progress).
-    pub fn from_match_rules(
-        package: MapPackage,
-        provider: Option<Arc<dyn EnvironmentPageProvider>>,
-        humans: &[bool],
-        rules: &MatchRules,
-        placed: &AtomicUsize,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<(Self, u64), MatchError> {
-        Self::from_match_rules_stored(package, provider, humans, rules, placed, cancelled, None)
-    }
-
-    pub(crate) fn from_match_rules_stored(
-        package: MapPackage,
-        provider: Option<Arc<dyn EnvironmentPageProvider>>,
-        humans: &[bool],
-        rules: &MatchRules,
-        placed: &AtomicUsize,
-        cancelled: &dyn Fn() -> bool,
-        directory: Option<&std::path::Path>,
-    ) -> Result<(Self, u64), MatchError> {
-        if humans.is_empty() || humans.len() > MAX_MATCH_SLOTS {
-            return Err(MatchError::SlotCount);
-        }
-        let content_hash = package.content_hash;
-        let content_hash_hex = package.content_hash_hex();
-        let metadata = crate::gameplay_map::map_metadata(&package);
-        let mut world = match provider {
-            Some(provider) => GameWorld::from_page_provider(package, provider)?,
-            None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
-            None => return Err(GameWorldError::InvalidTerrain.into()),
-        };
-        world.set_tick_hz(crate::Config::sim_hz_from_env());
-        map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
-            .map_err(MatchError::Navigation)?;
-        let navigation_started = std::time::Instant::now();
-        world
-            .prepare_navigation(cancelled)
-            .map_err(GameWorldError::Environment)?;
-        tracing::info!(
-            elapsed_ms = navigation_started.elapsed().as_millis() as u64,
-            "map navigation prepared"
-        );
-        world.set_limits(rules.limits(humans.len()));
-        let starts = match &rules.start_tiles {
-            Some(tiles) => {
-                seats::place_explicit(&mut world, humans.len(), tiles, placed, cancelled)?
-            }
-            None => place_villages(&mut world, humans.len(), rules.seed, placed, cancelled)?,
-        };
-        let terrain = warmup::camera(&world, &starts, humans, &content_hash_hex, cancelled)?;
-        warmup::prepare(&world, &starts, cancelled)?;
-        let seeded = rules::seed_units(&mut world, &starts, rules, cancelled)?;
-        world
-            .prepare_navigation(cancelled)
-            .map_err(GameWorldError::Environment)?;
-        let setups = starts
-            .into_iter()
-            .zip(humans)
-            .enumerate()
-            .map(|(index, (primary_unit_id, human))| SlotSetup {
-                player: PlayerId(index as u16),
-                primary_unit_id,
-                human: *human,
-            })
-            .collect();
-        let service = Self::from_world_slots(world, setups, Some(content_hash), Some(metadata));
-        service.install_initial_terrain(terrain);
-        Ok((service, seeded))
-    }
+fn valid_slot_count(count: usize) -> bool {
+    count != 0 && count <= MAX_MATCH_SLOTS
 }
+
+mod construction;
+use construction::MatchPaths;
 
 /// Ideal village centres: a ring for a few players (neighbours equally far
 /// apart, so two players start on opposite sides), a grid for many.
@@ -173,6 +82,8 @@ pub(crate) struct MatchRequest {
     slots: Vec<SlotKind>,
     /// Extra villagers and militia every player starts with.
     start_units: Option<StartUnits>,
+    #[serde(default)]
+    relic_victory: bool,
     /// Seeds the village layout (which slot starts where). Omitted: a fresh
     /// seed per match, reported back so the layout can be reproduced.
     seed: Option<u64>,
@@ -213,14 +124,19 @@ fn hex(token: ResumeToken) -> String {
     token.0.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// Whether a request presents the hosting secret, for every route that needs it.
+pub(crate) fn presents_secret(state: &AppState, headers: &HeaderMap) -> bool {
+    let secret = state.match_admin_token.as_deref();
+    let given = headers
+        .get(ADMIN_TOKEN_HEADER)
+        .and_then(|value| value.to_str().ok());
+    secret
+        .zip(given)
+        .is_some_and(|(secret, given)| same_secret(secret.as_bytes(), given.as_bytes()))
+}
+
 fn authorize(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, String)> {
-    let allowed = state.match_admin_token.as_deref().is_some_and(|secret| {
-        headers
-            .get(ADMIN_TOKEN_HEADER)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|given| given == secret)
-    });
-    if allowed {
+    if presents_secret(state, headers) {
         Ok(())
     } else {
         Err((
@@ -230,11 +146,15 @@ fn authorize(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, S
     }
 }
 
+pub(crate) mod history;
+
 pub(crate) fn routes() -> axum::Router<AppState> {
     use axum::routing::{get, post};
     axum::Router::new()
         .route("/match", post(start_match))
         .route("/match/stats", get(stats::match_stats))
+        .merge(history::routes())
+        .merge(combat_statistics::routes())
         .merge(pause::routes())
         .merge(saves::routes())
         .merge(skirmish::routes())
@@ -242,86 +162,29 @@ pub(crate) fn routes() -> axum::Router<AppState> {
         .merge(routes::routes())
 }
 
-async fn start_match(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(request): Json<MatchRequest>,
-) -> Result<Json<MatchResponse>, (StatusCode, String)> {
-    authorize(&state, &headers)?;
-    let rules = MatchRules::new(request.start_units)
-        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
-    let seed = request.seed.unwrap_or_else(fresh_seed);
-    let mut rules = rules.with_seed(seed);
-    let measure_start_environment = request.start_tiles.is_some();
-    rules.start_tiles = request.start_tiles.map(|tiles| {
-        tiles
-            .into_iter()
-            .map(|(x, y)| TileCoord::new(x, y))
-            .collect()
-    });
-    let package = match (&request.map_hash, request.map, request.flat) {
-        (None, None, Some(flat)) => {
-            let directory = state.map_package_directory.clone().ok_or((
-                StatusCode::SERVICE_UNAVAILABLE,
-                "a flat map needs a configured map package directory".to_owned(),
-            ))?;
-            tokio::task::spawn_blocking(move || {
-                let (package, pages) = flat::package(flat).map_err(|error| error.to_string())?;
-                map_store::persist_prepared(Some(&directory), &package, &pages, &[], &[], &[])
-                    .map_err(|error| error.to_string())?;
-                Ok::<_, String>(package)
-            })
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "map task failed".to_owned(),
-                )
-            })?
-            .map_err(|error| (StatusCode::BAD_REQUEST, error))?
-        }
-        (Some(hash), None, None) => state
-            .map_packages
-            .read()
-            .await
-            .get(hash)
-            .cloned()
-            .ok_or((StatusCode::NOT_FOUND, "unknown map package".to_owned()))?,
-        (None, Some(map), None) => {
-            let directory = state.map_package_directory.clone();
-            tokio::task::spawn_blocking(move || {
-                let package = MapPackage::new(MAP_SCHEMA_VERSION, map, Vec::new())
-                    .map_err(|error| error.to_string())?;
-                map_store::persist(directory.as_deref(), &package)
-                    .map_err(|error| error.to_string())?;
-                Ok::<_, String>(package)
-            })
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "map task failed".to_owned(),
-                )
-            })?
-            .map_err(|error| (StatusCode::BAD_REQUEST, error))?
-        }
-        _ => {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                "give exactly one of map_hash, map and flat".to_owned(),
-            ));
-        }
-    };
+/// A match built but not yet running, with what `POST /match` reports of it.
+pub(crate) struct Launched {
+    pub(crate) service: GameplayService,
+    pub(crate) seeded_units: u64,
+    pub(crate) content_hash: String,
+    pub(crate) tiles_per_side: u64,
+}
+
+/// What `POST /match` and the headless match share: the package's page
+/// residency, the world built off the async runtime, and the package kept
+/// under its hash, where the seats fetch their map chunks.
+pub(crate) async fn launch(
+    state: &AppState,
+    package: MapPackage,
+    humans: Vec<bool>,
+    rules: MatchRules,
+) -> Result<Launched, (StatusCode, String)> {
     let (_guard, cancelled) = maps::request_cancellation();
-    let provider = maps::page_residency(&state, &package, cancelled.clone()).await?;
-    let humans = request
-        .slots
-        .iter()
-        .map(|kind| *kind == SlotKind::Human)
-        .collect::<Vec<_>>();
-    let (summary_hash, tiles) = (package.content_hash_hex(), package.estimate.tiles_per_side);
+    let provider = maps::page_residency(state, &package, cancelled.clone()).await?;
+    let (content_hash, tiles_per_side) =
+        (package.content_hash_hex(), package.estimate.tiles_per_side);
     let stored = package.clone();
-    let directory = state.map_package_directory.clone();
+    let paths = MatchPaths::from_state(state);
     let (service, seeded_units) = tokio::task::spawn_blocking(move || {
         GameplayService::from_match_rules_stored(
             package,
@@ -330,7 +193,7 @@ async fn start_match(
             &rules,
             &AtomicUsize::new(0),
             &|| cancelled.load(Ordering::Acquire),
-            directory.as_deref(),
+            &paths,
         )
     })
     .await
@@ -345,7 +208,104 @@ async fn start_match(
         .map_packages
         .write()
         .await
-        .insert(summary_hash.clone(), stored);
+        .insert(content_hash.clone(), stored);
+    Ok(Launched {
+        service,
+        seeded_units,
+        content_hash,
+        tiles_per_side,
+    })
+}
+
+/// Makes `service` the running match: the previous one retires, and with the
+/// Rust runtime every AI slot is seated in process.
+pub(crate) async fn install(state: &AppState, service: GameplayService, runtime: AiRuntime) {
+    let world_id = service.world_id();
+    let previous = {
+        let mut active = state.gameplay.write().await;
+        std::mem::replace(&mut *active, service)
+    };
+    previous.retire(world_id).await;
+    state.generation.fetch_add(1, Ordering::SeqCst);
+    play_ai_seats(state, runtime).await;
+}
+
+async fn start_match(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<MatchRequest>,
+) -> Result<Json<MatchResponse>, (StatusCode, String)> {
+    authorize(&state, &headers)?;
+    let rules = MatchRules::new(request.start_units)
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+    let seed = request.seed.unwrap_or_else(fresh_seed);
+    let mut rules = rules.with_seed(seed);
+    let measure_start_environment = request.start_tiles.is_some();
+    rules.relic_victory = request.relic_victory;
+    rules.start_tiles = request.start_tiles.map(|tiles| {
+        tiles
+            .into_iter()
+            .map(|(x, y)| TileCoord::new(x, y))
+            .collect()
+    });
+    let package = match (&request.map_hash, request.map, request.flat) {
+        (None, None, Some(flat)) => {
+            let directory = state.map_package_directory.clone().ok_or((
+                StatusCode::SERVICE_UNAVAILABLE,
+                "a flat map needs a configured map package directory".to_owned(),
+            ))?;
+            maps::prepare_inline_package(&state, move |cancelled| {
+                let (package, pages) = flat::package(flat).map_err(|error| error.to_string())?;
+                map_store::persist_prepared_cancelled(
+                    Some(&directory),
+                    &package,
+                    &pages,
+                    &[],
+                    &[],
+                    &[],
+                    cancelled,
+                )
+                .map_err(|error| error.to_string())?;
+                Ok(package)
+            })
+            .await?
+        }
+        (Some(hash), None, None) => state
+            .map_packages
+            .read()
+            .await
+            .get(hash)
+            .cloned()
+            .ok_or((StatusCode::NOT_FOUND, "unknown map package".to_owned()))?,
+        (None, Some(map), None) => {
+            let directory = state.map_package_directory.clone();
+            maps::prepare_inline_package(&state, move |cancelled| {
+                let package = MapPackage::new(MAP_GENERATOR_VERSION, map, Vec::new())
+                    .map_err(|error| error.to_string())?;
+                map_store::persist_cancelled(directory.as_deref(), &package, cancelled)
+                    .map_err(|error| error.to_string())?;
+                Ok(package)
+            })
+            .await?
+        }
+        _ => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "give exactly one of map_hash, map and flat".to_owned(),
+            ));
+        }
+    };
+    let humans = request
+        .slots
+        .iter()
+        .map(|kind| *kind == SlotKind::Human)
+        .collect::<Vec<_>>();
+    let Launched {
+        service,
+        seeded_units,
+        content_hash: summary_hash,
+        tiles_per_side: tiles,
+    } = launch(&state, package, humans, rules).await?;
     let world = service.world.read().await;
     let land_masses = measure_start_environment
         .then(|| world.terrain().land_masses(world.config()))
@@ -383,12 +343,7 @@ async fn start_match(
     drop(world);
     let partial_starting_kits = service.partial_starting_kits();
     let world_id = service.world_id();
-    let previous = {
-        let mut active = state.gameplay.write().await;
-        std::mem::replace(&mut *active, service)
-    };
-    previous.retire(world_id).await;
-    state.generation.fetch_add(1, Ordering::SeqCst);
+    install(&state, service, state.ai_runtime).await;
     Ok(Json(MatchResponse {
         world_id,
         content_hash: summary_hash,
@@ -401,27 +356,41 @@ async fn start_match(
 }
 
 pub(crate) mod admin;
+mod ai_seats;
+mod combat_statistics;
 mod flat;
+mod headless;
 mod late_game;
 mod pause;
 pub(crate) mod routes;
 mod rules;
 mod saves;
 pub use saves::SAVE_VERSION;
+pub mod save_upgrade {
+    #[cfg(feature = "save-upgrade")]
+    pub use super::saves::{MAX_SAVE_BYTES, SaveCard, SaveFile, SaveSeat, valid_id};
+}
 mod seats;
+pub(crate) use seats::cities::unique_names;
 mod skirmish;
 mod stats;
+pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};
+pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub use rules::{MatchError, MatchRules, StartUnits};
-pub(crate) use seats::fresh_seed;
 use seats::place_villages;
 #[cfg(test)]
 use seats::ring_tiles;
-pub(crate) use skirmish::Skirmish;
+pub(crate) use seats::{Rng, fresh_seed, mean_nearest_ideal_distance};
+pub(crate) use skirmish::{MAX_OPPONENTS, Skirmish};
+pub use stats::telemetry::MatchTelemetryRow;
+pub(crate) use stats::telemetry::{MatchTelemetry, append_client};
 pub use stats::{TickProbe, TickStats};
 
 #[path = "gameplay_match/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::ai_seats::match_state as ai_test_state;
 
 #[path = "gameplay_match/warmup.rs"]
 mod warmup;

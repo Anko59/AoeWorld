@@ -16,13 +16,12 @@ impl GameBuilding {
     }
 
     /// Bridges pay per water tile; all other buildings pay once.
-    pub(super) fn construction_cost(&self) -> Stockpile {
+    pub(super) fn construction_cost(&self, cost: Stockpile) -> Stockpile {
         let count = if self.kind == BuildingKind::Bridge {
             (self.footprint.width().max(self.footprint.height()) - 2) as u32
         } else {
             1
         };
-        let cost = self.kind.rules().cost;
         Stockpile {
             food: cost.food * count,
             wood: cost.wood * count,
@@ -76,6 +75,7 @@ impl GameWorld {
         if snapped.is_none() {
             self.validate_bridge_placement(player, span)?;
         }
+        self.validate_foundation_reach(player, &builders, rect)?;
         let id =
             self.insert_building_shape(player, BuildingKind::Bridge, rect, false, Some(span))?;
         self.charge(player, cost);
@@ -123,6 +123,7 @@ impl GameWorld {
                 .0
                 .iter()
                 .any(|u| u.hp > 0 && !self.embarked(u.id) && span.contains(u.position.tile_floor()))
+            || self.ground_relics().any(|(_, at)| span.contains(at.tile_floor()))
             // The footprint index includes foundations, nonblocking roads,
             // open gates and only the raster cells of angled bridges.
             || tiles.iter().copied().any(|tile| {

@@ -17,7 +17,14 @@ moves the group. Move in the command panel arms a destination click; Stop
 cancels each unit's current job and queued destinations. Carried loads remain
 governed by the simulation's Stop rules.
 
-Arrow keys pan the camera; alphabetic keys are reserved for commands. B opens
+Owned selections show lifetime kills, structures razed and Monk conversions.
+Group selections sum the records by current kind. Projectile credit stays with
+the launching entity even if it dies before impact. A fallen shooter's final
+record stays in the selection panel for 30 simulation seconds after the last
+shot resolves. Saving preserves living records and credit for projectiles
+that are still in flight.
+
+Arrow keys pan the camera; alphabetic keys are reserved for commands. Q opens
 economic buildings, then A places a Farm when a completed Mill is available.
 Ctrl+0–9 assigns owned living units to a local control group; 0–9 recalls it,
 a second tap within 350 ms centers its centroid, and Shift+number adds the
@@ -26,6 +33,20 @@ Ctrl+right-click queues up to sixteen movement destinations, including the
 active leg. Numbered flags and connecting lines show the authoritative queue
 for selected units. Plain orders and Stop replace or clear it. A blocked leg
 is skipped when reached; later valid destinations still execute deterministically.
+
+Right-click on the minimap or the whole map sends the selection to that point,
+as a right-click on empty ground does: units move, attack-move or patrol,
+Shift or Ctrl queues, Alt moves a General alone, and production buildings set
+a ground rally, which also ends an order left armed. It never attacks, gathers,
+garrisons, repairs, trades or unloads, never moves the camera, and does nothing
+outside the world. While an order is armed (Move, Attack move, Patrol, General
+alone) the left button orders too if an own living unit or sheep is selected;
+otherwise it ends that order and jumps. The latest eight orders are marked on the
+map for 0.7 s: four ivory chevrons close on a move, four orange ones between the
+axes on an attack-move, and two gold arrowheads part from a patrol. With reduced
+motion they stand still for 0.9 s; Stop clears them. With a building placement or a far-view production
+destination armed, a right-click anywhere on the map only cancels it. Cancelling
+a placement also ends every other armed order.
 
 Selected production buildings show their rally flag in every renderer, even
 without optional flag art or beyond explored terrain. A local pack's original
@@ -36,17 +57,19 @@ own building repairs it, charging half its original cost over a full HP bar.
 Click the Town Center footprint (or press H to select and center it), then press
 Q or click Train Villager. The cost is fifty food and the authoritative training
 time is twenty-five seconds.
-The panel shows the queue and current progress. Cancel removes the active
-entry and refunds food. Refusals explain ownership and resource failures in
-plain words. The current rules start three villagers plus the scout. The HUD
-shows living population / building space. Up to fifteen units can be queued per
-building even at full space; training waits until more housing completes.
-There is no global maximum population.
+The selection panel shows units and technologies in one ordered queue with
+progress on the first icon. Click an icon to cancel that entry and refund what
+you paid. Shift-click a unit icon to cancel up to five matching waiting units
+from the back of that building's queue while preserving the active entry.
+The building holds up to fifteen entries. Units can be queued at full
+population and wait at the head until more housing completes. The current
+rules start three villagers plus the scout. There is no global maximum
+population.
 
-The top-left kingdom activity panel groups training queues and research from
+The top-left kingdom activity panel groups production entries from
 all owned buildings, including those outside the camera view. Each row uses
 the existing unit/technology art, a queued count and the furthest advanced
-active producer's progress. Waiting units count but do not advance the bar.
+active producer's progress. Waiting entries count but do not advance the bar.
 Clicking a row selects and centres that producer; a tie prefers an active
 producer, then the lowest building ID. The panel disappears when no work is
 queued. It shows at most six types (fewer on short viewports), with "+N more"
@@ -102,17 +125,63 @@ and modes. Without local configuration it uses synthetic art; an ignored
 `{"url":"http://127.0.0.1:8121/"}` switches it to an already running native-pack
 `make dev` instance. The proof retains nine screenshots and served build IDs
 under `.cache/hover-options/`; these files must never enter Git.
-The minimap uses a diamond frame with own units, buildings and visible deposits.
+The minimap uses a gilded diamond frame with visible deposits and solid, outlined marks
+for the known actors: own ones with a pale rim, and six or more joined buildings
+of one player, walls and farms included, as a keep. Other players' marks lie over
+own ones, so a raid on an own town is seen; own units lie over their buildings,
+and units under the keep of their own town. A cell of both shows the other player
+inside the own outline. Pings of orders lie over all marks. The cells are
+anchored to the land, so they move with a zoomed minimap by whole px. Ivory
+brackets of a constant page size locate the camera at every minimap zoom and menu
+size. The closed outline inside them is the true view, and a view thinner than
+4 px is a dot of at least 2 px; once it is larger than the brackets it carries
+them on its visible corners, cut at the borders of the world and of the visible
+map, which includes the bars beside a letterboxed one.
+A view of the whole visible map is an outline just inside its border. An arrow
+replaces a large view with no visible part, or a small one whose centre is off
+the map. The marker lies above the map and below the buttons over it. A camera
+jump closes the brackets on the new place once, a frame never over the map's
+border; with reduced motion a second, still bracket shows for 0.7 s instead.
+
+A new hit on an own unit or building that the screen does not show raises an
+alert on the minimap: a hollow eight-point star for eight seconds, with three
+beats of a ring around it (none with reduced motion), half as large again on the
+whole map. Hits within 24 tiles of its first blow keep the star and raise no
+other. The newest four battles have a star; up to 64 are remembered, and the
+stalest one without a star makes room for another. A left click
+within 8 px jumps exactly to a star, a right-click orders as usual, and a screen
+reader hears "Under attack" at most once in ten seconds. Hits by own strikers are no
+attack, nor are bites of game: the server tells animals near the camera only, so game
+is every boar it ever told of and what an own villager was told to hunt. A boar bites
+only who struck it. A wolf attacks unprovoked, so each of its bites is an alert, also
+on a villager that fights it. A building lost within 12 s of its
+last hit is an alert too, at its middle, and a wall or a gate also without one, as
+one blow can take it. Nothing is told of what the player deleted or cancelled in the
+last 5 s of game time, nor where an own building is told on the same footprint in
+the same tick (stone over a palisade, a gate in a wall). Only the changes of a
+tick are read, and a unit's hit only for one second of game time: neither a state
+seen for the first time nor the snapshot of
+a pan or a reconnection is an alert. On the detailed scene, hits inside the
+canvas, also those behind a panel, are not told; in the far view and under the
+whole map, where no unit is shown, all are.
+
+Every land sample takes one colour from its own class and relief shade. Land in
+sight is lifted inside a light rim, remembered land is dim, and unexplored land
+is a dark chart drawn from position alone: the composed canvas stays empty in an
+unexplored cell and fades inward only, so no scaling shows land under the fog.
+An explored cell shows the sample over it: the coarse raster has one per 4x4
+cells, so it can show land from outside the cell until the fine raster arrives.
+Until a map's land arrives, or if it fails, explored cells show a flat tone.
+With fog off the plain land is shown.
 Grid remains available through its minimap button and G. Selection ellipses use
 a continuous constant-pixel stroke across all renderers and zoom levels.
 
 
-Select villagers and press B for economic buildings or V for military buildings.
-The DE grid keys are House Q, Mill W, Mining Camp E, Lumber Camp R, Farm A,
-Blacksmith S and Market D; military keys are Barracks Q, Range W, Stable E,
-Outpost A, Palisade S, Tower F, Palisade Gate X, Stone Wall Z and Stone Gate G. Costs and availability are
-visible; Feudal entries are grey with a "requires Feudal Age" tooltip in Dark
-Age. Farms require a completed Mill.
+Select villagers and press Q for economic buildings or W for military buildings.
+Press V to switch build pages and B or Escape to return to the villager card.
+The [DE command grid](ui/de-command-card.md) lists the fixed cells. Commands
+show their costs and availability. Feudal entries are grey with a "requires
+Feudal Age" tooltip in Dark Age. Farms require a completed Mill.
 Choose a building and click a green footprint to place it. Drag a palisade or stone wall
 line from its first to last tile (or click its two endpoints); red previews
 are refused locally. Escape or
@@ -124,8 +193,7 @@ food, and research. Q trains a Villager at the Town Center or Militia at the
 Barracks. Town Center buttons research Loom, Town Watch and Feudal Age, with
 costs and prerequisites enforced by the server. Camps and the Mill offer the
 [Feudal economy technologies](economy/feudal.md), and the Town Center adds
-Wheelbarrow. Construction and research can
-be cancelled from the panel. Building art is described in
+Wheelbarrow. Construction can be cancelled from the panel. Building art is described in
 [Dark Age building art](assets/buildings.md).
 
 Production lines show one current training entry. Research replaces the lesser
@@ -137,5 +205,5 @@ leaves the panel when its line is complete.
 
 Double-click an owned building to select its kind throughout the visible play
 area. Group training uses the eligible selected building with the fewest queued
-units, with entity ID breaking ties. Pending clicks count until acknowledged
+entries, with entity ID breaking ties. Pending clicks count until acknowledged
 state arrives, so a burst of clicks also spreads work between buildings.

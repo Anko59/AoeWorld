@@ -18,10 +18,15 @@ const ARGS: &[&str] = &[
     "never",
 ];
 const BUDGET: Duration = Duration::from_secs(600);
-/// The workspace suite compiles and runs ~3,400 tests in one cargo call; cold
-/// four-core CI runners need ~10-14 minutes for both, so 600 s failed every run.
-/// The test set is unchanged; only the wall-clock allowance grows.
-const UNIT_BUDGET: Duration = Duration::from_secs(1200);
+/// Wall-clock allowance of the unit leg's cargo call (build and run of the whole workspace):
+/// a guard against a hang, never a judge of runner speed. A passing `static (unit)` job took
+/// 15.9 min at the median and 21.6 min at most over 120 `ci.yml` runs (2026-11-30), and five
+/// runs were killed by the former 1200 s allowance while still finishing tests, three of them
+/// at their last test. 2400 s is 1.8 times the slowest passing job and, with the doctest budget and
+/// 10 min of setup, ends before the job's 60 min timeout. A single hung test is ended by the per-test limit of
+/// `.config/nextest.toml` (1200 s, above twice the slowest passing test, 516 s), and a
+/// deadline names the tests still running.
+const UNIT_BUDGET: Duration = Duration::from_secs(2400);
 
 /// Preserve the existing test set and deadline. Explicit reporter arguments
 /// override inherited Nextest reporter settings, without increasing capture size.
@@ -41,8 +46,8 @@ pub(crate) fn run_in(root: &Path, environment: &[(&str, &str)]) -> Result<(), Pr
 /// 2.0 GiB of rustc memory and its non-test twin 1.4 GiB, aoe-simulation and
 /// aoe-server tests 1.2 GiB each. Any three of those together exceed the shared
 /// 4 GiB container cap (kernel OOM kill on `exhaustive` and the nightly), while
-/// any two fit. Scoped (`-p`) runs build fewer heavy crates and keep the
-/// container's own job count.
+/// any two fit. Every test build here takes it: a unit-test selection can
+/// hold the same heavy binaries.
 const WORKSPACE_BUILD_JOBS: usize = 2;
 
 /// The inherited `CARGO_BUILD_JOBS`, capped at [`WORKSPACE_BUILD_JOBS`].
@@ -144,6 +149,14 @@ pub(crate) fn test_unit(select: Option<String>) -> Result<(), ProcessError> {
             None
         }
     });
+    test_unit_selection(selection)
+}
+
+/// [`test_unit`] for a selection already made: CI's select job decides it once for the
+/// pull request, and the unit leg runs what the manifest says.
+pub(crate) fn test_unit_selection(
+    selection: Option<affected::Selection>,
+) -> Result<(), ProcessError> {
     let Some(selection) = selection else {
         return run_scope(None);
     };
@@ -173,7 +186,12 @@ fn run_scope(packages: Option<&[String]>) -> Result<(), ProcessError> {
             })
             .chain(["-E", exclude.as_str()])
             .collect();
-        process::run("cargo", &nextest, BUDGET)?;
+        // A selection can hold the heaviest test binaries (aoe-harness,
+        // aoe-simulation, aoe-server), so it takes the workspace cap and budget
+        // (#1143: four jobs were OOM-killed at the 4 GiB container cap).
+        let jobs = workspace_build_jobs();
+        let environment = [("CARGO_BUILD_JOBS", jobs.as_str())];
+        process::run_with_env("cargo", &nextest, &environment, UNIT_BUDGET)?;
     }
     let doc_scope: Vec<String> = match packages {
         None => vec!["--workspace".to_owned()],

@@ -1,9 +1,9 @@
 use super::{Command, DevCommand};
 use crate::{
-    agents, architecture, assets, coverage, dev, e2e, format_commands, fuzz, gates, hooks, jobs,
-    ledger, native, perf, perf_comment, perf_hardware, perf_micro, perf_pressure, perf_scale,
-    perf_size, perf_soak, perf_stress, policy, process, qa, qa_mcp, release, release_promotion,
-    release_publish, repo_policy, review, ship, timeline, wasm_test,
+    agents, architecture, assets, coverage, dev, e2e, format_commands, fuzz, game_map, game_score,
+    gates, hooks, jobs, ledger, native, perf, perf_comment, perf_hardware, perf_pressure,
+    perf_scale, perf_size, perf_soak, perf_stress, policy, process, qa, qa_mcp, release,
+    release_promotion, release_publish, repo_policy, review, ship, timeline, wasm_test,
 };
 use std::{
     path::{Path, PathBuf},
@@ -18,7 +18,7 @@ pub(super) fn run(
     let admitted = match &command {
         Command::Job { gate, .. } => gate.as_str(),
         Command::Preflight {
-            part: native::part::PreflightPart::Checks,
+            part: native::part::PreflightPart::Checks | native::part::PreflightPart::Light,
         } => "preflight-checks",
         _ => gate,
     };
@@ -54,9 +54,24 @@ pub(super) fn run(
         },
         Command::StructureCheck => policy::structure(Path::new("."))?,
         Command::ArchitectureCheck => architecture::check(Path::new("."))?,
-        Command::DocsCheck => gates::docs_check(Path::new("."))?,
+        Command::DocsCheck => gates::docs_gate(Path::new("."))?,
         Command::CheckFixtures { report } => crate::fixtures::run(report)?,
         Command::GatesDocs => gates::docs_generate(Path::new("."))?,
+        Command::GameMap(options) => game_map::run(options)?,
+        Command::BenchmarkPool(options) => game_score::pool::make(options)?,
+        Command::BenchmarkStages(options) => game_score::stages::run(options)?,
+        Command::BenchmarkStageFromSave(options) => game_score::stages::save::run(options)?,
+        Command::BenchmarkSpread(options) => game_score::stages::spread::run(options)?,
+        Command::BenchmarkNightlyPlan => game_score::stages::nightly::run_plan()?,
+        Command::BenchmarkNightlyFetch {
+            place,
+            package_hash,
+            out,
+        } => game_score::stages::nightly::run_fetch(&place, &package_hash, &out)?,
+        Command::BenchmarkNightlySummary { directory } => {
+            game_score::stages::nightly::run_summary(&directory)?
+        }
+        Command::BenchmarkPoolCheck => game_score::pool::check(&std::env::current_dir()?)?,
         Command::ScopeCheck { revision } => {
             gates::scopes::inspect(Path::new("."), revision.as_deref())?
         }
@@ -70,6 +85,8 @@ pub(super) fn run(
         }
         Command::Impact { base, paths } => gates::impact(base.as_deref(), paths)?,
         Command::CiSelect => gates::ci_select()?,
+        Command::CiReport => crate::ci_report::run(Path::new("."))?,
+        Command::CiExplain { base } => gates::ci_explain(&base)?,
         Command::CiCheck => gates::ci_check()?,
         Command::CiDispatchStatus => gates::dispatch_status::run()?,
         Command::Fmt => format_commands(false)?,
@@ -101,6 +118,7 @@ pub(super) fn run(
         Command::TestWasm => wasm_test::run()?,
         Command::TestWasmFocused => wasm_test::run_selected()?,
         Command::TestE2e => e2e::run()?,
+        Command::E2eRepeat => e2e::run_repeat()?,
         Command::E2eDurations(options) => e2e::shard::regenerate(&options)?,
         Command::E2eEvidence => e2e::evidence::combine(Path::new("reports/e2e"))?,
         Command::ClientFrameBench(options) => e2e::client_frame::run(options)?,
@@ -112,10 +130,10 @@ pub(super) fn run(
         Command::PerfSmoke => perf::run("smoke")?,
         Command::PerfLateGame {
             check,
-            instructions,
             no_work_sleep,
-        } => perf::late_game(check, instructions, !no_work_sleep)?,
-        Command::PerfCi => perf::run("ci")?,
+        } => perf::late_game(check, !no_work_sleep)?,
+        Command::PerfBundle => perf::run("bundle")?,
+        Command::MatchTelemetry { path } => crate::match_telemetry::run(&path)?,
         Command::PerfFull => perf::run("full")?,
         Command::PerfPressure => perf_pressure::run()?,
         Command::PerfStress => perf_stress::run()?,
@@ -124,19 +142,23 @@ pub(super) fn run(
         Command::PerfStageCounters(options) => perf_scale::stages::run(options)?,
         Command::ScaleMatch(options) => perf_scale::scale_match::run(options)?,
         Command::SaveReplay(options) => perf_scale::save_replay::run(options)?,
+        #[cfg(any(test, feature = "save-upgrade"))]
+        Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
         Command::Roadmap => crate::roadmap::print()?,
         Command::RoadmapCheck => crate::roadmap::check()?,
         Command::QualityMetrics(options) => crate::quality_metrics::run(options)?,
         Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
+        Command::GameScore(options) => game_score::run(options)?,
+        Command::BalanceMatch(options) => game_score::balance::run(options)?,
+        Command::GameScorePr(options) => game_score::pr::run(options)?,
+        Command::GameScoreCi(options) => game_score::pr::ci::run(options)?,
+        Command::GameScoreJoin(options) => game_score::pr::ci::join::run(options)?,
+        Command::GameScoreSpread(options) => game_score::pr::spread::run(options)?,
         Command::PerfSoak10 => perf_soak::run(600, "soak-10")?,
         Command::PerfSoak30 => perf_soak::run(1_800, "soak-30")?,
-        Command::PerfBaselinePropose => {
-            perf_micro::propose()?;
-            perf_size::propose()?;
-        }
+        Command::PerfBaselinePropose => perf_size::propose()?,
         Command::PerfWasmSizeCheck => perf_size::check()?,
         Command::PerfComment => perf_comment::run()?,
-        Command::PerfDevReference => perf_comment::run_reference()?,
         Command::PerfHardwareCheck {
             environment,
             samples,
@@ -146,20 +168,27 @@ pub(super) fn run(
         Command::QaServe { budget } => qa_mcp::serve(&budget)?,
         Command::GateRun(options) => gates::runner::execute(Path::new("."), options, slots)?,
         Command::ReviewSubject(options) => gates::review::execute(Path::new("."), options)?,
-        Command::PreCommit => {
-            gates::scopes::static_checks(Path::new("."), gates::scopes::Kind::Index)?
-        }
+        Command::PreCommit => gates::scopes::pre_commit(Path::new("."))?,
         Command::Preflight { part } => {
             if part.runs_checks() {
-                gates::scopes::static_checks(Path::new("."), gates::scopes::Kind::Working)?;
+                gates::scopes::static_checks(Path::new("."))?;
+            }
+            if part.runs_light() {
+                gates::scopes::static_checks_without_compilers(Path::new("."))?;
             }
             if part.runs_unit() {
-                let select = native::affected::preflight_base();
+                // CI: the select job's manifest names the crates and says whether to smoke.
+                let scope = gates::select::scope_from_env(native::affected::real_env)?;
                 {
                     let _slot = jobs::guard::guard("test-unit", slots)?;
-                    native::test_unit(select)?;
+                    match &scope {
+                        Some(scope) => native::test_unit_selection(Some(scope.selection.clone()))?,
+                        None => native::test_unit(native::affected::preflight_base())?,
+                    }
                 }
-                run(Command::PerfSmoke, "perf-smoke", slots)?;
+                if scope.as_ref().is_none_or(|scope| scope.perf_smoke) {
+                    run(Command::PerfSmoke, "perf-smoke", slots)?;
+                }
             }
         }
         Command::HooksInstall => hooks::install(Path::new("."))?,

@@ -28,6 +28,7 @@ pub(super) struct View {
     pub viewer: PlayerId,
     pub primary: EntityId,
     pub ai: bool,
+    pub watch_towns: bool,
     /// The session's building baseline cannot be advanced by change lists.
     pub rebuild: bool,
 }
@@ -59,8 +60,11 @@ pub(super) struct SessionBuild {
     pub units: Option<Vec<u32>>,
     pub fog: Option<(FogState, u64)>,
     pub animals: Vec<AnimalState>,
+    pub relics: Option<aoe_protocol::RelicView>,
+    pub diplomacy: Option<Option<aoe_protocol::DiplomacyView>>,
     pub projectiles: Vec<ProjectileState>,
     pub move_queues: Vec<aoe_protocol::MoveQueue>,
+    pub office_zones: super::deliver::OfficeZones,
 }
 
 pub(super) struct Built {
@@ -208,6 +212,7 @@ fn build_session(
         viewer: view.viewer,
         primary: view.primary,
         region,
+        watch_towns: view.watch_towns,
     };
     let slots = frame.current(world, &lens, scratch);
     // The frame already holds each unit's owner and health this tick, so
@@ -232,11 +237,20 @@ fn build_session(
             region,
             view.viewer,
         ),
+        diplomacy: None,
+        relics: super::relics::view(
+            world,
+            view.viewer,
+            revision,
+            region,
+            nearby.relics(region, view.viewer, near),
+        ),
         projectiles: {
             let candidates = nearby.projectiles(region, near);
             super::wildlife::projectiles_from(world, candidates, region, view.viewer)
         },
         move_queues,
+        office_zones: super::deliver::office_zone_view(world, view.viewer, view.ai),
     })
 }
 
@@ -289,6 +303,7 @@ fn destinations(
 /// there is work for.
 pub(super) fn build(
     world: &GameWorld,
+    slots: &[super::Slot],
     views: &[View],
     changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
@@ -325,8 +340,25 @@ pub(super) fn build(
         workers.lock().unwrap().push(std::thread::current().id());
         (Scratch::default(), Vec::new())
     };
+    let diplomacy_due = world
+        .tick()
+        .0
+        .is_multiple_of(u64::from((world.config().tick_hz / 4).max(1)));
+    let scores = (diplomacy_due && views.iter().any(|view| !view.ai))
+        .then(|| super::diplomacy::scores::Scores::new(world, slots));
     let one = |scratch: &mut (Scratch, Vec<u32>), view: &View| {
-        build_session(world, &frame, &viewers, view, &nearby, scratch)
+        let mut built = build_session(world, &frame, &viewers, view, &nearby, scratch)?;
+        if diplomacy_due {
+            built.diplomacy = Some(super::diplomacy::view(
+                world,
+                slots,
+                view.viewer,
+                view.subscription.revision,
+                view.ai,
+                scores.as_ref().filter(|_| !view.ai),
+            ));
+        }
+        Some(built)
     };
     // Sessions differ widely in cost (a crowded camera against an idle AI),
     // so they are stolen a few at a time rather than split into fixed parts.
@@ -362,6 +394,9 @@ pub(super) fn build(
         phases: [viewers_took, frame_took, done - frame_done],
     })
 }
+
+#[path = "fanout/defence.rs"]
+pub(super) mod defence;
 
 #[path = "fanout/nearby.rs"]
 mod nearby;

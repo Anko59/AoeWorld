@@ -13,26 +13,36 @@ impl GameWorld {
     /// What `player` pays and waits for `kind`: Shipwright takes 20% off the
     /// wood of every ship and builds it 50% faster (help string 28377).
     pub fn player_unit_training(&self, player: PlayerId, kind: UnitKind) -> Option<UnitTraining> {
-        let mut training = Self::unit_training(kind)?;
-        if kind.is_naval() && self.has_researched(player, crate::Tech::Shipwright) {
-            training.cost.wood = training.cost.wood * 4 / 5;
+        let mut training = self.base_unit_stats(player, kind).training.or_else(|| {
+            (kind == UnitKind::Villager).then_some(UnitTraining {
+                cost: UnitCost {
+                    food: crate::VILLAGE_RULES.villager_food_cost,
+                    ..UnitCost::default()
+                },
+                seconds: crate::VILLAGE_RULES.villager_training_seconds,
+            })
+        })?;
+        let researched = self
+            .player_economy(player)
+            .map_or(0, |state| state.researched);
+        training.cost = crate::civilisation::unit_production_price(
+            self.civilisation_rules(player).map(|rules| rules.prices()),
+            kind,
+            researched,
+            training.cost.into(),
+        )
+        .into();
+        if kind.is_naval() && researched & crate::Tech::Shipwright.bit() != 0 {
             training.seconds = (training.seconds * 2).div_ceil(3);
         }
         Some(training)
     }
 
-    /// Pay the full cost of `kind` or change nothing. Call when queueing.
-    pub fn pay_unit_cost(&mut self, player: PlayerId, kind: UnitKind) -> Result<(), EconomyError> {
-        let cost = self
-            .player_unit_training(player, kind)
-            .ok_or(EconomyError::WrongUnitKind)?
-            .cost;
-        let state = self
-            .economy
-            .players
-            .get_mut(&player)
-            .ok_or(EconomyError::NotOwner)?;
-        let stock = &mut state.stockpile;
+    /// Pay the full prepaid cost or change nothing.
+    pub(crate) fn pay_production_cost(
+        stock: &mut crate::Stockpile,
+        cost: UnitCost,
+    ) -> Result<(), EconomyError> {
         if stock.food < cost.food {
             return Err(EconomyError::InsufficientFood);
         }
@@ -46,22 +56,14 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Return the cost paid by `pay_unit_cost`, for a cancelled queue entry.
-    pub fn refund_unit_cost(&mut self, player: PlayerId, kind: UnitKind) {
-        let UnitCost {
-            food,
-            wood,
-            gold,
-            stone,
-        } = self
-            .player_unit_training(player, kind)
-            .map_or_else(UnitCost::default, |training| training.cost);
+    pub(crate) fn refund_production_cost(&mut self, player: PlayerId, cost: UnitCost) {
         if let Some(state) = self.economy.players.get_mut(&player) {
             let stock = &mut state.stockpile;
-            stock.food = stock.food.saturating_add(food);
-            stock.wood = stock.wood.saturating_add(wood);
-            stock.gold = stock.gold.saturating_add(gold);
-            stock.stone = stock.stone.saturating_add(stone);
+            stock.food = stock.food.saturating_add(cost.food);
+            stock.wood = stock.wood.saturating_add(cost.wood);
+            stock.gold = stock.gold.saturating_add(cost.gold);
+            stock.stone = stock.stone.saturating_add(cost.stone);
+            state.clear_funded_shortage();
         }
     }
 

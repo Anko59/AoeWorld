@@ -104,6 +104,14 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     let actors = pack::verify(&report.pack.join("actors")).expect("verify actors");
     let interface: aoe_assets::catalog::interface::Interface =
         serde_json::from_slice(&fs::read(report.pack.join("interface.json")).unwrap()).unwrap();
+    for role in ["relic-pickup-cursor", "garrison-cursor"] {
+        let art = &interface.commands[role];
+        assert_eq!((art.width, art.height), (32, 32), "{role}");
+    }
+    for role in ["garrison-flag", "garrison-flag-mask"] {
+        let art = &interface.panels[role];
+        assert_eq!((art.width, art.height), (4, 4), "{role}");
+    }
     for id in fixture::HERO_PORTRAITS {
         assert!(interface.units.contains_key(&i32::from(id)), "hero {id}");
         assert!(
@@ -121,7 +129,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         .collect();
     assert_eq!(
         native.len(),
-        177_782,
+        179_720,
         "every native unit/stone source cell is chunked"
     );
     assert_eq!(
@@ -183,7 +191,7 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     assert_eq!((farm.width, farm.height), (32, 32));
     assert_eq!(
         report.entries.len(),
-        291,
+        294,
         "native sources include construction, ammunition and particle effects"
     );
     assert_eq!(
@@ -212,6 +220,9 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
         Pose::GeneralAttack,
         Pose::GeneralDie,
         Pose::GeneralDecay,
+        Pose::RelicStand,
+        Pose::MonkWithRelicStand,
+        Pose::MonkWithRelicWalk,
     ] {
         let source = SPRITES[pose as usize];
         assert_eq!(

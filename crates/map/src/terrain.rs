@@ -11,13 +11,15 @@ use aoe_core::TileCoord;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+pub(crate) const GOLD_PILE_AMOUNT: u16 = 3_200;
+
 mod elevation;
 mod fallback;
 mod geometry;
 mod landscape_dispatch;
 mod point_memo;
 mod walk_cache;
-pub use landscape_dispatch::LandscapePoint;
+pub use landscape_dispatch::{LandscapePoint, RasterSurface};
 pub use walk_cache::{
     NavigationPhase, NavigationProbe, NavigationSpan, NavigationTarget, WALK_CACHE_MAX_BYTES,
     WalkCell,
@@ -95,14 +97,7 @@ pub enum Provenance {
     HistoricallyCorrected,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[repr(u8)]
-pub enum ResourceKind {
-    Food,
-    Wood,
-    Gold,
-    Stone,
-}
+pub use aoe_core::ResourceKind;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[repr(u8)]
@@ -202,8 +197,8 @@ impl MapChunkGenerator {
     }
 
     /// Share immutable landscape inputs while giving a bounded query worker
-    /// its own memo tables. Neighbor scans on separate raster bands must not
-    /// contend on, or evict, one another's direct-mapped water entries.
+    /// its own memo tables. Parallel neighbor scans must not contend on, or
+    /// evict, one another's direct-mapped water entries. Pages are not kept.
     pub fn fork_queries(&self) -> Self {
         let mut worker = self.clone();
         worker.river_queries = Arc::default();

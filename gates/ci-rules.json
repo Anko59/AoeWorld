@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "outside_workspace": ["crates/sdk-python", "fuzz"],
+  "jobs": {
+    "browser": { "crates": ["aoe-client", "aoe-rendering"], "tests": true },
+    "e2e": { "crates": ["aoe-client", "aoe-server"], "tests": false },
+    "target-performance": {
+      "crates": ["aoe-assets", "aoe-client", "aoe-protocol", "aoe-server", "aoe-simulation"],
+      "tests": false,
+      "kernels": ["aoe-assets", "aoe-protocol", "aoe-server", "aoe-simulation"]
+    },
+    "fuzz-smoke": {
+      "crates": ["aoe-server", "aoeworld-fuzz", "aoeworld-python"],
+      "tests": false
+    },
+    "game-score": {
+      "crates": ["aoe-server"],
+      "tests": false,
+      "inputs": [
+        "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "crates/harness/Cargo.toml",
+        "crates/harness/src/game_score"
+      ],
+      "ignore": [
+        "crates/*/tests/**", "crates/*/benches/**", "crates/*/examples/**", "crates/**/*.md"
+      ]
+    }
+  },
+  "static_parts": {
+    "light": ["fmt-check", "structure-check", "architecture-check", "docs-check"],
+    "checks": ["lint", "deny", "build-wasm"],
+    "unit": ["test-unit", "perf-smoke"]
+  },
+  "perf_smoke_crates": ["aoe-protocol", "aoe-server", "aoe-simulation"],
+  "paths": [
+    {
+      "effect": "harness",
+      "globs": [
+        "AGENTS.md", "**/AGENTS.md", "CLAUDE.md", ".claude/**", ".agents/**", ".codex/**",
+        ".dsh/**", ".pi/**", "skills/**", "docs/agent-*.md"
+      ]
+    },
+    {
+      "effect": "bump",
+      "globs": [
+        "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "docker/*.Dockerfile", "crates/*/Cargo.toml",
+        "crates/sdk-python/Cargo.lock", "fuzz/Cargo.toml", "fuzz/Cargo.lock"
+      ]
+    },
+    { "effect": "bump-light", "globs": ["ai/pyproject.toml", ".github/dependabot.yml"] },
+    {
+      "effect": "bump-light",
+      "globs": ["browser/package.json", "browser/package-lock.json"],
+      "jobs": ["browser"]
+    },
+    {
+      "effect": "harness",
+      "globs": [
+        ".github/workflows/nightly.yml", ".github/workflows/weekly.yml",
+        ".github/workflows/e2e-repeat.yml",
+        ".github/workflows/cache-trim.yml", ".github/workflows/post-push.yml",
+        ".github/workflows/dev-status.yml", ".github/workflows/benchmark-nightly.yml",
+        ".github/workflows/benchmark-leg.yml",
+        ".github/CODEOWNERS", ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"
+      ]
+    },
+    { "effect": "reads", "globs": ["gates/movement-caps.json"] },
+    { "effect": "reads", "globs": ["gates/benchmark/**"], "jobs": ["game-score"] },
+    { "effect": "reads", "globs": ["gates/e2e-tiers.json"], "jobs": ["e2e"] },
+    {
+      "effect": "everything",
+      "globs": [
+        ".github/**", ".config/**", "make/**", "gates/**", "Makefile", "GNUmakefile", "docker/**", ".dockerignore"
+      ]
+    },
+    { "effect": "outside-workspace", "globs": [] },
+    { "effect": "checks", "globs": ["deny.toml"] },
+    { "effect": "static", "globs": [".gitignore", "ai/**"] },
+    { "effect": "reads", "globs": ["browser/**", "web/**"], "jobs": ["browser", "e2e"] },
+    { "effect": "reads", "globs": ["baselines/**"], "jobs": ["target-performance"] },
+    { "effect": "reads", "globs": ["qa/**", "reports/**"] },
+    {
+      "effect": "docs",
+      "globs": ["docs/**/*.md", "README.md", "LICENSE", "THIRD_PARTY.md", "**/*.md"]
+    },
+    { "effect": "reads", "globs": ["docs/**"] }
+  ],
+  "harness_modules": [
+    {
+      "globs": ["crates/harness/src/e2e.rs", "crates/harness/src/e2e/**"],
+      "jobs": ["e2e"]
+    },
+    { "globs": ["crates/harness/src/browser_ports/**"], "jobs": ["browser", "e2e"] },
+    { "globs": ["crates/harness/src/wasm_test/**"], "jobs": ["browser"] },
+    {
+      "globs": ["crates/harness/src/perf_comment/**"],
+      "jobs": ["target-performance", "game-score"]
+    },
+    {
+      "globs": ["crates/harness/src/perf*.rs", "crates/harness/src/perf*/**"],
+      "jobs": ["target-performance"]
+    },
+    { "globs": ["crates/harness/src/game_score/**"], "jobs": ["game-score"] },
+    {
+      "globs": ["crates/harness/src/fuzz/**", "crates/harness/src/sdk_python/**"],
+      "jobs": ["fuzz-smoke"]
+    },
+    {
+      "globs": [
+        "crates/harness/src/agents/**", "crates/harness/src/ci_report/**",
+        "crates/harness/src/review/**",
+        "crates/harness/src/ledger/**", "crates/harness/src/roadmap/**",
+        "crates/harness/src/timeline/**", "crates/harness/src/input_json/**",
+        "crates/harness/src/architecture.rs", "crates/harness/src/architecture/**",
+        "crates/harness/src/policy.rs", "crates/harness/src/repo_policy.rs",
+        "crates/harness/src/coverage/**", "crates/harness/src/release*.rs",
+        "crates/harness/src/release*/**", "crates/harness/src/qa*.rs",
+        "crates/harness/src/qa*/**", "crates/harness/src/quality_metrics/**",
+        "crates/harness/src/fixtures/**", "crates/harness/tests/**",
+        "crates/harness/examples/**"
+      ],
+      "jobs": []
+    }
+  ]
+}

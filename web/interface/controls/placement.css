@@ -1,0 +1,102 @@
+.button-group { display:flex; align-items:center; gap:4px; }
+#top-bar nav { gap:10px; }
+#top-bar nav .button-group + .button-group { padding-left:9px; border-left:1px solid #b5975c66; }
+#top-bar button { --button-font-size:12px; --button-padding:3px 8px; white-space:nowrap; }
+#idle-villagers b, #idle-military b { font:600 12px/1 system-ui,sans-serif; }
+.has-idle b { color:#ffe098; }
+#game-clock { min-width:40px; text-align:center; }
+
+#game-menu {
+  width:min(380px, calc(100vw - 24px));
+  max-height:calc(100dvh - 24px);
+  padding:22px;
+  background:
+    linear-gradient(120deg, #33261be8, #20160ff7),
+    #261b12 var(--ui-menu-image, none) center / cover;
+}
+#game-menu h1 { margin-bottom:14px; }
+.menu-actions { display:grid; gap:6px; }
+.menu-tools {
+  grid-template-columns:1fr 1fr;
+  margin-top:12px;
+  border-top:1px solid #93784988;
+  padding-top:12px;
+}
+#quit-game { grid-column:1 / -1; }
+#save-form { grid-template-columns:minmax(0, 1fr) auto; margin:14px 0 0; }
+#save-status { grid-column:1 / -1; }
+#diplomacy-close { flex:none; font-size:20px; }
+
+#map-navigation {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:3px 6px;
+  margin-top:3px;
+}
+#map-navigation button { min-width:27px; font-variant-numeric:tabular-nums; }
+#map-navigation .button-icon { --button-padding:1px; font-size:16px; }
+#minimap-zoom { flex:none; width:44px; padding-inline:3px; }
+#map-navigation .art-icon, #map-navigation .icon { width:17px; height:17px; }
+#map-navigation .button-corner-key { top:0; right:0; font-size:7px; line-height:8px; }
+/* Use the fallback HUD's top padding to keep both control rows under the full map. */
+#bottom-panel:not([data-frame=native]) #minimap:not(.expanded) { margin-top:calc(-1 * var(--bottom-top-padding)); }
+#minimap:not(.expanded) #minimap-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#minimap:not(.expanded) #minimap-close { display:none; }
+#minimap.expanded #map-navigation { display:flex; justify-content:center; flex-wrap:wrap; gap:12px; margin-top:8px; }
+
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation {
+  position:absolute;
+  inset:0;
+  margin:0;
+  display:block;
+  pointer-events:none;
+}
+/* Socket centers in CSS pixels from the frame's trimmed art, at half scale. */
+#bottom-panel[data-frame=native] #minimap:not(.expanded) .button-group {
+  position:absolute;
+  left:var(--socket-x);
+  top:var(--socket-y);
+  transform:translate(-50%, -50%);
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  width:36px;
+  height:36px;
+  border-radius:50%;
+  overflow:hidden;
+}
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation button {
+  pointer-events:auto;
+  flex:1 1 0;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  border-radius:0;
+  padding:0;
+  font-size:11px;
+}
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation .button-icon { font-size:16px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation :is(.icon,.art-icon) { width:13px; height:13px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) #map-navigation .button-corner-key { right:6px; top:4px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-jumps,.map-layers) { --socket-x:75.75px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-view,.map-display) { --socket-x:371px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-jumps,.map-view) { --socket-y:59.25px; }
+#bottom-panel[data-frame=native] #minimap:not(.expanded) :is(.map-layers,.map-display) { --socket-y:153.25px; }
+
+@media(max-width:1300px) {
+  #top-bar nav { gap:6px; }
+  #top-bar nav .button-group + .button-group { padding-left:5px; }
+  #top-bar button { --button-padding:3px 6px; }
+}
+@media(max-width:1050px) {
+  #top-bar .unavailable-panel { display:none; }
+}
+@media(max-width:760px) {
+  #top-bar { padding-inline:6px; }
+  #top-bar .stockpiles { gap:4px; }
+  #top-bar .counter { min-width:0; gap:2px; }
+  #top-bar .counter .art-icon { width:16px; height:16px; }
+  #top-bar .counter b { font-size:13px; }
+  #top-bar .population { padding-left:4px; }
+  #top-bar :is(.worker-count, #food-upkeep) { display:none; }
+}

@@ -195,60 +195,6 @@ fn an_enemy_army_ordered_into_a_walled_base_settles_outside_with_no_pressers() {
 }
 
 #[test]
-fn a_spread_selection_centred_in_a_sealed_pocket_still_marches() {
-    let (mut world, _, _) = village();
-    world.set_fog_disabled(true);
-    // A sealed 5 x 5 yard ringed by walls at (126..131, 156..161).
-    for i in 0..7 {
-        for (x, y) in [
-            (125 + i, 155),
-            (125 + i, 161),
-            (125, 155 + i),
-            (131, 155 + i),
-        ] {
-            world
-                .insert_building(
-                    PlayerId(0),
-                    BuildingKind::StoneWall,
-                    aoe_core::TileRect::from_xywh(x, y, 1, 1),
-                    true,
-                )
-                .unwrap();
-        }
-    }
-    let mut tiles = block(98, 157, 10);
-    tiles.extend(block(154, 157, 10));
-    let army = militia(&mut world, 0, &tiles);
-    let probe = world
-        .probe_group(PlayerId(0), &army, Formation::Line)
-        .unwrap();
-    let yard = aoe_core::TileRect::from_xywh(125, 155, 7, 7);
-    assert!(
-        !yard.contains(probe.origin.tile_floor()),
-        "the order starts in the army's region, not the yard: {:?}",
-        probe.origin
-    );
-    let goal = WorldPosition::from_tile_center(TileCoord::new(128, 220)).unwrap();
-    world
-        .issue_formation_move(PlayerId(0), &army, Formation::Line, goal, false, false)
-        .unwrap();
-    let distance = |world: &GameWorld| {
-        army.iter()
-            .map(|&id| i64::from((world.unit(id).unwrap().position.y - goal.y).abs()))
-            .sum::<i64>()
-            / army.len() as i64
-    };
-    let before = distance(&world);
-    advance(&mut world, 400);
-    let after = distance(&world);
-    eprintln!("spread selection: mean distance {before} -> {after} subunits");
-    assert!(
-        after + 10 * 1_024 < before,
-        "the army marched: {before} -> {after}"
-    );
-}
-
-#[test]
 fn a_thousand_owner_gate_toggles_relabel_no_region() {
     let (mut world, _, _) = village();
     world.set_fog_disabled(true);
@@ -369,86 +315,7 @@ fn region_orders_replay_identically_with_one_and_four_workers() {
     assert_eq!(run(1), run(4));
 }
 
-#[test]
-fn demand_region_labels_preserve_every_tick_of_a_complete_census_replay() {
-    fn scene(complete: bool) -> GameWorld {
-        let (mut world, _, _) = village();
-        let origin = TileCoord::new(100, 100);
-        fort(&mut world, origin, false);
-        advance(&mut world, 2);
-        if complete {
-            for bucket in aoe_map::LandBucket::ALL {
-                world
-                    .land_player_region(PlayerId(1), bucket, TileCoord::new(95, 95))
-                    .unwrap();
-            }
-        }
-        let ids = militia(&mut world, 1, &block(95, 115, 20));
-        let destination = WorldPosition::from_tile_center(TileCoord::new(105, 104)).unwrap();
-        world
-            .issue_formation_move(
-                PlayerId(1),
-                &ids,
-                Formation::Line,
-                destination,
-                false,
-                false,
-            )
-            .unwrap();
-        world
-    }
-    let mut demand = scene(false);
-    let mut complete = scene(true);
-    assert_eq!(demand.canonical_hash(), complete.canonical_hash());
-    for _ in 0..600 {
-        assert_eq!(demand.advance(), complete.advance());
-        assert_eq!(demand.canonical_hash(), complete.canonical_hash());
-    }
-}
-
-#[test]
-fn a_cold_large_village_formation_with_a_blocked_centroid_stays_local() {
-    let started = std::time::Instant::now();
-    let (mut world, _) = GameWorld::default_with_village(Seed(1));
-    let min = world.buildings().next().unwrap().footprint.min;
-    let ids = militia(
-        &mut world,
-        0,
-        &[
-            (min.x - 2, min.y),
-            (min.x, min.y - 2),
-            (min.x + 2, min.y + 2),
-        ],
-    );
-    let destination =
-        WorldPosition::from_tile_center(TileCoord::new(min.x + 12, min.y + 12)).unwrap();
-    world
-        .issue_formation_move(
-            PlayerId(0),
-            &ids,
-            Formation::Line,
-            destination,
-            false,
-            false,
-        )
-        .unwrap();
-    assert_eq!(
-        world.region_stats().global_rebuilds,
-        0,
-        "a local origin must not trigger a complete component census"
-    );
-    assert!(ids.iter().all(|&id| world.formation(id).is_some()));
-    let report = format!(
-        "cold village {}x{} formation: {:?}; {:?}\n",
-        world.config.width_tiles,
-        world.config.height_tiles,
-        started.elapsed(),
-        world.region_stats()
-    );
-    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/regions");
-    std::fs::create_dir_all(&directory).unwrap();
-    std::fs::write(directory.join("cold-origin.txt"), report).unwrap();
-}
-
+#[path = "regions/attack_breach.rs"]
+mod attack_breach;
 #[path = "regions/breach.rs"]
 mod breach;

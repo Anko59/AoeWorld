@@ -1,7 +1,11 @@
 use super::*;
-use aoe_map::{MAP_SCHEMA_VERSION, MapPackage, MapRequest, Ratio};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
 use aoe_protocol::GameplayServerMessage;
 use axum::http::HeaderValue;
+
+mod civilisations;
+mod hosts;
+mod restore_log;
 
 fn state(launch: Option<Launch>) -> AppState {
     let config = crate::Config {
@@ -16,6 +20,9 @@ fn state(launch: Option<Launch>) -> AppState {
     };
     let mut state = AppState::new(&config, "skirmish-test").expect("state");
     state.skirmish = Arc::new(Skirmish::new(launch));
+    // These tests cover the Python hosts the skirmish launches; the Rust AI's
+    // seats are covered in `gameplay_match/tests/ai_seats.rs`.
+    state.ai_runtime = crate::config::AiRuntime::Python;
     state
 }
 
@@ -26,7 +33,7 @@ async fn small_map(state: &AppState) -> String {
         compression: Ratio::new(1, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     let hash = package.content_hash_hex();
     state
         .map_packages
@@ -111,9 +118,11 @@ async fn refusals_name_the_reason() {
     let hash = small_map(&state).await;
     let request = |opponents| {
         Json(StartRequest {
+            relic_victory: false,
             map_hash: hash.clone(),
             opponents,
             save: None,
+            civilisations: None,
         })
     };
     let anonymous = start(State(state.clone()), HeaderMap::new(), request(1)).await;
@@ -132,6 +141,13 @@ async fn refusals_name_the_reason() {
 }
 
 #[tokio::test]
+async fn opponents_are_available_without_a_host_command_when_the_server_plays_them() {
+    let mut state = state(None);
+    state.ai_runtime = crate::config::AiRuntime::Rust;
+    assert!(status(&state).await.ai_available);
+}
+
+#[tokio::test]
 async fn a_skirmish_places_every_village_starts_its_hosts_and_stop_ends_them() {
     // A host that never connects: the match waits in ConnectingAi.
     let launch = Launch {
@@ -147,9 +163,11 @@ async fn a_skirmish_places_every_village_starts_its_hosts_and_stop_ends_them() {
     let headers = controller(&state).await;
     let old_world = state.gameplay.read().await.world_id();
     let request = Json(StartRequest {
+        relic_victory: false,
         map_hash: hash.clone(),
         opponents: 2,
         save: None,
+        civilisations: None,
     });
     let (code, _) = start(State(state.clone()), headers.clone(), request)
         .await
@@ -179,9 +197,11 @@ async fn no_opponents_is_ready_once_the_match_is_in() {
     let hash = small_map(&state).await;
     let headers = controller(&state).await;
     let request = Json(StartRequest {
+        relic_victory: false,
         map_hash: hash,
         opponents: 0,
         save: None,
+        civilisations: None,
     });
     let _ = start(State(state.clone()), headers, request)
         .await
@@ -206,9 +226,11 @@ async fn a_reload_reclaims_the_human_seat_and_keeps_the_ai_running() {
     let hash = small_map(&state).await;
     let headers = controller(&state).await;
     let request = Json(StartRequest {
+        relic_victory: false,
         map_hash: hash,
         opponents: 2,
         save: None,
+        civilisations: None,
     });
     let _ = start(State(state.clone()), headers, request)
         .await
@@ -272,9 +294,11 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
         State(state.clone()),
         starter.clone(),
         Json(StartRequest {
+            relic_victory: false,
             map_hash: hash.clone(),
             opponents: 0,
             save: None,
+            civilisations: None,
         }),
     )
     .await
@@ -289,9 +313,11 @@ async fn starter_authority_ends_when_an_unrelated_world_replaces_the_skirmish() 
         State(state.clone()),
         starter.clone(),
         Json(StartRequest {
+            relic_victory: false,
             map_hash: hash,
             opponents: 0,
             save: None,
+            civilisations: None,
         }),
     )
     .await;

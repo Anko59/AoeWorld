@@ -52,6 +52,28 @@ pub(crate) fn check() -> Result<()> {
     Err(format!("{} roadmap rows are not honest", problems.len()).into())
 }
 
+/// The part of `roadmap-check` that needs no GitHub: every row has a known status and every DONE
+/// row names a pull request. `make docs-check` runs it, so a change to the roadmap, which runs no
+/// unit test, is still checked in the `light` leg. Whether the pull requests are merged stays
+/// `roadmap-check`'s question. A checkout without `docs/roadmap` passes.
+pub(crate) fn check_format(root: &Path) -> Result<()> {
+    let directory = root.join("docs/roadmap");
+    if !directory.is_dir() {
+        return Ok(());
+    }
+    let rows = load(&directory)?;
+    let named: BTreeSet<u64> = rows
+        .iter()
+        .flat_map(|row| table::pull_requests(&row.evidence))
+        .collect();
+    let found = problems(&rows, &named);
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("docs/roadmap: {}", found.join("; ")).into())
+    }
+}
+
 fn load(directory: &Path) -> Result<Vec<Row>> {
     let mut names: Vec<String> = fs::read_dir(directory)?
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())

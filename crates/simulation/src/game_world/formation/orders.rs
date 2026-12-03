@@ -126,7 +126,7 @@ impl GameWorld {
         let index = self.lookup[&leader];
         let previous = self.take_planner(index);
         self.route_metrics.attribution.group_orders += 1;
-        let planned = self.order_route(index, origin, destination);
+        let planned = self.order_route(index, origin, destination, breach.is_some());
         let (waypoint, route, planner, planning, fast_tried) = match planned {
             Ok(plan) => plan,
             Err(error) => {
@@ -150,6 +150,9 @@ impl GameWorld {
             let i = self.lookup[&id];
             self.stop_movement(i);
             self.pack_for_move(i);
+            if self.units[i].state.kind == UnitKind::Monk {
+                self.cancel_relic_order(id);
+            }
             self.stop_gathering(id);
             self.cancel_attack(id);
             self.cancel_auto_scout(id);
@@ -275,6 +278,7 @@ impl GameWorld {
     ) {
         let dx = i64::from(waypoint.x) - i64::from(origin.x);
         let dy = i64::from(waypoint.y) - i64::from(origin.y);
+        self.units[index].route_issuer = self.current_route_issuer();
         self.units[index].order = Some(MovementOrder {
             origin,
             destination,
@@ -368,7 +372,7 @@ impl GameWorld {
                 continue;
             };
             if let Ok((waypoint, route, planner, planning, fast_tried)) =
-                self.order_route(index, group.anchor, destination)
+                self.order_route(index, group.anchor, destination, breach.is_some())
             {
                 self.route_metrics.attribution.group_stopped_short +=
                     u64::from(destination != requested_destination);

@@ -13,7 +13,7 @@ impl GameWorld {
         if shelter.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if shelter.kind.garrison_capacity() == 0 {
+        if self.building_garrison_capacity(&shelter) == 0 {
             return Err(EconomyError::WrongUnitKind);
         }
         if unit.is_some_and(|id| !shelter.garrison.iter().any(|g| g.unit.id == id)) {

@@ -100,6 +100,23 @@ fn fishing_appends_wire_discriminants_and_round_trips_orders() {
 }
 
 #[test]
+fn imported_training_commands_keep_full_byte_sized_unit_codes() {
+    for (unit, fixture) in [
+        (UnitKind::ImportedLand000, &[5, 1, 2, 60][..]),
+        (UnitKind::ImportedNaval011, &[5, 1, 2, 255][..]),
+    ] {
+        assert_eq!(UnitKind::from_code(unit as u8), Some(unit));
+        let order = ClientMessage::TrainOrder {
+            sequence: 1,
+            building_id: EntityId(2),
+            kind: unit,
+        };
+        assert_eq!(encode_client(&order).unwrap(), fixture);
+        assert_eq!(decode_client(fixture).unwrap(), order);
+    }
+}
+
+#[test]
 fn farm_seeding_task_has_a_current_golden_wire() {
     let bytes = postcard::to_allocvec(&UnitTask::Seeding).unwrap();
     assert_eq!(bytes, [12]);
@@ -268,3 +285,6 @@ fn selection_orders_have_current_wire_and_bounded_unique_ids() {
         }
     }
 }
+
+mod diplomacy;
+mod relics;

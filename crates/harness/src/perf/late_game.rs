@@ -82,12 +82,12 @@ fn replenish(world: &mut GameWorld) -> Result<(), Box<dyn Error>> {
     let queues: Vec<_> = world
         .buildings()
         .filter_map(|b| {
-            let kind = b.training_queue.front()?.kind;
-            (b.training_queue.len() < 5).then_some((
+            let kind = b.production_queue.front()?.kind.unit()?;
+            (b.production_queue.len() < 5).then_some((
                 b.player,
                 b.id,
                 kind,
-                5 - b.training_queue.len(),
+                5 - b.production_queue.len(),
             ))
         })
         .collect();

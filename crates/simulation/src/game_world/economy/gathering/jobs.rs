@@ -38,7 +38,6 @@ impl GatherTask {
             animal: None,
             carcass_kind: None,
             fish: None,
-            work_tile: None,
             work_position: None,
             phase: GatherPhase::Approaching,
             approach_failures: 0,
@@ -49,6 +48,7 @@ impl GatherTask {
             failed_dropoffs: Default::default(),
             retry_tick: 0,
             sleep: None,
+            remote: None,
         }
     }
 }
@@ -161,14 +161,6 @@ impl Gatherers {
         }
         self.release_target(task.target());
         Some(task)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn clear(&mut self) {
-        self.tasks.clear();
-        self.clear_dozes();
-        self.members.clear();
-        self.targets.clear();
     }
 }
 
@@ -295,6 +287,3 @@ pub(super) fn slot_capacity(kind: UnitKind) -> usize {
     let side = 1024 + 2 * (radius + 8);
     (4 * (side / (2 * radius + 16))) as usize
 }
-
-#[cfg(test)]
-mod tests;

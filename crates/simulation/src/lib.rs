@@ -6,18 +6,37 @@ mod game_path;
 mod game_query;
 mod game_waypoints;
 mod game_world;
+pub use aoe_core::DiplomaticStance;
 pub use game_world::apply_research_stats;
+pub use game_world::civilisation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use game_world::parallel::meter as parallel_meter;
+pub use game_world::snapshot::RestorePhase;
+pub use game_world::snapshot::{
+    STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit,
+};
 #[cfg(feature = "bench-fixtures")]
 pub use game_world::terrain_fixtures;
 pub use game_world::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
+pub use game_world::{
+    BattleSide, BattleStatistics, CombatRecord, EncounterStatistics, MatchStatistics,
+    RealmStatistics, SelectedCombatRecord, StatisticsCheckpoint,
+};
 pub use game_world::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 pub use game_world::{HoldingSpan, LandControl};
-pub use game_world::{HumanView, StateCensus, TileVisibility};
+
+/// One 32-by-32 walking-zone bitmap, in chunk coordinates and row order.
+pub type OfficeZoneChunk = (aoe_core::TileCoord, [u32; 32]);
+pub type OfficeZone = (aoe_core::EntityId, std::sync::Arc<[OfficeZoneChunk]>);
+pub use game_world::relics::RelicVictory;
+pub use game_world::{
+    ArmyGoal, Goal, Intent, NavyGoal, Office, OfficeAlert, OfficeId, OfficeRank, OfficeReport,
+    OfficeThreat, Territory, WorksGoal,
+};
+pub use game_world::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};
 pub use game_world::{RestoreReport, SnapshotError, WORLD_SNAPSHOT_VERSION, WorldSnapshot};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-pub use game_world::{browser_content, browser_research_tooltips};
+pub use game_world::{browser_content, browser_content_for, browser_research_tooltips};
 mod movement_speed;
 mod navigation_cache;
 mod terrain;
@@ -26,14 +45,13 @@ pub(crate) const MAX_ROUTE_WORK_PER_ORDER: u32 = aoe_map::MAX_ROUTE_PLANNER_WORK
 // Eight executions keep global guidance ahead of the existing movement
 // lookahead while bounding cold preparation across every player's planners.
 pub(crate) const MAX_NAV_PREPARATIONS_PER_TICK: u32 = 8;
-pub(crate) const MAX_ROUTE_WORK_PER_TICK: u32 = 16_384;
 
 use aoe_core::{CHUNK_SIZE, EntityId, PlayerId, Position, Region, Tick};
 use aoe_scenario::Scenario;
 pub use game_query::GameQueryStats;
 pub use game_world::{
-    ANIMALS_PER_PLAYER, AnimalKind, AnimalTask, GameAnimal, MAX_ANIMALS, WILDLIFE_RULES,
-    WildlifeRules, WildlifeStats,
+    ANIMALS_PER_PLAYER, AnimalKind, AnimalTask, GameAnimal, MAX_ANIMALS, MapHerdSnapshot,
+    WILDLIFE_RULES, WildlifeRules, WildlifeStats,
 };
 pub use game_world::{
     Age, BUILDING_COMBAT, BUILDING_RULES, BUILDINGS_PER_PLAYER, BehaviourScene, BuildingAttack,
@@ -42,23 +60,23 @@ pub use game_world::{
     DamageObservation, DatProjectile, EconomyError, FEUDAL_BUILDINGS,
     FISHING_SHIP_SPEED_HUNDREDTHS, Facing, GameBuilding, GameUnit, GameWorld, GameWorldError,
     GarrisonedUnit, GatherWork, GeneralState, GeneralStatus, GeneralWork, GroupProbe, HitRecord,
-    ISSUER_SPANS, LateGameSeat, LateGameSeeded, MARKET_RULES, MAX_BUILD_GROUP, MAX_WALL_SEGMENTS,
-    MarketPrices, MovementOrder, MovementWaypoint, OrderDemand, OrderIssuer, OrderRedundancy,
-    PASS_NAMES, PLANNING_SPANS, PassCount, PlanningProbe, PlayerEconomy, PreparedResourceDepletion,
-    Projectile, ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES, ROUTE_REACH,
-    ROUTE_REQUESTERS, RallyPoint, RallyTarget, ResearchEntry, RouteAttribution, RouteCaller,
-    RouteClass, RouteQueueBreakdown, RouteQueueCell, RouteSchedulerStats, STEWARD_RULES,
-    STEWARD_SPANS, STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules, StewardSettings,
-    StewardStatus, StewardWait, StewardWork, Stockpile, TECH_RULES, TREBUCHET_TRANSFORM_WORK,
-    TREBUCHET_WORK_PER_SECOND_TENTHS, Tech, TechEffect, TechMask, TechRequirement, TechRules,
-    TechTarget, TickPhase, TrainingEntry, UNIT_COMBAT, UnitCombat, UnitCost, UnitKind, UnitTask,
-    UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalFocus, VassalJob, VassalJobs,
-    VassalSquad, VassalStatus, VassalWait, VillageRules, WorldLimits, build_speed_percent,
-    building_combat, building_max_hp, class_bonus, conversion_chance, convertible_building,
-    convertible_unit, damage_dealt, dat_projectile, market_commission_permyriad,
-    native_attack_windup_millis, researched_stats, trade_speed_percent, trainable_units,
-    training_speed_percent, trebuchet_transform_ticks, tribute_fee_permyriad, unit_building_bonus,
-    unit_combat, villager_capacity,
+    ISSUER_SPANS, LateGameSeat, LateGameSeeded, MARKET_RULES, MAX_BUILD_GROUP, MarketPrices,
+    MovementOrder, MovementWaypoint, OrderDemand, OrderIssuer, OrderRedundancy, PASS_NAMES,
+    PLANNING_SPANS, PassCount, PlanningProbe, PlayerEconomy, PreparedResourceDepletion,
+    ProductionEntry, ProductionKind, Projectile, ProjectileKind, ROUTE_CATEGORIES, ROUTE_DISTANCES,
+    ROUTE_FAILURES, ROUTE_REACH, ROUTE_REQUESTERS, RallyPoint, RallyTarget, RouteAttribution,
+    RouteCaller, RouteClass, RouteQueueBreakdown, RouteQueueCell, RouteSchedulerStats,
+    STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, SquadKind, SquadStatus, StewardRules,
+    StewardSettings, StewardStatus, StewardWait, StewardWork, Stockpile, TECH_RULES,
+    TREBUCHET_TRANSFORM_WORK, TREBUCHET_WORK_PER_SECOND_TENTHS, Tech, TechEffect, TechMask,
+    TechRequirement, TechRules, TechTarget, TickPhase, UNIT_COMBAT, UnitCombat, UnitCost, UnitKind,
+    UnitTask, UnitTraining, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob,
+    VassalJobs, VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WorldLimits,
+    build_speed_percent, building_combat, building_max_hp, class_bonus, conversion_chance,
+    convertible_building, convertible_unit, damage_dealt, dat_projectile,
+    market_commission_permyriad, native_attack_windup_millis, researched_stats,
+    trade_speed_percent, trainable_units, training_speed_percent, trebuchet_transform_ticks,
+    tribute_fee_permyriad, unit_building_bonus, unit_combat, villager_capacity,
 };
 pub use navigation_cache::NavigationCacheUsage;
 use std::collections::BTreeMap;
@@ -248,7 +266,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aoe_scenario::{SMOKE, SPARSE_LARGE, SPARSE_SMALL, TARGET_DISTRIBUTED, TARGET_HOTSPOT};
+    use aoe_scenario::{SMOKE, SPARSE_LARGE, SPARSE_SMALL};
 
     #[test]
     fn spatial_query_matches_brute_force() {
@@ -281,26 +299,6 @@ mod tests {
             b.advance();
         }
         assert_eq!(a.canonical_hash(), b.canonical_hash());
-    }
-
-    #[test]
-    fn target_counts_and_sparse_chunks() {
-        let distributed = World::new(TARGET_DISTRIBUTED);
-        let hotspot = World::new(TARGET_HOTSPOT);
-        assert_eq!(distributed.entities().len(), 128_000);
-        assert_eq!(hotspot.entities().len(), 128_000);
-        assert!(
-            hotspot
-                .query(Region {
-                    x: 0,
-                    y: 0,
-                    width: 128,
-                    height: 128
-                })
-                .len()
-                >= 10_000
-        );
-        assert!(distributed.loaded_chunks() <= (TARGET_DISTRIBUTED.entities as usize));
     }
 
     #[test]

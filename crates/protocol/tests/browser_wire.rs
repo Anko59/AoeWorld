@@ -11,10 +11,37 @@
 //! Unit tails append the authoritative combat stance (Aggressive = 0).
 use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect, WorldPosition};
 use aoe_protocol::{
-    BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState,
-    GameplayServerMessage, GameplayUnitState, Stockpile, UnitKind, UnitTask,
-    decode_gameplay_server, encode_gameplay_server,
+    BuildingKind, ConstructionState, GameplayBuildingState, GameplayClientMessage,
+    GameplayPlayerState, GameplayServerMessage, GameplayUnitState, Stockpile, UnitKind, UnitTask,
+    decode_gameplay_client, decode_gameplay_server, encode_gameplay_client, encode_gameplay_server,
 };
+
+#[test]
+fn browser_selection_order_tags_match_the_gameplay_codec() {
+    let fixture = include_str!("../../../browser/tests/wire/handshake.ts");
+    let gather = GameplayClientMessage::GatherSelectionOrder {
+        sequence: 1,
+        entity_ids: vec![EntityId(2)],
+        resource_id: 3,
+    };
+    let patrol = GameplayClientMessage::PatrolSelectionOrder {
+        sequence: 1,
+        entity_ids: vec![EntityId(2)],
+        destination: WorldPosition::new(8192, 8192),
+    };
+    for (name, message) in [
+        ("gatherSelectionOrder", gather),
+        ("patrolSelectionOrder", patrol),
+    ] {
+        let bytes = encode_gameplay_client(&message).unwrap();
+        let declaration = format!("export const {name} = {};", bytes[0]);
+        assert!(
+            fixture.lines().any(|line| line == declaration),
+            "{declaration}"
+        );
+        assert_eq!(decode_gameplay_client(&bytes).unwrap(), message);
+    }
+}
 
 fn hex(text: &str) -> Vec<u8> {
     text.split_whitespace()
@@ -125,12 +152,12 @@ fn browser_building_combat_fragment_matches_the_current_codec() {
         player: PlayerId(0),
         kind: aoe_protocol::BuildingKind::TownCenter,
         footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(9, 9)),
-        training_queue: vec![],
+        production_queue: vec![],
         hp: 2400,
         max_hp: 2400,
         last_hit: None,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -139,7 +166,6 @@ fn browser_building_combat_fragment_matches_the_current_codec() {
         progress_permille: 1000,
         los: 8,
         food_remaining: None,
-        research: None,
     };
     let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18];
     expected.extend(hex(include_str!(
@@ -155,13 +181,13 @@ fn browser_dock_fragment_matches_current_codec() {
         player: PlayerId(0),
         kind: BuildingKind::Dock,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
         bridge_span: None,
         footprint: TileRect::new(TileCoord::new(5, 5), TileCoord::new(8, 8)),
-        training_queue: vec![],
+        production_queue: vec![],
         hp: 1800,
         max_hp: 1800,
         last_hit: None,
@@ -169,7 +195,6 @@ fn browser_dock_fragment_matches_current_codec() {
         progress_permille: 1000,
         los: 8,
         food_remaining: None,
-        research: None,
     };
     let mut expected = vec![1, 1, 0, 0, 0, 1, 1, 0, 9, 10, 10, 16, 16];
     expected.extend(hex(include_str!("../../../browser/tests/wire/dock.hex")));
@@ -190,15 +215,14 @@ fn upgraded_tower_kinds_have_current_wire_encodings() {
             hp: 1000,
             max_hp: 1000,
             los: 10,
-            training_queue: vec![],
+            production_queue: vec![],
             last_hit: None,
-            gate_open: false,
+            flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
             garrison: vec![],
             bridge_span: None,
             food_remaining: None,
-            research: None,
         };
         let message = combat_snapshot(vec![], vec![tower]);
         let bytes = encode_gameplay_server(&message).unwrap();
@@ -228,6 +252,8 @@ fn snapshot() -> GameplayServerMessage {
             unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
             held_tiles: 0,
             held_share_ppm: 0,
+            food_upkeep_per_minute: 0,
+            food_upkeep_shortage: false,
             market_prices: aoe_protocol::MarketPrices::default(),
         }],
         buildings: vec![GameplayBuildingState {
@@ -241,11 +267,11 @@ fn snapshot() -> GameplayServerMessage {
             max_hp: 2400,
             los: 8,
             food_remaining: None,
-            research: None,
-            training_queue: vec![],
+
+            production_queue: vec![],
             last_hit: None,
             age: aoe_protocol::Age::Dark,
-            gate_open: false,
+            flags: Default::default(),
             rally_point: None,
             farm_reseeds: 0,
             garrison: Vec::new(),
@@ -289,6 +315,24 @@ fn browser_building_fixture_matches_current_decoder() {
         decode_gameplay_server(&browser_bytes()).unwrap(),
         snapshot()
     );
+}
+
+#[test]
+fn the_upkeep_rate_and_shortage_have_a_pinned_wire_form() {
+    let mut message = snapshot();
+    let GameplayServerMessage::Snapshot { players, .. } = &mut message else {
+        unreachable!()
+    };
+    players[0].food_upkeep_per_minute = 300;
+    players[0].food_upkeep_shortage = true;
+    let mut expected = browser_bytes();
+    let economy_end = 17
+        + hex(include_str!(
+            "../../../browser/tests/wire/player-economy-tail.hex"
+        ))
+        .len();
+    expected.splice(economy_end - 2..economy_end, [172, 2, 1]);
+    assert_wire(message, expected);
 }
 
 #[test]
@@ -340,4 +384,15 @@ fn browser_wildlife_fixture_matches_the_current_codec() {
     let mut expected = vec![7, 172, 2, 0, 1];
     expected.extend(hex(include_str!("../../../browser/tests/wire/sheep.hex")));
     assert_wire(message, expected);
+}
+
+#[test]
+fn subscription_rejection_carries_the_request_revision_on_the_wire() {
+    assert_wire(
+        GameplayServerMessage::SubscriptionRejected {
+            revision: 300,
+            code: 413,
+        },
+        vec![13, 172, 2, 157, 3],
+    );
 }

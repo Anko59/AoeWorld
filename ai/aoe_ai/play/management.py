@@ -246,7 +246,7 @@ class ManagementManager:
         if not castles_ok:
             return
         vassals = available_vassals(ctx)
-        queued = sum(1 for b in ctx.buildings if b.kind == BuildingKind.CASTLE and b.queue_length)
+        queued = sum(1 for b in ctx.buildings if b.kind == BuildingKind.CASTLE and b.queued_units)
         frontier_castles = sum(b.kind == BuildingKind.CASTLE and b.complete and threatened(ctx, b.center)
                               for b in ctx.buildings)
         if cfg.vassals and vassals + queued < frontier_castles:
@@ -363,10 +363,10 @@ class ManagementManager:
                         ctx.order("steward_settings", unit, list(weights), 100, training)
                         ctx.board.manager_settings[unit] = desired
                 elif kind == UnitKind.VASSAL:
-                    enabled = threatened(ctx, b.center)
-                    desired = (enabled,)
+                    desired = (ctx.config.vassal_threatened_settings if threatened(ctx, b.center)
+                               else ctx.config.vassal_peacetime_settings)
                     if ctx.board.manager_settings.get(unit) != desired:
-                        ctx.order("vassal_development", unit, enabled)
+                        ctx.order("vassal_settings", unit, desired)
                         ctx.board.manager_settings[unit] = desired
 
     # ----- Generals ----------------------------------------------------------

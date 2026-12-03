@@ -54,8 +54,10 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("response", async (response) => {
       if (!response.url().includes("/chunks/") || !response.ok()) return;
-      const body = await response.json();
-      if (body.payload_hex?.startsWith("05") && fetched.size < 64)
+      // Chromium drops the body of a chunk response caught by a navigation;
+      // camera prefetch makes that more common. It says nothing about the forest.
+      const body = await response.json().catch(() => null);
+      if (body?.payload_hex?.startsWith("05") && fetched.size < 64)
         fetched.add(response.url());
     });
     await page.goto("/?play=1");
@@ -89,10 +91,9 @@ for (const backend of ["preferred", "webgl2", "canvas"] as const) {
     const packageResponse = await request.get(`/maps/${hash}`);
     expect(packageResponse.ok()).toBeTruthy();
     const pkg = await packageResponse.json();
-    expect(pkg.schema_version).toBe(1);
-    // Periodic river fords change the global generation recipe and package
-    // identity, including for this dry forest fixture; the schema stays at 1.
-    expect(pkg.generation_recipe_version).toBe(4);
+    expect(pkg.schema_version).toBe(2);
+    // Larger fish stocks change package identity even on a dry map.
+    expect(pkg.generation_recipe_version).toBe(5);
     expect(pkg.request).not.toHaveProperty("detail_profile");
     expect(pkg.estimate.tiles_per_side).toBe(512);
     // Prepared-page tile labels may say SourceDerived; these samples are

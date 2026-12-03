@@ -8,8 +8,8 @@ mod vassal;
 use aoe_core::{EntityId, PlayerId, TileRect};
 use aoe_protocol::{
     Age, BuildingKind, CarriedResource, ConstructionState, GameplayBuildingState,
-    GameplayPlayerState, GameplayUnitState, HitState, MAX_SUBSCRIBED_UNITS, ResearchState,
-    ResourceKind, Stockpile, Tech, TradeResource, TrainingState, UnitKind, UnitTask,
+    GameplayPlayerState, GameplayUnitState, HitState, MAX_SUBSCRIBED_UNITS, ProductionKind,
+    ProductionState, ResourceKind, Stockpile, Tech, TradeResource, UnitKind, UnitTask,
 };
 use aoe_simulation::{GameUnit, GameWorld};
 pub(super) use kinds::{native_building, native_kind, native_tech};
@@ -106,6 +106,15 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         world.gathering_kind(unit.id),
         world.hunting_target(unit.id),
     );
+    if unit.hp > 0
+        && unit.task != aoe_simulation::UnitTask::Idle
+        && world.worker_activity(unit) == aoe_simulation::UnitTask::Idle
+    {
+        state.task = UnitTask::Idle;
+        state.moving = false;
+        state.planning = false;
+        state.gathering = None;
+    }
     state.cargo_count = world.transport_cargo(unit.id).len() as u8;
     command_state(world, unit, &mut state);
     if unit.kind.is_trebuchet()
@@ -115,7 +124,8 @@ pub(super) fn unit_state(world: &GameWorld, unit: &GameUnit) -> GameplayUnitStat
         state.moving = false;
         state.planning = false;
     } else if unit.task == aoe_simulation::UnitTask::Attacking
-        && aoe_simulation::native_attack_windup_millis(unit.kind).is_some()
+        && (unit.kind.is_imported()
+            || aoe_simulation::native_attack_windup_millis(unit.kind).is_some())
     {
         state.native_action = world
             .native_attack_started(unit.id)
@@ -210,6 +220,7 @@ pub(super) fn player(world: &GameWorld, viewer: PlayerId) -> Option<GameplayPlay
     });
     let mut report = player_state(&state, world.recent_deliveries(viewer), counts);
     (report.held_tiles, report.held_share_ppm) = world.held_land(viewer);
+    (report.food_upkeep_per_minute, report.food_upkeep_shortage) = world.food_upkeep(viewer);
     Some(report)
 }
 
@@ -240,6 +251,8 @@ fn player_state(
         unit_counts,
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
     }
 }
 pub(super) fn building_in_camera(
@@ -302,7 +315,7 @@ pub(super) fn wire_building_state(
             aoe_simulation::Age::Imperial => aoe_protocol::Age::Imperial,
         },
         id: state.id,
-        gate_open: state.gate_open,
+        flags: aoe_protocol::BuildingFlags::new(state.gate_open, !state.garrison.is_empty()),
         rally_point: state
             .rally_point
             .filter(|_| viewer.is_none_or(|player| state.player == player))
@@ -376,16 +389,19 @@ pub(super) fn wire_building_state(
             })
             .collect(),
         last_hit: state.last_hit.map(wire_hit),
-        research: state.research.map(|entry| ResearchState {
-            tech: wire_tech(entry.tech),
-            progress_ticks: entry.progress_ticks,
-            total_ticks: entry.total_ticks,
-        }),
-        training_queue: state
-            .training_queue
+        production_queue: state
+            .production_queue
             .iter()
-            .map(|entry| TrainingState {
-                kind: wire_kind(entry.kind),
+            .map(|entry| ProductionState {
+                id: entry.id,
+                kind: match entry.kind {
+                    aoe_simulation::ProductionKind::Unit(unit) => {
+                        ProductionKind::Unit(wire_kind(unit))
+                    }
+                    aoe_simulation::ProductionKind::Technology(tech) => {
+                        ProductionKind::Technology(wire_tech(tech))
+                    }
+                },
                 progress_ticks: entry.progress_ticks,
                 total_ticks: entry.total_ticks,
             })
@@ -398,29 +414,20 @@ impl GameplayService {
         &self,
         mut world: tokio::sync::OwnedRwLockWriteGuard<GameWorld>,
     ) -> Option<tokio::sync::OwnedRwLockWriteGuard<GameWorld>> {
-        let hash = self.map_content_hash;
-        let directory = self.resource_directory.clone();
+        let persistence = self.resource_persistence.clone();
         let journal = self.resource_journal.clone();
         let probe = self.probe.clone();
+        let history = self.history.clone();
         let advance = move || {
+            let recovery_before_tick = persistence
+                .as_ref()
+                .and_then(|_| world.resource_recovery_deadline());
             let mut phase_started = std::time::Instant::now();
             world.advance_with_probe(
                 &mut |transaction| {
-                    if let (Some(hash), Some(directory)) = (hash, &directory) {
-                        match super::resources::save_gathering(
-                            directory,
-                            &transaction.snapshot(hash),
-                            transaction.previous_revision(),
-                        ) {
-                            Ok(_) => true,
-                            Err(error) => {
-                                tracing::warn!("gathering persistence refused: {error}");
-                                false
-                            }
-                        }
-                    } else {
-                        true
-                    }
+                    persistence
+                        .as_ref()
+                        .is_none_or(|store| store.accept(transaction))
                 },
                 &mut |phase| {
                     let now = std::time::Instant::now();
@@ -440,7 +447,12 @@ impl GameplayService {
                     phase_started = now;
                 },
             );
+            let terminal = world.relic_winner().is_some();
+            history.observe(&mut world, terminal);
             let journal_started = std::time::Instant::now();
+            if let Some(store) = persistence {
+                store.checkpoint_recovery(&world, recovery_before_tick);
+            }
             let changes = world.take_resource_changes();
             let mut journal = journal.lock().unwrap_or_else(|error| error.into_inner());
             for change in changes {
@@ -450,7 +462,7 @@ impl GameplayService {
             probe.phase("resource_journal", journal_started.elapsed());
             world
         };
-        if self.resource_directory.is_some() || self.map_content_hash.is_some() {
+        if self.map_content_hash.is_some() {
             tokio::task::spawn_blocking(advance).await.ok()
         } else {
             Some(advance())

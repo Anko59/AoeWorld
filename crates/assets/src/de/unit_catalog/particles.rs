@@ -87,6 +87,19 @@ struct Emitter {
     alpha: Option<f32>,
     alpha_start: Option<f32>,
     alpha_end: Option<f32>,
+    #[serde(default)]
+    sprites: Vec<Emitter>,
+}
+
+impl Emitter {
+    fn first_sprite(mut self) -> Self {
+        let Some(mut variant) = std::mem::take(&mut self.sprites).into_iter().next() else {
+            return self;
+        };
+        variant.atlas_file = variant.atlas_file.or(self.atlas_file);
+        variant.image_angles = variant.image_angles.or(self.image_angles);
+        variant
+    }
 }
 
 pub(crate) struct ParticleFrames {
@@ -109,24 +122,36 @@ fn safe_path(path: &str) -> bool {
 fn source(
     read: impl Fn(&str) -> Result<Vec<u8>, Error>,
     emitter: &Emitter,
+    angles: usize,
 ) -> Result<(Source, usize), Error> {
     let bad = || invalid("DE particle", 0, "invalid particle source");
     if let Some(atlas) = &emitter.atlas_file {
         let path = atlas.replace('\\', "/");
         let (stem, extension) = path.rsplit_once('.').ok_or_else(bad)?;
         if !safe_path(&path)
-            || !path.starts_with("textures/atlases/")
+            || !path.starts_with("textures/")
             || !matches!(extension, "dds" | "png")
         {
             return Err(bad());
         }
         let layout: Atlas = serde_json::from_slice(&read(&format!("{stem}.json"))?)?;
-        let cells = emitter
-            .image_count
-            .and_then(|count| emitter.image_first.checked_add(count))
-            .and_then(|end| layout.frames.get(emitter.image_first..end))
-            .ok_or_else(bad)?
-            .to_vec();
+        let end = match emitter.image_count {
+            Some(count) => emitter.image_first.checked_add(count).ok_or_else(bad)?,
+            None => layout.frames.len(),
+        };
+        let cells = layout
+            .frames
+            .get(emitter.image_first..end)
+            .ok_or_else(bad)?;
+        if cells.is_empty() || !cells.len().is_multiple_of(angles) {
+            return Err(bad());
+        }
+        let stride = cells.len() / angles;
+        let samples = stride.min(128);
+        let cells = cells
+            .chunks_exact(stride)
+            .flat_map(|row| (0..samples).map(move |i| row[i * stride / samples].clone()))
+            .collect::<Vec<_>>();
         let count = cells.len();
         Ok((Source::Atlas { path, cells }, count))
     } else if let Some(sequence) = &emitter.atlas_images_raw {
@@ -156,9 +181,14 @@ pub(crate) fn read(install: &Path, name: &str, offset: [i32; 2]) -> Result<Parti
     }
     let root = install.join(PARTICLES);
     let read = |path: &str| super::super::read_bounded(&root.join(path));
-    let emitter: Emitter = serde_json::from_slice(&read(&format!("{name}.json"))?)?;
-    let (source, count) = source(read, &emitter)?;
+    let emitter =
+        serde_json::from_slice::<Emitter>(&read(&format!("{name}.json"))?)?.first_sprite();
     let angles = emitter.image_angles.unwrap_or(1);
+    if !matches!(angles, 1 | 16 | 32) {
+        return Err(bad());
+    }
+    let (source, count) = source(read, &emitter, usize::from(angles))
+        .map_err(|error| invalid("DE particle", 0, format!("{name}: {error}")))?;
     let mean = |a, b| match (a, b) {
         (Some(a), Some(b)) => Some((a + b) / 2.0),
         _ => None,
@@ -176,13 +206,12 @@ pub(crate) fn read(install: &Path, name: &str, offset: [i32; 2]) -> Result<Parti
     let end_scale = scale(emitter.scale_end1, emitter.scale_end2)?;
     let start_alpha = emitter.alpha_start.or(emitter.alpha).unwrap_or(1.0);
     let end_alpha = emitter.alpha_end.or(emitter.alpha).unwrap_or(1.0);
-    if !matches!(angles, 1 | 16 | 32)
-        || !count.is_multiple_of(usize::from(angles))
+    if !count.is_multiple_of(usize::from(angles))
         || !(1..=128).contains(&(count / usize::from(angles)))
         || !(0.01..=60.0).contains(&duration)
         || [start_scale, end_scale]
             .into_iter()
-            .any(|v| !(0.01..=1.0).contains(&v))
+            .any(|v| !(0.01..=1.5).contains(&v))
         || [start_alpha, end_alpha]
             .into_iter()
             .any(|v| !(0.0..=1.0).contains(&v))
@@ -335,6 +364,10 @@ impl Sheet {
         let alpha = self.start_alpha + (self.end_alpha - self.start_alpha) * phase;
         let width = (f32::from(w) * scale).round().max(1.0) as u16;
         let height = (f32::from(h) * scale).round().max(1.0) as u16;
+        let limit = crate::catalog::packing::MAX_FRAME_EXTENT;
+        if width > limit || height > limit {
+            return Err(bad());
+        }
         let anchor_x =
             f32::from(cell.source_size.w) * cell.pivot.x - f32::from(cell.sprite_source_size.x);
         let anchor_y =

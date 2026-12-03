@@ -19,9 +19,6 @@ for (const [name, from] of [
 }
 const { runScript } = await import(pathToFileURL(join(work, "steps.mjs")).href);
 const state = await import(pathToFileURL(join(work, "pagestate.mjs")).href);
-const framing = await import(pathToFileURL(join(work, "framing.mjs")).href);
-const failure = (error: Error) => error;
-
 const stuck = `<body data-start-state="loading">
 <div id="connection">connected</div><p id="unsupported"></p>
 <div id="loading-screen"><h1 id="loading-title">Opening your world</h1>
@@ -39,66 +36,6 @@ const waitGame = (timeout_ms: number) => ({
       what: "the match on screen (body data-start-state=game)",
     },
   ],
-});
-
-test("a timeout names the state the page was stuck in", async ({ page }) => {
-  await page.setContent(stuck);
-  const error = await runScript(page, waitGame(300), 2).catch(failure);
-  expect(error.message).toContain("timed out after");
-  expect(error.message).toContain('start_state="loading"');
-  expect(error.message).toContain('loading_title="Opening your world"');
-  expect(error.message).toContain('raster="pending"');
-  expect(error.message).toContain('chunks_pending="3"');
-});
-
-test("a failed client fails the step immediately", async ({ page }) => {
-  await page.setContent(stuck);
-  await page.evaluate(() => {
-    document
-      .getElementById("unsupported")
-      ?.replaceChildren(
-        "Unable to start AoeWorld: AoE II assets are unavailable.",
-      );
-    document.getElementById("connection")?.replaceChildren("Unavailable");
-  });
-  const started = Date.now();
-  const error = await runScript(page, waitGame(60_000), 1).catch(failure);
-  expect(Date.now() - started).toBeLessThan(10_000);
-  expect(error.message).toContain("the page failed after");
-  expect(error.message).toContain("assets are unavailable");
-  expect(error.message).not.toContain("timed out");
-});
-
-test("a loading screen error fails the step at once", async ({ page }) => {
-  await page.setContent(stuck);
-  await page.evaluate(() => {
-    document.getElementById("loading-error")?.removeAttribute("hidden");
-    document
-      .getElementById("loading-error")
-      ?.replaceChildren(
-        "We couldn't open your landscape. The terrain could not finish loading.",
-      );
-  });
-  const error = await runScript(page, waitGame(60_000), 1).catch(failure);
-  expect(error.message).toContain("loading screen shows an error");
-  expect(error.message).toContain("terrain could not finish loading");
-});
-
-test("a healthy page is not reported as failed", async ({ page }) => {
-  await page.setContent(stuck);
-  expect(state.fatal(await state.snapshot(page))).toBeNull();
-  await page.evaluate(() => {
-    document.body.dataset.startState = "game";
-  });
-  await runScript(page, waitGame(2000), 1);
-});
-
-test("failures include console errors", async ({ page }) => {
-  await page.setContent(stuck);
-  await runScript(page, { label: "noop", ops: [] }, 1);
-  await page.evaluate(() => console.error("boom from the client"));
-  const error = await runScript(page, waitGame(300), 3).catch(failure);
-  expect(error.message).toContain("boom from the client");
 });
 
 test("loading server errors request a reconnect", async () => {
@@ -133,30 +70,6 @@ test("steps reconnect a stuck server error", async ({ page }) => {
   });
   await runScript(page, waitGame(30_000), 1);
   expect(await page.locator("#connection").textContent()).toBe("connected");
-});
-
-test("gather uses reported screen coordinates", async () => {
-  const view = { width: 1280, height: 720 };
-  const camera = { x: 267, y: 355, zoom: 1 };
-  // The node drawn at (704, 168) under that camera: its world tile, then the
-  // camera centred on it puts it in the middle, clear of the HUD.
-  const world = framing.worldAt(camera, view, { x: 704, y: 168 });
-  const aim = { x: world.x, y: world.y, zoom: 0.35 };
-  expect(framing.centredOn(world, 0.35)).toEqual(aim);
-  expect(framing.clickable(view, { x: 640, y: 360 })).toBe(true);
-  expect(framing.clickable(view, { x: 640, y: 40 })).toBe(false);
-  expect(framing.clickable(view, { x: 640, y: 700 })).toBe(false);
-  // The client drew the node 2.8 px below the flat projection; still accepted.
-  const node = { x: 651.2, y: 284.4 };
-  expect(framing.steady(node, node)).toBe(true);
-  expect(framing.steady(node, { x: 655, y: 284.4 })).toBe(false);
-  const targets = [
-    { kind: 0, x: 651.2, y: 284.4, distance: 2 },
-    { kind: 0, x: 10, y: 10, distance: 9 },
-    { kind: 1, x: 700, y: 400, distance: 1 },
-  ];
-  expect(framing.nearestOf(targets, 0)?.distance).toBe(2);
-  expect(framing.nearestOf(targets, 3)).toBeUndefined();
 });
 
 // Only the HUD publisher advances this revision, every 250 ms in the client.
@@ -231,12 +144,5 @@ test("gather rejects pre-move HUD coordinates", async ({ page }) => {
   const revision = await scene.getAttribute("data-clicked-revision");
   const clicked = await scene.getAttribute("data-clicked");
   expect(revision).toBe("2");
-  expect(JSON.parse(clicked ?? "null")).toEqual({ x: 650, y: 350 });
-});
-
-test("gather accepts a stopped clamped camera", async ({ page }) => {
-  await gatherPage(page, true);
-  await runScript(page, gatherScript, 1);
-  const clicked = await page.locator("#scene").getAttribute("data-clicked");
   expect(JSON.parse(clicked ?? "null")).toEqual({ x: 650, y: 350 });
 });

@@ -1,6 +1,4 @@
-use super::{
-    Facing, GameUnit, GameWorld, GameWorldError, StoredUnit, UnitKind, UnitTask, unit_combat,
-};
+use super::{Facing, GameUnit, GameWorld, GameWorldError, StoredUnit, UnitKind, UnitTask};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, WorldPosition};
 use std::collections::VecDeque;
 
@@ -19,9 +17,10 @@ impl GameWorld {
     }
 
     pub(crate) fn allocate_entity_id(&mut self) -> Result<EntityId, GameWorldError> {
-        let id = EntityId(
-            u32::try_from(self.next_entity_id).map_err(|_| GameWorldError::EntityIdExhausted)?,
-        );
+        if self.next_entity_id >= u64::from(super::wildlife::HERD_RECRUIT_ID_START) {
+            return Err(GameWorldError::EntityIdExhausted);
+        }
+        let id = EntityId(self.next_entity_id as u32);
         self.next_entity_id += 1;
         self.combat.hp_quarters.push(0);
         Ok(id)
@@ -48,6 +47,9 @@ impl GameWorld {
         kind: UnitKind,
         position: WorldPosition,
     ) -> Result<EntityId, GameWorldError> {
+        if kind.is_imported() && self.imported_unit_stats(player, kind).is_none() {
+            return Err(GameWorldError::UnknownEntity);
+        }
         if !self.config.valid_ground_position(position) {
             return Err(GameWorldError::InvalidPosition);
         }
@@ -58,6 +60,7 @@ impl GameWorld {
             return Err(GameWorldError::InvalidPosition);
         }
         let id = self.allocate_entity_id()?;
+        let hp = self.unit_max_hit_points(player, kind);
         let state = GameUnit {
             id,
             player,
@@ -69,8 +72,9 @@ impl GameWorld {
             kind,
             task: UnitTask::Idle,
             carried: None,
-            hp: unit_combat(kind).hp + self.researched_hp_bonus(player, kind),
-            max_hp: unit_combat(kind).hp + self.researched_hp_bonus(player, kind),
+            holds_relic: false,
+            hp,
+            max_hp: hp,
             attack_target: None,
             last_hit: None,
             death_tick: None,
@@ -93,13 +97,20 @@ impl GameWorld {
             self.register_general(id);
         }
         if kind == UnitKind::Steward {
-            self.register_steward(id);
+            self.register_steward(id, player, position);
         }
         Ok(id)
     }
 
     pub(crate) fn insert_map_unit(&mut self, state: GameUnit, next_hit_tick: u64) {
         let (id, position) = (state.id, state.position);
+        if state.kind == UnitKind::Villager && state.hp > 0 {
+            self.economy
+                .villagers
+                .entry(state.player)
+                .or_default()
+                .insert(id);
+        }
         // A unit placed on the map joins domains like one that stepped in.
         self.management_tile_changed(id);
         if state.kind == UnitKind::Monk {
@@ -131,6 +142,7 @@ impl GameWorld {
             fast_route_tried: false,
             unreachable_memo: None,
             route_caller: None,
+            route_issuer: None,
             route_renewals: 0,
         });
         let state = self.units[self.units.len() - 1].state;
@@ -139,4 +151,11 @@ impl GameWorld {
         self.update_unit_vision(id);
         self.sleep_new_seeker(id);
     }
+}
+
+pub(super) fn next_random(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
 }

@@ -189,11 +189,11 @@ def test_vassal_defences_do_not_wait_for_every_future_castle():
     # Native Vassals already preserve 200 food/wood/stone and 100 gold.
     # A growing castle target must not prevent all defensive development.
     ManagementManager().settings(ctx)
-    assert ctx.client.named('vassal_development') == [(951, True)]
+    assert ctx.client.named('vassal_settings') == [(951, (50, 50, 50))]
     ctx.config.fortifications = False
     ManagementManager().settings(ctx)
     ManagementManager().settings(ctx)
-    assert ctx.client.named('vassal_development') == [(951, True), (951, False)]
+    assert ctx.client.named('vassal_settings') == [(951, (50, 50, 50)), (951, (50, 50, 0))]
 
 
 def test_chokepoint_too_narrow_for_the_gate_is_rejected_for_another_cross_section():

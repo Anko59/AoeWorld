@@ -99,7 +99,11 @@ fn all_orders() -> Vec<Order> {
             building: id(7),
             kind: UnitKind::Spearman,
         },
-        Order::CancelTraining { building: id(7) },
+        Order::CancelProduction {
+            building: id(7),
+            entry_id: 3,
+            batch: false,
+        },
         Order::SetRally {
             building: id(7),
             target: crate::RallyTarget::Ground(WorldPosition::new(512, 1024)),
@@ -120,7 +124,11 @@ fn all_orders() -> Vec<Order> {
             building: id(7),
             tech: Tech::FeudalAge,
         },
-        Order::CancelResearch { building: id(7) },
+        Order::CancelProduction {
+            building: id(7),
+            entry_id: 6,
+            batch: true,
+        },
         Order::Attack {
             unit: id(8),
             target: id(99),

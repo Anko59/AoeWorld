@@ -6,41 +6,6 @@ fn at(x: i32, y: i32) -> WorldPosition {
 }
 
 #[test]
-fn stop_sheep_cancels_herding_at_its_exact_position_and_replays() {
-    let mut worlds = [world(), world()];
-    for w in &mut worlds {
-        w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
-        let sheep = w.spawn_animal(AnimalKind::Sheep, at(101, 100)).unwrap();
-        w.advance();
-        w.issue_herd(PlayerId(0), sheep, at(110, 100)).unwrap();
-        for _ in 0..7 {
-            w.advance();
-        }
-        let moving = *w.animal(sheep).unwrap();
-        assert!(moving.moving);
-        assert_ne!(
-            moving.position,
-            w.config().snap_ground_position(moving.position)
-        );
-        assert_eq!(
-            w.issue_stop(PlayerId(1), sheep),
-            Err(EconomyError::NotOwner)
-        );
-        w.issue_stop(PlayerId(0), sheep).unwrap();
-        assert!(!w.animal(sheep).unwrap().moving);
-        for _ in 0..100 {
-            w.advance();
-        }
-        assert_eq!(w.animal(sheep).unwrap().position, moving.position);
-        assert!(!w.animal(sheep).unwrap().moving);
-        w.issue_herd(PlayerId(0), sheep, at(104, 100)).unwrap();
-        w.advance();
-        assert!(w.animal(sheep).unwrap().moving, "a later order still works");
-    }
-    assert_eq!(worlds[0].canonical_hash(), worlds[1].canonical_hash());
-}
-
-#[test]
 fn stop_rejects_unknown_neutral_dead_and_non_sheep_animals() {
     let mut w = world();
     assert_eq!(

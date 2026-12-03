@@ -69,8 +69,9 @@ fn cold_native_environment_parts_keep_their_own_previous_geometry_and_dat_offset
         visual_variant: 0,
         highlight: 0,
     };
+    // The tree body and its cast shadow texels on the ground.
     let before = world_sprite_frames(&art, &[], &[r], &[], camera(), 0);
-    assert_eq!(before.len(), 1);
+    assert_eq!(before.len(), 2);
     assert_eq!(
         crate::scene_resource_native_frames(&art, &[r], camera(), 51),
         [2]
@@ -78,7 +79,7 @@ fn cold_native_environment_parts_keep_their_own_previous_geometry_and_dat_offset
     let after = world_sprite_frames(&art, &[], &[r], &[], camera(), 51);
     assert_eq!(
         after.len(),
-        1,
+        2,
         "cold environment layers must remain visible"
     );
     assert_eq!(after[0].0.uv, before[0].0.uv);

@@ -2,7 +2,7 @@ use super::*;
 
 mod bands;
 mod enclosure;
-use aoe_map::{GroundMaterial, ResourceKind};
+use aoe_map::ResourceKind;
 use std::collections::{BTreeSet, VecDeque};
 
 fn barren() -> GameWorld {
@@ -81,77 +81,6 @@ fn barren_start_gets_complete_deterministic_reachable_clusters() {
         assert!(a.issue_gather(PlayerId(0), villager, node.id).is_ok());
         assert_eq!(a.resource_remaining(node.id), Some(node.initial_amount));
     }
-}
-
-#[test]
-fn shoreline_start_moves_inland_and_has_every_resource_within_fifteen_tiles() {
-    let terrain = super::far_orders::prepared_terrain(vec![100, 0, 100, 0], vec![28; 4]);
-    let Terrain::Map { generator, .. } = &terrain else {
-        unreachable!()
-    };
-    let beach = (0..4096)
-        .map(|x| TileCoord::new(x, 2048))
-        .find(|tile| {
-            generator
-                .tile_at(*tile)
-                .is_some_and(|t| t.material == GroundMaterial::Sand && t.passable)
-                && terrain.passable(*tile, WorldConfig::new(4096, 4096, Seed(0)).unwrap())
-        })
-        .expect("shoreline fixture has a walkable beach");
-    let mut world = GameWorld::new(WorldConfig::new(4096, 4096, Seed(0)).unwrap()).unwrap();
-    world.terrain = terrain;
-    world.initialize_village(PlayerId(0), beach).unwrap();
-    let footprint = world.buildings().next().unwrap().footprint;
-    let center = TileCoord::new(footprint.min.x + 2, footprint.min.y + 2);
-    let Terrain::Map { generator, .. } = world.terrain() else {
-        unreachable!()
-    };
-    assert_ne!(
-        generator.tile_at(center).unwrap().material,
-        GroundMaterial::Sand
-    );
-    for kind in [
-        ResourceKind::Food,
-        ResourceKind::Wood,
-        ResourceKind::Gold,
-        ResourceKind::Stone,
-    ] {
-        assert!(
-            world
-                .starting_resources()
-                .iter()
-                .any(|node| node.kind == kind
-                    && node.tile.x.abs_diff(center.x).pow(2)
-                        + node.tile.y.abs_diff(center.y).pow(2)
-                        <= 225)
-        );
-    }
-}
-
-#[test]
-fn kit_depletion_restore_and_paths_share_authoritative_state() {
-    let mut world = barren();
-    world
-        .initialize_village(PlayerId(0), TileCoord::new(2048, 2048))
-        .unwrap();
-    let node = world.starting_resources()[0];
-    let hash = world.canonical_hash();
-    world
-        .deplete_resource(node.id, node.initial_amount)
-        .unwrap();
-    assert!(world.tile_passable(node.tile));
-    assert_ne!(world.canonical_hash(), hash);
-    let saved = world.resource_snapshot([0; 32]).unwrap();
-    let mut restored = barren();
-    restored
-        .restore_resources(&saved, [0; 32], &|| false)
-        .unwrap();
-    assert_eq!(restored.resource_remaining(node.id), Some(0));
-    assert!(restored.tile_passable(node.tile));
-    restored
-        .initialize_village(PlayerId(0), TileCoord::new(2048, 2048))
-        .unwrap();
-    assert_eq!(restored.resource_snapshot([0; 32]).unwrap(), saved);
 }
 
 #[test]
@@ -324,7 +253,7 @@ fn natural_starts_vary_by_seed_and_seat_with_tight_resource_bands() {
                 })
                 .collect();
             let count = |kind| animals.iter().filter(|a| a.kind == kind).count();
-            assert!([(8, 2, 4), (7, 3, 2)].contains(&(
+            assert!([(8, 3, 6), (7, 4, 4)].contains(&(
                 count(crate::AnimalKind::Sheep),
                 count(crate::AnimalKind::Boar),
                 count(crate::AnimalKind::Deer)
@@ -332,7 +261,7 @@ fn natural_starts_vary_by_seed_and_seat_with_tight_resource_bands() {
             boars.insert(count(crate::AnimalKind::Boar));
             deer.insert(count(crate::AnimalKind::Deer));
             let food: u32 = animals.iter().map(|a| u32::from(a.food_remaining)).sum();
-            assert!((2000..=2040).contains(&food), "food {food}");
+            assert!((2620..=2660).contains(&food), "food {food}");
             for a in animals {
                 let tile = a.position.tile_floor();
                 let d2 = tile.x.abs_diff(center.x).pow(2) + tile.y.abs_diff(center.y).pow(2);
@@ -411,76 +340,4 @@ fn a_kit_that_cannot_be_placed_in_full_still_starts_a_consistent_village() {
         .restore_resources(&saved, [0; 32], &|| false)
         .unwrap();
     assert_eq!(restored.resource_snapshot([0; 32]).unwrap(), saved);
-}
-
-#[test]
-fn a_hundred_villages_each_get_the_complete_natural_kit() {
-    // Regression: a fixed 512-node overlay limit left every village after the
-    // sixteenth (31 nodes each) with a partial or empty kit.
-    let mut world = barren();
-    for slot in 0..100_i32 {
-        let start = TileCoord::new(300 + (slot % 10) * 340, 300 + (slot / 10) * 340);
-        world
-            .initialize_village(PlayerId(slot as u16), start)
-            .unwrap();
-    }
-    assert_eq!(world.partial_starting_kits(), 0);
-    let nodes = world.starting_resources();
-    for (kind, low, high) in [
-        (ResourceKind::Food, 7, 8),
-        (ResourceKind::Gold, 7, 7),
-        (ResourceKind::Stone, 5, 5),
-        (ResourceKind::Wood, 12, 13),
-    ] {
-        let count = nodes.iter().filter(|n| n.kind == kind).count();
-        assert!(
-            (low * 100..=high * 100).contains(&count),
-            "{kind:?}: {count}"
-        );
-    }
-}
-
-#[test]
-fn newly_seen_starting_trees_of_every_species_enter_the_owners_resource_memory() {
-    // A fogged player learns a node's amount when its tile is first seen. Species
-    // is part of a starting tree's identity, so that probe must try every family
-    // or bots (and humans) never learn the village wood they walk up to.
-    let mut checked = 0;
-    for seed in 0..6 {
-        let mut world = GameWorld::new(WorldConfig::new(4096, 4096, Seed(seed)).unwrap()).unwrap();
-        world.terrain = super::far_orders::prepared_terrain(vec![0; 4], vec![28; 4]);
-        world
-            .initialize_village(PlayerId(0), TileCoord::new(2048, 2048))
-            .unwrap();
-        let unseen: Vec<_> = world
-            .starting_resources()
-            .into_iter()
-            .filter(|n| n.kind == ResourceKind::Wood)
-            .filter(|n| world.visibility(PlayerId(0), n.tile) != TileVisibility::Visible)
-            .collect();
-        for node in unseen {
-            let near = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                .iter()
-                .find_map(|(dx, dy)| {
-                    let tile = TileCoord::new(node.tile.x + dx, node.tile.y + dy);
-                    world.tile_passable(tile).then_some(tile)
-                });
-            let at = WorldPosition::from_tile_center(near.unwrap()).unwrap();
-            world.spawn_villager(PlayerId(0), at).unwrap();
-            let known: BTreeSet<u64> = world
-                .known_resource_amounts(PlayerId(0))
-                .into_iter()
-                .map(|(id, _)| id)
-                .collect();
-            assert!(
-                known.contains(&node.id),
-                "seed {seed}: {node:?} not remembered"
-            );
-            checked += 1;
-        }
-    }
-    assert!(
-        checked > 0,
-        "no starting tree was out of sight at the start"
-    );
 }

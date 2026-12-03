@@ -209,16 +209,27 @@ async fn gameplay_client(
         return Err("gameplay projectile snapshot missing".into());
     }
     result.bytes += size as u64;
+    let (holdings, size) = receive_gameplay(&mut socket).await?;
+    if !matches!(holdings, GameplayServerMessage::Holdings { revision: 1, tick: at, .. } if at == tick)
+    {
+        return Err("gameplay holdings snapshot missing".into());
+    }
+    result.bytes += size as u64;
+    let (diplomacy, size) = receive_gameplay(&mut socket).await?;
+    if !matches!(diplomacy, GameplayServerMessage::Diplomacy(view) if view.revision == 1 && !view.scoreboard.is_empty())
+    {
+        return Err("gameplay scoreboard snapshot missing".into());
+    }
+    result.bytes += size as u64;
     while result.deltas < 2 {
         let (message, size) = receive_gameplay(&mut socket).await?;
         result.bytes += size as u64;
-        if matches!(message, GameplayServerMessage::Holdings { revision: 1, .. }) {
-            continue;
+        match message {
+            GameplayServerMessage::Tick { revision: 1, .. } => result.deltas += 1,
+            GameplayServerMessage::Holdings { revision: 1, .. } => {}
+            GameplayServerMessage::Diplomacy(view) if view.revision == 1 => {}
+            _ => return Err("gameplay tick missing".into()),
         }
-        if !matches!(message, GameplayServerMessage::Tick { .. }) {
-            return Err("gameplay tick missing".into());
-        }
-        result.deltas += 1;
     }
     Ok(result)
 }

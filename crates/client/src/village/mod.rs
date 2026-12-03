@@ -7,6 +7,8 @@ pub(super) mod automation;
 pub(super) mod building_panel;
 pub(super) mod commerce;
 pub(super) mod construction;
+#[path = "diplomacy/mod.rs"]
+pub(super) mod diplomacy;
 pub(super) mod garrison;
 pub(super) mod hud;
 pub(super) mod navy;
@@ -16,9 +18,13 @@ pub(super) mod presentation;
 #[path = "production/mod.rs"]
 pub(super) mod production;
 pub(super) mod rally;
+#[path = "relics/mod.rs"]
+pub(super) mod relics;
 pub(super) mod selection;
 #[path = "selection/orders.rs"]
 mod selection_orders;
+#[path = "sightings/mod.rs"]
+mod sightings;
 pub(super) mod steward;
 pub(super) mod waypoints;
 
@@ -27,11 +33,14 @@ pub(crate) struct Village {
     pub idle_villagers: selection::IdleFinder,
     pub idle_military: selection::IdleFinder,
     pub viewer: std::cell::Cell<Option<PlayerId>>,
+    pub zones: steward::Zones,
     pub move_queues: Vec<aoe_protocol::MoveQueue>,
     pub players: Vec<GameplayPlayerState>,
     pub holdings: Vec<aoe_protocol::HoldingSpan>,
     pub holdings_complete: bool,
     pub buildings: Vec<GameplayBuildingState>,
+    /// What the player lately ordered away, at which tick.
+    pub deleted: std::collections::BTreeMap<aoe_core::EntityId, u64>,
     pub tick: u64,
     pub pending_training: production::PendingTraining,
     pub pending_far_builds: std::collections::BTreeSet<u64>,
@@ -54,7 +63,16 @@ pub(crate) struct Village {
     pub far_placement: bool,
     pub wall_start: Option<aoe_core::TileCoord>,
     pub rubble: Vec<(GameplayBuildingState, u64)>,
+    pub relics: Option<aoe_protocol::RelicView>,
+    diplomacy: diplomacy::Diplomacy,
     pub animals: Vec<aoe_protocol::AnimalState>,
+    pub animal_sightings: sightings::Sightings<aoe_protocol::AnimalState>,
+    pub relic_sightings: sightings::Sightings<aoe_protocol::GroundRelic>,
+    pub animal_revision: u64,
+    pub sightings_owner: Option<(u64, aoe_core::EntityId)>,
+    /// Every boar the server told of, and what his villagers hunted: the
+    /// animals are told near the camera only. No id is used twice.
+    pub game: std::collections::BTreeSet<aoe_core::EntityId>,
     pub wildlife_tick: u64,
     pub projectiles: Vec<aoe_protocol::ProjectileState>,
     pub projectile_particles: std::collections::BTreeMap<u64, aoe_protocol::ProjectileState>,
@@ -65,11 +83,32 @@ pub(crate) struct Village {
 }
 
 impl Village {
+    pub(crate) fn knows_ground_relic(&self, id: aoe_core::EntityId) -> bool {
+        self.relics
+            .as_ref()
+            .is_some_and(|view| view.ground.binary_search_by_key(&id, |r| r.id).is_ok())
+    }
+
     pub fn clear_move_cursor(&mut self) {
         self.move_cursor = false;
         self.attack_move = false;
         self.patrol_move = false;
         self.general_only = false;
+    }
+
+    pub fn remember_animals(&mut self, animals: Vec<aoe_protocol::AnimalState>) {
+        let boars = animals
+            .iter()
+            .filter(|animal| animal.kind == aoe_protocol::AnimalKind::Boar);
+        self.game.extend(boars.map(|animal| animal.id));
+        self.animal_sightings.observe(&animals);
+        self.animals = animals;
+    }
+
+    pub fn remember_prey(&mut self, owner: PlayerId, unit: &aoe_protocol::GameplayUnitState) {
+        if unit.player == owner && crate::alerts::hunting(unit) {
+            self.game.extend(unit.hunt_target);
+        }
     }
 
     pub fn remember_idle(&mut self, owner: PlayerId, unit: &aoe_protocol::GameplayUnitState) {

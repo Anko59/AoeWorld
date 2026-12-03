@@ -1,4 +1,4 @@
-use crate::{GeodataError, MAX_LANDSCAPE_DIRECT_ELEVATION_SAMPLES_PER_AXIS, local_aeqd_definition};
+use crate::{GeodataError, MAX_LANDSCAPE_DIRECT_ELEVATION_SAMPLES_PER_AXIS};
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, MapRequest, PyramidLevel, WaterPage,
     ordered_water_page_root,
@@ -44,7 +44,7 @@ pub fn prepare_ocean_coverage(
     let estimate = request
         .estimate()
         .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
-    let definition = local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+    let definition = crate::request_projection(request)?;
     let mut target =
         SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
     let mut source = SpatialRef::from_epsg(4326).map_err(|_| GeodataError::Projection)?;
@@ -153,6 +153,9 @@ pub fn prepare_ocean_coverage(
 /// contains the map's antipode (Peru for the Mekong) turns inside out in the
 /// azimuthal projection and would rasterize the whole map as land.
 fn geographic_window(request: MapRequest, side_meters: u64) -> Vec<[f64; 4]> {
+    if request.is_whole_world() {
+        return vec![[-180.0, -90.0, 180.0, 90.0]];
+    }
     let latitude = f64::from(request.center_latitude_e7) / 10_000_000.0;
     let longitude = f64::from(request.center_longitude_e7) / 10_000_000.0;
     let reach = side_meters as f64 * std::f64::consts::FRAC_1_SQRT_2 / 111_000.0 + 1.0;

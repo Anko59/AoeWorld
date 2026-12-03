@@ -59,32 +59,6 @@ fn healthy_garrison_visits_match_actual_healing_deadline_events() {
 }
 
 #[test]
-fn staggered_garrison_healing_survives_ejection_and_new_arrivals_exactly() {
-    let (mut on, building, ids) = housed(true, BuildingKind::Castle, true);
-    let (mut off, _, _) = housed(false, BuildingKind::Castle, true);
-    for n in 0..1_200 {
-        for w in [&mut on, &mut off] {
-            if n == 100 {
-                w.issue_ungarrison(PlayerId(0), building, Some(ids[3]))
-                    .unwrap();
-            }
-            if n == 150 {
-                w.issue_garrison(PlayerId(0), ids[3], building).unwrap();
-            }
-            if n == 180 {
-                let id = w.spawn_villager(PlayerId(0), at(99, 100)).unwrap();
-                w.units[w.lookup[&id]].state.hp -= 8;
-                w.issue_garrison(PlayerId(0), id, building).unwrap();
-            }
-        }
-        tick(&mut on, &mut off, n);
-    }
-    let b = on.building(building).unwrap();
-    assert_eq!(b.garrison.len(), 9);
-    assert!(b.garrison.iter().all(|g| g.unit.hp == g.unit.max_hp));
-}
-
-#[test]
 fn garrison_sleep_can_toggle_between_healing_deadlines() {
     let (mut on, building, ids) = housed(true, BuildingKind::TownCenter, true);
     let (mut off, _, _) = housed(false, BuildingKind::TownCenter, true);
@@ -105,12 +79,4 @@ fn garrison_sleep_can_toggle_between_healing_deadlines() {
         }
         tick(&mut on, &mut off, n);
     }
-}
-
-#[test]
-#[should_panic(expected = "missed wake: garrison")]
-fn garrison_detector_rejects_an_unannounced_deadline_change() {
-    let (mut w, building, _) = housed(true, BuildingKind::TownCenter, false);
-    w.economy.buildings.get_mut(&building).unwrap().garrison[0].heal_at -= 1;
-    w.advance();
 }

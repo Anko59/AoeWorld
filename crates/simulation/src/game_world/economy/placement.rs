@@ -3,7 +3,20 @@ use crate::{GameWorld, GameWorldError, Terrain, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeSet, VecDeque};
 
+mod conquest;
 mod removal;
+
+/// The outermost bulk load under way. Its end counts the owners it touched,
+/// also when the load fails or unwinds: no later count is left waiting.
+struct HousingBatch<'a>(&'a mut GameWorld);
+
+impl Drop for HousingBatch<'_> {
+    fn drop(&mut self) {
+        for player in self.0.economy.housing_due.take().unwrap_or_default() {
+            self.0.refresh_population_cap(player);
+        }
+    }
+}
 
 impl GameWorld {
     /// Player orders need tile-exact exploration of the entire footprint.
@@ -35,6 +48,13 @@ impl GameWorld {
     pub(crate) fn tile_free(&self, tile: TileCoord) -> bool {
         self.tile_passable(tile)
             && !self.rect_has_unit(TileRect::new(tile, TileCoord::new(tile.x + 1, tile.y + 1)))
+    }
+
+    pub(crate) fn recovery_site_free(&self, tile: TileCoord) -> bool {
+        self.tile_free(tile)
+            && !self.living_animal_at(tile)
+            && !self.destination_tile_reserved(tile)
+            && !self.tile_reserved_by_building(tile)
     }
 
     /// `!query(rect).0.is_empty()`, stopping at the first unit: no ordered
@@ -97,14 +117,18 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Terrain, resource and building checks only: ordered foundations may
+    /// Terrain, resource, relic and building checks only: ordered foundations may
     /// stand on units, which step aside (see `construction::clearance`).
     pub(super) fn validate_footprint_ground(
         &self,
         player: PlayerId,
         footprint: TileRect,
     ) -> Result<(), EconomyError> {
-        if !footprint.valid(self.config.width_tiles, self.config.height_tiles) {
+        if !footprint.valid(self.config.width_tiles, self.config.height_tiles)
+            || self
+                .ground_relics()
+                .any(|(_, at)| footprint.contains(at.tile_floor()))
+        {
             return Err(EconomyError::InvalidFootprint);
         }
         // The maintained tile index includes nonblocking Farms, open gates and
@@ -148,18 +172,47 @@ impl GameWorld {
         self.insert_building(player, BuildingKind::TownCenter, footprint, true)
     }
 
+    /// Runs a bulk load (a restore, a seeded start) and counts the population
+    /// space of each owner it touched once, at its end. A count per building
+    /// reads all the owner's houses again: the square of a town's size.
+    /// A load inside a load leaves its owners to the outer one.
+    pub(in crate::game_world) fn count_housing_once<R>(
+        &mut self,
+        load: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        if self.economy.housing_due.is_some() {
+            return load(self);
+        }
+        self.economy.housing_due = Some(BTreeSet::new());
+        let batch = HousingBatch(self);
+        load(&mut *batch.0)
+    }
+
     /// Housing space from completed owned buildings, with saturating arithmetic.
-    pub(super) fn refresh_population_cap(&mut self, player: PlayerId) {
+    pub(crate) fn refresh_population_cap(&mut self, player: PlayerId) {
+        if let Some(due) = &mut self.economy.housing_due {
+            due.insert(player);
+            return;
+        }
+        self.economy.note_housing_read(player);
         // Only the player's own buildings of the kinds that house people,
         // through the per-kind index: walls, roads and farms (most of a big
         // kingdom) were summed at zero on every placement.
-        let cap = super::buildings::BUILDING_RULES
+        let built_in = super::buildings::BUILDING_RULES
             .iter()
-            .filter(|rules| rules.population_support > 0)
-            .flat_map(|rules| {
-                self.player_buildings_of(player, rules.kind)
+            .map(|rules| (rules.kind, rules.population_support));
+        let imported = self
+            .civilisation_rules(player)
+            .into_iter()
+            .flat_map(|rules| rules.imported_buildings())
+            .map(|(kind, row)| (kind, row.population_support));
+        let cap = built_in
+            .chain(imported)
+            .filter(|&(_, capacity)| capacity > 0)
+            .flat_map(|(kind, capacity)| {
+                self.player_buildings_of(player, kind)
                     .filter(|building| building.is_complete())
-                    .map(|_| u32::from(rules.population_support))
+                    .map(move |_| u32::from(capacity))
             })
             .fold(0_u32, u32::saturating_add);
         if let Some(state) = self.economy.players.get_mut(&player) {
@@ -202,7 +255,7 @@ impl GameWorld {
             || self
                 .next_entity_id
                 .saturating_add(u64::from(VILLAGE_RULES.starting_villagers) + 1)
-                > u64::from(u32::MAX)
+                > u64::from(crate::game_world::wildlife::HERD_RECRUIT_ID_START)
         {
             return Err(EconomyError::Capacity);
         }
@@ -266,10 +319,15 @@ impl GameWorld {
         };
         // Put the scout first in the shared allocator so the existing client's
         // primary unit and default unit id remain the scout.
-        let scout = self.spawn_kind(player, UnitKind::Scout, position(scout_tile)?)?;
+        let kind = self
+            .civilisation_rules(player)
+            .map_or(UnitKind::Scout, |rules| rules.starting_scout());
+        let scout = self.spawn_kind(player, kind, position(scout_tile)?)?;
         self.place_town_center(player, origin)?;
+        let stockpile = self.civilisation_starting_stockpile(player);
         if let Some(state) = self.economy.players.get_mut(&player) {
-            state.stockpile = VILLAGE_RULES.starting_stockpile;
+            state.stockpile = stockpile;
+            state.clear_funded_shortage();
         }
         for tile in perimeter
             .into_iter()
@@ -365,4 +423,4 @@ impl GameWorld {
 }
 
 mod geometry;
-pub(crate) use geometry::{adjacent, distance_squared, perimeter, position, rects_overlap};
+pub(crate) use geometry::{adjacent, distance_squared, perimeter, position};

@@ -62,7 +62,9 @@ export async function monitorCommands(page: Page) {
       if (!(await next.count())) return;
       const before = await ids();
       await scene.focus();
-      await page.keyboard.press("]");
+      const nextKey = await next.getAttribute("aria-keyshortcuts");
+      if (!nextKey) throw new Error("Page shortcut missing");
+      await page.keyboard.press(nextKey.toLowerCase());
       const after = await ids();
       expect(after, selection).not.toEqual(before);
       await page.locator("#previous-commands").click();

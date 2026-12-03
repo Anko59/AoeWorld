@@ -11,6 +11,7 @@ extern "C" {
 }
 
 const BUILDING_OFFSET: usize = UnitKind::ALL.len();
+const RELIC_KIND: usize = ANIMAL_OFFSET + aoe_protocol::AnimalKind::Wolf as usize + 1;
 const ANIMAL_OFFSET: usize = BUILDING_OFFSET + BuildingKind::ALL.len();
 
 #[wasm_bindgen(
@@ -30,24 +31,26 @@ fn rendered_colour(client: &Client, player: aoe_core::PlayerId, owner: aoe_core:
     f64::from(r << 16 | g << 8 | b)
 }
 
-fn screen(
+fn flag_count(
     client: &Client,
-    position: [f64; 2],
-    scale: [f64; 2],
-    viewport: [f64; 2],
-    selected: bool,
-) -> Option<[f64; 2]> {
-    crate::hud_visibility::project_if_horizontal(
-        client.camera,
-        position,
-        scale,
-        viewport,
-        selected,
-        || {
-            let p = map::screen_position(client, position);
-            [p.x * scale[0], p.y * scale[1]]
-        },
-    )
+    building: &aoe_protocol::GameplayBuildingState,
+    owner: aoe_core::PlayerId,
+) -> f64 {
+    let count = if building.kind == BuildingKind::Monastery {
+        super::relics::stored(client, building.id).map_or(0.0, |store| f64::from(store.count))
+    } else {
+        building.garrison.len() as f64
+    };
+    if building.player == owner {
+        return count;
+    }
+    if count == 0.0 && !building.flags.occupied() {
+        return 0.0;
+    }
+    let footprint = building.footprint;
+    let visible = (footprint.min.y..footprint.max.y)
+        .any(|y| (footprint.min.x..footprint.max.x).any(|x| client.fog.state([x, y]) == 2));
+    if visible { -1.0 } else { 0.0 }
 }
 
 pub(in super::super) fn update(client: &Client) {
@@ -68,7 +71,7 @@ pub(in super::super) fn update(client: &Client) {
     }
     let overview = crate::playground::game::strategic::active(client);
     // Header: four stockpiles, used/cap, four worker counts, clock,
-    // native-art flag, actor count and the two idle counts. Each actor
+    // native-art flag, actor and idle counts, upkeep rate and shortage. Each actor
     // record contains nineteen numbers. Production rows follow the actors.
     // Decode immediately in JS; never retain a view of WASM memory.
     // One geometry snapshot precedes every panel write. Later panels share it
@@ -80,6 +83,30 @@ pub(in super::super) fn update(client: &Client) {
         viewport[0] / f64::from(client.canvas.width()),
         viewport[1] / f64::from(client.canvas.height()),
     ];
+    // Keep one terrain snapshot for the entire HUD update. Empty and
+    // strategic views can avoid preparing the detailed scene altogether.
+    let scene = std::cell::OnceCell::new();
+    let screen = |position, selected| {
+        crate::hud_visibility::project_if_horizontal(
+            client.camera,
+            position,
+            scale,
+            viewport,
+            selected,
+            || {
+                let height = if overview {
+                    client.camera.focus_elevation_meters
+                } else {
+                    scene
+                        .get_or_init(|| map::scene::prepare(client))
+                        .height(position)
+                        .unwrap_or_else(|| map::elevation_at_world(client, position))
+                };
+                let point = client.camera.world_to_screen_at_height(position, height);
+                [point.x * scale[0], point.y * scale[1]]
+            },
+        )
+    };
     let camera = aoe_rendering::SceneCamera {
         center: client.camera.center,
         zoom: client.camera.zoom,
@@ -119,13 +146,15 @@ pub(in super::super) fn update(client: &Client) {
             .copied()
             .unwrap_or(y - 42.0 * client.camera.zoom)
     };
-    let mut values = vec![0.0; 15];
+    let mut values = vec![0.0; 17];
     values[13] = client.village.idle_villagers.len() as f64;
     values[14] = client.village.idle_military.len() as f64;
     values[10] = (client.village.tick / u64::from(client.config.tick_hz.max(1))) as f64;
-    values[11] = flag(!client.art.village[0].is_empty());
+    values[11] = flag(client.art.compositions.iter().any(|b| !b.parts.is_empty()));
     if let Some(player) = client.village.players.iter().find(|p| p.player == owner) {
         let s = player.stockpile;
+        values[15] = f64::from(player.food_upkeep_per_minute);
+        values[16] = flag(player.food_upkeep_shortage);
         values[..6].copy_from_slice(&[
             f64::from(s.wood),
             f64::from(s.food),
@@ -155,7 +184,7 @@ pub(in super::super) fn update(client: &Client) {
             continue;
         }
         let position = position_of(client, unit);
-        let Some([x, y]) = screen(client, position, scale, viewport, selected) else {
+        let Some([x, y]) = screen(position, selected) else {
             continue;
         };
         let top = head(unit.id, y);
@@ -164,21 +193,45 @@ pub(in super::super) fn update(client: &Client) {
         }
         values[12] += 1.0;
         let resource = unit.carried.map(|load| load.kind).or(unit.gathering);
-        let base = crate::building_ui::content::rules().units[unit.kind as usize].combat;
-        let p = client
-            .village
-            .players
-            .iter()
-            .find(|p| p.player == unit.player);
-        let stats = aoe_simulation::apply_research_stats(
-            base,
-            p.is_some_and(|p| p.age >= aoe_protocol::Age::Feudal),
-            p.map_or(0, |p| p.researched),
-        );
-        let loom = p.is_some_and(|p| p.researched & 1 != 0) && unit.kind == UnitKind::Villager;
+        // Only the selection panel reads combat stats. The marker stream
+        // still carries each visible actor's health, task, load and owner.
+        let [attack, melee, pierce, capacity, range] = if selected {
+            let rules = crate::building_ui::content::rules();
+            let player = client
+                .village
+                .players
+                .iter()
+                .find(|p| p.player == unit.player);
+            let researched = player.map_or(0, |p| p.researched);
+            let stats = aoe_simulation::apply_research_stats(
+                crate::unit_visuals::display_combat(unit.player, unit.kind, researched),
+                player.is_some_and(|p| p.age >= aoe_protocol::Age::Feudal),
+                researched,
+            );
+            let loom = researched & 1 != 0 && unit.kind == UnitKind::Villager;
+            let capacity = if unit.kind == UnitKind::FishingShip {
+                15
+            } else {
+                let capacity = rules.villager_capacity(researched)
+                    + u16::from(
+                        unit.task == UnitTask::Farming
+                            && researched & aoe_protocol::Tech::HeavyPlow.bit() != 0,
+                    );
+                capacity.max(unit.carried.map_or(0, |load| load.amount))
+            };
+            [
+                f64::from(stats.attack),
+                f64::from(stats.melee_armour) + flag(loom),
+                f64::from(stats.pierce_armour) + 2.0 * flag(loom),
+                f64::from(capacity),
+                f64::from(stats.range),
+            ]
+        } else {
+            [0.0; 5]
+        };
         values.extend_from_slice(&[
             f64::from(unit.id.0),
-            unit.kind as u8 as f64,
+            if unit.kind.is_imported() { 1024.0 } else { 0.0 } + f64::from(unit.kind as u8),
             x,
             y,
             flag(selected),
@@ -191,26 +244,20 @@ pub(in super::super) fn update(client: &Client) {
                 Some(aoe_protocol::NativeAction::TrebuchetTransform(_)) => 19.0,
                 _ => unit.task as u8 as f64,
             },
-            resource.map_or(4.0, |kind| kind as u8 as f64),
+            if unit.kind == UnitKind::Monk && super::relics::carries(client, unit.id) {
+                5.0
+            } else {
+                resource.map_or(4.0, |kind| kind as u8 as f64)
+            },
             f64::from(unit.carried.map_or(0, |load| load.amount)),
             f64::from(unit.hp),
             f64::from(unit.max_hp),
-            f64::from(stats.attack),
-            f64::from(stats.melee_armour) + if loom { 1.0 } else { 0.0 },
-            f64::from(stats.pierce_armour) + if loom { 2.0 } else { 0.0 },
+            attack,
+            melee,
+            pierce,
             top,
-            f64::from(if unit.kind == UnitKind::FishingShip {
-                15
-            } else {
-                let researched = p.map_or(0, |p| p.researched);
-                let capacity = crate::building_ui::content::rules().villager_capacity(researched)
-                    + u16::from(
-                        unit.task == UnitTask::Farming
-                            && researched & aoe_protocol::Tech::HeavyPlow.bit() != 0,
-                    );
-                capacity.max(unit.carried.map_or(0, |load| load.amount))
-            }),
-            f64::from(stats.range),
+            capacity,
+            range,
             f64::from(unit.player.0),
             flag(unit.player == owner),
             rendered_colour(client, unit.player, owner),
@@ -221,21 +268,43 @@ pub(in super::super) fn update(client: &Client) {
         if overview && !selected {
             continue;
         }
-        let Some([x, y]) = screen(client, building_center(building), scale, viewport, selected)
-        else {
+        let Some([x, y]) = screen(building_center(building), selected) else {
             continue;
         };
         if !crate::hud_visibility::visible([x, y], y - 48.0, viewport, selected) {
             continue;
         }
+        let garrison = if overview {
+            0.0
+        } else {
+            flag_count(client, building, owner)
+        };
+        let roof = if garrison != 0.0 {
+            client
+                .rendered_frame
+                .building_parts(building.id)
+                .iter()
+                .filter_map(|&part| {
+                    aoe_rendering::scene_building_top(
+                        &client.art,
+                        part,
+                        camera,
+                        (client.last_frame / 100.0) as usize,
+                    )
+                })
+                .reduce(f64::min)
+                .map_or(y - 42.0 * client.camera.zoom, |top| top * scale[1])
+        } else {
+            y
+        };
         values[12] += 1.0;
         values.extend_from_slice(&[
             f64::from(building.id.0),
-            (BUILDING_OFFSET + building.kind as usize) as f64,
+            building_actor_code(building.kind),
             x,
             y,
             flag(selected),
-            if building.training_queue.is_empty() {
+            if building.production_queue.is_empty() {
                 5.0
             } else {
                 6.0
@@ -247,9 +316,9 @@ pub(in super::super) fn update(client: &Client) {
             0.0,
             0.0,
             0.0,
-            y,
-            // Garrisoned occupants (the unit-only `capacity` slot): the map flag.
-            building.garrison.len() as f64,
+            roof,
+            // Map flag in the unit-only capacity slot: -1 is presence only.
+            garrison,
             0.0,
             f64::from(building.player.0),
             flag(building.player == owner),
@@ -261,13 +330,7 @@ pub(in super::super) fn update(client: &Client) {
         if overview && !selected {
             continue;
         }
-        let Some([x, y]) = screen(
-            client,
-            animal.position.as_tiles(),
-            scale,
-            viewport,
-            selected,
-        ) else {
+        let Some([x, y]) = screen(animal.position.as_tiles(), selected) else {
             continue;
         };
         let top = head(animal.id, y);
@@ -305,27 +368,48 @@ pub(in super::super) fn update(client: &Client) {
                 .map_or(0.0, |p| rendered_colour(client, p, owner)),
         ]);
     }
+    for relic in super::relics::ground(client) {
+        let selected = client.selected.units.contains(&relic.id);
+        if overview && !selected {
+            continue;
+        }
+        let Some([x, y]) = screen(relic.position.as_tiles(), selected) else {
+            continue;
+        };
+        if !crate::hud_visibility::visible([x, y], y, viewport, selected) {
+            continue;
+        }
+        let mut actor = [0.0; 19];
+        actor[..6].copy_from_slice(&[
+            f64::from(relic.id.0),
+            RELIC_KIND as f64,
+            x,
+            y,
+            flag(selected),
+            13.0,
+        ]);
+        actor[13] = y;
+        actor[16] = -1.0;
+        values[12] += 1.0;
+        values.extend(actor);
+    }
     let group = client.selected.buildings.len() > 1;
-    let mut producers: Vec<_> = client
-        .village
-        .buildings
-        .iter()
-        .filter(|building| {
-            building.player == owner
-                && if group {
-                    building.hp > 0
-                        && client.selected.has_building(building.id)
-                        && UnitKind::ALL.iter().any(|kind| {
+    // Snapshots and merged building deltas already keep site IDs ordered.
+    let producers = client.village.buildings.iter().filter(|building| {
+        building.player == owner
+            && if group {
+                building.hp > 0
+                    && client.selected.has_building(building.id)
+                    && (!building.production_queue.is_empty()
+                        || UnitKind::ALL.iter().any(|kind| {
                             crate::building_ui::rules(building.kind).trains(*kind as u8)
-                        })
-                } else {
-                    Some(building.id) == client.selected.building_id
-                }
-        })
-        .collect();
-    producers.sort_unstable_by_key(|building| building.id);
+                        }))
+            } else {
+                Some(building.id) == client.selected.building_id
+            }
+    });
     for building in producers {
-        let queue = &building.training_queue;
+        let queue = &building.production_queue;
         let (elapsed, total) = queue.first().map_or((0.0, 0.0), |entry| {
             (entry.progress_ticks as f64, entry.total_ticks as f64)
         });
@@ -336,10 +420,21 @@ pub(in super::super) fn update(client: &Client) {
             elapsed,
             total,
         ]);
-        values.extend(queue.iter().map(|entry| entry.kind as u8 as f64));
+        for entry in queue {
+            let kind = match entry.kind {
+                aoe_protocol::ProductionKind::Unit(unit) => f64::from(unit as u8),
+                aoe_protocol::ProductionKind::Technology(tech) => -1.0 - f64::from(tech as u8),
+            };
+            values.extend([
+                f64::from(entry.id as u32),
+                f64::from((entry.id >> 32) as u32),
+                kind,
+            ]);
+        }
     }
     let details = super::presentation::values(client);
     village_update(&values, map::feedback::connection_label(client), &details);
+    super::relics::update(client);
     super::building_panel::update(client, panel_scale);
     let activity = crate::kingdom_activity::summarize(&client.village.buildings, owner);
     let mut rows = Vec::with_capacity(activity.len() * 5);
@@ -380,4 +475,13 @@ pub(in super::super) fn worker_resource(
     }
     unit.gathering
         .or(unit.hunt_target.map(|_| ResourceKind::Food))
+}
+
+fn building_actor_code(kind: aoe_protocol::BuildingKind) -> f64 {
+    let offset = if kind.is_imported() {
+        1280
+    } else {
+        BUILDING_OFFSET
+    };
+    (offset + kind as usize) as f64
 }

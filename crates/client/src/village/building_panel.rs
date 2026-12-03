@@ -7,18 +7,27 @@ use crate::{
 use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayClientMessage as Message, Tech, UnitKind,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 
 mod catalog;
+mod imported;
+
+thread_local! {
+    static PRICE_RESEARCH: Cell<u128> = const { Cell::new(0) };
+}
 
 #[wasm_bindgen(
-    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); }"
+    inline_js = "export function buildings_update(v, tower) { window.aoeBuildings?.update(v, tower); } export function placement_update(v) { window.aoeBuildings?.preview(v); } export function age_progress_update(age, fraction) { window.aoeBuildings?.ageProgress(age, fraction); } export function buildings_bind(callback, catalog) { window.aoeBuildings.catalog(catalog); window.aoeBuildings.bind(callback); } export function buildings_catalog(catalog) { window.aoeBuildings?.catalog(catalog); }"
 )]
 extern "C" {
     fn buildings_update(v: &[f64], tower: &[f64]);
     fn placement_update(v: &[f64]);
     fn age_progress_update(age: f64, fraction: f64);
+    fn buildings_catalog(catalog: &[f64]);
     #[wasm_bindgen(catch)]
     fn buildings_bind(callback: &js_sys::Function, catalog: &[f64]) -> Result<(), JsValue>;
 }
@@ -33,9 +42,9 @@ pub(super) fn age_research_progress(
     buildings
         .iter()
         .filter(|b| b.player == owner)
-        .filter_map(|b| b.research)
+        .filter_map(|b| b.production_queue.first())
         .find_map(|r| {
-            let age = match r.tech {
+            let age = match r.kind.technology()? {
                 Tech::FeudalAge => 1,
                 Tech::CastleAge => 2,
                 Tech::ImperialAge => 3,
@@ -58,14 +67,23 @@ pub(super) fn update(client: &Client, scale: f64) {
         .players
         .iter()
         .find(|p| p.player == owner(client));
+    let researched = player.map_or(0, |player| player.researched);
+    let price_research = (researched & Tech::Shipwright.bit())
+        | building_ui::content::native_roster()
+            .as_ref()
+            .and_then(|roster| roster.owner())
+            .map_or(0, |seat| seat.price_research(researched));
+    if PRICE_RESEARCH.replace(price_research) != price_research {
+        buildings_catalog(&catalog::values(price_research));
+        imported::update_prices(price_research);
+    }
     let completed = construction::completed(client);
-    // age, selected kind, hp, max hp, construction, food, research kind/progress,
+    // Age, selected kind, HP, max HP, construction, farm food,
     // research availability, build availability and viewport foundations.
-    let mut v = vec![0.0; 8 + Tech::ALL.len()];
+    let mut v = vec![0.0; 6 + Tech::ALL.len()];
     v[1] = -1.0;
     v[4] = 1000.0;
     v[5] = -1.0;
-    v[6] = -1.0;
     if let Some(p) = player {
         v[0] = p.age as u8 as f64;
     }
@@ -76,19 +94,19 @@ pub(super) fn update(client: &Client, scale: f64) {
         v[3] = f64::from(b.max_hp);
         v[4] = f64::from(b.progress_permille);
         v[5] = b.food_remaining.map_or(-1.0, f64::from);
-        if let Some(r) = b.research {
-            v[6] = r.tech as u8 as f64;
-            v[7] = r.progress_ticks as f64 / (r.total_ticks as f64).max(1.0);
-        }
-        for (i, r) in building_ui::content::rules().techs.iter().enumerate() {
+        let queued = client
+            .village
+            .buildings
+            .iter()
+            .filter(|site| site.player == owner(client))
+            .flat_map(|site| site.queued_technologies())
+            .fold(0, |mask, tech| mask | tech.bit());
+        for (i, r) in building_ui::content::menu_rules().techs.iter().enumerate() {
             if r.building != b.kind as u8 {
                 continue;
             }
-            let duplicate = client.village.buildings.iter().any(|b| {
-                b.player == owner(client)
-                    && b.research.is_some_and(|entry| entry.tech as usize == i)
-            });
-            v[8 + i] =
+            let duplicate = queued & (1 << i) != 0;
+            v[6 + i] =
                 availability::research(b, player, owner(client), completed, duplicate, r).number();
         }
     }
@@ -168,9 +186,11 @@ pub(super) fn update(client: &Client, scale: f64) {
     super::garrison::present(client);
     v.extend(super::navy::state(client, scale));
     v.push(f64::from(u8::from(
-        b.is_some_and(|b| !b.training_queue.is_empty())
+        b.and_then(|b| b.production_queue.first())
+            .is_some_and(|entry| entry.kind.unit().is_some())
             && player.is_some_and(|p| p.population_used >= p.population_cap),
     )));
+    imported::update(client, player, b, builders);
     let tower = b.and_then(|b| building_ui::tower_base_defence(b.kind));
     buildings_update(&v, tower.as_ref().map_or(&[][..], |stats| stats.as_slice()));
 }
@@ -230,8 +250,6 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
         && let Some(at) = client.pointer.and_then(|p| construction::origin(client, p))
     {
         let tiles = construction::tiles(client, at).unwrap_or_default();
-        let valid = construction::span_valid(client, kind, &tiles);
-        state.push(f64::from(u8::from(valid)));
         let bridge = kind == aoe_protocol::BuildingKind::Bridge;
         let count = if bridge {
             tiles.len().saturating_sub(2)
@@ -244,9 +262,49 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
                 .zip(tiles.last())
                 .is_some_and(|(&a, &b)| aoe_core::BridgeSpan::new(a, b).is_some());
         let available = geometry && construction::enabled(client, kind, count as u32);
-        let invalid = (0..tiles.len())
-            .filter(|i| !available || !construction::tile_valid(client, kind, &tiles, *i))
-            .count();
+        let footprint = building_ui::rules(kind);
+        let mut invalid = 0;
+        let player = owner(client);
+        let age = client
+            .village
+            .players
+            .iter()
+            .find(|p| p.player == player)
+            .map_or(aoe_protocol::Age::Dark, |p| p.age);
+        for (index, t) in tiles.iter().enumerate() {
+            let legal = available && construction::tile_valid(client, kind, &tiles, index);
+            invalid += usize::from(!legal);
+            let position = [
+                f64::from(t.x) + f64::from(footprint.side) / 2.0,
+                f64::from(t.y) + f64::from(footprint.depth) / 2.0,
+            ];
+            let body = aoe_rendering::SceneUnit {
+                kind: if bridge {
+                    building_ui::bridge_piece(&tiles, index)
+                } else {
+                    aoe_rendering::SceneUnitKind::building(building_ui::age_sprite_slot(
+                        kind, 1000, false, age,
+                    ) as u8)
+                },
+                id: aoe_core::EntityId((1 << 31) + index as u32),
+                position,
+                visual: aoe_rendering::SceneUnitVisual::new(false)
+                    .with_player(Some(player), player, client.team_colour, false)
+                    .with_ghost(legal),
+                facing: if kind.is_wall() {
+                    building_ui::wall_frame(*t, |p| {
+                        index.checked_sub(1).and_then(|i| tiles.get(i)) == Some(&p)
+                            || tiles.get(index + 1) == Some(&p)
+                    })
+                } else {
+                    0
+                },
+                elevation_meters: map::elevation_at_world(client, position) as f32,
+            };
+            units.push(map::scene::preview_building(client, player, kind, body).unwrap_or(body));
+        }
+        let valid = count > 0 && invalid == 0;
+        state.push(f64::from(u8::from(valid)));
         let reason = if !bridge || valid {
             0
         } else if tiles.len() < 2 {
@@ -269,43 +327,6 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
             6
         };
         state.extend([tiles.len() as f64, invalid as f64, f64::from(reason)]);
-        let age = client
-            .village
-            .players
-            .iter()
-            .find(|p| p.player == owner(client))
-            .map_or(aoe_protocol::Age::Dark, |p| p.age);
-        for (index, t) in tiles.iter().enumerate() {
-            let position = [
-                f64::from(t.x) + f64::from(kind.side()) / 2.0,
-                f64::from(t.y) + f64::from(kind.depth()) / 2.0,
-            ];
-            units.push(aoe_rendering::SceneUnit {
-                kind: if bridge {
-                    building_ui::bridge_piece(&tiles, index)
-                } else {
-                    aoe_rendering::SceneUnitKind::building(building_ui::age_sprite_slot(
-                        kind, 1000, false, age,
-                    ) as u8)
-                },
-                id: aoe_core::EntityId((1 << 31) + index as u32),
-                position,
-                visual: aoe_rendering::SceneUnitVisual::new(false)
-                    .with_player(
-                        Some(owner(client)),
-                        owner(client),
-                        client.team_colour,
-                        false,
-                    )
-                    .with_ghost(available && construction::tile_valid(client, kind, &tiles, index)),
-                facing: if kind.is_wall() {
-                    building_ui::wall_frame(*t, |p| tiles.contains(&p))
-                } else {
-                    0
-                },
-                elevation_meters: map::elevation_at_world(client, position) as f32,
-            });
-        }
     }
     placement_update(&state);
 }
@@ -313,11 +334,24 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
 // All menu controls, portraits and idle buttons enter through this callback.
 #[inline(never)]
 pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
-    let callback =
-        Closure::<dyn FnMut(u32, u32, u32, u32)>::new(move |action, code, target, lots| {
-            menu_order(&mut shared.borrow_mut(), action, code, target, lots);
-        });
-    buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values())?;
+    let callback = Closure::<dyn FnMut(u32, u32, u32, u32, u32)>::new(
+        move |action, code, target, lots, shift| {
+            let mut client = shared.borrow_mut();
+            if action == 25 {
+                let entry_id = (u64::from(lots) << 32) | u64::from(code);
+                super::production::cancel(
+                    &mut client,
+                    aoe_core::EntityId(target),
+                    entry_id,
+                    shift != 0,
+                );
+            } else {
+                menu_order(&mut client, action, code, target, lots);
+            }
+        },
+    );
+    buildings_bind(callback.as_ref().unchecked_ref(), &catalog::values(0))?;
+    imported::install_catalog();
     callback.forget();
     Ok(())
 }
@@ -332,13 +366,19 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (0, code) if code as usize == research_end + 4 => super::automation::toggle(client),
         (0 | 2, _) => selected_building_order(client, action, code as usize),
         (1, _) => {
-            if let Some(&kind) = UnitKind::ALL.get(code as usize) {
+            if let Some(kind) = u8::try_from(code).ok().and_then(UnitKind::from_code) {
                 super::production::train(client, kind, lots == 5);
             }
         }
+        (26, _) if let Ok(code) = u8::try_from(code) => imported::research(client, code),
+        (27, _)
+            if let Some(kind) = u8::try_from(code).ok().and_then(BuildingKind::from_code)
+                && kind.is_imported() =>
+        {
+            construction::arm(client, kind)
+        }
         (3, 1) => super::orders::stop(client),
         (3, 2) => arm_move(client, "move"),
-        (3, 3) => super::orders::cancel_training(client),
         (3, 4) => super::orders::delete(client),
         (4, _) => super::navy::arm_unload(client),
         (5, _) => super::orders::formation(client, code),
@@ -363,6 +403,8 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (9 | 10, _) => super::steward::general_command(client, action, code),
         (11, _) => construction::cancel(client),
         (12 | 13, _) => far_commerce_order(client, action, code as usize, target, lots),
+        (20, _) => super::relics::menu_action(client, code),
+        (21..=24, _) => super::diplomacy::command(client, action, code, target, lots),
         (19, _) => super::production::here::order(client, code as usize, lots),
         (14, _) => {
             if let Some((id, position)) = client
@@ -387,6 +429,12 @@ fn menu_order(client: &mut Client, action: u32, code: u32, target: u32, lots: u3
         (18, 0..=4) => super::steward::menu_order(client, code),
         _ => (),
     }
+}
+
+pub(in super::super) fn refresh_catalog() {
+    PRICE_RESEARCH.set(0);
+    buildings_catalog(&catalog::values(0));
+    imported::install_catalog();
 }
 
 fn arm_move(client: &mut Client, mode: &str) {
@@ -417,10 +465,6 @@ fn selected_building_order(client: &mut Client, action: u32, code: usize) {
             tech: Tech::ALL[i - build_count],
         },
         (0, i) if i == research_end => Message::CancelConstructionOrder {
-            sequence,
-            building_id,
-        },
-        (0, i) if i == research_end + 1 => Message::CancelResearch {
             sequence,
             building_id,
         },

@@ -72,12 +72,7 @@ impl GameWorld {
                 );
             }
             // Already known to sit out: banked without asking again.
-            for &leader in &resting {
-                if let Some(group) = self.formations.get(&leader) {
-                    self.group_work.members(group.members.len() as u64);
-                }
-                self.bank_group_rest(leader);
-            }
+            self.bank_resting_groups(&resting);
         }
         movers.retain(|&id| !self.park_unseen(id, true));
         scratch.group_phase = true;
@@ -119,8 +114,11 @@ impl GameWorld {
                 group.anchor = group.destination;
                 group.progress = group.path.end();
             }
-            if self.units[self.lookup[&leader]].order.is_none()
-                && group.breach.is_none_or(|id| self.building(id).is_none())
+            let carrier = &self.units[self.lookup[&leader]];
+            if carrier.order.is_none()
+                && group
+                    .breach
+                    .is_none_or(|id| !self.breach_still_blocks(carrier.state.player, id))
             {
                 // A member on a detour or still short of its give-up is not done:
                 // settling would stop the rejoin and retries that finish it.

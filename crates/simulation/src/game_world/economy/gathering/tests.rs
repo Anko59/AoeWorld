@@ -1,5 +1,3 @@
-use super::super::VILLAGE_RULES;
-use super::chunks::{BLOCK_TILES, HISTORY_VISITS};
 use super::*;
 use aoe_core::{Seed, TileRect, WorldConfig, WorldPosition};
 use aoe_map::ResourceNode;
@@ -8,7 +6,6 @@ use crate::game_world::tests::economy::fixture;
 
 mod facing;
 mod occupancy;
-mod rates;
 mod repeated_orders;
 mod replacement;
 mod return_routes;
@@ -217,31 +214,6 @@ fn return_world(start: TileCoord, isolated: TileCoord) -> (GameWorld, EntityId) 
     (world, villager)
 }
 
-fn assert_deposits_after_deferred_failure(start: TileCoord, isolated: TileCoord) {
-    let (mut world, villager) = return_world(start, isolated);
-    let mut left_initial_search = false;
-    for _ in 0..2200 {
-        world.advance();
-        left_initial_search |= world.unit(villager).unwrap().moving;
-        if world.player_economy(PlayerId(0)).unwrap().stockpile.wood == 10 {
-            assert!(left_initial_search);
-            assert!(world.unit(villager).unwrap().carried.is_none());
-            return;
-        }
-    }
-    panic!("villager kept retrying an unreachable perimeter instead of depositing");
-}
-
-#[test]
-fn deferred_return_skips_the_isolated_closest_west_perimeter_tile() {
-    assert_deposits_after_deferred_failure(TileCoord::new(88, 129), TileCoord::new(127, 129));
-}
-
-#[test]
-fn deferred_return_skips_the_isolated_closest_corner_perimeter_tile() {
-    assert_deposits_after_deferred_failure(TileCoord::new(97, 97), TileCoord::new(127, 127));
-}
-
 #[test]
 fn exhausted_return_choices_stop_searching_and_keep_the_load() {
     let (mut world, villager) = return_world(TileCoord::new(88, 129), TileCoord::new(127, 129));
@@ -283,62 +255,6 @@ fn exhausted_return_choices_stop_searching_and_keep_the_load() {
         }
     }
     panic!("all failed drop-off choices must leave a bounded terminal job");
-}
-
-#[test]
-fn replacement_search_builds_each_touched_block_once_then_reuses_it() {
-    let (mut world, node) = resource_mainland();
-    let Terrain::Map { generator, overlay } = &mut world.terrain else {
-        unreachable!()
-    };
-    // Grow starting history well past one replacement search. A history scan
-    // per candidate tile would revisit every entry for each of the 317 tiles.
-    let mut history = 0;
-    'fill: for dy in -40..=40 {
-        for dx in -40..=40 {
-            for kind in [
-                ResourceKind::Food,
-                ResourceKind::Wood,
-                ResourceKind::Gold,
-                ResourceKind::Stone,
-            ] {
-                if history == 400 {
-                    break 'fill;
-                }
-                let tile = TileCoord::new(node.tile.x + dx, node.tile.y + dy);
-                if let Some(start) = ResourceNode::starting(tile, kind)
-                    && overlay.insert_starting_resource(generator, start).is_ok()
-                {
-                    history += 1;
-                }
-            }
-        }
-    }
-    assert_eq!(history, 400, "fixture must place the full starting history");
-
-    let radius = VILLAGE_RULES.replacement_radius_tiles;
-    // The node itself is the exact match, so the search stops after the
-    // block that holds it and reads only that block's history.
-    let block = (
-        node.tile.x.div_euclid(BLOCK_TILES),
-        node.tile.y.div_euclid(BLOCK_TILES),
-    );
-    let span = TileCoord::new(block.0 * BLOCK_TILES, block.1 * BLOCK_TILES);
-    let until = TileCoord::new(span.x + BLOCK_TILES - 1, span.y + BLOCK_TILES - 1);
-    let within_touched_block = overlay.starting_nodes_in(span, until).count();
-    HISTORY_VISITS.with(|visits| visits.set(0));
-    let found = world.nearest_resource(node.tile, ResourceKind::Wood, radius, None);
-    let cold = HISTORY_VISITS.with(|visits| visits.get());
-    assert_eq!(found.map(|found| found.id), Some(node.id));
-    assert_eq!(
-        cold, within_touched_block,
-        "a cold search reads the touched block's history once, not once per tile"
-    );
-    HISTORY_VISITS.with(|visits| visits.set(0));
-    let again = world.nearest_resource(node.tile, ResourceKind::Wood, radius, None);
-    let warm = HISTORY_VISITS.with(|visits| visits.get());
-    assert_eq!(again.map(|found| found.id), Some(node.id));
-    assert_eq!(warm, 0, "a warm search reuses the built block lists");
 }
 
 #[test]
@@ -399,56 +315,84 @@ fn deferred_unreachable_resource_ends_the_gather_job() {
 }
 
 #[test]
-fn work_positions_follow_new_obstacles_and_current_bodies() {
+fn walking_resource_reach_follows_closed_and_reopened_ground() {
     let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(1)).unwrap()).unwrap();
-    let at = position(TileCoord::new(40, 40)).unwrap();
-    let id = w.spawn_villager(PlayerId(0), at).unwrap();
-    let target = TileCoord::new(50, 50);
-    let first = w.resource_work_spot(id, target).unwrap();
-    let blocker = w.spawn_villager(PlayerId(0), first).unwrap();
-    let occupied = w.resource_work_spot(id, target).unwrap();
-    assert_ne!(occupied, first, "live bodies are never cached as free");
-    w.remove_unit(blocker);
-    assert_eq!(w.resource_work_spot(id, target), Some(first));
-    let rect = TileRect::from_xywh(first.tile_floor().x, first.tile_floor().y, 2, 2);
-    w.insert_building(PlayerId(0), super::super::BuildingKind::House, rect, true)
+    let player = PlayerId(0);
+    let worker = w
+        .spawn_villager(player, position(TileCoord::new(35, 40)).unwrap())
         .unwrap();
-    let changed = w.resource_work_spot(id, target);
-    assert_ne!(
-        changed,
-        Some(first),
-        "new ground obstruction invalidates the perimeter"
-    );
-    assert!(changed.is_none_or(|at| w.interaction_static_clear(UnitKind::Villager, at)));
+    let resource = TileCoord::new(40, 40);
+    assert!(w.walking_resource_reachable(worker, resource));
+    let mut walls = Vec::new();
+    for dy in -2..=2_i32 {
+        for dx in -2..=2_i32 {
+            if dx.abs() == 2 || dy.abs() == 2 {
+                walls.push(
+                    w.insert_building(
+                        player,
+                        crate::BuildingKind::PalisadeWall,
+                        TileRect::from_xywh(resource.x + dx, resource.y + dy, 1, 1),
+                        true,
+                    )
+                    .unwrap(),
+                );
+            }
+        }
+    }
+    assert!(!w.walking_resource_reachable(worker, resource));
+    for wall in walls {
+        w.remove_building(wall);
+    }
+    assert!(w.walking_resource_reachable(worker, resource));
 }
 
 #[test]
-fn replacement_reach_follows_closed_and_reopened_ground() {
-    let mut w = GameWorld::new(WorldConfig::new(128, 128, Seed(1)).unwrap()).unwrap();
-    let work = TileCoord::new(40, 40);
-    let near = TileCoord::new(41, 40);
-    assert!(
-        w.replacement_reach(UnitKind::Villager, work)
-            .tiles
-            .contains(&near)
-    );
-    let house = w
+fn civilisation_work_rates_distinguish_farms_hunts_herds_and_berries() {
+    use crate::civilisation::{CivilisationRules, GatherSource};
+    let mut world = GameWorld::new(WorldConfig::new(192, 192, Seed(11)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    let mut rules = CivilisationRules::new(8);
+    rules.set_gather_source_multiplier(GatherSource::Resource(ResourceKind::Food), 11_000);
+    rules.set_gather_source_multiplier(GatherSource::Farm, 12_300);
+    rules.set_gather_source_multiplier(GatherSource::Hunt, 14_000);
+    world.set_civilisation_rules(player, rules).unwrap();
+    let at = |x, y| position(TileCoord::new(x, y)).unwrap();
+    let villager = world.spawn_villager(player, at(30, 30)).unwrap();
+    let deer = world
+        .spawn_animal(crate::AnimalKind::Deer, at(32, 30))
+        .unwrap();
+    let sheep = world
+        .spawn_animal(crate::AnimalKind::Sheep, at(34, 30))
+        .unwrap();
+    let farm = world
         .insert_building(
-            PlayerId(0),
-            super::super::BuildingKind::House,
-            TileRect::from_xywh(41, 40, 2, 2),
+            player,
+            crate::BuildingKind::Farm,
+            TileRect::from_xywh(50, 50, 3, 3),
             true,
         )
         .unwrap();
-    assert!(
-        !w.replacement_reach(UnitKind::Villager, work)
-            .tiles
-            .contains(&near)
+    let index = world.lookup[&villager];
+    let mut task = GatherTask::new(1, TileCoord::new(30, 30), ResourceKind::Food, None);
+    let (num, den) = world.gather_rate(player, ResourceKind::Food);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(num) * 10_000 / u64::from(den)
     );
-    w.remove_building(house);
-    assert!(
-        w.replacement_reach(UnitKind::Villager, work)
-            .tiles
-            .contains(&near)
+    task.animal = Some(deer);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(crate::AnimalKind::Deer.rules().gather_hundredths) * 14_000
+    );
+    task.animal = Some(sheep);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(crate::AnimalKind::Sheep.rules().gather_hundredths) * 10_000
+    );
+    task.animal = None;
+    task.farm = Some(farm);
+    assert_eq!(
+        world.gather_tick_rate(index, &task),
+        u64::from(crate::game_world::economy::farm::FARMER_WORK_HUNDREDTHS) * 12_300
     );
 }

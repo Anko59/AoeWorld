@@ -18,10 +18,10 @@ pub(super) fn building(id: usize) -> GameplayBuildingState {
         max_hp: 2400,
         los: 8,
         food_remaining: None,
-        research: None,
-        training_queue: vec![],
+
+        production_queue: vec![],
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -77,6 +77,8 @@ fn rich_player(researched: u128) -> aoe_protocol::GameplayPlayerState {
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: Default::default(),
     }
 }
@@ -121,8 +123,9 @@ fn training_buttons_allow_fifteen_entries_with_housing() {
             .number(),
             1.0
         );
-        b.training_queue.push(aoe_protocol::TrainingState {
-            kind: aoe_protocol::UnitKind::Villager,
+        b.production_queue.push(aoe_protocol::ProductionState {
+            id: 1,
+            kind: aoe_protocol::ProductionKind::Unit(aoe_protocol::UnitKind::Villager),
             progress_ticks: 0,
             total_ticks: 500,
         });
@@ -135,7 +138,7 @@ fn training_buttons_allow_fifteen_entries_with_housing() {
             aoe_protocol::UnitKind::Villager
         )
         .number(),
-        10.0
+        crate::building_ui::availability::Availability::QueueFull.number()
     );
 }
 
@@ -247,9 +250,10 @@ fn training_buttons_allow_queues_at_or_above_population_space() {
 #[wasm_bindgen_test]
 fn age_progress_follows_only_the_owners_age_research_on_any_building() {
     use super::super::building_panel::age_research_progress as progress;
-    use aoe_protocol::{ResearchState, Tech};
-    let research = |tech, done, total| ResearchState {
-        tech,
+    use aoe_protocol::{ProductionKind, ProductionState, Tech};
+    let research = |tech, done, total| ProductionState {
+        id: 1,
+        kind: ProductionKind::Technology(tech),
         progress_ticks: done,
         total_ticks: total,
     };
@@ -257,13 +261,13 @@ fn age_progress_follows_only_the_owners_age_research_on_any_building() {
     let mut mill = building(2);
     assert_eq!(progress(&[centre.clone(), mill.clone()], PlayerId(0)), None);
     // Ordinary technologies are not age-ups.
-    mill.research = Some(research(Tech::Loom, 10, 20));
+    mill.production_queue = vec![research(Tech::Loom, 10, 20)];
     assert_eq!(progress(&[mill.clone()], PlayerId(0)), None);
-    centre.research = Some(research(Tech::CastleAge, 30, 120));
+    centre.production_queue = vec![research(Tech::CastleAge, 30, 120)];
     let list = [mill.clone(), centre.clone()];
     assert_eq!(progress(&list, PlayerId(0)), Some((2, 0.25)));
     // An opponent's age-up and a zero-length research never leak through.
     assert_eq!(progress(&list, PlayerId(1)), None);
-    centre.research = Some(research(Tech::ImperialAge, 5, 0));
+    centre.production_queue = vec![research(Tech::ImperialAge, 5, 0)];
     assert_eq!(progress(&[centre], PlayerId(0)), Some((3, 1.0)));
 }

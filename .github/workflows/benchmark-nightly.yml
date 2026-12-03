@@ -1,0 +1,147 @@
+name: AoeWorld nightly benchmark game
+
+# The nightly benchmark game of #1109 step 5 (docs/scale/benchmark-stages.md). Every night it plans the place
+# of the day (gates/benchmark/pool.json) and the key of the game code on `dev`. It plays only when no game of
+# that key on that place is stored yet (the key covers the game code and gates/benchmark/stages.json), so a night with no game-code merge costs one small job. The game runs
+# as a chain of at most four legs of six hours (benchmark-leg.yml); the stage lists go to the Actions cache
+# under that key, where pull requests find them (step 6), and the summary job writes the morning summary.
+on:
+  schedule:
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-nightly
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      place: ${{ steps.plan.outputs.place }}
+      package_hash: ${{ steps.plan.outputs.package_hash }}
+      key: ${{ steps.plan.outputs.key }}
+      sha: ${{ steps.plan.outputs.sha }}
+      stored: ${{ steps.stored.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: dev, persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - { id: plan, run: make benchmark-nightly-plan }
+      - id: stored
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          # The same paths as the save of `summary`: a cache entry is found only by its own paths.
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ steps.plan.outputs.place }}-${{ steps.plan.outputs.key }}
+          lookup-only: true
+  leg-1:
+    needs: plan
+    if: needs.plan.outputs.stored != 'true'
+    permissions: { contents: write }
+    uses: ./.github/workflows/benchmark-leg.yml
+    with: { leg: 1, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
+  leg-2:
+    needs: [plan, leg-1]
+    if: needs.leg-1.outputs.done != 'true'
+    permissions: { contents: write }
+    uses: ./.github/workflows/benchmark-leg.yml
+    with: { leg: 2, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
+  leg-3:
+    needs: [plan, leg-2]
+    if: needs.leg-2.outputs.done != 'true'
+    permissions: { contents: write }
+    uses: ./.github/workflows/benchmark-leg.yml
+    with: { leg: 3, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
+  leg-4:
+    needs: [plan, leg-3]
+    if: needs.leg-3.outputs.done != 'true'
+    permissions: { contents: write }
+    uses: ./.github/workflows/benchmark-leg.yml
+    with: { leg: 4, place: "${{ needs.plan.outputs.place }}", package_hash: "${{ needs.plan.outputs.package_hash }}", sha: "${{ needs.plan.outputs.sha }}" }
+  summary:
+    needs: [plan, leg-1, leg-2, leg-3, leg-4]
+    if: always() && needs.plan.outputs.stored != 'true' && needs.leg-1.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # The map is fetched from the draft release, listed only to a token that can push; nothing is pushed.
+    permissions:
+      contents: write
+    steps:
+      # The commit the plan read: `dev` may have moved during the hours of the legs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: .cache/benchmark/stages
+          key: benchmark-chain-${{ github.run_id }}-4
+          restore-keys: benchmark-chain-${{ github.run_id }}-
+      - run: make benchmark-nightly-summary
+      # The stored entry carries the place's map: pull requests read lists and map from the cache alone.
+      - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
+        run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ needs.plan.outputs.place }} --package-hash ${{ needs.plan.outputs.package_hash }}"
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+  spread:
+    # How far each stage row moves by chance on the lists of the night (#1109 step 11b): every stage at six
+    # seeds, written beside the lists, saved as a newer entry so pull requests restore lists, map and spread.
+    # After the two browser jobs, not beside them: the night holds at most two runner slots at a time.
+    needs: [plan, summary, browser]
+    if: always() && needs.summary.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      # The summary saves the entry only for a finished game: a night that ended on a checkpoint has none.
+      - id: restore
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+      - if: steps.restore.outputs.cache-hit == 'true'
+        run: make benchmark-spread
+      - if: steps.restore.outputs.cache-hit == 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}-spread
+  browser:
+    # Every night (#1109 step 8): the browser frame benchmark in Chromium and Firefox over the newest stored map,
+    # with CI's generated art. Its numbers go to the run page only: no map, list or picture leaves the runner.
+    needs: [plan, summary]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { browser: [chromium, firefox] } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-
+          restore-keys: benchmark-stages-
+      - if: hashFiles('.cache/benchmark/map/*.json') != ''
+        run: make client-frame-bench CLIENT_FRAME_BENCH_ARGS="--browser ${{ matrix.browser }} --package-directory .cache/benchmark/map --summary reports/browser-nightly/${{ matrix.browser }}.json"

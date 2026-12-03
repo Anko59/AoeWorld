@@ -11,99 +11,45 @@ fn phase<T>(name: &str, operation: impl FnOnce() -> Result<T>) -> Result<T> {
     result
 }
 
-/// Clippy arguments when compilation is required. A tests-only index may
-/// hold red tests written before the code they name (test-first), so its
-/// test targets are left to the product commit; every other scope, and any
-/// index touching a non-test file, checks every target.
-pub(super) fn clippy_args(kind: &Kind, staged: &[String]) -> Vec<&'static str> {
-    let tests_only = matches!(kind, Kind::Index)
-        && !staged.is_empty()
-        && staged.iter().all(|path| crate::agents::is_test_path(path));
-    let mut args = vec!["clippy", "--workspace"];
-    if tests_only {
-        println!("pre-commit: tests-only index; test targets are checked by the next commit");
-    } else {
-        args.push("--all-targets");
+/// One step of the static checks.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Step {
+    Fmt,
+    Structure,
+    Architecture,
+    Docs,
+    Clippy,
+    WasmCheck,
+}
+
+/// The steps a run executes. The first four compile nothing; clippy and the wasm check, which
+/// compile the workspace, run only when `compile` (CI's `checks` leg, `make preflight`). The
+/// commit hook never compiles: CI does, and an agent runs `make lint` when it wants to know first.
+pub(super) fn steps(compile: bool) -> Vec<Step> {
+    let mut steps = vec![Step::Fmt, Step::Structure, Step::Architecture, Step::Docs];
+    if compile {
+        steps.extend([Step::Clippy, Step::WasmCheck]);
     }
-    args.extend(["--locked", "--", "-D", "warnings"]);
-    args
+    steps
 }
 
-/// Use the existing conservative suite classifier on the captured index paths.
-/// Instructions, unknown paths, mixed changes and non-Markdown data keep clippy.
-pub(super) fn docs_only(
-    kind: &Kind,
-    paths: &[String],
-    registry: &crate::gates::registry::Registry,
-) -> bool {
-    matches!(kind, Kind::Index)
-        && !paths.is_empty()
-        && paths.iter().all(|path| path.ends_with(".md"))
-        && registry
-            .classify(paths)
-            .suites
-            .iter()
-            .all(|suite| matches!(suite.as_str(), "docs" | "static"))
+pub(super) fn clippy_args() -> Vec<&'static str> {
+    vec![
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings",
+    ]
 }
 
-pub(super) fn skip_compilers(snapshot: &Snapshot) -> Result<bool> {
-    if snapshot.identity.kind != Kind::Index {
-        return Ok(false);
-    }
-    snapshot.run_checked(|root| {
-        let registry = crate::gates::registry::Registry::load(root)?;
-        if !docs_only(&snapshot.identity.kind, &snapshot.paths, &registry) {
-            return Ok(false);
-        }
-        let raw = git_at(
-            &snapshot.source,
-            Some(&snapshot.source_index),
-            &[
-                "diff",
-                "--cached",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-renames",
-                "--raw",
-                "-z",
-                &snapshot.identity.source_head,
-                "--",
-            ],
-            None,
-        )?;
-        let fields: Vec<_> = raw.split(|byte| *byte == 0).collect();
-        if fields.last() != Some(&&b""[..]) || fields.len() != snapshot.paths.len() * 2 + 1 {
-            return Ok(false);
-        }
-        let mut paths = Vec::new();
-        for pair in fields[..fields.len() - 1].as_chunks::<2>().0 {
-            let Ok(header) = std::str::from_utf8(pair[0]) else {
-                return Ok(false);
-            };
-            let parts: Vec<_> = header.split_ascii_whitespace().collect();
-            if parts.len() != 5
-                || !matches!(
-                    (parts[0], parts[1], parts[4]),
-                    (":000000", "100644", "A") | (":100644", "100644", "M")
-                )
-            {
-                return Ok(false);
-            }
-            let Ok(path) = std::str::from_utf8(pair[1]) else {
-                return Ok(false);
-            };
-            paths.push(path.to_owned());
-        }
-        paths.sort();
-        Ok(paths == snapshot.paths)
-    })
-}
-
-pub(super) fn run(source: &Path, kind: Kind) -> Result<()> {
+/// Runs `steps(compile)` on the snapshot of `kind`.
+pub(super) fn run(source: &Path, kind: Kind, compile: bool) -> Result<()> {
     let source = fs::canonicalize(source)?;
     let snapshot = phase("index/export", || Snapshot::prepare(&source, kind))?;
-    let clippy = clippy_args(&snapshot.identity.kind, &snapshot.paths);
-    let skip = phase("scope selection", || skip_compilers(&snapshot))?;
+    let clippy = clippy_args();
     let home = crate::process::cargo_cache::home(&source)?;
     let home = home.to_str().ok_or("non-UTF-8 Cargo cache path")?;
     let target = source.join("target");
@@ -137,26 +83,28 @@ pub(super) fn run(source: &Path, kind: Kind) -> Result<()> {
             Ok(())
         })
     };
-    for args in crate::format_invocations(true) {
-        cargo("fmt", &args, 120)?;
-    }
-    checked("structure", &|root| {
-        crate::policy::structure(root).map_err(|error| error.into())
-    })?;
-    checked("architecture", &|root| {
-        crate::architecture::check_with_source(root, &source)
-    })?;
-    checked("docs", &crate::gates::docs_check)?;
-    if skip {
-        println!(
-            "pre-commit: documentation-only additions and edits; compiler checks remain in CI"
-        );
-    } else {
-        cargo("clippy native", &clippy, 600)?;
-        // Tests-only indexes also leave red wasm test targets to the next commit.
-        if clippy.contains(&"--all-targets") {
-            cargo("wasm check", &crate::native::wasm_check_args(), 600)?;
+    for step in steps(compile) {
+        match step {
+            Step::Fmt => {
+                for args in crate::format_invocations(true) {
+                    cargo("fmt", &args, 120)?;
+                }
+            }
+            Step::Structure => checked("structure", &|root| {
+                crate::policy::structure(root).map_err(|error| error.into())
+            })?,
+            Step::Architecture => checked("architecture", &|root| {
+                crate::architecture::check_with_source(root, &source)
+            })?,
+            Step::Docs => checked("docs", &crate::gates::docs_gate)?,
+            Step::Clippy => cargo("clippy native", &clippy, 600)?,
+            Step::WasmCheck => cargo("wasm check", &crate::native::wasm_check_args(), 600)?,
         }
+    }
+    if !compile {
+        println!(
+            "static checks: nothing compiled here; clippy, the wasm check and the tests run in CI (make lint to run clippy by hand)"
+        );
     }
     println!(
         "static input: {}",

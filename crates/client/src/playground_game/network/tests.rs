@@ -34,7 +34,7 @@ fn incoming_frames_reject_text_and_oversize_before_copying_to_wasm() {
     let oversized = js_sys::ArrayBuffer::new(aoe_protocol::GAMEPLAY_MAX_MESSAGE as u32 + 1);
     assert!(incoming_bytes(oversized.as_ref()).is_err());
     let buffer = js_sys::ArrayBuffer::new(3);
-    Uint8Array::new(&buffer).copy_from(&[1, 2, 3]);
+    js_sys::Uint8Array::new(&buffer).copy_from(&[1, 2, 3]);
     assert_eq!(incoming_bytes(buffer.as_ref()).unwrap(), [1, 2, 3]);
 }
 
@@ -96,4 +96,41 @@ fn a_large_native_volley_keeps_each_live_effect_until_it_expires() {
     assert_eq!(village.projectile_particles.len(), shots.len());
     super::lifecycle::record_shots(&mut village, &[], 60, 20);
     assert!(village.projectile_particles.is_empty());
+}
+
+#[wasm_bindgen_test]
+fn a_fog_revision_with_unchanged_pixels_refutes_animals_missing_from_the_new_view() {
+    use aoe_core::{EntityId, Tick, TileCoord, TileRect, WorldPosition};
+    use aoe_protocol::{AnimalKind, AnimalState, AnimalTask, FogState};
+
+    let tile = TileCoord::new(8, 8);
+    let state = |revision| FogState {
+        revision,
+        tick: Tick(revision),
+        region: TileRect::from_xywh(tile.x, tile.y, 1, 1),
+        tiles: vec![2],
+        overview: vec![],
+        disabled: false,
+    };
+    let mut fog = crate::fog::Fog::default();
+    let mut village = super::village::Village::default();
+    assert!(fog.apply(state(1)));
+    village.remember_animals(vec![AnimalState {
+        id: EntityId(21),
+        kind: AnimalKind::Deer,
+        owner: None,
+        hp: 5,
+        position: WorldPosition::from_tile_center(tile).unwrap(),
+        task: AnimalTask::Idle,
+        food_remaining: 140,
+        target: None,
+        facing: 0,
+        moving: false,
+        death_tick: None,
+    }]);
+    village.animal_revision = 2;
+    village.remember_animals(Vec::new());
+
+    assert!(!sightings::sync_fog(&mut village, &mut fog, state(2)));
+    assert_eq!(village.animal_sightings.entries().count(), 0);
 }

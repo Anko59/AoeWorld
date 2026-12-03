@@ -166,7 +166,7 @@ impl Decoder {
     }
 }
 
-fn merge(parts: &[Planes]) -> Result<Planes, Error> {
+pub(super) fn merge(parts: &[Planes]) -> Result<Planes, Error> {
     let left = parts.iter().map(|p| -p.hotspot_x).min().unwrap_or(0);
     let top = parts.iter().map(|p| -p.hotspot_y).min().unwrap_or(0);
     let right = parts

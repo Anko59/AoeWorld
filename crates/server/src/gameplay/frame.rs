@@ -109,6 +109,7 @@ pub(super) struct Lens {
     pub viewer: PlayerId,
     pub primary: EntityId,
     pub region: TileRect,
+    pub watch_towns: bool,
 }
 #[derive(Default)]
 pub(super) struct Scratch {
@@ -318,8 +319,8 @@ impl UnitFrame {
     }
 
     /// The units a session sees this tick, as slots sorted by id: whatever
-    /// stands in its region and is visible to its viewer, plus the viewer's
-    /// own economy (or just the primary unit of a population-only world).
+    /// stands in its region and is visible to its viewer, plus owned units
+    /// and the visible contacts around a Rust AI's towns.
     pub(super) fn current(
         &self,
         world: &GameWorld,
@@ -335,7 +336,10 @@ impl UnitFrame {
             .map(|own| &own.keys);
         let own_len = own.map_or(0, BTreeSet::len);
         // A complete list already holds every unit the viewer owns.
-        let own_complete = economy && own_len <= MAX_SUBSCRIBED_UNITS;
+        let remaining = MAX_SUBSCRIBED_UNITS
+            .checked_sub(own_len)
+            .filter(|_| economy);
+        let own_complete = remaining.is_some();
         let Scratch { ids, keys } = scratch;
         ids.clear();
         keys.clear();
@@ -359,6 +363,21 @@ impl UnitFrame {
         keys.sort_unstable();
         // The primary unit may already be in the region scan.
         keys.dedup();
+        if lens.watch_towns
+            && let Some(remaining) = remaining
+        {
+            let limit = remaining.saturating_sub(keys.len());
+            let contacts =
+                super::fanout::defence::contacts(world, lens.viewer, lens.region, ids, limit);
+            if !contacts.is_empty() {
+                keys.extend(
+                    contacts.into_iter().filter_map(|unit| {
+                        self.index.get(&unit.id).map(|&slot| key(unit.id, slot))
+                    }),
+                );
+                keys.sort_unstable();
+            }
+        }
         let mut slots = Vec::with_capacity(keys.len() + own_len);
         let (mut a, mut b) = (keys.iter().peekable(), own.into_iter().flatten().peekable());
         loop {

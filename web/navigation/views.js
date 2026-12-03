@@ -1,7 +1,8 @@
+import { combatStatistics } from '/interface/combat-statistics.js';
 import { ARMY_FIELDS } from '/navigation/tokens.js';
 import { icon, entityIcon } from '/interface/ui-art.js';
 // Camera bookmarks live for this world. Gameplay targets come only from the
-// authorized army reports and actual damage events, never inferred threats.
+// authorized army reports and the minimap's alerts, never inferred threats.
 export function initViews(jump) {
   const nav = document.createElement('nav');
   nav.id = 'strategic-views'; nav.hidden = true;
@@ -10,6 +11,7 @@ export function initViews(jump) {
     <button type="button" class="dock-btn" data-alert disabled aria-label="Last alert Space" title="Last alert (Space)">${icon('commands', 'attack', 'soldier')}<kbd>␣</kbd></button>
     <button type="button" class="dock-btn" data-army disabled aria-label="Largest army End" title="Largest army (End)">${entityIcon('General')}<kbd>End</kbd></button>
     ${[1, 2, 3, 4].map(n => `<button type="button" class="dock-btn dock-slot" data-view="${n - 1}" aria-label="View ${n}" title="Empty · click to save this view (Ctrl+F${n}); recall with Shift+F${n}">${n}<kbd>F${n}</kbd></button>`).join('')}`;
+  nav.insertAdjacentHTML('beforeend', '<div id="alert-battle" class="combat-statistics" hidden></div>');
   document.body.append(nav);
   const slots = [null, null, null, null];
   const recall = [...nav.querySelectorAll('[data-view]')];
@@ -32,7 +34,11 @@ export function initViews(jump) {
     document.getElementById('town-center')?.click();
     document.getElementById('scene')?.focus();
   });
-  alertButton.addEventListener('click', () => focus(alert));
+  alertButton.addEventListener('click', () => focusAlert());
+  function focusAlert() {
+    if (alert) combatStatistics.alert(...alert);
+    focus(alert);
+  }
   armyButton.addEventListener('click', () => focus(army));
   recall.forEach((node, index) => node.addEventListener('click', event => { if (!saved(index) || event.ctrlKey || event.shiftKey) save(index); else focus(slots[index]); }));
   document.addEventListener('keydown', event => {
@@ -47,7 +53,7 @@ export function initViews(jump) {
       event.preventDefault(); focus(army);
     } else if (!event.ctrlKey && !event.shiftKey && event.code === 'Space'
       && !(event.target instanceof Element && event.target.closest('button'))) {
-      event.preventDefault(); focus(alert);
+      event.preventDefault(); focusAlert();
     }
   });
   return {
@@ -68,11 +74,13 @@ export function initViews(jump) {
     alert(tick, x, y) {
       if (![tick, x, y].every(Number.isFinite) || tick < 0 || tick <= alertTick) return;
       alertTick = tick; alert = [x, y]; alertButton.disabled = false;
-      alertButton.title = 'Last observed damage to your units or buildings';
+      combatStatistics.alert(x, y);
+      alertButton.title = 'Last attack on your units or buildings out of view (Space)';
     },
     reset() {
       slots.fill(null); recall.forEach((node, i) => { delete node.dataset.saved; node.title = `Empty · click to save this view (Ctrl+F${i + 1}); recall with Shift+F${i + 1}`; });
       camera = army = alert = null; alertTick = -1;
+      combatStatistics.reset();
       armyButton.disabled = alertButton.disabled = true;
     },
   };

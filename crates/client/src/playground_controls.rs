@@ -1,4 +1,4 @@
-use super::{Client, Drag, center_on_primary, map, position_at, reconnect, send_order, subscribe};
+use super::{Client, Drag, center_on_primary, map, position_at, reconnect, send_order};
 use aoe_core::{Camera, ScreenPoint};
 use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
@@ -139,7 +139,14 @@ pub(super) fn edge_pan(client: &mut Client, delta_ms: f64) {
     pan(client, [edge[0] * scale, edge[1] * scale]);
 }
 
+/// Alt moves a selected General alone, leaving his army in place.
+fn general_alone(client: &mut Client, alt: bool) {
+    let village = &mut client.village;
+    village.general_only = alt && !village.attack_move && !village.patrol_move;
+}
+
 pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
+    navigation::install(shared.clone());
     let canvas = shared.borrow().canvas.clone();
     let restored = shared.clone();
     let onrestored = Closure::<dyn FnMut(Event)>::new(move |_| {
@@ -162,9 +169,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         }
         if event.button() == 2 {
             // Ctrl also queues: Firefox opens its menu on Shift+right-click.
-            // Alt moves a selected General alone, leaving his army in place.
-            client.village.general_only =
-                event.alt_key() && !client.village.attack_move && !client.village.patrol_move;
+            general_alone(&mut client, event.alt_key());
             super::village::orders::at_pointer(
                 &mut client,
                 target,
@@ -227,7 +232,6 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 center[0] + before[0] - after[0],
                 center[1] + before[1] - after[1],
             ];
-            subscribe(&mut client);
         }
     });
     shared
@@ -324,7 +328,6 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         };
         let zoom = wheel_zoom(client.camera.zoom, delta);
         client.camera = client.camera.zoom_around(target, zoom);
-        subscribe(&mut client);
     });
     canvas.add_event_listener_with_callback("wheel", onwheel.as_ref().unchecked_ref())?;
     onwheel.forget();
@@ -360,7 +363,6 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             10..=39 => groups::key(&mut client, action),
             _ => return,
         }
-        subscribe(&mut client);
     });
     shared
         .borrow()

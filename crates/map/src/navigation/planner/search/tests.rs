@@ -314,3 +314,79 @@ fn a_dominated_neighbour_skips_terrain_but_still_observes_cancellation() {
     assert!(terrain.0.get() > 0);
     assert_eq!(search.records[&origin].cost, 0);
 }
+
+/// Cliff behind kept step masks, as the live game's step masks answer them;
+/// counts the ground reads that still reach Cliff.
+struct Masked(std::cell::Cell<u32>);
+impl RouteTerrain for Masked {
+    fn route_neighbor_known(
+        &self,
+        overlay: &ResourceOverlay,
+        from: TileCoord,
+        offset: (i32, i32),
+    ) -> Option<bool> {
+        neighbor_clear(&Cliff, overlay, from, offset, &|| false).ok()
+    }
+    fn route_walkable(
+        &self,
+        overlay: &ResourceOverlay,
+        tile: TileCoord,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool, EnvironmentPageError> {
+        self.0.set(self.0.get() + 1);
+        Cliff.route_walkable(overlay, tile, cancelled)
+    }
+    fn route_edge_clear(
+        &self,
+        from: TileCoord,
+        to: TileCoord,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool, EnvironmentPageError> {
+        self.0.set(self.0.get() + 1);
+        Cliff.route_edge_clear(from, to, cancelled)
+    }
+    fn route_step_cost(
+        &self,
+        from: TileCoord,
+        to: TileCoord,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<u32, EnvironmentPageError> {
+        Cliff.route_step_cost(from, to, cancelled)
+    }
+}
+
+#[test]
+fn a_clear_kept_step_back_proves_the_reverse_step_without_reading_the_ground() {
+    let overlay = ResourceOverlay::default();
+    let tiles = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(x, y)| TileCoord::new(x, y));
+    let mut unread = 0;
+    for from in tiles {
+        for to in tiles.into_iter().filter(|&to| to != from) {
+            let offset = (to.x - from.x, to.y - from.y);
+            let expand = |terrain: &dyn RouteTerrain| {
+                let mut search = SearchState::new(from, to);
+                ExpansionContext::new(to, terrain, &overlay, &|| false)
+                    .with_proof_overlay(Some(&overlay))
+                    .expand_neighbor(
+                        &mut search,
+                        ActiveExpansion {
+                            tile: from,
+                            cost: 0,
+                            next_neighbor: 0,
+                        },
+                        offset,
+                    )
+                    .unwrap();
+                search.records.contains_key(&to)
+            };
+            let masked = Masked(std::cell::Cell::new(0));
+            assert_eq!(expand(&masked), expand(&Cliff), "{from:?} -> {to:?}");
+            if masked.0.get() == 0 {
+                unread += 1;
+            }
+        }
+    }
+    // Steps refused forward and two-way steps need the masks alone; only the
+    // one-way diagonal up the cliff reads the ground, and is refused.
+    assert_eq!(unread, 11);
+}

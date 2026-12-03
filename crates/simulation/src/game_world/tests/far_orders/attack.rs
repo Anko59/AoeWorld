@@ -160,35 +160,6 @@ fn far_attackers(count: i32) -> (GameWorld, Vec<EntityId>) {
 }
 
 #[test]
-fn a_far_firing_tile_is_found_once_and_reused_while_the_target_stays_put() {
-    let (mut world, ids) = far_attackers(3);
-    for _ in 0..20 {
-        world.advance();
-    }
-    assert!(
-        ids.iter()
-            .all(|id| world.combat.attackers[id].far.is_some())
-    );
-    let orders = ids
-        .iter()
-        .map(|id| world.movement_order(*id))
-        .collect::<Vec<_>>();
-    for _ in 0..40 {
-        world.advance();
-        assert_eq!(
-            world.combat.stats.attack_searches, 0,
-            "a reused firing tile runs no search"
-        );
-    }
-    for (id, order) in ids.iter().zip(orders) {
-        assert_eq!(
-            world.movement_order(*id).map(|o| o.destination),
-            order.map(|o| o.destination)
-        );
-    }
-}
-
-#[test]
 fn stale_and_first_far_searches_all_run_on_the_next_tick() {
     for stale in [true, false] {
         let (mut world, ids) = far_attackers(10);

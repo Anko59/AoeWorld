@@ -98,6 +98,71 @@ fn directed_connectivity_and_frontiers_match_a_tile_flood() {
 }
 
 #[test]
+fn sparse_queries_keep_direction_and_recover_a_walk_across_chunk_seams() {
+    let mut grid = Grid::new(72, 44);
+    for y in 0..44 {
+        for dy in -1..=1 {
+            grid.walls
+                .insert((TileCoord::new(32, y), TileCoord::new(31, y + dy)));
+        }
+    }
+    for y in 0..41 {
+        grid.set(TileCoord::new(48, y), RegionTile::Blocked);
+    }
+    let mut regions = Regions::new(72, 44, LandBucket::Small);
+    let (a, b) = (TileCoord::new(5, 5), TileCoord::new(60, 5));
+    let path = regions.sparse_route(&grid, 1, a, b).unwrap();
+    assert_eq!(path.first(), Some(&a));
+    assert_eq!(path.last(), Some(&b));
+    assert!(path.iter().any(|tile| tile.x == 48 && tile.y >= 41));
+    let class = |tile| grid.get(tile);
+    for edge in path.windows(2) {
+        assert!(label::step_allowed(&grid, &class, edge[0], edge[1]));
+        assert_eq!(
+            edge[0]
+                .x
+                .abs_diff(edge[1].x)
+                .max(edge[0].y.abs_diff(edge[1].y)),
+            1
+        );
+    }
+    assert!(regions.sparse_route(&grid, 1, b, a).is_none());
+    assert_eq!(
+        regions.sparse_frontier(&grid, 1, b, a),
+        Some(TileCoord::new(32, 5))
+    );
+    let searched = regions.stats().searched;
+    assert_eq!(
+        regions.sparse_frontier(&grid, 1, b, a),
+        Some(TileCoord::new(32, 5))
+    );
+    assert_eq!(
+        regions.stats().searched,
+        searched,
+        "the region reach stayed warm"
+    );
+}
+
+#[test]
+fn a_distant_unknown_goal_only_visits_the_known_land_regions() {
+    let grid = Grid::new(64, 64);
+    let mut regions = Regions::new(16_000, 16_000, LandBucket::Small);
+    let target = TileCoord::new(15_000, 15_000);
+    for from in [TileCoord::new(1, 1), TileCoord::new(30, 30)] {
+        assert_eq!(
+            regions.sparse_frontier(&grid, 1, from, target),
+            Some(TileCoord::new(63, 63))
+        );
+    }
+    assert_eq!(regions.stats().searched, 4, "only the four known regions");
+    assert_eq!(
+        regions.stats().frontier_cells,
+        0,
+        "uniform labels use their bounds"
+    );
+}
+
+#[test]
 fn changing_a_gate_owner_updates_permission_without_relabelling() {
     let mut grid = walled_base();
     let mut regions = Regions::new(120, 110, LandBucket::Small);

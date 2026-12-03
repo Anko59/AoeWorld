@@ -3,9 +3,10 @@ SHELL := /bin/sh
 ROOT := $(abspath .)
 UID := $(shell id -u)
 GID := $(shell id -g)
-TOOL_IMAGE := aoeworld/rust-tools:1.99.1-sccache0.19.0
+# The patch revision keeps concurrent worktrees on their own WASM runner.
+TOOL_IMAGE := aoeworld/rust-tools:1.99.1-sccache0.19.0-wasm0.2.128-p1
 BROWSER_IMAGE := aoeworld/browser-tools:1.65.1
-ORCH_IMAGE := aoeworld/orchestrator:1.99.1-sccache0.19.0
+ORCH_IMAGE := aoeworld/orchestrator:1.99.1-sccache0.19.0-wasm0.2.128-p2
 ANALYSIS_IMAGE := aoeworld/analysis:0.19.4-sccache0.19.0
 # Callgrind benches: the client requests must find the image's Valgrind
 # headers. A `valgrind-requests` build reused from a container without them
@@ -17,17 +18,20 @@ COVERAGE_IMAGE := aoeworld/coverage:0.9.1-sccache0.19.0
 FUZZ_IMAGE := aoeworld/fuzz:nightly-2026-09-01-0.13.2-sccache0.19.0
 SDK_IMAGE := aoeworld/sdk-python:1.15.0-sccache0.19.0
 # CI sets e.g. type=gha,version=2 to reuse BuildKit layers; empty keeps local builds unchanged.
+# Only a push to dev also exports layers (DOCKER_BUILD_CACHE_SAVE): a pull request never writes the cache.
 DOCKER_BUILD_CACHE ?=
+DOCKER_BUILD_CACHE_SAVE ?=
 COMMA := ,
 # Quote complete CSV fields for Docker binds; colons stay ordinary path data.
 MOUNT_QUOTE = '$(subst ','"'"',$(1))'
 MOUNT_FIELD = "$(subst ","",$(1))"
 BIND_MOUNT = --mount $(call MOUNT_QUOTE,type=bind$(COMMA)$(call MOUNT_FIELD,source=$(1))$(COMMA)$(call MOUNT_FIELD,target=$(2))$(if $(3),$(COMMA)readonly))
-IMAGE_BUILD = docker build $(if $(DOCKER_BUILD_CACHE),--load --cache-from $(DOCKER_BUILD_CACHE)$(COMMA)scope=$(1) --cache-to $(DOCKER_BUILD_CACHE)$(COMMA)scope=$(1)$(COMMA)mode=max$(COMMA)ignore-error=true) -f docker/$(1).Dockerfile -t $(2) .
+IMAGE_BUILD = docker build $(if $(DOCKER_BUILD_CACHE),--load --cache-from $(DOCKER_BUILD_CACHE)$(COMMA)scope=$(1) $(if $(DOCKER_BUILD_CACHE_SAVE),--cache-to $(DOCKER_BUILD_CACHE)$(COMMA)scope=$(1)$(COMMA)mode=max$(COMMA)ignore-error=true)) -f docker/$(1).Dockerfile -t $(2) .
 GIT_COMMON := $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 GIT_EXTERNAL := $(filter-out $(ROOT) $(ROOT)/%,$(GIT_COMMON))
 GIT_MOUNT := $(if $(GIT_EXTERNAL),$(call BIND_MOUNT,$(GIT_EXTERNAL),$(GIT_EXTERNAL)))
 GITHUB_OUTPUT_MOUNT := $(if $(GITHUB_OUTPUT),-v $(GITHUB_OUTPUT):$(GITHUB_OUTPUT))
+GITHUB_SUMMARY_MOUNT := $(if $(GITHUB_STEP_SUMMARY),-v $(GITHUB_STEP_SUMMARY):$(GITHUB_STEP_SUMMARY))
 HARNESS_CARGO_CACHE ?= $(GIT_COMMON)/aoe-cargo
 HARNESS_TARGET_CACHE ?= $(ROOT)/target
 # A single storage daemon serves client-side compilers across local worktrees.
@@ -37,7 +41,7 @@ COMPILE_CACHE_ENV := $(if $(COMPILE_CACHE_SOCKET),-e RUSTC_WRAPPER=/usr/local/bi
 COMPILE_CACHE_MOUNTS := $(call BIND_MOUNT,$(ROOT),/aoe-source) $(if $(filter-out $(ROOT)/target,$(HARNESS_TARGET_CACHE)),$(call BIND_MOUNT,$(HARNESS_TARGET_CACHE),/aoe-source/target)) $(if $(COMPILE_CACHE_SOCKET),$(call BIND_MOUNT,$(HARNESS_SCCACHE_DIR),/aoe-sccache,1) $(call BIND_MOUNT,$(HARNESS_SCCACHE_DIR),$(HARNESS_SCCACHE_DIR),1))
 # Expose the cache at its host path too: harness commands start sibling containers.
 CACHE_MOUNTS := $(if $(filter-out $(ROOT)/.cache/cargo,$(HARNESS_CARGO_CACHE)),$(call BIND_MOUNT,$(HARNESS_CARGO_CACHE),$(ROOT)/.cache/cargo) $(call BIND_MOUNT,$(HARNESS_CARGO_CACHE),$(HARNESS_CARGO_CACHE))) $(if $(filter-out $(ROOT)/target,$(HARNESS_TARGET_CACHE)),$(call BIND_MOUNT,$(HARNESS_TARGET_CACHE),$(ROOT)/target))
-JOB_ENV := $(COMPILE_CACHE_ENV) -e $(call MOUNT_QUOTE,HARNESS_SCCACHE_DIR=$(HARNESS_SCCACHE_DIR)) -e $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE)) -e CARGO_INCREMENTAL -e CARGO_PROFILE_DEV_DEBUG -e CARGO_PROFILE_TEST_DEBUG -e GITHUB_ACTIONS -e CI -e AOE_DISK_FLOOR_GIB -e AOE_TEST_SELECT -e AOE_TEST_ALL -e AOE_LONG_JOB -e AOE_LONG_DIR -e AOE_LONG_SLOT -e AOE_LONG_SLOTS
+JOB_ENV := $(COMPILE_CACHE_ENV) -e $(call MOUNT_QUOTE,HARNESS_SCCACHE_DIR=$(HARNESS_SCCACHE_DIR)) -e $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE)) -e CARGO_INCREMENTAL -e CARGO_PROFILE_DEV_DEBUG -e CARGO_PROFILE_TEST_DEBUG -e GITHUB_ACTIONS -e CI -e AOE_DISK_FLOOR_GIB -e AOE_TEST_SELECT -e AOE_TEST_ALL -e AOE_UNIT_SCOPE -e AOE_PERF_SCOPE -e AOE_LONG_JOB -e AOE_LONG_DIR -e AOE_LONG_SLOT -e AOE_LONG_SLOTS
 RESOURCE_CAP := $(file <gates/container.args)
 # A snapshot's long-lock directory is the real repository's Git directory: mount it unless a mount covers it.
 LONG_DIR_COVERED := $(ROOT) $(ROOT)/% $(if $(GIT_EXTERNAL),$(GIT_EXTERNAL) $(GIT_EXTERNAL)/%)
@@ -64,6 +68,19 @@ DOCKER_RUN := \
   $(ROOT_MOUNTS) \
   -w $(ROOT) \
   $(TOOL_IMAGE) $(RESOURCE_OBSERVER)
+# The light gates (docs/local-gates.md) run the judge origin/dev built, shared by every worktree, so a
+# change to a game crate rebuilds nothing before format, structure, architecture and documentation are
+# checked. CI, and AOE_BRANCH_GATES=1 for a change to a gate itself, run this checkout's own build.
+ifneq ($(or $(CI),$(AOE_BRANCH_GATES)),)
+LIGHT_FIND =
+LIGHT_PROGRAM = cargo run --locked -p aoe-harness --
+LIGHT_PREREQ = disk-precheck
+else
+LIGHT_FIND = p=$$(.agents/hooks/harness.sh program) || exit 1;
+LIGHT_PROGRAM = $$p
+LIGHT_PREREQ = resource-bootstrap
+endif
+LIGHT_GATE = $(LIGHT_FIND) $(DOCKER_RUN) $(LIGHT_PROGRAM)
 .PHONY: \
   help \
   bootstrap \
@@ -78,6 +95,7 @@ DOCKER_RUN := \
 .PHONY: \
   test-wasm \
   test-e2e \
+  test-e2e-repeat \
   test-creator-source \
   test-geographic-matrix \
   deny \
@@ -104,6 +122,7 @@ DOCKER_RUN := \
 .PHONY: \
   tools \
   ci-select \
+  ci-explain \
   ci-check \
   ci-dispatch-status \
   e2e-evidence \
@@ -111,6 +130,7 @@ DOCKER_RUN := \
   pre-push \
   preflight \
   preflight-checks \
+  preflight-light \
   preflight-unit \
   build \
   build-wasm \
@@ -131,7 +151,7 @@ SOURCE_QUAL_RUN := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --
 SOURCE_QUAL_GEOGRAPHIC_ARGS := $(if $(AOE_SOURCE_QUAL_GEOGRAPHIC_PACKAGE_DIRECTORY),--geographic-package-directory '$(AOE_SOURCE_QUAL_GEOGRAPHIC_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_GEOGRAPHIC_CONTENT_HASH),--geographic-content-hash '$(AOE_SOURCE_QUAL_GEOGRAPHIC_CONTENT_HASH)')
 SOURCE_QUAL_SCALE_ARGS := $(if $(AOE_SOURCE_QUAL_512_PACKAGE_DIRECTORY),--scale-512-package-directory '$(AOE_SOURCE_QUAL_512_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_512_CONTENT_HASH),--scale-512-content-hash '$(AOE_SOURCE_QUAL_512_CONTENT_HASH)') $(if $(AOE_SOURCE_QUAL_16384_PACKAGE_DIRECTORY),--scale-16384-package-directory '$(AOE_SOURCE_QUAL_16384_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_16384_CONTENT_HASH),--scale-16384-content-hash '$(AOE_SOURCE_QUAL_16384_CONTENT_HASH)') $(if $(AOE_SOURCE_QUAL_262144_PACKAGE_DIRECTORY),--scale-262144-package-directory '$(AOE_SOURCE_QUAL_262144_PACKAGE_DIRECTORY)') $(if $(AOE_SOURCE_QUAL_262144_CONTENT_HASH),--scale-262144-content-hash '$(AOE_SOURCE_QUAL_262144_CONTENT_HASH)')
 BROWSER_RUN := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --ipc host --user $(UID):$(GID) -e HOME=$(ROOT)/.cache/browser-home $(ROOT_MOUNTS) -w $(ROOT)/browser $(BROWSER_IMAGE) $(RESOURCE_OBSERVER)
-DEV_ORCH_BASE := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_SCENARIO -e AOE_ASSET_PACK -e AOE_OPEN_MAP_PACKAGE -e AOE_FOG_DISABLED -e AOE_FOG_SHOWCASE -e AOE_MATCH_TOKEN -e AOE_ARENA -e AOE_PRESET_MAPS -e DEV_PORT $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT)
+DEV_ORCH_BASE := $(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_SCENARIO -e AOE_ASSET_PACK -e AOE_CIVILISATIONS -e AOE_OPEN_MAP_PACKAGE -e AOE_FOG_DISABLED -e AOE_FOG_SHOWCASE -e AOE_MATCH_TOKEN -e AOE_ARENA -e AOE_PRESET_MAPS -e DEV_PORT $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT)
 DEV_ORCH_RUN := $(DEV_ORCH_BASE) $(ORCH_IMAGE)
 HARNESS_EVIDENCE_DIR ?= /tmp/aoeworld-harness-evidence
 HARNESS_CADENCE ?= edit
@@ -184,7 +204,7 @@ orchestrator-tools: tools
 .PHONY: compile-cache-start compile-cache-stop compile-cache-stats
 compile-cache-start compile-cache-stop compile-cache-stats: orchestrator-tools
 	@mkdir -p '$(HARNESS_SCCACHE_DIR)'
-	@$(RESOURCE_RUN) docker run --rm $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -v /var/run/docker.sock:/var/run/docker.sock $(ORCH_IMAGE) /usr/local/bin/aoe-compile-cache --service $(patsubst compile-cache-%,%,$@) '$(HARNESS_SCCACHE_DIR)' '$(UID):$(GID)'
+	@$(RESOURCE_RUN) docker run --rm $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -v /var/run/docker.sock:/var/run/docker.sock $(ORCH_IMAGE) /usr/local/bin/aoe-compile-cache --service $(patsubst compile-cache-%,%,$@) '$(HARNESS_SCCACHE_DIR)' '$(UID):$(GID)'
 
 browser-deps: browser-tools
 	@mkdir -p .cache/browser-home
@@ -204,17 +224,17 @@ doctor:
 
 # Stops the containers a host suspend left running (their gap no longer matches the machine's).
 recover:
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- recover
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- recover
 
 include make/profiling.mk
 include make/resources.mk
 include make/agents.mk make/ship.mk make/qualification.mk make/jobs.mk make/phony.mk make/help.mk make/assets.mk make/geodata.mk make/release.mk make/sdk.mk
 
 structure-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- structure-check
+	@$(LIGHT_GATE) structure-check
 
 architecture-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- architecture-check
+	@$(LIGHT_GATE) architecture-check
 
 .PHONY: review-subject
 
@@ -231,10 +251,10 @@ review-subject: tools
 	@$(REVIEW_RUN) cargo run --locked -p aoe-harness -- review-subject --base $(call REVIEW_QUOTE,$(REVIEW_BASE)) $(if $(REVIEW_INDEX),--index) $(if $(REVIEW_CANDIDATE),--candidate $(call REVIEW_QUOTE,$(REVIEW_CANDIDATE))) --output $(call REVIEW_QUOTE,$(REVIEW_OUTPUT)) $(if $(REVIEW_INPUT),--review $(call REVIEW_QUOTE,$(REVIEW_INPUT)))
 
 docs-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- docs-check
+	@$(LIGHT_GATE) docs-check
 
 fmt-check:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- fmt-check
+	@$(LIGHT_GATE) fmt-check
 
 fmt:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- fmt
@@ -276,16 +296,20 @@ coverage-check:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- coverage-check
 
 ci-select:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_BASE_SHA -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- ci-select
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_BASE_SHA -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_BASE_REF -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- ci-select
 
 e2e-evidence: tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- e2e-evidence
+
+# What CI will run for this branch against origin/dev (CI_BASE=<ref> for another base), and why.
+ci-explain:
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- ci-explain --base $(or $(CI_BASE),origin/dev)
 
 ci-dispatch-status: orchestrator-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GH_TOKEN -e JOB_STATUS -e GITHUB_ACTIONS -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_SHA -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_SERVER_URL $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- ci-dispatch-status
 
 ci-check:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_BASE_SHA -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e AOE_SELECTION_JSON -e AOE_JOB_RESULTS_JSON $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- ci-check
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_BASE_SHA -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_BASE_REF -e AOE_SELECTION_JSON -e AOE_JOB_RESULTS_JSON $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- ci-check
 
 perf-baseline-propose: resource-bootstrap
 	@$(RESOURCE_LONG) perf-baseline-propose -- $(MAKE) --no-print-directory perf-baseline-propose-admitted
@@ -294,18 +318,14 @@ perf-baseline-propose: resource-bootstrap
 perf-baseline-propose-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory perf-baseline-propose-steps
 
-perf-baseline-propose-steps: perf-instructions perf-wasm-size
+perf-baseline-propose-steps: perf-wasm-size
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-baseline-propose
-
-# The latest passing dev instruction counts for the perf-ci gate (CI, pull requests).
-perf-dev-reference:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- perf-dev-reference
 
 # The pull request's informational performance comment (item 12 of #388).
 # PR and run arrive through the environment; GITHUB_TOKEN authorizes gh.
 # PERF_COMMENT_PRINT=1 prints the comment instead of posting it.
-perf-comment:
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_RUN_ID -e GITHUB_RUN_ID -e PERF_COMMENT_PRINT $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- perf-comment
+perf-comment: orchestrator-tools
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_RUN_ID -e GITHUB_RUN_ID -e GITHUB_JOB -e AOE_JOB_STATUS -e PERF_COMMENT_PRINT $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- perf-comment
 
 perf-hardware-check: tools
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- perf-hardware-check
@@ -315,15 +335,19 @@ qa-validate:
 
 qa-serve:
 	@$(MAKE) --no-print-directory orchestrator-tools browser-deps 1>&2
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) -i --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_QA_BASE_URL $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- qa-serve
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) -i --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_QA_BASE_URL $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- qa-serve
 
 pre-commit:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- pre-commit
+	@$(LIGHT_GATE) pre-commit
 
 # CI's static job runs these two halves as parallel legs.
 preflight-checks: disk-precheck
 	@$(MAKE) --no-print-directory deny build-wasm
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part checks
+
+# The checks that compile nothing: CI's leg for a change without Rust code (docs/ci-selection.md).
+preflight-light: $(LIGHT_PREREQ)
+	@$(LIGHT_GATE) preflight --part light
 
 preflight-unit: resource-bootstrap
 	@$(RESOURCE_LONG) preflight-unit -- $(MAKE) --no-print-directory preflight-unit-admitted
@@ -336,9 +360,10 @@ preflight-unit-steps: disk-precheck
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- preflight --part unit
 
 # The pre-push hook: skip the preflight `make ship` just passed at this exact
-# commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run it.
+# commit (AOE_SHIP_EVIDENCE, checked in Rust), otherwise run the light checks:
+# CI compiles and tests (docs/shipping.md).
 pre-push:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- prepush-evidence || $(MAKE) --no-print-directory preflight
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- prepush-evidence || $(MAKE) --no-print-directory preflight-light
 
 .PHONY: test-memory-source
 test-memory-source: build-wasm browser-deps job-bootstrap
@@ -353,7 +378,7 @@ test-creator-source: build-wasm browser-deps orchestrator-tools job-bootstrap
 test-creator-source-steps:
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-geodata --bin aoe-map-worker
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_GEODATA_CACHE -e AOE_ASSET_PACK $(ROOT_MOUNTS) $(GEODATA_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-creator-source
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_GEODATA_CACHE -e AOE_ASSET_PACK $(ROOT_MOUNTS) $(GEODATA_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-creator-source
 
 test-geographic-matrix: orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-geographic-matrix -- make --no-print-directory test-geographic-matrix-steps
@@ -368,7 +393,7 @@ test-geographic-visuals: build-wasm browser-deps orchestrator-tools job-bootstra
 test-geographic-visuals-steps:
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-geodata --bin aoe-map-worker
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_ASSET_PACK -e AOE_GEODATA_CACHE $(ROOT_MOUNTS) $(GEODATA_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-geographic-visuals
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_ASSET_PACK -e AOE_GEODATA_CACHE $(ROOT_MOUNTS) $(GEODATA_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-geographic-visuals
 
 dev: build-wasm orchestrator-tools dev-build
 	@$(DEV_ORCH_RUN) cargo run --locked -p aoe-harness -- dev start
@@ -401,6 +426,9 @@ CARGO_PIN_VERSION ?=
 cargo-pin:
 	@$(DOCKER_RUN) cargo update --package '$(CARGO_PIN_PACKAGE)' --precise '$(CARGO_PIN_VERSION)' --config net.offline=false
 
-.PHONY: cargo-resolve
+.PHONY: cargo-resolve save-upgrade
 cargo-resolve:
 	@$(DOCKER_RUN) cargo update --workspace --config net.offline=false
+
+save-upgrade: resource-bootstrap
+	@$(DOCKER_RUN) cargo --config profile.dev.debug=0 run --locked --jobs 1 -p aoe-harness --features save-upgrade -- save-upgrade $(SAVE_UPGRADE_ARGS)

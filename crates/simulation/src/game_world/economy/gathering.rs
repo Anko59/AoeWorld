@@ -18,7 +18,9 @@ mod positions;
 mod steps;
 pub(crate) use jobs::{Gatherers, WorkTarget};
 pub(crate) use positions::WorkPositions;
+mod remote;
 mod replacement;
+pub(crate) use remote::RemoteTrip;
 mod returning;
 mod sleep;
 pub(crate) use sleep::GatherSleep;
@@ -30,6 +32,10 @@ pub(crate) use work::{Count, GatherCounters};
 
 #[cfg(test)]
 mod tests;
+
+// Map node IDs are even. This order has a load and a drop-off, but no
+// resource to resume once the ordinary delivery is complete.
+pub(in crate::game_world) const DELIVERY_ONLY: u64 = 1;
 
 impl GameWorld {
     /// Wildlife food uses exactly the normal return/drop-off state machine.
@@ -48,12 +54,19 @@ impl GameWorld {
             return Err(EconomyError::InvalidResource);
         }
         let player = self.unit(id).ok_or(EconomyError::UnknownEntity)?.player;
-        if !self.animal_has_work_slot(a.id, a.kind, id)
-            || !self.resource_has_work_spot(id, a.position.tile_floor())
-        {
+        let full = !self.animal_has_work_slot(a.id, a.kind, id);
+        let unreachable = !full && !self.walking_resource_reachable(id, a.position.tile_floor());
+        if full || unreachable || !self.resource_has_work_spot(id, a.position.tile_floor()) {
+            // A full carcass frees a slot in time; one this hunter cannot
+            // walk to never will, so the hunt ends instead of being retried.
+            let none = if unreachable {
+                GameWorldError::Unreachable.into()
+            } else {
+                EconomyError::InvalidResource
+            };
             a = self
                 .next_food_animal(player, a.position.tile_floor(), a.kind, a.id, id)
-                .ok_or(EconomyError::InvalidResource)?;
+                .ok_or(none)?;
             if a.hp > 0 || a.task != crate::AnimalTask::Carcass {
                 self.issue_hunt(player, &[id], a.id)?;
                 return Ok(());
@@ -135,7 +148,9 @@ impl GameWorld {
         {
             return Err(EconomyError::InvalidResource);
         }
-        if self.economy.stewards.automatic && !self.managed_target_allowed(id, position(node.tile)?)
+        if self.economy.stewards.automatic
+            && (!self.managed_target_allowed(id, position(node.tile)?)
+                || !self.walking_resource_reachable(id, node.tile))
         {
             return Err(EconomyError::InvalidResource);
         }
@@ -177,7 +192,10 @@ impl GameWorld {
             cursor = Some(id);
             self.economy.gatherers.observe_crowd(id);
             self.refine_gather_approach(id);
-            if self.gather_visit_skips(id) {
+            if self.gather_visit_skips(id)
+                || self.unwatched_unit_stops(id)
+                || self.remote_gather(id, sink)
+            {
                 continue;
             }
             let Some(mut task) = self.economy.gatherers.remove(&id) else {
@@ -280,7 +298,7 @@ impl GameWorld {
                 return self.retry_fishing_approach(id, task);
             }
             if task.farm.is_some()
-                || task.fish.is_some()
+                || (task.fish.is_some() && self.units[index].state.kind.is_naval())
                 || task.approach_failures >= MAX_APPROACH_FAILURES
             {
                 return false;
@@ -289,10 +307,24 @@ impl GameWorld {
             if task.animal.is_some() {
                 return self.replacement_animal(id, task);
             }
-            if self.replacement_resource(id, task) {
+            if task.fish.is_some() {
+                return self.replacement_fish(id, task);
+            }
+            let failed = task.tile;
+            if self.replacement_failed_resource(id, task) {
+                self.steward_note_failed_gather(id, failed, task.kind);
                 return true;
             }
-            return self.gather_traffic_blocked(id) && self.queue_resource_approach(id, task.tile);
+            // A certified worksite with nearby traffic can still clear.
+            // A disconnected patch never gets the same order again.
+            if self.gather_traffic_blocked(id)
+                && self.walking_resource_reachable(id, failed)
+                && self.queue_resource_approach(id, failed)
+            {
+                return true;
+            }
+            self.steward_note_failed_gather(id, failed, task.kind);
+            return false;
         }
         if task.phase == GatherPhase::Returning {
             let unit = self.units[index].state;
@@ -311,9 +343,12 @@ impl GameWorld {
             self.units[index].state.planning = false;
             self.refresh_spacing_order(id);
             if let Some(load) = unit.carried
-                && self
-                    .economy
-                    .credit_delivery(unit.player, load, self.tick.0, self.config.tick_hz)
+                && self.record_worker_delivery(
+                    unit.player,
+                    unit.kind,
+                    load,
+                    (task.node != DELIVERY_ONLY).then_some(task.tile),
+                )
             {
                 self.units[index].state.carried = None;
                 task.failed_dropoffs.clear();
@@ -331,7 +366,6 @@ impl GameWorld {
         if task.phase == GatherPhase::Approaching {
             task.approach_failures = 0;
             task.retry_tick = 0;
-            task.work_tile = Some(tile);
             task.work_position = Some(self.units[index].state.position);
         }
         task.phase = GatherPhase::Gathering;

@@ -12,12 +12,13 @@ const headers = () => {
 
 export function initPause(menu) {
   const toggle = byId('pause-game');
+  const label = toggle.querySelector('span');
   const banner = byId('game-paused');
   let paused = false;
   const show = value => {
     paused = value;
     banner.hidden = !value;
-    toggle.textContent = value ? 'Resume game' : 'Pause game';
+    label.textContent = value ? 'Resume game' : 'Pause game';
     toggle.setAttribute('aria-pressed', String(value));
     document.body.dataset.paused = String(value);
   };

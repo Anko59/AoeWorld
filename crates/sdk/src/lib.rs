@@ -26,6 +26,9 @@ mod events;
 mod fog;
 mod http;
 mod lobby;
+// Beside the socket session it shares its world model and view following with.
+#[path = "client/mirror.rs"]
+mod mirror;
 mod model;
 mod orders;
 mod query;
@@ -35,7 +38,13 @@ mod world;
 #[cfg(test)]
 mod tests;
 
+pub use aoe_protocol::{
+    AllianceOffer, AlliedMarket, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacySeat,
+    DiplomacyView, DiplomaticStance,
+};
 pub use aoe_protocol::{CombatStance, GeneralState, GeneralStatus, SquadKind, SquadStatus};
+pub use aoe_protocol::{GroundRelic, MonasteryRelics, RelicAction, RelicVictory, RelicView};
+pub use aoe_protocol::{ProductionKind, ProductionState};
 pub use bot::{Bot, RunLimits, RunSummary, run_bot};
 pub use catalog::ResourceCatalog;
 pub use client::{Client, ConnectOptions, ConnectionStats, Decision, ViewPolicy, parse_token};
@@ -44,6 +53,7 @@ pub use events::Event;
 pub use fog::FogMemory;
 pub use http::Endpoint;
 pub use lobby::{MatchInfo, MatchMap, SlotAssignment, SlotKind, start_match};
+pub use mirror::Mirror;
 pub use model::{
     Age, Animal, AnimalKind, AnimalTask, Building, BuildingKind, CarriedResource, CommandResult,
     ConstructionState, Economy, GarrisonUnitState, MarketPrices, Projectile, RallyPoint,
@@ -54,3 +64,5 @@ pub use orders::Order;
 pub use world::World;
 
 pub use aoe_core::{EntityId, Formation, PlayerId, TileCoord, TileRect, WorldPosition};
+#[doc(hidden)]
+pub use aoe_core::{define_building_kinds, define_technology_kinds, define_unit_kinds};

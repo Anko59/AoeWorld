@@ -1,25 +1,50 @@
 use super::*;
+use crate::gameplay_match::{MAX_OPPONENTS, mean_nearest_ideal_distance};
+use aoe_simulation::VILLAGE_RULES;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+pub(crate) struct EstimateOptions {
+    #[serde(default)]
+    opponents: usize,
+}
 
 #[derive(Serialize)]
 pub(crate) struct CreationEstimate {
     #[serde(flatten)]
     physical: MapEstimate,
     preparation: map_jobs::PreparationPlan,
+    villager_crossing_seconds: u64,
+    mean_nearest_enemy_tiles: Option<u32>,
 }
 
 pub(crate) async fn estimate(
     State(state): State<AppState>,
+    Query(options): Query<EstimateOptions>,
     Json(input): Json<map_jobs::CreationRequest>,
 ) -> Result<Json<CreationEstimate>, (StatusCode, String)> {
+    if options.opponents > MAX_OPPONENTS {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!("choose 0 to {MAX_OPPONENTS} opponents"),
+        ));
+    }
     let physical = input
         .request
         .estimate()
         .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
     let preparation = map_jobs::PreparationPlan::resolve(input, state.map_worker.is_some())
         .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    let villager_crossing_seconds = (physical.tiles_per_side
+        * u64::from(VILLAGE_RULES.villager_speed_denominator))
+    .div_ceil(u64::from(VILLAGE_RULES.villager_speed_numerator));
+    let mean_nearest_enemy_tiles =
+        mean_nearest_ideal_distance(physical.tiles_per_side as i32, options.opponents + 1);
     Ok(Json(CreationEstimate {
         physical,
         preparation,
+        villager_crossing_seconds,
+        mean_nearest_enemy_tiles,
     }))
 }
 

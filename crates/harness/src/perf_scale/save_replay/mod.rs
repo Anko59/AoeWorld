@@ -44,7 +44,11 @@ fn git(args: &[&str]) -> String {
 fn hex(hash: &[u8; 32]) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn once(options: &Options, recording: &Recording) -> Result<Value, String> {
+fn once(
+    options: &Options,
+    recording: &Recording,
+    counting: aoe_server::replay::ReplayCounting,
+) -> Result<Value, String> {
     let (service, restored) = GameplayService::from_saved_replay(
         &options.save,
         &options.package_directory,
@@ -85,7 +89,7 @@ fn once(options: &Options, recording: &Recording) -> Result<Value, String> {
         let recorded = recording.ticks.len();
         for (index, tick) in recording.ticks.iter().chain(&extended).enumerate() {
             commands += tick.commands.len();
-            let hash = service.replay_step(tick, &mut |timing| {
+            let hash = service.replay_step(tick, counting, &mut |timing| {
                 total.push(timing.instructions);
                 timing_commands = timing.commands.clone();
                 refused.extend(timing.refused.iter().cloned());
@@ -187,9 +191,25 @@ pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         .num_threads(options.workers as usize)
         .build()?;
     aoe_simulation::parallel_meter::suppress(options.no_parallel_census);
+    // A host without a hardware counter (after a reboot `perf_event_paranoid` may be 4) still
+    // replays: hashes, CPU and wall time, route numbers. Its instruction counts are zero, and it
+    // says so; `make game-score` counts instructions with Callgrind instead.
+    let counted = aoe_server::replay::instruction_counter();
+    if let Err(reason) = &counted {
+        eprintln!(
+            "save-replay: instructions not counted ({reason}); the replay plays on with CPU and \
+             wall time and hashes. For instruction counts without a hardware counter, use \
+             make game-score (Callgrind)."
+        );
+    }
+    let counting = if counted.is_ok() {
+        aoe_server::replay::ReplayCounting::Hardware
+    } else {
+        aoe_server::replay::ReplayCounting::Uncounted
+    };
     let mut runs = Vec::new();
     for index in 0..options.runs {
-        let report = pool.install(|| once(&options, &recording))?;
+        let report = pool.install(|| once(&options, &recording, counting))?;
         println!(
             "save-replay run {}: {} instructions/tick; {} CPU ms/tick; {} wall ms/tick; divergence {}; final {}",
             index + 1,
@@ -201,11 +221,16 @@ pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         );
         runs.push(report);
     }
-    let spread = spread(&runs, "total_instructions_per_tick", "mean")?;
+    let spread = if counted.is_ok() {
+        Some(spread(&runs, "total_instructions_per_tick", "mean")?)
+    } else {
+        None
+    };
     let cpu_spread = self::spread(&runs, "total_cpu_ms_per_tick", "mean_ms")?;
     let repeat_hashes_agree = runs.iter().all(|run| run["hashes"] == runs[0]["hashes"]);
     let report = json!({"revision": git(&["rev-parse", "HEAD"]), "dirty": !git(&["status", "--porcelain"]).is_empty(),
-        "cpu_clock": "CLOCK_THREAD_CPUTIME_ID", "counter": "PERF_COUNT_HW_INSTRUCTIONS", "exclude_kernel": true, "exclude_hv": true,
+        "cpu_clock": "CLOCK_THREAD_CPUTIME_ID", "counter": "PERF_COUNT_HW_INSTRUCTIONS",
+        "instructions_counted": counted.is_ok(), "instructions_not_counted_because": counted.err(), "exclude_kernel": true, "exclude_hv": true,
         "inherit": false, "pinned_counter": true, "multiplexed": false, "rayon_workers": options.workers, "parallel_census": options.workers == 1 && !options.no_parallel_census, "ticks": recording.ticks.len(),
         "source_diff_blake3": blake3::hash(git(&["diff", "HEAD", "--binary"]).as_bytes()).to_hex().to_string(),
         "save_blake3": blake3::hash(&fs::read(&options.save)?).to_hex().to_string(),
@@ -216,10 +241,16 @@ pub fn run(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         "limits": "User-only retired instructions alongside thread CPU time; single worker, inclusive spans overlap. Excludes load, hashing, fanout, AI, save/recording I/O and transport; lazy terrain work remains measured; not live-match or dedicated-hardware qualification."});
     fs::create_dir_all(options.out.parent().ok_or("output needs parent")?)?;
     fs::write(&options.out, serde_json::to_vec_pretty(&report)?)?;
-    println!(
-        "spread {spread:.3}% (max-min)/mean; report {}",
-        options.out.display()
-    );
+    match spread {
+        Some(spread) => println!(
+            "spread {spread:.3}% (max-min)/mean; report {}",
+            options.out.display()
+        ),
+        None => println!(
+            "instructions not counted on this host; report {}",
+            options.out.display()
+        ),
+    }
     Ok(())
 }
 

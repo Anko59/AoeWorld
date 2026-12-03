@@ -206,7 +206,7 @@ fn steward_controls_apply_owned_settings_and_dismiss_and_echo_only_to_owner() {
 }
 
 #[test]
-fn vassal_development_cannot_be_changed_by_another_owner() {
+fn vassal_settings_require_ownership_and_valid_percentages() {
     use aoe_core::PlayerId;
     use aoe_simulation::{GameWorld, UnitKind};
     let (mut world, _) = GameWorld::vassal_defense_demo(Seed(7)).unwrap();
@@ -219,31 +219,28 @@ fn vassal_development_cannot_be_changed_by_another_owner() {
         .unwrap()
         .unit
         .id;
+    let order = |settings| PendingAction::VassalSettings {
+        vassal_id: vassal,
+        settings,
+    };
     let before = world.canonical_hash();
     assert_eq!(
-        apply(
-            &mut world,
-            PlayerId(1),
-            PendingAction::VassalDevelopment {
-                vassal_id: vassal,
-                enabled: false
-            }
-        ),
+        apply(&mut world, PlayerId(1), order([20, 50, 80])),
         CommandResult::RejectedNotOwner
     );
-    assert_eq!(before, world.canonical_hash());
     assert_eq!(
-        apply(
-            &mut world,
-            PlayerId(0),
-            PendingAction::VassalDevelopment {
-                vassal_id: vassal,
-                enabled: false
-            }
-        ),
+        apply(&mut world, PlayerId(0), order([20, 110, 80])),
+        CommandResult::RejectedInvalidTarget
+    );
+    assert_eq!(world.canonical_hash(), before);
+    assert_eq!(
+        apply(&mut world, PlayerId(0), order([20, 50, 80])),
         CommandResult::Accepted
     );
-    assert!(!world.vassal_status(vassal).unwrap().development);
+    assert_eq!(
+        world.vassal_status(vassal).unwrap().settings.percentages(),
+        [20, 50, 80]
+    );
 }
 
 #[tokio::test]
@@ -337,7 +334,7 @@ async fn shift_training_uses_the_last_tick_slot_and_updates_the_whole_queue() {
             .await
             .building(building)
             .unwrap()
-            .training_queue
+            .production_queue
             .is_empty()
     );
     service.tick().await;
@@ -348,7 +345,7 @@ async fn shift_training_uses_the_last_tick_slot_and_updates_the_whole_queue() {
             .await
             .building(building)
             .unwrap()
-            .training_queue
+            .production_queue
             .len(),
         5
     );

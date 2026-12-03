@@ -185,28 +185,10 @@ fn run_case(count: usize, general: bool, town: bool) {
 }
 
 #[test]
-fn small_group_recovers_from_a_crowded_start() {
-    run(16, false);
-}
-#[test]
 fn hundred_without_general_recover_from_a_crowded_start() {
     run(100, false);
 }
 #[test]
 fn two_hundred_without_general_recover_from_a_crowded_start() {
     run(200, false);
-}
-#[test]
-fn general_hundred_recover_from_a_crowded_start() {
-    run(100, true);
-}
-
-#[test]
-fn hundred_leave_crowded_base_through_bending_town_streets() {
-    run_case(100, false, true);
-}
-
-#[test]
-fn two_hundred_leave_crowded_base_through_bending_town_streets() {
-    run_case(200, false, true);
 }

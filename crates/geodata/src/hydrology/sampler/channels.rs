@@ -7,26 +7,15 @@ use aoe_map::RiverSegment;
 /// Smallest discharge HydroRIVERS lists, in m³/s: no reach below it exists.
 const BASE_DISCHARGE_CMS: f64 = 0.1;
 
-/// Tile size in metres at which the base floor applies unchanged (the default
-/// 30x compression of 2 m game tiles). Finer maps keep every listed reach.
-const REFERENCE_METERS_PER_TILE: f64 = 60.0;
+/// Smallest mean discharge, in m³/s, drawn as a river on every map. The floor
+/// is a property of the landscape, not of the tile size: the same reaches
+/// stay at any compression, so rivers keep one density per square kilometre of
+/// land from a district to the whole continent. Where a page holds more
+/// reaches than its geometry budget, the strongest are kept.
+pub(super) const MINIMUM_RIVER_DISCHARGE_CMS: f64 = 0.5;
 
 pub(super) fn base_discharge() -> f64 {
     BASE_DISCHARGE_CMS
-}
-
-/// Discharge floor in m³/s for a map whose tile spans `meters_per_tile` metres.
-///
-/// A river is kept only if its real channel width (`10 * sqrt(discharge)` m)
-/// is at least the same fraction of a tile as the smallest listed river was on
-/// the reference 60 m tile (5%). Equivalently the floor grows with the square
-/// of the tile size beyond the reference: 0.1 m³/s up to compression 30, about
-/// 0.4 at 60, 1.6 at 120 and 6.4 at 240, where only streams that would be
-/// about 4 tiles wide survive. A pure function of the compression, so the
-/// output is deterministic and independent of page, order or file.
-pub(super) fn minimum_discharge(meters_per_tile: f64) -> f64 {
-    let scale = (meters_per_tile / REFERENCE_METERS_PER_TILE).max(1.0);
-    BASE_DISCHARGE_CMS * scale * scale
 }
 
 /// Tiles of channel width gained per decade of discharge above the floor.
@@ -61,6 +50,7 @@ pub(super) fn segments(
     side: f64,
     tiles: u64,
     bounds: [f64; 4],
+    mut retained: Option<&mut Vec<u32>>,
 ) -> Result<Vec<RiverSegment>, GeodataError> {
     let meters_per_tile = side / tiles as f64;
     let halo = 5.0 * meters_per_tile;
@@ -75,7 +65,7 @@ pub(super) fn segments(
         let Some(reach) = &feature.river_reach else {
             continue;
         };
-        if reach.discharge < minimum_discharge(meters_per_tile) {
+        if reach.discharge < MINIMUM_RIVER_DISCHARGE_CMS {
             continue;
         }
         let lines = reach_segments(reach, side, meters_per_tile, bounds)?;
@@ -86,7 +76,7 @@ pub(super) fn segments(
     reaches.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     let mut output = Vec::new();
     let mut bytes = 0_usize;
-    for (_, _, lines) in reaches {
+    for (_, id, lines) in reaches {
         let size = lines
             .iter()
             .map(|line| serde_json::to_vec(line).map_or(usize::MAX, |json| json.len() + 1))
@@ -102,6 +92,9 @@ pub(super) fn segments(
             break;
         }
         bytes += size;
+        if let Some(retained) = retained.as_deref_mut() {
+            retained.push(id);
+        }
         output.extend(lines);
     }
     Ok(output)

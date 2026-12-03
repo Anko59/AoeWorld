@@ -1,11 +1,11 @@
 use super::*;
 use aoe_map::{CompactChunk, MapChunkGenerator, SurfaceKind, WaterKind};
-use std::sync::Arc;
 
 #[test]
 fn bridge_observations_connect_known_land_and_removal_disconnects_it() {
     let mut world = river_world(false, true);
     let (from, to) = (TileCoord::new(8, 8), TileCoord::new(24, 8));
+    assert!(!world.land_reachable(from, to));
     assert!(world.land_route(from, to).is_none());
     let mut bridge = building(10, ME, ConstructionState::Complete);
     bridge.kind = BuildingKind::Bridge;
@@ -21,6 +21,8 @@ fn bridge_observations_connect_known_land_and_removal_disconnects_it() {
         building_removals: vec![],
     });
     assert_eq!(world.passable(TileCoord::new(16, 8)), Some(true));
+    assert!(world.land_reachable(from, to));
+    assert_eq!(world.land_frontier(from, to), Some(to));
     let route = world.land_route(from, to).unwrap();
     assert!(route.contains(&TileCoord::new(16, 8)));
     for edge in route.windows(2) {
@@ -37,7 +39,9 @@ fn bridge_observations_connect_known_land_and_removal_disconnects_it() {
         changed_buildings: vec![],
         building_removals: vec![EntityId(10)],
     });
+    assert!(!world.land_reachable(from, to));
     assert!(world.land_route(from, to).is_none());
+    assert_eq!(world.land_frontier(from, to), Some(TileCoord::new(15, 8)));
 }
 
 #[test]
@@ -85,8 +89,8 @@ fn river_kind_world(gap: bool, explored: bool, water: WaterKind) -> World {
         sample.terrain.surface.kind = SurfaceKind::Plateau;
         sample.terrain.water = if river { water } else { WaterKind::None };
     }
-    Arc::make_mut(&mut world.catalog)
-        .insert(&CompactChunk::encode(&chunk).unwrap())
+    world
+        .insert_land_chunk(&CompactChunk::encode(&chunk).unwrap())
         .unwrap();
     world.apply(M::FogState(FogState {
         revision: 1,
@@ -142,6 +146,90 @@ fn loaded_but_unexplored_ground_does_not_prove_connectivity() {
 }
 
 #[test]
+fn newly_explored_ford_updates_routes_and_frontiers_without_changing_old_snapshots() {
+    let mut world = river_world(true, false);
+    let from = TileCoord::new(8, 8);
+    let to = TileCoord::new(24, 8);
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(2),
+        region: TileRect::from_xywh(17, 0, 15, 32),
+        disabled: false,
+        tiles: vec![1; 15 * 32],
+        overview: vec![],
+    }));
+    assert!(world.land_known(to), "both banks are known");
+    assert!(!world.land_reachable(from, to));
+    let bank = world.land_frontier(from, to).unwrap();
+    assert_eq!(bank, TileCoord::new(15, 8));
+    let old = world.clone();
+
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(3),
+        region: TileRect::from_xywh(16, 27, 1, 1),
+        disabled: false,
+        tiles: vec![1],
+        // The exact tiles changed even though their overview was unchanged.
+        overview: vec![],
+    }));
+
+    assert!(world.land_reachable(from, to));
+    assert_eq!(world.land_frontier(from, to), Some(to));
+    let route = world.land_route(from, to).unwrap();
+    assert!(route.contains(&TileCoord::new(16, 27)));
+    assert!(!old.land_reachable(from, to));
+    assert_eq!(old.land_frontier(from, to), Some(bank));
+
+    let revision = world.land_revision();
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(4),
+        region: TileRect::from_xywh(16, 27, 1, 1),
+        disabled: false,
+        tiles: vec![2],
+        overview: vec![],
+    }));
+    assert_eq!(world.land_revision(), revision);
+    assert!(world.land_reachable(from, to));
+}
+
+#[test]
+fn explored_chunks_join_when_terrain_arrives_and_keep_exact_fog_at_the_seam() {
+    let mut world = river_world(true, true);
+    let from = TileCoord::new(30, 8);
+    let to = TileCoord::new(33, 8);
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(2),
+        region: TileRect::from_xywh(32, 0, 32, 32),
+        disabled: false,
+        tiles: (0..1024).map(|i| u8::from(i / 32 == 8)).collect(),
+        overview: vec![],
+    }));
+    assert!(!world.land_reachable(from, to));
+    assert_eq!(world.land_frontier(from, to), Some(TileCoord::new(31, 8)));
+
+    let generator = MapChunkGenerator::new([0; 32], 0, 200);
+    let mut chunk = generator
+        .landscape_chunk_with_cancel(1, 0, &|| false)
+        .unwrap();
+    for sample in &mut chunk.tiles {
+        sample.terrain.passable = true;
+        sample.terrain.game_height_level = 0;
+        sample.terrain.surface.corner_game_height_levels = [0; 4];
+        sample.terrain.surface.kind = SurfaceKind::Plateau;
+        sample.terrain.water = WaterKind::None;
+    }
+    world
+        .insert_land_chunk(&CompactChunk::encode(&chunk).unwrap())
+        .unwrap();
+    assert!(world.land_reachable(from, to));
+    assert_eq!(world.land_frontier(from, to), Some(to));
+    assert!(!world.land_reachable(from, TileCoord::new(33, 9)));
+}
+
+#[test]
 fn diagonal_steps_do_not_cut_a_river_corner() {
     let world = river_world(false, true);
     assert!(
@@ -149,6 +237,44 @@ fn diagonal_steps_do_not_cut_a_river_corner() {
             .land_route(TileCoord::new(15, 8), TileCoord::new(17, 9))
             .is_none()
     );
+}
+
+#[test]
+fn a_diagonal_between_height_levels_can_prove_only_one_direction() {
+    let mut world = started();
+    world.map_hash = Some([0; 32]);
+    let from = TileCoord::new(8, 8);
+    let to = TileCoord::new(9, 9);
+    let generator = MapChunkGenerator::new([0; 32], 0, 200);
+    let mut chunk = generator
+        .landscape_chunk_with_cancel(0, 0, &|| false)
+        .unwrap();
+    for sample in &mut chunk.tiles {
+        sample.terrain.passable = true;
+        sample.terrain.surface.kind = SurfaceKind::Plateau;
+        sample.terrain.surface.corner_game_height_levels = [0; 4];
+        sample.terrain.game_height_level = if sample.tile == from {
+            1
+        } else if sample.tile == to {
+            2
+        } else {
+            0
+        };
+    }
+    world
+        .insert_land_chunk(&CompactChunk::encode(&chunk).unwrap())
+        .unwrap();
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(8, 8, 2, 2),
+        disabled: false,
+        tiles: vec![2; 4],
+        overview: vec![],
+    }));
+    assert_eq!(world.land_route(from, to), Some(vec![from, to]));
+    assert!(!world.land_reachable(to, from));
+    assert_eq!(world.land_frontier(to, from), None);
 }
 
 #[test]
@@ -163,8 +289,8 @@ fn a_cliff_edge_between_open_tiles_is_not_a_land_connection() {
         sample.terrain.surface.kind = SurfaceKind::Plateau;
         sample.terrain.game_height_level = if sample.tile.x < 16 { 0 } else { 3 };
     }
-    Arc::make_mut(&mut world.catalog)
-        .insert(&CompactChunk::encode(&chunk).unwrap())
+    world
+        .insert_land_chunk(&CompactChunk::encode(&chunk).unwrap())
         .unwrap();
     assert!(
         world
@@ -191,8 +317,8 @@ fn remembered_flat_land() -> World {
         sample.terrain.surface.kind = SurfaceKind::Plateau;
         sample.terrain.water = WaterKind::None;
     }
-    Arc::make_mut(&mut world.catalog)
-        .insert(&CompactChunk::encode(&chunk).unwrap())
+    world
+        .insert_land_chunk(&CompactChunk::encode(&chunk).unwrap())
         .unwrap();
     world.apply(M::FogState(FogState {
         revision: 1,
@@ -249,4 +375,97 @@ fn remembered_exact_exploration_still_proves_a_land_route() {
     assert_eq!(route.first(), Some(&from));
     assert_eq!(route.last(), Some(&to));
     assert!(route.iter().all(|tile| world.fog().explored_exactly(*tile)));
+}
+
+#[test]
+fn known_ground_relics_are_not_build_sites() {
+    let mut world = river_world(false, true);
+    let origin = TileCoord::new(7, 7);
+    let kind = BuildingKind::Monastery;
+    assert_eq!(world.find_build_site(kind, origin, 0, 0, &[]), Some(origin));
+    world.apply(M::Relics(crate::RelicView {
+        revision: 1,
+        ground: vec![crate::GroundRelic {
+            id: EntityId(50),
+            position: WorldPosition::from_tile_center(TileCoord::new(8, 8)).unwrap(),
+        }],
+        ..crate::RelicView::default()
+    }));
+    assert_eq!(world.find_build_site(kind, origin, 0, 0, &[]), None);
+}
+
+#[test]
+fn walking_labels_find_a_monastery_approach_on_the_carriers_bank() {
+    let from = TileCoord::new(13, 8);
+    for (ford, expected) in [(false, EntityId(11)), (true, EntityId(10))] {
+        let mut world = river_world(ford, true);
+        let monasteries = [(10, (19, 7)), (11, (8, 20))];
+        for (id, (x, y)) in monasteries {
+            let mut monastery = building(id, ME, ConstructionState::Complete);
+            monastery.kind = BuildingKind::Monastery;
+            monastery.footprint = TileRect::from_xywh(x, y, 3, 3);
+            world.buildings.insert(EntityId(id), monastery);
+        }
+        let candidates = [EntityId(10), EntityId(11)];
+        assert_eq!(
+            world.first_reachable_monastery(from, &candidates),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn a_monastery_with_its_whole_perimeter_sealed_has_no_walking_approach() {
+    let mut world = river_world(false, true);
+    let mut monastery = building(10, ME, ConstructionState::Complete);
+    monastery.kind = BuildingKind::Monastery;
+    monastery.footprint = TileRect::from_xywh(8, 8, 3, 3);
+    world.buildings.insert(EntityId(10), monastery);
+    let mut id = 11;
+    for y in 7..=11 {
+        for x in 7..=11 {
+            if x == 7 || x == 11 || y == 7 || y == 11 {
+                let mut wall = building(id, ME, ConstructionState::Complete);
+                wall.kind = BuildingKind::StoneWall;
+                wall.footprint = TileRect::from_xywh(x, y, 1, 1);
+                world.buildings.insert(EntityId(id), wall);
+                id += 1;
+            }
+        }
+    }
+    assert_eq!(
+        world.first_reachable_monastery(TileCoord::new(4, 8), &[EntityId(10)]),
+        None
+    );
+}
+
+#[test]
+fn build_sites_require_exact_exploration_and_remember_it_after_the_window_moves() {
+    let mut world = started();
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(1),
+        region: TileRect::from_xywh(100, 100, 2, 2),
+        disabled: false,
+        tiles: vec![0, 2, 0, 1],
+        overview: vec![(128 * 256 + 128, 1)],
+    }));
+    assert!(world.fog().explored_exactly(TileCoord::new(101, 100)));
+    assert!(!world.fog().explored_exactly(TileCoord::new(100, 100)));
+    assert!(!world.fog().explored_exactly(TileCoord::new(100, 101)));
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(2),
+        region: TileRect::from_xywh(0, 0, 2, 2),
+        disabled: false,
+        tiles: vec![0; 4],
+        overview: vec![],
+    }));
+    assert_eq!(
+        world.visibility(TileCoord::new(100, 100)),
+        Visibility::Explored
+    );
+    assert!(!world.fog().explored_exactly(TileCoord::new(100, 100)));
+    assert!(world.fog().explored_exactly(TileCoord::new(101, 100)));
+    assert!(!world.fog().explored_exactly(TileCoord::new(100, 101)));
 }

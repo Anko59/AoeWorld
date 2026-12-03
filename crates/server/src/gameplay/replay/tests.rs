@@ -2,6 +2,68 @@ use crate::GameplayService;
 use aoe_core::{Seed, WorldPosition};
 
 #[tokio::test]
+async fn replay_reproduces_recorded_orders_from_live_rust_seats() {
+    use crate::gameplay_match::{ai_test_state, play_ai_seats};
+    use std::time::Duration;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("live-ai.jsonl");
+    let state = ai_test_state(7).await;
+    let live = state.gameplay.read().await.clone();
+    live.start_recording(&path, 24).await.unwrap();
+    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 2);
+    assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 0);
+    // Let the first order reach intake before running the remaining ticks as
+    // fast as possible. The recorded tick of each order is authoritative.
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if live.inspect_scale_world(|world| world.tick().0).await >= 12 {
+                panic!("no live AI order entered the recording");
+            }
+            live.tick().await;
+            if !live.ai_order_log().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    while live.inspect_scale_world(|world| world.tick().0).await < 24 {
+        live.tick().await;
+    }
+    let recording = super::Recording::read(&path).unwrap();
+    let perf = live.rust_ai_perf();
+    assert!(perf["decisions"].as_u64().unwrap() > 0);
+    for wait in ["feed", "chunk_waits", "join", "settle"] {
+        assert_eq!(perf["tick_thread"][wait]["calls"].as_u64(), Some(0));
+    }
+    assert!(recording.ticks.iter().any(|tick| !tick.commands.is_empty()));
+    assert!(
+        live.ai_order_log()
+            .iter()
+            .any(|order| { order.result == aoe_protocol::CommandResult::Accepted })
+    );
+
+    let fresh = ai_test_state(7).await;
+    let replay = fresh.gameplay.read().await.clone();
+    assert_eq!(
+        replay
+            .inspect_scale_world(|world| world.canonical_hash())
+            .await,
+        recording.initial_hash
+    );
+    for tick in &recording.ticks {
+        let hash = replay
+            .replay_step(tick, super::ReplayCounting::Uncounted, &mut |_| {})
+            .await
+            .unwrap();
+        assert_eq!(hash, tick.hash, "recorded tick {}", tick.tick);
+    }
+    assert!(replay.sessions.lock().await.is_empty());
+}
+
+#[tokio::test]
 async fn saved_recording_waits_for_ai_without_resuming_an_ordinary_paused_match() {
     let directory = tempfile::tempdir().unwrap();
     let service = GameplayService::new(Seed(3));
@@ -140,9 +202,9 @@ fn vassal_commands(count: u32) -> Vec<super::RecordedCommand> {
     (0..count)
         .map(|i| super::RecordedCommand {
             player: aoe_core::PlayerId(1),
-            action: super::PendingAction::VassalDevelopment {
+            action: super::PendingAction::VassalSettings {
                 vassal_id: aoe_core::EntityId(900 + i),
-                enabled: true,
+                settings: [50, 50, 50],
             },
         })
         .collect()
@@ -158,25 +220,25 @@ fn command_cost_keeps_issuers_apart_and_lists_refusals_with_their_action() {
         views: Vec::new(),
         hash: [0; 32],
     };
-    let names = vec!["VassalDevelopment".to_owned(); 3];
+    let names = vec!["VassalSettings".to_owned(); 3];
     let raw = [
         (Player, Accepted, 10),
         (PythonAi, Accepted, 20),
         (PythonAi, RejectedUnknownEntity, 30),
     ];
     let (table, refused) = super::attribute_commands(&tick, &names, &raw);
-    assert_eq!(table["player:VassalDevelopment:Accepted"], (1, 10));
-    assert_eq!(table["python_ai:VassalDevelopment:Accepted"], (1, 20));
+    assert_eq!(table["player:VassalSettings:Accepted"], (1, 10));
+    assert_eq!(table["python_ai:VassalSettings:Accepted"], (1, 20));
     assert_eq!(
-        table["python_ai:VassalDevelopment:RejectedUnknownEntity"],
+        table["python_ai:VassalSettings:RejectedUnknownEntity"],
         (1, 30)
     );
     assert_eq!(refused.len(), 1);
     assert_eq!(
         refused[0].2,
-        "python_ai:VassalDevelopment:RejectedUnknownEntity"
+        "python_ai:VassalSettings:RejectedUnknownEntity"
     );
-    assert!(refused[0].3.contains("VassalDevelopment") && refused[0].4 == 30);
+    assert!(refused[0].3.contains("VassalSettings") && refused[0].4 == 30);
 }
 
 #[tokio::test]

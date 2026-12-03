@@ -218,7 +218,7 @@ fn cancelled_shift_targets_are_skipped_and_move_clears_the_queue() {
 }
 
 #[test]
-fn builders_continue_to_nearest_own_unfinished_site_with_id_ties_and_ten_tile_limit() {
+fn builders_continue_to_nearest_own_unfinished_site_with_id_ties() {
     let (mut world, _, _) = village();
     let builder = villager_at(&mut world, 99, 100);
     let a = world
@@ -240,198 +240,46 @@ fn builders_continue_to_nearest_own_unfinished_site_with_id_ties_and_ten_tile_li
     finish(&mut world, first, 1300);
     assert_eq!(world.economy.builders[&builder].building, second);
     finish(&mut world, second, 1300);
+    assert_eq!(world.economy.builders[&builder].building, far);
+    finish(&mut world, far, 1600);
     assert!(!world.economy.builders.contains_key(&builder));
     assert_eq!(world.building(enemy).unwrap().work_done, 0);
-    assert_eq!(world.building(far).unwrap().work_done, 0);
 }
 
 #[test]
-fn queue_is_bounded_before_placing_or_charging_and_normal_build_replaces_it() {
+fn auto_continue_skips_four_sealed_foundations_and_reaches_a_site_twenty_tiles_away() {
     let (mut world, _, _) = village();
     let builder = villager_at(&mut world, 99, 100);
-    set_stock(&mut world, 0, 5000, 0, 0);
-    fixture::survey(&mut world, PlayerId(0), at(115, 115), 40);
-    let first = world
+    let house = world
         .issue_build(
             PlayerId(0),
             &[builder],
             BuildingKind::House,
             at(100, 100),
-            true,
-        )
-        .unwrap();
-    let full = 2_048; // the bound in `continuation.rs`
-    world.economy.builders.get_mut(&builder).unwrap().queue = vec![first; full];
-    let before = world.canonical_hash();
-    assert_eq!(
-        world.issue_build(
-            PlayerId(0),
-            &[builder],
-            BuildingKind::House,
-            at(130, 130),
-            true
-        ),
-        Err(EconomyError::OrderTooLarge)
-    );
-    assert_eq!(world.canonical_hash(), before);
-    let new = world
-        .issue_build(
-            PlayerId(0),
-            &[builder],
-            BuildingKind::House,
-            at(130, 130),
             false,
         )
         .unwrap();
-    assert_eq!(world.economy.builders[&builder].building, new);
-    assert!(world.economy.builders[&builder].queue.is_empty());
-}
-
-#[test]
-fn builders_continue_to_every_castle_age_and_bridge_foundation() {
-    for kind in [
-        BuildingKind::Castle,
-        BuildingKind::Monastery,
-        BuildingKind::University,
-        BuildingKind::SiegeWorkshop,
-        BuildingKind::Bridge,
-    ] {
-        fn run(kind: BuildingKind) -> [u8; 32] {
-            let (mut world, _, _) = village();
-            let builder = villager_at(&mut world, 99, 100);
-            let house = world
-                .issue_build(
-                    PlayerId(0),
-                    &[builder],
-                    BuildingKind::House,
-                    at(100, 100),
-                    false,
-                )
-                .unwrap();
-            let rule = kind.rules();
-            // Bridge rules describe one deck tile; its foundation includes
-            // both banks, so use the ordinary variable-length footprint.
-            let footprint = if kind == BuildingKind::Bridge {
-                GameWorld::bridge_footprint(at(104, 100), at(108, 100)).unwrap()
-            } else {
-                aoe_core::TileRect::from_xywh(104, 100, rule.side, rule.depth)
-            };
-            let next = world
-                .insert_building(PlayerId(0), kind, footprint, false)
-                .unwrap();
-            finish(&mut world, house, 600);
-            assert_eq!(
-                world.economy.builders.get(&builder).map(|t| t.building),
-                Some(next),
-                "{kind:?}"
-            );
-            advance(&mut world, 200);
-            assert!(world.building(next).unwrap().work_done > 0, "{kind:?}");
-            world.canonical_hash()
+    let mut sealed = Vec::new();
+    for (x, y) in [(94, 95), (99, 94), (104, 97), (95, 104)] {
+        sealed.push(foundation(&mut world, PlayerId(0), x, y));
+        // The complete ring leaves no candidate approach tile for this site.
+        for dy in -1..=2 {
+            for dx in -1..=2 {
+                if dx == -1 || dx == 2 || dy == -1 || dy == 2 {
+                    world.economy.blocked_tiles.insert(at(x + dx, y + dy));
+                }
+            }
         }
-        assert_eq!(run(kind), run(kind));
     }
-}
-
-#[test]
-fn auto_continue_includes_ten_tiles_and_excludes_eleven() {
-    for (x, continues) in [(109, true), (110, false)] {
-        let (mut world, _, _) = village();
-        let builder = villager_at(&mut world, 99, 100);
-        let house = world
-            .issue_build(
-                PlayerId(0),
-                &[builder],
-                BuildingKind::House,
-                at(100, 100),
-                false,
-            )
-            .unwrap();
-        let next = foundation(&mut world, PlayerId(0), x, 100);
-        finish(&mut world, house, 600);
-        assert_eq!(
-            world.economy.builders.get(&builder).map(|t| t.building),
-            continues.then_some(next)
-        );
+    let next = foundation(&mut world, PlayerId(0), 119, 100);
+    finish(&mut world, house, 600);
+    assert_eq!(
+        world.economy.builders.get(&builder).map(|t| t.building),
+        Some(next)
+    );
+    for id in sealed {
+        world.issue_cancel_construction(PlayerId(0), id).unwrap();
     }
-}
-
-#[test]
-fn town_center_builders_gather_nearest_kind_unless_another_site_needs_them() {
-    fn run(nearby_site: bool) -> [u8; 32] {
-        let (mut world, node, builder) = resource_world(ResourceKind::Wood);
-        let origin = world.unit(builder).unwrap().position.tile_floor();
-        let tc = world
-            .insert_building(
-                PlayerId(0),
-                BuildingKind::TownCenter,
-                aoe_core::TileRect::from_xywh(
-                    origin.x + if origin.x >= node.tile.x { 1 } else { -4 },
-                    origin.y + if origin.y >= node.tile.y { 1 } else { -4 },
-                    4,
-                    4,
-                ),
-                false,
-            )
-            .unwrap();
-        let next = nearby_site.then(|| foundation(&mut world, PlayerId(0), origin.x - 3, origin.y));
-        world.economy.builders.insert(
-            builder,
-            crate::game_world::economy::BuildTask {
-                building: tc,
-                attempts: 0,
-                queue: Vec::new(),
-            },
-        );
-        let building = world.economy.buildings.get_mut(&tc).unwrap();
-        building.work_done = building.work_total - 3;
-        finish(&mut world, tc, 1000);
-        if let Some(next) = next {
-            assert_eq!(world.economy.builders[&builder].building, next);
-            assert_eq!(world.gather_target(builder), None);
-        } else {
-            assert_eq!(world.gather_target(builder), Some(node.id));
-        }
-        advance(&mut world, 20);
-        world.canonical_hash()
-    }
-    for nearby in [false, true] {
-        let hashes = [1, 4].map(|workers| {
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(workers)
-                .build()
-                .unwrap()
-                .install(|| run(nearby))
-        });
-        assert_eq!(hashes[0], hashes[1]);
-    }
-}
-
-#[test]
-fn forty_shift_placed_foundations_are_all_accepted_for_one_builder_group() {
-    // The owner's playtest: placing ~20 buildings at once answered "that order
-    // is too large"; every shift-placement must be accepted at this scale.
-    let (mut world, _, _) = village();
-    let builders = [
-        villager_at(&mut world, 99, 100),
-        villager_at(&mut world, 99, 101),
-    ];
-    world
-        .economy
-        .players
-        .get_mut(&PlayerId(0))
-        .unwrap()
-        .stockpile
-        .wood = 100_000;
-    fixture::survey(&mut world, PlayerId(0), at(110, 110), 40);
-    let mut placed = Vec::new();
-    for i in 0..40 {
-        let origin = at(100 + 4 * (i % 6), 104 + 4 * (i / 6));
-        let id = world
-            .issue_build(PlayerId(0), &builders, BuildingKind::House, origin, true)
-            .unwrap_or_else(|error| panic!("foundation {i}: {error:?}"));
-        placed.push(id);
-    }
-    assert_eq!(placed.len(), 40, "past the old 32-foundation queue cap");
-    assert!(placed.iter().all(|id| world.building(*id).is_some()));
+    finish(&mut world, next, 1600);
+    assert!(!world.economy.builders.contains_key(&builder));
 }

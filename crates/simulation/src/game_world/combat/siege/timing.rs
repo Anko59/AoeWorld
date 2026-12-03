@@ -1,6 +1,6 @@
 //! DAT attack release frame multiplied by its graphic's cell duration.
 use crate::{GameWorld, UnitKind};
-use aoe_core::{EntityId, Tick};
+use aoe_core::{EntityId, PlayerId, Tick};
 
 pub const fn native_attack_windup_millis(kind: UnitKind) -> Option<u64> {
     Some(match kind {
@@ -23,13 +23,29 @@ pub const fn native_attack_windup_millis(kind: UnitKind) -> Option<u64> {
 }
 
 impl GameWorld {
+    pub(crate) fn attack_windup(&self, player: PlayerId, kind: UnitKind) -> Option<u64> {
+        if kind.is_imported() {
+            return self
+                .imported_unit_stats(player, kind)?
+                .windup_millis
+                .map(u64::from);
+        }
+        native_attack_windup_millis(kind)
+    }
+
     pub(in crate::game_world::combat) fn reset_native_swing(
         &mut self,
         id: EntityId,
         kind: UnitKind,
         changed: &mut Vec<EntityId>,
     ) {
-        if native_attack_windup_millis(kind).is_some()
+        let timed = if kind.is_imported() {
+            self.unit(id)
+                .is_some_and(|u| self.attack_windup(u.player, kind).is_some())
+        } else {
+            native_attack_windup_millis(kind).is_some()
+        };
+        if timed
             && let Some(attack) = self.combat.attackers.get_mut(&id)
             && attack.swing_started != 0
         {
@@ -50,8 +66,8 @@ impl GameWorld {
     ) -> bool {
         let unit = &self.units[index];
         let now = self.tick.0;
-        let ready = unit.next_hit_tick;
-        let Some(delay) = native_attack_windup_millis(unit.state.kind) else {
+        let ready = self.weapon_ready_tick(index);
+        let Some(delay) = self.attack_windup(unit.state.player, unit.state.kind) else {
             return now >= ready;
         };
         let delay = (delay * u64::from(self.config.tick_hz)).div_ceil(1_000);

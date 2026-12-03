@@ -209,8 +209,19 @@ impl Snapshot {
 #[cfg(test)]
 mod tests;
 
-pub fn static_checks(root: &Path, kind: Kind) -> Result<()> {
-    checks::run(root, kind)
+/// Every static check, compilers included: CI's `checks` leg and `make preflight`.
+pub fn static_checks(root: &Path) -> Result<()> {
+    checks::run(root, Kind::Working, true)
+}
+
+/// The commit hook: the checks that compile nothing, on the exact staged index.
+pub fn pre_commit(root: &Path) -> Result<()> {
+    checks::run(root, Kind::Index, false)
+}
+
+/// The static checks that compile nothing: what CI's `light` leg runs when no Rust code changed.
+pub fn static_checks_without_compilers(root: &Path) -> Result<()> {
+    checks::run(root, Kind::Working, false)
 }
 
 pub fn inspect(root: &Path, revision: Option<&str>) -> Result<()> {

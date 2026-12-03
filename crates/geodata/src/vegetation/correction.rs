@@ -1,8 +1,5 @@
 //! Bounded, cited geographic patches for potential natural vegetation.
-use crate::{
-    GeodataError, MAX_LANDSCAPE_DIRECT_ELEVATION_SAMPLES_PER_AXIS, digest_hex,
-    local_aeqd_definition,
-};
+use crate::{GeodataError, MAX_LANDSCAPE_DIRECT_ELEVATION_SAMPLES_PER_AXIS, digest_hex};
 use aoe_map::MapRequest;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -219,7 +216,7 @@ fn binding(request: MapRequest, axis: u16) -> Result<VegetationPatchBinding, Geo
             .estimate()
             .map_err(|_| invalid("vegetation patch footprint is invalid"))?
             .effective_side_meters,
-        projection: local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7),
+        projection: crate::request_projection(request)?,
         samples_per_axis: axis,
         preprocessing_identity: VEGETATION_PATCH_PREPROCESSING_IDENTITY.to_owned(),
     })

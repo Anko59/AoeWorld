@@ -48,7 +48,7 @@ async fn completion_recovers_only_with_matching_saved_package_and_staging_is_reu
     let directory = tempfile::tempdir().unwrap();
     let mut manager = manager_with_jobs();
     let package = MapPackage::new(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         MapRequest::default(),
         Vec::new(),
     )

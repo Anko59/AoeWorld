@@ -1,6 +1,6 @@
 //! User-only retired instructions and thread CPU time on the simulation thread.
+use super::counter::{self, Counter};
 use aoe_simulation::TickPhase;
-use perf_event::{Builder, Counter, ReadFormat, events::Hardware};
 use std::{
     collections::BTreeMap,
     io,
@@ -54,6 +54,11 @@ enum Source {
         counter: Mutex<Counter>,
         thread: ThreadId,
     },
+    /// No hardware counter on this host (`perf_event_paranoid` above 2, no `PERFMON`, not Linux),
+    /// chosen by the caller (`ReplayCounting::Uncounted`): the replay plays on with thread CPU
+    /// time and hashes, and counts no instruction. Spans keep to the simulation thread, as with a
+    /// counter.
+    Uncounted { thread: ThreadId },
     #[cfg(test)]
     Fixture(AtomicU64),
 }
@@ -82,7 +87,6 @@ fn names() -> impl Iterator<Item = &'static str> {
     crate::gameplay_match::TickProbe::phase_names()
         .iter()
         .copied()
-        .chain(["steward_economy"])
         .chain(aoe_simulation::ISSUER_SPANS)
         .chain(aoe_simulation::STEWARD_SPANS)
 }
@@ -104,13 +108,14 @@ impl Probe {
         }))
     }
     pub(super) fn open() -> io::Result<Self> {
-        let mut counter = Builder::new(Hardware::INSTRUCTIONS)
-            .observe_self().any_cpu().inherit(false).exclude_kernel(true).exclude_hv(true)
-            .pinned(true).read_format(ReadFormat::TOTAL_TIME_ENABLED | ReadFormat::TOTAL_TIME_RUNNING)
-            .build().map_err(|e| io::Error::new(e.kind(), format!("perf_event_open instructions: {e}; run make save-replay-counter-check (Docker PERFMON and host perf_event_paranoid <= 2 required)")))?;
-        counter.enable()?;
         Ok(Self::new(Source::Hardware {
-            counter: Mutex::new(counter),
+            counter: Mutex::new(counter::pinned()?),
+            thread: thread::current().id(),
+        }))
+    }
+    /// A probe that counts no instruction, for a host without a hardware counter.
+    pub(super) fn uncounted() -> io::Result<Self> {
+        Ok(Self::new(Source::Uncounted {
             thread: thread::current().id(),
         }))
     }
@@ -136,6 +141,9 @@ impl Probe {
         if let Source::Fixture(count) = &self.0.source {
             return Ok(count.fetch_add(100, Ordering::Relaxed));
         }
+        if let Source::Uncounted { .. } = self.0.source {
+            return Ok(0);
+        }
         Ok(self.hardware()?.read_count_and_time()?.count)
     }
     pub(super) fn sample(&self) -> io::Result<Sample> {
@@ -149,6 +157,9 @@ impl Probe {
         #[cfg(test)]
         if let Source::Fixture(_) = &self.0.source {
             return self.read();
+        }
+        if let Source::Uncounted { .. } = self.0.source {
+            return Ok(0);
         }
         let mut counter = self.hardware()?;
         counter.disable()?;
@@ -214,7 +225,8 @@ impl Probe {
     fn span(&self, name: &'static str) -> Box<dyn aoe_map::NavigationSpan> {
         // A span opened on a pool worker (a replay with several workers) is
         // not counted: the counter belongs to the simulation thread.
-        if let Source::Hardware { thread: owner, .. } = &self.0.source
+        if let Source::Hardware { thread: owner, .. } | Source::Uncounted { thread: owner } =
+            &self.0.source
             && *owner != thread::current().id()
         {
             return Box::new(Detached);

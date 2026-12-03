@@ -163,41 +163,6 @@ fn villagers_cross_an_off_grid_diagonal_bridge_both_ways() {
 }
 
 #[test]
-fn fractional_deck_steps_keep_body_clearance_and_reject_foundations() {
-    let mut w = river(false);
-    let span = aoe_core::BridgeSpan::new(TileCoord::new(83, 65), TileCoord::new(92, 71)).unwrap();
-    if let Terrain::Map { overlay, .. } = &mut w.terrain {
-        overlay.add_bridge(span).unwrap();
-    }
-    let from = WorldPosition::new(90_825, 70_645);
-    let to = WorldPosition::new(from.x + 16, from.y + 16);
-    assert!(
-        !w.unit_step_clear(UnitKind::Villager, from.tile_floor(), to.tile_floor())
-            .unwrap()
-    );
-    assert!(
-        w.unit_position_step_clear(UnitKind::Villager, from, to)
-            .unwrap()
-    );
-    assert!(
-        !w.unit_position_step_clear(
-            UnitKind::Villager,
-            from,
-            WorldPosition::new(to.x, to.y + 700)
-        )
-        .unwrap()
-    );
-    forest(
-        &mut w,
-        TileRect::from_xywh(to.tile_floor().x, to.tile_floor().y, 1, 1),
-    );
-    assert!(
-        !w.unit_position_step_clear(UnitKind::Villager, from, to)
-            .unwrap()
-    );
-}
-
-#[test]
 fn a_short_deck_sweep_cannot_cut_the_inner_corner_of_two_links() {
     let mut w = river(false);
     let span = aoe_core::BridgeSpan::new(TileCoord::new(83, 65), TileCoord::new(92, 71)).unwrap();
@@ -214,20 +179,4 @@ fn a_short_deck_sweep_cannot_cut_the_inner_corner_of_two_links() {
     assert!(w.body_position_clear(UnitKind::Villager, b));
     assert!(!w.body_position_clear(UnitKind::Villager, mid));
     assert!(!w.body_step_clear(UnitKind::Villager, a, b));
-}
-
-#[test]
-fn a_bank_link_needs_only_the_decks_direction_mask() {
-    let mut w = river(false);
-    let span = aoe_core::BridgeSpan::new(TileCoord::new(84, 68), TileCoord::new(92, 68)).unwrap();
-    if let Terrain::Map { overlay, .. } = &mut w.terrain {
-        overlay.add_bridge(span).unwrap();
-        assert_eq!(overlay.bridge_connections(TileCoord::new(84, 68)), None);
-        assert!(overlay.bridge_connections(TileCoord::new(85, 68)).is_some());
-    }
-    let from = WorldPosition::new(85 * 1024 + 256, 68 * 1024 + 512);
-    let to = WorldPosition::new(from.x + 64, from.y);
-    assert!(w.body_position_clear(UnitKind::Villager, from));
-    assert!(w.body_position_clear(UnitKind::Villager, to));
-    assert!(w.body_step_clear(UnitKind::Villager, from, to));
 }

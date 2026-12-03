@@ -19,8 +19,10 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         .map_err(|error| JsValue::from_str(&error))?;
     let assets = load(&mut RendererSink::new(&mut renderer)).await;
     if let Err(error) = super::recovery::check(&renderer) {
-        super::recovery::restart(&renderer, None, &error)?;
-        return Ok(());
+        if super::recovery::restart(&renderer, None, &error)? {
+            return Ok(());
+        }
+        return Err(JsValue::from_str(&error));
     }
     let (art, colour, native) = assets?;
     if let Some(element) = document.get_element_by_id("playground") {
@@ -71,8 +73,11 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         resources: crate::resource_state::ResourceStateCache::default(),
         fog: Default::default(),
         terrain_scene: RefCell::new(None),
+        terrain_patches: Default::default(),
+        pan_motion: Default::default(),
+        terrain_ahead: [0.0; 2],
         rendered_frame: super::map::render_cache::RenderFrameCache::default(),
-        terrain_chunks: BTreeMap::new(),
+        terrain_chunks: Default::default(),
         terrain_height_bounds: None,
         terrain_bounds: Default::default(),
         terrain_resident_height_bounds: None,
@@ -80,6 +85,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         token: super::storage::stored_token(),
         revision: 0,
         sent_region: None,
+        subscription_guard: true,
         sent_unit_zoom: false,
         subscribe_after: 0.0,
         next_sequence: 1,

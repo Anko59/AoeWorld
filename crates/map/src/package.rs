@@ -3,6 +3,7 @@ use crate::{
     MapRequest, MapRequestError, PreparedEnvironment,
 };
 use serde::{Deserialize, Serialize};
+pub(super) mod provinces;
 mod wire;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -109,6 +110,7 @@ pub struct MapPackage {
     pub projection: ProjectionMetadata,
     pub provenance: EnvironmentalProvenance,
     pub environment: PreparedEnvironment,
+    pub provinces: provinces::ProvinceLayout,
     pub content_hash: [u8; 32],
     pub preparation_notes: Vec<PreparationNote>,
 }
@@ -246,6 +248,7 @@ impl MapPackage {
             projection,
             provenance,
             environment,
+            provinces: provinces::ProvinceLayout::ChunkRuns,
             content_hash,
             preparation_notes: Vec::new(),
         })

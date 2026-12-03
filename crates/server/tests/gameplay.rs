@@ -90,7 +90,9 @@ async fn assert_command_ack(socket: &mut Socket, sequence: u64, expected: Comman
                 | GameplayServerMessage::WildlifeState { .. }
                 | GameplayServerMessage::FogState(_)
                 | GameplayServerMessage::Projectiles { .. }
-                | GameplayServerMessage::Holdings { .. } => {}
+                | GameplayServerMessage::Holdings { .. }
+                | GameplayServerMessage::OfficeZone { .. } => {}
+                GameplayServerMessage::Diplomacy(view) if view.revision == 1 => {}
                 other => {
                     panic!("unexpected frame while awaiting command acknowledgement: {other:?}")
                 }

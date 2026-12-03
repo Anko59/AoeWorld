@@ -4,13 +4,13 @@ use super::*;
 impl GameWorld {
     #[cfg(test)]
     fn training_exit_available(&self, b: &GameBuilding) -> bool {
-        let Some(entry) = b.training_queue.front() else {
+        let Some(entry) = b.training_head() else {
             return false;
         };
         super::super::super::placement::perimeter(b.footprint)
             .into_iter()
             .any(|tile| {
-                self.unit_tile_passable(entry.kind, tile, &|| false)
+                self.unit_tile_passable(entry.kind.unit().expect("training head"), tile, &|| false)
                     .unwrap_or(false)
                     && !self.economy.blocked_tiles.contains(&tile)
                     && !self
@@ -26,7 +26,7 @@ impl GameWorld {
         let Some(b) = self.economy.buildings.get(&id) else {
             return;
         };
-        let Some(entry) = b.training_queue.front() else {
+        let Some(entry) = b.training_head() else {
             return;
         };
         let population = self.training_has_population(b.player);
@@ -42,7 +42,11 @@ impl GameWorld {
             until: running.then_some(self.tick.0.saturating_add(remaining)),
             running,
             #[cfg(test)]
-            input: (entry.kind as u8, entry.progress_ticks, entry.total_ticks),
+            input: (
+                entry.kind.unit().expect("training head") as u8,
+                entry.progress_ticks,
+                entry.total_ticks,
+            ),
             population: Some(population),
         };
         self.economy.queues.training.insert(id, clock);
@@ -64,7 +68,12 @@ impl GameWorld {
         if self.economy.no_sleep {
             return;
         }
-        let Some(entry) = self.economy.buildings.get(&id).and_then(|b| b.research) else {
+        let Some(entry) = self
+            .economy
+            .buildings
+            .get(&id)
+            .and_then(GameBuilding::research_head)
+        else {
             return;
         };
         let clock = Clock {
@@ -79,7 +88,11 @@ impl GameWorld {
             ),
             running: true,
             #[cfg(test)]
-            input: (entry.tech as u8, entry.progress_ticks, entry.total_ticks),
+            input: (
+                entry.kind.technology().expect("research head") as u8,
+                entry.progress_ticks,
+                entry.total_ticks,
+            ),
             population: None,
         };
         self.economy.queues.research.insert(id, clock);
@@ -95,12 +108,21 @@ impl GameWorld {
         for (id, clock) in &clocks.clocks {
             let b = &self.economy.buildings[id];
             let input = if training {
-                b.training_queue
-                    .front()
-                    .map(|e| (e.kind as u8, e.progress_ticks, e.total_ticks))
+                b.training_head().map(|e| {
+                    (
+                        e.kind.unit().expect("training head") as u8,
+                        e.progress_ticks,
+                        e.total_ticks,
+                    )
+                })
             } else {
-                b.research
-                    .map(|e| (e.tech as u8, e.progress_ticks, e.total_ticks))
+                b.research_head().map(|e| {
+                    (
+                        e.kind.technology().expect("research head") as u8,
+                        e.progress_ticks,
+                        e.total_ticks,
+                    )
+                })
             };
             assert_eq!(input, Some(clock.input), "missed wake: queue {id:?}");
             if let Some(population) = clock.population {

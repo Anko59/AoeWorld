@@ -77,7 +77,7 @@ fn fields() -> Result<Fields> {
         hydrology_evidence: None,
     };
     let package = MapPackage::with_prepared_environment(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         MapRequest {
             center_latitude_e7: 0,
             center_longitude_e7: 0,
@@ -130,6 +130,7 @@ pub(super) fn prepare(root: &Path, existing: Option<&Path>) -> Result<Fixture> {
         fs::create_dir_all(&layer_root)?;
         publish(&layer_root.join("0-0-0.json"), &bytes)?;
     }
+    aoe_server::bake_package_provinces(directory.path(), &fields.package)?;
     publish(
         &directory.path().join(format!("{hash}.json")),
         &serde_json::to_vec(&fields.package)?,

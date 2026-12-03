@@ -2,68 +2,6 @@ use crate::{GameWorld, Tech, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 
 impl UnitKind {
-    pub const ALL: [Self; 60] = [
-        Self::Villager,
-        Self::Scout,
-        Self::Militia,
-        Self::FishingShip,
-        Self::Archer,
-        Self::Skirmisher,
-        Self::Spearman,
-        Self::ManAtArms,
-        Self::LongSwordsman,
-        Self::Pikeman,
-        Self::Crossbowman,
-        Self::EliteSkirmisher,
-        Self::Knight,
-        Self::LightCavalry,
-        Self::Monk,
-        Self::Mangonel,
-        Self::BatteringRam,
-        Self::Galley,
-        Self::FireShip,
-        Self::DemolitionShip,
-        Self::TransportShip,
-        Self::WarGalley,
-        Self::Vassal,
-        Self::General,
-        Self::TwoHandedSwordsman,
-        Self::Champion,
-        Self::Halberdier,
-        Self::Arbalester,
-        Self::Cavalier,
-        Self::Paladin,
-        Self::Hussar,
-        Self::CappedRam,
-        Self::SiegeRam,
-        Self::Onager,
-        Self::Steward,
-        Self::TradeCart,
-        Self::TradeCog,
-        Self::FireGalley,
-        Self::FastFireShip,
-        Self::DemolitionRaft,
-        Self::HeavyDemolitionShip,
-        Self::Galleon,
-        Self::CannonGalleon,
-        Self::EliteCannonGalleon,
-        Self::Hulk,
-        Self::WarHulk,
-        Self::Carrack,
-        Self::CatapultGalleon,
-        Self::CavalryArcher,
-        Self::HeavyCavalryArcher,
-        Self::CamelRider,
-        Self::HeavyCamelRider,
-        Self::Scorpion,
-        Self::HeavyScorpion,
-        Self::HandCannoneer,
-        Self::BombardCannon,
-        Self::Trebuchet,
-        Self::TrebuchetUnpacked,
-        Self::Petard,
-        Self::SiegeOnager,
-    ];
     /// The single current identity of each production line.
     pub fn upgraded(self, researched: u128) -> Self {
         let has = |t: Tech| researched & t.bit() != 0;
@@ -188,10 +126,27 @@ impl GameWorld {
         to: UnitKind,
         changed: &mut Vec<EntityId>,
     ) {
+        if self
+            .civilisation_rules(player)
+            .is_some_and(|rules| !rules.unit_available(to))
+        {
+            return;
+        }
         let mut upgraded = 0;
-        let bonus = crate::unit_combat(to)
+        let bonus = self
+            .base_unit_stats(player, to)
             .hp
-            .saturating_sub(crate::unit_combat(from).hp);
+            .saturating_sub(self.base_unit_stats(player, from).hp);
+        let native_hp =
+            (from.is_imported() || to.is_imported()).then(|| self.unit_max_hit_points(player, to));
+        let training = self.base_unit_stats(player, to).training;
+        let sites = to
+            .is_imported()
+            .then(|| {
+                self.imported_unit_stats(player, to)
+                    .map(|row| row.training_sites.clone())
+            })
+            .flatten();
         let mut vision = Vec::new();
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         for u in &mut self.units {
@@ -199,13 +154,18 @@ impl GameWorld {
             if s.player == player && s.kind == from && s.hp > 0 {
                 s.kind = to;
                 upgraded += 1;
-                s.hp += bonus;
-                s.max_hp += bonus;
+                if let Some(maximum) = native_hp {
+                    crate::civilisation::set_unit_max_hp(s, maximum);
+                } else {
+                    s.hp += bonus;
+                    s.max_hp += bonus;
+                }
                 changed.push(s.id);
                 vision.push(s.id);
             }
         }
         self.change_unit_census(player, Some(from), Some(to), upgraded);
+        let team = self.economy.team_bonuses.get(&player);
         for b in self
             .economy
             .buildings
@@ -213,14 +173,21 @@ impl GameWorld {
             .filter(|b| b.player == player)
         {
             self.vision.dirty_buildings.insert(b.id);
-            for e in &mut b.training_queue {
-                if e.kind == from {
-                    e.kind = to;
-                    if let Some(training) = crate::unit_combat(to).training {
+            for e in &mut b.production_queue {
+                if e.kind.unit() == Some(from) {
+                    e.kind = crate::ProductionKind::Unit(to);
+                    if let Some(training) = training {
+                        let seconds = sites
+                            .as_ref()
+                            .and_then(|sites| sites.iter().find(|site| site.building == b.kind))
+                            .map_or(training.seconds, |site| site.seconds);
+                        let total = u64::from(seconds) * u64::from(self.config.tick_hz) * 100
+                            / crate::training_speed_percent(b.kind, researched);
                         let total =
-                            u64::from(training.seconds) * u64::from(self.config.tick_hz) * 100
-                                / crate::training_speed_percent(b.kind, researched);
-                        e.progress_ticks = e.progress_ticks * total / e.total_ticks.max(1);
+                            team.map_or(total, |team| team.training_ticks(to, b.kind, total));
+                        e.progress_ticks = (u128::from(e.progress_ticks) * u128::from(total)
+                            / u128::from(e.total_ticks.max(1)))
+                            as u64;
                         e.total_ticks = total;
                     }
                 }
@@ -228,6 +195,31 @@ impl GameWorld {
         }
         for id in vision {
             self.update_unit_vision(id);
+        }
+    }
+}
+
+impl GameWorld {
+    pub(super) fn apply_triggered_upgrades(
+        &mut self,
+        player: PlayerId,
+        tech: Tech,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(profile) = self.civilisation_rules(player) else {
+            return;
+        };
+        let new = self.player_economy(player).map_or(0, |p| p.researched);
+        let old = new & !tech.bit();
+        let upgrades: Vec<_> = profile
+            .triggered_upgrades()
+            .iter()
+            .filter(|effect| effect.requirement.met(new) && !effect.requirement.met(old))
+            .map(|effect| effect.upgrade)
+            .collect();
+        for upgrade in upgrades {
+            self.upgrade_units(player, upgrade.from, upgrade.to, changed);
+            self.upgrade_sheltered_line(player, upgrade.from, upgrade.to);
         }
     }
 }

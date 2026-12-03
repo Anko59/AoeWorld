@@ -37,8 +37,9 @@ whole-frame allocation elimination.
 population, terrain, zoom and frame-sampling helpers. Each scene records thirty
 samples after ten warmup animation frames, with the upper median and existing
 p95 calculation. The regular village uses a fresh browser context and the live
-server scene. WebGL2 runs in default Chromium with WebGPU disabled; WebGPU uses
-the existing Vulkan SwiftShader launch flags. Timing cases disable trace and
+server scene. Only WebGPU is profiled, with the existing Vulkan SwiftShader
+launch flags (a WebGL2 twin was removed: it logged timings and checked only
+`data-renderer`, which the browser-defaults project covers). Timing cases disable trace and
 screenshot recording. Existing rendering/snapshot cases keep their settings.
 
 A stationary scene can be cached: animation-frame intervals alone do not prove

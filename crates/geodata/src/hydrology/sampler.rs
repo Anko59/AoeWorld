@@ -4,15 +4,21 @@ use super::{
     GeodataError, HydrologyPage, MapRequest, ModernLandCoverPage, OpenTile, PAGE,
     RiverTopologyGrid, Tile, WORLD_COVER_NODATA, WORLD_COVER_PERMANENT_WATER, WORLD_COVER_WETLAND,
     hydrology_sampling::{
-        open_vector_source, page_bounds, sample_worldcover_page, vector_features_with,
+        VectorSelection, open_vector_source, projected_query_bounds, sample_worldcover_page,
+        vector_features_with, visit_lake_batches,
     },
 };
 use aoe_map::{HydrologyEvidenceMethod, HydrologyKind};
 use gdal::Dataset;
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
 
 #[path = "sampler/channels.rs"]
 mod channels;
+#[path = "sampler/density.rs"]
+mod density;
 #[path = "sampler/lakes.rs"]
 mod lakes;
 #[path = "sampler/schedule.rs"]
@@ -45,7 +51,7 @@ pub(super) struct Sampler {
     tiles: Vec<OpenTile>,
     ocean: Vec<u8>,
     lakes: Dataset,
-    rivers: Option<Dataset>,
+    rivers: Vec<Dataset>,
     river_reaches: BTreeMap<u32, RiverReachMetadata>,
     river_cells: Vec<Option<RiverCellProjection>>,
     river_topology: Option<RiverTopologyGrid>,
@@ -61,7 +67,7 @@ impl Sampler {
         tiles: Vec<Tile>,
         ocean: Vec<u8>,
         lakes_path: &Path,
-        rivers_path: Option<(&Path, &str)>,
+        rivers_path: &[(PathBuf, String)],
     ) -> Result<Self, GeodataError> {
         if tiles.is_empty() {
             return Err(GeodataError::Preparation(
@@ -76,7 +82,7 @@ impl Sampler {
         axis: u16,
         ocean: Vec<u8>,
         lakes_path: &Path,
-        rivers_path: Option<(&Path, &str)>,
+        rivers_path: &[(PathBuf, String)],
     ) -> Result<Self, GeodataError> {
         Self::open(request, axis, Vec::new(), ocean, lakes_path, rivers_path)
     }
@@ -87,7 +93,7 @@ impl Sampler {
         tiles: Vec<Tile>,
         ocean: Vec<u8>,
         lakes_path: &Path,
-        rivers_path: Option<(&Path, &str)>,
+        rivers_path: &[(PathBuf, String)],
     ) -> Result<Self, GeodataError> {
         if ocean.len() != usize::from(axis).pow(2) {
             return Err(GeodataError::Preparation(
@@ -97,7 +103,7 @@ impl Sampler {
         let reopen = Reopen {
             tiles: tiles.clone(),
             lakes: lakes_path.to_path_buf(),
-            rivers: rivers_path.map(|(path, member)| (path.to_path_buf(), member.to_owned())),
+            rivers: rivers_path.to_vec(),
         };
         let tiles = tiles
             .into_iter()
@@ -111,8 +117,9 @@ impl Sampler {
             .collect::<Result<Vec<_>, GeodataError>>()?;
         let lakes = open_vector_source(lakes_path, super::LAKES_MEMBER)?;
         let rivers = rivers_path
+            .iter()
             .map(|(path, member)| open_vector_source(path, member))
-            .transpose()?;
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             request,
             axis,
@@ -146,6 +153,7 @@ impl Sampler {
         let outputs = self.sample_pages(&coordinates, cancelled)?;
         let mut hydrology = Vec::with_capacity(coordinates.len());
         let mut land_cover = Vec::with_capacity(coordinates.len());
+        let mut kept_river_ids = BTreeSet::new();
         // Merge strictly in page order: the reach cap and the first error
         // keep their sequential meaning whatever the thread count.
         for output in outputs {
@@ -156,10 +164,30 @@ impl Sampler {
             for (index, projection) in output.cells {
                 self.river_cells[index] = Some(projection);
             }
+            kept_river_ids.extend(output.kept_river_ids);
             hydrology.push(output.hydrology);
             land_cover.push(output.land_cover);
         }
         self.river_topology = self.resolve_river_topology()?;
+        if crate::preparation_progress::tracing_enabled()
+            && let Ok(estimate) = self.request.estimate()
+        {
+            let land = density::land_area_km2(
+                self.request,
+                estimate.effective_side_meters,
+                self.axis,
+                &self.ocean,
+            );
+            let reaches = kept_river_ids.len();
+            let per_thousand = if land > 0.0 {
+                reaches as f64 * 1000.0 / land
+            } else {
+                0.0
+            };
+            crate::preparation_progress::trace_mark(&format!(
+                "river density reaches={reaches} land_km2={land:.2} reaches_per_1000_km2={per_thousand:.4}"
+            ));
+        }
         Ok((hydrology, land_cover))
     }
 
@@ -207,60 +235,60 @@ impl Sampler {
                 .map_err(|_| GeodataError::Projection)?
                 .tiles_per_side as f64
             * 6.0;
-        let west = east[0] - spacing / 2.0 - halo;
-        let top = north[0] + spacing / 2.0 + halo;
-        let right = east[usize::from(width) - 1] + spacing / 2.0 + halo;
-        let bottom = north[east.len() - 1] - spacing / 2.0 - halo;
-        let mut query_x = Vec::new();
-        let mut query_y = Vec::new();
-        for y in [bottom, (bottom + top) / 2.0, top] {
-            for x in [west, (west + right) / 2.0, right] {
-                query_x.push(x);
-                query_y.push(y);
-            }
-        }
-        transform
-            .transform_coords(&mut query_x, &mut query_y, &mut [])
-            .map_err(|_| GeodataError::Coordinate)?;
-        let page_bounds = page_bounds(&query_x, &query_y)?;
-        let lake_features = vector_features_with(
-            &mut self.lakes,
-            page_bounds,
+        let west = -side / 2.0 + f64::from(x) * spacing - halo;
+        let right = -side / 2.0 + (f64::from(x) + f64::from(width)) * spacing + halo;
+        let top = side / 2.0 - f64::from(y) * spacing + halo;
+        let bottom = side / 2.0 - (f64::from(y) + f64::from(height)) * spacing - halo;
+        let bounds = projected_query_bounds(
+            [west, bottom, right, top],
+            transform,
+            self.request.is_whole_world().then_some(side),
+        )?;
+        // The global overview samples at about 20 km. Subpixel lakes at that
+        // scale can otherwise occupy a full sample and overload dense pages.
+        let minimum_area_km2 = self
+            .request
+            .is_whole_world()
+            .then(|| (spacing / 1_000.0).powi(2) / 16.0);
+        let mut lake_kinds = vec![None; east.len()];
+        visit_lake_batches(
+            &self.lakes,
+            &bounds,
             &projections.wgs84_to_local,
-            false,
+            minimum_area_km2,
+            &mut |features| {
+                let sampled = rasterize_lakes(
+                    features,
+                    usize::from(width),
+                    usize::from(height),
+                    east[0] - spacing / 2.0,
+                    north[0] + spacing / 2.0,
+                    spacing,
+                )?;
+                for (destination, source) in lake_kinds.iter_mut().zip(sampled) {
+                    if destination.is_none() {
+                        *destination = source;
+                    }
+                }
+                Ok(())
+            },
         )?;
         let tiles_per_side = self
             .request
             .estimate()
             .map_err(|_| GeodataError::Preparation("invalid river scale"))?
             .tiles_per_side;
-        let river_floor = channels::minimum_discharge(side / tiles_per_side as f64);
-        let river_features = if let Some(rivers) = &mut self.rivers {
-            let mut features =
-                vector_features_with(rivers, page_bounds, &projections.wgs84_to_local, true)?;
-            // Compression-scaled importance cutoff: small streams vanish on coarse maps.
-            features.retain(|f| {
-                f.river_reach
-                    .as_ref()
-                    .is_none_or(|r| r.discharge >= river_floor)
-            });
-            features
-        } else {
-            Vec::new()
-        };
+        let river_features = vector_features_with(
+            &self.rivers,
+            &bounds,
+            &projections.wgs84_to_local,
+            river_selection(),
+        )?;
         let reaches = river_features
             .iter()
             .filter_map(|feature| feature.river_reach.as_ref().and_then(reach_metadata))
             .collect::<Vec<_>>();
         let mut cells = Vec::new();
-        let lake_kinds = rasterize_lakes(
-            lake_features,
-            usize::from(width),
-            usize::from(height),
-            east[0] - spacing / 2.0,
-            north[0] + spacing / 2.0,
-            spacing,
-        )?;
         let classes = if self.tiles.is_empty() {
             // Explicit vector-only mode: zero is unobserved, never inferred land.
             vec![WORLD_COVER_NODATA; longitude.len()]
@@ -302,21 +330,25 @@ impl Sampler {
             kinds.push(kind as u8);
             methods.push(method as u8);
         }
+        let mut kept_river_ids = crate::preparation_progress::tracing_enabled().then(Vec::new);
+        let river_segments = channels::segments(
+            &river_features,
+            side,
+            tiles_per_side,
+            [
+                east[0] - spacing / 2.0,
+                *north.last().ok_or(GeodataError::Projection)? - spacing / 2.0,
+                *east.last().ok_or(GeodataError::Projection)? + spacing / 2.0,
+                north[0] + spacing / 2.0,
+            ],
+            kept_river_ids.as_mut(),
+        )?;
         Ok(PageOutput {
             reaches,
             cells,
+            kept_river_ids: kept_river_ids.unwrap_or_default(),
             hydrology: HydrologyPage {
-                river_segments: channels::segments(
-                    &river_features,
-                    side,
-                    tiles_per_side,
-                    [
-                        east[0] - spacing / 2.0,
-                        *north.last().ok_or(GeodataError::Projection)? - spacing / 2.0,
-                        *east.last().ok_or(GeodataError::Projection)? + spacing / 2.0,
-                        north[0] + spacing / 2.0,
-                    ],
-                )?,
+                river_segments,
                 level: 0,
                 x: x / PAGE,
                 y: y / PAGE,
@@ -380,3 +412,12 @@ mod tests;
 #[cfg(test)]
 #[path = "tests/sampler.rs"]
 mod pipeline_tests;
+
+/// Rivers of one page above the fixed floor, strongest first. Ranked selection
+/// keeps the page inside its feature budget however large the map's pages are.
+pub(super) fn river_selection() -> VectorSelection {
+    VectorSelection::Rivers {
+        minimum_discharge: channels::MINIMUM_RIVER_DISCHARGE_CMS,
+        prioritize: true,
+    }
+}

@@ -109,7 +109,7 @@ impl Building {
         TileCoord::new((f.min.x + f.max.x) / 2, (f.min.y + f.max.y) / 2)
     }
     pub fn idle(&self) -> bool {
-        self.complete() && self.state.training_queue.is_empty() && self.state.research.is_none()
+        self.complete() && self.state.production_queue.is_empty()
     }
 }
 
@@ -139,6 +139,17 @@ impl Economy {
     }
     pub fn has_researched(&self, tech: Tech) -> bool {
         self.state.researched & tech.bit() != 0
+    }
+    pub fn researched(&self) -> impl Iterator<Item = Tech> {
+        let mut mask = self.state.researched;
+        std::iter::from_fn(move || {
+            let bit = mask.trailing_zeros();
+            if bit == u128::BITS {
+                return None;
+            }
+            mask &= mask - 1;
+            Tech::from_code(bit as u8)
+        })
     }
     pub fn market_prices(&self) -> MarketPrices {
         self.state.market_prices

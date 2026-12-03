@@ -6,6 +6,8 @@ use serde::{
 use std::{fmt, marker::PhantomData};
 
 mod automation;
+mod diplomacy;
+pub use diplomacy::*;
 mod garrison;
 #[cfg(feature = "server-repair")]
 mod sanitize;
@@ -13,7 +15,8 @@ mod validation;
 pub use aoe_core::CombatStance;
 pub use aoe_core::Formation;
 pub use garrison::{
-    GarrisonUnitState, StewardReport, StewardWait, VassalFocus, VassalJob, VassalJobs, VassalReport,
+    GarrisonUnitState, StewardReport, StewardWait, VassalEffects, VassalJob, VassalJobs,
+    VassalReport,
 };
 #[cfg(feature = "server-repair")]
 pub use sanitize::sanitize_server;
@@ -24,6 +27,8 @@ pub(crate) mod economy;
 mod fog;
 mod projectiles;
 mod queues;
+mod relics;
+pub use relics::*;
 mod rally;
 pub use queues::MoveQueue;
 mod resources;
@@ -35,7 +40,10 @@ pub use projectiles::{ProjectileKind, ProjectileState};
 pub use resources::{MAX_RESOURCE_CACHE, MAX_RESOURCE_CHANGES, ResourceAmount, ResourceState};
 pub use wildlife::*;
 
-pub const VERSION: u16 = 29;
+pub const VERSION: u16 = 43;
+pub const MAX_OFFICE_ZONE_CHUNKS: usize = 64;
+/// Coordinates in 32-tile chunks, then one row of x bits per local y.
+pub type OfficeZoneChunk = (TileCoord, [u32; 32]);
 /// One gameplay frame: room for 65,536 units alongside bounded buildings,
 /// training queues and other view state. This is a memory guard, not housing.
 pub const MAX_MESSAGE: usize = 16 * 1_048_576;
@@ -48,8 +56,15 @@ pub const HUMAN_COMMAND_BURST: usize = 1_024;
 pub const MAX_PENDING_COMMANDS_GLOBAL: usize = 16_384;
 pub const MAX_ACK_HISTORY: usize = 64;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 pub struct ResumeToken(pub [u8; 24]);
+
+/// A token is a seat's credential: no log, error or panic may print it.
+impl fmt::Debug for ResumeToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ResumeToken(..)")
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct UnitState {
@@ -212,7 +227,7 @@ pub enum CommandResult {
     /// involved. Appended so earlier discriminants keep their wire value.
     RejectedWorldLimit,
     /// The order's unit group is empty, repeats a unit or exceeds
-    /// `MAX_BUILD_GROUP`, or its wall exceeds the longest one order may lay.
+    /// `MAX_BUILD_GROUP`, or a worker cannot hold another queued order.
     RejectedOrderTooLarge,
     /// At least one building footprint tile has never been explored by its owner.
     RejectedUnexploredPlacement,
@@ -318,6 +333,47 @@ pub enum ServerMessage {
         shapes: Vec<HoldingSpan>,
         complete: bool,
     },
+    /// One part of an owner-only walking zone, ordered on the match socket.
+    /// A start replaces any unfinished transfer. An empty start and end removes it.
+    OfficeZone {
+        office: EntityId,
+        vassal: bool,
+        start: bool,
+        complete: bool,
+        #[serde(deserialize_with = "economy::bounded_office_zone")]
+        chunks: Vec<OfficeZoneChunk>,
+    },
+    /// A refused or overflowing subscription, scoped to its request.
+    SubscriptionRejected {
+        revision: u64,
+        code: u16,
+    },
+    Relics(RelicView),
+    Diplomacy(DiplomacyView),
+}
+
+impl ServerMessage {
+    /// Builds the next bounded piece of an office raster and returns the
+    /// offset to retain after the piece has been queued.
+    pub fn office_zone_batch(
+        office: EntityId,
+        vassal: bool,
+        shape: &[OfficeZoneChunk],
+        offset: usize,
+    ) -> Option<(Self, usize)> {
+        let chunks = shape.get(offset..)?.chunks(MAX_OFFICE_ZONE_CHUNKS).next()?;
+        let next = offset + chunks.len();
+        Some((
+            Self::OfficeZone {
+                office,
+                vassal,
+                start: offset == 0,
+                complete: next == shape.len(),
+                chunks: chunks.to_vec(),
+            },
+            next,
+        ))
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

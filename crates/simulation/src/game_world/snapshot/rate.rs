@@ -15,6 +15,25 @@ impl WorldSnapshot {
                 .unwrap_or(u64::MAX)
         };
         self.tick = at(self.tick);
+        for player in &mut self.players {
+            player.upkeep_slow_ticks = at(player.upkeep_slow_ticks);
+        }
+        for (_, tick) in &mut self.last_hostile_ticks {
+            *tick = at(*tick);
+        }
+        for shot in &mut self.projectiles {
+            shot.launched.0 = at(shot.launched.0);
+            shot.impact.0 = at(shot.impact.0).max(self.tick.saturating_add(1));
+        }
+        self.relics.retime(at);
+        self.flares.retime(at, self.tick);
+        self.navy.retime(at);
+        for office in &mut self.offices {
+            office.retime(at);
+        }
+        for herd in &mut self.herd_recovery {
+            herd.due = herd.due.map(at);
+        }
         for record in &mut self.units {
             record.next_hit_tick = at(record.next_hit_tick);
             record.transform_until = record.transform_until.map(at);
@@ -36,13 +55,9 @@ impl WorldSnapshot {
             // Construction and repair work is priced in the world's ticks.
             record.work_done = at(record.work_done);
             record.work_total = at(record.work_total).max(1);
-            for entry in &mut record.training_queue {
+            for entry in &mut record.production_queue {
                 entry.progress_ticks = at(entry.progress_ticks);
                 entry.total_ticks = at(entry.total_ticks).max(1);
-            }
-            if let Some(research) = &mut record.research {
-                research.progress_ticks = at(research.progress_ticks);
-                research.total_ticks = at(research.total_ticks).max(1);
             }
         }
         self

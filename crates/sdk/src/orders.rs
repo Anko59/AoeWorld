@@ -1,10 +1,25 @@
 //! Every order the browser can send, as one typed enum.
 use crate::model::{BuildingKind, ResourceKind, Tech, TradeResource, UnitKind};
-use aoe_core::{EntityId, TileCoord, WorldPosition};
+use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 use aoe_protocol::GameplayClientMessage;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
+    Relic(aoe_protocol::RelicAction),
+    Diplomacy {
+        player: PlayerId,
+        stance: crate::DiplomaticStance,
+    },
+    DiplomacyMessage {
+        player: PlayerId,
+        message: aoe_protocol::DiplomacyMessage,
+    },
+    Tribute {
+        player: PlayerId,
+        market: EntityId,
+        resource: ResourceKind,
+        amount: u32,
+    },
     SetStance {
         units: Vec<EntityId>,
         stance: crate::CombatStance,
@@ -79,10 +94,10 @@ pub enum Order {
         cap: u8,
         training: bool,
     },
-    /// Enable or pause an owned Vassal's fortification spending.
-    VassalDevelopment {
+    /// Set an owned Vassal's fortification strength, road density and building speed (0–100).
+    VassalSettings {
         unit: EntityId,
-        enabled: bool,
+        settings: [u8; 3],
     },
     /// Set the General's unit-mix sliders, 0..=100 per role (infantry,
     /// archers, cavalry, siege, scouts).
@@ -150,15 +165,14 @@ pub enum Order {
         building: EntityId,
         kind: UnitKind,
     },
-    CancelTraining {
+    CancelProduction {
         building: EntityId,
+        entry_id: u64,
+        batch: bool,
     },
     Research {
         building: EntityId,
         tech: Tech,
-    },
-    CancelResearch {
-        building: EntityId,
     },
     /// Attack a visible foreign unit or building.
     Attack {
@@ -194,6 +208,29 @@ impl Order {
     pub fn message(&self, sequence: u64) -> Option<GameplayClientMessage> {
         use GameplayClientMessage as M;
         Some(match self.clone() {
+            Order::Relic(action) => M::RelicOrder { sequence, action },
+            Order::DiplomacyMessage { player, message } => M::DiplomacyMessageOrder {
+                sequence,
+                player,
+                message,
+            },
+            Order::Diplomacy { player, stance } => M::DiplomacyOrder {
+                sequence,
+                player,
+                stance,
+            },
+            Order::Tribute {
+                player,
+                market,
+                resource,
+                amount,
+            } => M::TributeOrder {
+                sequence,
+                player,
+                market,
+                resource,
+                amount,
+            },
             Order::SetStance { units, stance } => M::StanceOrder {
                 sequence,
                 unit_ids: units,
@@ -305,10 +342,10 @@ impl Order {
                 cap,
                 training,
             },
-            Order::VassalDevelopment { unit, enabled } => M::VassalDevelopmentOrder {
+            Order::VassalSettings { unit, settings } => M::VassalSettingsOrder {
                 sequence,
                 vassal_id: unit,
-                enabled,
+                settings,
             },
             Order::GeneralMix { unit, mix } => M::GeneralOrder {
                 sequence,
@@ -374,18 +411,29 @@ impl Order {
                 building_id: building,
                 kind,
             },
-            Order::CancelTraining { building } => M::CancelTrainingOrder {
-                sequence,
-                building_id: building,
-            },
+            Order::CancelProduction {
+                building,
+                entry_id,
+                batch,
+            } => {
+                if batch {
+                    M::CancelProductionBatchOrder {
+                        sequence,
+                        building_id: building,
+                        entry_id,
+                    }
+                } else {
+                    M::CancelProductionOrder {
+                        sequence,
+                        building_id: building,
+                        entry_id,
+                    }
+                }
+            }
             Order::Research { building, tech } => M::ResearchOrder {
                 sequence,
                 building_id: building,
                 tech,
-            },
-            Order::CancelResearch { building } => M::CancelResearch {
-                sequence,
-                building_id: building,
             },
             Order::Attack { unit, target } => M::AttackOrder {
                 sequence,

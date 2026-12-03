@@ -1,45 +1,56 @@
-import { buildableKinds, buildingKinds, id, names, price, techKinds, techName, trainingKinds } from './catalog.js';
+import { buildableKinds, buildingKinds, id, names, nativeEntry, price, techKinds, techName, trainingKinds } from './catalog.js';
+import { buildSlots, gridKeys, researchCells, trainingCells } from './layout.js';
 
-export const gridKeys = 'QWERTASDFGZXCVB';
-// Grid placement is presentation metadata. Availability, cost and the set of
-// constructible buildings always come from the current catalog and HUD state.
-const buildSlots = {
-  economy: { House: 'Q', Mill: 'W', MiningCamp: 'E', LumberCamp: 'R', Dock: 'T',
-    Farm: 'A', Blacksmith: 'S', Market: 'D', Bridge: 'G', Monastery: 'Z', TownCenter: 'C', University: 'X' },
-  military: { Barracks: 'Q', ArcheryRange: 'W', Stable: 'E', Outpost: 'A', PalisadeWall: 'S',
-    SiegeWorkshop: 'D', WatchTower: 'F', StoneGate: 'G', StoneWall: 'Z', PalisadeGate: 'X',
-    Castle: 'C', Road: 'R', Wonder: 'T' },
-};
 const disabledReasons = ['Unavailable', '', 'requires Feudal Age', 'Already researched',
-  'Research in progress', 'Wait for the training queue to finish', 'Not enough food', 'Not enough wood',
-  'Not enough gold', 'Not enough stone', 'Training queue is full', 'Building is under construction',
+  'Technology already queued', 'Not enough food', 'Not enough wood',
+  'Not enough gold', 'Not enough stone', 'Production queue is full', 'Building is under construction',
   'Requires prerequisite buildings or technology', 'Select your own building', 'requires Castle Age',
   'A Steward is queued or garrisoned in this Town Center', 'requires Imperial Age'];
 
-const action = (id, label, icon, order, key, props) => ({ id, label, icon, order, key, ...props });
+const action = (id, label, icon, order, position, props) => {
+  const cell = position.at(-1);
+  return { id, label, icon, order, cell, page: position.length === 2 ? 1 : 0, key: cell, ...props };
+};
 const command = (id, label, art, order, key, props) => action(id, label, ['commands', ...art], order, key, props);
 const entity = (id, label, kind, order, key, props) => action(id, label, ['entity', kind], order, key, props);
 const withCode = code => ({ disabled: code !== 1, reason: disabledReasons[code] });
-const byLine = (a, b) => a.slot - b.slot;
 // Managers are trained one at a time: Shift must never queue five Vassals.
 const singles = ['Vassal', 'General', 'Steward'];
 const formations = ['Line', 'Box', 'Staggered', 'Flank'];
 const stances = ['Aggressive', 'Defensive', 'Stand Ground', 'No Attack'];
 const ageNames = ['Dark Age', 'Feudal Age', 'Castle Age', 'Imperial Age'];
 
-export function describeCommands(card, state, shelter, rules, { page, stance, formation, training }) {
-  const militaryCommand = state.scouts ? [command('auto-scout',
-    state.scouting === state.scouts ? 'Stop auto-scout' : 'Auto-scout', ['auto-scout', 'scout'],
-    [0, buildableKinds.length + techKinds.length + 4], 'E', {
-      pressed: state.scouting === 0 ? 'false' : state.scouting === state.scouts ? 'true' : 'mixed',
-    })] : [];
+export function describeCommands(card, state, shelter, rules, { page, stance, formation }) {
+  const buildTabs = [
+    command('build-menu', 'Economic buildings', ['build', 'towncenter'], 'economy', 'Q'),
+    command('build-military-menu', 'Military buildings', ['military', 'soldier'], 'military', 'W'),
+  ];
+  if (card.villagers && page !== 'closed') {
+    const options = buildableKinds.flatMap((kind, index) => {
+      const cell = buildSlots[page][kind];
+      if (!cell || !rules.buildings[index]?.buildable) return [];
+      return [construction(kind, (index + buildableKinds.length - 1) % buildableKinds.length, state, rules, cell)];
+    });
+    const commands = [...options, { ...buildTabs[page === 'economy' ? 1 : 0], cell: 'V', key: 'V' },
+      command('close-build-menu', 'Close building menu', ['cancel', 'delete'], 'closed', 'B', { escape: true })];
+    return appendNativeCommands(commands, nativeCommands(state, 1, page));
+  }
+  if (card.owned && card.building && state.kind >= 0) return buildingCommands(card, state, shelter, rules);
+
+  const patrol = card.commands.includes('patrol-units');
+  const transport = state.cargo !== null;
+  // Villagers own Q/W, patrol owns Q for fighters, and the two ship actions
+  // normally share Q. Mixed groups keep the primary card intact.
+  const second = (card.villagers && (patrol || card.ships || transport || state.scouts)) ||
+    (patrol && (card.ships || transport));
+  const move = card.villagers ? 'E' : patrol || card.ships || transport ? 'W' : 'Q';
   const controls = {
-    'move-units': [command('move-units', 'Move · choose a destination', ['move', 'move'], [3, 2], 'Q')],
+    'move-units': [command('move-units', 'Move · choose a destination', ['move', 'move'], [3, 2], move)],
     'stop-units': [command('stop-units', 'Stop selected units', ['stop', 'stop'], [3, 1], 'G')],
-    'delete-units': [command('delete-units', 'Delete', ['delete', 'delete'], [3, 4], 'Delete', { title: 'Delete (Del)', place: [14, 12] })],
+    'delete-units': [deleteCommand(second ? '1C' : 'B')],
     'attack-move-units': [command('attack-move-units', 'Attack move', ['attack-move', 'soldier'], [6, 0], 'R')],
-    'patrol-units': [command('patrol-units', 'Patrol between this position and the destination', ['patrol', 'move'], [6, 1], '')],
-    'general-only-move': [entity('general-only-move', 'General only · move without the army', 'General', [8, 0], 'W')],
+    'patrol-units': [command('patrol-units', 'Patrol between this position and the destination', ['patrol', 'move'], [6, 1], card.villagers ? '1Q' : 'Q')],
+    'general-only-move': [entity('general-only-move', 'General only · move without the army', 'General', [8, 0], 'E')],
     formation: formations.map((name, index) =>
       command('formation-' + id(name), name + ' formation', ['formation-' + id(name), 'soldier'],
         [5, index], 'ZXCV'[index], { pressed: String(formation === index), className: 'formation-command' })),
@@ -48,55 +59,121 @@ export function describeCommands(card, state, shelter, rules, { page, stance, fo
         [7, index], 'ASDF'[index], { pressed: String(String(index) === stance) })),
   };
   const general = card.commands.flatMap(key => controls[key]);
-  if (card.villagers) {
-    const buildTabs = [
-      command('build-menu', 'Economic buildings', ['build', 'towncenter'], 'economy', 'B'),
-      command('build-military-menu', 'Military buildings', ['military', 'soldier'], 'military', 'V'),
-    ];
-    if (page === 'economy' || page === 'military') {
-      const options = buildableKinds.flatMap((kind, index) => {
-        const group = kind in buildSlots.military ? 'military' : 'economy';
-        if (kind === 'FishTrap' || !rules.buildings[index]?.buildable || group !== page) return [];
-        return [construction(kind, (index + buildableKinds.length - 1) % buildableKinds.length, state, rules, buildSlots[page][kind])];
-      });
-      return [...options, buildTabs[page === 'economy' ? 1 : 0],
-        command('close-build-menu', 'Close building menu', ['cancel', 'delete'], 'closed', 'Escape')];
-    }
-    general.unshift(...buildTabs);
-  }
-  if (card.ships) general.unshift(construction('FishTrap', buildableKinds.indexOf('FishTrap') - 1, state, rules, 'F'));
+  if (card.villagers) general.unshift(...buildTabs);
+  if (card.ships) general.push(construction('FishTrap', buildableKinds.indexOf('FishTrap') - 1, state, rules,
+    second ? (card.villagers && patrol ? '1W' : '1Q') : 'Q'));
   if (shelter.enter) general.push(command('garrison', 'Garrison · choose a friendly shelter', ['garrison', 'towncenter'], [15, 0], 'T'));
-  general.push(...militaryCommand);
-  if (state.cargo !== null) general.push(command('unload-transport', 'Unload passengers at a shore', ['ungarrison', 'move'], [4, 0], 'W', { disabled: state.cargo === 0 }));
-  if (!card.owned || !card.building || state.kind < 0) return general;
-  if (shelter.capacity) general.push(
-    command('ungarrison', 'Ungarrison all', ['ungarrison', 'move'], [15, 1], 'G', { disabled: !shelter.count }),
-    command('back-to-work', 'Back to Work', ['back-to-work', 'villager'], [15, 2], 'F', { disabled: !shelter.backToWork }),
-  );
-  if (shelter.bell) general.push(command('town-bell', 'Town Bell', ['town-bell', 'towncenter'], [15, 3], 'B'));
+  if (state.scouts) general.push(command('auto-scout',
+    state.scouting === state.scouts ? 'Stop auto-scout' : 'Auto-scout', ['auto-scout', 'scout'],
+    [0, buildableKinds.length + techKinds.length + 4], card.villagers ? '1E' : 'E', {
+      pressed: state.scouting === 0 ? 'false' : state.scouting === state.scouts ? 'true' : 'mixed',
+    }));
+  if (transport) {
+    const [actionId, title] = state.cargo === 0
+      ? ['ferry-army', 'Ferry nearby army to a shore']
+      : ['unload-transport', 'Unload passengers at a shore'];
+    general.push(command(actionId, title, ['ungarrison', 'move'], [4, 0],
+      second ? '1D' : card.ships ? 'E' : 'Q'));
+  }
+  return second ? [...general, ...pageLinks('B')] : general;
+}
+
+function deleteCommand(cell) {
+  return command('delete-units', 'Delete', ['delete', 'delete'], [3, 4], cell, { key: 'Delete', title: 'Delete (Del)' });
+}
+
+function pageLinks(cell) {
+  return [pageLink('next', 0, cell), pageLink('previous', 1, cell)];
+}
+
+function pageLink(order, page, cell) {
+  return order === 'next'
+    ? action('more-commands', 'More commands', null, order, cell, { page, glyph: '›' })
+    : action('previous-commands', 'Previous commands', null, order, cell, { page, glyph: '‹' });
+}
+
+function buildingCommands(card, state, shelter, rules) {
+  const site = buildingKinds[state.kind];
+  const general = card.commands.includes('delete-units') ? [deleteCommand(site === 'TownCenter' ? 'C' : 'B')] : [];
   const end = buildableKinds.length + techKinds.length;
   if (state.progress < 1000) return [...general,
-    command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], '', { place: [13, 11] })];
-  if (state.researching >= 0) general.push(command('cancel-research', 'Cancel research',
-    ['cancel', 'delete'], [0, end + 1], '', { place: [13, 11] }));
-  if (training) general.push(command('cancel-training', 'Cancel',
-    ['cancel', 'delete'], [3, 3], '', { title: 'Cancel active training and refund its cost', place: [13, 11] }));
+    command('cancel-construction', 'Cancel construction', ['cancel', 'delete'], [0, end], 'V')];
+
+  if (shelter.capacity) general.push(
+    command('ungarrison', 'Ungarrison all', ['ungarrison', 'move'], [15, 1], 'G', { disabled: !shelter.count }),
+    command('back-to-work', 'Back to Work', ['back-to-work', 'villager'], [15, 2], site === 'Castle' ? 'D' : 'F', { disabled: !shelter.backToWork }),
+  );
+  if (shelter.bell) general.push(command('town-bell', 'Town Bell', ['town-bell', 'towncenter'], [15, 3], 'B'));
   const train = state.training.flatMap((code, index) => {
     if (!code) return [];
     const kind = trainingKinds[index];
-    const primary = state.primary === index;
-    const { cost, slot } = rules.units[index];
-    return [entity(primary ? 'train-villager' : 'train-' + id(kind), 'Train ' + names[kind],
-      kind, [1, index], primary ? 'Q' : '', { slot, cost: price(cost), batch: !singles.includes(kind), ...withCode(code) })];
-  }).sort(byLine);
-  const research = state.researchAvailability.flatMap((code, index) => rules.techs[index].site !== state.kind ? [] : [
-    action('research-' + id(techKinds[index]), 'Research ' + techName(techKinds[index]),
-      ['technologies', rules.techs[index].art, 'technology'], [0, buildableKinds.length + index],
-      '', { slot: rules.techs[index].slot, cost: price(rules.techs[index].cost), ...withCode(code),
-        hidden: code === 0 || code === 3, className: 'research-command', research: true,
-        tooltip: rules.techs[index].tooltip }),
-  ]).sort(byLine);
-  return [...train, ...research, ...buildingActions(state), ...general];
+    const { cost } = rules.units[index];
+    return [entity(state.primary === index ? 'train-villager' : 'train-' + id(kind),
+      'Train ' + names[kind], kind, [1, index], trainingCells[kind],
+      { cost: price(cost), batch: !singles.includes(kind), ...withCode(code) })];
+  });
+  const research = state.researchAvailability.flatMap((code, index) => {
+    const rule = rules.techs[index], kind = techKinds[index];
+    if (rule.site !== state.kind) return [];
+    return [action('research-' + id(kind), 'Research ' + techName(kind),
+      ['technologies', rule.art, 'technology'], [0, buildableKinds.length + index],
+      researchCells[kind], { cost: price(rule.cost), ...withCode(code),
+        hidden: code === 0 || code === 3, className: 'research-command', tooltip: rule.tooltip })];
+  });
+  const commands = [...train, ...research, ...buildingActions(state), ...general];
+  if (site === 'University') {
+    commands.push(...pageLinks('V'));
+    for (const entry of general) commands.push({ ...entry, page: 1 });
+  }
+  return appendNativeCommands(commands, [...nativeCommands(state, 0), ...nativeCommands(state, 2)]);
+}
+
+function nativeCommands(state, category, page) {
+  const actions = [];
+  const rows = state.native ?? [];
+  for (let i = 0; i < rows.length; i += 3) {
+    const [group, code, availability] = rows.slice(i, i + 3);
+    if (group !== category) continue;
+    const row = nativeEntry(group, code);
+    if (!row || (group === 1 && page !== (row.flag ? 'military' : 'economy'))) continue;
+    const prefix = ['Train ', '', 'Research '][group];
+    const actionId = ['train-', 'build-', 'research-'][group] + id(row.name) + '-' + code;
+    const props = { ...withCode(availability), cost: price(row.cost), batch: group === 0,
+      research: group === 2, className: group === 1 ? 'build-command' : group === 2 ? 'research-command' : '' };
+    const order = [[1, code], [27, code], [26, code]][group];
+    actions.push(group === 2
+      ? action(actionId, prefix + row.name, ['technologies', row.id, 'technology'], order, '', props)
+      : entity(actionId, prefix + row.name, row.kind, order, '', props));
+  }
+  return actions;
+}
+
+function appendNativeCommands(commands, native) {
+  if (!native.length) return commands;
+  const cells = Array.from(gridKeys);
+  const page = commands.reduce((last, entry) => entry.hidden ? last : Math.max(last, entry.page), 0);
+  const current = commands.filter(entry => entry.page === page);
+  const free = cells.filter(cell => !current.some(entry => entry.cell === cell));
+  const place = (groups, page, slots) => groups.flatMap((group, index) =>
+    group.map(entry => ({ ...entry, page, cell: slots[index], key: slots[index] })));
+  const pending = native.map(entry => [entry]);
+  if (pending.length <= free.length) return [...commands, ...place(pending, page, free)];
+
+  // A full card moves its last ordinary command to make room for navigation.
+  // Move the entire cell so that alternative ranks still share their key.
+  const next = free.pop() ?? cells.findLast(cell =>
+    current.every(entry => entry.cell !== cell || Array.isArray(entry.order) && entry.key !== 'Delete'));
+  const displaced = current.filter(entry => entry.cell === next);
+  const result = commands.filter(entry => entry.page !== page || entry.cell !== next);
+  result.push(...place(pending.splice(0, free.length), page, free), pageLink('next', page, next));
+  if (displaced.length) pending.unshift(displaced);
+
+  const content = cells.slice(0, -2);
+  for (let extra = page + 1; pending.length; extra++) {
+    result.push(...place(pending.splice(0, content.length), extra, content), pageLink('previous', extra, 'B'));
+    if (pending.length) result.push(pageLink('next', extra, 'V'));
+  }
+  return result;
 }
 
 function construction(kind, index, state, rules, key) {
@@ -114,9 +191,9 @@ function buildingActions(state) {
   const end = buildableKinds.length + techKinds.length;
   if (state.reseed !== null) {
     commands.push(
-      entity('add-farm-reseed', 'Queue farm reseed', 'Farm', [0, end + 2], '',
+      entity('add-farm-reseed', 'Queue farm reseed', 'Farm', [0, end + 2], 'R',
         { disabled: !state.reseed.add, cost: state.reseed.cost + ' wood' }),
-      entity('remove-farm-reseed', 'Remove farm reseed', 'Farm', [0, end + 3], '',
+      entity('remove-farm-reseed', 'Remove farm reseed', 'Farm', [0, end + 3], 'T',
         { disabled: !state.reseed.remove, cost: 'refund ' + state.reseed.cost + ' wood' }),
     );
   }
@@ -126,7 +203,7 @@ function buildingActions(state) {
         const value = state.market[9 + offset + index];
         commands.push(action('market-' + side.toLowerCase() + '-' + resource,
           side + ' 100 ' + resource + ' for ' + value + ' gold', ['resources', resource, resource],
-          [2, offset + index], '', { badge: sign, price: state.market[index], disabled: state.market[3 + offset + index] !== 1 }));
+          [2, offset + index], (offset ? 'SDF' : 'XCV')[index], { badge: sign, price: state.market[index], disabled: state.market[3 + offset + index] !== 1 }));
       }
     }
   }

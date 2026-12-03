@@ -14,7 +14,7 @@ mod grid;
 #[path = "web/tests/instance_upload/mod.rs"]
 mod instance_upload;
 #[path = "web/tests/occlusion.rs"]
-mod occlusion;
+pub(crate) mod occlusion;
 #[path = "web/tests/shader_cost.rs"]
 mod shader_cost;
 #[path = "web/tests/species.rs"]

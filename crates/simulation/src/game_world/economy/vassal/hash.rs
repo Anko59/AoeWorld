@@ -1,4 +1,5 @@
 use super::super::Economy;
+use super::FoundationProgress;
 impl Economy {
     pub(crate) fn hash_vassals(&self, h: &mut blake3::Hasher) {
         let m = &self.vassals;
@@ -10,7 +11,6 @@ impl Economy {
             return;
         }
         h.update(b"vassal-defense");
-        h.update(&m.plan_cursor.map_or(u32::MAX, |id| id.0).to_le_bytes());
         h.update(&(m.manual.len() as u64).to_le_bytes());
         for id in &m.manual {
             h.update(&id.0.to_le_bytes());
@@ -23,21 +23,32 @@ impl Economy {
             for n in [d.center.x, d.center.y] {
                 h.update(&n.to_le_bytes());
             }
-            h.update(&[
-                u8::from(d.development),
-                d.status.focus as u8,
-                u8::from(d.census),
-            ]);
+            h.update(&[u8::from(d.network_dirty), u8::from(d.census)]);
+            h.update(&d.status.settings.percentages());
+            h.update(&d.next_work.to_le_bytes());
             h.update(&(d.members.len() as u64).to_le_bytes());
             for unit in &d.members {
                 h.update(&unit.0.to_le_bytes());
             }
             h.update(&(d.cursor as u64).to_le_bytes());
-            h.update(&[u8::from(d.progress.is_some())]);
-            if let Some((site, work, since)) = d.progress {
+            h.update(&[u8::from(d.reach_scan.is_some())]);
+            if let Some((site, end)) = d.reach_scan {
                 h.update(&site.0.to_le_bytes());
-                h.update(&work.to_le_bytes());
-                h.update(&since.to_le_bytes());
+                h.update(&end.to_le_bytes());
+            }
+            h.update(&(d.progress.len() as u64).to_le_bytes());
+            for (site, progress) in &d.progress {
+                h.update(&site.0.to_le_bytes());
+                match progress {
+                    FoundationProgress::Watching { done, since } => {
+                        h.update(&[0]);
+                        h.update(&done.to_le_bytes());
+                        h.update(&since.to_le_bytes());
+                    }
+                    FoundationProgress::Disconnected => {
+                        h.update(&[1]);
+                    }
+                }
             }
             h.update(&d.planned.to_le_bytes());
             h.update(&[u8::from(d.replan_at.is_some())]);
@@ -67,6 +78,12 @@ impl Economy {
             if let Some(t) = d.hot {
                 h.update(&t.x.to_le_bytes());
                 h.update(&t.y.to_le_bytes());
+            }
+            if let Some((at, toward)) = d.border {
+                h.update(b"crossing");
+                for n in [at.x, at.y, toward.x, toward.y] {
+                    h.update(&n.to_le_bytes());
+                }
             }
             h.update(&(d.refused.len() as u64).to_le_bytes());
             for (tile, until) in &d.refused {

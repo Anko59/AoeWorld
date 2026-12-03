@@ -11,6 +11,8 @@ const NARROW_CONTACT_TILES: i32 = 16;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct StateCensus {
     pub units: u64,
+    /// Units on the map in their owner's imported Castle roster.
+    pub castle_unique_units: u64,
     /// Units with a movement order.
     pub movers: u64,
     /// Inside a human view at unit zoom, plus the margin: the full-model rule
@@ -45,6 +47,18 @@ pub struct StateCensus {
 }
 
 impl GameWorld {
+    /// Currently visible tiles, summed over seats with fog enabled.
+    pub fn visible_tile_count(&self) -> u64 {
+        if self.vision.disabled {
+            return 0;
+        }
+        self.vision
+            .players
+            .values()
+            .map(|vision| vision.visible_tiles as u64)
+            .sum()
+    }
+
     /// One pass over every unit; for a report's sample ticks, not the tick.
     pub fn state_census(&self) -> StateCensus {
         let mut census = StateCensus::default();
@@ -68,6 +82,13 @@ impl GameWorld {
                 || self.combat.attackers.contains_key(&unit.id)
                 || self.offensive_continuation(unit.id).is_some();
             census.units += 1;
+            if unit.kind.is_imported()
+                && self
+                    .civilisation_rules(unit.player)
+                    .is_some_and(|rules| rules.is_castle_unit(unit.kind))
+            {
+                census.castle_unique_units += 1;
+            }
             census.movers += u64::from(stored.order.is_some());
             if unit.kind == crate::UnitKind::Villager {
                 census.villagers += 1;

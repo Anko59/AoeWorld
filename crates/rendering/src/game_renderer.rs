@@ -25,9 +25,9 @@ mod perf;
 mod world_layers;
 #[path = "game_renderer/world_sprites.rs"]
 mod world_sprites;
-use world_layers::direct_world_layers;
+pub(crate) use world_layers::LayerSort;
 #[cfg(test)]
-use world_layers::{layer_order, ordered_world_layers, triangle_depth};
+use world_layers::{direct_world_layers, layer_order, ordered_world_layers, triangle_depth};
 #[cfg(test)]
 use world_sprites::world_sprite_frames;
 
@@ -35,7 +35,7 @@ use world_sprites::world_sprite_frames;
 #[path = "game_renderer/tests/emission/direct_emission.rs"]
 mod direct_emission_tests;
 pub use world_sprites::{
-    scene_building_hit, scene_building_visible, scene_resource_animation_frame,
+    scene_building_hit, scene_building_top, scene_building_visible, scene_resource_animation_frame,
     scene_resource_frame, scene_resource_presentation, scene_unit_bounds, scene_unit_depth,
     scene_unit_render_key,
 };
@@ -360,7 +360,7 @@ impl GameRenderer {
     ) -> Result<bool, String> {
         let surfaces = surfaces.surfaces(art);
         let mut layers =
-            direct_world_layers(surfaces, art, terrain, resources, units, camera, animation);
+            self.world_layers(surfaces, art, terrain, resources, units, camera, animation);
         let fog_span = perf::Stage::new(6);
         fog::shade_objects(&mut layers, art, resources, units, animation, light);
         drop(fog_span);
@@ -372,33 +372,13 @@ impl GameRenderer {
             ]);
             let mut instances = match self {
                 Self::WebGpu(renderer) => std::mem::take(&mut renderer.staging),
-                _ => Vec::new(),
+                Self::WebGl(renderer) => std::mem::take(&mut renderer.staging),
+                _ => unreachable!(),
             };
             instances.clear();
             let fog_span = perf::Stage::new(6);
-            instances.extend(layers.iter().map(|layer| match layer {
-                WorldLayer::Surface(triangle) => {
-                    let mut packet =
-                        crate::web::surface_instance(triangle, camera.viewport, depth_origin);
-                    fog::surface_packet(&mut packet, fog::vertices(triangle, light));
-                    packet
-                }
-                WorldLayer::Selection(sprite, depth) => {
-                    let mut sprite = *sprite;
-                    sprite.depths =
-                        game_grid::selection_instance_depths(&sprite, *depth, depth_origin);
-                    sprite
-                }
-                WorldLayer::Sprite(sprite, _, depth, _) => {
-                    let mut sprite = *sprite;
-                    sprite.depths = [(*depth - depth_origin) as f32; 4];
-                    sprite
-                }
-            }));
+            world_layers::pack_world(&mut instances, &layers, camera, depth_origin, grid, light);
             drop(fog_span);
-            if grid {
-                instances.extend(fog::grid_sprites(&layers, camera, light, depth_origin));
-            }
             let _submission = perf::Stage::new(4);
             return match self {
                 Self::WebGpu(renderer) => {
@@ -415,7 +395,7 @@ impl GameRenderer {
                     renderer.staging = instances;
                     result
                 }
-                Self::WebGl(renderer) => renderer.render_with_clear(&mut instances, fog_active),
+                Self::WebGl(renderer) => renderer.render_staged(instances, fog_active),
                 _ => unreachable!(),
             };
         }

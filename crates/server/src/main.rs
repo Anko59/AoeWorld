@@ -11,6 +11,7 @@ async fn main() {
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt().with_env_filter("info").init();
     let config = Config::from_env()?;
+    Config::ai_runtime_from_env()?;
     if let Some(profile) = Config::sampling_profile_from_env()? {
         #[cfg(feature = "sampling-profiler")]
         aoe_server::start_sampling_profile(profile);
@@ -33,6 +34,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!(address = %config.bind, scenario = config.scenario.name, "AoeWorld listening");
     if !Config::arena_from_env() {
         tokio::spawn(state.clone().run_ticks());
+        tokio::spawn(state.clone().run_match_telemetry());
     }
     axum::serve(nodelay(listener), app(state))
         .with_graceful_shutdown(shutdown_signal())

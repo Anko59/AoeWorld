@@ -5,14 +5,20 @@ use aoe_assets::catalog::packing::residency::{GUTTER, TILE_SIDE};
 pub(crate) struct Request {
     index: u16,
     chunk: FrameChunk,
+    verified: bool,
     completed: Rc<RefCell<Vec<(u16, Result<Vec<u8>, JsValue>)>>>,
 }
 impl Request {
     pub(crate) fn spawn(self) {
         wasm_bindgen_futures::spawn_local(async move {
-            let result = fetch_chunk(&self.chunk.file, self.chunk.bytes)
-                .await
-                .map(|value| Uint8Array::new(&value).to_vec());
+            let result = fetch_chunk(
+                &self.chunk.file,
+                self.chunk.bytes,
+                &self.chunk.hash,
+                self.verified,
+            )
+            .await
+            .map(|value| value.to_vec());
             self.completed.borrow_mut().push((self.index, result));
         });
     }
@@ -41,9 +47,21 @@ impl NativeFrames {
         if self.failed {
             return Ok((false, Vec::new()));
         }
-        let result = renderer.with_game_atlas_updates(|renderer| {
+        let mut update = |renderer: &mut aoe_rendering::GameRenderer| {
             self.update_ready(required, prefetch, keep, art, renderer)
-        });
+        };
+        let result = renderer
+            .atlas_updates_ready()
+            .map_err(error)
+            .and_then(|ready| {
+                if ready {
+                    renderer.with_game_atlas_updates(update)
+                } else {
+                    // Keep fetching and protecting visible frames while the draw
+                    // queue retires, without opening a driver-validation batch.
+                    update(renderer)
+                }
+            });
         if result.is_err() {
             self.failed = true;
         }
@@ -63,7 +81,7 @@ impl NativeFrames {
             match bytes {
                 Ok(bytes) => self.accept(index, bytes)?,
                 Err(_) => {
-                    if !self.inflight.remove(&index) {
+                    if !self.finish_request(index) {
                         return Err(error("Unexpected native chunk response"));
                     }
                     self.retries[index as usize].fail(retry::now());
@@ -73,9 +91,7 @@ impl NativeFrames {
         if art.resident.len() != self.cells.len() {
             return Err(error("Native residency inventory changed"));
         }
-        for &id in required.iter().chain(prefetch).chain(keep) {
-            self.cell(id)?;
-        }
+        self.retain_demand(required.iter().chain(prefetch).chain(keep).copied())?;
         let keys: Vec<_> = required
             .iter()
             .chain(keep)
@@ -177,12 +193,22 @@ impl NativeFrames {
             .copied()
             .filter(|&id| self.cache.lookup(u64::from(id)).is_none())
             .collect();
+        if !renderer.atlas_updates_ready().map_err(error)?
+            && (self.directory_pending
+                || missing.iter().any(|&id| {
+                    let chunk = self.cells[id as usize - 1].location.chunk;
+                    self.encoded[chunk as usize].is_some()
+                }))
+        {
+            renderer.prioritize_atlas_updates();
+        }
         let requests = self
             .requests(&missing)?
             .into_iter()
             .map(|index| Request {
                 index,
                 chunk: self.chunks[index as usize].clone(),
+                verified: self.retries[index as usize].verified,
                 completed: self.completed.clone(),
             })
             .collect();

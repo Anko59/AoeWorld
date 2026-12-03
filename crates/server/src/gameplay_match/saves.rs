@@ -4,7 +4,7 @@
 //! `WorldSnapshot`, with a small JSON card next to it for listing. Resuming
 //! builds the same map, restores the snapshot into it, and starts the AI
 //! opponents again with the ordinary skirmish machinery.
-use super::{MatchError, MatchRules, skirmish, warmup};
+use super::{MatchError, MatchPaths, MatchRules, skirmish, warmup};
 use crate::{AppState, GameplayService};
 use aoe_core::PlayerId;
 use aoe_map::{EnvironmentPageProvider, MapPackage};
@@ -18,53 +18,18 @@ use serde::{Deserialize, Serialize};
 use std::{
     path::{Path as FsPath, PathBuf},
     sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
 };
+use tempfile::TempDir;
 
-/// Read by `make check-fixtures` to explain a save that no longer loads.
-/// Includes the shared construction queue, Vassal focus and General queued-leg modes.
-pub const SAVE_VERSION: u16 = 21;
+mod storage;
+mod timing;
+
+mod format;
+pub use format::SAVE_VERSION;
+use format::SaveVersion;
+pub use format::{SaveCard, SaveFile, SaveSeat};
 const MAX_NAME: usize = 60;
-const MAX_SAVE_BYTES: u64 = 2 << 30;
-
-#[derive(Serialize, Deserialize)]
-struct SaveSeat {
-    primary_unit_id: u32,
-    human: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-struct SaveFile {
-    version: u16,
-    seats: Vec<SaveSeat>,
-    world: WorldSnapshot,
-}
-
-/// `SaveFile`'s leading field alone. Postcard encodes a struct's fields in
-/// order, so the version reads back from a save whose body this build can no
-/// longer parse; without it an older save fails as a raw decoding error
-/// instead of saying it is from another version.
-#[derive(Deserialize)]
-struct SaveVersion {
-    version: u16,
-}
-
-/// The listing card of one save.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub(crate) struct SaveCard {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) saved_at: u64,
-    pub(crate) tick: u64,
-    pub(crate) game_seconds: u64,
-    pub(crate) map_hash: String,
-    pub(crate) opponents: usize,
-    pub(crate) units: usize,
-    pub(crate) buildings: usize,
-    pub(crate) bytes: u64,
-    /// Milliseconds the snapshot, encoding and write took.
-    pub(crate) save_ms: u64,
-}
+pub const MAX_SAVE_BYTES: u64 = 2 << 30;
 
 type Error = (StatusCode, String);
 
@@ -86,7 +51,7 @@ fn slug(name: &str) -> String {
     slug.trim_matches('-').chars().take(24).collect()
 }
 
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
@@ -133,21 +98,37 @@ impl GameplayService {
     ) -> Result<SaveCard, String> {
         let hash = self.map_hash().ok_or("this game has no map to save")?;
         let seats: Vec<SaveSeat> = self
-            .slot_infos()
-            .await
-            .into_iter()
+            .slots
+            .iter()
             .map(|slot| SaveSeat {
                 primary_unit_id: slot.primary_unit_id.0,
                 human: slot.human,
+                name: slot.name.clone(),
             })
             .collect();
         let guard = self.world.clone().read_owned().await;
-        tokio::task::spawn_blocking(move || {
-            let started = std::time::Instant::now();
-            let world = guard
+        let checkpoint = self.history.checkpoint(&guard);
+        let started = std::time::Instant::now();
+        let world = tokio::task::spawn_blocking(move || {
+            guard
                 .snapshot(hash)
-                .ok_or("this game's terrain cannot be saved")?;
-            drop(guard);
+                .ok_or("this game's terrain cannot be saved")
+        })
+        .await
+        .map_err(|_| "the snapshot task failed")??;
+        let save_directory = directory.clone();
+        let (disk, name) = tokio::task::spawn_blocking(move || {
+            storage::Prepared::new(&save_directory, &name).map(|disk| (disk, name))
+        })
+        .await
+        .map_err(|_| "the save preparation task failed")?
+        .map_err(|error| error.to_string())?;
+        let history = self
+            .history
+            .seal(checkpoint, disk.archive.clone())
+            .await
+            .map_err(|error| error.to_string())?;
+        tokio::task::spawn_blocking(move || {
             let tick = world.tick;
             let (units, buildings) = (world.units.len(), world.buildings.len());
             let opponents = seats.iter().filter(|seat| !seat.human).count();
@@ -155,23 +136,13 @@ impl GameplayService {
                 version: SAVE_VERSION,
                 seats,
                 world,
+                history,
             })
             .map_err(|error| error.to_string())?;
-            std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-            let saved_at = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs();
-            let id = format!("{saved_at}-{}", slug(&name));
-            let id = id.trim_end_matches('-').to_owned();
-            let temporary = directory.join(format!("{id}.save.tmp"));
-            std::fs::write(&temporary, &bytes).map_err(|error| error.to_string())?;
-            std::fs::rename(&temporary, directory.join(format!("{id}.save")))
-                .map_err(|error| error.to_string())?;
             let card = SaveCard {
-                id: id.clone(),
+                id: disk.id.clone(),
                 name,
-                saved_at,
+                saved_at: disk.saved_at,
                 // A snapshot counts reference ticks, whatever the world's rate.
                 tick,
                 game_seconds: tick / u64::from(aoe_core::REFERENCE_HZ),
@@ -182,11 +153,8 @@ impl GameplayService {
                 bytes: bytes.len() as u64,
                 save_ms: started.elapsed().as_millis() as u64,
             };
-            std::fs::write(
-                directory.join(format!("{id}.json")),
-                serde_json::to_vec(&card).map_err(|error| error.to_string())?,
-            )
-            .map_err(|error| error.to_string())?;
+            disk.publish(&directory, &bytes, &card)
+                .map_err(|error| error.to_string())?;
             Ok(card)
         })
         .await
@@ -211,6 +179,7 @@ fn list(directory: &FsPath) -> Vec<SaveCard> {
 pub(super) struct Loaded {
     file: SaveFile,
     pub(super) card: SaveCard,
+    history_archive: Option<Arc<TempDir>>,
 }
 
 pub(super) fn load_file(state: &AppState, id: &str) -> Result<Loaded, Error> {
@@ -256,7 +225,17 @@ fn read_save(directory: &FsPath, id: &str) -> Result<Loaded, Error> {
             format!("the saved game is unreadable: {error}"),
         )
     })?;
-    Ok(Loaded { file, card })
+    let history_archive = file.history.as_ref().and_then(|history| {
+        storage::pin(directory, id, history)
+            .inspect_err(|error| tracing::warn!(%error, "saved match history unavailable"))
+            .ok()
+            .flatten()
+    });
+    Ok(Loaded {
+        file,
+        card,
+        history_archive,
+    })
 }
 
 /// A request to resume a save takes its map and opponent count from the save.
@@ -275,51 +254,47 @@ pub(super) fn resolve(
     Ok(Some(Arc::new(loaded)))
 }
 
-/// Makes the match of a skirmish: the saved one when `resume` is given, else
-/// a new one with villages placed from `seed`.
+/// Makes the match of a skirmish: the saved one when `resume` is given, with
+/// the microseconds of its restore, whole and by phase; else a new one with
+/// villages placed from `seed`.
 pub(super) async fn build(
     package: MapPackage,
     provider: Option<Arc<dyn aoe_map::EnvironmentPageProvider>>,
     resume: Option<Arc<Loaded>>,
     humans: Vec<bool>,
-    (seed, placed): (u64, Arc<std::sync::atomic::AtomicUsize>),
+    (rules, placed): (MatchRules, Arc<std::sync::atomic::AtomicUsize>),
     cancelled: Arc<std::sync::atomic::AtomicBool>,
-    directory: Option<PathBuf>,
-) -> Result<GameplayService, String> {
+    paths: MatchPaths,
+) -> Result<(GameplayService, timing::Spent), String> {
     use std::sync::atomic::Ordering;
     let recording = if resume.is_some() {
         crate::Config::command_recording_from_env()?
     } else {
         None
     };
-    let service = tokio::task::spawn_blocking(move || {
+    let (service, spent) = tokio::task::spawn_blocking(move || {
         let cancelled = || cancelled.load(Ordering::Acquire);
         match resume {
             Some(loaded) => {
                 let hz = crate::Config::sim_hz_from_env();
-                resume_service(
+                resume_with(
                     package,
                     provider,
                     &loaded,
                     &cancelled,
-                    directory.as_deref(),
+                    paths.packages.as_deref(),
                     hz,
+                    timing::restore,
                 )
-                .map(|(service, report)| {
+                .map(|(service, (report, spent))| {
                     tracing::info!(?report, "saved game restored");
-                    service
+                    (service, spent)
                 })
             }
             None => GameplayService::from_match_rules_stored(
-                package,
-                provider,
-                &humans,
-                &MatchRules::default().with_seed(seed),
-                &placed,
-                &cancelled,
-                directory.as_deref(),
+                package, provider, &humans, &rules, &placed, &cancelled, &paths,
             )
-            .map(|built| built.0),
+            .map(|built| (built.0, (None, None))),
         }
     })
     .await
@@ -331,7 +306,7 @@ pub(super) async fn build(
             .await
             .map_err(|e| e.to_string())?;
     }
-    Ok(service)
+    Ok((service, spent))
 }
 
 impl Loaded {
@@ -350,6 +325,27 @@ fn resume_service(
     directory: Option<&FsPath>,
     tick_hz: u32,
 ) -> Result<(GameplayService, aoe_simulation::RestoreReport), MatchError> {
+    resume_with(
+        package,
+        provider,
+        loaded,
+        cancelled,
+        directory,
+        tick_hz,
+        GameWorld::restore_snapshot,
+    )
+}
+
+/// `resume_service`, with the snapshot put back by `restore`.
+fn resume_with<R>(
+    package: MapPackage,
+    provider: Option<Arc<dyn EnvironmentPageProvider>>,
+    loaded: &Loaded,
+    cancelled: &dyn Fn() -> bool,
+    directory: Option<&FsPath>,
+    tick_hz: u32,
+    restore: timing::Restore<R>,
+) -> Result<(GameplayService, R), MatchError> {
     let content_hash = package.content_hash;
     let content_hash_hex = package.content_hash_hex();
     let metadata = crate::gameplay_map::map_metadata(&package);
@@ -358,6 +354,8 @@ fn resume_service(
         None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
         None => return Err(GameWorldError::InvalidTerrain.into()),
     };
+    crate::map_store::provinces::install(&mut world, content_hash, directory)
+        .map_err(MatchError::Navigation)?;
     crate::map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
         .map_err(MatchError::Navigation)?;
     world
@@ -367,11 +365,10 @@ fn resume_service(
     world.set_limits(MatchRules::default().limits(seats.len()));
     // A save holds reference ticks; it resumes at `tick_hz`.
     world.set_tick_hz(tick_hz);
-    let report = world
-        .restore_snapshot(&loaded.file.world, content_hash, cancelled)
-        .map_err(|error| {
-            MatchError::Navigation(format!("the saved game cannot be restored: {error}"))
-        })?;
+    let saved = &loaded.file.world;
+    let report = restore(&mut world, saved, content_hash, cancelled).map_err(|error| {
+        MatchError::Navigation(format!("the saved game cannot be restored: {error}"))
+    })?;
     let starts: Vec<aoe_core::EntityId> = seats
         .iter()
         .map(|seat| aoe_core::EntityId(seat.primary_unit_id))
@@ -393,9 +390,24 @@ fn resume_service(
                 human,
             },
         )
+        .collect::<Vec<_>>();
+    let names = setups
+        .iter()
+        .zip(seats)
+        .filter_map(|(setup, seat)| Some((setup.player, seat.name.clone()?)))
         .collect();
-    let service =
-        GameplayService::from_world_slots(world, setups, Some(content_hash), Some(metadata));
+    let service = GameplayService::from_named_world_slots_with_history(
+        world,
+        setups,
+        Some(content_hash),
+        Some(metadata),
+        names,
+        loaded
+            .file
+            .history
+            .clone()
+            .map(|history| (history, loaded.history_archive.clone())),
+    );
     service.install_initial_terrain(terrain);
     Ok((service, report))
 }
@@ -449,9 +461,10 @@ async fn remove(
     }
     let directory =
         directory(&state).ok_or((StatusCode::NOT_FOUND, "unknown saved game".to_owned()))?;
-    for extension in ["json", "save"] {
-        let _ = std::fs::remove_file(directory.join(format!("{id}.{extension}")));
-    }
+    tokio::task::spawn_blocking(move || storage::remove(&directory, &id))
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

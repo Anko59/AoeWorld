@@ -23,6 +23,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/maps/{content_hash}/preview", get(preview))
         .route("/maps/{content_hash}/minimap", get(minimap))
         .route(
+            "/maps/{content_hash}/provinces",
+            get(super::provinces::provinces),
+        )
+        .route(
             "/maps/{content_hash}/minimap/coarse",
             get(super::minimap::coarse_minimap),
         )

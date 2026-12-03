@@ -6,9 +6,51 @@ pub(crate) mod numeric;
 #[path = "web/lab.rs"]
 mod lab;
 
+#[cfg(test)]
+mod tests;
+
+#[cfg(not(feature = "diagnostics"))]
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
+export function report_client_stop(reason, error) {
+    const health = window.aoeClientHealth;
+    if (!health) return false;
+    health.fail(reason, error);
+    return true;
+}
+")]
+extern "C" {
+    fn report_client_stop(reason: &str, error: &wasm_bindgen::JsValue) -> bool;
+}
+
 #[cfg(not(feature = "diagnostics"))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
+    // wasm32 panics abort silently; every later callback then traps too.
+    // Report the first panic's message and stack, and tell the player.
+    std::panic::set_hook(Box::new(|info| {
+        let message = info.to_string();
+        let stack =
+            js_sys::Reflect::get(&js_sys::Error::new("panic"), &"stack".into()).unwrap_or_default();
+        web_sys::console::error_2(&format!("AoeWorld client panic: {message}").into(), &stack);
+        if report_client_stop("panic", &message.into()) {
+            return;
+        }
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        if let Some(status) = document.get_element_by_id("connection") {
+            status.set_text_content(Some("Client crashed; reload"));
+        }
+        // The connection notice is transparent once connected: show the error banner too.
+        if let Some(message) = document.get_element_by_id("game-error-message") {
+            message.set_text_content(Some(
+                "The game client crashed. Reload the page to continue.",
+            ));
+        }
+        if let Some(banner) = document.get_element_by_id("game-error") {
+            let _ = banner.remove_attribute("hidden");
+        }
+    }));
     wasm_bindgen_futures::spawn_local(async {
         let result = async {
             let document = web_sys::window()
@@ -18,6 +60,9 @@ pub fn start() {
         }
         .await;
         if let Err(error) = result {
+            if report_client_stop("startup", &error) {
+                return;
+            }
             if let Some(document) = web_sys::window().and_then(|w| w.document()) {
                 if let Some(status) = document.get_element_by_id("connection") {
                     status.set_text_content(Some("Unavailable"));

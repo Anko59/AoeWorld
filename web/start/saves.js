@@ -10,6 +10,18 @@ export function initSaves({ readJson, tokenHeaders, sequence, skirmish }) {
   if (!el('load-game')) return;
   const list = el('saves-list');
   const status = el('saves-status');
+  const playground = el('playground');
+
+  // Welcome publishes readiness after storing the token for save actions.
+  function updateActions() {
+    if (!list.childElementCount) return;
+    const ready = playground.dataset.controllerReady === 'true';
+    for (const button of list.querySelectorAll('button')) button.disabled = !ready;
+    status.textContent = ready ? '' : 'Connecting to your world…';
+  }
+  new MutationObserver(updateActions).observe(playground, {
+    attributes: true, attributeFilter: ['data-controller-ready'],
+  });
 
   async function refresh() {
     status.textContent = 'Looking for saved games…';
@@ -28,13 +40,12 @@ export function initSaves({ readJson, tokenHeaders, sequence, skirmish }) {
       text.append(title, detail);
       const load = document.createElement('button');
       load.type = 'button';
-      load.className = 'gold-button';
+      load.className = 'button-primary';
       load.textContent = 'Resume';
       load.setAttribute('aria-label', `Resume ${card.name}`);
       load.addEventListener('click', () => resume(card));
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'quiet-button';
       remove.textContent = 'Delete';
       remove.setAttribute('aria-label', `Delete ${card.name}`);
       remove.addEventListener('click', async () => {
@@ -44,6 +55,7 @@ export function initSaves({ readJson, tokenHeaders, sequence, skirmish }) {
       row.append(text, load, remove);
       list.append(row);
     }
+    updateActions();
   }
 
   function resume(card) {

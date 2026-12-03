@@ -18,9 +18,14 @@ The developer timing overlay uses F8 here and retains F3 at sprite zoom.
 | F1 | Ownership | Server holdings on explored land, building plots and work domains |
 | F2 | Armies | Army tokens and unit clusters |
 | F3 | Economy | Steward cards and their Town Center domains |
-| F4 | Threats | Historical enemy sightings, labelled with age, for two minutes |
+| F4 | Threats | Historical unit sightings, grouped by type, for two minutes |
 | F5 | Resources | Discovered deposits, retained across camera subscriptions and terrain eviction |
 | F6 | Roads & bridges | Known bridges; road-network data is unavailable |
+
+The Threats layer marks last known locations with dashed squares. Nearby
+positions share a square at the current zoom. Units last seen in the viewport
+are counted by type. The four largest groups are shown with a remaining unit
+count. A contact leaves the report when it reappears, is seen dead, or expires.
 
 Steward cards select the same Town Center as near zoom. They show the server's
 managed/resident counts and growth wait reason, plus observed food, wood, gold,
@@ -39,9 +44,10 @@ records; JavaScript aggregates worker jobs and order destinations to conserve
 WASM space. Territory geometry and unchanged DOM content are cached.
 
 Presentation is capped at 256 General records, 64 Town Center records, 256 bridge
-records, 1,024 historical contacts and the existing 2,048 deposit markers. Nearby
-labels use a bounded screen-grid placement search and retain lines to their true
-locations. These bounds are not a qualification of a crowded 1,000-player RTS.
+records and the existing 2,048 deposit markers. Nearby labels use a bounded
+screen-grid placement search and retain lines to their true locations. Unit
+sightings use the authorized stream with a two-minute retention window. Their
+map marks share 32-pixel cells and the text report has at most five rows.
 The strategic scene retains one terrain raster and fog plane. The cartographic
 surface is baked once per map, capped at 1,024² RGBA pixels (4 MiB), from the
 server's measured terrain classes (64² first, then up to 512²) and DEM-derived relief shades. Water and
@@ -83,7 +89,7 @@ focus. Only the visible tile request is clipped to the map bounds.
 The far view has an original-art kingdom panel with held resources,
 population used/cap, recent credited deliveries, held tile area and map share, and
 living owned military/support units by type, including embarked/garrisoned units and
-commanders. Villagers, Fishing Ships and Vassals are excluded from the army.
+commanders. Villagers, Fishing Ships, trade units, unarmed transports, Stewards and Vassals are excluded from the army.
 The General token counts its soldiers; the kingdom total also counts the
 General himself. A missing economic report is shown as `?`.
 
@@ -116,15 +122,41 @@ immediately.
 
 The cockpit is an icon rail (Build, Train, Research, Trade, Stats) that opens
 one iron-framed drawer; collapsing leaves only the rail, and keyboard layer
-shortcuts keep working. Choices are icon grids cut from the pack's own interface
-art (no drop-downs). The numbers already in the top bar are not repeated: the
-Stats tab shows history charts (stockpile with each line scaled to its own
-peak, collected per minute, army by type, population against its cap). History
-is one fixed ring of 240 samples taken every 5 seconds from the cockpit report,
-about 20 minutes. Panel frames are nine-sliced from the pack's frames, so the
-art always covers its container. A session-stored choice (tab and collapse) is
-keyed by a digest of the match resume identity, so reloading the same match
-retains it without copying the private token into another storage entry.
+shortcuts keep working. The three Stats views share the parchment frame.
+
+- **Economy** shows stockpile, credited deliveries per minute, used population
+  and cap, villagers, and credited resources per villager-minute. Villager time
+  includes sheltered and embarked villagers. A zero denominator gives no rate.
+- **Military** shows replacement cost by resource, their unweighted total, and
+  living army composition. Unit losses include wildlife and cargo deaths.
+  Voluntary removals have their own series. Pick an encountered realm to see
+  observed kills and losses by stance at the time of each death.
+- **Territory** shows exact held tiles and share of the full map rectangle. The
+  ownership rules and denominator above apply to every sample.
+
+Choose the last 2, 5, 10, 20 or 60 simulation minutes, or all recorded time.
+Drag across a chart to zoom all charts to that interval. The Zoom in button
+zooms around the centre and Reset zoom returns to the selected live window.
+Each history bucket contributes its end reading. A weighted average smooths
+nearby gauge and rate readings where the history is continuous. Cumulative
+counts and the endpoints of each recorded run keep their exact readings.
+Rates use actual deliveries and time. Shaded spans indicate missing history.
+
+The server publishes an initial sample, a sample every five simulation seconds
+and a final partial interval. Deaths, deposits and villager-count changes
+update counters as they occur. A bounded queue feeds the journal writer outside
+the tick loop. Saving seals a journal prefix and saves its cursor with the
+counters. The save owns its adjacent `.statistics` directory. Restoring an
+earlier save starts a new journal and retains its own links to the sealed
+files. Deleting a save releases its links. A save moved without its
+statistics directory starts reporting at the restored tick.
+
+The drawer requests only the open view and subscribes to its tail while
+visible. Each player receives their own realm's data and witnessed encounters.
+Enemy stocks, army value and land are private. A concealed attacker or
+passenger can affect a realm's own losses without disclosing the hidden
+opponent details. The session layout is keyed by a digest of the resume
+identity so reconnecting restores the selected drawer.
 
 Research lists every technology that has a building able to teach it and is not
 yet researched; Rust reports one availability code and one candidate building per
@@ -168,10 +200,23 @@ At far zoom, Ctrl+F1–F4 save the camera position and zoom for this world;
 Shift+F1–F4 recall them. On-screen slot buttons recall a saved view (an empty slot saves).
 Plain F1–F6 still control layers. H uses the existing main-base command.
 End jumps to the largest reported owned General army (soldier count, then
-lowest General ID). Space jumps to the newest observed damage to an owned
-unit or building. These jumps preserve zoom; a saved view restores zoom.
-Missing targets stay disabled. Bookmarks and alerts clear when the world resets.
+lowest General ID). Space jumps to the newest alert, at any zoom: the first blow
+of the latest battle that the minimap marked with a star
+([village interface](village-interface.md)). Further blows of a battle are no new
+alert. Space also works under the whole map, but does not jump while a button has
+the focus: it presses that button. These jumps preserve zoom; a saved view restores zoom.
+Missing targets stay disabled. Bookmarks and alerts clear when the world resets
+and when the client connects again.
 Typing in a form or opening a dialog suppresses these shortcuts.
+
+The alert and the selected unit or General show the active fight. A reported
+hostile impact starts a fight and subsequent impacts within 24 tiles of its
+first blow keep it active. It expires after 30 quiet simulation seconds.
+The split includes military units nearby and civilians that took or dealt
+hits and are still nearby. It uses living units' current replacement value plus observed
+losses, and current HP over the combined maximum HP of the living and lost
+participants. Value is the unweighted sum of resources. Enemy numbers cover
+visible units and observed losses. Enemy costs use standard prices independent of research.
 
 ## Units here
 
@@ -230,10 +275,14 @@ Esc, right-click, focus loss and returning to near zoom cancel placement.
 The client first requests `/maps/{hash}/minimap/coarse`, a complete raster of
 up to 64 samples per axis, then refines it through the ordinary minimap endpoint
 at up to 512 samples. Both use the same composed surface, land-use and river
-queries. They omit final resource and decorative objects while preserving
-the shared exclusions that determine canopy.
-Four bounded native workers fill disjoint row bands with independent query
-memos, preserving row-major output. They share immutable source inputs.
+queries. They omit final resource and decorative objects, and loose rocks,
+which change passability only, while preserving the shared exclusions that
+determine canopy.
+Native workers fill square blocks of at most 64 samples per side, each with its
+own query memos and recent source pages, preserving row-major output. Fine
+rasters share four threads and start in turn; a later one never pauses one that
+has started. A coarse raster has one thread of its own, so fine rasters that
+still compute in the background do not delay it.
 Each raster retains its 30-second limit and shares the eight-entry cache (coarse and fine count separately).
 A failed refinement keeps the coarse terrain visible and retries the fine map.
 World replacement cancels both stages and clears their images and timing data.
@@ -255,10 +304,11 @@ can present again.
 
 ## Local verification
 
-The focused browser regression is `tests/rendering/strategic.play.spec.ts`.
-It exercises identity, private-report filtering, job aggregation, non-overlapping
-labels, resource pixels, historical contacts, reset, layer controls and real
-General selection/march/return to sprite zoom on renderer projects.
+`tests/rendering/strategic/overlays.spec.ts` exercises identity, private-report
+filtering, job aggregation, non-overlapping labels, resource pixels,
+historical contacts, reset and layer controls.
+`tests/rendering/strategic.play.spec.ts` checks General selection, marching
+and the return to sprite zoom on the renderer projects.
 
 `tests/rendering/strategic-capture.play.spec.ts` is an opt-in original-art proof
 for this checkout's dev server on port 8153. The ignored file

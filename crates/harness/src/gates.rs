@@ -2,13 +2,18 @@
 pub(crate) mod dispatch_status;
 pub(crate) mod flaky;
 mod paths;
+pub(crate) mod pins;
 pub(crate) mod registry;
 mod resource_limits;
 pub(crate) mod review;
 pub(crate) mod runner;
 pub(crate) mod scopes;
+pub(crate) mod select;
+pub(crate) mod trigger;
 pub(crate) mod worker;
 use registry::{Cadence, Registry};
+use select::{Graph, Rules, Scopes, UnitScope};
+use trigger::Trigger;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -110,9 +115,17 @@ fn local_links_exist(path: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// `make docs-check`: the documentation checks, then the data pins (`gates/pins`).
+pub fn docs_gate(root: &Path) -> Result<(), Box<dyn Error>> {
+    docs_check(root)?;
+    pins::check(root)
+}
+
 pub fn docs_check(root: &Path) -> Result<(), Box<dyn Error>> {
     flaky::Policy::load(root)?;
     let registry = Registry::load(root)?;
+    Rules::load(root, &registry)?;
+    crate::roadmap::check_format(root)?;
     let expected = table(&registry);
     let actual = fs::read_to_string(root.join("docs/gates.md"))?;
     if actual != expected {
@@ -151,6 +164,13 @@ struct Selection {
     registry_hash: String,
     gates: Vec<String>,
     jobs: BTreeMap<String, bool>,
+    /// One sentence per job: "runs because ..." or "skipped because ...".
+    reasons: BTreeMap<String, String>,
+    /// The legs of the `static` job: `light` or `checks`, then `unit` when tests run.
+    static_parts: Vec<String>,
+    unit: UnitScope,
+    /// What the browser and performance jobs run when they run (`docs/ci-selection.md`).
+    scopes: Scopes,
 }
 
 fn git_output(args: &[&str]) -> Result<String, Box<dyn Error>> {
@@ -176,58 +196,82 @@ fn changed_paths(base: &str) -> Result<Vec<String>, Box<dyn Error>> {
     paths::changed(Path::new("."), base)
 }
 
+/// The gates the selected jobs execute: the members of each selected job that the cadence
+/// runs, narrowed for the `static` job to the legs its manifest runs. A prerequisite that
+/// no selected job runs is vacuous: its inputs did not change.
+fn executed_gates(
+    registry: &Registry,
+    rules: &Rules,
+    cadence: Cadence,
+    decision: &select::Decision,
+) -> Result<Vec<String>, Box<dyn Error>> {
+    let leg = |gate: &str| match rules.part_of(gate) {
+        Some("checks") => decision.static_parts.iter().any(|p| p == "checks"),
+        Some("unit") => {
+            decision.static_parts.iter().any(|p| p == "unit")
+                && (gate != "perf-smoke" || decision.unit.perf_smoke)
+        }
+        _ => true,
+    };
+    let left_out = decision.scopes.left_out();
+    let mut seeds = BTreeSet::new();
+    for (job, members) in &registry.jobs {
+        if decision.jobs.get(job) != Some(&true) {
+            continue;
+        }
+        for id in members {
+            let in_cadence = registry
+                .gates
+                .iter()
+                .any(|g| &g.id == id && g.cadences.contains(&cadence));
+            if left_out.contains(&id.as_str()) {
+                continue;
+            }
+            if in_cadence && (job != "static" || leg(id)) {
+                seeds.insert(id.clone());
+            }
+        }
+    }
+    registry.dependency_order(&seeds)
+}
+
 fn selection(
     registry: &Registry,
+    rules: &Rules,
+    graph: &Graph,
     revision: String,
     base: Option<String>,
     paths: Vec<String>,
-    pull_request: bool,
+    trigger: Trigger,
 ) -> Result<Selection, Box<dyn Error>> {
-    let suites = classify(registry, &paths).suites;
-    // A pull request runs the `pr` cadence even when its base cannot be
-    // resolved; a push to dev or main runs `ci`, which adds the slow gates
-    // that need not block a merge.
-    let cadence = if pull_request {
-        Cadence::Pr
-    } else {
-        Cadence::Ci
-    };
-    let plan = registry.plan(cadence, &suites)?;
-    // Dependency closure can include gates outside CI cadence. A manifest must
-    // never promise work that none of its selected jobs actually executes.
-    let executed: BTreeSet<_> = registry
-        .jobs
-        .iter()
-        .filter(|(job, _)| plan.jobs.get(*job) == Some(&true))
-        .flat_map(|(_, members)| members.iter())
-        .collect();
-    let uncovered: Vec<_> = plan
-        .gates
-        .iter()
-        .filter(|gate| !executed.contains(gate))
-        .cloned()
-        .collect();
-    if !uncovered.is_empty() {
-        return Err(format!(
-            "CI selection has gates without selected executing jobs: {}",
-            uncovered.join(", ")
-        )
-        .into());
-    }
+    // A pull request runs the `pr` cadence even when its base cannot be resolved; the other
+    // events run `ci`, which adds the slow gates that need not block a merge. A push to dev
+    // leaves out the jobs that run after merge only (docs/ci-selection.md).
+    let cadence = trigger.cadence();
+    let eligible = trigger.eligible(registry);
+    let decision = select::decide(rules, graph, registry, &eligible, &paths);
+    let gates = executed_gates(registry, rules, cadence, &decision)?;
     Ok(Selection {
-        version: 2,
+        version: 4,
         revision,
         requested_base: base.clone(),
         base,
         paths,
-        registry_hash: registry.fingerprint()?,
-        gates: plan.gates,
-        jobs: plan.jobs,
+        registry_hash: format!("{}+{}", registry.fingerprint()?, rules.fingerprint()?),
+        gates,
+        jobs: decision.jobs,
+        reasons: decision.reasons,
+        static_parts: decision.static_parts,
+        unit: decision.unit,
+        scopes: decision.scopes,
     })
 }
 
-fn current_selection(base: Option<&str>) -> Result<Selection, Box<dyn Error>> {
-    let registry = Registry::load(&repository_root()?)?;
+/// The selection for the current branch against `base`.
+fn current_selection(base: Option<&str>, trigger: Trigger) -> Result<Selection, Box<dyn Error>> {
+    let root = repository_root()?;
+    let registry = Registry::load(&root)?;
+    let rules = Rules::load(&root, &registry)?;
     let revision = git_output(&["rev-parse", "HEAD"])?;
     let requested_base = base.map(str::to_owned);
     let (base, paths) = match base {
@@ -242,9 +286,22 @@ fn current_selection(base: Option<&str>) -> Result<Selection, Box<dyn Error>> {
         },
         None => (None, Vec::new()),
     };
-    let mut manifest = selection(&registry, revision, base, paths, requested_base.is_some())?;
+    let sources = paths.iter().any(|path| rules.reads(path));
+    let graph = Graph::load(&root, &rules, sources)?;
+    let mut manifest = selection(&registry, &rules, &graph, revision, base, paths, trigger)?;
     manifest.requested_base = requested_base;
     Ok(manifest)
+}
+
+/// The tracked paths whose content decides the result of the job `name` (a job rule of
+/// `gates/ci-rules.json` with `inputs`): the game score's results cache hashes them.
+pub fn job_inputs(name: &str) -> Result<select::JobInputs, Box<dyn Error>> {
+    let root = repository_root()?;
+    let registry = Registry::load(&root)?;
+    let rules = Rules::load(&root, &registry)?;
+    let graph = Graph::load(&root, &rules, false)?;
+    select::job_inputs(&rules, &graph, name)
+        .ok_or_else(|| format!("gates/ci-rules.json has no job {name}").into())
 }
 
 // A dispatcher chooses a ref, never the comparison that determines its gates:
@@ -265,7 +322,7 @@ fn requested_ci_base() -> Option<String> {
 
 pub fn ci_select() -> Result<(), Box<dyn Error>> {
     let base = requested_ci_base();
-    let selection = current_selection(base.as_deref())?;
+    let selection = current_selection(base.as_deref(), Trigger::current(base.is_some()))?;
     let json = serde_json::to_string(&selection)?;
     fs::create_dir_all("reports/gates")?;
     fs::write("reports/gates/selection.json", format!("{json}\n"))?;
@@ -275,8 +332,58 @@ pub fn ci_select() -> Result<(), Box<dyn Error>> {
         for (job, selected) in &selection.jobs {
             writeln!(output, "{}={selected}", job.replace('-', "_"))?;
         }
+        writeln!(
+            output,
+            "static_parts={}",
+            serde_json::to_string(&selection.static_parts)?
+        )?;
+        writeln!(
+            output,
+            "unit_scope={}",
+            serde_json::to_string(&selection.unit)?
+        )?;
+        writeln!(
+            output,
+            "scopes={}",
+            serde_json::to_string(&selection.scopes)?
+        )?;
+    }
+    if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+        let mut summary = OpenOptions::new().append(true).open(path)?;
+        write!(summary, "{}", explain(&selection, true))?;
     }
     println!("{json}");
+    Ok(())
+}
+
+fn explain(selection: &Selection, markdown: bool) -> String {
+    let render = if markdown {
+        select::markdown
+    } else {
+        select::text
+    };
+    render(
+        &selection.jobs,
+        &selection.reasons,
+        &selection.static_parts,
+        &selection.unit,
+        &selection.scopes,
+    )
+}
+
+/// What CI will run for the current branch against `base`, job by job, and why.
+pub fn ci_explain(base: &str) -> Result<(), Box<dyn Error>> {
+    let selection = current_selection(Some(base), Trigger::PullRequest)?;
+    println!(
+        "CI for {} against {} ({} changed paths); a push to dev runs every job but the three that run after merge only, the daily full run runs every job",
+        selection.revision,
+        selection.base.as_deref().unwrap_or("an unavailable base"),
+        selection.paths.len()
+    );
+    if !git_output(&["status", "--porcelain"])?.is_empty() {
+        println!("note: uncommitted changes are not counted; CI sees commits only");
+    }
+    print!("{}", explain(&selection, false));
     Ok(())
 }
 
@@ -326,7 +433,7 @@ pub fn ci_check() -> Result<(), Box<dyn Error>> {
     let manifest = std::env::var("AOE_SELECTION_JSON")?;
     let results = std::env::var("AOE_JOB_RESULTS_JSON")?;
     let base = requested_ci_base();
-    let expected = current_selection(base.as_deref())?;
+    let expected = current_selection(base.as_deref(), Trigger::current(base.is_some()))?;
     check_selection(&manifest, &results, &expected)?;
     println!(
         "CI selection and all selected jobs passed for {}",

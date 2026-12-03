@@ -29,6 +29,10 @@ mod delete_tests;
 #[path = "commands/tests/detach.rs"]
 #[cfg(test)]
 mod detach_tests;
+#[path = "commands/diplomacy.rs"]
+mod diplomacy;
+#[path = "commands/dispatch.rs"]
+mod dispatch;
 #[path = "commands/formations.rs"]
 mod formations;
 pub(crate) use formations::SelectionMove;
@@ -36,40 +40,15 @@ pub(crate) use formations::SelectionMove;
 mod garrison;
 #[path = "commands/navy.rs"]
 mod navy;
+#[path = "commands/production.rs"]
+mod production;
 #[path = "commands/queue.rs"]
 pub(super) mod queue;
+#[path = "commands/vassal.rs"]
+mod vassal;
 pub(super) use apply::apply;
 
 impl GameplayService {
-    pub async fn queue_vassal_development(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        vassal_id: EntityId,
-        enabled: bool,
-    ) {
-        self.queue_command(
-            session_id,
-            sequence,
-            PendingAction::VassalDevelopment { vassal_id, enabled },
-        )
-        .await;
-    }
-    pub async fn queue_vassal_focus(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        vassal_id: EntityId,
-        focus: aoe_protocol::VassalFocus,
-    ) {
-        self.queue_command(
-            session_id,
-            sequence,
-            PendingAction::VassalFocus { vassal_id, focus },
-        )
-        .await;
-    }
-
     pub async fn queue_stance(
         &self,
         session_id: u64,
@@ -316,52 +295,6 @@ impl GameplayService {
             },
         )
         .await;
-    }
-    pub async fn queue_train(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-        kind: aoe_protocol::UnitKind,
-    ) {
-        self.queue_command(
-            session_id,
-            sequence,
-            PendingAction::Train { building_id, kind },
-        )
-        .await;
-    }
-    pub async fn queue_cancel_training(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-    ) {
-        self.queue_command(
-            session_id,
-            sequence,
-            PendingAction::CancelTraining { building_id },
-        )
-        .await;
-    }
-    pub async fn queue_research(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-        tech: aoe_protocol::Tech,
-    ) {
-        let action = PendingAction::Research { building_id, tech };
-        self.queue_command(session_id, sequence, action).await;
-    }
-    pub async fn queue_cancel_research(
-        &self,
-        session_id: u64,
-        sequence: u64,
-        building_id: EntityId,
-    ) {
-        let action = PendingAction::CancelResearch { building_id };
-        self.queue_command(session_id, sequence, action).await;
     }
     pub async fn queue_build(
         &self,

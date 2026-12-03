@@ -79,7 +79,7 @@ pub(crate) fn comparison_at(
 }
 
 /// `make perf-wasm-size`: the optimized gzip bundle against the baseline, with
-/// the comparison `perf-ci` makes in CI (same threshold): it reports the trend and
+/// the comparison `perf-bundle` makes in CI (same threshold): it reports the trend and
 /// fails only on a jump over [`crate::perf::THRESHOLD_PERCENT`].
 pub fn check() -> Result<(), Box<dyn Error>> {
     check_at(Path::new("."))

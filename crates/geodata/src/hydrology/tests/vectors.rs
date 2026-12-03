@@ -46,95 +46,73 @@ fn coverage_comes_from_the_dataset_extent_and_includes_southern_finland() {
             );
         }
     }
-    // Still rejected: a footprint west of the extent, and the default-centred
-    // 3,000 km square whose corners leave it.
-    for request in [
-        MapRequest {
-            center_longitude_e7: -750_000_000,
-            ..MapRequest::default()
-        },
-        MapRequest {
-            requested_side_meters: 3_000_000,
-            ..MapRequest::default()
-        },
-    ] {
-        assert!(
-            validate_vector_footprint(request, 16, &cancelled).is_err(),
-            "{request:?}"
-        );
-    }
-}
-
-fn selected_rivers(request: MapRequest) -> Option<String> {
-    project_river_footprint(request, 16, &AtomicBool::new(false))
-        .unwrap()
-        .rivers()
-        .ok()
-        .map(|region| region.id())
+    let ocean = MapRequest {
+        center_latitude_e7: 0,
+        center_longitude_e7: -1_500_000_000,
+        ..MapRequest::default()
+    };
+    assert!(validate_vector_footprint(ocean, 16, &cancelled).is_err());
 }
 
 #[test]
-fn footprint_selects_the_regional_river_release_containing_it() {
-    // The 960 km Giant squares the owner plays: France and the Mekong.
-    let france = MapRequest {
-        center_latitude_e7: 466_000_000,
-        center_longitude_e7: 25_000_000,
-        requested_side_meters: 960_000,
+fn footprint_selects_all_intersecting_regions_without_enclosing_ocean() {
+    let mediterranean = MapRequest {
+        center_latitude_e7: 360_000_000,
+        center_longitude_e7: 100_000_000,
+        requested_side_meters: 800_000,
         ..MapRequest::default()
     };
-    let mekong = MapRequest {
-        center_latitude_e7: 145_000_000,
-        center_longitude_e7: 1_048_000_000,
-        ..france
+    let dateline = MapRequest {
+        center_latitude_e7: -178_000_000,
+        center_longitude_e7: 1_799_500_000,
+        ..MapRequest::default()
     };
-    assert_eq!(
-        selected_rivers(france).as_deref(),
-        Some("hydrorivers-v1.0-eu-shp")
-    );
-    assert_eq!(
-        selected_rivers(mekong).as_deref(),
-        Some("hydrorivers-v1.0-as-shp")
-    );
-    // Inside both extents (Iran/Turkmenistan overlap): the first region wins.
-    let overlap = MapRequest {
-        center_latitude_e7: 380_000_000,
-        center_longitude_e7: 635_000_000,
-        requested_side_meters: 300_000,
-        ..france
+    let open_ocean = MapRequest {
+        center_latitude_e7: 0,
+        center_longitude_e7: -1_500_000_000,
+        ..MapRequest::default()
     };
-    assert_eq!(
-        selected_rivers(overlap).as_deref(),
-        Some("hydrorivers-v1.0-eu-shp")
-    );
-    // Outside every wired region: South America, and a square straddling
-    // the eu/as seam that fits neither extent.
-    for request in [
-        MapRequest {
-            center_latitude_e7: -150_000_000,
-            center_longitude_e7: -600_000_000,
-            ..france
-        },
-        MapRequest {
-            center_latitude_e7: 600_000_000,
-            center_longitude_e7: 650_000_000,
-            requested_side_meters: 1_200_000,
-            ..france
-        },
+    for (request, expected) in [
+        (mediterranean, &["eu", "af"][..]),
+        (dateline, &["au"][..]),
+        (open_ocean, &[][..]),
     ] {
-        assert_eq!(selected_rivers(request), None, "{request:?}");
-        let error =
-            validate_vector_footprint(request, 16, &AtomicBool::new(false)).expect_err("uncovered");
-        assert!(
-            error
-                .to_string()
-                .contains("outside the pinned river dataset extent")
-        );
+        for axis in [2, 16, 1024] {
+            let footprint =
+                project_river_footprint(request, axis, &AtomicBool::new(false)).unwrap();
+            let regions = footprint
+                .rivers()
+                .iter()
+                .map(|region| region.code)
+                .collect::<Vec<_>>();
+            assert_eq!(regions, expected, "{request:?}, axis {axis}");
+        }
     }
+}
+
+#[test]
+fn whole_world_footprint_selects_every_pinned_hydrorivers_region() {
+    let request = MapRequest {
+        requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
+        compression: aoe_map::Ratio::new(240, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    let footprint = project_river_footprint(request, 1024, &AtomicBool::new(false)).unwrap();
+    assert_eq!(
+        footprint.rivers(),
+        HYDRORIVERS_REGIONS.each_ref().as_slice()
+    );
+    let sources = hydrology_vector_sources(footprint.rivers());
+    assert_eq!(sources.len(), 10);
+    assert!(
+        sources.iter().map(|source| source.bytes).sum::<u64>()
+            <= crate::MAX_HYDROLOGY_DOWNLOAD_BYTES
+    );
 }
 
 #[test]
 fn pinned_vector_selection_has_no_worldcover_or_catalog_inputs() {
-    let sources = hydrology_vector_sources(&crate::HYDRORIVERS_REGIONS[0]);
+    let sources = hydrology_vector_sources(&[&crate::HYDRORIVERS_REGIONS[0]]);
     assert_eq!(sources.len(), 2);
     assert_eq!(sources[0].id, "hydrolakes-v1.0-global-gdb");
     assert_eq!(sources[1].id, "hydrorivers-v1.0-eu-shp");
@@ -245,7 +223,7 @@ fn vector_api_cancel_and_invalid_axis_fail_before_context_cache_or_network() {
 fn uncovered_vectors_fail_preflight_without_acquiring_inputs() {
     let request = MapRequest {
         center_latitude_e7: 0,
-        center_longitude_e7: 0,
+        center_longitude_e7: -1_500_000_000,
         requested_side_meters: 30_000,
         ..MapRequest::default()
     };
@@ -268,7 +246,7 @@ fn uncovered_vector_preparation_does_not_create_a_cache() {
     std::fs::write(&root, b"untouched").unwrap();
     let request = MapRequest {
         center_latitude_e7: 0,
-        center_longitude_e7: 0,
+        center_longitude_e7: -1_500_000_000,
         requested_side_meters: 30_000,
         ..MapRequest::default()
     };
@@ -316,7 +294,7 @@ fn uncovered_vector_preparation_does_not_create_a_cache() {
 fn every_hydrology_preparation_path_rejects_uncovered_before_cache_or_inputs() {
     let request = MapRequest {
         center_latitude_e7: 0,
-        center_longitude_e7: 0,
+        center_longitude_e7: -1_500_000_000,
         requested_side_meters: 30_000,
         ..MapRequest::default()
     };

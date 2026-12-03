@@ -5,7 +5,7 @@ use super::{
 };
 use crate::GeodataError;
 use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, EnvironmentalProvenance, LayerProvenance, MAP_SCHEMA_VERSION,
+    ENVIRONMENT_PAGE_SAMPLES, EnvironmentalProvenance, LayerProvenance, MAP_GENERATOR_VERSION,
     MapPackage, MapRequest, PreparedEnvironment, ProjectionMetadata, VerticalDatum,
     WaterCorrectionDocument,
 };
@@ -104,7 +104,7 @@ pub(super) fn assemble_acquired_package(
         hydrology_evidence: Some(hydrology.evidence_index.clone()),
     };
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         request,
         sources,
         ProjectionMetadata {

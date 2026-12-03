@@ -16,6 +16,7 @@ use std::{
 
 mod bridges;
 mod land;
+mod monastery_access;
 
 /// Bound on remembered dying units (an event dedup set, not game state).
 const MAX_DYING_MEMORY: usize = 8_192;
@@ -32,11 +33,16 @@ pub struct World {
     pub(crate) map_hash: Option<[u8; 32]>,
     pub(crate) me: Option<PlayerId>,
     pub(crate) primary: EntityId,
+    pub(crate) civilisation: Option<Arc<crate::rules::Civilisation>>,
     /// The subscription revision this model accepts messages for.
     pub(crate) subscription: u64,
     pub(crate) units: BTreeMap<EntityId, GameplayUnitState>,
     pub(crate) buildings: BTreeMap<EntityId, GameplayBuildingState>,
     pub(crate) bridges: aoe_map::ResourceOverlay,
+    land_index: land::SharedLand,
+    land_revision: u64,
+    pub(crate) relics: Option<aoe_protocol::RelicView>,
+    pub(crate) diplomacy: Option<aoe_protocol::DiplomacyView>,
     pub(crate) animals: BTreeMap<EntityId, Animal>,
     pub(crate) projectiles: Vec<Projectile>,
     move_queues: Vec<aoe_protocol::MoveQueue>,
@@ -80,11 +86,16 @@ impl World {
             map_hash: *map_content_hash,
             me: None,
             primary: *primary_unit_id,
+            civilisation: None,
             subscription: 0,
             units: BTreeMap::new(),
             buildings: BTreeMap::new(),
             bridges: Default::default(),
+            land_index: Default::default(),
+            land_revision: 0,
             animals: BTreeMap::new(),
+            relics: None,
+            diplomacy: None,
             projectiles: Vec::new(),
             move_queues: Vec::new(),
             economy: None,
@@ -119,9 +130,13 @@ impl World {
                 self.tick = tick.0;
                 self.units = units.into_iter().map(|u| (u.id, u)).collect();
                 self.move_queues.clear();
-                self.bridges = Default::default();
+                let mut overlay = aoe_map::ResourceOverlay::default();
                 for b in &buildings {
-                    bridges::update(&mut self.bridges, None, Some(b));
+                    let _ = bridges::update(&mut overlay, None, Some(b));
+                }
+                if self.bridges != overlay {
+                    self.bridges = overlay;
+                    self.reset_land_index();
                 }
                 self.buildings = buildings.into_iter().map(|b| (b.id, b)).collect();
                 self.dying_seen = self
@@ -145,9 +160,10 @@ impl World {
                 changed_buildings,
                 building_removals,
             } if revision == self.subscription => {
+                let previous_tick = self.tick;
                 self.tick = tick.0;
                 for unit in changed_units {
-                    self.apply_unit(unit, &mut events);
+                    self.apply_unit(unit, previous_tick, &mut events);
                 }
                 for id in removals {
                     self.units.remove(&id);
@@ -161,7 +177,7 @@ impl World {
                 }
                 for id in building_removals {
                     if let Some(old) = self.buildings.remove(&id) {
-                        bridges::update(&mut self.bridges, Some(&old), None);
+                        self.observe_bridge(Some(&old), None);
                         events.push(Event::BuildingDestroyed {
                             id,
                             kind: old.kind,
@@ -170,6 +186,12 @@ impl World {
                         });
                     }
                 }
+            }
+            M::Diplomacy(view) if view.revision == self.subscription => {
+                self.diplomacy = Some(view);
+            }
+            M::Relics(view) if view.revision == self.subscription => {
+                self.relics = Some(view);
             }
             M::WildlifeState {
                 revision, animals, ..
@@ -183,7 +205,13 @@ impl World {
             } if revision == self.subscription => self.projectiles = projectiles,
             M::FogState(fog) if fog.revision == self.subscription => {
                 let size = (self.width, self.height);
-                Arc::make_mut(&mut self.fog).apply(&fog, size);
+                let toggled = self.fog.disabled() != fog.disabled;
+                let changed = Arc::make_mut(&mut self.fog).apply(&fog, size);
+                if toggled {
+                    self.reset_land_index();
+                } else {
+                    self.invalidate_land(changed);
+                }
                 self.fog_dirty = true;
             }
             M::ResourceState(state) if state.subscription_revision == self.subscription => {
@@ -216,7 +244,7 @@ impl World {
         }
     }
 
-    fn apply_unit(&mut self, unit: GameplayUnitState, events: &mut Vec<Event>) {
+    fn apply_unit(&mut self, unit: GameplayUnitState, previous_tick: u64, events: &mut Vec<Event>) {
         let mine = Some(unit.player) == self.me;
         let old = self.units.insert(unit.id, unit);
         if mine {
@@ -226,8 +254,12 @@ impl World {
                     kind: unit.kind,
                 });
             }
+            // A unit returning from garrison or a view change can still
+            // carry the hit it had when it disappeared.
             if let Some(hit) = unit.last_hit
-                && old.and_then(|o| o.last_hit) != Some(hit)
+                && old.map_or(hit.tick.0 >= previous_tick, |unit| {
+                    unit.last_hit != Some(hit)
+                })
             {
                 events.push(Event::UnderAttack {
                     target: unit.id,
@@ -255,7 +287,7 @@ impl World {
     fn apply_building(&mut self, building: GameplayBuildingState, events: &mut Vec<Event>) {
         let mine = Some(building.player) == self.me;
         let old = self.buildings.insert(building.id, building.clone());
-        bridges::update(&mut self.bridges, old.as_ref(), Some(&building));
+        self.observe_bridge(old.as_ref(), Some(&building));
         if !mine {
             return;
         }
@@ -295,6 +327,18 @@ impl World {
             }
         }
         self.economy = Some(player);
+    }
+
+    pub(crate) fn insert_land_chunk(
+        &mut self,
+        chunk: &aoe_map::CompactChunk,
+    ) -> Result<(), String> {
+        Arc::make_mut(&mut self.catalog).insert(chunk)?;
+        let key = (chunk.x, chunk.y);
+        if self.fog.disabled() || self.fog.exact_chunk(key).is_some() {
+            self.invalidate_land([key]);
+        }
+        Ok(())
     }
 }
 

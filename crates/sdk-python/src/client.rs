@@ -297,8 +297,8 @@ impl Client {
     fn steward_settings(&self, unit: u32, weights: [u8; 4], cap: u8, training: bool) -> u64 {
         self.order(Order::StewardSettings { unit: EntityId(unit), weights, cap, training })
     }
-    fn vassal_development(&self, unit: u32, enabled: bool) -> u64 {
-        self.order(Order::VassalDevelopment { unit: EntityId(unit), enabled })
+    fn vassal_settings(&self, unit: u32, settings: [u8; 3]) -> u64 {
+        self.order(Order::VassalSettings { unit: EntityId(unit), settings })
     }
     fn set_rally_resource(&self, building: u32, resource: u64) -> u64 {
         self.order(Order::SetRally {
@@ -394,20 +394,18 @@ impl Client {
             kind: kind.into(),
         })
     }
-    fn cancel_training(&self, building: u32) -> u64 {
-        self.order(Order::CancelTraining {
+    #[pyo3(signature = (building, entry_id, batch=false))]
+    fn cancel_production(&self, building: u32, entry_id: u64, batch: bool) -> u64 {
+        self.order(Order::CancelProduction {
             building: EntityId(building),
+            entry_id,
+            batch,
         })
     }
     fn research(&self, building: u32, tech: Tech) -> u64 {
         self.order(Order::Research {
             building: EntityId(building),
             tech: tech.into(),
-        })
-    }
-    fn cancel_research(&self, building: u32) -> u64 {
-        self.order(Order::CancelResearch {
-            building: EntityId(building),
         })
     }
     fn attack(&self, unit: u32, target: u32) -> u64 {

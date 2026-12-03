@@ -2,7 +2,7 @@
 //! budget and the baselines its deltas are diffed against.
 use super::super::commands::queue::QueuedCommand;
 use super::super::fanout;
-use aoe_core::{EntityId, PlayerId, TileRect};
+use aoe_core::{EntityId, PlayerId, Tick, TileRect};
 use aoe_protocol::GameplayServerMessage;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -18,9 +18,12 @@ pub(crate) struct Session {
     pub(crate) primary_unit_id: EntityId,
     /// AI slots get a higher order budget and quiet idle ticks.
     pub(crate) ai: bool,
+    pub(crate) rust_ai: bool,
     pub(crate) sender: mpsc::Sender<GameplayServerMessage>,
     pub(crate) subscription_delivery: Option<fanout::subscription::Delivery>,
     pub(crate) subscription: Option<Subscription>,
+    /// World tick covered by the latest subscription's retained snapshot.
+    pub(crate) subscription_tick: Option<Tick>,
     pub(crate) last_sequence: Option<u64>,
     pub(crate) acknowledgements: VecDeque<u64>,
     /// Acks (one-shot verdicts) waiting for room in the outgoing queue.
@@ -33,9 +36,12 @@ pub(crate) struct Session {
     pub(crate) resource_revision: Option<u64>,
     pub(crate) resident_players: BTreeMap<aoe_core::PlayerId, aoe_protocol::GameplayPlayerState>,
     pub(crate) resident_buildings: BTreeMap<EntityId, aoe_protocol::GameplayBuildingState>,
+    pub(crate) resident_relics: Option<aoe_protocol::RelicView>,
+    pub(crate) resident_diplomacy: Option<aoe_protocol::DiplomacyView>,
     pub(crate) resident_animals: Vec<aoe_protocol::AnimalState>,
     pub(crate) resident_projectiles: Vec<aoe_protocol::ProjectileState>,
     pub(crate) resident_land: Option<Arc<aoe_simulation::LandControl>>,
+    pub(in crate::gameplay) office_zones: super::office_zones::Delivery,
     pub(crate) resident_move_queues: Vec<aoe_protocol::MoveQueue>,
     pub(crate) vision_revision: Option<u64>,
     /// The fog view the client holds; an unchanged rebuild is not resent.
@@ -44,6 +50,9 @@ pub(crate) struct Session {
     /// lists alone (a new point of view, fog switched).
     pub(crate) rebuild_buildings: bool,
     pub(crate) resource_vision_revision: Option<u64>,
+    /// Set for a seat on the headless driver: its order budget refills by game
+    /// ticks (the last one it was refilled on), not by the wall clock.
+    pub(crate) command_tick: Option<u64>,
     pub(crate) resident_resources: Vec<aoe_protocol::ResourceAmount>,
 }
 #[derive(Clone, Copy)]

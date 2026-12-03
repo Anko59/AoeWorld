@@ -10,16 +10,17 @@ use aoe_map::ResourceKind;
 
 /// Builders give up after this many failed approaches to one foundation.
 const MAX_APPROACH_ATTEMPTS: u8 = 6;
-/// Perimeter tiles one approach tries before reporting failure.
-const APPROACH_TILE_TRIES: usize = 6;
 
 mod clearance;
 mod continuation;
 pub(crate) mod dispatch;
+mod foundations;
 mod jobs;
 mod progress;
+mod reachability;
 mod repair;
 mod sleep;
+pub(crate) use foundations::Foundations;
 pub(crate) use jobs::Builders;
 pub(crate) use sleep::ConstructionTimers;
 pub use sleep::ConstructionWork;
@@ -33,7 +34,7 @@ fn affordable(have: Stockpile, need: Stockpile) -> bool {
         && have.gold >= need.gold
         && have.stone >= need.stone
 }
-fn scaled(cost: Stockpile, times: u32) -> Stockpile {
+pub(super) fn scaled(cost: Stockpile, times: u32) -> Stockpile {
     Stockpile {
         food: cost.food.saturating_mul(times),
         wood: cost.wood.saturating_mul(times),
@@ -98,10 +99,23 @@ impl GameWorld {
         segments: u32,
     ) -> Result<Stockpile, EconomyError> {
         let rules = kind.rules();
-        if !rules.buildable {
+        let profile = self.civilisation_rules(player);
+        let imported = profile.and_then(|p| p.imported_building(kind));
+        let buildable = if kind.is_imported() {
+            imported.is_some()
+        } else {
+            rules.buildable && profile.is_none_or(|rules| rules.building_available(kind))
+        };
+        if !buildable {
             return Err(EconomyError::NotBuildable);
         }
-        self.require_age(player, rules.age)?;
+        self.require_age(player, imported.map_or(rules.age, |row| row.age))?;
+        if imported
+            .and_then(|row| row.required)
+            .is_some_and(|tech| !self.has_researched(player, tech))
+        {
+            return Err(EconomyError::TechRequirementMissing);
+        }
         if let Some(required) = rules.requires
             && !self
                 .player_buildings_of(player, required)
@@ -119,7 +133,7 @@ impl GameWorld {
         {
             return Err(EconomyError::Capacity);
         }
-        let cost = scaled(rules.cost, segments);
+        let cost = scaled(self.building_cost(player, kind), segments);
         let state = self
             .economy
             .players
@@ -158,20 +172,23 @@ impl GameWorld {
         let builders = self.placement_builders(player, builders, kind == BuildingKind::FishTrap)?;
         self.validate_build_queue(&builders, 1, queued)?;
         let cost = self.check_buildable(player, kind, 1)?;
-        let side = kind.rules().side;
+        let [side, depth] = self.building_footprint(player, kind);
         let footprint = TileRect::new(
             origin,
             TileCoord::new(
                 origin.x.saturating_add(side),
-                origin.y.saturating_add(kind.rules().depth),
+                origin.y.saturating_add(depth),
             ),
         );
         self.validate_explored_footprint(player, footprint)?;
         self.validate_building_placement(player, kind, origin)?;
+        if kind != BuildingKind::FishTrap {
+            self.validate_foundation_reach(player, &builders, footprint)?;
+        }
         let id = self.insert_building(player, kind, footprint, false)?;
         self.charge(player, cost);
         self.step_builders_aside(&builders, id);
-        if builders.is_empty() {
+        if builders.is_empty() || self.foreign_foundation_blocker(id) {
             self.queue_foundations(&[id], None);
         } else if !self.assign_build_orders(&builders, &[id], queued) {
             let _ = self.issue_cancel_construction(player, id);
@@ -203,6 +220,9 @@ impl GameWorld {
         if state.is_complete() && state.hp == state.max_hp {
             return Err(EconomyError::AlreadyComplete);
         }
+        if self.foundation_has_blocker(building) {
+            return Err(EconomyError::InvalidFootprint);
+        }
         if self.assign_builders(&builders, |_| building) {
             Ok(())
         } else {
@@ -230,7 +250,7 @@ impl GameWorld {
             return Err(EconomyError::AlreadyComplete);
         }
         let (done, total) = (u128::from(state.work_done), u128::from(state.work_total));
-        let cost = state.construction_cost();
+        let cost = state.construction_paid;
         let refund = |amount: u32| (u128::from(amount) * (total - done) / total.max(1)) as u32;
         let refund = Stockpile {
             food: refund(cost.food),
@@ -241,6 +261,7 @@ impl GameWorld {
         self.remove_building(building);
         if let Some(state) = self.economy.players.get_mut(&player) {
             add(&mut state.stockpile, refund);
+            state.clear_funded_shortage();
         }
         // Their foundation is gone; the per-tick pass releases the builders.
         Ok(())
@@ -255,16 +276,14 @@ impl GameWorld {
     ) -> bool {
         let mut any = false;
         for &builder in builders {
-            if self.economy.stewards.automatic
-                && self.steward_controller(builder).is_some()
-                && self.unit(builder).is_some_and(|u| u.carried.is_some())
-            {
-                continue;
-            }
             let building = target(builder);
-            let Some(footprint) = self.building(building).map(|b| b.footprint) else {
+            let Some((kind, footprint)) = self.building(building).map(|b| (b.kind, b.footprint))
+            else {
                 continue;
             };
+            if self.steward_protects_builder_load(builder, kind) {
+                continue;
+            }
             // Only a builder that found a route changes jobs; a refusal
             // leaves its current gather or build task as it was.
             if self.approach_building(builder, footprint, 0).is_ok() {
@@ -276,6 +295,7 @@ impl GameWorld {
                     builder,
                     BuildTask {
                         building,
+                        works_repair: false,
                         attempts: 0,
                         queue: Vec::new(),
                     },
@@ -286,56 +306,6 @@ impl GameWorld {
             }
         }
         any
-    }
-
-    /// Walk to a tile beside `footprint`. `skip` rotates the candidate order so
-    /// that retries do not repeat a sealed tile that exhausted the path budget.
-    pub(super) fn approach_building(
-        &mut self,
-        id: EntityId,
-        footprint: TileRect,
-        skip: usize,
-    ) -> Result<(), crate::GameWorldError> {
-        let origin = self
-            .unit(id)
-            .ok_or(crate::GameWorldError::UnknownEntity)?
-            .position
-            .tile_floor();
-        let mut candidates = perimeter(footprint);
-        let ship = self
-            .unit(id)
-            .is_some_and(|u| u.kind == UnitKind::FishingShip);
-        candidates.retain(|tile| {
-            if ship {
-                self.unit_tile_passable(UnitKind::FishingShip, *tile, &|| false)
-                    .unwrap_or(false)
-            } else {
-                self.tile_passable(*tile)
-            }
-        });
-        candidates.sort_by_key(|tile| {
-            (
-                self.work_spot_busy(*tile, id),
-                distance_squared(origin, *tile),
-                tile.y,
-                tile.x,
-            )
-        });
-        if !candidates.is_empty() {
-            let by = skip % candidates.len();
-            candidates.rotate_left(by);
-        }
-        let mut failure = crate::GameWorldError::Unreachable;
-        // A few nearest tiles only: a tile sealed inside a palisade costs a
-        // full failed search, so the number of tries bounds the work.
-        for tile in candidates.into_iter().take(APPROACH_TILE_TRIES) {
-            match self.issue_task_move(id, position(tile)?) {
-                Ok(_) => return Ok(()),
-                Err(error @ crate::GameWorldError::Environment(_)) => return Err(error),
-                Err(error) => failure = error,
-            }
-        }
-        Err(failure)
     }
 
     fn release_builder(&mut self, id: EntityId) {
@@ -352,8 +322,6 @@ impl GameWorld {
         }
     }
 
-    /// Advance every builder and foundation. Cost is bounded by the builders
-    /// (at most `MAX_BUILDERS`) and, on completion, the buildings.
     pub(super) fn advance_construction(&mut self, changed: &mut Vec<EntityId>) {
         let mut working = self.wake_before_construction(changed);
         if self.economy.builders.is_empty() {
@@ -394,6 +362,9 @@ impl GameWorld {
                 self.economy.builders.remove(&id);
                 continue;
             };
+            if self.unwatched_economy_stops(self.units[index].state.position.tile_floor()) {
+                continue;
+            }
             let Some(building) = self.building(target) else {
                 self.next_queued_build(id);
                 continue;
@@ -448,13 +419,19 @@ impl GameWorld {
                 }
                 continue;
             }
-            if attempts >= MAX_APPROACH_ATTEMPTS {
+            if attempts >= MAX_APPROACH_ATTEMPTS
+                || self.units[index].last_movement_error == Some(crate::GameWorldError::Unreachable)
+            {
                 self.next_queued_build(id);
                 continue;
             }
-            let walking = self
-                .approach_building(id, footprint, usize::from(attempts))
-                .is_ok();
+            let walking = match self.approach_building(id, footprint, usize::from(attempts)) {
+                Err(crate::GameWorldError::Unreachable) => {
+                    self.next_queued_build(id);
+                    continue;
+                }
+                result => result.is_ok(),
+            };
             if let Some(task) = self.economy.builders.get_mut(&id) {
                 task.attempts += 1;
             }
@@ -473,14 +450,23 @@ impl GameWorld {
             if self.building(building).is_some_and(|b| b.is_complete()) {
                 self.repair_building(building, count);
                 self.sleep_construction(building, count, false);
-            } else if self.foundation_occupied(building) {
-                // Units on the footprint are stepping aside; builders wait.
-                self.sleep_construction(building, count, true);
-            } else if let Some(state) = self.add_work(building, count) {
-                self.wake_construction(building);
-                completed.insert(building, state);
             } else {
-                self.sleep_construction(building, count, false);
+                match self.clear_foundation(building, &mut touched) {
+                    Some(clearance::Obstruction::Foreign) => {
+                        self.suspend_occupied_foundation(building, &mut touched);
+                    }
+                    Some(clearance::Obstruction::Clearing) => {
+                        self.sleep_construction(building, count, true);
+                    }
+                    None => {
+                        if let Some(state) = self.add_work(building, count) {
+                            self.wake_construction(building);
+                            completed.insert(building, state);
+                        } else {
+                            self.sleep_construction(building, count, false);
+                        }
+                    }
+                }
             }
             self.update_building_vision(building);
         }

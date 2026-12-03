@@ -91,20 +91,31 @@ A deposit or a new order clears the trip's failed choices. Changing resource
 kind discards the carried load; a plain Move cancels the job while keeping the
 load.
 
-Train commands require an owned, completed building that trains the unit,
-enough resources and space in its fifteen-unit queue. Acceptance pays the unit
-cost; population counts living units. Orders may fill the queue even without
-housing space; training pauses until space is available.
-Only the front entry advances. A completed entry waits for a free passable perimeter tile without paying
-again. New villagers use the shared entity allocator. Cancelling the active
-entry refunds its cost; cancelling an empty queue cannot create resources.
+### Production queue
+
+Train and research require a completed, owned building that offers the order.
+Each building has one queue of up to 15 entries for units and technologies.
+Acceptance prepays the cost. Only the head advances, and a unit at the head can
+wait for housing or a free passable exit tile. A technology at the head needs
+no population space. Cancelling an entry refunds its original cost, including
+any discount that applied when it was queued. Cancellation names the entry by
+its stable ID within the building.
+
+The Rust SDK exposes `Building.state.production_queue` and accepts
+`Order::CancelProduction` with the building and entry IDs. Python exposes
+`Building.production_queue` as ordered tuples of
+`(entry_id, unit_kind, technology, progress_ticks, total_ticks)`. Each entry has
+either a unit kind or a technology. Call `client.cancel_production(building,
+entry_id)` for one entry, or set `batch=True` to remove up to five matching
+waiting units. `queue_length` counts both kinds.
+
 New workers follow the production building's rally point. An exhausted resource
 node falls back to the nearest node of the same object kind within ten tiles,
 then uses ordinary gather admission and its work-slot reservations. Animal
 rallies retain their food profession after the carcass disappears and search
 the same bounded wildlife cells; shepherds and hunters do not switch professions.
 
-Gameplay protocol 2 is the only current wire. Gather, Train and CancelTraining share Move's
+Gather, Train, Research and CancelProduction share Move's
 bounded per-session/global command queue, sequencing and role checks. Snapshot
 and tick subscription revisions also cover player stockpile/population and
 building footprint/queue/progress. Per-session residents produce sparse changes;
@@ -126,6 +137,19 @@ headless test records its observed deposits and training in
 `.cache/economy/headless.log` for the local narrated demonstration.
 Synthetic evidence does not qualify finished RTS performance or hardware.
 
+## Military food upkeep
+
+Each living military unit uses one food per game minute. Scouts, Monks,
+Generals and warships count, including troops in shelters or transports.
+Civilian and management units are exempt. Fractional food accrues each tick,
+carries through save and load, and is deducted when it reaches a whole food.
+
+The food HUD shows the current bill per minute. Missing a payment triggers a
+shortage until food returns. New military training is refused and prepaid
+queues continue. Attack cooldowns progress at half speed during a shortage
+and resume normal speed when food is credited. Missed whole-food payments
+are forgiven.
+
 ## Dark Age buildings
 
 Every building value lives in one table,
@@ -143,7 +167,7 @@ tests and wire follow. Values are Age of Empires II: Definitive Edition's.
 | Farm | 60 wood | 15 s | 480 | 3x3 | 175 food, needs a Mill, walked on |
 | Barracks | 175 wood | 50 s | 1200 | 3x3 | infantry training queue |
 | Palisade Wall | 2 wood a tile | 6 s a tile | 250 | 1x1 | blocks movement |
-| Outpost | 25 wood, 5 stone | 15 s | 500 | 1x1 | line of sight 10 |
+| Outpost | 25 wood, 5 stone | 15 s | 500 | 1x1 | line of sight 20 |
 | Stone Wall (Feudal) | 5 stone a tile | 5 s a tile | 1800 | 1x1 | blocks movement, armour 8/10 |
 | Stone Gate (Feudal) | 30 stone | 70 s | 2750 | 4x1 | opens for its owner, armour 6/6 |
 
@@ -261,7 +285,7 @@ Every technology lives in one table,
 [`TECH_RULES`](../crates/simulation/src/game_world/research/table.rs): the
 researching building, cost, seconds, requirement and effect. A player's `age`
 (Dark, Feudal) and `researched` bitset (`1 << tech`) are player state on the wire;
-each building carries its `research` (tech, progress, total ticks).
+technology entries carry their identity and ticks in the production queue.
 
 | Tech | Building | Cost | Time | Effect |
 |---|---|---|---|---|
@@ -269,12 +293,11 @@ each building carries its `research` (tech, progress, total ticks).
 | Town Watch | Town Center | 75 food | 25 s | requires Feudal; building line of sight +4 (`los`) |
 | Feudal Age | Town Center | 500 food | 130 s | age becomes Feudal; needs 2 completed types of Barracks, Mill, Lumber Camp, Mining Camp |
 
-`ResearchOrder { building_id, tech }` pays the cost at once and occupies the
-building: it must be complete, owned, able to research the tech, with an empty
-training queue and no research; a building researching refuses training. A
-technology is researched once, and a player runs one research of it at a time
-(a second Town Center is refused the same tech meanwhile). `CancelResearch`
-refunds the whole cost. Houses, walls and outposts never count for the Feudal
+Research checks age, completed technology prerequisites, required buildings,
+the shared queue limit and available resources when accepted. A technology can
+be queued only once per player, even when several buildings offer it.
+Cancelling it releases the reservation and refunds its cost.
+Houses, walls and outposts never count for the Feudal
 Age; Docks count alongside the other economic and military buildings. Loom raises `max_hp` and
 `hp` together, so a damaged villager keeps the damage taken; new villagers
 start with it, and `GameWorld::unit_armour` adds it to the combat table's armour.
@@ -315,13 +338,31 @@ combat AttackOrder targets live units, buildings and animals. Owned sheep
 accept MoveOrder for herding.
 
 The map generator has no animal hooks. Village initialization therefore places
-a seeded local kit: either eight sheep/two boar/four deer or seven sheep/three
-boar/two deer, totaling 2,040 or 2,000 food (a range below 2% of midpoint), plus
+a seeded local kit: either eight sheep, three boar and six deer or seven sheep,
+four boar and four deer. The two kits contain 2,660 or 2,620 food, plus
 one wolf. Sheep spawn 3–6 tiles from the TC center, boar/deer 9–15 and wolves
 16–20. Herds use irregular noise-ranked positions around seeded anchors. All
 animals must lie in the TC's connected land region, so water, cliffs and sealed
 forest pockets cannot hide a start herd. Constrained starts may omit animals
-when their distance band has no free reachable tile.
+when their distance band has no free reachable tile. Each start places its
+founding wildlife before filling the extra boar and deer slots. Those extra
+animals and newborns have their own sequence of entity IDs, so recruiting
+animals does not change the order in which units and buildings get IDs.
+
+Herds recover to the number placed at the start. A surviving deer herd has
+one birth every four game minutes, sheep every five and boar every six. A
+newborn needs a free tile beside a survivor and inherits its herd. An empty
+herd is gone permanently. Save files preserve both members and deadlines.
+Births and tree regrowth leave building footprints, work and arrival
+reservations, and the exit ring around training and garrison buildings free.
+Planned foundations reserve their exits too.
+
+A cut tree can grow back after two game minutes when an original tree tile
+beside it still has a living tree. Each new tree can seed the next edge of the
+original footprint. Occupied or reserved ground defers growth for another
+interval. A fully cleared patch cannot seed itself. Standalone resource
+overlays preserve the remaining time, and full saves rescale it when the
+server tick rate changes.
 
 Live animals occupy an eight-tile spatial index. Each tick probes a fixed
 neighborhood around living units and advances only candidate animals and

@@ -8,6 +8,9 @@ use crate::Age;
 #[cfg(test)]
 #[path = "../../tests/economy/vassal/replan.rs"]
 mod replan_tests;
+#[cfg(test)]
+#[path = "../../tests/economy/vassal/planning/towers.rs"]
+mod tower_tests;
 
 /// A planned building. Lower `tier`s are built first.
 #[derive(Clone, Copy, Debug)]
@@ -33,12 +36,9 @@ impl Site {
         }
     }
 
-    pub(super) fn build_priority(self, focus: VassalFocus) -> (bool, bool) {
+    pub(super) fn after_bridge(self) -> bool {
         // Reserve the banks and enter the shared queue before the approach roads.
-        (
-            self.kind != BuildingKind::Bridge,
-            focus == VassalFocus::Roads && self.kind != BuildingKind::Road,
-        )
+        self.kind != BuildingKind::Bridge
     }
 }
 
@@ -55,8 +55,6 @@ pub(super) const TIER_WORK_TOWER: u8 = 3;
 pub(super) const REPLAN_TICKS: u64 = 1_200;
 /// A refused site is re-planned around within ten seconds.
 pub(super) const REFUSED_REPLAN_TICKS: u64 = 200;
-/// Work points (camps, mills, Town Centers) that each get a tower.
-const WORK_TOWERS: usize = 8;
 
 impl GameWorld {
     /// The cached plan of domain `id`, rebuilt when stale.
@@ -74,19 +72,29 @@ impl GameWorld {
         {
             return d.plan.clone();
         }
-        let mut plan = sites(self, d.center, d.player, age, &d.refused, d.hot);
-        let paid = self.paid_vassal_work(d.player, d.center);
-        // Keep useful network orders while its replacement is being searched.
-        plan.extend(
-            d.plan
-                .iter()
-                .copied()
-                .filter(|s| matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge)),
+        let mut plan = sites(
+            self,
+            d.center,
+            d.player,
+            age,
+            &d.refused,
+            d.hot,
+            d.status.settings,
         );
-        // Explicit fortification requests must not churn the retained network:
-        // builders may already be laying its retained roads and bridge spans.
-        let pending = if d.pending.is_none() && (!requested || d.plan.is_empty()) {
-            super::road_job::Planner::new(self, d.center, d.player, &plan)
+        if let Some((at, toward)) = d.border {
+            super::ring::fortify_crossing(self, &mut plan, d, age, at, toward);
+        }
+        let paid = self.paid_vassal_work(id, d.player, d.center);
+        // Keep useful roads while a regular refresh searches for replacements.
+        // Slider changes discard the old blueprint and retain paid work.
+        plan.extend(d.plan.iter().copied().filter(|s| {
+            !d.network_dirty && matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge)
+        }));
+        // Threat and refusal replans update fortifications immediately while
+        // an existing road survey or its published network stays available.
+        let pending = if d.pending.is_none() && (d.network_dirty || !requested || d.plan.is_empty())
+        {
+            super::road_job::Planner::new(self, d.center, d.player, &plan, d.status.settings.roads)
         } else {
             None
         };
@@ -96,8 +104,10 @@ impl GameWorld {
             d.plan_age = age;
             d.planned = self.tick.0;
             d.replan_at = None;
-            if d.pending.is_none() {
-                d.pending = pending;
+            d.network_dirty = false;
+            if let Some(pending) = pending {
+                d.pending = Some(pending);
+                self.economy.vassals.planning.insert(id);
             }
         }
         plan
@@ -107,8 +117,14 @@ impl GameWorld {
 impl GameWorld {
     /// Recover paid work whose placement lies outside the new plan. The owner
     /// index is walked only when rebuilding the domain plan.
-    fn paid_vassal_work(&self, player: PlayerId, center: TileCoord) -> Vec<EntityId> {
+    fn paid_vassal_work(
+        &self,
+        domain: EntityId,
+        player: PlayerId,
+        center: TileCoord,
+    ) -> Vec<EntityId> {
         let radius_squared = u64::from(VASSAL_RADIUS.unsigned_abs()).pow(2);
+        let province = self.economy.provinces.at(center);
         [
             BuildingKind::PalisadeWall,
             BuildingKind::StoneWall,
@@ -125,29 +141,13 @@ impl GameWorld {
         .filter(|b| {
             !b.is_complete()
                 && b.hp > 0
-                && super::super::placement::distance_squared(center, b.footprint.min)
+                && (super::super::placement::distance_squared(center, b.footprint.min)
                     <= radius_squared
+                    || self.economy.dispatch.sites.get(&b.id) == Some(&Some(domain)))
+                && self.works_building(province, b)
         })
         .map(|b| b.id)
         .collect()
-    }
-
-    /// Footprints of the domain's planned fortification (every site but roads).
-    #[cfg(test)]
-    pub(crate) fn vassal_fortification(&mut self, id: EntityId) -> Vec<(BuildingKind, TileRect)> {
-        self.finished_vassal_plan(id)
-            .into_iter()
-            .filter(|s| !matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge))
-            .map(|s| {
-                let r = s.kind.rules();
-                let (w, h) = if s.vertical {
-                    (r.depth, r.side)
-                } else {
-                    (r.side, r.depth)
-                };
-                (s.kind, TileRect::from_xywh(s.tile.x, s.tile.y, w, h))
-            })
-            .collect()
     }
 }
 
@@ -162,6 +162,15 @@ impl GameWorld {
             .into_iter()
             .filter(|s| matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge))
             .map(|s| (s.kind, s.tile, s.end))
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn vassal_fortification(&mut self, id: EntityId) -> Vec<(BuildingKind, TileRect)> {
+        self.finished_vassal_plan(id)
+            .into_iter()
+            .filter(|site| !matches!(site.kind, BuildingKind::Road | BuildingKind::Bridge))
+            .map(|site| (site.kind, super::roads::footprint_of(&site)))
             .collect()
     }
 }
@@ -180,13 +189,14 @@ fn within(center: TileCoord, r: TileRect, reach: i32) -> bool {
 }
 
 /// First placeable tile on rings of growing radius around `at`, or `None`.
-fn spot(
+pub(super) fn spot(
     w: &GameWorld,
     player: PlayerId,
     kind: BuildingKind,
     at: TileCoord,
     reach: i32,
     refused: &BTreeMap<TileCoord, u64>,
+    province: Option<u64>,
 ) -> Option<TileCoord> {
     (0..=reach).find_map(|r| {
         (-r..=r)
@@ -195,6 +205,7 @@ fn spot(
             .map(|(dx, dy)| TileCoord::new(at.x + dx, at.y + dy))
             .find(|t| {
                 !refused.contains_key(t)
+                    && w.works_footprint(province, footprint(kind, *t))
                     && w.validate_building_placement(player, kind, *t).is_ok()
                     && w.validate_explored_footprint(player, footprint(kind, *t))
                         .is_ok()
@@ -234,6 +245,30 @@ pub(super) fn threat_vector(
     }
 }
 
+/// Find the tower already serving a work point or crossing.
+pub(super) fn standing_tower(
+    w: &GameWorld,
+    player: PlayerId,
+    at: TileCoord,
+    near: i32,
+    refused: &BTreeMap<TileCoord, u64>,
+    province: Option<u64>,
+) -> Option<(EntityId, TileCoord)> {
+    (at.y - near..=at.y + near)
+        .flat_map(|y| (at.x - near..=at.x + near).map(move |x| TileCoord::new(x, y)))
+        .filter_map(|tile| {
+            let b = w.building(w.building_at_for(player, tile)?)?;
+            (b.player == player
+                && b.kind.is_tower()
+                && center_of(b.footprint) == tile
+                && b.hp > 0
+                && w.works_footprint(province, b.footprint)
+                && (b.is_complete() || !refused.contains_key(&b.footprint.min)))
+            .then_some((b.id, b.footprint.min))
+        })
+        .min()
+}
+
 pub(super) fn sites(
     w: &GameWorld,
     center: TileCoord,
@@ -241,45 +276,31 @@ pub(super) fn sites(
     age: Age,
     refused: &BTreeMap<TileCoord, u64>,
     hot: Option<TileCoord>,
+    settings: VassalSettings,
 ) -> Vec<Site> {
     let mut sites: Vec<Site> = Vec::new();
     let reach = super::ring::RING - 2;
+    let province = w.economy.provinces.at(center);
     let toward = threat_vector(w, center, player, hot);
     let add = |sites: &mut Vec<Site>, kind: BuildingKind, at: TileCoord, near: i32, tier: u8| {
-        // Production anywhere in the inner domain is reused, not duplicated.
-        let reuse = if kind == BuildingKind::WatchTower {
-            near
+        let existing = if kind == BuildingKind::WatchTower {
+            standing_tower(w, player, at, near, refused, province)
         } else {
-            reach / 2
+            // Existing production in the inner domain serves the plan.
+            w.player_buildings_of(player, kind)
+                .filter(|b| {
+                    b.hp > 0
+                        && within(center, b.footprint, reach / 2)
+                        && w.works_footprint(province, b.footprint)
+                        && (b.is_complete() || !refused.contains_key(&b.footprint.min))
+                })
+                .map(|b| (b.id, b.footprint.min))
+                .min()
         };
-        let home = if kind == BuildingKind::WatchTower {
-            at
-        } else {
-            center
-        };
-        // An upgraded Guard Tower or Keep still fills a Watch Tower site.
-        let kinds: &[BuildingKind] = if kind == BuildingKind::WatchTower {
-            &[
-                BuildingKind::WatchTower,
-                BuildingKind::GuardTower,
-                BuildingKind::Keep,
-            ]
-        } else {
-            std::slice::from_ref(&kind)
-        };
-        if let Some(b) = kinds
-            .iter()
-            .flat_map(|&k| w.player_buildings_of(player, k))
-            .filter(|b| {
-                b.hp > 0
-                    && within(home, b.footprint, reuse)
-                    && (b.is_complete() || !refused.contains_key(&b.footprint.min))
-            })
-            .min_by_key(|b| b.id)
-        {
-            sites.push(Site::new(kind, b.footprint.min, tier));
-        } else if let Some(tile) = spot(w, player, kind, at, near, refused)
-            .or_else(|| spot(w, player, kind, at, near * 3 + 3, refused))
+        if let Some((_, tile)) = existing {
+            sites.push(Site::new(kind, tile, tier));
+        } else if let Some(tile) = spot(w, player, kind, at, near, refused, province)
+            .or_else(|| spot(w, player, kind, at, near * 3 + 3, refused, province))
         {
             sites.push(Site::new(kind, tile, tier));
         } else {
@@ -288,8 +309,10 @@ pub(super) fn sites(
             sites.push(Site::new(kind, at, tier));
         }
     };
-    if age >= Age::Feudal {
+    if age >= Age::Feudal && settings.fortification > 0 {
         // Two towers by the castle come first.
+        let strength = usize::from(settings.fortification);
+        let tower_start = sites.len();
         for (x, y) in [(5, -6), (-6, 5)] {
             add(
                 &mut sites,
@@ -308,14 +331,40 @@ pub(super) fn sites(
         ]
         .into_iter()
         .flat_map(|k| w.player_buildings_of(player, k))
-        .filter(|b| b.hp > 0 && within(center, b.footprint, reach))
+        .filter(|b| {
+            b.hp > 0
+                && within(center, b.footprint, reach)
+                && w.economy
+                    .provinces
+                    .contains(province, center_of(b.footprint))
+        })
         .map(|b| (b.id, b.footprint))
         .collect();
         points.sort_by_key(|(id, _)| *id);
-        for (_, r) in points.into_iter().take(WORK_TOWERS) {
+        for (_, r) in points {
             let c = center_of(r);
             let at = TileCoord::new(c.x + r.width() / 2 + 2, c.y + r.height() / 2 + 2);
             add(&mut sites, BuildingKind::WatchTower, at, 3, TIER_WORK_TOWER);
+        }
+        let standard = sites.len() - tower_start;
+        sites.truncate(tower_start + standard * strength.min(50) / 50);
+        let radius = settings.ring_radius() - 3;
+        let perimeter_towers = [
+            (0, -1),
+            (0, 1),
+            (-1, 0),
+            (1, 0),
+            (-1, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+        ];
+        for (x, y) in perimeter_towers
+            .into_iter()
+            .take(8 * strength.saturating_sub(50) / 50)
+        {
+            let at = TileCoord::new(center.x + x * radius, center.y + y * radius);
+            add(&mut sites, BuildingKind::WatchTower, at, 2, TIER_WORK_TOWER);
         }
     }
     // Production behind the castle, away from the threat side.
@@ -338,13 +387,17 @@ pub(super) fn sites(
             add(&mut sites, kind, at, 6, TIER_PRODUCTION);
         }
     }
-    sites.extend(super::ring::sites(w, center, player, age, toward));
+    sites.extend(super::ring::sites(w, center, player, age, toward, settings));
     let mut seen = BTreeSet::new();
-    sites.retain(|s| seen.insert((s.kind as u8, s.tile)));
+    sites.retain(|s| {
+        w.works_footprint(province, super::roads::footprint_of(s))
+            && seen.insert((s.kind as u8, s.tile))
+    });
     sites
 }
 
 impl GameWorld {
+    #[cfg(test)]
     fn poll_vassal_plan(&mut self, id: EntityId) {
         let pending = self
             .economy
@@ -353,11 +406,21 @@ impl GameWorld {
             .get_mut(&id)
             .and_then(|d| d.pending.take());
         let Some(mut pending) = pending else {
+            self.economy.vassals.planning.remove(&id);
             return;
         };
         let result = pending.poll(self);
+        self.finish_vassal_poll(id, pending, result);
+    }
+    fn finish_vassal_poll(
+        &mut self,
+        id: EntityId,
+        pending: super::road_job::Planner,
+        result: Option<Vec<Site>>,
+    ) {
         if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
             if let Some(roads) = result {
+                self.economy.vassals.planning.remove(&id);
                 d.plan
                     .retain(|s| !matches!(s.kind, BuildingKind::Road | BuildingKind::Bridge));
                 d.plan.extend(roads);
@@ -367,19 +430,44 @@ impl GameWorld {
             }
         }
     }
+    /// Every planning domain's road search takes its step at once on workers
+    /// (each reads the world, writes only its own planner); results land in
+    /// domain order (#978: one after another they were 209M of R1's 1,453M
+    /// main-thread instructions a tick once Vassals were uncapped).
     pub(super) fn advance_vassal_plans(&mut self) {
-        use std::ops::Bound::{Excluded, Unbounded};
-        let m = &self.economy.vassals;
-        let cursor = m.plan_cursor.unwrap_or(EntityId(0));
-        let next = m
-            .domains
-            .range((Excluded(cursor), Unbounded))
-            .chain(m.domains.range(..=cursor))
-            .find(|(_, d)| d.pending.is_some())
-            .map(|(&id, _)| id);
-        self.economy.vassals.plan_cursor = next;
-        if let Some(id) = next {
-            self.poll_vassal_plan(id);
+        let active = self
+            .economy
+            .vassals
+            .planning
+            .iter()
+            .copied()
+            .collect::<Vec<_>>();
+        let mut polls = active
+            .into_iter()
+            .map(|id| {
+                let pending = self
+                    .economy
+                    .vassals
+                    .domains
+                    .get_mut(&id)
+                    .and_then(|d| d.pending.take());
+                (id, pending, None)
+            })
+            .collect::<Vec<_>>();
+        {
+            let world = &*self;
+            crate::game_world::parallel::par_each_mut(&mut polls, |(_, pending, result)| {
+                if let Some(pending) = pending {
+                    *result = pending.poll(world);
+                }
+            });
+        }
+        for (id, pending, result) in polls {
+            let Some(pending) = pending else {
+                self.economy.vassals.planning.remove(&id);
+                continue;
+            };
+            self.finish_vassal_poll(id, pending, result);
         }
     }
     #[cfg(test)]
@@ -402,45 +490,5 @@ impl GameWorld {
             .get(&id)
             .map(|d| d.plan.clone())
             .unwrap_or_default()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_tower_with_no_placeable_spot_stays_a_deficit() {
-        let config = aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(7)).unwrap();
-        let mut w = GameWorld::new(config).unwrap();
-        w.set_fog_disabled(true);
-        w.place_town_center(PlayerId(0), TileCoord::new(64, 64))
-            .unwrap();
-        w.insert_building(
-            PlayerId(0),
-            BuildingKind::Castle,
-            TileRect::from_xywh(90, 90, 4, 4),
-            true,
-        )
-        .unwrap();
-        // Every tile around the castle is refused: no tower can be placed.
-        let refused: BTreeMap<TileCoord, u64> = (60..130)
-            .flat_map(|y| (60..130).map(move |x| (TileCoord::new(x, y), u64::MAX)))
-            .collect();
-        let plan = sites(
-            &w,
-            TileCoord::new(92, 92),
-            PlayerId(0),
-            Age::Feudal,
-            &refused,
-            None,
-        );
-        assert_eq!(
-            plan.iter()
-                .filter(|s| s.kind == BuildingKind::WatchTower)
-                .count(),
-            3,
-            "both castle towers and the Town Center's stay planned as deficits"
-        );
     }
 }

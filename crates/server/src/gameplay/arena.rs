@@ -7,7 +7,7 @@
 //! lets every bot decide, then steps again. A run for one seed repeats exactly.
 //! Order budgets that guard a real-time server against floods are lifted, since
 //! wall-clock rates mean nothing when time is not real.
-use crate::{AppState, Config, gameplay_match::ADMIN_TOKEN_HEADER};
+use crate::{AppState, Config, gameplay_match::presents_secret};
 use axum::{Json, Router, extract::State, http::HeaderMap, http::StatusCode, routing::post};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -64,13 +64,7 @@ async fn step(
     headers: HeaderMap,
     Json(request): Json<StepRequest>,
 ) -> Result<Json<StepResponse>, (StatusCode, String)> {
-    let allowed = state.match_admin_token.as_deref().is_some_and(|secret| {
-        headers
-            .get(ADMIN_TOKEN_HEADER)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|given| given == secret)
-    });
-    if !allowed {
+    if !presents_secret(&state, &headers) {
         return Err((
             StatusCode::FORBIDDEN,
             "needs the AOE_MATCH_TOKEN secret".to_owned(),
@@ -110,7 +104,11 @@ async fn step(
 /// Lockstep has no schedule lateness, but each tick must retain its measured
 /// work just like a clock-driven tick. Never include the driver's quiet wait.
 async fn advance_recorded(state: &AppState, gameplay: &crate::GameplayService, ticks: u32) {
+    let mut seats = gameplay.ai_seats.arena.lock().await;
     for _ in 0..ticks {
+        if let Some(seats) = seats.as_mut() {
+            seats.before_tick(gameplay).await;
+        }
         let started = tokio::time::Instant::now();
         gameplay.tick().await;
         state.observe_tick(gameplay, started, started).await;

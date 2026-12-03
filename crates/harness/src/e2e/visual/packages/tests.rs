@@ -89,8 +89,9 @@ fn source_package_identity_and_fixed_budgets_enforce_the_production_bounds() {
         license: "test-only".to_owned(),
         preprocessing_version: "fixture-v1".to_owned(),
     };
-    let package = aoe_map::MapPackage::new(aoe_map::MAP_SCHEMA_VERSION, request, vec![source_lock])
-        .expect("valid package fixture");
+    let package =
+        aoe_map::MapPackage::new(aoe_map::MAP_GENERATOR_VERSION, request, vec![source_lock])
+            .expect("valid package fixture");
     package.validate().expect("package fixture validation");
     let hash = package.content_hash_hex();
     validate_source_locked_package("fixture", &package, &hash, &request)
@@ -104,7 +105,7 @@ fn source_package_identity_and_fixed_budgets_enforce_the_production_bounds() {
         validate_source_locked_package("fixture", &package, &"0".repeat(64), &request).is_err()
     );
     assert!(validate_source_locked_package("fixture", &package, &hash, &other_request).is_err());
-    let unlocked = aoe_map::MapPackage::new(aoe_map::MAP_SCHEMA_VERSION, request, Vec::new())
+    let unlocked = aoe_map::MapPackage::new(aoe_map::MAP_GENERATOR_VERSION, request, Vec::new())
         .expect("valid unlocked package fixture");
     assert!(
         validate_source_locked_package(

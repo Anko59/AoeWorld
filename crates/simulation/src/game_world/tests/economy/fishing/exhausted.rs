@@ -1,11 +1,9 @@
-use super::steward::{boat_near, bounded, domain, fish_near};
+use super::steward::{boat_near, bounded, domain};
 use super::*;
-use crate::StewardSettings;
-
-/// With every fish gone, Food demand falls back to Farms and no idle boat
-/// stays managed. Measured before and after this change: 5 Farms either way.
+/// With every shoal gone, villagers farm while the fleet fills the same
+/// Food shortage with traps near its Dock.
 #[test]
-fn exhausted_fishing_releases_boats_and_food_demand_falls_back_to_farms() {
+fn food_demand_keeps_fishing_and_farming_after_the_shoals_are_gone() {
     let mut w = coast();
     let shore = site(&w);
     let (town_center, king) = domain(&mut w, shore);
@@ -60,66 +58,27 @@ fn exhausted_fishing_releases_boats_and_food_demand_falls_back_to_farms() {
     let farms = w
         .player_buildings_of(PlayerId(0), BuildingKind::Farm)
         .count();
-    let held = boats
-        .iter()
-        .filter(|b| w.steward_controller(**b) == Some(king))
-        .count();
     let farmers = w
         .units()
         .filter(|u| u.kind == UnitKind::Villager && u.task == UnitTask::Farming)
         .count();
-    eprintln!("fishing: farms {farms} farmers {farmers} boats held {held}/12 searches {searches}");
-    assert!(farms >= 1 && farmers >= 1, "Food must fall back to Farms");
-    assert_eq!(held, 0, "exhausted boats must be released");
-}
-
-/// Docks keep adding ships while every earlier ship sits frozen "Moving" beside
-/// the Dock (the owner's snapshots: 18 such ships, 14 within three tiles of a
-/// Dock). A boat that cannot fish is not food supply, so none may be added.
-#[test]
-fn a_frozen_boat_stops_the_dock_from_training_more_ships() {
-    let mut w = coast();
-    let shore = site(&w);
-    let (town_center, king) = domain(&mut w, shore);
-    let dock = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::Dock,
-            aoe_core::TileRect::from_xywh(shore.x, shore.y, 3, 3),
-            true,
-        )
-        .unwrap();
-    let fish = fish_near(&w, town_center);
-    let boat = boat_near(&mut w, fish, PlayerId(0));
-    let index = w.lookup[&boat];
-    w.units[index].state.task = UnitTask::Moving;
-    assert!(!w.unit(boat).unwrap().moving && !w.unit(boat).unwrap().planning);
-    w.issue_steward_settings(
-        PlayerId(0),
-        king,
-        StewardSettings {
-            training: true,
-            weights: [100, 1, 1, 1],
-            ..StewardSettings::default()
-        },
-    )
-    .unwrap();
-    let mut queued = 0;
-    for _ in 0..20 * 30 {
-        w.advance();
-        queued = queued.max(w.building(dock).unwrap().training_queue.len());
-        // Keep the boat frozen: this is the situation under test.
-        let index = w.lookup[&boat];
-        w.units[index].state.task = UnitTask::Moving;
-        w.economy.gatherers.remove(&boat);
-    }
-    let ships = w
-        .units()
-        .filter(|u| u.kind == UnitKind::FishingShip)
-        .count();
-    assert_eq!(
-        (queued, ships),
-        (0, 1),
-        "a frozen boat must not buy more boats"
+    eprintln!("fishing: farms {farms} farmers {farmers} searches {searches}");
+    assert!(
+        farms >= 1 && farmers >= 1,
+        "villagers must keep making food"
     );
+
+    // Ships can start seventy tiles from the Town Center. Allow for the Dock
+    // build, the crossing to its water and the ordinary trap build time.
+    advance(&mut w, 20 * 120);
+    let held = boats
+        .iter()
+        .filter(|b| w.steward_controller(**b) == Some(king))
+        .count();
+    assert_eq!(held, boats.len(), "the Steward keeps the fleet employed");
+    let traps = w
+        .player_buildings_of(PlayerId(0), BuildingKind::FishTrap)
+        .filter(|b| b.is_complete())
+        .count();
+    assert_eq!(traps, boats.len(), "each ship has a working trap");
 }

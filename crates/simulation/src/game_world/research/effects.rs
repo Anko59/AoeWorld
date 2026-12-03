@@ -66,11 +66,17 @@ impl GameWorld {
                 } if resource == kind => total * u32::from(percent) / 100,
                 _ => total,
             });
+        let factor = self.civilisation_gather_multiplier(
+            player,
+            crate::civilisation::GatherSource::Resource(resource),
+        );
+        let percent =
+            u32::try_from(u64::from(percent) * u64::from(factor) / 10_000).unwrap_or(u32::MAX);
         let base = u32::from(crate::VILLAGE_RULES.gather_hundredths_per_second[resource as usize]);
         if percent.is_multiple_of(100) {
-            (base * (percent / 100), 100)
+            (base.saturating_mul(percent / 100), 100)
         } else {
-            (base * percent, 10_000)
+            (base.saturating_mul(percent), 10_000)
         }
     }
 
@@ -147,7 +153,28 @@ impl GameWorld {
         let Some(state) = self.economy.players.get_mut(&player) else {
             return;
         };
+        let previous = state.researched;
         state.researched |= tech.bit();
+        let researched = state.researched;
+        if researched != previous {
+            self.refresh_imported_research(player, tech, researched, changed);
+        }
+        if tech.is_imported() {
+            let upgrades = self
+                .civilisation_rules(player)
+                .and_then(|rules| rules.imported_research(tech))
+                .map(|row| row.upgrades.clone())
+                .unwrap_or_default();
+            for upgrade in upgrades {
+                self.upgrade_units(player, upgrade.from, upgrade.to, changed);
+                self.upgrade_sheltered_line(player, upgrade.from, upgrade.to);
+            }
+            self.apply_triggered_upgrades(player, tech, changed);
+            if researched != previous {
+                self.refresh_stock_unit_effects(player, tech, changed);
+            }
+            return;
+        }
         match tech.rules().effect {
             TechEffect::UpgradeShips(pairs) => {
                 for &(from, to) in pairs {
@@ -195,7 +222,24 @@ impl GameWorld {
             | TechEffect::FarmFoodAndCarry { .. }
             | TechEffect::VillagerEconomy { .. } => {}
             TechEffect::AgeUp(age) => {
-                state.age = age;
+                self.civilisation_age_resources(player, age);
+                if let Some(state) = self.economy.players.get_mut(&player) {
+                    state.age = age;
+                }
+                let old_age = match age {
+                    super::Age::Imperial => super::Age::Castle,
+                    super::Age::Castle => super::Age::Feudal,
+                    _ => super::Age::Dark,
+                };
+                let age_stats = crate::BUILDING_RULES.map(|r| {
+                    let (base, los) = self.building_age_stats(player, r.kind, age);
+                    let (_, old_los) = self.building_age_stats(player, r.kind, old_age);
+                    (
+                        super::building_hp_from_base(r.kind, base, researched),
+                        los,
+                        old_los,
+                    )
+                });
                 for building in self
                     .economy
                     .buildings
@@ -204,13 +248,9 @@ impl GameWorld {
                 {
                     building.age = age;
                     self.vision.dirty_buildings.insert(building.id);
-                    let los = building.kind.age_stats(age).1;
-                    let hp = super::building_max_hp(building.kind, age, state.researched);
-                    let (_, old_los) = building.kind.age_stats(match age {
-                        super::Age::Imperial => super::Age::Castle,
-                        super::Age::Castle => super::Age::Feudal,
-                        _ => super::Age::Dark,
-                    });
+                    let Some(&(hp, los, old_los)) = age_stats.get(building.kind as usize) else {
+                        continue;
+                    };
                     let bonus = hp.saturating_sub(building.max_hp);
                     let earned = if building.is_complete() {
                         bonus
@@ -248,6 +288,10 @@ impl GameWorld {
             _ => {}
         }
         self.upgrade_garrisoned_units(player, tech);
+        self.apply_triggered_upgrades(player, tech, changed);
+        if researched != previous {
+            self.refresh_stock_unit_effects(player, tech, changed);
+        }
         if matches!(
             tech,
             Tech::TownWatch

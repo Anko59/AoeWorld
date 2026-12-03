@@ -4,6 +4,10 @@ use super::{GameWorld, GameplayService, Seed};
 #[cfg(test)]
 mod tests;
 
+mod combat_statistics;
+mod diplomacy;
+mod raid;
+
 impl GameplayService {
     pub fn volley_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
         let (world, primary) = GameWorld::volley_demo(seed)?;
@@ -52,6 +56,10 @@ impl GameplayService {
         let (world, primary) = GameWorld::vassal_defense_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
+    pub fn province_works_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::province_works_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
     /// Seed the existing geographic world off the async runtime. Its package,
     /// page provider and immutable navigation remain the source for the film.
     pub(crate) async fn prepare_general_river_demo(&self) -> Result<Self, String> {
@@ -78,6 +86,7 @@ impl GameplayService {
             primary_unit_id: general,
             human: true,
             token: self.slots[0].token,
+            name: None,
         }]
         .into();
         Ok(service)
@@ -102,6 +111,7 @@ impl GameplayService {
             primary_unit_id: vassal,
             human: true,
             token: self.slots[0].token,
+            name: None,
         }]
         .into();
         Ok(service)
@@ -153,6 +163,13 @@ impl GameplayService {
         let (world, primary) = GameWorld::steward_territory_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
+    pub(crate) fn food_upkeep_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::food_upkeep_demo(seed)?;
+        let service = Self::from_world(world, primary, None, None);
+        service.set_paused(true);
+        Ok(service)
+    }
+
     pub fn military_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
         let (world, primary) = GameWorld::military_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
@@ -177,8 +194,29 @@ impl GameplayService {
             Some(metadata),
         ))
     }
+    pub(crate) fn navy_offices_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::navy_offices_demo(seed)?;
+        let (package, _, _) = GameWorld::naval_battle_environment(seed)?;
+        let metadata = crate::gameplay_map::map_metadata(&package);
+        Ok(Self::from_world(
+            world,
+            primary,
+            Some(package.content_hash),
+            Some(metadata),
+        ))
+    }
     pub fn steward_fishing_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
         let (world, primary) = GameWorld::steward_fishing_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
+    pub(crate) fn steward_clearings_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::steward_clearings_demo(seed)?;
+        Ok(Self::from_world(world, primary, None, None))
+    }
+    pub(crate) fn steward_spent_fishery_demo(
+        seed: Seed,
+    ) -> Result<Self, aoe_simulation::EconomyError> {
+        let (world, primary) = GameWorld::steward_spent_fishery_demo(seed)?;
         Ok(Self::from_world(world, primary, None, None))
     }
     pub fn steward_throughput_demo(seed: Seed) -> Result<Self, aoe_simulation::EconomyError> {

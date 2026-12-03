@@ -6,10 +6,22 @@
 # stdin, exit status and the harness's environment variables. Policy stays in
 # `aoe-harness`.
 #   colima.sh <command> [argument...]
+#   colima.sh --backend    prints colima or orb
 # AOE_COLIMA_MAKE_VARS names variables to append as NAME=value arguments.
 # AOE_ORB_MACHINE names the OrbStack machine (default aoeworld).
 set -u
 [ $# -gt 0 ] || { echo "usage: colima.sh <command> [argument...]" >&2; exit 2; }
+# Stop and SubagentStop both call "harness.sh <runtime> stop". Exit 2
+# requests another turn there. Only use 1 for launcher errors on stop:
+# PreToolUse still denies and the judge's own verdict passes through.
+vm_error=2
+context="AoeWorld harness"
+if [ "${1##*/}" = harness.sh ] && [ "${3-}" = stop ]; then
+  vm_error=1
+  context="$context: stop checks incomplete"
+fi
+fail() { echo "$context: $1" >&2; exit "$vm_error"; }
+
 profile=${COLIMA_PROFILE:-default}
 case $profile in default) instance=colima ;; *) instance=colima-$profile ;; esac
 config=${COLIMA_HOME:-$HOME/.colima}/_lima/$instance/ssh.config
@@ -20,13 +32,13 @@ if [ -f "$config" ]; then
 elif [ -x "$orb" ] && "$orb" list -q 2>/dev/null | grep -qx -- "$machine"; then
   backend=orb
 else
-  echo "AoeWorld harness: no Colima VM '$profile' ($config is missing) and no OrbStack machine '$machine'. Run: colima start --cpu 8 --memory 16 --disk 100, or set up an OrbStack machine (docs/local-development.md)" >&2
-  exit 2
+  fail "no Colima VM '$profile' ($config is missing) and no OrbStack machine '$machine'. Run: colima start --cpu 8 --memory 16 --disk 100, or set up an OrbStack machine (docs/local-development.md)"
 fi
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 2
+[ "$1" != --backend ] || { echo "$backend"; exit 0; }
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || fail "cannot locate the launcher"
 case $here in
   "$HOME"/*) ;;
-  *) echo "AoeWorld harness: this checkout is outside $HOME, which is all Colima mounts in the VM." >&2; exit 2 ;;
+  *) fail "this checkout is outside $HOME, which is all Colima mounts in the VM." ;;
 esac
 case $PWD in "$HOME" | "$HOME"/*) directory=$PWD ;; *) directory=/ ;; esac
 
@@ -48,7 +60,7 @@ quote() {
 names=$(awk 'BEGIN {
   for (name in ENVIRON)
     if (name ~ /^(AOE|HARNESS|SHIP|REVIEW|PERF|SHOWCASE|NEXTEST|CARGO_PROFILE)_[A-Za-z0-9_]*$/ ||
-        name ~ /^(CLAUDE_PROJECT_DIR|SESSION|DEV_PORT|RUNTIME|CARGO_INCREMENTAL|CARGO_BUILD_JOBS|RUST_TEST_THREADS)$/ ||
+        name ~ /^(CLAUDE_PROJECT_DIR|SESSION|DEV_PORT|GAME_SCORE_PR_ARGS|RUNTIME|CARGO_INCREMENTAL|CARGO_BUILD_JOBS|RUST_TEST_THREADS)$/ ||
         name ~ /^GIT_(INDEX_FILE|DIR|WORK_TREE|PREFIX|REFLOG_ACTION|(AUTHOR|COMMITTER)_(NAME|EMAIL|DATE))$/)
       print name
 }')
@@ -76,10 +88,9 @@ if [ "$backend" = orb ]; then
   "$orb" -m "$machine" sh -c "$remote"
   exit $?
 fi
-ssh -o LogLevel=QUIET -F "$config" "lima-$instance" "$remote"
+ssh -o LogLevel=ERROR -F "$config" "lima-$instance" "$remote"
 status=$?
 if [ "$status" = 255 ]; then
-  echo "AoeWorld harness: the Colima VM '$profile' is unreachable. Run: colima start" >&2
-  exit 2
+  fail "SSH to Colima profile '$profile' exited 255. Check Colima status and SSH access from this session."
 fi
 exit "$status"

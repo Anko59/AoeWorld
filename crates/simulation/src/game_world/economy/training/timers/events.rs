@@ -13,14 +13,18 @@ impl GameWorld {
         timers.research.remove(id);
         timers.unsubscribe(id);
         if let Some(b) = self.economy.buildings.get_mut(&id) {
-            if let Some(entry) = b.training_queue.front_mut() {
+            if self.economy.active_training.contains(&id)
+                && let Some(entry) = b.training_head_mut()
+            {
                 entry.progress_ticks = entry
                     .progress_ticks
                     .saturating_add(train)
                     .min(entry.total_ticks);
                 timers.training.awake.insert(id);
             }
-            if let Some(entry) = &mut b.research {
+            if self.economy.active_research.contains(&id)
+                && let Some(entry) = b.research_head_mut()
+            {
                 entry.progress_ticks = entry
                     .progress_ticks
                     .saturating_add(research)
@@ -34,6 +38,19 @@ impl GameWorld {
     }
 
     pub(crate) fn forget_queues(&mut self, id: EntityId) {
+        if let Some(building) = self.economy.buildings.get(&id) {
+            for tech in building.queued_technologies() {
+                self.economy
+                    .queued_technologies
+                    .remove(&(building.player, tech as u8));
+            }
+        }
+        self.stop_production_head(id);
+    }
+
+    pub(crate) fn stop_production_head(&mut self, id: EntityId) {
+        self.economy.active_training.remove(&id);
+        self.economy.active_research.remove(&id);
         let timers = &mut self.economy.queues;
         if let Some(b) = self.economy.buildings.get(&id) {
             timers.unregister_training(id, b.player);
@@ -46,6 +63,12 @@ impl GameWorld {
     }
 
     pub(crate) fn wake_player_training(&mut self, player: PlayerId) {
+        // No queue sleeps before the first tick: restoring a unit must not
+        // copy and walk its owner's whole list of busy buildings. In play
+        // some queue nearly always sleeps, so this rarely returns there.
+        if self.economy.queues.training.clocks.is_empty() {
+            return;
+        }
         let population = self.training_has_population(player);
         let ids = self
             .economy
@@ -54,6 +77,7 @@ impl GameWorld {
             .get(&player)
             .cloned()
             .unwrap_or_default();
+        self.economy.note_training_reads(ids.len());
         for id in ids {
             // The step reads availability, not the population count. Waking
             // an unchanged later-id queue during training would remove its

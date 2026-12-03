@@ -205,7 +205,7 @@ pub const BUILDING_RULES: [BuildingRules; 28] = [
         max_hp: 500,
         side: 1,
         depth: 1,
-        los: 10,
+        los: 20,
         population_support: 0,
         accepts: NONE,
         trainable: NO_UNITS,
@@ -436,8 +436,6 @@ const fn castle(
 
 /// The AoE II rule: n builders take `base * 3 / (n + 2)`.
 pub const BUILD_WORK_PER_BASE_TICK: u64 = 3;
-/// Longest wall a single order may lay down.
-pub const MAX_WALL_SEGMENTS: usize = 1_024;
 
 impl BuildingKind {
     pub const fn is_tower(self) -> bool {
@@ -462,7 +460,7 @@ impl BuildingKind {
     /// AoK DAT 109 is non-obstructing; its annex 618 has half extents (1,1)
     /// at native NE/SE (1,-1), the NW 2x2 in our world axes. Annexes 619/620
     /// are non-obstructing. Construction unit 621 blocks 4x4 until replaced.
-    pub(crate) fn collision_rect(
+    pub fn collision_rect(
         self,
         footprint: aoe_core::TileRect,
         complete: bool,
@@ -477,7 +475,11 @@ impl BuildingKind {
     }
 
     pub fn rules(self) -> &'static BuildingRules {
-        &BUILDING_RULES[self as usize]
+        if self.is_imported() {
+            &BUILDING_RULES[Self::House as usize]
+        } else {
+            &BUILDING_RULES[self as usize]
+        }
     }
     /// Can a villager carrying `kind` deposit here?
     pub fn accepts(self, kind: ResourceKind) -> bool {

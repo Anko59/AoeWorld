@@ -37,6 +37,9 @@ impl GameWorld {
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
         probe: &mut impl FnMut(TickPhase),
     ) -> Vec<GameUnit> {
+        if self.relic_winner().is_some() {
+            return Vec::new();
+        }
         #[cfg(test)]
         {
             let units = &self.units;
@@ -45,6 +48,7 @@ impl GameWorld {
         }
         self.economy.stewards.automatic = true;
         let changed = self.advance_phases(sink, probe);
+        self.advance_relic_victory();
         self.publish_unit_changes(&changed);
         self.recover_market_prices();
         self.economy.stewards.automatic = false;
@@ -78,11 +82,19 @@ impl GameWorld {
         });
         probe(TickPhase::Movement);
         self.advance_transports(&mut changed);
+        self.advance_navy(&mut changed);
         self.advance_spacing(&mut changed);
+        self.advance_relics();
         probe(TickPhase::Spacing);
         self.advance_wildlife(&mut changed);
+        self.advance_herd_recovery();
+        if self.economy.resource_recovery.ready(self.tick.0) {
+            self.advance_resource_recovery(sink);
+        }
         probe(TickPhase::Wildlife);
+        self.charge_food_upkeep();
         if self.economy.gatherers.is_empty()
+            && !self.has_pending_conquest()
             && self.combat.is_idle()
             && self.economy.builders.is_empty()
             && self.economy.garrison_orders.is_empty()
@@ -99,6 +111,7 @@ impl GameWorld {
         }
         self.advance_garrisons(&mut changed);
         self.advance_combat(&mut changed);
+        self.advance_surrender(&mut changed);
         probe(TickPhase::Combat);
         self.advance_construction(&mut changed);
         self.advance_gates();
@@ -106,19 +119,24 @@ impl GameWorld {
         let gathered = changed.len();
         self.advance_gathering(sink, &mut changed);
         probe(TickPhase::Gathering);
-        self.advance_research(&mut changed);
+        let training_next = self.advance_research(&mut changed);
         self.advance_training(&mut changed);
+        for building in training_next {
+            self.start_production_head(building);
+        }
         probe(TickPhase::ResearchTraining);
+        let army_turns = self.prepare_army_turns();
         self.with_order_issuer(crate::OrderIssuer::Vassal, |w| {
             w.advance_vassals(&mut changed)
         });
         self.dispatch_construction(&mut changed);
         self.with_order_issuer(crate::OrderIssuer::General, |w| {
-            w.advance_generals(&mut changed)
+            w.apply_army_turns(&mut changed, army_turns)
         });
         self.with_order_issuer(crate::OrderIssuer::Steward, |w| {
             w.advance_stewards(&mut changed)
         });
+        self.advance_province_stewards();
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);
@@ -149,6 +167,3 @@ impl GameWorld {
         changed
     }
 }
-
-#[cfg(test)]
-mod tests;

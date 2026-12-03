@@ -52,7 +52,7 @@ fn source_indices_preserve_frame_order_and_reject_missing_or_duplicate_frames() 
         value["frames"][index]["frame"] = frame.into();
     }
     let complete: Manifest = serde_json::from_value(value.clone()).unwrap();
-    assert_eq!(source_frames(&complete, "fixture", 3), Some(vec![1, 2, 0]));
+    assert_eq!(source_frames(&complete, "fixture", 3), Some(&[1, 2, 0][..]));
     assert_eq!(source_frames(&complete, "absent", 3), None);
     assert_eq!(source_frames(&complete, "fixture", 4), None);
     value["frames"][2]["frame"] = 0.into();
@@ -65,10 +65,8 @@ fn optional_tree_families_require_complete_unique_native_prefixes() {
     for role in [
         AssetRole::TreeConifer,
         AssetRole::TreePalm,
-        AssetRole::Shrub,
         AssetRole::DeadwoodStump,
         AssetRole::DeadwoodLog,
-        AssetRole::DeadwoodTree,
     ] {
         let selection = OPTIONAL_RESOURCE_SOURCES
             .iter()
@@ -93,7 +91,7 @@ fn optional_tree_families_require_complete_unique_native_prefixes() {
         let expected = (0..selection.frames as usize).rev().collect::<Vec<_>>();
         assert_eq!(
             source_frames(&complete, &identity, selection.frames),
-            Some(expected)
+            Some(expected.as_slice())
         );
         // Presence is never downgraded to absence by an incomplete/duplicate prefix.
         let mut missing_value = value.clone();
@@ -123,7 +121,7 @@ fn native_forest_source_loads_only_ten_accents_from_the_full_hundred() {
     let manifest: Manifest = serde_json::from_value(value).unwrap();
     assert_eq!(
         source_frames(&manifest, &source, selection.frames),
-        Some((0..10).collect())
+        Some(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9][..])
     );
 }
 
@@ -201,7 +199,9 @@ impl FetchFixture {
             "manifest, color, mask",
             "const original = window.fetch;
              window.__aoeAssetRequests = [];
-             window.fetch = async path => { window.__aoeAssetRequests.push(path); return path.includes('/buildings/') ? new Response(null, {status:404}) : new Response(
+             window.fetch = async path => {
+                 if (path.endsWith('/civilisations/catalogue.bin')) return new Response(null, {status:404});
+                 window.__aoeAssetRequests.push(path); return path.includes('/buildings/') ? new Response(null, {status:404}) : new Response(
                  path.endsWith('manifest.json') ? manifest :
                  path.endsWith('color.png') ? color : mask); };
              return original;",
@@ -249,11 +249,9 @@ pub(super) fn pack_fixture(
 
 #[wasm_bindgen_test]
 async fn minimal_pack_starts_without_mountain_sources_and_present_art_is_loaded() {
-    // Independent fixture contract: cavalry plus the five base ground sheets.
+    // Independent fixture contract: the five base ground sheets and no unit art.
     let minimal = || {
         [
-            ("graphics.drs", 3008, 50),
-            ("graphics.drs", 3004, 50),
             ("terrain.drs", 15008, 100),
             ("terrain.drs", 15007, 100),
             ("terrain.drs", 15000, 100),
@@ -280,7 +278,6 @@ async fn minimal_pack_starts_without_mountain_sources_and_present_art_is_loaded(
         let loaded = load_collected().await;
         drop(fetch);
         let (art, pixels, _) = loaded.expect("minimal pack must initialise");
-        assert_eq!(art.walking.len(), 50);
         assert_eq!(art.terrain[2].len(), 100, "base fallback remains available");
         for slot in [4, 11] {
             assert_eq!(art.terrain[slot].len(), if mountain { 100 } else { 0 });
@@ -308,7 +305,7 @@ async fn minimal_pack_starts_without_mountain_sources_and_present_art_is_loaded(
 }
 
 #[wasm_bindgen_test]
-async fn full_catalog_packs_1474_terrain_frames_and_782_objects_in_their_domains() {
+async fn full_catalog_packs_1474_terrain_frames_and_115_objects_in_their_domains() {
     let sources = REQUIRED_RENDER_SOURCES
         .iter()
         .chain(&OPTIONAL_RESOURCE_SOURCES)
@@ -350,9 +347,9 @@ async fn full_catalog_packs_1474_terrain_frames_and_782_objects_in_their_domains
         0,
         "marsh belongs on terrain pages"
     );
-    // Castle Light Cavalry keeps its five standing and ten walking semantic
-    // entries while sharing their existing scout texels: still 782 stored cells.
-    assert_eq!(count(objects, [120, 120, 120, 255]), 782);
+    // Every stored object cell belongs to a drawn sheet: resources, trees and
+    // shadows, cliff faces, rocks, deadwood and the gather-point flag.
+    assert_eq!(count(objects, [120, 120, 120, 255]), 115);
     assert_eq!(count(terrain, [120, 120, 120, 255]), 0);
 }
 
@@ -384,8 +381,6 @@ impl AtlasSink for PageLog {
 async fn the_atlas_streams_one_page_at_a_time_and_is_never_resident_whole() {
     let value = pack_fixture(
         [
-            ("graphics.drs", 3008, 50, false),
-            ("graphics.drs", 3004, 50, false),
             ("terrain.drs", 15008, 100, true),
             ("terrain.drs", 15007, 100, true),
             ("terrain.drs", 15000, 100, true),
@@ -414,3 +409,6 @@ async fn the_atlas_streams_one_page_at_a_time_and_is_never_resident_whole() {
     assert_eq!(log.finished, 1);
     assert!(log.pages.iter().all(|(_, bytes)| *bytes < GAME_ATLAS_BYTES));
 }
+
+#[path = "selection/drawn.rs"]
+mod drawn;

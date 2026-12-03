@@ -89,6 +89,8 @@ impl Preparation {
     pub(super) fn close(&self) {
         self.cancelled.store(true, Ordering::Release);
         self.workers.close();
+        // Callers queued for a slot (`submit_queued`) stop waiting.
+        self.slots.close();
     }
 
     pub(super) fn chunks(generator: &MapChunkGenerator, tiles: &[TileCoord]) -> BTreeSet<Key> {

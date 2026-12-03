@@ -1,28 +1,56 @@
-//! Far-view thumbnails use the same compiled DAT recipes and native pixel codec.
+//! Far-view thumbnails share the detailed renderer's resolved DAT building recipes.
 use super::*;
 
-#[wasm_bindgen]
-pub fn strategic_building_parts(bytes: &[u8]) -> Result<Vec<f64>, JsValue> {
-    let manifest = manifest::decode(bytes)?;
-    let recipes = recipes::decode(&manifest.building_data, &manifest.frames).map_err(error)?;
-    let mut output = Vec::new();
-    for building in recipes {
-        let parts: Vec<_> = building
-            .parts
-            .iter()
-            .filter_map(|p| p.record.map(|record| (record, p)))
-            .collect();
-        output.extend([f64::from(building.unit_id), parts.len() as f64]);
-        for (record, part) in parts {
+#[wasm_bindgen(module = "/src/game_assets/manifest.js")]
+extern "C" {
+    fn thumbnail_part(
+        source: &js_sys::Array,
+        rect: &[u16],
+        anchor: &[i32],
+        dx: f64,
+        dy: f64,
+    ) -> JsValue;
+    pub(in crate::game_assets) fn install_thumbnails(recipes: &js_sys::Map);
+}
+
+pub(in crate::game_assets) fn thumbnails(manifest: &Manifest) -> Result<js_sys::Map, JsValue> {
+    let recipes = js_sys::Map::new();
+    for building in &manifest.buildings {
+        let parts = js_sys::Array::new();
+        for part in &building.parts {
+            let Some(record) = part.record else { continue };
+            let frame = &manifest.frames[record];
+            let source = if let Some(location) = frame.native {
+                let chunk = manifest
+                    .chunks
+                    .get(usize::from(location.chunk))
+                    .ok_or("Invalid thumbnail chunk")?;
+                js_sys::Array::of3(
+                    &chunk.file.as_str().into(),
+                    &location.offset.into(),
+                    &location.length.into(),
+                )
+            } else {
+                let page = manifest
+                    .pages
+                    .get(usize::from(frame.page))
+                    .ok_or("Invalid thumbnail page")?;
+                js_sys::Array::of2(&page.color.as_str().into(), &page.player.as_str().into())
+            };
             let [ne, se] = part.misplacement.map(f64::from);
-            output.extend([
-                record as f64,
+            parts.push(&thumbnail_part(
+                &source,
+                &[frame.x, frame.y, frame.width, frame.height],
+                &[frame.anchor_x, frame.anchor_y],
                 f64::from(part.offset[0]) + (ne + se) * 48.0,
                 f64::from(part.offset[1]) + (se - ne) * 24.0,
-            ]);
+            ));
+        }
+        if parts.length() != 0 {
+            recipes.set(&building.unit_id.into(), &parts);
         }
     }
-    Ok(output)
+    Ok(recipes)
 }
 
 #[wasm_bindgen]

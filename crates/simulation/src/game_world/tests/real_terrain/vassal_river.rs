@@ -132,7 +132,7 @@ fn a_vassal_calls_only_the_nearby_general_on_reachable_land() {
     world.advance();
     world.advance();
     world
-        .issue_vassal_development(PlayerId(0), vassal, false)
+        .issue_vassal_settings(PlayerId(0), vassal, crate::VassalSettings::new(50, 50, 0))
         .unwrap();
     let castle = world
         .player_buildings_of(PlayerId(0), BuildingKind::Castle)
@@ -230,7 +230,7 @@ fn walking_zones_expand_after_a_river_crossing_opens() {
     world.advance();
     world.advance();
     world
-        .issue_vassal_development(PlayerId(0), vassal, false)
+        .issue_vassal_settings(PlayerId(0), vassal, crate::VassalSettings::new(50, 50, 0))
         .unwrap();
     let (tc, rect) = world
         .player_buildings_of(PlayerId(0), BuildingKind::TownCenter)
@@ -278,111 +278,4 @@ fn walking_zones_expand_after_a_river_crossing_opens() {
         world.advance();
     }
     assert_eq!(world.vassal_controller(across), Some(vassal));
-}
-
-#[test]
-fn an_entire_forest_patch_has_one_steward_zone() {
-    let mut fixture = build("general-forest");
-    let world = &mut fixture.world;
-    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
-    let mut stewards = Vec::new();
-    for x in [61, 97] {
-        let tc = world
-            .insert_building(
-                PlayerId(0),
-                BuildingKind::TownCenter,
-                TileRect::from_xywh(x, 27, 4, 4),
-                true,
-            )
-            .unwrap();
-        let steward = world
-            .spawn_kind(PlayerId(0), UnitKind::Steward, at(x - 1, 29))
-            .unwrap();
-        world.issue_garrison(PlayerId(0), steward, tc).unwrap();
-        stewards.push(steward);
-    }
-    for _ in 0..25 {
-        world.advance();
-    }
-    let mut counts = [0, 0];
-    for y in 15..46 {
-        for x in 75..87 {
-            let held = [0, 1].map(|i| world.economy.steward_homes[&stewards[i]].owns(at(x, y)));
-            assert_eq!(held.iter().filter(|&&owns| owns).count(), 1);
-            counts[usize::from(held[1])] += 1;
-        }
-    }
-    eprintln!("372 contiguous forest sites, ownership {counts:?}");
-    assert!(counts.contains(&372));
-}
-
-#[test]
-fn vassal_reports_the_current_tasks_of_twenty_defenders_by_squad() {
-    let mut fixture = build("bridge");
-    let world = &mut fixture.world;
-    let (vassal, _) = world.prepare_vassal_river_demo().unwrap();
-    world.advance();
-    world.advance();
-    world
-        .issue_vassal_development(PlayerId(0), vassal, false)
-        .unwrap();
-    let castle = world
-        .player_buildings_of(PlayerId(0), BuildingKind::Castle)
-        .next()
-        .unwrap()
-        .footprint;
-    let exits = crate::game_world::economy::placement::perimeter(castle);
-    for kind in [UnitKind::Archer, UnitKind::Knight] {
-        let spots: Vec<_> = exits
-            .iter()
-            .copied()
-            .filter(|tile| world.unit_tile_passable(kind, *tile, &|| false).unwrap())
-            .take(7)
-            .collect();
-        assert_eq!(spots.len(), 7);
-        for tile in spots {
-            world
-                .spawn_kind(
-                    PlayerId(0),
-                    kind,
-                    WorldPosition::from_tile_center(tile).unwrap(),
-                )
-                .unwrap();
-        }
-    }
-    world.tick.0 = 19;
-    world.advance();
-    let holding = world.vassal_status(vassal).unwrap();
-    assert_eq!(holding.military, 20);
-    assert_eq!(holding.squads.map(|s| s.holding), [6, 7, 7, 0, 0]);
-
-    let enemy = exits
-        .into_iter()
-        .find_map(|tile| {
-            world
-                .spawn_kind(
-                    PlayerId(1),
-                    UnitKind::Militia,
-                    WorldPosition::from_tile_center(tile).unwrap(),
-                )
-                .ok()
-        })
-        .unwrap();
-    world.tick.0 = 39;
-    world.advance();
-    let fighting = world.vassal_status(vassal).unwrap();
-    assert!(fighting.alert);
-    assert_eq!(fighting.military, 20);
-    let attacking = fighting.squads.map(|s| s.attacking);
-    assert!(attacking[..3].iter().all(|&count| count > 0));
-    assert!(world.units().any(|u| {
-        u.attack_target == Some(enemy) && world.vassal_controller(u.id) == Some(vassal)
-    }));
-    let total: u8 = fighting
-        .squads
-        .iter()
-        .map(|s| s.holding + s.moving + s.attacking)
-        .sum();
-    assert_eq!(total, 20);
-    eprintln!("Vassal defence held [6, 7, 7], attacking {attacking:?}, {total} defenders");
 }

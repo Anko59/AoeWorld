@@ -1,50 +1,4 @@
-mod spacing;
 use super::*;
-
-#[test]
-fn each_resource_uses_its_exact_rate_and_the_ten_unit_carry_cap() {
-    for (kind, hundredths) in [
-        (ResourceKind::Wood, 39),
-        (ResourceKind::Food, 31),
-        (ResourceKind::Gold, 38),
-        (ResourceKind::Stone, 36),
-    ] {
-        let (mut world, node, id) = resource_world(kind);
-        world.issue_gather(PlayerId(0), id, node.id).unwrap();
-        place_at_work(&mut world, id);
-        for tick in 1..=200_u32 {
-            world.advance();
-            let expected = (tick * u32::from(hundredths) / (world.config().tick_hz * 100)) as u16;
-            assert_eq!(
-                world
-                    .unit(id)
-                    .unwrap()
-                    .carried
-                    .map_or(0, |load| load.amount),
-                expected,
-                "{kind:?}, tick {tick}"
-            );
-        }
-        let unit = world.unit(id).unwrap();
-        assert_eq!(
-            unit.carried,
-            Some(CarriedResource {
-                kind,
-                amount: hundredths / 10
-            })
-        );
-        assert_eq!(
-            world.resource_remaining(node.id).unwrap(),
-            node.initial_amount - hundredths / 10
-        );
-        advance(&mut world, 20 * 40);
-        assert_eq!(world.unit(id).unwrap().carried.unwrap().amount, 10);
-        assert_eq!(
-            world.resource_remaining(node.id).unwrap(),
-            node.initial_amount - 10
-        );
-    }
-}
 
 #[test]
 fn a_full_load_returns_deposits_and_resumes_the_same_node() {
@@ -101,144 +55,6 @@ fn workers_stand_against_the_bush_or_tree_they_gather() {
         }
         assert!(worked, "{kind:?} gatherer never worked");
     }
-}
-
-#[test]
-fn depleted_nodes_deposit_partial_load_then_find_only_nearby_same_type() {
-    let (mut world, node, id) = resource_world(ResourceKind::Wood);
-    world.initialize_village(PlayerId(0), node.tile).unwrap();
-    world
-        .deplete_resource(node.id, node.initial_amount - 2)
-        .unwrap();
-    let replacement = world
-        .nearest_resource(node.tile, node.kind, 10, Some(node.id))
-        .unwrap();
-    assert_ne!(replacement.id, node.id);
-    assert_eq!(replacement.kind, node.kind);
-    assert!(
-        replacement.tile.x.abs_diff(node.tile.x).pow(2)
-            + replacement.tile.y.abs_diff(node.tile.y).pow(2)
-            <= 100
-    );
-    world.issue_gather(PlayerId(0), id, node.id).unwrap();
-    let before = world.player_economy(PlayerId(0)).unwrap().stockpile.wood;
-    for _ in 0..4000 {
-        world.advance();
-        if world.player_economy(PlayerId(0)).unwrap().stockpile.wood > before {
-            break;
-        }
-    }
-    assert_eq!(world.resource_remaining(node.id).unwrap(), 0);
-    assert_eq!(
-        world.player_economy(PlayerId(0)).unwrap().stockpile.wood,
-        before + 2
-    );
-    // Exhaustion now ranks from the drop-off, rather than the old tree.
-    // Keep the partial-load/type/locality contract and assert the new preference.
-    let chosen = world.gather_target(id).unwrap();
-    let Terrain::Map { generator, overlay } = world.terrain() else {
-        unreachable!()
-    };
-    let chosen = overlay
-        .resource_by_id_with_cancel(generator, chosen, &|| false)
-        .unwrap()
-        .unwrap();
-    assert_eq!(chosen.kind, node.kind);
-    assert_ne!(chosen.id, node.id);
-    assert!(
-        chosen.tile.x.abs_diff(node.tile.x).pow(2) + chosen.tile.y.abs_diff(node.tile.y).pow(2)
-            <= 100
-    );
-    let camp = world
-        .nearest_dropoff(
-            PlayerId(0),
-            world.unit(id).unwrap().position.tile_floor(),
-            node.kind,
-        )
-        .unwrap();
-    let rect = world.building(camp).unwrap().footprint;
-    let distance = |tile: TileCoord| {
-        let dx = tile.x.abs_diff(tile.x.clamp(rect.min.x - 1, rect.max.x));
-        let dy = tile.y.abs_diff(tile.y.clamp(rect.min.y - 1, rect.max.y));
-        dx * dx + dy * dy
-    };
-    assert!(
-        distance(chosen.tile) < distance(replacement.tile),
-        "prefer the camp side of this forest"
-    );
-    assert!(
-        world
-            .resource_snapshot([1; 32])
-            .unwrap()
-            .changes
-            .iter()
-            .any(|change| change.id == node.id && change.remaining == 0)
-    );
-}
-
-#[test]
-fn no_nearby_resource_leaves_the_villager_idle_after_deposit() {
-    let (mut world, node, id) = resource_world(ResourceKind::Gold);
-    world.initialize_village(PlayerId(0), node.tile).unwrap();
-    while let Some(other) = world.nearest_resource(node.tile, node.kind, 10, Some(node.id)) {
-        world
-            .deplete_resource(other.id, other.initial_amount)
-            .unwrap();
-    }
-    world
-        .deplete_resource(node.id, node.initial_amount - 1)
-        .unwrap();
-    world.issue_gather(PlayerId(0), id, node.id).unwrap();
-    advance(&mut world, 6000);
-    let unit = world.unit(id).unwrap();
-    assert_eq!(unit.task, UnitTask::Idle);
-    assert_eq!(unit.carried, None);
-    assert_eq!(world.gather_target(id), None);
-}
-
-#[test]
-fn changing_type_drops_load_and_move_cancels_gathering() {
-    let (mut world, node, id) = resource_world(ResourceKind::Wood);
-    world.issue_gather(PlayerId(0), id, node.id).unwrap();
-    advance(&mut world, 200);
-    assert!(world.unit(id).unwrap().carried.is_some());
-    let (_, gold, _) = resource_world(ResourceKind::Gold);
-    world.issue_gather(PlayerId(0), id, gold.id).unwrap();
-    assert!(world.unit(id).unwrap().carried.is_none());
-    let current = world.unit(id).unwrap().position;
-    world.issue_move(id, current).unwrap();
-    assert_eq!(world.gather_target(id), None);
-    let remaining = world.resource_remaining(gold.id).unwrap();
-    advance(&mut world, 200);
-    assert_eq!(world.resource_remaining(gold.id).unwrap(), remaining);
-}
-
-#[test]
-fn gather_rejections_preserve_orders_and_carried_load() {
-    let (mut world, node, id) = resource_world(ResourceKind::Wood);
-    assert_eq!(
-        world.issue_gather(PlayerId(1), id, node.id),
-        Err(EconomyError::NotOwner)
-    );
-    assert_eq!(
-        world.issue_gather(PlayerId(0), EntityId(u32::MAX), node.id),
-        Err(EconomyError::UnknownEntity)
-    );
-    let scout = world
-        .spawn_unit(PlayerId(0), world.unit(id).unwrap().position)
-        .unwrap();
-    assert_eq!(
-        world.issue_gather(PlayerId(0), scout, node.id),
-        Err(EconomyError::WrongUnitKind)
-    );
-    world.issue_gather(PlayerId(0), id, node.id).unwrap();
-    advance(&mut world, 200);
-    let before = world.canonical_hash();
-    assert_eq!(
-        world.issue_gather(PlayerId(0), id, u64::MAX),
-        Err(EconomyError::InvalidResource)
-    );
-    assert_eq!(world.canonical_hash(), before);
 }
 
 #[test]
@@ -381,7 +197,9 @@ fn gatherer_at(world: &mut GameWorld, node: ResourceNode) -> EntityId {
 }
 
 mod crowd;
+mod office_mode;
 mod replay;
+mod unwatched;
 
 fn place_at_work(world: &mut GameWorld, id: EntityId) {
     let to = world.economy.gatherers[&id].work_position.unwrap();

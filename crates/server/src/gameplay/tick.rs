@@ -3,10 +3,18 @@ use super::fanout::{self, Built, View};
 use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
+use aoe_simulation::OrderIssuer;
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
 
-type Intake = Vec<(u64, PlayerId, PendingCommand)>;
+pub(super) struct IntakeOrder {
+    session_id: u64,
+    pub(super) player: PlayerId,
+    issuer: OrderIssuer,
+    pub(super) command: PendingCommand,
+}
+
+type Intake = Vec<IntakeOrder>;
 type Acks = BTreeMap<u64, Vec<GameplayServerMessage>>;
 type Resources = (Vec<super::resources::ResourceUpdate>, Vec<u64>);
 
@@ -40,7 +48,19 @@ impl GameplayService {
                 let Some(command) = session.pending.pop_front() else {
                     break;
                 };
-                commands.push((id, session.viewer, command.into_pending()));
+                let issuer = if !session.ai {
+                    OrderIssuer::Player
+                } else if session.rust_ai {
+                    OrderIssuer::RustAi
+                } else {
+                    OrderIssuer::PythonAi
+                };
+                commands.push(IntakeOrder {
+                    session_id: id,
+                    player: session.viewer,
+                    issuer,
+                    command: command.into_pending(),
+                });
             }
         }
         commands
@@ -67,13 +87,15 @@ impl GameplayService {
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
         let orders = pending.len();
-        let humans: Vec<_> = self
+        // The tick at intake, before orders and advancement.
+        let barrier = world.tick().0;
+        let seat_log = self.ai_seats.log_handle();
+        let human_players: Vec<_> = self
             .slots
             .iter()
             .filter(|s| s.human)
             .map(|s| s.player)
             .collect();
-        let human_players = humans.clone();
         let views: Vec<_> = self
             .human_views
             .lock()
@@ -87,18 +109,33 @@ impl GameplayService {
         let applied = tokio::task::spawn_blocking(move || {
             let mut acknowledgements = BTreeMap::<u64, Vec<GameplayServerMessage>>::new();
             world.set_human_views(&views);
-            for (session_id, player, command) in pending {
-                let issuer = if humans.contains(&player) {
-                    aoe_simulation::OrderIssuer::Player
-                } else {
-                    aoe_simulation::OrderIssuer::PythonAi
-                };
+            for IntakeOrder {
+                session_id,
+                player,
+                issuer,
+                command,
+            } in pending
+            {
                 let sequence = command.sequence;
+                let order = (issuer == OrderIssuer::RustAi && seat_log.is_some())
+                    .then(|| serde_json::to_string(&command.action).unwrap_or_default());
                 let result = world.with_order_issuer(issuer, |w| {
                     w.record_order_decisions(command.action.decision_count());
                     super::commands::apply(w, player, command.action)
                 });
                 let tick = world.tick();
+                if let (Some(order), Some(log)) = (order, &seat_log) {
+                    crate::gameplay_match::record_applied(
+                        log,
+                        crate::gameplay_match::AppliedOrder {
+                            tick: tick.0,
+                            player,
+                            sequence,
+                            result,
+                            order,
+                        },
+                    );
+                }
                 acknowledgements.entry(session_id).or_default().push(
                     GameplayServerMessage::CommandAck {
                         sequence,
@@ -123,17 +160,19 @@ impl GameplayService {
             return;
         };
         if let Some(commands) = recorded
+            && world.tick().0 != barrier
             && let Err(error) = self.record_finished(world.tick().0 - 1, commands, &world)
         {
             tracing::error!(%error, "command recording failed");
             return;
         }
-        if world.tick().0.is_multiple_of(ROUTE_LOG_TICKS) {
+        if world.tick().0 != barrier && world.tick().0.is_multiple_of(ROUTE_LOG_TICKS) {
             log_route_scheduler(&world);
         }
-        // AI sessions are viewed every `AI_VIEW_TICKS`: an AI decides about
-        // 1.6 times a second. Its players keep their building changes until then.
-        let ai_due = world.tick().0.is_multiple_of(AI_VIEW_TICKS);
+        // AI sessions receive views every `AI_VIEW_TICKS`. Their players keep
+        // their building changes until then.
+        let ai_due = world.tick().0 != barrier
+            && (world.relic_winner().is_some() || world.tick().0.is_multiple_of(AI_VIEW_TICKS));
         let changes = if ai_due {
             world.take_remembered_building_changes()
         } else {
@@ -163,8 +202,9 @@ impl GameplayService {
         self.probe.phase("sessions", started.elapsed());
         let fanout_started = std::time::Instant::now();
         let last = self.fanout_probe.take_last_frame();
+        let slots = self.slots.clone();
         let built = tokio::task::spawn_blocking(move || {
-            let built = fanout::build(&world, &views, &changes, last);
+            let built = fanout::build(&world, &slots, &views, &changes, last);
             built.map(|built| (world, built))
         })
         .await
@@ -262,6 +302,7 @@ fn view(session_id: u64, session: &Session) -> Option<View> {
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
+        watch_towns: session.rust_ai,
         rebuild: session.rebuild_buildings,
     })
 }
@@ -300,9 +341,6 @@ fn log_route_scheduler(world: &aoe_simulation::GameWorld) {
         most_waiting = stats.most_waiting,
         most_waiting_player = ?stats.most_waiting_player.map(|player| player.0),
         oldest_wait_ticks = stats.oldest_wait_ticks,
-        players_at_planner_cap = stats.players_at_planner_cap,
-        players_at_search_cap = stats.players_at_search_cap,
-        world_capacity_exhausted = stats.world_capacity_exhausted,
         orphan_planners = stats.orphan_planners,
         oldest_waiting = stats.oldest_waiting.as_deref().unwrap_or("none"),
         cache_entries = world.navigation_cache_usage().entries,

@@ -8,7 +8,7 @@ import { artReady } from '/interface/ui-art.js';
 // sends them to the destination. Rust picks the producers from all owned
 // buildings, so nothing here depends on the building selection. Units that no
 // owned building can train, or that an upgrade replaced, are not listed.
-export const reasons = ['', '', 'Feudal Age', '', 'Researching', 'Busy', 'Food', 'Wood', 'Gold', 'Stone', 'Queue full', 'Under construction', 'Needs building', '', 'Castle Age', 'Unique', 'Imperial Age'];
+export const reasons = ['', '', 'Feudal Age', '', 'Already queued', 'Food', 'Wood', 'Gold', 'Stone', 'Queue full', 'Under construction', 'Needs building', '', 'Castle Age', 'Unique', 'Imperial Age'];
 export function initProduction() {
   const form = document.createElement('section');
   form.id = 'units-here';
@@ -29,9 +29,9 @@ export function initProduction() {
   }));
   const presets = sizes.map(n => ({ id: 'units-here-size-' + n, label: String(n), className: 'far-chip' }));
   let armed = false, visible = false, busy = false, available = false, lastCount = 0, lastKind = '';
-  // Code 0: nothing can train it now (an upgrade replaced it); 12: no owned
+  // Code 0: nothing can train it now (an upgrade replaced it); 11: no owned
   // building can. Both stay out of the list.
-  const listed = id => codes.length === 0 || (codes[id] !== 0 && codes[id] !== 12);
+  const listed = id => codes.length === 0 || (codes[id] !== 0 && codes[id] !== 11);
   const cells = options.map((option, id) => {
     const cell = render({ ...option, name: option.label });
     cell.dataset.id = String(id);
@@ -101,7 +101,7 @@ export function initProduction() {
     if (armed && event.key === 'Escape') { event.preventDefault(); cancel('Order cancelled.'); }
   });
   document.addEventListener('pointerdown', event => {
-    if (armed && event.button === 2 && event.target === document.getElementById('scene')) {
+    if (armed && event.button === 2 && event.target instanceof Element && event.target.closest('#scene,#minimap-map')) {
       event.preventDefault(); event.stopImmediatePropagation(); cancel('Order cancelled.');
     }
   }, true);

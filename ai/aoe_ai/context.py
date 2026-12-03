@@ -61,7 +61,7 @@ class Context:
         elif self.villagers:
             board.home = self.villagers[0].tile
         self.home: Optional[Tile] = self.center.center if self.center else board.home
-        self.queued = sum(b.queue_length for b in self.buildings)
+        self.queued = sum(len(b.queued_units) for b in self.buildings)
         self.spent = [0, 0, 0, 0]
         #: Set by a manager that needs the Town Center's queue to drain.
         self.hold_town_center = False
@@ -146,11 +146,14 @@ class Context:
         self._land_queries += 1
         return self.world.land_frontier(*origin, *target)
 
-    def find_build_site(self, *args):
+    def find_build_site(self, kind, x, y, max_radius, gap):
         if self._site_queries >= self.config.site_queries_per_decision:
             return None
         self._site_queries += 1
-        return self.world.find_build_site(*args)
+        # A refused origin must not hide other candidates for the same kind.
+        name = str(kind)
+        avoid = [(bx, by) for refused, bx, by in self.board.bad_sites if refused == name]
+        return self.world.find_build_site(kind, x, y, max_radius, gap, avoid)
 
     def settlement_distance(self, tile):
         known = self.board.settlements[1]

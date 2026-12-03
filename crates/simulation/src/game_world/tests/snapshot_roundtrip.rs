@@ -7,13 +7,14 @@ use crate::game_world::tests::economy::fixture::flat_fixture;
 use aoe_core::TileCoord;
 use aoe_map::ResourceKind;
 
+#[path = "snapshot_roundtrip/bulk.rs"]
+mod bulk;
 #[path = "snapshot_roundtrip/compat.rs"]
 mod compat;
 #[path = "snapshot_roundtrip/fog.rs"]
 mod fog;
 #[path = "snapshot_roundtrip/general.rs"]
 mod general;
-
 pub(super) fn flat() -> (GameWorld, TileCoord) {
     let (package, pages, water) = flat_fixture(false);
     let generator = package
@@ -67,8 +68,8 @@ fn view(world: &GameWorld) -> String {
             b.hp,
             b.work_done,
             b.work_total,
-            b.training_queue.len(),
-            b.research
+            b.production_queue.len(),
+            b.research_head()
         );
     }
     text
@@ -336,71 +337,43 @@ fn an_animal_under_a_later_foundation_is_put_beside_it_on_load() {
     );
 }
 
-/// A save holds reference ticks: a game saved at 20 Hz resumes at 10 Hz at
-/// the same game time, its training as far along, and saves back the same.
 #[test]
-fn a_save_resumes_at_the_same_game_time_at_another_rate() {
-    let (mut saved, start) = flat();
-    saved.initialize_village(PlayerId(0), start).unwrap();
-    let center = saved.buildings().next().unwrap().id;
-    saved
-        .issue_train(PlayerId(0), center, crate::UnitKind::Villager)
-        .unwrap();
-    // A foundation, whose construction work is priced in world ticks.
-    let at = saved.building(center).unwrap().footprint.min;
-    let foundation = (6..30)
-        .find_map(|d| {
-            let rect = aoe_core::TileRect::from_xywh(at.x + d, at.y + d, 2, 2);
-            saved
-                .insert_building(PlayerId(0), crate::BuildingKind::House, rect, false)
-                .ok()
-        })
-        .expect("room for a house");
-    for _ in 0..100 {
-        saved.advance();
-    }
-    // A unit hit ten ticks before the save.
-    let hit = saved.units[0].state.id;
-    saved.units[0].state.last_hit = Some(crate::game_world::HitRecord {
-        attacker: hit,
-        tick: aoe_core::Tick(saved.tick().0 - 10),
-    });
-    assert_eq!(saved.config().tick_hz, 20);
-    let snapshot = saved.snapshot([0; 32]).unwrap();
+fn route_failure_issuer_survives_queueing_but_is_unknown_after_restore() {
+    use crate::OrderIssuer;
+
+    let (mut live, _) = flat();
+    let origin = TileCoord::new(20, 20);
+    let target = TileCoord::new(120, 20);
+    let position = |tile| WorldPosition::from_tile_center(tile).unwrap();
+    let id = live.spawn_unit(PlayerId(0), position(origin)).unwrap();
+    live.fast_route_budget = Some(0);
+    assert_eq!(
+        live.with_order_issuer(OrderIssuer::RustAi, |w| w.issue_move(id, position(target))),
+        Ok(true)
+    );
+    let snapshot = live.snapshot([0; 32]).unwrap();
     let (mut restored, _) = flat();
-    restored.config = crate::movement_speed::cavalry_config(aoe_core::WorldConfig {
-        tick_hz: 10,
-        ..restored.config
-    });
+    restored.fast_route_budget = Some(0);
     restored
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
-    assert_eq!(restored.tick().0 * 2, saved.tick().0);
-    let work = |w: &GameWorld| {
-        let b = w.building(foundation).unwrap();
-        (b.work_done, b.work_total)
-    };
-    assert_eq!(
-        work(&restored).1 * 2,
-        work(&saved).1,
-        "the same game time to build"
-    );
-    assert_eq!(work(&restored).0 * 2, work(&saved).0);
-    let hit_at = |w: &GameWorld| w.unit(hit).unwrap().last_hit.unwrap().tick.0;
-    assert_eq!(
-        restored.tick().0 - hit_at(&restored),
-        5,
-        "ten ticks at 20 Hz"
-    );
-    let entry = |w: &GameWorld| w.building(center).unwrap().training_queue[0];
-    let (before, after) = (entry(&saved), entry(&restored));
-    assert_eq!(after.total_ticks * 2, before.total_ticks);
-    assert_eq!(after.progress_ticks * 2, before.progress_ticks);
-    let again = restored.snapshot([0; 32]).unwrap();
-    assert_eq!(again.tick, snapshot.tick);
-    let queue = |s: &WorldSnapshot| {
-        let b = s.buildings.iter().find(|b| b.id == center).unwrap();
-        b.training_queue.clone()
-    };
-    assert_eq!(queue(&again), queue(&snapshot));
+
+    for (world, expected) in [
+        (&mut live, [0, 0, 0, 0, 0, 0, 0, 1, 0]),
+        (&mut restored, [0, 0, 0, 0, 0, 0, 0, 0, 1]),
+    ] {
+        let index = world.lookup[&id];
+        assert!(world.waiting_for_route(index));
+        // Exhaust the planner on its next poll without changing the queued order.
+        world.store_planner(index, Some(aoe_map::RoutePlanner::new(origin, target, 0)));
+        world.with_order_issuer(OrderIssuer::General, |w| w.advance());
+        assert_eq!(
+            world.movement_failure(id),
+            Some(GameWorldError::PathBudgetExceeded)
+        );
+        assert_eq!(
+            world.order_route_failures().map(|(_, count)| count),
+            expected
+        );
+    }
 }

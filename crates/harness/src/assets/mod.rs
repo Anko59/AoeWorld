@@ -1,5 +1,6 @@
 //! `aoe-harness assets`: inspect, import and verify the local asset packs.
 mod dat_table;
+mod de_civ;
 #[path = "tests/makefile.rs"]
 #[cfg(test)]
 mod makefile_tests;
@@ -37,6 +38,19 @@ pub(crate) enum AssetCommand {
         #[arg(long)]
         de: Option<PathBuf>,
     },
+    /// Generate a private DE civilisation roster and Franks rule comparison.
+    DeCivRoster {
+        install: PathBuf,
+    },
+    /// Generate the private base civilisation rules and emblems used by skirmish.
+    DeCivilisations {
+        install: PathBuf,
+    },
+    /// Attach the private civilisation animation category to a local asset pack.
+    DeCivilisationsArt {
+        install: PathBuf,
+        base: PathBuf,
+    },
     /// Imports DAT units and buildings from a Definitive Edition install.
     ImportDe {
         install: PathBuf,
@@ -72,6 +86,9 @@ pub(crate) fn browser_shaders() -> impl Iterator<Item = (&'static str, &'static 
 
 pub(crate) fn run(command: AssetCommand) -> Result<(), Box<dyn std::error::Error>> {
     match command {
+        AssetCommand::DeCivRoster { install } => de_civ::run(&install, false)?,
+        AssetCommand::DeCivilisations { install } => de_civ::run(&install, true)?,
+        AssetCommand::DeCivilisationsArt { install, base } => de_civ::art(&install, &base)?,
         AssetCommand::UnitTable { install } => aoe_assets::de::unit_catalog::generate(&install)?,
         AssetCommand::BrowserShaders => {
             let actors: Vec<_> = aoe_assets::catalog::units::SPRITES

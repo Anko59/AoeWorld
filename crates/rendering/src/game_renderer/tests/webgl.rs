@@ -21,6 +21,18 @@ mod species_pixels;
 mod tiling_pixels;
 
 #[wasm_bindgen_test]
+fn webgl_foot_order_keeps_each_body_behind_its_world_occluders() {
+    use crate::web::tests::occlusion::{BACK, BLOCKER, FRONT, foot_order_scene};
+
+    let (atlas, mut sprites) = foot_order_scene();
+    let (canvas, mut renderer) = target(&atlas);
+    render(&mut renderer, &mut sprites);
+    assert_pixel(&canvas, 64, 64, FRONT);
+    assert_pixel(&canvas, 80, 64, BACK);
+    assert_pixel(&canvas, 96, 64, BLOCKER);
+}
+
+#[wasm_bindgen_test]
 fn webgl_backing_axis_limit_and_zero_size_never_report_a_presented_frame() {
     let (canvas, mut renderer) = target(&atlas(&[]));
     assert!(renderer.resize(4097, 1).is_err());
@@ -242,7 +254,7 @@ fn target(atlas: &[u8]) -> (HtmlCanvasElement, WebGlRenderer) {
 
 // A macrotask lets WebDriver scrape output and the browser process context-loss
 // events; resolving a Promise immediately would only yield to microtasks.
-async fn browser_turn() {
+pub(super) async fn browser_turn() {
     use std::{cell::Cell, rc::Rc, task::Poll};
     let done = Rc::new(Cell::new(false));
     let mut scheduled = false;

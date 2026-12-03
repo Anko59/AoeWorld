@@ -16,7 +16,10 @@ import { pressureProof } from "./pressure.js";
 import { townCenterProof } from "./town-center.js";
 import { imperialArtProof } from "./imperial/art.js";
 import { startupProof } from "./imperial/startup.js";
-import { skirmishStartupProof } from "./imperial/skirmish-startup.js";
+import {
+  skirmishStartupProof,
+  type StartupProofOptions,
+} from "./imperial/skirmish-startup.js";
 import { centerVillage } from "../village/fixtures/resources.js";
 import { barriersProof } from "./barriers/proof.js";
 
@@ -36,6 +39,7 @@ test("local original panel proof with real selection and training", async ({
         arenaToken?: string;
         side?: "before" | "after";
         agesOnly?: boolean;
+        startup?: StartupProofOptions;
       },
     () => null,
   );
@@ -53,6 +57,9 @@ test("local original panel proof with real selection and training", async ({
   expect(url.hostname).toBe("127.0.0.1");
   expect(url.protocol).toBe("http:");
   expect(["8080", "8081", "8097"]).not.toContain(url.port);
+  if (config.phase.startsWith("skirmish-startup-")) {
+    expect(Number(url.port)).toBeLessThan(8116);
+  }
   const health = await page.request.get(`${config.url}health`);
   expect(health.ok()).toBe(true);
   if (config.phase === "barriers") {
@@ -67,8 +74,13 @@ test("local original panel proof with real selection and training", async ({
     return;
   }
   if (config.phase.startsWith("skirmish-startup-")) {
-    test.setTimeout(600_000);
-    await skirmishStartupProof(page, config.url, config.phase.slice(17));
+    test.setTimeout((config.startup?.timeoutMs ?? 300_000) + 300_000);
+    await skirmishStartupProof(
+      page,
+      config.url,
+      config.phase.slice(17),
+      config.startup,
+    );
     return;
   }
   if (config.phase === "imperial-load-compare") {
@@ -246,6 +258,6 @@ test("local original panel proof with real selection and training", async ({
     timeout: 85_000,
   });
   await page.locator("#train-villager").click();
-  await expect(page.locator("#training-queue .unit-token")).toHaveCount(1);
+  await expect(page.locator("#production-queue .unit-token")).toHaveCount(1);
   await capture("barracks-queue");
 });

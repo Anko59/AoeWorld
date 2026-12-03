@@ -28,7 +28,7 @@ pub(super) fn flat_world(width: u32) -> GameWorld {
         inland_coverage_percent: vec![0],
     };
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         MapRequest {
             requested_side_meters: u64::from(width) * 60,
             compression: Ratio::new(30, 1).unwrap(),

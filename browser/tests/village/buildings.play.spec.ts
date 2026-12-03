@@ -1,19 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { test } from "../../server.js";
 import { gameAssets } from "../game-assets.js";
 import { centerVillage } from "./fixtures/resources.js";
 
 test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
-
-async function pressCommandKey(page: Page, id: string) {
-  const button = page.locator(`#${id}`);
-  await expect(button).toBeEnabled();
-  const key = await button.getAttribute("aria-keyshortcuts");
-  if (!key) throw new Error(`Missing shortcut for ${id}`);
-  await page.locator("#scene").focus();
-  await page.keyboard.press(key.length === 1 ? key.toLowerCase() : key);
-}
 
 test("villager build menu places a House and watches authoritative completion", async ({
   page,
@@ -37,7 +28,14 @@ test("villager build menu places a House and watches authoritative completion", 
   const actors = async () =>
     JSON.parse(
       (await page.locator("#scene").getAttribute("data-actors")) ?? "[]",
-    ) as { kind: string; x: number; y: number; task?: string }[];
+    ) as {
+      id: number;
+      kind: string;
+      x: number;
+      y: number;
+      task?: string;
+      selected?: boolean;
+    }[];
   await mkdir("../.cache/client-shots", { recursive: true });
   await writeFile(
     "../.cache/client-shots/start-actors.json",
@@ -53,15 +51,23 @@ test("villager build menu places a House and watches authoritative completion", 
   ).toBe(false);
   const worker = (await actors()).find((a) => a.kind === "Villager");
   if (!worker) throw new Error("Starting villager missing");
-  const selectWorker = async (nth: number) => {
-    // Recall the original builder, even while it moves beside a foundation.
-    await page.keyboard.press(String(nth + 1));
-    await expect(page.locator("#selection-name")).toHaveText("Villager");
-  };
   // Register idle builders before construction starts. A later coordinate
   // snapshot can be stale by the time the browser dispatches a mouse click.
   const builders = (await actors()).filter((a) => a.kind === "Villager");
   expect(builders.length).toBeGreaterThanOrEqual(2);
+  const selectWorker = async (nth: number) => {
+    // Recall the original builder, even while it moves beside a foundation.
+    // Both builders are Villagers, so the label alone does not show that the
+    // recall took: wait for the builder's own id, or a menu opened now would
+    // close when the new selection arrives a frame later.
+    await page.keyboard.press(String(nth + 1));
+    await expect
+      .poll(async () =>
+        (await actors()).filter((a) => a.selected).map((a) => a.id),
+      )
+      .toEqual([builders[nth]?.id]);
+    await expect(page.locator("#selection-name")).toHaveText("Villager");
+  };
   for (const [index, builder] of builders.slice(0, 2).entries()) {
     await page.mouse.click(builder.x, builder.y);
     await expect(page.locator("#selection-name")).toHaveText("Villager");
@@ -218,13 +224,17 @@ test("villager build menu places a House and watches authoritative completion", 
   await page.screenshot({
     path: "../.cache/client-shots/constructed-village.png",
   });
-  await page.locator("#research-loom").click();
-  await expect(page.locator("#research-status")).toContainText("Loom");
-  await expect(page.locator("#stockpile-gold")).toHaveText("50");
-  await pressCommandKey(page, "cancel-research");
-  await expect(page.locator("#research-status")).toHaveText("");
+  const queue = page.locator("#production-queue");
   await page.keyboard.press("q");
-  await expect(page.locator("#training-label")).toContainText("Villager");
-  await pressCommandKey(page, "cancel-training");
-  await expect(page.locator("#training")).toBeHidden();
+  await page.locator("#research-loom").click();
+  await page.keyboard.press("q");
+  await expect(queue.getByRole("button")).toHaveCount(3);
+  await expect(page.locator("#stockpile-gold")).toHaveText("50");
+  await queue.getByRole("button", { name: "Cancel Loom" }).click();
+  await expect(queue.getByRole("button")).toHaveCount(2);
+  await expect(page.locator("#stockpile-gold")).toHaveText("100");
+  await queue.getByRole("button", { name: "Cancel Villager" }).last().click();
+  await expect(queue.getByRole("button")).toHaveCount(1);
+  await queue.getByRole("button", { name: "Cancel Villager" }).click();
+  await expect(queue).toBeHidden();
 });

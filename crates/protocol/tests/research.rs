@@ -5,7 +5,7 @@ use aoe_core::{EntityId, PlayerId, Tick, TileCoord, TileRect};
 use aoe_protocol::{
     Age, BuildingKind, CommandResult, ConstructionState, GameplayBuildingState,
     GameplayClientMessage, GameplayError, GameplayPlayerState, GameplayServerMessage, MarketPrices,
-    ResearchState, Stockpile, Tech, TrainingState, UnitKind, decode_gameplay_client,
+    ProductionKind, ProductionState, Stockpile, Tech, UnitKind, decode_gameplay_client,
     decode_gameplay_server, encode_gameplay_client, encode_gameplay_server,
 };
 
@@ -21,11 +21,13 @@ fn player(age: Age, researched: u128) -> GameplayPlayerState {
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: MarketPrices::default(),
     }
 }
 
-fn center(research: Option<ResearchState>) -> GameplayBuildingState {
+fn center(research: Option<ProductionState>) -> GameplayBuildingState {
     GameplayBuildingState {
         id: EntityId(1),
         player: PlayerId(0),
@@ -37,21 +39,21 @@ fn center(research: Option<ResearchState>) -> GameplayBuildingState {
         max_hp: 2400,
         los: 8,
         food_remaining: None,
-        training_queue: vec![],
+        production_queue: research.into_iter().collect(),
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
         bridge_span: None,
         age: aoe_protocol::Age::Dark,
-        research,
     }
 }
 
-fn loom(progress_ticks: u64, total_ticks: u64) -> Option<ResearchState> {
-    Some(ResearchState {
-        tech: Tech::Loom,
+fn loom(progress_ticks: u64, total_ticks: u64) -> Option<ProductionState> {
+    Some(ProductionState {
+        id: 1,
+        kind: ProductionKind::Technology(Tech::Loom),
         progress_ticks,
         total_ticks,
     })
@@ -100,18 +102,35 @@ fn research_orders_have_current_golden_wire_and_round_trip() {
             vec![13, 8, 1, 2],
         ),
         (
-            GameplayClientMessage::CancelResearch {
+            GameplayClientMessage::ResearchOrder {
+                sequence: 8,
+                building_id: EntityId(1),
+                tech: Tech::Imported000,
+            },
+            vec![13, 8, 1, 105],
+        ),
+        (
+            GameplayClientMessage::ResearchOrder {
+                sequence: 8,
+                building_id: EntityId(1),
+                tech: Tech::Imported021,
+            },
+            vec![13, 8, 1, 126],
+        ),
+        (
+            GameplayClientMessage::CancelProductionBatchOrder {
                 sequence: 9,
                 building_id: EntityId(1),
+                entry_id: 8,
             },
-            vec![14, 9, 1],
+            vec![14, 9, 1, 8],
         ),
     ] {
         assert_eq!(encode_gameplay_client(&message).unwrap(), bytes);
         assert_eq!(decode_gameplay_client(&bytes).unwrap(), message);
     }
-    // An unknown technology is not a message.
-    assert!(decode_gameplay_client(&[13, 7, 1, 105]).is_err());
+    // The first unassigned technology code is invalid.
+    assert!(decode_gameplay_client(&[13, 7, 1, 127]).is_err());
 }
 
 #[test]
@@ -131,8 +150,8 @@ fn research_state_has_current_golden_wire_and_round_trips() {
 const GOLDEN_TICK: &[u8] = &[
     2, 2, 9, 0, 0, 1, 0, 0, 0, 0, 0, 4, 5, 1, 5, 100, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18, 18,
-    1, 232, 7, 224, 18, 224, 18, 8, 0, 0, 1, 0, 125, 244, 3, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 10, 10, 18,
+    18, 1, 232, 7, 224, 18, 224, 18, 8, 0, 1, 1, 1, 0, 125, 244, 3, 0, 0, 0, 0, 0, 0, 0, 0,
 ];
 
 #[test]
@@ -168,13 +187,6 @@ fn inconsistent_research_state_is_refused() {
     foundation.progress_permille = 10;
     foundation.hp = 1;
     refused(tick_with(vec![], vec![foundation]));
-    let mut busy = center(loom(1, 500));
-    busy.training_queue = vec![TrainingState {
-        kind: UnitKind::Villager,
-        progress_ticks: 1,
-        total_ticks: 500,
-    }];
-    refused(tick_with(vec![], vec![busy]));
 }
 
 #[test]
@@ -186,8 +198,9 @@ fn research_and_militia_queues_require_their_production_buildings() {
     let mut barracks = center(None);
     barracks.kind = BuildingKind::Barracks;
     barracks.footprint = TileRect::new(TileCoord::new(5, 5), TileCoord::new(8, 8));
-    barracks.training_queue = vec![TrainingState {
-        kind: UnitKind::Militia,
+    barracks.production_queue = vec![ProductionState {
+        id: 1,
+        kind: ProductionKind::Unit(UnitKind::Militia),
         progress_ticks: 1,
         total_ticks: 420,
     }];
@@ -259,4 +272,33 @@ fn imperial_orders_and_age_consistency_have_current_golden_wire() {
         vec![player(Age::Castle, castle | Tech::ImperialAge.bit())],
         vec![],
     ));
+}
+
+#[test]
+fn mixed_production_round_trips_with_stable_ids_and_only_head_progress() {
+    let mut building = center(None);
+    building.production_queue = vec![
+        ProductionState {
+            id: 4,
+            kind: ProductionKind::Unit(UnitKind::Villager),
+            progress_ticks: 20,
+            total_ticks: 500,
+        },
+        ProductionState {
+            id: 7,
+            kind: ProductionKind::Technology(Tech::Loom),
+            progress_ticks: 0,
+            total_ticks: 500,
+        },
+    ];
+    let tick = tick_with(vec![], vec![building.clone()]);
+    assert_eq!(
+        decode_gameplay_server(&encode_gameplay_server(&tick).unwrap()).unwrap(),
+        tick
+    );
+    let mut advancing_tail = building.clone();
+    advancing_tail.production_queue[1].progress_ticks = 1;
+    refused(tick_with(vec![], vec![advancing_tail]));
+    building.production_queue[1].id = building.production_queue[0].id;
+    refused(tick_with(vec![], vec![building]));
 }

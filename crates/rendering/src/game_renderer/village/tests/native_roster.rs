@@ -8,6 +8,27 @@ fn sequence(art: &GameArt, count: usize) -> Vec<GameFrame> {
         })
         .collect()
 }
+
+#[wasm_bindgen_test]
+fn imported_gate_is_visible_at_its_native_hotspot_before_residency() {
+    let mut art = art();
+    let mut frame = art.village[1][0];
+    frame.size = [240.0, 80.0];
+    frame.anchor = [200.0, 30.0];
+    frame.stream = 7;
+    art.actors = vec![vec![frame]];
+    art.actor_rows = vec![1];
+    let mut gate = unit(SceneUnitKind::imported_actor(0, false, true).unwrap());
+    let camera = SceneCamera {
+        viewport: [160.0, 120.0],
+        ..camera()
+    };
+    gate.position = [2.5, -1.5];
+    assert!(crate::scene_building_visible(&art, gate, camera, 0));
+    gate.position = [4.5, -3.5];
+    assert!(!crate::scene_building_visible(&art, gate, camera, 0));
+}
+
 #[wasm_bindgen_test]
 fn navy_and_workers_preserve_every_native_direction_and_full_phase() {
     let mut art = art();
@@ -222,4 +243,106 @@ fn pose_indices_above_255_are_not_truncated_to_a_byte() {
     for n in [0_u16, 5, 100] {
         assert_ne!(SceneUnitKind::actor(256 + n), SceneUnitKind::actor(n));
     }
+}
+
+#[wasm_bindgen_test]
+fn relic_and_carrier_poses_have_distinct_native_render_slots() {
+    for (slot, kind) in [
+        (366, SceneUnitKind::RelicStand),
+        (367, SceneUnitKind::MonkWithRelicStand),
+        (368, SceneUnitKind::MonkWithRelicWalk),
+    ] {
+        assert_ne!(kind, SceneUnitKind::MonkStand);
+        assert_eq!(SceneUnitKind::actor(slot), kind);
+        assert_eq!(kind.actor_slot(), Some(usize::from(slot)));
+    }
+}
+
+#[wasm_bindgen_test]
+fn imported_actor_uses_the_ninth_facing_and_mirrors_the_opposite_heading() {
+    let mut art = art();
+    let slot = 600;
+    art.actors.resize(slot + 1, Vec::new());
+    art.actor_rows.resize(slot + 1, 1);
+    art.actor_rows[slot] = 9;
+    art.actors[slot] = sequence(&art, 9 * 3);
+    let kind = SceneUnitKind::imported_actor(slot as u16, false, false).unwrap();
+    let east = unit(kind).with_actor_frame(1 | (2 << 4));
+    let west = unit(kind).with_actor_frame(15 | (2 << 4));
+    let a = world_sprite_frames(&art, &[], &[], &[east], camera(), 0);
+    let b = world_sprite_frames(&art, &[], &[], &[west], camera(), 0);
+    assert_eq!(a.last().unwrap().1.atlas, b.last().unwrap().1.atlas);
+    assert!(a.last().unwrap().0.uv[2] > 0.0);
+    assert!(b.last().unwrap().0.uv[2] < 0.0);
+    let back = unit(kind).with_actor_frame(8 | (2 << 4));
+    let draw = world_sprite_frames(&art, &[], &[], &[back], camera(), 0);
+    assert_eq!(draw.last().unwrap().1.atlas, art.actors[slot][26].atlas);
+}
+
+#[wasm_bindgen_test]
+fn imported_building_hit_follows_the_displayed_native_cell() {
+    let mut art = art();
+    let slot = 600;
+    art.actors.resize(slot + 1, Vec::new());
+    art.actor_rows.resize(slot + 1, 1);
+    art.actors[slot] = vec![
+        GameFrame {
+            stream: 1,
+            atlas: crate::AtlasAddress::WHITE,
+            size: [96.0, 100.0],
+            anchor: [48.0, 96.0],
+        },
+        GameFrame {
+            stream: 2,
+            atlas: crate::AtlasAddress::WHITE,
+            size: [30.0, 20.0],
+            anchor: [15.0, 20.0],
+        },
+    ];
+    art.resident = vec![None; 2];
+    let building = SceneUnitKind::imported_actor(slot as u16, false, true).unwrap();
+    let overlay = SceneUnitKind::imported_actor(slot as u16, false, false).unwrap();
+    let scene = [unit(building).with_actor_frame(1 << 4)];
+    let hit = |art: &GameArt, kind, x, y| {
+        crate::scene_building_hit(
+            art,
+            unit(kind).with_actor_frame(1 << 4),
+            camera(),
+            0,
+            aoe_core::ScreenPoint { x, y },
+        )
+    };
+    assert_eq!(crate::scene_native_frames(&art, &scene, camera(), 0), [2]);
+    assert_eq!(
+        crate::scene_native_prefetch(&art, &scene, camera(), 0),
+        [1, 2]
+    );
+    assert_eq!(
+        crate::scene_native_substitutes(&art, &scene, &[], camera(), 0),
+        [(2, 0)]
+    );
+    assert!(!hit(&art, building, 400.0, 290.0), "no drawable cell");
+    art.resident[0] = Some(crate::AtlasAddress::WHITE);
+    assert!(hit(&art, building, 430.0, 230.0), "resident roof");
+    assert!(!hit(&art, building, 500.0, 230.0), "outside sprite");
+    assert!(!hit(&art, overlay, 430.0, 230.0), "damage overlay");
+    art.resident[1] = Some(crate::AtlasAddress::WHITE);
+    assert!(!hit(&art, building, 430.0, 230.0), "smaller next cell");
+    assert!(hit(&art, building, 400.0, 290.0));
+}
+
+#[wasm_bindgen_test]
+fn shelter_flag_anchor_matches_the_top_of_the_emitted_building() {
+    let art = art();
+    let camera = camera();
+    let shelter = unit(SceneUnitKind::BuildingTownCenter);
+    let drawn = world_sprite_frames(&art, &[], &[], &[shelter], camera, 0);
+    let top = drawn
+        .into_iter()
+        .map(|(sprite, _, _, _)| {
+            (1.0 - f64::from(sprite.position[1] + sprite.radius[1])) * camera.viewport[1] / 2.0
+        })
+        .reduce(f64::min);
+    assert!(top.is_some());
+    assert_eq!(crate::scene_building_top(&art, shelter, camera, 0), top);
 }

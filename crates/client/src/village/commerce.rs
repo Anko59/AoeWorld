@@ -7,14 +7,10 @@ use aoe_protocol::{
     BuildingKind, ConstructionState, GameplayBuildingState, GameplayPlayerState, UnitKind,
 };
 
-fn busy(b: &GameplayBuildingState) -> bool {
-    b.research.is_some() || !b.training_queue.is_empty()
-}
-
 /// Market id (-1 none), wood/food/stone prices, then per technology its
 /// availability code and the building that would research it (-1 none), then
 /// per unit kind (`UnitKind` order) the best availability code over all owned
-/// buildings that can train it: 1 when one could train it now, 12 when no owned
+/// buildings that can train it: 1 when one could train it now, 11 when no owned
 /// building can. One candidate per building kind keeps the research part bounded
 /// by the technology table, not by how many buildings a kingdom owns.
 pub(super) fn report(
@@ -30,8 +26,8 @@ pub(super) fn report(
         if b.player != owner || b.hp == 0 {
             continue;
         }
-        if let Some(r) = &b.research {
-            researching |= r.tech.bit();
+        for tech in b.queued_technologies() {
+            researching |= tech.bit();
         }
         if b.construction != ConstructionState::Complete {
             continue;
@@ -39,9 +35,14 @@ pub(super) fn report(
         if b.kind == BuildingKind::Market && market.is_none() {
             market = Some(b.id);
         }
-        // An idle building beats a busy one: research is refused while training.
+        // Shorter queues start research sooner.
+        if b.kind.is_imported() {
+            continue;
+        }
         let slot = &mut candidate[(b.kind as usize) & 31];
-        if (*slot).is_none_or(|c| busy(c) && !busy(b)) {
+        if (*slot)
+            .is_none_or(|c| (b.production_queue.len(), b.id) < (c.production_queue.len(), c.id))
+        {
             *slot = Some(b);
         }
     }
@@ -52,7 +53,7 @@ pub(super) fn report(
         f64::from(prices.food),
         f64::from(prices.stone),
     ];
-    for r in building_ui::content::rules().techs.iter() {
+    for r in building_ui::content::menu_rules().techs.iter() {
         let duplicate = researching & (1 << r.tech) != 0;
         match candidate[(r.building as usize) & 31] {
             Some(b) => {

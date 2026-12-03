@@ -1,15 +1,19 @@
 use super::*;
-use aoe_protocol::{GameplayServerMessage, decode_gameplay_server};
-use js_sys::Uint8Array;
+use aoe_protocol::GameplayServerMessage;
 use web_sys::{Event, MessageEvent};
 
 #[path = "network/tests.rs"]
 #[cfg(test)]
 mod tests;
 
+#[path = "network/alerts.rs"]
+pub(super) mod alerts;
 #[path = "network/lifecycle.rs"]
 mod lifecycle;
-use lifecycle::{clear_world, reconnect, record_shots};
+#[path = "network/sightings.rs"]
+mod sightings;
+pub(super) use lifecycle::merge_buildings;
+use lifecycle::{clear_world, leave_rubble, reconnect, record_shots};
 
 pub(super) struct ConnectionCallbacks {
     socket: WebSocket,
@@ -34,7 +38,7 @@ fn incoming_bytes(data: &JsValue) -> Result<Vec<u8>, &'static str> {
     if buffer.byte_length() as usize > aoe_protocol::GAMEPLAY_MAX_MESSAGE {
         return Err("protocol frame too large; reconnect required");
     }
-    Ok(Uint8Array::new(buffer).to_vec())
+    Ok(js_sys::Uint8Array::new(buffer).to_vec())
 }
 
 fn send_bytes(socket: &WebSocket, bytes: &[u8]) -> Result<(), &'static str> {
@@ -85,12 +89,12 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             let _ = old.close();
         }
         client.status = "connecting".to_owned();
+        lifecycle::set_controller_ready(&client, false);
         client.order_feedback.clear();
         client.village.pending_training.clear();
         client.village.here_orders = Default::default();
         village::construction::strategic::connection_reset(&mut client);
-        client.sent_region = None;
-        client.subscribe_after = 0.0;
+        subscription::reset(&mut client);
         client.connection_id
     };
     let opened = Rc::downgrade(&shared);
@@ -112,7 +116,6 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         }
     });
     socket.set_onopen(Some(onopen.as_ref().unchecked_ref()));
-
     let received = Rc::downgrade(&shared);
     let onmessage = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
         let Some(received) = received.upgrade() else {
@@ -130,8 +133,10 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 return;
             }
         };
-        match decode_gameplay_server(&bytes) {
+        let message = super::perf::decode_message(&bytes);
+        match message {
             Ok(GameplayServerMessage::Welcome {
+                world_id,
                 width_tiles,
                 height_tiles,
                 map_content_hash,
@@ -155,14 +160,19 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     client.focus_map_hash = None;
                 }
                 let focused = client.village.focused && !map_changed;
-                clear_world(&mut client);
+                sightings::welcome(&mut client, (world_id, primary_unit_id));
+                crate::building_ui::content::load_seat(
+                    world_id,
+                    primary_unit_id.0,
+                    super::village::building_panel::refresh_catalog,
+                );
                 client.village.focused = focused;
                 client.primary = Some(primary_unit_id);
                 client.token = Some(resume_token);
                 storage::save_token(Some(resume_token));
+                lifecycle::set_controller_ready(&client, true);
                 client.status = "connected".to_owned();
-                // A new connection clears connection errors; an order rejection
-                // stays until the next order rather than the next snapshot.
+                // Clear connection errors on Welcome and order errors on the next order.
                 client.last_error = None;
                 resize(&mut client);
                 capture::world_received(&mut client, map_changed);
@@ -178,6 +188,22 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     client.village.holdings = shapes;
                     client.village.holdings_complete = complete;
                 }
+            }
+            Ok(GameplayServerMessage::OfficeZone {
+                office,
+                vassal,
+                start,
+                complete,
+                chunks,
+            }) => {
+                village::steward::receive_zone(
+                    &mut client,
+                    office,
+                    vassal,
+                    start,
+                    complete,
+                    chunks,
+                );
             }
             Ok(GameplayServerMessage::MoveQueues {
                 revision,
@@ -195,6 +221,8 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 players,
                 buildings,
             }) if revision >= client.revision => {
+                #[cfg(feature = "frame-bench")]
+                let _apply = perf::Scope::new(46);
                 if !client.presentation.receive(tick.0, now()) {
                     return;
                 }
@@ -226,6 +254,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 let Client { units, village, .. } = &mut *client;
                 for unit in units.values() {
                     village.remember_idle(owner, unit);
+                    village.remember_prey(owner, unit);
                 }
                 client.village.rubble.retain(|(_, until)| *until > tick.0);
                 map::scene::replace_buildings(&mut client, buildings);
@@ -244,7 +273,9 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     ..
                 } = &mut *client;
                 selected.units.retain(|id| {
-                    units.contains_key(id) || village.animals.iter().any(|a| a.id == *id)
+                    units.contains_key(id)
+                        || village.animals.iter().any(|a| a.id == *id)
+                        || village.knows_ground_relic(*id)
                 });
             }
             Ok(GameplayServerMessage::Snapshot { .. }) => {}
@@ -260,6 +291,13 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 if !client.presentation.receive(tick.0, now()) {
                     return;
                 }
+                alerts::tell(
+                    &client,
+                    tick.0,
+                    &changed_units,
+                    &changed_buildings,
+                    &building_removals,
+                );
                 client.village.tick = tick.0;
                 client.village.pending_training.observe(tick.0);
                 for player in changed_players {
@@ -277,20 +315,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                         reconnect(&mut client, "protocol error; reconnect required");
                         return;
                     };
-                    for id in building_removals {
-                        let retained = &client.village.buildings;
-                        if let Ok(index) = retained.binary_search_by_key(&id, |b| b.id) {
-                            let b = &retained[index];
-                            if client.village.rubble.len() < aoe_protocol::MAX_ECONOMY_BUILDINGS
-                                && (b.kind != aoe_protocol::BuildingKind::Farm
-                                    || b.food_remaining.is_some_and(|food| food > 0))
-                            {
-                                let life = map::scene::rubble_ticks(&client, b);
-                                let b = b.clone();
-                                client.village.rubble.push((b, tick.0.saturating_add(life)));
-                            }
-                        }
-                    }
+                    leave_rubble(&mut client, &building_removals, tick.0);
                     village::production::refresh_changed_queue(&mut client, &changed_buildings);
                     map::scene::replace_buildings(&mut client, buildings);
                 }
@@ -337,8 +362,9 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
                 super::map::fog::minimap(&client, &state);
                 let was_disabled = client.fog.disabled();
-                if client.fog.apply(state) {
-                    client.rendered_frame.clear();
+                let Client { village, fog, .. } = &mut *client;
+                if sightings::sync_fog(village, fog, state) {
+                    client.rendered_frame.invalidate();
                     if was_disabled != client.fog.disabled() {
                         client.terrain_scene.borrow_mut().take();
                     }
@@ -357,38 +383,23 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     let hz = client.config.tick_hz;
                     record_shots(&mut client.village, &projectiles, tick.0, hz);
                     client.village.projectiles = projectiles;
-                    client.rendered_frame.clear();
+                    client.rendered_frame.invalidate();
                 }
             }
+            Ok(GameplayServerMessage::Diplomacy(view)) if view.revision == client.revision => {
+                village::diplomacy::sync(&mut client, view);
+            }
+            Ok(GameplayServerMessage::Relics(view)) if view.revision == client.revision => {
+                village::relics::sync(&mut client, view);
+            }
+            // A camera request advances the revision while the prior view drains.
+            Ok(GameplayServerMessage::Diplomacy(_) | GameplayServerMessage::Relics(_)) => {}
             Ok(GameplayServerMessage::WildlifeState {
                 revision,
                 tick,
                 animals,
             }) => {
-                if revision == client.revision && tick.0 >= client.village.wildlife_tick {
-                    let _ = client
-                        .canvas
-                        .set_attribute("data-animals", &animals.len().to_string());
-                    let _ = client.canvas.set_attribute(
-                        "data-wolves",
-                        &animals
-                            .iter()
-                            .filter(|a| a.kind == aoe_protocol::AnimalKind::Wolf)
-                            .count()
-                            .to_string(),
-                    );
-                    client.village.wildlife_tick = tick.0;
-                    client.village.animals = animals;
-                    let Client {
-                        units,
-                        selected,
-                        village,
-                        ..
-                    } = &mut *client;
-                    selected.units.retain(|id| {
-                        units.contains_key(id) || village.animals.iter().any(|a| a.id == *id)
-                    });
-                }
+                sightings::sync_animals(&mut client, revision, tick, animals);
             }
             Ok(GameplayServerMessage::WorldReset { .. }) => {
                 client.order_feedback.clear();
@@ -401,8 +412,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     client.focus_map_hash = None;
                 }
                 client.camera.focus_elevation_meters = 0.0;
-                client.token = None;
-                storage::save_token(None);
+                lifecycle::forget_session(&mut client);
                 controls::map_changed(None);
                 client.status = "map changed; reconnecting".to_owned();
             }
@@ -413,6 +423,7 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             }) => {
                 village::construction::strategic::acknowledge(&mut client, sequence, result);
                 village::production::here::acknowledge(&mut client, sequence, result);
+                village::diplomacy::acknowledge(&mut client, sequence, result);
                 let observed = client.village.tick;
                 client.village.pending_training.acknowledge(
                     sequence,
@@ -428,6 +439,10 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     client.last_error = Some(client.status.clone());
                 }
             }
+            Ok(GameplayServerMessage::SubscriptionRejected {
+                revision,
+                code: 413,
+            }) => subscription::refuse_over_limit(&mut client, revision),
             Ok(GameplayServerMessage::Error { code: 429, .. }) => {
                 retry_refused_view(&mut client, now());
             }
@@ -450,8 +465,6 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let client = &mut *closed.borrow_mut();
         if client.connection_id == id {
             lifecycle::record_close(client, &event);
-            client.status = "reconnecting".to_owned();
-            client.socket = None;
         }
     });
     socket.set_onclose(Some(onclose.as_ref().unchecked_ref()));
@@ -462,35 +475,4 @@ pub(super) fn connect(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         _onclose: onclose,
     });
     Ok(())
-}
-
-pub(super) fn merge_buildings(
-    retained: &[aoe_protocol::GameplayBuildingState],
-    changed: &[aoe_protocol::GameplayBuildingState],
-    removals: &[aoe_core::EntityId],
-) -> Option<Vec<aoe_protocol::GameplayBuildingState>> {
-    // All three wire lists are ordered by ID. Walk them once without building
-    // a second map of the entire kingdom for each group of changed sites.
-    let mut retained = retained.iter().peekable();
-    let mut changed = changed.iter().peekable();
-    let mut removals = removals.iter().copied().peekable();
-    let mut merged = Vec::with_capacity(retained.len().max(changed.len()));
-    while let Some(id) = retained
-        .peek()
-        .map(|b| b.id)
-        .into_iter()
-        .chain(changed.peek().map(|b| b.id))
-        .min()
-    {
-        let old = retained.next_if(|b| b.id == id);
-        while removals.next_if(|removed| *removed < id).is_some() {}
-        let removed = removals.next_if_eq(&id).is_some();
-        if let Some(building) = changed.next_if(|b| b.id == id).or(old.filter(|_| !removed)) {
-            if merged.len() == aoe_protocol::MAX_RETAINED_BUILDINGS {
-                return None;
-            }
-            merged.push(building.clone());
-        }
-    }
-    Some(merged)
 }

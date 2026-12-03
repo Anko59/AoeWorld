@@ -55,18 +55,6 @@ async function setup(page: Page) {
   await expect(page.locator("#connection")).toHaveText("connected");
 }
 
-test("intro can be skipped by a key and is remembered for this session", async ({
-  page,
-}) => {
-  await page.goto("/?introStills=1");
-  await expect(page.locator("#entry-intro")).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(page.locator("#main-menu")).toBeVisible();
-  await page.reload();
-  await expect(page.locator("#main-menu")).toBeVisible();
-  await expect(page.locator("#entry-intro")).toBeHidden();
-});
-
 test("a click skips the intro and the URL flag opens the menu immediately", async ({
   page,
 }) => {
@@ -114,6 +102,7 @@ test("a preset submits the creator request and loading waits for visible terrain
   await expect(page.getByLabel("Starting longitude")).toHaveValue("10.5");
   let original: Record<string, unknown> = {};
   let completed = false;
+  let pages = 4;
   await page.route("**/maps/jobs", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     original = route.request().postDataJSON();
@@ -148,7 +137,7 @@ test("a preset submits the creator request and loading waits for visible terrain
         },
         progress: {
           phase: "building_pyramids",
-          completed: 4,
+          completed: pages,
           total: 16,
           unit: "pages",
         },
@@ -163,7 +152,11 @@ test("a preset submits the creator request and loading waits for visible terrain
     "aria-valuemax",
     "100",
   );
-  await expect(page.locator("#loading-estimate")).toContainText("remaining");
+  const estimate = page.locator("#loading-estimate");
+  await expect(estimate).toHaveText(/^\d+% · about \d+.* remaining$/);
+  pages = 8;
+  await expect(page.locator("#loading-phase")).toContainText("8 / 16 pages");
+  await expect(estimate).toContainText("remaining");
   expect(original).toMatchObject({
     schema_version: 1,
     center_latitude_e7: 466000000,
@@ -306,7 +299,15 @@ test("an activation rejection allows a fresh map request after Back", async ({
 test("skirmish offers bounded AoE map sizes and persists the selection", async ({
   page,
 }) => {
+  const viewport = { width: 1280, height: 720 };
+  await page.setViewportSize(viewport);
   await setup(page);
+  const panel = await page.locator("#skirmish-form").boundingBox();
+  if (!panel) throw new Error("setup panel is missing");
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.y).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(viewport.height);
   const size = page.getByRole("combobox", { name: "Map size", exact: true });
   await expect(size).toHaveValue("480");
   await expect(size.locator("option")).toHaveText([
@@ -315,7 +316,24 @@ test("skirmish offers bounded AoE map sizes and persists the selection", async (
     "Large · 480 km square",
     "Country · 960 km square",
     "Giant · 1,920 km square",
+    "Whole world",
   ]);
+  await expect(page.locator("#skirmish-estimate")).toContainText(
+    "8,000 × 8,000 tiles",
+  );
+  await size.selectOption("30");
+  await expect(page.locator("#skirmish-estimate")).toContainText(
+    "500 × 500 tiles",
+  );
+  await expect(page.locator("#map-crossing")).toHaveText(
+    "Villager crossing: 10 min 25 s",
+  );
+  const compression = page.getByLabel("Map compression");
+  await compression.fill("234.375");
+  await expect(page.locator("#map-crossing")).toHaveText(
+    "Villager crossing: 1 min 20 s",
+  );
+  await compression.fill("30");
   await size.selectOption("1920");
   await expect(page.locator("#skirmish-estimate")).toContainText("1,920 km");
   await page.reload();

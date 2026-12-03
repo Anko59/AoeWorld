@@ -1,25 +1,25 @@
 use super::*;
 
 #[test]
-fn preflight_runs_the_wasm_size_check_for_client_changes_not_docs() {
+fn preflight_leaves_the_wasm_build_and_size_cap_to_ci() {
     let registry = registry();
     let plan = |changed: &str| {
         let impact = registry.classify(&paths(&[changed]));
         registry.plan(Cadence::Preflight, &impact.suites).unwrap()
     };
-    let client = plan("crates/client/src/lib.rs");
-    assert!(client.gates.contains(&"perf-wasm-size".into()));
+    // The cap compares with the same baseline as perf-bundle, which CI runs on the pull request
+    // (docs/performance.md); `make perf-wasm-cap` stays for an agent who changed the client.
+    for changed in ["crates/client/src/lib.rs", "docs/testing.md"] {
+        let plan = plan(changed);
+        for gate in ["build-wasm", "perf-wasm-size", "perf-wasm-cap"] {
+            assert!(!plan.gates.contains(&gate.into()), "{changed}: {gate}");
+        }
+    }
+    let impact = registry.classify(&paths(&["crates/client/src/lib.rs"]));
+    let pr = registry.plan(Cadence::Pr, &impact.suites).unwrap();
     let (wasm, size) = (
-        client.gates.iter().position(|g| g == "build-wasm"),
-        client.gates.iter().position(|g| g == "perf-wasm-size"),
+        pr.gates.iter().position(|g| g == "build-wasm"),
+        pr.gates.iter().position(|g| g == "perf-wasm-size"),
     );
-    assert!(wasm < size);
-    // The cap check is its own gate after the measurement, so perf-wasm-size
-    // stays a measurement that perf-baseline-propose can run over the cap.
-    let cap = client.gates.iter().position(|g| g == "perf-wasm-cap");
-    assert!(cap.is_some() && size < cap, "{:?}", client.gates);
-    let docs = plan("docs/testing.md");
-    assert!(!docs.gates.contains(&"perf-wasm-size".into()));
-    assert!(!docs.gates.contains(&"perf-wasm-cap".into()));
-    assert!(docs.gates.contains(&"build-wasm".into()));
+    assert!(wasm.is_some() && wasm < size, "{:?}", pr.gates);
 }

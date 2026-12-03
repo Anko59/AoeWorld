@@ -10,8 +10,25 @@ use std::{
     path::Path,
     sync::Arc,
 };
+pub(crate) mod counter;
 mod timing;
 pub use timing::Timing;
+
+/// Whether this host gives the replay a hardware instruction counter; `Err` says why not. Without
+/// one a replay can still play and time its ticks (`ReplayCounting::Uncounted`).
+pub fn instruction_counter() -> std::result::Result<(), String> {
+    counter::pinned()
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
+/// How a replay counts instructions: with the hardware counter, which must open on every tick
+/// (any failure stops the replay), or not at all, every count zero.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplayCounting {
+    Hardware,
+    Uncounted,
+}
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -161,7 +178,7 @@ impl GameplayService {
     }
     pub(super) fn record_inputs(
         &self,
-        pending: &[(u64, PlayerId, super::PendingCommand)],
+        pending: &[super::tick::IntakeOrder],
     ) -> Option<Vec<RecordedCommand>> {
         self.recording
             .lock()
@@ -171,9 +188,9 @@ impl GameplayService {
             .map(|_| {
                 pending
                     .iter()
-                    .map(|(_, player, command)| RecordedCommand {
-                        player: *player,
-                        action: command.action.clone(),
+                    .map(|order| RecordedCommand {
+                        player: order.player,
+                        action: order.command.action.clone(),
                     })
                     .collect()
             })
@@ -207,10 +224,19 @@ impl GameplayService {
     pub async fn replay_step(
         &self,
         tick: &RecordedTick,
+        counting: ReplayCounting,
         measured: &mut dyn FnMut(Timing),
     ) -> Result<[u8; 32]> {
-        self.replay_step_using(tick, measured, timing::Probe::open)
-            .await
+        match counting {
+            ReplayCounting::Hardware => {
+                self.replay_step_using(tick, measured, timing::Probe::open)
+                    .await
+            }
+            ReplayCounting::Uncounted => {
+                self.replay_step_using(tick, measured, timing::Probe::uncounted)
+                    .await
+            }
+        }
     }
     async fn replay_step_using(
         &self,

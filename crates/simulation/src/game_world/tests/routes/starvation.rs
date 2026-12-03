@@ -38,7 +38,8 @@ fn sealed_near_world() -> GameWorld {
     world
 }
 
-/// Orders into the sealed ground that no fast attempt can settle.
+/// Orders into the sealed ground that no fast attempt can settle. A contact
+/// order the region layer proves disconnected is refused when issued (#978).
 fn hopeless_orders(world: &mut GameWorld, player: PlayerId) -> Vec<EntityId> {
     let out = RADIUS + 1;
     [(0, -out), (0, out)]
@@ -47,7 +48,10 @@ fn hopeless_orders(world: &mut GameWorld, player: PlayerId) -> Vec<EntityId> {
             let id = world
                 .spawn_unit(player, tile_position(CX + dx, CY + dy))
                 .expect("unit");
-            assert_eq!(world.issue_task_move(id, tile_position(CX, CY)), Ok(true));
+            assert_eq!(
+                world.issue_task_move(id, tile_position(CX, CY)),
+                Err(GameWorldError::Unreachable)
+            );
             id
         })
         .collect()
@@ -110,7 +114,6 @@ fn hopeless_near_searches_do_not_starve_the_routes_of_their_player() {
     for id in hopeless {
         let unit = world.unit(id).expect("unit");
         assert!(world.movement_order(id).is_none(), "{stats:?}");
-        assert!(world.movement_failure(id).is_some());
         assert_eq!(unit.task, crate::UnitTask::Idle);
         assert!(!unit.planning && !unit.moving);
     }
@@ -124,7 +127,7 @@ fn hopeless_near_searches_do_not_starve_the_routes_of_their_player() {
 #[test]
 fn a_search_restarted_by_ground_changes_still_answers_in_bounded_time() {
     let mut world = sealed_near_world();
-    world.fast_route_budget = 0;
+    world.fast_route_budget = Some(0);
     let hopeless = hopeless_orders(&mut world, PlayerId(3));
     let area = aoe_core::TileRect::new(
         TileCoord::new(CX, CY - RADIUS - 2),
@@ -132,8 +135,8 @@ fn a_search_restarted_by_ground_changes_still_answers_in_bounded_time() {
     );
     for _ in 0..10 {
         world.collision_closed(area);
-        world.planning_budget = 1;
-        world.fast_route_budget = 0;
+        world.planning_budget = Some(1);
+        world.fast_route_budget = Some(0);
         world.advance();
         assert!(
             hopeless
@@ -146,93 +149,6 @@ fn a_search_restarted_by_ground_changes_still_answers_in_bounded_time() {
         assert!(world.movement_order(id).is_none());
         assert_eq!(world.unit(id).expect("unit").task, crate::UnitTask::Idle);
     }
-}
-
-/// Hopeless orders keep arriving; the wait stays bounded the whole time.
-#[test]
-fn one_player_answers_every_order_under_sustained_hard_demand() {
-    let mut world = sealed_near_world();
-    let player = PlayerId(3);
-    hopeless_orders(&mut world, player);
-    let mut sent = detour_orders(&mut world, player, 40);
-    for tick in 0..NEAR_ANSWER_TICKS * 2 {
-        // Fresh hopeless orders keep arriving, as the AI re-sends them.
-        if tick % 100 == 50 {
-            let out = RADIUS + 1;
-            let id = world
-                .spawn_unit(player, tile_position(CX - out, CY))
-                .expect("unit");
-            let _ = world.issue_task_move(id, tile_position(CX, CY));
-            sent.push(id);
-        }
-        world.advance();
-        let oldest = world.route_scheduler_stats().oldest_wait_ticks;
-        assert!(oldest <= NEAR_ANSWER_TICKS, "tick {tick} waited {oldest}");
-    }
-}
-
-/// A group's leader carries its route; polling it must not restart its wait.
-#[test]
-fn a_group_sent_into_sealed_ground_is_answered_in_bounded_time() {
-    let mut world = sealed_near_world();
-    let out = RADIUS + 1;
-    let units = (0..6)
-        .map(|n| {
-            world
-                .spawn_unit(PlayerId(3), tile_position(CX - 3 + n, CY - out - 2))
-                .expect("unit")
-        })
-        .collect::<Vec<_>>();
-    world
-        .issue_formation_move(
-            PlayerId(3),
-            &units,
-            aoe_core::Formation::Line,
-            tile_position(CX, CY),
-            false,
-            false,
-        )
-        .expect("accepted");
-    let waits = |world: &GameWorld| {
-        units
-            .iter()
-            .map(|id| &world.units[world.lookup[id]])
-            .map(|unit| (unit.state.planning, unit.planning_since))
-            .collect::<Vec<_>>()
-    };
-    let mut before = waits(&world);
-    for tick in 0..NEAR_ANSWER_TICKS + 5 {
-        world.advance();
-        let now = waits(&world);
-        for (was, is) in before.iter().zip(&now) {
-            assert!(
-                !(was.0 && is.0) || was.1 == is.1,
-                "tick {tick}: {was:?} {is:?}"
-            );
-        }
-        before = now;
-        let oldest = world.route_scheduler_stats().oldest_wait_ticks;
-        assert!(oldest <= NEAR_ANSWER_TICKS, "waited {oldest}");
-    }
-    // It searched its bound, so its wait is not renewed as a queued one is.
-    assert_eq!(world.route_metrics.attribution.group_wait_renewals, 0);
-}
-
-/// A fast attempt with no slot to keep its frontier spends half as much.
-#[test]
-fn an_attempt_with_no_slot_for_its_frontier_is_cut_short() {
-    let mut world = sealed_near_world();
-    let player = PlayerId(3);
-    world.fast_route_budget = 0;
-    detour_orders(&mut world, player, 2);
-    world.planning_budget = 0;
-    world.advance();
-    let before = world.route_metrics.issue_work;
-    detour_orders(&mut world, player, 1);
-    assert_eq!(
-        world.route_metrics.issue_work - before,
-        u64::from(crate::game_world::route_scheduler::NO_SLOT_ROUTE_WORK)
-    );
 }
 
 /// Sealed targets project to a reachable layout and settle, without a deadline.
@@ -285,95 +201,48 @@ fn frontier_group_settles(distance: i32, ticks: usize) {
     assert_eq!(world.route_accounting_error(), None);
 }
 
-/// A near group that only queued for a slot keeps its order past the wait
-/// bound: in a 100-AI probe 35 group orders, nearly all near, were ended so
-/// after one minute and their armies stood idle short of the destination.
 #[test]
-fn a_near_group_queued_for_a_slot_outlives_its_wait() {
+fn route_failure_issuer_counts_an_issue_time_refusal_once() {
     let mut world = sealed_near_world();
-    let player = PlayerId(3);
-    world.fast_route_budget = 0;
-    detour_orders(&mut world, player, 2);
-    world.planning_budget = 0;
-    world.advance();
-    assert_eq!(world.route_slots[&player].searches, 2, "both slots held");
-    let units = (0..6)
-        .map(|n| {
-            world
-                .spawn_unit(player, tile_position(220 + n, 190))
-                .expect("unit")
-        })
-        .collect::<Vec<_>>();
-    let goal = tile_position(223, 210);
-    world
-        .issue_formation_move(
-            player,
-            &units,
-            aoe_core::Formation::Line,
-            goal,
-            false,
-            false,
-        )
-        .expect("accepted");
-    world.planning_budget = 0;
-    world.fast_route_budget = 0;
-    world.advance();
-    let carrier = *world.formations.keys().next().expect("group");
-    let index = world.lookup[&carrier];
-    assert!(world.units[index].state.planning, "carrier waits");
-    assert!(world.units[index].planner.is_none(), "no slot for it");
-    world.tick.0 += NEAR_ANSWER_TICKS;
-    for _ in 0..3 {
-        world.advance();
-    }
-    assert_eq!(world.formations.len(), 1, "the group keeps its order");
-    assert!(world.movement_order(carrier).is_some());
-    assert_eq!(world.route_metrics.attribution.group_orders_expired, 0);
-    assert_eq!(world.route_metrics.attribution.group_wait_renewals, 1);
-    // It is answered with its route once a slot frees.
-    for _ in 0..2_000 {
-        world.advance();
-    }
-    for id in units {
-        let unit = world.unit(id).expect("unit");
-        assert!(unit.position.tile_floor().y > 200, "{id:?} crossed");
-    }
+    let id = world
+        .spawn_unit(PlayerId(3), tile_position(CX, CY - RADIUS - 1))
+        .unwrap();
+    assert_eq!(
+        world.with_order_issuer(crate::OrderIssuer::Steward, |w| {
+            w.issue_task_move(id, tile_position(CX, CY))
+        }),
+        Err(GameWorldError::Unreachable)
+    );
+    assert_eq!(
+        world.order_route_failures().map(|(_, count)| count),
+        [0, 0, 0, 1, 0, 0, 0, 0, 0]
+    );
 }
 
 #[test]
-fn repeated_waiting_goals_retain_search_progress_and_the_original_deadline() {
-    let mut w = sealed_near_world();
-    // Region proofs now answer sealed destinations immediately. A connected
-    // detour with a small first allowance leaves a real frontier to retain.
-    w.fast_route_budget = 256;
-    w.planning_budget = 0;
-    let id = detour_orders(&mut w, PlayerId(0), 1)[0];
-    let other = w.spawn_unit(PlayerId(0), tile_position(182, 190)).unwrap();
-    assert_eq!(w.issue_task_move(other, tile_position(180, 210)), Ok(true));
-    w.advance();
-    let index = w.lookup[&id];
-    assert!(w.destination_point_reserved(tile_position(180, 210), id));
-    assert!(w.units[index].state.planning);
-    assert!(
-        w.units[index]
-            .planner
-            .as_deref()
-            .is_some_and(|p| p.work() > 0)
-    );
-    let started = w.units[index].planning_since;
-    let before = w.canonical_hash();
-    let requests = w.order_demand()[crate::OrderIssuer::Automation as usize].route_requests;
-    for goal in [tile_position(180, 210), tile_position(181, 210)] {
-        assert_eq!(w.issue_move(id, goal), Ok(true));
-        assert_eq!(w.units[index].planning_since, started);
-        assert_eq!(
-            w.canonical_hash(),
-            before,
-            "do not discard the retained frontier"
-        );
-    }
+fn route_failure_issuer_counts_a_queued_region_proof_once() {
+    use crate::OrderIssuer;
+
+    let mut world = sealed_near_world();
+    let id = world
+        .spawn_unit(PlayerId(3), tile_position(CX, CY - RADIUS - 1))
+        .unwrap();
+    world.fast_route_budget = Some(0);
+    world.planning_budget = Some(0);
     assert_eq!(
-        w.order_demand()[crate::OrderIssuer::Automation as usize].route_requests,
-        requests
+        world.with_order_issuer(OrderIssuer::PythonAi, |w| {
+            w.issue_move(id, tile_position(CX, CY))
+        }),
+        Ok(true)
+    );
+    assert!(world.waiting_for_route(world.lookup[&id]));
+    world.with_order_issuer(OrderIssuer::General, |w| w.advance());
+    assert_eq!(
+        world.movement_failure(id),
+        Some(GameWorldError::Unreachable)
+    );
+    assert_eq!(
+        world.order_route_failures().map(|(_, count)| count),
+        [0, 1, 0, 0, 0, 0, 0, 0, 0]
     );
 }

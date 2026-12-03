@@ -11,9 +11,16 @@ pub(super) const CLEAR: [f64; 4] = [0.16, 0.29, 0.14, 1.0];
 #[wasm_bindgen(inline_js = "
 let retired = false;
 export function page_retired() { return retired; }
-export function retire_with_page(device) {
+export function unconfigure(canvas) {
+  canvas.getContext('webgpu')?.unconfigure();
+}
+export function retire_with_page(device, canvas) {
   const retire = event => {
-    if (!event.persisted) { retired = true; device.destroy(); }
+    if (!event.persisted) {
+      retired = true;
+      unconfigure(canvas);
+      device.destroy();
+    }
   };
   window.addEventListener('pagehide', retire);
   return () => window.removeEventListener('pagehide', retire);
@@ -45,7 +52,11 @@ export async function presentation_check(canvas, expected) {
 ")]
 extern "C" {
     pub(super) fn page_retired() -> bool;
-    pub(super) fn retire_with_page(device: &wasm_bindgen::JsValue) -> js_sys::Function;
+    pub(super) fn unconfigure(canvas: &HtmlCanvasElement);
+    pub(super) fn retire_with_page(
+        device: &wasm_bindgen::JsValue,
+        canvas: &HtmlCanvasElement,
+    ) -> js_sys::Function;
     fn presentation_check(canvas: HtmlCanvasElement, expected: &[u8]) -> js_sys::Promise;
 }
 

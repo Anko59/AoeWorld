@@ -84,7 +84,10 @@ is built from `refs/remotes/origin/dev`, so a branch cannot change the rules tha
 judge it. The binary is keyed by what it is compiled from at that commit
 (`crates/`, `gates/`, `fuzz/`, the root Cargo files and the toolchain file), so
 a `dev` commit that changes any of them triggers one rebuild and any other
-commit reuses the judge. While `origin/dev` has no
+commit reuses the judge. On a Mac with
+`AOE_NATIVE_SHIP=1` the ship commands, never the hooks, run a judge the Mac compiles
+from the same commit and keeps apart
+([local development](local-development.md#shipping-from-the-mac-itself)). While `origin/dev` has no
 runtime adapter yet, the judge is built from the checkout and labelled a
 **non-authoritative bootstrap** at session start. The registry and limits are
 always read from the checkout.
@@ -255,9 +258,9 @@ State lives in `.cache/agent-hook/state.json` under a file lock.
   then receives the same autonomous recovery instructions. It never waits for a
   person to resolve a red task. See [review splitting](review.md#when-reviews-do-not-converge).
 
-check-fast is feedback, not the handoff gate: `make pre-commit`, `make
-preflight` and CI remain mandatory, and build-wasm, unit tests and the rest of
-the stop cadence run there.
+check-fast is feedback, not the handoff gate: it runs the light checks only (format, structure,
+architecture, documentation); clippy, `deny`, the wasm build and the unit tests run in CI
+([local gates](local-gates.md)).
 
 ## Threat model and limits
 

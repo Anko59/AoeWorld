@@ -46,9 +46,9 @@ fn training_uses_only_buildings_within_fifty_tiles() {
     for _ in 0..12 {
         decide(&mut w);
     }
-    assert!(!w.building(near).unwrap().training_queue.is_empty());
+    assert!(!w.building(near).unwrap().production_queue.is_empty());
     assert!(
-        w.building(far).unwrap().training_queue.is_empty(),
+        w.building(far).unwrap().production_queue.is_empty(),
         "an Archery Range 90 tiles away is out of reach"
     );
 }

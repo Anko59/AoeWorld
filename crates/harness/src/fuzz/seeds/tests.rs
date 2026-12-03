@@ -1,5 +1,5 @@
 use super::*;
-use aoe_map::CompactChunk;
+use aoe_map::{CompactChunk, MAP_SCHEMA_VERSION};
 
 #[test]
 fn seeds_reach_valid_parsers_and_preserve_discovered_inputs() {

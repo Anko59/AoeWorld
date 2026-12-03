@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../wire/handshake.js";
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { gameAssets } from "../game-assets.js";
 import { syntheticChunk } from "../synthetic-map.js";
@@ -15,7 +16,7 @@ function uint(value: number): number[] {
   return bytes;
 }
 
-/** Real fetch/decode/eviction/render lifecycle on a synthetic 2,048-square map.
+/** Real fetch/decode/eviction/render lifecycle on a synthetic 4,096-square map.
  * No per-camera fixture reset: previously visited chunks must actually evict. */
 export async function explorationFixture(
   page: Page,
@@ -31,7 +32,7 @@ export async function explorationFixture(
         socket.send(
           Buffer.from([
             0,
-            4,
+            gameplayVersion,
             1,
             1,
             ...Array<number>(32).fill(2),
@@ -56,7 +57,9 @@ export async function explorationFixture(
       socket.send(Buffer.from([1, ...revision, 0, 0, 0, 0]));
       socket.send(disabledFog(revision));
       // Empty authoritative depletion reset: all fixture trees start intact.
-      socket.send(Buffer.from([7, ...revision, 0, 0, 0]));
+      // ResourceState, subscription revision, no prior revision, overlay
+      // revision 0, no changes, no snapshot page.
+      socket.send(Buffer.from([5, ...revision, 0, 0, 0, 0]));
     });
   });
   await page.route(`**/maps/${hash}/height-bounds`, (route) =>
@@ -123,6 +126,8 @@ export interface MemorySnapshot {
     scene_bytes: number;
     render_frame_bytes: number;
     units: number;
+    native_chunk_bytes: number;
+    native_resident_frames: number;
     native_failed?: number;
     unit_bytes: number;
     interpolation_bytes: number;

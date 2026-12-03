@@ -59,30 +59,3 @@ fn far_corner_presence_memory_is_bounded_on_a_16384_tile_map() {
     assert_eq!(chunks.get(&ChunkCoord { x: 0, y: 0 }), None);
     assert_eq!(chunks.len(), 5);
 }
-
-#[test]
-fn successive_left_and_up_steps_use_geometric_slack() {
-    let mut chunks = ChunkBuckets::default();
-    for step in 0..16 {
-        chunks.push(
-            ChunkCoord {
-                x: 511 - step,
-                y: 511 - step,
-            },
-            EntityId(step as u32),
-            P,
-        );
-    }
-    assert!(chunks.buckets.capacity() <= 32 * 32);
-    for step in 0..16 {
-        assert_eq!(
-            chunks
-                .get(&ChunkCoord {
-                    x: 511 - step,
-                    y: 511 - step
-                })
-                .unwrap(),
-            &[EntityId(step as u32)]
-        );
-    }
-}

@@ -22,6 +22,7 @@ pub struct CanvasPresentation {
     pub(super) image_data: Option<ImageData>,
     pub(super) image_pixels: Option<Uint8ClampedArray>,
     pub(super) image_store: Option<Uint8ClampedArray>,
+    pub(super) layer_sort: super::LayerSort,
     damage: damage::Damage,
     grid: bool,
     size: [u32; 2],
@@ -45,6 +46,7 @@ impl CanvasPresentation {
             image_data: None,
             image_pixels: None,
             image_store: None,
+            layer_sort: Default::default(),
             damage: Default::default(),
             grid: false,
             size: [width, height],
@@ -209,6 +211,7 @@ pub(super) fn render_canvas_world_with_fog(
     );
     let color = &mut presentation.color_buffer;
     let depth = &mut presentation.depth_buffer;
+    let painter_start = super::world_layers::painter_start(layers);
     color.resize(color_bytes, 0);
     depth.resize(pixel_count, f64::NEG_INFINITY);
     for &[dirty_left, dirty_top, dirty_right, dirty_bottom] in &damage {
@@ -225,60 +228,62 @@ pub(super) fn render_canvas_world_with_fog(
             depth[start..end].fill(f64::NEG_INFINITY);
         }
 
-        for (layer, fog) in layers.iter().zip(&lights) {
-            let Some([original_left, top, right, bottom]) =
-                canvas_layer_bounds(layer, camera.viewport, width, height)
-            else {
-                continue;
-            };
-            let left = original_left.max(dirty_left);
-            let top = top.max(dirty_top);
-            let right = right.min(dirty_right);
-            let bottom = bottom.min(dirty_bottom);
-            if left >= right || top >= bottom {
-                continue;
+        let draw = |range: std::ops::Range<usize>, color: &mut [u8], depth: &mut [f64]| {
+            for (layer, fog) in layers[range.clone()].iter().zip(&lights[range]) {
+                let Some([original_left, top, right, bottom]) =
+                    canvas_layer_bounds(layer, camera.viewport, width, height)
+                else {
+                    continue;
+                };
+                let left = original_left.max(dirty_left);
+                let top = top.max(dirty_top);
+                let right = right.min(dirty_right);
+                let bottom = bottom.min(dirty_bottom);
+                if left >= right || top >= bottom {
+                    continue;
+                }
+                match layer {
+                    WorldLayer::Surface(triangle) => {
+                        raster::raster_surface_region(
+                            triangle,
+                            atlas,
+                            [original_left, top, right, bottom],
+                            left,
+                            width,
+                            color,
+                            depth,
+                            *fog,
+                        );
+                    }
+                    WorldLayer::Selection(sprite, layer_depth) => {
+                        raster_selection(
+                            *sprite,
+                            *layer_depth,
+                            camera.viewport,
+                            [left, top, right, bottom],
+                            width,
+                            color,
+                            depth,
+                        );
+                    }
+                    WorldLayer::Sprite(sprite, frame, layer_depth, _) => {
+                        raster_sprite(
+                            *sprite,
+                            *frame,
+                            *layer_depth,
+                            atlas,
+                            camera.viewport,
+                            [left, top, right, bottom],
+                            width,
+                            color,
+                            depth,
+                        );
+                    }
+                }
             }
-            match layer {
-                WorldLayer::Surface(triangle) => {
-                    raster::raster_surface_region(
-                        triangle,
-                        atlas,
-                        [original_left, top, right, bottom],
-                        left,
-                        width,
-                        color,
-                        depth,
-                        *fog,
-                    );
-                }
-                WorldLayer::Selection(sprite, layer_depth) => {
-                    raster_selection(
-                        *sprite,
-                        *layer_depth,
-                        camera.viewport,
-                        [left, top, right, bottom],
-                        width,
-                        color,
-                        depth,
-                    );
-                }
-                WorldLayer::Sprite(sprite, frame, layer_depth, _) => {
-                    raster_sprite(
-                        *sprite,
-                        *frame,
-                        *layer_depth,
-                        atlas,
-                        camera.viewport,
-                        [left, top, right, bottom],
-                        width,
-                        color,
-                        depth,
-                    );
-                }
-            }
-        }
-        // Terrain is the only thing the lines may cover: they are tested
-        // against the depth every other layer has already written.
+        };
+        draw(0..painter_start, color, depth);
+        // The grid follows terrain and stays under the foot-ordered actors.
         game_grid::raster_grid(
             &lines,
             [dirty_left, dirty_top, dirty_right, dirty_bottom],
@@ -286,6 +291,7 @@ pub(super) fn render_canvas_world_with_fog(
             color,
             depth,
         );
+        draw(painter_start..layers.len(), color, depth);
     }
 
     presentation.present(context, width, height)?;

@@ -121,8 +121,16 @@ fn lazy_objects_preserve_materialized_order_and_every_packet_bit() {
                 actual.iter().map(|(_, _, _, id)| *id).collect::<Vec<_>>(),
                 expected_ids
             );
-            // Ground depth 1.0 plus the shared 1.5 clearance over the ground.
-            assert!(actual.iter().all(|(_, _, depth, _)| *depth == 2.5));
+            // Bodies: ground depth 1.0 plus the shared 1.5 clearance. Cast
+            // shadows lie on the ground plane with its 0.25 lift.
+            assert!(actual.iter().all(|(sprite, _, depth, _)| {
+                *depth
+                    == if sprite.pages[3] & Sprite::GROUND != 0 {
+                        1.25
+                    } else {
+                        2.5
+                    }
+            }));
         }
     }
 }

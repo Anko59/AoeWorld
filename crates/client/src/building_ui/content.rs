@@ -1,19 +1,31 @@
 //! Startup rules load from JSON; actor rows must match the compiled DAT catalog.
 use aoe_assets::catalog::units::ActorSource;
-use aoe_simulation::BrowserContent;
+use aoe_simulation::{
+    BrowserContent,
+    civilisation::{MAX_NATIVE_ROSTER_BYTES, NativeBrowserContent},
+};
 use js_sys::{Array, Int32Array, Uint32Array};
-use std::sync::OnceLock;
+use std::{
+    cell::{Cell, RefCell},
+    sync::{Arc, OnceLock},
+};
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 
 struct Content {
-    rules: BrowserContent,
+    rules: Arc<BrowserContent>,
     actors: &'static [ActorSource],
 }
 static CONTENT: OnceLock<Content> = OnceLock::new();
+thread_local! {
+    static SEAT: RefCell<Option<Arc<BrowserContent>>> = const { RefCell::new(None) };
+    static NATIVE: RefCell<Option<Arc<NativeBrowserContent>>> = const { RefCell::new(None) };
+    static EXPECTED_SEAT: Cell<Option<(u64, u32)>> = const { Cell::new(None) };
+}
 
 #[wasm_bindgen(module = "/src/game_assets/manifest.js")]
 extern "C" {
     fn install_research_tooltips(tooltips: &JsValue);
+    fn install_civilisation_world(world: Option<u64>);
     #[wasm_bindgen(catch)]
     fn parse_content(bytes: &[u8], actor_count: usize) -> Result<Array, JsValue>;
 }
@@ -21,7 +33,7 @@ extern "C" {
 fn get() -> &'static Content {
     #[cfg(test)]
     CONTENT.get_or_init(|| Content {
-        rules: BrowserContent::decode(&aoe_simulation::browser_content()).unwrap(),
+        rules: Arc::new(BrowserContent::decode(&aoe_simulation::browser_content()).unwrap()),
         actors: &aoe_assets::catalog::units::SPRITES,
     });
     CONTENT
@@ -31,6 +43,69 @@ fn get() -> &'static Content {
 
 pub(crate) fn rules() -> &'static BrowserContent {
     &get().rules
+}
+
+pub(crate) fn menu_rules() -> Arc<BrowserContent> {
+    SEAT.with_borrow(|seat| seat.as_ref().unwrap_or(&get().rules).clone())
+}
+
+pub(crate) fn native_roster() -> Option<Arc<NativeBrowserContent>> {
+    NATIVE.with_borrow(Clone::clone)
+}
+
+#[cfg(test)]
+pub(crate) fn replace_native_roster(
+    roster: Option<Arc<NativeBrowserContent>>,
+) -> Option<Arc<NativeBrowserContent>> {
+    NATIVE.replace(roster)
+}
+
+pub(crate) fn load_seat(world: u64, primary: u32, refresh: fn()) {
+    install_civilisation_world(Some(world));
+    let key = Some((world, primary));
+    if EXPECTED_SEAT.replace(key) == key {
+        return;
+    }
+    let cleared = NATIVE.take().is_some();
+    if SEAT.take().is_some() || cleared {
+        refresh();
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        let path = format!("/civilisations/match/rules/{world}/{primary}");
+        let result = crate::game_assets::fetch(&path).await;
+        if EXPECTED_SEAT.get() != key {
+            return;
+        }
+        let Ok(bytes) = result else {
+            EXPECTED_SEAT.set(None);
+            return;
+        };
+        if bytes.is_empty() || bytes.len() > 32_768 {
+            return;
+        }
+        let (words, trailer) = bytes.as_chunks::<4>();
+        if !trailer.is_empty() {
+            return;
+        }
+        let words: Vec<_> = words.iter().copied().map(i32::from_le_bytes).collect();
+        if let Ok(content) = BrowserContent::decode(&words) {
+            SEAT.replace(Some(Arc::new(content)));
+            refresh();
+            let path = format!("/civilisations/match/native/{world}/{primary}");
+            if let Ok(bytes) = crate::game_assets::fetch(&path).await
+                && bytes.len() <= MAX_NATIVE_ROSTER_BYTES
+                && EXPECTED_SEAT.get() == key
+                && let Ok(native) = NativeBrowserContent::decode(&bytes)
+            {
+                NATIVE.replace(Some(Arc::new(native)));
+                refresh();
+            }
+        }
+    });
+}
+
+pub(crate) fn clear_civilisation_world() {
+    install_civilisation_world(None);
 }
 pub(crate) fn sprites() -> &'static [ActorSource] {
     get().actors
@@ -70,7 +145,13 @@ fn decode(bytes: &[u8]) -> Result<(Content, JsValue), JsValue> {
         }
     }
     let actors = expected.as_slice();
-    Ok((Content { rules, actors }, fields.get(2)))
+    Ok((
+        Content {
+            rules: Arc::new(rules),
+            actors,
+        },
+        fields.get(2),
+    ))
 }
 
 #[cfg(test)]

@@ -1,8 +1,11 @@
-import { bindResearchTooltip, updateResearchTooltip } from '/interface/dom/research-tooltip.js';
+import { updateButtonTooltip } from '/interface/controls/tooltip.js';
 import { set, attribute } from '/interface/dom/update.js';
 import { artReady, entityIcon, icon, playerTint } from '/interface/ui-art.js';
 import { renderSelectionIcons } from '/interface/selection-grid.js';
-import { gridKeys } from './commands.js';
+import { playerLabel } from '/interface/diplomacy/civilisations.js';
+import { gridKeys } from './layout.js';
+
+export { escapeMarkup } from '/interface/selection-grid.js';
 
 export const byId = id => document.getElementById(id);
 export const show = (id, visible) => set(byId(id), 'hidden', !visible);
@@ -40,7 +43,10 @@ export function selectionCard() {
   return (card, selected) => {
     const { type, kind, count, first } = card;
     const health = count === 1 && card.hp != null;
-    for (const key of ['name', 'owner', 'task', 'load']) text('selection-' + key, card[key] ?? '');
+    for (const key of ['name', 'task', 'load']) text('selection-' + key, card[key] ?? '');
+    const player = first?.player >= 0 && selected.every(actor => actor.player === first.player)
+      ? first.player : undefined;
+    playerLabel(byId('selection-owner'), card.owner ?? '', player);
     renderFields({
       selection: { 'data-count': count, 'data-kind': kind ?? '', 'data-owned': Boolean(card.owned), 'data-type': type },
       'selection-empty': { hidden: Boolean(count) },
@@ -66,42 +72,11 @@ export function selectionCard() {
   };
 }
 
-const next = { id: 'more-commands', label: 'More commands', key: ']', icon: ['commands', 'move', 'move'], order: 'next' };
-const previous = { id: 'previous-commands', label: 'Previous commands', key: '[', icon: ['commands', 'move', 'move'], order: 'previous' };
-
 export function commandSlots(commands, page = 0) {
-  const size = gridKeys.length;
-  const last = commands.length <= size ? 0 : Math.ceil(commands.length / (size - 2)) - 1;
-  page = Math.min(page, last);
-  const list = last ? commands.slice(page * (size - 2), (page + 1) * (size - 2)) : commands;
-  const slots = Array(size).fill(null);
-  if (last) {
-    if (page > 0) slots[size - 2] = previous;
-    if (page < last) slots[size - 1] = next;
-  }
-  const unplaced = list.filter(command => {
-    const slot = gridKeys.indexOf(command.key || ' ');
-    if (slot < 0 || slots[slot]) return true;
-    slots[slot] = command;
-    return false;
-  });
-  // Delete and Cancel own a fixed cell: a button never moves under the cursor
-  // because a trainable unit or a queue appeared before it in the list.
-  for (const command of unplaced.filter(command => command.place)) {
-    const slot = command.place.find(slot => !slots[slot]);
-    if (slot === undefined) continue;
-    slots[slot] = { ...command, key: command.key || gridKeys[slot] };
-    unplaced.splice(unplaced.indexOf(command), 1);
-  }
-  const available = slots.map((command, slot) => command ? -1 : slot).filter(slot => slot >= 0);
-  for (const command of unplaced) {
-    const researchSlot = command.research ? available.findIndex(slot => slot >= 5) : -1;
-    const slot = available.splice(Math.max(0, researchSlot), 1)[0];
-    // Explicit shortcuts that collided get the displayed slot key. This can
-    // happen when the same selection contains both a General and a Transport.
-    const special = command.key.length > 1 || command.key === ']' || command.key === '[';
-    slots[slot] = { ...command, key: special ? command.key : gridKeys[slot] };
-  }
+  const last = commands.reduce((last, command) => Math.max(last, command.page), 0);
+  page = Math.max(0, Math.min(page, last));
+  const slots = Array.from(gridKeys, cell => commands.find(command =>
+    command.page === page && command.cell === cell));
   return { slots, page };
 }
 
@@ -116,12 +91,14 @@ export function commandButtons() {
       buttons.set(entry.id, button);
     }
     const hasNote = entry.note !== undefined;
-    const signature = JSON.stringify([artLoaded, entry.icon, entry.label, entry.key, entry.badge, entry.cost, hasNote, entry.batch]);
+    const signature = JSON.stringify([artLoaded, entry.icon, entry.label, entry.key, entry.badge, entry.glyph, entry.cost, hasNote, entry.batch]);
     if (button.dataset.artKey !== signature) {
       button.innerHTML = (entry.icon ? drawIcon(entry.icon) : '') +
-        '<span class="command-label"></span><kbd></kbd><span class="trade-side" hidden></span>' +
+        '<span class="command-label"></span><kbd class="button-corner-key"></kbd><span class="trade-side" hidden></span>' +
         (entry.batch ? '<b class="train-batch" aria-hidden="true">×5</b>' : '') +
-        (hasNote ? '<small class="command-note"></small>' : '');
+        (hasNote ? '<small class="command-note"></small>' : '') +
+        (entry.glyph ? '<span class="command-page-arrow" aria-hidden="true"></span>' : '');
+      if (entry.glyph) button.querySelector('.command-page-arrow').textContent = entry.glyph;
       const offset = entry.icon ? 1 : 0;
       const label = button.children[offset], shortcut = button.children[offset + 1], badge = button.children[offset + 2];
       label.textContent = [entry.label, entry.cost].filter(Boolean).join(' · ');
@@ -136,16 +113,12 @@ export function commandButtons() {
     set(button, 'disabled', Boolean(entry.disabled));
     const title = [entry.label, entry.cost, entry.reason, entry.key].filter(Boolean).join(' · ');
     attribute(button, 'aria-label', entry.name ?? entry.label);
-    if (entry.tooltip) {
-      // Research cards describe the technology in a popover; the title keeps the
-      // cost and requirement text (hidden only while the popover is open).
-      if (!button.dataset.tooltip) { button.dataset.tooltip = '1'; bindResearchTooltip(button); }
-      updateResearchTooltip(button, [entry.label.replace(/^Research /, ''), entry.tooltip, entry.reason].filter(Boolean).join(' · '), entry.title ?? title);
-    } else {
-      set(button, 'title', entry.title ?? title);
-      attribute(button, 'aria-description', [entry.cost, entry.reason].filter(Boolean).join(' · '));
-    }
-    if (entry.key !== undefined) attribute(button, 'aria-keyshortcuts', entry.key);
+    const detail = entry.tooltip
+      ? [entry.label.replace(/^Research /, ''), entry.tooltip, entry.reason].filter(Boolean).join(' · ')
+      : '';
+    updateButtonTooltip(button, detail, entry.title ?? title);
+    if (!detail) attribute(button, 'aria-description', [entry.cost, entry.reason].filter(Boolean).join(' · '));
+    if (entry.key !== undefined) attribute(button, 'aria-keyshortcuts', entry.escape ? entry.key + ' Escape' : entry.key);
     if (entry.pressed !== undefined) attribute(button, 'aria-pressed', entry.pressed);
     if (entry.price !== undefined) attribute(button, 'data-price', entry.price);
     return button;
@@ -157,7 +130,7 @@ export function commandGrid(dispatch) {
   const unavailable = document.createElement('div');
   unavailable.hidden = true;
   host.after(unavailable);
-  let entries = [], hiddenIds = '';
+  let entries = [], deleteEntry, escapeEntry, hiddenIds = '';
   const emptyCells = Array.from(gridKeys, () => {
     const empty = document.createElement('span');
     empty.className = 'empty-command';
@@ -175,6 +148,8 @@ export function commandGrid(dispatch) {
   return {
     update(commands, page) {
       const layout = commandSlots(commands.filter(command => !command.hidden), page);
+      deleteEntry = commands.find(command => command.key === 'Delete');
+      escapeEntry = commands.find(command => command.escape);
       const moved = layout.slots.some((entry, index) => entry?.id !== entries[index]?.id);
       entries = layout.slots;
       const next = entries.map((entry, index) => entry ? renderButton(entry) : emptyCells[index]);
@@ -193,7 +168,10 @@ export function commandGrid(dispatch) {
       return layout.page;
     },
     key(event) {
-      const entry = entries.find(command => command?.key.toUpperCase() === event.key.toUpperCase());
+      const key = event.key.toUpperCase();
+      const entry = entries.find(command => command && (command.key.toUpperCase() === key ||
+        (command.escape && key === 'ESCAPE'))) ??
+        (key === 'DELETE' ? deleteEntry : key === 'ESCAPE' ? escapeEntry : undefined);
       if (!entry) return false;
       event.preventDefault();
       if (!entry.disabled) dispatch(entry.order, event.shiftKey);

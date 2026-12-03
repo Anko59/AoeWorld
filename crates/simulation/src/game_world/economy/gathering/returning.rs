@@ -1,5 +1,6 @@
 //! Shared drop-off trips for map resources, farms and carcasses.
 use super::*;
+use crate::BuildingKind;
 
 impl GameWorld {
     pub(super) fn at_dropoff(&self, unit: crate::GameUnit, task: &GatherTask) -> bool {
@@ -10,12 +11,36 @@ impl GameWorld {
             .is_some_and(|building| {
                 building.player == unit.player
                     && building.is_complete()
-                    && building.kind.accepts(task.kind)
+                    && self.accepts_delivery(building.player, building.kind, task.kind)
                     && super::super::placement::adjacent(
                         building.footprint,
                         unit.position.tile_floor(),
                     )
             })
+    }
+
+    /// Dispatch an unattached load through the same admission and contact
+    /// rules as a gatherer's regular trip. A failed dispatch leaves the load
+    /// with the worker and reserves no job.
+    pub(crate) fn issue_cargo_return(&mut self, id: EntityId) -> Result<(), EconomyError> {
+        let unit = self
+            .unit(id)
+            .filter(|u| u.hp > 0 && !self.embarked(id))
+            .ok_or(EconomyError::UnknownEntity)?;
+        if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
+            return Err(EconomyError::WrongUnitKind);
+        }
+        let load = unit.carried.ok_or(EconomyError::InvalidTarget)?;
+        if self.economy.gatherers.len() >= self.economy.limits.gatherers {
+            return Err(EconomyError::Capacity);
+        }
+        let mut task = GatherTask::new(DELIVERY_ONLY, unit.position.tile_floor(), load.kind, None);
+        if !self.begin_return(id, &mut task) || task.phase != GatherPhase::Returning {
+            return Err(EconomyError::InvalidTarget);
+        }
+        self.economy.gatherers.insert(id, task);
+        self.index_destination(id);
+        Ok(())
     }
 
     pub(super) fn begin_return(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
@@ -25,26 +50,15 @@ impl GameWorld {
         let from = unit.position.tile_floor();
         // Buildings come from the shared drop-off rule; only the failed or
         // blocked perimeter tiles of each are skipped.
-        let mut order = self.dropoff_order(unit.player, from, task.kind);
-        order.retain(|building_id| {
-            self.building(*building_id).is_some_and(|b| {
-                if !self
-                    .managed_target_allowed(id, position(b.footprint.min).unwrap_or(unit.position))
-                {
-                    return false;
-                }
-                if unit.kind == UnitKind::FishingShip {
-                    b.kind == super::super::BuildingKind::Dock
-                } else {
-                    b.kind != super::super::BuildingKind::Dock || task.fish.is_some()
-                }
-            })
-        });
-        let has_dropoff = !order.is_empty();
+        // Nearest first; a building's eligibility is checked only when the
+        // attempts reach it (#978: checking the player's every drop-off for
+        // each return was most of gathering on the 5x save).
+        let order = self.dropoff_order(unit.player, from, task.kind);
+        let fish = task.fish.is_some();
+        let mut has_dropoff = false;
         self.count_gather(Count::Returns, 1);
         let farmer = u64::from(task.farm.is_some());
         self.count_gather(Count::FarmReturns, farmer);
-        self.count_gather(Count::ReturnBuildings, order.len() as u64);
         // Ranking a building's perimeter sweeps nearby bodies per tile, so
         // buildings are ranked only as the attempts reach them, nearest first.
         // Tiles that failed before this call stay excluded; the same tile
@@ -54,6 +68,11 @@ impl GameWorld {
         let mut pocket = None;
         let mut probed_origin = false;
         'buildings: for (at, &building) in order.iter().enumerate() {
+            if !self.return_dropoff_allowed(id, unit, fish, building) {
+                continue;
+            }
+            has_dropoff = true;
+            self.count_gather(Count::ReturnBuildings, 1);
             let tiles = self.dropoff_tiles(id, building, &failed_before, from);
             for (n, &tile) in tiles.iter().enumerate() {
                 let known = self.reject_known_unreachable_task_move(id, tile, pocket.as_ref());
@@ -101,12 +120,18 @@ impl GameWorld {
                     return true;
                 }
                 task.failed_dropoffs.insert(tile);
-                if self.fast_route_allowance(unit.player) == 0 {
+                if self.fast_route_allowance() == 0 {
                     // Untried candidates keep the job: the rest of this
                     // perimeter or any later building's.
                     let failed = &task.failed_dropoffs;
+                    let later: Vec<_> = order[at + 1..]
+                        .iter()
+                        .copied()
+                        .filter(|&later| self.return_dropoff_allowed(id, unit, fish, later))
+                        .collect();
+                    has_dropoff |= !later.is_empty();
                     untried = tiles[n + 1..].iter().any(|t| !failed.contains(t))
-                        || order[at + 1..].iter().any(|&later| {
+                        || later.iter().any(|&later| {
                             !self.dropoff_tiles_unranked(id, later, failed).is_empty()
                         });
                     break 'buildings;
@@ -130,6 +155,25 @@ impl GameWorld {
         // waits for a route or replacement drop-off. Other exhausted node
         // jobs can release their reservations and choose another resource.
         task.farm.is_some() || !has_dropoff || untried
+    }
+
+    /// Whether `unit` may return to `building`: inside a managed worker's
+    /// domain, and a Dock only for a fishing load (always for a fishing ship).
+    fn return_dropoff_allowed(
+        &self,
+        id: EntityId,
+        unit: crate::GameUnit,
+        fish: bool,
+        building: EntityId,
+    ) -> bool {
+        self.economy.buildings.get(&building).is_some_and(|b| {
+            self.managed_target_allowed(id, position(b.footprint.min).unwrap_or(unit.position))
+                && if unit.kind == UnitKind::FishingShip {
+                    b.kind == super::super::BuildingKind::Dock
+                } else {
+                    b.kind != super::super::BuildingKind::Dock || fish
+                }
+        })
     }
 
     /// A drop-off's usable perimeter tiles: passable, unblocked, not failed
@@ -190,8 +234,12 @@ impl GameWorld {
     }
 
     pub(super) fn resume_resource(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
+        if task.node == DELIVERY_ONLY {
+            return false;
+        }
         if task.animal.is_some() {
             if self.task_remaining(task).is_some_and(|left| left > 0)
+                && self.walking_resource_reachable(id, task.tile)
                 && self.resource_has_work_spot(id, task.tile)
             {
                 return self.restart_approach(id, task);
@@ -207,35 +255,32 @@ impl GameWorld {
             if self.reseed_farm(id, farm) {
                 return false;
             }
+            let spent_trap = self
+                .building(farm)
+                .filter(|b| b.kind == BuildingKind::FishTrap && b.food_remaining == Some(0))
+                .map(|b| (b.player, b.footprint));
             self.remove_building(farm);
+            if let Some((player, footprint)) = spent_trap {
+                self.steward_rebuild_fish_trap(player, id, footprint);
+            }
             return false;
         }
         if self.resource_remaining(task.node) == Some(0) {
             if task.fish.is_none() {
                 return self.replacement_resource(id, task);
             }
-            let Some(next) = (if task.fish.is_some() {
-                self.nearest_fish(id, task.tile, task.node)
-            } else {
-                self.nearest_resource_matching(
-                    task.tile,
-                    task.kind,
-                    super::super::VILLAGE_RULES.replacement_radius_tiles,
-                    Some(task.node),
-                    |n| {
-                        self.managed_target_allowed(
-                            id,
-                            position(n.tile).unwrap_or(aoe_core::WorldPosition::new(0, 0)),
-                        )
-                    },
-                )
-            }) else {
-                return false;
-            };
-            task.node = next.id;
-            task.tile = next.tile;
-            task.fish = self.fish_object(next.id);
+            return self.replacement_fish(id, task);
         }
+        self.restart_approach(id, task)
+    }
+
+    pub(super) fn replacement_fish(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
+        let Some(next) = self.nearest_fish(id, task.tile, task.node) else {
+            return false;
+        };
+        task.node = next.id;
+        task.tile = next.tile;
+        task.fish = self.fish_object(next.id);
         self.restart_approach(id, task)
     }
 

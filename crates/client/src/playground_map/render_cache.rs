@@ -99,6 +99,14 @@ impl<S> Default for RenderFrameCache<S> {
 }
 
 impl<S> RenderFrameCache<S> {
+    pub(crate) fn painted_units(&self) -> &[SceneUnit] {
+        self.previous.as_ref().map_or(&[], |frame| &frame.units)
+    }
+
+    pub(super) fn last_scene(&self) -> Option<Rc<S>> {
+        self.previous.as_ref().map(|frame| frame.scene.clone())
+    }
+
     pub(crate) fn prefetch_ready(&self) -> bool {
         self.previous
             .as_ref()
@@ -122,6 +130,15 @@ impl<S> RenderFrameCache<S> {
         let units = &self.previous.as_ref()?.units;
         let index = units.binary_search_by_key(&id, |unit| unit.id).ok()?;
         Some(units[index])
+    }
+
+    pub(crate) fn building_parts(&self, id: aoe_core::EntityId) -> &[SceneUnit] {
+        let Some(frame) = &self.previous else {
+            return &[];
+        };
+        let start = frame.units.partition_point(|unit| unit.id < id);
+        let matching = &frame.units[start..];
+        &matching[..matching.partition_point(|unit| unit.id == id)]
     }
 
     fn cleared_selection(&self) -> Option<SelectionRepaint<S>> {

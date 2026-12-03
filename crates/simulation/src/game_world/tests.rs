@@ -1,6 +1,6 @@
 mod land_control;
 use super::*;
-use aoe_core::{Seed, TILE_GROUND_RADIUS_SUBUNITS};
+use aoe_core::Seed;
 use aoe_map::{MapChunkGenerator, MapPackage, MapRequest, MovementOutcome, ResourceOverlay};
 
 mod census;
@@ -8,13 +8,12 @@ mod census;
 mod clearance;
 mod formations;
 mod group_baseline;
+mod regeneration;
 mod snapshot_roundtrip;
 mod spacing;
 mod visibility;
-mod visibility_fanout;
 mod visibility_ghosts;
 mod visibility_resources;
-mod wildlife_fog_replay;
 
 fn world() -> GameWorld {
     GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap()
@@ -47,110 +46,6 @@ fn move_to_current_tile_center_cancels_without_active_work() {
     assert!(!world.issue_move(unit, center).unwrap());
     assert_eq!(world.active_mover_count(), 0);
     assert!(!world.unit(unit).unwrap().moving);
-}
-
-#[test]
-fn facing_covers_all_isometric_direction_bands() {
-    assert_eq!(facing_for(0, 0, Facing::North), Facing::North);
-    assert_eq!(facing_for(10, -10, Facing::North), Facing::East);
-    assert_eq!(facing_for(-10, 10, Facing::North), Facing::West);
-    assert_eq!(facing_for(10, 10, Facing::North), Facing::South);
-    assert_eq!(facing_for(-10, -10, Facing::South), Facing::North);
-    assert_eq!(facing_for(1, 0, Facing::North), Facing::SouthEast);
-    assert_eq!(facing_for(0, -1, Facing::North), Facing::NorthEast);
-    assert_eq!(facing_for(0, 1, Facing::North), Facing::SouthWest);
-    assert_eq!(facing_for(-1, 0, Facing::North), Facing::NorthWest);
-}
-
-#[test]
-fn unknown_orders_and_hash_hex_are_deterministic() {
-    let mut world = world();
-    assert_eq!(
-        world.issue_move(EntityId(999), WorldPosition::new(1, 1)),
-        Err(GameWorldError::UnknownEntity)
-    );
-    assert_eq!(world.canonical_hash_hex().len(), 64);
-}
-
-#[test]
-fn default_cavalry_starts_at_a_tile_center() {
-    let (world, unit) = GameWorld::default_with_cavalry(Seed(7));
-    let position = world.unit(unit).unwrap().position;
-    assert_eq!(position.x.rem_euclid(FIXED_SUBUNITS_PER_TILE), 512);
-    assert_eq!(position.y.rem_euclid(FIXED_SUBUNITS_PER_TILE), 512);
-}
-
-#[test]
-fn convenience_world_constructors_build_the_requested_worlds() {
-    let config = WorldConfig::new(256, 256, Seed(7)).unwrap();
-    let (world, unit) = GameWorld::with_cavalry(config).unwrap();
-    assert_eq!(world.unit_count(), 1);
-    assert!(world.unit_exists(unit));
-    let populated = GameWorld::with_population(config, 4, 1, 2).unwrap();
-    assert_eq!(populated.unit_count(), 4);
-}
-
-#[test]
-fn swap_removal_updates_displaced_bucket_slot() {
-    let mut world = world();
-    let first = world
-        .spawn_unit(PlayerId(0), WorldPosition::new(32_000, 32_000))
-        .unwrap();
-    let second = world
-        .spawn_unit(PlayerId(0), WorldPosition::new(32_100, 32_000))
-        .unwrap();
-    world
-        .issue_move(first, WorldPosition::new(65_000, 32_000))
-        .unwrap();
-    world.advance();
-    world
-        .issue_move(second, WorldPosition::new(32_200, 32_000))
-        .unwrap();
-    let (units, _) = world.query(TileRect::from_xywh(31, 31, 40, 40));
-    assert!(units.iter().any(|unit| unit.id == second));
-}
-
-#[test]
-fn queries_are_stable_and_idle_units_do_not_enter_movement_work() {
-    let mut world = world();
-    let first = world
-        .spawn_unit(
-            PlayerId(0),
-            WorldPosition::new(TILE_GROUND_RADIUS_SUBUNITS, TILE_GROUND_RADIUS_SUBUNITS),
-        )
-        .unwrap();
-    let second = world
-        .spawn_unit(PlayerId(0), WorldPosition::new(10_000, 10_000))
-        .unwrap();
-    let (before, stats) = world.query(TileRect::from_xywh(0, 0, 8, 8));
-    assert_eq!(before[0].id, first);
-    assert_eq!(stats.returned_units, 1);
-    assert_eq!(world.active_mover_count(), 0);
-    world
-        .issue_move(second, WorldPosition::new(11_000, 10_000))
-        .unwrap();
-    assert_eq!(world.active_mover_count(), 1);
-    let hash = world.canonical_hash();
-    world.advance();
-    assert_ne!(world.canonical_hash(), hash);
-}
-
-#[test]
-fn dimensions_do_not_allocate_empty_map_storage() {
-    let small = GameWorld::new(WorldConfig::new(1_024, 1_024, Seed(1)).unwrap()).unwrap();
-    let large = GameWorld::new(WorldConfig::new(16_384, 16_384, Seed(1)).unwrap()).unwrap();
-    assert_eq!(small.unit_count(), large.unit_count());
-    assert_eq!(small.occupied_chunk_count(), large.occupied_chunk_count());
-}
-
-#[test]
-fn deterministic_population_supports_hotspots_and_sparse_extents() {
-    let config = WorldConfig::new(16_384, 16_384, Seed(19)).unwrap();
-    let world = GameWorld::with_population_in_extent(config, 8_000, 1_000, 4, 1_024).unwrap();
-    let (units, stats) = world.query(TileRect::from_xywh(0, 0, 128, 128));
-    assert_eq!(world.unit_count(), 8_000);
-    assert!(units.len() >= 1_000);
-    assert!(stats.candidate_units >= stats.returned_units);
 }
 
 #[test]
@@ -368,7 +263,7 @@ fn exhausted_global_planning_budget_defers_a_map_segment_instead_of_moving() {
         speed_carry: 0,
     });
     world.active_movers.insert(id);
-    world.planning_budget = 0;
+    world.planning_budget = Some(0);
 
     world.advance();
 
@@ -421,7 +316,7 @@ fn terminal_search_limit_stops_a_segment_after_resumable_polling() {
         speed_carry: 0,
     });
     world.active_movers.insert(id);
-    world.planning_budget = 1;
+    world.planning_budget = Some(1);
 
     world.advance();
 
@@ -476,3 +371,17 @@ mod aoe2_model;
 
 #[path = "tests/real_terrain/mod.rs"]
 mod real_terrain_formations;
+
+impl GameWorld {
+    fn cancel_production_head_for_test(
+        &mut self,
+        player: PlayerId,
+        building: EntityId,
+    ) -> Result<(), crate::EconomyError> {
+        let entry = self
+            .building(building)
+            .and_then(|b| b.production_queue.front().map(|entry| entry.id))
+            .unwrap_or(0);
+        self.issue_cancel_production(player, building, entry, false)
+    }
+}

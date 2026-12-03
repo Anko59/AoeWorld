@@ -288,7 +288,7 @@ pub(crate) fn preflight_hydrology(
         &cache,
     )?;
     let mut sources = worldcover.clone();
-    sources.extend(hydrology_vector_sources(footprint.rivers()?));
+    sources.extend(hydrology_vector_sources(footprint.rivers()));
     let estimate = cache.estimate_known_acquisition(&sources)?;
     if estimate.download_bytes > crate::MAX_HYDROLOGY_DOWNLOAD_BYTES {
         return Err(GeodataError::Preparation(
@@ -391,30 +391,34 @@ fn prepare_with_plan(
         .ok_or(GeodataError::Preparation(
             "HydroLAKES cache path is missing",
         ))?;
-    let region = plan.footprint.rivers()?;
-    let river_path = paths.get(&region.id()).ok_or(GeodataError::Preparation(
-        "HydroRIVERS cache path is missing",
-    ))?;
-    let river_member = region.member();
-    let rivers = Some((river_path.as_path(), river_member.as_str()));
-    {
-        use gdal::vector::LayerAccess;
-        let dataset = hydrology_sampling::open_vector_source(river_path, &river_member)?;
-        let extent = dataset.layer(0)?.get_extent()?;
-        let pinned = region.extent;
-        if [extent.MinX, extent.MaxX, extent.MinY, extent.MaxY]
-            != [
-                pinned.min_longitude,
-                pinned.max_longitude,
-                pinned.min_latitude,
-                pinned.max_latitude,
-            ]
-        {
-            return Err(GeodataError::Preparation(
-                "opened river dataset extent differs from pinned metadata",
-            ));
-        }
-    }
+    let rivers = plan
+        .footprint
+        .rivers()
+        .iter()
+        .map(|region| {
+            use gdal::vector::LayerAccess;
+            let path = paths.get(&region.id()).ok_or(GeodataError::Preparation(
+                "HydroRIVERS cache path is missing",
+            ))?;
+            let member = region.member();
+            let dataset = hydrology_sampling::open_vector_source(path, &member)?;
+            let extent = dataset.layer(0)?.get_extent()?;
+            let pinned = region.extent;
+            if [extent.MinX, extent.MaxX, extent.MinY, extent.MaxY]
+                != [
+                    pinned.min_longitude,
+                    pinned.max_longitude,
+                    pinned.min_latitude,
+                    pinned.max_latitude,
+                ]
+            {
+                return Err(GeodataError::Preparation(
+                    "opened river dataset extent differs from pinned metadata",
+                ));
+            }
+            Ok((path.clone(), member))
+        })
+        .collect::<Result<Vec<_>, GeodataError>>()?;
     let ocean_axis = hydrology_sampling::ocean_source_axis(overview_water_pages)?;
     let ocean = hydrology_sampling::resample_ocean_coverage(
         ocean_axis,
@@ -423,7 +427,7 @@ fn prepare_with_plan(
     )?;
     crate::preparation_progress::stage(crate::preparation_progress::Phase::SamplingWater);
     let mut sampler = if vectors_only {
-        Sampler::new_vectors(request, samples_per_axis, ocean, lakes, rivers)?
+        Sampler::new_vectors(request, samples_per_axis, ocean, lakes, &rivers)?
     } else {
         Sampler::new(
             request,
@@ -431,7 +435,7 @@ fn prepare_with_plan(
             worldcover_tiles,
             ocean,
             lakes,
-            rivers,
+            &rivers,
         )?
     };
     let (hydrology_pages, modern_land_cover_pages) = if vectors_only {
@@ -458,7 +462,10 @@ fn prepare_with_plan(
             .map_err(|_| GeodataError::Preparation("invalid request estimate"))?
             .tiles_per_side,
     )?;
-    let river_coverage = "hydrorivers=pinned-dataset-extent-covered";
+    let river_coverage = format!(
+        "hydrorivers=pinned-intersecting-regions;{}",
+        aoe_map::RIVER_DENSITY_PREPROCESSING,
+    );
     let preprocessing = if vectors_only {
         format!(
             "hydrology-gdal-vectors-v1;river-lines-width-fords;lake-surface-model-v2;river-topology-profile-v1;{river_coverage};{}",

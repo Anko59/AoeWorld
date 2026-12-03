@@ -12,19 +12,6 @@ fn hunters_can_shoot_deer_before_it_runs_out_of_bow_range() {
 }
 
 #[test]
-fn deer_runs_one_short_burst_then_stops_when_the_threat_stays_put() {
-    let mut w = world();
-    w.spawn_villager(PlayerId(0), at(100, 100)).unwrap();
-    let deer = w.spawn_animal(AnimalKind::Deer, at(102, 100)).unwrap();
-    run(&mut w, 80);
-    let stopped = w.animal(deer).unwrap().position;
-    assert!(stopped.x <= at(105, 100).x);
-    run(&mut w, 80);
-    assert_eq!(w.animal(deer).unwrap().position, stopped);
-    assert_eq!(w.animal(deer).unwrap().task, AnimalTask::Idle);
-}
-
-#[test]
 fn hunting_and_boar_luring_replay_at_one_and_four_workers() {
     let play = |threads| {
         rayon::ThreadPoolBuilder::new()

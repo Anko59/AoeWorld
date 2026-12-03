@@ -1,3 +1,12 @@
+# Match telemetry stays outside Git. Mount just the chosen input as read-only: one match's
+# telemetry.jsonl, or a directory of matches (default: every game the owner's build recorded here).
+.PHONY: match-telemetry
+MATCH_TELEMETRY ?= local-assets/map-packages/matches
+MATCH_TELEMETRY_INPUT = $(shell realpath -e -- $(call MOUNT_QUOTE,$(MATCH_TELEMETRY)))
+match-telemetry:
+	$(if $(strip $(MATCH_TELEMETRY_INPUT)),,$(error no match telemetry at $(MATCH_TELEMETRY): play a game with make dev, or set MATCH_TELEMETRY))
+	@$(subst $(TOOL_IMAGE),$(call BIND_MOUNT,$(MATCH_TELEMETRY_INPUT),/match-telemetry,readonly) $(TOOL_IMAGE),$(DOCKER_RUN)) cargo run --quiet --locked -p aoe-harness -- match-telemetry /match-telemetry
+
 # Same army builder as perf-groups; instrument movement at tick 201, then whole ticks per stage
 # (instructions and cache-simulation LL misses, reports/perf/group-stages.json).
 .PHONY: perf-groups-instructions perf-groups-instructions-steps
@@ -64,6 +73,57 @@ match-bench-steps:
 	@$(MAKE) --no-print-directory analysis-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e $(call MOUNT_QUOTE,CARGO_TARGET_DIR=$(ROOT)/.cache/match-bench/target) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- match-bench $(MATCH_BENCH_ARGS)
 
+# The game score (docs/scale/game-score.md): real games on a real map, played by the Rust AI in process,
+# measured, and replayed at 1 and N workers to check that both play the same game. GAME_SCORE_ARGS passes
+# harness flags, e.g. "--scenario late --workers 1,4" or "--package-directory <dir> --map-hash <hash>"; the map
+# is in the shared home (aoe-game-score beside aoe-cargo in the common Git directory) unless a flag says otherwise.
+.PHONY: game-score game-score-admitted game-score-steps game-score-pr game-score-pr-admitted game-score-pr-steps
+game-score: resource-bootstrap
+	@$(RESOURCE_LONG) game-score -- $(MAKE) --no-print-directory game-score-admitted
+
+game-score-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory game-score-steps
+
+game-score-steps:
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
+
+# The game score of this branch against its merge base, by hand (CI runs `game-score-ci`): the debug harness
+# decides, then release-builds this checkout (and, on a cache miss, the merge base in the shared home) and
+# plays. GAME_SCORE_PR_ARGS passes harness flags, e.g. "--description <file>".
+game-score-pr: resource-bootstrap
+	@$(RESOURCE_LONG) game-score-pr -- $(MAKE) --no-print-directory game-score-pr-admitted
+
+game-score-pr-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory game-score-pr-steps
+
+game-score-pr-steps:
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- game-score-pr $(GAME_SCORE_PR_ARGS)
+
+# The `game-score` job of CI: this commit against its merge base, written into the performance comment. The
+# orchestrator image has `gh` (the reference of `dev`, the comment). The release harness is built first, in a
+# container that has no token (a build script of the code under test never sees it), and then plays: the second
+# container has the token for the orchestrating process, which takes it out of the environment of every child.
+# The workflow's variables reach it by name, as for `perf-comment` and `ci-select`. Both containers build with
+# CALLGRIND_ENV: the image has Valgrind, and the counted plays need real client requests (#1109 step 4b).
+.PHONY: game-score-ci
+game-score-ci: orchestrator-tools
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked -p aoe-harness
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_BASE_SHA -e AOE_MAP_EXACT -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-score-ci $(GAME_SCORE_CI_ARGS)
+
+# The `game-score` job of CI after its `game-stage` jobs (#1109 step 6): joins their sections into the game
+# section of the performance comment. Built without the token first, as above; it plays nothing.
+.PHONY: game-score-join
+game-score-join: orchestrator-tools
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) cargo build --locked -p aoe-harness
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) target/debug/aoe-harness game-score-join
+
+# How much each judged number moves across seeds on the same code: the reports of `make game-score` at
+# seeds 1 to 8 (docs/scale/game-score.md) become scenarios/spread.json, which the verdict reads.
+# GAME_SCORE_SPREAD_ARGS: "--reports <directory of seed-<n>.json> --commit <sha> --date <YYYY-MM-DD>".
+.PHONY: game-score-spread
+game-score-spread:
+	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- game-score-spread $(GAME_SCORE_SPREAD_ARGS)
+
 # Movement apply census: the ignored 100-seat profiling test, under the long-job lock.
 .PHONY: movement-apply-census movement-apply-census-admitted movement-apply-census-steps
 movement-apply-census: resource-bootstrap
@@ -99,7 +159,7 @@ client-frame-bench-steps: client-frame-bench-build
 
 .PHONY: client-frame-bench-browser-test
 client-frame-bench-browser-test: browser-deps
-	@$(BROWSER_RUN) node --test bench/counters_tests.mjs
+	@$(BROWSER_RUN) node --test bench/counters_tests.mjs bench/stutter_tests.mjs
 
 .PHONY: client-frame-bench-format
 client-frame-bench-format: browser-deps
@@ -138,3 +198,14 @@ quality-metrics-steps:
 QUALITY_VIDEO_FILTER ?= null
 quality-video: ship-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(SHIP_TOOLS_IMAGE) ffmpeg -y -framerate 12 -pattern_type glob -i '.cache/quality-video/*/frame-*.png' -vf $(call MOUNT_QUOTE,$(QUALITY_VIDEO_FILTER)) -c:v libvpx-vp9 -threads 2 -pix_fmt yuv420p .cache/quality-video.webm
+
+# Long natural Rust AI matches, one at a time on a stored map package.
+.PHONY: balance-match balance-match-admitted balance-match-steps
+balance-match: resource-bootstrap
+	@$(RESOURCE_LONG) balance-match -- $(MAKE) --no-print-directory balance-match-admitted
+
+balance-match-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory balance-match-steps
+
+balance-match-steps:
+	@$(DOCKER_RUN) nice -n 10 cargo run --release --locked -p aoe-harness -- balance-match $(BALANCE_MATCH_ARGS)

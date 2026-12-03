@@ -102,6 +102,9 @@ impl Economy {
                 hash.update(&amount.to_le_bytes());
             }
             hash.update(&player.population_used.to_le_bytes());
+            hash.update(&player.upkeep_remainder.to_le_bytes());
+            hash.update(&[u8::from(player.upkeep_shortage)]);
+            hash.update(&player.upkeep_slow_ticks.to_le_bytes());
             hash.update(&player.population_cap.to_le_bytes());
             hash.update(&[player.age as u8]);
             hash.update(&player.researched.to_le_bytes());
@@ -154,6 +157,12 @@ impl Economy {
             for value in [building.work_done, building.work_total] {
                 hash.update(&value.to_le_bytes());
             }
+            if !building.is_complete() {
+                let paid = building.construction_paid;
+                for value in [paid.food, paid.wood, paid.gold, paid.stone] {
+                    hash.update(&value.to_le_bytes());
+                }
+            }
             for value in [building.hp, building.max_hp] {
                 hash.update(&value.to_le_bytes());
             }
@@ -163,20 +172,7 @@ impl Economy {
                     .map_or(u32::MAX, u32::from)
                     .to_le_bytes(),
             );
-            match building.research {
-                None => hash.update(&[0]),
-                Some(entry) => {
-                    hash.update(&[1, entry.tech as u8]);
-                    hash.update(&entry.progress_ticks.to_le_bytes());
-                    hash.update(&entry.total_ticks.to_le_bytes())
-                }
-            };
-            hash.update(&(building.training_queue.len() as u64).to_le_bytes());
-            for entry in &building.training_queue {
-                hash.update(&[entry.kind as u8]);
-                hash.update(&entry.progress_ticks.to_le_bytes());
-                hash.update(&entry.total_ticks.to_le_bytes());
-            }
+            super::training::production::hash_production(hash, &building);
         }
         hash.update(&(self.gatherers.len() as u64).to_le_bytes());
         for (id, task) in &self.gatherers {
@@ -231,15 +227,9 @@ impl Economy {
                     hash.update(&[0]);
                 }
             }
-            match task.work_tile {
-                Some(tile) => {
-                    hash.update(&[1]);
-                    hash.update(&tile.x.to_le_bytes());
-                    hash.update(&tile.y.to_le_bytes());
-                }
-                None => {
-                    hash.update(&[0]);
-                }
+            if let Some(trip) = task.remote {
+                hash.update(b"remote trip\0");
+                hash.update(&trip.due.to_le_bytes());
             }
             hash.update(&(task.failed_dropoffs.len() as u64).to_le_bytes());
             for tile in &task.failed_dropoffs {
@@ -256,6 +246,9 @@ impl Economy {
             hash.update(&(task.queue.len() as u64).to_le_bytes());
             for target in &task.queue {
                 hash.update(&target.0.to_le_bytes());
+            }
+            if task.works_repair {
+                hash.update(b"works-repair");
             }
         }
         // Footprints are already hashed as buildings; depletion notifications

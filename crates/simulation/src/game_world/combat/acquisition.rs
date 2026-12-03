@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{EconomyError, GameWorld, UnitKind, UnitTask};
 use aoe_core::{CombatStance, EntityId, PlayerId, WorldPosition};
+mod aid;
 pub(crate) mod awake;
 mod share;
 pub(crate) mod sleep;
@@ -14,6 +15,19 @@ pub(crate) mod sleep;
 /// reference second, a reaction well under the time an enemy needs to walk
 /// across its sight.
 const IDLE_TURNS: u64 = awake::IDLE_TICKS / awake::ACTIVE_TICKS;
+
+pub(crate) fn within_autonomous_pursuit(
+    stance: CombatStance,
+    distance_squared: i64,
+    range: i64,
+) -> bool {
+    match stance {
+        CombatStance::Aggressive => true,
+        CombatStance::Defensive => distance_squared <= (5 * MELEE_RANGE_SUBUNITS + range).pow(2),
+        CombatStance::StandGround => distance_squared <= range.pow(2),
+        CombatStance::NoAttack => false,
+    }
+}
 
 pub(crate) fn autonomous_kind(kind: UnitKind) -> bool {
     super::unit_combat(kind).attack > 0 && kind != UnitKind::Villager
@@ -32,7 +46,7 @@ impl GameWorld {
     ) -> super::Attacker {
         let u = self.units[index].state;
         let id = u.id;
-        let ready = self.tick.0 >= self.units[index].next_hit_tick;
+        let ready = self.tick.0 >= self.weapon_ready_tick(index);
         if (attacker.origin.is_none() && attacker.resume.is_none())
             || !ready
             // First contact reacts immediately; repeat probes keep the bounded
@@ -40,12 +54,11 @@ impl GameWorld {
             || (self.units[index].next_hit_tick != 0
                 && !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4)))
             || u.kind.is_naval()
-            || !Self::uses_melee_position(u.kind)
+            || !self.melee_attack_positions(&u)
         {
             return attacker;
         }
-        let range = super::super::navy::attack_range(stats);
-        let min = i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS;
+        let (min, range) = self.native_attack_ranges(u.player, stats);
         if goal.is_some_and(|g| {
             let distance = g.distance_squared(u.position);
             distance >= min * min && distance <= range * range
@@ -160,6 +173,15 @@ impl GameWorld {
                 self.combat.quiet.park(id);
                 continue;
             }
+            // A unit on the move with no enemy unit or building in any chunk
+            // its look can reach finds nothing: skip the look and the rest of
+            // its setup (S3, 250k units: 20.7k marchers' empty looks a tick).
+            if (u.moving || u.planning)
+                && !self.combat.attackers.contains_key(&id)
+                && !self.enemy_within_look(&u)
+            {
+                continue;
+            }
             let building_attack = self
                 .combat
                 .attackers
@@ -195,7 +217,9 @@ impl GameWorld {
             };
             if marching {
                 // Marching members stop for an enemy in attack range only.
-                let range = super::super::navy::attack_range(&self.unit_state_stats(&u));
+                let range = self
+                    .native_attack_ranges(u.player, &self.unit_state_stats(&u))
+                    .1;
                 area.max = area.max.min(range);
             }
             let buildings = match building_attack {
@@ -206,7 +230,13 @@ impl GameWorld {
                 // A grouped soldier leaves wall work to its group's breach: its
                 // own look would pull it out of the formation and lose the
                 // order the wall stands in the way of.
-                None if self.in_breaching_group(id) => BuildingTargets::Ordinary,
+                None if self.in_breaching_group(id)
+                    || (!u.kind.is_naval()
+                        && u.kind != UnitKind::Villager
+                        && self.combat.resuming.contains_key(&id)) =>
+                {
+                    BuildingTargets::Ordinary
+                }
                 None if marching
                     && u.stance != CombatStance::StandGround
                     && (self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4)) =>
@@ -218,7 +248,17 @@ impl GameWorld {
             // A melee unit does not take on an enemy whose every spot is
             // taken: it would only stand and wait out of reach.
             let probe = self.acquire_target(&area, buildings);
-            let target = probe.target;
+            // Among enemy soldiers an attack-move walks past houses and other
+            // harmless buildings: hacking at them left armies razing a town
+            // while its defenders stood unfought in the next alley (roadmap
+            // 12-03 item 15). Shooting buildings and obstacles are still
+            // fought; a blocking building is the group's breach, and the
+            // march's end fights whatever stands there.
+            let target = probe.target.filter(|&t| {
+                !(marching
+                    && self.harmless_building(t)
+                    && self.enemy_units_near(u.player, u.position.tile_floor()))
+            });
             if target.is_none()
                 && !probe.sampled_hostile
                 && matches!(u.task, UnitTask::Idle)
@@ -233,13 +273,14 @@ impl GameWorld {
             // A recheck that finds the obstacle already under attack keeps that
             // attack: beginning it again would drop the way back to the march.
             let target = target.filter(|&t| building_attack.is_none_or(|(a, _)| a.target != t));
-            if let Some(target) = target.filter(|&target| self.attack_spot_free(id, target)) {
+            if let Some(target) = target {
                 if matches!(building_attack, Some((_, false))) {
                     self.stop_movement(self.lookup[&id]);
                 }
-                let group = self.units[self.lookup[&id]]
+                let mates = self.units[index]
                     .formation
-                    .filter(|_| !marching && building_attack.is_none());
+                    .filter(|_| !marching && building_attack.is_none())
+                    .map(|leader| self.attached_members(leader));
                 self.begin_autonomous_attack(
                     id,
                     target,
@@ -248,11 +289,32 @@ impl GameWorld {
                         .unwrap_or(u.position),
                 );
                 changed.push(id);
-                if let Some(leader) = group {
-                    self.alert_idle_group(leader, u.position, changed);
+                if let Some(mates) = mates {
+                    self.alert_idle_group(mates, u.position, changed);
                 }
             }
         }
+    }
+
+    /// Whether a chunk the unit's widest look reads (its sight, which bounds
+    /// both its unit and building looks) holds an enemy unit or building.
+    fn enemy_within_look(&self, u: &crate::GameUnit) -> bool {
+        let Some(area) = self.acquisition_area(u) else {
+            return true;
+        };
+        let bounds = TargetArea {
+            max: area.sight,
+            ..area
+        }
+        .bounds(self);
+        let size = aoe_core::SPATIAL_CHUNK_TILES;
+        (bounds.min.y.div_euclid(size)..=(bounds.max.y - 1).div_euclid(size)).any(|y| {
+            (bounds.min.x.div_euclid(size)..=(bounds.max.x - 1).div_euclid(size)).any(|x| {
+                let chunk = aoe_core::ChunkCoord { x, y };
+                self.enemies_present(&self.chunks.presence, chunk, u.player)
+                    || self.enemies_present(&self.vision.building_chunks, chunk, u.player)
+            })
+        })
     }
 
     /// Standing idle: no order, no target, not attacking, not attack-moving.
@@ -288,11 +350,7 @@ impl GameWorld {
         let Some(area) = self.acquisition_area(&u) else {
             return;
         };
-        if let Some(target) = self
-            .acquire_target(&area, BuildingTargets::None)
-            .target
-            .filter(|&target| self.attack_spot_free(id, target))
-        {
+        if let Some(target) = self.acquire_target(&area, BuildingTargets::None).target {
             self.begin_autonomous_attack(id, target, origin);
             changed.push(id);
         }
@@ -301,18 +359,25 @@ impl GameWorld {
     /// The sight and range window within which an idle unit looks for enemies.
     pub(super) fn acquisition_area(&self, u: &crate::GameUnit) -> Option<TargetArea> {
         let (_, _, los) = self.unit_observer(u)?;
-        let stats = self.unit_state_stats(u);
-        let range = super::super::navy::attack_range(&stats);
         let sight = i64::from(los) * MELEE_RANGE_SUBUNITS;
-        let max = if u.stance == CombatStance::StandGround {
-            range.min(sight)
+        let (min, max) = if u.stance == CombatStance::StandGround {
+            let (min, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(u));
+            (min, range.min(sight))
         } else {
-            sight
+            // Ordinary looks use sight and the profile's unmodified minimum range.
+            let min = if u.kind.is_imported()
+                && let Some(native) = self.imported_unit_stats(u.player, u.kind)
+            {
+                i64::from(native.range_hundredths[0]) * MELEE_RANGE_SUBUNITS / 100
+            } else {
+                i64::from(self.base_unit_stats(u.player, u.kind).min_range) * MELEE_RANGE_SUBUNITS
+            };
+            (min, sight)
         };
         Some(TargetArea {
             player: u.player,
             source: Goal::Unit(u.position, u.kind.collision_radius()),
-            min: i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS,
+            min,
             max,
             sight,
             actor: u.id,
@@ -320,14 +385,20 @@ impl GameWorld {
         })
     }
 
-    /// One bounded look for an enemy, as an idle unit would make.
-    pub(crate) fn probe_for_target(&mut self, id: EntityId) -> Option<EntityId> {
+    /// A soldier about to resume a march leaves obstacle selection to the
+    /// march itself, so it can walk through the gap it just opened.
+    pub(crate) fn probe_for_resume_target(&mut self, id: EntityId) -> Option<EntityId> {
         let u = self.unit(id)?;
         if u.stance == CombatStance::NoAttack || u.auto_scout {
             return None;
         }
         let area = self.acquisition_area(&u)?;
-        self.acquire_target(&area, BuildingTargets::Unit).target
+        let buildings = if u.kind.is_naval() || u.kind == crate::UnitKind::Villager {
+            BuildingTargets::Unit
+        } else {
+            BuildingTargets::Ordinary
+        };
+        self.acquire_target(&area, buildings).target
     }
 
     pub(crate) fn begin_autonomous_attack(
@@ -341,14 +412,24 @@ impl GameWorld {
         let queue = continuation.map(|_| self.detached_waypoints(id));
         let resume = self.combat.resuming.remove(&id).or(continuation);
         self.leave_group(id);
+        self.arm_autonomous_attack(id, target, origin, resume);
+        if let Some(queue) = queue.filter(|queue| !queue.pending.is_empty()) {
+            self.move_queues.insert(id, queue);
+        }
+    }
+
+    pub(crate) fn arm_autonomous_attack(
+        &mut self,
+        id: EntityId,
+        target: EntityId,
+        origin: WorldPosition,
+        resume: Option<crate::game_world::formation::Resume>,
+    ) {
         self.begin_attack(id, target);
         if let Some(a) = self.combat.attackers.get_mut(&id) {
             a.origin = Some(origin);
             a.repath_tick = self.tick.0;
             a.resume = resume;
-        }
-        if let Some(queue) = queue.filter(|queue| !queue.pending.is_empty()) {
-            self.move_queues.insert(id, queue);
         }
     }
 
@@ -367,13 +448,19 @@ impl GameWorld {
         let allowed = match u.stance {
             CombatStance::Aggressive => true,
             CombatStance::NoAttack => false,
-            CombatStance::StandGround => self.unit_stats(id).is_some_and(|s| {
-                goal.distance_squared(u.position) <= super::super::navy::attack_range(&s).pow(2)
-            }),
-            CombatStance::Defensive => self.unit_stats(id).is_some_and(|s| {
-                goal.distance_squared(origin)
-                    <= (5 * MELEE_RANGE_SUBUNITS + super::super::navy::attack_range(&s)).pow(2)
-            }),
+            CombatStance::StandGround | CombatStance::Defensive => {
+                self.unit_stats(id).is_some_and(|s| {
+                    let (min, range) = self.native_attack_ranges(u.player, &s);
+                    let from = if u.stance == CombatStance::StandGround {
+                        u.position
+                    } else {
+                        origin
+                    };
+                    let distance = goal.distance_squared(from);
+                    (u.stance != CombatStance::StandGround || distance >= min.pow(2))
+                        && within_autonomous_pursuit(u.stance, distance, range)
+                })
+            }
         };
         if !allowed {
             self.end_attack(id, changed);

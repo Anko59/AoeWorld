@@ -1,0 +1,201 @@
+use crate::{EconomyError, GameWorld, Tech, UnitCost, UnitKind};
+use aoe_core::{EntityId, PlayerId};
+use serde::{Deserialize, Serialize};
+
+/// The number of waiting units a player can remove with one Shift-click.
+const SHIFT_CANCEL_BATCH_SIZE: usize = 5;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum ProductionKind {
+    Unit(UnitKind),
+    Technology(Tech),
+}
+
+impl ProductionKind {
+    pub fn unit(self) -> Option<UnitKind> {
+        match self {
+            Self::Unit(kind) => Some(kind),
+            Self::Technology(_) => None,
+        }
+    }
+
+    pub fn technology(self) -> Option<Tech> {
+        match self {
+            Self::Unit(_) => None,
+            Self::Technology(tech) => Some(tech),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ProductionEntry {
+    pub id: u64,
+    pub kind: ProductionKind,
+    pub progress_ticks: u64,
+    pub total_ticks: u64,
+    pub paid: UnitCost,
+}
+
+impl GameWorld {
+    pub(crate) fn enqueue_production(
+        &mut self,
+        building: EntityId,
+        player: PlayerId,
+        kind: ProductionKind,
+        total_ticks: u64,
+        paid: UnitCost,
+    ) -> Result<(), EconomyError> {
+        let site = self
+            .economy
+            .buildings
+            .get_mut(&building)
+            .ok_or(EconomyError::UnknownEntity)?;
+        let id = site
+            .last_production_id
+            .checked_add(1)
+            .ok_or(EconomyError::Capacity)?;
+        let stockpile = &mut self
+            .economy
+            .players
+            .get_mut(&player)
+            .ok_or(EconomyError::NotOwner)?
+            .stockpile;
+        Self::pay_production_cost(stockpile, paid)?;
+        site.last_production_id = id;
+        site.production_queue.push_back(ProductionEntry {
+            id,
+            kind,
+            progress_ticks: 0,
+            total_ticks,
+            paid,
+        });
+        let starts = site.production_queue.len() == 1;
+        if let ProductionKind::Technology(tech) = kind {
+            self.economy
+                .queued_technologies
+                .insert((player, tech as u8));
+        }
+        self.mark_building_changed(building);
+        if starts {
+            self.start_production_head(building);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn start_production_head(&mut self, id: EntityId) {
+        let Some(building) = self.economy.buildings.get(&id) else {
+            return;
+        };
+        match building.production_queue.front().map(|entry| entry.kind) {
+            Some(ProductionKind::Unit(_)) => {
+                self.economy.active_training.insert(id);
+                self.economy.queues.training.awake.insert(id);
+                self.economy.queues.register_training(id, building.player);
+            }
+            Some(ProductionKind::Technology(_)) => {
+                self.economy.active_research.insert(id);
+                self.economy.queues.research.awake.insert(id);
+            }
+            None => {}
+        }
+    }
+
+    /// Cancel the entry the caller saw, even if other entries have since
+    /// moved. Shift-cancelling units takes up to five matching waiters from
+    /// the back, preserving the building's active work.
+    pub fn issue_cancel_production(
+        &mut self,
+        player: PlayerId,
+        building: EntityId,
+        entry_id: u64,
+        batch: bool,
+    ) -> Result<(), EconomyError> {
+        let site = self
+            .economy
+            .buildings
+            .get(&building)
+            .ok_or(EconomyError::UnknownEntity)?;
+        if site.player != player {
+            return Err(EconomyError::NotOwner);
+        }
+        let Some(index) = site
+            .production_queue
+            .iter()
+            .position(|entry| entry.id == entry_id)
+        else {
+            return Ok(());
+        };
+        let kind = site.production_queue[index].kind;
+        if batch && matches!(kind, ProductionKind::Unit(_)) {
+            let mut matches = site
+                .production_queue
+                .iter()
+                .enumerate()
+                .skip(1)
+                .rev()
+                .filter(|(_, entry)| entry.kind == kind)
+                .map(|(index, _)| index);
+            let matching: [_; SHIFT_CANCEL_BATCH_SIZE] = std::array::from_fn(|_| matches.next());
+            for index in matching.into_iter().flatten() {
+                self.cancel_production_at(player, building, index);
+            }
+        } else {
+            self.cancel_production_at(player, building, index);
+        }
+        Ok(())
+    }
+
+    fn cancel_production_at(&mut self, player: PlayerId, building: EntityId, index: usize) {
+        let Some(entry) = self
+            .economy
+            .buildings
+            .get_mut(&building)
+            .and_then(|site| site.production_queue.remove(index))
+        else {
+            return;
+        };
+        self.release_production_reservation(player, entry.kind);
+        self.refund_production_cost(player, entry.paid);
+        if index == 0 {
+            self.stop_production_head(building);
+            self.cancel_general_recruit(building);
+            self.start_production_head(building);
+        }
+        self.mark_building_changed(building);
+    }
+
+    pub(crate) fn release_production_reservation(
+        &mut self,
+        player: PlayerId,
+        kind: ProductionKind,
+    ) {
+        if let ProductionKind::Technology(tech) = kind {
+            self.economy
+                .queued_technologies
+                .remove(&(player, tech as u8));
+        }
+    }
+}
+
+pub(crate) fn hash_production(hash: &mut blake3::Hasher, building: &crate::GameBuilding) {
+    hash.update(&building.last_production_id.to_le_bytes());
+    hash.update(&[building.production_queue.len() as u8]);
+    for entry in &building.production_queue {
+        let kind = match entry.kind {
+            ProductionKind::Unit(kind) => [0, kind as u8],
+            ProductionKind::Technology(tech) => [1, tech as u8],
+        };
+        hash.update(&kind);
+        for value in [entry.id, entry.progress_ticks, entry.total_ticks] {
+            hash.update(&value.to_le_bytes());
+        }
+        for value in [
+            entry.paid.food,
+            entry.paid.wood,
+            entry.paid.gold,
+            entry.paid.stone,
+        ] {
+            hash.update(&value.to_le_bytes());
+        }
+    }
+}

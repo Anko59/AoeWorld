@@ -329,7 +329,7 @@ fn page_key(
     })
 }
 
-fn read_page(
+pub(super) fn read_page(
     directory: &Path,
     package_hash: &str,
     key: PageKey,

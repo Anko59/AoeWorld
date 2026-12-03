@@ -1,7 +1,12 @@
 use super::*;
 use serde_json::{Value, json};
+mod ci_cache;
+mod ci_setup;
+mod ci_speed;
 mod classification;
 mod job_mapping;
+mod light_gates_make;
+mod local_cadences;
 mod long;
 mod placement;
 mod preflight_size;
@@ -67,6 +72,7 @@ fn valid_registry_roundtrips_and_keeps_catalog_entries() {
             "e2e",
             "target-performance",
             "fuzz-smoke",
+            "game-score",
             "qualification",
             "exhaustive"
         ])
@@ -360,7 +366,7 @@ fn dependency_first_plan_is_deterministic_and_suites_do_not_expand_from_dependen
 }
 
 #[test]
-fn preflight_remains_full_for_docs_and_source_checks_do_not_leak_into_pr() {
+fn preflight_runs_the_light_checks_for_docs_and_source_checks_do_not_leak_into_pr() {
     let registry = registry();
     let docs = registry.classify(&paths(&["docs/testing.md"]));
     let plan = registry.plan(Cadence::Preflight, &docs.suites).unwrap();
@@ -369,21 +375,26 @@ fn preflight_remains_full_for_docs_and_source_checks_do_not_leak_into_pr() {
         "structure-check",
         "architecture-check",
         "docs-check",
-        "lint",
-        "deny",
-        "build-wasm",
     ] {
         assert!(plan.gates.contains(&gate.into()), "{gate}");
     }
-    // Unit tests and the perf smoke run in CI, not in the ship's preflight (2026-10-19).
-    for gate in ["test-unit", "perf-smoke"] {
+    // Everything that compiles or tests runs in CI, not in the ship's preflight (2026-11-30;
+    // the unit tests and the perf smoke left it on 2026-10-19).
+    for gate in [
+        "lint",
+        "deny",
+        "build-wasm",
+        "test-unit",
+        "perf-smoke",
+        "perf-wasm-cap",
+    ] {
         assert!(!plan.gates.contains(&gate.into()), "{gate}");
     }
     let everything = registry.classify(&[]);
     let pr = registry.plan(Cadence::Pr, &everything.suites).unwrap();
     assert!(!pr.gates.iter().any(|g| g.starts_with("release-")));
     assert!(!pr.gates.contains(&"test-creator-source".into()));
-    for gate in ["perf-instructions", "perf-wasm-size", "build-wasm"] {
+    for gate in ["perf-bundle", "perf-wasm-size", "build-wasm"] {
         assert!(pr.gates.contains(&gate.into()));
     }
     let qualification = registry

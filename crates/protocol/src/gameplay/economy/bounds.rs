@@ -46,14 +46,20 @@ pub(crate) fn bounded_building_removals<'de, D: Deserializer<'de>>(
 ) -> Result<Vec<EntityId>, D::Error> {
     bounded::<D, _, MAX_ECONOMY_BUILDINGS>(d)
 }
-pub(crate) fn bounded_training<'de, D: Deserializer<'de>>(
+pub(crate) fn bounded_production<'de, D: Deserializer<'de>>(
     d: D,
-) -> Result<Vec<TrainingState>, D::Error> {
-    bounded::<D, _, MAX_TRAINING_QUEUE>(d)
+) -> Result<Vec<ProductionState>, D::Error> {
+    bounded::<D, _, MAX_PRODUCTION_QUEUE>(d)
 }
 
 pub(crate) fn bounded_holdings<'de, D: Deserializer<'de>>(
     d: D,
 ) -> Result<Vec<HoldingSpan>, D::Error> {
     bounded::<D, _, MAX_HOLDING_SPANS>(d)
+}
+
+pub(crate) fn bounded_office_zone<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<super::super::OfficeZoneChunk>, D::Error> {
+    bounded::<D, _, { super::super::MAX_OFFICE_ZONE_CHUNKS }>(d)
 }

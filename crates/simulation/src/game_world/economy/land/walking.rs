@@ -11,8 +11,10 @@ use super::super::gathering::BLOCK_TILES;
 mod field;
 mod ground;
 mod groups;
+mod holes;
 mod office;
 mod patches;
+mod shape;
 
 use field::Field;
 use groups::Groups;
@@ -269,7 +271,7 @@ impl Walking {
         self.patch_owners.owner(at)
     }
 
-    fn owner(&self, at: TileCoord) -> Option<EntityId> {
+    pub(super) fn owner(&self, at: TileCoord) -> Option<EntityId> {
         self.patch_owner(at).or_else(|| {
             self.candidates(at)
                 .filter_map(|(id, field)| Some((field.cost(at)?, id)))

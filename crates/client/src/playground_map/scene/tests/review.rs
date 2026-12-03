@@ -3,10 +3,12 @@ use aoe_core::{EntityId, PlayerId, WorldConfig, WorldPosition};
 use aoe_protocol::GameplayUnitState;
 use aoe_rendering::{GameArt, GameRenderer};
 use std::collections::BTreeMap;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
-
 #[path = "budget.rs"]
 mod budget;
+#[path = "review/building_memory.rs"]
+mod building_memory;
 #[path = "fishing.rs"]
 mod fishing;
 #[path = "fixture.rs"]
@@ -53,13 +55,11 @@ async fn a_refused_view_is_sent_again_after_the_rate_window() {
     assert_eq!(client.subscribe_after, 2_100.0);
     client.canvas.remove();
 }
-
 #[wasm_bindgen_test]
 fn review_f1_passable_center_contacts_source_ground_below_the_cliff() {
     let scene = contact_scene();
     assert_eq!(scene.height([282.5, 603.5]), Some(78.5));
 }
-
 #[wasm_bindgen_test]
 fn review_f1_rim_cannot_cover_the_neighboring_passable_center() {
     let scene = contact_scene();
@@ -88,7 +88,6 @@ fn review_f1_rim_cannot_cover_the_neighboring_passable_center() {
         }
     }
 }
-
 #[wasm_bindgen_test]
 async fn review_f1_unit_dto_stays_on_source_ground_instead_of_cliff_top() {
     let scene = contact_scene();
@@ -187,8 +186,11 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         resources: Default::default(),
         fog: Default::default(),
         terrain_scene: RefCell::new(None),
+        terrain_patches: Default::default(),
+        pan_motion: Default::default(),
+        terrain_ahead: [0.0; 2],
         rendered_frame: Default::default(),
-        terrain_chunks: BTreeMap::new(),
+        terrain_chunks: Default::default(),
         terrain_height_bounds: None,
         terrain_bounds: Default::default(),
         terrain_resident_height_bounds: None,
@@ -196,6 +198,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         token: None,
         revision: 0,
         sent_region: None,
+        subscription_guard: true,
         sent_unit_zoom: false,
         subscribe_after: 0.0,
         next_sequence: 1,
@@ -352,59 +355,6 @@ async fn every_authoritative_resource_task_has_work_and_carry_art() {
 }
 
 #[wasm_bindgen_test]
-async fn remembered_building_art_uses_last_seen_age_instead_of_live_owner_age() {
-    use aoe_core::{TileCoord, TileRect};
-    use aoe_protocol::GameplayPlayerState as PlayerReport;
-    use aoe_protocol::{BuildingKind, ConstructionState, GameplayBuildingState};
-    let scene = contact_scene();
-    let mut client = client(&scene).await;
-    client.village.players.push(PlayerReport {
-        player: PlayerId(2),
-        stockpile: Default::default(),
-        population_used: 0,
-        population_cap: 5,
-        age: aoe_protocol::Age::Feudal,
-        researched: aoe_protocol::Tech::FeudalAge.bit(),
-        recent_deliveries: [0; 4],
-        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
-        held_tiles: 0,
-        held_share_ppm: 0,
-        market_prices: Default::default(),
-    });
-    client.village.buildings.push(GameplayBuildingState {
-        id: EntityId(2),
-        player: PlayerId(2),
-        kind: BuildingKind::House,
-        footprint: TileRect::new(TileCoord::new(282, 603), TileCoord::new(284, 605)),
-        construction: ConstructionState::Complete,
-        progress_permille: 1000,
-        hp: 550,
-        max_hp: 550,
-        los: 4,
-        food_remaining: None,
-        training_queue: vec![],
-        research: None,
-        last_hit: None,
-        age: aoe_protocol::Age::Dark,
-        gate_open: false,
-        rally_point: None,
-        farm_reseeds: 0,
-        garrison: Vec::new(),
-        bridge_span: None,
-    });
-    let rendered = |client: &Client| {
-        units(client, &scene)
-            .into_iter()
-            .find(|u| u.id == EntityId(2))
-            .unwrap()
-            .kind
-    };
-    assert_eq!(rendered(&client), aoe_rendering::SceneUnitKind::House);
-    client.village.buildings[0].age = aoe_protocol::Age::Feudal;
-    assert_eq!(rendered(&client), aoe_rendering::SceneUnitKind::FeudalHouse);
-}
-
-#[wasm_bindgen_test]
 async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() {
     use aoe_core::{TileCoord, TileRect};
     use aoe_protocol::{Age, BuildingKind, ConstructionState, GameplayBuildingState};
@@ -422,11 +372,11 @@ async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() 
         max_hp: 400,
         los: 6,
         food_remaining: None,
-        training_queue: vec![],
-        research: None,
+        production_queue: vec![],
+
         last_hit: None,
         age: Age::Feudal,
-        gate_open: true,
+        flags: aoe_protocol::BuildingFlags::new(true, false),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -440,7 +390,7 @@ async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() 
         assert_eq!(gate.kind, aoe_rendering::SceneUnitKind::OpenPalisadeGate);
     }
     assert_eq!(client.village.gate_art.borrow().updates(), 1);
-    client.village.buildings[0].gate_open = false;
+    client.village.buildings[0].flags = Default::default();
     assert_eq!(
         units(&client, &scene)[0].kind,
         aoe_rendering::SceneUnitKind::PalisadeGate
@@ -448,7 +398,6 @@ async fn authoritative_gate_stays_open_when_the_holding_enemy_is_not_resident() 
     assert_eq!(client.village.gate_art.borrow().updates(), 2);
     client.canvas.remove();
 }
-
 #[wasm_bindgen_test]
 async fn projectile_scene_uses_native_arrow_and_javelin_and_current_fog() {
     use aoe_core::{Tick, TileCoord, TileRect};

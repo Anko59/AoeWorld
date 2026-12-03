@@ -18,7 +18,9 @@ mod loading;
 #[path = "manifest.rs"]
 mod manifest;
 mod native;
-pub(crate) use loading::load;
+#[cfg(test)]
+pub(crate) use loading::replace_civilisation_art;
+pub(crate) use loading::{civilisation_animation, civilisation_art, load};
 pub(crate) use native::NativeFrames;
 #[cfg(test)]
 #[path = "tests/player_masks.rs"]
@@ -70,18 +72,30 @@ use web_sys::Response;
 const ROLE_SLOTS: usize = AssetRole::Road as usize + 1;
 type RoleRanges = [Option<std::ops::Range<usize>>; ROLE_SLOTS];
 
-pub(crate) async fn fetch(path: &str) -> Result<Vec<u8>, JsValue> {
+fn missing_pack() -> JsValue {
+    JsValue::from_str("AoE II assets are unavailable. Start AoeWorld with a local asset pack.")
+}
+
+async fn fetch_optional(path: &str) -> Result<Option<Uint8Array>, JsValue> {
     let window = web_sys::window().ok_or("No window")?;
     let response: Response = JsFuture::from(window.fetch_with_str(path))
         .await?
         .dyn_into()?;
+    if response.status() == 404 {
+        return Ok(None);
+    }
     if !response.ok() {
-        return Err(JsValue::from_str(
-            "AoE II assets are unavailable. Start AoeWorld with a local asset pack.",
-        ));
+        return Err(missing_pack());
     }
     let bytes = JsFuture::from(response.array_buffer()?).await?;
-    Ok(Uint8Array::new(&bytes).to_vec())
+    Ok(Some(Uint8Array::new(&bytes)))
+}
+
+pub(crate) async fn fetch(path: &str) -> Result<Vec<u8>, JsValue> {
+    Ok(fetch_optional(path)
+        .await?
+        .ok_or_else(missing_pack)?
+        .to_vec())
 }
 
 async fn page(name: &str) -> Result<Vec<u8>, JsValue> {
@@ -102,10 +116,9 @@ fn error(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 
-// Both the base pack and DE overlay share one JSON parser instantiation.
-#[inline(never)]
+#[cfg(test)]
 fn decode_manifest(bytes: &[u8]) -> Result<Manifest, JsValue> {
-    manifest::decode(bytes)
+    manifest::decode(Uint8Array::from(bytes))
 }
 
 // Startup-only lists are bounded by reviewed catalogue frame counts (`MAX_REVIEWED_FRAMES`).
@@ -128,7 +141,7 @@ fn sort_indices(
 }
 
 #[inline(never)]
-fn source_frames(manifest: &Manifest, source: &str, count: u32) -> Option<Vec<usize>> {
+fn source_frames<'a>(manifest: &'a Manifest, source: &str, count: u32) -> Option<&'a [usize]> {
     if count as usize > MAX_SELECTED_FRAMES {
         return None;
     }
@@ -138,18 +151,6 @@ fn source_frames(manifest: &Manifest, source: &str, count: u32) -> Option<Vec<us
 #[inline(never)]
 fn source_present(manifest: &Manifest, source: &str) -> bool {
     manifest.frames.sources().contains(source)
-}
-
-// Idle actors already display only the first cell of each facing row. Drop
-// unused cells after validating the original prefix; walking/work rows stay full.
-#[inline(never)]
-fn compact_standing(frames: Vec<usize>, role: AssetRole) -> Vec<usize> {
-    let step = match role {
-        AssetRole::CavalryStanding => 10,
-        AssetRole::VillagerStanding => 15,
-        _ => return frames,
-    };
-    frames.into_iter().step_by(step).collect()
 }
 
 const TERRAIN_ROLES: [AssetRole; 12] = [

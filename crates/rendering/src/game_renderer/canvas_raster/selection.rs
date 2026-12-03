@@ -50,6 +50,7 @@ pub(in crate::game_renderer) fn raster_selection(
                     rgba,
                     color,
                     depth,
+                    true,
                 );
             }
         }

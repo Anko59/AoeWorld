@@ -242,7 +242,7 @@ fn write_report(root: &Path, outcomes: &[Outcome]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aoe_map::{MAP_SCHEMA_VERSION, SourceLock};
+    use aoe_map::{MAP_GENERATOR_VERSION, SourceLock};
 
     fn request() -> MapRequest {
         MapRequest {
@@ -265,7 +265,7 @@ mod tests {
             license: "test-only".to_owned(),
             preprocessing_version: "fixture-v1".to_owned(),
         };
-        MapPackage::new(MAP_SCHEMA_VERSION, request, vec![source_lock])
+        MapPackage::new(MAP_GENERATOR_VERSION, request, vec![source_lock])
             .expect("valid package fixture")
     }
 
@@ -320,7 +320,7 @@ mod tests {
         assert!(validate_generated_package(expected, &hash, package(wrong_request)).is_err());
         assert!(validate_generated_package(expected, &"0".repeat(64), valid.clone()).is_err());
 
-        let unlocked = MapPackage::new(MAP_SCHEMA_VERSION, expected, Vec::new())
+        let unlocked = MapPackage::new(MAP_GENERATOR_VERSION, expected, Vec::new())
             .expect("valid unlocked package fixture");
         assert!(
             validate_generated_package(expected, &unlocked.content_hash_hex(), unlocked).is_err()

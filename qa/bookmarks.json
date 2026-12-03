@@ -60,6 +60,16 @@
    "note": "Conifer forest; QA row also at WebGL2."
   },
   {
+   "name": "finland-scout-hill",
+   "map": "finland",
+   "x": 334,
+   "y": 192,
+   "zoom": 1.7,
+   "renderer": "webgl2",
+   "note": "Two-level ramp beside the town center in the hill-depth proof.",
+   "verified": true
+  },
+  {
    "name": "finland-conifer-forest-zoom-out",
    "map": "finland",
    "x": 100,

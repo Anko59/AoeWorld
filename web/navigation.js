@@ -2,8 +2,12 @@
 import { MAX_MINIMAP_BYTES, decodeMinimap } from '/minimap.js';
 import { initStrategic } from '/navigation/strategic.js';
 import { initMinimapView } from '/navigation/view.js';
+import { initAlerts } from '/navigation/minimap/alerts.js';
+import { initFlares } from '/navigation/minimap/flares.js';
+import { initMinimapOrders } from '/navigation/minimap/orders.js';
 import { initFogMap } from '/navigation/fog.js';
 import { initViews } from '/navigation/views.js';
+import { combatStatistics } from '/interface/combat-statistics.js';
 
 const MAX_NUMBER_TEXT = 64;
 
@@ -32,9 +36,9 @@ export function initNavigation() {
   const panel = document.getElementById('minimap');
   const svg = document.getElementById('minimap-map');
   const toggle = document.getElementById('overview-toggle');
+  const close = document.getElementById('minimap-close');
   const title = document.getElementById('minimap-title');
   const image = document.getElementById('minimap-terrain');
-  const camera = document.getElementById('minimap-camera');
   const primary = document.getElementById('minimap-primary');
   const viewport = document.getElementById('minimap-viewport');
   const fog = initFogMap(svg);
@@ -77,6 +81,8 @@ export function initNavigation() {
   }
 
   function overview(value) {
+    const opening = value && !expanded;
+    const restoreFocus = !value && expanded && panel.contains(document.activeElement);
     expanded = value;
     panel.classList.toggle('expanded', value);
     svg.setAttribute('preserveAspectRatio', !value && document.getElementById('bottom-panel').dataset.frame === 'native' ? 'none' : 'xMidYMid meet');
@@ -84,10 +90,11 @@ export function initNavigation() {
     toggle.setAttribute('aria-label', value ? 'Close whole map' : 'Show whole map');
     panel.dataset.rasterSamples = String(samples);
     title.textContent = `${value ? 'Whole map' : 'Minimap'} · ${samples ? panel.dataset.raster === 'coarse' ? 'coarse terrain' : 'terrain' : 'schematic'}`;
-    if (value) svg.focus();
+    if (opening) svg.focus();
+    else if (restoreFocus) toggle.focus();
   }
   toggle.addEventListener('click', () => overview(!expanded));
-  document.getElementById('minimap-close').addEventListener('click', () => overview(false));
+  close.addEventListener('click', () => overview(false));
 
   function editable(target) {
     return target instanceof Element && !!target.closest('input,textarea,select,[contenteditable]');
@@ -123,7 +130,16 @@ export function initNavigation() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopPanning(); });
   document.addEventListener('focusin', event => { if (editable(event.target)) stopPanning(); });
 
-  const view = initMinimapView(svg, panel, point => { if (point) pending = point; });
+  const orders = initMinimapOrders(document.getElementById('minimap-pings'));
+  const flares = initFlares(document.getElementById('minimap-flares'),
+    document.getElementById('minimap-signal'), svg, document.getElementById('minimap-flare-news'));
+  // The views keep the newest alert only, so a count of them is clock enough.
+  let alertCount = 0;
+  const alerts = initAlerts(document.getElementById('minimap-alerts'), document.getElementById('minimap-news'),
+    ([x, y]) => views.alert(++alertCount, x, y));
+  const view = initMinimapView(svg, panel, point => { if (point) pending = point; },
+    (point, event) => flares.press(point, event) || orders.press(point, event),
+    { alerts, flares, pings: orders, inspectAlert: combatStatistics.alert });
   const views = initViews(([x, y, zoom]) => {
     const hash = `x=${x}&y=${y}&zoom=${zoom}`;
     // Panning and H can move the camera while leaving this fragment intact.
@@ -133,6 +149,11 @@ export function initNavigation() {
   });
   const strategic = initStrategic(fog, view);
   svg.addEventListener('keydown', event => {
+    if (flares.keyboard(center, event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const delta = direction(event.key);
     if (!delta) return;
     event.preventDefault();
@@ -165,13 +186,19 @@ export function initNavigation() {
     mapHash = hash;
     clearTimeout(retryTimer);
     fog(false, []);
+    fog.land(null);
     panel.dataset.mapHash = hash;
     rasterState('pending');
-    delete panel.dataset.coarseMs; delete panel.dataset.fineMs; rasterUrl = null;
+    delete panel.dataset.coarseMs; delete panel.dataset.fineMs;
+    if (rasterUrl) URL.revokeObjectURL(rasterUrl);
+    rasterUrl = null;
     stopPanning();
+    view.update(world, center, null);
     view.reset();
     view.actors([]);
+    alerts.clear();
     strategic.reset();
+    strategic.provinceMap(hash);
     strategic.terrain(null);
     pending = [NaN, NaN];
     request?.abort();
@@ -198,21 +225,34 @@ export function initNavigation() {
       const raster = decodeMinimap(await response.arrayBuffer());
       if (!current()) return false;
       if (!raster) throw new Error('Invalid minimap raster');
+      // The coarse preview can put a river or sea over dry land when enlarged.
+      // Publish fine terrain to the far view as soon as its cells are decoded.
+      if (stage === 'fine') strategic.terrain(raster);
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = raster.samples;
-      const context = canvas.getContext('2d');
+      // Decoding already produces CPU pixels. Encode from a CPU backing so
+      // publishing the minimap cannot wait on the world's WebGL command queue.
+      const context = canvas.getContext('2d', { willReadFrequently: true });
       if (!context) throw new Error('Minimap drawing context unavailable');
       context.putImageData(new ImageData(raster.rgba, raster.samples, raster.samples), 0, 0);
-      const url = canvas.toDataURL();
-      await drawRaster(url, controller.signal);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve));
       if (!current()) return false;
-      rasterUrl = url;
-      strategic.terrain(canvas, raster);
-      samples = raster.samples;
-      rasterState(stage === 'coarse' ? 'coarse' : 'ready');
-      panel.dataset[`${stage}Ms`] = (performance.now() - started).toFixed(1);
-      overview(expanded);
-      return true;
+      if (!blob) throw new Error('Minimap raster could not be encoded');
+      const url = URL.createObjectURL(blob);
+      try {
+        await drawRaster(url, controller.signal);
+        if (!current()) return false;
+        if (rasterUrl) URL.revokeObjectURL(rasterUrl);
+        rasterUrl = url;
+        fog.land(raster);
+        samples = raster.samples;
+        rasterState(stage === 'coarse' ? 'coarse' : 'ready');
+        panel.dataset[`${stage}Ms`] = (performance.now() - started).toFixed(1);
+        overview(expanded);
+        return true;
+      } finally {
+        if (rasterUrl !== url) URL.revokeObjectURL(url);
+      }
     }
     try {
       if (!samples) {
@@ -252,6 +292,7 @@ export function initNavigation() {
   window.aoeNavigation = {
     clearGroups() {
       views.reset();
+      alerts.clear();
       strategic.reset();
       groups.forEach(group => group.clear());
       groupTap = null;
@@ -284,6 +325,10 @@ export function initNavigation() {
       return members;
     },
     fog,
+    bindOrders: orders.bind,
+    bindFlare: flares.bind,
+    flares: flares.update,
+    hits: alerts.hits,
     actors: view.actors,
     resources: strategic.resources,
     strategic,
@@ -299,20 +344,18 @@ export function initNavigation() {
       world = [Math.max(1, state[0]), Math.max(1, state[1])];
       center = [state[2], state[3]];
       views.present(state);
-      view.update(world, center);
+      const across = state[6] / (256 * state[8]), down = state[7] / (128 * state[8]);
+      const ground = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) =>
+        [center[0] + x * across + y * down, center[1] - x * across + y * down]);
+      view.update(world, center, ground);
       datum('worldWidth', world[0]);
       datum('worldHeight', world[1]);
       datum('cameraX', center[0]);
       datum('cameraY', center[1]);
       datum('zoom', state[8]);
-      marker(camera, center);
       marker(primary, [state[4], state[5]]);
-      const points = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => {
-        const dx = x * state[6] / (256 * state[8]);
-        const dy = y * state[7] / (128 * state[8]);
-        return [Math.max(0, Math.min(256, (center[0] + dx + dy) / world[0] * 256)),
-          Math.max(0, Math.min(256, (center[1] - dx + dy) / world[1] * 256))].join(',');
-      });
+      const points = ground.map(point => point.map((value, axis) =>
+        Math.max(0, Math.min(256, value / world[axis] * 256))).join(','));
       attribute(viewport, 'points', points.join(' '));
     },
     frame(state) {

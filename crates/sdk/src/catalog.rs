@@ -1,7 +1,7 @@
 //! Resource nodes read from public map chunks, the same terrain the browser
 //! downloads. A node is exposed to a bot only once its tile is explored.
 use aoe_core::TileCoord;
-use aoe_map::{CompactChunk, LandscapeChunk, ResourceKind as MapKind, WaterKind};
+use aoe_map::{CompactChunk, LandscapeChunk, ObjectKind, ResourceKind as MapKind, WaterKind};
 use aoe_protocol::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +11,7 @@ pub(crate) struct Node {
     pub tile: TileCoord,
     pub kind: ResourceKind,
     pub initial: u16,
+    pub blocks_walk: bool,
 }
 
 /// The first resource id of the starting kit (bit 37, see `aoe_map::ResourceNode::starting`).
@@ -26,6 +27,7 @@ impl Node {
             tile: node.tile,
             kind: map_kind(node.kind),
             initial: node.initial_amount,
+            blocks_walk: true,
         })
     }
 }
@@ -40,9 +42,9 @@ fn map_kind(kind: MapKind) -> ResourceKind {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-struct Ground {
-    passable: bool,
-    height: i16,
+pub(crate) struct Ground {
+    pub(crate) passable: bool,
+    pub(crate) height: i16,
     water: bool,
     dry: bool,
     navigable: bool,
@@ -100,6 +102,10 @@ impl ResourceCatalog {
                     tile: node.tile,
                     kind: map_kind(node.kind),
                     initial: node.initial_amount,
+                    blocks_walk: !matches!(
+                        node.object,
+                        ObjectKind::ShoreFish | ObjectKind::DeepFish
+                    ),
                 },
             );
         }
@@ -131,6 +137,10 @@ impl ResourceCatalog {
 
     pub fn loaded_chunks(&self) -> usize {
         self.loaded.len()
+    }
+
+    pub(crate) fn ground_chunk(&self, chunk: (i32, i32)) -> Option<&[Ground; 1024]> {
+        self.passable.get(&chunk).map(Box::as_ref)
     }
 
     /// Whether ground units can walk on `tile`, if its chunk has been read.

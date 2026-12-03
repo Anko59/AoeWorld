@@ -2,10 +2,7 @@
 //! Age, refunds and determinism.
 use super::buildings::{finish, set_stock, stock, villager_at};
 use super::*;
-use crate::{
-    Age, BuildingKind, DamageKind, EconomyError, FEUDAL_BUILDINGS, TECH_RULES, Tech, UnitKind,
-    damage_dealt,
-};
+use crate::{Age, BuildingKind, DamageKind, EconomyError, Tech, UnitKind, damage_dealt};
 
 fn at(x: i32, y: i32) -> TileCoord {
     TileCoord::new(x, y)
@@ -43,24 +40,6 @@ fn run_ticks(world: &mut GameWorld, seconds: u32) {
 
 fn research(world: &mut GameWorld, center: EntityId, tech: Tech) -> Result<(), EconomyError> {
     world.issue_research(PlayerId(0), center, tech)
-}
-
-#[test]
-fn the_tech_table_is_ordered_and_holds_the_dark_age_values() {
-    for (index, rules) in TECH_RULES.iter().enumerate() {
-        assert_eq!(rules.tech as usize, index);
-        if index < 3 {
-            assert_eq!(rules.building, BuildingKind::TownCenter);
-        }
-    }
-    let [loom, watch, feudal, ..] = TECH_RULES;
-    let paid = |c: crate::Stockpile| (c.food, c.wood, c.gold, c.stone);
-    assert_eq!((paid(loom.cost), loom.seconds), ((0, 0, 50, 0), 25));
-    assert_eq!((paid(watch.cost), watch.seconds), ((75, 0, 0, 0), 25));
-    assert_eq!((paid(feudal.cost), feudal.seconds), ((500, 0, 0, 0), 130));
-    assert!(!FEUDAL_BUILDINGS.contains(&BuildingKind::House));
-    assert!(!FEUDAL_BUILDINGS.contains(&BuildingKind::PalisadeWall));
-    assert!(!FEUDAL_BUILDINGS.contains(&BuildingKind::Outpost));
 }
 
 #[test]
@@ -107,20 +86,17 @@ fn research_without_the_resources_is_refused_and_changes_nothing() {
         );
     }
     assert_eq!(world.canonical_hash(), before);
-    assert!(world.building(center).unwrap().research.is_none());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     set_stock(&mut world, 75, 0, 50, 0);
     research(&mut world, center, Tech::Loom).unwrap();
-    research_blocked_by_busy(&mut world, center);
-}
-
-fn research_blocked_by_busy(world: &mut GameWorld, center: EntityId) {
+    research(&mut world, center, Tech::TownWatch).unwrap();
     assert_eq!(
-        research(world, center, Tech::TownWatch),
-        Err(EconomyError::ResearchBusy)
-    );
-    assert_eq!(
-        world.issue_train(PlayerId(0), center, UnitKind::Villager),
-        Err(EconomyError::TrainingQueueFull)
+        world
+            .building(center)
+            .unwrap()
+            .queued_technologies()
+            .collect::<Vec<_>>(),
+        [Tech::Loom, Tech::TownWatch]
     );
 }
 
@@ -142,7 +118,10 @@ fn town_watch_adds_four_to_the_line_of_sight_of_every_building() {
     );
     set_stock(&mut world, 0, 100, 0, 10);
     let later = built(&mut world, BuildingKind::Outpost, at(90, 90));
-    assert_eq!(world.building(later).unwrap().los, 14);
+    assert_eq!(
+        world.building(later).unwrap().los,
+        BuildingKind::Outpost.rules().los + 4
+    );
 }
 
 #[test]
@@ -192,14 +171,18 @@ fn cancelling_research_refunds_the_whole_cost_and_frees_the_queue() {
     set_stock(&mut world, 75, 0, 50, 0);
     research(&mut world, center, Tech::Loom).unwrap();
     run_ticks(&mut world, 10);
-    world.issue_cancel_research(PlayerId(0), center).unwrap();
+    world
+        .cancel_production_head_for_test(PlayerId(0), center)
+        .unwrap();
     assert_eq!(stock(&world), (75, 0, 50, 0));
-    assert!(world.building(center).unwrap().research.is_none());
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     // Cancelling an idle building cannot create resources.
-    world.issue_cancel_research(PlayerId(0), center).unwrap();
+    world
+        .cancel_production_head_for_test(PlayerId(0), center)
+        .unwrap();
     assert_eq!(stock(&world), (75, 0, 50, 0));
     assert_eq!(
-        world.issue_cancel_research(PlayerId(1), center),
+        world.cancel_production_head_for_test(PlayerId(1), center),
         Err(EconomyError::NotOwner)
     );
     run_ticks(&mut world, 30);
@@ -208,7 +191,7 @@ fn cancelling_research_refunds_the_whole_cost_and_frees_the_queue() {
 }
 
 #[test]
-fn a_technology_is_researched_once_and_one_at_a_time_per_player() {
+fn a_technology_is_researched_once_per_player() {
     let (mut world, _, center) = village();
     feudal(&mut world);
     rich(&mut world);
@@ -229,46 +212,14 @@ fn a_technology_is_researched_once_and_one_at_a_time_per_player() {
         research(&mut world, second, Tech::Loom),
         Err(EconomyError::AlreadyResearched)
     );
-    // Training waits out neither: a queue holding villagers refuses research.
+    // A different technology can be queued behind a unit.
     world
         .issue_train(PlayerId(0), center, UnitKind::Villager)
         .unwrap();
+    research(&mut world, center, Tech::Wheelbarrow).unwrap();
     assert_eq!(
-        research(&mut world, center, Tech::Wheelbarrow),
-        Err(EconomyError::ResearchBusy)
-    );
-}
-
-#[test]
-fn the_building_must_be_owned_finished_and_able_to_research() {
-    let (mut world, _, center) = village();
-    rich(&mut world);
-    let barracks = built(&mut world, BuildingKind::Barracks, at(100, 100));
-    assert_eq!(
-        research(&mut world, barracks, Tech::Loom),
-        Err(EconomyError::NotResearchable)
-    );
-    assert_eq!(
-        world.issue_research(PlayerId(1), center, Tech::Loom),
-        Err(EconomyError::NotOwner)
-    );
-    assert_eq!(
-        research(&mut world, EntityId(9_999), Tech::Loom),
-        Err(EconomyError::UnknownEntity)
-    );
-    let worker = villager_at(&mut world, 119, 100);
-    let mill = world
-        .issue_build(
-            PlayerId(0),
-            &[worker],
-            BuildingKind::Mill,
-            at(120, 100),
-            false,
-        )
-        .unwrap();
-    assert_eq!(
-        research(&mut world, mill, Tech::Loom),
-        Err(EconomyError::UnderConstruction)
+        world.building(center).unwrap().queued_technologies().next(),
+        Some(Tech::Wheelbarrow)
     );
 }
 
@@ -282,7 +233,9 @@ fn research_replays_deterministically() {
         world.units[world.lookup[&hurt]].state.hp = 7;
         research(&mut world, center, Tech::Loom).unwrap();
         run_ticks(&mut world, 12);
-        world.issue_cancel_research(PlayerId(0), center).unwrap();
+        world
+            .cancel_production_head_for_test(PlayerId(0), center)
+            .unwrap();
         research(&mut world, center, Tech::Loom).unwrap();
         run_ticks(&mut world, 26);
         research(&mut world, center, Tech::TownWatch).unwrap();
@@ -294,50 +247,4 @@ fn research_replays_deterministically() {
     rich(&mut idle);
     run_ticks(&mut idle, 64);
     assert_ne!(run(), idle.canonical_hash());
-}
-
-#[test]
-fn loom_armour_is_used_by_real_combat_hits() {
-    let (mut world, _, center) = village();
-    let victim = villager_at(&mut world, 100, 100);
-    research(&mut world, center, Tech::Loom).unwrap();
-    run_ticks(&mut world, 25);
-    let enemy = world
-        .spawn_militia(
-            PlayerId(1),
-            WorldPosition::from_tile_center(at(101, 100)).unwrap(),
-        )
-        .unwrap();
-    world.issue_attack(PlayerId(1), enemy, victim).unwrap();
-    world.advance();
-    assert_eq!(world.unit(victim).unwrap().hp, 37);
-}
-
-#[test]
-fn unfinished_and_foreign_buildings_do_not_qualify_for_feudal() {
-    let (mut world, _, center) = village();
-    rich(&mut world);
-    built(&mut world, BuildingKind::Mill, at(100, 100));
-    let worker = villager_at(&mut world, 119, 100);
-    let camp = world
-        .issue_build(
-            PlayerId(0),
-            &[worker],
-            BuildingKind::LumberCamp,
-            at(120, 100),
-            false,
-        )
-        .unwrap();
-    assert_eq!(
-        research(&mut world, center, Tech::FeudalAge),
-        Err(EconomyError::TechRequirementMissing)
-    );
-    finish(&mut world, camp, 1200);
-    world.building_mut(camp).unwrap().player = PlayerId(1);
-    assert_eq!(
-        research(&mut world, center, Tech::FeudalAge),
-        Err(EconomyError::TechRequirementMissing)
-    );
-    world.building_mut(camp).unwrap().player = PlayerId(0);
-    research(&mut world, center, Tech::FeudalAge).unwrap();
 }

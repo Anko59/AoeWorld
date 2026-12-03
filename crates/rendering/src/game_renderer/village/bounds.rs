@@ -8,9 +8,30 @@ pub fn scene_building_visible(
     camera: SceneCamera,
     animation: usize,
 ) -> bool {
+    if unit.kind.imported_building() && village::frames(art, unit).is_some() {
+        return scene_unit_bounds(art, unit, camera, animation).is_some();
+    }
     let mut visible = false;
     village::building(art, unit, camera, animation, &mut |_| visible = true);
     visible
+}
+
+/// Screen-space roof line of the native parts currently emitted for a building.
+pub fn scene_building_top(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+) -> Option<f64> {
+    if unit.kind.imported_building() && village::frames(art, unit).is_some() {
+        return actor_bounds(art, unit, camera, animation, true).map(|bounds| bounds[1]);
+    }
+    let mut top = None::<f64>;
+    village::resident_building(art, unit, camera, animation, &mut |(sprite, _, _, _)| {
+        let y = (1.0 - f64::from(sprite.position[1] + sprite.radius[1])) * camera.viewport[1] / 2.0;
+        top = Some(top.map_or(y, |old| old.min(y)));
+    });
+    top
 }
 
 /// Hit each displayed native part, using the drawing emitter's animation,
@@ -22,6 +43,18 @@ pub fn scene_building_hit(
     animation: usize,
     point: aoe_core::ScreenPoint,
 ) -> bool {
+    if unit.kind.is_imported() {
+        if !unit.kind.imported_building() {
+            return false;
+        }
+        if village::frames(art, unit).is_some() {
+            return actor_bounds(art, unit, camera, animation, true).is_some_and(
+                |[left, top, right, bottom]| {
+                    point.x >= left && point.x <= right && point.y >= top && point.y <= bottom
+                },
+            );
+        }
+    }
     let ndc = [
         point.x / camera.viewport[0] * 2.0 - 1.0,
         1.0 - point.y / camera.viewport[1] * 2.0,
@@ -35,12 +68,22 @@ pub fn scene_building_hit(
     hit
 }
 
-/// The actual native body rectangle, shared by selection and order picking.
+/// The requested native body rectangle, available before the cell streams in.
 pub fn scene_unit_bounds(
     art: &GameArt,
     unit: SceneUnit,
     camera: SceneCamera,
     animation: usize,
+) -> Option<[f64; 4]> {
+    actor_bounds(art, unit, camera, animation, false)
+}
+
+fn actor_bounds(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+    use_resident_cell: bool,
 ) -> Option<[f64; 4]> {
     if unit.kind.building_side().is_some() {
         return None;
@@ -55,7 +98,11 @@ pub fn scene_unit_bounds(
         0
     };
     let (index, mirrored) = unit_frame_index(unit, stride, phase, frames.len() / stride);
-    let mut frame = world_frame(*frames.get(index)?);
+    let mut frame = world_frame(if use_resident_cell {
+        art.resident_animation(frames, index, stride)?
+    } else {
+        *frames.get(index)?
+    });
     if mirrored {
         frame.anchor[0] = frame.size[0] - frame.anchor[0];
     }
@@ -106,27 +153,29 @@ pub(super) fn frames_visible(
 
 /// Shared minimum depth above the ground. Native actor frames that extend
 /// farther below their hotspot receive additional clearance at emission.
-/// Ordinary frames retain their relative ordering and one-level cliff hiding.
+/// Ordinary frames retain their relative ordering.
 const GROUND_CLEARANCE: f64 = 1.5;
-/// Corpses start flatter than standing actors; the frame below the hotspot
-/// still lifts a tall one clear of the ground (`frame_clearance`).
-pub(super) const CORPSE_CLEARANCE: f64 = 0.5;
-/// Most depth a corpse reaches above its ground: native frames stay below two
-/// depth units so a one-level rise in front of them still hides them.
-pub(super) const CORPSE_CEILING: f64 = 2.0;
 
 const FOOTPRINT_MARGIN: f64 = 0.01;
 
-pub(super) fn building_half_extent(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> [f64; 2] {
-    let side = unit.kind.building_side().unwrap_or(1.0);
-    art.map_or([side / 2.0; 2], |art| {
+pub(in crate::game_renderer) fn building_half_extent(
+    unit: SceneUnit,
+    art: Option<&crate::BuildingArt>,
+) -> [f64; 2] {
+    if let Some(art) = art {
         let [x, y] = art.footprint.map(|value| f64::from(value) / 2.0);
         if matches!(art.unit_id, 792 | 796) {
             [y, x]
         } else {
             [x, y]
         }
-    })
+    } else {
+        match unit.kind.oriented_building_id(unit.facing) {
+            Some(796) => [2.0, 0.5],
+            Some(792) => [0.5, 2.0],
+            _ => [unit.kind.building_side().unwrap_or(1.0) / 2.0; 2],
+        }
+    }
 }
 
 pub(super) fn bridge_deck(unit: SceneUnit) -> bool {
@@ -136,27 +185,30 @@ pub(super) fn bridge_deck(unit: SceneUnit) -> bool {
 }
 
 pub(super) fn footprint_depth(position: [f64; 2], elevation: f64, half: [f64; 2]) -> f64 {
-    surface_depth([position[0] + half[0], position[1] + half[1], elevation]) + FOOTPRINT_MARGIN
+    crate::ground_contact::depth([position[0] + half[0], position[1] + half[1]], elevation)
+        + FOOTPRINT_MARGIN
+}
+
+pub(super) fn building_sprite_depth(unit: SceneUnit) -> Option<f64> {
+    let half = unit.visual.building_half_size()?;
+    Some(footprint_depth(
+        unit.position,
+        f64::from(unit.elevation_meters),
+        half,
+    ))
 }
 
 pub(super) fn building_depth(unit: SceneUnit, art: Option<&crate::BuildingArt>) -> f64 {
+    let elevation = f64::from(unit.elevation_meters);
     if unit.visual.ghost() || bridge_deck(unit) {
         let clearance = if unit.visual.ghost() {
             32.0
         } else {
             super::decks::DECK_CLEARANCE
         };
-        surface_depth([
-            unit.position[0],
-            unit.position[1],
-            f64::from(unit.elevation_meters),
-        ]) + clearance
+        crate::ground_contact::depth(unit.position, elevation) + clearance
     } else {
-        footprint_depth(
-            unit.position,
-            f64::from(unit.elevation_meters),
-            building_half_extent(unit, art),
-        )
+        footprint_depth(unit.position, elevation, building_half_extent(unit, art))
     }
 }
 
@@ -165,6 +217,9 @@ pub(super) const ROCK_HALF_EXTENT: [f64; 2] = [100.0 / 96.0, 86.0 / 96.0];
 
 /// Static body depth used by hit testing before comparing against terrain.
 pub fn scene_unit_depth(art: &GameArt, unit: SceneUnit) -> f64 {
+    if let Some(depth) = building_sprite_depth(unit) {
+        return depth;
+    }
     if unit.kind.building_side().is_some() {
         let id = unit.kind.oriented_building_id(unit.facing);
         return building_depth(
@@ -186,10 +241,9 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
         WorldObject::Unit(unit) if unit.kind.building_side().is_some() => {
             return building_depth(unit, None);
         }
-        WorldObject::Unit(unit) if unit.kind.is_corpse() => CORPSE_CLEARANCE,
         _ => GROUND_CLEARANCE,
     };
-    surface_depth([position[0], position[1], object.elevation_meters()]) + clearance
+    crate::ground_contact::depth(position, object.elevation_meters()) + clearance
 }
 
 pub(super) fn animates(art: &GameArt, unit: SceneUnit, camera: SceneCamera) -> bool {
@@ -269,4 +323,45 @@ pub(super) fn animates(art: &GameArt, unit: SceneUnit, camera: SceneCamera) -> b
         return false;
     };
     frames_visible(frames, stride, unit, camera)
+}
+
+pub(in crate::game_renderer) fn resource_sprite_bounds(
+    resource: SceneResource,
+    frame: GameFrame,
+    camera: SceneCamera,
+) -> Option<[f64; 4]> {
+    sprite_screen_bounds(
+        world_frame(frame),
+        resource.position,
+        resource.elevation_meters,
+        camera,
+    )
+}
+
+pub(super) fn sprite_screen_bounds(
+    frame: GameFrame,
+    position: [f64; 2],
+    elevation_meters: f64,
+    camera: SceneCamera,
+) -> Option<[f64; 4]> {
+    if camera.viewport[0] <= 0.0 || camera.viewport[1] <= 0.0 {
+        return None;
+    }
+    let projection = Camera {
+        center: camera.center,
+        zoom: camera.zoom,
+        viewport: camera.viewport,
+        focus_elevation_meters: camera.focus_elevation_meters,
+    };
+    let screen = projection.world_to_screen_at_height(position, elevation_meters);
+    let width = f64::from(frame.size[0]) * camera.zoom;
+    let height = f64::from(frame.size[1]) * camera.zoom;
+    let left = screen.x - f64::from(frame.anchor[0]) * camera.zoom;
+    let top = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
+    let right = left + width;
+    let bottom = top + height;
+    if right < 0.0 || bottom < 0.0 || left > camera.viewport[0] || top > camera.viewport[1] {
+        return None;
+    }
+    Some([left, top, right, bottom])
 }

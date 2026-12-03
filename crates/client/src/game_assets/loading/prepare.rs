@@ -12,7 +12,11 @@ pub(super) struct Prepared {
     pub pages: u32,
 }
 #[inline(never)]
-pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared, JsValue> {
+pub(super) fn prepare(
+    mut manifest: Manifest,
+    team: [u8; 3],
+    civ_art: Option<&aoe_assets::catalog::civilisations::CivilisationArt>,
+) -> Result<Prepared, JsValue> {
     if manifest.version != 1 {
         return Err(JsValue::from_str("Unsupported asset pack version"));
     }
@@ -53,7 +57,6 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
                         | AssetRole::RockPile
                         | AssetRole::DeadwoodStump
                         | AssetRole::DeadwoodLog
-                        | AssetRole::DeadwoodTree
                         | AssetRole::CliffFace
                 )
             {
@@ -70,7 +73,6 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
                 }
                 continue;
             };
-            let frames = compact_standing(frames, selection.role);
             if frames.len() > MAX_SELECTED_FRAMES - selected.len() {
                 return Err(JsValue::from_str("Too many selected frames"));
             }
@@ -94,7 +96,7 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
             };
             domains.extend(std::iter::repeat_n(domain, frames.len()));
             let start = selected.len();
-            selected.extend(frames);
+            selected.extend_from_slice(frames);
             ranges[selection.role as usize] = Some(start..selected.len());
         }
     }
@@ -110,12 +112,11 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
     let actor_ranges = actors::select(&manifest, &mut selected, &mut domains)?;
     let building_start = selected.len();
     buildings::select(&manifest, &mut selected, &mut domains)?;
+    let civilisation = civ_art
+        .map(|catalogue| super::civilisations::select(&manifest, catalogue))
+        .transpose()?
+        .unwrap_or_default();
     let mut maskable = vec![false; selected.len()];
-    for role in aoe_assets::catalog::runtime::PLAYER_ROLES {
-        if let Some(range) = &ranges[role as usize] {
-            maskable[range.clone()].fill(true);
-        }
-    }
     for (index, range) in actor_ranges.iter().enumerate() {
         if aoe_assets::catalog::runtime::actor_maskable(index)
             && let Some(range) = range
@@ -135,14 +136,20 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
     // team mask and may use unused terrain space inside the same five pages.
     let placements = placement::plan(&manifest, &selected, &domains)?;
     drop(domains);
+    // The optional cells share the resident cache and stay outside startup
+    // atlas placement.
     let mut records = selected
         .iter()
-        .zip(&placements)
-        .map(|(&index, &placed)| placement::record(&manifest.frames[index], placed))
+        .chain(&civilisation)
+        .enumerate()
+        .map(|(semantic, &index)| {
+            let placed = placements.get(semantic).copied().unwrap_or_default();
+            placement::record(&manifest.frames[index], placed)
+        })
         .collect::<Vec<_>>();
     let native = native::prepare(
         &manifest,
-        &selected,
+        (&selected, &civilisation),
         &maskable,
         &actor_ranges,
         team,
@@ -154,7 +161,7 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
         |native| u32::from(native.layer_count()),
     );
     atlas_budget(selected.len());
-    let art = art::resolve(art::Input {
+    let mut art = art::resolve(art::Input {
         manifest: &manifest,
         selected: &selected,
         records: &records,
@@ -166,6 +173,10 @@ pub(super) fn prepare(mut manifest: Manifest, team: [u8; 3]) -> Result<Prepared,
         depth_topology,
         residents: native.as_ref().map_or(0, NativeFrames::len),
     })?;
+
+    if let Some(catalogue) = civ_art {
+        super::civilisations::resolve(&mut art, &records[selected.len()..], catalogue);
+    }
 
     Ok(Prepared {
         manifest,

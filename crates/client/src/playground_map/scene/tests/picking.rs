@@ -1,8 +1,11 @@
 use super::*;
-use crate::playground::game::village::picking;
+use crate::playground::game::village::{owner, picking};
 use aoe_core::{ScreenPoint, TileCoord, TileRect};
 use aoe_protocol::{Age, BuildingKind, ConstructionState, GameplayBuildingState};
 use aoe_rendering::{AtlasAddress, BuildingArt, BuildingPart, GameFrame};
+
+#[path = "picking/allies.rs"]
+mod allies;
 
 fn building(id: u32, x: i32, y: i32) -> GameplayBuildingState {
     GameplayBuildingState {
@@ -16,11 +19,11 @@ fn building(id: u32, x: i32, y: i32) -> GameplayBuildingState {
         max_hp: 2400,
         los: 8,
         food_remaining: None,
-        training_queue: Vec::new(),
-        research: None,
+        production_queue: Vec::new(),
+
         last_hit: None,
         age: Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -193,7 +196,7 @@ async fn ground_farms_remain_selectable_and_do_not_hide_units() {
 }
 
 #[wasm_bindgen_test]
-async fn building_selection_yields_to_resources_on_both_sides_and_orders_match() {
+async fn scenery_never_hides_the_building_behind_it() {
     let mut client = fixture(1.0).await;
     let scout = client.units.get_mut(&EntityId(1)).unwrap();
     scout.position = WorldPosition::from_tile_center(TileCoord::new(101, 101)).unwrap();
@@ -203,7 +206,12 @@ async fn building_selection_yields_to_resources_on_both_sides_and_orders_match()
         [EntityId(1)],
         "a foreground scout wins"
     );
-    client.units.clear();
+    // Only a selected villager works resources; any other click belongs to
+    // the building under the pointer.
+    client.units.get_mut(&EntityId(1)).unwrap().kind = aoe_protocol::UnitKind::Villager;
+    client.units.get_mut(&EntityId(1)).unwrap().position =
+        WorldPosition::from_tile_center(TileCoord::new(80, 80)).unwrap();
+    client.selected.units(vec![EntityId(1)]);
     let berry =
         aoe_map::ResourceNode::starting(TileCoord::new(98, 98), aoe_map::ResourceKind::Food)
             .unwrap();
@@ -227,16 +235,12 @@ async fn building_selection_yields_to_resources_on_both_sides_and_orders_match()
     });
     click(&mut client, [0.0, -90.0]);
     assert_eq!(
-        client.selected.resource_id,
-        Some(berry.id),
-        "berries behind the roof remain selectable"
+        client.selected.resource_id, None,
+        "berries hidden by the nearer roof do not take the click, even for a villager"
     );
+    assert_eq!(client.selected.building_id, Some(EntityId(8)));
     assert_eq!(
         picking::resource(&client, ScreenPoint { x: 640.0, y: 270.0 }),
-        Some((berry.id, aoe_protocol::ResourceKind::Food))
-    );
-    assert_eq!(
-        picking::enemy_building(&client, ScreenPoint { x: 640.0, y: 270.0 }),
         None
     );
     let foreground =
@@ -252,12 +256,14 @@ async fn building_selection_yields_to_resources_on_both_sides_and_orders_match()
             remaining: foreground.initial_amount,
         }],
     });
-    click(&mut client, [-64.0, 20.0]);
+    client.selected = Default::default();
+    click(&mut client, [-48.0, 20.0]);
     assert_eq!(
-        client.selected.resource_id,
-        Some(foreground.id),
-        "foreground berries win over the building"
+        client.selected.building_id,
+        Some(EntityId(8)),
+        "with no villager selected the building behind the berries is picked"
     );
+    assert_eq!(client.selected.resource_id, None);
     client.resources.clear();
     client.village.buildings.push(building(9, 99, 99));
     client.village.buildings.reverse();
@@ -286,7 +292,7 @@ async fn enemy_unit_behind_tree_remains_an_attack_target() {
     primary.position = WorldPosition::from_tile_center(TileCoord::new(110, 110)).unwrap();
     client.units.insert(primary.id, primary);
     client.primary = Some(EntityId(2));
-    let enemy = if crate::playground::game::village::owner(&client) == PlayerId(1) {
+    let enemy = if owner(&client) == PlayerId(1) {
         PlayerId(2)
     } else {
         PlayerId(1)
@@ -317,6 +323,7 @@ async fn enemy_unit_behind_tree_remains_an_attack_target() {
         picking::actor(&client, point),
         Some((EntityId(1), false, true))
     );
+    allies::verify_attackability(&mut client, enemy, point);
     client.canvas.remove();
 }
 
@@ -368,10 +375,10 @@ async fn gold_behind_a_tree_remains_a_resource_target() {
 }
 
 #[wasm_bindgen_test]
-async fn a_tree_rectangle_behind_an_enemy_building_wins_selection_and_orders() {
+async fn a_tree_behind_an_enemy_building_yields_selection_and_orders() {
     let mut client = fixture(1.0).await;
     client.units.clear();
-    let enemy = if crate::playground::game::village::owner(&client) == PlayerId(1) {
+    let enemy = if owner(&client) == PlayerId(1) {
         PlayerId(2)
     } else {
         PlayerId(1)
@@ -397,14 +404,14 @@ async fn a_tree_rectangle_behind_an_enemy_building_wins_selection_and_orders() {
         overview: vec![],
         disabled: true,
     });
-    // Resources win even behind a roof; an empty part of the silhouette still
-    // belongs to the building.
+    // Nobody is selected: the tree behind the roof must not swallow the click
+    // or an attack order meant for the enemy building.
     click(&mut client, [0.0, -90.0]);
-    assert_eq!(client.selected.building_id, None);
-    assert_eq!(client.selected.resource_id, Some(tree.id));
+    assert_eq!(client.selected.resource_id, None);
+    assert_eq!(client.selected.building_id, Some(EntityId(8)));
     assert_eq!(
         picking::enemy_building(&client, ScreenPoint { x: 640.0, y: 270.0 }),
-        None
+        Some(EntityId(8))
     );
     assert_eq!(
         picking::resource(&client, ScreenPoint { x: 640.0, y: 180.0 }),
@@ -418,7 +425,7 @@ async fn completed_farm_has_a_work_cursor_for_a_selected_villager() {
     let mut client = fixture(1.0).await;
     client.units.get_mut(&EntityId(1)).unwrap().kind = aoe_protocol::UnitKind::Villager;
     client.selected.units(vec![EntityId(1)]);
-    let owner = crate::playground::game::village::owner(&client);
+    let owner = owner(&client);
     let farm = &mut client.village.buildings[0];
     farm.kind = BuildingKind::Farm;
     farm.player = owner;
@@ -472,5 +479,7 @@ async fn road_ground_paints_only_complete_tiles_and_remains_selectable() {
     client.canvas.remove();
 }
 
+#[path = "../../../village/tests/minimap_orders.rs"]
+mod minimap_orders;
 #[path = "resource_picking.rs"]
 mod resource_picking;

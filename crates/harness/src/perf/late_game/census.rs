@@ -48,8 +48,9 @@ impl Census {
             mature_queues: world
                 .buildings()
                 .filter(|b| {
-                    b.training_queue
+                    b.production_queue
                         .front()
+                        .filter(|entry| entry.kind.unit().is_some())
                         .is_some_and(|e| e.progress_ticks == e.total_ticks)
                 })
                 .count(),
@@ -74,14 +75,21 @@ impl Census {
                 .count(),
             queues: world
                 .buildings()
-                .filter(|b| !b.training_queue.is_empty())
+                .filter(|b| b.queued_units().next().is_some())
                 .count(),
-            queued: world.buildings().map(|b| b.training_queue.len()).sum(),
+            queued: world.buildings().map(|b| b.queued_units().count()).sum(),
             trained_units: world
                 .units()
                 .filter(|u| u.id.0 as usize >= initial_bound)
                 .count(),
-            research: world.buildings().filter(|b| b.research.is_some()).count(),
+            research: world
+                .buildings()
+                .filter(|b| {
+                    b.production_queue
+                        .front()
+                        .is_some_and(|entry| entry.kind.technology().is_some())
+                })
+                .count(),
             wildlife: world.animals().count(),
             deposited: world
                 .players()

@@ -7,6 +7,9 @@ use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tokio::sync::mpsc::error::TrySendError;
 
+#[path = "deliver/office_zones.rs"]
+mod office_zones;
+pub(super) use office_zones::{OfficeZones, view as office_zone_view};
 #[path = "deliver/session.rs"]
 pub(crate) mod session;
 #[path = "deliver/units.rs"]
@@ -119,18 +122,6 @@ fn deliver_tick(
     let Some(subscription) = session.subscription else {
         return false;
     };
-    let Some(slots) = &build.units else {
-        let _ = send(
-            session,
-            GameplayServerMessage::Error {
-                code: 413,
-                message: "subscribed region exceeds gameplay entity limit".to_owned(),
-            },
-            failed,
-            id,
-        );
-        return false;
-    };
     if session
         .subscription_delivery
         .as_ref()
@@ -142,6 +133,18 @@ fn deliver_tick(
     {
         return false;
     }
+    let Some(slots) = &build.units else {
+        let _ = send(
+            session,
+            GameplayServerMessage::SubscriptionRejected {
+                revision: subscription.revision,
+                code: 413,
+            },
+            failed,
+            id,
+        );
+        return false;
+    };
     let diff = units::diff(&session.resident, slots, built, session.viewer);
     let changed_players = viewer
         .players
@@ -344,6 +347,31 @@ fn deliver_session(
             return (applied, failed);
         }
     }
+    if let Some(view) = &build.diplomacy
+        && let Some(message) = super::diplomacy::message(session, build.revision, view.as_ref())
+    {
+        if send(session, message, &mut failed, id) {
+            session.resident_diplomacy.clone_from(view);
+        } else {
+            return (applied, failed);
+        }
+    }
+    if session.resident_relics != build.relics {
+        let view = build.relics.clone().unwrap_or(aoe_protocol::RelicView {
+            revision: build.revision,
+            ..aoe_protocol::RelicView::default()
+        });
+        if send(
+            session,
+            GameplayServerMessage::Relics(view),
+            &mut failed,
+            id,
+        ) {
+            session.resident_relics.clone_from(&build.relics);
+        } else {
+            return (applied, failed);
+        }
+    }
     if session.resident_projectiles != build.projectiles {
         let message = GameplayServerMessage::Projectiles {
             revision: build.revision,
@@ -352,8 +380,11 @@ fn deliver_session(
         };
         if send(session, message, &mut failed, id) {
             session.resident_projectiles = build.projectiles.clone();
+        } else {
+            return (applied, failed);
         }
     }
+    office_zones::deliver(session, build, &mut failed);
     (applied, failed)
 }
 
@@ -411,12 +442,18 @@ pub(super) fn deliver_on(
         failed.extend(lost);
     }
     // The tick's building changes were taken from the world once. A session
-    // that did not apply them (skipped, superseded by a subscription that
-    // raced the tick, or not even in this tick's views) rebuilds its building
-    // baseline from the full view on its next delivery.
+    // that did not apply them rebuilds next time unless its retained
+    // subscription snapshot already covers this tick. A newer subscription
+    // can supersede a build while the tick holds the world read lock.
+    // Keep existing recovery requests, including truncated snapshots.
     // An AI session the view cadence left out lost nothing (its changes wait).
     for (id, session) in sessions.iter_mut() {
-        if !applied.contains(id) && (built.frame.ai_due() || !session.ai) {
+        if !applied.contains(id)
+            && (built.frame.ai_due() || !session.ai)
+            && session
+                .subscription_tick
+                .is_none_or(|tick| tick < built.tick)
+        {
             session.rebuild_buildings = true;
         }
     }

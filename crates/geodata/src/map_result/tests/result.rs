@@ -2,7 +2,7 @@ use super::*;
 
 fn package() -> MapPackage {
     MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         MapRequest::default(),
         Vec::new(),
         ProjectionMetadata::default(),

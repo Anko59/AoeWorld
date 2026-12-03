@@ -1,7 +1,25 @@
 //! Persistent connection diagnostics and world replacement.
 use super::*;
 
+pub(super) fn set_controller_ready(client: &Client, ready: bool) {
+    if let Some(playground) = client.document.get_element_by_id("playground") {
+        let _ = playground.set_attribute(
+            "data-controller-ready",
+            if ready { "true" } else { "false" },
+        );
+    }
+}
+
+/// Forgets the resume token: the next connection is a new controller.
+pub(super) fn forget_session(client: &mut Client) {
+    crate::building_ui::content::clear_civilisation_world();
+    client.token = None;
+    storage::save_token(None);
+    set_controller_ready(client, false);
+}
+
 pub(super) fn record_close(client: &mut Client, event: &Event) {
+    set_controller_ready(client, false);
     village::construction::strategic::connection_reset(client);
     let reason = js_sys::Reflect::get(&event, &JsValue::from_str("reason"))
         .ok()
@@ -16,6 +34,8 @@ pub(super) fn record_close(client: &mut Client, event: &Event) {
         Some(_) => {}
         None => client.last_error = Some(reason),
     }
+    client.status = "reconnecting".to_owned();
+    client.socket = None;
 }
 
 pub(super) fn reconnect(client: &mut Client, status: &str) {
@@ -40,11 +60,30 @@ pub(super) fn clear_world(client: &mut Client) {
     }
     client.units.clear();
     client.village = Default::default();
+    village::diplomacy::clear();
     client.selected = Default::default();
     let tick_hz = client.config.tick_hz;
     client.presentation.reset(tick_hz);
     client.rendered_frame.clear();
     capture::update(client);
+}
+
+/// What removed buildings leave, from their last known state.
+pub(super) fn leave_rubble(client: &mut Client, removals: &[EntityId], tick: u64) {
+    for id in removals {
+        let retained = &client.village.buildings;
+        if let Ok(index) = retained.binary_search_by_key(id, |b| b.id) {
+            let b = &retained[index];
+            if client.village.rubble.len() < aoe_protocol::MAX_ECONOMY_BUILDINGS
+                && (b.kind != aoe_protocol::BuildingKind::Farm
+                    || b.food_remaining.is_some_and(|food| food > 0))
+            {
+                let life = map::scene::rubble_ticks(client, b);
+                let b = b.clone();
+                client.village.rubble.push((b, tick.saturating_add(life)));
+            }
+        }
+    }
 }
 
 /// Remembers when each shooter last released, so its animation can be phased
@@ -72,4 +111,35 @@ pub(super) fn record_shots(
     village
         .last_shot
         .retain(|_, launched| tick.saturating_sub(*launched) < 600);
+}
+
+pub(in super::super) fn merge_buildings(
+    retained: &[aoe_protocol::GameplayBuildingState],
+    changed: &[aoe_protocol::GameplayBuildingState],
+    removals: &[aoe_core::EntityId],
+) -> Option<Vec<aoe_protocol::GameplayBuildingState>> {
+    // All three wire lists are ordered by ID. Walk them once without building
+    // a second map of the entire kingdom for each group of changed sites.
+    let mut retained = retained.iter().peekable();
+    let mut changed = changed.iter().peekable();
+    let mut removals = removals.iter().copied().peekable();
+    let mut merged = Vec::with_capacity(retained.len().max(changed.len()));
+    while let Some(id) = retained
+        .peek()
+        .map(|b| b.id)
+        .into_iter()
+        .chain(changed.peek().map(|b| b.id))
+        .min()
+    {
+        let old = retained.next_if(|b| b.id == id);
+        while removals.next_if(|removed| *removed < id).is_some() {}
+        let removed = removals.next_if_eq(&id).is_some();
+        if let Some(building) = changed.next_if(|b| b.id == id).or(old.filter(|_| !removed)) {
+            if merged.len() == aoe_protocol::MAX_RETAINED_BUILDINGS {
+                return None;
+            }
+            merged.push(building.clone());
+        }
+    }
+    Some(merged)
 }

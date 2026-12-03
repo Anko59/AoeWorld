@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 mod decisions;
 mod fight;
 mod hash;
+mod office;
 mod orders;
 mod owner_orders;
 mod reinforcement;
@@ -21,7 +22,6 @@ pub const GENERAL_INFLUENCE_TILES: i64 = 50;
 /// Infantry:archers:heavy cavalry:siege:scouts a new General aims for.
 pub const DEFAULT_MIX: [u8; 5] = [35, 30, 20, 10, 5];
 pub const GENERAL_CADENCE: u64 = 10;
-pub const GENERAL_ADMISSIONS: usize = 8;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GeneralState {
     Idle,
@@ -75,7 +75,6 @@ pub(crate) struct Manager {
     /// Soldiers the player ordered directly, with the tick of that order.
     /// Creation censuses exclude them; ordinary General orders never readmit them.
     pub manual: BTreeMap<EntityId, u64>,
-    pub cursor: Option<EntityId>,
     pub work: GeneralWork,
     pub appearance_changes: BTreeSet<EntityId>,
 }
@@ -159,13 +158,16 @@ impl GameWorld {
                 stances: [None; GENERAL_ARMY_LIMIT + 1],
             },
         );
+        self.found_army_office(u, home);
         self.recruit_general_army(id);
+        self.resume_army_intent(id);
     }
     pub(crate) fn bind_general_castle(&mut self, id: EntityId, castle: EntityId) {
         let Some(u) = self.unit(id) else { return };
         if let Some(a) = self.economy.generals.armies.get_mut(&id) {
             a.castle = Some(castle);
             a.home = u.position;
+            self.move_army_seat(id, u.position);
         }
     }
     fn general_retreat_home(&self, castle: EntityId, fallback: WorldPosition) -> WorldPosition {
@@ -205,6 +207,7 @@ impl GameWorld {
             self.restore_general_stance(g, id);
         }
         if let Some(army) = self.economy.generals.armies.remove(&id) {
+            self.vacate_army_office(id);
             for member in army.members {
                 self.set_sergeant(member, false);
                 self.economy.generals.controlled.remove(&member);
@@ -224,6 +227,7 @@ impl GameWorld {
         }
     }
     pub(crate) fn stop_general(&mut self, id: EntityId) {
+        self.set_army_intent(id, None);
         self.restore_general_stances(id);
         let Some(a) = self.economy.generals.armies.get_mut(&id) else {
             return;
@@ -266,6 +270,7 @@ impl GameWorld {
             a.layout = None;
             a.commander_march = None;
             a.solo = false;
+            self.set_army_intent(id, Some(crate::ArmyGoal::Defend(destination)));
         }
     }
     pub(crate) fn claim_general_unit(&mut self, g: EntityId, u: GameUnit) {
@@ -294,41 +299,24 @@ impl GameWorld {
             self.set_sergeant(new, true);
         }
     }
+    #[cfg(test)]
     pub(crate) fn advance_generals(&mut self, changed: &mut Vec<EntityId>) {
+        let turns = self.prepare_army_turns();
+        self.apply_army_turns(changed, turns);
+    }
+
+    pub(super) fn apply_army_turns(
+        &mut self,
+        changed: &mut Vec<EntityId>,
+        turns: Vec<office::ArmyTurn>,
+    ) {
         changed.extend(std::mem::take(
             &mut self.economy.generals.appearance_changes,
         ));
         if self.economy.generals.armies.is_empty() {
             return;
         }
-        let mut work = GeneralWork::default();
-        if self.tick.0.is_multiple_of(GENERAL_CADENCE) {
-            use std::ops::Bound::{Excluded, Unbounded};
-            let cursor = self.economy.generals.cursor.unwrap_or(EntityId(0));
-            let ids: Vec<_> = self
-                .economy
-                .generals
-                .armies
-                .range((Excluded(cursor), Unbounded))
-                .chain(self.economy.generals.armies.range(..=cursor))
-                .map(|(&id, _)| id)
-                .take(GENERAL_ADMISSIONS)
-                .collect();
-            for id in ids {
-                self.economy.generals.cursor = Some(id);
-                let Some(u) = self.unit(id).filter(|u| u.hp > 0 && !self.embarked(id)) else {
-                    continue;
-                };
-                work.generals += 1;
-                if self.economy.generals.armies[&id].owner_march.is_some() {
-                    self.advance_owner_general_move(u, changed, &mut work);
-                } else if let Some(survey) = self.general_survey(id, &mut work) {
-                    self.general_decide(u, survey, changed, &mut work);
-                }
-                self.general_reinforce(id, u.player, &mut work);
-                changed.push(id);
-            }
-        }
+        let work = self.advance_army_offices(changed, turns);
         changed.extend(std::mem::take(
             &mut self.economy.generals.appearance_changes,
         ));

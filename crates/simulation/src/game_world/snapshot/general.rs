@@ -8,10 +8,9 @@ impl GameWorld {
     pub(super) fn management_of(&self, id: EntityId, kind: crate::UnitKind) -> Option<Management> {
         match kind {
             crate::UnitKind::Steward => self.steward_settings(id).map(Management::Steward),
-            crate::UnitKind::Vassal => self.vassal_status(id).map(|status| Management::Vassal {
-                development: status.development,
-                focus: status.focus,
-            }),
+            crate::UnitKind::Vassal => self
+                .vassal_status(id)
+                .map(|status| Management::Vassal(status.settings)),
             crate::UnitKind::General => {
                 self.economy
                     .generals
@@ -72,9 +71,8 @@ impl GameWorld {
                 b.player == owner
                     && b.hp > 0
                     && b.is_complete()
-                    && b.training_queue
-                        .front()
-                        .is_some_and(|entry| entry.kind == kind)
+                    && b.training_head()
+                        .is_some_and(|entry| entry.kind.unit() == Some(kind))
             }) {
                 continue;
             }
@@ -124,6 +122,44 @@ impl GameWorld {
                 // Embarked flags are restored after this association pass.
                 self.claim_general_unit(general, unit);
             }
+        }
+    }
+
+    /// Puts management settings back; the unit's own activation (sheltering in
+    /// its Town Center or Castle) has already happened.
+    pub(super) fn restore_management(&mut self, record: &UnitRecord) -> bool {
+        let (id, player) = (record.unit.id, record.unit.player);
+        match record.management {
+            Some(Management::Steward(settings)) => {
+                self.issue_steward_settings(player, id, settings).is_ok()
+            }
+            Some(Management::Vassal(settings)) => {
+                self.issue_vassal_settings(player, id, settings).is_ok()
+            }
+            Some(Management::General {
+                training,
+                mix,
+                solo,
+                destination,
+                owner_march,
+            }) => {
+                let Some(army) = self.economy.generals.armies.get_mut(&id) else {
+                    return false;
+                };
+                army.training = training;
+                army.mix = mix;
+                army.solo = solo;
+                if let Some(destination) =
+                    destination.filter(|&at| self.config.valid_ground_position(at))
+                {
+                    army.destination = Some(destination);
+                    army.owner_march = if solo { None } else { owner_march };
+                    army.state = crate::GeneralState::Marching;
+                    army.routed = None;
+                }
+                true
+            }
+            None => false,
         }
     }
 }

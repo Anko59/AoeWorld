@@ -17,6 +17,8 @@ pub enum MatchError {
     StartUnits,
     #[error(transparent)]
     World(#[from] GameWorldError),
+    #[error(transparent)]
+    Civilisation(#[from] aoe_simulation::civilisation::CivilisationError),
 }
 
 /// Startup extras must leave room for the standard four-unit kit in the
@@ -110,11 +112,14 @@ impl ProbeArmy {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct MatchRules {
     pub start_units: StartUnits,
+    /// Hold all relics for 200 in-game years to win.
+    pub relic_victory: bool,
     /// Seeds which village each slot gets (and the human's seat in it). `None`
     /// keeps the canonical layout; a hosted match gets a fresh seed.
     pub seed: Option<u64>,
     /// Optional local start anchors for reproducible scenario benchmarks.
     pub start_tiles: Option<Vec<TileCoord>>,
+    pub(super) civilisations: Vec<aoe_simulation::civilisation::CivilisationRules>,
 }
 
 impl MatchRules {
@@ -133,8 +138,10 @@ impl MatchRules {
         }
         Ok(Self {
             start_units,
+            relic_victory: false,
             seed: None,
             start_tiles: None,
+            civilisations: Vec::new(),
         })
     }
 

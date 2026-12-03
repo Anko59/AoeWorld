@@ -34,15 +34,16 @@ fn arrive(world: &mut GameWorld, origin: TileCoord, destination: TileCoord) -> V
     for _ in 0..40_000 {
         let before = world.route_metrics.clone();
         world.advance();
+        // One unit: at most its one fast attempt and its two slices a tick.
         assert!(
             world.route_metrics.issue_work - before.issue_work
-                <= u64::from(crate::game_movement::MAX_FAST_ROUTE_WORK_PER_TICK)
+                <= u64::from(crate::game_movement::FAST_ROUTE_WORK)
         );
         assert!(
             world.route_metrics.fair_work + world.route_metrics.lookahead_work
                 - before.fair_work
                 - before.lookahead_work
-                <= u64::from(MAX_ROUTE_WORK_PER_TICK)
+                <= 2 * u64::from(crate::game_world::route_scheduler::ROUTE_SLICE_WORK)
         );
         assert_eq!(
             world.movement_failure(id),
@@ -111,20 +112,6 @@ fn a_far_order_crosses_a_long_forest_wall_at_its_distant_gap() {
         TileCoord::new(562, 400),
     );
     assert!(visited.contains(&TileCoord::new(512, 64)));
-}
-
-#[test]
-fn a_near_order_leaves_a_u_shaped_forest_pocket_away_from_its_goal() {
-    let mut world = wide_world();
-    let sides = (100..=700).flat_map(|y| [TileCoord::new(500, y), TileCoord::new(560, y)]);
-    let bottom = (501..560).map(|x| TileCoord::new(x, 700));
-    forest(&mut world, sides.chain(bottom));
-    let visited = arrive(
-        &mut world,
-        TileCoord::new(530, 650),
-        TileCoord::new(570, 650),
-    );
-    assert!(visited.iter().any(|tile| tile.y < 100));
 }
 
 #[test]

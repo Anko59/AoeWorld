@@ -1,32 +1,46 @@
 # River geometry and crossings
 
 The creator defaults to Automatic rivers and landscape overview preparation.
-Preflight includes global HydroLAKES and one pinned regional HydroRIVERS
-release where the whole footprint lies inside that release's extent. Wired
-releases, in selection order: Europe/Middle East (`eu`, 24.47°W–69.52°E,
-12.60°N–81.79°N) and Asia (`as`, 57.64°E–150.47°E, 1.27°N–55.90°N); the
-first release containing the footprint is used. Outside that coverage,
+Preflight includes global HydroLAKES and every pinned HydroRIVERS v1.0
+region intersecting the map. The catalog covers all nine published regions.
+Outside that coverage,
 Automatic prepares the global overview without hydrology and records
 `preparation_notes: ["outside_river_coverage"]` in the package and job result;
 the creator displays the note. With rivers explicitly requires coverage and
 rejects an uncovered footprint. Without rivers explicitly requests an overview.
 Detailed regional elevation is an explicit choice and includes hydrology.
 
+The Whole world picker preset uses the landscape overview and selects all
+nine HydroRIVERS archives. At 20,000 km and larger nominal sides, the square
+equirectangular projection includes both poles and spans 360 degrees of
+longitude. Larger squares have more game tiles at the same compression.
+The projection distorts scale with latitude. Elevation uses ETOPO, and
+detailed preparation is available for regional selections.
+
+The global HYDE overview intersects source and target cells along meridians
+and parallels and weights each contribution by WGS84 surface area. A source
+cell with positive historical land use and zero usable land is recorded as
+unobserved. The pinned HYDE release has one such cell on the Patagonian coast.
+Lake sampling rasterizes bounded batches in source order. The first lake
+covering a sample center takes precedence, including across batch boundaries.
+Regional pages retain small lakes that hit a sample center. The global
+overview keeps lakes at least one-sixteenth of a projected sample's area,
+approximately 24 km². Where a global river page
+exceeds its feature or geometry budget, it keeps the highest-discharge reaches
+that fit. Reach ID and catalog order break ties.
+
 Without a geographic worker, only Automatic terrain preparation without an
 explicit With rivers requirement permits procedural fallback. Its package and
 job record `geographic_worker_unavailable`. Explicit source preparation and
 With rivers requests reject the missing worker instead of changing their mode.
 
-Coverage uses the exact geographic extent recorded from each SHA-pinned river
-archive's shapefile header, inset by 0.01 degrees of query padding. A footprint
-that straddles two releases without fitting inside either is uncovered. The same
-projected-footprint check runs before cache or input access on every hydrology
-path. Its immutable decision is bound to the normalized request and grid and
-reused by execution, including the CLI; sampling does not project it again for
-coverage. The opened layer must match the selected release's pinned extent. Adding a
-region means pinning its archive SHA-256, size and header extent in
-`crates/geodata/src/source_catalog/hydrology.rs`. File coverage does not prove
-uniform completeness of the reach inventory.
+Coverage uses the header extents of the SHA-pinned regional shapefiles.
+Preflight checks each projected page with its channel halo and query padding,
+splitting longitude windows at the antimeridian. The decision is bound to the
+normalized request and grid. Each opened river layer must match its pinned
+extent. Sampling deduplicates reaches by `HYRIV_ID` and prefers a copy with a
+downstream connection. Stable catalog order breaks ties. File coverage does
+not prove uniform completeness of the reach inventory.
 
 Hydrology pages persist projected source line segments in 1/256 tile units.
 The segment tuple is `[start_x, start_y, end_x, end_y, width, station_start,
@@ -46,24 +60,22 @@ limits also apply. Geometry, width, distance stations and original segment metad
 content root. The required geometry field changes the single current format
 in place: regenerate packages and clear chunk caches; there is no old reader.
 
-Small rivers disappear as compression rises. A reach is kept only when its
-real channel width (`10 * sqrt(discharge)` m) is at least the same fraction of
-a tile as the smallest HydroRIVERS reach (0.1 m³/s, 3.2 m) is of the 60 m tile of
-the default 30x compression (about 5%). The discharge floor is therefore
-`0.1 * max(1, metres_per_tile / 60)²` m³/s (`minimum_discharge` in
-`crates/geodata/src/hydrology/sampler/channels.rs`): 0.1 at compression up to
-30, 0.4 at 60, 1.6 at 120, 6.4 at 240, where only streams at least four tiles
-wide remain. It is a pure function of the compression, applied to the reaches of
-every page before evidence cells, topology and segments are built, so it is
-deterministic and the same area on maps of the same compression keeps the same
-rivers whatever the tile count. Compression 30 and finer maps are unchanged. Regenerate packages
-after changing it (`make map-generate`, then `make map-verify`); there is no
-migration. A page holds at most 1024 segments and 48 KiB of serialized
-segments, which keeps a dense page inside the 128 KiB directory page limit.
-When its reaches would exceed either bound, whole reaches are kept by falling
-discharge (lower reach id first on a tie) and the rest are dropped: a
-deterministic safety cap that only dense pages reach (on Giant, whose pages are
-120 km wide), not a cutoff. The evidence cells and topology are not capped.
+Every map draws the HydroRIVERS reaches whose mean discharge is at least
+0.5 m³/s, whatever the compression. The floor belongs to the landscape rather
+than the tile size, so the river network has the same density per square
+kilometre of land from a district to a whole continent; compression only
+decides how many game tiles a reach crosses. Where a page holds more reaches
+than its geometry budget, the strongest are kept (mean discharge, lower
+HydroRIVERS ID first). The vector source lock records the
+`river-density=fixed-discharge-floor` preprocessing, so a package prepared
+with another selection is never reused; saved maps keep their stored rivers.
+
+A page holds at most 1,024 segments and 48 KiB of serialized segments, which
+keeps it within the 128 KiB directory page limit. Where the source has fewer
+reaches or a page hits either geometry limit, it can retain fewer reaches than
+its target. A reach crossing a page boundary may contribute geometry to both.
+`AOE_PREP_TRACE=1 make map-generate` reports distinct retained HydroRIVERS IDs
+per 1,000 km² of land along with the stage timings.
 Evidence cells intersecting the line corridor are retained
 by exact segment-to-cell-rectangle distance at most the river half-width.
 This data stage persists and validates geometry; terrain composition and river

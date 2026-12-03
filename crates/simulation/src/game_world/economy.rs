@@ -14,8 +14,6 @@ mod dropoff;
 mod farm;
 #[path = "economy/fishing/mod.rs"]
 mod fishing;
-#[cfg(test)]
-pub(crate) use fishing::navigation::NavalNavigation;
 #[path = "economy/garrison/mod.rs"]
 mod garrison;
 pub(crate) use garrison::controls::ShelterIntent;
@@ -25,6 +23,7 @@ mod gathering;
 #[path = "economy/construction/insert.rs"]
 mod insertion;
 pub use garrison::GarrisonedUnit;
+pub(super) use gathering::DELIVERY_ONLY;
 pub(crate) use gathering::WorkTarget;
 mod hash;
 mod land;
@@ -45,19 +44,21 @@ mod start_site;
 mod starting_kit;
 #[path = "economy/state/mod.rs"]
 mod state;
+pub(crate) use state::Income;
 mod tick;
 pub use gathering::GatherWork;
 pub(crate) use state::Economy;
 pub use tick::TickPhase;
+pub use training::production::{ProductionEntry, ProductionKind};
 pub(crate) mod training;
+#[path = "economy/state/upkeep.rs"]
+mod upkeep;
 pub use training::rally::{RallyPoint, RallyTarget};
 #[path = "economy/construction/bridge.rs"]
 pub(crate) mod bridge;
 mod general;
 mod steward;
 pub use general::{GeneralState, GeneralStatus, GeneralWork, SquadKind, SquadStatus};
-#[cfg(test)]
-pub(crate) use steward::steward_stall;
 pub use steward::{
     STEWARD_RULES, STEWARD_SPANS, STEWARD_STALL_SECONDS, StewardRules, StewardSettings,
     StewardStatus, StewardWait, StewardWork,
@@ -65,115 +66,20 @@ pub use steward::{
 mod vassal;
 mod wall;
 pub use vassal::{
-    VASSAL_LIMIT, VASSAL_RADIUS, VassalFocus, VassalJob, VassalJobs, VassalSquad, VassalStatus,
-    VassalWait,
+    VASSAL_LIMIT, VASSAL_RADIUS, VassalEffects, VassalJob, VassalJobs, VassalSettings, VassalSquad,
+    VassalStatus, VassalWait,
 };
 
-pub use buildings::{BUILDING_RULES, BuildingRules, MAX_WALL_SEGMENTS, trainable_units};
+pub use buildings::{BUILDING_RULES, BuildingRules, trainable_units};
 pub(crate) use market::MarketCommodity;
 pub use market::{MARKET_RULES, MarketPrices};
 
-/// Villagers one build order may assign to construction.
+/// Builder IDs one construction order may hold, matching bounded wire decoding.
 pub const MAX_BUILD_GROUP: usize = 16_384;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-#[repr(u8)]
-pub enum UnitKind {
-    Villager,
-    Scout,
-    Militia,
-    FishingShip,
-    Archer,
-    Skirmisher,
-    Spearman,
-    ManAtArms,
-    LongSwordsman,
-    Pikeman,
-    Crossbowman,
-    EliteSkirmisher,
-    Knight,
-    LightCavalry,
-    Monk,
-    Mangonel,
-    BatteringRam,
-    Galley,
-    FireShip,
-    DemolitionShip,
-    TransportShip,
-    WarGalley,
-    Vassal,
-    General,
-    TwoHandedSwordsman,
-    Champion,
-    Halberdier,
-    Arbalester,
-    Cavalier,
-    Paladin,
-    Hussar,
-    CappedRam,
-    SiegeRam,
-    Onager,
-    Steward,
-    TradeCart,
-    TradeCog,
-    FireGalley,
-    FastFireShip,
-    DemolitionRaft,
-    HeavyDemolitionShip,
-    Galleon,
-    CannonGalleon,
-    EliteCannonGalleon,
-    Hulk,
-    WarHulk,
-    Carrack,
-    CatapultGalleon,
-    CavalryArcher,
-    HeavyCavalryArcher,
-    CamelRider,
-    HeavyCamelRider,
-    Scorpion,
-    HeavyScorpion,
-    HandCannoneer,
-    BombardCannon,
-    Trebuchet,
-    TrebuchetUnpacked,
-    Petard,
-    SiegeOnager,
-}
-#[derive(
-    Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[repr(u8)]
-pub enum BuildingKind {
-    TownCenter,
-    House,
-    LumberCamp,
-    MiningCamp,
-    Mill,
-    Farm,
-    Barracks,
-    PalisadeWall,
-    Outpost,
-    Dock,
-    ArcheryRange,
-    Stable,
-    Blacksmith,
-    Market,
-    WatchTower,
-    PalisadeGate,
-    Castle,
-    Monastery,
-    University,
-    SiegeWorkshop,
-    Bridge,
-    StoneWall,
-    StoneGate,
-    Road,
-    Wonder,
-    FishTrap,
-    GuardTower,
-    Keep,
-}
+aoe_core::define_unit_kinds!();
+aoe_core::define_building_kinds!();
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
 pub enum ConstructionState {
@@ -214,6 +120,26 @@ pub struct Stockpile {
     pub gold: u32,
     pub stone: u32,
 }
+impl From<crate::UnitCost> for Stockpile {
+    fn from(cost: crate::UnitCost) -> Self {
+        Self {
+            food: cost.food,
+            wood: cost.wood,
+            gold: cost.gold,
+            stone: cost.stone,
+        }
+    }
+}
+impl From<Stockpile> for crate::UnitCost {
+    fn from(cost: Stockpile) -> Self {
+        Self {
+            food: cost.food,
+            wood: cost.wood,
+            gold: cost.gold,
+            stone: cost.stone,
+        }
+    }
+}
 impl Stockpile {
     pub(crate) fn deposit(&mut self, load: CarriedResource) {
         let amount = match load.kind {
@@ -230,6 +156,9 @@ pub struct PlayerEconomy {
     pub player: PlayerId,
     pub stockpile: Stockpile,
     pub population_used: u32,
+    pub(crate) upkeep_remainder: u32,
+    pub(crate) upkeep_shortage: bool,
+    pub(crate) upkeep_slow_ticks: u64,
     /// Space provided by completed owned buildings; no gameplay maximum.
     pub population_cap: u32,
     pub age: super::Age,
@@ -237,12 +166,6 @@ pub struct PlayerEconomy {
     pub researched: u128,
     /// The player's Market commodity prices, in gold per 100 units.
     pub market_prices: MarketPrices,
-}
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct TrainingEntry {
-    pub kind: UnitKind,
-    pub progress_ticks: u64,
-    pub total_ticks: u64,
 }
 #[path = "economy/construction/building.rs"]
 mod building_state;
@@ -262,7 +185,7 @@ pub struct VillageRules {
     pub starting_stockpile: Stockpile,
     pub villager_food_cost: u32,
     pub villager_training_seconds: u32,
-    pub training_queue_limit: usize,
+    pub production_queue_limit: usize,
     pub replacement_radius_tiles: i32,
     pub start_search_radius_tiles: i32,
 }
@@ -281,17 +204,25 @@ pub const VILLAGE_RULES: VillageRules = VillageRules {
     },
     villager_food_cost: 50,
     villager_training_seconds: 25,
-    training_queue_limit: 15,
+    production_queue_limit: 15,
     replacement_radius_tiles: 10,
     start_search_radius_tiles: 32,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum EconomyError {
+    #[error("diplomacy requires two different players in this match")]
+    InvalidDiplomaticSeat,
+    #[error("end the war before offering an alliance")]
+    DiplomacyAtWar,
+    #[error("the tribute amount is outside its allowed range")]
+    InvalidTributeAmount,
     #[error("this Town Center already has a Steward or one in training")]
     StewardExists,
     #[error("Steward settings are outside their allowed ranges")]
     InvalidStewardSettings,
+    #[error("Vassal slider values must be between 0 and 100")]
+    InvalidVassalSettings,
     #[error("entity does not exist")]
     UnknownEntity,
     #[error("the building garrison is full")]
@@ -302,13 +233,13 @@ pub enum EconomyError {
     WrongUnitKind,
     #[error("resource node is unknown or exhausted")]
     InvalidResource,
-    #[error("not enough food to train a villager")]
+    #[error("not enough food to train the unit")]
     InsufficientFood,
     #[error("population space is full")]
     PopulationCap,
-    #[error("town center training queue is full")]
+    #[error("production queue is full")]
     TrainingQueueFull,
-    #[error("attack target is unknown, dead or belongs to the same player")]
+    #[error("attack target is unknown, dead or friendly")]
     InvalidTarget,
     #[error("no reachable attack position within the bounded search")]
     NoAttackPosition,
@@ -330,7 +261,7 @@ pub enum EconomyError {
     NotResearchable,
     #[error("the technology is already researched")]
     AlreadyResearched,
-    #[error("this building or technology is already busy researching")]
+    #[error("the player already has this technology queued")]
     ResearchBusy,
     #[error("the technology requirements are not met")]
     TechRequirementMissing,
@@ -339,7 +270,7 @@ pub enum EconomyError {
     #[error("a world-wide capacity is reached")]
     Capacity,
     /// An order's unit group is empty, repeats a unit or exceeds
-    /// `MAX_BUILD_GROUP`, or a wall exceeds `MAX_WALL_SEGMENTS`.
+    /// `MAX_BUILD_GROUP`, or the per-worker order queue is full.
     #[error("the order's group or wall length is outside its bounds")]
     OrderTooLarge,
     #[error("requires Feudal Age")]
@@ -374,8 +305,6 @@ pub(crate) struct GatherTask {
     carcass_kind: Option<crate::AnimalKind>,
     fish: Option<aoe_map::ObjectKind>,
     tile: TileCoord,
-    /// Last reached work spot: certifies the local area after a long return.
-    work_tile: Option<TileCoord>,
     pub(crate) work_position: Option<aoe_core::WorldPosition>,
     kind: ResourceKind,
     phase: GatherPhase,
@@ -389,12 +318,15 @@ pub(crate) struct GatherTask {
     retry_tick: u64,
     /// Skipped pure credit ticks; never hashed, see `gathering::sleep`.
     sleep: Option<gathering::GatherSleep>,
+    /// The banked trips of a gatherer no person watches (`gathering::remote`).
+    remote: Option<gathering::RemoteTrip>,
 }
 
 /// A villager assigned to a foundation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct BuildTask {
     pub(crate) building: EntityId,
+    pub(crate) works_repair: bool,
     pub(crate) attempts: u8,
     pub(crate) queue: Vec<EntityId>,
 }

@@ -1,0 +1,223 @@
+use aoe_sdk::{Age, BuildingKind as B, Tech, UnitKind as U};
+use aoe_simulation::{
+    Age as SimAge, BuildingKind as SimBuilding, Stockpile, Tech as SimTech, UnitKind as SimUnit,
+    UnitTraining,
+    civilisation::{
+        CivilisationRules, GatherSource, ImportedResearch, ImportedUnit, NativeStatChange,
+        NativeUnitEffect, NativeUnitStat, ResearchBaseline, ResearchPrerequisites, TrainingSite,
+    },
+};
+
+use super::{eco, gathers, hunts, play_fresh, researches, trains, with_age};
+use crate::tests::fake::{FakeWorld, Recorder, animal, base, building, node, unit_of};
+
+fn boost_hit_points(rules: &mut CivilisationRules, kind: U) {
+    rules.set_stock_unit_effects(
+        SimUnit::from_code(kind as u8).unwrap(),
+        vec![NativeUnitEffect {
+            tech: SimTech::FeudalAge,
+            stat: NativeUnitStat::HitPoints,
+            change: NativeStatChange::Multiply(15_000),
+        }],
+    );
+}
+
+fn town(age: Age, researched: &[Tech], sites: &[B]) -> FakeWorld {
+    let (units, mut buildings) = base(20);
+    buildings.extend(
+        sites
+            .iter()
+            .enumerate()
+            .map(|(i, &kind)| building(600 + i as u32, kind, (60 + 6 * i as i32, 54))),
+    );
+    let mut world = FakeWorld::new(units, buildings);
+    world.economy = Some(with_age(eco(800, 700, 600, 20, 200), age, researched));
+    world
+}
+
+fn set_civ(world: &mut FakeWorld, rules: &CivilisationRules) {
+    world.civilisation = Some(aoe_sdk::rules::Civilisation::from_rules(rules.clone()));
+}
+
+fn castle_bowman(cost: aoe_simulation::UnitCost, required: Option<SimTech>) -> ImportedUnit {
+    let mut combat = *aoe_simulation::unit_combat(SimUnit::Archer);
+    combat.kind = SimUnit::ImportedLand000;
+    combat.training = Some(UnitTraining { cost, seconds: 17 });
+    ImportedUnit {
+        native_id: 999,
+        name: "Castle Bowman".into(),
+        age: SimAge::Castle,
+        combat,
+        training_sites: vec![TrainingSite {
+            building: SimBuilding::Castle,
+            seconds: 17,
+            required,
+        }],
+        required: None,
+        counted_prerequisites: None,
+        projectile: None,
+        windup_millis: None,
+        range_hundredths: [0, 400],
+        death_millis: None,
+        stat_effects: vec![],
+    }
+}
+
+fn recruits(world: &FakeWorld) -> Vec<(u32, U)> {
+    let mut board = crate::blackboard::Blackboard::default();
+    let config = crate::config::Config::default();
+    let mut seat = Recorder::default();
+    let mut ctx = crate::context::Context::new(world, &[], &mut board, &config, &mut seat);
+    crate::play::military::train(&mut ctx).unwrap();
+    trains(&seat)
+}
+
+#[test]
+fn spends_the_native_price_to_train_a_castle_unit_after_its_prerequisite() {
+    let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle]);
+    let mut rules = CivilisationRules::new(1);
+    let kind = U::ImportedLand000;
+    rules.add_imported_unit(castle_bowman(
+        aoe_simulation::UnitCost {
+            wood: 400,
+            ..Default::default()
+        },
+        Some(SimTech::Fletching),
+    ));
+    set_civ(&mut world, &rules);
+    assert!(!recruits(&world).contains(&(600, kind)));
+    let economy = world.economy.as_mut().unwrap();
+    economy.researched.push(Tech::Fletching);
+    economy.wood = 399;
+    assert!(!recruits(&world).contains(&(600, kind)));
+    world.economy.as_mut().unwrap().wood = 400;
+    assert!(recruits(&world).contains(&(600, kind)));
+}
+
+#[test]
+fn the_castle_gets_the_first_affordable_unique_recruit() {
+    let mut world = town(Age::Castle, &[Tech::Loom], &[B::Stable, B::Castle]);
+    world.economy.as_mut().unwrap().food = 60;
+    let mut rules = CivilisationRules::new(1);
+    boost_hit_points(&mut rules, U::Knight);
+    rules.add_imported_unit(castle_bowman(
+        aoe_simulation::UnitCost {
+            food: 55,
+            ..Default::default()
+        },
+        None,
+    ));
+    set_civ(&mut world, &rules);
+    assert_eq!(recruits(&world), [(601, U::ImportedLand000)]);
+    assert_eq!(trains(&play_fresh(&world).1), [(601, U::ImportedLand000)]);
+}
+
+#[test]
+fn favours_the_unit_line_with_the_passive_combat_bonus() {
+    let mut world = town(Age::Feudal, &[Tech::Loom], &[B::ArcheryRange]);
+    let mut rules = CivilisationRules::new(1);
+    for kind in [U::Archer, U::Skirmisher] {
+        boost_hit_points(&mut rules, kind);
+        set_civ(&mut world, &rules);
+        assert!(trains(&play_fresh(&world).1).contains(&(600, kind)));
+        rules = CivilisationRules::new(1);
+    }
+}
+
+#[test]
+fn a_cavalry_bonus_brings_the_stable_forward() {
+    let mut world = town(Age::Feudal, &[Tech::Loom], &[B::Barracks]);
+    let opening_site = |world: &FakeWorld| {
+        let mut board = crate::blackboard::Blackboard::default();
+        let config = crate::config::Config::default();
+        let mut seat = Recorder::default();
+        let ctx = crate::context::Context::new(world, &[], &mut board, &config, &mut seat);
+        crate::play::buildorder::wanted_buildings(&ctx)[1].0
+    };
+    assert_eq!(opening_site(&world), B::ArcheryRange);
+    let mut rules = CivilisationRules::new(1);
+    boost_hit_points(&mut rules, U::Scout);
+    set_civ(&mut world, &rules);
+    assert_eq!(opening_site(&world), B::Stable);
+}
+
+#[test]
+fn research_supports_the_bonused_line_when_armies_are_equally_represented() {
+    let mut world = town(Age::Feudal, &[Tech::Loom], &[B::Blacksmith]);
+    world.units.extend([
+        unit_of(900, U::Archer, (58, 60)),
+        unit_of(901, U::Militia, (57, 60)),
+    ]);
+    let mut rules = CivilisationRules::new(1);
+    boost_hit_points(&mut rules, U::Archer);
+    set_civ(&mut world, &rules);
+    let research = researches(&play_fresh(&world).1);
+    assert!(matches!(
+        research.as_slice(),
+        [(600, Tech::Fletching | Tech::PaddedArcherArmor)]
+    ));
+}
+
+#[test]
+fn researches_a_unique_technology_and_skips_an_unavailable_one() {
+    let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle, B::Blacksmith]);
+    let economy = world.economy.as_mut().unwrap();
+    economy.food = 2_000;
+    economy.gold = 2_000;
+    let mut rules = CivilisationRules::new(1);
+    rules.set_tech_available(SimTech::Fletching, false);
+    rules.add_imported_research(
+        SimTech::Imported000,
+        ImportedResearch {
+            native_id: 999,
+            name: "Castle drill".into(),
+            site: SimBuilding::Castle,
+            age: SimAge::Castle,
+            baseline: ResearchBaseline {
+                cost: Stockpile {
+                    gold: 80,
+                    ..Default::default()
+                },
+                seconds: 33,
+                requirement: Some(ResearchPrerequisites {
+                    technologies: SimTech::Wheelbarrow.bit() | SimTech::Fletching.bit(),
+                    required: 1,
+                }),
+            },
+            upgrades: vec![],
+        },
+    );
+    set_civ(&mut world, &rules);
+    let before = researches(&play_fresh(&world).1);
+    assert!(
+        !before
+            .iter()
+            .any(|&(_, tech)| matches!(tech, Tech::Fletching | Tech::Imported000))
+    );
+    world
+        .economy
+        .as_mut()
+        .unwrap()
+        .researched
+        .push(Tech::Wheelbarrow);
+    assert!(researches(&play_fresh(&world).1).contains(&(600, Tech::Imported000)));
+}
+
+#[test]
+fn a_hunting_bonus_changes_the_dark_age_food_opening() {
+    let mut world = town(Age::Dark, &[], &[]);
+    world.units = base(1).0;
+    world
+        .animals
+        .push(animal(800, (53, 56), aoe_sdk::AnimalKind::Deer, 100));
+    world
+        .nodes
+        .push(node(801, aoe_sdk::ResourceKind::Food, (53, 55)));
+    let ordinary = play_fresh(&world).1;
+    assert_eq!(gathers(&ordinary), [(1, 801)]);
+    assert!(hunts(&ordinary).is_empty());
+    let mut rules = CivilisationRules::new(1);
+    rules.set_gather_source_multiplier(GatherSource::Hunt, 14_000);
+    set_civ(&mut world, &rules);
+    assert_eq!(hunts(&play_fresh(&world).1), [800]);
+}

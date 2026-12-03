@@ -20,8 +20,7 @@ fn builder_limit(building: &crate::GameBuilding, starting_village: bool) -> usiz
 }
 
 /// Failed job searches for one idle villager: each retry waits twice as long
-/// (one to 32 visits); after the second failure the villager is searched
-/// again only when the domain's `offer` differs from the one it failed on.
+/// (one to 32 visits). A different offer makes the villager eligible sooner.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Unemployed {
     pub(super) tries: u8,
@@ -76,6 +75,25 @@ impl GameWorld {
         budget: &mut Budget,
         work: &mut StewardWork,
     ) -> Option<ResourceKind> {
+        let unit = self.unit(worker)?;
+        if let Some(load) = unit.carried {
+            if !self.economy.gatherers.contains_key(&worker) {
+                budget.order(work);
+                if self.issue_cargo_return(worker).is_ok() {
+                    return Some(load.kind);
+                }
+            }
+            // Existing waiting gather jobs keep trying their delivery.
+            // A new local camp can give a loaded worker somewhere to go.
+            let dropoff = match load.kind {
+                ResourceKind::Food => BuildingKind::Mill,
+                ResourceKind::Wood => BuildingKind::LumberCamp,
+                ResourceKind::Gold | ResourceKind::Stone => BuildingKind::MiningCamp,
+            };
+            return self
+                .steward_recover_depot(worker, dropoff, unit.position.tile_floor(), s, budget, work)
+                .then_some(load.kind);
+        }
         if let Some(job) = self.economy.steward_homes[&s.steward]
             .held_jobs
             .get(&worker)
@@ -97,13 +115,9 @@ impl GameWorld {
                 return Some(job.kind);
             }
         }
-        let unit = self.unit(worker)?;
         let priority = self.steward_priority(s.player, s.home.settings.weights)?;
         let kinds = priority.kinds();
         if kinds[0] == ResourceKind::Food
-            && unit
-                .carried
-                .is_none_or(|load| load.kind == ResourceKind::Food)
             && s.avoid
                 .is_none_or(|a| a.avoid_kind != Some(ResourceKind::Food))
             && self.steward_reclaim_farm(worker, s, budget, work)
@@ -134,9 +148,7 @@ impl GameWorld {
             return Some(kind);
         }
         for kind in kinds {
-            if unit.carried.is_some_and(|c| c.kind != kind)
-                || s.avoid.is_some_and(|a| a.avoid_kind == Some(kind))
-            {
+            if s.avoid.is_some_and(|a| a.avoid_kind == Some(kind)) {
                 continue;
             }
             if self.steward_job_kind(worker, kind, s, budget, work) {
@@ -387,9 +399,12 @@ impl GameWorld {
                 !b.is_complete()
                     && !self.economy.dispatch.sites.contains_key(&b.id)
                     && only.map_or(b.kind != BuildingKind::Farm, |kind| b.kind == kind)
+                    && s.avoid
+                        .is_none_or(|stall| stall.avoid_tile != Some(b.footprint.min))
                     && attended.get(&b.id).copied().unwrap_or(0)
                         < builder_limit(b, starting_village)
                     && s.home.connects(from, b.footprint)
+                    && !self.foundation_has_blocker(b.id)
                     && matches!(
                         b.kind,
                         BuildingKind::House

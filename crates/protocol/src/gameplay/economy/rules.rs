@@ -11,8 +11,9 @@ fn valid_prices(prices: MarketPrices) -> bool {
 }
 fn valid_research(player: &GameplayPlayerState) -> bool {
     let known = Tech::ALL.iter().fold(0, |bits, tech| bits | tech.bit());
-    player.researched & !known == 0
-        && (player.age >= Age::Feudal || player.researched & !Tech::Loom.bit() == 0)
+    let imported_mask = (Tech::Imported021.bit() << 1) - 1;
+    player.researched & !(known | imported_mask) == 0
+        && (player.age >= Age::Feudal || player.researched & known & !Tech::Loom.bit() == 0)
         && (player.age >= Age::Feudal) == (player.researched & Tech::FeudalAge.bit() != 0)
         && (player.age >= Age::Castle) == (player.researched & Tech::CastleAge.bit() != 0)
         && (player.age == Age::Imperial) == (player.researched & Tech::ImperialAge.bit() != 0)
@@ -67,83 +68,84 @@ fn rally_rule(building: &GameplayBuildingState) -> Option<&'static str> {
 
 /// Whether `building` may train `unit`.
 fn trains(building: BuildingKind, unit: UnitKind) -> bool {
-    matches!(
-        (building, unit),
-        (
-            BuildingKind::Castle,
-            UnitKind::Vassal | UnitKind::General | UnitKind::Trebuchet | UnitKind::Petard
-        ) | (
-            BuildingKind::TownCenter,
-            UnitKind::Villager | UnitKind::Steward
-        ) | (BuildingKind::Barracks, UnitKind::Militia)
-            | (
-                BuildingKind::Barracks,
-                UnitKind::Spearman
-                    | UnitKind::ManAtArms
-                    | UnitKind::LongSwordsman
-                    | UnitKind::Pikeman
-                    | UnitKind::TwoHandedSwordsman
-                    | UnitKind::Champion
-                    | UnitKind::Halberdier
-            )
-            | (
-                BuildingKind::ArcheryRange,
-                UnitKind::Archer
-                    | UnitKind::Skirmisher
-                    | UnitKind::Crossbowman
-                    | UnitKind::EliteSkirmisher
-                    | UnitKind::Arbalester
-                    | UnitKind::CavalryArcher
-                    | UnitKind::HeavyCavalryArcher
-                    | UnitKind::HandCannoneer
-            )
-            | (
-                BuildingKind::Stable,
-                UnitKind::Scout
-                    | UnitKind::Knight
-                    | UnitKind::LightCavalry
-                    | UnitKind::Cavalier
-                    | UnitKind::Paladin
-                    | UnitKind::Hussar
-                    | UnitKind::CamelRider
-                    | UnitKind::HeavyCamelRider
-            )
-            | (BuildingKind::Monastery, UnitKind::Monk)
-            | (
-                BuildingKind::SiegeWorkshop,
-                UnitKind::Mangonel
-                    | UnitKind::BatteringRam
-                    | UnitKind::CappedRam
-                    | UnitKind::SiegeRam
-                    | UnitKind::Onager
-                    | UnitKind::Scorpion
-                    | UnitKind::HeavyScorpion
-                    | UnitKind::BombardCannon
-                    | UnitKind::SiegeOnager
-            )
-            | (BuildingKind::Market, UnitKind::TradeCart)
-            | (
-                BuildingKind::Dock,
-                UnitKind::FishingShip
-                    | UnitKind::Galley
-                    | UnitKind::FireShip
-                    | UnitKind::DemolitionShip
-                    | UnitKind::TransportShip
-                    | UnitKind::WarGalley
-                    | UnitKind::TradeCog
-                    | UnitKind::FireGalley
-                    | UnitKind::FastFireShip
-                    | UnitKind::DemolitionRaft
-                    | UnitKind::HeavyDemolitionShip
-                    | UnitKind::Galleon
-                    | UnitKind::CannonGalleon
-                    | UnitKind::EliteCannonGalleon
-                    | UnitKind::Hulk
-                    | UnitKind::WarHulk
-                    | UnitKind::Carrack
-                    | UnitKind::CatapultGalleon
-            )
-    )
+    unit.is_imported()
+        || matches!(
+            (building, unit),
+            (
+                BuildingKind::Castle,
+                UnitKind::Vassal | UnitKind::General | UnitKind::Trebuchet | UnitKind::Petard
+            ) | (
+                BuildingKind::TownCenter,
+                UnitKind::Villager | UnitKind::Steward
+            ) | (BuildingKind::Barracks, UnitKind::Militia)
+                | (
+                    BuildingKind::Barracks,
+                    UnitKind::Spearman
+                        | UnitKind::ManAtArms
+                        | UnitKind::LongSwordsman
+                        | UnitKind::Pikeman
+                        | UnitKind::TwoHandedSwordsman
+                        | UnitKind::Champion
+                        | UnitKind::Halberdier
+                )
+                | (
+                    BuildingKind::ArcheryRange,
+                    UnitKind::Archer
+                        | UnitKind::Skirmisher
+                        | UnitKind::Crossbowman
+                        | UnitKind::EliteSkirmisher
+                        | UnitKind::Arbalester
+                        | UnitKind::CavalryArcher
+                        | UnitKind::HeavyCavalryArcher
+                        | UnitKind::HandCannoneer
+                )
+                | (
+                    BuildingKind::Stable,
+                    UnitKind::Scout
+                        | UnitKind::Knight
+                        | UnitKind::LightCavalry
+                        | UnitKind::Cavalier
+                        | UnitKind::Paladin
+                        | UnitKind::Hussar
+                        | UnitKind::CamelRider
+                        | UnitKind::HeavyCamelRider
+                )
+                | (BuildingKind::Monastery, UnitKind::Monk)
+                | (
+                    BuildingKind::SiegeWorkshop,
+                    UnitKind::Mangonel
+                        | UnitKind::BatteringRam
+                        | UnitKind::CappedRam
+                        | UnitKind::SiegeRam
+                        | UnitKind::Onager
+                        | UnitKind::Scorpion
+                        | UnitKind::HeavyScorpion
+                        | UnitKind::BombardCannon
+                        | UnitKind::SiegeOnager
+                )
+                | (BuildingKind::Market, UnitKind::TradeCart)
+                | (
+                    BuildingKind::Dock,
+                    UnitKind::FishingShip
+                        | UnitKind::Galley
+                        | UnitKind::FireShip
+                        | UnitKind::DemolitionShip
+                        | UnitKind::TransportShip
+                        | UnitKind::WarGalley
+                        | UnitKind::TradeCog
+                        | UnitKind::FireGalley
+                        | UnitKind::FastFireShip
+                        | UnitKind::DemolitionRaft
+                        | UnitKind::HeavyDemolitionShip
+                        | UnitKind::Galleon
+                        | UnitKind::CannonGalleon
+                        | UnitKind::EliteCannonGalleon
+                        | UnitKind::Hulk
+                        | UnitKind::WarHulk
+                        | UnitKind::Carrack
+                        | UnitKind::CatapultGalleon
+                )
+        )
 }
 
 /// The first rule `building` breaks.
@@ -164,13 +166,16 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
     if building.hp == 0 {
         return Some("building.hp_positive");
     }
-    if building.gate_open
+    if building.flags.gate_open()
         && !(matches!(
             building.kind,
             BuildingKind::PalisadeGate | BuildingKind::StoneGate
         ) && complete)
     {
         return Some("building.gate_open");
+    }
+    if building.flags.occupied() && (!complete || building.kind.garrison_capacity() == 0) {
+        return Some("building.occupied");
     }
     let footprint_ok = if building.kind == BuildingKind::Bridge {
         building
@@ -182,7 +187,11 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
         let (w, h) = (building.footprint.width(), building.footprint.height());
         let (side, depth) = (building.kind.side(), building.kind.depth());
         building.bridge_span.is_none()
-            && ((w == side && h == depth) || (building.kind.is_gate() && w == depth && h == side))
+            && if building.kind.is_imported() {
+                (1..=8).contains(&w) && (1..=8).contains(&h)
+            } else {
+                (w == side && h == depth) || (building.kind.is_gate() && w == depth && h == side)
+            }
     };
     if !footprint_ok {
         return Some("building.footprint_matches_kind");
@@ -201,26 +210,30 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
     {
         return Some("building.food_remaining_farm_only");
     }
-    if !complete && !building.training_queue.is_empty() {
-        return Some("building.queue_needs_complete");
-    }
-    if building.research.is_some_and(|research| {
-        building.kind != research.tech.building()
-            || !complete
-            || !building.training_queue.is_empty()
-            || research.total_ticks == 0
-            || research.progress_ticks > research.total_ticks
-    }) {
-        return Some("building.research");
-    }
-    if building.training_queue.len() > MAX_TRAINING_QUEUE
-        || building.training_queue.iter().any(|entry| {
-            !trains(building.kind, entry.kind)
+    let queue = &building.production_queue;
+    let mut previous_id = 0;
+    let mut technologies = 0;
+    if queue.len() > MAX_PRODUCTION_QUEUE
+        || (!complete && !queue.is_empty())
+        || queue.iter().enumerate().any(|(index, entry)| {
+            let valid_kind = match entry.kind {
+                ProductionKind::Unit(unit) => trains(building.kind, unit),
+                ProductionKind::Technology(tech) => {
+                    let unique = technologies & tech.bit() == 0;
+                    technologies |= tech.bit();
+                    unique && (tech.is_imported() || building.kind == tech.building())
+                }
+            };
+            let ordered = entry.id > previous_id;
+            previous_id = entry.id;
+            !valid_kind
+                || !ordered
                 || entry.total_ticks == 0
                 || entry.progress_ticks > entry.total_ticks
+                || (index > 0 && entry.progress_ticks != 0)
         })
     {
-        return Some("building.training_queue");
+        return Some("building.production_queue");
     }
     None
 }

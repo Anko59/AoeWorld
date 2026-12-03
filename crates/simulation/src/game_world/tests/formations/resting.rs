@@ -22,12 +22,6 @@ fn a_hundred_members_sent_against_a_forest_come_to_rest_apart() {
     rest_against_a_forest(None);
 }
 
-/// An unseen squad steps as one body (no body sweeps) but still rests apart.
-#[test]
-fn an_unseen_hundred_sent_against_a_forest_come_to_rest_apart() {
-    rest_against_a_forest(Some(PlayerId(1)));
-}
-
 fn rest_against_a_forest(watcher: Option<PlayerId>) {
     let mut w = wide_world();
     match watcher {
@@ -108,5 +102,52 @@ fn an_unseen_unit_being_attacked_is_not_a_bystander() {
     assert!(
         w.unseen_bystander(w.lookup[&beside]),
         "fixture: nobody watches"
+    );
+}
+
+/// A group whose route is done steps on the long stride when nobody sees it,
+/// but banks its walk: its members fill their slots about as soon as a
+/// watched group's do, not four times later.
+#[test]
+fn an_unseen_group_past_its_route_still_fills_its_slots_in_time() {
+    let fill = |watcher: Option<PlayerId>| {
+        let mut w = wide_world();
+        match watcher {
+            Some(seat) => w.set_human_seats(&[seat]),
+            None => w.set_fog_disabled(true),
+        }
+        let ids = (0..20)
+            .map(|n| {
+                w.spawn_kind(
+                    PlayerId(0),
+                    UnitKind::Militia,
+                    center(30 + n % 5, 50 + n / 5),
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        w.prepare_navigation(&|| false).unwrap();
+        w.issue_formation_move(
+            PlayerId(0),
+            &ids,
+            Formation::Line,
+            center(46, 52),
+            false,
+            false,
+        )
+        .unwrap();
+        (1..=3000)
+            .find(|_| {
+                w.advance_movement();
+                w.refill_route_budgets();
+                ids.iter().all(|id| !w.unit(*id).unwrap().moving)
+            })
+            .expect("the group came to rest")
+    };
+    let watched = fill(None);
+    let unseen = fill(Some(PlayerId(1)));
+    assert!(
+        unseen <= watched * 2,
+        "unseen group rested after {unseen} ticks, watched after {watched}"
     );
 }

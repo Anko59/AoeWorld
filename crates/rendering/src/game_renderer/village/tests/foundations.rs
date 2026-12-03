@@ -3,6 +3,74 @@ use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[wasm_bindgen_test]
+fn foundation_dirt_covers_the_placed_footprint_on_sloping_ground() {
+    let art = art();
+    let site = SceneUnit {
+        position: [0.0; 2],
+        visual: crate::SceneUnitVisual::new(false).with_building_size([2, 4]),
+        ..unit(SceneUnitKind::foundation(109))
+    };
+    let mut terrain = (-4..4)
+        .flat_map(|y| {
+            (-4..4).map(move |x| {
+                let mut surface = SceneTerrainSurface::flat(f64::from(y));
+                surface.corner_game_height_levels = [y, y, y + 1, y + 1];
+                SceneTerrain {
+                    position: [f64::from(x) + 0.5, f64::from(y) + 0.5],
+                    material: 0,
+                    elevation_meters: f64::from(y) + 0.5,
+                    surface,
+                    appearance: None,
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+    let before = terrain.clone();
+    crate::apply_building_foundations(&mut terrain, &art, &[site]);
+    for (tile, source) in terrain.iter().zip(&before) {
+        let [x, y] = tile.position;
+        let dirt = x.abs() < 2.0 && y.abs() < 3.0;
+        assert_eq!(tile.material, if dirt { 2 } else { 0 });
+        assert_eq!(tile.surface, source.surface);
+        assert_eq!(tile.elevation_meters, source.elevation_meters);
+    }
+}
+
+#[wasm_bindgen_test]
+fn native_construction_clears_the_uphill_ground_without_moving_its_art_anchor() {
+    let mut art = art();
+    let slot = art.actors.len();
+    art.actors.push(vec![art.compositions[0].parts[0].frame]);
+    art.actor_rows.resize(slot + 1, 1);
+    let building = SceneUnit {
+        visual: crate::SceneUnitVisual::new(false)
+            .with_building_size([4, 4])
+            .with_construction_foundation(),
+        ..unit(SceneUnitKind::imported_actor(slot as u16, false, true).unwrap())
+    };
+    let uphill = SceneTerrain {
+        position: [1.5, 1.5],
+        material: 2,
+        elevation_meters: 1.5,
+        surface: SceneTerrainSurface {
+            corner_game_height_levels: [1, 1, 2, 2],
+            kind: SceneTerrainSurface::RAMP,
+            ..SceneTerrainSurface::flat(0.0)
+        },
+        appearance: None,
+    };
+    let draw = |terrain: &[SceneTerrain]| {
+        *super::super::world_sprite_frames(&art, terrain, &[], &[building], camera(), 0)
+            .last()
+            .unwrap()
+    };
+    let (flat, _, flat_depth, _) = draw(&[]);
+    let (slope, _, slope_depth, _) = draw(&[uphill]);
+    assert_eq!(flat.position, slope.position);
+    assert!(flat_depth < 8.0 && slope_depth > 8.0);
+}
+
+#[wasm_bindgen_test]
 fn explored_foundations_keep_dirt_and_crop_materials_before_fog_shading() {
     let mut art = art();
     art.compositions.push(crate::BuildingArt {

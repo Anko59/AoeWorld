@@ -96,7 +96,8 @@ in `general_player_order` (`economy/general/orders.rs`):
 ## Group or individual: the current rule
 
 Measured on `tests/real_terrain/armies`, carved river, forest and pass shapes;
-`.cache/armies/enabled` names a run of its on-demand table.
+`.cache/armies/enabled` names a run of its on-demand table. Nextest runs a case
+per terrain shape and writes the same rows for each army.
 
 1. A group paths as one: the anchor owns one route and members follow its corridor,
    packing into files where clearance requires.
@@ -128,8 +129,8 @@ destination rather than after each chokepoint.
 `crates/server/src/tests/france_march` loads the real France package headless and
 judges each march against the exact walking distance (`aoe_map::walking_field`).
 Write a label to `.cache/armies/france/enabled`, then run `make test-native-focused
-AOE_NATIVE_TEST_PACKAGE=aoe-server AOE_NATIVE_TEST_FILTER='test(france_march::table::)'`;
-rows land in `.cache/armies/france/<label>.tsv` and `.diag`. A local measurement,
+AOE_NATIVE_TEST_PACKAGE=aoe-server AOE_NATIVE_TEST_FILTER='test(france_march::table::)'`. Each route runs its army cases together and writes rows to
+`.cache/armies/france/<label>.tsv` and `.diag`. A local measurement,
 absent from CI since the package never enters Git. Its arrival column is loose
 (stopped within 40 tiles of the goal); the row's last field, `slot n/m`, is the
 honest count, stopped within two tiles of the assigned slot.

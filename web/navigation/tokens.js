@@ -17,9 +17,8 @@ export function initTokens() {
   layer.id = 'strategic-tokens'; layer.hidden = true;
   document.body.append(layer);
   const nodes = new Map();
-  let armies = [], economy = [], bridges = [], portraits = new Map(), hits = [], domainSignature = '';
-  let hudRects = null, hudRectsAt = 0, hudRectsFor = '';
-  const domains = new Map();
+  let armies = [], economy = [], bridges = [], portraits = new Map(), hits = [];
+  const zones = new Map();
   function button(key, className) {
     let node = nodes.get(key);
     if (node) return node;
@@ -62,7 +61,6 @@ export function initTokens() {
     hits.push({ id, x, y, width: width / scale, height: height / scale });
   }
   return {
-    invalidate() { hudRects = null; },
     show(value) {
       if (layer.hidden === !value) return;
       layer.hidden = !value; if (!value) hits = [];
@@ -70,24 +68,6 @@ export function initTokens() {
     update(a, e, b, art = []) {
       portraits = new Map(rows(art, 3).map(([id, kind, rgb]) => [id, [kind, rgb]]));
       armies = rows(a, ARMY_LAYOUT_FIELDS); economy = rows(e, 13); bridges = rows(b, 5);
-      const next = economy.map(r => [r[0], r[2], r[3], r[7] === -1]).flat().join(',');
-      if (next !== domainSignature) {
-        domainSignature = next; domains.clear();
-        for (const [id, , wx, wy, , , , wait] of economy) {
-          const ring = [];
-          for (let k = 0; k <= 64; k++) {
-            const angle = k / 64 * Math.PI * 2, dx = Math.cos(angle), dy = Math.sin(angle);
-            let reach = 100;
-            if (wait !== -1) for (const other of economy) {
-              if (other[0] === id || other[7] === -1) continue;
-              const ox = other[2] - wx, oy = other[3] - wy, distance = Math.hypot(ox, oy), along = ox * dx + oy * dy;
-              if (distance > 0 && distance < 200 && along > 1e-9) reach = Math.min(reach, Math.max(0, distance / 2 - .4) * distance / along);
-            }
-            ring.push([wx + reach * dx, wy + reach * dy]);
-          }
-          domains.set(id, ring);
-        }
-      }
       const live = new Set([...armies.map(r => `a${r[0]}`), ...economy.map(r => `e${r[0]}`)]);
       for (const [key, node] of nodes) if (!live.has(key)) { node.remove(); nodes.delete(key); }
     },
@@ -97,19 +77,11 @@ export function initTokens() {
       return [...hits].reverse().find(h => Math.abs(x - h.x) <= h.width / 2
         && Math.abs(y - h.y) <= h.height / 2)?.id ?? NaN;
     },
-    // HUD rectangles are reserved first; reading them forces layout, so they are cached for 250 ms (HUD cadence).
-    hud(space, width, height) {
-      const stamp = performance.now();
-      if (!hudRects || stamp - hudRectsAt > 250 || hudRectsFor !== `${width}x${height}`) {
-        hudRects = [...document.querySelectorAll('#strategic-cockpit,#cockpit-details,#far-dock,#general-panel,#bottom-panel,#strategic-map-key,#strategic-label,#performance-overlay')]
-          .map(panel => panel.getBoundingClientRect());
-        hudRectsAt = stamp; hudRectsFor = `${width}x${height}`;
-      }
-      for (const r of hudRects) if (r.width && r.height) space.take(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4, -1);
-    },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
     drawRoads(context, project) {
-      context.strokeStyle = '#f8dfac'; context.lineWidth = 4;
+      if (!bridges.length) return;
+      context.save();
+      const decks = new Path2D();
       for (const [x0, y0, x1, y1, kind] of bridges) {
         if (kind === 23) {
           const corners = [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(project);
@@ -117,9 +89,37 @@ export function initTokens() {
           for (const p of corners.slice(1)) context.lineTo(...p);
           context.closePath(); context.fill(); continue;
         }
-        const a = project([x0, y0]), b = project([x1, y1]);
-        context.beginPath(); context.moveTo(...a); context.lineTo(...b); context.stroke();
+        decks.moveTo(...project([x0, y0]));
+        decks.lineTo(...project([x1, y1]));
       }
+      context.strokeStyle = '#f8dfac'; context.lineWidth = 4;
+      context.lineCap = 'round'; context.stroke(decks);
+      context.restore();
+    },
+    zone(id, vassal, edges) {
+      if (!edges.length) {
+        zones.delete(id);
+        return;
+      }
+      const path = new Path2D();
+      for (let at = 0; at < edges.length; at += 4) {
+        path.moveTo(edges[at], edges[at + 1]);
+        path.lineTo(edges[at + 2], edges[at + 3]);
+      }
+      zones.set(id, { vassal, path });
+    },
+    resetZones() { zones.clear(); },
+    drawZones(context, options, plane, zoom) {
+      if (!zones.size || !(options.ownership || options.economy)) return;
+      context.save();
+      plane();
+      context.lineWidth = 1.5 / (64 * zoom);
+      for (const { vassal, path } of zones.values()) {
+        if (vassal && !options.ownership) continue;
+        context.strokeStyle = vassal ? '#df9dff' : '#eac24d';
+        context.stroke(path);
+      }
+      context.restore();
     },
     draw(context, project, options, scale, width, height, space, artFor) {
       hits = [];
@@ -168,19 +168,6 @@ export function initTokens() {
         const node = button(`e${id}`, 'steward-card');
         const [x, y] = project([wx, wy]);
         const visible = options.economy && inView(x, y) && positions.has(`e${id}`);
-        if (wait !== -1 && (options.economy || options.ownership)) {
-          context.beginPath();
-          const ring = domains.get(id) ?? [];
-          for (let k = 0; k < ring.length; k++) {
-            const p = project(ring[k]);
-            if (k) context.lineTo(...p); else context.moveTo(...p);
-          }
-          if (options.ownership && wait !== -1) {
-            context.fillStyle = holdingColour; context.globalAlpha = .13; context.fill(); context.globalAlpha = 1;
-          }
-          context.strokeStyle = holdingColour; context.lineWidth = selected ? 2.5 : 1.5;
-          context.stroke();
-        }
         const label = waits[wait] ?? (wait === -1 ? 'Inactive · garrison in Town Center' : 'Evaluating');
         const total = f + w + g + s + idle || 1;
         const signature = [managed, residents, f, w, g, s, idle, wait].join(',');
@@ -217,7 +204,7 @@ export function initTokens() {
           const portrait = document.createElement('canvas'); portrait.width = portrait.height = 64;
           portrait.className = 'army-portrait';
           drawPortraitToken(portrait.getContext('2d'), 32, 31, 56, 0, colour, art);
-          node.style.borderColor = colour;
+          node.style.setProperty('--army-colour', colour);
           const bar = document.createElement('span'); bar.className = 'army-mix';
           counts.forEach((count, i) => {
             const part = document.createElement('i');

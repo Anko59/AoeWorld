@@ -16,7 +16,7 @@ units continuously between those lattice waypoints.
 
 Gameplay starts with an owned Town Center, three villagers and the scout.
 The simulation owns integer stockpiles, population, gathering jobs and a serial
-villager training queue. Building footprints block authoritative navigation.
+production queue for units and technologies in each building. Building footprints block authoritative navigation.
 Gathering uses the resource overlay transaction and owned Town Center drop-off
 points. Snapshot and tick messages carry bounded player/building state alongside
 unit kinds, tasks and carried loads. Socket reads and writes progress
@@ -24,6 +24,10 @@ independently; command application runs on a blocking worker. Failed outgoing
 delivery distinguishes encoding, socket failure and timeout, sends an error
 where possible, and closes only that session. The browser retains the reason
 through reconnect attempts and offers a reload link.
+Live Rust AI seats consume the same bounded delivery off the tick. A separate
+worker pool applies the messages and runs each brain. A seat can have one
+decision in flight, and the next decision reads the latest available view.
+Orders go through the socket's dispatch and terrain-readiness checks.
 The single current rules table is described in [village economy](economy.md).
 
 The `/diagnostics.html` adapter retains the synthetic compatibility world and
@@ -34,7 +38,12 @@ subscription and its timing counters remain separate from gameplay health.
 
 The main `/` page is a presentation client. It receives authoritative
 fixed-point positions, keeps a bounded two-tick interpolation history, and
-contains only camera, selection, connection, and rendering state. Shared Rust
+contains only camera, selection, connection, and rendering state. Public seat
+names, alliance networks and four aggregate score categories are delivered to
+human sessions through the diplomacy view. The score uses the cached unit
+census, research, population space, credited kills and stored relics. Private
+diplomatic messages go only to their sender and recipient. An alliance shares
+Market positions while terrain and actors continue to use per-seat fog. Shared Rust
 projection math provides the 2:1 isometric camera and inverse picking. Rendering
 prefers WebGPU and falls back to Canvas 2D; both paths use native-scale local
 AoE II sprite frames, viewport culling, and semantic temperate, dry, dirt,
@@ -43,9 +52,9 @@ environment reads are isolated in
 `crates/server/src/config.rs`.
 
 Before fetching geographic terrain, the client requests the package's verified
-minimum and maximum game heights. The server scans source elevation and modeled
-water pages through bounded residency off the async runtime, then caches the
-result with that immutable package. Bilinear interpolation stays inside those
+minimum and maximum game heights. The server takes them from source elevation
+and modeled water while it opens and checks the package's pages, and keeps the
+result with that opened package. Bilinear interpolation stays inside those
 source bounds. The client projects the resulting height interval into a narrow
 viewport strip instead of exploring the world square. Compact height probes
 let it discard off-screen candidates without repeatedly downloading them, and
@@ -74,15 +83,17 @@ axis, two zero bytes and one byte per sample: terrain class (grass, dry grass,
 forest, soil, sand, rock, snow, ice, shore, river, lake, ocean, cropland, pasture)
 in the low nibble and north-west relief shade in the high nibble, at most
 262,152 bytes.
-One raster is generated at a time off the async runtime on four bounded workers
-within 30 seconds,
+One raster is generated at a time off the async runtime within 30 seconds, a fine
+one on four bounded workers and a coarse one on a thread of its own,
 never partially, and the eight most recent rasters are cached. Coarse and fine
 rasters share the cache as `{hash}:coarse` and `{hash}`, so four maps keep both stages
-(at most 2 MiB). The client rejects any
+(at most 2 MiB). A cached raster is served while another map's package opens or its
+raster computes. The client rejects any
 other shape and retains its coarse map on refinement failure (or its schematic
 map when neither stage succeeded); it requests no chunks for the map. Surface
 queries preserve the composed terrain while omitting final resource and decoration
-construction; shared canopy exclusions remain intact.
+construction; shared canopy exclusions remain intact. The raster's own query
+also omits loose rocks, which change only passability.
 Relief averages the unquantized directional slope with a mirrored separable
 box before encoding its shade. Its radius follows four elevation facets,
 bounded by a four-pixel minimum and one eighth of the raster axis (smaller

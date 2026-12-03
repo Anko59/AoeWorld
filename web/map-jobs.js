@@ -70,10 +70,10 @@ export function initMapJobs({ readJson, tokenHeaders, activate, onStart, onProgr
       await submit(request);
       const completed = await waitForJob();
       if (!completed) return;
-      // A skirmish with AI opponents builds its match through `activate`;
+      // A configured skirmish builds its match through `activate`;
       // otherwise the package itself is activated. Null means cancelled.
-      const custom = activate?.(completed.content_hash);
-      const value = custom === undefined ? await activatePackage(completed.content_hash) : await custom;
+      const custom = await activate?.(completed.content_hash);
+      const value = custom === undefined ? await activatePackage(completed.content_hash) : custom;
       remember(null);
       if (!value) { onCancelled?.(); return; }
       onActivated?.(value);

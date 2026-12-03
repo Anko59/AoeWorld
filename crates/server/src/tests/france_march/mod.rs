@@ -5,7 +5,8 @@
 //! (or without the package in `local-assets/`, which never enters Git) every test
 //! returns at once. Run one filter:
 //! `make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-server
-//! AOE_NATIVE_TEST_FILTER='test(france_march::table::)'`, narrowed by pair or army name.
+//! AOE_NATIVE_TEST_FILTER='test(france_march::table::)'`. Filter by route to
+//! run its full army matrix.
 use crate::map_store::{PageResidency, navigation};
 use aoe_core::{BridgeSpan, TileCoord};
 use aoe_map::{MapPackage, WalkingField, walking_field};

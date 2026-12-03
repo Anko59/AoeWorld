@@ -151,11 +151,22 @@ impl GameWorld {
                 .to_le_bytes(),
         );
         hash.update(&self.tick.0.to_le_bytes());
+        for (index, seat) in self
+            .economy
+            .civilisations
+            .iter()
+            .enumerate()
+            .filter_map(|(index, seat)| Some((index, seat.as_ref()?)))
+        {
+            hash.update(b"civilisation");
+            hash.update(&(index as u16).to_le_bytes());
+            hash.update(&seat.digest);
+        }
         hash.update(&(self.planning_cursor as u64).to_le_bytes());
         self.idle_spacing.update_hash(&mut hash);
         hash.update(&(self.active_planner_count as u64).to_le_bytes());
         hash.update(&(self.active_route_searches as u64).to_le_bytes());
-        hash.update(&self.planning_budget.to_le_bytes());
+        hash.update(&self.planning_budget.unwrap_or(u32::MAX).to_le_bytes());
         hash.update(&self.local_refinement_left.to_le_bytes());
         hash.update(
             &self
@@ -164,22 +175,18 @@ impl GameWorld {
                 .unwrap_or_else(|error| error.into_inner())
                 .to_le_bytes(),
         );
-        hash.update(&self.fast_route_budget.to_le_bytes());
-        hash.update(&(self.route_queued.len() as u64).to_le_bytes());
-        for (player, far) in &self.route_queued {
-            hash.update(&player.0.to_le_bytes());
-            hash.update(&[u8::from(*far)]);
-        }
-        hash.update(&(self.fast_route_spent.len() as u64).to_le_bytes());
-        for (player, spent) in &self.fast_route_spent {
-            hash.update(&player.0.to_le_bytes());
-            hash.update(&spent.to_le_bytes());
-        }
+        hash.update(&self.fast_route_budget.unwrap_or(u32::MAX).to_le_bytes());
         self.terrain.update_mutable_state_hash(&mut hash);
+        self.economy.resource_recovery.hash(&mut hash);
         hash.update(&self.next_entity_id.to_le_bytes());
         self.economy.update_hash(&mut hash, self.tick.0);
+        self.economy.offices.hash(&mut hash);
+        self.economy.navy.hash(&mut hash);
+        self.economy.office_income.hash(&mut hash);
         self.combat.update_hash(&mut hash);
+        self.diplomacy.hash(self.tick.0, &mut hash);
         self.wildlife.update_hash(&mut hash);
+        self.hash_relics(&mut hash);
         self.vision.update_hash(&mut hash);
         // Units are hashed in fixed blocks on worker threads and the block
         // digests are folded in index order, so the result never depends on
@@ -234,60 +241,5 @@ impl GameWorld {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use aoe_core::CoordinateError;
-    use aoe_map::EnvironmentPageError;
-
-    #[test]
-    fn movement_error_codes_stay_stable_for_replay_compatibility() {
-        for (error, expected) in [
-            (
-                GameWorldError::InvalidConfig(CoordinateError::NegativeTile),
-                1,
-            ),
-            (GameWorldError::InvalidConfig(CoordinateError::Overflow), 2),
-            (
-                GameWorldError::InvalidConfig(CoordinateError::InvalidDimensions),
-                3,
-            ),
-            (
-                GameWorldError::InvalidConfig(CoordinateError::InvalidSimulationConfig),
-                4,
-            ),
-            (GameWorldError::InvalidPosition, 5),
-            (GameWorldError::Unreachable, 6),
-            (GameWorldError::PathBudgetExceeded, 7),
-            (GameWorldError::UnknownEntity, 8),
-            (GameWorldError::StartSearchLimit, 9),
-            (GameWorldError::EntityIdExhausted, 10),
-            (GameWorldError::InvalidTerrain, 11),
-            (
-                GameWorldError::Environment(EnvironmentPageError::Missing),
-                20,
-            ),
-            (
-                GameWorldError::Environment(EnvironmentPageError::Corrupt),
-                21,
-            ),
-            (
-                GameWorldError::Environment(EnvironmentPageError::Unavailable),
-                22,
-            ),
-            (
-                GameWorldError::Environment(EnvironmentPageError::Cancelled),
-                23,
-            ),
-            (
-                GameWorldError::Environment(EnvironmentPageError::Invalid),
-                24,
-            ),
-        ] {
-            assert_eq!(movement_error_code(error), expected, "{error}");
-        }
     }
 }

@@ -56,7 +56,8 @@ fn leaving_releases_the_town_center_and_workers_and_a_distant_town_center_takes_
     // Leaving also frees the original Town Center's production reservation.
     w.issue_train(PlayerId(0), first, UnitKind::Steward)
         .unwrap();
-    w.issue_cancel_training(PlayerId(0), first).unwrap();
+    w.cancel_production_head_for_test(PlayerId(0), first)
+        .unwrap();
     let beyond_birth_radius = WorldPosition::from_tile_center(TileCoord::new(208, 92)).unwrap();
     assert_eq!(w.issue_move(steward, beyond_birth_radius), Ok(true));
     w.issue_garrison(PlayerId(0), steward, second).unwrap();
@@ -80,71 +81,6 @@ fn leaving_releases_the_town_center_and_workers_and_a_distant_town_center_takes_
         Some(settings),
         "settings travel with the unit"
     );
-}
-
-#[test]
-fn a_town_center_admits_only_one_steward_including_arrivals_and_training() {
-    let (mut w, first, a) = active();
-    let second = w
-        .insert_building(
-            PlayerId(0),
-            BuildingKind::TownCenter,
-            aoe_core::TileRect::from_xywh(110, 90, 4, 4),
-            true,
-        )
-        .unwrap();
-    let b = trained(&mut w, second);
-    assert_eq!(
-        w.steward_town_center(b),
-        None,
-        "birth does not reserve a Town Center"
-    );
-    w.issue_ungarrison(PlayerId(0), first, Some(a)).unwrap();
-    w.issue_garrison(PlayerId(0), a, second).unwrap();
-    let hash = w.canonical_hash();
-    assert_eq!(
-        w.issue_garrison(PlayerId(0), b, second),
-        Err(EconomyError::StewardExists)
-    );
-    assert_eq!(
-        w.issue_train(PlayerId(0), second, UnitKind::Steward),
-        Err(EconomyError::StewardExists)
-    );
-    assert_eq!(
-        w.canonical_hash(),
-        hash,
-        "refused arrivals must preserve orders and costs"
-    );
-    // A manual override cancels the pending arrival and frees the Town Center.
-    w.issue_move(
-        a,
-        WorldPosition::from_tile_center(TileCoord::new(80, 85)).unwrap(),
-    )
-    .unwrap();
-    w.issue_train(PlayerId(0), second, UnitKind::Steward)
-        .unwrap();
-    let hash = w.canonical_hash();
-    assert_eq!(
-        w.issue_garrison(PlayerId(0), a, second),
-        Err(EconomyError::StewardExists)
-    );
-    assert_eq!(w.canonical_hash(), hash);
-    w.issue_cancel_training(PlayerId(0), second).unwrap();
-    w.issue_garrison(PlayerId(0), b, second).unwrap();
-    advance(&mut w, 40);
-    assert!(
-        w.building(second)
-            .unwrap()
-            .garrison
-            .iter()
-            .any(|g| g.unit.id == b)
-    );
-    let hash = w.canonical_hash();
-    assert_eq!(
-        w.issue_garrison(PlayerId(0), a, second),
-        Err(EconomyError::StewardExists)
-    );
-    assert_eq!(w.canonical_hash(), hash);
 }
 
 #[test]

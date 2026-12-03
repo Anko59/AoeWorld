@@ -54,7 +54,76 @@ fn schema() -> String {
 /// an army in formation on an attack-move, and a scout with a queued leg.
 fn busy() -> GameWorld {
     let (mut world, start) = flat();
+    let mut civilisation = crate::civilisation::CivilisationRules::new(9);
+    let mut scout = *crate::unit_combat(crate::UnitKind::Scout);
+    scout.hp = 53;
+    civilisation.set_unit(scout);
+    civilisation.set_unit_damage(
+        crate::UnitKind::Scout,
+        crate::civilisation::NativeDamage {
+            blast: crate::civilisation::NativeBlast {
+                radius_hundredths: 50,
+                damage_hundredths: -500,
+                attack_level: 2,
+                defence_level: 3,
+                friendly_fire_hundredths: 100,
+            },
+            accuracy: Some(100),
+            ..Default::default()
+        },
+    );
+    civilisation.set_tech_available(crate::Tech::TownWatch, false);
+    civilisation.set_team_creation_factor(
+        crate::civilisation::CreationTarget::Unit(crate::UnitKind::Villager),
+        8_000,
+    );
+    civilisation.set_team_creation_factor(
+        crate::civilisation::CreationTarget::Site(crate::BuildingKind::TownCenter),
+        9_000,
+    );
+    civilisation.set_price_effects(
+        crate::civilisation::PriceTarget::Unit(crate::UnitKind::Villager),
+        vec![crate::civilisation::NativePriceEffect {
+            tech: crate::Tech::Loom,
+            resource: Some(aoe_core::ResourceKind::Food),
+            change: crate::civilisation::NativeStatChange::Multiply(8_000),
+        }],
+    );
+    world
+        .set_civilisation_rules(PlayerId(0), civilisation)
+        .unwrap();
     world.initialize_village(PlayerId(0), start).unwrap();
+    let center = world.buildings().next().unwrap().id;
+    world
+        .issue_train(PlayerId(0), center, crate::UnitKind::Villager)
+        .unwrap();
+    world
+        .issue_research(PlayerId(0), center, crate::Tech::Loom)
+        .unwrap();
+    world
+        .issue_train(PlayerId(0), center, crate::UnitKind::Villager)
+        .unwrap();
+    world
+        .insert_building(
+            PlayerId(1),
+            crate::BuildingKind::Market,
+            aoe_core::TileRect::from_xywh(start.x + 24, start.y + 16, 4, 4),
+            true,
+        )
+        .unwrap();
+    world
+        .set_diplomatic_stance(PlayerId(0), PlayerId(1), crate::DiplomaticStance::Ally)
+        .unwrap();
+    world
+        .send_diplomacy(
+            PlayerId(0),
+            PlayerId(1),
+            aoe_core::DiplomacyMessage::RequestTribute {
+                resource: aoe_map::ResourceKind::Wood,
+                amount: 100,
+            },
+        )
+        .unwrap();
     let at = |dx: i32, dy: i32| {
         aoe_core::WorldPosition::from_tile_center(TileCoord::new(start.x + dx, start.y + dy))
             .unwrap()
@@ -105,9 +174,24 @@ fn busy() -> GameWorld {
         world.advance();
     }
     world
-        .issue_vassal_focus(PlayerId(0), vassal, crate::VassalFocus::Roads)
+        .issue_vassal_settings(PlayerId(0), vassal, crate::VassalSettings::new(60, 70, 80))
         .unwrap();
     world.set_fog_disabled(true);
+    let casualty = world
+        .spawn_kind(PlayerId(1), crate::UnitKind::Villager, at(32, 33))
+        .unwrap();
+    world.signal_allies(PlayerId(0), start).unwrap();
+    world
+        .set_diplomatic_stance(PlayerId(0), PlayerId(1), aoe_core::DiplomaticStance::Enemy)
+        .unwrap();
+    world.resolve_hit(
+        (army[0], PlayerId(0)),
+        casualty,
+        10_000,
+        0,
+        crate::DamageKind::Melee,
+        &mut Vec::new(),
+    );
     world
         .issue_build(
             PlayerId(0),

@@ -1,0 +1,173 @@
+use super::*;
+use aoe_simulation::{BrowserContent, BuildingKind, Stockpile, Tech, browser_content_for};
+use std::collections::BTreeMap;
+
+mod blast;
+mod passive;
+
+fn invented(id: u16, name: &str, can_research: bool) -> Civilisation {
+    Civilisation {
+        id,
+        name: name.into(),
+        era: "base".into(),
+        emblem: format!("{}.png", "a".repeat(64)),
+        description: "Team Bonus:\nFaster trading".into(),
+        starting_scout_id: None,
+        tree: vec![CivilisationTreeNode {
+            id: 22,
+            name: "Spinning".into(),
+            kind: TreeKind::Tech,
+            available: can_research,
+            age: Some(1),
+            building: Some(109),
+            link: None,
+            link_kind: None,
+            trigger_tech: None,
+            node_type: Some("Research".into()),
+        }],
+        objects: BTreeMap::new(),
+        research: BTreeMap::new(),
+        passive: Vec::new(),
+        team: Vec::new(),
+        age_passive: Default::default(),
+    }
+}
+
+#[test]
+fn selects_named_and_seeded_random_seats_in_canonical_order() {
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "b".repeat(64),
+            civilisations: vec![
+                invented(8, "Riverfolk", false),
+                invented(3, "Northlanders", true),
+            ],
+        },
+        std::path::PathBuf::new(),
+    )
+    .unwrap();
+    let choices = [Some(8), Some(3), None, None];
+    catalog.validate(Some(&choices), 4).unwrap();
+    let selected = catalog.select(Some(&choices), 4, 1700);
+    assert_eq!(selected, catalog.select(Some(&choices), 4, 1700));
+    assert_eq!(selected[0].id(), 8);
+    assert_eq!(selected[1].id(), 3);
+    assert!(!selected[0].tech_available(Tech::Loom));
+    assert!(selected[1].tech_available(Tech::Loom));
+    assert_eq!(selected.len(), 4);
+    assert!(catalog.validate(Some(&[Some(9)]), 1).is_err());
+    assert!(catalog.validate(Some(&choices), 3).is_err());
+}
+
+#[test]
+fn projects_counted_native_prerequisites_onto_supported_techs() {
+    let row = NativeResearch {
+        commands: vec![],
+        cost: Default::default(),
+        locations: vec![],
+        prerequisites: vec![101, 202, 9000],
+        required_count: 2,
+    };
+    let requirement = compile::projected_prerequisites(&row).unwrap();
+    assert_eq!(
+        requirement.technologies,
+        Tech::FeudalAge.bit() | Tech::DoubleBitAxe.bit()
+    );
+    assert_eq!(requirement.required, 2);
+
+    let row = NativeResearch {
+        commands: vec![],
+        required_count: 1,
+        ..row
+    };
+    assert_eq!(compile::projected_prerequisites(&row).unwrap().required, 1);
+}
+
+#[test]
+fn hidden_alternatives_do_not_skip_hand_cart_or_champion_predecessors() {
+    for (age_id, prior_id, age, prior) in [
+        (102, 213, Tech::CastleAge, Tech::Wheelbarrow),
+        (103, 217, Tech::ImperialAge, Tech::TwoHandedSwordsman),
+    ] {
+        let row = NativeResearch {
+            commands: vec![],
+            cost: Default::default(),
+            locations: vec![],
+            prerequisites: vec![age_id, prior_id, 9000],
+            required_count: 2,
+        };
+        let requirement = compile::projected_prerequisites(&row).unwrap();
+        assert_eq!(requirement.technologies, age.bit() | prior.bit());
+        assert_eq!(requirement.required, 2);
+    }
+}
+
+#[test]
+fn town_center_uses_construction_cost_and_operating_stats() {
+    let mut civ = invented(8, "Riverfolk", false);
+    let build_cost = Stockpile {
+        wood: 220,
+        stone: 75,
+        ..Stockpile::default()
+    };
+    for (id, hp, cost, seconds) in [
+        (109, 2100, Stockpile::default(), 95),
+        (621, 1800, build_cost, 140),
+    ] {
+        civ.tree.push(CivilisationTreeNode {
+            id,
+            name: "Meeting house".into(),
+            kind: TreeKind::Building,
+            available: true,
+            age: None,
+            building: None,
+            link: None,
+            link_kind: None,
+            trigger_tech: None,
+            node_type: None,
+        });
+        civ.objects.insert(
+            id,
+            NativeObject {
+                unit_class: 0,
+                hp,
+                los_hundredths: 600,
+                footprint_hundredths: [400, 400],
+                garrison: 0,
+                housing: 0,
+                enabled: true,
+                death_millis: None,
+                speed_hundredths: None,
+                cost,
+                locations: vec![NativeLocation {
+                    building: 118,
+                    seconds,
+                    button: 11,
+                }],
+                required_tech: None,
+                combat: None,
+            },
+        );
+    }
+    let rules = civ.compile_rules();
+    let content = BrowserContent::decode(&browser_content_for(Some(&rules))).unwrap();
+    let town_center = &content.buildings[BuildingKind::TownCenter as usize];
+    assert_eq!(town_center.cost, build_cost);
+    assert_eq!(town_center.max_hp, 2100);
+}
+
+mod imported;
+mod prices;
+mod production;
+mod research;
+mod team;
+
+#[test]
+fn roster_identity_projects_the_first_nonempty_description_line() {
+    let mut civilisation = invented(3, "Northlanders", true);
+    civilisation.description = "\n  Infantry civilisation  \n\nTeam Bonus:\nFaster trade".into();
+    let identity = routes::identity(&civilisation);
+    assert_eq!(identity["summary"], "Infantry civilisation");
+    assert_eq!(identity["emblem"], "/civilisations/3/emblem");
+    assert!(identity.get("tree").is_none());
+}

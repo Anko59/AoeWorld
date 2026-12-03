@@ -3,6 +3,31 @@ use aoe_core::TileRect;
 use aoe_protocol::{GameplayServerMessage, encode_gameplay_server};
 
 #[tokio::test]
+async fn works_demo_streams_the_damaged_watch_tower() {
+    use aoe_protocol::{BuildingKind, decode_gameplay_server};
+    let service = GameplayService::province_works_demo(Seed(7)).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(128);
+    let (session, _) = service.register(None, sender).await;
+    service
+        .subscribe(session, 1, TileRect::from_xywh(80, 80, 30, 40), true)
+        .await;
+    while let Ok(message) = receiver.try_recv() {
+        let frame = encode_gameplay_server(&message).unwrap();
+        if let GameplayServerMessage::Snapshot { buildings, .. } =
+            decode_gameplay_server(&frame).unwrap()
+        {
+            let tower = buildings
+                .iter()
+                .find(|b| b.kind == BuildingKind::WatchTower)
+                .expect("the client receives the damaged tower");
+            assert!(tower.hp > 0 && tower.hp < tower.max_hp);
+            return;
+        }
+    }
+    panic!("the Works demo must stream an initial snapshot");
+}
+
+#[tokio::test]
 async fn vassal_demo_delivers_attack_recall_and_return() {
     use aoe_core::PlayerId;
     use aoe_protocol::UnitKind;
@@ -440,7 +465,7 @@ async fn road_demo_stream_contains_valid_road_buildings() {
 #[tokio::test]
 async fn behaviour_recordings_pause_the_real_world_before_the_first_frame() {
     use aoe_simulation::BehaviourScene::*;
-    for scene in [TownCenter, Wolf, Deer, Hunt, Camps, Bridge] {
+    for scene in [TownCenter, Wolf, Deer, Hunt, Camps, Bridge, Regrowth(10)] {
         let service = GameplayService::behaviour_demo(Seed(7), scene).unwrap();
         assert!(service.paused());
         assert!(service.world.read().await.units().any(|u| u.hp > 0));

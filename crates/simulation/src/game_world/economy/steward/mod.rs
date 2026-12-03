@@ -10,6 +10,7 @@ mod hash;
 mod jobs;
 mod manager;
 mod navy;
+mod office;
 mod priority;
 mod rules;
 mod search;
@@ -21,8 +22,6 @@ pub use rules::STEWARD_SPANS;
 pub use rules::{STEWARD_RULES, StewardRules, StewardSettings, StewardWork};
 pub use status::{StewardStatus, StewardWait};
 pub use watchdog::STEWARD_STALL_SECONDS;
-#[cfg(test)]
-pub(crate) use watchdog::steward_stall;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Home {
@@ -110,9 +109,12 @@ pub(crate) struct Manager {
     pub(super) member_of: BTreeMap<EntityId, (Option<EntityId>, aoe_core::TileCoord)>,
 }
 impl GameWorld {
-    pub(crate) fn register_steward(&mut self, id: EntityId) {
-        let unit = self.unit(id).expect("newly spawned Steward");
-        let player = unit.player;
+    pub(crate) fn register_steward(
+        &mut self,
+        id: EntityId,
+        player: PlayerId,
+        center: WorldPosition,
+    ) {
         self.economy.steward_homes.insert(
             id,
             Home {
@@ -120,7 +122,7 @@ impl GameWorld {
                 player,
                 rivals: Vec::new(),
                 town_center: None,
-                center: unit.position,
+                center,
                 workers: BTreeSet::new(),
                 unemployed: BTreeMap::new(),
                 worker_after: None,
@@ -184,7 +186,9 @@ impl GameWorld {
         }
         home.settings = settings;
         home.status.settings = settings;
-        let Some(town_center) = home.town_center else {
+        let town_center = home.town_center;
+        self.set_prefect_intent(steward, player, settings);
+        let Some(town_center) = town_center else {
             return Ok(());
         };
         if let Some(entry) = self
@@ -203,6 +207,7 @@ impl GameWorld {
             .and_then(|home| home.town_center)
     }
     pub(crate) fn set_steward_town_center(&mut self, id: EntityId, town_center: Option<EntityId>) {
+        let previous = self.steward_town_center(id);
         let footprint = town_center
             .and_then(|c| self.building(c))
             .map(|b| b.footprint);
@@ -228,7 +233,9 @@ impl GameWorld {
             .steward_homes
             .get(&id)
             .map(|h| (h.player, h.center));
-        if let Some((player, center)) = known.filter(|_| town_center.is_some()) {
+        let seated = known.filter(|_| town_center.is_some());
+        self.set_prefect_seat(id, previous, town_center.zip(seated));
+        if let Some((player, center)) = seated {
             self.economy.stewards.active.insert(id);
             self.economy
                 .stewards
@@ -385,6 +392,7 @@ impl GameWorld {
                 home.workers.remove(&id);
                 home.assigned_at.remove(&id);
                 home.held_jobs.remove(&id);
+                home.stalls.remove(&id);
                 home.navy.ships.remove(&id);
                 home.resources.forget_worker(id);
             }
@@ -438,11 +446,6 @@ impl GameWorld {
             .is_some_and(|u| u.kind == UnitKind::FishingShip);
         if let Some(home) = self.economy.steward_homes.get_mut(&steward) {
             if ship {
-                if !home.navy.ships.contains(&worker)
-                    && home.navy.ships.len() >= STEWARD_RULES.max_villagers
-                {
-                    return;
-                }
                 home.navy.ships.insert(worker);
             } else {
                 if !over_cap && !home.workers.contains(&worker) && home.workers.len() >= home.cap()

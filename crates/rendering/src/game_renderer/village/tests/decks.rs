@@ -19,7 +19,12 @@ fn art_with_archer() -> GameArt {
 }
 
 fn emitted(frames: &[(Sprite, GameFrame, f64, u64)], id: u64) -> Vec<f64> {
-    frames.iter().filter(|f| f.3 == id).map(|f| f.2).collect()
+    // Standing parts only: a cast shadow lies on the ground plane.
+    frames
+        .iter()
+        .filter(|f| f.3 == id && f.0.pages[3] & Sprite::GROUND == 0)
+        .map(|f| f.2)
+        .collect()
 }
 
 #[wasm_bindgen_test]

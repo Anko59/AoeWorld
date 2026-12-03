@@ -1,9 +1,9 @@
 //! Melee endpoints are free circles on the target perimeter, reached via the
 //! ordinary static attack search. Ranged searches retain their range boundary.
-use super::tick::Goal;
+use super::{approach::FiringArea, tick::Goal};
 use crate::game_world::movement_step::slots::{perimeter_positions, squared};
 use crate::{GameWorld, UnitKind};
-use aoe_core::{EntityId, WorldPosition};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 
 impl GameWorld {
     pub(super) fn can_strike_on_approach(
@@ -13,11 +13,12 @@ impl GameWorld {
         distance: i64,
         range: i64,
     ) -> bool {
+        // A unit can finish walking to its contact slot while swinging at
+        // a target already in reach. The source of the order does not change
+        // its weapon range.
         distance <= range * range
             && matches!(goal, Goal::Unit(..))
-            && self.combat.attackers.get(&id).is_some_and(|a| {
-                a.origin.is_some() || a.resume.is_some() || self.crowded_melee_contact(id, goal)
-            })
+            && self.combat.attackers.contains_key(&id)
     }
 
     /// Reuse contact pressure only while this mover owns the sequential turn.
@@ -41,8 +42,9 @@ impl GameWorld {
         let Some(&index) = self.lookup.get(&id) else {
             return false;
         };
-        let kind = self.units[index].state.kind;
-        if kind.is_naval() || !Self::uses_melee_position(kind) {
+        let unit = self.units[index].state;
+        let kind = unit.kind;
+        if kind.is_naval() || !self.melee_attack_positions(&unit) {
             return false;
         }
         // Integer circumference (~6r) divided by one full body diameter.
@@ -53,7 +55,7 @@ impl GameWorld {
 
     pub(super) fn approaching_melee_slot(&self, index: usize) -> bool {
         let unit = self.units[index].state;
-        Self::uses_melee_position(unit.kind)
+        self.melee_attack_positions(&unit)
             && (self.units[index]
                 .order
                 .is_some_and(|o| squared(unit.position, o.destination) > 64 * 64)
@@ -127,20 +129,50 @@ impl GameWorld {
             )
     }
 
-    /// Whether the attacker could fight `target` now: it is in reach, or it
-    /// fights at range, or a melee spot around the target is free. When every
-    /// spot is taken an attack would only stand and wait (`SearchWait::Crowded`).
+    /// An autonomous target must fit the soldier's stance and have a
+    /// firing position. A close-range fighter also needs room at contact.
     pub(crate) fn attack_spot_free(&self, id: EntityId, target: EntityId) -> bool {
-        let (Some(unit), Some(stats)) = (self.unit(id), self.unit_stats(id)) else {
+        let Some(unit) = self.unit(id) else {
             return false;
         };
-        let Some(goal) = self.attack_goal(target, unit.player) else {
+        let Some(goal) = self.attack_order_goal(target, unit.player, true) else {
             return false;
         };
-        let range = super::super::navy::attack_range(&stats);
-        !Self::uses_melee_position(unit.kind)
-            || goal.distance_squared(unit.position) <= range * range
-            || self.melee_position_free(&unit, range, &goal)
+        let (min, range) = self.native_attack_ranges(unit.player, &self.unit_state_stats(&unit));
+        let distance = goal.distance_squared(unit.position);
+        if distance < min * min
+            || !super::acquisition::within_autonomous_pursuit(unit.stance, distance, range)
+        {
+            return false;
+        }
+        if distance <= range * range {
+            return true;
+        }
+        if self.melee_attack_positions(&unit) {
+            return self.melee_position_free(&unit, range, &goal);
+        }
+        // Prove the position on the direct approach fits before using the
+        // broader firing-area check.
+        if let Goal::Unit(at, _) = goal
+            && let Some(stop) = direct_firing_tile(unit.position, at, distance.isqrt(), range)
+            && (min * min..=range * range).contains(&goal.distance_squared(stop))
+            && self.interaction_point_free(id, stop)
+            && self.interaction_line_clear(unit.kind, unit.position, stop)
+        {
+            return true;
+        }
+        // Check the firing area against land connectivity. The winning
+        // target gets the full approach search when it is assigned.
+        if unit.kind.is_naval() {
+            return self.attack_search_core(id, &goal).is_ok_and(|search| {
+                search
+                    .destination
+                    .is_some_and(|at| self.interaction_point_free(id, at))
+                    || search.wait.is_some()
+            });
+        }
+        self.firing_area_destination(&unit, &goal, min, range, FiringArea::Acquisition)
+            .is_ok_and(|destination| destination.is_some())
     }
 
     /// `melee_positions(unit, range, goal).any(interaction_point_free)` without
@@ -211,7 +243,7 @@ impl GameWorld {
                 .unit(id)
                 .zip(self.unit_stats(id))
                 .is_some_and(|(u, stats)| {
-                    let range = super::super::navy::attack_range(&stats);
+                    let range = self.native_attack_ranges(u.player, &stats).1;
                     goal.distance_squared(u.position) > range * range
                 })
     }
@@ -263,6 +295,22 @@ impl GameWorld {
         let stats = super::unit_combat(kind);
         stats.attack_kind == super::DamageKind::Melee && stats.range <= 1
     }
+}
+
+/// Aim half a tile inside range to account for snapping to the tile centre.
+fn direct_firing_tile(
+    from: WorldPosition,
+    target: WorldPosition,
+    distance: i64,
+    range: i64,
+) -> Option<WorldPosition> {
+    let advance = (distance - range + i64::from(FIXED_SUBUNITS_PER_TILE / 2)).min(distance);
+    let along = |from: i32, to: i32| {
+        let offset = (i64::from(to) - i64::from(from)) * advance / distance;
+        (i64::from(from) + offset) as i32
+    };
+    let at = WorldPosition::new(along(from.x, target.x), along(from.y, target.y));
+    WorldPosition::from_tile_center(at.tile_floor()).ok()
 }
 
 fn circle_positions(center: WorldPosition, radius: i32) -> Vec<WorldPosition> {

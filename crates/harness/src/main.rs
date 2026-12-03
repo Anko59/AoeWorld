@@ -2,6 +2,7 @@ mod agents;
 mod architecture;
 mod assets;
 mod browser_ports;
+mod ci_report;
 mod cli;
 #[cfg(test)]
 #[allow(dead_code)]
@@ -13,16 +14,18 @@ mod disk;
 mod e2e;
 mod fixtures;
 mod fuzz;
+mod game_map;
+mod game_score;
 mod gates;
 mod hooks;
 mod input_json;
 mod jobs;
 mod ledger;
+mod match_telemetry;
 mod native;
 mod perf;
 mod perf_comment;
 mod perf_hardware;
-mod perf_micro;
 mod perf_pressure;
 mod perf_scale;
 mod perf_size;
@@ -41,6 +44,8 @@ mod repo_policy;
 mod resources;
 mod review;
 mod roadmap;
+#[cfg(any(test, feature = "save-upgrade"))]
+mod save_upgrade;
 mod sdk_python;
 mod ship;
 mod timeline;

@@ -1,18 +1,18 @@
 //! Fixture artifact directories, rendered tables and the in-place comment
 //! arguments. All `gh` and download flows stay behind pure seams.
 use super::reports::{self, Report, WasmRule};
-use super::{comment_args, epoch_seconds, format_duration, own_comment, parse_jobs, render};
+use super::{comment_args, epoch_seconds, format_duration, own_comments, parse_jobs_at, render};
 use std::{fs, path::Path};
 use tempfile::tempdir;
 
-mod notes;
-mod reference;
+mod blocks;
+mod browser;
+mod running;
 
-/// One artifact directory: `ci.json` plus the optional sibling files.
+/// One artifact directory: `bundle.json` plus the optional sibling files.
 fn fixture(
     dir: &Path,
     ticks: &[(&str, Vec<u64>)],
-    kernels: &[(&str, u64)],
     wasm_raw: usize,
     wasm_gzip: usize,
     pressure: Option<(Vec<u64>, u64, u64)>,
@@ -22,29 +22,18 @@ fn fixture(
         .iter()
         .map(|(name, samples)| serde_json::json!({"scenario": name, "tick_duration_ns": samples}))
         .collect();
-    let comparisons: Vec<_> = kernels
-        .iter()
-        .map(|(kernel, count)| {
-            serde_json::json!({
-                "metric": format!("instructions::{kernel}"),
-                "observed": count,
-                "baseline": count,
-                "verdict": "PASS"
-            })
-        })
-        .collect();
     fs::write(
-        dir.join("ci.json"),
+        dir.join("bundle.json"),
         serde_json::json!({
             "version": 1,
             "revision": "a".repeat(40),
             "dirty": false,
             "workloads": workloads,
-            "comparisons": comparisons
+            "comparisons": []
         })
         .to_string(),
     )
-    .expect("ci.json");
+    .expect("bundle.json");
     fs::write(dir.join("optimized.wasm"), vec![0u8; wasm_raw]).expect("wasm");
     fs::write(dir.join("optimized.wasm.gz"), vec![0u8; wasm_gzip]).expect("wasm.gz");
     if let Some((latency, backlog, missed)) = pressure {
@@ -105,7 +94,6 @@ fn timing_rows_come_from_devs_own_band() {
                 ("smoke", vec![1000; 4]),
                 ("target-hotspot", vec![hotspot; 4]),
             ],
-            &[("simulation::advance", 100)],
             1000,
             100,
             Some((vec![1000; 10], 5, 0)),
@@ -116,7 +104,6 @@ fn timing_rows_come_from_devs_own_band() {
     fixture(
         &pr_path,
         &[("smoke", vec![1300; 4]), ("target-hotspot", vec![1140; 4])],
-        &[("simulation::advance", 100)],
         1100,
         120,
         Some((vec![2400; 10], 5, 2)),
@@ -144,9 +131,6 @@ fn timing_rows_come_from_devs_own_band() {
     assert!(comment.contains(
         "| Optimized WASM gzip (bytes) | 100 | 120 | +20 (+20.0%) | deterministic; baseline 150, cap 157 |"
     ));
-    assert!(comment.contains(
-        "| Instructions: simulation::advance | 100 | 100 | +0 (+0.0%) | deterministic |"
-    ));
     // Shown: outside dev's own band. Smoke spans [750, 1250]; the pressure
     // latency and the missed deadlines leave their bands by far.
     assert!(
@@ -172,15 +156,9 @@ fn timing_rows_come_from_devs_own_band() {
     assert!(!comment.contains("Tick p50, target-hotspot"));
     assert!(!comment.contains("Tick p95, target-hotspot"));
     assert!(!comment.contains("max response backlog |"));
-    // The band is described, and unchanged instruction counts say why the
-    // shown timing differences mean nothing.
+    // The band is described.
     assert!(comment.contains("across its last 5 runs whose `target-performance` job passed"));
     assert!(comment.contains("widened by 25% of that range"));
-    assert!(
-        comment.contains(
-            "instruction counts unchanged: timing differences are most likely runner noise"
-        )
-    );
 }
 
 #[test]
@@ -192,7 +170,6 @@ fn fewer_than_three_dev_reports_hide_all_timings_with_the_note() {
         fixture(
             &path,
             &[("smoke", vec![1000; 4])],
-            &[("simulation::advance", 100)],
             1000,
             100,
             Some((vec![1000; 10], 5, 0)),
@@ -203,7 +180,6 @@ fn fewer_than_three_dev_reports_hide_all_timings_with_the_note() {
     fixture(
         &pr_path,
         &[("smoke", vec![2000; 4])],
-        &[("simulation::advance", 100)],
         1000,
         100,
         Some((vec![2000; 10], 5, 3)),
@@ -218,64 +194,12 @@ fn fewer_than_three_dev_reports_hide_all_timings_with_the_note() {
         wasm: None,
         noise: &noise,
     });
-    // Deterministic rows survive …
-    assert!(comment.contains(
-        "| Instructions: simulation::advance | 100 | 100 | +0 (+0.0%) | deterministic |"
-    ));
-    // … but no timing row appears, however large the gap, and the comment
-    // says why. The instruction line still holds: the measured paths did not
-    // change, whatever the hidden timings did.
+    // No timing row appears, however large the gap, and the comment says why.
     assert!(!comment.contains("timing, noisy runner"));
     assert!(
         comment.contains("No timing rows: only 2 `dev` runs whose `target-performance` job passed")
     );
     assert!(comment.contains("needs at least 3"));
-    assert!(
-        comment.contains(
-            "instruction counts unchanged: timing differences are most likely runner noise"
-        )
-    );
-}
-
-#[test]
-fn changed_instruction_counts_silence_the_unchanged_line() {
-    let dir = tempdir().expect("directory");
-    let mut devs = Vec::new();
-    for i in 0..3 {
-        let path = dir.path().join(format!("dev-{i}"));
-        fixture(
-            &path,
-            &[("smoke", vec![1000; 4])],
-            &[("simulation::advance", 100)],
-            1000,
-            100,
-            None,
-        );
-        devs.push((10 + i as u64, read(&path)));
-    }
-    let pr_path = dir.path().join("pr");
-    fixture(
-        &pr_path,
-        &[("smoke", vec![1000; 4])],
-        &[("simulation::advance", 101)],
-        1000,
-        100,
-        None,
-    );
-    let noise = render::Noise::load().expect("noise.json");
-    let comment = render::comment(render::Input {
-        repository: "o/r",
-        run: 1,
-        devs: &devs,
-        pr: Some(&read(&pr_path)),
-        jobs: &[],
-        wasm: None,
-        noise: &noise,
-    });
-    assert!(comment.contains(
-        "| Instructions: simulation::advance | 100 | 101 | +1 (+1.0%) | deterministic |"
-    ));
-    assert!(!comment.contains("instruction counts unchanged"));
 }
 
 #[test]
@@ -284,12 +208,12 @@ fn the_wasm_note_marks_only_values_over_the_cap() {
     let mut devs = Vec::new();
     for i in 0..3 {
         let path = dir.path().join(format!("dev-{i}"));
-        fixture(&path, &[("smoke", vec![1000; 4])], &[], 1000, 100, None);
+        fixture(&path, &[("smoke", vec![1000; 4])], 1000, 100, None);
         devs.push((10 + i as u64, read(&path)));
     }
     let noise = render::Noise::load().expect("noise.json");
     let at_cap = dir.path().join("at-cap");
-    fixture(&at_cap, &[], &[], 1000, 157, None);
+    fixture(&at_cap, &[], 1000, 157, None);
     let comment = render::comment(render::Input {
         repository: "o/r",
         run: 1,
@@ -307,7 +231,7 @@ fn the_wasm_note_marks_only_values_over_the_cap() {
     ));
     assert!(!comment.contains("PR over cap"));
     let over_cap = dir.path().join("over-cap");
-    fixture(&over_cap, &[], &[], 1000, 158, None);
+    fixture(&over_cap, &[], 1000, 158, None);
     let comment = render::comment(render::Input {
         repository: "o/r",
         run: 1,
@@ -329,7 +253,7 @@ fn the_wasm_note_marks_only_values_over_the_cap() {
 fn missing_dev_report_says_so_instead_of_failing() {
     let dir = tempdir().expect("directory");
     let pr = dir.path().join("pr");
-    fixture(&pr, &[("smoke", vec![1000; 4])], &[("k", 7)], 10, 10, None);
+    fixture(&pr, &[("smoke", vec![1000; 4])], 10, 10, None);
     let noise = render::Noise::load().expect("noise.json");
     let comment = render::comment(render::Input {
         repository: "o/r",
@@ -398,7 +322,6 @@ fn fixture_report() -> Report {
     fixture(
         &dir.path().join("dev"),
         &[("smoke", vec![1000; 4])],
-        &[],
         10,
         10,
         None,
@@ -417,10 +340,10 @@ fn the_comment_is_updated_in_place_through_its_id() {
            [{{"id": 3, "body": "{marker}\n## CI", "user": {{"login": "github-actions[bot]"}}}},
             {{"id": 4, "body": "{marker}\n## CI", "user": {{"login": "github-actions[bot]"}}}}]"#
     );
-    assert_eq!(own_comment(&pages).unwrap(), Some(3));
-    assert_eq!(own_comment("[]").unwrap(), None);
-    assert_eq!(own_comment("").unwrap(), None);
-    assert!(own_comment("{").is_err());
+    let found = own_comments(&pages).unwrap();
+    assert_eq!(found.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [3, 4]);
+    assert!(own_comments("[]").unwrap().is_empty() && own_comments("").unwrap().is_empty());
+    assert!(own_comments("{").is_err());
     let body = Path::new("/scratch/comment.md");
     assert_eq!(
         comment_args(Some(42), "o/r", 7, body),
@@ -489,7 +412,7 @@ fn job_durations_use_each_jobs_own_completion() {
          "started_at": "2026-10-14T11:02:21Z", "completed_at": "2026-10-14T11:04:17Z"},
         {"name": "static", "conclusion": "success",
          "started_at": "2026-10-14T11:04:20Z", "completed_at": "2026-10-14T11:15:14Z"}]}"#;
-    let jobs = parse_jobs(text, 38553757064).unwrap();
+    let jobs = parse_jobs_at(text, 38553757064, None).unwrap();
     let seconds: Vec<_> = jobs
         .iter()
         .map(|job| (job.name.as_str(), job.seconds))

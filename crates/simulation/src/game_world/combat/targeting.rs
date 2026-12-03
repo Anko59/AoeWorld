@@ -7,6 +7,7 @@ use aoe_core::{
     ChunkCoord, EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, SPATIAL_CHUNK_TILES, TileRect,
     WorldPosition,
 };
+use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(crate) mod contacts;
 mod obstacles;
@@ -63,7 +64,7 @@ impl TargetArea {
         d >= self.min * self.min && d <= self.max * self.max
     }
     pub(super) fn bounds(&self, world: &GameWorld) -> TileRect {
-        let radius = (self.max.div_euclid(i64::from(FIXED_SUBUNITS_PER_TILE)) as i32 + 1).min(32);
+        let radius = self.max.div_euclid(i64::from(FIXED_SUBUNITS_PER_TILE)) as i32 + 1;
         let rect = match self.source {
             Goal::Unit(at, _) => TileRect::from_xywh(at.tile_floor().x, at.tile_floor().y, 1, 1),
             Goal::Building(rect) => rect,
@@ -79,10 +80,26 @@ impl TargetArea {
 }
 
 impl GameWorld {
-    /// A live unit or building of another player, else `None`.
+    /// Direct orders may target neutrals, while automatic orders need enemies.
     pub(crate) fn attack_goal(&self, target: EntityId, attacker: PlayerId) -> Option<Goal> {
+        self.attack_order_goal(target, attacker, false)
+    }
+
+    pub(crate) fn attack_order_goal(
+        &self,
+        target: EntityId,
+        attacker: PlayerId,
+        autonomous: bool,
+    ) -> Option<Goal> {
+        let targetable = |owner| {
+            if autonomous {
+                self.is_enemy(attacker, owner)
+            } else {
+                owner != attacker && !self.allied_seats(attacker, owner)
+            }
+        };
         if let Some(unit) = self.unit(target) {
-            return (unit.hp > 0 && unit.player != attacker && !self.embarked(target))
+            return (unit.hp > 0 && targetable(unit.player) && !self.embarked(target))
                 .then_some(Goal::Unit(unit.position, unit.kind.collision_radius()));
         }
         if let Some(animal) = self.animal(target) {
@@ -91,7 +108,7 @@ impl GameWorld {
         self.economy
             .buildings
             .get(&target)
-            .filter(|b| b.hp > 0 && b.player != attacker && !b.is_unstarted())
+            .filter(|b| b.hp > 0 && targetable(b.player) && !b.is_unstarted())
             .map(|building| Goal::Building(building.footprint))
     }
 
@@ -118,7 +135,7 @@ impl GameWorld {
                     scanned += 1;
                     let u = self.units[self.collisions.unit_index(id)].state;
                     let goal = Goal::Unit(u.position, u.kind.collision_radius());
-                    if u.player == area.player
+                    if !self.is_enemy(area.player, u.player)
                         || u.hp == 0
                         || self.embarked(id)
                         || !area.accepts(goal)
@@ -142,16 +159,13 @@ impl GameWorld {
         best.map(|(_, _, id)| id)
     }
 
-    /// Units precede structures, in stable (class, distance, id) order; no
-    /// sort or allocation proportional to a crowd.
-    pub(super) fn acquire_target(
+    fn visit_unit_targets(
         &mut self,
         area: &TargetArea,
-        buildings: BuildingTargets,
-    ) -> TargetProbe {
-        let bounds = area.bounds(self);
-        let mut result = TargetProbe::default();
-        let mut best = None;
+        bounds: TileRect,
+        mut visit: impl FnMut((u8, i64, EntityId)),
+    ) -> bool {
+        let mut sampled_hostile = false;
         for y in bounds.min.y.div_euclid(SPATIAL_CHUNK_TILES)
             ..=(bounds.max.y - 1).div_euclid(SPATIAL_CHUNK_TILES)
         {
@@ -160,10 +174,10 @@ impl GameWorld {
             {
                 let chunk = ChunkCoord { x, y };
                 // The presence summary proves a chunk of only own units.
-                if !self.chunks.presence.others(chunk, area.player) {
+                if !self.enemies_present(&self.chunks.presence, chunk, area.player) {
                     continue;
                 }
-                result.sampled_hostile = true;
+                sampled_hostile = true;
                 self.each_enemy_contact(chunk, area.player, bounds, |world, c| {
                     let goal = Goal::Unit(c.position, c.radius);
                     if !bounds.contains(c.position.tile_floor())
@@ -173,17 +187,56 @@ impl GameWorld {
                             .lookup
                             .get(&c.id)
                             .map(|&at| &world.units[at].state)
-                            .is_some_and(|u| u.hp > 0 && u.player != area.player)
+                            .is_some_and(|u| u.hp > 0 && world.is_enemy(area.player, u.player))
                         || !world.unit_visible_to(area.player, c.id)
                     {
                         return;
                     }
-                    let key = (u8::from(c.civilian), area.distance(goal), c.id);
-                    best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
+                    visit((u8::from(c.civilian), area.distance(goal), c.id));
                 });
             }
         }
-        if let Some((_, _, id)) = best {
+        sampled_hostile
+    }
+
+    fn target_fits_actor(&self, area: &TargetArea, target: EntityId) -> bool {
+        matches!(area.source, Goal::Building(_)) || self.attack_spot_free(area.actor, target)
+    }
+
+    /// Units precede structures, in stable (class, distance, id) order.
+    /// Rank alternatives only when the preferred target cannot be reached.
+    pub(super) fn acquire_target(
+        &mut self,
+        area: &TargetArea,
+        buildings: BuildingTargets,
+    ) -> TargetProbe {
+        let bounds = area.bounds(self);
+        let mut nearest = None;
+        let sampled_hostile = self.visit_unit_targets(area, bounds, |key| {
+            nearest = Some(nearest.map_or(key, |old| std::cmp::min(old, key)));
+        });
+        let mut result = TargetProbe {
+            sampled_hostile,
+            ..Default::default()
+        };
+        let unit_target = nearest.and_then(|key @ (_, _, target)| {
+            if self.target_fits_actor(area, target) {
+                return Some(target);
+            }
+            // Only a rejected first choice needs the alternative list.
+            // Collect once, then test in preference order until one fits.
+            let mut alternatives = Vec::new();
+            self.visit_unit_targets(area, bounds, |candidate| {
+                if candidate != key {
+                    alternatives.push(Reverse(candidate));
+                }
+            });
+            let mut alternatives = BinaryHeap::from(alternatives);
+            std::iter::from_fn(|| alternatives.pop())
+                .map(|Reverse((_, _, id))| id)
+                .find(|&id| self.target_fits_actor(area, id))
+        });
+        if let Some(id) = unit_target {
             result.target = Some(id);
             result.preferred_in_sight = true;
             return result;
@@ -208,6 +261,8 @@ impl GameWorld {
         // A few buildings at most: a list beats a tree for the repeats.
         let mut seen = Vec::new();
         let mut best = None;
+        let mut alternatives = Vec::new();
+        let check_alternatives = matches!(area.source, Goal::Unit(..));
         let tiles = if self.building_cells_near(building_bounds, area.player) {
             building_bounds.min.y..building_bounds.max.y
         } else {
@@ -224,7 +279,7 @@ impl GameWorld {
                 seen.push(id);
                 let Some(b) = self
                     .building(id)
-                    .filter(|b| b.player != area.player && b.hp > 0)
+                    .filter(|b| b.hp > 0 && self.is_enemy(area.player, b.player))
                 else {
                     continue;
                 };
@@ -245,8 +300,19 @@ impl GameWorld {
                     area.distance(goal),
                     id,
                 );
+                if check_alternatives {
+                    alternatives.push(key);
+                }
                 best = Some(best.map_or(key, |old| std::cmp::min(old, key)));
             }
+        }
+        if let Some(first @ (_, _, _, target)) = best
+            && !self.target_fits_actor(area, target)
+        {
+            alternatives.sort_unstable();
+            best = alternatives
+                .into_iter()
+                .find(|&key| key != first && self.target_fits_actor(area, key.3));
         }
         if let Some((false, _, _, id)) = best {
             result.target = Some(id);

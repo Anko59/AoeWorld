@@ -32,9 +32,11 @@ pub enum ClientMessage {
         building_id: EntityId,
         kind: UnitKind,
     },
-    CancelTrainingOrder {
+    /// Cancel one specific prepaid entry and refund its cost.
+    CancelProductionOrder {
         sequence: u64,
         building_id: EntityId,
+        entry_id: u64,
     },
     /// Attack another player's unit or building: walk into melee range, then
     /// hit until the target dies. Cancelled by a later move or gather order.
@@ -92,10 +94,11 @@ pub enum ClientMessage {
         building_id: EntityId,
         tech: Tech,
     },
-    /// Cancel the building's research and refund its full cost.
-    CancelResearch {
+    /// Refund up to five waiting units matching the clicked entry's kind.
+    CancelProductionBatchOrder {
         sequence: u64,
         building_id: EntityId,
+        entry_id: u64,
     },
     HuntOrder {
         sequence: u64,
@@ -229,10 +232,11 @@ pub enum ClientMessage {
         sequence: u64,
         steward_id: EntityId,
     },
-    VassalDevelopmentOrder {
+    VassalSettingsOrder {
         sequence: u64,
         vassal_id: EntityId,
-        enabled: bool,
+        /// Fortification strength, road density and building speed percentages.
+        settings: [u8; 3],
     },
     /// Buy or sell up to `lots` consecutive lots of 100 units at a completed,
     /// owned Market. It is exactly `lots` single trades in a row: each lot is
@@ -288,11 +292,6 @@ pub enum ClientMessage {
         #[serde(deserialize_with = "bounded_training_batch")]
         building_ids: Vec<EntityId>,
     },
-    VassalFocusOrder {
-        sequence: u64,
-        vassal_id: EntityId,
-        focus: super::VassalFocus,
-    },
     /// One click for a whole selection: every unit gathers the same resource.
     GatherSelectionOrder {
         sequence: u64,
@@ -319,6 +318,31 @@ pub enum ClientMessage {
         entity_ids: Vec<EntityId>,
         destination: WorldPosition,
     },
+    RelicOrder {
+        sequence: u64,
+        action: RelicAction,
+    },
+    DiplomacyOrder {
+        sequence: u64,
+        player: PlayerId,
+        stance: DiplomaticStance,
+    },
+    TributeOrder {
+        sequence: u64,
+        player: PlayerId,
+        market: EntityId,
+        resource: ResourceKind,
+        amount: u32,
+    },
+    DiplomacyMessageOrder {
+        sequence: u64,
+        player: PlayerId,
+        message: DiplomacyMessage,
+    },
+    AlliedFlareOrder {
+        sequence: u64,
+        tile: TileCoord,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;
@@ -342,6 +366,21 @@ fn bounded_members<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<EntityId>, D::
 }
 
 pub(super) fn validate(message: &ClientMessage) -> Result<(), Error> {
+    if let ClientMessage::AlliedFlareOrder { tile, .. } = message
+        && (tile.x < 0 || tile.y < 0)
+    {
+        return Err(Error::InvalidEconomyState);
+    }
+    if let ClientMessage::VassalSettingsOrder { settings, .. } = message
+        && settings.iter().any(|&value| value > 100)
+    {
+        return Err(Error::InvalidEconomyState);
+    }
+    if let ClientMessage::DiplomacyMessageOrder { message, .. } = message
+        && !message.valid_request()
+    {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::TrainBatchOrder { building_ids, .. } = message
         && !(1..=MAX_TRAIN_BATCH).contains(&building_ids.len())
     {

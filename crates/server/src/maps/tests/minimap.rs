@@ -8,7 +8,7 @@ use super::MemoryPageProvider;
 use aoe_core::TileCoord;
 use aoe_map::{
     ElevationPage, EnvironmentPage, EnvironmentPageError, EnvironmentalProvenance, FieldPyramid,
-    MAP_SCHEMA_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
+    MAP_GENERATOR_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
     PreparedEnvironment, ProjectionMetadata, PyramidLevel, Ratio, WaterPage,
 };
 use axum::{
@@ -24,7 +24,7 @@ fn small_fallback_package() -> MapPackage {
         compression: Ratio::new(2, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("fallback package")
+    MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("fallback package")
 }
 
 fn pyramid() -> FieldPyramid {
@@ -57,7 +57,7 @@ fn coast_forest_mountain() -> (MapPackage, MapChunkGenerator) {
         hydrology_evidence: None,
     };
     let package = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         request,
         Vec::new(),
         ProjectionMetadata::default(),
@@ -131,6 +131,18 @@ mod relief;
 
 #[path = "minimap_dump.rs"]
 mod dump;
+
+#[path = "minimap_sources.rs"]
+mod sources;
+
+#[path = "minimap_reference.rs"]
+mod reference;
+
+#[path = "minimap_pages.rs"]
+mod pages;
+
+#[path = "minimap_pools.rs"]
+mod pools;
 
 #[test]
 fn raster_axis_and_bytes_are_capped_for_every_map_size() {

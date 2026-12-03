@@ -1,10 +1,16 @@
 use super::*;
+use crate::gates::pins::workflow_job as try_workflow_job;
+
+/// The text of one top-level job of the workflow, up to the next job.
+fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
+    try_workflow_job(workflow, job).unwrap_or_else(|| panic!("workflow job {job}"))
+}
 
 #[test]
 fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
     let mut value = proposal();
-    value["jobs"]["target-performance"] = json!(["perf-ci", "perf-pressure", "perf-wasm-size"]);
-    // perf-ci still depends on perf-instructions, but direct selection must
+    value["jobs"]["target-performance"] = json!(["perf-bundle", "perf-pressure"]);
+    // perf-bundle still depends on perf-wasm-size, but direct selection must
     // nevertheless identify the job that executes the selected prerequisite.
     assert!(
         parse(&value)
@@ -17,25 +23,52 @@ fn transitive_only_job_membership_cannot_hide_a_selected_gate() {
 #[test]
 fn independent_prerequisite_selects_its_executing_job_without_broadening_suites() {
     let mut value = proposal();
-    gate_mut(&mut value, "perf-instructions")["suites"] = json!(["static"]);
+    gate_mut(&mut value, "perf-wasm-size")["suites"] = json!(["static"]);
     let registry = parse(&value).expect("valid covered gate");
     let impact = registry.classify(&paths(&["docs/testing.md"]));
     let plan = registry.plan(Cadence::Ci, &impact.suites).expect("CI plan");
     assert_eq!(plan.suites, suite_set(&["docs", "static"]));
-    assert!(plan.gates.contains(&"perf-instructions".into()));
+    assert!(plan.gates.contains(&"perf-wasm-size".into()));
     assert!(plan.jobs["target-performance"]);
     assert!(!plan.jobs["native-coverage"]);
 }
 
 #[test]
 fn registry_evidence_change_invalidates_same_revision_selection() {
-    use crate::gates::{check_selection, selection};
+    use crate::gates::{
+        check_selection,
+        select::{Graph, Rules},
+        selection,
+        trigger::Trigger,
+    };
     let original = registry();
     let mut changed = original.clone();
     changed.gates[0].evidence.push_str(" reviewed change");
     let paths = paths(&["docs/testing.md"]);
-    let old = selection(&original, "a".repeat(40), None, paths.clone(), false).unwrap();
-    let new = selection(&changed, "a".repeat(40), None, paths, false).unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let rules = Rules::load(&root, &original).unwrap();
+    let graph = Graph::load(&root, &rules, false).unwrap();
+    let revision = "a".repeat(40);
+    let old = selection(
+        &original,
+        &rules,
+        &graph,
+        revision.clone(),
+        None,
+        paths.clone(),
+        Trigger::Full,
+    )
+    .unwrap();
+    let new = selection(
+        &changed,
+        &rules,
+        &graph,
+        revision,
+        None,
+        paths,
+        Trigger::Full,
+    )
+    .unwrap();
     assert_eq!(old.gates, new.gates);
     assert_ne!(old.registry_hash, new.registry_hash);
     let mut results = BTreeMap::from([("select".to_owned(), "success")]);
@@ -57,53 +90,12 @@ fn workflow() -> String {
     .expect("CI workflow")
 }
 
-/// The text of one top-level job of the workflow, up to the next job.
-fn workflow_job<'a>(workflow: &'a str, job: &str) -> &'a str {
-    let start = workflow
-        .find(&format!("\n  {job}:\n"))
-        .unwrap_or_else(|| panic!("workflow job {job}"))
-        + 1;
-    let rest = &workflow[start..];
-    let next_job = |line: &&str| {
-        line.starts_with("  ") && !line.starts_with("   ") && !line.trim_start().starts_with('#')
-    };
-    let length: usize = rest
-        .split_inclusive('\n')
-        .enumerate()
-        .take_while(|(index, line)| *index == 0 || !next_job(line))
-        .map(|(_, line)| line.len())
-        .sum();
-    &rest[..length]
-}
-
 #[test]
 fn every_registry_job_is_a_workflow_job_the_aggregate_requires() {
-    let registry = registry();
-    let workflow = workflow();
-    let required = workflow_job(&workflow, "required");
-    for job in registry.jobs.keys() {
-        let id = job.replace('-', "_");
-        let block = workflow_job(&workflow, job);
-        if job != "static" {
-            assert!(
-                block.contains(&format!("needs.select.outputs.{id} == 'true'")),
-                "{job} runs when its selection output is true"
-            );
-            assert!(
-                workflow.contains(&format!("{id}: ${{{{ steps.manifest.outputs.{id} }}}}")),
-                "select exports {job}"
-            );
-        }
-        assert!(
-            required.contains(&format!("{job}, ")) || required.contains(&format!(" {job}]")),
-            "{job} in required needs"
-        );
-        assert!(
-            required.contains(&format!("\"{job}\":\"${{{{ needs['{job}'].result }}}}\""))
-                || required.contains(&format!("\"{job}\":\"${{{{ needs.{job}.result }}}}\"")),
-            "{job} result reaches ci-check"
-        );
-    }
+    // The pin is a light gate (`make docs-check`); the harness tests run the same function.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let problems = crate::gates::pins::registry_jobs(&root).expect("pin");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
@@ -112,24 +104,16 @@ fn the_e2e_job_runs_each_shard_of_one_split_and_nothing_else_runs_the_suite_ther
     let workflow = workflow();
     assert_eq!(registry.jobs["e2e"], ["test-e2e"]);
     let block = workflow_job(&workflow, "e2e");
-    let matrix = block
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("shard: ["))
-        .and_then(|rest| rest.strip_suffix(']'))
-        .expect("shard matrix");
-    let shards: Vec<&str> = matrix.split(", ").collect();
-    let count = shards.len();
-    assert!(count > 1);
-    for (offset, shard) in shards.iter().enumerate() {
-        assert_eq!(
-            shard.parse::<usize>().ok(),
-            Some(offset + 1),
-            "shards are 1..n"
-        );
-    }
+    // The selection decides how many shards run and which specs (docs/ci-selection.md).
+    assert!(block.contains("shard: '${{ fromJSON(needs.select.outputs.scopes).e2e.shards }}'"));
+    assert!(block.contains(
+        "AOE_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(needs.select.outputs.scopes).e2e.count }}"
+    ));
+    assert!(
+        block.contains("AOE_E2E_SCOPE: ${{ toJSON(fromJSON(needs.select.outputs.scopes).e2e) }}")
+    );
     assert!(block.contains("run: make test-e2e"));
-    assert!(block.contains(&format!("AOE_E2E_SHARD: ${{{{ matrix.shard }}}}/{count}")));
-    assert!(block.contains("name: e2e-${{ matrix.shard }}-diagnostics"));
+    assert!(block.contains("name: 'e2e-${{ matrix.shard }}-diagnostics'"));
     assert!(block.contains("fail-fast: false"));
     // The browser job keeps its checks but no longer runs the suite, and the
     // coverage job runs it not at all: the shards are the release evidence.
@@ -143,13 +127,12 @@ fn the_static_job_runs_both_preflight_halves_and_only_dev_pushes_save_the_cache(
     use clap::ValueEnum;
     let workflow = workflow();
     let block = workflow_job(&workflow, "static");
-    let matrix = block
-        .split_once("part: [")
-        .and_then(|(_, rest)| rest.split_once(']'))
-        .map(|(legs, _)| legs)
-        .expect("part matrix");
-    let mut legs: Vec<&str> = matrix.split(", ").collect();
-    legs.sort_unstable();
+    // `select` names the legs (`static_parts`) and the unit scope; a leg is one of the
+    // halves below.
+    assert!(block.contains("part: '${{ fromJSON(needs.select.outputs.static_parts) }}'"));
+    assert!(block.contains("AOE_UNIT_SCOPE: '${{ needs.select.outputs.unit_scope }}'"));
+    assert!(block.contains("needs: select"));
+    let legs = ["checks", "light", "unit"];
     // The legs are exactly the halves `preflight --part` knows besides `all`.
     let mut halves: Vec<String> = PreflightPart::value_variants()
         .iter()
@@ -157,14 +140,14 @@ fn the_static_job_runs_both_preflight_halves_and_only_dev_pushes_save_the_cache(
         .map(|part| part.to_possible_value().unwrap().get_name().to_owned())
         .collect();
     halves.sort_unstable();
-    assert_eq!(legs, halves);
+    assert_eq!(legs.to_vec(), halves);
     assert!(block.contains("run: make preflight-${{ matrix.part }}"));
     assert!(block.contains("fail-fast: false"));
     let makefile = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Makefile"),
     )
     .expect("Makefile");
-    for leg in &legs {
+    for leg in legs {
         assert!(
             makefile.contains(&format!("\npreflight-{leg}:"))
                 && makefile.contains(&format!("preflight --part {leg}\n")),
@@ -216,12 +199,27 @@ fn the_qualification_job_runs_after_merge_and_never_on_pull_requests() {
         registry.jobs["qualification"],
         ["test-source-qualification"]
     );
+    // The nightly does not repeat it: a serial copy of the push jobs failed
+    // every night for two weeks while the same tier ran on every push.
     let nightly = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.github/workflows/nightly.yml"),
     )
     .expect("nightly workflow");
-    assert!(nightly.contains("run: make test-source-qualification"));
+    assert!(!nightly.contains("make test-source-qualification"));
+    let nightly_plan = registry.plan(Cadence::Nightly, &impact.suites).unwrap();
+    assert!(
+        !nightly_plan
+            .gates
+            .contains(&"test-source-qualification".into())
+    );
+}
+
+#[test]
+fn the_nightly_cadence_lists_exactly_the_gates_the_nightly_workflow_runs() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let problems = crate::gates::pins::nightly_cadence(&root).expect("pin");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 #[test]
@@ -239,11 +237,15 @@ fn the_exhaustive_job_runs_after_merge_and_never_on_pull_requests() {
     );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let nightly = std::fs::read_to_string(root.join(".github/workflows/nightly.yml")).unwrap();
-    assert!(nightly.contains("run: make test-exhaustive"));
     let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     assert!(workflow.contains("run: make test-exhaustive"));
     assert!(workflow.contains("run: make sdk-python-test"));
-    assert!(nightly.contains("run: make sdk-python-test"));
+    // Pushes to dev run the tier; the nightly keeps no copy of it.
+    let nightly_plan = registry.plan(Cadence::Nightly, &impact.suites).unwrap();
+    for gate in ["test-exhaustive", "sdk-python-test"] {
+        assert!(!nightly.contains(&format!("make {gate}")), "{gate}");
+        assert!(!nightly_plan.gates.contains(&gate.into()), "{gate}");
+    }
 }
 
 #[test]
@@ -256,13 +258,67 @@ fn running_dev_builds_and_main_promotions_finish_while_prs_cancel() {
         .split_once("\njobs:\n")
         .unwrap()
         .0;
-    assert!(concurrency.contains("group: validation-${{ github.workflow }}-${{ github.ref }}"));
+    // The daily full run has its own group: a push cannot cancel it and it blocks no push.
+    assert!(concurrency.contains(
+        "group: validation-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}"
+    ));
     // PRs use refs/pull/<number>/merge, including release/* -> main PRs.
     // Pushes only trigger for dev/main; a release/* dispatch still cancels.
     assert!(concurrency.contains(
         "cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}"
     ));
     assert!(workflow.contains("branches: [dev, main]"));
+}
+
+#[test]
+fn the_daily_full_run_selects_everything_and_publishes_nothing() {
+    let workflow = workflow();
+    let triggers = workflow.split_once("\npermissions:").unwrap().0;
+    assert!(
+        triggers.contains("  schedule:\n    - cron: '13 4 * * *'"),
+        "{triggers}"
+    );
+    // No base: the cadence is `ci`, so every job runs, the post-merge tiers included.
+    let registry = registry();
+    let impact = registry.classify(&[]);
+    let full = registry.plan(Cadence::Ci, &impact.suites).unwrap();
+    for job in [
+        "native-coverage",
+        "qualification",
+        "exhaustive",
+        "e2e",
+        "browser",
+    ] {
+        assert!(full.jobs[job], "{job}");
+    }
+    // The three jobs that publish or promote never run on the schedule.
+    for (job, event) in [
+        (
+            "dev-artifacts",
+            "github.event_name == 'push' && github.ref == 'refs/heads/dev'",
+        ),
+        (
+            "release-candidate",
+            "github.event_name == 'pull_request' && github.base_ref == 'main'",
+        ),
+        (
+            "main-promotion",
+            "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        ),
+    ] {
+        let text = workflow_job(&workflow, job);
+        let condition = text
+            .split_once("if:")
+            .unwrap()
+            .1
+            .split("needs:")
+            .next()
+            .unwrap();
+        assert!(
+            condition.contains(event) && !condition.contains("schedule"),
+            "{job}: {condition}"
+        );
+    }
 }
 
 #[test]
@@ -309,7 +365,7 @@ fn dev_artifacts_reuses_required_evidence_and_only_builds_verifies_and_publishes
         .1;
     assert!(shard_upload.contains("path: 'reports/e2e/shard-*-of-*.json'"));
     let performance = workflow_job(&workflow, "target-performance");
-    assert!(performance.contains("run: make perf-ci"));
+    assert!(performance.contains("run: make perf-bundle"));
     assert!(performance.contains("name: performance-report, path: reports/perf/"));
     assert_eq!(dev.matches("uses: actions/download-artifact@").count(), 2);
     for (artifact, path) in [

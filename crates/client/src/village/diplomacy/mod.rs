@@ -1,0 +1,310 @@
+use super::{Client, orders};
+use aoe_core::{EntityId, PlayerId, TileCoord};
+use aoe_protocol::{
+    CommandResult, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacyView,
+    DiplomaticStance, GameplayClientMessage, ResourceKind,
+};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen(inline_js = "
+export function update_diplomacy(info, names, markets) { window.aoeDiplomacy?.update(info, names, markets); }
+export function scoreboard(points) { window.aoeDiplomacy?.scoreboard(points); }
+export function diplomacy_log(log) { window.aoeDiplomacy?.log(log); }
+export function diplomacy_result(accepted) { window.aoeDiplomacy?.result(accepted); }
+export function allied_flares(flares, ready) { window.aoeNavigation?.flares?.(flares, ready); }
+")]
+extern "C" {
+    fn update_diplomacy(info: &[u32], names: &js_sys::Array, markets: &[u32]);
+    fn scoreboard(points: &[u32]);
+    fn diplomacy_log(log: &js_sys::Array);
+    fn diplomacy_result(accepted: bool);
+    fn allied_flares(flares: &[f64], ready: bool);
+}
+
+#[derive(Default)]
+pub(super) struct Diplomacy {
+    relations: Vec<(PlayerId, DiplomaticStance)>,
+    market: Option<EntityId>,
+    pending: Option<u64>,
+    log: Vec<DiplomacyEntry>,
+}
+
+pub(super) fn attackable(client: &Client, player: PlayerId) -> bool {
+    player != super::owner(client) && stance(client, player) != DiplomaticStance::Ally
+}
+
+fn stance(client: &Client, player: PlayerId) -> DiplomaticStance {
+    let relations = &client.village.diplomacy.relations;
+    relations
+        .binary_search_by_key(&player, |&(id, _)| id)
+        .map_or(DiplomaticStance::Enemy, |index| relations[index].1)
+}
+
+pub(crate) fn map_colour(client: &Client, player: PlayerId, owner: PlayerId) -> [u8; 3] {
+    if player != owner {
+        match stance(client, player) {
+            DiplomaticStance::Ally => return [92, 218, 180],
+            DiplomaticStance::Neutral => return [245, 188, 94],
+            DiplomaticStance::Enemy => {}
+        }
+    }
+    aoe_rendering::player_colour(player, owner, client.team_colour)
+}
+
+pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
+    let can_signal = view.surrendered_to.is_none() && !view.seats.is_empty();
+    client.village.diplomacy.market = view.tribute_market;
+    client.village.diplomacy.relations.clear();
+    let names = js_sys::Array::new();
+    let mut rows = vec![
+        u32::from(view.viewer.0),
+        u32::from(view.tribute_market.is_some()),
+        u32::from(view.tribute_fee_permyriad),
+        client.config.width_tiles as u32,
+        client.config.height_tiles as u32,
+    ];
+    for seat in view.seats {
+        if seat.stance != DiplomaticStance::Enemy {
+            client
+                .village
+                .diplomacy
+                .relations
+                .push((seat.player, seat.stance));
+        }
+        if let Some(name) = seat.name {
+            names.push(&JsValue::from_str(&name));
+        } else {
+            names.push(&JsValue::NULL);
+        }
+        let [r, g, b] = aoe_rendering::player_colour(seat.player, view.viewer, client.team_colour)
+            .map(u32::from);
+        rows.extend([
+            u32::from(seat.player.0),
+            seat.stance as u32,
+            seat.offer as u32,
+            r << 16 | g << 8 | b,
+        ]);
+    }
+    let markets: Vec<_> = view
+        .markets
+        .into_iter()
+        .flat_map(|market| {
+            [
+                u32::from(market.player.0),
+                market.tile.x as u32,
+                market.tile.y as u32,
+            ]
+        })
+        .collect();
+    update_diplomacy(&rows, &names, &markets);
+    let flares: Vec<_> = view
+        .flares
+        .into_iter()
+        .map(|flare| {
+            [
+                f64::from(flare.player.0),
+                f64::from(flare.tile.x),
+                f64::from(flare.tile.y),
+                flare.expires_at as f64,
+            ]
+        })
+        .collect();
+    allied_flares(flares.as_flattened(), can_signal);
+    let points: Vec<_> = view
+        .scoreboard
+        .into_iter()
+        .flat_map(|score| {
+            let [military, economy, technology, society] = score.points;
+            [
+                u32::from(score.player.0),
+                u32::from(score.team.0),
+                score.toward_viewer as u32,
+                u32::from(score.surrendered),
+                military,
+                economy,
+                technology,
+                society,
+            ]
+        })
+        .collect();
+    scoreboard(&points);
+    if client.village.diplomacy.log != view.log {
+        let log = view.log.iter().map(log_row).collect::<js_sys::Array>();
+        client.village.diplomacy.log = view.log;
+        diplomacy_log(&log);
+    }
+}
+
+pub(crate) fn clear() {
+    update_diplomacy(&[], &js_sys::Array::new(), &[]);
+    scoreboard(&[]);
+    diplomacy_log(&js_sys::Array::new());
+    allied_flares(&[], false);
+}
+
+pub(in super::super) fn signal(client: &mut Client, [x, y]: [f64; 2]) {
+    let message = GameplayClientMessage::AlliedFlareOrder {
+        sequence: client.next_sequence,
+        tile: TileCoord::new(x.floor() as i32, y.floor() as i32),
+    };
+    orders::send(client, message);
+}
+
+pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) {
+    if client.village.diplomacy.pending == Some(sequence) {
+        client.village.diplomacy.pending = None;
+        diplomacy_result(result == CommandResult::Accepted);
+    }
+}
+
+pub(super) fn command(client: &mut Client, action: u32, code: u32, target: u32, amount: u32) {
+    if action >= 23 {
+        if let Some(message) = message_order(client, action, code, target, amount) {
+            send(client, message);
+        } else {
+            diplomacy_result(false);
+        }
+        return;
+    }
+    let Ok(target) = u16::try_from(target) else {
+        return;
+    };
+    let player = PlayerId(target);
+    let sequence = client.next_sequence;
+    let message = if action == 21 {
+        let Some(&stance) = [
+            DiplomaticStance::Enemy,
+            DiplomaticStance::Neutral,
+            DiplomaticStance::Ally,
+        ]
+        .get(code as usize) else {
+            return;
+        };
+        GameplayClientMessage::DiplomacyOrder {
+            sequence,
+            player,
+            stance,
+        }
+    } else {
+        let Some(&resource) = [
+            ResourceKind::Food,
+            ResourceKind::Wood,
+            ResourceKind::Gold,
+            ResourceKind::Stone,
+        ]
+        .get(code as usize) else {
+            return;
+        };
+        let Some(market) = client.village.diplomacy.market else {
+            diplomacy_result(false);
+            return;
+        };
+        GameplayClientMessage::TributeOrder {
+            sequence,
+            player,
+            market,
+            resource,
+            amount,
+        }
+    };
+    send(client, message);
+}
+
+fn send(client: &mut Client, message: GameplayClientMessage) {
+    let sequence = client.next_sequence;
+    if orders::send(client, message) {
+        client.village.diplomacy.pending = Some(sequence);
+    } else {
+        diplomacy_result(false);
+    }
+}
+
+fn log_row(entry: &DiplomacyEntry) -> JsValue {
+    use DiplomacyMessage::*;
+    let (kind, detail, extra) = match entry.message {
+        RequestStance(stance) => (0, stance as u32, 0),
+        RequestTribute { resource, amount } => (1, resource as u32, amount),
+        AttackPlayer(player) => (2, u32::from(player.0), 0),
+        Defend(at) => (3, at.x as u32, at.y as u32),
+        Reply { request, accepted } => (
+            if accepted { 4 } else { 5 },
+            request as u32,
+            (request >> 32) as u32,
+        ),
+        Surrender => (6, 0, 0),
+        Notice(DiplomacyNotice::Challenge) => (7, 0, 0),
+        Notice(DiplomacyNotice::AllianceOffered) => (8, 0, 0),
+        Notice(DiplomacyNotice::StanceChanged(stance)) => (9, stance as u32, 0),
+        Notice(DiplomacyNotice::TributeSent { resource, amount }) => (10, resource as u32, amount),
+        HoldOffensive => (11, 0, 0),
+    };
+    [
+        entry.id as u32,
+        (entry.id >> 32) as u32,
+        u32::from(entry.from.0),
+        u32::from(entry.to.0),
+        kind,
+        detail,
+        extra,
+    ]
+    .into_iter()
+    .map(JsValue::from)
+    .collect::<js_sys::Array>()
+    .into()
+}
+
+fn message_order(
+    client: &Client,
+    action: u32,
+    code: u32,
+    target: u32,
+    amount: u32,
+) -> Option<GameplayClientMessage> {
+    use DiplomacyMessage::*;
+    let (player, message) = if action == 24 {
+        let request = u64::from(target) | (u64::from(amount) << 32);
+        let entry = client
+            .village
+            .diplomacy
+            .log
+            .iter()
+            .find(|entry| entry.id == request)?;
+        (
+            entry.from,
+            Reply {
+                request,
+                accepted: code == 1,
+            },
+        )
+    } else {
+        let player = PlayerId(u16::try_from(target).ok()?);
+        let message = match code {
+            0 => RequestStance(DiplomaticStance::Enemy),
+            1 => RequestStance(DiplomaticStance::Neutral),
+            2 => RequestStance(DiplomaticStance::Ally),
+            3 => AttackPlayer(PlayerId(u16::try_from(amount).ok()?)),
+            4 => {
+                let [x, y] = client.camera.center;
+                Defend(aoe_core::TileCoord::new(x.floor() as i32, y.floor() as i32))
+            }
+            5..=8 => RequestTribute {
+                resource: [
+                    ResourceKind::Food,
+                    ResourceKind::Wood,
+                    ResourceKind::Gold,
+                    ResourceKind::Stone,
+                ][(code - 5) as usize],
+                amount,
+            },
+            9 => Notice(DiplomacyNotice::Challenge),
+            10 => HoldOffensive,
+            _ => return None,
+        };
+        (player, message)
+    };
+    Some(GameplayClientMessage::DiplomacyMessageOrder {
+        sequence: client.next_sequence,
+        player,
+        message,
+    })
+}

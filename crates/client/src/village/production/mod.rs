@@ -3,7 +3,8 @@ use super::{Client, owner, selection::Selection};
 use crate::building_ui::availability::{self, Availability};
 use aoe_core::{EntityId, PlayerId};
 use aoe_protocol::{
-    CommandResult, GameplayBuildingState, GameplayPlayerState, Stockpile, UnitKind,
+    CommandResult, GameplayBuildingState, GameplayClientMessage as Message, GameplayPlayerState,
+    Stockpile, UnitKind,
 };
 
 pub(crate) mod here;
@@ -11,7 +12,7 @@ pub(crate) mod here;
 #[derive(Clone, Default)]
 pub(crate) struct PendingTraining {
     // Accepted requests remain reserved until the resulting tick arrives.
-    entries: Vec<(u64, EntityId, Option<u64>, UnitKind)>,
+    entries: Vec<(u64, EntityId, Option<u64>, Stockpile)>,
     observed: u64,
 }
 impl PendingTraining {
@@ -25,9 +26,9 @@ impl PendingTraining {
     pub fn count(&self, id: EntityId) -> usize {
         self.entries.iter().filter(|entry| entry.1 == id).count()
     }
-    pub fn record(&mut self, sequence: u64, id: EntityId, kind: UnitKind) {
+    pub fn record(&mut self, sequence: u64, id: EntityId, price: Stockpile) {
         if self.can_send() {
-            self.entries.push((sequence, id, None, kind));
+            self.entries.push((sequence, id, None, price));
         }
     }
     pub fn acknowledge(
@@ -53,17 +54,14 @@ impl PendingTraining {
     fn unspent(&self, mut stockpile: Stockpile) -> Stockpile {
         for entry in &self.entries {
             if entry.2.is_none_or(|tick| tick > self.observed) {
-                subtract(
-                    &mut stockpile,
-                    availability::training_cost(entry.3).unwrap_or_default(),
-                );
+                subtract(&mut stockpile, entry.3);
             }
         }
         stockpile
     }
 
     pub fn resident_bytes(&self) -> usize {
-        self.entries.capacity() * std::mem::size_of::<(u64, EntityId, Option<u64>, UnitKind)>()
+        self.entries.capacity() * std::mem::size_of::<(u64, EntityId, Option<u64>, Stockpile)>()
     }
 }
 
@@ -85,13 +83,14 @@ fn shortest<'a>(
             b.hp > 0
                 && selected.has_building(b.id)
                 && (kind != UnitKind::Steward || (!occupied(b) && pending.count(b.id) == 0))
-                && b.training_queue.len() + pending.count(b.id) < aoe_protocol::MAX_TRAINING_QUEUE
+                && b.production_queue.len() + pending.count(b.id)
+                    < aoe_protocol::MAX_PRODUCTION_QUEUE
                 && matches!(
                     availability::training(b, player, owner, kind),
                     Availability::Ready
                 )
         })
-        .min_by_key(|b| (b.training_queue.len() + pending.count(b.id), b.id))
+        .min_by_key(|b| (b.production_queue.len() + pending.count(b.id), b.id))
 }
 
 fn representative<'a>(
@@ -132,10 +131,7 @@ fn target(client: &Client, kind: UnitKind) -> Option<&GameplayBuildingState> {
 
 /// A Town Center admits at most one Steward, queued or garrisoned.
 pub(in super::super) fn has_steward(castle: &GameplayBuildingState) -> bool {
-    castle
-        .training_queue
-        .iter()
-        .any(|e| e.kind == UnitKind::Steward)
+    castle.queued_units().any(|kind| kind == UnitKind::Steward)
         || castle.garrison.iter().any(|g| g.kind == UnitKind::Steward)
 }
 
@@ -149,8 +145,8 @@ fn blocked_reason(
     let reason = availability::training(building, player, owner, kind);
     if matches!(reason, Availability::Ready)
         && (!pending.can_send()
-            || building.training_queue.len() + pending.count(building.id)
-                >= aoe_protocol::MAX_TRAINING_QUEUE)
+            || building.production_queue.len() + pending.count(building.id)
+                >= aoe_protocol::MAX_PRODUCTION_QUEUE)
     {
         Availability::QueueFull
     } else {
@@ -204,14 +200,53 @@ pub(in crate::playground::game) fn refresh_changed_queue(
                 .iter()
                 .find(|old| old.id == building.id)
                 .is_some_and(|old| {
-                    !old.training_queue
+                    !old.production_queue
                         .iter()
-                        .map(|entry| entry.kind)
-                        .eq(building.training_queue.iter().map(|entry| entry.kind))
+                        .map(|entry| (entry.id, entry.kind))
+                        .eq(building
+                            .production_queue
+                            .iter()
+                            .map(|entry| (entry.id, entry.kind)))
                 })
     }) {
         client.village.last_hud = f64::NEG_INFINITY;
     }
+}
+
+pub(super) fn cancel(client: &mut Client, building_id: EntityId, entry_id: u64, shift: bool) {
+    let Some(entry) = client
+        .village
+        .buildings
+        .iter()
+        .find(|building| {
+            building.id == building_id
+                && building.player == owner(client)
+                && client.selected.has_building(building_id)
+        })
+        .and_then(|building| {
+            building
+                .production_queue
+                .iter()
+                .find(|entry| entry.id == entry_id)
+        })
+    else {
+        return;
+    };
+    let sequence = client.next_sequence;
+    let message = if shift && entry.kind.unit().is_some() {
+        Message::CancelProductionBatchOrder {
+            sequence,
+            building_id,
+            entry_id,
+        }
+    } else {
+        Message::CancelProductionOrder {
+            sequence,
+            building_id,
+            entry_id,
+        }
+    };
+    super::orders::send(client, message);
 }
 
 pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
@@ -229,7 +264,7 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
     else {
         return;
     };
-    let Some(cost) = availability::training_cost(kind) else {
+    let Some(cost) = availability::training_cost(kind, player.researched) else {
         return;
     };
     let mut stockpile = client.village.pending_training.unspent(player.stockpile);
@@ -251,21 +286,20 @@ pub(super) fn train(client: &mut Client, kind: UnitKind, batch: bool) {
         client
             .village
             .pending_training
-            .record(sequence, building_id, kind);
+            .record(sequence, building_id, cost);
         subtract(&mut stockpile, cost);
     }
     if building_ids.is_empty() {
         return;
     }
-    use aoe_protocol::GameplayClientMessage;
     let request = if batch {
-        GameplayClientMessage::TrainBatchOrder {
+        Message::TrainBatchOrder {
             sequence,
             kind,
             building_ids,
         }
     } else {
-        GameplayClientMessage::TrainOrder {
+        Message::TrainOrder {
             sequence,
             building_id: building_ids[0],
             kind,

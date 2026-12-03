@@ -6,6 +6,10 @@ use std::{
     ops::Bound::{Excluded, Unbounded},
 };
 
+#[cfg(test)]
+mod tests;
+mod works;
+
 // Castle wall rings can extend more than 64 tiles from the village.
 const REACH: i32 = 128;
 const RESIDENTS_PER_BUILDER: usize = 2;
@@ -17,6 +21,7 @@ const MANUAL_REACH: i32 = 64;
 pub(crate) struct ConstructionDispatch {
     pub(crate) sites: BTreeMap<EntityId, Option<EntityId>>,
     pub(crate) cursor: Option<EntityId>,
+    repairs: works::Repairs,
     /// Manual gatherers lent to construction and the job each one returns to.
     /// Like Steward held jobs this is transient: a restore drops it.
     pub(crate) lent: BTreeMap<EntityId, (aoe_map::ResourceKind, WorkTarget)>,
@@ -44,6 +49,11 @@ impl GameWorld {
             .dispatch
             .sites
             .extend(ids.iter().map(|&id| (id, vassal)));
+        if let Some(holder) = vassal {
+            for &id in ids {
+                self.open_master_builder(holder, id);
+            }
+        }
     }
 
     pub(in super::super) fn dispatch_construction(&mut self, changed: &mut Vec<EntityId>) {
@@ -56,14 +66,7 @@ impl GameWorld {
         // Dispatch throughput grows with the queue instead of capping the world.
         let passes_per_second = u64::from(self.config.tick_hz).div_ceil(period) as usize;
         let sites_this_pass = dispatch.sites.len().div_ceil(passes_per_second);
-        let cursor = dispatch.cursor.unwrap_or(EntityId(0));
-        let sites: Vec<_> = dispatch
-            .sites
-            .range((Excluded(cursor), Unbounded))
-            .chain(dispatch.sites.range(..=cursor))
-            .map(|(&id, _)| id)
-            .take(sites_this_pass)
-            .collect();
+        let (cursor, sites) = dispatch.sites_for_pass(sites_this_pass);
         let census = self.unit_census();
         let mut builders = BTreeMap::<PlayerId, (usize, usize)>::new();
         for (&worker, task) in &self.economy.builders {
@@ -90,31 +93,48 @@ impl GameWorld {
                 .retain(|id, _| working.contains_key(id));
         }
         let automatic = std::mem::replace(&mut self.economy.stewards.automatic, true);
+        self.economy.dispatch.cursor = cursor;
         for id in sites {
-            self.economy.dispatch.cursor = Some(id);
             let Some(player) = self.economy.buildings.get(&id).map(|b| b.player) else {
-                self.economy.dispatch.sites.remove(&id);
+                self.retire_construction_site(id);
                 continue;
             };
             let villagers = census
                 .get(&player)
                 .map_or(0, |row| row[UnitKind::Villager as usize] as usize);
-            let limit = (villagers / RESIDENTS_PER_BUILDER).max(1);
-            let borrow_limit = (villagers / RESIDENTS_PER_BORROW).max(1);
+            let castellan = self.economy.dispatch.sites.get(&id).copied().flatten();
+            let (province, (limit, borrow_limit)) = if castellan.is_some() {
+                let Some((territory, settings)) = self.master_builder_order(id) else {
+                    continue;
+                };
+                (territory.province, settings.crew_limits(villagers))
+            } else {
+                (
+                    None,
+                    (
+                        (villagers / RESIDENTS_PER_BUILDER).max(1),
+                        (villagers / RESIDENTS_PER_BORROW).max(1),
+                    ),
+                )
+            };
             let (active, borrowed) = builders.entry(player).or_default();
             let (assigned, taken) = self.dispatch_foundation(
                 id,
                 limit.saturating_sub(*active),
                 borrow_limit.saturating_sub(*borrowed),
+                province,
                 changed,
             );
             *active += assigned;
             *borrowed += taken;
+            if castellan.is_some() {
+                self.master_builder_report(id);
+            }
         }
         self.economy.stewards.automatic = automatic;
     }
 
-    pub(super) fn dispatch_builder_limit(&self, b: &crate::GameBuilding) -> usize {
+    pub(super) fn automatic_builder_limit(&self, b: &crate::GameBuilding) -> usize {
         let remaining = b.work_total.saturating_sub(b.work_done);
         let work_per_builder = 20 * u64::from(self.config.tick_hz) * BUILD_WORK_PER_BASE_TICK;
         let footprint = b.footprint;
@@ -127,17 +147,37 @@ impl GameWorld {
         id: EntityId,
         capacity: usize,
         borrow_capacity: usize,
+        province: Option<u64>,
         changed: &mut Vec<EntityId>,
     ) -> (usize, usize) {
-        let Some(b) = self.building(id).filter(|b| b.hp > 0 && !b.is_complete()) else {
-            self.economy.dispatch.sites.remove(&id);
+        let Some(b) = self
+            .building(id)
+            .filter(|b| b.hp > 0 && (!b.is_complete() || b.hp < b.max_hp))
+        else {
+            self.retire_construction_site(id);
             return (0, 0);
         };
         let (player, footprint) = (b.player, b.footprint);
+        let works_repair = b.is_complete()
+            && self
+                .economy
+                .dispatch
+                .sites
+                .get(&id)
+                .is_some_and(Option::is_some);
         let tile = footprint.min;
-        let need = self.dispatch_builder_limit(&b);
+        let need = self.automatic_builder_limit(&b);
         let assigned = self.economy.builders.assigned_count(id);
-        if assigned >= need || capacity == 0 {
+        if assigned >= need {
+            return (0, 0);
+        }
+        // An occupied site needs to clear even while all builders are busy.
+        // Otherwise builders continuing nearby skip it and never free a slot.
+        if self.foundation_has_blocker(id) {
+            self.clear_foundation(id, changed);
+            return (0, 0);
+        }
+        if capacity == 0 {
             return (0, 0);
         }
         let area =
@@ -170,6 +210,13 @@ impl GameWorld {
             let idle =
                 !manual && u.task == UnitTask::Idle && !u.moving && !u.planning && !gathering;
             let steward = self.steward_controller(u.id);
+            if !self
+                .economy
+                .provinces
+                .contains(province, u.position.tile_floor())
+            {
+                continue;
+            }
             if let Some(steward) = steward
                 && !self.economy.steward_homes[&steward].covers(footprint, 1)
             {
@@ -213,6 +260,9 @@ impl GameWorld {
                     (task.kind, target)
                 });
             if self.issue_construct(player, &[worker], id).is_ok() {
+                if works_repair && let Some(task) = self.economy.builders.get_mut(&worker) {
+                    task.works_repair = true;
+                }
                 if let Some(job) = job {
                     self.economy.dispatch.lent.insert(worker, job);
                 }

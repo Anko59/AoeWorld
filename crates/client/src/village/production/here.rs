@@ -36,7 +36,7 @@ pub(super) fn plan(
     let Some(player) = player else {
         return Vec::new();
     };
-    let Some(cost) = availability::training_cost(request.kind) else {
+    let Some(cost) = availability::training_cost(request.kind, player.researched) else {
         return Vec::new();
     };
     let mut stockpile = pending.unspent(player.stockpile);
@@ -49,7 +49,7 @@ pub(super) fn plan(
     let queued: usize = buildings
         .iter()
         .filter(|b| b.player == owner && b.hp > 0)
-        .map(|b| b.training_queue.len())
+        .map(|b| b.queued_units().count())
         .sum();
     population = population.saturating_add(queued as u32);
     let mut rally_count = 0;
@@ -61,7 +61,7 @@ pub(super) fn plan(
             break;
         }
         let queued = |b: &GameplayBuildingState| {
-            b.training_queue.len()
+            b.production_queue.len()
                 + pending.count(b.id)
                 + result.iter().filter(|id| **id == b.id).count()
         };
@@ -69,7 +69,7 @@ pub(super) fn plan(
             .iter()
             .filter(|b| {
                 b.hp > 0
-                    && queued(b) < aoe_protocol::MAX_TRAINING_QUEUE
+                    && queued(b) < aoe_protocol::MAX_PRODUCTION_QUEUE
                     && (request.kind != UnitKind::Steward
                         || (!occupied(b) && pending.count(b.id) == 0 && !result.contains(&b.id)))
                     && matches!(
@@ -213,6 +213,12 @@ pub(in super::super::super) fn acknowledge(
     if let Some(ack) = batch.acknowledge(sequence, result) {
         if let batch::Ack::Rally(id, count) = ack
             && let Some(kind) = batch.kind
+            && let Some(player) = client
+                .village
+                .players
+                .iter()
+                .find(|p| p.player == owner(client))
+            && let Some(price) = availability::training_cost(kind, player.researched)
         {
             for _ in 0..count {
                 let sequence = client.next_sequence;
@@ -225,7 +231,7 @@ pub(in super::super::super) fn acknowledge(
                         kind,
                     },
                 );
-                client.village.pending_training.record(sequence, id, kind);
+                client.village.pending_training.record(sequence, id, price);
             }
         }
         here_progress(batch.accepted, !batch.active());

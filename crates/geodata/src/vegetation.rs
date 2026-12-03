@@ -1,4 +1,4 @@
-use crate::{GeodataError, MAX_LANDSCAPE_DIRECT_ELEVATION_SAMPLES_PER_AXIS, local_aeqd_definition};
+use crate::{GeodataError, MAX_LANDSCAPE_DIRECT_ELEVATION_SAMPLES_PER_AXIS};
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, MapRequest, PotentialBiomePage, PyramidLevel,
     ordered_biome_page_root,
@@ -79,7 +79,7 @@ pub fn prepare_potential_biomes_with_corrections(
         .estimate()
         .map_err(|_| GeodataError::Preparation("invalid request estimate"))?;
     let dataset = Dataset::open(path)?;
-    let definition = local_aeqd_definition(request.center_latitude_e7, request.center_longitude_e7);
+    let definition = crate::request_projection(request)?;
     let mut target =
         SpatialRef::from_definition(&definition).map_err(|_| GeodataError::Projection)?;
     let mut source = dataset

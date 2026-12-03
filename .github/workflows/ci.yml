@@ -7,12 +7,16 @@ on:
   push:
     branches: [dev, main]
   workflow_dispatch:
+  # The one run a day that is complete whatever the pushes did (04:13 UTC, after the nightly's long jobs): with no base,
+  # `select` selects everything. It has its own concurrency group: a push neither cancels nor waits for it, and it waits for no push.
+  schedule:
+    - cron: '13 4 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: validation-${{ github.workflow }}-${{ github.ref }}
+  group: validation-${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -26,12 +30,15 @@ jobs:
       e2e: ${{ steps.manifest.outputs.e2e }}
       target_performance: ${{ steps.manifest.outputs.target_performance }}
       fuzz_smoke: ${{ steps.manifest.outputs.fuzz_smoke }}
+      game_score: ${{ steps.manifest.outputs.game_score }}
       qualification: ${{ steps.manifest.outputs.qualification }}
       exhaustive: ${{ steps.manifest.outputs.exhaustive }}
+      static_parts: ${{ steps.manifest.outputs.static_parts }}
+      unit_scope: ${{ steps.manifest.outputs.unit_scope }}
+      scopes: ${{ steps.manifest.outputs.scopes }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
+        with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
       - run: make tools
       - id: manifest
@@ -39,17 +46,14 @@ jobs:
           AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: make ci-select
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ci-selection
-          path: reports/gates/selection.json
-          retention-days: 7
+        with: { name: ci-selection, path: reports/gates/selection.json, retention-days: 7 }
 
   static:
-    # `make preflight` as two parallel legs, both required (#388, docs/testing.md).
-    # Always selected and reading nothing from `select`, it does not wait for it.
+    # `make preflight` in the parallel legs `select` chose: checks and unit, or light for a change without Rust code (docs/ci-selection.md).
+    needs: select
     strategy:
       fail-fast: false
-      matrix: { part: [checks, unit] }
+      matrix: { part: '${{ fromJSON(needs.select.outputs.static_parts) }}' }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -58,8 +62,8 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - uses: ./.github/actions/rust-cache-restore
         with: { leg: '${{ matrix.part }}' }
-      - run: make bootstrap
       - run: make preflight-${{ matrix.part }}
+        env: { AOE_UNIT_SCOPE: '${{ needs.select.outputs.unit_scope }}' }
       - uses: ./.github/actions/rust-cache-save
         with: { leg: '${{ matrix.part }}' }
 
@@ -85,54 +89,39 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
-      - run: make bootstrap
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: browser } }
       - run: make browser-check
-      - run: make test-wasm
+      - { if: "fromJSON(needs.select.outputs.scopes).browser == 'full'", run: make test-wasm }
+      - { uses: ./.github/actions/rust-cache-save, with: { leg: browser } }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: browser-diagnostics
-          path: |
-            reports/perf/browser.json
-            reports/process/
-          retention-days: 7
-          if-no-files-found: ignore
+        with: { name: browser-diagnostics, path: "reports/perf/browser.json\nreports/process/", retention-days: 7, if-no-files-found: ignore }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: wasm-browser-report, path: reports/wasm/, retention-days: 7, if-no-files-found: ignore }
 
   e2e:
-    # The Playwright suite in four shards (#388): make test-e2e with AOE_E2E_SHARD naming one part; `required` checks the matrix result.
+    # The Playwright suite in shards (#388): make test-e2e with AOE_E2E_SHARD naming one part. A pull request runs the tier `select` chose (scopes.e2e: its shards, its specs); a push to dev and the daily run, every spec on four. `required` checks the matrix result.
     needs: select
     if: ${{ needs.select.outputs.e2e == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    strategy: { fail-fast: false, matrix: { shard: '${{ fromJSON(needs.select.outputs.scopes).e2e.shards }}' } }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: ./.github/actions/docker-setup
-      - run: make bootstrap
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: e2e } }
       - run: make test-e2e
         env:
-          AOE_E2E_SHARD: ${{ matrix.shard }}/4
+          AOE_E2E_SHARD: ${{ matrix.shard }}/${{ fromJSON(needs.select.outputs.scopes).e2e.count }}
+          AOE_E2E_SCOPE: ${{ toJSON(fromJSON(needs.select.outputs.scopes).e2e) }}
           # One worker on the 4-core runner: SwiftShader rendering is CPU-bound (#457).
           AOE_E2E_WORKERS: '1'
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: e2e-${{ matrix.shard }}-diagnostics
-          path: |
-            browser/test-results/
-            reports/e2e/
-            reports/process/
-          retention-days: 7
-          if-no-files-found: ignore
-      - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with: { name: 'e2e-evidence-${{ matrix.shard }}', path: 'reports/e2e/shard-*-of-*.json', retention-days: 7, if-no-files-found: error }
+      - { if: "matrix.shard == 1", uses: ./.github/actions/rust-cache-save, with: { leg: e2e } }
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'e2e-${{ matrix.shard }}-diagnostics', path: ".cache/playwright-results/\nreports/e2e/\nreports/process/", include-hidden-files: true, retention-days: 7, if-no-files-found: ignore } }
+      # The tests this shard saw fail and then pass on their one retry; the nightly triage counts them (docs/flaky-tests.md).
+      - { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'e2e-flaky-${{ matrix.shard }}', path: 'reports/e2e/*.flaky.jsonl', retention-days: 14, if-no-files-found: ignore } }
+      - { if: "github.event_name == 'push' && github.ref == 'refs/heads/dev'", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'e2e-evidence-${{ matrix.shard }}', path: 'reports/e2e/shard-*-of-*.json', retention-days: 7, if-no-files-found: error } }
 
   e2e-evidence:
     needs: [select, e2e]
@@ -146,31 +135,39 @@ jobs:
     if: ${{ needs.select.outputs.target_performance == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    permissions: { contents: read, actions: read }
+    # pull-requests: write serves the comment step only; the checkout keeps no token for the code under test.
+    permissions: { contents: read, actions: read, pull-requests: write }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - { uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }
       - uses: ./.github/actions/docker-setup
-      - run: make bootstrap
-      - { if: "github.event_name == 'pull_request'", run: make perf-dev-reference, env: { GITHUB_TOKEN: "${{ github.token }}" } }
-      - run: make perf-ci
-      - run: make perf-pressure
+      - { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }
+      - { run: make perf-bundle }
+      # The browser rows (#1109 step 7): Chromium's work per frame over the nightly game's map, when the cache holds one.
+      - { uses: 'actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } }
+      - { if: "hashFiles('.cache/benchmark/map/*.json') != ''", continue-on-error: true, run: 'make client-frame-bench CLIENT_FRAME_BENCH_ARGS="--package-directory .cache/benchmark/map --summary reports/perf/browser.json"' }
+      - { if: "fromJSON(needs.select.outputs.scopes).perf == 'full'", run: make perf-pressure }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: performance-report, path: reports/perf/, retention-days: 30, if-no-files-found: ignore }
+      # Item 12 of #388: the measured numbers reach the PR as ONE informational comment, updated in place; never a gate.
+      - { if: "!cancelled() && github.event_name == 'pull_request'", continue-on-error: true, run: make perf-comment, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_JOB_STATUS: "${{ job.status }}" } }
+      - { uses: ./.github/actions/rust-cache-save, with: { leg: perf } }
 
-  perf-comment:
-    # Item 12 of #388: the measured numbers reach the PR as ONE informational comment, updated in place; never a gate.
-    needs: [target-performance]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.target-performance.result != 'skipped' }}
+  game-stage:
+    needs: select # One stage of the nightly benchmark game against the merge base (docs/scale/benchmark-stages.md); `game-score` joins them. Reads leg perf, saves nothing; the lists and map come from the nightly cache.
+    if: ${{ needs.select.outputs.game_score == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions: { actions: read, pull-requests: write }
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: ./.github/actions/docker-setup
-      - run: make bootstrap
-      - { run: make perf-comment, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}" } }
-
+    # The late list (133k units, 12-03) plays each side about 1,000 s at one worker: 40 cancelled the base side (#1382, #1383).
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { stage: [early, middle, late] } }
+    permissions: { contents: read, actions: read }
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { fetch-depth: 0, persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: ./.github/actions/rust-cache-restore, with: { leg: perf } }, { uses: 'actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae', with: { path: ".cache/benchmark/stages\n.cache/benchmark/map", key: benchmark-stages-, restore-keys: benchmark-stages- } }, { id: score, run: 'make game-score-ci GAME_SCORE_CI_ARGS="--stage ${{ matrix.stage }} --package-directory .cache/benchmark/map --out reports/game-stages/game-stage-${{ matrix.stage }}"', env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}", AOE_BASE_SHA: "${{ github.event.pull_request.base.sha }}" } }, { if: always(), uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: 'game-stage-${{ matrix.stage }}', path: 'reports/game-stages/game-stage-${{ matrix.stage }}/outcome.json', retention-days: 7 } }, { if: "steps.score.outputs.artifact != ''", uses: 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', with: { name: '${{ steps.score.outputs.artifact }}', path: 'reports/game-stages/game-stage-${{ matrix.stage }}/entry.json', retention-days: 30 } }]
+  game-score:
+    needs: [select, game-stage] # Joins the stages into the performance comment: fails on a crash or two runs of one game that differ, never on a number that moved.
+    if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read, pull-requests: write }
+    steps: [{ uses: 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262', with: { persist-credentials: false } }, { uses: ./.github/actions/docker-setup }, { uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333', with: { pattern: 'game-stage-*', path: reports/game-stages } }, { run: make benchmark-pool-check }, { run: make game-score-join, env: { GITHUB_TOKEN: "${{ github.token }}", AOE_PR_NUMBER: "${{ github.event.pull_request.number }}" } }]
   fuzz-smoke:
     needs: select
     if: ${{ needs.select.outputs.fuzz_smoke == 'true' }}
@@ -184,7 +181,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: parser-fuzz-smoke, path: "reports/fuzz/\nfuzz/artifacts/", retention-days: 7, if-no-files-found: ignore }
 
-  # Post-merge tier (75 min covers test-source-qualification's 60 budgeted): the slow offline source-qualification tests plus the full-scale navigation and economy measurements that test-unit excludes. PRs and feature-branch dispatches select like PRs and skip it.
+  # Post-merge tier (75 min covers test-source-qualification's 60 budgeted): the slow offline source-qualification tests plus the full-scale navigation and economy measurements that test-unit excludes. Pull requests into dev and feature-branch dispatches skip it; a pull request into main runs it (since #1217).
   qualification:
     needs: select
     if: ${{ needs.select.outputs.qualification == 'true' }}
@@ -203,13 +200,12 @@ jobs:
   required:
     permissions: { contents: read, statuses: write }
     if: always()
-    needs: [select, static, native-coverage, browser, e2e, target-performance, fuzz-smoke, qualification, exhaustive]
+    needs: [select, static, native-coverage, browser, e2e, target-performance, fuzz-smoke, game-score, qualification, exhaustive]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
+        with: { fetch-depth: 0 }
       - uses: ./.github/actions/docker-setup
       - run: make tools
       - name: Validate selection and selected jobs
@@ -217,7 +213,7 @@ jobs:
           AOE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           AOE_SELECTION_JSON: ${{ needs.select.outputs.manifest }}
           AOE_JOB_RESULTS_JSON: >-
-            {"select":"${{ needs.select.result }}","static":"${{ needs.static.result }}","native-coverage":"${{ needs['native-coverage'].result }}","browser":"${{ needs.browser.result }}","e2e":"${{ needs.e2e.result }}","target-performance":"${{ needs['target-performance'].result }}","fuzz-smoke":"${{ needs['fuzz-smoke'].result }}","qualification":"${{ needs.qualification.result }}","exhaustive":"${{ needs.exhaustive.result }}"}
+            {"select":"${{ needs.select.result }}","static":"${{ needs.static.result }}","native-coverage":"${{ needs['native-coverage'].result }}","browser":"${{ needs.browser.result }}","e2e":"${{ needs.e2e.result }}","target-performance":"${{ needs['target-performance'].result }}","fuzz-smoke":"${{ needs['fuzz-smoke'].result }}","game-score":"${{ needs['game-score'].result }}","qualification":"${{ needs.qualification.result }}","exhaustive":"${{ needs.exhaustive.result }}"}
         run: make ci-check
       - name: Report dispatched aggregate as a commit status
         if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref_name != 'dev' && github.ref_name != 'main' }}

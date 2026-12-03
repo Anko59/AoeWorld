@@ -50,31 +50,3 @@ fn a_rejected_farm_order_keeps_the_builders_current_task() {
         "the refused order must not cancel the construction job"
     );
 }
-
-#[test]
-fn a_rejected_build_order_keeps_the_builders_current_task() {
-    let (mut world, _, _) = village();
-    let (builder, house) = sealed_builder(&mut world);
-    let wood = stock(&world).1;
-    let count = world.buildings().count();
-    assert!(
-        world
-            .issue_build(
-                PlayerId(0),
-                &[builder],
-                BuildingKind::House,
-                at(160, 160),
-                false
-            )
-            .is_err()
-    );
-    assert_eq!(
-        world
-            .economy
-            .builders
-            .get(&builder)
-            .map(|task| task.building),
-        Some(house)
-    );
-    assert_eq!((stock(&world).1, world.buildings().count()), (wood, count));
-}

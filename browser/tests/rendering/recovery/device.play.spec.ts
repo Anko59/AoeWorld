@@ -46,6 +46,12 @@ test("WebGPU device loss preserves the current camera after panning and zooming"
   // Capture and destroy in one task, after the HUD reflects the completed input.
   // The URL deliberately still holds the original camera, not this live view.
   expect(new URL(page.url()).hash).toBe(`#${fragment}`);
+  const stop = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/client/stop" &&
+      (response.request().postDataJSON() as { reason: string }).reason ===
+        "graphics-context",
+  );
   const camera = await minimap.evaluate((element) => {
     const values = ["data-camera-x", "data-camera-y", "data-zoom"].map(
       (name) => {
@@ -58,6 +64,7 @@ test("WebGPU device loss preserves the current camera after panning and zooming"
     window.dispatchEvent(new Event("fail-gpu"));
     return values;
   });
+  expect((await stop).status()).toBe(204);
   await expect(page.locator("#playground")).toHaveAttribute(
     "data-renderer",
     "webgl2",

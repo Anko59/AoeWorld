@@ -6,6 +6,9 @@ use std::collections::BTreeSet;
 mod combat;
 mod journeys;
 pub(crate) use journeys::Journey;
+mod office;
+pub use office::NavyGoal;
+pub(crate) use office::{FleetCheckpoint, FleetWork};
 mod stats;
 pub(super) use stats::NAVAL;
 pub(super) use stats::attack_range;
@@ -22,6 +25,14 @@ impl GameWorld {
             .cargo
             .get(&transport)
             .map_or(&[], Vec::as_slice)
+    }
+
+    fn transport_accepts_manifest(passengers: usize) -> bool {
+        (1..=CAPACITY).contains(&passengers)
+    }
+
+    fn transport_open_seats(&self, transport: EntityId) -> usize {
+        CAPACITY.saturating_sub(self.transport_cargo(transport).len())
     }
 
     pub(crate) fn embarked(&self, id: EntityId) -> bool {
@@ -54,10 +65,10 @@ impl GameWorld {
         transport: EntityId,
     ) -> Result<(), EconomyError> {
         let bank = self.validate_transport(player, transport)?;
-        if ids.is_empty() || ids.len() > CAPACITY {
+        if !Self::transport_accepts_manifest(ids.len()) {
             return Err(EconomyError::OrderTooLarge);
         }
-        if self.transport_cargo(transport).len() + ids.len() > CAPACITY {
+        if ids.len() > self.transport_open_seats(transport) {
             return Err(EconomyError::Capacity);
         }
         let canonical = ids.iter().copied().collect::<BTreeSet<_>>();
@@ -86,6 +97,7 @@ impl GameWorld {
             let (land, water) = self
                 .boarding_shore(passengers[0].2.tile_floor(), bank)
                 .ok_or(EconomyError::InvalidTarget)?;
+            self.navy_player_override(transport);
             self.queue_transport_journey(
                 transport,
                 Journey {
@@ -98,8 +110,11 @@ impl GameWorld {
             );
             return Ok(());
         }
+        self.navy_player_override(transport);
         for (id, index, at) in passengers {
-            self.stop_general(id);
+            if !self.navy_ferry_boards(transport, id) {
+                self.stop_general(id);
+            }
             if let Some(g) = self.general_controller(id) {
                 self.restore_general_stance(g, id);
             }
@@ -149,6 +164,7 @@ impl GameWorld {
         let water = self
             .unloading_shore(tile, bank)
             .ok_or(EconomyError::InvalidTarget)?;
+        self.navy_player_override(transport);
         if !adjacent(bank, tile) {
             self.queue_transport_journey(
                 transport,
@@ -182,13 +198,17 @@ impl GameWorld {
         Ok(())
     }
 
-    pub(crate) fn sink_cargo(&mut self, transport: EntityId) {
+    pub(super) fn sink_cargo(
+        &mut self,
+        transport: EntityId,
+        cause: super::match_statistics::Death,
+    ) {
         self.cancel_transport_journey(transport);
         let ids = self.economy.cargo.remove(&transport).unwrap_or_default();
         for id in ids {
             // Keep dead passengers hidden until their normal corpse removal.
             if let Some(&index) = self.lookup.get(&id) {
-                self.kill_unit(index);
+                self.kill_unit_with_cause(index, cause);
             }
         }
     }

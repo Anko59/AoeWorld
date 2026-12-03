@@ -1,0 +1,172 @@
+use super::*;
+
+pub(super) async fn capture_buildings(service: &crate::GameplayService, id: u64) -> Built {
+    let mut world = service.world.write().await;
+    let changes = world.take_remembered_building_changes();
+    let sessions = service.sessions.lock().await;
+    let session = &sessions[&id];
+    let views = [View {
+        session_id: id,
+        subscription: session.subscription.unwrap(),
+        vision: session.vision_revision,
+        fog_disabled: session.resident_fog.as_ref().map(|fog| fog.disabled),
+        viewer: session.viewer,
+        primary: session.primary_unit_id,
+        ai: session.ai,
+        watch_towns: session.rust_ai,
+        rebuild: session.rebuild_buildings,
+    }];
+    build(&world, &service.slots, &views, &changes, (None, 1)).unwrap()
+}
+
+#[tokio::test]
+async fn a_new_camera_snapshot_covers_obsolete_building_deliveries() {
+    use aoe_protocol::GameplayServerMessage as M;
+    for later_ticks in [0, 1] {
+        let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+        world
+            .place_town_center(PlayerId(0), TileCoord::new(20, 20))
+            .unwrap();
+        let primary = world
+            .spawn_unit(
+                PlayerId(0),
+                WorldPosition::from_tile_center(TileCoord::new(24, 24)).unwrap(),
+            )
+            .unwrap();
+        let service = crate::GameplayService::from_scale_world(world, primary);
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+        let (id, _) = service.register(None, sender).await;
+        let region = TileRect::from_xywh(0, 0, 96, 96);
+        service.subscribe(id, 1, region, true).await;
+        while receiver.try_recv().is_ok() {}
+        let added = {
+            let mut world = service.world.write().await;
+            let added = world
+                .place_town_center(PlayerId(0), TileCoord::new(60, 60))
+                .unwrap();
+            world.advance();
+            added
+        };
+        let built = capture_buildings(&service, id).await;
+        for _ in 0..later_ticks {
+            service.world.write().await.advance();
+        }
+        service
+            .subscribe(id, 2, TileRect::from_xywh(8, 8, 96, 96), true)
+            .await;
+        let mut snapshot = None;
+        while let Ok(message) = receiver.try_recv() {
+            if let M::Snapshot {
+                revision: 2,
+                tick,
+                buildings,
+                ..
+            } = message
+            {
+                assert!(buildings.iter().any(|building| building.id == added));
+                snapshot = Some(tick);
+            }
+        }
+        assert_eq!(snapshot.unwrap().0, built.tick.0 + later_ticks);
+        let mut sessions = service.sessions.lock().await;
+        let baseline = sessions[&id].resident_buildings.clone();
+        assert!(!sessions[&id].rebuild_buildings);
+        assert!(
+            crate::gameplay::deliver::deliver(&mut sessions, &built, BTreeMap::new()).is_empty()
+        );
+        assert_eq!(sessions[&id].resident_buildings, baseline);
+        assert!(
+            !sessions[&id].rebuild_buildings,
+            "the newer snapshot already covers the skipped building changes ({later_ticks} ticks later)"
+        );
+        assert!(
+            receiver.is_empty(),
+            "obsolete revision must not reach the client"
+        );
+    }
+}
+
+#[tokio::test]
+async fn owned_buildings_stream_past_one_message_and_reconnect_without_oversized_frames() {
+    use aoe_protocol::{GameplayServerMessage as M, MAX_ECONOMY_BUILDINGS, encode_gameplay_server};
+    use aoe_simulation::{BuildingKind, LateGameSeat, WorldLimits};
+    let mut world = GameWorld::new(WorldConfig::new(1024, 1024, Seed(0)).unwrap()).unwrap();
+    assert!(WorldLimits::for_match(128).buildings <= aoe_protocol::MAX_RETAINED_BUILDINGS);
+    world.set_limits(WorldLimits::for_match(100));
+    world.set_fog_disabled(true);
+    // One seat must own more buildings than fit in a single frame. The bulk
+    // scenario setup avoids recounting the seat's housing after each building.
+    let count = MAX_ECONOMY_BUILDINGS + 1;
+    let seeded = world
+        .seed_late_game(
+            PlayerId(0),
+            TileCoord::new(512, 512),
+            &LateGameSeat {
+                buildings: vec![(BuildingKind::Barracks, count as u32)],
+                radius: 360,
+                ..LateGameSeat::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(seeded.buildings, count as u64);
+    let primary = world
+        .spawn_unit(
+            PlayerId(0),
+            WorldPosition::from_tile_center(TileCoord::new(2, 2)).unwrap(),
+        )
+        .unwrap();
+    let service = crate::GameplayService::from_scale_world(world, primary);
+    let region = TileRect::from_xywh(0, 0, 32, 32);
+    for _ in 0..2 {
+        let (sender, mut rx) = tokio::sync::mpsc::channel(64);
+        let (id, _) = service.register(None, sender).await;
+        let mut held = BTreeMap::new();
+        for revision in 1..=2 {
+            let obsolete = if revision == 2 {
+                Some(capture_buildings(&service, id).await)
+            } else {
+                None
+            };
+            service.subscribe(id, revision, region, true).await;
+            if let Some(obsolete) = obsolete {
+                let mut sessions = service.sessions.lock().await;
+                assert!(
+                    sessions[&id].rebuild_buildings,
+                    "snapshot omitted the final building"
+                );
+                crate::gameplay::deliver::deliver(&mut sessions, &obsolete, BTreeMap::new());
+                assert!(
+                    sessions[&id].rebuild_buildings,
+                    "an obsolete delivery must not erase overflow recovery"
+                );
+            }
+            for _ in 0..4 {
+                while let Ok(message) = rx.try_recv() {
+                    encode_gameplay_server(&message)
+                        .expect("every frame remains within its wire bound");
+                    match message {
+                        M::Snapshot { buildings, .. } => {
+                            held = buildings.into_iter().map(|b| (b.id, b)).collect()
+                        }
+                        M::Tick {
+                            changed_buildings,
+                            building_removals,
+                            ..
+                        } => {
+                            for b in changed_buildings {
+                                held.insert(b.id, b);
+                            }
+                            for id in building_removals {
+                                held.remove(&id);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                service.tick().await;
+            }
+            assert_eq!(held.len(), MAX_ECONOMY_BUILDINGS + 1);
+        }
+        service.disconnect(id).await;
+    }
+}

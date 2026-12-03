@@ -37,6 +37,7 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
                         | UnitKind::FishingShip
                 );
             actor_marker(
+                client,
                 &mut values,
                 f64::from(
                     ((u.kind as u16 + 1) << 4)
@@ -47,19 +48,20 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
                 position,
                 u.player,
                 owner,
-                client.team_colour,
             );
         }
     }
     for b in &client.village.buildings {
         values[6] += 1.0;
+        // The building bit, with the same local ownership bit as a unit's.
+        let kind = if b.player == owner { 9.0 } else { 1.0 };
         actor_marker(
+            client,
             &mut values,
-            1.0,
+            kind,
             building_center(b),
             b.player,
             owner,
-            client.team_colour,
         );
     }
 
@@ -131,8 +133,13 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
         && let Some(point) = client.pointer
     {
         let actor = super::picking::actor(client, point);
-        if let Some(cursor) = super::navy::hover(client, point) {
+        if client.village.garrison_cursor {
+            values[3] = super::garrison::target(client, point)
+                .map_or(3.0, |building| super::garrison::hover(client, building));
+        } else if let Some(cursor) = super::navy::hover(client, point) {
             values[3] = cursor;
+        } else if actor.is_some_and(|(id, _, _)| super::relics::pickup_monk(client, id).is_some()) {
+            values[3] = 13.0;
         } else if actor.is_some_and(|a| a.1) {
             values[3] = if !super::construction::builders(client).is_empty() {
                 5.0
@@ -146,12 +153,7 @@ pub(in super::super) fn values(client: &Client) -> Vec<f64> {
         } else if let Some(building) =
             super::garrison::target(client, point).filter(|_| actor.is_none() && hover.is_none())
         {
-            values[3] = if building.garrison.len() < usize::from(building.kind.garrison_capacity())
-            {
-                11.0
-            } else {
-                3.0
-            };
+            values[3] = super::garrison::hover(client, building);
         } else if actor.is_none()
             && hover.is_none()
             && !super::construction::builders(client).is_empty()
@@ -342,14 +344,14 @@ pub(super) fn resource_marker(values: &mut Vec<f64>, node: aoe_map::ResourceNode
 }
 
 fn actor_marker(
+    client: &Client,
     values: &mut Vec<f64>,
     kind: f64,
     position: [f64; 2],
     player: aoe_core::PlayerId,
     owner: aoe_core::PlayerId,
-    team: [u8; 3],
 ) {
     marker(values, kind, position);
-    let [r, g, b] = aoe_rendering::player_colour(player, owner, team).map(u32::from);
+    let [r, g, b] = super::diplomacy::map_colour(client, player, owner).map(u32::from);
     values.extend_from_slice(&[f64::from(player.0), f64::from(r << 16 | g << 8 | b)]);
 }

@@ -3,6 +3,9 @@ use super::*;
 use aoe_rendering::{ProjectedSurfaceTriangle, SceneCamera, WorldKeyIndex};
 #[path = "scene/actors.rs"]
 mod actors;
+#[path = "scene/civilisations.rs"]
+mod civilisations;
+pub(crate) use civilisations::preview_building;
 #[path = "scene/units.rs"]
 mod unit_scene;
 pub(in super::super) use unit_scene::units;
@@ -10,6 +13,9 @@ pub(in super::super) use unit_scene::units;
 mod bridges;
 #[path = "scene/foundations.rs"]
 mod foundations;
+#[path = "scene/patches.rs"]
+mod patches;
+pub(in super::super) use patches::PatchCache;
 #[path = "scene/projectiles.rs"]
 mod projectiles;
 #[path = "scene/roads.rs"]
@@ -25,6 +31,9 @@ mod ordering_tests;
 #[cfg(test)]
 #[path = "scene/tests/petard.rs"]
 mod petard_tests;
+#[cfg(test)]
+#[path = "scene/tests/relics/mod.rs"]
+mod relics_tests;
 #[cfg(test)]
 #[path = "scene/tests/review.rs"]
 mod review_tests;
@@ -46,7 +55,45 @@ pub(crate) struct PreparedScene {
     bucket_width: f64,
 }
 
+fn streamed_patches(client: &Client) -> bool {
+    client.map_content_hash.is_some() && !client.surface_fixture
+}
+
+pub(in super::super) fn advance_terrain(client: &mut Client) {
+    if !streamed_patches(client) || super::super::strategic::active(client) {
+        return;
+    }
+    let mut patches = std::mem::take(&mut client.terrain_patches);
+    if patches.advance(client, heights::ahead_camera(client)) {
+        client.terrain_scene.get_mut().take();
+    }
+    client.terrain_patches = patches;
+}
+
+pub(in super::super) fn prepare_frame(client: &Client) -> Option<Rc<PreparedScene>> {
+    if !streamed_patches(client) {
+        return Some(prepare(client));
+    }
+    if let Some(scene) = client.terrain_scene.borrow().as_ref()
+        && scene.camera == client.camera
+    {
+        return Some(scene.clone());
+    }
+    let mut scene = client.terrain_patches.scene(client)?;
+    finish_scene(client, &mut scene);
+    let scene = Rc::new(scene);
+    *client.terrain_scene.borrow_mut() = Some(scene.clone());
+    Some(scene)
+}
+
 pub(in super::super) fn prepare(client: &Client) -> Rc<PreparedScene> {
+    if streamed_patches(client) && !super::super::strategic::active(client) {
+        return client
+            .rendered_frame
+            .last_scene()
+            .or_else(|| client.terrain_scene.borrow().clone())
+            .unwrap_or_else(|| Rc::new(PreparedScene::new(client.camera, Vec::new())));
+    }
     if let Some(scene) = client.terrain_scene.borrow().as_ref()
         && scene.camera == client.camera
     {
@@ -57,7 +104,13 @@ pub(in super::super) fn prepare(client: &Client) -> Rc<PreparedScene> {
         *client.terrain_scene.borrow_mut() = Some(scene.clone());
         return scene;
     }
+    #[cfg(feature = "frame-bench")]
+    let samples = super::super::perf::Scope::new(30);
     let mut terrain = scene_terrain(client);
+    #[cfg(feature = "frame-bench")]
+    drop(samples);
+    #[cfg(feature = "frame-bench")]
+    let foundations_stage = super::super::perf::Scope::new(31);
     let foundation_view = foundations::view_bounds(&terrain, &client.art);
     let foundations = client
         .village
@@ -66,30 +119,60 @@ pub(in super::super) fn prepare(client: &Client) -> Rc<PreparedScene> {
         .map(foundation_key)
         .filter(|key| foundations::in_view(key, foundation_view))
         .collect::<Vec<_>>();
-    let units = client
+    paint_foundations(client, &mut terrain, foundation_view);
+    #[cfg(feature = "frame-bench")]
+    drop(foundations_stage);
+    #[cfg(feature = "frame-bench")]
+    let mesh = super::super::perf::Scope::new(32);
+    let mut scene = PreparedScene::new(client.camera, terrain);
+    #[cfg(feature = "frame-bench")]
+    drop(mesh);
+    scene.foundations = foundations;
+    scene.foundation_view = foundation_view;
+    finish_scene(client, &mut scene);
+    let scene = Rc::new(scene);
+    *client.terrain_scene.borrow_mut() = Some(scene.clone());
+    scene
+}
+
+fn finish_scene(client: &Client, scene: &mut PreparedScene) {
+    scene.actor_extents = Some(client.art.scene_actor_extents());
+    #[cfg(feature = "frame-bench")]
+    let _dressing = super::super::perf::Scope::new(33);
+    scene.decorations = decorations::for_scene(client, scene);
+}
+
+fn paint_foundations(client: &Client, terrain: &mut [SceneTerrain], view: Option<[[f64; 2]; 2]>) {
+    let buildings = client
         .village
         .buildings
         .iter()
+        .filter(|building| foundations::footprint_in_view(building.footprint, view));
+    let units = buildings
+        .clone()
         .filter(|building| building.kind != aoe_protocol::BuildingKind::Road)
         .map(|building| aoe_rendering::SceneUnit {
             kind: building_kind(building),
             id: building.id,
             position: super::super::village::building_center(building),
-            visual: aoe_rendering::SceneUnitVisual::new(false).with_selected(false),
-            facing: 0,
+            visual: aoe_rendering::SceneUnitVisual::new(false)
+                .with_building_size(building_size(building)),
+            facing: crate::building_ui::building_facing(
+                building.kind,
+                building.progress_permille,
+                building.footprint,
+                |_| false,
+            ),
             elevation_meters: 0.0,
         })
         .collect::<Vec<_>>();
-    aoe_rendering::apply_building_foundations(&mut terrain, &client.art, &units);
-    roads::paint(&mut terrain, &client.village.buildings);
-    let mut scene = PreparedScene::new(client.camera, terrain);
-    scene.actor_extents = Some(client.art.scene_actor_extents());
-    scene.foundations = foundations;
-    scene.foundation_view = foundation_view;
-    scene.decorations = decorations::for_scene(client, &scene);
-    let scene = Rc::new(scene);
-    *client.terrain_scene.borrow_mut() = Some(scene.clone());
-    scene
+    aoe_rendering::apply_building_foundations(terrain, &client.art, &units);
+    roads::paint(terrain, buildings);
+}
+
+fn building_size(building: &aoe_protocol::GameplayBuildingState) -> [u8; 2] {
+    [building.footprint.width(), building.footprint.height()]
+        .map(|size| u8::try_from(size).unwrap_or_default())
 }
 
 /// Building updates are the only foundation mutations. Compare the cached key
@@ -98,6 +181,15 @@ pub(in super::super) fn replace_buildings(
     client: &mut Client,
     buildings: Vec<aoe_protocol::GameplayBuildingState>,
 ) {
+    if streamed_patches(client) {
+        foundations::invalidate_changed_patches(
+            &mut client.terrain_patches,
+            &client.village.buildings,
+            &buildings,
+        );
+        client.village.buildings = buildings;
+        return;
+    }
     let changed = client
         .terrain_scene
         .get_mut()
@@ -160,12 +252,6 @@ impl PreparedScene {
     }
 
     pub(super) fn new(camera: Camera, terrain: Vec<SceneTerrain>) -> Self {
-        #[cfg(feature = "frame-bench")]
-        {
-            use aoe_rendering::frame_cost::{Counter, add};
-            add(Counter::SceneBuilds, 1);
-            add(Counter::ProjectedTiles, terrain.len());
-        }
         let triangles = aoe_rendering::projected_surface_triangles(
             &terrain,
             SceneCamera {
@@ -175,6 +261,20 @@ impl PreparedScene {
                 focus_elevation_meters: camera.focus_elevation_meters,
             },
         );
+        Self::from_triangles(camera, terrain, triangles)
+    }
+
+    fn from_triangles(
+        camera: Camera,
+        terrain: Vec<SceneTerrain>,
+        triangles: Vec<ProjectedSurfaceTriangle>,
+    ) -> Self {
+        #[cfg(feature = "frame-bench")]
+        {
+            use aoe_rendering::frame_cost::{Counter, add};
+            add(Counter::SceneBuilds, 1);
+            add(Counter::ProjectedTiles, terrain.len());
+        }
         let bucket_width = triangles
             .iter()
             .filter(|triangle| !triangle.skirt)
@@ -341,6 +441,11 @@ pub(in super::super) fn rubble_ticks(
     client: &Client,
     building: &aoe_protocol::GameplayBuildingState,
 ) -> u64 {
+    if let Some(millis) = civilisations::rubble_millis(building) {
+        return (millis + 3000)
+            .saturating_mul(u64::from(client.config.tick_hz))
+            .div_ceil(1000);
+    }
     let kind = aoe_rendering::SceneUnitKind::building(crate::building_ui::age_sprite_slot(
         building.kind,
         1000,

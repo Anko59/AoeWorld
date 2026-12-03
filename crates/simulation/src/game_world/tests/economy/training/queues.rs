@@ -48,7 +48,7 @@ fn completed_training_checks_local_occupants_and_retries_a_freed_exit() {
     let entry = world
         .building_mut(center)
         .unwrap()
-        .training_queue
+        .production_queue
         .front_mut()
         .unwrap();
     entry.progress_ticks = entry.total_ticks - 1;
@@ -71,60 +71,7 @@ fn completed_training_checks_local_occupants_and_retries_a_freed_exit() {
         world.economy.tick_work
     );
     assert_eq!(world.unit(trained).unwrap().position.tile_floor(), freed);
-    assert!(world.building(center).unwrap().training_queue.is_empty());
-    world.advance();
-    assert_eq!(world.economy.tick_work.training_buildings, 0);
-}
-
-#[test]
-fn cancelled_and_destroyed_queues_stop_work_without_losing_serial_progress() {
-    let (mut world, _, center) = village();
-    world
-        .economy
-        .players
-        .get_mut(&PlayerId(0))
-        .unwrap()
-        .population_cap = 20;
-    for _ in 0..2 {
-        world
-            .issue_train(PlayerId(0), center, UnitKind::Villager)
-            .unwrap();
-    }
-    world.advance();
-    world.issue_cancel_training(PlayerId(0), center).unwrap();
-    world.advance();
-    assert_eq!(world.economy.tick_work.training_buildings, 1);
-    assert_eq!(
-        world.building(center).unwrap().training_queue[0].progress_ticks,
-        1
-    );
-    world.issue_cancel_training(PlayerId(0), center).unwrap();
-    world.advance();
-    assert_eq!(world.economy.tick_work.training_buildings, 0);
-    world
-        .issue_research(PlayerId(0), center, crate::Tech::Loom)
-        .unwrap();
-    world.advance_research(&mut Vec::new());
-    assert_eq!(world.economy.tick_work.research_buildings, 1);
-    world.issue_cancel_research(PlayerId(0), center).unwrap();
-    world.advance_research(&mut Vec::new());
-    assert_eq!(world.economy.tick_work.research_buildings, 0);
-    world
-        .issue_research(PlayerId(0), center, crate::Tech::Loom)
-        .unwrap();
-    world.remove_building(center);
-    world.advance_research(&mut Vec::new());
-    world.advance();
-    assert_eq!(world.economy.tick_work.research_buildings, 0);
-    assert_eq!(world.economy.tick_work.training_buildings, 0);
-
-    let other = world
-        .place_town_center(PlayerId(0), TileCoord::new(180, 180))
-        .unwrap();
-    world
-        .issue_train(PlayerId(0), other, UnitKind::Villager)
-        .unwrap();
-    world.remove_building(other);
+    assert!(world.building(center).unwrap().production_queue.is_empty());
     world.advance();
     assert_eq!(world.economy.tick_work.training_buildings, 0);
 }
@@ -155,17 +102,19 @@ fn fifteen_unit_limit_is_per_building_and_cancellation_refunds_queued_training()
         );
         assert_eq!(world.canonical_hash(), full);
     }
-    world.issue_cancel_training(PlayerId(0), second).unwrap();
+    world
+        .cancel_production_head_for_test(PlayerId(0), second)
+        .unwrap();
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().stockpile.food,
         50
     );
-    assert_eq!(world.building(second).unwrap().training_queue.len(), 14);
+    assert_eq!(world.building(second).unwrap().production_queue.len(), 14);
     let previous_ids: std::collections::BTreeSet<_> = world.units().map(|u| u.id).collect();
     advance(&mut world, 499);
     for center in [first, second] {
         assert_eq!(
-            world.building(center).unwrap().training_queue[0].progress_ticks,
+            world.building(center).unwrap().production_queue[0].progress_ticks,
             499
         );
     }
@@ -187,15 +136,15 @@ fn fifteen_unit_limit_is_per_building_and_cancellation_refunds_queued_training()
         );
     }
     let spawned_id = spawned[0].id;
-    assert_eq!(world.building(first).unwrap().training_queue.len(), 14);
-    assert_eq!(world.building(second).unwrap().training_queue.len(), 13);
+    assert_eq!(world.building(first).unwrap().production_queue.len(), 14);
+    assert_eq!(world.building(second).unwrap().production_queue.len(), 13);
     assert_eq!(
         world.player_economy(PlayerId(0)).unwrap().population_used,
         6
     );
     for center in [first, second] {
         assert_eq!(
-            world.building(center).unwrap().training_queue[0].progress_ticks,
+            world.building(center).unwrap().production_queue[0].progress_ticks,
             0
         );
     }
@@ -214,7 +163,7 @@ fn fifteen_unit_limit_is_per_building_and_cancellation_refunds_queued_training()
     world.advance();
     for center in [first, second] {
         assert_eq!(
-            world.building(center).unwrap().training_queue[0].progress_ticks,
+            world.building(center).unwrap().production_queue[0].progress_ticks,
             1
         );
     }

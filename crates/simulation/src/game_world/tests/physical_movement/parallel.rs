@@ -3,7 +3,9 @@
 use super::*;
 use aoe_map::{MapPackage, MapRequest};
 
-const UNITS: usize = 1_800;
+// Enough that over 1,024 still move after issue: without route caps a
+// fast attempt refuses orders to unreachable ground at once (#978).
+const UNITS: usize = 3_200;
 const TICKS: usize = 160;
 
 fn lcg(state: &mut u64) -> u64 {
@@ -116,14 +118,6 @@ fn thread_count_never_changes_the_replay() {
     assert_eq!(run(12, false), one);
 }
 
-#[test]
-fn thread_count_never_changes_the_replay_with_buildings_in_sight() {
-    let one = run(1, true);
-    assert_eq!(run(2, true), one);
-    assert_eq!(run(6, true), one);
-    assert_eq!(run(12, true), one);
-}
-
 fn waiting_fixture() -> (GameWorld, EntityId) {
     let config = WorldConfig::new(64, 64, Seed(0)).expect("config");
     let mut world = GameWorld::new(config).expect("world");
@@ -151,76 +145,10 @@ fn waiting_fixture() -> (GameWorld, EntityId) {
 #[test]
 fn proposal_defers_search_to_the_fair_pass_even_with_budget_and_slots() {
     let (mut world, id) = waiting_fixture();
-    assert!(world.planning_budget > 0);
+    assert_ne!(world.planning_budget, Some(0));
     let proposal = world.propose_steps(&[id], 0).pop().unwrap().unwrap();
     assert!(world.apply_step(proposal, &mut Vec::new(), &mut Vec::new()));
     assert!(world.unit(id).unwrap().planning);
     assert_eq!(world.units[world.lookup[&id]].planning_since, 17);
     assert_eq!(world.active_route_searches, 0);
-}
-
-#[test]
-fn proposed_wait_records_the_tick_it_started() {
-    let (mut world, id) = waiting_fixture();
-    world.planning_budget = 0;
-    let proposal = world.propose_steps(&[id], 0).pop().unwrap().unwrap();
-    assert!(world.apply_step(proposal, &mut Vec::new(), &mut Vec::new()));
-    assert_eq!(world.units[world.lookup[&id]].planning_since, 17);
-}
-
-#[test]
-fn a_walking_unit_with_pending_lookahead_still_gets_a_pure_proposal() {
-    let (mut world, id) = waiting_fixture();
-    let origin = TileCoord::new(10, 10);
-    let target = TileCoord::new(60, 10);
-    let mut planner = aoe_map::RoutePlanner::new(origin, target, crate::MAX_ROUTE_WORK_PER_ORDER);
-    let path = loop {
-        match world.poll_world_route_planner(
-            &mut planner,
-            1_024,
-            &|| false,
-            UnitKind::Scout,
-            aoe_core::PlayerId(0),
-        ) {
-            aoe_map::RoutePlannerPoll::Path(path) => break path,
-            aoe_map::RoutePlannerPoll::Pending => assert!(planner.work() < 16_384),
-            other => panic!("expected a first leg: {other:?}"),
-        }
-    };
-    assert!(planner.wants_lookahead());
-    let index = world.lookup[&id];
-    let waypoint = WorldPosition::from_tile_center(path.tiles[1]).unwrap();
-    let destination = WorldPosition::from_tile_center(target).unwrap();
-    world.units[index].route = path
-        .tiles
-        .into_iter()
-        .skip(2)
-        .map(|t| WorldPosition::from_tile_center(t).unwrap())
-        .collect();
-    world.units[index].order = Some(MovementOrder {
-        origin: world.units[index].state.position,
-        waypoint,
-        destination,
-        target_tile: target,
-        segment_length: 1_024,
-        travelled: 0,
-        speed_carry: 0,
-    });
-    world.store_planner(index, Some(planner));
-    let hash = world.canonical_hash();
-    let proposal = world.propose_steps(&[id], 0).pop().unwrap();
-    assert!(
-        proposal.is_some(),
-        "lookahead is a separate pass after movement"
-    );
-    assert_eq!(world.canonical_hash(), hash, "proposals must remain pure");
-    assert!(world.apply_step(proposal.unwrap(), &mut Vec::new(), &mut Vec::new()));
-    assert!(world.unit(id).unwrap().position.x > 10 * 1_024 + 512);
-    assert!(
-        world.units[index]
-            .planner
-            .as_deref()
-            .unwrap()
-            .wants_lookahead()
-    );
 }

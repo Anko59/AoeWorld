@@ -41,8 +41,7 @@ export const frameSize = (role: Role) => ({
   height: panels[role].bounds[3] * S,
 });
 
-export async function nativeMenu(page: Page, foreign = false) {
-  await gameAssets(page, true);
+export async function nativeMenuArt(page: Page) {
   await page.route("**/asset-pack/**", (route) => {
     const url = route.request().url();
     if (url.endsWith("buildings/interface.json")) {
@@ -95,6 +94,11 @@ export async function nativeMenu(page: Page, foreign = false) {
     }
     return route.fallback();
   });
+}
+
+export async function nativeMenu(page: Page, foreign = false) {
+  await gameAssets(page, true);
+  await nativeMenuArt(page);
   // The foreign fixture holds one villager per player id; player 0 is local.
   if (foreign) await ownersFixture(page);
   else await fiveVillagerFixture(page);

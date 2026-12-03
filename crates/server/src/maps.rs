@@ -1,6 +1,6 @@
 use crate::{AppState, GameplayService, map_jobs, map_store, map_worker, terrain_cache};
 use aoe_core::TileCoord;
-use aoe_map::{CompactChunk, MAP_SCHEMA_VERSION, MapEstimate, MapPackage, MapRequest};
+use aoe_map::{CompactChunk, MAP_GENERATOR_VERSION, MapEstimate, MapPackage, MapRequest};
 use aoe_protocol::ResumeToken;
 use axum::{
     Json,
@@ -13,15 +13,17 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+mod chunks;
+pub(crate) use chunks::terrain_chunk;
+pub(crate) use chunks::{ChunkSource, page_residency};
 mod creation;
 pub(super) use creation::{cancel_job, create_job, estimate, job_status, list_jobs};
 mod height_bounds;
 pub(crate) use height_bounds::height_bounds;
-#[cfg(test)]
-use height_bounds::{HeightBoundsError, package_height_bounds};
 mod minimap;
-pub(crate) use minimap::MinimapCache;
+pub(crate) use minimap::Minimaps;
 use minimap::minimap;
+mod provinces;
 mod reset;
 mod routes;
 pub(super) use reset::reset;
@@ -144,19 +146,25 @@ struct PreviewCell {
     passable: bool,
 }
 
-pub(super) async fn activate(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(request): Json<MapRequest>,
-) -> Result<Json<Activation>, (StatusCode, String)> {
-    require_human_token(&state, &headers).await?;
-    let map_package_directory = state.map_package_directory.clone();
-    let package = tokio::task::spawn_blocking(move || {
-        let package = MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new())
-            .map_err(|error| error.to_string())?;
-        map_store::persist(map_package_directory.as_deref(), &package)
-            .map_err(|error| error.to_string())?;
-        Ok::<_, String>(package)
+pub(crate) async fn prepare_inline_package<T: Send + 'static>(
+    state: &AppState,
+    prepare: impl FnOnce(&(dyn Fn() -> bool + Sync)) -> Result<T, String> + Send + 'static,
+) -> Result<T, (StatusCode, String)> {
+    let slot = state
+        .inline_map_preparation
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "map package preparation is busy".to_owned(),
+            )
+        })?;
+    let (_cancellation_guard, cancelled) = request_cancellation();
+    tokio::task::spawn_blocking(move || {
+        // Keep admission until the worker stops, even if its request is dropped.
+        let _slot = slot;
+        prepare(&|| cancelled.load(Ordering::Acquire))
     })
     .await
     .map_err(|_| {
@@ -165,7 +173,24 @@ pub(super) async fn activate(
             "map creation task failed".to_owned(),
         )
     })?
-    .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    .map_err(|error| (StatusCode::BAD_REQUEST, error))
+}
+
+pub(super) async fn activate(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<MapRequest>,
+) -> Result<Json<Activation>, (StatusCode, String)> {
+    require_human_token(&state, &headers).await?;
+    let directory = state.map_package_directory.clone();
+    let package = prepare_inline_package(&state, move |cancelled| {
+        let package = MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new())
+            .map_err(|error| error.to_string())?;
+        map_store::persist_cancelled(directory.as_deref(), &package, cancelled)
+            .map_err(|error| error.to_string())?;
+        Ok(package)
+    })
+    .await?;
     activate_completed(state, package).await
 }
 
@@ -367,96 +392,14 @@ pub(super) async fn chunk(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<CompactChunk>, StatusCode> {
-    let cache_key = terrain_cache::Key {
-        content_hash: content_hash.clone(),
-        x,
-        y,
-    };
-    if let Some(chunk) = state.terrain_cache.lock().await.get(&cache_key) {
-        return Ok(Json(chunk));
-    }
+    let cache_key = terrain_cache::Key { content_hash, x, y };
     let gameplay = state.gameplay.read().await.clone();
-    if let Some(chunk) = gameplay.initial_terrain_chunk(&cache_key) {
-        return Ok(Json(chunk));
-    }
     let human = match controller_token(&headers) {
         Some(token) => gameplay.is_human_token(token),
         None => false,
     };
-    let package = state
-        .map_packages
-        .read()
-        .await
-        .get(&content_hash)
-        .cloned()
-        .ok_or(StatusCode::NOT_FOUND)?;
-    let chunks =
-        i32::try_from(package.chunk_count_per_side()).map_err(|_| StatusCode::NOT_FOUND)?;
-    if x < 0 || y < 0 || x >= chunks || y >= chunks {
-        return Err(StatusCode::NOT_FOUND);
-    }
-    let (_cancellation_guard, cancelled) = request_cancellation();
-    let provider = page_residency(&state, &package, cancelled.clone())
-        .await
-        .map_err(|_| StatusCode::NOT_FOUND)?;
-    let chunk = gameplay
-        .prepare_terrain(human, move || {
-            let generator = if let Some(provider) = provider {
-                package
-                    .generator_with_page_provider(provider)
-                    .map_err(|_| StatusCode::NOT_FOUND)?
-            } else {
-                package.generator()
-            };
-            let scene = generator
-                .landscape_chunk_with_cancel(x, y, &|| cancelled.load(Ordering::Acquire))
-                .map_err(|_| StatusCode::NOT_FOUND)?;
-            CompactChunk::encode(&scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
-        })
-        .await
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
-    state
-        .terrain_cache
-        .lock()
-        .await
-        .insert(cache_key, chunk.clone());
-    Ok(Json(chunk))
+    terrain_chunk(&state, cache_key, human).await.map(Json)
 }
 
-pub(crate) async fn page_residency(
-    state: &AppState,
-    package: &MapPackage,
-    cancelled: Arc<AtomicBool>,
-) -> Result<Option<Arc<map_store::PageResidency>>, (StatusCode, String)> {
-    if package.environment.samples_per_axis == 0 {
-        return Ok(None);
-    }
-    let hash = package.content_hash_hex();
-    let mut providers = state.page_residencies.write().await;
-    if let Some(provider) = providers.get(&hash) {
-        return Ok(Some(provider));
-    }
-    let directory = state.map_package_directory.clone().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "prepared map package storage is not configured".to_owned(),
-    ))?;
-    let package_copy = package.clone();
-    let provider = tokio::task::spawn_blocking(move || {
-        map_store::PageResidency::open(&directory, &package_copy, &|| {
-            cancelled.load(Ordering::Acquire)
-        })
-        .map_err(|error| error.to_string())
-    })
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "map page index task failed".to_owned(),
-        )
-    })?
-    .map_err(|error| (StatusCode::NOT_FOUND, error))?;
-    providers.insert(hash, provider.clone());
-    Ok(Some(provider))
-}
 #[cfg(test)]
 mod tests;

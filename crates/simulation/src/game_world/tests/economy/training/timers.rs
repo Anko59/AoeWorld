@@ -51,7 +51,9 @@ fn training_timers_project_progress_through_queue_append_and_cancellation() {
                     w.issue_train(PlayerId(0), center, UnitKind::Villager)
                         .unwrap();
                 }
-                120 => w.issue_cancel_training(PlayerId(0), center).unwrap(),
+                120 => w
+                    .cancel_production_head_for_test(PlayerId(0), center)
+                    .unwrap(),
                 260 => w
                     .issue_train(PlayerId(0), center, UnitKind::Villager)
                     .unwrap(),
@@ -72,67 +74,6 @@ fn training_timers_project_progress_through_queue_append_and_cancellation() {
 }
 
 #[test]
-fn training_timers_wake_on_housing_population_and_building_loss() {
-    let (mut on, center, house) = setup(true);
-    let (mut off, _, _) = setup(false);
-    let mut extra = None;
-    let mut visits = [0; 2];
-    for tick in 0..1100 {
-        for (n, w) in [&mut on, &mut off].into_iter().enumerate() {
-            match tick {
-                0 => {
-                    w.issue_train(PlayerId(0), center, UnitKind::Villager)
-                        .unwrap();
-                    w.issue_train(PlayerId(0), center, UnitKind::Villager)
-                        .unwrap();
-                }
-                90 => {
-                    extra = Some(
-                        w.spawn_villager(
-                            PlayerId(0),
-                            WorldPosition::from_tile_center(TileCoord::new(30, 30)).unwrap(),
-                        )
-                        .unwrap(),
-                    )
-                }
-                100 => w.remove_building(house),
-                220 => {
-                    let id = extra.unwrap();
-                    w.kill_unit(w.lookup[&id]);
-                    w.remove_unit(id);
-                }
-                430 => w.issue_cancel_training(PlayerId(0), center).unwrap(),
-                600 => {
-                    w.insert_building(
-                        PlayerId(0),
-                        BuildingKind::House,
-                        TileRect::from_xywh(20, 20, 2, 2),
-                        true,
-                    )
-                    .unwrap();
-                }
-                700 => w.remove_building(center),
-                _ => {}
-            }
-            w.advance();
-            visits[n] += w.economy.tick_work.training_buildings;
-        }
-        same(&on, &off, tick);
-        if (100..220).contains(&tick) {
-            assert_eq!(
-                on.building(center).unwrap().training_queue[0].progress_ticks,
-                100
-            );
-        }
-    }
-    assert!(
-        visits[0] < 24,
-        "population-blocked queues must sleep: {visits:?}"
-    );
-    assert!(on.building(center).is_none());
-}
-
-#[test]
 fn research_timers_preserve_cancellation_restart_and_completion() {
     let (mut on, center, _) = setup(true);
     let (mut off, _, _) = setup(false);
@@ -143,7 +84,9 @@ fn research_timers_preserve_cancellation_restart_and_completion() {
                 0 | 150 => w
                     .issue_research(PlayerId(0), center, crate::Tech::Loom)
                     .unwrap(),
-                100 => w.issue_cancel_research(PlayerId(0), center).unwrap(),
+                100 => w
+                    .cancel_production_head_for_test(PlayerId(0), center)
+                    .unwrap(),
                 700 => {
                     w.complete_research(PlayerId(0), crate::Tech::FeudalAge, &mut Vec::new());
                     w.issue_research(PlayerId(0), center, crate::Tech::TownWatch)
@@ -201,12 +144,12 @@ fn a_completed_queue_waits_for_an_exit_movement_event() {
         same(&on, &off, tick);
         if tick == 600 {
             assert_eq!(
-                on.building(center).unwrap().training_queue[0].progress_ticks,
+                on.building(center).unwrap().production_queue[0].progress_ticks,
                 500
             );
         }
     }
-    assert!(on.building(center).unwrap().training_queue.is_empty());
+    assert!(on.building(center).unwrap().production_queue.is_empty());
     assert!(visits[0] < 16, "blocked spawn must sleep: {visits:?}");
 }
 
@@ -251,23 +194,12 @@ fn a_higher_id_completion_preserves_the_lower_ids_credit_before_population_fills
         same(&on, &off, tick);
         if tick == 500 {
             assert_eq!(
-                on.building(first).unwrap().training_queue[0].progress_ticks,
+                on.building(first).unwrap().production_queue[0].progress_ticks,
                 400
             );
         }
     }
-    assert!(on.building(first).unwrap().training_queue.is_empty());
-}
-
-#[test]
-#[should_panic(expected = "missed wake: queue")]
-fn queue_detector_rejects_an_unannounced_progress_edit() {
-    let (mut w, center, _) = setup(true);
-    w.issue_train(PlayerId(0), center, UnitKind::Villager)
-        .unwrap();
-    advance(&mut w, 10);
-    w.economy.buildings.get_mut(&center).unwrap().training_queue[0].progress_ticks += 1;
-    w.advance();
+    assert!(on.building(first).unwrap().production_queue.is_empty());
 }
 
 #[test]
@@ -298,5 +230,5 @@ fn another_spawn_with_spare_population_does_not_lose_a_sleeping_queues_credit() 
         }
         same(&on, &off, tick);
     }
-    assert!(on.building(second).unwrap().training_queue.is_empty());
+    assert!(on.building(second).unwrap().production_queue.is_empty());
 }

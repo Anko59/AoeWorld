@@ -3,6 +3,8 @@ use crate::{BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
 use std::collections::BTreeSet;
 
+mod view;
+
 /// The domain's buildings: one sweep of the player's buildings when the
 /// domain starts or its zone changes, then kept by events (a new building is
 /// added when placed, a removed one drops out when read), never re-swept on
@@ -35,8 +37,6 @@ pub(super) struct Snapshot {
     pub farm_first: bool,
     /// Only reused within this authoritative pass; accepted jobs retain state.
     pub offers: [Vec<aoe_map::ResourceNode>; 4],
-    /// Exhausted ore probes are shared by workers for this pass only.
-    pub ore_misses: [bool; 4],
     /// Per-visit memos of the job search, dropped whenever a job is given
     /// (`forget_jobs`): builders per building, idle unloaded villagers with
     /// their tiles, and the starting-village rule.
@@ -51,8 +51,12 @@ pub(super) struct Snapshot {
 fn steward_reads(kind: BuildingKind) -> bool {
     matches!(
         kind,
-        BuildingKind::House | BuildingKind::Farm | BuildingKind::Dock
+        BuildingKind::House | BuildingKind::Farm | BuildingKind::Dock | BuildingKind::FishTrap
     ) || kind.rules().accepts.iter().any(|&accepts| accepts)
+}
+
+fn coastal(kind: BuildingKind) -> bool {
+    matches!(kind, BuildingKind::Dock | BuildingKind::FishTrap)
 }
 
 impl Snapshot {
@@ -76,207 +80,18 @@ impl GameWorld {
             return;
         }
         for home in self.economy.steward_homes.values_mut() {
-            if home.player == player && home.covers(footprint, 0) {
+            if home.player == player
+                && if coastal(kind) {
+                    home.covers_shore(footprint, 0)
+                } else {
+                    home.covers(footprint, 0)
+                }
+            {
                 home.building_scan.known.insert(id);
             }
         }
     }
 
-    /// Spatial buckets only, with a retained position when crowds exceed the
-    /// scan bound. A partial census never authorizes villager production.
-    pub(super) fn steward_snapshot(
-        &mut self,
-        id: EntityId,
-        work: &mut StewardWork,
-    ) -> Option<Snapshot> {
-        self.steward_ensure_regions(id);
-        // The snapshot's copy of the domain leaves behind every per-worker
-        // record no pass reads from it (members, workers, retries, tenure,
-        // held jobs, stalls) and the building sweep, which is worked on in
-        // place: a visit copies a few fields, not the domain's collections.
-        let live = self.economy.steward_homes.get_mut(&id)?;
-        let kept = (
-            std::mem::take(&mut live.members),
-            std::mem::take(&mut live.workers),
-            std::mem::take(&mut live.unemployed),
-            std::mem::take(&mut live.assigned_at),
-            std::mem::take(&mut live.held_jobs),
-            std::mem::take(&mut live.stalls),
-            std::mem::take(&mut live.building_scan),
-        );
-        let home = live.clone();
-        let live = self.economy.steward_homes.get_mut(&id)?;
-        let mut scan;
-        (
-            live.members,
-            live.workers,
-            live.unemployed,
-            live.assigned_at,
-            live.held_jobs,
-            live.stalls,
-            scan,
-        ) = kept;
-        let Some(player) = home
-            .town_center
-            .and_then(|c| self.building(c))
-            .map(|b| b.player)
-        else {
-            self.economy.steward_homes.get_mut(&id)?.building_scan = scan;
-            return None;
-        };
-        // One census sweep after activation or a zone change; afterwards the
-        // member list is kept by events and no visit walks the box again.
-        let span = self.steward_span("steward_census");
-        let complete_units = home.census_done || self.steward_census(id, &home, player, work);
-        drop(span);
-        let span = self.steward_span("steward_members_copy");
-        let mut units = Vec::new();
-        let mut boats = Vec::new();
-        let mut gone = Vec::new();
-        for &member in &self.economy.steward_homes[&id].members {
-            match self.unit(member) {
-                // Membership follows every tile change and zone change, so
-                // a member stands on this domain's ground: no lookup again.
-                Some(u) if u.player == player && u.hp > 0 && !self.embarked(u.id) => {
-                    if u.kind == UnitKind::FishingShip {
-                        boats.push(u);
-                    } else {
-                        units.push(u);
-                    }
-                }
-                _ => gone.push(member),
-            }
-        }
-        for member in gone {
-            self.steward_set_member(member, None, None);
-        }
-        units.sort_unstable_by_key(|u| u.id);
-        boats.sort_unstable_by_key(|u| u.id);
-        let covers = |b: &crate::GameBuilding| {
-            if b.kind == BuildingKind::Dock {
-                home.covers_shore(b.footprint, 0)
-            } else {
-                home.covers(b.footprint, 0)
-            }
-        };
-        drop(span);
-        let span = self.steward_span("steward_building_sweep");
-        if !scan.swept {
-            let cursor = scan.after;
-            let first_kind = cursor.map_or(BuildingKind::TownCenter, |(kind, _)| kind);
-            let mut candidates = self
-                .economy
-                .dropoffs
-                .range((player, first_kind)..=(player, BuildingKind::Road))
-                // Walls, roads, towers and military buildings are never read.
-                .filter(|((_, kind), _)| steward_reads(*kind))
-                .flat_map(|((_, kind), ids)| {
-                    let start = cursor
-                        .filter(|(previous, _)| previous == kind)
-                        .map_or(0, |(_, id)| {
-                            ids.partition_point(|candidate| *candidate <= id)
-                        });
-                    ids[start..].iter().map(move |id| (*kind, *id))
-                })
-                .peekable();
-            let batch: Vec<_> = candidates
-                .by_ref()
-                .take(STEWARD_RULES.building_visits_per_domain)
-                .collect();
-            let finished = candidates.peek().is_none();
-            for (kind, id) in batch {
-                work.building_visits += 1;
-                scan.after = Some((kind, id));
-                if self.economy.buildings.get(&id).is_some_and(covers) {
-                    scan.known.insert(id);
-                }
-            }
-            if finished {
-                scan.after = None;
-                scan.swept = true;
-            }
-        }
-        // Read current state, not stale queue/garrison copies from prior slices.
-        // Ownership, place, garrison and queue lengths are read from the
-        // stored building, which is brought up to the phase clock and copied.
-        // Only the kinds a pass reads are known: villagers garrisoned in a
-        // tower or castle do not count towards the domain's villagers.
-        drop(span);
-        let span = self.steward_span("steward_building_copy");
-        let stored = &self.economy.buildings;
-        // Docks are owned by distance to the rival centres, not by the zone,
-        // so only they are rechecked while the zone stays put (#978).
-        let same_zone = scan
-            .zone
-            .as_ref()
-            .zip(home.regions.as_ref())
-            .is_some_and(|(seen, now)| std::sync::Arc::ptr_eq(seen, now));
-        scan.known.retain(|id| {
-            stored.get(id).is_some_and(|b| {
-                b.player == player && ((same_zone && b.kind != BuildingKind::Dock) || covers(b))
-            })
-        });
-        scan.zone = home.regions.clone();
-        let mut buildings = Vec::new();
-        let mut garrisoned = 0;
-        for id in &scan.known {
-            let Some(b) = stored.get(id) else { continue };
-            garrisoned += b
-                .garrison
-                .iter()
-                .filter(|g| g.unit.kind == UnitKind::Villager && g.unit.hp > 0)
-                .count();
-            if steward_reads(b.kind)
-                && let Some(b) = self.building(*id)
-            {
-                buildings.push(b.into_owned());
-            }
-        }
-        drop(span);
-        let complete_buildings = scan.swept;
-        if let Some(h) = self.economy.steward_homes.get_mut(&id) {
-            h.building_scan = scan;
-        }
-        let queued = buildings
-            .iter()
-            .flat_map(|b| &b.training_queue)
-            .filter(|entry| entry.kind == UnitKind::Villager)
-            .count();
-        let villagers = units.len() + garrisoned;
-        // Pending population is player-wide and changes while a census runs.
-        let global_queued = self
-            .economy
-            .active_training
-            .iter()
-            .filter_map(|id| stored.get(id))
-            .filter(|b| b.player == player)
-            .map(|b| b.training_queue.len())
-            .sum();
-        buildings.sort_unstable_by_key(|b| b.id);
-        Some(Snapshot {
-            steward: id,
-            home,
-            player,
-            units,
-            boats,
-            buildings,
-            complete: complete_units && complete_buildings,
-            villagers,
-            queued,
-            global_queued,
-            avoid: None,
-            farm_first: false,
-            offers: Default::default(),
-            ore_misses: [false; 4],
-            attendance: None,
-            helpers: None,
-            starting_village: None,
-            offer: None,
-        })
-    }
-}
-
-impl GameWorld {
     /// Continues this domain's census sweep of its box (bounded per visit);
     /// every owned villager and boat it meets becomes a member. True when the
     /// sweep has finished.
@@ -437,13 +252,4 @@ impl GameWorld {
 }
 
 #[cfg(test)]
-impl GameWorld {
-    /// Test hook: the buildings a Steward's domain currently knows.
-    pub(crate) fn steward_known_buildings(&self, id: EntityId) -> Vec<EntityId> {
-        self.economy
-            .steward_homes
-            .get(&id)
-            .map(|h| h.building_scan.known.iter().copied().collect())
-            .unwrap_or_default()
-    }
-}
+impl GameWorld {}

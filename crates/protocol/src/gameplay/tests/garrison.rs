@@ -98,15 +98,16 @@ fn steward_queue_and_garrison_roundtrip_and_other_buildings_reject_training() {
         max_hp: 4800,
         los: 11,
         food_remaining: None,
-        training_queue: vec![TrainingState {
-            kind: UnitKind::Steward,
+        production_queue: vec![ProductionState {
+            id: 1,
+            kind: ProductionKind::Unit(UnitKind::Steward),
             progress_ticks: 1,
             total_ticks: 1200,
         }],
-        research: None,
+
         last_hit: None,
         age: Age::Castle,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: vec![],
@@ -136,7 +137,7 @@ fn steward_queue_and_garrison_roundtrip_and_other_buildings_reject_training() {
     other.kind = BuildingKind::Castle;
     assert!(encode_server(&message(other)).is_err());
     let mut occupied = castle;
-    occupied.training_queue.clear();
+    occupied.production_queue.clear();
     occupied.garrison.push(GarrisonUnitState {
         id: EntityId(9),
         kind: UnitKind::Steward,

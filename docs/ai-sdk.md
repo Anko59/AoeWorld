@@ -157,18 +157,44 @@ python -m aoe_ai match --url http://127.0.0.1:9000 --admin-token change-me-01234
 
 ## Skirmish from the browser
 
-The setup screen's **Opponents** setting (0 to 99) plays a match against the
-example AI without any command line. `make dev` builds the wheel, installs it
-into `target/dev-ai/site` and runs the server in the SDK image with
-`AOE_AI_COMMAND="python3 -m aoe_ai host"`. After the map job, the browser calls
-`POST /skirmish {"map_hash", "opponents"}` (controller token): the server
-builds the match (slot 0 human, the rest AI, standard starts), swaps it in and starts one host process per 13 AI slots, handing each
-its tokens on stdin. `GET /skirmish` reports the phase (`opening_map`,
-`placing_villages`, `starting_ai`, `connecting_ai`, `ready`, `failed`,
-`cancelled`, `stopped`) with measured counts. The hosts are killed by
-`POST /skirmish/stop` (Cancel, Quit to Main Menu), when another match or map
-replaces this one, when they exit, or when nobody has held the human seat
-for five minutes.
+The setup screen's **Opponents** setting (0 to 99) plays a match against the AI without any command
+line; by default the server plays the AI slots itself (`AOE_AI_RUNTIME`, below). For `python`, `make dev`
+installs the wheel into `target/dev-ai/site` and runs the server in the SDK image with
+`AOE_AI_COMMAND="python3 -m aoe_ai host"`. After the map job, the browser calls `POST /skirmish
+{"map_hash", "opponents"}` (controller token): the server builds the match (slot 0 human, the rest AI,
+standard starts), swaps it in and seats the Rust AI, or starts one Python host per 13 AI slots. `GET /skirmish`
+reports the phase (`opening_map`, `placing_villages`, `starting_ai`, `connecting_ai`, `ready`,
+`failed`, `cancelled`, `stopped`) with measured counts. The hosts are killed by
+`POST /skirmish/stop` (Cancel, Quit to Main Menu), when another match or map replaces this one,
+when they exit, or when nobody has held the human seat for five minutes.
+
+`AOE_AI_RUNTIME=rust|python` (default `rust`) picks where AI seats play (skirmish, `POST /match`,
+`AOE_ARENA=1` arena). In a live match, `rust` plays every AI slot on a dedicated,
+bounded pool. Each seat consumes the latest delivered fog-filtered view
+through its `aoe_sdk::Mirror` and submits orders through socket dispatch. The
+simulation applies the ready orders at intake and never joins a brain or awaits
+its terrain warm-ups. Live order arrival can vary. A recording captures the
+applied orders and their ticks so replay can reproduce the game. The arena and
+the headless game score step Rust seats explicitly for repeatable comparisons.
+`python` uses the hosts above. `make ai-compare` plays each seed with both, and
+`make scale-match SCALE_MATCH_ARGS="--ai python"` uses Python.
+
+Rust seats check visible threats around their Town Centers on every decision
+and check other occupied sites on a short cadence. A single scout draws a
+local interceptor. A push recalls available military. Spare troops can intercept
+a visible raider at another Town Center before joining that recall. Villagers
+under fire or near an outmatched defence take reachable shelter or move away
+from the attackers. An occupied Town Center and nearby towers use the normal
+building fire rules. An outmatched seat asks an ally to defend the threatened site.
+After eight seconds without local contact, the surviving army can retaliate
+against the raiding player if it can see the last contact tile or saw it clear
+during the hold. A renewed raid clears that confirmation. The game score counts
+counter-attacks when their first offensive order is issued.
+Returning from shelter does not replay the villager's earlier damage event.
+
+For the in-game raid demonstration, POST `/maps/reset?scenario=ai-raid` and
+open `/?play=1#x=138&y=103&zoom=.65`. The match starts paused. Resume to see
+the Rust seat defend its village and march on the raiding player's Town Center.
 
 ```sh
 AOE_PRESET_MAPS=qa/skirmish-presets.json DEV_PORT=8097 make dev   # France prepared at boot
@@ -240,6 +266,9 @@ reserve and waiting for the server's count before adding another entry.
   and buildings so a bot pays only for what it can act on. When their spread
   exceeds the window, it centers on the living army's mean position: centering
   halfway between home and a distant army would hide the army's opponents.
+  Rust AI views also include fog-visible hostile units within the defence
+  radius of each completed Town Center. Terrain, fog and wildlife follow the
+  subscribed region.
 * **Rules tables.** `trainable(building)` lists the roster. `training_options(building, age, researched)`
   applies current age, prerequisites and unit-line upgrades. `unit_profile(kind)` gives the
   base line, age and combat roles. `unit_counter_bonus` and `unit_building_bonus` give
@@ -248,9 +277,10 @@ reserve and waiting for the server's count before adding another entry.
   `build_seconds`, `building_size` and `building_requires` give construction rules.
 
 `world.land_route(x, y, tx, ty)` searches explored terrain and ignores temporary occupancy.
-`None` means unknown, disconnected or beyond the query bound. Rivers, cliff edges and blocked
-diagonals remain barriers. `world.land_frontier(x, y, tx, ty)` finds a reachable tile toward
-the goal. `world.land_known(x, y)` checks for exact route endpoint data without searching.
+`None` means the exact explored terrain does not prove a connection. Rivers, cliff edges and
+blocked diagonals remain barriers. `world.land_frontier(x, y, tx, ty)` finds the nearest
+reachable tile toward the goal. `world.land_known(x, y)` checks for exact endpoint data.
+Rust callers can use `World::land_reachable` to check a connection without building a path.
 `client.focus_view((x, y))` centers a bounded subscription on a tile, and `client.focus_view()`
 restores the connection's original view policy. The example AI briefly surveys large idle
 settlements to learn exact terrain for jobs while the army is away.
@@ -275,7 +305,7 @@ until_tick=None, max_decisions=None) -> RunSummary`, `world`, `closed`, `close_r
 `close()`, and the orders `move(unit, x, y)`, `stop(unit)`, `gather(unit, resource_id)`,
 `build(builders, kind, x, y)`, `build_wall(builders, x1, y1, x2, y2, kind=PALISADE_WALL)`,
 `construct(builders, building)`, `cancel_construction(b)`, `farm(unit, farm)`, `train(building, kind)`,
-`cancel_training(b)`, `research(building, tech)`, `cancel_research(b)`, `attack(unit, target)`,
+`research(building, tech)`, [`cancel_production(building, entry_id, batch=False)`](economy.md#production-queue), `attack(unit, target)`,
 `hunt(units, animal)`, `market_buy(building, resource)`, `market_sell(...)`, and
 `market_trade(building, resource, buy, lots)` (100 units per lot, priced consecutively).
 
@@ -284,7 +314,8 @@ until_tick=None, max_decisions=None) -> RunSummary`, `world`, `closed`, `close_r
 `my_buildings(kind, complete_only)`, `known_enemy_buildings()`, `building(id)`,
 `town_center()`, `unfinished_buildings()`, `animals()`, `resources(kind)`,
 `nearest_resource(kind, x, y)`, `visibility(x, y)`, `passable(x, y)`,
-`find_build_site(kind, x, y, max_radius, gap)`.
+`find_build_site(kind, x, y, max_radius, gap, avoid)`; `avoid` lists top-left tiles
+the server refused, which are never returned.
 
 `Unit`, `Building`, `ResourceNode`, `Animal`, `Economy` (stockpile, population,
 `age`, `researched`, market prices, `can_afford`) and `Event` are read-only
@@ -372,9 +403,9 @@ Tunables are in `config.py`. `python -m aoe_ai --help` lists the launcher modes.
 ### The standard start
 
 Every village of a match starts like the Arabia start of Age of Empires II:
-Town Center, 3 villagers and a scout, 8 sheep, 7 berry bushes, 7 gold and 5
-stone nodes, 12 trees (topped up beside the natural ones), 2 boar, 4 deer and a
-wolf, placed by the simulation's deterministic starting kit
+Town Center, 3 villagers and a scout, 7–8 sheep, 7 berry bushes, 7 gold and 5
+stone nodes, 12 trees (topped up beside the natural ones), 3–4 boar, 4–6 deer
+and a wolf, placed by the simulation's deterministic starting kit
 ([economy](economy.md), [wildlife](economy.md#wildlife-and-hunting)). The
 official guide lists, per player, 8 herdables, 3 forests, 6 fruit bushes, 2
 aggressive and 4 wild hunt, 7 tiles of gold and 5 of stone
@@ -416,8 +447,7 @@ attacker. These are SDK observations, not privileged simulation state.
 `ai/tests/test_full_game.py` plays seeds 1-5 on a 300-tile flat map, two bots, up
 to 30 game minutes, and requires per bot: Feudal Age, at least ten soldiers at
 once (`SOLDIERS`) and, per match, one landed blow (an enemy's health fell with
-our soldiers within 12 tiles). `sdk-python-test`, which blocks `ci` and
-`nightly`, runs it because all five seeds passed on the revision that
+our soldiers within 12 tiles). `sdk-python-test`, which blocks `ci`, runs it because all five seeds passed on the revision that
 introduced it (development machine, shared, so wall times only indicate):
 
 | seed | Feudal minute (bot 0 / 1) | army peak (0 / 1) | blows landed (0 / 1) | wall |
@@ -443,58 +473,19 @@ could never kill (now stood down after 40 s without progress). The Feudal time
 on a flat map show neither finished RTS performance nor dedicated-hardware
 qualification.
 
-`python -m aoe_ai host --tokens-file` plays many existing slots in one process and writes a
-JSON report with per-bot drop and rejoin counters (the scale harness uses it).
+`python -m aoe_ai host --tokens-file` plays many existing slots in one process and
+writes a JSON report with per-bot drop and rejoin counters (the scale harness uses it).
 
 ## Tests and commands
 
-* `make sdk-python` builds the wheel (`target/wheels`); `make sdk-python-test`
-  builds the server and a wheel, then runs `pytest` for the bindings and the
-  example AI against a local server. Both run in the pinned
-  `aoeworld/sdk-python` image (`docker/sdk-python.Dockerfile`).
-* `cargo test -p aoe-sdk` (through `make test-unit`) tests the model, orders and
-  two bots on a local server; `crates/server/tests/slots.rs` and
-  `match_http.rs` test slot isolation, per-slot fog and `POST /match`.
+* `make sdk-python` builds the wheel (`target/wheels`); `make sdk-python-test` builds the server
+  and a wheel, then runs `pytest` for the bindings and the example AI against a local server.
+  Both run in the pinned `aoeworld/sdk-python` image (`docker/sdk-python.Dockerfile`).
+* `cargo test -p aoe-sdk` (through `make test-unit`) tests the model, orders and two bots on a
+  local server; `crates/server/tests/slots.rs` and `match_http.rs` test slot isolation,
+  per-slot fog and `POST /match`.
 
 ## Scale: one human and 99 AIs
 
-Design: a compact binary protocol (postcard, no JSON on the hot path); an
-interest-limited view per connection (own units always, foreign units, fog and
-wildlife only in the bot's window); per-player vision revisions and per-viewer
-economy and building views built once per tick; idle `Tick` messages dropped
-for AI slots (a heartbeat every half second); AI fog views at most once a
-second; one Rust runtime with two network threads for every connection of a
-Python process; `Fleet.wait` serving all bots from one Python thread. Capacities
-are sized per seat: 8,192 buildings and 65,536 gatherer, builder, hunter and projectile
-slots per seat ([capacities](scale/capacity.md)). A refused
-order says why: `REJECTED_WORLD_LIMIT` when a world capacity is reached,
-`REJECTED_ORDER_TOO_LARGE` for an oversized group or wall, and
-`REJECTED_QUEUE_FULL` only for a full order queue.
-
-Measured on the development machine (12 cores, shared with other work, release
-server, flat 900-tile map, `aoe-ai` bots at 2 decisions a second, one Python
-process):
-
-| | 30 AI + passive | 99 AI + 1 human slot, playing |
-| --- | --- | --- |
-| match creation (`POST /match`) | 28 s | 76-98 s |
-| all bots connected | under 1 s | 2.5-3.9 s |
-| server CPU for the sessions alone | 0.05 core, no missed ticks | |
-| 60 game seconds | | 91 s wall, server 1.0 core, Python 0.29 core |
-| errors, closed connections | | 0 |
-
-Reading it honestly: connecting and serving 100 slots is cheap (the networking
-layer is not the bottleneck: 30 connected passive clients cost 0.05 core), but
-with 99 AIs issuing orders the single-threaded simulation tick did not keep
-20 Hz here (619 missed deadlines in 1,200 ticks, 0.66x real time); that cost is
-movement planning and gathering, which the simulation-scale work owns. Match
-creation spends about a second per village on site certification. The run
-covers a young economy (about four villagers each), so it demonstrates
-capacity and connection handling, not finished RTS performance or dedicated
-hardware qualification. Ad hoc scripts produced the numbers; they are
-not a gate.
-
-Limits: capacities and design are for 100 players; larger matches need larger
-maps (about 40x40 tiles per player) and a faster simulation tick. See
-[architecture](architecture.md) for the server and [performance](performance.md)
-for what is gated.
+See [AI SDK session scaling](scale/sdk-sessions.md) for the socket design and
+the original 99-seat measurements.

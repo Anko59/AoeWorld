@@ -1,0 +1,10 @@
+#civilisation-setup { margin-top: 18px; color: #f3dfb5; }
+.civilisation-choice {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+  width: 100%; min-height: 46px; margin: 5px 0;
+  text-align: left; font-weight: 650;
+  --civilisation-emblem-size: 40px;
+}
+#opponent-civilisations summary { cursor: pointer; }
+#opponent-civilisation-rows { margin-top: 7px; padding: 2px 6px; overflow: auto; max-height: 220px; }
+.opponent-civilisation { margin-bottom: 8px; font-size: 13px; }

@@ -2,7 +2,7 @@
 //! whose effect is applied on completion. Work per tick is bounded by the
 //! building count (`WorldLimits::buildings`); only buildings that research are
 //! touched.
-use super::{EconomyError, GameWorld, UnitKind};
+use super::{EconomyError, GameWorld, ProductionKind, UnitCost, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId};
 
 mod castle;
@@ -20,7 +20,7 @@ mod upgrades;
 
 pub use content::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 #[cfg(any(not(target_arch = "wasm32"), feature = "content-source"))]
-pub use content::{browser_content, browser_research_tooltips};
+pub use content::{browser_content, browser_content_for, browser_research_tooltips};
 
 pub use effects::villager_capacity;
 pub(crate) use effects::{carry_capacity, villager_speed_percent};
@@ -29,21 +29,13 @@ pub use generic_effects::{
     training_speed_percent, tribute_fee_permyriad,
 };
 pub(crate) use generic_effects::{
-    building_armour_bonus, tower_attack, unit_hp_bonus, unit_speed_percent,
+    building_armour_bonus, building_hp_from_base, tower_attack, unit_hp_bonus, unit_speed_percent,
 };
 pub use rule_effect::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
 pub use table::{
     Age, FEUDAL_BUILDINGS, TECH_RULES, Tech, TechEffect, TechMask, TechRequirement, TechRules,
     TechTarget,
 };
-
-/// The technology a building is researching, in game ticks.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct ResearchEntry {
-    pub tech: Tech,
-    pub progress_ticks: u64,
-    pub total_ticks: u64,
-}
 
 impl GameWorld {
     pub(crate) fn require_age(&self, player: PlayerId, age: Age) -> Result<(), EconomyError> {
@@ -64,15 +56,23 @@ impl GameWorld {
             .is_some_and(|state| state.researched & tech.bit() != 0)
     }
 
-    /// Queue `tech` at `building`. The cost is paid now; the building does
-    /// nothing else (no training) until the research ends or is cancelled.
+    /// Pay for a technology and append it to the building's production queue.
     pub fn issue_research(
         &mut self,
         player: PlayerId,
         building: EntityId,
         tech: Tech,
     ) -> Result<(), EconomyError> {
+        let imported = self
+            .civilisation_rules(player)
+            .and_then(|r| r.imported_research(tech));
+        if tech.is_imported() && imported.is_none() {
+            return Err(EconomyError::NotResearchable);
+        }
         let rules = tech.rules();
+        let site_kind = imported.map_or(rules.building, |row| row.site);
+        let age = imported.map_or(rules.age, |row| row.age);
+        let requires = imported.map_or(rules.requires, |_| TechRequirement::None);
         let site = self
             .economy
             .buildings
@@ -84,84 +84,66 @@ impl GameWorld {
         if !site.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if site.kind != rules.building {
+        if site.kind != site_kind
+            || self
+                .civilisation_rules(player)
+                .is_some_and(|rules| !rules.tech_available(tech))
+        {
             return Err(EconomyError::NotResearchable);
         }
         if self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
-        self.require_age(player, rules.age)?;
-        let busy = site.research.is_some() || !site.training_queue.is_empty();
-        let duplicate = self
+        self.require_age(player, age)?;
+        if self
             .economy
-            .active_research
-            .iter()
-            .filter_map(|id| self.economy.buildings.get(id))
-            .any(|b| b.player == player && b.research.is_some_and(|r| r.tech == tech));
-        if busy || duplicate {
+            .queued_technologies
+            .contains(&(player, tech as u8))
+        {
             return Err(EconomyError::ResearchBusy);
         }
-        if !self.requirement_met(player, rules.requires) {
+        if site.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
+            return Err(EconomyError::TrainingQueueFull);
+        }
+        let baseline = self.research_baseline(player, tech);
+        let meets_requirement = baseline.requirement.map_or_else(
+            || self.requirement_met(player, requires),
+            |requires| {
+                let researched = self
+                    .player_economy(player)
+                    .map_or(0, |state| state.researched);
+                (researched & requires.technologies).count_ones() >= u32::from(requires.required)
+            },
+        );
+        if !meets_requirement
+            || (matches!(requires, TechRequirement::BuildingKinds { .. })
+                && !self.requirement_met(player, requires))
+        {
             return Err(EconomyError::TechRequirementMissing);
         }
-        let state = self
-            .economy
-            .players
-            .get_mut(&player)
-            .ok_or(EconomyError::NotOwner)?;
-        let stock = &mut state.stockpile;
-        let need = rules.cost;
-        if stock.food < need.food
-            || stock.wood < need.wood
-            || stock.gold < need.gold
-            || stock.stone < need.stone
-        {
-            return Err(EconomyError::InsufficientResources);
-        }
-        stock.food -= need.food;
-        stock.wood -= need.wood;
-        stock.gold -= need.gold;
-        stock.stone -= need.stone;
-        let total_ticks = u64::from(self.config.tick_hz) * u64::from(rules.seconds);
-        if let Some(site) = self.building_mut(building) {
-            site.research = Some(ResearchEntry {
-                tech,
-                progress_ticks: 0,
-                total_ticks,
-            });
-            self.economy.active_research.insert(building);
-            self.economy.queues.research.awake.insert(building);
-        }
-        Ok(())
-    }
-
-    /// Cancel the active research and refund all of its cost. Cancelling an
-    /// idle building changes nothing.
-    pub fn issue_cancel_research(
-        &mut self,
-        player: PlayerId,
-        building: EntityId,
-    ) -> Result<(), EconomyError> {
-        let site = self
-            .building_mut(building)
-            .ok_or(EconomyError::UnknownEntity)?;
-        if site.player != player {
-            return Err(EconomyError::NotOwner);
-        }
-        let Some(entry) = site.research.take() else {
-            return Ok(());
+        let need = baseline.cost;
+        let paid = UnitCost {
+            food: need.food,
+            wood: need.wood,
+            gold: need.gold,
+            stone: need.stone,
         };
-        self.economy.active_research.remove(&building);
-        self.economy.queues.research.awake.remove(&building);
-        let refund = entry.tech.rules().cost;
-        if let Some(state) = self.economy.players.get_mut(&player) {
-            let stock = &mut state.stockpile;
-            stock.food = stock.food.saturating_add(refund.food);
-            stock.wood = stock.wood.saturating_add(refund.wood);
-            stock.gold = stock.gold.saturating_add(refund.gold);
-            stock.stone = stock.stone.saturating_add(refund.stone);
-        }
-        Ok(())
+        let total_ticks = u64::from(self.config.tick_hz) * u64::from(baseline.seconds);
+        let total_ticks = crate::civilisation::scale_creation_time(
+            total_ticks,
+            self.team_creation_factor(player, crate::civilisation::CreationTarget::Site(site.kind)),
+        );
+        self.enqueue_production(
+            building,
+            player,
+            ProductionKind::Technology(tech),
+            total_ticks,
+            paid,
+        )
+        .map_err(|error| match error {
+            EconomyError::InsufficientFood => EconomyError::InsufficientResources,
+            other => other,
+        })
     }
 
     fn requirement_met(&self, player: PlayerId, requirement: TechRequirement) -> bool {
@@ -185,7 +167,7 @@ impl GameWorld {
     }
 
     /// Advance every research by one tick and apply those that finish.
-    pub(super) fn advance_research(&mut self, changed: &mut Vec<EntityId>) {
+    pub(super) fn advance_research(&mut self, changed: &mut Vec<EntityId>) -> Vec<EntityId> {
         let active = self.begin_queues(false);
         #[cfg(test)]
         {
@@ -196,7 +178,11 @@ impl GameWorld {
             let Some(building) = self.building_mut(id) else {
                 continue;
             };
-            let Some(entry) = &mut building.research else {
+            let player = building.player;
+            let Some(entry) = building.production_queue.front_mut() else {
+                continue;
+            };
+            let ProductionKind::Technology(tech) = entry.kind else {
                 continue;
             };
             entry.progress_ticks = entry
@@ -204,18 +190,31 @@ impl GameWorld {
                 .saturating_add(1)
                 .min(entry.total_ticks);
             if entry.progress_ticks == entry.total_ticks {
-                finished.push((id, building.player, entry.tech));
-                building.research = None;
-                self.economy.active_research.remove(&id);
-                self.economy.queues.research.awake.remove(&id);
+                finished.push((id, player, tech));
+                building.production_queue.pop_front();
+                self.stop_production_head(id);
+                self.release_production_reservation(player, ProductionKind::Technology(tech));
             } else {
                 self.sleep_research(id);
             }
         }
         self.economy.queues.research.tick = self.tick.0;
-        for (_, player, tech) in finished {
+        let mut training_next = Vec::new();
+        for (id, player, tech) in finished {
             self.complete_research(player, tech, changed);
+            if self
+                .economy
+                .buildings
+                .get(&id)
+                .is_some_and(|b| b.training_head().is_some())
+            {
+                // A building that researched this tick has spent its production time.
+                training_next.push(id);
+            } else {
+                self.start_production_head(id);
+            }
         }
+        training_next
     }
 
     /// Maximum hit points a new unit of `kind` starts with for `player`.

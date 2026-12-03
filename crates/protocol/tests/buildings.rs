@@ -19,6 +19,8 @@ fn player() -> GameplayPlayerState {
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: aoe_protocol::MarketPrices::default(),
     }
 }
@@ -34,10 +36,10 @@ fn building() -> GameplayBuildingState {
         max_hp: 2400,
         los: 8,
         food_remaining: None,
-        research: None,
-        training_queue: vec![],
+
+        production_queue: vec![],
         last_hit: None,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -57,7 +59,7 @@ fn farm(construction: ConstructionState, permille: u16) -> GameplayBuildingState
         max_hp: 480,
         los: 2,
         food_remaining: Some(175),
-        training_queue: vec![],
+        production_queue: vec![],
         ..building()
     }
 }
@@ -203,7 +205,7 @@ fn every_building_kind_round_trips_with_its_construction_state() {
             hp: 20,
             max_hp: 600,
             food_remaining: (*kind == BuildingKind::Farm).then_some(175),
-            training_queue: vec![],
+            production_queue: vec![],
             ..building()
         })
         .collect::<Vec<_>>();
@@ -262,8 +264,9 @@ fn inconsistent_building_state_is_rejected() {
         GameplayBuildingState {
             construction: ConstructionState::UnderConstruction,
             progress_permille: 10,
-            training_queue: vec![TrainingState {
-                kind: UnitKind::Villager,
+            production_queue: vec![ProductionState {
+                id: 1,
+                kind: aoe_protocol::ProductionKind::Unit(UnitKind::Villager),
                 progress_ticks: 0,
                 total_ticks: 500,
             }],
@@ -273,7 +276,7 @@ fn inconsistent_building_state_is_rejected() {
     cases.push(GameplayBuildingState {
         kind: BuildingKind::Outpost,
         footprint: TileRect::new(TileCoord::new(0, 0), TileCoord::new(2, 2)),
-        training_queue: vec![],
+        production_queue: vec![],
         ..building()
     });
     for building in cases {
@@ -287,4 +290,25 @@ fn inconsistent_building_state_is_rejected() {
         assert!(encode_gameplay_server(&message).is_err());
         assert!(decode_gameplay_server(&postcard::to_allocvec(&message).unwrap()).is_err());
     }
+}
+
+#[test]
+fn the_building_flag_byte_exposes_presence_without_occupant_details() {
+    use aoe_protocol::BuildingFlags;
+
+    assert_eq!(
+        postcard::to_allocvec(&BuildingFlags::new(false, true)).unwrap(),
+        [2]
+    );
+    assert!(
+        postcard::from_bytes::<BuildingFlags>(&[2])
+            .unwrap()
+            .occupied()
+    );
+    assert!(
+        !postcard::from_bytes::<BuildingFlags>(&[2])
+            .unwrap()
+            .gate_open()
+    );
+    assert!(postcard::from_bytes::<BuildingFlags>(&[4]).is_err());
 }

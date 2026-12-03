@@ -4,7 +4,8 @@ use super::*;
 impl GameWorld {
     /// Delete a building and its collision (cancelled foundation, spent farm).
     pub(crate) fn remove_building(&mut self, id: EntityId) {
-        self.economy.dispatch.sites.remove(&id);
+        self.forget_works_damage(id);
+        self.retire_construction_site(id);
         self.economy.town_bells.remove(&id);
         self.wake_construction(id);
         self.forget_queues(id);
@@ -16,6 +17,17 @@ impl GameWorld {
         let Some(building) = self.economy.buildings.remove(&id) else {
             return;
         };
+        if building.kind == BuildingKind::Dock {
+            self.forget_navy_holder(id);
+        }
+        self.combat.records.retire(
+            (id, building.player),
+            building.hp == 0,
+            self.statistics_tick(),
+        );
+        if !building.is_complete() {
+            self.unindex_foundation(id, building.player, building.footprint);
+        }
         if building.kind == BuildingKind::Bridge
             && building.is_complete()
             && let Some(span) = building.bridge_span
@@ -25,8 +37,6 @@ impl GameWorld {
         if building.kind == BuildingKind::Road && building.is_complete() {
             self.economy.roads.remove(&building.footprint.min);
         }
-        self.economy.active_training.remove(&id);
-        self.economy.active_research.remove(&id);
         if building.is_unstarted() {
             self.remove_foundation_reservation(
                 id,
@@ -68,6 +78,9 @@ impl GameWorld {
                 self.management_wall_changed(rect, false);
             }
             self.collision_opened(building.footprint);
+        }
+        if building.kind == BuildingKind::Monastery {
+            self.release_monastery_relics(&building);
         }
         self.release_destroyed_garrison(id, building.footprint, building.garrison, &mut Vec::new());
         self.economy.open_gates.remove(&id);

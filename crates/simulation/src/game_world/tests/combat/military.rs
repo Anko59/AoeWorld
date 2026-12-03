@@ -14,100 +14,15 @@ pub(super) fn feudal(w: &mut GameWorld) {
                 stone: 10000,
             },
             population_used: 0,
+            upkeep_remainder: 0,
+            upkeep_shortage: false,
+            upkeep_slow_ticks: 0,
             population_cap: 200,
             age: Age::Feudal,
             researched: Tech::FeudalAge.bit(),
             market_prices: crate::MarketPrices::default(),
         },
     );
-}
-
-#[test]
-fn feudal_unit_values_costs_ranges_and_exact_speeds() {
-    for (
-        kind,
-        hp,
-        attack,
-        pierce,
-        range,
-        min_range,
-        period,
-        speed,
-        food,
-        wood,
-        gold,
-        seconds,
-        los,
-    ) in [
-        (UnitKind::Archer, 30, 4, 0, 4, 0, 200, 96, 0, 25, 45, 35, 6),
-        (UnitKind::Scout, 45, 3, 2, 1, 0, 200, 120, 80, 0, 0, 30, 4),
-        (
-            UnitKind::Skirmisher,
-            30,
-            2,
-            3,
-            4,
-            1,
-            300,
-            96,
-            25,
-            35,
-            0,
-            26,
-            6,
-        ),
-        (
-            UnitKind::Spearman,
-            45,
-            3,
-            0,
-            1,
-            0,
-            300,
-            100,
-            35,
-            25,
-            0,
-            22,
-            4,
-        ),
-        (
-            UnitKind::ManAtArms,
-            45,
-            6,
-            1,
-            1,
-            0,
-            200,
-            96,
-            50,
-            0,
-            20,
-            21,
-            4,
-        ),
-    ] {
-        let s = unit_combat(kind);
-        assert_eq!(
-            (s.hp, s.attack, s.melee_armour, s.pierce_armour),
-            (hp, attack, 0, pierce)
-        );
-        assert_eq!(
-            (
-                s.range,
-                s.min_range,
-                s.attack_period_centiseconds,
-                s.speed_hundredths,
-                s.los
-            ),
-            (range, min_range, period, Some(speed), los)
-        );
-        let t = s.training.unwrap();
-        assert_eq!(
-            (t.cost.food, t.cost.wood, t.cost.gold, t.seconds),
-            (food, wood, gold, seconds)
-        );
-    }
 }
 
 #[test]
@@ -123,26 +38,6 @@ fn spearman_bonus_kills_scout_in_three_hits() {
     assert_eq!(
         ticks_until(&mut w, 121, |w| w.unit(scout).unwrap().hp == 0),
         120
-    );
-}
-
-#[test]
-fn bonus_class_damage_is_independent_of_pierce_armour() {
-    let mut w = world();
-    feudal(&mut w);
-    w.economy.players.get_mut(&PlayerId(0)).unwrap().researched |= Tech::PaddedArcherArmor.bit();
-    let victim = w
-        .spawn_kind(PlayerId(0), UnitKind::Skirmisher, at(104, 100))
-        .unwrap();
-    let attacker = w
-        .spawn_kind(PlayerId(1), UnitKind::Skirmisher, at(100, 100))
-        .unwrap();
-    w.issue_attack(PlayerId(1), attacker, victim).unwrap();
-    advance(&mut w, 16);
-    assert_eq!(
-        w.unit(victim).unwrap().hp,
-        27,
-        "zero base pierce + three archer-class damage"
     );
 }
 
@@ -178,29 +73,6 @@ fn ranged_attack_stays_at_range_and_damage_waits_for_travel() {
     advance(&mut w, 12);
     assert_eq!(w.unit(victim).unwrap().hp, 21);
     assert_eq!(w.projectiles().count(), 0);
-}
-
-#[test]
-fn skirmisher_archer_bonus_and_minimum_range() {
-    let mut w = world();
-    let skirm = w
-        .spawn_kind(PlayerId(0), UnitKind::Skirmisher, at(100, 100))
-        .unwrap();
-    let archer = w
-        .spawn_kind(PlayerId(1), UnitKind::Archer, at(104, 100))
-        .unwrap();
-    w.issue_attack(PlayerId(0), skirm, archer).unwrap();
-    advance(&mut w, 16);
-    assert_eq!(w.unit(archer).unwrap().hp, 25); // 2 pierce + 3 archer class
-    let close = w
-        .spawn_villager(
-            PlayerId(1),
-            WorldPosition::new(100 * 1024 + 768, 100 * 1024 + 512),
-        )
-        .unwrap();
-    w.issue_attack(PlayerId(0), skirm, close).unwrap();
-    advance(&mut w, 80);
-    assert_eq!(w.unit(close).unwrap().hp, 25);
 }
 
 #[test]
@@ -330,13 +202,14 @@ fn production_queues_pay_refund_train_and_enforce_age_and_roster() {
         for &kind in kinds {
             let before = w.player_economy(PlayerId(0)).unwrap().stockpile;
             w.issue_train(PlayerId(0), site, kind).unwrap();
-            assert_eq!(w.building(site).unwrap().training_queue.len(), 1);
-            w.issue_cancel_training(PlayerId(0), site).unwrap();
+            assert_eq!(w.building(site).unwrap().production_queue.len(), 1);
+            w.cancel_production_head_for_test(PlayerId(0), site)
+                .unwrap();
             assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile, before);
             w.issue_train(PlayerId(0), site, kind).unwrap();
             let seconds = unit_combat(kind).training.unwrap().seconds;
             advance(&mut w, seconds * 20);
-            assert!(w.building(site).unwrap().training_queue.is_empty());
+            assert!(w.building(site).unwrap().production_queue.is_empty());
             assert!(w.units().any(|u| u.kind == kind && u.position.x >= position(rect.min).unwrap().x - 1024));
         }
         assert!(

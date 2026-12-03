@@ -18,6 +18,9 @@ pub(super) fn default_base(
         let path = entry?.path();
         if path == de
             || actors.as_deref() == Some(path.as_path())
+            || path
+                .join(aoe_assets::catalog::civilisations::CATALOGUE_FILE)
+                .is_file()
             || !path.join("manifest.json").is_file()
             || std::fs::symlink_metadata(path.join("buildings")).is_ok()
         {
@@ -33,10 +36,26 @@ pub(super) fn attach(base: &Path, de: &Path) -> Result<(), Box<dyn std::error::E
     attach_in(Path::new("local-assets/packs"), base, de)
 }
 
+pub(super) fn attach_civilisations(
+    base: &Path,
+    art: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    attach_category(Path::new("local-assets/packs"), base, art, "civilisations")
+}
+
 pub(super) fn attach_in(
     packs: &Path,
     base: &Path,
     de: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    attach_category(packs, base, de, "buildings")
+}
+
+fn attach_category(
+    packs: &Path,
+    base: &Path,
+    de: &Path,
+    category: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let packs = packs.canonicalize()?;
     let base = base.canonicalize()?;
@@ -47,24 +66,29 @@ pub(super) fn attach_in(
         || !base.join("manifest.json").is_file()
         || !de.join("manifest.json").is_file()
     {
-        return Err("building overlay requires two distinct local-assets/packs children".into());
+        return Err(format!(
+            "{category} overlay requires two distinct local-assets/packs children"
+        )
+        .into());
     }
-    let link = base.join("buildings");
+    let link = base.join(category);
     match std::fs::symlink_metadata(&link) {
         Ok(meta) if meta.file_type().is_symlink() => {
             if link.canonicalize().is_ok_and(|current| current == de) {
                 return Ok(());
             }
-            // The generated pointer is the current overlay, including after
-            // an import changes its content hash. Only this local link is
-            // replaced; neither the old target nor an occupied file is touched.
-            std::fs::remove_file(&link)?;
+            // Publish the new pointer only after creating it successfully.
+            let staged = tempfile::tempdir_in(&base)?;
+            let pointer = staged.path().join(category);
+            std::os::unix::fs::symlink(&de, &pointer)?;
+            std::fs::rename(pointer, &link)?;
         }
-        Ok(_) => return Err("building overlay path is already occupied".into()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Ok(_) => return Err(format!("{category} overlay path is already occupied").into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            std::os::unix::fs::symlink(&de, &link)?;
+        }
         Err(e) => return Err(e.into()),
     }
-    std::os::unix::fs::symlink(&de, &link)?;
-    println!("attached building pack to {}", base.display());
+    println!("attached {category} pack to {}", base.display());
     Ok(())
 }

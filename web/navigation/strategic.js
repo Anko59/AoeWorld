@@ -9,15 +9,21 @@ import { initHoldings } from '/navigation/landscape/holdings.js';
 import { initMapKey } from '/navigation/landscape/key.js';
 import { drawUnits } from '/navigation/landscape/units.js';
 import { initUnitGroups } from '/navigation/landscape/groups.js';
-import { artReady, kindSprite, trainingKinds } from '/interface/ui-art.js';
+import { artReady, kindSprite } from '/interface/ui-art.js';
+import { onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
-import { createSpace } from '/navigation/landscape/space.js';
-import { onSprites } from '/navigation/landscape/sprites.js';
+import { initProvinces } from '/navigation/landscape/provinces.js';
+import { createSpace, observeHud } from '/navigation/landscape/space.js';
+import { installSprites, onSprites } from '/navigation/landscape/sprites.js';
 
 // A backend-independent, cached strategic plane. The detailed renderer keeps
 // its GPU/context alive, but emits no terrain, resources or sprites at these LODs.
 export function initStrategic(fog, actors) {
   const initialScene = document.getElementById('scene');
+  const layout = observeHud(initialScene, () => {
+    modelRevision++;
+    if (lastState && !canvas.hidden) frame(lastState);
+  });
   const canvas = document.createElement('canvas');
   canvas.id = 'strategic-scene';
   canvas.hidden = true;
@@ -29,6 +35,7 @@ export function initStrategic(fog, actors) {
   initialScene.after(canvas, label);
   const context = canvas.getContext('2d', { alpha: false });
   let terrain = null, terrainRevision = 0, previous = '', redraws = 0, picks = [], pickRadius = 0;
+  let representedUnits = 0;
   let resources = [], resourceRevision = 0;
   const knownResources = [new Map(), new Map()], retiredResources = new Set();
   const refreshResources = () => {
@@ -40,21 +47,28 @@ export function initStrategic(fog, actors) {
   let modelRevision = 0, modelSignature = '', lastState = null;
   let controlsVisible = null;
   const tokens = initTokens(), contacts = initContacts();
-  const cockpit = initCockpit(() => { tokens.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
+  const cockpit = initCockpit(() => { layout.invalidate(); modelRevision++; previous = ''; if (lastState) frame(lastState); }), reveal = initReveal();
   const settlements = initSettlements(), holdingsLayer = initHoldings();
   const mapKey = initMapKey(), space = createSpace(), unitGroups = initUnitGroups();
   const resourceMarkers = initResourceMarkers();
-  const portrait = kind => kindSprite(trainingKinds[kind]);
+  const portrait = kind => kindSprite(unitKind(kind));
+  onNativeCatalog(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
   artReady.then(() => { modelRevision++; if (lastState && !canvas.hidden) frame(lastState); });
-  onSprites(() => { modelRevision++; previous = ''; if (lastState) frame(lastState); });
-  const layers = initLayers(() => {
+  onSprites(() => { modelRevision++; previous = ''; if (lastState && !canvas.hidden) frame(lastState); });
+  const layerChanged = () => {
     modelRevision++;
     if (lastState) frame(lastState);
+  };
+  const provinces = initProvinces(layerChanged);
+  const layers = initLayers(() => {
+    if (layers.enabled.provinces) void provinces.retry();
+    layerChanged();
   });
   cockpit.mount();
   function showControls(value) {
     if (controlsVisible === value) return;
     controlsVisible = value;
+    if (value) layout.invalidate();
     tokens.show(value); layers.show(value); cockpit.show(value);
     settlements.show(value); mapKey.show(value);
     window.aoeNavigation?.views?.show(value);
@@ -66,6 +80,7 @@ export function initStrategic(fog, actors) {
     const drawing = !!level || !!state[8];
     const lod = ['sprites', 'markers', 'map'][level];
     showControls(!!level);
+    if (level && layers.enabled.provinces) void provinces.load();
     reveal.show(drawing, state);
     if (scene.dataset.lod !== lod) {
       scene.dataset.lod = lod;
@@ -75,19 +90,22 @@ export function initStrategic(fog, actors) {
       if (canvas.hidden) canvas.hidden = false;
       if (label.hidden) label.hidden = false;
     }
-    const title = `${level === 2 ? 'Kingdom' : 'Province'} · ${worldWidth.toLocaleString()} × ${worldHeight.toLocaleString()} tiles · ${(zoom * 100).toPrecision(3)}%`;
+    const terrainStatus = terrain ? '' : ' · Terrain pending';
+    const title = `${level === 2 ? 'Kingdom' : 'Province'} · ${worldWidth.toLocaleString()} × ${worldHeight.toLocaleString()} tiles · ${(zoom * 100).toPrecision(3)}%${terrainStatus}`;
     if (label.textContent !== title) label.textContent = title;
     if (!drawing || !context) {
       previous = ''; picks = [];
       return false;
     }
-    const camera = [cx, cy, width, height, zoom].join(',');
     const revision = actors.revision(), now = performance.now();
+    layout.sample(scene, now);
+    const scale = layout.scale(width);
+    const camera = [cx, cy, width, height, zoom, scale].join(',');
     const regroup = layers.enabled.armies && unitGroups.ready(revision, camera, now);
     const resourceSource = `${resourceRevision},${terrainRevision},${fog.revision}`;
     const remapResources = layers.enabled.resources && resourceMarkers.ready(resourceSource, camera, now);
     const key = [...state, terrainRevision, revision, fog.revision, resourceRevision, modelRevision,
-      layers.enabled.threats ? contacts.clock() : 0].join(',');
+      layers.enabled.threats ? contacts.revision() : 0].join(',');
     if (key === previous && !regroup && !remapResources) return false;
     const started = performance.now();
     window.aoeTelemetry?.mark(10);
@@ -104,16 +122,17 @@ export function initStrategic(fog, actors) {
     const plane = () => context.setTransform(64 * zoom, 32 * zoom, -64 * zoom, 32 * zoom,
       width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
     plane();
-    context.fillStyle = '#587b45';
-    context.fillRect(0, 0, worldWidth, worldHeight);
     context.imageSmoothingEnabled = true;
     if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
+    else {
+      context.fillStyle = '#383e3c';
+      context.fillRect(0, 0, worldWidth, worldHeight);
+    }
     window.aoeTelemetry?.mark(17);
     window.aoeTelemetry?.mark(11);
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
       height / 2 + (x - cx + y - cy) * 32 * zoom];
     pickRadius = 22;
-    const scale = scene.clientWidth / width;
     if (regroup) unitGroups.update(actors.records(), revision, camera, now, project, width, height, scale);
     context.setTransform(1, 0, 0, 1, 0, 0);
     mapKey.update(zoom, scale);
@@ -121,7 +140,7 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.enabled.roads) tokens.drawRoads(context, project);
     // One screen-space grid arbitrates every symbol: HUD, places, army tokens, then unit groups.
-    space.clear(); tokens.hud(space, width, height);
+    space.clear(); layout.reserve(space);
     const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space);
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
@@ -133,17 +152,25 @@ export function initStrategic(fog, actors) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     window.aoeTelemetry?.mark(20);
     window.aoeTelemetry?.mark(11);
-    canvas.dataset.threats = String(layers.enabled.threats ? contacts.draw(context, project) : 0);
+    const showProvinces = !!level && layers.enabled.provinces;
+    canvas.dataset.provinceBorders = String(showProvinces ? provinces.borders(context, state, scale) : 0);
+    const showThreats = level && layers.enabled.threats;
+    if (!showThreats) contacts.hide();
+    canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale) : 0);
     if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
     const forests = layers.enabled.resources ? resourceMarkers.drawForests(context, project, scale, width, height) : 0;
     canvas.dataset.forests = String(forests);
+    tokens.drawZones(context, layers.enabled, plane, zoom);
     tokens.draw(context, project, layers.enabled, scale, width, height, space, portrait);
-    picks = layers.enabled.armies ? drawUnits(context, unitGroups.groups(), project, width, height, scale,
-      space, settlements.place, portrait) : [];
+    const groups = layers.enabled.armies ? unitGroups.groups() : [];
+    ({ picks, representedUnits } = drawUnits(context, groups, project, width, height, scale,
+      space, settlements.place, portrait));
     settlements.chips(context, scale, portrait);
     const fishingGrounds = layers.enabled.resources
       ? resourceMarkers.drawFishingGrounds(context, project, scale, width, height, space) : 0;
     canvas.dataset.fishingGrounds = String(fishingGrounds);
+    canvas.dataset.provinceLabels = String(showProvinces
+      ? provinces.labels(context, project, width, height, scale, zoom, space) : 0);
     if (layers.enabled.resources) resourceMarkers.drawDeposits(context, project, level);
     window.aoeTelemetry?.mark(18);
     canvas.dataset.resources = String(resources.length);
@@ -181,17 +208,20 @@ export function initStrategic(fog, actors) {
     if (!canvas.hidden) canvas.hidden = true;
     if (!label.hidden) label.hidden = true;
     showControls(false);
+    contacts.hide();
     reveal.show(false);
     if (canvas.width !== 1) canvas.width = canvas.height = 1;
     canvas.dataset.workingBytes = '4';
   }
   function update(a, e, b, c = [], portraits = []) {
       contacts.update(c);
-      const next = [a, e, b, c, portraits].map(v => Array.from(v).join(',')).join(';');
+      const next = [a, e, b, portraits].map(v => Array.from(v).join(',')).join(';');
       if (next === modelSignature) return;
       modelSignature = next; tokens.update(a, e, b, portraits); modelRevision++;
   }
-  return { frame, pick, present, navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
+  return { frame, pick, present, installSprites,
+    visibleUnits: () => canvas.hidden ? null : representedUnits,
+    navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
     // All arrays are the bounded, authorized HUD stream. Aggregate jobs once
     // at HUD cadence, rather than retaining Rust map implementations in WASM.
     receive(a, castles, b, c, workers, orders) {
@@ -223,30 +253,39 @@ export function initStrategic(fog, actors) {
       }
       update(armies, economy, b, c, portraits);
     },
+    zone(id, vassal, edges) {
+      tokens.zone(id, vassal, edges);
+      modelRevision++;
+    },
     holdings(values) { if (holdingsLayer.update(values)) { modelRevision++; previous = ''; } },
     settlements(values) { if (settlements.update(values)) { modelRevision++; previous = ''; } },
+    provinceMap(hash) {
+      provinces.reset(hash);
+      layers.provinces(Boolean(hash));
+      modelRevision++;
+      previous = '';
+    },
     reset() {
       controlsVisible = null;
       cockpit.reset(); reveal.reset();
       settlements.reset(); holdingsLayer.reset(); unitGroups.reset();
-      tokens.update([], [], []); contacts.reset(); resources = [];
+      tokens.resetZones(); tokens.update([], [], []); contacts.reset(); resources = [];
       knownResources.forEach(cache => cache.clear());
       retiredResources.clear(); resourceSnapshot = false; resourceRevision++;
       modelSignature = ''; modelRevision++; previous = '';
     },
-    terrain(value, raster) {
+    terrain(raster) {
       const started = performance.now();
       window.aoeTelemetry?.mark(10);
       try {
-        const painted = raster ? paintTerrain(raster) : null;
-        terrain = painted ?? value;
-        resourceMarkers.terrain(painted ? raster : null);
+        terrain = raster ? paintTerrain(raster) : null;
+        resourceMarkers.terrain(terrain ? raster : null);
       } finally {
         window.aoeTelemetry?.mark(17);
       }
       canvas.dataset.terrainBuildMs = (performance.now() - started).toFixed(3);
       canvas.dataset.terrainBytes = String(terrain ? terrain.width * terrain.height * 4 : 0);
-      canvas.dataset.relief = raster ? 'source-shaded' : 'schematic';
+      canvas.dataset.relief = terrain ? 'source-shaded' : 'schematic';
       terrainRevision++;
     },
     resources(values) {

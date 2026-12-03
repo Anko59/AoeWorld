@@ -2,7 +2,8 @@
 //! Every neighbour probe spends the caller's current allowance; no batch can
 //! run thousands of uncharged terrain reads inside a one-work poll.
 use super::super::tile_hash::TileHasher;
-use super::search::{checked_walkable, neighbor_offset};
+use super::memo::Map;
+use super::search::{SearchRecord, checked_walkable, neighbor_clear, neighbor_offset};
 use super::{MAX_ROUTE_PLANNER_NODES, RoutePlanner, RouteTerrain, Terminal};
 use crate::{RegionReachability, ResourceOverlay};
 use aoe_core::TileCoord;
@@ -32,30 +33,6 @@ pub(super) struct RegionPocket {
 #[cfg(test)]
 #[path = "pocket/tests/regions.rs"]
 mod region_tests;
-
-fn step_allowed(
-    terrain: &dyn RouteTerrain,
-    overlay: &ResourceOverlay,
-    from: TileCoord,
-    offset: (i32, i32),
-    cancelled: &dyn Fn() -> bool,
-) -> Result<bool, Terminal> {
-    let (dx, dy) = offset;
-    let next = TileCoord::new(from.x + dx, from.y + dy);
-    if dx != 0 && dy != 0 {
-        let horizontal = TileCoord::new(from.x + dx, from.y);
-        let vertical = TileCoord::new(from.x, from.y + dy);
-        if !(checked_walkable(terrain, overlay, horizontal, cancelled)?
-            && checked_walkable(terrain, overlay, vertical, cancelled)?
-            && terrain.route_overlay_edge_clear(overlay, from, horizontal, cancelled)?
-            && terrain.route_overlay_edge_clear(overlay, from, vertical, cancelled)?)
-        {
-            return Ok(false);
-        }
-    }
-    Ok(checked_walkable(terrain, overlay, next, cancelled)?
-        && terrain.route_overlay_edge_clear(overlay, from, next, cancelled)?)
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Proof {
@@ -107,6 +84,7 @@ impl Proof {
         terrain: &dyn RouteTerrain,
         overlay: &ResourceOverlay,
         origin: TileCoord,
+        reached: Option<&Map<TileCoord, SearchRecord>>,
         remaining: &mut u32,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<bool>, Terminal> {
@@ -140,11 +118,15 @@ impl Proof {
             let previous = TileCoord::new(tile.x - dx, tile.y - dy);
             if self.seen.contains(&previous)
                 || !checked_walkable(terrain, overlay, previous, cancelled)?
-                || !step_allowed(terrain, overlay, previous, (dx, dy), cancelled)?
+                || !neighbor_clear(terrain, overlay, previous, (dx, dy), cancelled)?
             {
                 continue;
             }
-            if previous == origin || self.seen.len() >= POCKET_TILES {
+            // A tile the leg's own search reached is reached from its origin.
+            if previous == origin
+                || reached.is_some_and(|records| records.contains_key(&previous))
+                || self.seen.len() >= POCKET_TILES
+            {
                 return Ok(Some(false));
             }
             self.seen.insert(previous);
@@ -306,6 +288,25 @@ impl RoutePlanner {
             .then(|| (self.leg_origin, self.effective_destination()))
     }
 
+    /// Whether a waiting caller should ask its region layer about `from` to
+    /// `to` at tick `now`: when the endpoints change, and otherwise every
+    /// `period` ticks.
+    pub fn take_region_question(
+        &mut self,
+        from: TileCoord,
+        to: TileCoord,
+        now: u64,
+        period: u64,
+    ) -> bool {
+        let due = self
+            .region_asked
+            .is_none_or(|(f, t, at)| (f, t) != (from, to) || now >= at.saturating_add(period));
+        if due {
+            self.region_asked = Some((from, to, now));
+        }
+        due
+    }
+
     /// Reuse a current directed reachability proof for this leg's endpoint.
     /// A certificate for an older leg or a different endpoint cannot discharge
     /// its reverse flood. Geometry changes remain the caller's responsibility,
@@ -332,8 +333,16 @@ impl RoutePlanner {
     ) -> Result<bool, Terminal> {
         let before = *remaining;
         let destination = self.effective_destination();
+        let reached = self.search.as_ref().map(|search| &search.records);
         let proof = self.pocket.get_or_insert_with(|| Proof::new(destination));
-        let outcome = proof.poll(terrain, overlay, self.leg_origin, remaining, cancelled)?;
+        let outcome = proof.poll(
+            terrain,
+            overlay,
+            self.leg_origin,
+            reached,
+            remaining,
+            cancelled,
+        )?;
         let bounds = proof.bounds();
         self.work = self.work.saturating_add(before - *remaining);
         for corner in bounds {

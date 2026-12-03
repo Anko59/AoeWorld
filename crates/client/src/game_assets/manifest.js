@@ -16,39 +16,65 @@ const array = value => {
   return value;
 };
 
-// JSON.parse checks grammar. A separate bounded-depth token walk preserves
-// serde's rejection of duplicate fields, including escaped equivalent keys.
+// JSON.parse has already validated the grammar. Walk only structural tokens,
+// keeping the names of open objects instead of tokenizing every frame at once.
+function nextNonSpace(text, at) {
+  while (text.charCodeAt(at) <= 32) at++;
+  return at;
+}
+function closingQuote(text, start) {
+  let end = text.indexOf('"', start);
+  while (text.charCodeAt(end - 1) === 92) {
+    let slash = end - 1;
+    while (text.charCodeAt(slash - 1) === 92) slash--;
+    if ((end - slash) % 2 === 0) break;
+    end = text.indexOf('"', end + 1);
+  }
+  return end;
+}
 function uniqueKeys(text) {
-  const tokens = text.match(/"(?:\\[\s\S]|[^"\\])*"|[{}\[\]:,]|[^\s{}\[\]:,]+/g) ?? [];
-  let at = 0;
-  function value(depth) {
-    if (depth > 128) throw Error('manifest nesting limit');
-    const token = tokens[at++];
-    if (token === '{') {
-      const keys = new Set();
-      if (tokens[at] === '}') { at++; return; }
-      for (;;) {
-        const key = string(JSON.parse(tokens[at++]));
+  const tokens = /[{}\[\]"]/g;
+  const stack = [];
+  while (tokens.test(text)) {
+    const at = tokens.lastIndex;
+    const token = text[at - 1];
+    if (token === '"') {
+      const end = closingQuote(text, at);
+      tokens.lastIndex = end + 1;
+      const keys = stack[stack.length - 1];
+      if (keys && text[nextNonSpace(text, end + 1)] === ':') {
+        const raw = text.slice(at, end);
+        const key = string(raw.includes('\\') ? JSON.parse(text.slice(at - 1, end + 1)) : raw);
         if (keys.has(key)) throw Error('duplicate manifest field');
         keys.add(key);
-        at++; // colon; JSON.parse already checked grammar
-        value(depth + 1);
-        if (tokens[at++] === '}') return;
       }
-    }
-    if (token === '[') {
-      if (tokens[at] === ']') { at++; return; }
-      for (;;) {
-        value(depth + 1);
-        if (tokens[at++] === ']') return;
-      }
+    } else if (token === '{' || token === '[') {
+      // A container at the depth limit can itself be empty.
+      if (stack.length === 128 && text[nextNonSpace(text, at)] !== (token === '{' ? '}' : ']'))
+        throw Error('manifest nesting limit');
+      stack.push(token === '{' ? new Set() : null);
+    } else {
+      stack.pop();
     }
   }
-  value(0);
+}
+
+// Native frame sources carry [file, offset, length]. PNG sources carry [colour, player].
+export function thumbnail_part(source, [x, y, width, height], [anchor_x, anchor_y], dx, dy) {
+  const frame = { x, y, width, height, anchor_x, anchor_y };
+  if (source.length === 3) frame.bytes = source;
+  else frame.images = source;
+  return { frame, dx, dy };
+}
+export function install_thumbnails(recipes) {
+  window.aoeNavigation?.strategic?.installSprites?.(recipes);
 }
 
 export function parse_manifest(bytes) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  // The fetcher gives this parser the whole owned response. Release those
+  // bytes before allocating the projected frame lists on browsers that can.
+  if (bytes.byteLength === bytes.buffer.byteLength) bytes.buffer.transfer?.(0);
   const data = JSON.parse(text);
   uniqueKeys(text);
   string(data.converter);
@@ -98,6 +124,10 @@ export function parse_content(bytes, actorCount) {
 
 export function install_research_tooltips(tooltips) {
   window.aoeBuildings?.setResearchTooltips(tooltips);
+}
+
+export function install_civilisation_world(world) {
+  window.aoeCivilisations?.world(world?.toString());
 }
 
 function document(text) {

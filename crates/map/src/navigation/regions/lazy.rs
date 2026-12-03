@@ -1,10 +1,11 @@
 //! Demand-built chunk labels. Connectivity walks the shared region graph from
 //! both ends: a small sealed goal is rejected without labelling its continent.
+use super::proofs::Query;
 use super::{CHUNK, RegionGround, Regions, label};
 use aoe_core::TileCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
-type Node = (u32, u16);
+pub(super) type Node = (u32, u16);
 
 /// What one frontier search has learned about where its start can go. A
 /// node that reaches an unreachable goal is unreachable too (one-way gates
@@ -84,14 +85,14 @@ impl Regions {
         }
     }
 
-    fn lazy_node(&mut self, ground: &dyn RegionGround, tile: TileCoord) -> Option<Node> {
+    pub(super) fn lazy_node(&mut self, ground: &dyn RegionGround, tile: TileCoord) -> Option<Node> {
         let chunk = self.chunk_of(tile)?;
         self.load(ground, chunk);
         let label = self.pending[&chunk].labels.at(label::index(tile));
         (label != 0).then_some((chunk, label))
     }
 
-    fn allowed_node(&self, player: u32, node: Node, start: Node) -> bool {
+    pub(super) fn allowed_node(&self, player: u32, node: Node, start: Node) -> bool {
         let gate = self.pending[&node.0].gates[usize::from(node.1) - 1];
         let initial = self.pending[&start.0].gates[usize::from(start.1) - 1];
         if self.locked(gate) {
@@ -100,7 +101,7 @@ impl Regions {
         node == start || (gate.is_some() && gate == initial) || self.admits(player, gate)
     }
 
-    fn adjacent(
+    pub(super) fn adjacent(
         &mut self,
         ground: &dyn RegionGround,
         player: u32,
@@ -315,13 +316,35 @@ impl Regions {
         from: TileCoord,
         to: TileCoord,
     ) -> bool {
+        if !ground.available() {
+            return false;
+        }
+        let known = self.current_query(player, from, to);
+        if let Some(answer) = known.and_then(|query| self.known_reach(query)) {
+            return answer;
+        }
+        // Keep the cheap witness for endpoints whose chunks are still cold.
+        if self.clear_ray(ground, player, from, to) {
+            if let Some(query) = known {
+                self.proofs.insert(query, true);
+            }
+            return true;
+        }
         let Some(start) = self.lazy_node(ground, from) else {
             return false;
         };
         let Some(goal) = self.lazy_node(ground, to) else {
             return false;
         };
-        self.connected(ground, player, start, goal)
+        let query = Query(player, start, goal);
+        if let Some(answer) = self.known_reach(query) {
+            return answer;
+        }
+        let reachable = self.connected(ground, player, start, goal);
+        if ground.available() {
+            self.proofs.insert(query, reachable);
+        }
+        reachable
     }
 
     pub(super) fn lazy_frontier(
@@ -332,6 +355,15 @@ impl Regions {
         target: TileCoord,
     ) -> Option<TileCoord> {
         let start = self.lazy_node(ground, from)?;
+        if let Some(all) = self.proofs.reach(player, start) {
+            if self
+                .lazy_node(ground, target)
+                .is_some_and(|goal| all.contains(&goal))
+            {
+                return Some(target);
+            }
+            return self.frontier_within(&all, from, target);
+        }
         let mut reach = Reach::default();
         if let Some(goal) = self.lazy_node(ground, target)
             && self.connected_learning(ground, player, (start, goal), &mut reach)
@@ -349,7 +381,8 @@ impl Regions {
         while ground.available() {
             // Once the start's whole reach is known, the answer lies in its
             // own chunks: no chunk of the unreachable side is read (#978).
-            if let Some(all) = reach.all.take() {
+            if let Some(all) = reach.all.take().map(std::sync::Arc::new) {
+                self.proofs.keep_reach(player, start, all.clone());
                 return self.frontier_within(&all, from, target);
             }
             let Some((distance, chunk)) = queue.pop_first() else {

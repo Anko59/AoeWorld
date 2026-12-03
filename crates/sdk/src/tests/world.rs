@@ -11,6 +11,7 @@ mod dock;
 mod land;
 #[path = "steward.rs"]
 mod steward;
+mod unit_damage;
 
 const ME: PlayerId = PlayerId(3);
 const FOE: PlayerId = PlayerId(4);
@@ -61,7 +62,7 @@ fn welcome() -> M {
     }
 }
 
-fn unit(id: u32, player: PlayerId, kind: UnitKind) -> GameplayUnitState {
+pub(super) fn unit(id: u32, player: PlayerId, kind: UnitKind) -> GameplayUnitState {
     GameplayUnitState {
         id: EntityId(id),
         player,
@@ -108,11 +109,10 @@ fn building(id: u32, player: PlayerId, state: ConstructionState) -> GameplayBuil
         max_hp: 100,
         los: 4,
         food_remaining: None,
-        training_queue: Vec::new(),
-        research: None,
+        production_queue: Vec::new(),
         last_hit: None,
         age: aoe_protocol::Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -137,11 +137,13 @@ fn player(researched: u128, age: aoe_protocol::Age) -> GameplayPlayerState {
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: MarketPrices::default(),
     }
 }
 
-fn started() -> World {
+pub(super) fn started() -> World {
     let mut world = World::from_welcome(&welcome()).unwrap();
     world.subscription = 1;
     world.apply(M::Snapshot {
@@ -231,33 +233,6 @@ fn deltas_report_spawns_deaths_and_enemies_leaving_view() {
 
     tick(&mut world, 8, |d| d.removals.push(EntityId(40)));
     assert!(world.unit(EntityId(40)).is_none());
-}
-
-#[test]
-fn own_units_hit_and_killed_raise_events() {
-    let mut world = started();
-    let mut hit = unit(2, ME, UnitKind::Villager);
-    hit.last_hit = Some(HitState {
-        attacker: EntityId(40),
-        tick: Tick(9),
-    });
-    hit.hp = 10;
-    let events = tick(&mut world, 9, |d| d.units.push(hit));
-    assert_eq!(
-        events,
-        [Event::UnderAttack {
-            target: EntityId(2),
-            attacker: Some(EntityId(40)),
-            building: false,
-            tile: hit.position.tile_floor(),
-        }]
-    );
-    hit.task = UnitTask::Dying;
-    hit.hp = 0;
-    hit.death_tick = Some(Tick(10));
-    let events = tick(&mut world, 10, |d| d.units.push(hit));
-    assert!(matches!(events[..], [Event::UnitDied { mine: true, .. }]));
-    assert_eq!(world.my_units(Some(UnitKind::Villager)).len(), 0);
 }
 
 #[test]
@@ -466,35 +441,4 @@ fn resource_snapshot_pages_accumulate_and_a_new_snapshot_clears_old_amounts() {
         snapshot_page: None,
     }));
     assert!(world.amounts.is_empty());
-}
-
-#[test]
-fn build_sites_require_exact_exploration_and_remember_it_after_the_window_moves() {
-    let mut world = started();
-    world.apply(M::FogState(FogState {
-        revision: 1,
-        tick: Tick(1),
-        region: TileRect::from_xywh(100, 100, 2, 2),
-        disabled: false,
-        tiles: vec![0, 2, 0, 1],
-        overview: vec![(128 * 256 + 128, 1)],
-    }));
-    assert!(world.fog().explored_exactly(TileCoord::new(101, 100)));
-    assert!(!world.fog().explored_exactly(TileCoord::new(100, 100)));
-    assert!(!world.fog().explored_exactly(TileCoord::new(100, 101)));
-    world.apply(M::FogState(FogState {
-        revision: 1,
-        tick: Tick(2),
-        region: TileRect::from_xywh(0, 0, 2, 2),
-        disabled: false,
-        tiles: vec![0; 4],
-        overview: vec![],
-    }));
-    assert_eq!(
-        world.visibility(TileCoord::new(100, 100)),
-        Visibility::Explored
-    );
-    assert!(!world.fog().explored_exactly(TileCoord::new(100, 100)));
-    assert!(world.fog().explored_exactly(TileCoord::new(101, 100)));
-    assert!(!world.fog().explored_exactly(TileCoord::new(100, 101)));
 }

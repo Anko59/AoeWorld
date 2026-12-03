@@ -18,10 +18,9 @@ export function createLoadingBar({ bar, estimate, phase }) {
     fill.style.width = `${(fraction * 100).toFixed(2)}%`;
     const percent = Math.floor(fraction * 100);
     const now = performance.now();
-    if (now - lastText > 250) {
+    if (fraction >= 1 || now - lastText > 250) {
       lastText = now;
-      estimate.textContent = fraction >= 1 ? '100%'
-        : `${percent}% · ${formatRemaining(etaMs)} remaining`;
+      estimate.textContent = fraction >= 1 ? '100%' : `${percent}% · ${formatRemaining(etaMs)} remaining`;
     }
     if (percent !== lastAria) { lastAria = percent; bar.setAttribute('aria-valuenow', String(percent)); }
     if (fraction < 1) frame = requestAnimationFrame(draw);
@@ -38,9 +37,10 @@ export function createLoadingBar({ bar, estimate, phase }) {
       stop();
       model = createProgressModel({ now: () => performance.now(), storage, request });
       lastAria = -1;
+      lastText = -Infinity;
       for (const [name, value] of [['aria-valuemin', '0'], ['aria-valuemax', '100'], ['aria-valuenow', '0']]) bar.setAttribute(name, value);
       fill.style.width = '0%';
-      frame = requestAnimationFrame(draw);
+      draw();
     },
     active: () => model !== null,
     /** A server report: `key` is a progress-model stage; counts are the server's own. */

@@ -77,6 +77,46 @@ bounded game pages. Terrain then derives water, cliffs and ramps, biome and
 resource placement from those package inputs; the deterministic seed changes
 detail placement without moving source-backed relief.
 
+## The owner's pinned map (`make game-map`)
+
+Owner, 2026-11-26: "all of it on real maps that are really in the game, no more
+synthetic maps that are just used for CI". The map is the owner's Anatolia:
+[`qa/anatolia-map.json`](../../qa/anatolia-map.json), centre 39 N 34 E, 960 km a
+side, 240:1 (2,000 tiles), year 600, seed 1, `circa600_v1`.
+
+```sh
+AOE_GEODATA_CACHE=/abs/geodata AOE_MAP_PACKAGE=/abs/packages make game-map
+```
+
+prints `hash=`, `request=`, `directory=`, `manifest=` and `source=` (`existing` or
+`generated`). A package already published for the request is reused as it is.
+Otherwise the target runs the worker's `bootstrap` (3 tries, 30 s apart), then
+`map-generate` and `map-verify`. `GAME_MAP_ARGS` takes `--no-fetch` (never
+download: the package, or the cached sources, or "map unavailable") and `--soft`
+(print "map unavailable: <reason>" and write `UNAVAILABLE` beside the packages,
+exit 0, so a cold cache does not fail a pull request). Without the two variables
+the sources go to `.cache/geodata` and the package to `packages` of the game score's
+[shared home](../scale/game-score.md#the-shared-home) (`aoe-game-score` beside `aoe-cargo`
+in the common Git directory), so every worktree and container finds one map. Measured on 2026-11-26 (Apple
+silicon, OrbStack): 9 sources, 6.87 GB to download in about 9 minutes, 7.0 GB on
+disk, generation about 20 s from a warm cache, package 66 MiB in 1,901 files.
+The `61633e71` package that scale docs cite was made by the generator before #1036
+(river channel sampling); the same request now gives another hash.
+
+CI cannot generate the map, and it cannot cache 7 GB of sources (the repository's 10 GB cache is
+shared with the build caches): `data.hydrosheds.org` (HydroLAKES, HydroRIVERS) answers the GitHub
+runner HTTP 403, a Cloudflare challenge (the first warm run on 2026-11-26 fetched the 6.0 GB
+overview stack in about 4 minutes and then failed there), and nobody works around that. So CI
+plays no map of its own: since #1109 step 6 the pull request games play the stage lists of the
+nightly benchmark game, whose summary job stores them in the Actions cache with the map of their
+place ([stages](../scale/benchmark-stages.md)). The `game-map` workflow and its restore action are
+gone. The private **draft** release `game-map-seed` still holds one archive of the Anatolia package
+(hash `2636a423…`); it is never published.
+
+**Licence.** One source layer is CC BY-SA 4.0, so a package lives in the Actions cache and in
+private drafts, and nowhere else: never a public release asset, never a workflow artifact, never a
+published draft ([licences](licences.md)).
+
 ## Terrain, history, and compatibility limits
 
 The current overview pipeline uses ETOPO elevation, Natural Earth coastline,
@@ -106,7 +146,7 @@ cap are unchanged; the overview axis stays 1024 because hydrology, water,
 vegetation and history are bound to it. The
 explicit [detailed preparation command](detailed-preparation.md) adds regional
 Copernicus elevation and samples modern WorldCover, HydroLAKES, and the pinned
-regional HydroRIVERS release (Europe/Middle East or Asia) covering the footprint while retaining the overview's coarse
+regional HydroRIVERS releases intersecting the footprint while retaining the overview's coarse
 vegetation and historical inputs. Packages persist typed hydrology and modern
 land-cover evidence in bounded, independently verified pages. Terrain consumes
 those observations through the package provider; the optional water coverage
@@ -123,11 +163,12 @@ than evidence for a particular real-world mine, herd, or stand of trees.
 `MapPackage` is the game-facing protocol boundary. Its schema version,
 normalized request, projection metadata, source locks, prepared-page roots,
 generation recipe version, and content hash are validated before activation.
-There is exactly one current schema (`MAP_SCHEMA_VERSION = 1`) and one recipe
-(`GENERATION_RECIPE_VERSION = 4`); the strict reader rejects unknown fields and
+There is exactly one current schema (`MAP_SCHEMA_VERSION = 2`) and one recipe
+(`GENERATION_RECIPE_VERSION = 5`); the strict reader rejects unknown fields and
 any other schema or recipe. The server persists prepared pages alongside the
 manifest, serves immutable chunk responses keyed by that hash, and rejects
-missing or inconsistent roots. Keep package artifacts outside Git. When the
+missing or inconsistent roots. The province atlas in `pages/<content-hash>/provinces.bin`
+is part of every published package and travels with its pages. Keep package artifacts outside Git. When the
 package format or generation changes, regenerate packages from the cached
 source inputs; old packages are not read. The default server package directory
 is `local-assets/map-packages`.

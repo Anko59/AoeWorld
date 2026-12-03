@@ -6,16 +6,19 @@ mod defence;
 mod demo;
 mod development;
 mod hash;
+mod office;
 mod plan;
 mod ring;
 mod road_cache;
-mod road_demo;
 mod road_job;
 mod road_search;
 mod roads;
+mod settings;
 mod threat;
 mod work;
-pub use work::{VassalFocus, VassalJob, VassalJobs};
+use development::FoundationProgress;
+pub use settings::{VassalEffects, VassalSettings};
+pub use work::{VassalJob, VassalJobs};
 
 pub const VASSAL_LIMIT: usize = 20;
 /// The domain a Vassal develops, fortifies and defends: a Steward's circle.
@@ -46,7 +49,6 @@ pub struct VassalStatus {
     pub military: u8,
     /// Infantry, archers, cavalry, siege and scouts, in that order.
     pub squads: [VassalSquad; 5],
-    pub development: bool,
     pub developed: bool,
     pub alert: bool,
     pub next: Option<BuildingKind>,
@@ -54,7 +56,8 @@ pub struct VassalStatus {
     pub completed: u16,
     pub total: u16,
     pub responding: u16,
-    pub focus: VassalFocus,
+    pub settings: VassalSettings,
+    pub effects: VassalEffects,
     pub current: VassalJobs,
     pub planned: VassalJobs,
     pub finished: VassalJobs,
@@ -70,10 +73,11 @@ pub(crate) struct Domain {
     members: BTreeSet<EntityId>,
     census: bool,
     soldiers: BTreeSet<EntityId>,
-    development: bool,
     cursor: usize,
     refused: BTreeMap<TileCoord, u64>,
-    progress: Option<(EntityId, u64, u64)>,
+    /// Last foundation probed and the exclusive building-ID limit of this sweep.
+    reach_scan: Option<(EntityId, u64)>,
+    progress: BTreeMap<EntityId, FoundationProgress>,
     status: VassalStatus,
     /// Cached plan (see `plan::REPLAN_TICKS`), its age and the tick it was made.
     plan: Vec<plan::Site>,
@@ -84,14 +88,14 @@ pub(crate) struct Domain {
     /// Earliest explicit rebuild deadline, independent of road completion.
     replan_at: Option<u64>,
     pending: Option<road_job::Planner>,
+    network_dirty: bool,
+    /// Next visit of the local construction and defence routine.
+    next_work: u64,
+    border: Option<(TileCoord, TileCoord)>,
     /// Where the latest raider was seen: the threatened side is walled first.
     hot: Option<TileCoord>,
 }
-impl Domain {
-    fn request_replan(&mut self, at: u64) {
-        self.replan_at = Some(self.replan_at.map_or(at, |earlier| earlier.min(at)));
-    }
-}
+
 #[derive(Clone, Copy, Debug)]
 struct Recall {
     vassal: EntityId,
@@ -109,23 +113,9 @@ pub(crate) struct Manager {
     pub(super) manual: BTreeSet<EntityId>,
     recalls: BTreeMap<EntityId, Recall>,
     returns: BTreeMap<EntityId, WorldPosition>,
-    plan_cursor: Option<EntityId>,
+    planning: BTreeSet<EntityId>,
     /// The domains each tracked unit stands in.
     member_of: BTreeMap<EntityId, Vec<EntityId>>,
-}
-impl Manager {
-    /// Every domain is visited once per `PASS_TICKS`: a Vassal acts as often
-    /// with one domain in the world as with a thousand. Domains take the
-    /// phases of the period in turn, so visits spread over its ticks.
-    fn scheduled(&self, tick: u64) -> Vec<EntityId> {
-        let phase = tick % PASS_TICKS;
-        self.domains
-            .keys()
-            .zip((0..PASS_TICKS).cycle())
-            .filter(|&(_, slot)| slot == phase)
-            .map(|(&id, _)| id)
-            .collect()
-    }
 }
 impl GameWorld {
     pub(crate) fn activate_vassal(&mut self, id: EntityId, castle: EntityId) {
@@ -140,6 +130,7 @@ impl GameWorld {
             (b.footprint.min.y + b.footprint.max.y) / 2,
         );
         let (player, footprint) = (b.player, b.footprint);
+        self.seat_castellan(castle, id, player, center);
         self.economy
             .walking
             .vassals
@@ -154,21 +145,21 @@ impl GameWorld {
                 members: BTreeSet::new(),
                 census: false,
                 soldiers: BTreeSet::new(),
-                development: true,
                 cursor: 0,
                 refused: BTreeMap::new(),
-                progress: None,
+                reach_scan: None,
+                progress: BTreeMap::new(),
                 plan: Vec::new(),
                 paid: Vec::new(),
                 plan_age: crate::Age::Dark,
                 planned: 0,
                 replan_at: None,
                 pending: None,
+                network_dirty: false,
+                next_work: self.tick.0,
+                border: None,
                 hot: None,
-                status: VassalStatus {
-                    development: true,
-                    ..Default::default()
-                },
+                status: VassalStatus::default(),
             },
         );
     }
@@ -195,19 +186,19 @@ impl GameWorld {
         Ok(d)
     }
 
-    pub fn issue_vassal_development(
-        &mut self,
-        player: PlayerId,
-        id: EntityId,
-        enabled: bool,
-    ) -> Result<(), EconomyError> {
-        let d = self.owned_vassal(player, id)?;
-        d.development = enabled;
-        d.status.development = enabled;
-        Ok(())
-    }
     pub(crate) fn deactivate_vassal(&mut self, id: EntityId) {
+        self.economy.vassals.planning.remove(&id);
+        self.economy.office_income.sites.remove(&id);
         if let Some(d) = self.economy.vassals.domains.remove(&id) {
+            if let Some(seat) = self
+                .economy
+                .offices
+                .held_by(crate::OfficeRank::Castellan, id)
+            {
+                self.vacate_warden(seat, id);
+                self.notify_holder_lost(seat);
+                self.vacate_province_steward(seat, id);
+            }
             for unit in &d.members {
                 if let Some(list) = self.economy.vassals.member_of.get_mut(unit) {
                     list.retain(|&domain| domain != id);
@@ -248,11 +239,14 @@ impl GameWorld {
         if self.tick.0.is_multiple_of(PASS_TICKS) && !self.economy.vassals.returns.is_empty() {
             self.finish_vassal_returns();
         }
-        for id in self.economy.vassals.scheduled(self.tick.0) {
-            self.visit_vassal(id, changed);
-        }
+        self.advance_castellans(changed);
     }
-    fn visit_vassal(&mut self, id: EntityId, changed: &mut Vec<EntityId>) {
+    fn visit_vassal(
+        &mut self,
+        id: EntityId,
+        changed: &mut Vec<EntityId>,
+        march_goals: Option<&BTreeSet<TileCoord>>,
+    ) {
         {
             let d = &self.economy.vassals.domains[&id];
             if !self.building(d.castle).is_some_and(|b| {
@@ -343,7 +337,7 @@ impl GameWorld {
                 self.economy.vassals.controlled.insert(u.id, id);
             }
             self.vassal_defend(id, &units, changed);
-            self.vassal_develop(id);
+            self.vassal_develop(id, march_goals);
             let squads = self.vassal_squads(id);
             let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
                 return;
@@ -408,7 +402,7 @@ impl GameWorld {
                     domain.walking = Some(walking.clone());
                 }
             }
-            self.economy.walking.vassals.publish(key, walking);
+            self.economy.walking.vassals.publish(key, walking, false);
         }
     }
 

@@ -1,7 +1,6 @@
-use super::{
-    Manager, STEWARD_RULES, StewardStatus, StewardWait, StewardWork, rules::Budget,
-    snapshot::Snapshot,
-};
+mod idle;
+
+use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
 use std::collections::BTreeMap;
@@ -23,23 +22,23 @@ fn dist2(a: WorldPosition, b: WorldPosition) -> i64 {
     dx * dx + dy * dy
 }
 
-impl Manager {
-    /// Every active domain is visited once per `period`: how often a domain
-    /// acts does not depend on how many exist, and the cost of a tick grows
-    /// only with the number of domains. Domains take the phases of the period
-    /// in turn, so visits spread evenly over its ticks.
-    fn scheduled(&self, tick: u64, period: u64) -> Vec<EntityId> {
-        let phase = tick % period;
-        self.active
-            .iter()
-            .zip((0..period).cycle())
-            .filter(|&(_, slot)| slot == phase)
-            .map(|(&id, _)| id)
-            .collect()
-    }
-}
-
 impl GameWorld {
+    /// A probe run's row 4 (`UnwatchedProbe::NoEconomy`): the Steward of a
+    /// domain no person watches is not visited.
+    fn steward_domain_stops(&self, id: EntityId) -> bool {
+        let Some(home) = self.economy.steward_homes.get(&id) else {
+            return false;
+        };
+        let center = home.center.tile_floor();
+        let r = super::rules::STEWARD_RULES.radius_tiles;
+        self.unwatched_land_stops(aoe_core::TileRect::from_xywh(
+            center.x - r,
+            center.y - r,
+            2 * r + 1,
+            2 * r + 1,
+        ))
+    }
+
     pub(crate) fn advance_stewards(&mut self, changed: &mut Vec<EntityId>) {
         let span = self.steward_span("steward_walk");
         self.refresh_steward_walk();
@@ -48,8 +47,15 @@ impl GameWorld {
         self.steward_track_members();
         drop(span);
         let mut work = StewardWork::default();
-        let period = self.config.ticks(STEWARD_RULES.period_ticks);
-        let ids = self.economy.stewards.scheduled(self.tick.0, period);
+        let due = self
+            .economy
+            .offices
+            .due(crate::OfficeRank::Prefect, self.tick.0);
+        let seated: Vec<_> = due
+            .into_iter()
+            .filter_map(|id| Some((id, self.office(id)?.holder?)))
+            .collect();
+        let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
         if ids.is_empty() {
             self.economy.stewards.work = work;
             return;
@@ -85,10 +91,22 @@ impl GameWorld {
         let span = self.steward_span("steward_regions");
         self.steward_prepare_regions(&ids);
         drop(span);
-        for id in ids {
+        let mut preparing = Vec::new();
+        for (office, id) in seated {
             if !self.active_steward(id) {
                 self.set_steward_town_center(id, None);
                 continue;
+            }
+            if self.steward_domain_stops(id) {
+                continue;
+            }
+            if let Some(crate::Goal::Economy(settings)) = self
+                .office(office)
+                .and_then(|office| office.intent(self.tick.0))
+                .map(|intent| intent.goal)
+                && let Some(home) = self.economy.steward_homes.get_mut(&id)
+            {
+                home.settings = settings;
             }
             let span = self.steward_span("steward_release");
             let workers: Vec<_> = self.economy.steward_homes[&id]
@@ -104,12 +122,35 @@ impl GameWorld {
             }
             self.recheck_steward_walk(id, changed);
             drop(span);
-            let span = self.steward_span("steward_snapshot");
-            let snapshot = self.steward_snapshot(id, &mut work);
-            drop(span);
-            let Some(mut snapshot) = snapshot else {
+            if let Some(view) = self.steward_prepare_view(id, &mut work) {
+                preparing.push(view);
+            }
+        }
+        let span = self.steward_span("steward_snapshot");
+        let views = crate::game_world::office::worker::map_due(&preparing, |view| {
+            self.steward_read_view(view)
+        });
+        drop(span);
+        // Count each live queue once for the whole batch. A Prefect's accepted
+        // orders add to that realm's count before the next office applies.
+        let mut queued = BTreeMap::<_, usize>::new();
+        if !views.is_empty() {
+            for building in self
+                .economy
+                .active_training
+                .union(&self.economy.active_research)
+                .filter_map(|id| self.economy.buildings.get(id))
+            {
+                *queued.entry(building.player).or_default() += building.queued_units().count();
+            }
+        }
+        for view in views {
+            let orders_before = work.orders;
+            let Some(mut snapshot) = self.steward_apply_view(view, &mut work) else {
                 continue;
             };
+            snapshot.global_queued = queued.get(&snapshot.player).copied().unwrap_or_default();
+            let id = snapshot.steward;
             work.domains += 1;
             let mut budget = Budget::default();
             self.economy.stewards.ordering = Some(id);
@@ -196,8 +237,10 @@ impl GameWorld {
             }
             self.economy.stewards.relocated.extend(sent);
             drop(span);
+            queued.insert(snapshot.player, snapshot.global_queued);
             self.steward_publish_status(id, snapshot.villagers, wait);
             self.economy.stewards.ordering = None;
+            self.publish_prefect_report(id, (work.orders - orders_before) as u64);
         }
         self.record_order_decisions(work.orders as u64);
         self.economy.stewards.work = work;
@@ -277,7 +320,7 @@ impl GameWorld {
                 continue;
             }
             wait = StewardWait::Growing;
-            if b.research.is_some() || !b.training_queue.is_empty() {
+            if !b.production_queue.is_empty() {
                 continue;
             }
             let Some(p) = self.player_economy(s.player) else {
@@ -426,74 +469,5 @@ impl GameWorld {
                 break;
             }
         }
-    }
-    fn steward_idle(
-        &mut self,
-        id: EntityId,
-        s: &mut Snapshot,
-        budget: &mut Budget,
-        work: &mut StewardWork,
-        changed: &mut Vec<EntityId>,
-    ) -> Vec<EntityId> {
-        let mut unemployed = Vec::new();
-        let now = self.tick.0;
-        let period = self.config.ticks(STEWARD_RULES.period_ticks);
-        if let Some(home) = self.economy.steward_homes.get_mut(&id) {
-            let units = &self.units;
-            let lookup = &self.lookup;
-            home.unemployed
-                .retain(|worker, _| lookup.get(worker).is_some_and(|&i| units[i].state.hp > 0));
-        }
-        let offer = self.steward_offer(s);
-        s.offer = Some(offer);
-        let after = s.home.worker_after;
-        let split = after.map_or(0, |id| s.units.partition_point(|u| u.id <= id));
-        let ids: Vec<_> = s.units[split..]
-            .iter()
-            .chain(&s.units[..split])
-            .map(|u| u.id)
-            .collect();
-        for worker in ids {
-            if !self.steward_worker_idle(worker, id) {
-                continue;
-            }
-            // A villager no job was found for waits out its own retry
-            // interval, and after its second failure searches again only
-            // once the domain offers something new (`steward_offer`).
-            if self.economy.steward_homes[&id]
-                .unemployed
-                .get(&worker)
-                .is_some_and(|u| u.retry_at > now || (u.tries >= 2 && u.offer == offer))
-            {
-                continue;
-            }
-            if let Some(home) = self.economy.steward_homes.get_mut(&id) {
-                home.worker_after = Some(worker);
-            }
-            s.avoid = self.economy.steward_homes[&id].stalls.get(&worker).copied();
-            let span = self.steward_span("steward_job");
-            let job = self.steward_job(worker, s, budget, work);
-            drop(span);
-            s.avoid = None;
-            if let Some(kind) = job {
-                s.forget_jobs();
-                self.economy.stewards.relocated.remove(&worker);
-                if let Some(home) = self.economy.steward_homes.get_mut(&id) {
-                    home.unemployed.remove(&worker);
-                }
-                self.claim_steward_worker(id, worker, kind);
-                changed.push(worker);
-            } else {
-                if let Some(home) = self.economy.steward_homes.get_mut(&id) {
-                    let entry = home.unemployed.entry(worker).or_default();
-                    entry.tries = entry.tries.saturating_add(1);
-                    entry.retry_at = now + (period << (entry.tries - 1).min(5));
-                    entry.offer = offer;
-                }
-                // The search ran and found no work for this villager here.
-                unemployed.push(worker);
-            }
-        }
-        unemployed
     }
 }

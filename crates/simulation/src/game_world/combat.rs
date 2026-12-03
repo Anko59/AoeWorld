@@ -1,10 +1,10 @@
 //! Authoritative Dark Age combat: hit points, armour, attack orders,
 //! retaliation, death and building destruction.
 //!
-//! Target searches rotate through a bounded active index and spatial buckets;
-//! pursuit searches share one tick budget with explicit attack orders.
+//! Seekers look through nearby spatial buckets on their own turns.
+//! Pursuit searches run when the attack needs a new firing position.
 use super::{EconomyError, GameUnit, GameWorld, UnitTask};
-use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, Tick};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, Tick, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) mod acquisition;
@@ -128,6 +128,8 @@ pub(crate) struct Combat {
     pub(crate) next_projectile: u64,
     pub(crate) tower_ready: BTreeMap<EntityId, u64>,
     pub(crate) attackers: BTreeMap<EntityId, Attacker>,
+    /// Hostile hits this combat step, drained before the next tick.
+    ally_attacks: Vec<(PlayerId, TileCoord, EntityId)>,
     /// The attackers' targets, sorted, taken as each movement step starts:
     /// a unit being chased keeps the full model like its pursuers.
     pub(crate) chased: Vec<EntityId>,
@@ -144,6 +146,8 @@ pub(crate) struct Combat {
     /// combat step: `(ship, owner, position)`.
     pub(crate) blasts: Vec<(EntityId, aoe_core::PlayerId, aoe_core::WorldPosition)>,
     pub(crate) stats: CombatStats,
+    pub(crate) records: super::match_statistics::CombatRecords,
+    pub(crate) battles: super::match_statistics::Battles,
     telemetry: telemetry::Telemetry,
     /// Searches the attacker phase computed side by side on its starting
     /// state, consumed in attacker order and always empty between ticks:
@@ -215,7 +219,9 @@ impl GameWorld {
         if unit.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if unit_combat(unit.kind).attack == 0 && unit.kind != crate::UnitKind::Monk {
+        if unit.holds_relic
+            || (unit_combat(unit.kind).attack == 0 && unit.kind != crate::UnitKind::Monk)
+        {
             return Err(EconomyError::WrongUnitKind);
         }
         let goal = self
@@ -229,6 +235,9 @@ impl GameWorld {
         let Some(&index) = self.lookup.get(&id) else {
             return Err(EconomyError::UnknownEntity);
         };
+        if unit.kind.is_naval() {
+            self.navy_player_override(id);
+        }
         // Repeating an accepted target does not restart a route or spend a
         // second firing-position search (nor reset the weapon cooldown).
         if self
@@ -251,7 +260,7 @@ impl GameWorld {
         let replaces_offensive = self.offensive_resume(id).is_some();
         let mut initial_far = None;
         if goal.distance_squared(unit.position) <= range * range
-            && (!Self::uses_melee_position(unit.kind) || self.arrival_position_free(index))
+            && (!self.melee_attack_positions(&unit) || self.arrival_position_free(index))
         {
             self.stop_movement(index);
         } else if !search_now {
@@ -266,6 +275,19 @@ impl GameWorld {
             return Ok(());
         } else {
             match self.attack_search(id, &goal) {
+                // Behind hostile buildings: break the first one on the way.
+                Ok(search)
+                    if search.wait.is_none()
+                        && (search.far || search.destination.is_none())
+                        && self.breach_toward(
+                            id,
+                            target,
+                            &goal,
+                            search.far && search.destination.is_some(),
+                        ) =>
+                {
+                    return Ok(());
+                }
                 Ok(search) if search.destination.is_some() || search.wait.is_some() => {
                     if let Some(destination) = search.destination {
                         self.issue_task_move(id, destination)?;
@@ -313,6 +335,9 @@ impl GameWorld {
         let Some(&index) = self.lookup.get(&id) else {
             return;
         };
+        if self.units[index].state.kind == crate::UnitKind::Monk {
+            self.cancel_relic_order(id);
+        }
         self.set_movement_error(index, None);
         self.combat.attackers.insert(
             id,
@@ -375,14 +400,46 @@ impl GameWorld {
         u64::from(self.config.tick_hz) * u64::from(REPATH_SECONDS)
     }
 
-    pub(crate) fn attack_period_ticks(&self, unit: &GameUnit) -> u32 {
-        let mut centiseconds = unit_combat(unit.kind).attack_period_centiseconds;
-        let researched = self.player_economy(unit.player).map_or(0, |p| p.researched);
-        if researched & crate::Tech::ThumbRing.bit() != 0
-            && (unit.kind.is_archery() || unit.kind.is_mounted_archer())
-        {
-            centiseconds = centiseconds * 100 / 115;
-        }
+    pub(crate) fn attack_period_ticks(&self, centiseconds: u32) -> u32 {
         (self.config.tick_hz.saturating_mul(centiseconds) / 100).max(1)
+    }
+
+    // Military deadlines use half-tick units. Deducting one half-tick for
+    // every starved tick preserves progress when a player's supply changes.
+    fn weapon_clock(&self, unit: &GameUnit) -> (u64, u64) {
+        let now = self.tick.0;
+        if !unit.kind.needs_food_upkeep() {
+            return (now, 1);
+        }
+        let state = self.economy.players.get(&unit.player);
+        let slow_ticks = state.map_or(0, |p| p.upkeep_slow_ticks);
+        let shortage = state.is_some_and(|p| p.upkeep_shortage && p.stockpile.food == 0);
+        (
+            now.saturating_mul(2).saturating_sub(slow_ticks),
+            2 - u64::from(shortage),
+        )
+    }
+
+    pub(crate) fn set_weapon_cooldown(&mut self, index: usize, ticks: u64) {
+        let unit = &self.units[index].state;
+        let (clock, _) = self.weapon_clock(unit);
+        let scale = 1 + u64::from(unit.kind.needs_food_upkeep());
+        self.units[index].next_hit_tick = clock.saturating_add(ticks.saturating_mul(scale));
+    }
+
+    /// Project the cooldown deadline onto world ticks at the current speed.
+    pub(crate) fn weapon_ready_tick(&self, index: usize) -> u64 {
+        let unit = &self.units[index];
+        if unit.next_hit_tick == 0 {
+            return 0;
+        }
+        let (clock, speed) = self.weapon_clock(&unit.state);
+        if let Some(remaining) = unit.next_hit_tick.checked_sub(clock) {
+            self.tick.0.saturating_add(remaining.div_ceil(speed))
+        } else {
+            self.tick
+                .0
+                .saturating_sub((clock - unit.next_hit_tick) / speed)
+        }
     }
 }

@@ -1,4 +1,10 @@
-# Initial microbenchmark baseline
+# Performance baselines
+
+`wasm.json` is the only baseline left: the optimized gzip client bundle that
+`make perf-bundle` compares on every pull request. `micro.json` and its
+Callgrind instruction baselines were deleted on 2026-11-30 at the owner's
+request (#1109): they measured maps built in code for CI only. The notes below
+are their history.
 
 The current toolchain is Rust 1.99.1. Its same-source measurements and baseline
 decisions are recorded in [performance evidence](../../docs/performance.md).
@@ -53,7 +59,7 @@ is reported as a trend and needs no baseline change.
 2026-10-28: instruction rows warn above +1% of their baseline, fail above +3%,
 and fail above +10% of the fixed `instruction_reference` (initially equal to the
 baseline); DHAT allocation baselines were removed. See
-[performance](../../docs/performance.md#instruction-gate).
+[performance](../../docs/performance.md) (section removed with the gate).
 All seven instruction baselines and references were re-taken the same day on
 `dev` 96029c0e (Rust 1.99.1, Gungraun 0.19.4): the 25% window had let
 `smoke_ticks` drift +23.4% (4,959,397 to 6,118,714) since #610; late game

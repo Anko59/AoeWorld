@@ -1,0 +1,169 @@
+//! What the CI jobs do not repeat: the setup a job does not use, and the job a step can replace.
+use std::path::Path;
+
+fn root() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+/// The text of one top-level job of `ci.yml`, up to the next job.
+fn job(workflow: &str, name: &str) -> String {
+    let start = workflow
+        .find(&format!("\n  {name}:\n"))
+        .unwrap_or_else(|| panic!("workflow job {name}"))
+        + 1;
+    let mut text = String::new();
+    for (index, line) in workflow[start..].lines().enumerate() {
+        let next_job = line.starts_with("  ")
+            && !line.starts_with("   ")
+            && !line.trim_start().starts_with('#');
+        if index > 0 && next_job {
+            break;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
+}
+
+#[test]
+fn only_the_release_build_runs_make_bootstrap() {
+    // `make bootstrap` builds the browser image and installs the npm packages
+    // whether or not a job opens a browser, and installs git hooks nobody
+    // runs in CI. Each goal builds the images it needs as prerequisites.
+    let workflow = read(".github/workflows/ci.yml");
+    assert_eq!(workflow.matches("make bootstrap").count(), 1);
+    assert!(job(&workflow, "dev-artifacts").contains("run: make bootstrap"));
+}
+
+#[test]
+fn goals_that_run_in_an_image_build_it_themselves() {
+    let makefile = read("Makefile");
+    let head = makefile
+        .lines()
+        .find(|line| line.starts_with("perf-comment:"))
+        .expect("perf-comment rule");
+    assert!(head.contains("orchestrator-tools"), "{head}");
+}
+
+#[test]
+fn the_performance_comment_is_the_last_step_of_the_performance_job() {
+    let workflow = read(".github/workflows/ci.yml");
+    assert!(!workflow.contains("\n  perf-comment:\n"));
+    let block = job(&workflow, "target-performance");
+    let comment = block
+        .lines()
+        .find(|line| line.contains("run: make perf-comment"))
+        .expect("the comment step");
+    // Informational: a failed comment never fails the job.
+    assert!(comment.contains("continue-on-error: true"), "{comment}");
+    assert!(comment.contains("github.event_name == 'pull_request'"));
+    assert!(comment.contains("!cancelled()"));
+    // The job's own status reaches the comment, which cannot read a conclusion the job lacks yet.
+    assert!(comment.contains("AOE_JOB_STATUS: \"${{ job.status }}\""));
+    assert!(block.contains("pull-requests: write"));
+    // The token that may write to the pull request is not left in the checkout.
+    assert!(block.contains("persist-credentials: false"));
+    let upload = block.find("name: performance-report").unwrap();
+    assert!(upload < block.find("run: make perf-comment").unwrap());
+    // Nothing but the cache save of the job (if it has one) follows: it prunes the build output
+    // the comment's harness run needs.
+    let after = block.split_once("run: make perf-comment").unwrap().1;
+    let steps: Vec<_> = after
+        .lines()
+        .filter(|line| line.starts_with("      - ") && !line.contains("env:"))
+        .collect();
+    assert!(
+        steps.iter().all(|line| line.contains("rust-cache-save")),
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn the_workflow_stays_within_the_budget_the_game_score_job_left_it() {
+    // 480 lines on dev, 13 for the job, and 4 that a pull request of another worker adds: 497.
+    let lines = read(".github/workflows/ci.yml").lines().count();
+    assert!(lines <= 497, "ci.yml has {lines} lines");
+}
+
+#[test]
+fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_for_it() {
+    let workflow = read(".github/workflows/ci.yml");
+    // The stage jobs run when the rule selects them; the join runs after them, whatever they ended.
+    let stages = job(&workflow, "game-stage");
+    assert!(stages.contains("if: ${{ needs.select.outputs.game_score == 'true' }}"));
+    assert!(stages.contains("matrix: { stage: [early, middle, late] }"));
+    let block = job(&workflow, "game-score");
+    assert!(block.contains("needs: [select, game-stage]"));
+    assert!(block.contains("if: ${{ !cancelled() && needs.select.outputs.game_score == 'true' }}"));
+    assert!(workflow.contains("game_score: ${{ steps.manifest.outputs.game_score }}"));
+    let required = job(&workflow, "required");
+    assert!(required.contains("game-score, qualification, exhaustive]"));
+    assert!(required.contains(r#""game-score":"${{ needs['game-score'].result }}""#));
+}
+
+#[test]
+fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
+    let workflow = read(".github/workflows/ci.yml");
+    // A stage job needs the token for the reference only: it reads, and writes no comment.
+    let stages = job(&workflow, "game-stage");
+    assert!(stages.contains("permissions: { contents: read, actions: read }"));
+    assert!(stages.contains("persist-credentials: false"));
+    // One step runs the game, with the token in its environment; the harness removes it from the
+    // environment of the build and of the games (`launch::TOKENS`).
+    assert_eq!(stages.matches("github.token").count(), 1, "{stages}");
+    assert!(stages.contains("run: 'make game-score-ci"));
+    let launch = read("crates/harness/src/game_score/pr/launch.rs");
+    assert!(launch.contains(r#"["GITHUB_TOKEN", "GH_TOKEN"]"#));
+    // The lists and the map come from the nightly game's cache; no list is not a failure.
+    assert!(stages.contains("restore-keys: benchmark-stages-"));
+    assert!(stages.contains("--package-directory .cache/benchmark/map"));
+    // The join writes the comment: the token is in that one step, not in the checkout.
+    let block = job(&workflow, "game-score");
+    assert!(block.contains("permissions: { contents: read, actions: read, pull-requests: write }"));
+    assert!(block.contains("persist-credentials: false"));
+    assert_eq!(block.matches("github.token").count(), 1, "{block}");
+    assert!(block.contains("run: make game-score-join"));
+}
+
+#[test]
+fn only_a_push_to_dev_leaves_the_reference_and_the_job_uploads_nothing_else() {
+    let workflow = read(".github/workflows/ci.yml");
+    let block = job(&workflow, "game-stage");
+    // The harness names the reference only for the entry a push to dev played itself; the other
+    // upload is the stage's outcome, which the join reads.
+    assert_eq!(block.matches("upload-artifact").count(), 2);
+    assert!(block.contains(r#"if: "steps.score.outputs.artifact != ''""#));
+    assert!(block.contains("name: '${{ steps.score.outputs.artifact }}'"));
+    assert!(
+        block.contains("path: 'reports/game-stages/game-stage-${{ matrix.stage }}/entry.json'")
+    );
+    assert!(block.contains("name: 'game-stage-${{ matrix.stage }}'"));
+    assert!(
+        block.contains("path: 'reports/game-stages/game-stage-${{ matrix.stage }}/outcome.json'")
+    );
+    // The map and the lists are never an artifact (docs/geodata/licences.md): only those two files.
+    assert_eq!(block.matches("path: 'reports/").count(), 2, "{block}");
+    assert!(!job(&workflow, "game-score").contains("upload-artifact"));
+}
+
+#[test]
+fn the_game_score_build_never_has_the_token_and_the_run_does() {
+    let make = read("make/profiling.mk");
+    let goal: Vec<&str> = make
+        .lines()
+        .skip_while(|line| !line.starts_with("game-score-ci:"))
+        .skip(1)
+        .take(2)
+        .collect();
+    assert_eq!(goal.len(), 2, "{goal:?}");
+    // A build script of the code under test runs in the first container, the games in the second.
+    assert!(goal[0].contains("cargo build --release --locked -p aoe-harness"));
+    assert!(!goal[0].contains("GITHUB_TOKEN"), "{}", goal[0]);
+    assert!(goal[1].contains("-e GITHUB_TOKEN"));
+    assert!(goal[1].contains("target/release/aoe-harness game-score-ci"));
+    assert!(!goal[1].contains("cargo "), "{}", goal[1]);
+}

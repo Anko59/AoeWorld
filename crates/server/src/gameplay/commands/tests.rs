@@ -9,6 +9,8 @@ mod admission;
 mod construction;
 #[path = "tests/garrison_controls.rs"]
 mod garrison_controls;
+#[path = "tests/navy.rs"]
+mod navy;
 
 #[test]
 fn player_selection_commands_keep_a_generals_soldiers() {

@@ -1,0 +1,135 @@
+use super::{Session, Slot};
+use aoe_core::PlayerId;
+use aoe_protocol::{
+    AllianceOffer, AlliedFlare, AlliedMarket, DiplomacySeat, DiplomacyView, GameplayServerMessage,
+    ScoreboardSeat,
+};
+use aoe_simulation::{DiplomaticStance, GameWorld};
+use std::collections::BTreeSet;
+
+pub(super) mod scores;
+
+#[cfg(test)]
+mod tests;
+
+pub(super) fn view(
+    world: &GameWorld,
+    slots: &[Slot],
+    viewer: PlayerId,
+    revision: u64,
+    ai: bool,
+    scores: Option<&scores::Scores>,
+) -> Option<DiplomacyView> {
+    let seat = |player, name| DiplomacySeat {
+        player,
+        name,
+        stance: world.diplomatic_stance(viewer, player),
+        offer: if world.offered_alliance(player, viewer) && (!ai || !world.at_war(player, viewer)) {
+            AllianceOffer::Received
+        } else if !ai && world.offered_alliance(viewer, player) {
+            AllianceOffer::Sent
+        } else {
+            AllianceOffer::None
+        },
+    };
+    let mut seats = if ai {
+        // The AI needs only its non-default relationships and proposals.
+        world
+            .diplomatic_overrides(viewer)
+            .filter(|&(_, stance)| stance != DiplomaticStance::Enemy)
+            .map(|(player, _)| player)
+            .chain(world.alliance_requests(viewer))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(|player| seat(player, None))
+            .filter(|entry| {
+                entry.stance != DiplomaticStance::Enemy || entry.offer != AllianceOffer::None
+            })
+            .collect::<Vec<_>>()
+    } else {
+        slots
+            .iter()
+            .map(|slot| seat(slot.player, slot.name.clone()))
+            .collect::<Vec<_>>()
+    };
+    let log = world.diplomacy_log(viewer);
+    let surrendered_to = world.surrendered_to(viewer);
+    let mut flares: Vec<_> = world
+        .allied_flares(viewer)
+        .map(|(player, tile, expires_at)| AlliedFlare {
+            player,
+            tile,
+            expires_at,
+        })
+        .collect();
+    if seats.is_empty() && log.is_empty() && surrendered_to.is_none() && flares.is_empty() {
+        return None;
+    }
+    seats.sort_unstable_by_key(|seat| seat.player);
+    let mut markets: Vec<_> = world
+        .allied_market_positions(viewer)
+        .map(|(player, tile)| AlliedMarket { player, tile })
+        .collect();
+    markets.sort_unstable();
+    markets.dedup();
+    flares.sort_unstable_by_key(|flare| flare.player);
+    Some(DiplomacyView {
+        revision,
+        viewer,
+        seats,
+        markets,
+        log: log.to_vec(),
+        surrendered_to,
+        scoreboard: scores.map_or_else(Vec::new, |scores| seats_scores(world, viewer, scores)),
+        flares,
+        tribute_market: (!ai).then(|| world.tribute_market(viewer)).flatten(),
+        tribute_fee_permyriad: if ai {
+            0
+        } else {
+            aoe_simulation::tribute_fee_permyriad(
+                world.player_economy(viewer).map_or(0, |p| p.researched),
+            )
+        },
+    })
+}
+
+pub(super) fn message(
+    session: &Session,
+    revision: u64,
+    view: Option<&DiplomacyView>,
+) -> Option<GameplayServerMessage> {
+    if session.resident_diplomacy.as_ref() == view {
+        return None;
+    }
+    Some(replacement(session.viewer, revision, view))
+}
+
+pub(super) fn replacement(
+    viewer: PlayerId,
+    revision: u64,
+    view: Option<&DiplomacyView>,
+) -> GameplayServerMessage {
+    GameplayServerMessage::Diplomacy(view.cloned().unwrap_or(DiplomacyView {
+        revision,
+        viewer,
+        ..DiplomacyView::default()
+    }))
+}
+
+fn seats_scores(
+    world: &GameWorld,
+    viewer: PlayerId,
+    scores: &scores::Scores,
+) -> Vec<ScoreboardSeat> {
+    scores
+        .points
+        .iter()
+        .map(|(&player, &points)| ScoreboardSeat {
+            player,
+            team: scores.teams[&player],
+            toward_viewer: world.diplomatic_stance(player, viewer),
+            surrendered: world.surrendered_to(player).is_some(),
+            points,
+        })
+        .collect()
+}

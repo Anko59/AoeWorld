@@ -57,6 +57,32 @@ impl Sprite {
     pub(crate) const UNIT_CONTOUR: u32 = 8;
 
     pub(crate) const PLAYER_MASK: u32 = 64;
+    const PAINTER_ORDER: u32 = 256;
+    /// Ground art on the terrain plane: top vertices take `depths[0]`, bottom `depths[1]`.
+    pub(crate) const GROUND: u32 = 512;
+    /// Keep only the translucent (shadow) texels, or only the opaque body.
+    pub(crate) const SHADOW_TEXELS: u32 = 1024;
+    pub(crate) const BODY_TEXELS: u32 = 2048;
+
+    /// Ordered quads test against the world's contact depth without updating it.
+    /// The sort key occupies a spare object word in the shared instance packet.
+    pub(crate) fn with_painter_order(mut self, screen_y: f32) -> Self {
+        self.pages[3] |= Self::PAINTER_ORDER;
+        self.terrain_blend[0][3] = screen_y;
+        self
+    }
+
+    pub(crate) fn has_painter_order(&self) -> bool {
+        self.color[3] >= 0.0 && self.pages[3] & Self::PAINTER_ORDER != 0
+    }
+
+    pub(crate) fn painter_start(instances: &[Self]) -> usize {
+        instances.partition_point(|sprite| !sprite.has_painter_order())
+    }
+
+    pub(crate) fn effect_candidate(&self) -> bool {
+        self.color[3] >= 0.0 && self.pages[3] & 56 != 0
+    }
 
     pub(crate) fn with_owner(mut self, visual: crate::SceneUnitVisual) -> Self {
         if let Some(colour) = visual.colour() {
@@ -79,12 +105,15 @@ impl Sprite {
 pub struct Renderer {
     pub(crate) health: health::Health,
     adapter_label: String,
+    canvas: HtmlCanvasElement,
     surface: wgpu::Surface<'static>,
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pub(crate) pipeline: wgpu::RenderPipeline,
     mixed_pipeline: Option<wgpu::RenderPipeline>,
+    painter_pipeline: Option<wgpu::RenderPipeline>,
+    painter_start: u32,
     mask: occlusion::Mask,
     occlusion: Option<occlusion::Contour>,
     has_occlusion: bool,
@@ -92,6 +121,7 @@ pub struct Renderer {
     draws: Vec<(std::ops::Range<u32>, bool)>,
     contour_draws: Vec<std::ops::Range<u32>>,
     pub(crate) staging: Vec<Sprite>,
+    pub(crate) layer_sort: crate::game_renderer::LayerSort,
     pub(crate) instances: InstanceBuffer,
     pub(crate) _atlas: wgpu::Texture,
     depth: wgpu::Texture,
@@ -271,7 +301,7 @@ impl Renderer {
         // Release native GPU work on navigation, before browser context teardown.
         let page_retirement = device
             .as_webgpu()
-            .map(|device| presentation::retire_with_page(device.as_ref()));
+            .map(|device| presentation::retire_with_page(device.as_ref(), &canvas));
         web_sys::console::info_1(
             &format!(
                 "WebGPU adapter {adapter_label}; canvas {:?}; core features/default limits",
@@ -282,12 +312,15 @@ impl Renderer {
         let mut renderer = Self {
             health,
             adapter_label,
+            canvas: canvas.clone(),
             surface,
             device,
             queue,
             config,
             pipeline,
             mixed_pipeline: None,
+            painter_pipeline: None,
+            painter_start: 0,
             mask,
             occlusion: None,
             has_occlusion: false,
@@ -295,6 +328,7 @@ impl Renderer {
             draws: Vec::new(),
             contour_draws: Vec::new(),
             staging: Vec::new(),
+            layer_sort: Default::default(),
             instances,
             _atlas: atlas,
             depth,
@@ -328,6 +362,7 @@ impl Renderer {
     }
 
     pub fn shutdown(&self) {
+        presentation::unconfigure(&self.canvas);
         self.device.destroy();
     }
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -337,6 +372,9 @@ impl Renderer {
         }
         self.config.width = width;
         self.config.height = height;
+        // wgpu writes both canvas dimensions before configuring the surface.
+        // Firefox would otherwise rebuild the live swapchain on each write.
+        presentation::unconfigure(&self.canvas);
         self.surface.configure(&self.device, &self.config);
         self.depth.destroy();
         self.depth = create_depth_texture(&self.device, width, height);
@@ -410,6 +448,12 @@ impl Renderer {
             };
             pass.set_pipeline(pipeline);
             pass.draw(0..6, range.clone());
+        }
+        if self.painter_start < count
+            && let Some(pipeline) = &self.painter_pipeline
+        {
+            pass.set_pipeline(pipeline);
+            pass.draw(0..6, self.painter_start..count);
         }
     }
 }

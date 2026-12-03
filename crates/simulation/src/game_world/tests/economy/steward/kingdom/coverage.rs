@@ -36,3 +36,33 @@ fn a_frozen_moving_villager_in_the_territory_is_recovered_and_employed() {
     assert_eq!(frozen, 0, "frozen Moving villagers stayed frozen");
     assert_eq!(managed, everyone.len(), "every villager must be managed");
 }
+
+#[test]
+fn a_managed_gatherer_without_a_harvest_is_reassigned() {
+    let (mut w, steward, workers, _) = wood_realm(1);
+    reserves(&mut w, 30_000, 0, 30_000, 30_000);
+    let worker = workers[0];
+    for _ in 0..800 {
+        w.advance();
+        if w.unit(worker).unwrap().task == UnitTask::Gathering {
+            break;
+        }
+    }
+    assert_eq!(w.steward_controller(worker), Some(steward));
+    assert_eq!(w.unit(worker).unwrap().task, UnitTask::Gathering);
+    let failed = w.gather_tile(worker).unwrap();
+    let mut refused = 0;
+    for _ in 0..20 * 25 {
+        let accept = w.gather_tile(worker) != Some(failed);
+        w.advance_with_resource_sink(&mut |_| {
+            refused += usize::from(!accept);
+            accept
+        });
+    }
+    assert!(refused > 0);
+    assert_eq!(w.steward_controller(worker), Some(steward));
+    assert_ne!(w.gather_tile(worker), Some(failed));
+    assert!(
+        w.unit(worker).unwrap().carried.is_some() || resource_stock(&w, ResourceKind::Wood) > 0
+    );
+}

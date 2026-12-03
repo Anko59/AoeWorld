@@ -27,6 +27,7 @@ pub(crate) struct Slot {
     pub(crate) primary_unit_id: EntityId,
     pub(crate) human: bool,
     pub(crate) token: ResumeToken,
+    pub(crate) name: Option<String>,
 }
 
 /// A `JoinSlot` named a token no slot of this match owns.
@@ -83,10 +84,47 @@ impl GameplayService {
     /// Hosts one match seat per entry; Tokens are issued here and never derived from a counter
     /// a client could guess.
     pub(crate) fn from_world_slots(
+        world: GameWorld,
+        setups: Vec<SlotSetup>,
+        map_content_hash: Option<[u8; 32]>,
+        map_metadata: Option<MapMetadata>,
+    ) -> Self {
+        Self::from_named_world_slots(
+            world,
+            setups,
+            map_content_hash,
+            map_metadata,
+            BTreeMap::new(),
+        )
+    }
+
+    pub(crate) fn from_named_world_slots(
+        world: GameWorld,
+        setups: Vec<SlotSetup>,
+        map_content_hash: Option<[u8; 32]>,
+        map_metadata: Option<MapMetadata>,
+        names: BTreeMap<PlayerId, String>,
+    ) -> Self {
+        Self::from_named_world_slots_with_history(
+            world,
+            setups,
+            map_content_hash,
+            map_metadata,
+            names,
+            None,
+        )
+    }
+
+    pub(crate) fn from_named_world_slots_with_history(
         mut world: GameWorld,
         setups: Vec<SlotSetup>,
         map_content_hash: Option<[u8; 32]>,
         map_metadata: Option<MapMetadata>,
+        names: BTreeMap<PlayerId, String>,
+        checkpoint: Option<(
+            crate::gameplay_match::history::SavedHistory,
+            Option<Arc<tempfile::TempDir>>,
+        )>,
     ) -> Self {
         let primary_unit_id = setups.first().map_or(EntityId(0), |s| s.primary_unit_id);
         // A fresh world built at the default rate steps at the rate the
@@ -111,6 +149,14 @@ impl GameplayService {
             .map(|setup| setup.player)
             .collect();
         world.set_human_seats(&humans);
+        let ai_seats: Vec<_> = setups
+            .iter()
+            .filter(|seat| !seat.human)
+            .map(|seat| seat.player)
+            .collect();
+        world.set_diplomacy_ai_seats(&ai_seats);
+        let mut names =
+            crate::gameplay_match::unique_names(setups.iter().map(|setup| setup.player), names);
         let slots = setups
             .into_iter()
             .zip(1..)
@@ -119,6 +165,7 @@ impl GameplayService {
                 primary_unit_id: setup.primary_unit_id,
                 human: setup.human,
                 token: gameplay_transport::make_token(world_id, counter),
+                name: names.remove(&setup.player),
             })
             .collect();
         let probe = Arc::new(crate::gameplay_match::TickProbe::default());
@@ -126,6 +173,12 @@ impl GameplayService {
         if let aoe_simulation::Terrain::Map { generator, .. } = world.terrain() {
             generator.set_navigation_probe(probe.clone());
         }
+        let history = Arc::new(match checkpoint {
+            Some((saved, directory)) => {
+                crate::gameplay_match::history::History::restored(&mut world, saved, directory)
+            }
+            None => crate::gameplay_match::history::History::new(&mut world),
+        });
         let world = Arc::new(RwLock::new(world));
         super::probe::track(&world);
         Self {
@@ -134,13 +187,16 @@ impl GameplayService {
             slots,
             next_session: Arc::new(AtomicU64::new(1)),
             world_id,
+            history,
+            telemetry: Arc::default(),
             map_content_hash,
             map_metadata,
-            resource_directory: None,
+            resource_persistence: None,
             probe,
             resource_journal: Arc::new(std::sync::Mutex::new(resources::Journal::default())),
             fanout_probe: Arc::default(),
             human_views: Arc::default(),
+            ai_seats: Arc::default(),
             overlap: Arc::default(),
             preparation: Default::default(),
             paused: Arc::default(),
@@ -211,7 +267,10 @@ impl GameplayService {
     ) -> Result<(u64, GameplayServerMessage), UnknownSlotToken> {
         let config = self.world.read().await.config();
         let mut sessions = self.sessions.lock().await;
-        let by_token = |token: ResumeToken| self.slots.iter().position(|s| s.token == token);
+        let by_token = |token: ResumeToken| {
+            let mut slots = self.slots.iter();
+            slots.position(|slot| gameplay_transport::same_token(slot.token, token))
+        };
         let slot_index = match access {
             Access::Join(token) => by_token(token).ok_or(UnknownSlotToken)?,
             Access::Hello(token) => token
@@ -242,6 +301,7 @@ impl GameplayService {
                 sender,
                 subscription_delivery: None,
                 subscription: None,
+                subscription_tick: None,
                 last_sequence: None,
                 acknowledgements: VecDeque::new(),
                 pending_acks: VecDeque::new(),
@@ -256,11 +316,16 @@ impl GameplayService {
                 resident_players: BTreeMap::new(),
                 resident_buildings: BTreeMap::new(),
                 resident_animals: Vec::new(),
+                resident_relics: None,
+                resident_diplomacy: None,
                 resident_projectiles: Vec::new(),
                 resident_move_queues: Vec::new(),
                 resident_land: None,
+                office_zones: Default::default(),
                 vision_revision: None,
                 resource_vision_revision: None,
+                rust_ai: false,
+                command_tick: None,
                 resident_resources: Vec::new(),
             },
         );

@@ -9,6 +9,8 @@ mod filter;
 pub(crate) mod landscape;
 mod matrix;
 mod quarantine;
+mod repeat;
+mod scope;
 mod servers;
 pub(crate) mod shard;
 mod source;
@@ -120,6 +122,10 @@ pub fn run_source() -> Result<(), Box<dyn std::error::Error>> {
     source::run()
 }
 
+pub fn run_repeat() -> Result<(), Box<dyn std::error::Error>> {
+    repeat::run()
+}
+
 pub fn run_matrix() -> Result<(), Box<dyn std::error::Error>> {
     matrix::run()
 }
@@ -136,8 +142,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var("CI").ok().as_deref(),
     )?;
     let shard = shard::Shard::from_env()?;
+    let scope = scope::from_env()?;
+    scope::check(scope.as_ref(), &specs, shard)?;
     if specs.is_empty() {
-        return run_specs(&[], None, shard, true);
+        return run_specs(&[], None, shard, scope.as_ref(), true);
     }
     if shard.is_some() {
         return Err("AOE_E2E_SPECS selects part of the suite; unset AOE_E2E_SHARD".into());
@@ -149,6 +157,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     run_specs(
         &selected,
         Some(std::path::Path::new(filter::FILTERED_REPORT)),
+        None,
         None,
         true,
     )?;
@@ -165,13 +174,14 @@ pub(crate) fn run_focused(
     if specs.is_empty() {
         return Err("no focused browser specs".into());
     }
-    run_specs(specs, Some(report), None, false)
+    run_specs(specs, Some(report), None, None, false)
 }
 
 fn run_specs(
     specs: &[String],
     report: Option<&std::path::Path>,
     shard: Option<shard::Shard>,
+    tier: Option<&crate::gates::select::E2eScope>,
     enable_quarantine: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::current_dir()?.canonicalize()?;
@@ -204,7 +214,7 @@ fn run_specs(
     })?;
     let cancellation = process::Cancellation::default();
     let assigned = shard
-        .map(|shard| shard.prepare(&args, &root, &cancellation))
+        .map(|shard| shard.prepare(&args, &root, &cancellation, tier))
         .transpose()?;
     let browser_result = thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
         let worker_cancellation = cancellation.clone();

@@ -1,4 +1,6 @@
 use super::*;
+use aoe_core::PlayerId;
+use aoe_simulation::GameWorld;
 
 #[test]
 fn a_seeded_flat_match_scout_clears_the_starting_traffic() {
@@ -241,6 +243,12 @@ fn a_scout_survey_finds_nearby_deer_in_each_seeded_flat_village() {
     }
 }
 
+#[path = "tests/ai_seats.rs"]
+pub(crate) mod ai_seats;
+#[path = "tests/headless.rs"]
+mod headless;
+#[path = "tests/office_parity.rs"]
+mod office_parity;
 #[path = "tests/passes.rs"]
 mod passes;
 #[path = "tests/real_package.rs"]

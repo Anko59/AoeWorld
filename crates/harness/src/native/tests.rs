@@ -328,3 +328,100 @@ fn a_tier_builds_only_its_own_packages_and_fails_when_nothing_matches() {
     );
     assert!(!args.contains(&"--workspace"));
 }
+
+/// The harness tests set `PATH` and other process-global variables around fake `git`, `gh`
+/// and agent binaries, so threads of one process race: `cargo test` failed `ship::` tests
+/// in 8 of 10 runs. Nextest gives each test its own process, as `test-unit` and coverage
+/// run them; the two local harness targets must do the same.
+#[test]
+fn the_harness_test_targets_run_one_process_per_test() {
+    let make = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
+    )
+    .unwrap();
+    for recipe in ["\ntest-harness-steps:", "\ntest-harness-focused-steps:"] {
+        let body = make.split_once(recipe).expect(recipe).1;
+        let body = body.split("\n\n").next().unwrap();
+        assert!(
+            body.contains("cargo nextest run --locked -p aoe-harness --build-jobs 1"),
+            "{recipe}: {body}"
+        );
+        assert!(!body.contains("cargo test"), "{recipe}: {body}");
+    }
+}
+
+/// The unit leg's budgets guard a hang; they never judge runner speed. Measured on 120 runs
+/// of `ci.yml` (2026-11-30): the whole unit job took at most 21.6 min when it passed, and
+/// five runs were killed by a 1200 s cargo deadline while still making progress.
+#[test]
+fn the_unit_budget_exceeds_every_measured_passing_run_and_fits_the_job_timeout() {
+    const SLOWEST_PASSING_JOB_SECONDS: u64 = 21 * 60 + 36;
+    let budget = UNIT_BUDGET.as_secs();
+    assert!(budget * 10 >= 18 * SLOWEST_PASSING_JOB_SECONDS, "{budget}");
+    let workflow = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
+    )
+    .unwrap();
+    let job = workflow.split_once("\n  static:").expect("static job").1;
+    let timeout: u64 = job
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("timeout-minutes:"))
+        .expect("static timeout")
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(
+        budget + BUDGET.as_secs() + 600 <= timeout * 60,
+        "{budget} s, the doctest budget and 10 min of setup must end before the job's {timeout} min"
+    );
+}
+
+/// One hung test ends and is named after its own limit, before the overall budget. The limit
+/// leaves room over the slowest test of the source-qualification tier, which runs under the same
+/// file (the AI relic skirmish: 516 s); the tier's benchmark and timing tests, one of them
+/// observed at 1244 s, have a longer limit that stays under the tier's budget.
+#[test]
+fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_budget() {
+    let config = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.config/nextest.toml"),
+    )
+    .unwrap();
+    let value: toml::Table = toml::from_str(&config).unwrap();
+    let slow = &value["profile"]["default"]["slow-timeout"];
+    let period = slow["period"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches('s')
+        .parse::<u64>()
+        .unwrap();
+    let after = slow["terminate-after"].as_integer().unwrap() as u64;
+    let limit = period * after;
+    assert!(
+        limit >= 2 * 516,
+        "{limit} s leaves too little room over a 516 s test"
+    );
+    assert!(
+        limit * 2 <= UNIT_BUDGET.as_secs(),
+        "{limit} s is too close to the budget"
+    );
+    let tier = &value["profile"]["default"]["overrides"][0];
+    assert_eq!(
+        tier["filter"].as_str(),
+        Some("test(/::benchmark::/) | test(/::performance::/)")
+    );
+    let tier_limit = 60
+        * tier["slow-timeout"]["terminate-after"]
+            .as_integer()
+            .unwrap() as u64;
+    assert!(tier_limit > 1244 && tier_limit <= 3600, "{tier_limit}");
+    let coverage = &value["profile"]["coverage"]["slow-timeout"];
+    assert!(
+        coverage.get("terminate-after").is_none(),
+        "coverage has no per-test limit"
+    );
+    let make = fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../make/jobs.mk"),
+    )
+    .unwrap();
+    assert!(make.contains("llvm-cov nextest --locked --profile coverage"));
+}

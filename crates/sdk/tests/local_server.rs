@@ -12,6 +12,10 @@ const SECRET: &str = "sdk-test-secret-0123456789";
 
 #[path = "local_server/connection.rs"]
 mod connection;
+#[path = "local_server/land.rs"]
+mod land;
+#[path = "local_server/production.rs"]
+mod production;
 #[path = "local_server/sharing.rs"]
 mod sharing;
 
@@ -88,7 +92,7 @@ impl Bot for EconomyBot {
                 });
             }
         }
-        if center.state.training_queue.is_empty() && economy.stockpile().food >= 50 {
+        if center.state.production_queue.is_empty() && economy.stockpile().food >= 50 {
             orders.push(Order::Train {
                 building: center.id(),
                 kind: UnitKind::Villager,

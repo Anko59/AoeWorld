@@ -3,12 +3,13 @@ JOB_BINARY := $(HARNESS_TARGET_CACHE)/debug/aoe-harness
 JOB_TARGET := $(subst :,\:,$(JOB_BINARY))
 JOB_SOURCES := $(shell rg --files crates -g '*.rs' -g Cargo.toml) Cargo.toml Cargo.lock
 JOB_RUN = env $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE)) $(call MOUNT_QUOTE,HARNESS_TARGET_CACHE=$(HARNESS_TARGET_CACHE)) '$(JOB_BINARY)' job
+JOB_CARGO_ENV = $(if $(CARGO_BUILD_JOBS),env $(call MOUNT_QUOTE,CARGO_BUILD_JOBS=$(CARGO_BUILD_JOBS)))
 .PHONY: job-bootstrap perf-wasm-cap
 job-bootstrap: $(JOB_TARGET)
 
 $(JOB_TARGET): .EXTRA_PREREQS :=
 $(JOB_TARGET): $(JOB_SOURCES) | resource-bootstrap cache-mount-points
-	@$(DOCKER_RUN) cargo build --locked -p aoe-harness
+	@$(DOCKER_RUN) $(JOB_CARGO_ENV) cargo build --locked -p aoe-harness
 	@touch $(call MOUNT_QUOTE,$(JOB_BINARY))
 
 export AOE_DISK_FLOOR_GIB
@@ -40,22 +41,8 @@ coverage-steps:
 	@$(MAKE) --no-print-directory coverage-tools build-wasm
 	@mkdir -p reports/coverage
 	@$(DOCKER_RUN) cargo run --quiet --locked -p aoe-harness -- coverage-filter > reports/coverage/filter.txt
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) -e CARGO_BUILD_JOBS=2 --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov nextest --locked --workspace -E "$$(cat reports/coverage/filter.txt)" --lcov --output-path reports/coverage/native.lcov
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) -e CARGO_BUILD_JOBS=2 --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov nextest --locked --profile coverage --workspace -E "$$(cat reports/coverage/filter.txt)" --lcov --output-path reports/coverage/native.lcov
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(COVERAGE_IMAGE) $(RESOURCE_OBSERVER) cargo llvm-cov report --json --output-path reports/coverage/native.json
-
-perf-instructions: resource-bootstrap
-	@$(RESOURCE_LONG) perf-instructions -- $(MAKE) --no-print-directory perf-instructions-admitted
-
-.PHONY: perf-instructions-admitted
-perf-instructions-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-instructions-steps
-
-perf-instructions-steps:
-	@$(MAKE) --no-print-directory analysis-tools
-	@mkdir -p reports/perf
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --bench instructions -- --output-format=json > reports/perf/simulation.ndjson
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-protocol --bench instructions -- --output-format=json > reports/perf/protocol.ndjson
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-assets --bench instructions -- --output-format=json > reports/perf/assets.ndjson
 
 # Headless 100-player, 100,000-unit tick benchmark; PERF_SCALE_ARGS passes harness flags
 # (for example `PERF_SCALE_ARGS="--players 8 --ticks 100" make perf-scale`).
@@ -114,7 +101,7 @@ perf-wasm-size-steps:
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) wasm-opt -Oz --strip-debug web/diagnostics-pkg/aoe_client_bg.wasm -o reports/perf/diagnostics-optimized.wasm
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) gzip -n -9 -c reports/perf/diagnostics-optimized.wasm > reports/perf/diagnostics-optimized.wasm.gz
 
-# The local ship's cap check (preflight): measure (perf-wasm-size), then compare with baselines/perf/wasm.json
+# The by-hand cap check (on no cadence; CI's perf-bundle compares the same baseline): measure (perf-wasm-size), then compare with baselines/perf/wasm.json
 # under the gate's own rule. It measures in its own gate snapshot: each gate runs in a separate checkout, so it
 # cannot read another gate's artifact. Size analysis is short and uses the normal container caps and
 # immediate memory admission; perf-wasm-size alone stays a measurement.
@@ -138,14 +125,24 @@ test-e2e: resource-bootstrap
 test-e2e-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory test-e2e-steps
 
+# Repeats AOE_E2E_REPEAT_SPECS on AOE_E2E_REPEAT_PROJECTS, AOE_E2E_REPEAT times each, and tallies
+# passes against failures per test: the proof that a flaky test is fixed (workflow e2e-repeat).
+test-e2e-repeat: resource-bootstrap
+	@$(RESOURCE_LONG) test-e2e-repeat -- $(MAKE) --no-print-directory test-e2e-repeat-admitted
+
+.PHONY: test-e2e-repeat-admitted
+test-e2e-repeat-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory test-e2e-steps E2E_HARNESS_COMMAND=e2e-repeat
+
 # A package root named by AOE_MAP_PACKAGE_DIRECTORY may lie outside the worktree:
 # resolve it on the host and mount it at the same path, or the container cannot read it.
 E2E_PACKAGES := $(if $(strip $(AOE_MAP_PACKAGE_DIRECTORY)),$(realpath $(AOE_MAP_PACKAGE_DIRECTORY)))
 E2E_PACKAGES_ENV := $(if $(E2E_PACKAGES),$(call BIND_MOUNT,$(E2E_PACKAGES),$(E2E_PACKAGES)) -e $(call MOUNT_QUOTE,AOE_MAP_PACKAGE_DIRECTORY=$(E2E_PACKAGES)))
+E2E_HARNESS_COMMAND ?= test-e2e
 test-e2e-steps:
 	@$(MAKE) --no-print-directory disk-precheck build-wasm browser-deps orchestrator-tools
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_ASSET_PACK -e AOE_E2E_SHARD -e AOE_E2E_WORKERS -e AOE_E2E_PORT_RANGE -e AOE_E2E_SPECS $(E2E_PACKAGES_ENV) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-e2e
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_ASSET_PACK -e AOE_E2E_SHARD -e AOE_E2E_SCOPE -e AOE_E2E_WORKERS -e AOE_E2E_PORT_RANGE -e AOE_E2E_SPECS -e AOE_E2E_REPEAT_SPECS -e AOE_E2E_REPEAT_PROJECTS -e AOE_E2E_REPEAT -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_ATTEMPT -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(E2E_PACKAGES_ENV) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- $(E2E_HARNESS_COMMAND)
 
 # Keep the focused memory investigation serial within this command, including nested builds.
 # Every child keeps its normal resource admission and checks.
@@ -168,11 +165,12 @@ test-harness: orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-harness -- make --no-print-directory test-harness-steps
 
 test-harness-steps:
-	# Harness fixtures mutate process-global environment and must not race other tests.
-	@$(DOCKER_RUN) cargo test --locked -p aoe-harness --no-fail-fast -- --test-threads=1
+	# Harness fixtures mutate process-global environment (PATH, GH_*, the stubs): one process per test, as test-unit and coverage run them, never threads of one process.
+	# One compiler job: the harness binary and its test twin compile one after the other, peak 2.3 GiB of the 4 GiB container; two jobs peak at 3.9 GiB and four were OOM-killed.
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail
 
 test-unit-steps:
-	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- test-unit
+	@$(DOCKER_RUN) $(JOB_CARGO_ENV) cargo run --locked -p aoe-harness -- test-unit
 
 # Focused iteration; the full test-unit gate remains unchanged.
 .PHONY: test-game-focused test-game-focused-steps
@@ -209,14 +207,14 @@ test-exhaustive-steps:
 	@$(DOCKER_RUN) cargo run --locked -p aoe-harness -- test-exhaustive
 
 test-wasm-steps:
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-wasm
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-wasm
 
 .PHONY: test-wasm-focused test-wasm-focused-steps
 test-wasm-focused: disk-precheck browser-tools orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-wasm-focused -- make --no-print-directory test-wasm-focused-steps
 
 test-wasm-focused-steps:
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_WASM_TEST_PACKAGE -e AOE_WASM_TEST_FILTER $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-wasm-focused
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_WASM_TEST_PACKAGE -e AOE_WASM_TEST_FILTER $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -e AOE_E2E_PORT_RANGE -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- test-wasm-focused
 
 # Build and test targets use the same host job wrapper; short work never takes a lock.
 build: job-bootstrap
@@ -252,28 +250,28 @@ test-native-focused: job-bootstrap
 test-native-focused-steps:
 	@test -n "$$AOE_NATIVE_TEST_FILTER"
 	@test -n "$$AOE_NATIVE_TEST_PACKAGE"
-	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p "$$AOE_NATIVE_TEST_PACKAGE" --build-jobs 2 --no-tests fail --no-fail-fast -E "$$AOE_NATIVE_TEST_FILTER"
 
 test-harness-focused: job-bootstrap
 	@$(JOB_RUN) test-harness-focused -- make --no-print-directory test-harness-focused-steps
 
 test-harness-focused-steps:
 	@test -n "$$HARNESS_TEST_FILTER"
-	@$(DOCKER_RUN) cargo test --locked -p aoe-harness "$$HARNESS_TEST_FILTER"
+	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --no-fail-fast --no-tests fail "$$HARNESS_TEST_FILTER"
 
 duel-check: job-bootstrap
 	@$(JOB_RUN) duel-check -- make --no-print-directory duel-check-steps
 
 duel-check-steps:
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e GIT_INDEX_FILE -e AOE_SHIP_EVIDENCE -e HARNESS_DUEL_BASE -e HARNESS_DUEL_REVISION $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- duel-check
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e HARNESS_DUEL_BASE -e HARNESS_DUEL_REVISION -e AOE_ASSET_PACK $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- duel-browser-check
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e HARNESS_DUEL_BASE -e HARNESS_DUEL_REVISION -e AOE_ASSET_PACK $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --locked -p aoe-harness -- duel-browser-check
 
 test-country-source: build-wasm browser-deps orchestrator-tools job-bootstrap
 	@$(JOB_RUN) test-country-source -- make --no-print-directory test-country-source-steps
 
 test-country-source-steps:
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_ASSET_PACK $(ROOT_MOUNTS) $(SOURCE_QUAL_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- source-country-probe --package-directory '$(AOE_SOURCE_QUAL_PACKAGE_DIRECTORY)' --content-hash '$(AOE_SOURCE_QUAL_CONTENT_HASH)' --browser
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) -e AOE_ASSET_PACK $(ROOT_MOUNTS) $(SOURCE_QUAL_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- source-country-probe --package-directory '$(AOE_SOURCE_QUAL_PACKAGE_DIRECTORY)' --content-hash '$(AOE_SOURCE_QUAL_CONTENT_HASH)' --browser
 
 dev-build: job-bootstrap sdk-python-tools
 	@$(JOB_RUN) dev-build -- make --no-print-directory dev-build-steps
@@ -319,19 +317,12 @@ perf-late-game-admitted: job-bootstrap
 
 perf-late-game-steps:
 	@$(MAKE) --no-print-directory orchestrator-tools
-	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- perf-late-game $(AOE_LATE_GAME_ARGS)
+	@$(RESOURCE_RUN) docker run --rm --init $(JOB_ENV) $(RESOURCE_CAP) --user $(UID):$(GID) --group-add $(shell stat -L -c %g /var/run/docker.sock) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -v /var/run/docker.sock:/var/run/docker.sock -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo run --release --locked -p aoe-harness -- perf-late-game $(AOE_LATE_GAME_ARGS)
 
-perf-ci: resource-bootstrap
-	@$(RESOURCE_LONG) perf-ci -- $(MAKE) --no-print-directory perf-ci-admitted
-
-.PHONY: perf-ci-admitted
-perf-ci-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-ci-steps
-
-perf-ci-steps:
-	@$(MAKE) --no-print-directory analysis-tools orchestrator-tools
-	@make --no-print-directory perf-wasm-size perf-instructions
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-ci
+# The performance job's gate: the optimized gzip client bundle against baselines/perf/wasm.json
+# (reports/perf/bundle.json, which the performance comment and release-build read).
+perf-bundle: perf-wasm-size job-bootstrap
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-bundle
 
 perf-full: resource-bootstrap
 	@$(RESOURCE_LONG) perf-full -- $(MAKE) --no-print-directory perf-full-admitted
@@ -341,7 +332,7 @@ perf-full-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory perf-full-steps
 
 perf-full-steps:
-	@$(MAKE) --no-print-directory perf-instructions perf-wasm-size orchestrator-tools
+	@$(MAKE) --no-print-directory perf-wasm-size orchestrator-tools
 	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- perf-full
 
 perf-pressure: resource-bootstrap
@@ -404,20 +395,18 @@ perf-soak-30-steps:
   fuzz-smoke \
   fuzz-nightly \
   perf-smoke \
-  perf-ci \
+  perf-bundle \
   perf-full \
   perf-pressure \
   perf-stress \
   perf-soak-10 \
   perf-soak-30 \
-  perf-instructions \
   perf-scale \
   perf-scale-smoke \
   perf-groups \
   perf-wasm-size \
   perf-baseline-propose \
   perf-comment \
-  perf-dev-reference \
   perf-hardware-check
 
 .PHONY: test-navigation test-navigation-steps
@@ -478,16 +467,3 @@ test-formations-perf: job-bootstrap
 
 test-formations-perf-steps:
 	@$(DOCKER_RUN) cargo test --locked --release -p aoe-simulation --lib formations_measure_warm -- --nocapture
-# One complete late-game tick under Callgrind for focused optimisation work.
-.PHONY: perf-late-game-instructions perf-late-game-instructions-steps
-perf-late-game-instructions: resource-bootstrap
-	@$(RESOURCE_LONG) perf-late-game-instructions -- $(MAKE) --no-print-directory perf-late-game-instructions-admitted
-
-.PHONY: perf-late-game-instructions-admitted
-perf-late-game-instructions-admitted: job-bootstrap
-	@$(MAKE) --no-print-directory perf-late-game-instructions-steps
-
-perf-late-game-instructions-steps:
-	@$(MAKE) --no-print-directory analysis-tools
-	@mkdir -p reports/perf
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) cargo bench --locked -p aoe-simulation --bench late_game_instructions -- --output-format=json > reports/perf/late-game-instructions.ndjson

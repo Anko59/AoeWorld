@@ -31,8 +31,7 @@ pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u3
 pub(super) fn write_contour_ranges(instances: &[Sprite], ranges: &mut Vec<Range<u32>>) {
     ranges.clear();
     for (index, sprite) in instances.iter().enumerate() {
-        let eligible = sprite.color[3] >= 0.0 && sprite.pages[3] & 56 != 0;
-        if !eligible {
+        if !sprite.effect_candidate() {
             continue;
         }
         let index = index as u32;
@@ -56,7 +55,15 @@ pub(super) fn pipeline(
     format: wgpu::TextureFormat,
     mixed: bool,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, mixed, None)
+    pipeline_for(device, layout, format, mixed, None, true)
+}
+
+pub(super) fn painter_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    pipeline_for(device, layout, format, false, None, false)
 }
 
 pub(super) fn contour_pipeline(
@@ -65,7 +72,7 @@ pub(super) fn contour_pipeline(
     mask: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, false, Some(mask))
+    pipeline_for(device, layout, format, false, Some(mask), false)
 }
 
 fn pipeline_for(
@@ -74,6 +81,7 @@ fn pipeline_for(
     format: wgpu::TextureFormat,
     mixed: bool,
     mask: Option<&wgpu::BindGroupLayout>,
+    writes_depth: bool,
 ) -> wgpu::RenderPipeline {
     let source = Cow::Borrowed(shader_source(mixed));
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -132,7 +140,7 @@ fn pipeline_for(
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth24Plus,
-            depth_write_enabled: Some(mask.is_none()),
+            depth_write_enabled: Some(writes_depth),
             depth_compare: Some(if mask.is_some() {
                 wgpu::CompareFunction::Always
             } else {

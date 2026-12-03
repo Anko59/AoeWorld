@@ -35,7 +35,15 @@ impl GameWorld {
         if building.player != player {
             return Err(EconomyError::NotOwner);
         }
-        if super::super::trainable_units(building.kind).is_empty() {
+        if super::super::trainable_units(building.kind).is_empty()
+            && self.civilisation_rules(player).is_none_or(|rules| {
+                rules.imported_units().all(|row| {
+                    row.training_sites
+                        .iter()
+                        .all(|site| site.building != building.kind)
+                })
+            })
+        {
             return Err(EconomyError::WrongUnitKind);
         }
         let point = match target {
@@ -210,11 +218,13 @@ impl GameWorld {
         } else {
             let radius = super::super::VILLAGE_RULES.replacement_radius_tiles;
             self.nearest_resource_matching(old.tile, old.kind, radius, Some(old.id), |node| {
-                node.object == old.object && !self.tree_is_crowded(node, None)
+                node.object == old.object
+                    && !self.tree_is_crowded(node, None)
+                    && self.walking_resource_reachable(id, node.tile)
             })
             .or_else(|| {
                 self.nearest_resource_matching(old.tile, old.kind, radius, Some(old.id), |node| {
-                    node.object == old.object
+                    node.object == old.object && self.walking_resource_reachable(id, node.tile)
                 })
             })
         };

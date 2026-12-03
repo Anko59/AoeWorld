@@ -1,0 +1,147 @@
+# Benchmark stages: the nightly game and its stage lists
+
+Owner, 2026-11-30: nightly long games on real places that change every day,
+used as benchmarks so they never get old (#1109, step 5).
+
+The nightly game seats 99 Rust AIs and the scripted person
+([game score](game-score.md#the-scripted-person)) on the place of the day.
+That place comes from the good places of the pool
+([locations](benchmark-locations.md)), one a day in the order of the
+locations file. The game is kept at the ticks named in
+[`gates/benchmark/stages.json`](../../gates/benchmark/stages.json):
+
+| Stage | Tick |
+|---|---|
+| early | 18,000 |
+| middle | 72,000 |
+| late | 216,000 |
+
+A pull request plays from a stage (step 6): 1,200 ticks to settle, then 600
+measured.
+
+## A stage is a list, not a save
+
+A stage is a list of what is on the map: each player's age and stockpile, each
+finished building, each unit (`StageList`,
+`crates/simulation/src/game_world/snapshot/stage.rs`). A save holds the
+engine's whole state in a format whose version changes with the code. A list
+can be laid on the map again by later code: `GameWorld::apply_stage_list` on
+the bare map, then `HeadlessMatch::from_stage`. That gives one seat to each
+player that still has a unit, and the first seat to the person. The AIs start
+again from what they own; their thinking is not stored. A unit or building
+that finds no room is counted as skipped.
+
+## The chain of jobs
+
+A GitHub job lasts six hours at most. `make benchmark-stages` plays until the
+last stage, or until its budget runs out (`job_minutes`, 320: the build, the map and the caches take the rest of six hours). In that case it
+writes `checkpoint.json`, a stage list of where it stopped, and the next job
+resumes from it with `BENCHMARK_STAGES_ARGS='--from <checkpoint.json>'`. There
+are four jobs at most (`jobs`). The lists go to `.cache/benchmark/stages`.
+Each one records the place, the map's hash, the commit and the game's tick.
+They lie on a map that carries a CC BY-SA 4.0 layer, so they stay as private
+as the maps ([licences](../geodata/licences.md)).
+
+Measured on the owner's Mac (OrbStack, release build) on Anatolia:
+
+- **From the start:** 15 minutes reached tick 42,446. It took the early stage
+  at tick 18,000 (5,073 units, a 589 KB list) and a checkpoint at 42,446
+  (9,284 units, 1.3 MB).
+- **Resumed from that checkpoint:** 3 more minutes reached tick 49,280 (9,119
+  units).
+
+That is about 40 ticks a second at this size, so the 216,000 ticks need hours,
+not days.
+
+A resumed job says how many buildings and units of the checkpoint found no
+room. A unit sheltered in a building is one of them. A checkpoint of another
+list version, or one played on another map than the pool's, is refused: the
+game is played again from the start.
+
+## Every night
+
+[`benchmark-nightly.yml`](../../.github/workflows/benchmark-nightly.yml) runs
+at 01:30 UTC, and by hand.
+
+- **The plan job** (`make benchmark-nightly-plan`) names the place of the day,
+  its map, the commit of `dev` every leg then plays, and the key of the game
+  code and of `gates/benchmark/stages.json`. That is the same key the
+  results cache of pull requests uses ([game score](game-score.md)). The game
+  is played only when the Actions cache holds no
+  `benchmark-stages-<place>-<key>`. A night with no game-code merge since the
+  last game of that place costs one small job.
+- **Up to four legs**
+  ([`benchmark-leg.yml`](../../.github/workflows/benchmark-leg.yml), six hours
+  each) chain the game. Each leg does the following:
+  - fetches the map from the private draft release `benchmark-pool`
+    (`make benchmark-nightly-fetch`), and refuses it if the release is not a
+    draft;
+  - takes the previous leg's lists from the cache;
+  - plays on with `--resume`;
+  - leaves its lists for the next leg.
+- **The summary job** writes the morning summary to the run's page: the place,
+  the map, the commit, and each stage's tick, players, buildings and units
+  (`make benchmark-nightly-summary`). When the game reached its last stage, it
+  stores the lists under the key, where pull requests find them (step 6).
+
+The lists stay in the Actions cache, never in an artifact.
+
+## Playing from a stage
+
+`make game-score` plays a stage by name: `--scenario stage-early`, `stage-middle` or `stage-late`,
+on the map the list was played on (`--map-hash`), with the lists in `--stage-directory` (default
+`.cache/benchmark/stages`, where `make benchmark-stages` writes them). The list is laid on the bare
+map, every seat's AI starts again from what it owns, the match settles for `settle` ticks, and the
+window `measure` is the `measure` ticks after it. A list played on another map is refused. The
+stages are not in the default set of `make game-score`: they need the nightly game's lists.
+
+A stage game also watches every neck of its map: the survey that counts the necks of a place for
+the pool (`choke::neck_lines`) gives the cross-section of each, and a line across it is watched as
+the choke of `march` is (`choke::traffic`, each unit shown only to the necks near it). The rows
+`necks.*` say how many necks were watched, how many times a unit crossed one, the most crossings in
+a game minute, and the longest a unit stood still inside a neck: where armies queue at a river.
+
+## Pull requests
+
+The `game-score` rule of `gates/ci-rules.json` runs three `game-stage` jobs, one per stage, each
+60 minutes at most (the late list of 12-03, 133k units, plays each side about 1,000 s). Only the early stage counts instructions with Callgrind
+(`real::COUNTED_STAGES`): Valgrind replays a stage at about seven times its pace,
+which costs about 13 minutes on the middle stage and 33 on the late one, twice when
+the merge base is played too (england, 2026-12-03). The middle and late stages
+report native numbers. Each restores the newest `benchmark-stages-…` entry of the Actions cache (the
+lists and their place's map: a job that runs pull request code gets no token that lists the draft
+release), and runs `make game-score-ci GAME_SCORE_CI_ARGS="--stage <id> …"`: its stage against
+the merge base, keyed by the game code, the map, the scenario and the list's hash, so another
+night's list is another game state and a push to `dev` leaves the reference of each. The
+`game-score` job then joins the three sections into the performance comment
+(`make game-score-join`) and fails when a stage crashed, played two different games at two worker
+counts, or left no outcome; never on a number that moved. A stage's seed is the order its units are
+laid in (#1109 step 11): until 2026-12-03 a stage game used no randomness and every seed played
+the same game. Five seeds of england's early list (laid locally, 4,282 units) now spread: share
+of orders arrived 83.4% to 85.5%, resources delivered 44,314 to 45,591, route orders stuck 5,450
+to 6,129, wait for a route at the worst sample 572 to 593 ticks. A stage is judged with the spread
+of its very list when the night measured one (#1109 step 11b): after the summary and the browser
+jobs, the `spread` job of `benchmark-nightly.yml` plays every stage at six seeds on the night's
+commit (`make benchmark-spread`, one worker each, as many at once as the runner has cores), writes
+`spread.json` beside the lists with the hash of each list, and saves a newer
+`benchmark-stages-…-spread` entry, which the stage jobs restore. A stage job uses it only for the
+list it was measured on, and its comment says which spread it used; otherwise a number is judged at
+the unmeasured 25%.
+
+## A real game as a stage
+
+A save of one of the owner's games is played the same way, on any later code, once it is written
+as a stage list. Its map package can be any, inside the pool or not.
+
+```sh
+make benchmark-stage-from-save BENCHMARK_STAGE_FROM_SAVE_ARGS="--save <saves>/<id>.save \
+  --package-directory <packages> --stage late --place eurasia-11-30"
+make game-score GAME_SCORE_ARGS="--scenario stage-late --map-hash <hash> \
+  --package-directory <packages> --stage-directory .cache/benchmark/saved-stages/eurasia-11-30"
+```
+
+The first command restores the save with the ordinary loader (so it reads only saves of the
+current format), writes the list to a directory of its own per game, and prints the second
+command in full. The list keeps players,
+finished buildings and units, not the AIs' thinking, so the AIs start again from what they own,
+as in every stage game. Lists stay outside Git: they lie on a map that is never public.

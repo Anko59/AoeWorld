@@ -1,4 +1,4 @@
-//! Lookup-only scratch data for one immutable road-planning call.
+//! Lookup-only answers kept for the life of one road plan.
 use crate::game_world::visibility::TileHasher;
 use std::{
     cell::RefCell,
@@ -7,21 +7,38 @@ use std::{
 };
 
 pub(super) type Lookup<K, V> = HashMap<K, V, BuildHasherDefault<TileHasher>>;
-// Values occupy a fixed arena. Cache misses always return the live answer,
-// including when the arena has no storage for another remembered value.
-struct Store<K> {
+// Values occupy a fixed arena, allocated once per plan. Cache misses always
+// return the live answer, including when the arena has no storage for another
+// remembered value.
+pub(super) struct Store<K> {
     indices: Lookup<K, usize>,
     values: Box<[bool]>,
 }
 
+impl<K> Default for Store<K> {
+    fn default() -> Self {
+        Self {
+            indices: Lookup::default(),
+            values: vec![false; 65_536].into_boxed_slice(),
+        }
+    }
+}
+
+/// A store lent to one poll, which reads it through `&self`.
 pub(super) struct Memo<K>(RefCell<Store<K>>);
 
 impl<K> Default for Memo<K> {
     fn default() -> Self {
-        Self(RefCell::new(Store {
-            indices: Lookup::default(),
-            values: vec![false; 65_536].into_boxed_slice(),
-        }))
+        Self::lend(Store::default())
+    }
+}
+
+impl<K> Memo<K> {
+    pub(super) fn lend(store: Store<K>) -> Self {
+        Self(RefCell::new(store))
+    }
+    pub(super) fn keep(self) -> Store<K> {
+        self.0.into_inner()
     }
 }
 

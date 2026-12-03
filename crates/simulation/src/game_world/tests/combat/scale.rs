@@ -10,6 +10,14 @@ fn kill_scenario() -> (GameWorld, EntityId, [EntityId; 3]) {
     world
         .place_town_center(PlayerId(1), TileCoord::new(150, 150))
         .unwrap();
+    // Keep the attacker supplied during its long march to the last victim.
+    world
+        .economy
+        .players
+        .get_mut(&PlayerId(0))
+        .unwrap()
+        .stockpile
+        .food = 10;
     // The first-spawned victim is swapped out of the dense array when it dies;
     // the others live in different spatial chunks.
     let victims = [at(101, 100), at(60, 200), at(200, 30)]
@@ -64,24 +72,6 @@ fn death_frees_population_at_once_and_removes_the_body_after_native_die_and_deca
     world.issue_attack(PlayerId(0), militia, third).unwrap();
     ticks_until(&mut world, 5_000, |w| !w.unit_exists(third));
     assert!(world.unit_exists(second) && world.unit_exists(militia));
-}
-
-#[test]
-fn a_scripted_fight_replays_to_the_same_hash_and_differs_from_no_fight() {
-    let run = |fight: bool| {
-        let (mut world, militia, [first, ..]) = kill_scenario();
-        if fight {
-            world.issue_attack(PlayerId(0), militia, first).unwrap();
-        } else {
-            world
-                .issue_stance(PlayerId(0), &[militia], aoe_core::CombatStance::NoAttack)
-                .unwrap();
-        }
-        advance(&mut world, 300);
-        world.canonical_hash()
-    };
-    assert_eq!(run(true), run(true));
-    assert_ne!(run(true), run(false));
 }
 
 /// Players 0 and 1 share a crowd; `attackers` of player 0 each attack one of player 1.

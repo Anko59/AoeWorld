@@ -25,6 +25,22 @@ async fn next_without_holdings(
     .unwrap()
 }
 
+async fn assert_subscription_tail(rx: &mut mpsc::Receiver<GameplayServerMessage>, revision: u64) {
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        assert!(matches!(
+            rx.recv().await.unwrap(),
+            GameplayServerMessage::Holdings { revision: at, .. } if at == revision
+        ));
+        assert!(matches!(
+            rx.recv().await.unwrap(),
+            GameplayServerMessage::Diplomacy(view)
+                if view.revision == revision && view.scoreboard.len() == 1
+        ));
+    })
+    .await
+    .expect("subscription holdings and scoreboard arrive within two seconds");
+}
+
 async fn controller() -> (
     GameplayService,
     u64,
@@ -138,7 +154,7 @@ async fn economy_updates_reach_both_pages_and_resync_is_complete() {
     let first = drain_without_holdings(&mut controller);
     let second = drain_without_holdings(&mut observer);
     for messages in [first, second] {
-        assert!(messages.iter().any(|message| matches!(message, GameplayServerMessage::Tick { revision:1, changed_players, changed_buildings, .. } if changed_players[0].stockpile.food == 150 && changed_buildings[0].training_queue[0].progress_ticks == 1)));
+        assert!(messages.iter().any(|message| matches!(message, GameplayServerMessage::Tick { revision:1, changed_players, changed_buildings, .. } if changed_players[0].stockpile.food == 150 && changed_buildings[0].production_queue[0].progress_ticks == 1)));
     }
     service
         .queue_train(id, 2, buildings[0].id, UnitKind::Villager)
@@ -160,7 +176,7 @@ async fn economy_updates_reach_both_pages_and_resync_is_complete() {
     );
     drain_without_holdings(&mut observer);
     service.resync(other, 2).await;
-    assert!(drain_without_holdings(&mut observer).iter().any(|message| matches!(message, GameplayServerMessage::Snapshot { revision:2, units, players, buildings, .. } if units.len() == 4 && players[0].stockpile.food == 100 && buildings[0].training_queue.len() == 2 && buildings[0].training_queue[0].progress_ticks == 2 && buildings[0].training_queue[1].progress_ticks == 0)));
+    assert!(drain_without_holdings(&mut observer).iter().any(|message| matches!(message, GameplayServerMessage::Snapshot { revision:2, units, players, buildings, .. } if units.len() == 4 && players[0].stockpile.food == 100 && buildings[0].production_queue.len() == 2 && buildings[0].production_queue[0].progress_ticks == 2 && buildings[0].production_queue[1].progress_ticks == 0)));
 }
 
 /// Drains `rx` between ticks until a delta carries the changed economy, so a
@@ -218,20 +234,14 @@ async fn full_subscription_frames_do_not_lose_an_economy_delta() {
         initial[1],
         GameplayServerMessage::WildlifeState { revision: 1, .. }
     ));
-    assert!(matches!(
-        tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv())
-            .await
-            .unwrap()
-            .unwrap(),
-        GameplayServerMessage::Holdings { revision: 1, .. }
-    ));
+    assert_subscription_tail(&mut rx, 1).await;
     tokio::task::yield_now().await;
     service.subscribe(id, 2, region, true).await;
     service
         .queue_train(id, 1, buildings[0].id, UnitKind::Villager)
         .await;
     service.tick().await;
-    // The four frames of the second view filled the queue; the delta did not fit.
+    // The first four frames of the second view filled the queue; the delta did not fit.
     let queued = drain_without_holdings(&mut rx);
     assert_eq!(queued.len(), 4);
     assert!(matches!(
@@ -247,13 +257,14 @@ async fn full_subscription_frames_do_not_lose_an_economy_delta() {
         matches!(&queued[3], GameplayServerMessage::Projectiles {revision:2,projectiles,..} if projectiles.is_empty())
     );
     assert!(!rx.is_closed(), "the session survives the full queue");
+    assert_subscription_tail(&mut rx, 2).await;
     assert!(catches_up_on_economy(&service, &mut rx).await);
 }
 
 #[tokio::test]
 async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     let service = GameplayService::new(Seed(1));
-    // Two slots: the snapshot and the wildlife fit, fog and projectiles wait.
+    // Two slots: the snapshot and wildlife fit while the sideband frames wait.
     let (tx, mut rx) = mpsc::channel(2);
     let (id, _) = service.register(None, tx).await;
     let region = TileRect::new(TileCoord::new(8000, 8000), TileCoord::new(8384, 8384));
@@ -261,12 +272,12 @@ async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     let mut got = Vec::new();
     for _ in 0..200 {
         got.extend(drain_without_holdings(&mut rx));
-        if got.len() >= 4 {
+        if got.len() >= 5 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
-    assert_eq!(got.len(), 4, "every held-back frame is delivered");
+    assert_eq!(got.len(), 5, "every held-back frame is delivered");
     assert!(matches!(
         got[0],
         GameplayServerMessage::Snapshot { revision: 1, .. }
@@ -279,6 +290,10 @@ async fn first_views_arrive_in_order_even_when_they_must_wait_for_room() {
     assert!(matches!(
         got[3],
         GameplayServerMessage::Projectiles { revision: 1, .. }
+    ));
+    assert!(matches!(
+        &got[4],
+        GameplayServerMessage::Diplomacy(view) if view.revision == 1 && view.scoreboard.len() == 1
     ));
 }
 
@@ -293,20 +308,21 @@ async fn stalled_camera_subscriptions_keep_only_the_in_flight_and_latest_views()
             .await;
     }
     let mut revisions = Vec::new();
-    for _ in 0..8 {
+    for _ in 0..10 {
         let message = next_without_holdings(&mut rx).await;
         let revision = match message {
             GameplayServerMessage::Snapshot { revision, .. }
             | GameplayServerMessage::WildlifeState { revision, .. }
             | GameplayServerMessage::Projectiles { revision, .. } => revision,
             GameplayServerMessage::FogState(state) => state.revision,
+            GameplayServerMessage::Diplomacy(view) => view.revision,
             other => panic!("unexpected initial view: {other:?}"),
         };
         revisions.push(revision);
     }
     assert_eq!(
         revisions,
-        [1, 1, 1, 1, 10, 10, 10, 10],
+        [1, 1, 1, 1, 1, 10, 10, 10, 10, 10],
         "intermediate camera views must be replaced, not retained by waiting tasks"
     );
     assert!(!rx.is_closed());

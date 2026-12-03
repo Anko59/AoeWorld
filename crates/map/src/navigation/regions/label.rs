@@ -25,7 +25,7 @@ pub(super) fn index(tile: TileCoord) -> usize {
     (tile.y.rem_euclid(CHUNK) * CHUNK + tile.x.rem_euclid(CHUNK)) as usize
 }
 
-fn neighbour(cell: usize, direction: usize) -> Option<usize> {
+pub(super) fn neighbour(cell: usize, direction: usize) -> Option<usize> {
     let (dx, dy) = NEIGHBOURS[direction];
     let (x, y) = (cell as i32 % CHUNK + dx, cell as i32 / CHUNK + dy);
     (x >= 0 && y >= 0 && x < CHUNK && y < CHUNK).then_some((y * CHUNK + x) as usize)
@@ -152,6 +152,23 @@ pub(super) fn classified(ground: &dyn RegionGround, key: (i32, i32), size: (i32,
 
 impl Input {
     pub const STEP_OFFSETS: [(i32, i32); 8] = NEIGHBOURS;
+
+    /// Capture a 32x32 terrain chunk with no gates or radius restrictions.
+    /// A step mask includes neighbours in the halo outside the chunk.
+    pub fn from_open_steps(steps: &[Option<u8>; CELLS]) -> Self {
+        let classes = steps
+            .iter()
+            .map(|step| {
+                if step.is_some() {
+                    RegionTile::Open
+                } else {
+                    RegionTile::Blocked
+                }
+            })
+            .collect();
+        let masks = steps.iter().map(|step| step.unwrap_or_default()).collect();
+        Self::new(classes, masks)
+    }
 
     pub(super) fn new(classes: Vec<RegionTile>, masks: Vec<u8>) -> Self {
         let edges = masks

@@ -68,11 +68,11 @@ impl Jitter {
 #[derive(Debug)]
 struct Means(Vec<(f64, f64)>);
 
-fn means(look: Look, scene: &impl Fn(Look, &mut Jitter) -> Vec<f64>) -> Means {
-    let runs: Vec<Vec<f64>> = (0..RUNS)
+fn means(look: Look, samples: u64, scene: &impl Fn(Look, &mut Jitter) -> Vec<f64>) -> Means {
+    let runs: Vec<Vec<f64>> = (0..samples)
         .map(|run| scene(look, &mut Jitter(0x9e37_79b9_7f4a_7c15 ^ (run + 1))))
         .collect();
-    let n = RUNS as f64;
+    let n = samples as f64;
     Means(
         (0..runs[0].len())
             .map(|i| {
@@ -92,7 +92,17 @@ fn compare(
     measures: &[&str],
     scene: impl Fn(Look, &mut Jitter) -> Vec<f64>,
 ) -> (Means, Means) {
-    let (watched, unwatched) = (means(Look::Watched, &scene), means(Look::Unwatched, &scene));
+    compare_over(name, measures, RUNS, scene)
+}
+
+fn compare_over(
+    name: &str,
+    measures: &[&str],
+    samples: u64,
+    scene: impl Fn(Look, &mut Jitter) -> Vec<f64>,
+) -> (Means, Means) {
+    let watched = means(Look::Watched, samples, &scene);
+    let unwatched = means(Look::Unwatched, samples, &scene);
     for (i, measure) in measures.iter().enumerate() {
         let ((w, ws), (u, us)) = (watched.0[i], unwatched.0[i]);
         eprintln!(

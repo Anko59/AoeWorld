@@ -240,7 +240,7 @@ fn build(players: u16, scale: u16) -> Result<GameWorld, Box<dyn std::error::Erro
                     .iter()
                     .filter(|n| world.resource_has_work_spot(id, n.tile))
                     .count();
-                return Err(format!("seat {seat}, villager {index} ({id:?}): all {} gather targets refused: {failure:?}; {free_slots} free targets, {free_spots} with work tiles; {} active planners, {} planning budget", nodes.len(), world.active_planner_count, world.planning_budget).into());
+                return Err(format!("seat {seat}, villager {index} ({id:?}): all {} gather targets refused: {failure:?}; {free_slots} free targets, {free_spots} with work tiles; {} active planners, {:?} planning budget", nodes.len(), world.active_planner_count, world.planning_budget).into());
             }
         }
         for (index, building) in production.into_iter().enumerate() {
@@ -258,7 +258,7 @@ fn build(players: u16, scale: u16) -> Result<GameWorld, Box<dyn std::error::Erro
                 .economy
                 .buildings
                 .get_mut(&building)
-                .and_then(|b| b.training_queue.front_mut())
+                .and_then(|b| b.training_head_mut())
                 .ok_or(EconomyError::UnknownEntity)?;
             entry.progress_ticks = if index == 1 && seat.is_multiple_of(4) {
                 // A completed queue really retries its occupied exits each tick.
@@ -273,7 +273,7 @@ fn build(players: u16, scale: u16) -> Result<GameWorld, Box<dyn std::error::Erro
             .economy
             .buildings
             .get_mut(&research)
-            .and_then(|b| b.research.as_mut())
+            .and_then(|b| b.research_head_mut())
             .ok_or(EconomyError::UnknownEntity)?;
         entry.progress_ticks = u64::from(seat);
         if seat == 0 {

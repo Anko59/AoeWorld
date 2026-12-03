@@ -109,10 +109,7 @@ fn complete_actor_inventory_and_dat_damage_cells_fit_without_startup_animation_p
     let mut manifest: Manifest = serde_json::from_value(value).unwrap();
     let (mut selected, mut domains) = (Vec::new(), Vec::new());
     for source in catalog {
-        let frames = compact_standing(
-            source_frames(&manifest, &source.manifest_source(), source.frames).unwrap(),
-            source.role,
-        );
+        let frames = source_frames(&manifest, &source.manifest_source(), source.frames).unwrap();
         domains.extend(std::iter::repeat_n(
             if source.terrain_topology.is_some() {
                 AtlasDomain::Terrain
@@ -121,7 +118,7 @@ fn complete_actor_inventory_and_dat_damage_cells_fit_without_startup_animation_p
             },
             frames.len(),
         ));
-        selected.extend(frames);
+        selected.extend_from_slice(frames);
     }
     let ranges = actors::select(&manifest, &mut selected, &mut domains).unwrap();
     assert!(ranges.iter().all(Option::is_some));
@@ -130,9 +127,8 @@ fn complete_actor_inventory_and_dat_damage_cells_fit_without_startup_animation_p
     }
     assert_eq!(
         selected.len(),
-        // +127: Trebuchet transition, boulder and gunpowder shot poses (#916);
-        // +4,708: the roster's DAT attack, ship and siege effect poses (#916).
-        182_329,
+        // The current roster drops 667 unused trial frames and adds 1,936 relic frames.
+        183_598,
         "current complete catalog, sharing identical pose ranges"
     );
     let before = selected.len();

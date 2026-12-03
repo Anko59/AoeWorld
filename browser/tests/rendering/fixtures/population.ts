@@ -1,3 +1,4 @@
+import { gameplayVersion } from "../../wire/handshake.js";
 import type { Page } from "@playwright/test";
 import { scoutCombat, villagerCombat } from "../../wire/combat.js";
 import { disabledFog } from "../../wire/fog.js";
@@ -44,7 +45,7 @@ export async function populationFixture(page: Page) {
         socket.send(
           Buffer.from([
             0,
-            4,
+            gameplayVersion,
             1,
             0,
             0,

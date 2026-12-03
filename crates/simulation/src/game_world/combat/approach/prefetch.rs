@@ -7,7 +7,7 @@
 //! depends on the worker count.
 use super::FAR_REUSE_TILES;
 use crate::GameWorld;
-use crate::game_world::combat::{MELEE_RANGE_SUBUNITS, tick::Goal};
+use crate::game_world::combat::tick::Goal;
 use aoe_core::EntityId;
 
 /// A smaller fight spends more on looking for searches to prefetch than the
@@ -56,9 +56,13 @@ impl GameWorld {
         if unit.hp == 0 || now < attacker.repath_tick || self.waiting_for_route(index) {
             return None;
         }
-        let goal = self.attack_goal(attacker.target, unit.player)?;
+        let goal = self.attack_order_goal(
+            attacker.target,
+            unit.player,
+            attacker.origin.is_some() || attacker.resume.is_some(),
+        )?;
         let stats = self.unit_state_stats(&unit);
-        let range = crate::game_world::navy::attack_range(&stats);
+        let (min, range) = self.native_attack_ranges(unit.player, &stats);
         let distance = goal.distance_squared(unit.position);
         // A fighter already in reach that is only drifting to a free slot
         // is left to the loop: telling would cost its slot test twice.
@@ -79,10 +83,9 @@ impl GameWorld {
         if let Some(o) = order
             && !far
         {
-            let kept = if Self::uses_melee_position(unit.kind) {
+            let kept = if self.melee_attack_positions(&unit) {
                 attacker.goal_tile == Some(centre) && self.interaction_point_free(id, o.destination)
             } else {
-                let min = i64::from(stats.min_range) * MELEE_RANGE_SUBUNITS;
                 (min * min..=range * range).contains(&goal.distance_squared(o.destination))
             };
             if kept {

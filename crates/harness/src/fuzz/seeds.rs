@@ -1,7 +1,7 @@
 use super::Result;
 use aoe_map::{
     ENVIRONMENT_PAGE_SAMPLES, FieldPyramid, HydrologyEvidenceIndex, HydrologyEvidenceMethod,
-    HydrologyEvidencePage, HydrologyKind, HydrologyWaterPolicy, MAP_SCHEMA_VERSION, MapPackage,
+    HydrologyEvidencePage, HydrologyKind, HydrologyWaterPolicy, MAP_GENERATOR_VERSION, MapPackage,
     MapRequest, ModernLandCoverPage, PreparedEnvironment, PyramidLevel,
     WORLD_COVER_OBSERVATION_YEAR, ordered_hydrology_page_root, ordered_modern_land_cover_page_root,
 };
@@ -75,7 +75,7 @@ const CHECKED_IN_SEEDS: [CheckedInSeed; 4] = [
 /// Generated inputs and discovered mutations stay in the ignored corpus tree.
 pub(super) fn prepare(root: &Path) -> Result<SeedInventory> {
     let mut prepared_seeds = Vec::new();
-    let package = MapPackage::new(MAP_SCHEMA_VERSION, MapRequest::default(), Vec::new())?;
+    let package = MapPackage::new(MAP_GENERATOR_VERSION, MapRequest::default(), Vec::new())?;
     prepared_seeds.push(write(
         root,
         "map_package",
@@ -139,7 +139,7 @@ pub(super) fn prepare(root: &Path) -> Result<SeedInventory> {
         }),
     };
     let typed = MapPackage::with_prepared_environment(
-        MAP_SCHEMA_VERSION,
+        MAP_GENERATOR_VERSION,
         MapRequest::default(),
         Vec::new(),
         Default::default(),

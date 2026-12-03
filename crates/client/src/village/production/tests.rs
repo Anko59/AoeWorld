@@ -1,6 +1,6 @@
 use super::*;
 use aoe_core::TileRect;
-use aoe_protocol::{Age, BuildingKind, ConstructionState, Stockpile, TrainingState};
+use aoe_protocol::{Age, BuildingKind, ConstructionState, ProductionState, Stockpile};
 use wasm_bindgen_test::wasm_bindgen_test;
 
 #[path = "tests/here.rs"]
@@ -18,18 +18,17 @@ fn barracks(id: u32, count: usize) -> GameplayBuildingState {
         max_hp: 1200,
         los: 6,
         food_remaining: None,
-        training_queue: vec![
-            TrainingState {
-                kind: UnitKind::Militia,
+        production_queue: (1..=count as u64)
+            .map(|id| ProductionState {
+                id,
+                kind: aoe_protocol::ProductionKind::Unit(UnitKind::Militia),
                 progress_ticks: 0,
-                total_ticks: 420
-            };
-            count
-        ],
-        research: None,
+                total_ticks: 420,
+            })
+            .collect(),
         last_hit: None,
         age: Age::Dark,
-        gate_open: false,
+        flags: Default::default(),
         rally_point: None,
         farm_reseeds: 0,
         garrison: Vec::new(),
@@ -63,6 +62,8 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: Default::default(),
     };
     let mut selected = Selection::default();
@@ -90,10 +91,14 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
         )
         .unwrap();
         assert_eq!(target.id, EntityId(expected));
-        pending.record(sequence as u64, target.id, UnitKind::Militia);
+        pending.record(
+            sequence as u64,
+            target.id,
+            availability::training_cost(UnitKind::Militia, 0).unwrap(),
+        );
     }
     for building in &mut buildings[..3] {
-        building.training_queue = barracks(0, 15).training_queue;
+        building.production_queue = barracks(0, 15).production_queue;
     }
     assert!(
         shortest(
@@ -112,17 +117,29 @@ fn shortest_queue_counts_burst_clicks_and_ignores_ineligible_selected_buildings(
 #[wasm_bindgen_test]
 fn pending_training_is_bounded_and_reconciles_acknowledgements_with_authoritative_ticks() {
     let mut pending = PendingTraining::default();
-    pending.record(1, EntityId(2), UnitKind::Militia);
+    pending.record(
+        1,
+        EntityId(2),
+        availability::training_cost(UnitKind::Militia, 0).unwrap(),
+    );
     pending.acknowledge(1, CommandResult::Accepted, 10, 9);
     pending.observe(10);
     assert_eq!(pending.count(EntityId(2)), 1);
     pending.observe(11);
     assert_eq!(pending.count(EntityId(2)), 0);
-    pending.record(2, EntityId(3), UnitKind::Militia);
+    pending.record(
+        2,
+        EntityId(3),
+        availability::training_cost(UnitKind::Militia, 0).unwrap(),
+    );
     pending.acknowledge(2, CommandResult::RejectedTrainingQueueFull, 11, 11);
     assert_eq!(pending.count(EntityId(3)), 0);
     for sequence in 0..aoe_protocol::MAX_PENDING_COMMANDS_PER_CONNECTION as u64 + 36 {
-        pending.record(sequence, EntityId(1), UnitKind::Militia);
+        pending.record(
+            sequence,
+            EntityId(1),
+            availability::training_cost(UnitKind::Militia, 0).unwrap(),
+        );
     }
     assert!(!pending.can_send());
     assert_eq!(
@@ -154,6 +171,8 @@ fn full_queues_do_not_reintroduce_locked_or_superseded_training_buttons() {
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: Default::default(),
     };
     let mut pending = PendingTraining::default();
@@ -188,9 +207,13 @@ fn full_queues_do_not_reintroduce_locked_or_superseded_training_buttons() {
         ),
         Availability::QueueFull
     ));
-    building.training_queue.clear();
+    building.production_queue.clear();
     for sequence in 0..aoe_protocol::MAX_PENDING_COMMANDS_PER_CONNECTION as u64 {
-        pending.record(sequence, building.id, UnitKind::Militia);
+        pending.record(
+            sequence,
+            building.id,
+            availability::training_cost(UnitKind::Militia, 0).unwrap(),
+        );
     }
     assert!(matches!(
         blocked_reason(
@@ -235,6 +258,8 @@ fn grouped_steward_training_skips_town_centers_with_an_occupant_or_pending_unit(
         unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
         held_tiles: 0,
         held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
         market_prices: Default::default(),
     };
     let mut selected = Selection::default();
@@ -258,7 +283,11 @@ fn grouped_steward_training_skips_town_centers_with_an_occupant_or_pending_unit(
         .map(|b| b.id)
     };
     assert_eq!(choose(&pending), Some(EntityId(2)));
-    pending.record(1, EntityId(2), UnitKind::Vassal);
+    pending.record(
+        1,
+        EntityId(2),
+        availability::training_cost(UnitKind::Vassal, 0).unwrap(),
+    );
     assert_eq!(choose(&pending), None);
 }
 

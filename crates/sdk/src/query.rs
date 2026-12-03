@@ -9,6 +9,35 @@ use crate::{
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 
 impl World {
+    /// The unit the seat started with, whether or not it still lives.
+    pub fn primary_unit_id(&self) -> EntityId {
+        self.primary
+    }
+
+    /// Static rules supplied to this seat when it joined the match.
+    pub fn civilisation(&self) -> Option<&crate::rules::Civilisation> {
+        self.civilisation.as_deref()
+    }
+
+    /// Relics and Monasteries the current subscription can see.
+    pub fn diplomacy(&self) -> Option<&aoe_protocol::DiplomacyView> {
+        // Diplomacy is match-wide. Changing the camera does not reset a stance.
+        self.diplomacy.as_ref()
+    }
+
+    fn hostile(&self, player: PlayerId) -> bool {
+        Some(player) != self.me
+            && self
+                .diplomacy()
+                .is_none_or(|view| view.stance(player) == aoe_protocol::DiplomaticStance::Enemy)
+    }
+
+    pub fn relics(&self) -> Option<&aoe_protocol::RelicView> {
+        self.relics
+            .as_ref()
+            .filter(|view| view.revision == self.subscription)
+    }
+
     /// Identifies the match; it changes when the server starts a new one.
     pub fn world_id(&self) -> u64 {
         self.world_id
@@ -64,12 +93,31 @@ impl World {
         self.my_units(kind).into_iter().filter(Unit::idle).collect()
     }
 
-    /// Foreign units visible right now (the server sends no others).
+    /// Hostile units visible right now.
     pub fn visible_enemies(&self) -> Vec<Unit> {
         self.units
             .values()
+            .filter(|state| self.hostile(state.player))
             .map(|state| self.wrap_unit(*state))
-            .filter(|unit| !unit.mine && unit.alive())
+            .filter(Unit::alive)
+            .collect()
+    }
+
+    /// Neutral contacts in the same fog-filtered view as enemy units. Combat
+    /// queries continue to exclude them, even if they are visible.
+    pub fn visible_neutrals(&self) -> Vec<Unit> {
+        use aoe_protocol::DiplomaticStance::Neutral;
+        let Some(view) = self.diplomacy() else {
+            return Vec::new();
+        };
+        if !view.seats.iter().any(|seat| seat.stance == Neutral) {
+            return Vec::new();
+        }
+        self.units
+            .values()
+            .filter(|state| view.stance(state.player) == Neutral)
+            .map(|state| self.wrap_unit(*state))
+            .filter(Unit::alive)
             .collect()
     }
 
@@ -109,11 +157,11 @@ impl World {
             .collect()
     }
 
-    /// Foreign buildings the slot has seen (fog memory, possibly stale).
+    /// Hostile buildings the slot has seen (fog memory, possibly stale).
     pub fn known_enemy_buildings(&self) -> Vec<Building> {
         self.buildings
             .values()
-            .filter(|b| Some(b.player) != self.me)
+            .filter(|b| self.hostile(b.player))
             .map(|b| self.wrap_building(b))
             .collect()
     }
@@ -195,13 +243,16 @@ impl World {
     /// A tile for a new `kind` building near `near`, or `None`: every footprint
     /// tile explored exactly (not inferred from the overview), walkable and
     /// free of resources and known buildings, with
-    /// `gap` free tiles around so villagers can still pass.
+    /// `gap` free tiles around so villagers can still pass. A top-left tile in
+    /// `avoid` is never returned: a caller whose nearest site was refused asks
+    /// again without it and gets the next one, not the same one forever.
     pub fn find_build_site(
         &self,
         kind: BuildingKind,
         near: TileCoord,
         max_radius: i32,
         gap: i32,
+        avoid: &[TileCoord],
     ) -> Option<TileCoord> {
         if kind == BuildingKind::Bridge {
             return None;
@@ -216,6 +267,12 @@ impl World {
                 let remaining = self.amounts.get(&node.id).copied().unwrap_or(node.initial);
                 (remaining > 0).then(|| TileRect::from_xywh(node.tile.x, node.tile.y, 1, 1))
             }))
+            .chain(self.relics().into_iter().flat_map(|view| {
+                view.ground.iter().map(|relic| {
+                    let tile = relic.position.tile_floor();
+                    TileRect::from_xywh(tile.x, tile.y, 1, 1)
+                })
+            }))
             .collect();
         for radius in 0..=max_radius {
             for dy in -radius..=radius {
@@ -225,7 +282,7 @@ impl World {
                     }
                     let origin = TileCoord::new(near.x + dx, near.y + dy);
                     let rect = TileRect::from_xywh(origin.x, origin.y, side, depth);
-                    if self.site_is_free(kind, rect, gap, &blocked) {
+                    if !avoid.contains(&origin) && self.site_is_free(kind, rect, gap, &blocked) {
                         return Some(origin);
                     }
                 }

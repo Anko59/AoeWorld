@@ -3,6 +3,10 @@ use aoe_core::TileCoord;
 use aoe_protocol::BuildingKind as B;
 use aoe_protocol::Stockpile;
 
+fn build_enabled(kind: B, stock: Stockpile, completed: u32, age: aoe_protocol::Age) -> bool {
+    availability::stock_build_enabled(kind, stock, completed, age, 0, 1)
+}
+
 #[wasm_bindgen_test::wasm_bindgen_test]
 fn gate_art_uses_authoritative_state_without_any_resident_unit_input() {
     assert_eq!(gate_sprite_slot(true, 1000), Some(42));
@@ -240,7 +244,7 @@ fn art_selection_distinguishes_every_kind_and_construction_stage() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-fn walls_include_both_endpoints_and_refuse_unbounded_lines() {
+fn walls_include_both_endpoints_across_the_old_segment_cap() {
     assert_eq!(
         wall_tiles(TileCoord::new(0, 0), TileCoord::new(2, 2)).unwrap(),
         vec![
@@ -250,10 +254,10 @@ fn walls_include_both_endpoints_and_refuse_unbounded_lines() {
         ]
     );
     assert_eq!(
-        wall_tiles(TileCoord::new(0, 0), TileCoord::new(199, 0))
+        wall_tiles(TileCoord::new(0, 0), TileCoord::new(1069, 0))
             .unwrap()
             .len(),
-        200
+        1070
     );
     assert!(wall_tiles(TileCoord::new(0, 0), TileCoord::new(i32::MAX, 0)).is_none());
 }

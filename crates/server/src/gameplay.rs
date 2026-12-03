@@ -17,6 +17,8 @@ mod commands;
 pub(crate) use commands::SelectionMove;
 #[path = "gameplay/deliver.rs"]
 mod deliver;
+#[path = "gameplay/diplomacy/mod.rs"]
+mod diplomacy;
 #[path = "gameplay/economy.rs"]
 mod economy;
 #[path = "gameplay/fanout.rs"]
@@ -38,6 +40,8 @@ mod slots;
 mod tick;
 pub(crate) use slots::{Access, Slot};
 pub use slots::{SlotInfo, SlotSetup};
+#[path = "gameplay/relics/mod.rs"]
+mod relics;
 #[path = "gameplay/wildlife.rs"]
 mod wildlife;
 use commands::queue::{PendingCommand, QueuedCommand};
@@ -53,10 +57,12 @@ pub struct GameplayService {
     pub(super) slots: Arc<[Slot]>,
     next_session: Arc<AtomicU64>,
     pub(super) world_id: u64,
+    pub(crate) history: Arc<crate::gameplay_match::history::History>,
+    pub(crate) telemetry: Arc<crate::gameplay_match::MatchTelemetry>,
     map_content_hash: Option<[u8; 32]>,
     map_metadata: Option<MapMetadata>,
     resource_journal: Arc<std::sync::Mutex<resources::Journal>>,
-    resource_directory: Option<std::path::PathBuf>,
+    resource_persistence: Option<Arc<resources::ResourcePersistence>>,
     fanout_probe: Arc<probe::FanoutProbe>,
     overlap: Arc<tick::Overlap>,
     preparation: preparation::Preparation,
@@ -67,168 +73,14 @@ pub struct GameplayService {
     recording: Arc<std::sync::Mutex<Option<crate::replay::Recorder>>>,
     /// Each human session's latest admitted view: an input of the next tick.
     pub(super) human_views: Arc<std::sync::Mutex<BTreeMap<u64, aoe_simulation::HumanView>>>,
+    /// Rust AI seats played inside the server (`AOE_AI_RUNTIME=rust`).
+    pub(super) ai_seats: Arc<crate::gameplay_match::AiSeats>,
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-enum PendingAction {
-    VassalDevelopment {
-        vassal_id: EntityId,
-        enabled: bool,
-    },
-    VassalFocus {
-        vassal_id: EntityId,
-        focus: aoe_protocol::VassalFocus,
-    },
-    Stance {
-        unit_ids: Vec<EntityId>,
-        stance: aoe_core::CombatStance,
-    },
-    Garrison {
-        entity_id: EntityId,
-        building_id: EntityId,
-    },
-    BackToWork(EntityId),
-    TownBell(EntityId),
-    Ungarrison {
-        building_id: EntityId,
-        entity_id: Option<EntityId>,
-    },
-    Trade(EntityId, EntityId),
-    Load {
-        unit_ids: Vec<EntityId>,
-        transport_id: EntityId,
-    },
-    Unload {
-        transport_id: EntityId,
-        destination: aoe_core::TileCoord,
-    },
-    Formation {
-        unit_ids: Vec<EntityId>,
-        formation: aoe_core::Formation,
-        destination: Option<WorldPosition>,
-        queued: bool,
-        attack_move: bool,
-    },
-    /// One selection order: the same order for each unit, acknowledged once.
-    Each(Vec<PendingAction>),
-    AutoScout {
-        entity_id: EntityId,
-        enabled: bool,
-    },
-    FarmReseed {
-        building_id: EntityId,
-        add: bool,
-    },
-    StewardDismiss {
-        steward_id: EntityId,
-    },
-    StewardSettings {
-        steward_id: EntityId,
-        settings: aoe_simulation::StewardSettings,
-    },
-    SetRally {
-        building_id: EntityId,
-        target: aoe_protocol::RallyTarget,
-    },
-    Stop {
-        entity_id: EntityId,
-    },
-    Delete {
-        entity_ids: Vec<EntityId>,
-    },
-    GeneralMoveAlone {
-        entity_id: EntityId,
-        destination: WorldPosition,
-    },
-    GeneralTraining {
-        entity_id: EntityId,
-        enabled: bool,
-    },
-    GeneralMix {
-        entity_id: EntityId,
-        mix: [u8; 5],
-    },
-    Hunt {
-        unit_ids: Vec<EntityId>,
-        animal_id: EntityId,
-    },
-    Move {
-        entity_id: EntityId,
-        destination: WorldPosition,
-        queued: bool,
-        attack_move: bool,
-    },
-    Gather {
-        entity_id: EntityId,
-        resource_id: u64,
-    },
-    CancelTraining {
-        building_id: EntityId,
-    },
-    Attack {
-        entity_id: EntityId,
-        target_id: EntityId,
-    },
-    Train {
-        building_id: EntityId,
-        kind: aoe_protocol::UnitKind,
-    },
-    Build {
-        builder_ids: Vec<EntityId>,
-        kind: aoe_protocol::BuildingKind,
-        origin: aoe_core::TileCoord,
-        queued: bool,
-    },
-    BuildBridge {
-        builder_ids: Vec<EntityId>,
-        from: aoe_core::TileCoord,
-        to: aoe_core::TileCoord,
-        queued: bool,
-    },
-    BuildWall {
-        builder_ids: Vec<EntityId>,
-        kind: aoe_protocol::BuildingKind,
-        from: aoe_core::TileCoord,
-        to: aoe_core::TileCoord,
-        queued: bool,
-    },
-    Construct {
-        builder_ids: Vec<EntityId>,
-        building_id: EntityId,
-    },
-    CancelConstruction {
-        building_id: EntityId,
-    },
-    Farm {
-        entity_id: EntityId,
-        farm_id: EntityId,
-    },
-    Research {
-        building_id: EntityId,
-        tech: aoe_protocol::Tech,
-    },
-    CancelResearch {
-        building_id: EntityId,
-    },
-    /// Single trades are one lot; bulk orders carry up to `MARKET_MAX_LOTS`.
-    MarketTrade {
-        building_id: EntityId,
-        resource: aoe_protocol::TradeResource,
-        buy: bool,
-        lots: u32,
-    },
-    Patrol(EntityId, WorldPosition),
-    MoveSelection(SelectionMove),
-    AttackSelection {
-        entity_ids: Vec<EntityId>,
-        target_id: EntityId,
-    },
-    TrainBatch {
-        building_ids: Vec<EntityId>,
-        kind: aoe_protocol::UnitKind,
-    },
-    StopSelection(Vec<EntityId>),
-}
+#[path = "gameplay/commands/pending_action.rs"]
+mod pending_action;
+use pending_action::PendingAction;
+
 impl GameplayService {
     /// Server-side scenario setup, never a gameplay client command.
     pub async fn set_fog_disabled(&self, disabled: bool) {
@@ -339,7 +191,9 @@ impl GameplayService {
         {
             session.subscription_times.pop_front();
         }
-        if session.subscription_times.len() >= 10 {
+        // The headless driver has a game clock and no wall-clock limit.
+        let stepped = session.command_tick.is_some();
+        if !stepped && session.subscription_times.len() >= 10 {
             let _ = session.sender.try_send(GameplayServerMessage::Error {
                 code: 429,
                 message: "subscription updates are rate limited".to_owned(),
@@ -356,19 +210,30 @@ impl GameplayService {
             });
             return;
         }
-        // At most ten admitted views per second, each at most 512x512 tiles
-        // plus the fixed 256x256 overview, regardless of total map area.
-        session.subscription_times.push_back(now);
-        let viewer = session.viewer;
-        let units = economy::query_units(&world, region, session.primary_unit_id, viewer);
-        if units.len() > MAX_SUBSCRIBED_UNITS {
-            let _ = session.sender.try_send(GameplayServerMessage::Error {
+        // Admission bounds view construction to ten updates per second.
+        (!stepped).then(|| session.subscription_times.push_back(now));
+        let player = session.viewer;
+        let mut units = economy::query_units(&world, region, session.primary_unit_id, player);
+        let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {
+            let sender = session.sender.clone();
+            drop((sessions, world));
+            let rejection = GameplayServerMessage::SubscriptionRejected {
+                revision,
                 code: 413,
-                message: "subscribed region exceeds gameplay entity limit".to_owned(),
-            });
+            };
+            let _ = sender.send(rejection).await;
             return;
+        };
+        if session.rust_ai {
+            units.extend(fanout::defence::contacts(
+                &world,
+                player,
+                region,
+                &mut Vec::new(),
+                remaining,
+            ));
+            units.sort_unstable_by_key(|unit| unit.id);
         }
-        let player = viewer;
         let players = economy::player(&world, player)
             .into_iter()
             .map(|state| (state.player, state))
@@ -391,6 +256,9 @@ impl GameplayService {
             players: players.values().cloned().collect(),
             buildings: buildings.values().cloned().collect(),
         };
+        let had_relics = session.resident_relics.is_some();
+        session.resident_relics =
+            relics::view(&world, player, revision, region, relics::markers(&world));
         let animals = wildlife::animals(&world, region, player);
         let projectiles = wildlife::projectiles(&world, region, player);
         let projectile_message = GameplayServerMessage::Projectiles {
@@ -401,6 +269,7 @@ impl GameplayService {
         let fog_state = fog::state(&world, player, revision, region);
         session.resident_fog = Some(fog_state.clone());
         session.rebuild_buildings = more_buildings;
+        session.subscription_tick = Some(world.tick());
         let fog = GameplayServerMessage::FogState(fog_state);
         let vision_revision = world.player_vision_revision(player);
         let wildlife = GameplayServerMessage::WildlifeState {
@@ -415,7 +284,7 @@ impl GameplayService {
         });
         if !session.ai {
             let view = aoe_simulation::HumanView {
-                player: viewer,
+                player,
                 region,
                 unit_zoom,
             };
@@ -437,6 +306,31 @@ impl GameplayService {
         let holding_message = economy::holdings::message(&land, revision, world.tick());
         session.resident_land = Some(land);
         let mut initial = vec![snapshot, wildlife, fog, projectile_message, holding_message];
+        let had_diplomacy = session.resident_diplomacy.is_some();
+        let scores = (!session.ai).then(|| diplomacy::scores::Scores::new(&world, &self.slots));
+        session.resident_diplomacy = diplomacy::view(
+            &world,
+            &self.slots,
+            player,
+            revision,
+            session.ai,
+            scores.as_ref(),
+        );
+        if had_diplomacy || session.resident_diplomacy.is_some() {
+            initial.push(diplomacy::replacement(
+                player,
+                revision,
+                session.resident_diplomacy.as_ref(),
+            ));
+        }
+        if let Some(view) = session.resident_relics.clone() {
+            initial.push(GameplayServerMessage::Relics(view));
+        } else if had_relics {
+            initial.push(GameplayServerMessage::Relics(aoe_protocol::RelicView {
+                revision,
+                ..aoe_protocol::RelicView::default()
+            }));
+        }
         if !session.resident_move_queues.is_empty() {
             initial.push(GameplayServerMessage::MoveQueues {
                 revision,
@@ -444,10 +338,11 @@ impl GameplayService {
                 queues: session.resident_move_queues.clone(),
             });
         }
+        let zones = session.office_zones.initial(&world, player, session.ai);
         let failed = !fanout::subscription::Delivery::offer(
             &mut session.subscription_delivery,
             &session.sender,
-            initial,
+            Box::new(initial.into_iter().chain(zones)),
         );
         drop(sessions);
         drop(world);

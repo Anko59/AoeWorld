@@ -8,10 +8,9 @@ use std::collections::BTreeMap;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen(
-    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, land, commerce) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, b, c, w, o); v?.cockpit?.(s, counts); v?.settlements?.(sites); v?.holdings?.(land); v?.commerce?.(commerce); } export function strategic_alert(t, x, y) { window.aoeNavigation?.views?.alert(t, x, y); }"
+    inline_js = "export function strategic_update(a, e, b, c, w, o, s, counts, sites, land, commerce) { const v = window.aoeNavigation?.strategic; v?.receive(a, e, b, c, w, o); v?.cockpit?.(s, counts); v?.settlements?.(sites); v?.holdings?.(land); v?.commerce?.(commerce); }"
 )]
 extern "C" {
-    fn strategic_alert(tick: f64, x: f64, y: f64);
     fn strategic_update(
         armies: &[f64],
         economy: &[f64],
@@ -64,15 +63,6 @@ pub(in super::super) fn site_record(
     ]
 }
 
-fn report_hit(hit: Option<aoe_protocol::HitState>, position: [f64; 2], newest: &mut [f64; 3]) {
-    if let Some(hit) = hit {
-        let tick = hit.tick.0 as f64;
-        if !newest[0].is_finite() || tick > newest[0] {
-            *newest = [tick, position[0], position[1]];
-        }
-    }
-}
-
 // [id, world x/y, owned, selected, size (-1 unknown), state, stance,
 //  first authoritative order x/y (NaN absent), actual counts * 5, portrait kind, RGB].
 pub(in super::super) fn army_record(
@@ -121,7 +111,6 @@ pub(in super::super) fn update(client: &Client) {
     let mut membership = BTreeMap::<EntityId, ArmyKinds>::new();
     let mut contacts = Vec::new();
     let mut workers = Vec::new();
-    let mut last_alert = [f64::NAN; 3];
     let mut summary = vec![f64::NAN; 13];
     let player = client.village.players.iter().find(|p| p.player == owner);
     if let Some(p) = player {
@@ -145,15 +134,17 @@ pub(in super::super) fn update(client: &Client) {
     for u in client.units.values() {
         let p = u.position.as_tiles();
         let own = u.player == owner;
-        if own {
-            report_hit(u.last_hit, p, &mut last_alert);
-        }
         if !own && client.fog.state(p.map(|n| n.floor() as i32)) != 2 {
             continue;
         }
-        if !own && contacts.len() < 1024 * 3 {
+        if !own {
             let sighting = if u.hp > 0 { p } else { [f64::NAN; 2] };
-            contacts.extend([f64::from(u.id.0), sighting[0], sighting[1]]);
+            contacts.extend([
+                f64::from(u.id.0),
+                sighting[0],
+                sighting[1],
+                u.kind as u8 as f64,
+            ]);
         }
         if u.hp == 0 {
             continue;
@@ -179,8 +170,7 @@ pub(in super::super) fn update(client: &Client) {
     let armies: Vec<_> = generals
         .into_iter()
         .filter_map(|u| {
-            let [r, g, b] =
-                aoe_rendering::player_colour(u.player, owner, client.team_colour).map(u32::from);
+            let [r, g, b] = village::diplomacy::map_colour(client, u.player, owner).map(u32::from);
             army_record(
                 u,
                 owner,
@@ -199,27 +189,30 @@ pub(in super::super) fn update(client: &Client) {
             site_record(
                 b,
                 owner,
-                aoe_rendering::player_colour(b.player, owner, client.team_colour),
+                village::diplomacy::map_colour(client, b.player, owner),
             )
         })
         .collect();
     for b in &client.village.buildings {
-        if b.player == owner && b.hp > 0 {
-            report_hit(b.last_hit, village::building_center(b), &mut last_alert);
-        }
         if !crate::strategic::far_building_visible(b.hp, b.construction) {
             continue;
         }
-        if matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road)
-            && crate::strategic::far_crossing_visible(b.hp, b.construction)
-        {
-            bridges.extend([
-                f64::from(b.footprint.min.x),
-                f64::from(b.footprint.min.y),
-                f64::from(b.footprint.max.x),
-                f64::from(b.footprint.max.y),
-                b.kind as u8 as f64,
-            ]);
+        if crate::strategic::far_crossing_visible(b.hp, b.construction) {
+            match b.kind {
+                BuildingKind::Bridge => {
+                    if let Some(span) = b.bridge_span {
+                        crate::strategic::append_bridge_crossings(&mut bridges, span);
+                    }
+                }
+                BuildingKind::Road => bridges.extend([
+                    f64::from(b.footprint.min.x),
+                    f64::from(b.footprint.min.y),
+                    f64::from(b.footprint.max.x),
+                    f64::from(b.footprint.max.y),
+                    f64::from(BuildingKind::Road as u8),
+                ]),
+                _ => {}
+            }
         }
         if b.player != owner || b.kind != BuildingKind::TownCenter {
             continue;
@@ -260,8 +253,7 @@ pub(in super::super) fn update(client: &Client) {
         .holdings
         .iter()
         .flat_map(|s| {
-            let [r, g, b] =
-                aoe_rendering::player_colour(s.player, owner, client.team_colour).map(u32::from);
+            let [r, g, b] = village::diplomacy::map_colour(client, s.player, owner).map(u32::from);
             [
                 f64::from(s.x0),
                 f64::from(s.y),
@@ -283,5 +275,4 @@ pub(in super::super) fn update(client: &Client) {
         &land,
         &village::commerce::commerce(client),
     );
-    strategic_alert(last_alert[0], last_alert[1], last_alert[2]);
 }

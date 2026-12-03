@@ -2,11 +2,12 @@
 use super::super::placement::{distance_squared, perimeter};
 use super::plan::{Site, TIER_ROAD};
 use super::road_search::Search;
-use super::roads::{Out, STUB, TIER_GATE_ROAD, View, center_of, footprint_of, trim_nodes};
+use super::roads::{Out, Reads, STUB, TIER_GATE_ROAD, View, center_of, footprint_of};
 use super::*;
 #[derive(Debug)]
 pub(super) struct Network {
     pub(super) player: PlayerId,
+    pub(super) province: Option<u64>,
     pub(super) avoid: BTreeSet<TileCoord>,
     pub(super) gate_tiles: BTreeSet<TileCoord>,
     /// All castle entrances until the first route selects one. Thereafter
@@ -22,13 +23,27 @@ pub(super) struct Network {
     pub(super) planned_spans: BTreeSet<(TileCoord, TileCoord)>,
 }
 
+#[derive(Debug)]
+struct Endpoint {
+    node: TileRect,
+    out: Out,
+    tier: u8,
+    center: TileCoord,
+    nearest: u64,
+}
+
 pub(super) struct Planner {
     net: Network,
-    remaining: Vec<(TileRect, Out, u8)>,
-    connected: Vec<TileCoord>,
+    /// `None` only while a poll has lent the answers to its view.
+    reads: Option<Reads>,
+    remaining: Vec<Endpoint>,
     tail: Vec<(TileCoord, u8, bool)>,
     tail_at: usize,
     search: Option<Search>,
+    trunk_slots: std::ops::Range<usize>,
+    frontage: Vec<TileCoord>,
+    frontage_at: usize,
+    frontage_slots: std::ops::Range<usize>,
 }
 impl std::fmt::Debug for Planner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -51,18 +66,27 @@ impl Planner {
         center: TileCoord,
         player: PlayerId,
         planned: &[Site],
+        density: u8,
     ) -> Option<Self> {
+        if density == 0 {
+            return None;
+        }
+        #[cfg(test)]
+        super::super::bridge::work::begin_plan();
         let castle = w
             .player_buildings_of(player, BuildingKind::Castle)
             .find(|b| b.footprint.contains(center))?;
         // Work points anywhere in the domain, not just inside the wall square.
         let reach = VASSAL_RADIUS;
+        let province = w.economy.provinces.at(center);
         let in_domain = |r: TileRect| {
             let c = center_of(r);
-            (c.x - center.x).abs() <= reach && (c.y - center.y).abs() <= reach
+            (c.x - center.x).abs() <= reach
+                && (c.y - center.y).abs() <= reach
+                && w.economy.provinces.contains(province, c)
         };
-        // Keep slots for every gate and planned military production site.
-        // Fill the rest with the nearest operating work and production sites.
+        // Include every gate and each distinct operating or planned work
+        // and production site in the domain.
         let mut production: BTreeSet<_> = planned
             .iter()
             .filter(|s| {
@@ -105,7 +129,8 @@ impl Planner {
         .filter(|b| b.hp > 0 && b.is_complete() && in_domain(b.footprint))
         .map(|b| (b.id, b.footprint))
         .collect();
-        standing.sort_unstable_by_key(|(id, r)| (distance_squared(center, center_of(*r)), *id));
+        standing
+            .sort_unstable_by_key(|(id, rect)| (distance_squared(center, center_of(*rect)), *id));
         nodes.extend(
             production
                 .iter()
@@ -116,7 +141,6 @@ impl Planner {
                 nodes.push((r, None, TIER_ROAD));
             }
         }
-        trim_nodes(&mut nodes);
         // Footprints of every other planned building stay clear of roads.
         let avoid: BTreeSet<TileCoord> = planned
             .iter()
@@ -143,6 +167,7 @@ impl Planner {
         let net = Network {
             planned_spans: BTreeSet::new(),
             player,
+            province,
             avoid,
             gate_tiles,
             goals: edge(castle.footprint, None).into_iter().collect(),
@@ -153,6 +178,7 @@ impl Planner {
                 .player_buildings_of(player, BuildingKind::Bridge)
                 .filter(|b| b.hp > 0)
                 .filter_map(|b| b.bridge_span)
+                .filter(|&span| w.works_bridge(province, span))
                 .flat_map(|span| {
                     let len = span.tiles().len() as u32;
                     [(span.from, (span.to, len)), (span.to, (span.from, len))]
@@ -168,7 +194,9 @@ impl Planner {
             .collect();
 
         let mut tail = Vec::new();
-        for (c, (ox, oy)) in stubs {
+        let share = usize::from(density.min(50));
+        let stub_count = (stubs.len() * share).div_ceil(50);
+        for (c, (ox, oy)) in stubs.into_iter().take(stub_count) {
             for n in 1..1 + STUB {
                 tail.push((
                     TileCoord::new(c.x + ox * n, c.y + oy * n),
@@ -178,68 +206,119 @@ impl Planner {
             }
         }
         tail.extend(unfinished.into_iter().map(|tile| (tile, TIER_ROAD, true)));
+        // Slots describe the size of this domain's blueprint over the entire
+        // survey. Polls still use the same work quantum at every density.
+        let trunk_slots = 0..(nodes.len() * share).div_ceil(50);
+        let frontage_slots = 0..usize::from(density.saturating_sub(50)) * nodes.len() / 20;
+        let frontage = if frontage_slots.is_empty() {
+            Vec::new()
+        } else {
+            nodes
+                .iter()
+                .filter(|(_, out, _)| out.is_none())
+                .flat_map(|(rect, _, _)| perimeter(*rect))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        };
         Some(Self {
             net,
-            remaining: nodes,
-            connected: vec![center_of(castle.footprint)],
+            reads: Some(Reads::default()),
+            trunk_slots,
+            frontage,
+            frontage_at: 0,
+            frontage_slots,
+            remaining: nodes
+                .into_iter()
+                .map(|(node, out, tier)| {
+                    let node_center = center_of(node);
+                    Endpoint {
+                        node,
+                        out,
+                        tier,
+                        center: node_center,
+                        nearest: distance_squared(center, node_center),
+                    }
+                })
+                .collect(),
             tail,
             tail_at: 0,
             search: None,
         })
     }
     pub(super) fn poll(&mut self, w: &GameWorld) -> Option<Vec<Site>> {
-        let mut view = View::new(w, &mut self.net);
+        let mut view = View::new(w, &mut self.net, self.reads.take().unwrap_or_default());
         // A per-domain AI work quantum, not a match-wide admission/refusal cap.
         // Pops, traceback and output each consume one operation.
-        for _ in 0..128 {
-            #[cfg(test)]
-            super::super::bridge::work::operation();
-            if let Some(search) = &mut self.search {
-                if let Some(joined) = search.step(&mut view) {
-                    if joined {
-                        self.connected.push(center_of(search.node));
+        let result = 'poll: {
+            for _ in 0..128 {
+                #[cfg(test)]
+                super::super::bridge::work::operation();
+                if let Some(search) = &mut self.search {
+                    if let Some(joined) = search.step(&mut view) {
+                        // Each join contributes one new centre to the ranking.
+                        // Keep its distance instead of re-reading the growing
+                        // list of connected buildings for every remaining endpoint.
+                        if joined {
+                            let joined_center = center_of(search.node);
+                            for endpoint in &mut self.remaining {
+                                endpoint.nearest = endpoint
+                                    .nearest
+                                    .min(distance_squared(endpoint.center, joined_center));
+                            }
+                        }
+                        self.search = None;
                     }
-                    self.search = None;
-                }
-            } else if !self.remaining.is_empty() {
-                let nearest = |c: TileCoord| {
-                    self.connected
+                } else if let Some((index, _)) = self.trunk_slots.next().and_then(|_| {
+                    self.remaining
                         .iter()
-                        .map(|&o| distance_squared(c, o))
-                        .min()
-                        .unwrap_or(0)
-                };
-                let (i, _) = self
-                    .remaining
-                    .iter()
-                    .enumerate()
-                    .min_by_key(|(_, (r, _, tier))| {
-                        let c = center_of(*r);
-                        (*tier, nearest(c), c.y, c.x)
-                    })
-                    .unwrap_or((0, &self.remaining[0]));
-                let (node, out, tier) = self.remaining.swap_remove(i);
-                let edge = edge(node, out);
-                let starts = edge
-                    .iter()
-                    .copied()
-                    .filter(|t| !view.avoid.contains(t))
-                    .collect::<Vec<_>>();
-                self.search = Some(Search::new(&view, &starts, node, tier));
-            } else if let Some(&(tile, tier, unfinished)) = self.tail.get(self.tail_at) {
-                self.tail_at += 1;
-                if unfinished {
-                    if view.roads.insert(tile) {
-                        view.out.push(Site::new(BuildingKind::Road, tile, tier));
+                        .enumerate()
+                        .min_by_key(|(_, e)| (e.tier, e.nearest, e.center.y, e.center.x))
+                }) {
+                    let Endpoint {
+                        node, out, tier, ..
+                    } = self.remaining.swap_remove(index);
+                    let edge = edge(node, out);
+                    let starts = edge
+                        .iter()
+                        .copied()
+                        .filter(|t| !view.avoid.contains(t))
+                        .collect::<Vec<_>>();
+                    self.search = Some(Search::new(&view, &starts, node, tier));
+                } else if let Some(&(tile, tier, unfinished)) = self.tail.get(self.tail_at) {
+                    self.tail_at += 1;
+                    if unfinished {
+                        if view.roads.insert(tile) {
+                            view.out.push(Site::new(BuildingKind::Road, tile, tier));
+                        }
+                    } else {
+                        view.lay(tile, tier);
+                    }
+                } else if !self.frontage_slots.is_empty()
+                    && self.frontage_at < self.frontage.len() * 4
+                {
+                    let tile = self.frontage[self.frontage_at % self.frontage.len()];
+                    self.frontage_at += 1;
+                    if !view.goals.contains(&tile)
+                        && view.free(tile)
+                        && [(0, -1), (-1, 0), (1, 0), (0, 1)]
+                            .into_iter()
+                            .any(|(dx, dy)| {
+                                let neighbour = TileCoord::new(tile.x + dx, tile.y + dy);
+                                view.goals.contains(&neighbour) && view.crossable(neighbour, tile)
+                            })
+                    {
+                        view.lay(tile, TIER_GATE_ROAD);
+                        let _ = self.frontage_slots.next();
                     }
                 } else {
-                    view.lay(tile, tier);
+                    break 'poll Some(std::mem::take(&mut view.out));
                 }
-            } else {
-                return Some(std::mem::take(&mut view.out));
             }
-        }
-        None
+            None
+        };
+        self.reads = Some(view.keep());
+        result
     }
     pub(super) fn hash(&self, h: &mut blake3::Hasher) {
         // All collections below have canonical ordering. Search hashes its
@@ -250,9 +329,12 @@ impl Planner {
                 (
                     &self.net,
                     &self.remaining,
-                    &self.connected,
                     &self.tail,
-                    self.tail_at
+                    self.tail_at,
+                    &self.trunk_slots,
+                    &self.frontage,
+                    self.frontage_at,
+                    &self.frontage_slots
                 )
             )
             .as_bytes(),

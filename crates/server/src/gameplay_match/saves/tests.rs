@@ -1,5 +1,5 @@
 use super::*;
-use aoe_map::{MAP_SCHEMA_VERSION, MapRequest, Ratio};
+use aoe_map::{MAP_GENERATOR_VERSION, MapRequest, Ratio};
 
 fn package() -> MapPackage {
     let request = MapRequest {
@@ -7,23 +7,47 @@ fn package() -> MapPackage {
         compression: Ratio::new(1, 1).expect("ratio"),
         ..MapRequest::default()
     };
-    MapPackage::new(MAP_SCHEMA_VERSION, request, Vec::new()).expect("package")
+    MapPackage::new(MAP_GENERATOR_VERSION, request, Vec::new()).expect("package")
 }
 
 #[tokio::test]
 async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
+    use aoe_simulation::{Tech, UnitKind, civilisation::CivilisationRules};
+
     let package = package();
     let directory = std::env::temp_dir().join(format!("aoe-saves-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
-    let (service, _) = GameplayService::from_match_rules(
+    let rules = MatchRules {
+        civilisations: [16, 21, 9]
+            .into_iter()
+            .map(|id| {
+                let mut rules = CivilisationRules::new(id);
+                rules.set_name(format!("Civilisation {id}"));
+                let mut scout = *aoe_simulation::unit_combat(UnitKind::Scout);
+                scout.hp = 50 + id;
+                rules.set_unit(scout);
+                rules.set_tech_available(Tech::Loom, id != 21);
+                rules
+            })
+            .collect(),
+        ..MatchRules::default()
+    };
+    let (mut service, _) = GameplayService::from_match_rules(
         package.clone(),
         None,
         &[true, false, false],
-        &MatchRules::default(),
+        &rules,
         &std::sync::atomic::AtomicUsize::new(0),
         &|| false,
     )
     .expect("match");
+    Arc::get_mut(&mut service.slots).unwrap()[1].name = Some("Lyon".to_owned());
+    service
+        .world
+        .write()
+        .await
+        .set_diplomatic_stance(PlayerId(0), PlayerId(1), aoe_core::DiplomaticStance::Ally)
+        .unwrap();
     for _ in 0..40 {
         service.tick().await;
     }
@@ -40,6 +64,30 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
         resume_service(package.clone(), None, &loaded, &|| false, None, 20).expect("resumed");
     assert_eq!(report.units_lost + report.buildings_lost, 0, "{report:?}");
     assert_eq!(resumed.slot_infos().await.len(), 3);
+    assert_eq!(resumed.slots[1].name.as_deref(), Some("Lyon"));
+    {
+        let world = resumed.world.read().await;
+        for (seat, expected) in resumed.slots.iter().zip(&rules.civilisations) {
+            let restored = world.civilisation_rules(seat.player).unwrap();
+            assert_eq!(restored, expected);
+            assert_eq!(
+                restored.name(),
+                Some(format!("Civilisation {}", expected.id()).as_str())
+            );
+            assert_eq!(
+                world.unit(seat.primary_unit_id).unwrap().hp,
+                50 + expected.id()
+            );
+        }
+    }
+    assert_eq!(
+        resumed
+            .world
+            .read()
+            .await
+            .diplomatic_stance(PlayerId(1), PlayerId(0)),
+        aoe_core::DiplomaticStance::Ally,
+    );
     assert_eq!(
         resumed
             .slot_infos()
@@ -69,11 +117,34 @@ async fn a_saved_match_resumes_with_the_same_seats_units_and_buildings() {
             .collect::<Vec<_>>()
     };
     assert_eq!(ids(&after), ids(&before));
+    // A branch created before deletion and a running branch saved after it
+    // each retain the shared history independently of the original save.
+    let sibling = resumed
+        .save_game(directory.clone(), "Sibling".to_owned())
+        .await
+        .expect("sibling save");
+    let archive = storage::archive_path(&directory, &card.id);
+    assert!(archive.is_dir());
+    storage::remove(&directory, &card.id).expect("deleted original save");
+    assert!(!archive.exists());
+    assert!(read_save(&directory, &card.id).is_err());
+    assert!(storage::archive_path(&directory, &sibling.id).is_dir());
     // The resumed match plays on.
-    for _ in 0..40 {
+    for _ in 0..120 {
         resumed.tick().await;
     }
     assert!(resumed.world.read().await.tick().0 > before.tick);
+    let child = resumed
+        .save_game(directory.clone(), "Child".to_owned())
+        .await
+        .expect("saved running branch after deleting its original save");
+    assert!(
+        storage::archive_path(&directory, &child.id)
+            .read_dir()
+            .unwrap()
+            .count()
+            >= 2
+    );
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -101,13 +172,6 @@ fn a_save_from_an_earlier_format_reports_its_version_not_a_decoding_error() {
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).expect("directory");
     let id = "1700000000-old";
-    let bytes = postcard::to_allocvec(&OldSaveFile {
-        version: SAVE_VERSION - 1,
-        seats: Vec::new(),
-        world: 0,
-    })
-    .expect("encode");
-    std::fs::write(directory.join(format!("{id}.save")), bytes).expect("save");
     std::fs::write(
         directory.join(format!("{id}.json")),
         serde_json::to_vec(&SaveCard {
@@ -126,11 +190,21 @@ fn a_save_from_an_earlier_format_reports_its_version_not_a_decoding_error() {
         .expect("card"),
     )
     .expect("card");
-    let message = match read_save(&directory, id) {
-        Err((_, message)) => message,
-        Ok(_) => panic!("an earlier format must be refused"),
-    };
-    assert_eq!(message, "the saved game is from another version");
+    // Envelope 47 remains an offline-tool input as the live format advances.
+    for version in std::collections::BTreeSet::from([SAVE_VERSION - 1, 47]) {
+        let bytes = postcard::to_allocvec(&OldSaveFile {
+            version,
+            seats: Vec::new(),
+            world: 0,
+        })
+        .expect("encode");
+        std::fs::write(directory.join(format!("{id}.save")), bytes).expect("save");
+        let message = match read_save(&directory, id) {
+            Err((_, message)) => message,
+            Ok(_) => panic!("an earlier format must be refused"),
+        };
+        assert_eq!(message, "the saved game is from another version");
+    }
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -147,6 +221,7 @@ fn a_real_save_encodes_its_version_where_the_reader_looks_for_it() {
     let encode = |version: u16| {
         let seats = (0..9)
             .map(|id| SaveSeat {
+                name: None,
                 primary_unit_id: id,
                 human: id == 0,
             })
@@ -156,6 +231,7 @@ fn a_real_save_encodes_its_version_where_the_reader_looks_for_it() {
             version,
             seats,
             world,
+            history: None,
         })
         .expect("encode")
     };

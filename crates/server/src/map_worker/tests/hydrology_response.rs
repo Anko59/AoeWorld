@@ -38,7 +38,7 @@ fn valid_source_response_cannot_silently_downgrade_sample_detail() {
         hydrology_evidence: None,
     };
     let package = MapPackage::with_prepared_environment(
-        aoe_map::MAP_SCHEMA_VERSION,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         vec![source],
         aoe_map::ProjectionMetadata::default(),
@@ -101,7 +101,7 @@ fn valid_source_response_cannot_silently_downgrade_sample_detail() {
 fn directory_response_cannot_substitute_another_request_or_silent_fallback() {
     let request = MapRequest::default();
     let package =
-        MapPackage::new(aoe_map::MAP_SCHEMA_VERSION, request, Vec::new()).expect("package");
+        MapPackage::new(aoe_map::MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
     let output = serde_json::to_vec(&serde_json::json!({
         "operation": "prepared_directory", "package": package,
     }))
@@ -130,7 +130,7 @@ fn automatic_worker_requires_rivers_or_the_explicit_outside_coverage_note() {
         } else {
             assert!(hydrology::verify(&package, crate::map_jobs::HydrologyMode::Vectors).is_err());
             let silent = MapPackage::with_prepared_environment(
-                1,
+                aoe_map::MAP_GENERATOR_VERSION,
                 package.request,
                 package.source_locks.clone(),
                 package.projection.clone(),
@@ -144,13 +144,13 @@ fn automatic_worker_requires_rivers_or_the_explicit_outside_coverage_note() {
 }
 
 #[test]
-fn vector_packages_take_lakes_and_exactly_one_regional_river_release() {
+fn vector_packages_require_lakes_and_accept_multiple_regional_river_releases() {
     let package = overview_response(true);
     let relock = |edit: &dyn Fn(&mut Vec<aoe_map::SourceLock>)| {
         let mut locks = package.source_locks.clone();
         edit(&mut locks);
         MapPackage::with_prepared_environment(
-            1,
+            aoe_map::MAP_GENERATOR_VERSION,
             package.request,
             locks,
             package.projection.clone(),
@@ -169,11 +169,23 @@ fn vector_packages_take_lakes_and_exactly_one_regional_river_release() {
         let index = river(locks);
         locks[index].id = "hydrorivers-v1.0-as-shp".into();
     });
-    let both = relock(&|locks| {
+    let missing_base = relock(&|locks| {
         let index = river(locks);
         let mut extra = locks[index].clone();
         extra.id = "hydrorivers-v1.0-as-shp".into();
         locks[0] = extra;
+    });
+    let both = relock(&|locks| {
+        let index = river(locks);
+        let mut extra = locks[index].clone();
+        extra.id = "hydrorivers-v1.0-af-shp".into();
+        locks.push(extra);
+    });
+    let without_density = relock(&|locks| {
+        let index = river(locks);
+        locks[index].preprocessing_version = locks[index]
+            .preprocessing_version
+            .replace(aoe_map::RIVER_DENSITY_PREPROCESSING, "");
     });
     let no_lakes = relock(&|locks| {
         let index = locks
@@ -187,8 +199,10 @@ fn vector_packages_take_lakes_and_exactly_one_regional_river_release() {
         crate::map_jobs::HydrologyMode::Vectors,
     ] {
         assert!(hydrology::verify(&asia, mode).is_ok());
-        assert!(hydrology::verify(&both, mode).is_err());
+        assert!(hydrology::verify(&both, mode).is_ok());
+        assert!(hydrology::verify(&missing_base, mode).is_err());
         assert!(hydrology::verify(&no_lakes, mode).is_err());
+        assert!(hydrology::verify(&without_density, mode).is_err());
     }
 }
 
@@ -251,12 +265,14 @@ pub(crate) fn overview_response(covered: bool) -> MapPackage {
         for id in ["hydrolakes-v1.0-global-gdb", "hydrorivers-v1.0-eu-shp"] {
             let mut lock = sources[0].clone();
             lock.id = id.into();
-            lock.preprocessing_version="modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only".into();
+            lock.preprocessing_version = format!(
+                "modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only;{RIVER_DENSITY_PREPROCESSING}"
+            );
             sources.push(lock);
         }
     }
     let package = MapPackage::with_prepared_environment(
-        1,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         sources,
         ProjectionMetadata::default(),

@@ -20,6 +20,7 @@ impl GameWorld {
         mill: EntityId,
         add: bool,
     ) -> Result<(), EconomyError> {
+        let wood = self.building_cost(player, BuildingKind::Farm).wood;
         self.mark_building_changed(mill);
         let building = self
             .economy
@@ -36,7 +37,6 @@ impl GameWorld {
             return Err(EconomyError::UnderConstruction);
         }
         let count = building.farm_reseeds;
-        let wood = BuildingKind::Farm.rules().cost.wood;
         if add {
             if count >= 99 {
                 return Err(EconomyError::Capacity);

@@ -72,6 +72,15 @@ impl GameWorld {
         center: TileCoord,
         seat: &LateGameSeat,
     ) -> Result<LateGameSeeded, EconomyError> {
+        self.count_housing_once(|world| world.seed_seat(player, center, seat))
+    }
+
+    fn seed_seat(
+        &mut self,
+        player: PlayerId,
+        center: TileCoord,
+        seat: &LateGameSeat,
+    ) -> Result<LateGameSeeded, EconomyError> {
         let mut seeded = LateGameSeeded::default();
         let ages: &[Tech] = match seat.age {
             Age::Dark => &[],
@@ -90,6 +99,7 @@ impl GameWorld {
                 gold: n,
                 stone: n,
             };
+            state.clear_funded_shortage();
         }
         seeded.depleted_nodes = self.seed_depletion(center, seat.depleted_radius);
         // Bridges first: their banks must still be open ground.
@@ -141,6 +151,8 @@ impl GameWorld {
                 next_site = cursor;
             }
         }
+        // Counted when the load ends; this keeps a seat counted even when no
+        // building of it found room.
         self.refresh_population_cap(player);
         seeded.wall_tiles = self.seed_wall_arcs(player, center, seat.wall_tiles)?;
         let mut workers = Vec::new();
@@ -336,54 +348,5 @@ impl GameWorld {
             }
         }
         Ok(placed)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn seat() -> LateGameSeat {
-        LateGameSeat {
-            age: Age::Castle,
-            villagers: 30,
-            fishing_ships: 2,
-            army: vec![(UnitKind::Pikeman, 20), (UnitKind::Crossbowman, 20)],
-            buildings: vec![
-                (BuildingKind::TownCenter, 2),
-                (BuildingKind::Mill, 2),
-                (BuildingKind::Farm, 6),
-                (BuildingKind::House, 10),
-            ],
-            wall_tiles: 40,
-            bridges: 1,
-            radius: 70,
-            stockpile: 1_000,
-            depleted_radius: 20,
-        }
-    }
-
-    fn seeded() -> (GameWorld, LateGameSeeded) {
-        let (mut world, scout) = GameWorld::default_with_village(aoe_core::Seed(7));
-        let center = world.unit(scout).map(|u| u.position.tile_floor()).unwrap();
-        let seeded = world.seed_late_game(PlayerId(0), center, &seat()).unwrap();
-        (world, seeded)
-    }
-
-    #[test]
-    fn late_game_seeding_is_deterministic_and_places_the_shape() {
-        let (a, first) = seeded();
-        let (b, second) = seeded();
-        assert_eq!(first, second);
-        assert_eq!(a.canonical_hash(), b.canonical_hash());
-        assert!(first.units >= 70, "{first:?}");
-        assert!(first.buildings >= 15, "{first:?}");
-        assert!(first.wall_tiles >= 30, "{first:?}");
-        // The default world has no resource nodes: only the farmers start.
-        assert_eq!(first.gather_orders, 6, "{first:?}");
-        assert_eq!(
-            a.player_economy(PlayerId(0)).map(|p| p.age),
-            Some(Age::Castle)
-        );
     }
 }

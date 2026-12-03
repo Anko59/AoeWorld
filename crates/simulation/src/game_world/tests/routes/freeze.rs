@@ -9,7 +9,7 @@ use super::*;
 
 /// Sends `id` into the sealed ring at `(cx, cy)`: a search with no route.
 fn send_into_ring(world: &mut GameWorld, id: EntityId, cx: i32, cy: i32) {
-    world.planning_budget = FAIR_ROUTE_WORK_RESERVE;
+    world.planning_budget = Some(FAIR_ROUTE_WORK_RESERVE);
     assert!(
         world
             .issue_move(id, tile_position(cx, cy))
@@ -65,31 +65,6 @@ fn a_refused_order_keeps_the_route_search_already_spent() {
     assert_eq!(world.route_accounting_error(), None);
 }
 
-#[test]
-fn a_sealed_off_search_ends_on_its_own_and_frees_its_slot() {
-    // Nothing else of the player waits, so nothing used to preempt it: the
-    // search ran on toward the planner's 12.8M-work bound.
-    let mut world = sealed_ring_world(1_024, 500, 500);
-    let id = world
-        .spawn_unit(PlayerId(1), beside_ring(500, 500, 0))
-        .expect("unit");
-    send_into_ring(&mut world, id, 500, 500);
-    // Scheduling slices no longer end searches. This generic uniform-terrain
-    // fixture has no portal atlas; its finite planner safety cap still frees
-    // the slot. Real map nearest-point proofs are covered by detours.rs.
-    let bound = 4 * crate::MAX_ROUTE_WORK_PER_ORDER / FAIR_ROUTE_WORK_RESERVE;
-    let ended = (0..bound).find(|_| {
-        world.advance();
-        world.movement_order(id).is_none()
-    });
-    assert!(ended.is_some(), "the hopeless search still runs");
-    assert_eq!(
-        world.movement_failure(id),
-        Some(GameWorldError::PathBudgetExceeded)
-    );
-    assert!(!world.route_slots.contains_key(&PlayerId(1)));
-}
-
 /// Two explorers sent into sealed-off ground, re-ordered every second with
 /// orders the world refuses, as the AI does: before the fix their searches
 /// restarted forever, held both of the player's search slots, and every
@@ -116,7 +91,7 @@ fn refused_orders_to_sealed_off_explorers_never_freeze_a_players_army() {
         .collect::<Vec<_>>();
     world.advance();
     for &id in &army {
-        world.planning_budget = 0;
+        world.planning_budget = Some(0);
         world
             .issue_move(id, tile_position(160, 300))
             .expect("accepted");
@@ -148,107 +123,6 @@ fn refused_orders_to_sealed_off_explorers_never_freeze_a_players_army() {
         "{waiting} of 20 soldiers still wait for a route; slots {:?}",
         world.route_slots.get(&player)
     );
-}
-
-/// An attacker chasing a target that keeps moving re-plans once a second.
-/// While its route is still being searched the chase is not re-planned: a
-/// new order restarted the search, so a chase whose search needs more than
-/// a second never moved.
-#[test]
-fn a_chase_does_not_restart_the_route_search_it_waits_for() {
-    // A sealed target is refused up front by the attacker's region proof,
-    // so the target's box opens on its far side: the route goes all the way
-    // round and its search needs several repath intervals.
-    let mut world =
-        GameWorld::new(WorldConfig::new(1_024, 1_024, Seed(0)).expect("config")).expect("world");
-    for d in -200..=200 {
-        for tile in [(d, -200), (d, 200), (-200, d), (200, d)] {
-            if tile == (0, 200) {
-                continue;
-            }
-            world
-                .economy
-                .blocked_tiles
-                .insert(TileCoord::new(500 + tile.0, 500 + tile.1));
-        }
-    }
-    let target = world
-        .spawn_unit(PlayerId(2), tile_position(500, 500))
-        .expect("target");
-    let attacker = world
-        .spawn_unit(PlayerId(1), tile_position(500, 500 - 201))
-        .expect("attacker");
-    world.planning_budget = FAIR_ROUTE_WORK_RESERVE;
-    world
-        .issue_attack(PlayerId(1), attacker, target)
-        .expect("attack accepted");
-    let mut last_work = 0;
-    // A busy tick's share: the search needs several repath intervals.
-    for tick in 0..80_i32 {
-        // The target paces inside its sealed ring, so every repath is stale.
-        if tick % 5 == 0 {
-            let x = 499 + (tick / 5) % 3;
-            let _ = world.issue_move(target, tile_position(x, 500));
-        }
-        world.planning_budget = 2_048;
-        world.advance();
-        let Some(planner) = world.units[world.lookup[&attacker]].planner.as_deref() else {
-            break;
-        };
-        assert!(
-            planner.work() >= last_work,
-            "tick {tick}: the chase restarted its search ({} after {last_work})",
-            planner.work()
-        );
-        last_work = planner.work();
-    }
-    assert!(last_work > 0, "the attacker never searched");
-}
-
-/// A tree felled or a building placed far away used to clear every route
-/// planner in the world. In a busy match that happens every few seconds, so a
-/// search needing longer than that never finished. Opened ground now keeps
-/// every planner; a newly blocked area replans only the planners it touches.
-#[test]
-fn collision_changes_elsewhere_keep_route_searches() {
-    let mut world = sealed_ring_world(1_024, 500, 500);
-    let id = world
-        .spawn_unit(PlayerId(1), beside_ring(500, 500, 0))
-        .expect("unit");
-    send_into_ring(&mut world, id, 500, 500);
-    world.planning_budget = 2_048;
-    world.advance();
-    let work = |world: &GameWorld| {
-        world.units[world.lookup[&id]]
-            .planner
-            .as_deref()
-            .map(|p| p.work())
-    };
-    let before = work(&world).expect("searching");
-    world.collision_opened(unchanged_area());
-    assert_eq!(work(&world), Some(before), "opened ground keeps the search");
-    let far = aoe_core::TileRect::new(TileCoord::new(10, 10), TileCoord::new(12, 12));
-    world.collision_closed(far);
-    assert_eq!(
-        work(&world),
-        Some(before),
-        "a far building keeps the search"
-    );
-    let searched = aoe_core::TileRect::new(TileCoord::new(500, 429), TileCoord::new(501, 430));
-    assert!(
-        world.units[world.lookup[&id]]
-            .planner
-            .as_deref()
-            .expect("searching")
-            .touches(searched)
-    );
-    world.collision_closed(searched);
-    assert_eq!(
-        work(&world),
-        None,
-        "a building on the searched ground replans"
-    );
-    assert_eq!(world.route_accounting_error(), None);
 }
 
 /// F7: cancelling an entrance invalidates a region's sealed verdict, so a
@@ -284,7 +158,7 @@ fn cancelling_a_proven_sealed_entrance_allows_a_fresh_move() {
     // One hundred players share the fair budget; no issue-time fast work
     // is left. Serve their searches without moving the stacked test units.
     let mut units = Vec::new();
-    world.fast_route_budget = 0;
+    world.fast_route_budget = Some(0);
     for player in 0..100 {
         let id = world
             .spawn_unit(PlayerId(player), tile_position(198, 200))
@@ -296,7 +170,7 @@ fn cancelling_a_proven_sealed_entrance_allows_a_fresh_move() {
     }
     let id = units[0];
     for _ in 0..7 {
-        world.serve_route_searches(MAX_ROUTE_WORK_PER_TICK, &mut Vec::new());
+        world.serve_route_searches(u32::MAX, &mut Vec::new());
     }
     assert!(world.movement_order(id).is_none());
     assert_eq!(

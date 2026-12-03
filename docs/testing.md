@@ -57,17 +57,16 @@ command prefix `CARGO_INCREMENTAL=0`; Make forwards it through Docker and nested
 slot commands without changing the target directory or the checks.
 Workspace test builds omit compiler debug symbols to fit the shared 4 GiB
 container cap, preserving assertions, overflow checks and the same test selection.
-On a disk-constrained shared checkout, `CARGO_PROFILE_DEV_DEBUG=0` also omits
-development symbols. Make forwards these optional Cargo profile settings;
-use the normal target directory.
+After a compiler OOM, `CARGO_BUILD_JOBS=1 make test-unit` compiles serially.
+On a disk-constrained checkout, `CARGO_PROFILE_DEV_DEBUG=0` omits development
+symbols. Make forwards both settings. Use the normal target directory.
 
-Before committing, use `make fmt-check`, `make structure-check`, `make lint`,
-focused tests for each touched crate, and `make perf-wasm-cap` for client changes.
-`make lint` also compiles the test targets of the wasm32 packages `make test-wasm`
-runs; clippy is not denied for wasm32 yet. `make pre-commit` checks the staged index with formatting, structure, architecture,
-docs and clippy (including WASM test-target compilation). The agent Stop hook
-runs only static stop-cadence gates, not the non-static build or test gates.
-Neither hook runs a full suite or benchmark.
+Before committing, use `make fmt-check`, `make structure-check` and focused tests for each
+touched crate; run `make lint` and `make perf-wasm-cap` yourself when you want clippy's or the
+wasm size's answer before CI's (`make lint` also compiles the test targets of the wasm32
+packages `make test-wasm` runs; clippy is not denied for wasm32 yet). `make pre-commit` checks
+the staged index with formatting, structure, architecture and docs, and compiles nothing. The
+agent Stop hook and `make ship` run the same light checks ([local gates](local-gates.md)).
 Standalone `make preflight` also builds WASM and runs native tests through pinned
 cargo-nextest, separate doctests, and a smoke benchmark. The test profile optimizes map, simulation, server, and procedural
 hashing (BLAKE3) code for the
@@ -81,8 +80,9 @@ transitively (`cargo metadata`). A file outside every crate (root `Cargo.toml`,
 workspace; a change under `web/`, `browser/` and `docs/` only runs no Rust unit
 tests and says so. The first and last lines of the run, and so the gate
 evidence, show `test-unit: N of M crates (changed: a, b; dependents: c, d)`.
-CI (`GITHUB_ACTIONS=true`), nightly, a plain `make test-unit` and `AOE_TEST_ALL=1`
-always run the full suite.
+CI selects for itself: a pull request's unit leg runs the crates the `select` job
+named (`AOE_UNIT_SCOPE`, [CI selection](ci-selection.md)); a push to dev, the daily run, a plain
+`make test-unit` and `AOE_TEST_ALL=1` run the full suite.
 
 For local iteration, `make test-native-focused AOE_NATIVE_TEST_PACKAGE=aoe-simulation
 AOE_NATIVE_TEST_FILTER='test(navy::)'` runs a Nextest filter inside the shared heavy
@@ -96,7 +96,9 @@ CI runs `make preflight` as two parallel legs of its `static` job (#388):
 `make preflight-checks` (`deny`, `build-wasm`, the static checks and clippy) and
 `make preflight-unit` (`test-unit`, then the smoke workload), the harness's
 `preflight --part checks|unit`; together they run every gate `make preflight`
-runs, and the job is green only when both legs are. Each leg restores the cargo
+runs, and the job is green only when both legs are. A change without Rust code
+runs one `make preflight-light` leg instead (`--part light`: format, structure,
+architecture and docs checks, no compile). Each leg restores the cargo
 registry and `target/` cache that the last push to `dev` saved (key: leg,
 `Cargo.lock`, toolchain pin and tools Dockerfile; restore-key: the leg alone);
 pull requests only read it, so they cannot evict it from the repository's 10 GB.
@@ -119,10 +121,10 @@ benchmark and timing measurements live here too.
 | `map_store::navigation::tests::performance::large_navigation_static_tick_measurement` | aoe-server | about 20 m 44 s |
 | `game_world::economy::benchmark::tests::late_game_full_population_replays_identically_on_one_and_four_workers` | aoe-simulation | minutes |
 | `game_world::economy::benchmark::tests::sleep::work_sleep_replays_the_full_late_game_workload` | aoe-simulation | about 260 s |
+| `gameplay_match::tests::ai_seats::relics::a_castle_age_rust_ai_builds_a_monastery_and_banks_a_relic_in_skirmish` | aoe-server | 511-516 s on CI (#1209); per-PR: `aoe-ai` `tests::relics` cover the AI's relic decisions, the full path has none |
+| `game_world::tests::scale_hooks::passes::idle::movement_tables_do_not_revisit_all_jobs_in_the_late_game` | aoe-simulation | 70-96 s on CI (#1209); no per-PR counterpart for the sleeping economy |
 
-The budget is 3600 s (`SOURCE_BUDGET`, and `budget_s` in `gates/registry.json`),
-with the CI job at 75 minutes, sized for that load rather than the three
-original tests.
+The budget is 3600 s (`SOURCE_BUDGET`, `budget_s` in `gates/registry.json`; the CI job 75 minutes). `.config/nextest.toml` ends a hung test after 1200 s (3600 s for the benchmark and timing tests); the unit job's `UNIT_BUDGET` (2400 s) guards a hang, it does not judge runner speed.
 
 The late-game replay keeps a per-PR variant,
 `game_world::tests::scale_hooks::determinism::the_late_game_replay_agrees_across_one_and_four_workers`,
@@ -134,17 +136,17 @@ movers near 209 on a small world whatever the unit count or seat count, so a
 cheap navigation test cannot reach that threshold, and their cross-worker
 property is checked post-merge only.
 
-The tier is a `qualification` gate (`gates/registry.json`), so it must run
-post-merge or nightly; a PR that changes walkability, pathing or source
+The tier is a `qualification` gate (`gates/registry.json`), so it runs
+post-merge, on the daily full run, not on the push to `dev`; a PR that changes walkability, pathing or source
 qualification should also run it locally. The tests stay byte-identical.
 
 **Exhaustive tier (#388).** `make test-unit` also excludes, and
 `make test-exhaustive` runs exactly (`--no-tests fail`), the tests listed in
 `EXHAUSTIVE` in the same `tiers.rs`: the 16-seed landscape sweeps and the
 full 1024-axis geodata preparations and round-trips. The `exhaustive` gate has
-the `ci` and `nightly` cadences (it blocks both, like `coverage`; it is not
+the `ci` cadence (it blocks it, like `coverage`; it is not
 source qualification, so it has no `qualification` cadence) and a CI job like
-`qualification` (pushes to `dev` and `main`, nightly, never pull requests); a
+`qualification` (the daily full run, a run started by hand, a push to `main` and a pull request into `main`; never a pull request into `dev` and never a push to `dev`); a
 harness test checks every listed name is a real `#[test]` function. Where a
 test sweeps seeds or axes, a fast variant of the same assertion stays in
 `make test-unit`, so a gate change or a regression visible on two seeds is
@@ -174,10 +176,11 @@ pairs, empty metadata, invalid dates and future dates fail validation.
 `make docs-check` and both browser gates reject entries older than 14 days:
 remove fixed entries or resolve the tracking issue before expiry.
 
-Nothing is skipped. After an ordinary completed failure, Rust retries only the
-named quarantined case, at most twice per gate run. A recovery prints
+Nothing is skipped. After an ordinary completed failure, Rust retries the
+named quarantined case at most twice per gate run (WASM: only those). A recovery prints
 `flaky: <test> passed on attempt N (quarantined, #391)`; three failures still
-fail the gate. Unlisted failures stay failed, even if another test recovers.
+fail the gate. For `test-e2e`, an unlisted case gets one immediate retry, and
+a pass there is recorded as flaky ([flaky tests](flaky-tests.md#count-flakiness)).
 WASM entries use the full runner name; E2E entries use the spec path relative
 to `browser/tests`, without `.spec.ts` (for example `memory.shared-surfaces`).
 E2E retries select one failed case by file, line, column, project and escaped title.
@@ -210,6 +213,9 @@ a selected case lacks a final result, has status `interrupted`, or the report
 contains global errors; those diagnostics name the affected cases and global
 error lines too. A retry error retains unresolved initial-run failures alongside
 the retry diagnostics. Original JSON reports retain the complete evidence.
+
+The proof that a flaky browser test is fixed is `make test-e2e-repeat`, run by the
+`e2e-repeat` workflow ([flaky tests](flaky-tests.md)).
 
 `make test-wasm` runs the client browser integration tests and the
 client and rendering library `wasm-bindgen-test` cases in pinned headless
@@ -292,17 +298,23 @@ are outside the active quota and must be retained separately.
 
 
 Pull-request CI runs `make ci-select` against the base commit and records the
-selected jobs in `reports/gates/selection.json`. Unknown paths and missing
-base information select every job. The aggregate `required` check recomputes
-the selection at the checked-out revision and requires success for each selected
-job; only unselected jobs may be skipped. `make ci-check` validates that
-contract locally when supplied the manifest and job results.
+selected jobs in `reports/gates/selection.json`. A pull request runs only the
+jobs and unit tests its change can break, derived from the crate dependency
+graph ([CI selection](ci-selection.md)); unknown paths and missing base
+information select every job. The `select` job writes one "runs because" or
+"skipped because" line per job to its summary, and `make ci-explain` prints the
+same for the current branch against `origin/dev`. The aggregate `required` check
+recomputes the selection at the checked-out revision and requires success for
+each selected job; only unselected jobs may be skipped. `make ci-check` validates
+that contract locally when supplied the manifest and job results.
 
 **Sharded browser suite (#388).** The Playwright suite ran on one serial worker
 and took 19.5 of 20 minutes on the 4-core runner, behind `browser-check` and
-`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of four
-parallel jobs, `AOE_E2E_SHARD=1/4` to `4/4`, beside the `browser` job
-(`browser-check`, `test-wasm`). The registry's `e2e` job holds `test-e2e`, so it
+`test-wasm` in the same job. CI now runs it as the `e2e` job, a matrix of
+parallel jobs, `AOE_E2E_SHARD=i/n`, beside the `browser` job (`browser-check`, `test-wasm`).
+A push to `dev` and the daily run run every test on four shards; a pull request runs the tier
+`select` chose on two to four ([e2e tiers](ci-selection.md#the-e2e-tiers), handed over as
+`AOE_E2E_SCOPE`: the harness drops the tests of every other spec from the shard plan). The registry's `e2e` job holds `test-e2e`, so it
 is selected exactly when that gate is, and `required` takes the matrix result,
 which is success only when every shard passed. Each shard builds its own server
 and WASM bundle, then runs `make test-e2e`. The harness discovers the tests,
@@ -316,11 +328,9 @@ and CI uploads `e2e-i-diagnostics`. On a `dev` push each shard also uploads
 `e2e-evidence-i`, and the `e2e-evidence` job runs `make e2e-evidence`, which
 refuses unless every shard 1..n is present, passed and names one revision, then
 writes `pass.json` and uploads `release-e2e-evidence`. The shards together run
-every discovered project/file/title identity once.
-`make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
-`pass.json`. `make coverage` is native-only and runs no browser suite.
-`AOE_E2E_SHARD` must be
-`i/n` with `1 <= i <= n <= 16`; it does not apply to the duel's focused specs.
+every identity of their scope once. `make test-e2e` without `AOE_E2E_SHARD` runs the whole suite and writes
+`pass.json`. `make coverage` is native-only and runs no browser suite. `AOE_E2E_SHARD` must be
+`i/n` with `1 <= i <= n <= 16` (and n is the scope's count); it does not apply to the duel's focused specs.
 
 Regenerate `crates/harness/src/e2e/shard/durations.json` with
 `make e2e-durations E2E_DURATION_ARGS='path/to/shard-1.json path/to/shard-2.json path/to/shard-3.json path/to/shard-4.json'`
@@ -388,27 +398,29 @@ action. It points the runner's Docker daemon at `mirror.gcr.io` for Docker Hub
 pulls (base images stay digest-pinned; the daemon falls back to Docker Hub when
 the mirror misses), switches to the containerd image store, and sets
 `DOCKER_BUILD_CACHE=type=gha,version=2`. The Make image targets then pass
-`--load --cache-from/--cache-to` with one GitHub Actions cache scope per
-Dockerfile, so unchanged tool images are restored from layers rather than
-rebuilt; tags, Dockerfiles, and every job and gate are unchanged. Cache export
-failures are ignored and a missing cache only means a full build. Release jobs
-(`dev-artifacts`, `release-candidate`, `main-promotion`) use only the mirror and
-keep the daemon's default image store and uncached builds. Locally
-`DOCKER_BUILD_CACHE` is empty and `docker build` arguments are unchanged.
+`--load --cache-from` with one GitHub Actions cache scope per Dockerfile, so
+unchanged tool images are restored from layers rather than rebuilt; a push to
+`dev` also passes `--cache-to` (`DOCKER_BUILD_CACHE_SAVE`), a pull request never
+writes the cache. A cache export failure is ignored and a missing cache only
+means a full build. Release jobs (`dev-artifacts`, `release-candidate`,
+`main-promotion`) use only the mirror, the default image store and uncached
+builds. Locally `DOCKER_BUILD_CACHE` is empty and `docker build` is unchanged.
 
 ## Registry and plans
 
 [Registry v2](../gates/registry.json) owns path globs, suite implications,
 prerequisites, cadence metadata, and the validation job map. Use `make gate-plan`
 for a conservative PR plan and `make gates-docs` to regenerate the registry table;
-`make test-harness` exercises the Rust harness and CLI regressions in Docker.
+`make test-harness` exercises the Rust harness and CLI regressions in Docker, one process per test (nextest, as `test-unit`: the fixtures set `PATH` and other process variables, so threads of one process race).
 For red/green work, `make test-harness-focused HARNESS_TEST_FILTER=<substring>`
 selects matching test names; it does not replace the full gate.
-Unknown/protected paths and unavailable CI comparison bases select every job.
-The manifest retains the requested and resolved base, canonical registry hash,
-and dependency-first gate list; aggregate validation recomputes them all.
-Every CI gate must directly identify an executing job, even when Make also runs
-it as a prerequisite. Code changes now select parser fuzzing as additional work.
+Unknown paths and unavailable CI comparison bases select every job. CI's job
+selection reads `gates/ci-rules.json` and the crate graph, not the registry's
+suite globs (those still drive the edit, stop, commit and preflight cadences, which hold only light checks).
+The manifest retains the requested and resolved base, the registry and rules
+hashes, the jobs with their reasons, the static legs, the unit scope and the
+dependency-first list of gates the selected jobs execute; aggregate validation
+recomputes them all.
 
 Plans do not imply automatic edit/stop interception. The opt-in local `gate-run`
 executor is available; protected judging and CI migration remain subsequent work.

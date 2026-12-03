@@ -28,7 +28,7 @@ pub(super) fn offline_vector_pages(
         tiles: Vec::new(),
         ocean,
         lakes: lake_dataset(&directory),
-        rivers: Some(river_dataset_with_terminal_connection(&directory, true)),
+        rivers: vec![river_dataset_with_terminal_connection(&directory, true)],
         river_reaches: Default::default(),
         river_cells: vec![None; usize::from(axis).pow(2)],
         river_topology: None,
@@ -37,6 +37,21 @@ pub(super) fn offline_vector_pages(
     let (water, modern) = sampler.pages().expect("offline vector sampling");
     assert_worldcover_decoy_survives(&directory);
     (water, modern, sampler.take_river_topology().unwrap())
+}
+
+#[test]
+fn vector_sampling_publishes_the_number_of_pages_read() {
+    let directory = TestDirectory::new();
+    let path = directory.path("progress.json");
+    let _scope = crate::preparation_progress::Scope::new(Some(path.clone()));
+    let axis = 80;
+    offline_vector_pages(request(), axis, vec![0; usize::from(axis).pow(2)]);
+    let progress: serde_json::Value =
+        serde_json::from_slice(&fs::read(path).expect("water sampling progress")).unwrap();
+    assert_eq!(progress["phase"], "sampling_water");
+    assert_eq!(progress["completed"], 4);
+    assert_eq!(progress["total"], 4);
+    assert_eq!(progress["unit"], "pages");
 }
 
 const AXIS: u16 = 16;
@@ -247,7 +262,7 @@ fn sampler(directory: &TestDirectory, worldcover_epsg: u32) -> Sampler {
         tiles: vec![worldcover_tile(directory, worldcover_epsg)],
         ocean,
         lakes: lake_dataset(directory),
-        rivers: Some(river_dataset(directory)),
+        rivers: vec![river_dataset(directory)],
         river_reaches: Default::default(),
         river_cells: vec![None; length],
         river_topology: None,
@@ -304,7 +319,7 @@ fn vector_only_pages_never_open_worldcover_and_keep_unobserved_cells() {
         tiles: Vec::new(),
         ocean: vec![0; length],
         lakes: lake_dataset(&directory),
-        rivers: Some(river_dataset_with_terminal_connection(&directory, true)),
+        rivers: vec![river_dataset_with_terminal_connection(&directory, true)],
         river_reaches: Default::default(),
         river_cells: vec![None; length],
         river_topology: None,
@@ -440,7 +455,7 @@ fn sampler_constructor_rejects_missing_tiles_and_wrong_ocean_shape_before_io() {
             Vec::new(),
             vec![0; usize::from(AXIS).pow(2)],
             missing,
-            None
+            &[]
         ),
         Err(GeodataError::Preparation(
             "no WorldCover tile intersects the request"
@@ -457,7 +472,7 @@ fn sampler_constructor_rejects_missing_tiles_and_wrong_ocean_shape_before_io() {
             }],
             vec![0; usize::from(AXIS).pow(2) - 1],
             missing,
-            None,
+            &[],
         ),
         Err(GeodataError::Preparation(
             "resampled ocean coverage does not match the hydrology grid"
@@ -465,28 +480,6 @@ fn sampler_constructor_rejects_missing_tiles_and_wrong_ocean_shape_before_io() {
     ));
 }
 
-#[test]
-fn coarse_offcentre_rivers_rasterize_as_continuous_lines() {
-    let directory = TestDirectory::new();
-    let mut sampler = sampler(&directory, 4326);
-    sampler.axis = 17;
-    sampler.ocean = vec![0; 17 * 17];
-    sampler.river_cells = vec![None; 17 * 17];
-    sampler.tiles.clear();
-    sampler.lakes = vector_dataset(
-        &directory.path("dry.gpkg"),
-        "lakes",
-        OGRwkbGeometryType::wkbPolygon,
-    );
-    let (pages, _) = sampler.pages().expect("off-centre line on dry ground");
-    let page = &pages[0];
-    for x in 4..13 {
-        assert!(
-            (6..10).any(|y| page.kind[y * 17 + x] == HydrologyKind::River as u8),
-            "off-centre river missing at column {x}"
-        );
-    }
-}
 #[path = "sampler/channel_rules.rs"]
 mod channel_rules;
 #[path = "sampler/cutoff.rs"]
@@ -496,5 +489,7 @@ mod decoy;
 #[path = "sampler/lake_raster.rs"]
 mod lake_raster;
 use decoy::{assert_worldcover_decoy_survives, write_worldcover_decoy};
+#[path = "sampler/overlap.rs"]
+mod overlap;
 #[path = "sampler/width.rs"]
 mod width;

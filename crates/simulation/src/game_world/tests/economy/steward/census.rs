@@ -118,7 +118,7 @@ fn a_small_economy_replaces_depleted_wood_and_keeps_training_despite_distant_bui
         }
         if replacement_complete
             && w.units().filter(|u| u.kind == UnitKind::Villager).count() > villagers_when_replaced
-            && !w.building(tc).unwrap().training_queue.is_empty()
+            && !w.building(tc).unwrap().production_queue.is_empty()
         {
             break;
         }
@@ -146,7 +146,7 @@ fn a_small_economy_replaces_depleted_wood_and_keeps_training_despite_distant_bui
         "villager production must continue after replacement"
     );
     assert!(
-        !w.building(tc).unwrap().training_queue.is_empty(),
+        !w.building(tc).unwrap().production_queue.is_empty(),
         "keep the next villager queued"
     );
 }
@@ -208,6 +208,6 @@ fn a_new_shelter_behind_the_scan_cursor_still_counts_its_residents() {
     let status = w.steward_status(steward).unwrap();
     assert_eq!(usize::from(status.residents), villagers);
     assert_eq!(status.wait, crate::StewardWait::Full);
-    assert!(w.building(tc).unwrap().training_queue.is_empty());
-    assert!(w.building(shelter).unwrap().training_queue.is_empty());
+    assert!(w.building(tc).unwrap().production_queue.is_empty());
+    assert!(w.building(shelter).unwrap().production_queue.is_empty());
 }

@@ -17,19 +17,20 @@ The existing scene builder supplies visible units only, so contours reveal no
 enemy outside current vision. Loaded own team colour and the player palette
 travel through spare object words in the unchanged 112-byte Sprite packet.
 
-Scene construction adds no CPU overlap queries, repacked sprites or second
-instance upload. The WebGPU mask costs one byte per backing pixel (4 MiB at the client's
-existing backing limit); resize replaces its texture/view and rebinds it. Its
-two persistent handles and the lazy contour pipeline/bind group are counted.
+Living owned units paint by projected feet and test against terrain and prop depth
+without writing depth. Canvas uses the same order and depth test. WebGPU adds one
+lazy pipeline and draw on the existing instance upload. The resized coverage mask
+costs one byte per backing pixel (4 MiB at the limit) and counts with its view,
+contour pipeline and bind group.
 WebGL2 uses the same final coverage bits and contour kernels. The world renders
 directly into the browser framebuffer, a coverage-only pass writes R8UI and
-Depth24, and contours load the browser framebuffer. This removes the owned
-full-resolution colour texture and final blit. The mask pass reuses the instance
-upload and painter order; it adds a world geometry draw without a second upload.
-The contour draw submits only eligible object runs from that same buffer,
-preserving order without processing the whole forest's vertices again.
-Coverage-only shader variants omit RGB output, pruning unused colour work while
-preserving alpha discard and depth.
+Depth24, and contours load the browser framebuffer. The mask reuses the world
+instance upload and painter order. An instanced draw handles mixed ground and
+props through their packet tags. Ground writes its depth and clears coverage
+without sampling its colour in the mask pass. The ordered unit range adds one
+instanced draw to each of the colour and coverage passes when present. A reused
+contour buffer receives only eligible packets in painter order. WebGL2 submits
+at most two draws without effects and five with effects.
 The targets allocate only when effects are present, resize in place and release
 after 60 consecutive rendered frames without effects, avoiding allocation churn
 when camera/hover changes briefly remove effects. Zero-size backing and disposal
@@ -74,10 +75,10 @@ before attempting the next tier and before installing input handlers.
 
 WebGL2 retains the 24-bit depth, 64 MiB instance and 4,194,304-pixel backing limits.
 JS borrows a bounded WASM packet view synchronously and never retains it or awaits.
-Both GPU backends retain one Rust packet (at most 64 MiB, counted as frame staging)
-to compare exact bytes and upload one contiguous changed span; equal packets
-need no buffer write. Growth/restoration rewrites storage; refused frames keep
-the previous snapshot. This adds CPU storage, not a GPU allocation saving.
+Both GPU backends retain the preceding world packet for exact byte comparison.
+They upload only the changed span. Growth and restoration rewrite storage.
+A refused frame keeps the preceding snapshot. CPU staging is counted separately
+from the GPU world and contour buffers, each bounded by the instance limit.
 Atlas pages upload one at a time with synchronous completion to bound driver
 transfer staging; ordinary frames do not wait on the GPU.
 The renderer retains its source atlas in
@@ -115,6 +116,7 @@ with `renderer=webgl2`, preserving camera coordinates and the shared same-world
 seat credential while rebuilding canvas input handlers. Initialization failures
 select WebGL2 directly; Canvas remains the final compatibility tier.
 GPU owners retire on ordinary pagehide and Renderer Drop, including failed startup.
+WebGPU retires its swapchain before changing canvas dimensions or destroying the device.
 Canvas repaints disjoint changed regions in original depth/alpha order, retaining
 at most 65,536 previous layers plus their fog values in its memory accounting.
 Before loading assets, an asynchronous canvas snapshot must reproduce a known
@@ -377,17 +379,15 @@ loaded medium/deep water completes their halo without blending a direct
 land/deep-water edge. Borders are still one mesh face wide on coarse
 LODs, and long straight biome edges are a map-generation property.
 
-The shared shader compiles into ordinary and ground-mixing programs. SwiftShader
-showed substantial ordinary-frame overhead from the larger fragment program
-even when its mixing branch was inactive. Rust build-time source assembly removes
-mixing-only WGSL sections before module compilation; the ordinary module has no
-mixing functions or junction branches. GLSL specializes with a compile-time
-constant. Contiguous instance runs
-choose their program without regrouping or changing painter order, depth ties,
-or alpha coverage. Both programs use the same buffers, atlas, bindings and
-Sprite112 layout. WebGPU creates the mixed pipeline only when needed and counts
-that additional persistent resource; draw-call counters count the actual runs.
-WebGL restores both programs and the retained atlas on context restoration.
+WebGPU compiles ordinary and ground-mixing programs. SwiftShader
+showed ordinary-frame overhead from the larger fragment program.
+Rust strips mixing-only WGSL from the ordinary shader before compilation.
+Contiguous runs choose their program and retain painter order, depth ties,
+alpha coverage and the Sprite112 buffer. The mixed pipeline loads lazily
+and counts toward persistent resources. WebGL selects branches from packet
+tags in the world draw, avoiding thousands of draw and attribute calls on
+the saved-game pan. Context restoration rebuilds those programs
+and re-uploads the retained atlas.
 
 Mixed layers share one filtered sampling body and skip zero-weight layers before
 frame resolution and texture reads. Tap offsets come from loop bits and
@@ -417,7 +417,7 @@ The production scene builder now appends the shared sprite emitter directly
 after surfaces and selection rings. It no longer materializes an intermediate
 object vector and then copies it into the WorldLayer vector. Resource-before-unit
 submission and the existing stable-index depth/type/id sort remain unchanged.
-WebGPU reuses packet/range storage; other scene and sort buffers still allocate.
+Both GPU backends reuse packet storage. Scene and sort buffers still allocate.
 [Measurements](../performance/webgpu-sprites.md) do not qualify hardware cadence.
 Bounded scene tests pin the final layer content over 72 cases (missing art,
 source ties, mirrors, boundary cameras, NaN depths) by digest and assert the
@@ -428,32 +428,8 @@ direct path. Performance/size claims require measured unchanged gates.
 
 ## Soft shallow shorelines
 
-Shallow water and ford coverage overlays the ground shares with a linear,
-half-tile transition. A shore quad needs complete source support; missing cells
-never count as dry land. Medium/deep source cells complete the shallow halo,
-while their own displayed faces keep the depth-sheet path. Vertices touched by
-a blended shore quad pin adjoining native water faces to the same shallow sheet;
-the existing depth interpolation resumes farther into the water. A temporary
-byte per requested vertex records these pins only when shallow water is visible.
-Source water flags,
-passability and picking ownership remain unchanged.
-
-Ordinary two-sheet shores reuse the interpolated floor endpoint word with
-neutral palette six, keeping the ordinary shader and instance run. Ground
-junctions and procedural shores use the existing mixing program. No atlas,
-Sprite112 field or inland geometry is added. A dry triangle whose opposite quad
-corner alone sees an overlay retains only the base sheet: zero coverage must
-never fall back to a three-vertex splat and draw a hard triangular patch.
-
-Shore skirts are omitted only when shared-edge heights are equal. Unequal tops
-keep the closing strip and the ground bank's material. One-level beach strips
-use neutral shading and the tops' shared shoreline coverage with complete source
-support, avoiding a dark wall or a background hole without changing source heights.
-Larger drops retain their bank shading.
-A generic grass placeholder on a bank falls back to neutral rock detail.
-Synthetic mesh/pixel tests cover these contracts across Canvas, WebGL2 and
-WebGPU; prepared-map screenshots and frame samples are separate qualification,
-not dedicated hardware or finished RTS performance evidence.
+See [Soft shallow shorelines](rendering-shallow-shorelines.md) for blending,
+skirt geometry and cross-backend coverage.
 
 ## Village work and desktop terrain fidelity
 
@@ -480,13 +456,14 @@ the packed triangle stays 240 bytes; the three renderers share one kernel
 (`surface_mesh::relief`). The gradient is in height levels per tile, so averaged
 far-zoom cells and near-zoom ramps agree.
 
-Minimum zoom first budgets the actual visible source cells and their closing
-edges rather than treating every cell of their rectangular index as drawable.
+The viewport tessellator budgets actual visible source cells and closing edges.
 When they fit the unchanged 24,576-triangle cap, source shores, materials and
 heights agree with the closer level. The rectangular index is bounded to at
 most 24,576 slots; at most two top and four closing-edge triangles are counted
-per visible cell. Larger views retain the existing coarse fallback. This does
-not qualify dedicated hardware or finished RTS performance.
+per visible cell. Larger views use coarse cells. In streamed play, chunk
+meshes use one world-aligned cell size per zoom and backing resolution, with
+source support across chunk boundaries. Prepared meshes survive camera pans.
+Dedicated hardware qualification remains separate.
 
 Fog object lookup shares the existing integer-pair index, splitting each full
 64-bit identity into two words. Parallel temporary values replace two additional

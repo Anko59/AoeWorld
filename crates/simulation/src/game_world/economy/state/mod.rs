@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod blocked;
 mod census;
 mod income;
+pub(crate) use income::Income;
 mod query;
 use blocked::BlockedTiles;
 
@@ -26,6 +27,10 @@ pub(crate) struct TickWork {
     pub(crate) builder_slept: usize,
     /// Occupant entries actually visited by garrison healing.
     pub(crate) garrison_units: usize,
+    /// Cumulative buildings read by counts of a player's population space, and
+    /// training buildings looked at when a player's population changed.
+    pub(crate) housing_reads: usize,
+    pub(crate) training_reads: usize,
 }
 
 #[derive(Debug, Default)]
@@ -33,9 +38,17 @@ pub(crate) struct Economy {
     /// Physical tile/edge answers shared across movers, separately for land
     /// and water. Collision changes invalidate only affected chunks.
     pub(crate) movement_ground: [std::sync::Mutex<aoe_map::RouteGroundCache>; 2],
+    /// The land steps a leg search may take from each tile, shared by every
+    /// player's search away from gates; forgotten with `movement_ground`.
+    pub(crate) step_masks: aoe_map::RouteStepMasks,
     pub(crate) land: std::sync::Mutex<super::land::Cache>,
     pub(crate) walking: super::land::walking::ZoneCache,
     pub(crate) census: std::sync::Mutex<census::Cache>,
+    /// Living villagers on the map, used by foundation placement.
+    pub(crate) villagers: BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    pub(crate) office_income: crate::game_world::office::OfficeIncome,
+    pub(crate) offices: crate::game_world::office::Offices,
+    pub(crate) provinces: crate::game_world::office::Provinces,
     pub(crate) vassals: super::vassal::Manager,
     pub(crate) generals: super::general::Manager,
     pub(crate) stewards: steward::Manager,
@@ -53,8 +66,16 @@ pub(crate) struct Economy {
     pub(crate) ejections: BTreeMap<EntityId, (TileRect, Vec<GarrisonedUnit>)>,
     pub(crate) cargo: crate::game_world::changes::Reports<Vec<EntityId>>,
     pub(crate) transport_journeys: BTreeMap<EntityId, super::super::navy::Journey>,
+    pub(crate) navy: super::super::navy::FleetWork,
     pub(crate) embarked: BTreeMap<EntityId, EntityId>,
     pub(crate) players: BTreeMap<PlayerId, PlayerEconomy>,
+    /// Derived from living units, including garrisons and passengers.
+    pub(crate) upkeep_units: BTreeMap<PlayerId, u32>,
+    pub(crate) civilisations: Vec<Option<crate::civilisation::SeatRules>>,
+    pub(crate) team_bonuses: BTreeMap<PlayerId, crate::civilisation::TeamBonuses>,
+    /// Owners whose population space is counted when the bulk load under way
+    /// ends (`GameWorld::count_housing_once`); `None` outside one.
+    pub(crate) housing_due: Option<BTreeSet<PlayerId>>,
     pub(crate) market_recovery: super::market::MarketRecovery,
     pub(crate) income: BTreeMap<PlayerId, income::Income>,
     pub(crate) buildings: BTreeMap<EntityId, GameBuilding>,
@@ -63,6 +84,7 @@ pub(crate) struct Economy {
     pub(crate) queues: super::training::timers::QueueTimers,
     pub(crate) active_training: BTreeSet<EntityId>,
     pub(crate) active_research: BTreeSet<EntityId>,
+    pub(crate) queued_technologies: BTreeSet<(PlayerId, u8)>,
     /// Every building per player and kind, ascending by id: drop-off
     /// candidates and requirements read one player's buildings
     /// without scanning the world. Maintained as buildings are placed and
@@ -89,13 +111,42 @@ pub(crate) struct Economy {
     pub(crate) gather_repick_budget: u8,
     /// Replay oracle switch: every gatherer steps every tick (sleep off).
     pub(crate) no_sleep: bool,
+    /// Unwatched gatherers walk their trips (`gathering::remote` off).
+    pub(crate) no_trips: bool,
     /// Units changed after last tick's gathering loop: they wake dozers.
     pub(crate) late_changed: Vec<EntityId>,
     /// Benchmark counters (`GameWorld::gather_work`). Not replay state.
     pub(crate) gather_work: super::gathering::GatherCounters,
     pub(crate) dispatch: super::construction::dispatch::ConstructionDispatch,
+    pub(crate) foundations: super::construction::Foundations,
     pub(crate) builders: super::construction::Builders,
     pub(crate) construction: super::construction::ConstructionTimers,
+    pub(crate) resource_recovery: super::super::resources::regeneration::ResourceRecovery,
     pub(crate) depletions: Vec<aoe_map::Depletion>,
     pub(crate) limits: WorldLimits,
+}
+
+/// Test-only work accounting, kept here: the architecture check reads a file
+/// only up to its first test-only item.
+impl Economy {
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(super) fn note_housing_read(&mut self, player: PlayerId) {
+        #[cfg(test)]
+        {
+            self.tick_work.housing_reads += super::buildings::BUILDING_RULES
+                .iter()
+                .filter(|rules| rules.population_support > 0)
+                .filter_map(|rules| self.dropoffs.get(&(player, rules.kind)))
+                .map(Vec::len)
+                .sum::<usize>();
+        }
+    }
+
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(super) fn note_training_reads(&mut self, queues: usize) {
+        #[cfg(test)]
+        {
+            self.tick_work.training_reads += queues;
+        }
+    }
 }

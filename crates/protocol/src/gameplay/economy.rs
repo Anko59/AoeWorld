@@ -22,7 +22,7 @@ pub const MAX_ECONOMY_BUILDINGS: usize = 16_384;
 pub const MAX_RETAINED_BUILDINGS: usize = MAX_ECONOMY_PLAYERS * 8_192;
 /// Villagers one build order may name.
 pub const MAX_BUILD_GROUP: usize = 16_384;
-pub const MAX_TRAINING_QUEUE: usize = 15;
+pub const MAX_PRODUCTION_QUEUE: usize = 15;
 
 /// A Market commodity; wood, food and stone trade for gold.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -94,13 +94,7 @@ pub enum UnitTask {
     /// Adding construction progress to a farm by sowing seed.
     Seeding,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum ResourceKind {
-    Food,
-    Wood,
-    Gold,
-    Stone,
-}
+pub use aoe_core::ResourceKind;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CarriedResource {
     pub kind: ResourceKind,
@@ -136,6 +130,10 @@ pub struct GameplayPlayerState {
     /// Exact owned map tiles and millionths of total map area.
     pub held_tiles: u64,
     pub held_share_ppm: u32,
+    /// The living army's current food bill per game minute.
+    pub food_upkeep_per_minute: u32,
+    /// A missed payment with no food left in the stockpile.
+    pub food_upkeep_shortage: bool,
 }
 /// The most recent damage taken. A client plays a hit reaction when `tick`
 /// is newer than the one it last saw, and a swing for `attacker`.
@@ -145,18 +143,71 @@ pub struct HitState {
     pub tick: aoe_core::Tick,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct TrainingState {
-    pub kind: UnitKind,
-    pub progress_ticks: u64,
-    pub total_ticks: u64,
+pub enum ProductionKind {
+    Unit(UnitKind),
+    Technology(Tech),
 }
-/// The technology a building is researching; it occupies the building's queue.
+
+impl ProductionKind {
+    pub fn unit(self) -> Option<UnitKind> {
+        match self {
+            Self::Unit(kind) => Some(kind),
+            Self::Technology(_) => None,
+        }
+    }
+
+    pub fn technology(self) -> Option<Tech> {
+        match self {
+            Self::Unit(_) => None,
+            Self::Technology(tech) => Some(tech),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct ResearchState {
-    pub tech: Tech,
+pub struct ProductionState {
+    /// Stable within this building even while older entries leave the queue.
+    pub id: u64,
+    pub kind: ProductionKind,
     pub progress_ticks: u64,
     pub total_ticks: u64,
 }
+/// Public visual state. Keep gate and garrison markers in one wire byte;
+/// the occupant roster is a separate, owner-only field in ordinary play.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct BuildingFlags(u8);
+
+impl BuildingFlags {
+    pub const fn new(gate_open: bool, occupied: bool) -> Self {
+        Self((gate_open as u8) | ((occupied as u8) << 1))
+    }
+
+    pub const fn gate_open(self) -> bool {
+        self.0 & 1 != 0
+    }
+
+    pub const fn occupied(self) -> bool {
+        self.0 & 2 != 0
+    }
+}
+
+impl TryFrom<u8> for BuildingFlags {
+    type Error = &'static str;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        (value <= 3)
+            .then_some(Self(value))
+            .ok_or("unknown building flag")
+    }
+}
+
+impl From<BuildingFlags> for u8 {
+    fn from(flags: BuildingFlags) -> Self {
+        flags.0
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameplayBuildingState {
     pub id: EntityId,
@@ -173,14 +224,13 @@ pub struct GameplayBuildingState {
     pub los: u8,
     /// Food left on a farm (`Some(0)` is exhausted); `None` for other kinds.
     pub food_remaining: Option<u16>,
-    #[serde(deserialize_with = "bounded_training")]
-    pub training_queue: Vec<TrainingState>,
-    pub research: Option<ResearchState>,
+    #[serde(deserialize_with = "bounded_production")]
+    pub production_queue: Vec<ProductionState>,
     /// A building at 0 HP is destroyed and reported in `building_removals`.
     pub last_hit: Option<HitState>,
     /// Age at the last observation; fog memory must not use the owner's live age.
     pub age: Age,
-    pub gate_open: bool,
+    pub flags: BuildingFlags,
     pub rally_point: Option<super::RallyPoint>,
     pub farm_reseeds: u8,
     #[serde(deserialize_with = "super::garrison::bounded_garrison")]
@@ -190,6 +240,22 @@ pub struct GameplayBuildingState {
 }
 
 impl GameplayBuildingState {
+    pub fn queued_units(&self) -> impl Iterator<Item = UnitKind> + '_ {
+        self.production_queue
+            .iter()
+            .filter_map(|entry| entry.kind.unit())
+    }
+
+    pub fn queued_technologies(&self) -> impl Iterator<Item = Tech> + '_ {
+        self.production_queue
+            .iter()
+            .filter_map(|entry| entry.kind.technology())
+    }
+
+    pub fn researching(&self) -> Option<Tech> {
+        self.production_queue.first()?.kind.technology()
+    }
+
     pub fn contains_tile(&self, tile: aoe_core::TileCoord) -> bool {
         self.bridge_span
             .map_or_else(|| self.footprint.contains(tile), |span| span.contains(tile))

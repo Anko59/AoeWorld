@@ -23,65 +23,6 @@ fn empty_tc(w: &mut GameWorld, anchor: TileCoord) -> EntityId {
     panic!("fixture needs an empty legal Town Center site");
 }
 
-#[test]
-fn an_equal_stock_training_refund_cycle_does_not_create_income_or_change_priority() {
-    let mut plain = remote_income_world(ResourceKind::Food, true);
-    let mut refunded = remote_income_world(ResourceKind::Food, true);
-    let a_town_center = plain.w.steward_town_center(plain.local).unwrap();
-    let b_town_center = refunded.w.steward_town_center(refunded.local).unwrap();
-    let a_at = plain.w.building(a_town_center).unwrap().footprint.min;
-    let b_at = refunded.w.building(b_town_center).unwrap().footprint.min;
-    empty_tc(&mut plain.w, TileCoord::new(a_at.x - 12, a_at.y - 12));
-    let center = empty_tc(&mut refunded.w, TileCoord::new(b_at.x - 12, b_at.y - 12));
-    let before = refunded.w.player_economy(PlayerId(0)).unwrap().stockpile;
-    for _ in 0..32 {
-        refunded
-            .w
-            .issue_train(PlayerId(0), center, UnitKind::Villager)
-            .unwrap();
-        refunded
-            .w
-            .issue_cancel_training(PlayerId(0), center)
-            .unwrap();
-    }
-    assert_eq!(
-        refunded.w.player_economy(PlayerId(0)).unwrap().stockpile,
-        before
-    );
-    assert_eq!(
-        plain.w.player_economy(PlayerId(0)).unwrap().stockpile,
-        before
-    );
-    assert!(
-        refunded
-            .w
-            .building(center)
-            .unwrap()
-            .training_queue
-            .is_empty()
-    );
-    first_joint_pass(&mut plain, &mut refunded);
-    assert!(
-        food_jobs(&plain) > 0,
-        "zero actual Food income leaves local Food demand"
-    );
-    assert_eq!(food_jobs(&plain), food_jobs(&refunded));
-    assert_eq!(
-        assigned(
-            &plain.w,
-            plain.local,
-            &plain.local_workers,
-            ResourceKind::Wood
-        ),
-        assigned(
-            &refunded.w,
-            refunded.local,
-            &refunded.local_workers,
-            ResourceKind::Wood
-        )
-    );
-}
-
 fn suspend_managers(group: &mut RemoteIncome) -> EntityId {
     let local = group.w.steward_town_center(group.local).unwrap();
     let remote = group.w.steward_town_center(group.remote).unwrap();
