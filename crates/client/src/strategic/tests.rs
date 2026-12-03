@@ -19,6 +19,28 @@ fn only_finished_roads_and_bridges_draw_as_far_view_crossings() {
 }
 
 #[test]
+fn far_bridge_follows_each_bend_and_coalesces_straight_deck_tiles() {
+    use aoe_core::{BridgeSpan, TileCoord};
+    use aoe_protocol::BuildingKind;
+
+    let span = BridgeSpan::new(TileCoord::new(100, 111), TileCoord::new(110, 109)).unwrap();
+    let mut runs = Vec::new();
+    append_bridge_crossings(&mut runs, span);
+    let kind = f64::from(BuildingKind::Bridge as u8);
+    assert_eq!(
+        runs.as_slice(),
+        [
+            [100.5, 111.5, 102.5, 111.5, kind],
+            [102.5, 111.5, 103.5, 110.5, kind],
+            [103.5, 110.5, 107.5, 110.5, kind],
+            [107.5, 110.5, 108.5, 109.5, kind],
+            [108.5, 109.5, 110.5, 109.5, kind],
+        ]
+        .as_flattened(),
+    );
+}
+
+#[test]
 fn dominant_kind_is_exact_only_for_a_complete_army_report_and_ties_use_kind_order() {
     use super::armies::ArmyKinds;
     use aoe_protocol::UnitKind::{Archer, Knight, Militia};
