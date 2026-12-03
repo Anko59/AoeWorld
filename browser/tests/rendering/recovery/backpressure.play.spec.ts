@@ -22,13 +22,21 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
       if (kind === "webgl2" && gl && !Reflect.get(gl, "probed")) {
         Reflect.set(gl, "probed", true);
         const upload = gl.bufferSubData.bind(gl);
+        const submit = gl.fenceSync.bind(gl);
         const wait = gl.clientWaitSync.bind(gl);
         let uploads = 0;
+        let submissions = 0;
         let polls = 0;
         gl.bufferSubData = ((...values: Parameters<typeof upload>) => {
           Reflect.set(window, "frame-uploads", ++uploads);
           return upload(...values);
         }) as typeof gl.bufferSubData;
+        // A frame can upload both world instances and contours before its fence.
+        gl.fenceSync = (...values) => {
+          const fence = submit(...values);
+          if (fence) Reflect.set(window, "frame-submissions", ++submissions);
+          return fence;
+        };
         // The renderer polls its oldest fence once per draw attempt, so this
         // counts attempts made while earlier frames are still unfinished.
         gl.clientWaitSync = (...values) => {
@@ -46,6 +54,8 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
   await page.mouse.move(600, 300);
   const uploads = () =>
     page.evaluate(() => (Reflect.get(window, "frame-uploads") as number) ?? 0);
+  const submissions = () =>
+    page.evaluate(() => Number(Reflect.get(window, "frame-submissions") ?? 0));
   const polls = () =>
     page.evaluate(() => (Reflect.get(window, "frame-polls") as number) ?? 0);
   const camera = () => page.locator("#minimap").getAttribute("data-camera-x");
@@ -65,15 +75,15 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
     }
     direction = direction === "ArrowRight" ? "ArrowLeft" : "ArrowRight";
   };
-  // The first uploads follow the first presented frames, which a loaded
-  // runner can delay past any fixed frame count.
-  await expect.poll(uploads, { timeout: 60_000 }).toBeGreaterThan(0);
+  await expect.poll(submissions, { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(await uploads()).toBeGreaterThan(0);
   // A loaded software renderer may not reach a second draw at all, so the bound
   // is asserted as a ceiling. A fast runner reaches it and must then refuse.
   const deadline = Date.now() + 30_000;
-  while ((await uploads()) < 2 && Date.now() < deadline) await pan();
-  const reached = await uploads();
+  while ((await submissions()) < 2 && Date.now() < deadline) await pan();
+  const reached = await submissions();
   expect(reached).toBeLessThanOrEqual(2);
+  const queuedUploads = reached === 2 ? await uploads() : null;
   if (reached === 2) {
     // Further scene changes reach the renderer while both frames are
     // unfinished. It must poll the fences, refuse, and upload nothing.
@@ -93,14 +103,12 @@ test("WebGL2 bounds unfinished frames before uploading and resumes on completion
       await new Promise(requestAnimationFrame);
     }
   });
-  expect(await uploads()).toBe(reached);
+  expect(await submissions()).toBeLessThanOrEqual(2);
+  const beforeCompletion = await uploads();
+  if (queuedUploads !== null) expect(beforeCompletion).toBe(queuedUploads);
   await page.evaluate(() => Reflect.set(window, "complete-frames", true));
   await page.keyboard.press("Home");
-  await expect
-    .poll(() =>
-      page.evaluate(() => Reflect.get(window, "frame-uploads") as number),
-    )
-    .toBeGreaterThan(reached);
+  await expect.poll(uploads).toBeGreaterThan(beforeCompletion);
   await expect
     .poll(() => bluePixels(page.locator("#scene")))
     .toBeGreaterThan(10);

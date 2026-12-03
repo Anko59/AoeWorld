@@ -78,6 +78,9 @@ export const nativeEntry = (group, code) => native[group].get(code);
 export const techTitle = code => techKinds[code] ? techName(techKinds[code]) : nativeEntry(2, code)?.name ?? 'Civilisation upgrade';
 export const techArt = code => techIds[code] ?? nativeEntry(2, code)?.id ?? -1;
 
+const nativeCatalogListeners = new Set();
+export function onNativeCatalog(listener) { nativeCatalogListeners.add(listener); }
+
 export function installNative(rows) {
   for (const [group, entries] of native.entries()) {
     for (const code of entries.keys()) {
@@ -93,6 +96,7 @@ export function installNative(rows) {
     portraitIds[kind] = id;
     native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name, formation: formation === 1, stance: stance === 1 });
   }
+  for (const listener of nativeCatalogListeners) listener();
 }
 
 export function updateNativePrices(rows) {

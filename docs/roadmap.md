@@ -99,7 +99,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
    descriptions. Use the same picker for the player and each opponent.
 4. **Civilisation emblems** IN FLIGHT. Import the full-colour menu shields and show them in setup, diplomacy, the
    scoreboard and selection.
-5. **Setup tech tree** is ugly; "look at real DE tech tree": age columns, building rows, lines, greyed-out techs.
+5. **Setup tech tree** IN FLIGHT. Browse four age columns and building rows with native icons and linked upgrades.
+   Unavailable tiles are greyed out for the selected civilisation.
 6. **Bottom menu** "still needs work. I want more or less a tile system." Use larger, heavier text at 1920 and no
    empty space. IN FLIGHT. Use square command, selection, and production tiles with heavier desktop labels.
 
@@ -117,10 +118,12 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
     same herd through carcass depletion and delivery trips.
 12. Builders only follow on to nearby foundations, or to queued ones. `gameplay/playtest-1202-village` limits
     automatic village dispatch and continuation to ten tiles from the placed footprint.
-13. Animals and relics are not hidden by fog once explored.
+13. Animals and relics disappear again under fog. `gameplay/playtest-1202-visibility` draws their last observed
+    positions in explored fog and clears the memory when the tile can be seen again.
 14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
     in the 256-unit chart.
-15. Every new unit shows its own icon in the far view.
+15. Every new unit needs its own far-view icon. `gameplay/playtest-1202-visibility` uses the match roster
+    for native portraits and checks the stock roster and all 62 civilisation bindings.
 16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
     age for the placement preview. Far-view building art is still open.
 
