@@ -179,9 +179,13 @@ Items 10–15 are IN FLIGHT together on `ui/playtest-1130-polish`.
 - **Provinces** DONE (#1290). Generated geographic territories and a strategic map layer shipped in step 1.
 - **Office engine** DONE (#1298). Step 2 binds the General, Prefect and Castellan
   to province territory and routes the existing panels through their offices. See [hierarchy](roadmap/hierarchy.md).
-- **Works** IN FLIGHT (`hierarchy/office-tracks`). Wardens select border crossings to fortify. Castellans
+- **Works** DONE (#1307). Wardens select border crossings to fortify. Castellans
   commission sites within their province and give damaged defences the first available crews. On seeded
   eight-seat France, all seven armies arrived and throughput rose from 212 to 255 ticks/s against #1302.
+- **Navy** IN FLIGHT (#1311). Dock-based Admirals direct patrols and army ferries through Commodores and Captains.
+  An empty Transport Ship can ferry a nearby General's army. Coastal Stewards manage fishing boats. All six ships
+  sailed in the seeded eight-seat France probe. Median throughput was 344.3 ticks/s against 323.0 on `dev`, with
+  substantial run-to-run variation.
 - **Interface and client** IN FLIGHT. Playtest polish (`ui/playtest-1130-polish`), RAM growth and Firefox freeze
   (`client/ram-growth`), and unit occlusion (`rendering/unit-occlusion`, #1267).
 

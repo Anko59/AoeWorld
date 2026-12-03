@@ -123,7 +123,7 @@ pub(crate) async fn reset(
                 Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
             }
         }
-        Some(name @ ("naval-battle" | "content-roster")) => {
+        Some(name @ ("naval-battle" | "navy-offices" | "content-roster")) => {
             let seed = state.diagnostic_scenario.seed;
             let Ok((package, elevation, water)) =
                 aoe_simulation::GameWorld::naval_battle_environment(seed)
@@ -166,6 +166,11 @@ pub(crate) async fn reset(
                 .insert(package.content_hash_hex(), package);
             if let Some(roster) = roster {
                 roster
+            } else if name == "navy-offices" {
+                match GameplayService::navy_offices_demo(seed) {
+                    Ok(service) => service,
+                    Err(_) => return StatusCode::INTERNAL_SERVER_ERROR,
+                }
             } else {
                 match GameplayService::naval_battle_demo(seed) {
                     Ok(service) => service,

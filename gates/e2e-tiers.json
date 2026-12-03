@@ -175,6 +175,7 @@
     "tests/village/input/groups.play.spec.ts",
     "tests/village/input/hotkeys.play.spec.ts",
     "tests/village/input/navy.play.spec.ts",
+    "tests/village/input/navy/office.play.spec.ts",
     "tests/village/input/performance.play.spec.ts",
     "tests/village/input/placement.play.spec.ts",
     "tests/village/input/roads/road.play.spec.ts",

@@ -1,7 +1,7 @@
 //! Local naval skirmish: two seats of War Galleys already in range on open water.
 use super::kingdom::{coast_water, kingdom_position, kingdom_water_package};
 use crate::{BuildingKind, EconomyError, GameWorld, UnitKind};
-use aoe_core::{EntityId, PlayerId, Seed, TileCoord};
+use aoe_core::{CombatStance, EntityId, PlayerId, Seed, TileCoord, TileRect};
 #[path = "naval/content.rs"]
 mod content;
 
@@ -73,5 +73,51 @@ impl GameWorld {
             primary.get_or_insert(a);
         }
         Ok((w, primary.ok_or(EconomyError::Capacity)?))
+    }
+
+    /// Two idle warships wait beside a friendly Dock for a group patrol order.
+    pub fn navy_offices_demo(seed: Seed) -> Result<(Self, EntityId), EconomyError> {
+        let (package, elevation, water) = Self::naval_battle_environment(seed)?;
+        let mut world = Self::from_prepared_map(package, elevation, water, Vec::new(), Vec::new())?
+            .without_loose_rocks();
+        world.set_fog_disabled(true);
+        let player = PlayerId(0);
+        let y = 32;
+        let kind = BuildingKind::Dock;
+        let shore = (4..world.config.width_tiles - 32)
+            .map(|x| TileCoord::new(x, y))
+            .find(|&at| world.validate_building_placement(player, kind, at).is_ok())
+            .ok_or(EconomyError::InvalidFootprint)?;
+        let [width, height] = world.building_footprint(player, kind);
+        world.insert_building(
+            player,
+            kind,
+            TileRect::from_xywh(shore.x, shore.y, width, height),
+            true,
+        )?;
+        let sea = (shore.x + width..shore.x + 14)
+            .find(|&x| {
+                world
+                    .unit_tile_passable(UnitKind::Galley, TileCoord::new(x, y), &|| false)
+                    .unwrap_or(false)
+            })
+            .ok_or(EconomyError::InvalidTarget)?;
+        let primary = world.spawn_kind(
+            player,
+            UnitKind::WarGalley,
+            kingdom_position(TileCoord::new(sea + 4, y - 2))?,
+        )?;
+        world.spawn_kind(
+            player,
+            UnitKind::WarGalley,
+            kingdom_position(TileCoord::new(sea + 4, y + 3))?,
+        )?;
+        let enemy = PlayerId(1);
+        for row in [y - 1, y + 4] {
+            let at = kingdom_position(TileCoord::new(sea + 19, row))?;
+            let ship = world.spawn_kind(enemy, UnitKind::FireGalley, at)?;
+            world.issue_stance(enemy, &[ship], CombatStance::NoAttack)?;
+        }
+        Ok((world, primary))
     }
 }

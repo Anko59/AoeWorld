@@ -235,6 +235,9 @@ impl GameWorld {
         let Some(&index) = self.lookup.get(&id) else {
             return Err(EconomyError::UnknownEntity);
         };
+        if unit.kind.is_naval() {
+            self.navy_player_override(id);
+        }
         // Repeating an accepted target does not restart a route or spend a
         // second firing-position search (nor reset the weapon cooldown).
         if self
