@@ -1,10 +1,8 @@
 //! Several controllers on one world: each owns exactly its player's units and
 //! sees only what its own fog allows.
-use aoe_core::{PlayerId, TileCoord, TileRect, WorldPosition};
+use aoe_core::{TileCoord, TileRect};
 use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, Ratio};
-use aoe_protocol::{
-    CommandResult, GameplayServerMessage, GameplayUnitState, ResumeToken, UnitKind,
-};
+use aoe_protocol::{GameplayServerMessage, GameplayUnitState, ResumeToken};
 use aoe_server::GameplayService;
 use tokio::sync::mpsc;
 

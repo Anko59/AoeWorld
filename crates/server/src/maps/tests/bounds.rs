@@ -4,19 +4,15 @@ use super::super::page_residency;
 use super::stored::{publish, served_bounds, started};
 use crate::{AppState, map_store::PageResidency};
 use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentPage, EnvironmentPageError,
-    EnvironmentPageKey, EnvironmentPageProvider, EnvironmentalProvenance, FieldPyramid,
-    HydrologyEvidenceIndex, HydrologyEvidenceMethod, HydrologyEvidencePage, HydrologyKind,
-    HydrologyWaterModelIndex, HydrologyWaterModelPage, HydrologyWaterPolicy, MAP_GENERATOR_VERSION,
-    MapPackage, MapRequest, ModernLandCoverPage, PageLayer, PreparedEnvironment,
-    ProjectionMetadata, PyramidLevel, Ratio, WORLD_COVER_OBSERVATION_YEAR, WaterFlowDirection,
-    WaterModelProvenance, ordered_hydrology_page_root, ordered_modern_land_cover_page_root,
-    ordered_page_root,
+    ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentPage, EnvironmentPageKey,
+    EnvironmentPageProvider, EnvironmentalProvenance, FieldPyramid, HydrologyEvidenceIndex,
+    HydrologyEvidenceMethod, HydrologyEvidencePage, HydrologyKind, HydrologyWaterModelIndex,
+    HydrologyWaterModelPage, HydrologyWaterPolicy, MAP_GENERATOR_VERSION, MapPackage, MapRequest,
+    ModernLandCoverPage, PageLayer, PreparedEnvironment, ProjectionMetadata, PyramidLevel, Ratio,
+    WORLD_COVER_OBSERVATION_YEAR, WaterFlowDirection, WaterModelProvenance,
+    ordered_hydrology_page_root, ordered_modern_land_cover_page_root, ordered_page_root,
 };
-use std::{
-    fs,
-    sync::{Arc, atomic::AtomicBool},
-};
+use std::sync::{Arc, atomic::AtomicBool};
 
 const SIDE: u16 = ENVIRONMENT_PAGE_SAMPLES as u16;
 

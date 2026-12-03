@@ -1,8 +1,6 @@
 use super::super::{PREVIEW_SAMPLES_PER_AXIS, preview};
 use super::{elevation_overview, modeled_source_package};
-use aoe_map::{
-    GroundMaterial, MAP_GENERATOR_VERSION, MapPackage, MapRequest, SourceLock, WaterKind,
-};
+use aoe_map::{MAP_GENERATOR_VERSION, MapPackage, MapRequest, SourceLock};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
