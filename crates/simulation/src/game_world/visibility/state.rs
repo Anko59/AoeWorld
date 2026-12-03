@@ -38,6 +38,9 @@ pub(super) struct PlayerVision {
     pub(super) fog_stamps: HashMap<(i32, i32), u64, Tiles>,
     pub(super) overview_stamp: u64,
     pub(super) reset_stamp: u64,
+    /// Derived, never hashed: the `revision` at which a 32x32 chunk last
+    /// gained an explored tile. Explored ground only ever grows.
+    pub(super) explored_stamps: HashMap<(i32, i32), u64, Tiles>,
 }
 
 #[derive(Debug)]
@@ -254,7 +257,18 @@ impl PlayerVision {
         if *bits & mask == 0 {
             *bits |= mask;
             self.fog_stamps.insert(chunk, self.revision);
+            self.explored_stamps.insert(chunk, self.revision);
         }
+    }
+
+    /// The newest explored-ground change among the chunks `rect` touches.
+    pub(super) fn explored_stamp(&self, rect: TileRect) -> u64 {
+        let (min, max) = (address(rect.min).0, address(rect.max).0);
+        (min.1..=max.1)
+            .flat_map(|y| (min.0..=max.0).map(move |x| (x, y)))
+            .filter_map(|chunk| self.explored_stamps.get(&chunk).copied())
+            .max()
+            .unwrap_or(0)
     }
 
     /// Whether the fog of `rect` (its explored and visible tiles, and the

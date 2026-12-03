@@ -251,8 +251,10 @@ impl GameWorld {
                 || (active_vassals && self.economy.dispatch.sites.get(&target).copied().flatten()
                     .and_then(|vassal| self.vassal_status(vassal))
                     .is_some_and(|status| status.settings.speed < 50))
+                // A finished crew helps wherever hands fit around the footprint;
+                // the efficiency limit only meters fresh dispatch.
                 || self.economy.builders.assigned_count(target)
-                    >= self.automatic_builder_limit(&building)
+                    >= self.builder_slots(&building)
                 || self.foundation_has_other_blocker(target, builder)
                 || steward.is_some_and(|id| {
                     !self.economy.steward_homes[&id].connects(from, building.footprint)

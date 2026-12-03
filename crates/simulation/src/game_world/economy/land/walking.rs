@@ -78,7 +78,6 @@ pub(in super::super) struct Walking {
     nearby: BTreeMap<(i32, i32), Vec<usize>>,
     patch_owners: Arc<PatchOwners>,
     affected: BTreeSet<EntityId>,
-    ground_revision: u64,
     patch_revision: u64,
 }
 
@@ -140,7 +139,6 @@ impl Walking {
             nearby,
             patch_owners,
             affected,
-            ground_revision: cache.revision,
             patch_revision: cache.patch_revision,
         };
         if let Some(old) = previous.filter(|_| same_geography) {
@@ -199,10 +197,10 @@ impl Walking {
         self.affected.contains(&id)
     }
 
-    fn current(&self, cache: &ZoneCache) -> bool {
+    fn current(&self, world: &GameWorld, player: PlayerId) -> bool {
+        let cache = &world.economy.walking;
         self.patch_revision == cache.patch_revision
-            && (self.ground_revision == cache.revision
-                || self.fields.iter().all(|field| field.current(cache)))
+            && self.fields.iter().all(|field| field.current(world, player))
     }
 
     pub(in super::super) fn offices(&self) -> impl Iterator<Item = EntityId> + '_ {
@@ -333,6 +331,13 @@ impl GameWorld {
         for page in pages(area, CHUNK_TILES) {
             cache.changed.entry(page).or_default().bridges = cache.revision;
         }
+        cache.stewards.ground_changed();
+        cache.vassals.ground_changed();
+    }
+
+    /// Fog was switched: every domain looks again within a second.
+    pub(crate) fn management_fog_changed(&mut self) {
+        let cache = &mut self.economy.walking;
         cache.stewards.ground_changed();
         cache.vassals.ground_changed();
     }

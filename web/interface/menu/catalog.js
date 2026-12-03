@@ -71,6 +71,9 @@ export const actorKind = code => code >= 1280 ? buildingKind(code - 1280) :
   code >= 1024 ? unitKind(code - 1024) : actorKinds[code];
 export const isBuilding = kind => buildingKinds.includes(kind) || kind?.startsWith('NativeBuilding');
 export const isUnit = kind => trainingKinds.includes(kind) || kind?.startsWith('NativeUnit');
+// Command rules for any unit: the game derives them from its combat data.
+export const unitCommandRules = (kind, unitRules) => unitRules[kind] ??
+  (kind?.startsWith('NativeUnit') ? native[0].get(Number(kind.slice(10))) : undefined);
 export const nativeEntry = (group, code) => native[group].get(code);
 export const techTitle = code => techKinds[code] ? techName(techKinds[code]) : nativeEntry(2, code)?.name ?? 'Civilisation upgrade';
 export const techArt = code => techIds[code] ?? nativeEntry(2, code)?.id ?? -1;
@@ -84,11 +87,11 @@ export function installNative(rows) {
     }
     entries.clear();
   }
-  for (const [group, code, id, f, w, g, s, flag, name] of rows) {
+  for (const [group, code, id, f, w, g, s, flag, name, formation, stance] of rows) {
     const kind = nativeKind(group, code);
     names[kind] = name;
     portraitIds[kind] = id;
-    native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name });
+    native[group].set(code, { kind, id, cost: [f, w, g, s], flag: flag === 1, name, formation: formation === 1, stance: stance === 1 });
   }
 }
 

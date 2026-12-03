@@ -1,4 +1,4 @@
-import { isBuilding, isUnit, names } from './catalog.js';
+import { isBuilding, isUnit, names, unitCommandRules } from './catalog.js';
 
 const wildlife = new Set(['Sheep', 'Deer', 'Boar', 'Wolf']);
 const resources = [
@@ -53,8 +53,8 @@ export function describeSelection(selected, resource, unitRules = {}) {
     ? buildings === count ? 'buildings' : buildings ? 'mixed' : 'units'
     : isAnimal ? 'animal' : buildings ? 'building' : 'unit';
   const available = actor => actor.owned && actor.hp > 0;
-  const moveable = actor => available(actor) && (actor.kind === 'Sheep' || unitRules[actor.kind] || isUnit(actor.kind));
-  const fighters = selected.filter(actor => available(actor) && unitRules[actor.kind]?.stance);
+  const moveable = actor => available(actor) && (actor.kind === 'Sheep' || isUnit(actor.kind));
+  const fighters = selected.filter(actor => available(actor) && unitCommandRules(actor.kind, unitRules)?.stance);
   const moves = selected.some(moveable);
   const commands = [];
   if (moves) commands.push('move-units');
@@ -63,7 +63,7 @@ export function describeSelection(selected, resource, unitRules = {}) {
   if (selected.some(a => available(a) && isUnit(a.kind) && a.attack > 0)) commands.push('attack-move-units');
   if (fighters.length) commands.push('patrol-units');
   if (fighters.length) commands.push('stance');
-  if (selected.filter(a => available(a) && unitRules[a.kind]?.formation).length > 1) commands.push('formation');
+  if (selected.filter(a => available(a) && unitCommandRules(a.kind, unitRules)?.formation).length > 1) commands.push('formation');
   if (owned && count === 1 && first.kind === 'General') commands.push('general-only-move');
   const firstName = names[first.kind] ?? (isBuilding(first.kind) ? 'Civilisation building' : 'Civilisation unit');
   const groupKind = buildings === count ? 'buildings' : buildings ? 'units and buildings' : 'units';

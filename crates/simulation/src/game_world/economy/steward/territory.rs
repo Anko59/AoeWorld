@@ -84,7 +84,7 @@ impl GameWorld {
         let period = self.config.tick_hz;
         for key in self.economy.walking.stewards.due(self.tick.0, period) {
             let cache = &self.economy.walking;
-            let Some(walking) = cache.stewards.refresh(self, key, cache) else {
+            let Some(walking) = cache.stewards.refresh(self, key) else {
                 continue;
             };
             for id in walking.offices() {

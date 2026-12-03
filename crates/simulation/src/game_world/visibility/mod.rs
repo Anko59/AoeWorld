@@ -127,6 +127,23 @@ impl GameWorld {
             && self.vision.building_cells.others_in_cells(rect, player)
     }
 
+    /// Changes whenever `player` explores new ground in `rect`, and when fog
+    /// is switched off, after which everything counts as explored.
+    pub(crate) fn explored_revision(&self, player: PlayerId, rect: TileRect) -> u64 {
+        if self.vision.disabled {
+            return u64::MAX;
+        }
+        self.vision
+            .players
+            .get(&player)
+            .map_or(0, |vision| vision.explored_stamp(rect))
+    }
+
+    /// Fog-free worlds treat every tile as seen.
+    pub(crate) fn fog_active(&self) -> bool {
+        !self.vision.disabled
+    }
+
     pub fn visibility(&self, player: PlayerId, tile: TileCoord) -> TileVisibility {
         if self.vision.disabled {
             return TileVisibility::Visible;
@@ -153,6 +170,8 @@ impl GameWorld {
         let was_disabled = self.vision.disabled;
         self.vision.disabled = disabled;
         self.vision.revision += 1;
+        // Domains follow explored ground, which fog just redefined.
+        self.management_fog_changed();
         if was_disabled && !disabled {
             self.vision.observers.clear();
             for vision in self.vision.players.values_mut() {

@@ -1,5 +1,5 @@
 //! Source membership and refresh phases for one branch of management.
-use super::{Walking, ZoneCache};
+use super::Walking;
 use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
 use aoe_core::{EntityId, PlayerId, REFERENCE_HZ, TileCoord, TileRect};
 use std::collections::BTreeMap;
@@ -132,11 +132,10 @@ impl Groups {
         &self,
         world: &GameWorld,
         key: Key,
-        cache: &ZoneCache,
     ) -> Option<Arc<Walking>> {
         let group = self.0.get(&key)?;
         let old = group.walking.as_ref();
-        if !group.membership_changed && old.is_some_and(|walking| walking.current(cache)) {
+        if !group.membership_changed && old.is_some_and(|walking| walking.current(world, key.1)) {
             return None;
         }
         let sources = group

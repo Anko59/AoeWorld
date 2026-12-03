@@ -1,18 +1,21 @@
 //! Slot assignment belongs to orders, never to the tick or arrival loop.
 use super::*;
 
-pub(super) fn class(kind: UnitKind) -> u8 {
-    match kind {
-        UnitKind::Monk => 2,
-        kind if kind.is_siege() => 2,
-        UnitKind::Archer
-        | UnitKind::Crossbowman
-        | UnitKind::Arbalester
-        | UnitKind::Skirmisher
-        | UnitKind::EliteSkirmisher => 1,
-        _ => 0,
+/// Formation band from the unit's own stats, so every roster unit lands in
+/// the right band: melee in front, ranged behind, siege and healers last.
+pub(super) fn class_of(stats: &UnitCombat) -> u8 {
+    if stats.kind == UnitKind::Monk || stats.kind.is_siege() || stats.range >= SUPPORT_RANGE {
+        2
+    } else {
+        u8::from(stats.range > MELEE_RANGE)
     }
 }
+
+/// Melee units reach one tile.
+const MELEE_RANGE: u8 = 1;
+
+/// Artillery and conversion outrange every missile soldier.
+const SUPPORT_RANGE: u8 = 7;
 
 impl Group {
     pub(super) fn tight_destination(&self) -> bool {
@@ -159,6 +162,11 @@ impl GameWorld {
             }
             slots.sort_unstable_by_key(|p| (std::cmp::Reverse(p.y), p.x));
         }
+        let bands = group
+            .members
+            .iter()
+            .map(|m| class_of(&self.unit_state_stats(&self.units[self.lookup[&m.id]].state)))
+            .collect::<Vec<_>>();
         let assignments = {
             let mut members = (0..count).collect::<Vec<_>>();
             members.sort_unstable_by_key(|&at| {
@@ -167,7 +175,7 @@ impl GameWorld {
                 let x = i128::from(group.heading.x);
                 let y = i128::from(group.heading.y);
                 (
-                    class(unit.kind),
+                    bands[at],
                     x * i128::from(unit.position.y) - y * i128::from(unit.position.x),
                     std::cmp::Reverse(
                         x * i128::from(unit.position.x) + y * i128::from(unit.position.y),
@@ -192,19 +200,9 @@ impl GameWorld {
             let mut assignments = Vec::with_capacity(count);
             let mut start = 0;
             while start < count {
-                let role = class(
-                    self.units[self.lookup[&group.members[members[start]].id]]
-                        .state
-                        .kind,
-                );
+                let role = bands[members[start]];
                 let mut end = start + 1;
-                while end < count
-                    && class(
-                        self.units[self.lookup[&group.members[members[end]].id]]
-                            .state
-                            .kind,
-                    ) == role
-                {
+                while end < count && bands[members[end]] == role {
                     end += 1;
                 }
                 slots[start..end]
