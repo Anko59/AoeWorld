@@ -213,17 +213,27 @@ fn attack_move_clears_two_destroyable_buildings_in_route_order() {
     world.set_fog_disabled(true);
     let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 102)).unwrap();
     let army = militia(&mut world, 0, &[(84, 102), (85, 102), (86, 102)]);
+    // Two palisade lines: a lone tile would be walked round (`detour.rs`).
     let [first, second] = [106, 111].map(|x| {
-        let id = world
-            .insert_building(
-                PlayerId(1),
-                BuildingKind::PalisadeWall,
-                aoe_core::TileRect::from_xywh(x, 102, 1, 1),
-                true,
-            )
-            .unwrap();
-        world.economy.buildings.get_mut(&id).unwrap().hp = 4;
-        id
+        let mut on_line = None;
+        for y in 96..=108 {
+            let id = world
+                .insert_building(
+                    PlayerId(1),
+                    BuildingKind::PalisadeWall,
+                    aoe_core::TileRect::from_xywh(x, y, 1, 1),
+                    true,
+                )
+                .unwrap();
+            // A three-tile weak stretch: the march passes abreast.
+            if (101..=103).contains(&y) {
+                world.economy.buildings.get_mut(&id).unwrap().hp = 4;
+            }
+            if y == 102 {
+                on_line = Some(id);
+            }
+        }
+        on_line.unwrap()
     });
     world
         .issue_formation_move(PlayerId(0), &army, Formation::Line, at(117), false, true)
@@ -246,6 +256,11 @@ fn attack_move_clears_two_destroyable_buildings_in_route_order() {
     advance(&mut world, 400);
     assert!(
         army.iter()
-            .all(|&id| world.unit(id).unwrap().position.x > at(111).x)
+            .all(|&id| world.unit(id).unwrap().position.x > at(111).x),
+        "{:?}",
+        army.iter()
+            .map(|&id| world.unit(id).unwrap())
+            .map(|u| (u.position.tile_floor(), u.attack_target, u.task))
+            .collect::<Vec<_>>()
     );
 }

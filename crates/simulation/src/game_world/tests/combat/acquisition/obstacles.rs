@@ -113,7 +113,9 @@ fn attack_move_does_not_leave_the_march_for_an_off_route_wall_ahead_of_a_house()
         true,
     )
     .unwrap();
-    ticks_until(&mut w, 40, |w| {
+    // The lone house has a short way round, so it is no breach (detour.rs);
+    // with no defenders about the march still stops for it in sight.
+    ticks_until(&mut w, 200, |w| {
         let target = w.unit(soldier).unwrap().attack_target;
         assert_ne!(target, Some(wall));
         target == Some(house)
