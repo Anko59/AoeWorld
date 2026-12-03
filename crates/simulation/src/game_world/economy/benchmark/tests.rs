@@ -13,6 +13,9 @@ fn late_game_workload_keeps_real_jobs_and_full_queues() {
     let mut world = build(2, 1).unwrap();
     let mut reference = build(2, 1).unwrap();
     reference.set_work_sleep(false);
+    // Unwatched trips are not exact by design (`gathering::remote`).
+    world.set_unwatched_trips(false);
+    reference.set_unwatched_trips(false);
     assert_eq!(world.unit_count(), 280);
     assert_eq!(world.players().count(), 2);
     assert!(world.animals().count() >= 16);
