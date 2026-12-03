@@ -218,6 +218,26 @@ impl Regions {
         self.global.gated = gated;
     }
 
+    /// The simulation changed `gate`'s owner, opening or lock: a gate this
+    /// layer knows takes its new access now, not at its chunk's next load,
+    /// so no answer depends on which query loaded that chunk last (#1313).
+    /// An unknown gate is read when its chunk loads.
+    pub fn gate_changed(&mut self, gate: u32, ground: &dyn super::RegionGround) {
+        let Some(&known) = self.gate_access.get(&gate) else {
+            return;
+        };
+        let access = (
+            ground.gate_owner(gate),
+            ground.gate_open(gate),
+            ground.gate_locked(gate),
+        );
+        if access != known {
+            self.gate_access.insert(gate, access);
+            self.closures.clear();
+            self.proofs.invalidate();
+        }
+    }
+
     pub(super) fn admits(&self, player: u32, gate: Option<u32>) -> bool {
         gate.is_none_or(|gate| {
             self.gate_access
