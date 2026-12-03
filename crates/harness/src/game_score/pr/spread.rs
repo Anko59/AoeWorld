@@ -203,6 +203,13 @@ pub(super) fn judged() -> impl Iterator<Item = &'static str> {
         .map(|known| known.path.as_str())
 }
 
+/// The key rows a game's `service` holds (the counted cost is a key row too, measured apart).
+pub(super) fn key_effects() -> impl Iterator<Item = &'static str> {
+    numbers::keys()
+        .into_iter()
+        .filter(|path| numbers::find(path).is_some_and(|known| known.kind == numbers::Kind::Effect))
+}
+
 fn value_at(window: &Value, path: &str) -> Option<f64> {
     window
         .pointer(&format!("/service/{}", path.replace('.', "/")))?
@@ -223,7 +230,10 @@ pub(crate) fn measure(reports: &[Value], measured: Measured) -> Result<Spread, B
             if name == "whole" {
                 continue;
             }
-            for path in judged() {
+            // Key rows too (fights have no better side, so they are not judged), so that the
+            // night's spread of a stage covers every row its verdict line reads.
+            let keys = key_effects().filter(|path| !judged().any(|j| j == *path));
+            for path in judged().chain(keys) {
                 let values: Vec<f64> = reports
                     .iter()
                     .filter_map(|report| {

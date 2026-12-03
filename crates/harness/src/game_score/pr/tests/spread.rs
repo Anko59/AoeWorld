@@ -151,12 +151,15 @@ fn every_judged_number_of_every_named_window_is_measured_and_the_whole_run_is_no
     let spread =
         measure(&seeds(&[970, 972, 960, 975, 968, 971, 969]), measured()).expect("a spread");
     let early = &spread.scenarios["natural"]["early"];
+    // Key rows are measured too, judged or not (fights have no better side).
+    let measured_paths = judged()
+        .chain(key_effects().filter(|path| !judged().any(|j| j == *path)))
+        .filter(|path| scenarios::NATURAL.measures(path))
+        .count();
     assert_eq!(
         early.len(),
-        judged()
-            .filter(|path| scenarios::NATURAL.measures(path))
-            .count(),
-        "every judged number a fresh game has, and none of a staged scenario's"
+        measured_paths,
+        "every judged number and key row a fresh game has, and none of a staged scenario's"
     );
     assert!(!early.contains_key("choke.crossed"));
     let arrived = early["arrival.arrived_permille"];

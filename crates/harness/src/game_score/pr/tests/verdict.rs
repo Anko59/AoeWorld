@@ -457,6 +457,23 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
         worse.summary
     );
     assert!(numbers::keys().contains(&"arrival.arrived_permille"));
+    // Kills have no better side: a key row that moves either way beyond its spread is flagged.
+    for kills in [400, 100] {
+        let mut branch = standard();
+        set(
+            &mut branch,
+            "natural",
+            "early",
+            "service.fights.kills",
+            json!(kills),
+        );
+        let fights = judged(&base, &branch, &[]);
+        assert!(
+            has(&fights, "natural/early kills") && has(&fights, "(moved)"),
+            "{kills}: {:?}",
+            fights.lines
+        );
+    }
     // The counted cost per unit alive is a key row too, though it sits beside wall time.
     let counted = |per_unit: u64| {
         json!({"slice_ticks": 20, "instructions": 2_000_000, "per_tick": 100_000,
