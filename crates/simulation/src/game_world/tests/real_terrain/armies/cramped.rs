@@ -263,6 +263,88 @@ fn engage(ground: Ground, ticks: u64) -> Engagement {
     }
 }
 
+/// An early raid as the Rust AI sends it: twenty soldiers attack one house
+/// deep in a town where twelve villagers and four soldiers stand, or
+/// attack-move to its middle. Returns (units killed, houses razed, blows).
+fn raid(attack_move: bool, ticks: u64) -> (usize, usize, u64) {
+    let mut f = scene(Ground::Cramped, PlayerId(1));
+    f.world.set_fog_disabled(true);
+    let (ox, oy) = Ground::Cramped.origin();
+    let defenders = alley_tiles(Ground::Cramped, 16)
+        .into_iter()
+        .enumerate()
+        .map(|(n, (x, y))| {
+            let kind = if n % 4 == 0 {
+                UnitKind::Militia
+            } else {
+                UnitKind::Villager
+            };
+            f.world.spawn_kind(PlayerId(1), kind, tile(x, y)).unwrap()
+        })
+        .collect::<Vec<_>>();
+    let raiders = (0..20)
+        .map(|n| {
+            let at = tile(ox - 36 + n % 5, oy - 6 + n / 5 * 2);
+            f.world
+                .spawn_kind(PlayerId(0), UnitKind::Militia, at)
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let houses = f
+        .world
+        .buildings()
+        .filter(|b| b.player == PlayerId(1))
+        .map(|b| (b.id, b.footprint.min))
+        .collect::<Vec<_>>();
+    if attack_move {
+        f.world
+            .issue_player_formation_move(
+                PlayerId(0),
+                &raiders,
+                aoe_core::Formation::Line,
+                tile(ox + 20, oy),
+                false,
+                true,
+            )
+            .unwrap();
+    } else {
+        let deep = houses
+            .iter()
+            .filter(|(_, at)| at.x >= ox + 18)
+            .min_by_key(|(_, at)| (at.y - oy).abs())
+            .unwrap()
+            .0;
+        f.world
+            .issue_player_attack(PlayerId(0), &raiders, deep)
+            .unwrap();
+    }
+    let next = |w: &GameWorld, id: EntityId| w.units[w.lookup[&id]].next_hit_tick;
+    let mut last = raiders
+        .iter()
+        .map(|&id| next(&f.world, id))
+        .collect::<Vec<_>>();
+    let mut blows = 0;
+    for _ in 0..ticks {
+        f.world.advance();
+        for (n, &id) in raiders.iter().enumerate() {
+            if f.world.lookup.contains_key(&id) {
+                let now = next(&f.world, id);
+                blows += u64::from(now != last[n]);
+                last[n] = now;
+            }
+        }
+    }
+    let killed = defenders
+        .iter()
+        .filter(|&&id| f.world.unit(id).is_none_or(|u| u.hp == 0))
+        .count();
+    let razed = houses
+        .iter()
+        .filter(|(id, _)| f.world.building(*id).is_none())
+        .count();
+    (killed, razed, blows)
+}
+
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.cache/cramped");
 
 /// Writes the table when `.cache/cramped/enabled` exists (like `table.rs`).
@@ -290,6 +372,12 @@ fn cramped_table() {
         out += &format!(
             "engage {ground:?}: struck {}/{} killed {}/{} razed {}/{}\n",
             e.struck, e.ordered, e.killed, e.defenders, e.razed, e.houses
+        );
+    }
+    for attack_move in [false, true] {
+        let (killed, razed, blows) = raid(attack_move, 1_800);
+        out += &format!(
+            "raid attack_move={attack_move}: units killed {killed}/16 houses razed {razed} blows {blows}\n"
         );
     }
     std::fs::write(format!("{ROOT}/table.txt"), out).unwrap();
