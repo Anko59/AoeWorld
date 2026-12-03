@@ -1,14 +1,60 @@
 use super::*;
 
+fn city_row(id: u32, name: &str, latitude: f64, longitude: f64, population: u64) -> String {
+    format!(
+        "{id}\t{name}\t{name}\t\t{latitude}\t{longitude}\tP\tPPL\tFR\t\t\t\t\t\t{population}\t\t0\tEurope/Paris\t2026-01-01\n"
+    )
+}
+
+fn nearest(atlas: &[City], at: [f64; 3]) -> Option<&str> {
+    preferred_city(atlas, at, |_| true)
+}
+
+#[test]
+fn a_populous_nearby_city_has_priority_over_a_closer_small_town() {
+    let rows = [
+        city_row(1, "Small Town", 48.55, 2.0, 20_000),
+        city_row(2, "Metropolis", 49.0, 2.0, 2_000_000),
+        city_row(3, "Distant Capital", 55.0, 2.0, 10_000_000),
+    ]
+    .concat();
+    let atlas = read(rows.as_bytes()).unwrap();
+    let at = direction(48.5_f64.to_radians(), 2_f64.to_radians());
+    assert_eq!(nearest(&atlas, at), Some("Metropolis"));
+}
+
+#[test]
+fn colocated_seats_get_different_real_city_names() {
+    let rows = [
+        city_row(1, "Metropolis", 48.55, 2.0, 2_000_000),
+        city_row(2, "Metropolis", 48.6, 2.0, 1_000_000),
+        city_row(3, "Riverside", 49.0, 2.0, 250_000),
+    ]
+    .concat();
+    let atlas = read(rows.as_bytes()).unwrap();
+    let at = direction(48.5_f64.to_radians(), 2_f64.to_radians());
+    let starts = [(PlayerId(0), at), (PlayerId(1), at)].into();
+    let names = assign_cities(&atlas, starts, &[false, false]);
+    assert_eq!(names[&PlayerId(0)], "Metropolis");
+    assert_eq!(names[&PlayerId(1)], "Riverside");
+    let mixed = assign_cities(
+        &atlas,
+        [(PlayerId(0), at), (PlayerId(1), at)].into(),
+        &[true, false],
+    );
+    assert_eq!(mixed[&PlayerId(0)], "Riverside");
+    assert_eq!(mixed[&PlayerId(1)], "Metropolis");
+}
+
 #[test]
 fn names_follow_real_start_coordinates_and_keep_local_spelling() {
-    let atlas = read(
-        "3\tÎle du Nord\tIle du Nord\t\t49.0\t2.0\tP\tPPL\n\
-         5\tSud\tSud\t\t48.0\t2.0\tP\tPPL\n\
-         2\tHill\tHill\t\t48.4\t2.0\tT\tHLL\n"
-            .as_bytes(),
-    )
-    .unwrap();
+    let rows = [
+        city_row(3, "Île du Nord", 49.0, 2.0, 25_000),
+        city_row(5, "Sud", 48.0, 2.0, 25_000),
+        city_row(2, "Hill", 48.4, 2.0, 500_000).replace("\tP\tPPL\t", "\tT\tHLL\t"),
+    ]
+    .concat();
+    let atlas = read(rows.as_bytes()).unwrap();
     let request = MapRequest {
         center_latitude_e7: 485_000_000,
         center_longitude_e7: 20_000_000,
@@ -28,14 +74,14 @@ fn names_follow_real_start_coordinates_and_keep_local_spelling() {
 
 #[test]
 fn whole_world_seats_use_global_longitude_and_latitude() {
-    let atlas = read(
-        "1\tEast\tEast\t\t0\t90\tP\tPPL\n\
-         2\tMidway\tMidway\t\t0\t45\tP\tPPL\n\
-         3\tNorth\tNorth\t\t45\t90\tP\tPPL\n\
-         4\tSouth\tSouth\t\t-45\t90\tP\tPPL\n"
-            .as_bytes(),
-    )
-    .unwrap();
+    let rows = [
+        city_row(1, "East", 0.0, 90.0, 25_000),
+        city_row(2, "Midway", 0.0, 45.0, 25_000),
+        city_row(3, "North", 45.0, 90.0, 25_000),
+        city_row(4, "South", -45.0, 90.0, 25_000),
+    ]
+    .concat();
+    let atlas = read(rows.as_bytes()).unwrap();
     let request = MapRequest {
         center_latitude_e7: 0,
         center_longitude_e7: 0,
@@ -66,12 +112,12 @@ fn whole_world_seats_use_global_longitude_and_latitude() {
 
 #[test]
 fn equal_distance_prefers_the_stable_geonames_id() {
-    let atlas = read(
-        "9\tLater\tLater\t\t48.5\t2.0\tP\tPPL\n\
-         3\tEarlier\tEarlier\t\t48.5\t2.0\tP\tPPL\n"
-            .as_bytes(),
-    )
-    .unwrap();
+    let rows = [
+        city_row(9, "Later", 48.5, 2.0, 25_000),
+        city_row(3, "Earlier", 48.5, 2.0, 25_000),
+    ]
+    .concat();
+    let atlas = read(rows.as_bytes()).unwrap();
     assert_eq!(
         nearest(&atlas, direction(48.5_f64.to_radians(), 2_f64.to_radians())),
         Some("Earlier")

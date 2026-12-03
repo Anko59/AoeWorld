@@ -25,6 +25,7 @@ help:
 	@echo '  make ledger          Which model did what with measured results (docs/models.md)'
 	@echo '  make usage           What is left of each provider, and the last 7 days of the ledger'
 	@echo '  make geodata-bootstrap Acquire the configured overview source stack'
+	@echo '  make geodata-cities Fetch GeoNames city names into the geodata cache'
 	@echo '  make game-map        Make sure the owner\'s Anatolia map package exists; print its hash and directory (docs/geodata/licences.md)'
 	@echo '  make benchmark-pool  Make and check the map of every benchmark place; write gates/benchmark/pool.json'
 	@echo '  make benchmark-pool-check  Say whether the benchmark map pool still matches the map generator'

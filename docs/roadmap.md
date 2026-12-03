@@ -132,8 +132,8 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
 17. **Remove the 10,000 km map size limit** with river density about constant at every map size.
 18. **Map-generation estimate regressed.** "Instead I see 'estimating stage time' most of the creation time". Follows
     11-30 item 15 below: give a real estimate from the start.
-19. **AI names from real cities.** Download a large world city list (GeoNames, kept out of Git) and name each AI after
-    the biggest real city nearest its start, with distinct names.
+19. **AI names from real cities.** `map/playtest-1202-cities` fetches GeoNames into the local geodata cache.
+    AI seats get distinct, populous city names near their starting Town Centers.
 
 ## Owner playtest 11-30: priorities
 

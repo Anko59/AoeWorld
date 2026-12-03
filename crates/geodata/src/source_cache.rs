@@ -14,6 +14,7 @@ use digest::file_hashes;
 mod http;
 pub(crate) use http::agent as http_agent;
 
+mod cities;
 mod known;
 
 mod estimate;

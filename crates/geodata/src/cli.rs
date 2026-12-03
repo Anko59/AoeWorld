@@ -26,6 +26,13 @@ pub fn run(arguments: &[OsString]) -> Result<(), String> {
     }
     match command {
         "bootstrap" => bootstrap(),
+        "cities" => {
+            let path = cache()?
+                .acquire_city_gazetteer()
+                .map_err(|error| error.to_string())?;
+            println!("cached GeoNames cities at {}", path.display());
+            Ok(())
+        }
         "verify" => verify_sources(),
         "map-estimate" => map_estimate(),
         "map-generate" => map_generate(),
@@ -37,7 +44,7 @@ pub fn run(arguments: &[OsString]) -> Result<(), String> {
 }
 
 fn usage() -> String {
-    "usage: aoe-map-worker [bootstrap|verify|map-estimate|map-generate|map-generate-detailed|map-verify|map-perf]"
+    "usage: aoe-map-worker [bootstrap|cities|verify|map-estimate|map-generate|map-generate-detailed|map-verify|map-perf]"
         .to_owned()
 }
 
