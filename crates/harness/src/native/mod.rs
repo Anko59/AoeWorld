@@ -55,6 +55,19 @@ pub(crate) fn workspace_build_jobs() -> String {
     capped_jobs(std::env::var("CARGO_BUILD_JOBS").ok().as_deref()).to_string()
 }
 
+/// Compiler processes for a selected unit run. The aoe-harness test binary
+/// and its non-test twin no longer fit the 4 GiB container cap side by side
+/// (#1405: two jobs peaked at 4.29 GB and were OOM-killed with only
+/// aoe-harness selected; one job peaked at 3.5 GB), so a selection holding it
+/// builds one crate at a time.
+fn selection_build_jobs(packages: &[String]) -> String {
+    if packages.iter().any(|package| package == "aoe-harness") {
+        "1".to_owned()
+    } else {
+        workspace_build_jobs()
+    }
+}
+
 fn capped_jobs(inherited: Option<&str>) -> usize {
     let inherited = inherited.and_then(|jobs| jobs.parse::<usize>().ok());
     inherited.map_or(WORKSPACE_BUILD_JOBS, |jobs| {
@@ -189,7 +202,7 @@ fn run_scope(packages: Option<&[String]>) -> Result<(), ProcessError> {
         // A selection can hold the heaviest test binaries (aoe-harness,
         // aoe-simulation, aoe-server), so it takes the workspace cap and budget
         // (#1143: four jobs were OOM-killed at the 4 GiB container cap).
-        let jobs = workspace_build_jobs();
+        let jobs = selection_build_jobs(packages.unwrap_or_default());
         let environment = [("CARGO_BUILD_JOBS", jobs.as_str())];
         process::run_with_env("cargo", &nextest, &environment, UNIT_BUDGET)?;
     }

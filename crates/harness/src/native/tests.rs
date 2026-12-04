@@ -425,3 +425,10 @@ fn a_hung_test_is_ended_by_a_per_test_limit_between_the_slowest_test_and_the_bud
     .unwrap();
     assert!(make.contains("llvm-cov nextest --locked --profile coverage"));
 }
+
+#[test]
+fn a_selection_with_the_harness_builds_one_crate_at_a_time() {
+    use super::selection_build_jobs;
+    let harness = ["aoe-core".to_owned(), "aoe-harness".to_owned()];
+    assert_eq!(selection_build_jobs(&harness), "1");
+}
