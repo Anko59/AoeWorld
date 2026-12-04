@@ -34,11 +34,12 @@ file and card. Use a fresh output directory when rerunning the import from a
 newer checkout.
 
 The import checks that the current types retain every exported field and
-sequence. A save 52 gains only the Navy checkpoint (empty), the one field
-added by snapshot 60. Save 47 additionally reconstructs the original cost of unfinished foundations for
-cancellation refunds. New civilisation price effects start empty.
-When present in the target format, flares, chat, Navy orders, and native
-blast and accuracy settings start with their current new-game defaults.
+sequence. Save 52 gains empty Navy and chat checkpoints, as does save 47.
+Allied relic victory starts disabled for every seat. An active countdown or
+completed relic victory keeps its original leader as the sole victor.
+Save 47 also reconstructs unfinished foundation costs for cancellation
+refunds. Flares, civilisation price effects, and native blast and accuracy
+settings start with their current new-game defaults.
 The loader still accepts only the native save version for its build.
 When a format change adds a field, add it to the migration in
 `crates/harness/src/save_upgrade/import.rs`. To support a newer source build,
