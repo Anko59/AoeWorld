@@ -13,6 +13,7 @@
     ["aoeGarrison", ["update"]],
     ["aoeSteward", ["update"]],
     ["aoeVassal", ["update"]],
+    ["aoeCivic", ["select"]],
     ["aoeBuildings", ["update", "selection", "resource", "preview"]],
   ])
     for (const fn of fns) {
@@ -52,6 +53,9 @@
     s.dataset.count = String(count);
     s.dataset.kind = kind;
     s.dataset.owned = "true";
+    const headquarters =
+      count === 1 && (kind === "TownCenter" || kind === "Castle");
+    O["aoeCivic.select"](headquarters ? 1 : undefined, 25, 25, 20);
     $("#selection-empty").hidden = true;
     $("#selection-content").hidden = false;
     $("#selection-name").textContent = name;

@@ -68,6 +68,9 @@ for (const [width, height] of [
         `${name}: scrolls ${m.scroll.join(" | ")} ${JSON.stringify(m.icons)}`,
       ).toEqual([]);
       expect(m.clip, `${name}: clips ${m.clip.join(" | ")}`).toEqual([]);
+      const offices = page.locator("#civic-offices-open");
+      if (fn === "tc" || fn === "castle") await expect(offices).toBeVisible();
+      else await expect(offices).toBeHidden();
       if (width < 1600 && fn === "castle") {
         const slider = page.getByRole("slider", { name: "Road density" });
         await slider.focus();

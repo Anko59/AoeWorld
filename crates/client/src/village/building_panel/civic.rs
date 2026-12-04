@@ -6,7 +6,7 @@ use aoe_protocol::GameplayBuildingState;
     inline_js = "export function civic_site(id, x, y, hz) { window.aoeCivic?.select(id, x, y, hz); } export function civic_bind(callback) { window.aoeCivic?.bind(callback); }"
 )]
 extern "C" {
-    fn civic_site(id: u32, x: i32, y: i32, tick_hz: u32);
+    fn civic_site(id: Option<u32>, x: i32, y: i32, tick_hz: u32);
     fn civic_bind(callback: &js_sys::Function);
 }
 
@@ -23,9 +23,9 @@ fn headquarters(client: &Client, building: &GameplayBuildingState) -> bool {
 pub(super) fn present(client: &Client, selected: Option<&GameplayBuildingState>) {
     if let Some(building) = selected.filter(|building| headquarters(client, building)) {
         let at = building.footprint.max;
-        civic_site(building.id.0, at.x, at.y, client.config.tick_hz);
+        civic_site(Some(building.id.0), at.x, at.y, client.config.tick_hz);
     } else {
-        civic_site(0, 0, 0, client.config.tick_hz);
+        civic_site(None, 0, 0, client.config.tick_hz);
     }
 }
 

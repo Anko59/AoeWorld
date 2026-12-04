@@ -194,6 +194,9 @@ impl Regions {
             Reuse::Within(limit) => self
                 .proofs
                 .get_steps(query)
+                // A ray between other endpoints in these regions says
+                // nothing about the flood's cost for this bounded query.
+                .filter(|&(_, steps)| steps != u32::MAX)
                 .map(|(answer, steps)| (steps <= limit).then_some(answer)),
             Reuse::Reachable => self
                 .known_reach(query)

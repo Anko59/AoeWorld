@@ -10,14 +10,14 @@ test("the headquarters shows each office and sends a ruler's selected intent", a
       body: '<p id="selection-load"></p><div id="minimap" data-camera-x="42" data-camera-y="37"></div>',
     }),
   );
-  await page.route("**/match/offices/45", (route) => {
+  await page.route("**/match/offices/0", (route) => {
     expect(route.request().headers()["x-aoeworld-controller-token"]).toBe(
       "local-test-seat",
     );
     return route.fulfill({
       json: ["Viceroy", "Archbishop", "Spymaster", "Outrider"].map((rank) => ({
         rank,
-        holder: 45,
+        holder: 0,
         receiver: rank === "Outrider" ? { Local: { x: 21, y: 25 } } : "Realm",
         territory: { seat: { x: 21, y: 25 }, province: 8 },
         intent: { goal: { Civic: "Watch" }, at: { x: 42, y: 37 } },
@@ -32,7 +32,7 @@ test("the headquarters shows each office and sends a ruler's selected intent", a
     const { initCivicOffices } = await import(path);
     initCivicOffices();
     const offices = Reflect.get(window, "aoeCivic");
-    offices.select(45, 21, 25, 20);
+    offices.select(0, 21, 25, 20);
     offices.bind((...args: number[]) =>
       Reflect.set(window, "officeOrder", args),
     );

@@ -96,6 +96,29 @@ fn clear_witnesses_are_distinct_from_graph_only_connectivity() {
 }
 
 #[test]
+fn a_cached_ray_between_other_endpoints_does_not_spend_the_flood_allowance() {
+    let mut grid = Grid::new(96, 64);
+    grid.set(TileCoord::new(48, 10), RegionTile::Blocked);
+    let (from, to) = (TileCoord::new(10, 10), TileCoord::new(80, 10));
+    let mut cold = Regions::new(96, 64, LandBucket::Small);
+    assert_eq!(
+        cold.reachable_bounded(&grid, 1, from, to, 32),
+        RegionReachability::Connected
+    );
+
+    let mut warm = Regions::new(96, 64, LandBucket::Small);
+    let (ray_from, ray_to) = (TileCoord::new(10, 20), TileCoord::new(80, 20));
+    assert_eq!(warm.lazy_node(&grid, from), warm.lazy_node(&grid, ray_from));
+    assert_eq!(warm.lazy_node(&grid, to), warm.lazy_node(&grid, ray_to));
+    assert!(warm.reachable(&grid, 1, ray_from, ray_to));
+    assert_eq!(warm.stats().searched, 0, "the warm proof came from a ray");
+    assert_eq!(
+        warm.reachable_bounded(&grid, 1, from, to, 32),
+        RegionReachability::Connected
+    );
+}
+
+#[test]
 fn bounded_queries_preserve_dirty_labels_of_a_materialized_region_graph() {
     let mut grid = Grid::new(96, 64);
     let mut regions = Regions::new(96, 64, LandBucket::Small);
