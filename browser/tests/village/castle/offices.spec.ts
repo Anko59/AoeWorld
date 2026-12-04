@@ -33,7 +33,9 @@ test("the headquarters shows each office and sends a ruler's selected intent", a
     initCivicOffices();
     const offices = Reflect.get(window, "aoeCivic");
     offices.select(45, 21, 25, 20);
-    offices.bind((...args: number[]) => Reflect.set(window, "officeOrder", args));
+    offices.bind((...args: number[]) =>
+      Reflect.set(window, "officeOrder", args),
+    );
   });
 
   await page.getByRole("button", { name: "Offices" }).click();
@@ -47,22 +49,22 @@ test("the headquarters shows each office and sends a ruler's selected intent", a
   await panel.getByLabel("Order").selectOption({ label: "Build an Outpost" });
   await panel.getByRole("button", { name: "Use map centre" }).click();
   await panel.getByRole("button", { name: "Give order" }).click();
-  expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual([
-    9, 42, 37, 0, 0, 0,
-  ]);
+  expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual(
+    [9, 42, 37, 0, 0, 0],
+  );
   await panel.getByLabel("Order").selectOption({
     label: "Balance healing, conversion and relics",
   });
   await panel.getByRole("button", { name: "Give order" }).click();
-  expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual([
-    10, 42, 37, 0, 0, 0,
-  ]);
+  expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual(
+    [10, 42, 37, 0, 0, 0],
+  );
   await panel.getByLabel("Office").selectOption({ label: "Outrider · 21, 25" });
   await panel.getByLabel("Order").selectOption({ label: "Watch a border" });
   await panel.getByRole("button", { name: "Give order" }).click();
-  expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual([
-    8, 42, 37, 2, 21, 25,
-  ]);
+  expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual(
+    [8, 42, 37, 2, 21, 25],
+  );
 });
 
 test("the far view shows authorized office sightings with size and age", async ({
@@ -85,7 +87,13 @@ test("the far view shows authorized office sightings with size and age", async (
         tick: 200,
         hz: 20,
         contacts: [
-          { kind: "Army", player: 1, size: 12, at: { x: 41, y: 29 }, seen: 160 },
+          {
+            kind: "Army",
+            player: 1,
+            size: 12,
+            at: { x: 41, y: 29 },
+            seen: 160,
+          },
           { kind: "Town", player: 1, size: 1, at: { x: 33, y: 23 }, seen: 120 },
         ],
       },
@@ -103,7 +111,9 @@ test("the far view shows authorized office sightings with size and age", async (
     if (!ctx) throw new Error("Missing map canvas");
     intel.draw(ctx, ([x, y]: [number, number]) => [x * 9, y * 9], 800, 500, 1);
   });
-  const sightings = page.getByRole("region", { name: "Intelligence sightings" });
+  const sightings = page.getByRole("region", {
+    name: "Intelligence sightings",
+  });
   await expect(sightings.getByText("Army · 12 · seen 2s ago")).toBeVisible();
   await expect(sightings.getByText("Town · seen 4s ago")).toBeVisible();
 });
