@@ -120,7 +120,7 @@ impl GameWorld {
         self.charge(player, cost);
         if builders.is_empty() {
             self.queue_foundations(&ids, None);
-            self.remember_visible_buildings();
+            self.remember_changed_buildings();
             return Ok(ids);
         }
         let (open, blocked): (Vec<_>, Vec<_>) =
@@ -131,7 +131,7 @@ impl GameWorld {
             .collect::<Vec<_>>();
         self.queue_foundations(&blocked, None);
         if open.is_empty() {
-            self.remember_visible_buildings();
+            self.remember_changed_buildings();
             return Ok(ids);
         }
         if kind.is_wall() {
@@ -184,7 +184,7 @@ impl GameWorld {
             });
             return Err(crate::GameWorldError::Unreachable.into());
         }
-        self.remember_visible_buildings();
+        self.remember_changed_buildings();
         Ok(ids)
     }
 }

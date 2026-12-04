@@ -201,7 +201,7 @@ impl GameWorld {
             let _ = self.issue_cancel_construction(player, id);
             return Err(crate::GameWorldError::Unreachable.into());
         }
-        self.remember_visible_buildings();
+        self.remember_changed_buildings();
         Ok(id)
     }
 
