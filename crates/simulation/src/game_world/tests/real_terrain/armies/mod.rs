@@ -4,7 +4,6 @@
 //! table is an on-demand measurement, written to the ignored `.cache/armies`.
 use super::*;
 
-mod clash;
 mod cramped;
 mod engagement;
 mod march;
