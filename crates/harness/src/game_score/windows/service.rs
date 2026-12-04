@@ -59,7 +59,7 @@ pub(in crate::game_score) struct Arrival {
     pub order_to_first_step_ticks: Quantiles,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Planning {
     pub route_orders: u64,
     pub route_searches: u64,
@@ -81,6 +81,31 @@ pub(in crate::game_score) struct Planning {
     pub failed_searches: u64,
     pub failed_search_work: u64,
     pub failed_search_work_by_kind: ByKind,
+    /// The call sites whose failed routes spent the most search work in the window (at most
+    /// `CALLERS`), to name who asks for the impossible.
+    #[serde(default)]
+    pub failed_search_work_by_caller: BTreeMap<String, u64>,
+}
+
+/// How many call sites `Planning::failed_search_work_by_caller` keeps.
+const CALLERS: usize = 8;
+
+/// The `CALLERS` call sites whose failed work grew most from `first` to `last`.
+fn top_callers(
+    first: &BTreeMap<String, u64>,
+    last: &BTreeMap<String, u64>,
+) -> BTreeMap<String, u64> {
+    let mut grown: Vec<(&String, u64)> = last
+        .iter()
+        .map(|(at, &work)| (at, work.saturating_sub(first.get(at).copied().unwrap_or(0))))
+        .filter(|&(_, work)| work > 0)
+        .collect();
+    grown.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    grown
+        .into_iter()
+        .take(CALLERS)
+        .map(|(at, work)| (at.clone(), work))
+        .collect()
 }
 
 /// One number for each kind of unit that asks for routes.
@@ -439,6 +464,10 @@ pub(in crate::game_score) fn service(
             failed_searches: routes.failed.iter().sum(),
             failed_search_work: routes.failed_work.iter().sum(),
             failed_search_work_by_kind: routes.failed_work.into(),
+            failed_search_work_by_caller: top_callers(
+                &first.failed_work_by_caller,
+                &last.failed_work_by_caller,
+            ),
         },
         management: Management {
             steward,

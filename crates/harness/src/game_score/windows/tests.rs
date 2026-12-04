@@ -138,6 +138,23 @@ fn counters_the_engine_keeps_are_differences_of_the_samples_at_the_two_ends() {
 }
 
 #[test]
+fn the_call_sites_with_the_most_failed_route_work_in_the_window_are_named() {
+    let mut run = Run::new(10, 5, |_, _| {});
+    for tick in [0, 5, 10] {
+        run.sample(tick, |sample| {
+            sample.failed_work_by_caller = (0..12)
+                .map(|site| (format!("ask.rs:{site}"), site * tick))
+                .filter(|&(_, work)| work > 0)
+                .collect();
+        });
+    }
+    // Site n grew by 5n: the eight that grew most are sites 4 to 11.
+    let named = service(run.record(), 5, 10).expect("a window").planning;
+    let named: Vec<_> = named.failed_search_work_by_caller.into_values().collect();
+    assert_eq!(named, [50, 55, 20, 25, 30, 35, 40, 45]);
+}
+
+#[test]
 fn orders_are_counted_by_who_gave_them_over_the_window() {
     let mut run = Run::new(10, 5, |_, _| {});
     let steward = ISSUERS

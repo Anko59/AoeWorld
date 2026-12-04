@@ -73,6 +73,10 @@ pub(in crate::game_score) struct Sample {
     pub wait_p95_ticks: u64,
     pub oldest_wait_ticks: u64,
     pub routes: RouteTotals,
+    /// The search work of failed routes so far, by the call site that asked (`file:line:column`;
+    /// only those with failed work).
+    #[serde(default)]
+    pub failed_work_by_caller: std::collections::BTreeMap<String, u64>,
     pub issuers: [IssuerTotals; 8],
     /// Kills and losses of every seat since the start (a loss may be a
     /// building).
@@ -143,6 +147,13 @@ pub(in crate::game_score) fn capture(
             failed: failed_by_kind(&metrics.attribution, |class| class.failed),
             failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
+        failed_work_by_caller: metrics
+            .attribution
+            .callers
+            .iter()
+            .filter(|(_, caller)| caller.failed_work > 0)
+            .map(|(at, caller)| (at.clone(), caller.failed_work))
+            .collect(),
         issuers,
         kills,
         losses,
