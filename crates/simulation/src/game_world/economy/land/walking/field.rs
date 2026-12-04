@@ -3,7 +3,6 @@ use super::{NEIGHBORS, ground::chunk_index, neighbors, pages};
 use crate::{GameWorld, Terrain};
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapRegionGround};
-use std::collections::BTreeSet;
 
 #[path = "repair.rs"]
 mod repair;
@@ -18,7 +17,7 @@ pub(super) struct TerrainKey {
     pub(super) origin: TileRect,
     pub(super) bounds: TileRect,
     bridges: u64,
-    barriers: BTreeSet<TileCoord>,
+    barriers: Box<[u64]>,
 }
 
 impl TerrainKey {
@@ -46,14 +45,14 @@ impl TerrainKey {
                         (bounds.contains(tile) && !world.gate_admits_owner(player, tile))
                             .then_some(tile)
                     }),
-            )
-            .collect();
+            );
         Self {
             origin,
             bounds,
             bridges: world.economy.walking.bridge_revision(bounds),
-            barriers,
+            barriers: Box::default(),
         }
+        .with_barriers(barriers)
     }
 
     /// A domain grows only over ground its owner has explored: unexplored
@@ -63,19 +62,45 @@ impl TerrainKey {
             return self;
         }
         let origin = self.origin;
-        let unexplored = tiles(self.bounds)
-            .filter(|&tile| {
-                !origin.contains(tile)
-                    && world.visibility(player, tile) == crate::TileVisibility::Unexplored
-            })
-            .collect::<Vec<_>>();
+        let unexplored = tiles(self.bounds).filter(|&tile| {
+            !origin.contains(tile)
+                && world.visibility(player, tile) == crate::TileVisibility::Unexplored
+        });
         self.with_barriers(unexplored)
     }
 
     /// More tiles no unit may stand on, e.g. buildings for a route guide.
     pub(super) fn with_barriers(mut self, extra: impl IntoIterator<Item = TileCoord>) -> Self {
-        self.barriers.extend(extra);
+        let mut extra = extra.into_iter();
+        let Some(first) = extra.next() else {
+            return self;
+        };
+        let bounds = self.bounds;
+        let word_bits = u64::BITS as usize;
+        if self.barriers.is_empty() {
+            let cells = (bounds.width() * bounds.height()) as usize;
+            self.barriers = vec![0; cells.div_ceil(word_bits)].into_boxed_slice();
+        }
+        for tile in std::iter::once(first).chain(extra) {
+            debug_assert!(bounds.contains(tile));
+            let slot = local_index(bounds, tile);
+            self.barriers[slot / word_bits] |= 1 << (slot % word_bits);
+        }
         self
+    }
+
+    fn barrier_slots(&self) -> impl Iterator<Item = usize> {
+        self.barriers.iter().enumerate().flat_map(|(index, &word)| {
+            let mut word = word;
+            std::iter::from_fn(move || {
+                if word == 0 {
+                    return None;
+                }
+                let bit = word.trailing_zeros() as usize;
+                word &= word - 1;
+                Some(index * u64::BITS as usize + bit)
+            })
+        })
     }
 }
 
@@ -189,8 +214,9 @@ impl Field {
             strip(&mut ground[x], 0b0000_0111);
             strip(&mut ground[(height - 1) * width + x], 0b1110_0000);
         }
-        for &tile in &self.terrain.barriers {
-            ground[self.index(tile)] = None;
+        for slot in self.terrain.barrier_slots() {
+            let tile = self.tile(slot);
+            ground[slot] = None;
             for from in neighbors(tile).filter(|&from| bounds.contains(from)) {
                 let mut bits = 0;
                 for (bit, (dx, dy)) in NEIGHBORS.into_iter().enumerate() {
@@ -285,8 +311,7 @@ impl Field {
     }
 
     fn index(&self, tile: TileCoord) -> usize {
-        ((tile.y - self.terrain.bounds.min.y) * self.terrain.bounds.width() + tile.x
-            - self.terrain.bounds.min.x) as usize
+        local_index(self.terrain.bounds, tile)
     }
 
     pub(super) fn cost(&self, tile: TileCoord) -> Option<u16> {
@@ -363,9 +388,16 @@ pub(super) fn tiles(rect: TileRect) -> impl Iterator<Item = TileCoord> {
         .flat_map(move |y| (rect.min.x..rect.max.x).map(move |x| TileCoord::new(x, y)))
 }
 
+fn local_index(bounds: TileRect, tile: TileCoord) -> usize {
+    ((tile.y - bounds.min.y) * bounds.width() + tile.x - bounds.min.x) as usize
+}
+
 fn center(origin: TileRect) -> TileCoord {
     TileCoord::new(
         (origin.min.x + origin.max.x) / 2,
         (origin.min.y + origin.max.y) / 2,
     )
 }
+
+#[cfg(test)]
+mod tests;

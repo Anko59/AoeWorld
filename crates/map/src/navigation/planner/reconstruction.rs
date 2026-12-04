@@ -67,7 +67,7 @@ impl RoutePlanner {
                     .search
                     .as_ref()
                     .and_then(|search| search.records.get(&current))
-                    .and_then(|record| record.parent)
+                    .and_then(|record| record.parent(current))
                 else {
                     return Err(Terminal::Unreachable);
                 };
@@ -109,12 +109,12 @@ impl RoutePlanner {
                 let before_cost = search
                     .records
                     .get(&before)
-                    .map(|record| record.cost)
+                    .map(|record| record.cost())
                     .ok_or(Terminal::Unreachable)?;
                 let after_cost = search
                     .records
                     .get(&after)
-                    .map(|record| record.cost)
+                    .map(|record| record.cost())
                     .ok_or(Terminal::Unreachable)?;
                 let step_cost = u16::try_from(after_cost.saturating_sub(before_cost))
                     .map_err(|_| Terminal::Unreachable)?;

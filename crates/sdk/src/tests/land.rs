@@ -2,6 +2,11 @@ use super::*;
 use aoe_map::{CompactChunk, MapChunkGenerator, SurfaceKind, WaterKind};
 
 #[test]
+fn downloaded_ground_cells_use_three_bytes() {
+    assert_eq!(size_of::<crate::catalog::Ground>(), 3);
+}
+
+#[test]
 fn bridge_observations_connect_known_land_and_removal_disconnects_it() {
     let mut world = river_world(false, true);
     let (from, to) = (TileCoord::new(8, 8), TileCoord::new(24, 8));

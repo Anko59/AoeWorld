@@ -123,7 +123,7 @@ impl KnownLand<'_> {
                 let at = ((y - origin.y + 1) * SIDE + x - origin.x + 1) as usize;
                 let height = ground.and_then(|tiles| {
                     let tile = tiles[cell];
-                    tile.passable.then_some(tile.height)
+                    tile.passable().then_some(tile.height())
                 });
                 cells[at] = Cell {
                     height,

@@ -169,8 +169,8 @@ fn hash_search(search: &SearchState, hash: &mut blake3::Hasher) {
     for (tile, record) in records {
         hash.update(&tile.x.to_le_bytes());
         hash.update(&tile.y.to_le_bytes());
-        hash.update(&record.cost.to_le_bytes());
-        match record.parent {
+        hash.update(&record.cost().to_le_bytes());
+        match record.parent(*tile) {
             None => {
                 hash.update(&[0]);
             }

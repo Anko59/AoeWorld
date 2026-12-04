@@ -1,4 +1,4 @@
-use super::{MAX_ROUTE_PLANNER_NODES, RouteTerrain, Terminal};
+use super::{MAX_ROUTE_PLANNER_NODES, MAX_ROUTE_PLANNER_WORK, RouteTerrain, Terminal};
 use super::{frontier::Frontier, memo::Map};
 use crate::{EnvironmentPageError, ResourceOverlay};
 use aoe_core::TileCoord;
@@ -12,9 +12,32 @@ pub(super) struct SearchState {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct SearchRecord {
-    pub(super) cost: u64,
-    pub(super) parent: Option<TileCoord>,
+pub(super) struct SearchRecord(u64);
+
+impl SearchRecord {
+    const COST_BITS: u32 = 60;
+    const COST_MASK: u64 = (1 << Self::COST_BITS) - 1;
+
+    /// The edge from the parent occupies the high four bits. Its ordinal in
+    /// the 3×3 neighbourhood is 4 for the centre, used by the root.
+    fn new(cost: u64, (dx, dy): (i32, i32)) -> Self {
+        // Each edge costs at most u32::MAX and spends one unit of leg work.
+        const _: () =
+            assert!(MAX_ROUTE_PLANNER_WORK as u64 * u32::MAX as u64 <= SearchRecord::COST_MASK);
+        debug_assert!(cost <= Self::COST_MASK);
+        debug_assert!((-1..=1).contains(&dx) && (-1..=1).contains(&dy));
+        let edge = ((dy + 1) * 3 + dx + 1) as u64;
+        Self((edge << Self::COST_BITS) | cost)
+    }
+
+    pub(super) fn cost(self) -> u64 {
+        self.0 & Self::COST_MASK
+    }
+
+    pub(super) fn parent(self, tile: TileCoord) -> Option<TileCoord> {
+        let edge = (self.0 >> Self::COST_BITS) as i32;
+        (edge != 4).then(|| TileCoord::new(tile.x - (edge % 3 - 1), tile.y - (edge / 3 - 1)))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,13 +86,7 @@ impl SearchState {
             origin,
         ));
         let mut records = Map::default();
-        records.insert(
-            origin,
-            SearchRecord {
-                cost: 0,
-                parent: None,
-            },
-        );
+        records.insert(origin, SearchRecord::new(0, (0, 0)));
         Self {
             open,
             records,
@@ -118,7 +135,7 @@ impl<'a> ExpansionContext<'a> {
         // Step costs are unsigned, so a record no costlier than this tile
         // already dominates every edge into `next`: skip its terrain reads.
         // Cancellation is still observed exactly where a read would check it.
-        let known = search.records.get(&next).map(|known| known.cost);
+        let known = search.records.get(&next).map(|known| known.cost());
         if known.is_some_and(|known| known <= active.cost) {
             if (self.cancelled)() {
                 return Err(Terminal::Environment(EnvironmentPageError::Cancelled));
@@ -161,13 +178,9 @@ impl<'a> ExpansionContext<'a> {
         if retained_after_insert > MAX_ROUTE_PLANNER_NODES {
             return Err(Terminal::SearchLimit);
         }
-        search.records.insert(
-            next,
-            SearchRecord {
-                cost: next_cost,
-                parent: Some(active.tile),
-            },
-        );
+        search
+            .records
+            .insert(next, SearchRecord::new(next_cost, offset));
         search.open.insert(OpenNode::new(
             next_cost.saturating_add(super::heuristic(next, self.destination)),
             super::super::priority_cost(next_cost),
