@@ -1,11 +1,13 @@
 //! Fine collision cells complement the wildlife index. Normal cells are exact;
 //! overfull spawn cells admit outward escape, but never new arrivals.
+use crate::game_world::combat::in_building_contact;
 use crate::{GameWorld, UnitKind, UnitTask};
-use aoe_core::{TileCoord, WorldPosition};
+use aoe_core::WorldPosition;
 
 #[path = "collision/bridge.rs"]
 mod bridge;
 mod index;
+mod terrain;
 pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
 
 /// Hard shares of the radii sum: friendly traffic 50%, workers 75%, others 100%.
@@ -95,6 +97,12 @@ impl GameWorld {
         stationary: bool,
     ) -> bool {
         let unit = &self.units[index].state;
+        let assault = self.melee_building_assault(unit);
+        if assault.is_some_and(|goal| {
+            in_building_contact(goal, unit.position) && in_building_contact(goal, at)
+        }) {
+            return false;
+        }
         self.collisions.blocked(
             (at, unit.kind.collision_radius() + 512),
             unit.kind.is_naval(),
@@ -105,6 +113,12 @@ impl GameWorld {
                     return false;
                 }
                 let other = &self.units[self.collisions.unit_index(id)].state;
+                if assault.is_some()
+                    && unit.player == other.player
+                    && unit.attack_target == other.attack_target
+                {
+                    return false;
+                }
                 let r = self.naval_worker_distance(unit, other).unwrap_or_else(|| {
                     i64::from(unit.kind.collision_radius() + other.kind.collision_radius())
                 });
@@ -166,6 +180,14 @@ impl GameWorld {
     ) -> bool {
         let SweepContext { bounds, neighbors } = context;
         let unit = &self.units[index].state;
+        let assault = self.melee_building_assault(unit);
+        // A shared contact can hold more bodies than a collision cell samples.
+        // Footprint and terrain checks still govern entry to that contact.
+        if assault
+            .is_some_and(|goal| in_building_contact(goal, from) && in_building_contact(goal, to))
+        {
+            return true;
+        }
         let dx = i64::from(to.x) - i64::from(from.x);
         let dy = i64::from(to.y) - i64::from(from.y);
         let length = dx * dx + dy * dy;
@@ -228,7 +250,12 @@ impl GameWorld {
                 }
                 let record = &self.units[self.collisions.unit_index(id)];
                 let other = &record.state;
-                if other.hp == 0 || (stationary && other.moving) {
+                if other.hp == 0
+                    || (stationary && other.moving)
+                    || (assault.is_some()
+                        && unit.player == other.player
+                        && unit.attack_target == other.attack_target)
+                {
                     return false;
                 }
                 let SweepPolicy {
@@ -393,42 +420,6 @@ impl GameWorld {
             narrow_water,
             blocked,
         }
-    }
-
-    /// Circle against adjacent static tile footprints. At tile centres the
-    /// largest supported radius fits without additional terrain queries.
-    pub(crate) fn body_position_clear(&self, kind: UnitKind, at: WorldPosition) -> bool {
-        if !self.config.valid_ground_position(at) {
-            return false;
-        }
-        let r = kind.terrain_radius();
-        let mut bridge = None;
-        let here = at.tile_floor();
-        let min = WorldPosition::new(at.x - r, at.y - r).tile_floor();
-        let max = WorldPosition::new(at.x + r, at.y + r).tile_floor();
-        for y in min.y..=max.y {
-            for x in min.x..=max.x {
-                self.group_work.collision(1);
-                let tile = TileCoord::new(x, y);
-                if tile == here {
-                    continue;
-                }
-                let dx = i64::from(at.x) - i64::from(at.x.clamp(x * 1024, (x + 1) * 1024));
-                let dy = i64::from(at.y) - i64::from(at.y.clamp(y * 1024, (y + 1) * 1024));
-                if dx * dx + dy * dy < i64::from(r) * i64::from(r)
-                    && (self.economy.blocked_tiles.contains(&tile)
-                        || (!self
-                            .unit_tile_passable(kind, tile, &|| false)
-                            .unwrap_or(false)
-                            && !(*bridge.get_or_insert_with(|| {
-                                !kind.is_naval() && self.on_bridge_corridor(at, r)
-                            }) && self.bridge_water_clear(tile))))
-                {
-                    return false;
-                }
-            }
-        }
-        true
     }
 }
 

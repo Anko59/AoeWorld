@@ -197,17 +197,18 @@ impl GameWorld {
             // a General's soldier — strikes what is already in its weapon's
             // reach instead of walking past it. The group's engage
             // look still decides who leaves the march to chase.
-            let marching = (u.moving || u.planning || matches!(u.task, UnitTask::Moving))
-                && self.offensive_continuation(id).is_some();
+            let march = (u.moving || u.planning || matches!(u.task, UnitTask::Moving))
+                .then(|| self.offensive_continuation(id))
+                .flatten();
+            let marching = march.is_some();
             if u.hp == 0
                 || ((u.moving || u.planning) && building_attack.is_none() && !marching)
                 || (!matches!(u.task, UnitTask::Idle) && building_attack.is_none() && !marching)
             {
                 continue;
             }
-            // A unit busy on a wall, gate or road looks for a better target
-            // once every few ticks, spread over units like the march scans.
-            if matches!(building_attack, Some((_, true)))
+            // Stagger searches for defenders while troops attack a building.
+            if building_attack.is_some()
                 && !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4))
             {
                 continue;
@@ -216,7 +217,7 @@ impl GameWorld {
                 continue;
             };
             if marching {
-                // Marching members stop for an enemy in attack range only.
+                // A close contact can interrupt the march.
                 let range = self
                     .native_attack_ranges(u.player, &self.unit_state_stats(&u))
                     .1;
@@ -248,16 +249,23 @@ impl GameWorld {
             // A melee unit does not take on an enemy whose every spot is
             // taken: it would only stand and wait out of reach.
             let probe = self.acquire_target(&area, buildings);
-            // Among enemy soldiers an attack-move walks past houses and other
-            // harmless buildings: hacking at them left armies razing a town
-            // while its defenders stood unfought in the next alley (roadmap
-            // 12-03 item 15). Shooting buildings and obstacles are still
-            // fought; a blocking building is the group's breach, and the
-            // march's end fights whatever stands there.
             let target = probe.target.filter(|&t| {
-                !(marching
+                // While the march still has a way to go, pass ordinary homes
+                // near defenders. A selected blocker is the route to a fight.
+                if probe.preferred_in_sight
+                    && march.is_some_and(|resume| resume.approaching_slot(u.position))
                     && self.harmless_building(t)
-                    && self.enemy_units_near(u.player, u.position.tile_floor()))
+                    && self.enemy_units_near(u.player, u.position.tile_floor())
+                {
+                    return false;
+                }
+                let Some((attack, _)) = building_attack else {
+                    return true;
+                };
+                self.attack_order_goal(t, u.player, true)
+                    .is_some_and(|goal| {
+                        self.attack_breach(id, t, &goal, true) != Some(attack.target)
+                    })
             });
             if target.is_none()
                 && !probe.sampled_hostile
@@ -267,7 +275,10 @@ impl GameWorld {
             {
                 self.sleep_quiet_acquisition(&u, &area);
             }
-            if buildings == BuildingTargets::RecheckObstacle && probe.preferred_in_sight {
+            if buildings == BuildingTargets::RecheckObstacle
+                && probe.preferred_in_sight
+                && target.is_some()
+            {
                 self.end_attack(id, changed);
             }
             // A recheck that finds the obstacle already under attack keeps that
@@ -379,7 +390,11 @@ impl GameWorld {
             source: Goal::Unit(u.position, u.kind.collision_radius()),
             min,
             max,
-            sight,
+            sight: if u.stance == CombatStance::StandGround {
+                max
+            } else {
+                sight
+            },
             actor: u.id,
             ram: u.kind.is_ram(),
         })
@@ -398,7 +413,15 @@ impl GameWorld {
         } else {
             BuildingTargets::Ordinary
         };
-        self.acquire_target(&area, buildings).target
+        let probe = self.acquire_target(&area, buildings);
+        probe.target.filter(|&target| {
+            !(probe.preferred_in_sight
+                && self
+                    .offensive_resume(id)
+                    .is_some_and(|resume| resume.approaching_slot(u.position))
+                && self.harmless_building(target)
+                && self.enemy_units_near(u.player, u.position.tile_floor()))
+        })
     }
 
     pub(crate) fn begin_autonomous_attack(

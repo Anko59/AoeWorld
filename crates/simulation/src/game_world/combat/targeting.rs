@@ -241,6 +241,15 @@ impl GameWorld {
             result.preferred_in_sight = true;
             return result;
         }
+        if matches!(
+            buildings,
+            BuildingTargets::Unit | BuildingTargets::Ordinary | BuildingTargets::Marching
+        ) && let Some((_, _, unit)) = nearest
+            && let Some(blocker) = self.blocked_contact_target(area.actor, unit)
+        {
+            result.target = Some(blocker);
+            return result;
+        }
         // The actor continues probing for units while attacking a building.
         if buildings == BuildingTargets::None || self.economy.buildings.is_empty() {
             return result;
