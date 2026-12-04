@@ -27,4 +27,7 @@ pub(in crate::game_score) struct Size {
     pub works_defences_repaired: u64,
     /// Soldiers and commanders landed by a Navy office ferry.
     pub navy_passengers_landed: u64,
+    /// Unclaimed tiles enclosed by an owned Vassal forest at the end of the window.
+    #[serde(default)]
+    pub vassal_forest_clearing_tiles: u64,
 }

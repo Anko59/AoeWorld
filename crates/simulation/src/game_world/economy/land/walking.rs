@@ -35,6 +35,11 @@ impl RouteGuide {
 }
 
 impl GameWorld {
+    /// Currently owned Vassal forest clearings, sampled by the game benchmark.
+    pub fn vassal_forest_clearing_tiles(&self) -> u64 {
+        self.economy.walking.vassals.clearing_count()
+    }
+
     pub(crate) fn route_guide(
         &self,
         player: PlayerId,
@@ -77,6 +82,7 @@ pub(in super::super) struct Walking {
     fields: Vec<OfficeField>,
     nearby: BTreeMap<(i32, i32), Vec<usize>>,
     patch_owners: Arc<PatchOwners>,
+    clearings: Option<Arc<BTreeMap<TileCoord, EntityId>>>,
     affected: BTreeSet<EntityId>,
     patch_revision: u64,
 }
@@ -87,6 +93,7 @@ impl Walking {
         player: PlayerId,
         sources: Vec<(EntityId, TileRect)>,
         previous: Option<&Arc<Self>>,
+        own_clearings: bool,
     ) -> Option<Self> {
         let cache = &world.economy.walking;
         let same_geography = previous.is_some_and(|old| old.patch_revision == cache.patch_revision);
@@ -138,11 +145,33 @@ impl Walking {
             fields,
             nearby,
             patch_owners,
+            clearings: unchanged.and_then(|old| old.clearings.clone()),
             affected,
             patch_revision: cache.patch_revision,
         };
+        if own_clearings && unchanged.is_none() {
+            let clearings = holes::claim(walking.patch_owners.clearings(), |tile| {
+                walking.raw_owner(tile)
+            });
+            walking.clearings = (!clearings.is_empty()).then(|| Arc::new(clearings));
+        }
         if let Some(old) = previous.filter(|_| same_geography) {
             walking.mark_changed_fields(old);
+            if own_clearings && unchanged.is_none() {
+                // A new walk claim may cover a clearing beyond the field
+                // of the Vassal that owns the forest around it.
+                for (current, other) in [
+                    (&walking.clearings, &old.clearings),
+                    (&old.clearings, &walking.clearings),
+                ] {
+                    for (&tile, &office) in current.iter().flat_map(|rows| rows.iter()) {
+                        if other.as_ref().and_then(|rows| rows.get(&tile)).copied() != Some(office)
+                        {
+                            walking.affected.insert(office);
+                        }
+                    }
+                }
+            }
         } else {
             walking
                 .affected
@@ -270,6 +299,11 @@ impl Walking {
     }
 
     pub(super) fn owner(&self, at: TileCoord) -> Option<EntityId> {
+        self.raw_owner(at)
+            .or_else(|| self.clearings.as_ref()?.get(&at).copied())
+    }
+
+    fn raw_owner(&self, at: TileCoord) -> Option<EntityId> {
         self.patch_owner(at).or_else(|| {
             self.candidates(at)
                 .filter_map(|(id, field)| Some((field.cost(at)?, id)))

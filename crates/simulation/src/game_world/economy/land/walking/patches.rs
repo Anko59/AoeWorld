@@ -5,7 +5,7 @@ use crate::{GameWorld, Terrain};
 use aoe_core::{EntityId, TileCoord, TileRect};
 use aoe_map::{CHUNK_TILES, MapChunkGenerator, ObjectKind, ResourceKind, ResourceOverlay};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, MutexGuard};
+use std::sync::{Arc, MutexGuard, OnceLock};
 
 const CELLS: usize = (BLOCK_TILES * BLOCK_TILES) as usize;
 const PATCH_CELLS: usize = (CHUNK_TILES * CHUNK_TILES) as usize;
@@ -40,7 +40,31 @@ impl Default for PatchCatalog {
 #[derive(Clone, Debug)]
 struct Patch {
     key: TileCoord,
-    tiles: Arc<[TileCoord]>,
+    data: Arc<PatchData>,
+}
+
+#[derive(Debug)]
+struct PatchData {
+    tiles: Box<[TileCoord]>,
+    wood: bool,
+    clearings: OnceLock<Box<[Box<[TileCoord]>]>>,
+}
+
+impl Patch {
+    fn clearings(&self) -> &[Box<[TileCoord]>] {
+        if !self.data.wood {
+            return &[];
+        }
+        self.data.clearings.get_or_init(|| {
+            let mut chunks = super::holes::Chunks::new();
+            for &tile in &*self.data.tiles {
+                super::holes::insert(&mut chunks, tile);
+            }
+            let mut clearings = Vec::new();
+            super::holes::fill(&mut chunks, |_| true, |tiles| clearings.push(tiles.into()));
+            clearings.into_boxed_slice()
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -187,7 +211,11 @@ impl<'a> PatchBlocks<'a> {
         tiles.sort_unstable();
         self.catalog.patches.push(Patch {
             key: tiles[0],
-            tiles: tiles.into(),
+            data: Arc::new(PatchData {
+                tiles: tiles.into_boxed_slice(),
+                wood: kind == ResourceKind::Wood,
+                clearings: OnceLock::new(),
+            }),
         });
         next as usize
     }
@@ -205,7 +233,7 @@ impl Drop for PatchBlocks<'_> {
 struct Winner {
     owner: EntityId,
     cost: u16,
-    tiles: Arc<[TileCoord]>,
+    patch: Patch,
 }
 
 #[derive(Debug, Default)]
@@ -227,7 +255,7 @@ impl PatchOwners {
                 let winner = winners.entry(claim.patch.key).or_insert_with(|| Winner {
                     owner,
                     cost: claim.cost,
-                    tiles: claim.patch.tiles.clone(),
+                    patch: claim.patch.clone(),
                 });
                 if (claim.cost, owner) < (winner.cost, winner.owner) {
                     winner.owner = owner;
@@ -238,13 +266,14 @@ impl PatchOwners {
 
         let mut tiles = previous.map_or_else(BTreeMap::new, |old| old.tiles.clone());
         let same = |prior: &Winner, next: &Winner| {
-            prior.owner == next.owner && (same_geography || prior.tiles == next.tiles)
+            prior.owner == next.owner
+                && (same_geography || prior.patch.data.tiles == next.patch.data.tiles)
         };
         if let Some(previous) = previous {
             for (key, prior) in &previous.winners {
                 if winners.get(key).is_none_or(|next| !same(prior, next)) {
                     affected.insert(prior.owner);
-                    for &tile in prior.tiles.iter() {
+                    for &tile in &*prior.patch.data.tiles {
                         let key = page(tile, BLOCK_TILES);
                         if let Some(block) = tiles.get_mut(&key) {
                             let block = Arc::make_mut(block);
@@ -263,7 +292,7 @@ impl PatchOwners {
                 .is_none_or(|prior| !same(prior, next))
             {
                 affected.insert(next.owner);
-                for &tile in next.tiles.iter() {
+                for &tile in &*next.patch.data.tiles {
                     let block = tiles
                         .entry(page(tile, BLOCK_TILES))
                         .or_insert_with(|| Arc::new([None; CELLS]));
@@ -283,13 +312,23 @@ impl PatchOwners {
             .iter()
             .filter_map(move |claim| {
                 let winner = self.winners.get(&claim.patch.key)?;
-                (winner.owner == office).then_some(winner.tiles.iter().copied())
+                (winner.owner == office).then_some(winner.patch.data.tiles.iter().copied())
             })
             .flatten()
     }
 
     pub(super) fn owner(&self, tile: TileCoord) -> Option<EntityId> {
         self.tiles.get(&page(tile, BLOCK_TILES))?[slot(tile)]
+    }
+
+    pub(super) fn clearings(&self) -> impl Iterator<Item = (EntityId, &[TileCoord])> + '_ {
+        self.winners.values().flat_map(|winner| {
+            winner
+                .patch
+                .clearings()
+                .iter()
+                .map(|clearing| (winner.owner, clearing.as_ref()))
+        })
     }
 
     /// The owners of the block holding `tile`, for scans that walk a box.

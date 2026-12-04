@@ -1,7 +1,7 @@
 //! Materialize the current ownership raster only when a browser needs it.
-use super::{CHUNK_TILES, Walking, field, page};
+use super::{Walking, field, holes};
 use crate::{GameWorld, OfficeZone, OfficeZoneChunk};
-use aoe_core::{PlayerId, TileCoord};
+use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -18,14 +18,17 @@ impl Walking {
             .patch_owners
             .winning_tiles(office, &active.claims)
             .filter(|&tile| !bounds.contains(tile));
+        let clearings = self
+            .clearings
+            .iter()
+            .flat_map(|rows| rows.iter())
+            .filter_map(|(&tile, &owner)| (owner == office).then_some(tile));
         let mut chunks = BTreeMap::new();
-        for tile in walking.chain(outlying) {
-            let (x, y) = page(tile, CHUNK_TILES);
-            let rows = chunks.entry(TileCoord::new(x, y)).or_insert([0; 32]);
-            rows[tile.y.rem_euclid(CHUNK_TILES) as usize] |= 1 << tile.x.rem_euclid(CHUNK_TILES);
+        for tile in walking.chain(outlying).chain(clearings) {
+            holes::insert(&mut chunks, tile);
         }
         if fill_clearings {
-            super::holes::fill(&mut chunks, |tile| self.owner(tile).is_none());
+            holes::fill(&mut chunks, |tile| self.raw_owner(tile).is_none(), |_| {});
         }
         chunks.into_iter().collect()
     }
