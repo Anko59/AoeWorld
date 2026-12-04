@@ -111,6 +111,10 @@ pub(crate) struct Economy {
     pub(crate) gather_repick_budget: u8,
     /// Replay oracle switch: every gatherer steps every tick (sleep off).
     pub(crate) no_sleep: bool,
+    /// Fish a player's ships from one area could not reach within a search,
+    /// until their tick (`fishing::note_ship_search_limit`). Not saved, like
+    /// gather progress.
+    pub(crate) fish_out_of_reach: BTreeMap<(PlayerId, u64, (i32, i32)), u64>,
     /// Unwatched gatherers bank their trips (`gathering::remote`); off by
     /// default.
     pub(crate) trips: bool,

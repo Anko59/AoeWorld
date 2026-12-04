@@ -126,6 +126,13 @@ impl GameWorld {
         if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip) {
             return Err(EconomyError::WrongUnitKind);
         }
+        // A fish this player's ship could not reach is refused before any
+        // search, for every asker (#1378).
+        if unit.kind == UnitKind::FishingShip
+            && self.fish_out_of_reach(player, node_id, unit.position.tile_floor())
+        {
+            return Err(GameWorldError::Unreachable.into());
+        }
         if !self.economy.gatherers.contains_key(&id)
             && self.economy.gatherers.len() >= self.economy.limits.gatherers
         {

@@ -289,6 +289,7 @@ impl GameWorld {
         let fast = fast.is_some();
         self.reuse_region_endpoint_proof(&mut planner, kind, player);
         let reason = attribution::failure_reason(&result);
+        let search_limit = matches!(result, RoutePlannerPoll::SearchLimit);
         let error = match result {
             RoutePlannerPoll::Path(path) => {
                 self.route_metrics.found(planner.work());
@@ -349,6 +350,9 @@ impl GameWorld {
             self.cache_route(&planner, kind, player, &MovementOutcome::Unreachable);
         }
         self.route_metrics.failed(planner.work());
+        if search_limit && kind.is_naval() {
+            self.note_ship_search_limit(id, from);
+        }
         let unit = &self.units[index];
         self.route_metrics.attribution.failed(
             kind,
