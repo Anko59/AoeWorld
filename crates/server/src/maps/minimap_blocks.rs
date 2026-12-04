@@ -19,7 +19,7 @@ use super::{
     minimap_tile,
 };
 use aoe_core::TileCoord;
-use aoe_map::{EnvironmentPageError, MapChunkGenerator, Provenance, RasterSurface, WaterKind};
+use aoe_map::{EnvironmentPageError, MapChunkGenerator, RasterSurface, WaterKind};
 use std::{
     ops::Range,
     sync::{
@@ -224,7 +224,7 @@ impl Sampler<'_> {
         let surface = self
             .surface(generator, tile)?
             .ok_or(MinimapError::OutsideMap)?;
-        let class = self.drawn_class(generator, tile, surface)?;
+        let class = self.drawn_class(generator, tile, classify(surface))?;
         Ok((class, surface.geographic_height_centimeters))
     }
 
@@ -243,38 +243,25 @@ impl Sampler<'_> {
             .map_err(MinimapError::Page)
     }
 
-    /// The class to draw: rivers count by the width of the nearby centreline.
-    /// Rivers without source geometry keep their tile width.
+    /// Only a wet sample can draw a river. Nearby geometry can establish its
+    /// importance but cannot turn dry ground into water. Procedural rivers
+    /// without source geometry keep their tile width.
     fn drawn_class(
         &self,
         generator: &MapChunkGenerator,
         tile: TileCoord,
-        surface: RasterSurface,
+        class: MinimapClass,
     ) -> Result<MinimapClass, MinimapError> {
-        let class = classify(surface);
-        if !generator.has_river_geometry()
-            || matches!(class, MinimapClass::Ocean | MinimapClass::Lake)
-        {
+        if class != MinimapClass::River || !generator.has_river_geometry() {
             return Ok(class);
         }
         let spacing = self.tiles_per_side.div_ceil(u64::from(self.samples));
         let footprint = (spacing * 181).div_ceil(256) as i32;
-        if class == MinimapClass::River {
-            // Physical water counts only where a drawn river is nearby.
-            let reach = footprint + MINIMAP_WARP_MARGIN_TILES;
-            if self.drawn_river_within(generator, tile, reach)? {
-                return Ok(class);
-            }
-            return self.surrounding_land_class(generator, tile, reach + 2);
+        let reach = footprint + MINIMAP_WARP_MARGIN_TILES;
+        if self.drawn_river_within(generator, tile, reach)? {
+            return Ok(class);
         }
-        // A cited land correction is authoritative at this raster sample.
-        // Ordinary dry sample centres still discover subpixel rivers.
-        let corrected_land = surface.water == WaterKind::None
-            && surface.water_provenance == Provenance::HistoricallyCorrected;
-        if !corrected_land && self.drawn_river_within(generator, tile, footprint)? {
-            return Ok(MinimapClass::River);
-        }
-        Ok(class)
+        self.surrounding_land_class(generator, tile, reach + 2)
     }
 
     fn drawn_river_within(

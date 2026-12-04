@@ -152,7 +152,7 @@ pub(super) fn river_network_fixture(
 }
 
 #[test]
-fn subpixel_source_river_remains_continuous_in_the_minimap() {
+fn a_nearby_source_river_keeps_dry_sample_centres_dry() {
     let generator = river_fixture(false);
     let center = TileCoord::new(66, 1026);
     assert_eq!(
@@ -164,17 +164,19 @@ fn subpixel_source_river_remains_continuous_in_the_minimap() {
         WaterKind::None
     );
     let raster = minimap_raster(&generator, 2048, 60000, 4, &|| false).expect("strategic river");
-    for y in 0..512 {
-        assert_eq!(
-            raster[MINIMAP_HEADER_BYTES + y * 512 + 16] & 15,
-            MinimapClass::River as u8,
-            "row {y}"
-        );
-    }
+    let dry = generator
+        .landscape_point_with_cancel(center, &|| false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        raster[MINIMAP_HEADER_BYTES + 256 * 512 + 16] & 15,
+        classify(&dry) as u8,
+        "nearby river geometry must not colour this dry tile blue"
+    );
 }
 
 #[test]
-fn cited_set_land_reach_is_not_redrawn_by_the_minimap_footprint() {
+fn cited_set_land_reach_stays_dry_in_the_minimap() {
     let generator = river_fixture(true);
     let raster = minimap_raster(&generator, 2048, 60000, 4, &|| false).expect("corrected raster");
     for row in [256, 300, 400, 511] {
@@ -200,11 +202,6 @@ fn cited_set_land_reach_is_not_redrawn_by_the_minimap_footprint() {
             "corrected reach row {row}"
         );
     }
-    assert_eq!(
-        raster[MINIMAP_HEADER_BYTES + 100 * 512 + 16] & 15,
-        MinimapClass::River as u8,
-        "the uncorrected subpixel reach must remain visible"
-    );
 }
 
 pub(super) fn vertical(tile_x: i32, width_tiles: u16) -> aoe_map::RiverSegment {
@@ -239,10 +236,13 @@ fn minimap_draws_rivers_by_importance_not_every_stream() {
         "{water} of {} pixels are water: small streams must not flood the map",
         pixels.len()
     );
+    // The channel straddles the two columns. Its warped banks may leave
+    // either sample dry, but the main river continues through every row.
     for row in 0..512 {
-        assert_eq!(
-            pixels[row * 512 + 250] & 15,
-            MinimapClass::River as u8,
+        assert!(
+            [249, 250]
+                .iter()
+                .any(|column| pixels[row * 512 + column] & 15 == MinimapClass::River as u8),
             "main river, row {row}"
         );
     }
