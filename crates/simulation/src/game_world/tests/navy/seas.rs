@@ -128,3 +128,25 @@ fn a_ship_is_refused_a_route_between_two_large_seas_without_a_search() {
     let north = TileCoord::new(west.x, 30);
     assert!(!world.naval_route_disconnected(west, north));
 }
+
+/// Two seas meeting at one corner: (127, 127) and (128, 128) touch, both
+/// orthogonal neighbours of the step are land.
+fn corner_seas(x: u16, y: u16) -> bool {
+    (x < 128 && y < 128) || (x >= 128 && y >= 128)
+}
+
+/// A ship never steps diagonally between two land corners, so the water
+/// regions must not join two seas there: on the owner's Asia game ships
+/// flooded about 4.75M tiles for goals the regions called reachable (#1378).
+#[test]
+fn seas_meeting_only_at_a_corner_are_two_bodies_of_water() {
+    let mut world = water_world(corner_seas);
+    let (north_west, south_east) = (TileCoord::new(60, 60), TileCoord::new(190, 190));
+    assert_wet(&world, &[north_west, south_east]);
+    assert!(world.naval_route_disconnected(north_west, south_east));
+    assert!(world.naval_route_disconnected(south_east, north_west));
+    let boat = ship(&mut world, UnitKind::FishingShip, north_west, 0);
+    let before = searches(&world);
+    assert!(world.issue_task_move(boat, at(south_east)).is_err());
+    assert_eq!(searches(&world), before, "the region layer answers alone");
+}
