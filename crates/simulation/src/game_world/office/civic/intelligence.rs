@@ -25,25 +25,25 @@ impl GameWorld {
         report: &mut OfficeReport,
         actions: &mut Vec<Action>,
     ) {
-        if goal == CivicGoal::Watchtower {
-            if let Some(site) = self.outpost_site(office, at) {
-                if let Some(outpost) = self
-                    .building_at_for(office.player, site)
-                    .and_then(|id| self.building(id))
-                {
-                    report.progress = u32::from(outpost.progress_permille());
-                    if outpost.is_complete() {
-                        self.survey_intelligence(
-                            office,
-                            center(outpost.footprint),
-                            self.team_building_sight(outpost.player, outpost.kind, outpost.los),
-                            report,
-                        );
-                        return;
-                    }
-                } else {
-                    actions.push(Action::Build(BuildingKind::Outpost, site));
+        if goal == CivicGoal::Watchtower
+            && let Some(site) = self.outpost_site(office, at)
+        {
+            if let Some(outpost) = self
+                .building_at_for(office.player, site)
+                .and_then(|id| self.building(id))
+            {
+                report.progress = u32::from(outpost.progress_permille());
+                if outpost.is_complete() {
+                    self.survey_intelligence(
+                        office,
+                        center(outpost.footprint),
+                        self.team_building_sight(outpost.player, outpost.kind, outpost.los),
+                        report,
+                    );
+                    return;
                 }
+            } else {
+                actions.push(Action::Build(BuildingKind::Outpost, site));
             }
         }
         Self::retain_watch_report(office, report);
