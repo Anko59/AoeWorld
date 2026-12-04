@@ -2,11 +2,41 @@ use super::*;
 
 impl GameWorld {
     pub(super) fn civic_guard(&self, office: &Office, at: TileCoord) -> Option<EntityId> {
-        self.civic_unit(office, at, |unit| {
-            unit.kind == UnitKind::General
-                && self.office_held_by(OfficeRank::General, unit.id).is_some()
-                && !self.general_has_owner_order(*unit)
-        })
+        self.civic_unit(office, at, |unit| self.civic_general_available(*unit))
+    }
+
+    pub(super) fn civic_general_available(&self, unit: crate::GameUnit) -> bool {
+        unit.kind == UnitKind::General
+            && self
+                .office_held_by(OfficeRank::General, unit.id)
+                .is_some_and(|office| {
+                    !matches!(
+                        office.direct_intent(self.tick.0).map(|intent| intent.goal),
+                        Some(Goal::Army(ArmyGoal::Hold))
+                    ) && !self.general_has_owner_order(unit)
+                })
+    }
+
+    pub(super) fn civic_frontier_crossing(
+        &self,
+        player: PlayerId,
+        territory: Territory,
+    ) -> Option<TileCoord> {
+        let town = self.building_at(territory.seat)?;
+        let prefect = self.office(OfficeId::new(town, OfficeRank::Prefect))?;
+        if prefect.player != player || prefect.holder.is_none() {
+            return None;
+        }
+        self.economy
+            .provinces
+            .crossings(territory.province?)
+            .iter()
+            .map(|&(_, crossing)| crossing.from)
+            .filter(|&tile| {
+                self.visibility(player, tile) != TileVisibility::Unexplored
+                    && self.tile_passable(tile)
+            })
+            .min_by_key(|&tile| (distance(territory.seat, tile), tile))
     }
 
     pub(super) fn plan_pioneer(
@@ -47,7 +77,15 @@ impl GameWorld {
             });
         let Some(town) = town else {
             self.observe_contacts(player, at, report);
-            if self.visibility(player, at) != TileVisibility::Unexplored {
+            let threat = report
+                .threat
+                .filter(|threat| {
+                    self.tick.0.saturating_sub(threat.seen) < u64::from(self.config.tick_hz) * 5
+                })
+                .or_else(|| self.civic_fresh_threat(player, at));
+            if self.visibility(player, at) != TileVisibility::Unexplored
+                && self.prepare_settler_escort(office, at, threat, actions)
+            {
                 actions.push(Action::Build(BuildingKind::TownCenter, at));
             }
             report.needs = 1;
@@ -75,9 +113,50 @@ impl GameWorld {
             }
             return;
         }
-        if goal == CivicGoal::Develop {
+        if matches!(goal, CivicGoal::Annex | CivicGoal::Develop) {
             self.plan_frontier(office, &town, report, actions);
         }
+    }
+
+    /// Direct the nearest available army to cover the work site from outside
+    /// the foundation. A sighted threat calls for an escort before dispatch.
+    fn prepare_settler_escort(
+        &self,
+        office: &Office,
+        site: TileCoord,
+        threat: Option<OfficeThreat>,
+        actions: &mut Vec<Action>,
+    ) -> bool {
+        let Some(general) = self.civic_guard(office, site).and_then(|id| self.unit(id)) else {
+            return threat.is_none();
+        };
+        let here = general.position.tile_floor();
+        let toward = threat.map_or(here, |threat| threat.at);
+        let cover = TileCoord::new(
+            site.x + 5 * (toward.x - site.x).signum(),
+            site.y + 5 * (toward.y - site.y).signum(),
+        );
+        let cover = [
+            cover,
+            TileCoord::new(site.x - 5, site.y),
+            TileCoord::new(site.x, site.y - 5),
+            TileCoord::new(site.x + 5, site.y),
+            TileCoord::new(site.x, site.y + 5),
+        ]
+        .into_iter()
+        .find(|&tile| {
+            tile != site
+                && self
+                    .economy
+                    .provinces
+                    .contains(office.territory.province, tile)
+                && self.visibility(office.player, tile) != TileVisibility::Unexplored
+                && self.tile_passable(tile)
+        });
+        if let Some(cover) = cover {
+            actions.push(Action::AskArmy(general.id, cover));
+        }
+        threat.is_none() || distance(here, site) <= 64
     }
 
     fn plan_frontier(
@@ -130,7 +209,7 @@ impl GameWorld {
         }
     }
 
-    fn frontier_site(
+    pub(super) fn frontier_site(
         &self,
         player: PlayerId,
         province: Option<u64>,

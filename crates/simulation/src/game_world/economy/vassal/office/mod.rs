@@ -131,9 +131,9 @@ impl GameWorld {
         let mut report = OfficeReport {
             tick: now,
             progress: u32::from(status.completed),
-            alert,
             ..Default::default()
         };
+        report.set_alert(alert);
         for soldier in domain
             .soldiers
             .iter()

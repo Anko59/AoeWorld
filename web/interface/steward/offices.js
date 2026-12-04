@@ -11,6 +11,7 @@ const goals = [
   ['Scout', 'Scout a province'],
   ['Watch', 'Watch a border'],
   ['Watchtower', 'Build an Outpost'],
+  ['Balance', 'Balance healing, conversion and relics'],
 ];
 const display = {
   RangerCaptain: 'Ranger captain',
@@ -36,18 +37,19 @@ function card(office, hz) {
   const title = document.createElement('h3');
   title.textContent = display[office.rank] ?? office.rank;
   const details = document.createElement('dl');
-  const { territory, intent, report } = office;
+  const { territory, intent, report, alert } = office;
   const site = `${territory.seat.x}, ${territory.seat.y}`;
   const place = office.receiver === 'Realm' ? `Realm · ${site}`
     : territory.province == null ? site : `Province ${territory.province} · ${site}`;
   const goal = intent?.goal.Civic;
+  const survey = report?.notice?.Intelligence?.report;
   let latest = 'Awaiting first report';
   if (report) {
     latest = `${Math.floor(report.tick / hz)}s · ${report.strength} assigned · ${report.working} working`;
     if (goal === 'Relics') latest += ` · ${report.progress} relics stored`;
     else if (report.progress) latest += ` · ${Math.min(100, Math.floor(report.progress / 10))}% complete`;
     if (report.needs) latest += ' · Needs staff or construction';
-    if (report.alert) latest += ` · ${display[report.alert] ?? report.alert}`;
+    if (alert) latest += ` · ${display[alert] ?? alert}`;
   }
   details.append(
     ...row('Holder', office.holder == null ? 'Vacant' : `${display[office.holder_kind] ?? office.holder_kind ?? 'Entity'} #${office.holder}`),
@@ -55,6 +57,12 @@ function card(office, hz) {
     ...row('Intent', intent ? `${labels[goal]} · ${intent.at.x}, ${intent.at.y}` : 'None'),
     ...row('Last report', latest),
   );
+  if (office.chaplain_for != null) {
+    details.append(...row('Chaplain duty', `Heal General #${office.chaplain_for}`));
+  }
+  if (survey?.discoveries.length) {
+    details.append(...row('Survey', `${survey.discoveries.length} sites observed`));
+  }
   if (report?.threat) {
     const { at, seen } = report.threat;
     details.append(...row('Enemy sighting', `${at.x}, ${at.y} · seen at ${Math.floor(seen / hz)}s`));
@@ -92,10 +100,13 @@ export function initCivicOffices() {
   let addresses = new Map();
   const refreshOrders = () => {
     const rank = addresses.get(receiver.value)?.rank;
-    const [first, end] = [[0, 3], [3, 7], [7, rank === 'Outrider' ? 9 : 10]][ranks.findIndex(track => track.includes(rank))]
-      ?? [0, goals.length];
+    const orders = [
+      [0, 1, 2],
+      rank === 'Abbot' ? [3, 4, 5, 6] : [3, 4, 5, 6, 10],
+      rank === 'Outrider' ? [7, 8] : [7, 8, 9],
+    ][ranks.findIndex(track => track.includes(rank))] ?? goals.map((_, index) => index);
     const previous = select.value;
-    select.replaceChildren(...goals.slice(first, end).map(([, label], i) => new Option(label, String(i + first))));
+    select.replaceChildren(...orders.map(index => new Option(goals[index][1], String(index))));
     if ([...select.options].some(option => option.value === previous)) select.value = previous;
   };
   const refreshReceivers = offices => {

@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) enum Action {
     Delegate(OfficeId, Territory, EntityId, Intent),
+    Lend(OfficeId, Intent),
     Build(BuildingKind, TileCoord),
     Train(EntityId, UnitKind),
     Garrison(EntityId, EntityId),
@@ -63,6 +64,13 @@ impl GameWorld {
                         .wake_civic_office(child, self.tick.0 + 1);
                 }
             }
+            Action::Lend(abbot, request) => {
+                if self.economy.offices.send(id, abbot, request) {
+                    self.economy
+                        .offices
+                        .wake_civic_office(abbot, self.tick.0 + 1);
+                }
+            }
             Action::Build(kind, at) => {
                 self.civic_build(id, player, kind, at);
             }
@@ -112,7 +120,7 @@ impl GameWorld {
             }
             Action::AskArmy(general, at) => {
                 if self.unit(general).is_some_and(|unit| {
-                    unit.player == player && unit.hp > 0 && !self.general_has_owner_order(unit)
+                    unit.player == player && unit.hp > 0 && self.civic_general_available(unit)
                 }) && let Ok(at) = WorldPosition::from_tile_center(at)
                 {
                     self.general_march(general, at);

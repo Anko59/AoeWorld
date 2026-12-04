@@ -245,14 +245,15 @@ impl GameWorld {
             let previous = self
                 .office(id)
                 .and_then(|office| office.last_report.as_ref());
-            report.alert =
-                if threat.is_some() && previous.is_none_or(|report| report.threat.is_none()) {
-                    Some(OfficeAlert::Attacked)
-                } else if self.movement_failure(unit.id).is_some() && army.destination.is_some() {
-                    Some(OfficeAlert::IntentImpossible)
-                } else {
-                    None
-                };
+            let alert = if threat.is_some() && previous.is_none_or(|report| report.threat.is_none())
+            {
+                Some(OfficeAlert::Attacked)
+            } else if self.movement_failure(unit.id).is_some() && army.destination.is_some() {
+                Some(OfficeAlert::IntentImpossible)
+            } else {
+                None
+            };
+            report.set_alert(alert);
             report.threat = threat.map(|at| OfficeThreat { at, seen: now });
             report.progress = report.strength - report.working;
             self.economy.offices.report(id, report);
@@ -309,9 +310,26 @@ impl GameWorld {
 
     fn relay_army_reports(&mut self, rank: OfficeRank, now: u64) {
         let ids = self.economy.offices.due(rank, now);
-        let reports = map_due(&ids, |&id| self.economy.offices.aggregate(id, now));
-        for (id, report) in ids.into_iter().zip(reports) {
+        let reports = map_due(&ids, |&id| {
+            let mut report = self.economy.offices.aggregate(id, now);
+            if rank == OfficeRank::General
+                && let Some(office) = self.office(id)
+                && let Some(threat) = self.civic_fresh_threat(office.player, office.territory.seat)
+                && report.threat.is_none_or(|own| threat.seen > own.seen)
+            {
+                report.threat = Some(threat);
+            }
+            let request = (rank == OfficeRank::General
+                && self.economy.offices.has_rank(OfficeRank::Bishop))
+            .then(|| self.plan_chaplain_request(id))
+            .flatten();
+            (report, request)
+        });
+        for (id, (report, request)) in ids.into_iter().zip(reports) {
             self.economy.offices.report(id, report);
+            if let Some((bishop, request)) = request {
+                self.send_chaplain_request(bishop, request);
+            }
         }
     }
 }

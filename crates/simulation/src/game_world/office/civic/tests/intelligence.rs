@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn an_outrider_keeps_watch_instead_of_charging_a_visible_enemy() {
+    let (mut world, home) = realm();
+    let watch = TileCoord::new(47, 42);
+    let at = |tile| WorldPosition::from_tile_center(tile).unwrap();
+    let player = PlayerId(0);
+    let enemy = PlayerId(1);
+    let scout = world
+        .spawn_kind(player, UnitKind::Scout, at(watch))
+        .unwrap();
+    world
+        .issue_civic_order(player, home, CivicGoal::Watch, watch)
+        .unwrap();
+    for _ in 0..world.config().tick_hz {
+        world.advance();
+    }
+    let hostile = world
+        .spawn_kind(enemy, UnitKind::Knight, at(TileCoord::new(50, 42)))
+        .unwrap();
+    world
+        .issue_stance(enemy, &[hostile], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    for _ in 0..world.config().tick_hz * 3 {
+        world.advance();
+    }
+    assert_eq!(world.unit(scout).unwrap().position.tile_floor(), watch);
+    assert!(world.unit(scout).unwrap().attack_target.is_none());
+    assert!(
+        world
+            .civic_intelligence(player, TileRect::from_xywh(40, 35, 18, 18))
+            .contacts
+            .len()
+            == 1
+    );
+}
+
+#[test]
 fn an_intelligence_order_never_reports_an_unseen_army() {
     let (mut world, home) = realm();
     let player = PlayerId(0);
@@ -67,6 +103,114 @@ fn a_border_watch_reports_a_visible_enemy_settlement() {
 }
 
 #[test]
+fn a_watch_shares_counted_armies_and_towns_seen_by_its_scout() {
+    let (mut world, home) = realm();
+    let player = PlayerId(0);
+    let enemy = PlayerId(1);
+    let watch = TileCoord::new(47, 42);
+    let close_town = TileRect::from_xywh(49, 41, 4, 4);
+    let remote_town = TileRect::from_xywh(66, 42, 4, 4);
+    world.set_fog_disabled(false);
+    for town in [close_town, remote_town] {
+        world
+            .insert_building(enemy, BuildingKind::TownCenter, town, true)
+            .unwrap();
+    }
+    let pos = |at| WorldPosition::from_tile_center(at).unwrap();
+    let scout = world
+        .spawn_kind(player, UnitKind::Scout, pos(watch))
+        .unwrap();
+    let armies = [TileCoord::new(46, 42), TileCoord::new(46, 43)]
+        .map(|at| world.spawn_kind(enemy, UnitKind::Knight, pos(at)).unwrap());
+    world
+        .issue_stance(player, &[scout], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    world
+        .issue_stance(enemy, &armies, aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    world
+        .spawn_kind(player, UnitKind::Scout, pos(TileCoord::new(64, 42)))
+        .unwrap();
+    assert_eq!(
+        world.visibility(player, remote_town.min),
+        TileVisibility::Visible
+    );
+
+    world
+        .issue_civic_order(player, home, CivicGoal::Watch, watch)
+        .unwrap();
+    for _ in 0..world.config().tick_hz * 6 {
+        world.advance();
+    }
+    let area = TileRect::from_xywh(0, 0, 96, 96);
+    let contacts = world.civic_intelligence(player, area).contacts;
+    assert_eq!(contacts.len(), 2);
+    assert!(contacts.iter().any(|contact| {
+        contact.kind == IntelContactKind::Army && contact.player == enemy && contact.size == 2
+    }));
+    assert!(contacts.iter().any(|contact| {
+        contact.kind == IntelContactKind::Town && close_town.contains(contact.at)
+    }));
+    assert!(contacts.iter().all(|contact| contact.seen <= world.tick.0));
+    assert!(world.civic_intelligence(enemy, area).contacts.is_empty());
+}
+
+#[test]
+fn an_outrider_records_nearby_relics_and_seen_land_for_a_settlement() {
+    let (mut world, _) = GameWorld::relic_demo(Seed(13)).unwrap();
+    let player = PlayerId(0);
+    let home = world
+        .insert_building(
+            player,
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(57, 57, 4, 4),
+            true,
+        )
+        .unwrap();
+    let (relic, location) = world.ground_relics().next().unwrap();
+    let at = location.tile_floor();
+    let scout = TileCoord::new(at.x - 3, at.y);
+    world
+        .spawn_kind(
+            player,
+            UnitKind::Scout,
+            WorldPosition::from_tile_center(scout).unwrap(),
+        )
+        .unwrap();
+    world
+        .issue_civic_order(player, home, CivicGoal::Watch, scout)
+        .unwrap();
+    for _ in 0..world.config().tick_hz * 6 {
+        world.advance();
+    }
+    let area = TileRect::from_xywh(at.x - 8, at.y - 8, 17, 17);
+    let intel = world.civic_intelligence(player, area);
+    assert!(
+        intel
+            .discoveries
+            .iter()
+            .any(|d| d.kind == IntelDiscoveryKind::Relic(relic) && d.at == at)
+    );
+    let surveyed = intel
+        .discoveries
+        .iter()
+        .find(|d| d.kind == IntelDiscoveryKind::Settlement)
+        .unwrap();
+    let order = world
+        .issue_civic_order(player, home, CivicGoal::Settle, at)
+        .unwrap();
+    assert_eq!(
+        world
+            .office(order)
+            .unwrap()
+            .intent(world.tick.0)
+            .unwrap()
+            .at,
+        surveyed.at
+    );
+}
+
+#[test]
 fn an_outrider_withdraws_from_a_visible_attacker() {
     let (mut world, home) = realm();
     let player = PlayerId(0);
@@ -114,7 +258,7 @@ fn an_outrider_withdraws_from_a_visible_attacker() {
     assert!(world.unit(scout).unwrap().position.tile_floor().x <= position.tile_floor().x);
     let office = world.office_held_by(OfficeRank::Outrider, scout).unwrap();
     assert_eq!(
-        office.last_report.as_ref().unwrap().alert,
+        office.last_report.as_ref().unwrap().alert(),
         Some(OfficeAlert::Attacked)
     );
     assert!(

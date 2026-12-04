@@ -50,10 +50,60 @@ test("the headquarters shows each office and sends a ruler's selected intent", a
   expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual([
     9, 42, 37, 0, 0, 0,
   ]);
+  await panel.getByLabel("Order").selectOption({
+    label: "Balance healing, conversion and relics",
+  });
+  await panel.getByRole("button", { name: "Give order" }).click();
+  expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual([
+    10, 42, 37, 0, 0, 0,
+  ]);
   await panel.getByLabel("Office").selectOption({ label: "Outrider · 21, 25" });
   await panel.getByLabel("Order").selectOption({ label: "Watch a border" });
   await panel.getByRole("button", { name: "Give order" }).click();
   expect(await page.evaluate(() => Reflect.get(window, "officeOrder"))).toEqual([
     8, 42, 37, 2, 21, 25,
   ]);
+});
+
+test("the far view shows authorized office sightings with size and age", async ({
+  page,
+}) => {
+  await page.route("**/intelligence-map-fixture", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<canvas id="map" width="800" height="500"></canvas>',
+    }),
+  );
+  await page.route("**/match/intelligence?*", (route) => {
+    expect(route.request().headers()["x-aoeworld-controller-token"]).toBe(
+      "local-test-seat",
+    );
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("x")).toBe("40");
+    return route.fulfill({
+      json: {
+        tick: 200,
+        hz: 20,
+        contacts: [
+          { kind: "Army", player: 1, size: 12, at: { x: 41, y: 29 }, seen: 160 },
+          { kind: "Town", player: 1, size: 1, at: { x: 33, y: 23 }, seen: 120 },
+        ],
+      },
+    });
+  });
+  await page.goto("/intelligence-map-fixture");
+  await page.evaluate(async () => {
+    localStorage.setItem("aoeworld.resume-token", "local-test-seat");
+    const path = "/navigation/landscape/intelligence.js";
+    const { initIntelligence } = await import(path);
+    const intel = initIntelligence(() => {});
+    await intel.poll([120, 120, 40, 35, 800, 500, 0.03, 1]);
+    const canvas = document.getElementById("map") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Missing map canvas");
+    intel.draw(ctx, ([x, y]: [number, number]) => [x * 9, y * 9], 800, 500, 1);
+  });
+  const sightings = page.getByRole("region", { name: "Intelligence sightings" });
+  await expect(sightings.getByText("Army · 12 · seen 2s ago")).toBeVisible();
+  await expect(sightings.getByText("Town · seen 4s ago")).toBeVisible();
 });

@@ -102,7 +102,9 @@ pub(in crate::game_score) struct Sample {
     pub vassal_forest_clearing_tiles: u64,
     pub expansion_towns: u64,
     pub church_relics: u64,
+    pub church_chaplains: u64,
     pub intelligence_watches: u64,
+    pub intelligence_contacts: u64,
     /// What the watch at the choke counts, in the staged scenarios; `None` elsewhere.
     pub choke: Option<ChokeTotals>,
     /// The necks of the map watched, in a game played from a stage; `None` elsewhere.
@@ -183,7 +185,9 @@ pub(in crate::game_score) fn capture(
         vassal_forest_clearing_tiles: world.vassal_forest_clearing_tiles(),
         expansion_towns: civic.expansion_towns,
         church_relics: civic.church_relics,
+        church_chaplains: civic.church_chaplains,
         intelligence_watches: civic.intelligence_watches,
+        intelligence_contacts: civic.intelligence_contacts,
         choke: None,
         necks_watched: None,
         resident_mib: memory()["rss_mib"].as_u64().unwrap_or(0),

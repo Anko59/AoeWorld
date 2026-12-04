@@ -65,7 +65,7 @@ impl GameWorld {
         }
         report.needs = home.cap().saturating_sub(report.strength as usize) as u32;
         let food = matches!(home.status.wait, StewardWait::Food);
-        report.alert = food.then_some(OfficeAlert::IntentImpossible);
+        report.set_alert(food.then_some(OfficeAlert::IntentImpossible));
         report.stock = self.player_economy(home.player).map(|p| p.stockpile);
         let Some(office) = self.economy.offices.held_by(OfficeRank::Prefect, id) else {
             return;

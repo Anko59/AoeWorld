@@ -120,17 +120,53 @@ impl GameWorld {
         goal: CivicGoal,
         at: TileCoord,
     ) -> Option<TileCoord> {
-        let at = if goal == CivicGoal::Annex {
+        let mut at = if goal == CivicGoal::Annex {
             self.economy
                 .provinces
                 .seat(self.economy.provinces.at(at)?)?
         } else {
             at
         };
-        ((0..self.config.width_tiles).contains(&at.x)
-            && (0..self.config.height_tiles).contains(&at.y)
-            && (matches!(goal, CivicGoal::Scout | CivicGoal::Watch)
-                || self.visibility(player, at) != TileVisibility::Unexplored))
+        if !(0..self.config.width_tiles).contains(&at.x)
+            || !(0..self.config.height_tiles).contains(&at.y)
+        {
+            return None;
+        }
+        let owned_town = self
+            .building_at(at)
+            .and_then(|id| self.building(id))
+            .is_some_and(|town| {
+                town.player == player && town.hp > 0 && town.kind == BuildingKind::TownCenter
+            });
+        let town_order = matches!(goal, CivicGoal::Settle | CivicGoal::Annex);
+        if town_order
+            && !owned_town
+            && (self.visibility(player, at) == TileVisibility::Unexplored
+                || self
+                    .validate_building_placement(player, BuildingKind::TownCenter, at)
+                    .is_err())
+        {
+            let province = self.economy.provinces.at(at);
+            let surveyed = self
+                .civic_local_intelligence(player, at)
+                .discoveries
+                .into_iter()
+                .filter(|site| site.kind == IntelDiscoveryKind::Settlement)
+                .filter(|site| self.economy.provinces.contains(province, site.at))
+                .min_by_key(|site| (distance(site.at, at), site.at))
+                .map(|site| site.at);
+            at = surveyed
+                .or_else(|| {
+                    if goal == CivicGoal::Annex {
+                        self.frontier_site(player, province, BuildingKind::TownCenter, at)
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(at);
+        }
+        (matches!(goal, CivicGoal::Scout | CivicGoal::Watch)
+            || self.visibility(player, at) != TileVisibility::Unexplored)
             .then_some(at)
     }
 }

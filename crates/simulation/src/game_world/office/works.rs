@@ -29,7 +29,7 @@ impl OfficeId {
 
 impl Office {
     pub fn works_order(&self, tick: u64) -> Option<Intent> {
-        [self.direct[1], self.works_request, self.delegated[1]]
+        [self.direct[1], self.standing_request, self.delegated[1]]
             .into_iter()
             .flatten()
             .find(|intent| matches!(intent.goal, Goal::WorksOrder(_)) && active(*intent, tick))
@@ -55,16 +55,16 @@ impl Offices {
         let Some(office) = self.records.get_mut(&id) else {
             return false;
         };
-        if office.works_request == Some(request) {
+        if office.standing_request == Some(request) {
             return true;
         }
         if office
-            .works_request
+            .standing_request
             .is_some_and(|prior| active(prior, now) && prior.priority >= request.priority)
         {
             return false;
         }
-        office.works_request = Some(request);
+        office.standing_request = Some(request);
         true
     }
 
@@ -87,8 +87,8 @@ impl Offices {
         if let Some(office) = self.records.get_mut(&id) {
             if office.direct[1] == Some(finished) {
                 office.direct[1] = None;
-            } else if office.works_request == Some(finished) {
-                office.works_request = None;
+            } else if office.standing_request == Some(finished) {
+                office.standing_request = None;
             }
         }
     }

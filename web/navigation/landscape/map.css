@@ -29,3 +29,6 @@ html:is([data-lod=map],[data-lod=markers]):has(#selection:not([data-count="0"]))
 #last-seen-units li { display:flex; justify-content:space-between; gap:8px; font-size:12px; line-height:19px; }
 #last-seen-units strong { font-variant-numeric:tabular-nums; color:#ffe5a2; }
 #last-seen-units p { margin-top:3px; color:#e3cda0; font-size:11px; }
+#civic-intelligence-map { position:fixed; z-index:2; right:214px; bottom:calc(var(--bottom) + 12px); min-width:190px; padding:8px 10px; pointer-events:none; }
+#civic-intelligence-title { margin:0; color:#f4dba3; font-size:13px; }
+#civic-intelligence-map ul { margin:4px 0 0; padding:0; list-style:none; font-size:12px; line-height:19px; }

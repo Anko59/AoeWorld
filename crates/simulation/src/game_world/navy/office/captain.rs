@@ -1,5 +1,8 @@
 use super::*;
-use crate::{GameUnit, OfficeAlert, OfficeThreat, TileVisibility};
+use crate::{
+    GameUnit, IntelContact, IntelContactKind, IntelReport, OfficeAlert, OfficeThreat,
+    TileVisibility,
+};
 use aoe_core::TileRect;
 
 pub(super) struct Turn {
@@ -19,8 +22,18 @@ impl GameWorld {
         let previous = office.last_report.as_ref();
         let second = u64::from(self.config.tick_hz);
         let survey = tick % second == u64::from(ship.id.0) % second || previous.is_none();
+        let mut sights = matches!(
+            intent.map(|intent| intent.goal),
+            Some(Goal::Navy(NavyGoal::Scout { .. }))
+        )
+        .then(|| {
+            previous
+                .and_then(OfficeReport::intelligence)
+                .cloned()
+                .unwrap_or_default()
+        });
         let threat = if survey {
-            self.nearby_navy_threat(ship)
+            self.nearby_navy_threat(ship, sights.as_mut())
                 .or_else(|| previous.and_then(|report| report.threat))
         } else {
             previous.and_then(|report| report.threat)
@@ -30,6 +43,9 @@ impl GameWorld {
             threat,
             ..OfficeReport::default()
         };
+        if let Some(sights) = sights {
+            report.set_intelligence(sights);
+        }
         report.include(ship);
         report.needs = u32::from(ship.max_hp - ship.hp);
         if threat.is_some_and(|seen| seen.seen == tick)
@@ -37,7 +53,7 @@ impl GameWorld {
                 .and_then(|report| report.threat)
                 .is_none_or(|last| tick.saturating_sub(last.seen) > second)
         {
-            report.alert = Some(OfficeAlert::Attacked);
+            report.set_alert(Some(OfficeAlert::Attacked));
         }
         let dock = office
             .parent
@@ -131,7 +147,11 @@ impl GameWorld {
         }
     }
 
-    fn nearby_navy_threat(&self, ship: GameUnit) -> Option<OfficeThreat> {
+    fn nearby_navy_threat(
+        &self,
+        ship: GameUnit,
+        mut sights: Option<&mut IntelReport>,
+    ) -> Option<OfficeThreat> {
         let (player, center, sight) = self.unit_observer(&ship)?;
         let reach = i32::from(sight);
         let sight_squared = u64::from(sight).pow(2);
@@ -146,6 +166,8 @@ impl GameWorld {
             2 * reach + 1,
         )
         .clamp(self.config.width_tiles, self.config.height_tiles);
+        let mut fresh = BTreeMap::<_, IntelContact>::new();
+        let seen = self.tick.0;
         let mut closest = None;
         self.visit_units_in_rect(area, |target| {
             let tile = target.position.tile_floor();
@@ -158,28 +180,60 @@ impl GameWorld {
                 if closest.is_none_or(|prior| key < prior) {
                     closest = Some(key);
                 }
+                if sights.is_some() {
+                    let contact = IntelContact {
+                        kind: IntelContactKind::Fleet,
+                        player: target.player,
+                        at: tile,
+                        size: 0,
+                        seen,
+                    };
+                    let group = fresh.entry(contact.key()).or_insert(contact);
+                    group.at = group.at.min(tile);
+                    group.size = group.size.saturating_add(1);
+                }
             }
         });
-        let at = closest.map(|(_, _, tile)| tile).or_else(|| {
-            if !self.enemy_buildings_near(area, player) {
-                return None;
-            }
-            (area.min.y..area.max.y)
-                .flat_map(|y| (area.min.x..area.max.x).map(move |x| TileCoord::new(x, y)))
-                .filter(|&tile| sees(tile))
-                .filter_map(|tile| self.building(self.building_at_tile(tile)?))
-                .filter(|dock| {
-                    dock.hp > 0
-                        && dock.kind == BuildingKind::Dock
-                        && self.is_enemy(player, dock.player)
-                })
-                .min_by_key(|dock| (distance_squared(center, dock.footprint.min), dock.id))
-                .map(|dock| dock.footprint.min)
-        })?;
-        Some(OfficeThreat {
-            at,
-            seen: self.tick.0,
-        })
+        let dock =
+            if (closest.is_none() || sights.is_some()) && self.enemy_buildings_near(area, player) {
+                (area.min.y..area.max.y)
+                    .flat_map(|y| (area.min.x..area.max.x).map(move |x| TileCoord::new(x, y)))
+                    .filter(|&tile| sees(tile))
+                    .filter_map(|tile| self.building(self.building_at_tile(tile)?))
+                    .filter(|dock| {
+                        dock.hp > 0
+                            && dock.kind == BuildingKind::Dock
+                            && self.is_enemy(player, dock.player)
+                    })
+                    .inspect(|dock| {
+                        if sights.is_some() {
+                            let contact = IntelContact {
+                                kind: IntelContactKind::Dock,
+                                player: dock.player,
+                                at: dock.footprint.min,
+                                size: 1,
+                                seen,
+                            };
+                            fresh.insert(contact.key(), contact);
+                        }
+                    })
+                    .min_by_key(|dock| (distance_squared(center, dock.footprint.min), dock.id))
+                    .map(|dock| dock.footprint.min)
+            } else {
+                None
+            };
+        if let Some(sights) = sights.take() {
+            let oldest = seen.saturating_sub(u64::from(self.config.tick_hz) * 120);
+            sights
+                .contacts
+                .retain(|contact| contact.seen >= oldest && !sees(contact.at));
+            sights.contacts.extend(fresh.into_values());
+            sights.combine_sightings();
+        }
+        closest
+            .map(|(_, _, tile)| tile)
+            .or(dock)
+            .map(|at| OfficeThreat { at, seen })
     }
 
     fn patrol_navy_zone(

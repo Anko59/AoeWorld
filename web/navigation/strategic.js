@@ -13,6 +13,7 @@ import { artReady, kindSprite } from '/interface/ui-art.js';
 import { onNativeCatalog, unitKind } from '/interface/menu/catalog.js';
 import { initResourceMarkers } from '/navigation/landscape/resources.js';
 import { initProvinces } from '/navigation/landscape/provinces.js';
+import { initIntelligence } from '/navigation/landscape/intelligence.js';
 import { createSpace, observeHud } from '/navigation/landscape/space.js';
 import { installSprites, onSprites } from '/navigation/landscape/sprites.js';
 
@@ -60,6 +61,7 @@ export function initStrategic(fog, actors) {
     if (lastState) frame(lastState);
   };
   const provinces = initProvinces(layerChanged);
+  const intelligence = initIntelligence(layerChanged);
   const layers = initLayers(() => {
     if (layers.enabled.provinces) void provinces.retry();
     layerChanged();
@@ -81,6 +83,7 @@ export function initStrategic(fog, actors) {
     const lod = ['sprites', 'markers', 'map'][level];
     showControls(!!level);
     if (level && layers.enabled.provinces) void provinces.load();
+    if (level && layers.enabled.threats) void intelligence.poll(state);
     reveal.show(drawing, state);
     if (scene.dataset.lod !== lod) {
       scene.dataset.lod = lod;
@@ -155,7 +158,12 @@ export function initStrategic(fog, actors) {
     const showProvinces = !!level && layers.enabled.provinces;
     canvas.dataset.provinceBorders = String(showProvinces ? provinces.borders(context, state, scale) : 0);
     const showThreats = level && layers.enabled.threats;
-    if (!showThreats) contacts.hide();
+    if (!showThreats) {
+      contacts.hide();
+      intelligence.hide();
+    } else {
+      intelligence.draw(context, project, width, height, scale);
+    }
     canvas.dataset.threats = String(showThreats ? contacts.draw(context, project, width, height, scale) : 0);
     if (remapResources) resourceMarkers.update(state, scale, project, fog, resources, resourceSource, camera, now);
     const forests = layers.enabled.resources ? resourceMarkers.drawForests(context, project, scale, width, height) : 0;
@@ -209,6 +217,7 @@ export function initStrategic(fog, actors) {
     if (!label.hidden) label.hidden = true;
     showControls(false);
     contacts.hide();
+    intelligence.hide();
     reveal.show(false);
     if (canvas.width !== 1) canvas.width = canvas.height = 1;
     canvas.dataset.workingBytes = '4';
@@ -270,6 +279,7 @@ export function initStrategic(fog, actors) {
       cockpit.reset(); reveal.reset();
       settlements.reset(); holdingsLayer.reset(); unitGroups.reset();
       tokens.resetZones(); tokens.update([], [], []); contacts.reset(); resources = [];
+      intelligence.reset();
       knownResources.forEach(cache => cache.clear());
       retiredResources.clear(); resourceSnapshot = false; resourceRevision++;
       modelSignature = ''; modelRevision++; previous = '';

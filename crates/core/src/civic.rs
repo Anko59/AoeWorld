@@ -23,11 +23,12 @@ pub enum CivicGoal {
     Scout,
     Watch,
     Watchtower,
+    Balance,
 }
 
 impl CivicGoal {
     /// Order form indices, in track order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Settle,
         Self::Annex,
         Self::Develop,
@@ -38,5 +39,6 @@ impl CivicGoal {
         Self::Scout,
         Self::Watch,
         Self::Watchtower,
+        Self::Balance,
     ];
 }

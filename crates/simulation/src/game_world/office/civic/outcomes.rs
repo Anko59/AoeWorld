@@ -5,7 +5,9 @@ use super::*;
 pub struct CivicOutcomes {
     pub expansion_towns: u64,
     pub church_relics: u64,
+    pub church_chaplains: u64,
     pub intelligence_watches: u64,
+    pub intelligence_contacts: u64,
 }
 
 impl GameWorld {
@@ -13,7 +15,26 @@ impl GameWorld {
         let mut towns = BTreeSet::new();
         let mut monasteries = BTreeSet::new();
         let mut watches = BTreeSet::new();
+        let mut contacts = BTreeSet::new();
+        let mut chaplains = 0;
+        let oldest = self
+            .tick
+            .0
+            .saturating_sub(u64::from(self.config.tick_hz) * 120);
         for office in self.offices() {
+            if let Some(report) = office
+                .last_report
+                .as_ref()
+                .and_then(OfficeReport::intelligence)
+            {
+                contacts.extend(
+                    report
+                        .contacts
+                        .iter()
+                        .filter(|contact| contact.seen >= oldest)
+                        .map(|&contact| (office.player, contact.key())),
+                );
+            }
             let Some(intent) = office.intent(self.tick.0) else {
                 continue;
             };
@@ -28,6 +49,13 @@ impl GameWorld {
                     }
                 }
                 OfficeRank::Abbot => {
+                    if office.holder.is_some()
+                        && office
+                            .chaplain_assignment(self.tick.0)
+                            .is_some_and(|army| self.chaplain_target(army, office.player).is_some())
+                    {
+                        chaplains += 1;
+                    }
                     if let Some(site) = self.building_at(office.territory.seat)
                         && self.building(site).is_some_and(|b| {
                             b.player == office.player && b.kind == BuildingKind::Monastery
@@ -65,7 +93,9 @@ impl GameWorld {
                 .into_iter()
                 .map(|site| u64::from(self.monastery_relic_count(site)))
                 .sum(),
+            church_chaplains: chaplains,
             intelligence_watches: watches.len() as u64,
+            intelligence_contacts: contacts.len() as u64,
         }
     }
 }
