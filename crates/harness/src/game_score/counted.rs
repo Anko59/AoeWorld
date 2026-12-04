@@ -25,7 +25,7 @@ use std::{
 };
 
 /// What one window's slice cost, as the report keeps it in `cost.counted`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Counted {
     /// Ticks counted, from the window's first.
     pub slice_ticks: u64,
@@ -40,6 +40,9 @@ pub(super) struct Counted {
     /// The same slice counted in a second, separate play, when the run asked for one: the proof
     /// that a count repeats.
     pub again: Option<u64>,
+    /// Instructions per tick by phase, every thread (`profile`), when the build had line tables.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phases: Option<BTreeMap<String, u64>>,
 }
 
 /// The child's side: which ticks it counts. A counted child counts one window: the one whose
@@ -113,7 +116,7 @@ pub(super) fn parse(text: &str) -> Option<u64> {
 }
 
 /// One window's slice.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Slice {
     /// Every thread.
     pub all: u64,
@@ -121,6 +124,8 @@ pub(super) struct Slice {
     pub main: u64,
     /// Units alive when the slice began.
     pub units: u64,
+    /// Instructions by phase, every thread (`profile::Costs::phases`).
+    pub phases: Option<BTreeMap<String, u64>>,
 }
 
 /// Callgrind's thread number of an output file, the digits after its last `-`; 1 when the run
@@ -210,6 +215,7 @@ pub(super) fn run(
             )
             .into());
         }
+        let mut costs = super::profile::Costs::default();
         let mut counted = Slice {
             units: fs::read_to_string(units_file(&out))?.trim().parse()?,
             ..Slice::default()
@@ -220,10 +226,13 @@ pub(super) fn run(
                 continue;
             };
             if file.starts_with(&name) {
-                add(&mut counted, file, &fs::read_to_string(&path)?);
+                let text = fs::read_to_string(&path)?;
+                add(&mut counted, file, &text);
+                costs.add(&text);
                 fs::remove_file(&path)?;
             }
         }
+        counted.phases = costs.phases();
         counts.insert(from, counted);
     }
     Ok(counts)
@@ -254,7 +263,7 @@ pub(super) fn count(
             continue;
         };
         for window in first.windows.iter_mut().filter(|window| window.id != WHOLE) {
-            let Some(&counted) = counts.get(&window.from_tick) else {
+            let Some(counted) = counts.get(&window.from_tick) else {
                 continue;
             };
             let ticks = slice.min(window.to_tick - window.from_tick).max(1);
@@ -265,6 +274,12 @@ pub(super) fn count(
                 per_tick,
                 per_tick_main: Some(counted.main / ticks),
                 per_tick_per_unit: per_tick.checked_div(counted.units),
+                phases: counted.phases.as_ref().map(|phases| {
+                    phases
+                        .iter()
+                        .map(|(phase, cost)| (phase.clone(), cost / ticks))
+                        .collect()
+                }),
                 again: again
                     .as_ref()
                     .and_then(|again| again.get(&window.from_tick).map(|counted| counted.all)),

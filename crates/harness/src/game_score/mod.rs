@@ -18,6 +18,7 @@ mod plan;
 mod play;
 pub(crate) mod pool;
 pub(crate) mod pr;
+mod profile;
 mod report;
 mod scenarios;
 pub(crate) mod stages;

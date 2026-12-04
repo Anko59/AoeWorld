@@ -71,6 +71,14 @@ fn exposed() -> Vec<String> {
     }
     let counted = crate::game_score::counted::Counted {
         per_tick_main: Some(0),
+        phases: Some(
+            crate::game_score::profile::PHASES
+                .iter()
+                .map(|(phase, _)| (*phase).to_owned())
+                .chain([crate::game_score::profile::OTHER.to_owned()])
+                .map(|phase| (phase, 0))
+                .collect(),
+        ),
         per_tick_per_unit: Some(0),
         again: Some(0),
         ..Default::default()

@@ -1,0 +1,70 @@
+# Instructions by phase of the tick
+
+#1109 step 12, asked by #1370 (section 7, item 3): where the instructions of a
+tick go, every thread, so that the scale work picks its next item from a
+measurement and not from a guess. The rows are
+`cost.counted.phases.<phase>`, per tick, in the comment beside the instruction
+rows.
+
+## How a phase is counted
+
+A counted play (`game_score/counted.rs`) writes one Callgrind file per thread.
+Each file lists every function with its own instructions, its source file and
+the instructions of each call it makes (`game_score/profile.rs`).
+
+- **Own instructions, not inclusive ones.** Inclusive costs do not work here:
+  work that rayon runs on its pool thread is not under the function that asked
+  for it, and Callgrind renames recursive calls (`f'2`). Own costs are exact
+  and never overlap, so the phases always add up to the instruction row.
+- **A phase is a set of source paths** (`profile::PHASES`, first match wins):
+
+  | phase | source paths |
+  |---|---|
+  | route search | `crates/map/src/navigation` |
+  | route serving | `route_scheduler`, `route_cache`, `navigation_cache`, `planning` |
+  | AI seats | `crates/ai`, `crates/sdk`, `ai_seats` |
+  | viewers | `server/src/gameplay/{fanout,frame,deliver,resources}`, `visibility` |
+  | Steward and offices | `steward`, `office`, `general`, `vassal`, `navy` |
+  | combat | `combat`, `garrison` |
+  | orders | `server/src/gameplay/commands`, `orders` |
+  | movement | `game_movement`, `movement`, `formation`, `steering`, `spacing`, `collision`, `terrain/clearance` |
+  | economy | `economy`, `gather`, `construction`, `research`, `wildlife` |
+  | map pages | `map_store`, `crates/map`, `server/src/maps` |
+  | other | the game's files no entry names |
+
+- **Library code is folded onto the game's code.** Allocation, hashing, copies
+  and the standard library's generic code keep their own source file. Their
+  instructions go to the game's functions that called them, along the call
+  edges, in proportion to the instructions of those calls (16 rounds up).
+- **Line tables are needed.** Callgrind knows a function's source file only in
+  a build with line tables. The counted play is built with
+  `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` when that variable is set (the
+  `game-score-ci` target passes it through); otherwise no Rust function has a
+  file and the phases are left out. The log says which share of the
+  instructions were in the game's own files: 28% to 32% on england's early
+  stage with line tables, 0% without.
+
+## First numbers
+
+England's early list (made locally, 4,282 units), ticks 1,201 to 1,220, on
+this Mac, every thread, 94.6M instructions a tick: map pages 18.5M, AI seats
+17.5M, route search 14.8M, other 14.2M, economy 10.5M, movement 10.0M,
+viewers 7.2M, combat 0.8M, route serving 0.7M, orders 0.25M, Steward and
+offices 0.07M.
+
+## Where it runs
+
+Not on every pull request: a build with line tables misses the compile cache,
+and Valgrind replays a stage for about 6 (early), 13 (middle) and 33 (late)
+minutes per side. A stage is counted by phase when it is asked for (#1109
+step 12b):
+
+- **On a pull request**, by one line of its description, for instance
+  `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
+  prefix: a `game-score:` line explains a move. Those stage jobs build the
+  branch and the merge base with line tables, count both, and get 120
+  minutes instead of 40; the comment comes when the slowest ends (late: about
+  an hour and a half). Other pull requests are unchanged.
+- **Every day on `dev`**, by the daily full run of `ci.yml` (04:13 UTC), which
+  sets `AOE_COUNT_STAGES=early,middle,late`: every stage of the newest list,
+  counted by phase, in its stage jobs' outcome on the run page.

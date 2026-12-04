@@ -159,7 +159,22 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         .and_then(|repository| context.run_link(repository));
     fs::create_dir_all(&options.out)?;
     let base = context.base(options.base.as_deref());
-    let staged = staged::Staged::read(&root.join(&options.stage_directory), &options.stage);
+    let description = repository
+        .as_deref()
+        .map_or_else(String::new, |repository| {
+            pull_request_text(&root, repository, &context)
+        });
+    // Asked before the keys: a game counted by phase is another entry than one that was not.
+    let staged = staged::Staged::read(&root.join(&options.stage_directory), &options.stage).map(
+        |mut stage| {
+            stage.asked = staged::asked(
+                &description,
+                variable("AOE_COUNT_STAGES").as_deref(),
+                &options.stage,
+            );
+            stage
+        },
+    );
     let planned = match &staged {
         Ok(stage) => super::plan(
             &root,
@@ -202,11 +217,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             {
                 run.head = head;
             }
-            run.description = repository
-                .as_deref()
-                .map_or_else(String::new, |repository| {
-                    pull_request_text(&root, repository, &context)
-                });
+            run.description = description;
             let results = home::results(&run.home);
             let have = |key: &str| cache::load(&results, key).is_some();
             let look = |key: &str| {

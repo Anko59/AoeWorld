@@ -155,7 +155,34 @@ fn only_the_early_stage_counts_instructions_in_its_job() {
             directory: std::path::PathBuf::from("/stages"),
             map_hash: run.map_hash.clone(),
             list_hash: "list".to_owned(),
+            asked: false,
         });
         assert_eq!(real::counts(&run), counted, "{stage}");
     }
+}
+
+#[test]
+fn a_stage_is_counted_by_phase_when_the_description_or_the_daily_run_asks() {
+    use crate::game_score::pr::ci::staged::asked;
+    let text = "Fixes a jam.\n\ngame-score-count: middle late\n";
+    assert!(asked(text, None, "late") && asked(text, None, "middle"));
+    assert!(!asked(text, None, "early"));
+    assert!(!asked(
+        "game-score: late arrived +5% because x",
+        None,
+        "late"
+    ));
+    assert!(asked("", Some("early,middle,late"), "early"));
+    assert!(!asked("", Some(""), "early"));
+    // Anywhere in a line, as the workflow's `contains` that lengthens the job.
+    assert!(asked("- game-score-count: late", None, "late"));
+    // Counted by phase is another game entry than not.
+    let staged = |asked| crate::game_score::pr::ci::staged::Staged {
+        scenario: "stage-late".to_owned(),
+        directory: std::path::PathBuf::from("/stages"),
+        map_hash: "map".to_owned(),
+        list_hash: "list".to_owned(),
+        asked,
+    };
+    assert_ne!(staged(true).keyed_map(), staged(false).keyed_map());
 }

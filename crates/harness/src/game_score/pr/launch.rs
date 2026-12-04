@@ -133,12 +133,16 @@ pub(super) fn target(root: &Path) -> PathBuf {
 const TOKENS: [&str; 2] = ["GITHUB_TOKEN", "GH_TOKEN"];
 
 /// The release build of the harness in `root`, into `target`.
-pub(super) fn build(root: &Path, target: &Path) -> Result<Finished, BoxError> {
+/// With `line_tables`, the build carries the line tables that phases need (`profile`).
+pub(super) fn build(root: &Path, target: &Path, line_tables: bool) -> Result<Finished, BoxError> {
     let mut command = Command::new("cargo");
     command
         .args(["build", "--release", "--locked", "-p", "aoe-harness"])
         .current_dir(root)
         .env("CARGO_TARGET_DIR", target);
+    if line_tables {
+        command.env("CARGO_PROFILE_RELEASE_DEBUG", "line-tables-only");
+    }
     for token in TOKENS {
         command.env_remove(token);
     }
