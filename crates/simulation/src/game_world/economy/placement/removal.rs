@@ -101,6 +101,6 @@ impl GameWorld {
         self.combat.target_rounds.remove(&id);
         self.refresh_population_cap(building.player);
         self.update_observer(id, None);
-        self.remember_visible_buildings();
+        self.remember_changed_buildings();
     }
 }

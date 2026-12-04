@@ -168,7 +168,7 @@ impl GameWorld {
                 w.issue_garrison(PlayerId(0), steward, home)?;
             }
         }
-        w.remember_visible_buildings();
+        w.remember_changed_buildings();
         Ok((w, worker))
     }
 
