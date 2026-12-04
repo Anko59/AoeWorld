@@ -134,3 +134,55 @@ fn regrowth_showcase_replays_real_growth_in_a_fixed_frame() {
         assert_eq!((living_deer(&world), live_trees(&world)), (4, 16));
     }
 }
+
+#[test]
+fn finished_builders_continue_nearby_or_follow_an_explicit_distant_queue() {
+    for (queued, nearby) in [(false, false), (false, true), (true, false)] {
+        let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
+        let player = PlayerId(0);
+        let completed = TileRect::from_xywh(16, 16, 2, 2);
+        let previous = world
+            .insert_building(player, BuildingKind::House, completed, true)
+            .unwrap();
+        let distant = world
+            .insert_building(
+                player,
+                BuildingKind::House,
+                TileRect::from_xywh(42, 16, 2, 2),
+                false,
+            )
+            .unwrap();
+        let next = nearby.then(|| {
+            world
+                .insert_building(
+                    player,
+                    BuildingKind::House,
+                    TileRect::from_xywh(16, 24, 2, 2),
+                    false,
+                )
+                .unwrap()
+        });
+        let worker = world
+            .spawn_villager(player, position(TileCoord::new(16, 18)).unwrap())
+            .unwrap();
+        world.economy.builders.insert(
+            worker,
+            BuildTask {
+                building: previous,
+                works_repair: false,
+                attempts: 0,
+                queue: if queued { vec![distant] } else { Vec::new() },
+            },
+        );
+        world.finish_builders(
+            &BTreeMap::from([(previous, (player, BuildingKind::House, completed))]),
+            &mut Vec::new(),
+        );
+        world.queue_foundations(&[distant], None);
+        world.dispatch_construction(&mut Vec::new());
+        assert_eq!(
+            world.economy.builders.get(&worker).map(|job| job.building),
+            if queued { Some(distant) } else { next },
+        );
+    }
+}

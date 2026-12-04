@@ -189,8 +189,8 @@ fn restored_game_matches_the_saved_one_and_plays_on() {
     assert!(report.managers >= 1, "{report:?}");
     assert!(restored.units().any(|u| u.id == soldiers[0] && u.moving));
     let again = restored.snapshot([0; 32]).unwrap();
-    assert_eq!(again.explored, snapshot.explored);
     assert_eq!(again.animals, snapshot.animals);
+    assert_eq!(again.explored, snapshot.explored);
     assert_eq!(again.formations.len(), snapshot.formations.len());
     let queues = |s: &WorldSnapshot| {
         let mut q = s
@@ -223,6 +223,52 @@ fn restored_game_matches_the_saved_one_and_plays_on() {
         restored.player_economy(PlayerId(0)).unwrap().stockpile.wood > before
             || restored.units().count() > villagers.len(),
         "the restored village did nothing in 2000 ticks"
+    );
+}
+
+#[test]
+fn a_saved_sheep_on_a_building_footprint_keeps_its_position_and_sight() {
+    use aoe_core::{TileRect, WorldPosition};
+
+    let (mut saved, _) = flat();
+    let player = PlayerId(0);
+    let tile = (32..64)
+        .flat_map(|y| (32..64).map(move |x| TileCoord::new(x, y)))
+        .find(|at| {
+            (0..3).all(|dx| (0..2).all(|dy| saved.tile_free(TileCoord::new(at.x + dx, at.y + dy))))
+        })
+        .expect("a building site with room for an observer");
+    let at = WorldPosition::from_tile_center(tile).unwrap();
+    let sheep = saved.spawn_animal(crate::AnimalKind::Sheep, at).unwrap();
+    saved
+        .spawn_kind(
+            player,
+            crate::UnitKind::Scout,
+            WorldPosition::from_tile_center(TileCoord::new(tile.x + 2, tile.y)).unwrap(),
+        )
+        .unwrap();
+    saved.advance();
+    assert_eq!(saved.animal(sheep).unwrap().owner, Some(player));
+    saved
+        .insert_building(
+            player,
+            crate::BuildingKind::House,
+            TileRect::from_xywh(tile.x, tile.y, 2, 2),
+            true,
+        )
+        .unwrap();
+    assert!(!saved.tile_passable(tile));
+
+    let snapshot = saved.snapshot([0; 32]).unwrap();
+    let (mut restored, _) = flat();
+    let report = restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(report.animals_lost, 0);
+    assert_eq!(restored.animal(sheep).unwrap().position, at);
+    assert_eq!(
+        restored.snapshot([0; 32]).unwrap().explored,
+        snapshot.explored
     );
 }
 

@@ -13,6 +13,10 @@ pub enum BehaviourScene {
     Camps,
     Bridge,
     Regrowth(u32),
+    /// A hunter's deer is nearly spent beside a cramped group of live deer.
+    HuntGroup,
+    /// A house is nearly finished with another foundation a few tiles away.
+    BuildNear,
 }
 
 impl GameWorld {
@@ -50,6 +54,9 @@ impl GameWorld {
                 .map(|x| TileCoord::new(x, 129))
                 .find(|tile| w.tile_free(*tile))
                 .ok_or(EconomyError::InvalidFootprint)?
+        } else if matches!(scene, BehaviourScene::HuntGroup | BehaviourScene::BuildNear) {
+            // Beside the Town Center, where the play camera opens.
+            TileCoord::new(104, 101)
         } else {
             TileCoord::new(127, 129)
         };
@@ -100,6 +107,44 @@ impl GameWorld {
                 w.issue_hunt(PlayerId(0), &[worker], deer)?;
             }
             BehaviourScene::Bridge => {}
+            BehaviourScene::HuntGroup => {
+                // Two spawn herds in one cramped group: the spent deer's own
+                // herdmate stands farthest off, another herd's deer nearest.
+                let deer = |w: &mut Self, x, y| {
+                    w.spawn_animal(AnimalKind::Deer, kingdom_position(TileCoord::new(x, y))?)
+                };
+                let spent = deer(&mut w, 105, 99)?;
+                let herdmate = deer(&mut w, 110, 96)?;
+                let near = [deer(&mut w, 106, 97)?, deer(&mut w, 107, 100)?];
+                w.register_herd(AnimalKind::Deer, &[spent, herdmate]);
+                w.register_herd(AnimalKind::Deer, &near);
+                w.issue_hunt(PlayerId(0), &[worker], spent)?;
+                w.strike_animal(spent, worker, u16::MAX);
+                // The carcass settles before it can be spent down.
+                for _ in 0..25 {
+                    w.advance();
+                }
+                w.leave_carcass_food(spent, 2)?;
+            }
+            BehaviourScene::BuildNear => {
+                let house = w.issue_build(
+                    PlayerId(0),
+                    &[worker],
+                    BuildingKind::House,
+                    TileCoord::new(106, 98),
+                    false,
+                )?;
+                w.start_foundation(house)?;
+                let b = w.building_mut(house).ok_or(EconomyError::UnknownEntity)?;
+                b.work_done = b.work_total - 3 * 20;
+                b.hp = (u64::from(b.max_hp) * b.work_done / b.work_total) as u16;
+                w.insert_building(
+                    PlayerId(0),
+                    BuildingKind::House,
+                    TileRect::from_xywh(110, 97, 2, 2),
+                    false,
+                )?;
+            }
             BehaviourScene::Regrowth(_) => w.prepare_regrowth_demo(worker)?,
             BehaviourScene::Camps => {
                 w.insert_building(
@@ -204,6 +249,18 @@ impl GameWorld {
         }
         self.register_herd(AnimalKind::Deer, &herd);
         self.strike_animal(herd[0], worker, u16::MAX);
+        Ok(())
+    }
+
+    /// Spend a carcass down to `food` so the filmed hunter finishes it soon.
+    fn leave_carcass_food(&mut self, carcass: EntityId, food: u16) -> Result<(), EconomyError> {
+        while self
+            .animal(carcass)
+            .is_some_and(|a| a.food_remaining > food)
+        {
+            self.deplete_carcass(carcass)
+                .ok_or(EconomyError::InvalidResource)?;
+        }
         Ok(())
     }
 

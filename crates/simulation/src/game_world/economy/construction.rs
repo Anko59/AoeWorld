@@ -12,6 +12,9 @@ use aoe_map::ResourceKind;
 const MAX_APPROACH_ATTEMPTS: u8 = 6;
 
 mod clearance;
+/// Local automatic construction uses the same reach as gathering hand-offs.
+const AUTOMATIC_REACH: i32 = super::VILLAGE_RULES.replacement_radius_tiles;
+
 mod continuation;
 pub(crate) mod dispatch;
 mod foundations;

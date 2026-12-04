@@ -1,4 +1,4 @@
-use super::{AnimalTask, cell};
+use super::{AnimalTask, cell, continuation::PreyPatch};
 use crate::GameWorld;
 use aoe_core::EntityId;
 
@@ -39,6 +39,12 @@ impl GameWorld {
         if a.state.kind != super::AnimalKind::Wolf {
             self.wildlife.recovery.revision += 1;
         }
+        if let Some(patch) = self
+            .prey_patch(id)
+            .filter(|p| p.kind != super::AnimalKind::Wolf)
+        {
+            self.wildlife.carcass_patches.insert(id, patch);
+        }
         self.herd_lost_member(id);
         self.wildlife.engaged.remove(&id);
         self.update_observer(id, None);
@@ -68,16 +74,22 @@ impl GameWorld {
                 break;
             }
             self.wildlife.due.remove(&(due, id));
-            self.wildlife.stats.carcasses += 1;
             let attended = self
                 .economy
                 .gatherers
                 .count_target(crate::game_world::economy::WorkTarget::Animal(id))
                 > 0
                 || hunted.contains(&id);
+            let next = due.saturating_add(u64::from(self.config.tick_hz));
             let Some(a) = self.wildlife.animals.get_mut(&id) else {
+                if attended {
+                    self.wildlife.due.insert((next, id));
+                } else {
+                    self.wildlife.carcass_patches.remove(&id);
+                }
                 continue;
             };
+            self.wildlife.stats.carcasses += 1;
             a.state.task = AnimalTask::Carcass;
             if !attended {
                 a.decay_carry += u64::from(a.state.kind.rules().decay_hundredths);
@@ -92,11 +104,21 @@ impl GameWorld {
                 )
             });
             if a.state.food_remaining > 0 || due < expiry {
-                self.wildlife
-                    .due
-                    .insert((due.saturating_add(u64::from(self.config.tick_hz)), id));
+                self.wildlife.due.insert((next, id));
             } else {
                 let key = cell(a.state.position);
+                if attended {
+                    self.wildlife
+                        .carcass_patches
+                        .entry(id)
+                        .or_insert(PreyPatch {
+                            kind: a.state.kind,
+                            tile: a.state.position.tile_floor(),
+                        });
+                    self.wildlife.due.insert((next, id));
+                } else {
+                    self.wildlife.carcass_patches.remove(&id);
+                }
                 self.wildlife.animals.remove(&id);
                 self.unindex_animal(id, key);
             }

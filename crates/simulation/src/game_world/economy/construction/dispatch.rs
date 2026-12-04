@@ -10,8 +10,8 @@ use std::{
 mod tests;
 mod works;
 
-// Castle wall rings can extend more than 64 tiles from the village.
-const REACH: i32 = 128;
+// Explicitly delegated Works can recruit across a province.
+const WORKS_REACH: i32 = 128;
 const RESIDENTS_PER_BUILDER: usize = 2;
 const RESIDENTS_PER_BORROW: usize = 4;
 // A player's own gatherers answer a foundation only from nearby.
@@ -158,14 +158,13 @@ impl GameWorld {
             return (0, 0);
         };
         let (player, footprint) = (b.player, b.footprint);
-        let works_repair = b.is_complete()
-            && self
-                .economy
-                .dispatch
-                .sites
-                .get(&id)
-                .is_some_and(Option::is_some);
-        let tile = footprint.min;
+        let works = self
+            .economy
+            .dispatch
+            .sites
+            .get(&id)
+            .is_some_and(Option::is_some);
+        let works_repair = b.is_complete() && works;
         let need = self.automatic_builder_limit(&b);
         let assigned = self.economy.builders.assigned_count(id);
         if assigned >= need {
@@ -177,19 +176,31 @@ impl GameWorld {
             self.clear_foundation(id, changed);
             return (0, 0);
         }
-        if capacity == 0 {
-            return (0, 0);
-        }
-        let area =
-            TileRect::from_xywh(tile.x - REACH, tile.y - REACH, 2 * REACH + 1, 2 * REACH + 1)
-                .clamp(self.config.width_tiles, self.config.height_tiles);
+        // A full crew still takes villagers its Steward found no work for:
+        // the crew limit keeps gatherers gathering, and these gather nothing.
+        let jobless_only = capacity == 0;
+        let (reach, target) = if works {
+            (
+                WORKS_REACH,
+                TileRect::from_xywh(footprint.min.x, footprint.min.y, 1, 1),
+            )
+        } else {
+            (AUTOMATIC_REACH, footprint)
+        };
+        let area = TileRect::from_xywh(
+            target.min.x - reach,
+            target.min.y - reach,
+            target.width() + 2 * reach,
+            target.height() + 2 * reach,
+        )
+        .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut candidates = Vec::new();
         for u in self.query(area).0 {
-            let distance = distance_squared(tile, u.position.tile_floor());
+            let distance = foundations::footprint_gap(u.position.tile_floor(), target);
             if u.player != player
                 || u.kind != UnitKind::Villager
                 || u.hp == 0
-                || distance > (REACH as u64).pow(2)
+                || distance > (reach as u64).pow(2)
                 || self.embarked(u.id)
             {
                 continue;
@@ -232,9 +243,16 @@ impl GameWorld {
             } else {
                 continue;
             };
+            if jobless_only && (tier != 0 || !self.steward_found_no_work(u.id)) {
+                continue;
+            }
             candidates.push((tier, distance, u.id));
         }
-        let wanted = (need - assigned).min(capacity);
+        let wanted = if jobless_only {
+            need - assigned
+        } else {
+            (need - assigned).min(capacity)
+        };
         let tries = wanted + 2;
         if candidates.len() > tries {
             candidates.select_nth_unstable(tries);

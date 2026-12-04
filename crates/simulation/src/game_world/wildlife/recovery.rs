@@ -19,7 +19,7 @@ pub(super) struct HerdRecovery {
     /// Dirty marker for map-only checkpoints, separate from gameplay state.
     pub(super) revision: u64,
     herds: BTreeMap<EntityId, Herd>,
-    membership: BTreeMap<EntityId, EntityId>,
+    pub(super) membership: BTreeMap<EntityId, EntityId>,
     due: BTreeSet<(u64, EntityId)>,
 }
 

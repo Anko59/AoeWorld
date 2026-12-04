@@ -71,18 +71,26 @@ impl GameWorld {
         }
         animal.herd = None;
         // A retained one-tile waypoint avoids searching every sub-tile step.
-        // An obstructed chase gets at most 256 local cell expansions.
-        let origin = from.tile_floor();
-        let goal = target.tile_floor();
+        if let Some(first) = self.detour_first_tile(from.tile_floor(), target.tile_floor(), 256) {
+            animal.herd = WorldPosition::from_tile_center(first).ok();
+        }
+    }
+
+    /// Where a walker at `origin` should head so that it keeps to open ground
+    /// on the way to `goal`: `None` when the goal is not found within `expansions`
+    /// local cells, so an obstructed chase gets a bounded amount of work.
+    pub(super) fn detour_first_tile(
+        &self,
+        origin: TileCoord,
+        goal: TileCoord,
+        expansions: usize,
+    ) -> Option<TileCoord> {
         let mut seen = BTreeSet::from([origin]);
         let mut queue = VecDeque::from([(origin, origin)]);
-        for _ in 0..256 {
-            let Some((at, first)) = queue.pop_front() else {
-                break;
-            };
+        for _ in 0..expansions {
+            let (at, first) = queue.pop_front()?;
             if at == goal {
-                animal.herd = WorldPosition::from_tile_center(first).ok();
-                break;
+                return Some(first);
             }
             for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
                 let next = TileCoord::new(at.x + dx, at.y + dy);
@@ -92,5 +100,28 @@ impl GameWorld {
                 }
             }
         }
+        None
+    }
+
+    /// True when a straight walk between the two points crosses only open
+    /// edges, sampled every quarter tile as `move_animal` takes its steps.
+    pub(super) fn straight_walk_open(&self, from: WorldPosition, to: WorldPosition) -> bool {
+        let (dx, dy) = (i64::from(to.x - from.x), i64::from(to.y - from.y));
+        let parts = (i64::from(crate::game_path::segment_length(dx, dy)) / 256 + 1).max(1);
+        let mut at = from.tile_floor();
+        for n in 1..=parts {
+            let next = WorldPosition::new(
+                from.x + (dx * n / parts) as i32,
+                from.y + (dy * n / parts) as i32,
+            )
+            .tile_floor();
+            if next != at {
+                if !self.animal_edge_open(at, next) {
+                    return false;
+                }
+                at = next;
+            }
+        }
+        true
     }
 }

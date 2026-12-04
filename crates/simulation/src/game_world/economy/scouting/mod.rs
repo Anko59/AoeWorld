@@ -34,20 +34,32 @@ pub(crate) struct AutoScout {
 #[derive(Debug)]
 struct Search {
     origin: TileCoord,
-    open: BinaryHeap<Reverse<(u64, i32, i32)>>,
+    salt: u64,
+    open: BinaryHeap<Reverse<(u64, u64, TileCoord)>>,
     // Distances exist only for the pending frontier. Settled tiles need one
     // bit each, rather than a permanent distance-map entry and a tile cap.
     costs: BTreeMap<TileCoord, u64>,
     settled: BTreeMap<(i32, i32), [u64; 16]>,
 }
 impl Search {
-    fn new(origin: TileCoord) -> Self {
+    fn new(origin: TileCoord, salt: u64) -> Self {
         Self {
             origin,
-            open: BinaryHeap::from([Reverse((0, origin.y, origin.x))]),
+            salt,
+            open: BinaryHeap::from([Reverse((0, 0, origin))]),
             costs: BTreeMap::from([(origin, 0)]),
             settled: BTreeMap::new(),
         }
+    }
+
+    // A coordinate permutation resolves equal travel costs with no preferred
+    // direction. The salt changes with the scout, seed and next search origin.
+    fn tie(&self, tile: TileCoord) -> u64 {
+        let coords = u64::from(tile.x as u32) << 32 | u64::from(tile.y as u32);
+        let mut value = coords ^ self.salt;
+        value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        value ^ (value >> 31)
     }
 
     fn bit(tile: TileCoord) -> ((i32, i32), usize, u64) {
@@ -209,7 +221,11 @@ impl GameWorld {
                     continue;
                 }
                 self.economy.scout_searches.insert(id);
-                job.search = Some(Search::new(from));
+                let salt = self.config.seed.0
+                    ^ u64::from(id.0).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                    ^ u64::from(from.x as u32).rotate_left(17)
+                    ^ u64::from(from.y as u32).rotate_left(41);
+                job.search = Some(Search::new(from, salt));
             }
             let outcome = match job.search.as_mut() {
                 Some(search) if !self.fog_disabled() => {
@@ -255,10 +271,10 @@ impl GameWorld {
         refused: &BTreeSet<TileCoord>,
     ) -> Poll {
         for _ in 0..SEARCH_WORK {
-            let Some(Reverse((cost, y, x))) = search.open.pop() else {
+            let Some(Reverse((cost, _, tile))) = search.open.pop() else {
                 return Poll::Exhausted;
             };
-            let tile = TileCoord::new(x, y);
+            let TileCoord { x, y } = tile;
             if search.costs.get(&tile) != Some(&cost) {
                 continue;
             }
@@ -303,7 +319,9 @@ impl GameWorld {
                     continue;
                 }
                 search.costs.insert(next, next_cost);
-                search.open.push(Reverse((next_cost, next.y, next.x)));
+                search
+                    .open
+                    .push(Reverse((next_cost, search.tie(next), next)));
             }
         }
         Poll::Pending
@@ -328,6 +346,7 @@ impl AutoScout {
         hash.update(&[u8::from(self.search.is_some())]);
         if let Some(search) = &self.search {
             tile(hash, search.origin);
+            hash.update(&search.salt.to_le_bytes());
             hash.update(&(search.costs.len() as u64).to_le_bytes());
             for (&t, cost) in &search.costs {
                 tile(hash, t);
@@ -342,9 +361,10 @@ impl AutoScout {
             }
             let open = search.open.clone().into_sorted_vec();
             hash.update(&(open.len() as u64).to_le_bytes());
-            for Reverse((cost, y, x)) in open {
+            for Reverse((cost, tie, point)) in open {
                 hash.update(&cost.to_le_bytes());
-                tile(hash, TileCoord::new(x, y));
+                hash.update(&tie.to_le_bytes());
+                tile(hash, point);
             }
         }
     }

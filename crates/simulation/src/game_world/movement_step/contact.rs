@@ -92,8 +92,13 @@ impl GameUnit {
 
 /// A stalled work approach passes settled friends as idle friends pass each
 /// other (`collision::HARD_FRIEND_IDLE`), so working bodies cannot seal it in.
+/// Three squeeze waits without progress leave no lateral room: a settled
+/// friend in a one-tile lane is then walked through, as AoE2 villagers pass.
 #[inline(always)]
-pub(super) fn stalled_work_distance(unit: &GameUnit, other: &GameUnit) -> i64 {
+pub(super) fn stalled_work_distance(unit: &GameUnit, other: &GameUnit, blocked: u16) -> i64 {
+    if blocked >= 3 * super::settling::PASS_AFTER_TICKS {
+        return 0;
+    }
     let sum = i64::from(unit.kind.collision_radius() + other.kind.collision_radius());
     (sum * super::collision::HARD_FRIEND_IDLE + 99) / 100
 }
@@ -147,16 +152,26 @@ impl GameWorld {
     }
 
     pub(crate) fn work_point_clear(&self, index: usize, at: WorldPosition) -> bool {
-        self.work_point_clear_for::<false>(index, at)
+        self.work_point_clear_for::<false, false>(index, at)
+    }
+
+    /// A work approach's goal: an idle friend on it is asked to step aside
+    /// (`yielding`), so it holds only its idle hard circle, not a wall.
+    pub(crate) fn work_goal_clear(&self, index: usize, at: WorldPosition) -> bool {
+        self.work_point_clear_for::<false, true>(index, at)
     }
 
     /// A queue may wait for moving or idle friendly traffic, but cannot take
     /// a settled worker's hard contact circle or a stationary enemy's body.
     pub(crate) fn work_queue_point_clear(&self, index: usize, at: WorldPosition) -> bool {
-        self.work_point_clear_for::<true>(index, at)
+        self.work_point_clear_for::<true, false>(index, at)
     }
 
-    fn work_point_clear_for<const QUEUE: bool>(&self, index: usize, at: WorldPosition) -> bool {
+    fn work_point_clear_for<const QUEUE: bool, const IDLE_YIELDS: bool>(
+        &self,
+        index: usize,
+        at: WorldPosition,
+    ) -> bool {
         let unit = self.units[index].state;
         !self.collisions.blocked(
             (at, unit.kind.collision_radius() + 512),
@@ -180,6 +195,10 @@ impl GameWorld {
                 let r = self
                     .naval_worker_distance(&unit, &other)
                     .or_else(|| self.stationary_work_distance(&unit, &other))
+                    .or_else(|| {
+                        (IDLE_YIELDS && other.player == unit.player && !other.moving)
+                            .then(|| stalled_work_distance(&unit, &other, 0))
+                    })
                     .unwrap_or_else(|| {
                         i64::from(unit.kind.collision_radius() + other.kind.collision_radius())
                     });
