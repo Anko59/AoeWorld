@@ -9,6 +9,7 @@ use crate::HumanView;
 fn farmed(watched: bool) -> (u32, u64) {
     let (mut world, _, _, farm) = mill_and_farm();
     finish(&mut world, farm, 700);
+    world.set_unwatched_trips(true);
     world.set_human_seats(&[PlayerId(1)]);
     let look = if watched {
         at(100, 100)

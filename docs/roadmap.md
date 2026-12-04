@@ -44,42 +44,42 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 
 ### Rendering and view
 
-1. **Occlusion still broken for ground-like sprites** PLANNED. Unit-to-unit "looks good". Destroyed buildings, ruins,
+1. **Occlusion still broken for ground-like sprites** PARTLY DONE (#1343: corpses, rubble, shadows and collapses lie on the ground; forest soil and destroy-animation holes not yet checked in game). Unit-to-unit "looks good". Destroyed buildings, ruins,
    destroy animations, dying and dead units and rubble "often take top of the stack while they are mostly ground
    texture". The building destroy animation "takes top of the pile for no reason", hides things in front of it, "and
    has holes". Forest soil hides units standing on it ("weird z index mixup around tree bottoms"). Follows 11-30 occlusion.
-2. **Click target attribution** PLANNED. "Trees intercept too many clicks". Without villagers selected, prefer units and
+2. **Click target attribution** DONE (#1368). "Trees intercept too many clicks". Without villagers selected, prefer units and
    buildings behind a tree. "Click target attribution is far from perfect in the whole game."
-3. **Garrison and relic flags on buildings** PLANNED. They are "ugly and poorly placed compared to DE"; use DE art and anchors.
-4. **Far view after reload shows sea where there is land** PLANNED (sometimes).
-5. **Far-view bridges that are not straight point the wrong way** PLANNED.
-6. **Wall orientation broken again** PLANNED (regression).
-7. **Frame rate, and far/close view transitions** PLANNED. "Frame rate isn't ideal, transitions far view close view can
+3. **Garrison and relic flags on buildings** IN FLIGHT (#1369). They are "ugly and poorly placed compared to DE"; use DE art and anchors.
+4. **Far view after reload shows sea where there is land** DONE (#1361) (sometimes).
+5. **Far-view bridges that are not straight point the wrong way** DONE (#1361).
+6. **Wall orientation broken again** DONE (#1361) (regression).
+7. **Frame rate, and far/close view transitions** IN FLIGHT (`client/frame-rate`). "Frame rate isn't ideal, transitions far view close view can
    be difficult."
 
 ### Interface
 
-8. **Training queue hidden in Town Centers** IN FLIGHT (`ui/queue-visibility`). "I think it shows below the menu, I can't
+8. **Training queue hidden in Town Centers** DONE (#1359). "I think it shows below the menu, I can't
    scroll." The queue gets its own full-height lane. In `asia-5` at 1920×1080, the queue moves up 134 px and all 15
    orders fit as 48 px tiles without scrolling.
-9. **Building group training shows only 3 buildings per page** IN FLIGHT (`ui/queue-visibility`). Pages use the rows and
+9. **Building group training shows only 3 buildings per page** DONE (#1359). Pages use the rows and
    columns the panel can display, and the same mixed selection in `asia-5` shows four eligible queues on one page.
-10. **Steward sliders back in the centre** IN FLIGHT (`ui/queue-visibility`). "Space usage and bottom menu still doesn't
+10. **Steward sliders back in the centre** DONE (#1359). "Space usage and bottom menu still doesn't
     look appealing" (12-02 item 6 continues). The controls move between the selection summary and the queue or report.
     The desktop menu uses larger labels and expands active queues to the minimap.
 
 ### Movement, combat and economy
 
 11. **Villager pathfinding seems weaker than military** PLANNED. Owner asks whether it differs; answer from code and measure.
-12. **Offensive movement still routes around enemy buildings** PLANNED. Attack orders should path through them (11-19 ask).
-13. **Builders no longer help nearby foundations** PLANNED. "You over corrected too hard" (12-02 item 12): after a
+12. **Offensive movement still routes around enemy buildings** DONE (#1363, #1377). Attack orders should path through them (11-19 ask).
+13. **Builders no longer help nearby foundations** IN FLIGHT (#1362, after #1323's 10-tile reach). "You over corrected too hard" (12-02 item 12): after a
     foundation completes, builders must join foundations close to them.
-14. **New units have no formation or stance** PLANNED. "Maybe that deserves a refactoring? Having to add units to a bunch
+14. **New units have no formation or stance** IN FLIGHT (#1362). "Maybe that deserves a refactoring? Having to add units to a bunch
     of lists is usually bad practice." Derive both from unit class data so every unit gets them.
-15. **Engagement drops in cramped places** PLANNED. With many buildings, units, trees and chokepoints, the engagement
+15. **Engagement drops in cramped places** IN FLIGHT (`combat/cramped-engagement`). With many buildings, units, trees and chokepoints, the engagement
     rate "decreases a lot". Measure on asia-5.
-16. **Steward domains expand into unexplored land** PLANNED; limit them to explored tiles.
-17. **Units pushed onto unwalkable tiles get stuck** DONE (`movement/push-walkable`). "When walking in formation,
+16. **Steward domains expand into unexplored land** IN FLIGHT (#1362); limit them to explored tiles.
+17. **Units pushed onto unwalkable tiles get stuck** DONE (#1380). "When walking in formation,
     units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
     checks the tile and body footprint; a body already off the ground walks back onto the nearest walkable tile.
 

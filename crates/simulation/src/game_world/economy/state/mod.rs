@@ -111,8 +111,9 @@ pub(crate) struct Economy {
     pub(crate) gather_repick_budget: u8,
     /// Replay oracle switch: every gatherer steps every tick (sleep off).
     pub(crate) no_sleep: bool,
-    /// Unwatched gatherers walk their trips (`gathering::remote` off).
-    pub(crate) no_trips: bool,
+    /// Unwatched gatherers bank their trips (`gathering::remote`); off by
+    /// default.
+    pub(crate) trips: bool,
     /// Units changed after last tick's gathering loop: they wake dozers.
     pub(crate) late_changed: Vec<EntityId>,
     /// Benchmark counters (`GameWorld::gather_work`). Not replay state.
