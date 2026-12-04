@@ -186,7 +186,11 @@ impl GameWorld {
         self.validate_explored_footprint(player, footprint)?;
         self.validate_building_placement(player, kind, origin)?;
         if kind != BuildingKind::FishTrap {
-            self.validate_foundation_reach(player, &builders, footprint)?;
+            if builders.is_empty() {
+                self.validate_foundation_reach(player, &builders, footprint)?;
+            } else {
+                self.validate_builders_reach(player, &builders, footprint)?;
+            }
         }
         let id = self.insert_building(player, kind, footprint, false)?;
         self.charge(player, cost);

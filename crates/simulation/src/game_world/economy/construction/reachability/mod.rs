@@ -29,6 +29,30 @@ impl GameWorld {
         preferred: &[EntityId],
         footprint: TileRect,
     ) -> Result<(), EconomyError> {
+        self.foundation_reach(player, preferred, footprint, true)
+    }
+
+    /// `validate_foundation_reach` for an order that names its builders:
+    /// only they are sent, so another villager's reach does not count. A
+    /// site they cannot reach used to be placed, charged, refunded and
+    /// removed in the same call: 92% of the foundations placed on the
+    /// owner's Asia game (#978).
+    pub(in super::super) fn validate_builders_reach(
+        &self,
+        player: PlayerId,
+        builders: &[EntityId],
+        footprint: TileRect,
+    ) -> Result<(), EconomyError> {
+        self.foundation_reach(player, builders, footprint, false)
+    }
+
+    fn foundation_reach(
+        &self,
+        player: PlayerId,
+        preferred: &[EntityId],
+        footprint: TileRect,
+        others: bool,
+    ) -> Result<(), EconomyError> {
         let Some(workers) = self.economy.villagers.get(&player) else {
             return Err(GameWorldError::Unreachable.into());
         };
@@ -63,6 +87,9 @@ impl GameWorld {
             if check(unit)? {
                 return Ok(());
             }
+        }
+        if !others {
+            return Err(GameWorldError::Unreachable.into());
         }
         let r = NEARBY_VILLAGER_TILES;
         let near = TileRect::from_xywh(

@@ -150,3 +150,35 @@ fn a_builder_releases_its_foundation_after_a_terminal_route_failure() {
     assert!(world.movement_order(builder).is_none());
     assert_eq!(world.unit(builder).unwrap().task, UnitTask::Idle);
 }
+
+/// A site only another villager can reach is refused before it is placed
+/// when the order names its builders: only they are sent, so placing it
+/// would charge, refund and remove it in the same call (#978: 92% of the
+/// foundations placed on the owner's Asia game).
+#[test]
+fn a_site_its_named_builders_cannot_reach_is_refused_before_it_is_placed() {
+    let (mut world, _, _) = village();
+    let player = PlayerId(0);
+    let origin = at(100, 100);
+    fixture::survey(&mut world, player, origin, 8);
+    let outside = villager_at(&mut world, 95, 100);
+    ring_around_house(&mut world, origin);
+    // The player's own villager inside the ring reaches the site.
+    villager_at(&mut world, 99, 100);
+    let before = world.canonical_hash();
+    assert_eq!(
+        world.issue_build(player, &[outside], BuildingKind::House, origin, false),
+        Err(EconomyError::Movement(crate::GameWorldError::Unreachable)),
+    );
+    assert_eq!(
+        world.canonical_hash(),
+        before,
+        "nothing placed, charged or refunded"
+    );
+    assert!(
+        world
+            .issue_build(player, &[], BuildingKind::House, origin, false)
+            .is_ok(),
+        "with no builder named the site is queued for the villager inside"
+    );
+}
