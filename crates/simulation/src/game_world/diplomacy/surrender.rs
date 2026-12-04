@@ -131,9 +131,17 @@ impl GameWorld {
         self.diplomacy
             .offers
             .retain(|&(to, from)| to != loser && from != loser);
+        let allies: Vec<_> = self
+            .diplomatic_overrides(loser)
+            .filter_map(|(seat, stance)| (stance == DiplomaticStance::Ally).then_some(seat))
+            .collect();
+        for ally in allies {
+            self.update_shared_vision(loser, ally, false);
+        }
         self.diplomacy
             .stances
             .retain(|&(from, to), _| from != loser && to != loser);
+        self.update_relic_victory();
         self.log_diplomacy(loser, winner, DiplomacyMessage::Surrender);
     }
 }

@@ -71,6 +71,7 @@ pub struct DiplomacyView {
     pub flares: Vec<AlliedFlare>,
     #[serde(deserialize_with = "bounded_chat")]
     pub chat: Vec<MatchChatEntry>,
+    pub allied_victory: bool,
 }
 
 impl DiplomacyView {

@@ -90,6 +90,7 @@ pub(super) fn view(
     view.victory = world.relic_victory().map(|status| match status {
         aoe_simulation::RelicVictory::Holding { player, deadline } => RelicVictory {
             leader: player,
+            victors: world.relic_victors().to_vec(),
             remaining_seconds: deadline
                 .0
                 .saturating_sub(world.tick().0)
@@ -98,6 +99,7 @@ pub(super) fn view(
         },
         aoe_simulation::RelicVictory::Won(player) => RelicVictory {
             leader: player,
+            victors: world.relic_victors().to_vec(),
             remaining_seconds: 0,
         },
     });

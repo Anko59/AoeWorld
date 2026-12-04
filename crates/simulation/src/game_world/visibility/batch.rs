@@ -1,6 +1,6 @@
 //! Observer changes made during a movement tick or as fog returns, applied per
-//! player in parallel. A player's sight is touched only by its own changes, so
-//! each player's changes run in order on its own `PlayerVision` as one task.
+//! viewer in parallel. Each viewer's own and allied changes run in order on
+//! its `PlayerVision` as one task.
 //! That task also decides its building-watch events, which read only its own
 //! sight; the shared watcher sets are then written in the same per-player
 //! order. Players touch disjoint memberships there, so the result equals the
@@ -9,9 +9,8 @@ use super::PlayerVision;
 use super::change::{Change, Scratch};
 use super::resources::observe_tiles;
 use super::watchers::{Watch, WatchIndex};
-use crate::GameWorld;
-use crate::Terrain;
 use crate::game_world::parallel::par_each_mut;
+use crate::{DiplomaticStance, GameWorld, Terrain};
 use aoe_core::PlayerId;
 use std::collections::BTreeMap;
 
@@ -41,6 +40,33 @@ impl Job {
                 observe_tiles(overlay, &mut self.vision.resources, &self.scratch.entered);
             }
         }
+    }
+}
+
+#[derive(Default)]
+struct Jobs {
+    values: Vec<Job>,
+    slots: BTreeMap<PlayerId, usize>,
+}
+
+impl Jobs {
+    fn enqueue(
+        &mut self,
+        vision: &mut BTreeMap<PlayerId, PlayerVision>,
+        viewer: PlayerId,
+        change: Change,
+    ) {
+        let slot = *self.slots.entry(viewer).or_insert_with(|| {
+            self.values.push(Job {
+                player: viewer,
+                vision: vision.remove(&viewer).unwrap_or_default(),
+                changes: Vec::new(),
+                watches: Vec::new(),
+                scratch: Scratch::default(),
+            });
+            self.values.len() - 1
+        });
+        self.values[slot].changes.push(change);
     }
 }
 
@@ -112,22 +138,63 @@ impl GameWorld {
 
     fn apply_vision_changes(&mut self, changes: Vec<Change>) {
         self.vision.applications += 1;
-        let mut jobs: Vec<Job> = Vec::new();
-        let mut slot_of = BTreeMap::new();
+        let mut jobs = Jobs::default();
+        let mut recipients = BTreeMap::new();
+        let share = self.diplomacy.has_stance_overrides();
         for change in changes {
-            let player = change.player();
-            let slot = *slot_of.entry(player).or_insert_with(|| {
-                jobs.push(Job {
-                    player,
-                    vision: self.vision.players.remove(&player).unwrap_or_default(),
-                    changes: Vec::new(),
-                    watches: Vec::new(),
-                    scratch: Scratch::default(),
+            let owner = change.player();
+            jobs.enqueue(&mut self.vision.players, owner, change);
+            if share {
+                let allies = recipients.entry(owner).or_insert_with(|| {
+                    self.diplomatic_overrides(owner)
+                        .filter(|&(seat, stance)| {
+                            stance == DiplomaticStance::Ally && self.allied_seats(seat, owner)
+                        })
+                        .map(|(seat, _)| seat)
+                        .collect::<Vec<_>>()
                 });
-                jobs.len() - 1
-            });
-            jobs[slot].changes.push(change);
+                for &viewer in allies.iter() {
+                    jobs.enqueue(&mut self.vision.players, viewer, change);
+                }
+                self.vision.shared_updates += allies.len() as u64;
+            }
         }
+        self.apply_vision_jobs(jobs.values);
+    }
+
+    /// Add or remove the two seats' actual observer discs. An observer shared
+    /// by a third seat belongs to that third seat throughout this operation.
+    pub(crate) fn update_shared_vision(&mut self, a: PlayerId, b: PlayerId, add: bool) {
+        if self.vision.disabled {
+            return;
+        }
+        let mut jobs = Jobs::default();
+        for observer in self.vision.observers.iter() {
+            let viewer = if observer.player == a {
+                b
+            } else if observer.player == b {
+                a
+            } else {
+                continue;
+            };
+            jobs.enqueue(
+                &mut self.vision.players,
+                viewer,
+                Change::Disc { observer, add },
+            );
+            self.vision.shared_updates += 1;
+        }
+        if !jobs.values.is_empty() {
+            self.vision.revision += 1;
+            self.apply_vision_jobs(jobs.values);
+        }
+    }
+
+    pub fn shared_vision_updates(&self) -> u64 {
+        self.vision.shared_updates
+    }
+
+    fn apply_vision_jobs(&mut self, mut jobs: Vec<Job>) {
         let size = (self.config.width_tiles, self.config.height_tiles);
         let overlay = match &self.terrain {
             Terrain::Map { overlay, .. } => Some(overlay),

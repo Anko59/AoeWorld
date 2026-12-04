@@ -48,6 +48,8 @@ struct Observer {
 pub(crate) struct Vision {
     /// Diagnostic only; batch invocation counts do not enter replay state.
     applications: u64,
+    /// Observer changes applied to allied viewers, for benchmark windows.
+    shared_updates: u64,
     /// Diagnostic only, never hashed: times one player was asked whether it
     /// sees one building being indexed (`watchers.rs`).
     asked: u64,
@@ -180,9 +182,8 @@ impl GameWorld {
     pub fn vision_revision(&self) -> u64 {
         self.vision.revision
     }
-    /// Changes only when `player`'s own sight changes, so a viewer can skip
-    /// rebuilding its fog view when other players move. With fog disabled it
-    /// follows the global revision.
+    /// Changes with the player's own or shared sight. Unrelated players can
+    /// move without a rebuild. With fog disabled it follows the global revision.
     pub fn player_vision_revision(&self, player: PlayerId) -> u64 {
         if self.vision.disabled {
             return self.vision.revision;

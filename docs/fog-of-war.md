@@ -40,10 +40,16 @@ delivery revisions and instrumentation counters do not enter the replay hash.
 
 ## Authority and wire
 
-Each connection receives its slot player's view. Simulation knowledge is independent per player, and each player has its
-own vision revision, so a viewer rebuilds its fog view only when its own sight
-changes. A rebuilt view whose region, tiles and overview equal what the client
-already holds is not sent again (the client ignores the tick it was built at).
+Each connection receives its slot player's view. A mutual alliance shares live
+sight from each seat's own units, buildings and animals. A viewer can see enemy
+units within an ally's sight. The observer remains with its original seat, so
+sight passes only between the two seats in each alliance. Ending the alliance
+removes its live sight and leaves the terrain the viewer explored while allied.
+
+Each player has its own vision revision. A viewer rebuilds its fog view when
+its own or shared sight changes. A rebuilt view whose region, tiles and
+overview equal what the client already holds is not sent again (the client
+ignores the tick it was built at).
 Snapshots, ticks, reconnects and wildlife replacements exclude unseen opponents
 and neutral animals. Owned units remain known offscreen. Buildings in fog use
 the simulation's remembered snapshots; resource amounts never advance unseen.

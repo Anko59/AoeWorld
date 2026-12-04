@@ -41,6 +41,14 @@ impl Observers {
         }
     }
 
+    pub(super) fn iter(&self) -> impl Iterator<Item = Observer> + '_ {
+        self.slots
+            .iter()
+            .flatten()
+            .chain(self.herd_recruits.values())
+            .copied()
+    }
+
     pub(super) fn clear(&mut self) {
         self.slots.clear();
         self.herd_recruits.clear();

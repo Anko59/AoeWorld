@@ -60,6 +60,8 @@
   {"path": "diplomacy_messages", "label": "private diplomatic messages sent", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_flares", "label": "allied minimap flares sent", "kind": "effect", "better": "neither"},
   {"path": "match_chat_messages", "label": "match chat messages sent", "kind": "effect", "better": "neither"},
+  {"path": "shared_vision_updates", "label": "observer changes received by allied viewers", "kind": "effect", "better": "neither"},
+  {"path": "allied_relic_victories", "label": "relic victories shared by allies", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.food", "label": "food delivered", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.wood", "label": "wood delivered", "kind": "effect", "better": "neither"},
   {"path": "economy.delivered.gold", "label": "gold delivered", "kind": "effect", "better": "neither"},

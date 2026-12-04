@@ -126,9 +126,7 @@ impl GameplayService {
         warmup::prepare(&world, &starts, cancelled)?;
         let seeded = rules::seed_units(&mut world, &starts, rules, cancelled)?;
         world.place_relics(&starts, cancelled)?;
-        if rules.relic_victory {
-            world.enable_relic_victory();
-        }
+        rules.configure_relic_victory(&mut world, humans)?;
         world
             .prepare_navigation(cancelled)
             .map_err(GameWorldError::Environment)?;

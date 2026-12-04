@@ -223,6 +223,8 @@ pub(in crate::game_score) struct Service {
     pub diplomacy_messages: u64,
     pub diplomacy_flares: u64,
     pub match_chat_messages: u64,
+    pub shared_vision_updates: u64,
+    pub allied_relic_victories: u64,
     pub economy: Economy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choke: Option<Crossing>,
@@ -446,6 +448,8 @@ pub(in crate::game_score) fn service(
         diplomacy_messages: grew(first.diplomacy_messages, last.diplomacy_messages),
         diplomacy_flares: grew(first.diplomacy_flares, last.diplomacy_flares),
         match_chat_messages: grew(first.match_chat_messages, last.match_chat_messages),
+        shared_vision_updates: grew(first.shared_vision_updates, last.shared_vision_updates),
+        allied_relic_victories: grew(first.allied_relic_victories, last.allied_relic_victories),
         fights: Fights {
             hits: row.hits,
             attacker_ticks: row.attackers,

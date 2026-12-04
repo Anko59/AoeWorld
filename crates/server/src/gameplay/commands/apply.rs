@@ -63,6 +63,7 @@ pub(in crate::gameplay) fn apply(
         PendingAction::MatchChat { audience, body } => {
             world.send_match_chat(player, audience, body)
         }
+        PendingAction::AlliedVictory(enabled) => world.set_allied_victory(player, enabled),
         PendingAction::Tribute {
             player: other,
             market,

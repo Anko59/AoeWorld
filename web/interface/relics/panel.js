@@ -12,7 +12,7 @@ export function initRelics() {
   eject.addEventListener('click', () => window.aoeBuildings?.command?.(20, 1, 0, 1));
   let previous = '';
   window.aoeRelics = { update(info, marks) {
-    const [carrying, count, leader, time, viewer, dropAllowed, ejectAllowed] = info;
+    const [carrying, count, leader, time, viewer, dropAllowed, ejectAllowed, victorCount, viewerWins] = info;
     set(drop, 'hidden', !dropAllowed);
     set(eject, 'hidden', !ejectAllowed);
     set(status, 'hidden', !carrying && count < 0);
@@ -22,8 +22,14 @@ export function initRelics() {
     if (leader >= 0) {
       const clock = `${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`;
       const name = leader === viewer ? 'You' : window.aoeDiplomacy?.name(leader) ?? 'Unknown realm';
-      set(banner, 'textContent', time > 0 ? `${name} hold${leader === viewer ? '' : 's'} all relics · ${clock}`
-        : `${name} won a relic victory`);
+      if (victorCount > 1) {
+        const allies = victorCount - 1 === 1 ? 'one ally' : `${victorCount - 1} allies`;
+        const team = `${viewerWins ? 'You' : name} and ${allies}`;
+        set(banner, 'textContent', time > 0 ? `${team} hold all relics · ${clock}` : `${team} won a relic victory`);
+      } else {
+        set(banner, 'textContent', time > 0 ? `${name} hold${leader === viewer ? '' : 's'} all relics · ${clock}`
+          : `${name} won a relic victory`);
+      }
     }
     const width = Number(minimap.dataset.worldWidth);
     const height = Number(minimap.dataset.worldHeight);
