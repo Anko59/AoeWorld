@@ -32,6 +32,14 @@ struct Group {
 }
 
 impl Groups {
+    pub(super) fn clearing_count(&self) -> u64 {
+        self.0
+            .values()
+            .filter_map(|group| group.walking.as_ref()?.clearings.as_ref())
+            .map(|clearings| clearings.len() as u64)
+            .sum()
+    }
+
     /// Whether the player's offices changed: their published zones are then
     /// stale until the group's next look, within a second.
     pub(in super::super::super) fn set(
@@ -132,6 +140,7 @@ impl Groups {
         &self,
         world: &GameWorld,
         key: Key,
+        own_clearings: bool,
     ) -> Option<Arc<Walking>> {
         let group = self.0.get(&key)?;
         let old = group.walking.as_ref();
@@ -143,7 +152,7 @@ impl Groups {
             .iter()
             .map(|(&id, &rect)| (id, rect))
             .collect();
-        Walking::new(world, key.1, sources, old).map(Arc::new)
+        Walking::new(world, key.1, sources, old, own_clearings).map(Arc::new)
     }
 
     pub(in super::super::super) fn publish(

@@ -1,9 +1,9 @@
 //! Close small enclosed gaps in the published territory raster.
 use super::{CHUNK_TILES, page};
-use aoe_core::TileCoord;
+use aoe_core::{EntityId, TileCoord};
 use std::collections::{BTreeMap, BTreeSet};
 
-type Chunks = BTreeMap<TileCoord, [u32; 32]>;
+pub(super) type Chunks = BTreeMap<TileCoord, [u32; 32]>;
 const CLEARING_AREA: usize = 16;
 
 fn chunk(tile: TileCoord) -> TileCoord {
@@ -25,11 +25,19 @@ fn contains(chunks: &Chunks, tile: TileCoord) -> bool {
         .is_some_and(|rows| rows[row(tile)] & bit(tile) != 0)
 }
 
+pub(super) fn insert(chunks: &mut Chunks, tile: TileCoord) {
+    chunks.entry(chunk(tile)).or_default()[row(tile)] |= bit(tile);
+}
+
 /// A clearing is up to sixteen edge-connected, unclaimed tiles whose whole
 /// boundary is this office. Seed from runs ending to its west. A ray which
 /// cannot reach this office again within sixteen tiles leads outside or into
 /// a gap already too large. Floods stop as soon as the rule is disproved.
-pub(super) fn fill(chunks: &mut Chunks, unclaimed: impl Fn(TileCoord) -> bool) {
+pub(super) fn fill(
+    chunks: &mut Chunks,
+    unclaimed: impl Fn(TileCoord) -> bool,
+    mut claim: impl FnMut(&[TileCoord]),
+) {
     let mut seeds = Vec::new();
     for (&at, rows) in chunks.iter() {
         let east = chunks.get(&TileCoord::new(at.x + 1, at.y));
@@ -76,7 +84,38 @@ pub(super) fn fill(chunks: &mut Chunks, unclaimed: impl Fn(TileCoord) -> bool) {
             }
         }
         for &tile in &tiles[..size] {
-            chunks.entry(chunk(tile)).or_default()[row(tile)] |= bit(tile);
+            insert(chunks, tile);
+        }
+        if size != 0 {
+            claim(&tiles[..size]);
         }
     }
+}
+
+pub(super) fn claim<'a>(
+    candidates: impl Iterator<Item = (EntityId, &'a [TileCoord])>,
+    raw_owner: impl Fn(TileCoord) -> Option<EntityId>,
+) -> BTreeMap<TileCoord, EntityId> {
+    let mut owners = BTreeMap::new();
+    for (office, clearing) in candidates {
+        let mut available = [TileCoord::new(0, 0); CLEARING_AREA];
+        let mut count = 0;
+        for &tile in clearing {
+            match raw_owner(tile) {
+                None => {
+                    available[count] = tile;
+                    count += 1;
+                }
+                Some(id) if id != office => {
+                    count = 0;
+                    break;
+                }
+                Some(_) => {}
+            }
+        }
+        for &tile in &available[..count] {
+            owners.entry(tile).or_insert(office);
+        }
+    }
+    owners
 }

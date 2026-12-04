@@ -120,7 +120,7 @@ fn install(
 fn refresh(world: &mut GameWorld, player: PlayerId) -> Option<Arc<Walking>> {
     let key = Groups::key(player);
     let cache = &world.economy.walking;
-    let next = cache.stewards.refresh(world, key)?;
+    let next = cache.stewards.refresh(world, key, false)?;
     world
         .economy
         .walking
@@ -294,13 +294,10 @@ fn an_enclosed_forest_clearing_is_in_the_published_shape_up_to_sixteen_tiles() {
             TileRect::from_xywh(x + w - 1, y + 1, 1, side - i32::from(gap)),
         );
     }
-    let walking = install(
-        &mut world,
-        player,
-        &[(office, TileRect::from_xywh(43, 30, 4, 4))],
-    );
+    let origin = TileRect::from_xywh(43, 30, 4, 4);
+    let walking = install(&mut world, player, &[(office, origin)]);
     let bitmap = published_shape(&world, player, office);
-    let includes = |tile: TileCoord| {
+    let includes = |bitmap: &[crate::OfficeZoneChunk], tile: TileCoord| {
         let (cx, cy) = page(tile, CHUNK_TILES);
         bitmap.iter().any(|(chunk, rows)| {
             *chunk == TileCoord::new(cx, cy)
@@ -315,18 +312,50 @@ fn an_enclosed_forest_clearing_is_in_the_published_shape_up_to_sixteen_tiles() {
             "the clearing is past the walking radius"
         );
         assert!(
-            includes(tile),
+            includes(&bitmap, tile),
             "missing small enclosed clearing tile {tile:?}"
         );
     }
     assert!(
-        !includes(TileCoord::new(44, 138)),
+        !includes(&bitmap, TileCoord::new(44, 138)),
         "keep holes larger than sixteen tiles"
     );
     assert!(
-        !includes(TileCoord::new(59, 138)),
+        !includes(&bitmap, TileCoord::new(59, 138)),
         "an opening stays part of the unowned exterior"
     );
+
+    let key = Groups::key(player);
+    world
+        .economy
+        .walking
+        .vassals
+        .set(player, office, Some(origin));
+    let vassals = world
+        .economy
+        .walking
+        .vassals
+        .refresh(&world, key, true)
+        .unwrap();
+    world
+        .economy
+        .walking
+        .vassals
+        .publish(key, vassals.clone(), false);
+    let (_, bitmap) = world.office_zones(player, true).next().unwrap();
+    for tile in field::tiles(TileRect::from_xywh(30, 137, 4, 4)) {
+        assert_eq!(
+            world.economy.walking.vassals.owner(player, tile),
+            Some(office)
+        );
+        assert!(vassals.owns(office, tile));
+        assert!(includes(&bitmap, tile));
+    }
+    for tile in [TileCoord::new(44, 138), TileCoord::new(59, 138)] {
+        assert_eq!(world.economy.walking.vassals.owner(player, tile), None);
+        assert!(!includes(&bitmap, tile));
+    }
+    assert!(world.vassal_forest_clearing_tiles() >= 16);
 }
 
 #[test]
@@ -335,6 +364,19 @@ fn a_rivals_tile_is_excluded_from_an_enclosed_clearing() {
     let mut rows = [0; 32];
     rows[..3].copy_from_slice(&[0b111, 0b101, 0b111]);
     let mut chunks = BTreeMap::from([(TileCoord::new(0, 0), rows)]);
-    holes::fill(&mut chunks, |tile| tile != point);
+    holes::fill(&mut chunks, |tile| tile != point, |_| {});
     assert_eq!(chunks[&TileCoord::new(0, 0)][1], 0b101);
+}
+
+#[test]
+fn vassal_clearings_reject_a_component_that_another_office_owns() {
+    let office = EntityId(3);
+    let rival = EntityId(5);
+    let west = TileCoord::new(30, 137);
+    let east = TileCoord::new(31, 137);
+    let clearing = [west, east];
+    let candidates = || std::iter::once((office, clearing.as_slice()));
+    assert!(holes::claim(candidates(), |tile| (tile == east).then_some(rival)).is_empty());
+    let claimed = holes::claim(candidates(), |tile| (tile == east).then_some(office));
+    assert_eq!(claimed, BTreeMap::from([(west, office)]));
 }

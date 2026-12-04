@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod battle;
+mod quantiles;
 pub(in crate::game_score) use battle::Battle;
+pub(in crate::game_score) use quantiles::Quantiles;
 
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
@@ -19,28 +21,6 @@ pub(in crate::game_score) struct Record<'a> {
     pub rows: &'a [TickRow],
     pub samples: &'a [Sample],
     pub events: &'a Events,
-}
-
-/// A count of observations and the nearest-rank 50th and 95th percentiles.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Quantiles {
-    pub samples: u64,
-    pub p50: Option<u64>,
-    pub p95: Option<u64>,
-}
-
-impl Quantiles {
-    pub fn of(mut values: Vec<u64>) -> Self {
-        values.sort_unstable();
-        let rank = |percent: usize| {
-            (!values.is_empty()).then(|| values[(values.len() * percent).div_ceil(100) - 1])
-        };
-        Self {
-            samples: values.len() as u64,
-            p50: rank(50),
-            p95: rank(95),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -441,6 +421,7 @@ pub(in crate::game_score) fn service(
                 last.works_defences_repaired,
             ),
             navy_passengers_landed: grew(first.navy_passengers_landed, last.navy_passengers_landed),
+            vassal_forest_clearing_tiles: last.vassal_forest_clearing_tiles,
         },
         arrival: Arrival {
             orders_given: row.orders_given,
