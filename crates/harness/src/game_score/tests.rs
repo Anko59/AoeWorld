@@ -12,6 +12,7 @@ pub(super) fn digest(tick: u64, hash: &str, units: u64) -> Digest {
         hash: hash.to_owned(),
         units,
         buildings: 5,
+        checkpoints: Vec::new(),
     }
 }
 
@@ -95,6 +96,48 @@ fn the_first_differing_tick_is_named_with_what_differs() {
         "{}",
         difference.what
     );
+}
+
+#[test]
+fn the_world_hash_diagnosis_names_the_first_changed_subsystem() {
+    let parse = |hash, combat| {
+        serde_json::from_value::<Digest>(serde_json::json!({
+            "tick": 10,
+            "hash": hash,
+            "units": 40,
+            "buildings": 60,
+            "checkpoints": [["offices", "same"], ["combat", combat], ["units", hash]],
+        }))
+        .unwrap()
+    };
+    let base = [parse("a", "2")];
+    let other = [parse("b", "3")];
+    let difference = judge::first_difference(&base, &other).unwrap();
+    assert_eq!(difference.tick, 10);
+    assert!(difference.what.contains("first changed section: combat"));
+}
+
+#[test]
+fn the_diagnostic_checkpoints_preserve_the_canonical_hash() {
+    use aoe_core::{PlayerId, Seed, TileCoord, WorldConfig, WorldPosition};
+    use aoe_simulation::GameWorld;
+
+    let mut world = GameWorld::new(WorldConfig::new(32, 32, Seed(7)).unwrap()).unwrap();
+    let at = WorldPosition::from_tile_center(TileCoord::new(10, 10)).unwrap();
+    world.spawn_villager(PlayerId(0), at).unwrap();
+    world.advance();
+
+    let plain = super::measure::digest(&world, false);
+    let detailed = super::measure::digest(&world, true);
+    assert_eq!(plain.hash, detailed.hash);
+    assert!(plain.checkpoints.is_empty());
+    assert!(
+        detailed
+            .checkpoints
+            .iter()
+            .any(|(section, _)| section == "unit block 1")
+    );
+    assert_eq!(detailed.checkpoints.last().unwrap().1, detailed.hash);
 }
 
 #[test]
