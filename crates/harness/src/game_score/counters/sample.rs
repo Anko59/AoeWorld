@@ -67,6 +67,9 @@ pub(in crate::game_score) struct Sample {
     pub visible_tiles: u64,
     pub villagers: u64,
     pub idle_villagers: u64,
+    /// Units in a watched province (`StateCensus::in_watched_province`).
+    #[serde(default)]
+    pub in_watched_province: u64,
     /// Movers waiting for a route, the 95th percentile of how long they had
     /// waited so far, and the longest wait (ticks).
     pub waiting: u64,
@@ -129,6 +132,7 @@ pub(in crate::game_score) fn capture(
         visible_tiles: world.visible_tile_count(),
         villagers: census.villagers,
         idle_villagers: census.idle_villagers,
+        in_watched_province: census.in_watched_province,
         waiting: census.waiting,
         wait_p95_ticks: census.wait_p95_ticks,
         oldest_wait_ticks: stats.oldest_wait_ticks,

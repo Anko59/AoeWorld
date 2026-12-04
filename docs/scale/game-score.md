@@ -184,7 +184,7 @@ The messages are encoded after the timed tick, since a socket encodes on its own
 The other 99 seats are the Rust AI.
 `--unwatched still` (row 3 of #1370) keeps every unit outside that view in place;
 `--unwatched no-economy` (row 4) also stops the economy of land outside it: no Steward visit,
-no villager job, no villager route. Probes only, never a real game.
+no villager job, no villager route. Probes only, never a real game. The rows `size.units_in_detail` and `size.units_as_groups` count units inside and outside the watched set of #1370 B1 (`watched_provinces`: the provinces of the view's chunks and the ring around them, and of every fight of the person's units): what office mode would group.
 
 ## Reading the files
 
