@@ -3,8 +3,10 @@ use super::*;
 
 /// Formation band from the unit's own stats, so every roster unit lands in
 /// the right band: melee in front, ranged behind, siege and healers last.
+/// Artillery is told apart by its dead zone, which no research changes, so
+/// a fully upgraded archer stays with the ranged line.
 pub(super) fn class_of(stats: &UnitCombat) -> u8 {
-    if stats.kind == UnitKind::Monk || stats.kind.is_siege() || stats.range >= SUPPORT_RANGE {
+    if stats.kind == UnitKind::Monk || stats.kind.is_siege() || stats.min_range > 0 {
         2
     } else {
         u8::from(stats.range > MELEE_RANGE)
@@ -14,8 +16,24 @@ pub(super) fn class_of(stats: &UnitCombat) -> u8 {
 /// Melee units reach one tile.
 const MELEE_RANGE: u8 = 1;
 
-/// Artillery and conversion outrange every missile soldier.
-const SUPPORT_RANGE: u8 = 7;
+#[cfg(test)]
+mod band_tests {
+    use super::*;
+    use crate::game_world::combat::UNIT_COMBAT;
+
+    fn stats(kind: UnitKind) -> UnitCombat {
+        *UNIT_COMBAT.iter().find(|row| row.kind == kind).unwrap()
+    }
+
+    #[test]
+    fn upgraded_archers_stay_in_the_ranged_band() {
+        let mut archer = stats(UnitKind::Archer);
+        archer.range += 3;
+        assert_eq!(class_of(&archer), 1);
+        assert_eq!(class_of(&stats(UnitKind::Mangonel)), 2);
+        assert_eq!(class_of(&stats(UnitKind::Monk)), 2);
+    }
+}
 
 impl Group {
     pub(super) fn tight_destination(&self) -> bool {
