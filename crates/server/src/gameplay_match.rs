@@ -1,11 +1,9 @@
 //! Hosting a match: several seats on one map, each with its own village.
-use crate::gameplay::SlotSetup;
 use crate::gameplay_transport::same_secret;
 use crate::{AiRuntime, AppState, GameplayService, map_store, maps};
-use aoe_core::{PlayerId, TileCoord};
+use aoe_core::TileCoord;
 use aoe_map::{EnvironmentPageProvider, MAP_GENERATOR_VERSION, MapPackage, MapRequest};
 use aoe_protocol::ResumeToken;
-use aoe_simulation::{GameWorld, GameWorldError};
 use axum::{Json, extract::State, http::HeaderMap, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -19,114 +17,12 @@ const ADMIN_TOKEN_HEADER: &str = "x-aoeworld-admin-token";
 /// Upper bound on seats of one match (the simulation's player capacity).
 pub const MAX_MATCH_SLOTS: usize = aoe_protocol::MAX_ECONOMY_PLAYERS;
 
-impl GameplayService {
-    /// A match on `package`: `humans[i]` says whether slot `i` is a person
-    /// (claimable by a plain Hello) or an AI process (token only). Player ids
-    /// are the slot indices, and the villages are spread over the whole map.
-    pub fn from_match(
-        package: MapPackage,
-        provider: Option<Arc<dyn EnvironmentPageProvider>>,
-        humans: &[bool],
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Self, MatchError> {
-        let rules = MatchRules::default();
-        Self::from_match_rules(
-            package,
-            provider,
-            humans,
-            &rules,
-            &AtomicUsize::new(0),
-            cancelled,
-        )
-        .map(|(service, _)| service)
-    }
-
-    /// `from_match` under `rules`: extra start units for every seat and
-    /// independent per-seat world storage budgets.
-    /// Also returns how many start units were placed; `placed` counts the
-    /// villages settled so far (a loading screen's progress).
-    pub fn from_match_rules(
-        package: MapPackage,
-        provider: Option<Arc<dyn EnvironmentPageProvider>>,
-        humans: &[bool],
-        rules: &MatchRules,
-        placed: &AtomicUsize,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<(Self, u64), MatchError> {
-        Self::from_match_rules_stored(package, provider, humans, rules, placed, cancelled, None)
-    }
-
-    pub(crate) fn from_match_rules_stored(
-        package: MapPackage,
-        provider: Option<Arc<dyn EnvironmentPageProvider>>,
-        humans: &[bool],
-        rules: &MatchRules,
-        placed: &AtomicUsize,
-        cancelled: &dyn Fn() -> bool,
-        directory: Option<&std::path::Path>,
-    ) -> Result<(Self, u64), MatchError> {
-        if humans.is_empty() || humans.len() > MAX_MATCH_SLOTS {
-            return Err(MatchError::SlotCount);
-        }
-        let (request, estimate) = (package.request, package.estimate);
-        let content_hash = package.content_hash;
-        let content_hash_hex = package.content_hash_hex();
-        let metadata = crate::gameplay_map::map_metadata(&package);
-        let mut world = match provider {
-            Some(provider) => GameWorld::from_page_provider(package, provider)?,
-            None if package.environment.samples_per_axis == 0 => GameWorld::from_map(package)?,
-            None => return Err(GameWorldError::InvalidTerrain.into()),
-        };
-        map_store::provinces::install(&mut world, content_hash, directory)
-            .map_err(MatchError::Navigation)?;
-        world.set_tick_hz(crate::Config::sim_hz_from_env());
-        map_store::navigation::prepare_world(&world, content_hash, directory, cancelled)
-            .map_err(MatchError::Navigation)?;
-        let navigation_started = std::time::Instant::now();
-        world
-            .prepare_navigation(cancelled)
-            .map_err(GameWorldError::Environment)?;
-        tracing::info!(
-            elapsed_ms = navigation_started.elapsed().as_millis() as u64,
-            "map navigation prepared"
-        );
-        world.set_limits(rules.limits(humans.len()));
-        for (index, civilisation) in rules.civilisations.iter().enumerate() {
-            world.set_civilisation_rules(PlayerId(index as u16), civilisation.clone())?;
-        }
-        let starts = match &rules.start_tiles {
-            Some(tiles) => {
-                seats::place_explicit(&mut world, humans.len(), tiles, placed, cancelled)?
-            }
-            None => place_villages(&mut world, humans.len(), rules.seed, placed, cancelled)?,
-        };
-        let names = seats::cities::names(&world, request, estimate, humans.len());
-        let terrain = warmup::camera(&world, &starts, humans, &content_hash_hex, cancelled)?;
-        warmup::prepare(&world, &starts, cancelled)?;
-        let seeded = rules::seed_units(&mut world, &starts, rules, cancelled)?;
-        world.place_relics(&starts, cancelled)?;
-        if rules.relic_victory {
-            world.enable_relic_victory();
-        }
-        world
-            .prepare_navigation(cancelled)
-            .map_err(GameWorldError::Environment)?;
-        let setups = starts
-            .into_iter()
-            .zip(humans)
-            .enumerate()
-            .map(|(index, (primary_unit_id, human))| SlotSetup {
-                player: PlayerId(index as u16),
-                primary_unit_id,
-                human: *human,
-            })
-            .collect();
-        let service =
-            Self::from_named_world_slots(world, setups, Some(content_hash), Some(metadata), names);
-        service.install_initial_terrain(terrain);
-        Ok((service, seeded))
-    }
+fn valid_slot_count(count: usize) -> bool {
+    count != 0 && count <= MAX_MATCH_SLOTS
 }
+
+mod construction;
+use construction::MatchPaths;
 
 /// Ideal village centres: a ring for a few players (neighbours equally far
 /// apart, so two players start on opposite sides), a grid for many.
@@ -288,7 +184,7 @@ pub(crate) async fn launch(
     let (content_hash, tiles_per_side) =
         (package.content_hash_hex(), package.estimate.tiles_per_side);
     let stored = package.clone();
-    let directory = state.map_package_directory.clone();
+    let paths = MatchPaths::from_state(state);
     let (service, seeded_units) = tokio::task::spawn_blocking(move || {
         GameplayService::from_match_rules_stored(
             package,
@@ -297,7 +193,7 @@ pub(crate) async fn launch(
             &rules,
             &AtomicUsize::new(0),
             &|| cancelled.load(Ordering::Acquire),
-            directory.as_deref(),
+            &paths,
         )
     })
     .await
@@ -482,8 +378,6 @@ pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record
 pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub use rules::{MatchError, MatchRules, StartUnits};
 use seats::place_villages;
-#[cfg(test)]
-use seats::ring_tiles;
 pub(crate) use seats::{Rng, fresh_seed, mean_nearest_ideal_distance};
 pub(crate) use skirmish::{MAX_OPPONENTS, Skirmish};
 pub use stats::telemetry::MatchTelemetryRow;

@@ -147,6 +147,7 @@ fn general_alone(client: &mut Client, alt: bool) {
 
 pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
     navigation::install(shared.clone());
+    super::village::diplomacy::install_chat(shared.clone());
     let canvas = shared.borrow().canvas.clone();
     let restored = shared.clone();
     let onrestored = Closure::<dyn FnMut(Event)>::new(move |_| {

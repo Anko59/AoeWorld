@@ -39,7 +39,8 @@ pub(in crate::gameplay) fn apply(
     if world.relic_winner().is_some() {
         return CommandResult::RejectedInvalidTarget;
     }
-    if world.surrendered_to(player).is_some() {
+    if world.surrendered_to(player).is_some() && !matches!(&action, PendingAction::MatchChat { .. })
+    {
         return CommandResult::RejectedNotOwner;
     }
     let commanded = commanded_units(&action);
@@ -59,6 +60,9 @@ pub(in crate::gameplay) fn apply(
             message,
         } => world.send_diplomacy(player, other, message),
         PendingAction::AlliedFlare(tile) => world.signal_allies(player, tile),
+        PendingAction::MatchChat { audience, body } => {
+            world.send_match_chat(player, audience, body)
+        }
         PendingAction::Tribute {
             player: other,
             market,

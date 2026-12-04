@@ -1,4 +1,4 @@
-import { wholeWorldSide } from './world-picker.js';
+import { isWholeWorld } from './world-picker.js';
 
 const number = value => value.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
@@ -72,7 +72,7 @@ export function createMapEstimate(el, readJson, picker) {
         enemy.textContent = value.mean_nearest_enemy_tiles == null
           ? 'No opponents'
           : `Mean nearest enemy start: ~${number(value.mean_nearest_enemy_tiles)} tiles (before terrain)`;
-        const world = request.requested_side_meters === wholeWorldSide;
+        const world = isWholeWorld(request.requested_side_meters);
         const realSide = world ? 'Whole world in a square projection. Scale varies with latitude.' : `${number(value.effective_side_meters / 1000)} km of real landscape per side.`;
         const fallback = value.preparation?.mode === 'procedural_fallback';
         note.textContent = fallback ? `${realSide} Uses generated terrain. Approximate outline.` : realSide;

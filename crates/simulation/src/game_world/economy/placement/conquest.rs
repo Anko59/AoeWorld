@@ -61,6 +61,7 @@ impl GameWorld {
             };
             building.player = to;
             building.last_hit = None;
+            let gate = building.kind.is_gate();
             building.production_queue.clear();
             building.rally_point = None;
             let occupants = building
@@ -94,6 +95,10 @@ impl GameWorld {
             self.steward_building_added(id, to, kind, footprint);
             self.update_building_vision(id);
             self.mark_building_changed(id);
+            if gate {
+                // A conquered gate admits its new owner (#1313).
+                self.regions_gate_changed(id);
+            }
             self.note_works_damage(id);
         }
     }

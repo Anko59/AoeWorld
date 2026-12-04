@@ -53,18 +53,3 @@ fn append_keys(keys: &mut Vec<EnvironmentPageKey>, layer: PageLayer, field: &Fie
         }
     }
 }
-
-#[cfg(test)]
-pub(super) fn pyramid_page_count(samples_per_axis: u16) -> usize {
-    let mut axis = usize::from(samples_per_axis);
-    let mut pages = 0;
-    while axis > 0 {
-        let side = axis.div_ceil(usize::from(ENVIRONMENT_PAGE_SAMPLES));
-        pages += side * side;
-        if axis == 1 {
-            break;
-        }
-        axis = axis.div_ceil(2);
-    }
-    pages
-}

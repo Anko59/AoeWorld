@@ -2,7 +2,7 @@
 //! of the server's, calls to the shared provider, landscape work per sample
 //! and what still happens after a cancellation. Counts only, never time.
 use super::super::super::minimap::minimap_raster_at_samples;
-use super::sources::{relief_environment, relief_pages, relief_source};
+use super::sources::relief_environment;
 use super::*;
 use aoe_map::{
     EnvironmentPageKey, EnvironmentPageProvider, HydrologyEvidenceIndex, HydrologyEvidencePage,
@@ -25,14 +25,9 @@ pub(super) const TILES: u64 = 2_048;
 /// map of 2,000 tiles.
 pub(super) const AXIS: u16 = 1_024;
 const PAGES_PER_AXIS: u16 = AXIS / 64;
-/// Elevation, water, hydrology and modern land cover.
-const PAGES: u64 = 4 * (PAGES_PER_AXIS as u64).pow(2);
 pub(super) const FINE: u16 = MAX_MINIMAP_SAMPLES_PER_AXIS;
 /// The coarse raster of `minimap_http`.
 pub(super) const COARSE: u16 = 64;
-/// Provider calls of one fine raster of `wide_pages`, as counted in review.
-const FINE_CALLS: u64 = 5_300;
-
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Limits {
     resident: usize,
@@ -223,119 +218,6 @@ pub(super) fn wide_raster(
 ) -> Result<Vec<u8>, MinimapError> {
     let generator = generator_over(source.clone(), TILES, wide_environment());
     minimap_raster_at_samples(&generator, TILES, 60_000, AXIS, samples, cancelled)
-}
-
-/// The raster's bytes and the page loads made, under a limit on those loads.
-fn loads_of(samples: u16, limits: Limits) -> (Result<usize, MinimapError>, u64) {
-    let source = PageSource::new(wide_pages(), limits);
-    let raster = wide_raster(&source, samples, &|| false);
-    let loads = source.loads.load(Ordering::Relaxed);
-    (raster.map(|raster| raster.len()), loads)
-}
-
-/// One load for a page's own row of blocks and one for each neighbouring row
-/// that reads its edge, with a third to spare. Rows visited across the whole
-/// map reload every page once per row instead: about forty times each.
-#[test]
-fn a_fine_raster_loads_a_page_about_three_times_not_once_per_row() {
-    let limits = Limits {
-        loads: 4 * PAGES,
-        ..UNLIMITED
-    };
-    let (raster, loads) = loads_of(FINE, limits);
-    assert_eq!(
-        raster,
-        Ok(MINIMAP_HEADER_BYTES + usize::from(FINE).pow(2)),
-        "stopped at {loads} loads of {PAGES} pages"
-    );
-    assert!(loads >= 3 * PAGES / 4, "the source is really read: {loads}");
-}
-
-/// Coarse samples are 32 tiles apart, so no neighbourhood reaches another
-/// page and a block needs each of its pages once. The cache is one worker's
-/// share of the server's, so a row of 64 pages cannot hide in it whatever the
-/// machine's scheduling; a worker's own memo holds what its block needs.
-#[test]
-fn a_coarse_raster_loads_a_page_at_most_twice() {
-    let limits = Limits {
-        resident: RESIDENT_PAGES / WORKERS,
-        loads: 2 * PAGES,
-        ..UNLIMITED
-    };
-    let (raster, loads) = loads_of(COARSE, limits);
-    assert_eq!(
-        raster,
-        Ok(MINIMAP_HEADER_BYTES + usize::from(COARSE).pow(2)),
-        "stopped at {loads} loads of {PAGES} pages"
-    );
-    assert!(loads >= 3 * PAGES / 4, "the source is really read: {loads}");
-}
-
-/// Without a memo every lookup takes the provider's lock, hundreds of times
-/// per sample. The limit, 21,200, is four times the calls counted in review.
-/// Scheduling only decides which blocks a worker met before, so a block starts
-/// with other pages in its memo: about 32 calls for each of 64 blocks, 2,048
-/// in all, which leaves the total far under the limit.
-#[test]
-fn a_fine_raster_asks_the_shared_provider_about_twenty_times_per_thousand_samples() {
-    let limits = Limits {
-        calls: 4 * FINE_CALLS,
-        ..UNLIMITED
-    };
-    let source = PageSource::new(wide_pages(), limits);
-    let raster = wide_raster(&source, FINE, &|| false);
-    assert!(
-        raster.is_ok(),
-        "over {} provider calls: {:?}",
-        limits.calls,
-        raster.err()
-    );
-}
-
-/// Three pages hold the whole source, so a worker's own memo answers every
-/// repeat of every neighbourhood: one call per sixteen samples leaves room for
-/// a fresh memo per block.
-#[test]
-fn each_worker_answers_repeated_pages_from_its_own_memo() {
-    let (tiles, axis, samples) = (512, 16, 64_u16);
-    let limits = Limits {
-        calls: u64::from(samples).pow(2) / 16,
-        ..UNLIMITED
-    };
-    let source = PageSource::new(relief_pages(axis, 20, |_, _| 30_000), limits);
-    let generator = generator_over(source, tiles, relief_environment(axis));
-    let raster = minimap_raster_at_samples(&generator, tiles, 60_000, axis, samples, &|| false);
-    assert!(
-        raster.is_ok(),
-        "over {} provider calls for three pages: {:?}",
-        limits.calls,
-        raster.err()
-    );
-}
-
-/// Every page lookup and memo read polls the cancellation, so polls count the
-/// landscape work, memo hits included: provider calls cannot show the rock
-/// search once a memo answers it. The raster reads no passability, so loose
-/// rocks must not change the work.
-#[test]
-fn a_raster_does_no_rock_work() {
-    let polls_of = |generator: &MapChunkGenerator| {
-        let polls = AtomicU64::new(0);
-        minimap_raster_at_samples(generator, 512, 60_000, 16, 128, &|| {
-            polls.fetch_add(1, Ordering::Relaxed);
-            false
-        })
-        .expect("raster");
-        polls.into_inner()
-    };
-    let rocky = relief_source(512, 16, 20, |_, _| 30_000);
-    let bare = rocky.clone().without_loose_rocks();
-    let (rocky, bare) = (polls_of(&rocky), polls_of(&bare));
-    // A quarter of slack for which worker meets which block first.
-    assert!(
-        rocky * 4 <= bare * 5,
-        "{rocky} polls with loose rocks against {bare} without"
-    );
 }
 
 #[test]

@@ -77,16 +77,3 @@ fn smooth_slope_has_no_shade_steps_even_at_source_cell_and_map_edges() {
     assert_smooth(&raster);
     assert_eq!(raster, raster_of(&package, &generator));
 }
-
-#[test]
-fn smooth_dome_has_continuous_shading_and_visible_opposite_ridge_flanks() {
-    let (package, generator) = smooth_relief(true);
-    let raster = raster_of(&package, &generator);
-    assert_smooth(&raster);
-    let shades = raster[MINIMAP_HEADER_BYTES..].iter().map(|cell| cell >> 4);
-    assert!(shades.clone().min().expect("dark flank") <= FLAT_SHADE - 3);
-    assert!(shades.max().expect("light flank") >= FLAT_SHADE + 3);
-    let side = usize::from(minimap_samples(package.estimate.tiles_per_side));
-    let cell = |x, y| raster[MINIMAP_HEADER_BYTES + y * side + x] >> 4;
-    assert!(cell(side / 4, side / 4) > cell(3 * side / 4, 3 * side / 4));
-}

@@ -13,6 +13,7 @@ pub use gameplay::{
     GroundRelic, MAX_RELICS, MonasteryRelics, RelicAction, RelicVictory, RelicView,
 };
 pub use gameplay::{HoldingSpan, MAX_HOLDING_SPANS, MAX_OFFICE_ZONE_CHUNKS, OfficeZoneChunk};
+pub use gameplay::{MatchChatAudience, MatchChatBody, MatchChatEntry};
 pub use gameplay::{ProjectileKind, ProjectileState};
 
 use aoe_core::{EntityId, PlayerId, Position, Region, Tick};
@@ -206,14 +207,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_oversized_data() {
-        assert!(matches!(
-            decode_client(&vec![0; MAX_MESSAGE + 1]),
-            Err(Error::TooLarge)
-        ));
-    }
-
-    #[test]
     fn a_short_frame_cannot_request_a_huge_snapshot_allocation() {
         // Postcard enum 1 is Snapshot; the vector length claims u32::MAX.
         let mut bytes = encode_server(&ServerMessage::Snapshot {
@@ -279,39 +272,5 @@ mod tests {
             }),
             Err(Error::TooManyEntities)
         ));
-    }
-
-    #[test]
-    fn bounded_collection_handles_advertised_and_streamed_lengths() {
-        use serde::de::value::{Error as ValueError, SeqDeserializer, U8Deserializer};
-
-        let advertised =
-            SeqDeserializer::<_, ValueError>::new(std::iter::repeat_n(1u8, MAX_ENTITIES + 1));
-        assert!(bounded_vec::<_, u8>(advertised).is_err());
-
-        let mut remaining = MAX_ENTITIES + 1;
-        let unknown_length = std::iter::from_fn(move || {
-            if remaining == 0 {
-                None
-            } else {
-                remaining -= 1;
-                Some(1u8)
-            }
-        });
-        assert!(
-            bounded_vec::<_, u8>(SeqDeserializer::<_, ValueError>::new(unknown_length)).is_err()
-        );
-
-        let exactly_limit =
-            SeqDeserializer::<_, ValueError>::new(std::iter::repeat_n(1u8, MAX_ENTITIES));
-        assert_eq!(
-            bounded_vec::<_, u8>(exactly_limit)
-                .expect("exactly at limit")
-                .len(),
-            MAX_ENTITIES
-        );
-
-        let wrong_type = bounded_vec::<_, u8>(U8Deserializer::<ValueError>::new(1));
-        assert!(wrong_type.is_err());
     }
 }

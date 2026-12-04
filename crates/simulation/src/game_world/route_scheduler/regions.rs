@@ -195,6 +195,22 @@ impl GameWorld {
         }
     }
 
+    /// A gate's owner, opening or lock changed: every region layer takes
+    /// its new access now (#1313). Gate access reads only the economy.
+    pub(crate) fn regions_gate_changed(&self, gate: aoe_core::EntityId) {
+        let ground = Ground {
+            world: self,
+            terrain: None,
+        };
+        let mut regions = self
+            .regions
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        for regions in regions.iter_mut().flatten() {
+            regions.gate_changed(gate.0, &ground);
+        }
+    }
+
     pub(crate) fn regions_changed_everywhere(&self) {
         let mut regions = self
             .regions

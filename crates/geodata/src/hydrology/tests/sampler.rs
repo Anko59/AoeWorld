@@ -39,6 +39,21 @@ pub(super) fn offline_vector_pages(
     (water, modern, sampler.take_river_topology().unwrap())
 }
 
+#[test]
+fn vector_sampling_publishes_the_number_of_pages_read() {
+    let directory = TestDirectory::new();
+    let path = directory.path("progress.json");
+    let _scope = crate::preparation_progress::Scope::new(Some(path.clone()));
+    let axis = 80;
+    offline_vector_pages(request(), axis, vec![0; usize::from(axis).pow(2)]);
+    let progress: serde_json::Value =
+        serde_json::from_slice(&fs::read(path).expect("water sampling progress")).unwrap();
+    assert_eq!(progress["phase"], "sampling_water");
+    assert_eq!(progress["completed"], 4);
+    assert_eq!(progress["total"], 4);
+    assert_eq!(progress["unit"], "pages");
+}
+
 const AXIS: u16 = 16;
 const SAMPLE_SPACING_METERS: f64 = 1_875.0;
 

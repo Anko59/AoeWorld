@@ -462,7 +462,7 @@ pub(crate) fn click_order(
 mod hit;
 #[cfg(test)]
 pub(crate) use hit::actor_hit;
-pub(crate) use hit::actor_hit_projected;
+pub(crate) use hit::{actor_hit_projected, resource_hidden, resource_hull_hit};
 
 #[cfg(test)]
 mod tests;

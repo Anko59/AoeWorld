@@ -225,6 +225,9 @@ export function initNavigation() {
       const raster = decodeMinimap(await response.arrayBuffer());
       if (!current()) return false;
       if (!raster) throw new Error('Invalid minimap raster');
+      // The coarse preview can put a river or sea over dry land when enlarged.
+      // Publish fine terrain to the far view as soon as its cells are decoded.
+      if (stage === 'fine') strategic.terrain(raster);
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = raster.samples;
       // Decoding already produces CPU pixels. Encode from a CPU backing so
@@ -241,7 +244,6 @@ export function initNavigation() {
         if (!current()) return false;
         if (rasterUrl) URL.revokeObjectURL(rasterUrl);
         rasterUrl = url;
-        strategic.terrain(canvas, raster);
         fog.land(raster);
         samples = raster.samples;
         rasterState(stage === 'coarse' ? 'coarse' : 'ready');

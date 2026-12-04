@@ -462,7 +462,10 @@ fn prepare_with_plan(
             .map_err(|_| GeodataError::Preparation("invalid request estimate"))?
             .tiles_per_side,
     )?;
-    let river_coverage = "hydrorivers=pinned-intersecting-regions";
+    let river_coverage = format!(
+        "hydrorivers=pinned-intersecting-regions;{}",
+        aoe_map::RIVER_DENSITY_PREPROCESSING,
+    );
     let preprocessing = if vectors_only {
         format!(
             "hydrology-gdal-vectors-v1;river-lines-width-fords;lake-surface-model-v2;river-topology-profile-v1;{river_coverage};{}",

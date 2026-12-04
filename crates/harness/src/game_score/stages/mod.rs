@@ -7,6 +7,7 @@
 //! when it plays from a stage. Stage lists are kept private, like the maps they lie on.
 pub(crate) mod nightly;
 pub(crate) mod save;
+pub(crate) mod spread;
 #[cfg(test)]
 mod tests;
 

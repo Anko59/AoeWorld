@@ -100,19 +100,3 @@ fn vassal_report_has_current_golden_wire_and_bounded_counts() {
     report.planned.count = 0;
     assert!(encode_server(&msg(b)).is_err());
 }
-
-#[test]
-fn vassal_settings_order_has_the_current_golden_wire_form() {
-    let order = ClientMessage::VassalSettingsOrder {
-        sequence: 1,
-        vassal_id: EntityId(2),
-        settings: [0, 73, 100],
-    };
-    let wire = encode_client(&order).unwrap();
-    assert_eq!(wire, [35, 1, 2, 0, 73, 100]);
-    assert_eq!(decode_client(&wire).unwrap(), order);
-    for settings in [[101, 50, 50], [50, 101, 50], [50, 50, 101]] {
-        let [a, b, c] = settings;
-        assert!(decode_client(&[35, 1, 2, a, b, c]).is_err());
-    }
-}

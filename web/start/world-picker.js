@@ -3,8 +3,8 @@ const height = 360;
 const metersPerDegree = 111_195;
 const radians = Math.PI / 180;
 const minSide = 250;
-const maxSide = 10_000_000;
 export const wholeWorldSide = 20_000_000;
+export const isWholeWorld = side => side >= wholeWorldSide;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const wrap = degrees => ((degrees + 180) % 360 + 360) % 360 - 180;
 const corners = [['nw', -1, -1], ['ne', 1, -1], ['se', 1, 1], ['sw', -1, 1]];
@@ -64,8 +64,8 @@ export function createWorldPicker(el, changed) {
   const magnification = () => width / span;
   const selection = () => ({ lat: Number(latitude.value), lon: Number(longitude.value), side: Math.round(Number(size.value) * 1000) });
   function normalized({ lat, lon, side }) {
-    if (side === wholeWorldSide) return { lat: 0, lon: 0, side };
-    side = Math.round(clamp(side, minSide, maxSide));
+    side = Math.max(minSide, Math.round(side));
+    if (isWholeWorld(side)) return { lat: 0, lon: 0, side };
     const half = side / (2 * metersPerDegree);
     const limit = 90 - half - 0.05;
     return {
@@ -85,7 +85,7 @@ export function createWorldPicker(el, changed) {
     const { lat, lon, side } = selection();
     const scale = magnification();
     const [x, y] = xy(lon, lat);
-    const wholeWorld = side === wholeWorldSide;
+    const wholeWorld = isWholeWorld(side);
     el('locator-zoom-out').disabled = wholeWorld;
     el('locator-zoom-in').disabled = wholeWorld;
     const halfHeight = (effectiveSide ?? side) / (2 * metersPerDegree) * scale;
@@ -125,7 +125,7 @@ export function createWorldPicker(el, changed) {
   }
   function fit() {
     const { lat, side } = selection();
-    if (side === wholeWorldSide) { frame(360); return; }
+    if (isWholeWorld(side)) { frame(360); return; }
     frame(side / metersPerDegree * Math.max(6, 2 / longitudeScale(lat)));
   }
   function write({ lat, lon, side }) {
@@ -141,9 +141,12 @@ export function createWorldPicker(el, changed) {
     size.value = km;
   }
   function edit(next) {
-    write(normalized(next));
+    const wasWholeWorld = isWholeWorld(selection().side);
+    const selected = normalized(next);
+    write(selected);
     points = effectiveSide = null;
-    draw();
+    if (wasWholeWorld !== isWholeWorld(selected.side)) fit();
+    else draw();
     changed();
   }
   function pointer(event) {
@@ -152,7 +155,7 @@ export function createWorldPicker(el, changed) {
       (event.clientY - bounds.top) / bounds.height * height];
   }
   map.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || drag || selection().side === wholeWorldSide) return;
+    if (event.button !== 0 || drag || isWholeWorld(selection().side)) return;
     const [x, y] = pointer(event);
     const handle = handles.find(({ element }) => event.target === element);
     if (!handle && ![box, outline, center].includes(event.target)) {
@@ -178,17 +181,17 @@ export function createWorldPicker(el, changed) {
     // by half the change so the opposing corner stays put in this local plane.
     const cos = longitudeScale(lat);
     const delta = (dx * east * cos + dy * south) * metersPerDegree / 2;
-    const nextSide = clamp(side + delta, minSide, maxSide);
+    const nextSide = Math.max(side + delta, minSide);
     const halfDelta = (nextSide - side) / (2 * metersPerDegree);
     edit({ lat: lat - south * halfDelta, lon: lon + east * halfDelta / cos, side: nextSide });
   });
   map.addEventListener('lostpointercapture', () => { drag = null; });
   map.addEventListener('keydown', event => {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
-    if (!step || selection().side === wholeWorldSide) return;
+    const { lat, lon, side } = selection();
+    if (!step || (isWholeWorld(side) && !event.shiftKey)) return;
     event.preventDefault();
     event.stopPropagation();
-    const { lat, lon, side } = selection();
     const [east, north] = step;
     if (event.shiftKey) edit({ lat, lon, side: side * (east + north > 0 ? 1.1 : 1 / 1.1) });
     else edit({ lat: lat + north * span / 100, lon: lon + east * span / 100, side });

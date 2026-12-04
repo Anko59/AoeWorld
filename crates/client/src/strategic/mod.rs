@@ -16,6 +16,42 @@ pub(crate) fn far_crossing_visible(hp: u16, state: aoe_protocol::ConstructionSta
     far_building_visible(hp, state) && state == aoe_protocol::ConstructionState::Complete
 }
 
+/// Publish straight runs of the same deck tiles used in the near view.
+#[cfg(any(all(target_arch = "wasm32", not(feature = "diagnostics")), test))]
+pub(crate) fn append_bridge_crossings(crossings: &mut Vec<f64>, span: aoe_core::BridgeSpan) {
+    use aoe_core::TileCoord;
+    use aoe_protocol::BuildingKind;
+
+    let mut deck = span.tiles().into_iter();
+    let Some(first) = deck.next() else {
+        return;
+    };
+    let mut push_run = |from: TileCoord, to: TileCoord| {
+        crossings.extend([
+            f64::from(from.x) + 0.5,
+            f64::from(from.y) + 0.5,
+            f64::from(to.x) + 0.5,
+            f64::from(to.y) + 0.5,
+            f64::from(BuildingKind::Bridge as u8),
+        ]);
+    };
+    let mut from = first;
+    let mut previous = first;
+    let mut direction = None;
+    for tile in deck {
+        let step = (tile.x - previous.x, tile.y - previous.y);
+        if direction.is_some_and(|direction| direction != step) {
+            push_run(from, previous);
+            from = previous;
+        }
+        previous = tile;
+        direction = Some(step);
+    }
+    if from != previous {
+        push_run(from, previous);
+    }
+}
+
 #[cfg(any(all(target_arch = "wasm32", not(feature = "diagnostics")), test))]
 mod armies;
 #[cfg(all(target_arch = "wasm32", not(feature = "diagnostics")))]

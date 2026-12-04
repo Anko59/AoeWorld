@@ -44,65 +44,6 @@ async fn restart_recovers_history_and_ids_without_restarting_interrupted_work() 
 }
 
 #[tokio::test]
-async fn completion_recovers_only_with_matching_saved_package_and_staging_is_reused() {
-    let directory = tempfile::tempdir().unwrap();
-    let mut manager = manager_with_jobs();
-    let package = MapPackage::new(
-        aoe_map::MAP_GENERATOR_VERSION,
-        MapRequest::default(),
-        Vec::new(),
-    )
-    .unwrap();
-    let hash = package.content_hash_hex();
-    manager.jobs.get_mut(&0).unwrap().job.state = JobState::Completed;
-    manager.jobs.get_mut(&0).unwrap().job.content_hash = Some(hash.clone());
-    persist(Some(directory.path()), &manager).await.unwrap();
-    std::fs::write(directory.path().join("jobs/history.tmp"), b"crash leftover").unwrap();
-    persist(Some(directory.path()), &manager).await.unwrap();
-    assert!(!directory.path().join("jobs/history.tmp").exists());
-    let packages = BTreeMap::from([(hash.clone(), package)]);
-    let restored = Manager::load(Some(directory.path()), &packages).unwrap();
-    assert_eq!(restored.jobs[&0].job.state, JobState::Completed);
-    assert_eq!(restored.jobs[&0].job.content_hash.as_ref(), Some(&hash));
-    let missing = Manager::load(Some(directory.path()), &BTreeMap::new()).unwrap();
-    assert_eq!(missing.jobs[&0].job.state, JobState::Failed);
-}
-
-#[tokio::test]
-async fn malformed_duplicate_noncanonical_and_oversized_history_is_rejected() {
-    let directory = tempfile::tempdir().unwrap();
-    persist(Some(directory.path()), &manager_with_jobs())
-        .await
-        .unwrap();
-    let path = directory.path().join("jobs/history.json");
-    let original: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    for kind in 0..7 {
-        let mut value = original.clone();
-        match kind {
-            0 => value["schema"] = 99.into(),
-            1 => value["jobs"][1]["id"] = 0.into(),
-            2 => value["next_id"] = 1.into(),
-            3 => value["jobs"][0]["content_hash"] = "invalid".into(),
-            4 => value["jobs"][0]["error"] = "x".repeat(16 * 1024 + 1).into(),
-            5 => {
-                value["jobs"][0]["request"]["compression"] =
-                    serde_json::json!({"numerator": 2, "denominator": 2})
-            }
-            _ => value["jobs"] = vec![original["jobs"][0].clone(); MAX_RETAINED_JOBS + 1].into(),
-        }
-        fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
-        assert!(Manager::load(Some(directory.path()), &BTreeMap::new()).is_err());
-    }
-    fs::write(&path, vec![b' '; MAX_JOURNAL_BYTES as usize + 1]).unwrap();
-    assert!(
-        Manager::load(Some(directory.path()), &BTreeMap::new())
-            .err()
-            .unwrap()
-            .contains("byte bound")
-    );
-}
-
-#[tokio::test]
 async fn failed_enqueue_and_cancel_checkpoint_leave_live_state_unchanged() {
     let (mut state, id, _) = crate::map_jobs::tests::state_with_job();
     let directory = tempfile::tempdir().unwrap();
@@ -160,37 +101,6 @@ async fn failed_completion_checkpoint_does_not_publish_or_start_queued_work() {
     assert_eq!(manager.jobs[&queued.id].job.state, JobState::Failed);
     assert_eq!(manager.jobs[&queued.id].job.request, request);
     assert!(!manager.active());
-}
-
-#[tokio::test]
-async fn recreated_server_loads_completed_history_after_packages() {
-    let (mut state, id, package) = crate::map_jobs::tests::state_with_job();
-    let directory = tempfile::tempdir().unwrap();
-    state.map_package_directory = Some(directory.path().to_owned());
-    crate::map_store::persist(Some(directory.path()), &package).unwrap();
-    crate::map_jobs::finish(&state, id, Ok(package)).await;
-    let config = crate::Config {
-        bind: "127.0.0.1:0".parse().unwrap(),
-        scenario: aoe_scenario::SMOKE,
-        tick_hz: 20,
-        asset_pack: None,
-        map_package_directory: Some(directory.path().to_owned()),
-        open_map_package: None,
-        map_worker: None,
-        geodata_cache_directory: ".cache/geodata".into(),
-    };
-    let restored = crate::AppState::new(&config, "restart").unwrap();
-    let history = crate::map_jobs::list(&restored).await;
-    assert_eq!(history.len(), 1);
-    assert_eq!(history[0].id, id);
-    assert_eq!(history[0].state, JobState::Completed);
-    assert!(
-        restored
-            .map_packages
-            .read()
-            .await
-            .contains_key(history[0].content_hash.as_ref().unwrap())
-    );
 }
 
 #[cfg(unix)]

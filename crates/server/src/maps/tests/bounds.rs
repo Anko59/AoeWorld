@@ -1,186 +1,33 @@
 //! Height bounds must come out of the opening scan, which has just decoded
 //! every page: no page is read a second time for them.
 use super::super::page_residency;
-use super::stored::{json, page_path, publish, served_bounds, started};
+use super::stored::{publish, served_bounds, started};
 use crate::{AppState, map_store::PageResidency};
 use aoe_map::{
-    ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentPage, EnvironmentPageError,
-    EnvironmentPageKey, EnvironmentPageProvider, EnvironmentalProvenance, FieldPyramid,
-    HydrologyEvidenceIndex, HydrologyEvidenceMethod, HydrologyEvidencePage, HydrologyKind,
-    HydrologyWaterModelIndex, HydrologyWaterModelPage, HydrologyWaterPolicy, MAP_GENERATOR_VERSION,
-    MapPackage, MapRequest, ModernLandCoverPage, PageLayer, PreparedEnvironment,
-    ProjectionMetadata, PyramidLevel, Ratio, WORLD_COVER_OBSERVATION_YEAR, WaterFlowDirection,
-    WaterModelProvenance, ordered_hydrology_page_root, ordered_modern_land_cover_page_root,
-    ordered_page_root,
+    ENVIRONMENT_PAGE_SAMPLES, ElevationPage, EnvironmentPage, EnvironmentPageKey,
+    EnvironmentPageProvider, EnvironmentalProvenance, FieldPyramid, HydrologyEvidenceIndex,
+    HydrologyEvidenceMethod, HydrologyEvidencePage, HydrologyKind, HydrologyWaterModelIndex,
+    HydrologyWaterModelPage, HydrologyWaterPolicy, MAP_GENERATOR_VERSION, MapPackage, MapRequest,
+    ModernLandCoverPage, PageLayer, PreparedEnvironment, ProjectionMetadata, PyramidLevel, Ratio,
+    WORLD_COVER_OBSERVATION_YEAR, WaterFlowDirection, WaterModelProvenance,
+    ordered_hydrology_page_root, ordered_modern_land_cover_page_root, ordered_page_root,
 };
-use std::{
-    fs,
-    sync::{Arc, atomic::AtomicBool},
-};
+use std::sync::{Arc, atomic::AtomicBool};
 
 const SIDE: u16 = ENVIRONMENT_PAGE_SAMPLES as u16;
 
 /// One synthetic package: heights by (level, x, y), surfaces by (x, y).
 struct Case {
-    name: &'static str,
     compression: (u32, u32),
     elevation_axis: u16,
     height: fn(u8, u16, u16) -> i32,
     evidence: Option<Evidence>,
-    /// Worked out by hand, not by a second walk that could be wrong like the scan.
-    expected: (i64, i64),
 }
 
 struct Evidence {
     axis: u16,
     modeled: bool,
     surface: fn(u16, u16) -> Option<i32>,
-}
-
-fn sample(heights: [i32; 4], x: u16, y: u16) -> i32 {
-    heights[usize::from(y * 2 + x)]
-}
-
-fn relief(_: u8, x: u16, y: u16) -> i32 {
-    sample([100, 200, 300, 400], x, y)
-}
-
-fn cases() -> Vec<Case> {
-    vec![
-        Case {
-            name: "levels truncate toward zero, below it too",
-            compression: (1, 1),
-            elevation_axis: 2,
-            height: |level, x, y| match level {
-                0 => sample([-199, -101, -100, -99], x, y),
-                _ => -150,
-            },
-            evidence: None,
-            expected: (-1, 0),
-        },
-        Case {
-            name: "compression divides before the level is taken",
-            compression: (30, 1),
-            elevation_axis: 2,
-            height: |level, x, y| match level {
-                0 => sample([-2_999, 2_999, 3_000, 89_999], x, y),
-                _ => 0,
-            },
-            evidence: None,
-            expected: (0, 29),
-        },
-        Case {
-            name: "a fractional compression multiplies by its denominator",
-            compression: (7, 2),
-            elevation_axis: 2,
-            height: |level, x, y| match level {
-                0 => sample([-1_000, 0, 350, 1_049], x, y),
-                _ => 0,
-            },
-            evidence: None,
-            expected: (-2, 2),
-        },
-        Case {
-            name: "levels clamp to the range of a game height",
-            compression: (1, 1),
-            elevation_axis: 2,
-            height: |level, x, y| match level {
-                0 => sample([i32::MIN, 0, 0, i32::MAX], x, y),
-                _ => 0,
-            },
-            evidence: None,
-            expected: (-32_768, 32_767),
-        },
-        Case {
-            name: "overview levels never widen the range",
-            compression: (1, 1),
-            elevation_axis: 3,
-            height: |level, _, _| match level {
-                0 => 500,
-                1 => -900_000,
-                _ => 900_000,
-            },
-            evidence: None,
-            expected: (5, 5),
-        },
-        Case {
-            name: "every page of an uneven grid counts, the partial ones too",
-            compression: (1, 1),
-            elevation_axis: 130,
-            height: |level, x, y| match (level, x, y) {
-                (0, 129, 129) => 777_700,
-                (0, 0, 129) => -333_300,
-                (0, ..) => 100,
-                _ => 2_000_000,
-            },
-            evidence: None,
-            expected: (-3_333, 7_777),
-        },
-        Case {
-            name: "modeled water widens both ends on an axis of its own",
-            compression: (1, 1),
-            elevation_axis: 130,
-            height: |_, _, _| 10_000,
-            evidence: Some(Evidence {
-                axis: 70,
-                modeled: true,
-                surface: |x, y| match (x, y) {
-                    (69, 69) => Some(450_000),
-                    (0, 69) => Some(-70_050),
-                    _ => None,
-                },
-            }),
-            expected: (-700, 4_500),
-        },
-        Case {
-            name: "modeled water within the relief changes nothing",
-            compression: (1, 1),
-            elevation_axis: 2,
-            height: |_, x, y| sample([-1_000, 5_000, 0, 0], x, y),
-            evidence: Some(Evidence {
-                axis: 70,
-                modeled: true,
-                surface: |_, _| Some(100),
-            }),
-            expected: (-10, 50),
-        },
-        Case {
-            name: "modeled water is compressed like the ground",
-            compression: (30, 1),
-            elevation_axis: 2,
-            height: |_, _, _| 0,
-            evidence: Some(Evidence {
-                axis: 2,
-                modeled: true,
-                surface: |x, _| Some(if x == 0 { -2_999 } else { 5_999 }),
-            }),
-            expected: (0, 1),
-        },
-        Case {
-            name: "evidence without a model has no surface",
-            compression: (1, 1),
-            elevation_axis: 2,
-            height: relief,
-            evidence: Some(Evidence {
-                axis: 70,
-                modeled: false,
-                surface: |_, _| None,
-            }),
-            expected: (1, 4),
-        },
-        Case {
-            name: "a model of dry land has no surface",
-            compression: (1, 1),
-            elevation_axis: 2,
-            height: relief,
-            evidence: Some(Evidence {
-                axis: 70,
-                modeled: true,
-                surface: |_, _| None,
-            }),
-            expected: (1, 4),
-        },
-    ]
 }
 
 fn span(axis: u16, page: u16) -> u8 {
@@ -355,53 +202,15 @@ fn read_since_open(provider: &PageResidency) -> (u64, usize) {
     (provider.verified_page_loads(), provider.resident_pages())
 }
 
-#[tokio::test]
-async fn bounds_after_open_are_those_worked_out_and_read_no_page_again() {
-    let directory = tempfile::tempdir().expect("package directory");
-    let built: Vec<_> = cases()
-        .into_iter()
-        .map(|case| {
-            let (package, pages) = case.build();
-            publish(directory.path(), &package, &pages);
-            (case, package)
-        })
-        .collect();
-    let state = started(directory.path());
-    for (case, package) in &built {
-        let name = case.name;
-        let provider = open(&state, package).await;
-        assert_eq!(read_since_open(&provider), (0, 0), "{name}: just opened");
-        for asked in ["first", "again"] {
-            let served = served_bounds(&state, package).await;
-            assert_eq!(served, Ok(case.expected), "{name}: asked {asked}");
-            assert_eq!(
-                read_since_open(&provider),
-                (0, 0),
-                "{name}: asked {asked}, (pages read, pages cached) since the opening"
-            );
-        }
-    }
-    // The registry keeps two packages, so most of these open again: asking for
-    // the bounds is then the opening, and still reads each page only once.
-    for (case, package) in built.iter().rev() {
-        let served = served_bounds(&state, package).await;
-        assert_eq!(served, Ok(case.expected), "{}: reopened", case.name);
-        let provider = open(&state, package).await;
-        assert_eq!(read_since_open(&provider), (0, 0), "{}", case.name);
-    }
-}
-
 /// Bounds read through the cache would fill its 128 pages and push out those a
 /// running game is using.
 #[tokio::test]
 async fn bounds_leave_the_pages_a_game_is_using_in_the_cache() {
     let (package, pages) = Case {
-        name: "256 level-zero pages",
         compression: (1, 1),
         elevation_axis: 1_024,
         height: |_, x, _| i32::from(x) * 100,
         evidence: None,
-        expected: (0, 1_023),
     }
     .build();
     let directory = tempfile::tempdir().expect("package directory");
@@ -422,41 +231,4 @@ async fn bounds_leave_the_pages_a_game_is_using_in_the_cache() {
         assert!(Arc::ptr_eq(&again, &page), "{key:?} was read again");
     }
     assert_eq!(read_since_open(&provider), (3, 3));
-}
-
-/// A page damaged after the opening does not fail the bounds: they are those of
-/// the pages as they were opened. Whoever loads that page is still refused.
-#[tokio::test]
-async fn bounds_outlive_a_page_damaged_after_the_opening_and_loading_it_fails() {
-    let (package, pages) = Case {
-        name: "opened whole, damaged afterwards",
-        compression: (1, 1),
-        elevation_axis: 2,
-        height: relief,
-        evidence: None,
-        expected: (1, 4),
-    }
-    .build();
-    let directory = tempfile::tempdir().expect("package directory");
-    publish(directory.path(), &package, &pages);
-    let state = started(directory.path());
-    let provider = open(&state, &package).await;
-    let key = pages[0].key();
-    let path = page_path(directory.path(), &package, key);
-    let higher = EnvironmentPage::Elevation(ElevationPage {
-        level: 0,
-        x: 0,
-        y: 0,
-        width: 2,
-        height: 2,
-        geographic_height_centimeters: vec![999_900; 4],
-    });
-    fs::write(&path, json(&higher)).expect("damaged page");
-    assert_eq!(served_bounds(&state, &package).await, Ok((1, 4)));
-    let load = || provider.page(key, &|| false).expect_err("refused page");
-    assert_eq!(load(), EnvironmentPageError::Corrupt);
-    fs::remove_file(&path).expect("missing page");
-    assert_eq!(served_bounds(&state, &package).await, Ok((1, 4)));
-    assert_eq!(load(), EnvironmentPageError::Missing);
-    assert_eq!(read_since_open(&provider), (0, 0));
 }

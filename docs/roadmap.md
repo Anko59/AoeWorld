@@ -131,16 +131,16 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
     in the 256-unit chart.
 15. Every new unit needs its own far-view icon. `gameplay/playtest-1202-visibility` uses the match roster
     for native portraits and checks the stock roster and all 62 civilisation bindings.
-16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
-    age for the placement preview. Far-view building art is still open.
+16. Placement previews and far-view building thumbnails use the building owner’s architecture and age.
+    The far view uses the last observed age for buildings remembered through fog.
 
 ### Map and naming (IN FLIGHT, `map/playtest-1202`)
 
 17. **Remove the 10,000 km map size limit** with river density about constant at every map size.
 18. **Map-generation estimate regressed.** "Instead I see 'estimating stage time' most of the creation time". Follows
     11-30 item 15 below: give a real estimate from the start.
-19. **AI names from real cities.** Download a large world city list (GeoNames, kept out of Git) and name each AI after
-    the biggest real city nearest its start, with distinct names.
+19. **AI names from real cities.** `map/playtest-1202-cities` fetches GeoNames into the local geodata cache.
+    AI seats get distinct, populous city names near their starting Town Centers.
 
 ## Owner playtest 11-30: priorities
 
@@ -204,7 +204,9 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
 7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
    stances, private AI messages and sortable military, economy, technology and society scores landed.
    #1178 shipped surrender with asset transfer. Players can signal allies with a three-second minimap flare.
-   Allied victory, shared exploration and DE chat and taunts remain open.
+   Match chat supports allied, private and public messages and numeric taunts. Resource and alliance taunts use the
+   AI's diplomacy requests. Saves retain recent chat for its original audience. Allied victory and shared
+   exploration remain open.
 8. **Statistics panel** DONE (#1271). Desktop width grew from 356 to 700 px. Live window presets, shared zoom
    and reset replace match-cursor and previous/next navigation. Gauge and rate series are smoothed.
 9. **Steward** PARTIAL (#1277). Outlines fill small enclosed forest clearings. Worker labels reflect current

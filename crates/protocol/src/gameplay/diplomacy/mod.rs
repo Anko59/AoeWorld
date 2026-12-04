@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 pub use aoe_core::{
     DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomaticStance, MAX_DIPLOMACY_LOG,
+    MAX_MATCH_CHAT, MatchChatAudience, MatchChatBody, MatchChatEntry,
 };
 
 pub const MAX_DIPLOMACY_NAME: usize = 96;
@@ -68,6 +69,8 @@ pub struct DiplomacyView {
     pub scoreboard: Vec<ScoreboardSeat>,
     #[serde(deserialize_with = "bounded_flares")]
     pub flares: Vec<AlliedFlare>,
+    #[serde(deserialize_with = "bounded_chat")]
+    pub chat: Vec<MatchChatEntry>,
 }
 
 impl DiplomacyView {
@@ -139,6 +142,9 @@ impl DiplomacyView {
                     && flare.expires_at > 0
                     && self.stance(flare.player) == DiplomaticStance::Ally
             })
+            && self.chat.len() <= MAX_MATCH_CHAT
+            && self.chat.windows(2).all(|pair| pair[0].id < pair[1].id)
+            && self.chat.iter().all(|entry| entry.valid_for(self.viewer))
     }
 }
 
@@ -177,4 +183,8 @@ fn bounded_scoreboard<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ScoreboardS
 
 fn bounded_flares<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<AlliedFlare>, D::Error> {
     bounded::<D, _, MAX_ECONOMY_PLAYERS>(d)
+}
+
+fn bounded_chat<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<MatchChatEntry>, D::Error> {
+    bounded::<D, _, MAX_MATCH_CHAT>(d)
 }

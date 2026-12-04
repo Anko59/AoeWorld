@@ -157,6 +157,7 @@ impl GameWorld {
             stances: self.diplomacy.records().collect(),
             diplomacy_history: self.diplomacy.history.clone(),
             flares: self.diplomacy.saved_flares(self.tick.0),
+            chat: self.diplomacy.chat.clone(),
             conquests: self.diplomacy.conquests.clone(),
             alliance_offers: self.diplomacy.offers.iter().copied().collect(),
             last_hostile_ticks: self
@@ -242,6 +243,7 @@ impl GameWorld {
             .map(|player| player.player)
             .collect();
         if !snapshot.diplomacy_history.valid(&players)
+            || !snapshot.chat.valid(&players)
             || !snapshot.conquests.valid(&players)
             || !snapshot.flares.valid(
                 &players,
@@ -279,6 +281,7 @@ impl GameWorld {
             self.refresh_team_bonuses(player.player);
         }
         self.diplomacy.history = snapshot.diplomacy_history.clone();
+        self.diplomacy.chat = std::mem::take(&mut snapshot.chat);
         self.diplomacy.conquests = snapshot.conquests.clone();
         self.diplomacy
             .offers
