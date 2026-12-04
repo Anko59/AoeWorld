@@ -42,6 +42,7 @@ impl GatherTask {
             phase: GatherPhase::Approaching,
             approach_failures: 0,
             traffic_retries: 0,
+            repick_misses: 0,
             crowded: false,
             credits: 0,
             dropoff: None,

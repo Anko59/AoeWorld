@@ -322,7 +322,10 @@ impl GameWorld {
                     return true;
                 }
                 task.traffic_retries += 1;
-                task.retry_tick = self.tick.0 + u64::from(self.config.tick_hz) * 3;
+                // Each unchanged retry waits twice as long (3 s up to 24 s).
+                task.retry_tick = self.tick.0
+                    + ((u64::from(self.config.tick_hz) * 3)
+                        << task.traffic_retries.saturating_sub(1).min(3));
                 self.set_movement_error(index, None);
                 let tried = self.approach_resource(id, task.tile);
                 if task.animal.is_none() && tried.is_ok() {
@@ -403,6 +406,7 @@ impl GameWorld {
         if task.phase == GatherPhase::Approaching {
             task.approach_failures = 0;
             task.traffic_retries = 0;
+            task.repick_misses = 0;
             task.retry_tick = 0;
             task.work_position = Some(self.units[index].state.position);
         }

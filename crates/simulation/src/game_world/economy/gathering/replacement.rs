@@ -37,9 +37,17 @@ impl GameWorld {
         let Some(mut task) = self.economy.gatherers.remove(&id) else {
             return false;
         };
-        task.retry_tick = self.tick.0 + u64::from(self.config.tick_hz);
         let tile = task.tile;
         let changed = self.replacement_resource_in(id, &mut task, true, tile, false);
+        // A repick that finds nothing new asks again later, twice as late each
+        // time (1 s up to 8 s), so a worker stuck in a long jam stops searching.
+        task.repick_misses = if changed {
+            0
+        } else {
+            task.repick_misses.saturating_add(1)
+        };
+        task.retry_tick = self.tick.0
+            + (u64::from(self.config.tick_hz) << task.repick_misses.saturating_sub(1).min(3));
         self.economy.gatherers.insert(id, task);
         if changed {
             self.index_destination(id);
