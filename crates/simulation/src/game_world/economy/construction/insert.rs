@@ -178,7 +178,7 @@ impl GameWorld {
                 self.combat.tower_ready.insert(id, 0);
             }
             self.update_building_vision(id);
-            self.remember_visible_buildings();
+            self.remember_changed_buildings();
         }
         Ok(id)
     }

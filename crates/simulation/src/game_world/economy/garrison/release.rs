@@ -52,7 +52,7 @@ impl GameWorld {
             self.release_destroyed_garrison(building, footprint, retained, &mut Vec::new());
         }
         self.refresh_garrison_fire(building);
-        self.remember_visible_buildings();
+        self.remember_changed_buildings();
     }
 
     fn eject_occupant(

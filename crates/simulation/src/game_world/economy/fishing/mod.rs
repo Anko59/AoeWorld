@@ -4,6 +4,54 @@ use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{EnvironmentPageError, ObjectKind, WaterKind};
 pub(super) mod navigation;
 
+/// Game seconds a fish its player's ship could not reach stays out of that
+/// player's ship choices from the same area (#1378).
+const OUT_OF_REACH_SECONDS: u64 = 120;
+/// Ships starting within one such square share what one of them learned:
+/// whether a fish is reachable depends on where the ship starts.
+const OUT_OF_REACH_AREA_TILES: i32 = 32;
+
+fn reach_area(at: TileCoord) -> (i32, i32) {
+    (
+        at.x.div_euclid(OUT_OF_REACH_AREA_TILES),
+        at.y.div_euclid(OUT_OF_REACH_AREA_TILES),
+    )
+}
+
+impl GameWorld {
+    /// The route search of ship `id`, started at `from`, ran out of work.
+    /// If it was going to a fish, the fish is near by air and far by sea: on
+    /// the owner's Asia game six ships tried such fish twice each, at about
+    /// 4.75M search nodes a try, 57M of 283M route work in 200 ticks (#1378).
+    /// The player's ships starting in the same area stop choosing it for a
+    /// while; changed ground gets its chance when the memory ends. Only a
+    /// search that reached its limit counts, not a route that waited too long
+    /// in the queue.
+    pub(crate) fn note_ship_search_limit(&mut self, id: aoe_core::EntityId, from: TileCoord) {
+        let (Some(unit), Some(task)) = (self.unit(id), self.economy.gatherers.get(&id)) else {
+            return;
+        };
+        if unit.kind != UnitKind::FishingShip || task.fish.is_none() {
+            return;
+        }
+        let key = (unit.player, task.node, reach_area(from));
+        let now = self.tick.0;
+        let until = now + OUT_OF_REACH_SECONDS * u64::from(self.config.tick_hz);
+        let memory = &mut self.economy.fish_out_of_reach;
+        memory.retain(|_, &mut end| end > now);
+        memory.insert(key, until);
+    }
+
+    /// Whether `player`'s ships starting at `at` still remember `fish` as out
+    /// of reach.
+    pub(crate) fn fish_out_of_reach(&self, player: PlayerId, fish: u64, at: TileCoord) -> bool {
+        self.economy
+            .fish_out_of_reach
+            .get(&(player, fish, reach_area(at)))
+            .is_some_and(|&end| end > self.tick.0)
+    }
+}
+
 impl GameWorld {
     pub(crate) fn nearest_fish(
         &self,
@@ -14,7 +62,8 @@ impl GameWorld {
         let Terrain::Map { generator, overlay } = &self.terrain else {
             return None;
         };
-        let naval = self.unit(worker)?.kind == UnitKind::FishingShip;
+        let unit = self.unit(worker)?;
+        let naval = unit.kind == UnitKind::FishingShip;
         let mut nearest = None;
         let mut score = (u64::MAX, u64::MAX);
         let radius = super::VILLAGE_RULES.replacement_radius_tiles;
@@ -32,6 +81,7 @@ impl GameWorld {
                     && overlay.resource_available(node)
                     && (node.object == ObjectKind::ShoreFish
                         || (naval && node.object == ObjectKind::DeepFish))
+                    && !(naval && self.fish_out_of_reach(unit.player, node.id, origin))
                     && (distance, node.id) < score
                     && self.walking_resource_reachable(worker, node.tile)
                 {

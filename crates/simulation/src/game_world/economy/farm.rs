@@ -64,7 +64,7 @@ impl GameWorld {
             stock.wood = stock.wood.saturating_add(wood);
         }
         building.farm_reseeds = if add { count + 1 } else { count - 1 };
-        self.remember_visible_buildings();
+        self.remember_changed_buildings();
         Ok(())
     }
 

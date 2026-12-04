@@ -76,6 +76,20 @@ impl GameWorld {
         self.vision
             .dirty_buildings
             .extend(self.economy.queues.progressing());
+        let visited = self.remember_changed_buildings();
+        // Without fog nothing is remembered; turning it back on rebuilds.
+        #[cfg(test)]
+        if !self.vision.disabled {
+            self.assert_building_memory_current();
+        }
+        visited
+    }
+
+    /// Publishes only the buildings marked changed: a removal or an
+    /// insertion between two ticks. Sites and queues in progress wait for
+    /// the tick's own [`Self::remember_visible_buildings`], so memory is
+    /// current only after that one.
+    pub(crate) fn remember_changed_buildings(&mut self) -> usize {
         let dirty = std::mem::take(&mut self.vision.dirty_buildings);
         if self.vision.disabled {
             return 0;
@@ -102,8 +116,6 @@ impl GameWorld {
                 }
             }
         }
-        #[cfg(test)]
-        self.assert_building_memory_current();
         visited
     }
 

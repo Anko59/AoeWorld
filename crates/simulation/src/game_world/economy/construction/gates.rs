@@ -38,7 +38,7 @@ impl GameWorld {
         } else {
             self.collision_opened(rect);
         }
-        self.remember_visible_buildings();
+        self.remember_changed_buildings();
         Ok(())
     }
     /// A save puts a completed gate back: ground opens as it does on the first
@@ -190,7 +190,7 @@ impl GameWorld {
             let _ = self.issue_cancel_construction(player, id);
             return Err(crate::GameWorldError::Unreachable.into());
         }
-        self.remember_visible_buildings();
+        self.remember_changed_buildings();
         Ok(id)
     }
 }
