@@ -1,7 +1,9 @@
 //! Water reachability for ships: lazy regions over navigable water. The ground
-//! is a superset of the ship planner's (every wet tile is open, every step
-//! between two wet tiles is allowed, diagonals included), so a disconnection
-//! it proves holds for the planner too. Like the land layer it is a pure
+//! is a superset of the ship planner's (every wet tile is open, reservations
+//! ignored), so a disconnection it proves holds for the planner too. A
+//! diagonal needs both corners wet, as a ship's step does: joining two seas at
+//! a single corner made every goal across it look reachable, and each search
+//! then flooded its whole sea (#1378: about 4.75M tiles a time on Asia). Like the land layer it is a pure
 //! cache and never hashed. Water barely changes (docks and blocked shore
 //! tiles), so its reach sets are learned in full once and kept: two seas
 //! too large for any bounded proof still cost one flood each, not a failed
@@ -47,9 +49,6 @@ impl RegionGround for Water<'_> {
     }
     fn edge_clear(&self, from: TileCoord, to: TileCoord) -> bool {
         self.wet(from) && self.wet(to)
-    }
-    fn diagonal_override(&self, from: TileCoord, to: TileCoord) -> Option<bool> {
-        Some(self.wet(from) && self.wet(to))
     }
     fn gate_owner(&self, _: u32) -> u32 {
         aoe_map::ANY_PLAYER
