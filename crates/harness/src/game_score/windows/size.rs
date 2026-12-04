@@ -12,6 +12,12 @@ pub(in crate::game_score) struct Size {
     /// Share of villagers standing idle, in parts per thousand, over the
     /// samples of the window.
     pub idle_villagers_permille: u64,
+    /// Units in a province a person watches (#1370 B1), simulated in detail,
+    /// and the others, which office mode would simulate as groups (B2).
+    #[serde(default)]
+    pub units_in_detail: u64,
+    #[serde(default)]
+    pub units_as_groups: u64,
     /// Units and buildings whose id showed for the first time in the window.
     pub units_produced: u64,
     pub buildings_produced: u64,

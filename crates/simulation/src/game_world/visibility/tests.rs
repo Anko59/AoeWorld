@@ -145,3 +145,65 @@ fn a_panning_view_keeps_one_grace_region_and_it_expires() {
     assert!(world.vision.recent_views.is_empty());
     assert!(!world.watched_tile(TileCoord::new(340, 120)));
 }
+
+/// The watched set of #1370 B1: the provinces of a view's chunks and the
+/// ring around them, and every province where a person's unit fights.
+#[test]
+fn the_watched_provinces_are_the_views_ring_and_the_persons_fights() {
+    use aoe_map::{CHUNK_TILES, ChunkRun, Province, ProvinceAtlas};
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
+    let across = 256 / CHUNK_TILES;
+    // One province per chunk, numbered by chunk.
+    world.install_provinces(ProvinceAtlas {
+        side: 256,
+        provinces: (0..across * across)
+            .map(|chunk| {
+                let corner =
+                    TileCoord::new(chunk % across * CHUNK_TILES, chunk / across * CHUNK_TILES);
+                Province {
+                    id: chunk as u64,
+                    area: (CHUNK_TILES * CHUNK_TILES) as u32,
+                    centre: corner,
+                    seat: corner,
+                    harbour: None,
+                    terrain: Default::default(),
+                    resources: Default::default(),
+                    runs: vec![ChunkRun {
+                        chunk: chunk as u32,
+                        start: 0,
+                        len: (CHUNK_TILES * CHUNK_TILES) as u16,
+                    }],
+                    neighbors: Vec::new(),
+                }
+            })
+            .collect(),
+    });
+    let at = |x, y| aoe_core::WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    world.set_human_seats(&[PlayerId(0)]);
+    world.set_human_views(&[crate::HumanView {
+        player: PlayerId(0),
+        region: TileRect::from_xywh(40, 40, 16, 16),
+        unit_zoom: true,
+    }]);
+    // A fight of the person's far from the view, and one between two others.
+    let ours = world.spawn_militia(PlayerId(0), at(200, 200)).unwrap();
+    let theirs = world.spawn_militia(PlayerId(1), at(201, 200)).unwrap();
+    world.issue_attack(PlayerId(0), ours, theirs).unwrap();
+    let a = world.spawn_militia(PlayerId(2), at(140, 20)).unwrap();
+    let b = world.spawn_militia(PlayerId(3), at(141, 20)).unwrap();
+    world.issue_attack(PlayerId(2), a, b).unwrap();
+    world.spawn_militia(PlayerId(2), at(45, 45)).unwrap();
+    let watched = world.watched_provinces();
+    let ring: Vec<u64> = (0..3)
+        .flat_map(|cy| (0..3).map(move |cx| (cy * across + cx) as u64))
+        .collect();
+    let fight = (200 / CHUNK_TILES * across + 200 / CHUNK_TILES) as u64;
+    assert_eq!(
+        watched.iter().copied().collect::<Vec<_>>(),
+        ring.iter().copied().chain([fight]).collect::<Vec<_>>()
+    );
+    // The two in the person's fight and the one in view are in detail; the
+    // fight between two others, far from any view, would be a group.
+    let census = world.state_census();
+    assert_eq!((census.units, census.in_watched_province), (5, 3));
+}

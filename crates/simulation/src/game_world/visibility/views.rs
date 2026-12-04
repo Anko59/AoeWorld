@@ -10,6 +10,8 @@
 //! seat with no subscription watches nothing.
 use crate::GameWorld;
 use aoe_core::{PlayerId, TileCoord, TileRect};
+use aoe_map::CHUNK_TILES;
+use std::collections::BTreeSet;
 
 /// Tiles around a view at unit zoom that are watched too.
 pub(crate) const WATCH_MARGIN_TILES: i32 = 16;
@@ -136,6 +138,47 @@ impl GameWorld {
                     .filter(move |&&(_, _, until)| until > now)
                     .map(|&(_, region, _)| region),
             )
+    }
+
+    /// The watched set of #1370 B1, by province: every province with a run
+    /// in a chunk of a view at unit zoom (or one just left), or in the ring
+    /// of chunks around it, and every province where a unit of a human seat
+    /// fights or is fought. An office whose province is not in it is the
+    /// candidate for simulation as a group (B2). Diagnostics only for now.
+    pub(crate) fn watched_provinces(&self) -> BTreeSet<u64> {
+        let provinces = &self.economy.provinces;
+        let mut watched = BTreeSet::new();
+        for region in self.watched_regions() {
+            let (x0, y0) = (
+                region.min.x.div_euclid(CHUNK_TILES) - 1,
+                region.min.y.div_euclid(CHUNK_TILES) - 1,
+            );
+            let (x1, y1) = (
+                (region.max.x - 1).div_euclid(CHUNK_TILES) + 1,
+                (region.max.y - 1).div_euclid(CHUNK_TILES) + 1,
+            );
+            for cy in y0..=y1 {
+                for cx in x0..=x1 {
+                    watched.extend(provinces.in_chunk(cx, cy));
+                }
+            }
+        }
+        let human = |player: PlayerId| self.vision.human_seats.contains(&player);
+        for (&id, attacker) in &self.combat.attackers {
+            let tile = |id| {
+                self.unit(id)
+                    .map(|u| (u.player, u.position.tile_floor()))
+                    .or_else(|| self.building(id).map(|b| (b.player, b.footprint.min)))
+            };
+            let (Some(from), Some(to)) = (tile(id), tile(attacker.target)) else {
+                continue;
+            };
+            if human(from.0) || human(to.0) {
+                watched.extend(provinces.at(from.1));
+                watched.extend(provinces.at(to.1));
+            }
+        }
+        watched
     }
 
     /// Whether some tile of `rect` is watched (see `watched_tile`).

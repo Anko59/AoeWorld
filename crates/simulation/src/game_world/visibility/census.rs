@@ -44,6 +44,10 @@ pub struct StateCensus {
     /// candidates of segments on shared commutes (#978 step 4a).
     pub commuters: u64,
     pub commuters_unwatched: u64,
+    /// Units in a watched province (`watched_provinces`, #1370 B1), or on
+    /// land of no province, or with no human seat: the units simulated in
+    /// detail; the others are the ones office mode would group (B2).
+    pub in_watched_province: u64,
 }
 
 impl GameWorld {
@@ -72,12 +76,22 @@ impl GameWorld {
             .filter(|&(_, _, farm)| farm.is_none())
             .map(|(id, _, _)| id)
             .collect();
+        let provinces = self.watched_provinces();
+        let grouped = |tile| {
+            !self.vision.human_seats.is_empty()
+                && self
+                    .economy
+                    .provinces
+                    .at(tile)
+                    .is_some_and(|province| !provinces.contains(&province))
+        };
         for (index, stored) in self.units.iter().enumerate() {
             let unit = &stored.state;
             if unit.hp == 0 {
                 continue;
             }
             let tile = unit.position.tile_floor();
+            census.in_watched_province += u64::from(!grouped(tile));
             let threat = unit.attack_target.is_some()
                 || self.combat.attackers.contains_key(&unit.id)
                 || self.offensive_continuation(unit.id).is_some();

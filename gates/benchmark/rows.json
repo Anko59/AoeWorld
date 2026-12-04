@@ -31,6 +31,8 @@
   {"path": "size.technologies_researched", "label": "technologies researched", "kind": "effect", "better": "neither"},
   {"path": "size.works_defences_repaired", "label": "defences repaired by Works", "kind": "effect", "better": "neither"},
   {"path": "size.navy_passengers_landed", "label": "passengers landed by Navy ferries", "kind": "effect", "better": "neither"},
+  {"path": "size.units_in_detail", "label": "units simulated in detail (in a province a person watches)", "kind": "effect", "better": "neither"},
+  {"path": "size.units_as_groups", "label": "units office mode would simulate as groups (no person watches their province)", "kind": "effect", "better": "neither"},
   {"path": "size.idle_villagers_permille", "label": "villagers standing idle", "kind": "effect", "better": "lower", "declare": "idle", "headline": true, "key": true},
   {"path": "arrival.orders_given", "label": "movement orders given", "kind": "effect", "better": "neither", "headline": true},
   {"path": "arrival.orders_arrived", "label": "orders arrived", "kind": "effect", "better": "neither"},

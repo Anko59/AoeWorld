@@ -76,6 +76,21 @@ impl Provinces {
         province.is_none() || self.at(tile) == province
     }
 
+    /// The provinces with a run in chunk (`cx`, `cy`).
+    pub(in crate::game_world) fn in_chunk(
+        &self,
+        cx: i32,
+        cy: i32,
+    ) -> impl Iterator<Item = u64> + '_ {
+        let inside = (0..self.chunks_across).contains(&cx) && (0..self.chunks_across).contains(&cy);
+        inside
+            .then(|| self.chunks.get(&((cy * self.chunks_across + cx) as u32)))
+            .flatten()
+            .into_iter()
+            .flatten()
+            .map(|run| run.province)
+    }
+
     pub(in crate::game_world) fn at(&self, tile: TileCoord) -> Option<u64> {
         if !(0..self.side).contains(&tile.x) || !(0..self.side).contains(&tile.y) {
             return None;

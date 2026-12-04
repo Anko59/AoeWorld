@@ -403,6 +403,8 @@ pub(in crate::game_score) fn service(
             villagers: last.villagers,
             idle_villagers: last.idle_villagers,
             idle_villagers_permille: (idle * 1000).checked_div(villagers).unwrap_or(0),
+            units_in_detail: last.in_watched_province,
+            units_as_groups: last.units.saturating_sub(last.in_watched_province),
             units_produced: row.units_born,
             buildings_produced: grew(first.buildings_born, last.buildings_born),
             technologies_researched: grew(
