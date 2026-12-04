@@ -1,7 +1,7 @@
 //! Resource nodes read from public map chunks, the same terrain the browser
 //! downloads. A node is exposed to a bot only once its tile is explored.
 use aoe_core::TileCoord;
-use aoe_map::{CompactChunk, LandscapeChunk, ObjectKind, ResourceKind as MapKind, WaterKind};
+use aoe_map::{CompactChunk, LandscapeChunk, ObjectKind, ResourceKind as MapKind, Tile, WaterKind};
 use aoe_protocol::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,21 +43,57 @@ fn map_kind(kind: MapKind) -> ResourceKind {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Ground {
-    pub(crate) passable: bool,
-    pub(crate) height: i16,
-    water: bool,
-    dry: bool,
-    navigable: bool,
+    // Keep the full signed height without padding every cell to i16 alignment.
+    height: [u8; 2],
+    flags: u8,
+}
+
+impl Ground {
+    const PASSABLE: u8 = 1;
+    const WATER: u8 = 2;
+    const DRY: u8 = 4;
+
+    fn new(terrain: Tile) -> Self {
+        let water = terrain.water != WaterKind::None;
+        let passable = terrain.passable && terrain.surface.walkable();
+        let dry = !water && terrain.passable;
+        Self {
+            height: terrain.game_height_level.to_le_bytes(),
+            flags: (u8::from(passable) * Self::PASSABLE)
+                | (u8::from(water) * Self::WATER)
+                | (u8::from(dry) * Self::DRY),
+        }
+    }
+
+    pub(crate) fn passable(self) -> bool {
+        self.flags & Self::PASSABLE != 0
+    }
+
+    pub(crate) fn height(self) -> i16 {
+        i16::from_le_bytes(self.height)
+    }
+
+    fn water(self) -> bool {
+        self.flags & Self::WATER != 0
+    }
+
+    fn dry(self) -> bool {
+        self.flags & Self::DRY != 0
+    }
 }
 type GroundChunk = Box<[Ground; 1024]>;
+
+fn chunk_index(tile: TileCoord) -> usize {
+    (tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct ResourceCatalog {
     pub(crate) nodes: BTreeMap<u64, Node>,
-    loaded: BTreeSet<(i32, i32)>,
+    /// Fetches in flight; downloaded chunks are tracked by `ground`.
     requested: BTreeSet<(i32, i32)>,
-    /// 32x32 walkable flags per chunk (the map format's fixed chunk edge).
-    passable: BTreeMap<(i32, i32), GroundChunk>,
+    /// 32x32 ground samples per chunk (the map format's fixed chunk edge).
+    ground: BTreeMap<(i32, i32), GroundChunk>,
 }
 
 impl ResourceCatalog {
@@ -65,7 +101,7 @@ impl ResourceCatalog {
     pub(crate) fn take_wanted(&mut self, wanted: &[(i32, i32)], limit: usize) -> Vec<(i32, i32)> {
         let fresh: Vec<_> = wanted
             .iter()
-            .filter(|chunk| !self.requested.contains(chunk))
+            .filter(|chunk| !self.ground.contains_key(chunk) && !self.requested.contains(chunk))
             .take(limit)
             .copied()
             .collect();
@@ -80,19 +116,13 @@ impl ResourceCatalog {
 
     pub(crate) fn insert(&mut self, chunk: &CompactChunk) -> Result<(), String> {
         let landscape: LandscapeChunk = chunk.decode().map_err(|error| error.to_string())?;
-        self.loaded.insert((landscape.x, landscape.y));
+        let key = (landscape.x, landscape.y);
         let mut walkable = Box::new([Ground::default(); 1024]);
         for tile in &landscape.tiles {
-            walkable[(tile.tile.y.rem_euclid(32) * 32 + tile.tile.x.rem_euclid(32)) as usize] =
-                Ground {
-                    passable: tile.terrain.passable && tile.terrain.surface.walkable(),
-                    height: tile.terrain.game_height_level,
-                    water: tile.terrain.water != WaterKind::None,
-                    dry: tile.terrain.water == WaterKind::None && tile.terrain.passable,
-                    navigable: tile.terrain.water != WaterKind::None,
-                };
+            walkable[chunk_index(tile.tile)] = Ground::new(tile.terrain);
         }
-        self.passable.insert((landscape.x, landscape.y), walkable);
+        self.ground.insert(key, walkable);
+        self.requested.remove(&key);
         for resource in &landscape.resources {
             let node = resource.node;
             self.nodes.insert(
@@ -114,48 +144,41 @@ impl ResourceCatalog {
 
     /// The public physical step rule, including cliff ledges between tiles.
     pub(crate) fn land_edge(&self, from: TileCoord, to: TileCoord) -> bool {
-        let sample = |tile: TileCoord| {
-            let chunk = self
-                .passable
-                .get(&(tile.x.div_euclid(32), tile.y.div_euclid(32)))?;
-            Some(chunk[(tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize])
-        };
-        match (sample(from), sample(to)) {
-            (Some(a), Some(b)) if a.passable && b.passable => {
-                (i32::from(a.height) - i32::from(b.height)).abs() <= 1
+        match (self.ground_at(from), self.ground_at(to)) {
+            (Some(a), Some(b)) if a.passable() && b.passable() => {
+                a.height().abs_diff(b.height()) <= 1
             }
             _ => false,
         }
     }
 
     pub(crate) fn water(&self, tile: TileCoord) -> Option<bool> {
-        let chunk = self
-            .passable
-            .get(&(tile.x.div_euclid(32), tile.y.div_euclid(32)))?;
-        Some(chunk[(tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize].water)
+        self.ground_at(tile).map(Ground::water)
     }
 
     pub fn loaded_chunks(&self) -> usize {
-        self.loaded.len()
+        self.ground.len()
     }
 
     pub(crate) fn ground_chunk(&self, chunk: (i32, i32)) -> Option<&[Ground; 1024]> {
-        self.passable.get(&chunk).map(Box::as_ref)
+        self.ground.get(&chunk).map(Box::as_ref)
+    }
+
+    fn ground_at(&self, tile: TileCoord) -> Option<Ground> {
+        let chunk = self.ground_chunk((tile.x.div_euclid(32), tile.y.div_euclid(32)))?;
+        Some(chunk[chunk_index(tile)])
     }
 
     /// Whether ground units can walk on `tile`, if its chunk has been read.
     pub fn passable(&self, tile: TileCoord) -> Option<bool> {
-        let chunk = self
-            .passable
-            .get(&(tile.x.div_euclid(32), tile.y.div_euclid(32)))?;
-        Some(chunk[(tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize].passable)
+        self.ground_at(tile).map(Ground::passable)
     }
 
     pub(crate) fn dock_terrain(&self, tile: TileCoord) -> Option<(bool, bool)> {
-        let chunk = self
-            .passable
-            .get(&(tile.x.div_euclid(32), tile.y.div_euclid(32)))?;
-        let ground = chunk[(tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize];
-        Some((ground.dry, ground.navigable))
+        let ground = self.ground_at(tile)?;
+        Some((ground.dry(), ground.water()))
     }
 }
+
+#[cfg(test)]
+mod tests;

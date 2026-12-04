@@ -261,7 +261,7 @@ impl RoutePlanner {
             let Some(record) = record else {
                 continue;
             };
-            if current.cost != super::super::priority_cost(record.cost) {
+            if current.cost != super::super::priority_cost(record.cost()) {
                 continue;
             }
             self.include_bounds(current.tile);
@@ -272,7 +272,7 @@ impl RoutePlanner {
             if let Some(search) = self.search.as_mut() {
                 search.active = Some(ActiveExpansion {
                     tile: current.tile,
-                    cost: record.cost,
+                    cost: record.cost(),
                     next_neighbor: 0,
                 });
             }

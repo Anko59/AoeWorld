@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn a_route_search_record_uses_one_word() {
+    assert_eq!(size_of::<SearchRecord>(), size_of::<u64>());
+}
+
+#[test]
+fn a_route_search_record_preserves_all_edges_and_the_largest_leg_cost() {
+    let tile = TileCoord::new(21, 35);
+    let maximum = u64::from(MAX_ROUTE_PLANNER_WORK) * u64::from(u32::MAX);
+    assert_eq!(SearchRecord::new(0, (0, 0)).parent(tile), None);
+    for direction in 0..8 {
+        let (dx, dy) = neighbor_offset(direction);
+        let record = SearchRecord::new(maximum, (dx, dy));
+        assert_eq!(record.cost(), maximum);
+        assert_eq!(
+            record.parent(tile),
+            Some(TileCoord::new(tile.x - dx, tile.y - dy))
+        );
+    }
+}
+
+#[test]
 fn frontier_preserves_total_priority_order_and_logical_equality() {
     use super::super::frontier::Frontier;
     let nodes = (0..1000)
@@ -45,14 +66,10 @@ fn search_hash_ignores_record_and_frontier_insertion_history() {
             indices.reverse();
         }
         for n in indices {
-            let tile = TileCoord::new(n % 8, n / 8);
-            search.records.insert(
-                tile,
-                SearchRecord {
-                    cost: n as u64,
-                    parent: Some(origin),
-                },
-            );
+            let tile = TileCoord::new(1 + n % 8, n / 8);
+            search
+                .records
+                .insert(tile, SearchRecord::new(n as u64, (1, 0)));
             search.open.insert(OpenNode {
                 total: (n % 3) as u64,
                 cost: n as u64,
@@ -307,12 +324,12 @@ fn a_dominated_neighbour_skips_terrain_but_still_observes_cancellation() {
         Err(Terminal::Environment(EnvironmentPageError::Cancelled))
     ));
     // A zero-cost step to a costlier record still reads and improves it.
-    search.records.get_mut(&origin).unwrap().cost = 1;
+    search.records.insert(origin, SearchRecord::new(1, (-1, 0)));
     ExpansionContext::new(TileCoord::new(5, 0), &terrain, &overlay, &|| false)
         .expand_neighbor(&mut search, expansion, (-1, 0))
         .unwrap();
     assert!(terrain.0.get() > 0);
-    assert_eq!(search.records[&origin].cost, 0);
+    assert_eq!(search.records[&origin].cost(), 0);
 }
 
 /// Cliff behind kept step masks, as the live game's step masks answer them;
