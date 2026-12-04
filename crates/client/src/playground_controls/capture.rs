@@ -97,9 +97,13 @@ impl ChunkCounts {
     ) -> Self {
         let mut counts = Self::default();
         for coordinate in visible {
-            if !resident(coordinate) {
+            if resident(coordinate) {
+                continue;
+            }
+            if failures.contains(coordinate) {
+                counts.failed += 1;
+            } else {
                 counts.pending += 1;
-                counts.failed += usize::from(failures.contains(coordinate));
             }
         }
         counts

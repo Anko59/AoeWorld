@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { gameAssets } from "../game-assets.js";
 import { forceWebGl } from "./backends.js";
-import { expect } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { test } from "../../server.js";
 
 test("a complete far surface replaces the live game and returns to a complete near frame", async ({
@@ -117,11 +117,7 @@ test("cached strategic frames remain painted between redraws", async ({
   expect(cached.every((value) => value === "true")).toBe(true);
 });
 
-test("the ground follows the close camera while streamed chunks are withheld", async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(90_000);
+async function openLandscapeOverview(page: Page, request: APIRequestContext) {
   const hash = process.env["AOE_E2E_LANDSCAPE_HASH"];
   if (!hash) throw new Error("The E2E stack must supply a prepared map");
   expect((await request.post("/maps/reset")).status()).toBe(204);
@@ -143,9 +139,21 @@ test("the ground follows the close camera while streamed chunks are withheld", a
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("button", { name: "Reconnect to server" }).click();
   await expect(page.locator("#minimap")).toHaveAttribute("data-map-hash", hash);
+  await expect(page.locator("#strategic-scene")).toHaveAttribute(
+    "data-terrain-draws",
+    "1",
+  );
+  return hash;
+}
+
+test("the ground follows the close camera while streamed chunks are withheld", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const hash = await openLandscapeOverview(page, request);
   const far = page.locator("#strategic-scene");
   const scene = page.locator("#scene");
-  await expect(far).toHaveAttribute("data-terrain-draws", "1");
 
   let releaseChunks: () => void = () => {};
   const chunkBarrier = new Promise<void>((resolve) => {
@@ -187,4 +195,45 @@ test("the ground follows the close camera while streamed chunks are withheld", a
   });
   await expect(far).toBeHidden();
   await expect(scene).toHaveCSS("opacity", "1");
+});
+
+test("a failed visible chunk allows detailed rendering, picking and orders", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  let moves = 0;
+  page.on("websocket", (socket) => {
+    socket.on("framesent", ({ payload }) => {
+      if (typeof payload !== "string" && payload[0] === 2) moves++;
+    });
+  });
+  const hash = await openLandscapeOverview(page, request);
+  await page.route(`**/maps/${hash}/chunks/7/8`, (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.evaluate(() => {
+    location.hash = "x=256&y=256&zoom=.35";
+  });
+  const scene = page.locator("#scene");
+  await expect(scene).toHaveAttribute("data-chunks-failed", "1");
+  await expect(scene).toHaveAttribute("data-chunks-pending", "0");
+  await expect(scene).toHaveAttribute("data-view-painted", "true");
+  await expect(page.locator("#strategic-scene")).toBeHidden();
+
+  const findScout = async () =>
+    (
+      JSON.parse((await scene.getAttribute("data-actors")) ?? "[]") as {
+        kind: string;
+        x: number;
+        y: number;
+      }[]
+    ).find((actor) => actor.kind.startsWith("Scout"));
+  await expect.poll(findScout).toBeDefined();
+  const scout = await findScout();
+  if (!scout) throw new Error("Scout missing from the detailed frame");
+  await page.mouse.click(scout.x, scout.y);
+  await expect(page.locator("#selection-name")).toContainText("Scout");
+  await page.mouse.click(700, 360, { button: "right" });
+  await expect.poll(() => moves).toBeGreaterThan(0);
 });

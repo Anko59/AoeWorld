@@ -106,7 +106,15 @@ fn settle_counts_include_queued_demand_and_only_visible_failures() {
     assert_eq!(
         ChunkCounts::for_visible(&visible, |key| resident.contains(key), &failures),
         ChunkCounts {
-            pending: 2,
+            pending: 1,
+            failed: 1
+        }
+    );
+    let remaining = BTreeSet::from([(0, 0), (2, 0)]);
+    assert_eq!(
+        ChunkCounts::for_visible(&visible, |key| remaining.contains(key), &failures),
+        ChunkCounts {
+            pending: 0,
             failed: 1
         }
     );
