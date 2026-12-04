@@ -133,7 +133,7 @@ impl GameWorld {
             return None;
         }
         let owned_town = self
-            .building_at(at)
+            .building_at_for(player, at)
             .and_then(|id| self.building(id))
             .is_some_and(|town| {
                 town.player == player && town.hp > 0 && town.kind == BuildingKind::TownCenter
