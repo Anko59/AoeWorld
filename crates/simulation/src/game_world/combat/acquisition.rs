@@ -248,15 +248,15 @@ impl GameWorld {
             // A melee unit does not take on an enemy whose every spot is
             // taken: it would only stand and wait out of reach.
             let probe = self.acquire_target(&area, buildings);
-            // Among enemy soldiers an attack-move walks past houses and other
-            // harmless buildings: hacking at them left armies razing a town
-            // while its defenders stood unfought in the next alley (roadmap
-            // 12-03 item 15). Shooting buildings and obstacles are still
-            // fought; a blocking building is the group's breach, and the
-            // march's end fights whatever stands there.
+            // Among enemy soldiers no autonomous soldier, marching, resuming
+            // or standing, picks houses and other harmless buildings: hacking
+            // at them left armies razing a town while its defenders stood
+            // unfought in the next alley (roadmap 12-03 item 15). Shooting
+            // buildings and obstacles are still fought; a blocking building is
+            // the group's breach, and the march's end fights whatever stands
+            // there.
             let target = probe.target.filter(|&t| {
-                !(marching
-                    && self.harmless_building(t)
+                !(self.harmless_building(t)
                     && self.enemy_units_near(u.player, u.position.tile_floor()))
             });
             if target.is_none()
@@ -269,6 +269,16 @@ impl GameWorld {
             }
             if buildings == BuildingTargets::RecheckObstacle && probe.preferred_in_sight {
                 self.end_attack(id, changed);
+            }
+            // A house razed with enemy soldiers about: leave it, back to the
+            // march if there is one; its end and contacts fight them.
+            if target.is_none()
+                && let Some((a, false)) = building_attack
+                && self.harmless_building(a.target)
+                && self.enemy_units_near(u.player, u.position.tile_floor())
+            {
+                self.end_attack(id, changed);
+                continue;
             }
             // A recheck that finds the obstacle already under attack keeps that
             // attack: beginning it again would drop the way back to the march.
@@ -398,7 +408,10 @@ impl GameWorld {
         } else {
             BuildingTargets::Ordinary
         };
-        self.acquire_target(&area, buildings).target
+        let at = u.position.tile_floor();
+        self.acquire_target(&area, buildings)
+            .target
+            .filter(|&t| !(self.harmless_building(t) && self.enemy_units_near(u.player, at)))
     }
 
     pub(crate) fn begin_autonomous_attack(

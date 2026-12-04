@@ -6,7 +6,7 @@ use super::*;
 use crate::BuildingKind;
 use crate::game_world::terrain_fixtures::{Fixture, build, trees};
 
-fn tile(x: i32, y: i32) -> WorldPosition {
+pub(super) fn tile(x: i32, y: i32) -> WorldPosition {
     WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
 }
 
@@ -18,14 +18,14 @@ const OPEN_X: i32 = 60;
 const OPEN_Y: i32 = 40;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Ground {
+pub(super) enum Ground {
     Open,
     Cramped,
 }
 
 impl Ground {
     /// The scene's origin: the first house column and the street row.
-    fn origin(self) -> (i32, i32) {
+    pub(super) fn origin(self) -> (i32, i32) {
         match self {
             Self::Open => (OPEN_X, OPEN_Y),
             Self::Cramped => (TOWN_X, STREET_Y),
@@ -36,7 +36,7 @@ impl Ground {
 /// The army fixture: a forest wall at x = 135..150 with a five-tile gap at
 /// y = 148..152. Cramped adds a town of two-tile houses with one-tile
 /// alleys east of the gap, owned by `town`, and tree clumps among them.
-fn scene(ground: Ground, town: PlayerId) -> Fixture {
+pub(super) fn scene(ground: Ground, town: PlayerId) -> Fixture {
     let mut f = build("army-forest");
     f.world.set_tick_hz(20);
     if ground == Ground::Open {
@@ -64,7 +64,7 @@ fn scene(ground: Ground, town: PlayerId) -> Fixture {
 }
 
 /// The alley tiles of the town (rows between houses), nearest the gap first.
-fn alley_tiles(ground: Ground, count: usize) -> Vec<(i32, i32)> {
+pub(super) fn alley_tiles(ground: Ground, count: usize) -> Vec<(i32, i32)> {
     let (ox, oy) = ground.origin();
     let mut tiles = Vec::new();
     for column in 3..9 {
@@ -186,7 +186,7 @@ struct Engagement {
     houses: usize,
 }
 
-const ARMY: [UnitKind; 4] = [
+pub(super) const ARMY: [UnitKind; 4] = [
     UnitKind::Militia,
     UnitKind::Archer,
     UnitKind::Spearman,
