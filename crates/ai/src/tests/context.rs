@@ -1,10 +1,14 @@
 //! `Context` (`ai/aoe_ai/context.py`): what one decision reads, spends and measures.
 use aoe_sdk::{Age, BuildingKind, ResourceKind, UnitKind};
 
-use super::fake::{FakeWorld, base, building, economy, node, soldier, unit, unit_of, with_context};
+use super::fake::{
+    FakeWorld, base, building, economy, foreign_building, node, soldier, unit, unit_of,
+    with_context,
+};
 use crate::blackboard::Blackboard;
 use crate::config::Config;
 use crate::geometry::dist;
+use crate::play::fortification::{frontier, threat::threatened};
 use crate::view::{Economy, Unit};
 
 fn world_with(units: Vec<Unit>, economy: Economy) -> FakeWorld {
@@ -407,4 +411,24 @@ fn memory_of_units_and_buildings_that_are_gone_is_pruned_when_a_decision_starts(
         1,
         "an expired failure is dropped"
     );
+}
+
+#[test]
+fn a_decision_reads_the_enemy_buildings_from_the_view_once() {
+    let (units, buildings) = base(4);
+    let mut world = FakeWorld::new(units, buildings);
+    world.enemy_buildings = vec![foreign_building(900, BuildingKind::Castle, (90, 90))];
+    with_context(
+        &world,
+        &[],
+        &mut Blackboard::default(),
+        &Config::default(),
+        |ctx| {
+            let near = threatened(ctx, (80, 80));
+            let far = threatened(ctx, (400, 400));
+            assert!(near && !far);
+            assert!(frontier(ctx).is_some());
+        },
+    );
+    assert_eq!(world.enemy_building_reads.get(), 1);
 }

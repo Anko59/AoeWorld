@@ -19,9 +19,9 @@ impl CombatManager {
     ) -> Option<Building> {
         let countering = raid::countering(ctx);
         let mut known: Vec<Building> = ctx
-            .world
-            .known_enemy_buildings()
-            .into_iter()
+            .enemy_buildings()
+            .iter()
+            .cloned()
             .filter(|b| {
                 b.hp > 0
                     && !ctx.board.cooling(&format!("target:{}", b.id), ctx.tick)
