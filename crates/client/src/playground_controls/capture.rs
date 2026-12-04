@@ -126,8 +126,7 @@ impl Capture {
     }
 }
 
-pub(super) fn update(client: &mut Client) {
-    let counts = map::heights::settle_counts(client);
+pub(super) fn update(client: &Client, counts: ChunkCounts) {
     super::controls::navigation::capture_update(
         &client.canvas,
         counts.pending,

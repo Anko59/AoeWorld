@@ -168,6 +168,11 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             super::village::construction::cancel(&mut client);
             return;
         }
+        // The preview follows the camera while the previous detailed pick
+        // surface may still refer to a different part of the world.
+        if client.detail_preview && event.button() != 1 {
+            return;
+        }
         if event.button() == 2 {
             // Ctrl also queues: Firefox opens its menu on Shift+right-click.
             general_alone(&mut client, event.alt_key());
@@ -250,7 +255,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             super::village::construction::cancel(&mut client);
             return;
         }
-        if event.button() != 0 {
+        if event.button() != 0 || client.detail_preview {
             client.drag = None;
             let _ = client.canvas.release_pointer_capture(event.pointer_id());
             return;
@@ -287,6 +292,9 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
     let doubled = shared.clone();
     let ondouble = Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
         let mut client = doubled.borrow_mut();
+        if client.detail_preview {
+            return;
+        }
         let target = point(&mut client, &event);
         if let Some(unit) = pick(&client, target) {
             super::village::picking::double_click(&mut client, unit);

@@ -56,12 +56,14 @@ pub(super) struct Client {
     pub canvas: HtmlCanvasElement,
     pub renderer: GameRenderer,
     pub art: GameArt,
+    pub scene_actor_extents: Option<[[f64; 2]; 2]>,
     pub native: Option<crate::game_assets::NativeFrames>,
     pub team_colour: [u8; 3],
     pub socket: Option<WebSocket>,
     connection_callbacks: Option<network::ConnectionCallbacks>,
     pub connection_id: u64,
     pub camera: Camera,
+    pub detail_preview: bool,
     pub capture: capture::Capture,
     pub config: WorldConfig,
     pub primary: Option<EntityId>,
@@ -235,10 +237,11 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             matches!(&client.renderer, GameRenderer::WebGl(gl) if gl.frame_backlogged());
         let detailed_view =
             !controls::navigation::overview_active() && !strategic::render(&mut client);
+        let chunks = map::heights::settle_counts(&mut client);
         if !detailed_view && let Some(native) = &mut client.native {
             native.suspend();
         }
-        let scene = if detailed_view && !backlogged {
+        let scene = if detailed_view && !backlogged && chunks.pending == 0 {
             #[cfg(feature = "frame-bench")]
             let _terrain = perf::Scope::stage(3);
             map::scene::prepare_frame(&client)
@@ -384,7 +387,6 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     if let Some(native) = &mut client.native {
                         native.pin_presented(&used);
                     }
-                    strategic::present();
                 }
                 Ok(false) => {}
                 Err(error) => {
@@ -397,6 +399,15 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                     return;
                 }
             }
+        }
+        client.detail_preview = detailed_view
+            && !client.capture.current_view
+            && client.map_content_hash.is_some()
+            && (chunks.pending != 0 || !client.rendered_frame.has_frame());
+        if client.detail_preview {
+            strategic::preview(&client);
+        } else if detailed_view && client.capture.current_view {
+            strategic::present();
         }
         drop(draw);
         let ui_stage = perf::Scope::stage(5);
@@ -414,7 +425,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             client.camera.center[0],
             client.camera.center[1],
         );
-        capture::update(&mut client);
+        capture::update(&client, chunks);
         drop(ui);
         drop(ui_stage);
         let [x, y] = client.camera.center;

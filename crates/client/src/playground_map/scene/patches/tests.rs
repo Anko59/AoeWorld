@@ -29,6 +29,15 @@ async fn a_complete_ground_patch_can_paint_before_material_refinement() {
         "material refinement is still queued"
     );
     let height = base.height(camera.center).unwrap();
+    let ahead = Camera {
+        center: [20.0; 2],
+        ..camera
+    };
+    assert!(!cache.advance(&client, ahead));
+    assert!(
+        cache.patches.get(&(0, 0)).unwrap().dirty,
+        "panning does not spend the terrain budget on optional refinement"
+    );
     assert!(cache.advance(&client, camera));
     assert!(!cache.patches.get(&(0, 0)).unwrap().dirty);
     assert_eq!(
@@ -103,6 +112,17 @@ async fn prepares_visible_chunks_over_turns_and_reuses_mesh_when_camera_moves() 
         before.triangles[0].points[0].screen,
         after.triangles[0].points[0].screen
     );
+
+    // A zoom step changes tessellation. Existing terrain remains usable
+    // while the per-turn budget still prevents a complete rebuild.
+    let mut zoomed = client.camera;
+    zoomed.zoom = 0.19;
+    assert_ne!(cell_size(client.camera), cell_size(zoomed));
+    client.camera = zoomed;
+    cache.advance(&client, zoomed);
+    let zoomed_scene = cache.scene(&client).expect("retained zoom coverage");
+    assert!(zoomed_scene.height(zoomed.center).is_some());
+    assert_eq!(cache.patches.get(&(3, 3)).unwrap().faces.as_ptr(), identity);
     client.canvas.remove();
 }
 
@@ -114,6 +134,7 @@ async fn evicted_sources_invalidate_neighboring_patches_without_discarding_them(
     let source = aoe_map::MapChunkGenerator::new([1; 32], 1, 64);
     let mut cache = PatchCache {
         size: 1,
+        radius: radius(1),
         ..Default::default()
     };
     for key in [(0, 0), (1, 0)] {

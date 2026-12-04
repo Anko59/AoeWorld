@@ -49,6 +49,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
         document,
         canvas,
         renderer,
+        scene_actor_extents: Some(art.scene_actor_extents()),
         art,
         native,
         team_colour: colour,
@@ -64,6 +65,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
             viewport: [1.0, 1.0],
             focus_elevation_meters: 0.0,
         },
+        detail_preview: false,
         config,
         capture: Default::default(),
         primary: None,
@@ -215,6 +217,7 @@ fn install_colour(shared: Rc<RefCell<Client>>, colour: [u8; 3]) -> Result<(), Js
                             let _ =
                                 element.set_attribute("data-art-colour", &format!("{colour:?}"));
                         }
+                        client.scene_actor_extents = Some(art.scene_actor_extents());
                         client.art = art;
                         client.terrain_scene.get_mut().take();
                         client.native = native;

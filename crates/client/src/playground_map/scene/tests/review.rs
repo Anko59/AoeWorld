@@ -151,6 +151,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         document,
         canvas,
         renderer,
+        scene_actor_extents: None,
         art: GameArt {
             resident: Vec::new(),
             building_clocks: Vec::new(),
@@ -177,6 +178,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         connection_callbacks: None,
         connection_id: 0,
         camera: scene.camera,
+        detail_preview: false,
         capture: Default::default(),
         config: WorldConfig::default(),
         primary: Some(id),

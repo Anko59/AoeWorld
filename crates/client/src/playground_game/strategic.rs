@@ -16,6 +16,7 @@ export function strategic_pick(point) {
   if (world) point.set(world); else point.fill(NaN);
 }
 export function strategic_frame(state) { return window.aoeNavigation?.strategic?.frame(state) ?? false; }
+export function strategic_preview(state) { window.aoeNavigation?.strategic?.preview(state); }
 export function strategic_cinematic() { return window.aoeNavigation?.strategic?.cinematic() ?? false; }
 export function strategic_present() { window.aoeNavigation?.strategic?.present(); }
 export function strategic_entity(x, y) { return window.aoeNavigation?.strategic?.entity(x, y) ?? NaN; }
@@ -23,6 +24,7 @@ export function strategic_depleted(ids, begin, complete) { window.aoeNavigation?
 ")]
 extern "C" {
     fn strategic_frame(state: &[f64]) -> bool;
+    fn strategic_preview(state: &[f64]);
     fn strategic_cinematic() -> bool;
     fn strategic_pick(point: &mut [f64]);
     fn strategic_present();
@@ -51,17 +53,8 @@ pub(super) fn render(client: &mut Client) -> bool {
     if level != Lod::Sprites {
         super::village::construction::strategic::preview(client);
     }
-    let state = [
-        f64::from(client.config.width_tiles),
-        f64::from(client.config.height_tiles),
-        client.camera.center[0],
-        client.camera.center[1],
-        client.camera.viewport[0],
-        client.camera.viewport[1],
-        client.camera.zoom,
-        f64::from(lod_for_viewport(client.camera.zoom, client.camera.viewport) as u32),
-        f64::from(u8::from(level != Lod::Sprites)),
-    ];
+    let mut state = state(client);
+    state[8] = f64::from(u8::from(level != Lod::Sprites));
     if strategic_frame(&state) {
         client.capture.frame = client.capture.frame.saturating_add(1);
     }
@@ -74,6 +67,24 @@ pub(super) fn render(client: &mut Client) -> bool {
     } else {
         false
     }
+}
+
+fn state(client: &Client) -> [f64; 9] {
+    [
+        f64::from(client.config.width_tiles),
+        f64::from(client.config.height_tiles),
+        client.camera.center[0],
+        client.camera.center[1],
+        client.camera.viewport[0],
+        client.camera.viewport[1],
+        client.camera.zoom,
+        f64::from(lod_for_viewport(client.camera.zoom, client.camera.viewport) as u32),
+        0.0,
+    ]
+}
+
+pub(super) fn preview(client: &Client) {
+    strategic_preview(&state(client)[..7]);
 }
 
 pub(super) fn present() {

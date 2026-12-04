@@ -65,7 +65,8 @@ pub(super) fn clear_world(client: &mut Client) {
     let tick_hz = client.config.tick_hz;
     client.presentation.reset(tick_hz);
     client.rendered_frame.clear();
-    capture::update(client);
+    let chunks = map::heights::settle_counts(client);
+    capture::update(client, chunks);
 }
 
 /// What removed buildings leave, from their last known state.

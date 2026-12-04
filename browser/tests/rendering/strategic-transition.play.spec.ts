@@ -116,3 +116,75 @@ test("cached strategic frames remain painted between redraws", async ({
   expect(cached.length).toBeGreaterThan(0);
   expect(cached.every((value) => value === "true")).toBe(true);
 });
+
+test("the ground follows the close camera while streamed chunks are withheld", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const hash = process.env["AOE_E2E_LANDSCAPE_HASH"];
+  if (!hash) throw new Error("The E2E stack must supply a prepared map");
+  expect((await request.post("/maps/reset")).status()).toBe(204);
+  await gameAssets(page);
+  await forceWebGl(page);
+  await page.goto("/?play=1#x=256&y=256&zoom=.04");
+  await expect(page.locator("#connection")).toHaveText("connected");
+  await page.evaluate(async (hash) => {
+    const response = await fetch(`/maps/${hash}`, {
+      method: "POST",
+      headers: {
+        "x-aoeworld-controller-token":
+          localStorage.getItem("aoeworld.resume-token") ?? "",
+      },
+    });
+    if (!response.ok) throw new Error(await response.text());
+  }, hash);
+  await expect(page.locator("#connection")).toHaveText(/reconnect/);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Reconnect to server" }).click();
+  await expect(page.locator("#minimap")).toHaveAttribute("data-map-hash", hash);
+  const far = page.locator("#strategic-scene");
+  const scene = page.locator("#scene");
+  await expect(far).toHaveAttribute("data-terrain-draws", "1");
+
+  let releaseChunks: () => void = () => {};
+  const chunkBarrier = new Promise<void>((resolve) => {
+    releaseChunks = resolve;
+  });
+  let requested = 0;
+  await page.route(`**/maps/${hash}/chunks/*/*`, async (route) => {
+    requested++;
+    await chunkBarrier;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await page.evaluate(() => {
+      location.hash = "x=256&y=256&zoom=.35";
+    });
+    await expect.poll(() => requested).toBeGreaterThan(0);
+    await expect(scene).toHaveAttribute("data-lod", "sprites");
+    await expect(scene).toHaveAttribute("data-view-painted", "false");
+    await expect(far).toHaveAttribute("data-detail-preview", "true");
+    await expect(far).toHaveAttribute("data-terrain-draws", "1");
+    await expect(scene).toHaveCSS("opacity", "0");
+    const drawn = await far.getAttribute("data-redraws");
+    await page.mouse.move(600, 300);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(680, 300);
+    await page.mouse.up({ button: "middle" });
+    await expect(page.locator("#minimap")).not.toHaveAttribute(
+      "data-camera-x",
+      "256",
+    );
+    await expect(far).not.toHaveAttribute("data-redraws", drawn ?? "");
+    await expect(far).toHaveAttribute("data-detail-preview", "true");
+    await expect(far).toBeVisible();
+  } finally {
+    releaseChunks();
+  }
+  await expect(scene).toHaveAttribute("data-view-painted", "true", {
+    timeout: 45_000,
+  });
+  await expect(far).toBeHidden();
+  await expect(scene).toHaveCSS("opacity", "1");
+});
