@@ -120,8 +120,8 @@ pub fn train(ctx: &mut Context<'_>) -> Done {
     let known: Vec<_> = ctx
         .enemy_buildings()
         .iter()
-        .cloned()
         .filter(|b| !ctx.board.cooling(&format!("target:{}", b.id), ctx.tick))
+        .cloned()
         .collect();
     let target = known
         .iter()

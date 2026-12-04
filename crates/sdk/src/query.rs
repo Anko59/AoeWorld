@@ -259,18 +259,36 @@ impl World {
         }
         let side = kind.side();
         let depth = kind.depth();
+        // Only what overlaps the farthest candidate grown by its gap can block.
+        let reach = max_radius.max(0) + side.max(depth) + gap.max(0);
+        let area = TileRect::new(
+            TileCoord::new(near.x - reach, near.y - reach),
+            TileCoord::new(near.x + reach + 1, near.y + reach + 1),
+        );
+        let starting = self
+            .amounts
+            .range(crate::catalog::STARTING_ID_BASE..)
+            .filter_map(|(id, _)| crate::catalog::Node::from_starting_id(*id))
+            .filter(|node| area.contains(node.tile));
         let blocked: Vec<TileRect> = self
             .buildings
             .values()
             .map(|b| b.footprint)
-            .chain(self.nodes().filter_map(|node| {
-                let remaining = self.amounts.get(&node.id).copied().unwrap_or(node.initial);
-                (remaining > 0).then(|| TileRect::from_xywh(node.tile.x, node.tile.y, 1, 1))
-            }))
+            .filter(|rect| overlaps(*rect, area))
+            .chain(
+                self.catalog
+                    .nodes_in(area)
+                    .chain(starting)
+                    .filter_map(|node| {
+                        let remaining = self.amounts.get(&node.id).copied().unwrap_or(node.initial);
+                        (remaining > 0).then(|| TileRect::from_xywh(node.tile.x, node.tile.y, 1, 1))
+                    }),
+            )
             .chain(self.relics().into_iter().flat_map(|view| {
-                view.ground.iter().map(|relic| {
+                view.ground.iter().filter_map(|relic| {
                     let tile = relic.position.tile_floor();
-                    TileRect::from_xywh(tile.x, tile.y, 1, 1)
+                    area.contains(tile)
+                        .then(|| TileRect::from_xywh(tile.x, tile.y, 1, 1))
                 })
             }))
             .collect();
@@ -333,12 +351,7 @@ impl World {
             TileCoord::new(rect.min.x - gap, rect.min.y - gap),
             TileCoord::new(rect.max.x + gap, rect.max.y + gap),
         );
-        !blocked.iter().any(|other| {
-            other.min.x < grown.max.x
-                && other.max.x > grown.min.x
-                && other.min.y < grown.max.y
-                && other.max.y > grown.min.y
-        })
+        !blocked.iter().any(|other| overlaps(*other, grown))
     }
 
     /// Own foundations that are not finished and have no one building them.
@@ -348,4 +361,9 @@ impl World {
             .filter(|b| b.state.construction == ConstructionState::UnderConstruction)
             .collect()
     }
+}
+
+/// Whether two tile rectangles share a tile.
+fn overlaps(a: TileRect, b: TileRect) -> bool {
+    a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y
 }

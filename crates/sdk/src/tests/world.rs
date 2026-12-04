@@ -5,6 +5,8 @@ use aoe_protocol::{
     GameplayServerMessage as M, GameplayUnitState, HitState, MarketPrices, Stockpile,
 };
 
+#[path = "build_site.rs"]
+mod build_site;
 #[path = "dock.rs"]
 mod dock;
 #[path = "land.rs"]
