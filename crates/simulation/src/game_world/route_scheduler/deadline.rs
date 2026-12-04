@@ -66,6 +66,10 @@ impl GameWorld {
                 continue;
             };
             let far = self.waits_for_far_route(index);
+            // A lone worker walking to its job waits on the same rule as a
+            // formation's carrier; its job survives the wait.
+            let worker =
+                self.economy.gatherers.contains_key(&id) || self.economy.builders.contains_key(&id);
             let unit = &mut self.units[index];
             // A near carrier that searched little only queued for a slot: in
             // a 100-AI probe 35 group orders, nearly all near, ended so after
@@ -75,7 +79,7 @@ impl GameWorld {
                 .as_deref()
                 .is_none_or(has_near_route_work_remaining);
             if (far || queued)
-                && unit.formation == Some(id)
+                && (unit.formation == Some(id) || worker)
                 && unit.route_renewals < MAX_GROUP_ROUTE_RENEWALS
             {
                 // The carrier keeps its order and any search it holds.

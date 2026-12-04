@@ -418,6 +418,12 @@ impl GameWorld {
                     UnitTask::Building
                 };
                 *working.entry(target).or_insert(0) += 1;
+                // Reaching the site is progress: reset the refusal count.
+                if attempts != 0
+                    && let Some(task) = self.economy.builders.get_mut(&id)
+                {
+                    task.attempts = 0;
+                }
                 continue;
             }
             if self.units[index].order.is_some() || self.units[index].state.planning {
@@ -439,7 +445,12 @@ impl GameWorld {
                 }
                 result => result.is_ok(),
             };
-            if let Some(task) = self.economy.builders.get_mut(&id) {
+            // Traffic is not a refusal: only the foundation's refusals count.
+            let traffic = self.units[index].last_movement_error
+                == Some(crate::GameWorldError::PathBudgetExceeded);
+            if traffic {
+                self.set_movement_error(index, None);
+            } else if let Some(task) = self.economy.builders.get_mut(&id) {
                 task.attempts += 1;
             }
             if walking {

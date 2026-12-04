@@ -11,11 +11,25 @@ impl GameWorld {
                 && task.animal.is_none()
                 && task.fish.is_none()
                 && (task.crowded
+                    || self.work_blocked(id)
                     || self
                         .economy
                         .gatherers
                         .count_target(super::WorkTarget::Node(task.node))
                         >= 11)
+        })
+    }
+
+    /// Ticks a worker's approach stays blocked before the work squeeze and the
+    /// re-pick switch on, whatever the crowd's size (1.6 s at 20 Hz).
+    const WORK_BLOCKED_TICKS: u16 = 32;
+
+    /// Whether this approaching worker has been blocked for a short while.
+    pub(crate) fn work_blocked(&self, id: EntityId) -> bool {
+        self.lookup.get(&id).is_some_and(|&index| {
+            self.units[index]
+                .obstruction
+                .is_some_and(|o| o.blocked >= Self::WORK_BLOCKED_TICKS)
         })
     }
 

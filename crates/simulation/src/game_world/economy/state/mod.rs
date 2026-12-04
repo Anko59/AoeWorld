@@ -111,8 +111,6 @@ pub(crate) struct Economy {
     pub(crate) scout_cursor: Option<EntityId>,
     pub(crate) gatherers: gathering::Gatherers,
     pub(crate) work_positions: gathering::WorkPositions,
-    /// Tick-local search allowance, reset before movement; not persistent state.
-    pub(crate) gather_repick_budget: u8,
     /// Replay oracle switch: every gatherer steps every tick (sleep off).
     pub(crate) no_sleep: bool,
     /// Fish a player's ships from one area could not reach within a search,

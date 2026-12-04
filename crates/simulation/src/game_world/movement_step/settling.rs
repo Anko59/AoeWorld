@@ -274,7 +274,16 @@ impl GameWorld {
         self.clear_planner(index);
         // Giving up reports the goal as unreachable for now, as on dev; an
         // arrival beside a taken goal (`nearby`) is a success and has no error.
-        self.set_movement_error(index, (!nearby).then_some(GameWorldError::Unreachable));
+        // A worker held by traffic has not learned that its job is unreachable:
+        // it reports a wait that ran out, so its job retries instead of ending.
+        let worker = self.economy.gatherers.contains_key(&unit.id)
+            || self.economy.builders.contains_key(&unit.id);
+        let error = if worker {
+            GameWorldError::PathBudgetExceeded
+        } else {
+            GameWorldError::Unreachable
+        };
+        self.set_movement_error(index, (!nearby).then_some(error));
         let stored = &mut self.units[index];
         stored.order = None;
         stored.route.clear();
