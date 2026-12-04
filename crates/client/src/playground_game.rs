@@ -400,10 +400,12 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
             }
         }
-        client.detail_preview = detailed_view
-            && !client.capture.current_view
-            && client.map_content_hash.is_some()
-            && (chunks.pending != 0 || !client.rendered_frame.has_frame());
+        client.detail_preview = camera_demand::detail_preview_needed(
+            detailed_view && !client.capture.current_view && client.map_content_hash.is_some(),
+            client.detail_preview,
+            chunks.pending != 0,
+            client.rendered_frame.has_frame(),
+        );
         if client.detail_preview {
             strategic::preview(&client);
         } else if detailed_view && client.capture.current_view {

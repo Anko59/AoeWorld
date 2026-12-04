@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn detail_preview_keeps_following_the_camera_until_the_replacement_frame() {
+    assert!(!detail_preview_needed(true, false, false, true));
+    let preview = detail_preview_needed(true, false, true, true);
+    assert!(
+        preview,
+        "missing terrain starts the preview during a close pan"
+    );
+    let preview = detail_preview_needed(true, preview, false, true);
+    assert!(
+        preview,
+        "the older detailed frame cannot finish the handoff"
+    );
+    assert!(!detail_preview_needed(false, preview, false, true));
+}
+
+#[test]
 fn lookahead_reverses_with_the_pan_and_stops_when_the_camera_stops() {
     let mut motion = PanMotion::default();
     assert_eq!(motion.observe([320.0, 320.0], 1.0), [320.0; 2]);

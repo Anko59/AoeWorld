@@ -21,6 +21,16 @@ impl PanMotion {
     }
 }
 
+/// Keep a visible preview until the current detailed frame can replace it.
+pub(crate) fn detail_preview_needed(
+    detail_pending: bool,
+    preview_visible: bool,
+    terrain_pending: bool,
+    has_rendered_frame: bool,
+) -> bool {
+    detail_pending && (preview_visible || terrain_pending || !has_rendered_frame)
+}
+
 pub(crate) fn contains(outer: TileRect, inner: TileRect) -> bool {
     outer.min.x <= inner.min.x
         && outer.min.y <= inner.min.y
