@@ -3,6 +3,75 @@ import { test } from "../../../server.js";
 
 test.use({ video: { mode: "on", size: { width: 1280, height: 720 } } });
 
+test("the three offices use the same desktop slider layout", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route("**/office-layout-fixture", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `
+        <link rel="stylesheet" href="/interface/game.css">
+        <link rel="stylesheet" href="/interface/bottom-menu.css">
+        <main id="bottom-panel" data-frame="native">
+          <section id="selection" style="--frame-height:192px">
+            <div id="selection-content">
+              <div id="selection-heading">Selected office</div>
+              <div id="building-panel"></div>
+            </div>
+          </section>
+        </main>`,
+    }),
+  );
+  await page.goto("/office-layout-fixture");
+  await page.evaluate(async () => {
+    const steward = "/interface/steward/panel.js";
+    const general = "/interface/general-panel.js";
+    const { initSteward, initVassal } = await import(steward);
+    const { initGeneralPanel } = await import(general);
+    initSteward();
+    initVassal();
+    initGeneralPanel();
+    Reflect.get(window, "aoeSteward").update(
+      [],
+      "Prefect",
+      [1, 25, 25, 25, 25, 100, 1],
+    );
+  });
+  const steward = page.getByRole("slider", { name: "Food weight" });
+  await expect(steward).toBeVisible();
+  const measure = (selector: string) =>
+    page.locator(selector).evaluate((panel) => {
+      const input = panel.querySelector('input[type="range"]');
+      if (!input) throw new Error("Missing office slider");
+      const { width, height, x } = input.getBoundingClientRect();
+      return { width, height, x };
+    });
+  const standard = await measure("#steward-controls");
+  await page.evaluate(() => {
+    Reflect.get(window, "aoeSteward").update([], "", []);
+    Reflect.get(window, "aoeVassal").update(
+      [12, 0, 0, 0, 0, 50, 50, 50, 12],
+      "Vassal",
+    );
+  });
+  expect(await measure("#vassal-panel")).toEqual(standard);
+  await page.evaluate(() => {
+    Reflect.get(window, "aoeVassal").update([], "");
+    const building = document.getElementById("building-panel");
+    if (!building) throw new Error("Missing building panel");
+    building.hidden = true;
+    Reflect.get(window, "aoeGeneral").update([
+      1, 0, 0, 0, 0, 20, 20, 20, 20, 20, 0, 0, 0, 0, 0, 0,
+    ]);
+  });
+  await page.getByRole("tab", { name: "Trainer" }).click();
+  const general = await measure("#general-panel");
+  expect(general.width).toBe(standard.width);
+  expect(general.height).toBe(standard.height);
+  expect(standard.width).toBeGreaterThanOrEqual(240);
+});
+
 test("switching Castle occupants shows the selected Vassal’s settings and work", async ({
   page,
 }) => {

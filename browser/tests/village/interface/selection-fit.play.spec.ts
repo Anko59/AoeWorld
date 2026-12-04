@@ -68,6 +68,14 @@ for (const [width, height] of [
         `${name}: scrolls ${m.scroll.join(" | ")} ${JSON.stringify(m.icons)}`,
       ).toEqual([]);
       expect(m.clip, `${name}: clips ${m.clip.join(" | ")}`).toEqual([]);
+      if (width < 1600 && fn === "castle") {
+        const slider = page.getByRole("slider", { name: "Road density" });
+        await slider.focus();
+        await expect(page.getByRole("tooltip")).toContainText(
+          "40 road tiles left",
+        );
+        await slider.press("Escape");
+      }
       if (m.icons) {
         // Every icon stays a usable click target, even when identical units are grouped.
         expect(m.icons.minTok, `${name}: icon size`).toBeGreaterThanOrEqual(
