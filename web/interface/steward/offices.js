@@ -96,7 +96,7 @@ export function initCivicOffices() {
   const x = byId('civic-x'), y = byId('civic-y'), status = byId('civic-office-status');
   const cards = byId('civic-office-cards');
   const realm = { label: 'Realm office', address: [0, 0, 0], rank: null };
-  let current = 0, hz = 20, timer, request, rendered, command;
+  let current = null, hz = 20, timer, request, rendered, command;
   let addresses = new Map();
   const refreshOrders = () => {
     const rank = addresses.get(receiver.value)?.rank;
@@ -126,7 +126,7 @@ export function initCivicOffices() {
   refreshReceivers([]);
 
   const refresh = async () => {
-    if (!dialog.open || !current || request) return;
+    if (!dialog.open || current == null || request) return;
     const id = current;
     const token = localStorage.getItem('aoeworld.resume-token');
     if (!token) return;
@@ -172,16 +172,17 @@ export function initCivicOffices() {
   });
   byId('civic-offices-order').addEventListener('submit', event => {
     event.preventDefault();
-    if (!current) return;
+    if (current == null) return;
     command?.(Number(select.value), x.valueAsNumber, y.valueAsNumber, ...addresses.get(receiver.value).address);
   });
   window.aoeCivic = {
     bind(callback) { command = callback; },
     select(id, tileX, tileY, tickHz) {
       hz = tickHz || 20;
-      if (current === id) return;
-      current = id;
-      open.hidden = !id;
+      const next = id ?? null;
+      if (current === next) return;
+      current = next;
+      open.hidden = next == null;
       if (dialog.open) dialog.close();
       request?.abort();
       request = rendered = undefined;
