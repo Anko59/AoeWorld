@@ -13,6 +13,7 @@ pub(super) fn digest(tick: u64, hash: &str, units: u64) -> Digest {
         units,
         buildings: 5,
         checkpoints: Vec::new(),
+        unit_checkpoints: Vec::new(),
     }
 }
 
@@ -115,6 +116,27 @@ fn the_world_hash_diagnosis_names_the_first_changed_subsystem() {
     let difference = judge::first_difference(&base, &other).unwrap();
     assert_eq!(difference.tick, 10);
     assert!(difference.what.contains("first changed section: combat"));
+}
+
+#[test]
+fn the_world_hash_diagnosis_names_the_first_changed_unit_and_field() {
+    let parse = |hash, planner| {
+        serde_json::from_value::<Digest>(serde_json::json!({
+            "tick": 10,
+            "hash": hash,
+            "units": 40,
+            "buildings": 60,
+            "checkpoints": [["unit block 1", hash]],
+            "unit_checkpoints": [[17, [1, 2, 3, 4, planner, 6], [123, 42]]]
+        }))
+        .unwrap()
+    };
+    let base = [parse("a", 9)];
+    let other = [parse("b", 8)];
+    let difference = judge::first_difference(&base, &other).unwrap();
+    assert!(difference.what.contains("unit 17: retained route planner"));
+    assert!(difference.what.contains("123 work, 42 expansions"));
+    assert!(difference.base.unwrap().unit_checkpoints.is_empty());
 }
 
 #[test]

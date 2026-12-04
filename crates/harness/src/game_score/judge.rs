@@ -88,12 +88,40 @@ fn what_differs(base: &Digest, other: &Digest) -> String {
         .find(|((section, a), (other, b))| section == other && a != b)
     {
         parts.push(format!("first changed section: {section}"));
+        if section.starts_with("unit block") {
+            parts.extend(unit_difference(base, other));
+        }
     }
     if parts.is_empty() {
         "same unit and building counts, a different world state".to_owned()
     } else {
         parts.join(", ")
     }
+}
+
+fn unit_difference(base: &Digest, other: &Digest) -> Option<String> {
+    const FIELDS: [&str; 6] = [
+        "unit state",
+        "active movement order",
+        "buffered route",
+        "obstruction or unreachable memo",
+        "retained route planner",
+        "movement error",
+    ];
+    let ((id, fields, planner), (other_id, other_fields, other_planner)) = base
+        .unit_checkpoints
+        .iter()
+        .zip(&other.unit_checkpoints)
+        .find(|(a, b)| a != b)?;
+    if id != other_id {
+        return Some(format!("unit storage order: {id} against {other_id}"));
+    }
+    let index = first_mismatch(fields, other_fields)?;
+    let field = FIELDS[index];
+    Some(format!(
+        "unit {id}: {field} (planner: {} work, {} expansions against {} work, {} expansions)",
+        planner[0], planner[1], other_planner[0], other_planner[1]
+    ))
 }
 
 pub(super) fn first_difference(base: &[Digest], other: &[Digest]) -> Option<DigestDifference> {
@@ -109,10 +137,21 @@ pub(super) fn first_difference(base: &[Digest], other: &[Digest]) -> Option<Dige
     };
     Some(DigestDifference {
         tick,
-        base: a.cloned(),
-        other: b.cloned(),
+        base: a.map(compact_digest),
+        other: b.map(compact_digest),
         what,
     })
+}
+
+fn compact_digest(digest: &Digest) -> Digest {
+    Digest {
+        tick: digest.tick,
+        hash: digest.hash.clone(),
+        units: digest.units,
+        buildings: digest.buildings,
+        checkpoints: digest.checkpoints.clone(),
+        unit_checkpoints: Vec::new(),
+    }
 }
 
 /// The tick an order line begins with.
