@@ -257,30 +257,6 @@ impl GameWorld {
         })
     }
 
-    /// Authoritative last observations, including buildings destroyed unseen.
-    pub fn known_buildings(&self, player: PlayerId) -> Vec<GameBuilding> {
-        if self.vision.disabled {
-            return self
-                .buildings()
-                .filter(|b| !b.is_unstarted() || b.player == player)
-                .map(|b| b.into_owned())
-                .collect();
-        }
-        let mut known = self
-            .vision
-            .players
-            .get(&player)
-            .map(|v| v.remembered.clone())
-            .unwrap_or_default();
-        for building in self.buildings().filter(|b| {
-            b.player == player
-                || (!b.is_unstarted() && self.building_visible_to(player, b.footprint))
-        }) {
-            known.insert(building.id, building.into_owned());
-        }
-        known.into_values().collect()
-    }
-
     /// Chunk count, current visible tile count and total tile touches, for
     /// bounded-cost regressions. Idle ticks perform no LOS tile work.
     pub fn vision_storage(&self, player: PlayerId) -> (usize, usize, u64) {

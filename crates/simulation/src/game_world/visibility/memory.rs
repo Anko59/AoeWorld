@@ -9,6 +9,35 @@ use aoe_core::{EntityId, PlayerId};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl GameWorld {
+    /// Authoritative last observations, including buildings destroyed unseen.
+    pub fn known_buildings(&self, player: PlayerId) -> Vec<GameBuilding> {
+        if self.vision.disabled {
+            return self
+                .buildings()
+                .filter(|b| !b.is_unstarted() || b.player == player)
+                .map(|b| b.into_owned())
+                .collect();
+        }
+        let vision = self.vision.players.get(&player);
+        let mut known = vision.map(|v| v.remembered.clone()).unwrap_or_default();
+        // Others' buildings with a seen footprint tile, found from the seen
+        // tiles rather than by testing every building's footprint.
+        let seen: BTreeSet<EntityId> = vision
+            .into_iter()
+            .flat_map(|v| v.visible_tiles())
+            .filter_map(|tile| self.vision.building_at_tile.get(&tile).copied())
+            .collect();
+        let others = seen.into_iter().filter_map(|id| self.building(id));
+        for building in self
+            .buildings()
+            .filter(|b| b.player == player)
+            .chain(others.filter(|b| b.player != player && !b.is_unstarted()))
+        {
+            known.insert(building.id, building.into_owned());
+        }
+        known.into_values().collect()
+    }
+
     /// What `player` remembers of a building: its last observation.
     pub fn remembered_building(&self, player: PlayerId, id: EntityId) -> Option<&GameBuilding> {
         self.vision.players.get(&player)?.remembered.get(&id)
