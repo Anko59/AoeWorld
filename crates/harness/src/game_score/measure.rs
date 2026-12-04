@@ -12,6 +12,8 @@ pub(super) struct Digest {
     pub hash: String,
     pub units: u64,
     pub buildings: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checkpoints: Vec<(String, String)>,
 }
 
 /// One run in one process at one worker count.
@@ -62,11 +64,27 @@ pub(super) fn hex(hash: [u8; 32]) -> String {
 }
 
 /// The world's hash and sizes now.
-pub(super) fn digest(world: &GameWorld) -> Digest {
+pub(super) fn digest(world: &GameWorld, diagnose: bool) -> Digest {
+    let mut checkpoints = Vec::new();
+    let hash = if diagnose {
+        let mut block = 0;
+        world.canonical_hash_with_checkpoints(|section, hash| {
+            let label = if section == "unit block" {
+                block += 1;
+                format!("unit block {block}")
+            } else {
+                section.to_owned()
+            };
+            checkpoints.push((label, hex(hash)));
+        })
+    } else {
+        world.canonical_hash()
+    };
     Digest {
         tick: world.tick().0,
-        hash: hex(world.canonical_hash()),
+        hash: hex(hash),
         units: world.unit_count() as u64,
         buildings: world.buildings().count() as u64,
+        checkpoints,
     }
 }
