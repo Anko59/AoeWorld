@@ -15,17 +15,15 @@ impl GameWorld {
                 >= AUTO_TREE_CUTTERS
     }
 
-    /// Re-pick before an obstructed approach gives up. Four searches per tick
-    /// and one attempt per worker/second bound the local flood and route work.
+    /// Re-pick before an obstructed approach gives up. One attempt per worker
+    /// and second keeps the local flood proportional to the workers waiting,
+    /// however many there are, without a global cap that starves the rest.
     pub(crate) fn repick_obstructed_gatherer(&mut self, id: EntityId) -> bool {
-        if self.economy.gather_repick_budget == 0 {
-            return false;
-        }
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
         if task.phase != GatherPhase::Approaching
-            || !task.crowded
+            || !(task.crowded || self.work_blocked(id))
             || task.farm.is_some()
             || task.animal.is_some()
             || task.fish.is_some()
@@ -36,7 +34,6 @@ impl GameWorld {
         {
             return false;
         }
-        self.economy.gather_repick_budget -= 1;
         let Some(mut task) = self.economy.gatherers.remove(&id) else {
             return false;
         };

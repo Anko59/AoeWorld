@@ -1,0 +1,111 @@
+//! A crowded mine with passing traffic: villagers keep their jobs, stay busy
+//! and deliver. Measures dropped jobs, idle villager-ticks and deliveries.
+use super::*;
+
+#[derive(Debug)]
+struct Outcome {
+    dropped: usize,
+    idle_ticks: u64,
+    delivered: u32,
+}
+
+fn crowded_mine(kind: ResourceKind, villagers: usize, traffic: usize, ticks: u32) -> Outcome {
+    let (mut world, node, first) = resource_world(kind);
+    world.initialize_village(PlayerId(0), node.tile).unwrap();
+    let before = stock(&world, kind);
+    let ring = (-6_i32..=6)
+        .flat_map(|dy| (-6_i32..=6).map(move |dx| (dx, dy)))
+        .filter(|&(dx, dy)| dx.abs().max(dy.abs()) >= 2)
+        .map(|(dx, dy)| TileCoord::new(node.tile.x + dx, node.tile.y + dy))
+        .filter(|&t| world.tile_passable(t))
+        .collect::<Vec<_>>();
+    let mut ids = vec![first];
+    for n in 0..villagers - 1 {
+        let tile = ring[n * ring.len() / villagers];
+        ids.push(spawn(&mut world, tile, true));
+    }
+    let walkers = (0..traffic)
+        .map(|n| spawn(&mut world, ring[(n * 7 + 3) % ring.len()], false))
+        .collect::<Vec<_>>();
+    // A worksite takes a limited ring of workers: the rest of the crowd works
+    // the nearest other nodes of the same kind, as a player's selection would.
+    ids.retain(|&id| {
+        let at = world.unit(id).unwrap().position.tile_floor();
+        world
+            .nearest_resource(at, kind, 12, None)
+            .is_some_and(|near| world.issue_gather(PlayerId(0), id, near.id).is_ok())
+    });
+    assert!(ids.len() >= villagers / 2, "only {} took a job", ids.len());
+    let mut idle_ticks = 0;
+    let mut dropped = 0;
+    for tick in 0..ticks {
+        if tick % 100 == 0 {
+            // Soldiers keep crossing the worksite from one side to the other.
+            for (n, &id) in walkers.iter().enumerate() {
+                let side = ring[(n * 11 + (tick as usize / 100 % 2) * ring.len() / 2) % ring.len()];
+                let _ = world.issue_move(id, WorldPosition::from_tile_center(side).unwrap());
+            }
+        }
+        let had: Vec<Option<u64>> = ids.iter().map(|&i| world.gather_target(i)).collect();
+        world.advance();
+        for (k, &i) in ids.iter().enumerate() {
+            // Giving up on a resource that still has something left is a
+            // dropped job; a depleted node ends its work legitimately.
+            if let Some(node) = had[k]
+                && world.gather_target(i).is_none()
+                && world.resource_remaining(node).is_some_and(|left| left > 0)
+            {
+                dropped += 1;
+            }
+        }
+        idle_ticks += ids
+            .iter()
+            .filter(|&&id| world.unit(id).is_some_and(|u| u.task == UnitTask::Idle))
+            .count() as u64;
+    }
+    Outcome {
+        dropped,
+        idle_ticks,
+        delivered: stock(&world, kind) - before,
+    }
+}
+
+fn stock(world: &GameWorld, kind: ResourceKind) -> u32 {
+    let s = world.player_economy(PlayerId(0)).unwrap().stockpile;
+    match kind {
+        ResourceKind::Gold => s.gold,
+        ResourceKind::Wood => s.wood,
+        ResourceKind::Food => s.food,
+        _ => s.stone,
+    }
+}
+
+fn spawn(world: &mut GameWorld, tile: TileCoord, villager: bool) -> EntityId {
+    let at = WorldPosition::from_tile_center(tile).unwrap();
+    if villager {
+        world.spawn_villager(PlayerId(0), at).unwrap()
+    } else {
+        world
+            .spawn_kind(PlayerId(0), UnitKind::Militia, at)
+            .unwrap()
+    }
+}
+
+#[test]
+fn a_crowded_gold_mine_with_traffic_keeps_every_villager_working() {
+    let got = crowded_mine(ResourceKind::Gold, 60, 100, 3000);
+    eprintln!("villager-jobs gold: {got:?}");
+    // Before traffic stopped counting as a refusal: 12 dropped, 33067 idle
+    // villager-ticks, 1280 delivered. The rest are worksites with no free spot.
+    assert!(got.dropped <= 8, "{got:?}");
+    assert!(got.idle_ticks <= 25_000, "{got:?}");
+    assert!(got.delivered >= 1330, "{got:?}");
+}
+
+#[test]
+fn a_crowded_tree_line_with_traffic_keeps_every_villager_working() {
+    let got = crowded_mine(ResourceKind::Wood, 60, 100, 3000);
+    eprintln!("villager-jobs wood: {got:?}");
+    assert_eq!(got.dropped, 0, "{got:?}");
+    assert!(got.delivered >= 830, "{got:?}");
+}

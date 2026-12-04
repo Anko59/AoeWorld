@@ -303,6 +303,22 @@ impl GameWorld {
             {
                 return false;
             }
+            if self.units[index].last_movement_error != Some(GameWorldError::Unreachable) {
+                // Only a proven refusal counts. A route that ran out of wait
+                // or budget is traffic, so the job waits out a short cooldown
+                // and asks again instead of being given up.
+                if self.tick.0 < task.retry_tick {
+                    return true;
+                }
+                task.retry_tick = self.tick.0 + u64::from(self.config.tick_hz) * 3;
+                self.set_movement_error(index, None);
+                let tried = self.approach_resource(id, task.tile);
+                if task.animal.is_none() && tried.is_ok() {
+                    task.work_position = self.movement_order(id).map(|o| o.destination);
+                    self.units[index].state.task = UnitTask::Moving;
+                    return true;
+                }
+            }
             task.approach_failures += 1;
             if task.animal.is_some() {
                 return self.replacement_animal(id, task);
