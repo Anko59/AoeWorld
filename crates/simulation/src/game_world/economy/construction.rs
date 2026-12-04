@@ -8,8 +8,9 @@ use crate::GameWorld;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
 
-/// Builders give up after this many failed approaches to one foundation.
-const MAX_APPROACH_ATTEMPTS: u8 = 6;
+/// Builders give up after this many failed approaches to one foundation
+/// without reaching it once: displaced by traffic, a builder tries twice as long.
+const MAX_APPROACH_ATTEMPTS: u8 = 12;
 
 mod clearance;
 /// Local automatic construction uses the same reach as gathering hand-offs.
@@ -445,12 +446,7 @@ impl GameWorld {
                 }
                 result => result.is_ok(),
             };
-            // Traffic is not a refusal: only the foundation's refusals count.
-            let traffic = self.units[index].last_movement_error
-                == Some(crate::GameWorldError::PathBudgetExceeded);
-            if traffic {
-                self.set_movement_error(index, None);
-            } else if let Some(task) = self.economy.builders.get_mut(&id) {
+            if let Some(task) = self.economy.builders.get_mut(&id) {
                 task.attempts += 1;
             }
             if walking {

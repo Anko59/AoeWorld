@@ -303,13 +303,16 @@ impl GameWorld {
             {
                 return false;
             }
-            if self.units[index].last_movement_error != Some(GameWorldError::Unreachable) {
-                // Only a proven refusal counts. A route that ran out of wait
-                // or budget is traffic, so the job waits out a short cooldown
-                // and asks again instead of being given up.
+            if self.units[index].last_movement_error != Some(GameWorldError::Unreachable)
+                && task.traffic_retries.checked_add(1).is_some()
+            {
+                // A route that ran out of wait or budget is traffic, not a
+                // proven refusal: the job asks again after a cooldown. Contact
+                // resets the count, so a spot that never clears still ends.
                 if self.tick.0 < task.retry_tick {
                     return true;
                 }
+                task.traffic_retries += 1;
                 task.retry_tick = self.tick.0 + u64::from(self.config.tick_hz) * 3;
                 self.set_movement_error(index, None);
                 let tried = self.approach_resource(id, task.tile);
@@ -381,6 +384,7 @@ impl GameWorld {
         }
         if task.phase == GatherPhase::Approaching {
             task.approach_failures = 0;
+            task.traffic_retries = 0;
             task.retry_tick = 0;
             task.work_position = Some(self.units[index].state.position);
         }

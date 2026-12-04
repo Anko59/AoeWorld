@@ -195,6 +195,7 @@ impl Economy {
                 task.kind as u8,
                 task.phase as u8,
                 task.approach_failures,
+                task.traffic_retries,
                 u8::from(task.crowded),
             ]);
             hash.update(&task.credits_at(tick).to_le_bytes());

@@ -275,7 +275,8 @@ impl GameWorld {
         // Giving up reports the goal as unreachable for now, as on dev; an
         // arrival beside a taken goal (`nearby`) is a success and has no error.
         // A worker held by traffic has not learned that its job is unreachable:
-        // it reports a wait that ran out, so its job retries instead of ending.
+        // it reports a wait that ran out, so its job retries instead of ending;
+        // the retries are bounded where the job tracks them.
         let worker = self.economy.gatherers.contains_key(&unit.id)
             || self.economy.builders.contains_key(&unit.id);
         let error = if worker {
