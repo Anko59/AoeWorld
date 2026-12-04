@@ -74,7 +74,7 @@ async fn unfinished_prefetch_does_not_hold_complete_visible_terrain() {
 #[wasm_bindgen_test]
 async fn prepares_visible_chunks_over_turns_and_reuses_mesh_when_camera_moves() {
     let camera = Camera {
-        center: [96.0; 2],
+        center: [96.25; 2],
         zoom: 0.102,
         viewport: [1280.0, 720.0],
         focus_elevation_meters: 0.0,
@@ -87,9 +87,9 @@ async fn prepares_visible_chunks_over_turns_and_reuses_mesh_when_camera_moves() 
     let source = aoe_map::MapChunkGenerator::new([1; 32], 1, 256);
     for y in 2..=4 {
         for x in 2..=4 {
-            let chunk =
-                CachedChunk::from(source.landscape_chunk_with_cancel(x, y, &|| false).unwrap());
-            client.terrain_chunks.insert((x, y), chunk);
+            client
+                .terrain_chunks
+                .insert((x, y), flat_chunk(&source, (x, y)));
         }
     }
 
@@ -112,17 +112,23 @@ async fn prepares_visible_chunks_over_turns_and_reuses_mesh_when_camera_moves() 
         before.triangles[0].points[0].screen,
         after.triangles[0].points[0].screen
     );
+    let height = after
+        .height(client.camera.center)
+        .expect("the camera focuses on visible flat ground");
 
     // A zoom step changes tessellation. Existing terrain remains usable
     // while the per-turn budget still prevents a complete rebuild.
     let mut zoomed = client.camera;
     zoomed.zoom = 0.19;
-    assert_ne!(cell_size(client.camera), cell_size(zoomed));
+    let previous_size = cell_size(client.camera);
+    assert_ne!(previous_size, cell_size(zoomed));
     client.camera = zoomed;
     cache.advance(&client, zoomed);
     let zoomed_scene = cache.scene(&client).expect("retained zoom coverage");
-    assert!(zoomed_scene.height(zoomed.center).is_some());
-    assert_eq!(cache.patches.get(&(3, 3)).unwrap().faces.as_ptr(), identity);
+    assert_eq!(zoomed_scene.height(zoomed.center), Some(height));
+    let retained = cache.patches.get(&(3, 3)).unwrap();
+    assert_eq!(retained.size, previous_size);
+    assert_eq!(retained.faces.as_ptr(), identity);
     client.canvas.remove();
 }
 
