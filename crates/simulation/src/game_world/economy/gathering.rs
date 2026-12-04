@@ -339,6 +339,15 @@ impl GameWorld {
                 if let Some(tile) = task.return_target.take() {
                     task.failed_dropoffs.insert(tile);
                 }
+                // A ship's spots round one Dock are its water: one that failed
+                // fails them all, so the next search goes to another Dock and
+                // never to the next tile of this one (issue 1378).
+                if unit.kind.is_naval()
+                    && let Some(dock) = task.dropoff
+                {
+                    let tiles = self.dropoff_tiles_unranked(id, dock, &task.failed_dropoffs);
+                    task.failed_dropoffs.extend(tiles);
+                }
                 return self.begin_return(id, task);
             }
             // Contact with any side finishes the trip, including a route whose
