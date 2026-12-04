@@ -117,6 +117,7 @@
   {"path": "planning.approached", "why": "detail of planning, not shown yet"},
   {"path": "planning.wait_p95_ticks_end", "why": "the peak is shown"},
   {"path": "planning.oldest_wait_ticks_peak", "why": "detail of planning, not shown yet"},
+  {"path": "planning.failed_search_work_by_caller.*", "why": "names the call sites behind the failed route work, read from the window's JSON"},
   {"path": "management.steward.*", "why": "work detail of the Steward; its orders and unit visits are shown"},
   {"path": "management.general.*", "why": "work detail of the General; its orders and unit visits are shown"},
   {"path": "management.orders_by_issuer.*", "why": "work detail per issuer; the orders of the three issuers are shown"},

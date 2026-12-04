@@ -69,6 +69,10 @@ fn exposed() -> Vec<String> {
             .orders_by_issuer
             .insert((*issuer).to_owned(), IssuerTotals::default());
     }
+    service
+        .planning
+        .failed_search_work_by_caller
+        .insert("returning.rs:85:64".to_owned(), 0);
     let counted = crate::game_score::counted::Counted {
         per_tick_main: Some(0),
         phases: Some(
