@@ -115,9 +115,9 @@ pub(crate) struct Economy {
     /// until their tick (`fishing::note_ship_search_limit`). Not saved, like
     /// gather progress.
     pub(crate) fish_out_of_reach: BTreeMap<(PlayerId, u64, (i32, i32)), u64>,
-    /// Unwatched gatherers bank their trips (`gathering::remote`); off by
-    /// default.
-    pub(crate) trips: bool,
+    /// Unwatched gatherers walk their trips instead of banking them
+    /// (`gathering::remote`): the replay oracle's switch, off by default.
+    pub(crate) no_trips: bool,
     /// Units changed after last tick's gathering loop: they wake dozers.
     pub(crate) late_changed: Vec<EntityId>,
     /// Benchmark counters (`GameWorld::gather_work`). Not replay state.

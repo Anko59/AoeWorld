@@ -28,12 +28,13 @@ pub(crate) struct RemoteTrip {
 }
 
 impl GameWorld {
-    /// Off by default: on CI's middle and late stages trips delivered 32%
-    /// and 57% less than walking (#1382), against a few percent in quiet
-    /// scenes. Off, an unwatched gatherer walks its trips as a watched one
-    /// does; the plausibility tests turn trips on.
+    /// On by default. Off, an unwatched gatherer walks its trips as a
+    /// watched one does (the replay oracle). CI's middle and late stages
+    /// lost 32% and 57% of delivery with trips on (#1382) while research
+    /// ended every trip begun before it and the Steward's watchdog stopped
+    /// gatherers between their banked loads; both now keep the trip.
     pub fn set_unwatched_trips(&mut self, enabled: bool) {
-        self.economy.trips = enabled;
+        self.economy.no_trips = !enabled;
     }
 
     /// Runs the trips of an unwatched gatherer on its visit. False: it takes
@@ -43,7 +44,7 @@ impl GameWorld {
         id: EntityId,
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
     ) -> bool {
-        if self.vision.human_seats.is_empty() || self.economy.no_sleep || !self.economy.trips {
+        if self.vision.human_seats.is_empty() || self.economy.no_sleep || self.economy.no_trips {
             return false;
         }
         let (Some(&index), Some(task)) = (self.lookup.get(&id), self.economy.gatherers.get(&id))
@@ -55,13 +56,19 @@ impl GameWorld {
                 self.next_trip(id, trip, sink);
                 true
             }
-            Some(_) => {
+            Some(trip) => {
+                // A technology or a nudge changes only the timing: the trip
+                // is timed again and keeps the part already walked. A
+                // reason to stop (an order, a person looking, no resource
+                // or drop-off) ends it.
+                let retime = self.trip_may_continue(index, task, &trip);
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
-                false
+                let walked = (self.tick.0 + trip.period).saturating_sub(trip.due);
+                retime && self.start_trips(id, index, walked)
             }
-            None => self.start_trips(id, index),
+            None => self.start_trips(id, index, 0),
         }
     }
 
@@ -69,11 +76,17 @@ impl GameWorld {
     fn trip_holds(&self, index: usize, task: &GatherTask, trip: &RemoteTrip) -> bool {
         let stored = &self.units[index];
         stored.state == trip.unit
-            && stored.order.is_none()
-            && !self.watched_tile(stored.state.position.tile_floor())
             && self
                 .player_economy(stored.state.player)
                 .is_some_and(|p| p.researched == trip.researched)
+            && self.trip_may_continue(index, task, trip)
+    }
+
+    /// No order, no person looking, a finished drop-off and resource left.
+    fn trip_may_continue(&self, index: usize, task: &GatherTask, trip: &RemoteTrip) -> bool {
+        let stored = &self.units[index];
+        stored.order.is_none()
+            && !self.watched_tile(stored.state.position.tile_floor())
             && self.building(trip.dropoff).is_some_and(|b| b.is_complete())
             && self.task_remaining(task).is_some_and(|left| left > 0)
     }
@@ -149,7 +162,8 @@ impl GameWorld {
     /// The first trip of a villager or fishing ship that works a map
     /// resource, fish or a farm, unwatched, with no order and a finished
     /// drop-off for it; false when it does not qualify.
-    fn start_trips(&mut self, id: EntityId, index: usize) -> bool {
+    /// `walked`: ticks of a trip timed before, kept towards the first one.
+    fn start_trips(&mut self, id: EntityId, index: usize, walked: u64) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
@@ -184,7 +198,7 @@ impl GameWorld {
         let walk = (2 * tiles * FIXED_SUBUNITS_PER_TILE as u64 * DETOUR_PERCENT * ticks)
             .div_ceil(100 * subunits.max(1));
         let trip = RemoteTrip {
-            due: self.tick.0 + work + walk,
+            due: self.tick.0 + (work + walk).saturating_sub(walked),
             period: work + walk,
             load,
             dropoff: dropoff.id,
