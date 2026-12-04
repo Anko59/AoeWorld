@@ -49,11 +49,6 @@ impl MinimapCache {
     pub(crate) fn insert(&mut self, hash: String, raster: Arc<[u8]>) {
         self.ready.insert(hash, raster);
     }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.ready.entries().len()
-    }
 }
 
 /// Every raster of one server, ready or computing.

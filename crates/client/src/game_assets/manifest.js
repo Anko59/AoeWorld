@@ -60,11 +60,11 @@ function uniqueKeys(text) {
 }
 
 // Native frame sources carry [file, offset, length]. PNG sources carry [colour, player].
-export function thumbnail_part(source, [x, y, width, height], [anchor_x, anchor_y], dx, dy) {
+export function thumbnail_part(source, [x, y, width, height], [anchor_x, anchor_y], dx, dy, scale) {
   const frame = { x, y, width, height, anchor_x, anchor_y };
   if (source.length === 3) frame.bytes = source;
   else frame.images = source;
-  return { frame, dx, dy };
+  return { frame, dx, dy, scale };
 }
 export function install_thumbnails(recipes) {
   window.aoeNavigation?.strategic?.installSprites?.(recipes);

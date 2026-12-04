@@ -54,11 +54,7 @@ pub(in super::super) fn site_record(
         b.kind as u8 as f64,
         f64::from(r << 16 | g << 8 | blue),
         f64::from(u8::from(b.player == owner)),
-        f64::from(
-            crate::playground::game::map::scene::building_kind(b)
-                .building_id()
-                .unwrap_or(-1),
-        ),
+        f64::from(crate::playground::game::map::scene::far_building_key(b)),
         f64::from(b.player.0),
     ]
 }
@@ -197,16 +193,22 @@ pub(in super::super) fn update(client: &Client) {
         if !crate::strategic::far_building_visible(b.hp, b.construction) {
             continue;
         }
-        if matches!(b.kind, BuildingKind::Bridge | BuildingKind::Road)
-            && crate::strategic::far_crossing_visible(b.hp, b.construction)
-        {
-            bridges.extend([
-                f64::from(b.footprint.min.x),
-                f64::from(b.footprint.min.y),
-                f64::from(b.footprint.max.x),
-                f64::from(b.footprint.max.y),
-                b.kind as u8 as f64,
-            ]);
+        if crate::strategic::far_crossing_visible(b.hp, b.construction) {
+            match b.kind {
+                BuildingKind::Bridge => {
+                    if let Some(span) = b.bridge_span {
+                        crate::strategic::append_bridge_crossings(&mut bridges, span);
+                    }
+                }
+                BuildingKind::Road => bridges.extend([
+                    f64::from(b.footprint.min.x),
+                    f64::from(b.footprint.min.y),
+                    f64::from(b.footprint.max.x),
+                    f64::from(b.footprint.max.y),
+                    f64::from(BuildingKind::Road as u8),
+                ]),
+                _ => {}
+            }
         }
         if b.player != owner || b.kind != BuildingKind::TownCenter {
             continue;

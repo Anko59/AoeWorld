@@ -11,7 +11,7 @@ pub(crate) use index::{CellHasher, CollisionIndex, Neighborhood, key};
 /// Hard shares of the radii sum: friendly traffic 50%, workers 75%, others 100%.
 /// Ships keep whole hulls outside narrow-water and fishing contacts (contact.rs).
 const HARD_FRIEND_MOVING: i64 = 50;
-const HARD_FRIEND_IDLE: i64 = 50;
+pub(super) const HARD_FRIEND_IDLE: i64 = 50;
 const HARD_FRIEND_WORKING: i64 = 75;
 const HARD_OTHER: i64 = 100;
 
@@ -20,6 +20,8 @@ struct SweepPolicy {
     file: Option<aoe_core::EntityId>,
     soft: bool,
     work_squeeze: bool,
+    /// A work approach whose granted squeeze still did not move it.
+    stalled_work: bool,
     narrow_water: bool,
     blocked: u16,
 }
@@ -27,27 +29,6 @@ struct SweepPolicy {
 pub(super) struct SweepContext<'a, 'b> {
     pub(super) bounds: Option<(i32, i32)>,
     pub(super) neighbors: Option<&'a Neighborhood<'b>>,
-}
-
-impl crate::GameUnit {
-    /// A body working in place: friendly traffic keeps most of its distance.
-    #[inline(always)]
-    pub(crate) fn working(&self) -> bool {
-        !self.moving
-            // A pursuit waiting for a route still occupies a combat position.
-            // Its truthful Moving task must not grant friendly passing rights.
-            && (self.attack_target.is_some() || matches!(
-                self.task,
-                UnitTask::Gathering
-                    | UnitTask::Building
-                    | UnitTask::Seeding
-                    | UnitTask::Farming
-                    | UnitTask::Fishing
-                    | UnitTask::Hunting
-                    | UnitTask::Shepherding
-                    | UnitTask::Attacking
-            ))
-    }
 }
 
 /// The centre distance below which `unit` may never enter `other`.
@@ -254,6 +235,7 @@ impl GameWorld {
                     file,
                     soft,
                     work_squeeze,
+                    stalled_work,
                     narrow_water,
                     blocked,
                 } = *policy.get_or_insert_with(|| self.sweep_policy(index, from, unit));
@@ -269,7 +251,11 @@ impl GameWorld {
                 {
                     return false;
                 }
-                let r = if !soft && !work_squeeze && !unit.kind.is_naval() {
+                let r = if stalled_work && other.player == unit.player && !other.moving {
+                    // Two gatherers a tile apart no longer seal a lane; a
+                    // worker standing in a one-tile corridor is walked through.
+                    super::contact::stalled_work_distance(unit, other, blocked)
+                } else if !soft && !work_squeeze && !unit.kind.is_naval() {
                     i64::from(own_radius + other.kind.collision_radius())
                 } else {
                     self.movement_contact_distance(unit, other, soft, narrow_water, work_squeeze)
@@ -377,7 +363,7 @@ impl GameWorld {
                                     let dy = i64::from(goal.y) - i64::from(from.y);
                                     dx * dx + dy * dy > 2048 * 2048
                                 })
-                            || self.free_work_approach(index, o.goal))
+                            || self.free_work_approach(index, self.work_approach_goal(index, &o)))
                 }));
         let work_squeeze = unit.kind == UnitKind::Villager
             && obstruction.is_some()
@@ -398,10 +384,12 @@ impl GameWorld {
                 self.near_deck(from)
                     || (blocked >= 64 && self.static_clearance(unit.kind, from.tile_floor()) <= 1)
             });
+        let stalled_work = soft && attack.is_none() && self.stalled_work_approach(index);
         SweepPolicy {
             file,
             soft,
             work_squeeze,
+            stalled_work,
             narrow_water,
             blocked,
         }

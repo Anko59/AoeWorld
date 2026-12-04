@@ -24,6 +24,9 @@ struct Proof {
     query: Query,
     generation: u64,
     reachable: bool,
+    /// Flood steps the answer took (`u32::MAX`: not a flood's): a bounded
+    /// lookup may reuse it only within its own allowance.
+    steps: u32,
 }
 
 #[derive(Debug)]
@@ -31,6 +34,19 @@ struct SparseProof {
     key: (u32, Node),
     chunks: Arc<ReachableChunks>,
     frontier: Option<(TileCoord, TileCoord)>,
+}
+
+/// Which kept verdict a flood may take instead of running.
+#[derive(Clone, Copy)]
+pub(super) enum Reuse {
+    /// Any: only the verdict is wanted.
+    Any,
+    /// One the flood finished within this many steps: a bounded lookup's
+    /// verdict never depends on what is warm.
+    Within(u32),
+    /// Only "reachable": a frontier walk learns its start's reach from a flood
+    /// that ran dry, so an unreachable verdict must still be walked.
+    Reachable,
 }
 
 #[derive(Debug, Default)]
@@ -116,11 +132,16 @@ impl Proofs {
     }
 
     pub(super) fn get(&self, query: Query) -> Option<bool> {
-        let proof = self.slots.get(query.slot())?.as_ref()?;
-        (proof.generation == self.generation && proof.query == query).then_some(proof.reachable)
+        self.get_steps(query).map(|(reachable, _)| reachable)
     }
 
-    pub(super) fn insert(&mut self, query: Query, reachable: bool) {
+    fn get_steps(&self, query: Query) -> Option<(bool, u32)> {
+        let proof = self.slots.get(query.slot())?.as_ref()?;
+        (proof.generation == self.generation && proof.query == query)
+            .then_some((proof.reachable, proof.steps))
+    }
+
+    pub(super) fn insert(&mut self, query: Query, reachable: bool, steps: u32) {
         if self.slots.is_empty() {
             self.slots = vec![None; SLOTS].into_boxed_slice();
         }
@@ -128,6 +149,7 @@ impl Proofs {
             query,
             generation: self.generation,
             reachable,
+            steps,
         });
     }
 }
@@ -153,6 +175,41 @@ impl Regions {
             self.current_lazy_node(from)?,
             self.current_lazy_node(to)?,
         ))
+    }
+
+    /// `flood`'s verdict on `query`, read from and kept in the proofs of
+    /// today's ground (#978: 68% of Eurasia's steady floods repeated one
+    /// since the last ground edit). A finished flood is exact; `reuse` says
+    /// which kept verdict may stand for this flood without changing anything
+    /// else it would have done.
+    pub(super) fn proved(
+        &mut self,
+        ground: &dyn super::RegionGround,
+        query: Query,
+        reuse: Reuse,
+        flood: impl FnOnce(&mut Self) -> (Option<bool>, u32),
+    ) -> Option<bool> {
+        let kept = match reuse {
+            Reuse::Any => self.known_reach(query).map(Some),
+            Reuse::Within(limit) => self
+                .proofs
+                .get_steps(query)
+                .map(|(answer, steps)| (steps <= limit).then_some(answer)),
+            Reuse::Reachable => self
+                .known_reach(query)
+                .filter(|&reachable| reachable)
+                .map(Some),
+        };
+        if let Some(answer) = kept {
+            return answer;
+        }
+        let (answer, steps) = flood(self);
+        if let Some(reachable) = answer
+            && ground.available()
+        {
+            self.proofs.insert(query, reachable, steps);
+        }
+        answer
     }
 
     pub(super) fn known_reach(&self, query: Query) -> Option<bool> {

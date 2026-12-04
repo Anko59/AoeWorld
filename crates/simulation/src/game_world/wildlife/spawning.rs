@@ -49,7 +49,7 @@ impl GameWorld {
 
     /// Puts a saved animal back at its own identity (the next allocation).
     pub(crate) fn restore_animal(&mut self, record: &AnimalRecord) -> bool {
-        self.place_saved_animal(record, None) == Some(record.id)
+        self.place_saved_animal(record, None, true) == Some(record.id)
     }
 
     pub(super) fn restore_map_animal(&mut self, record: &AnimalRecord) -> Option<EntityId> {
@@ -61,7 +61,7 @@ impl GameWorld {
             && self.building(record.id).is_none()
             && self.animal(record.id).is_none())
         .then_some(record.id);
-        let id = self.place_saved_animal(record, reserved)?;
+        let id = self.place_saved_animal(record, reserved, false)?;
         if let Some(owner) = record.owner {
             let tile = self.animal(id)?.position.tile_floor();
             self.update_observer(id, Some((owner, tile, record.kind.rules().los_tiles)));
@@ -73,6 +73,7 @@ impl GameWorld {
         &mut self,
         record: &AnimalRecord,
         reserved: Option<EntityId>,
+        preserve_position: bool,
     ) -> Option<EntityId> {
         // The saved game held these animals already: its limit is not applied again.
         let limit = std::mem::replace(&mut self.economy.limits.animals, usize::MAX);
@@ -80,9 +81,15 @@ impl GameWorld {
         if recruit {
             self.wildlife.next_herd_recruit = record.id.0 - HERD_RECRUIT_ID_START;
         }
-        let mut spawned = self.spawn_animal_in(record.kind, record.position, recruit, reserved);
-        // A foundation laid over it since: the nearest open tile, ring by ring.
         let home = record.position.tile_floor();
+        // A building can go up over a living animal. Restoring the same game
+        // keeps that contact and its sight. Imported map herds need a free site.
+        let mut spawned = if preserve_position && self.saved_animal_can_stay(record.position) {
+            self.insert_animal(record.kind, record.position, recruit, reserved)
+        } else {
+            self.spawn_animal_in(record.kind, record.position, recruit, reserved)
+        };
+        // Find the nearest open tile if the original pose cannot be used.
         for radius in 1..=12_i32 {
             if spawned.is_ok() {
                 break;
@@ -111,6 +118,24 @@ impl GameWorld {
         }
         Some(id)
     }
+    fn saved_animal_can_stay(&self, position: WorldPosition) -> bool {
+        if !self.config.valid_ground_position(position) {
+            return false;
+        }
+        let tile = position.tile_floor();
+        match &self.terrain {
+            crate::Terrain::Uniform(_) => true,
+            crate::Terrain::Map { generator, overlay } => {
+                // The overlay also holds structures. Check the original ground
+                // and any bridge deck so a new blocker cannot move the animal.
+                overlay.bridge_connections(tile).is_some()
+                    || generator
+                        .walk_at_with_cancel(tile, &|| false)
+                        .is_ok_and(|cell| cell.is_some_and(|cell| cell.passable))
+            }
+        }
+    }
+
     pub fn spawn_animal(
         &mut self,
         kind: AnimalKind,
@@ -150,6 +175,16 @@ impl GameWorld {
         {
             return Err(crate::GameWorldError::InvalidPosition.into());
         }
+        self.insert_animal(kind, at, recruit, reserved)
+    }
+
+    fn insert_animal(
+        &mut self,
+        kind: AnimalKind,
+        at: WorldPosition,
+        recruit: bool,
+        reserved: Option<EntityId>,
+    ) -> Result<EntityId, EconomyError> {
         let id = if let Some(id) = reserved {
             id
         } else if recruit {
@@ -218,21 +253,38 @@ impl GameWorld {
         let region = self.animal_start_region(center, root);
         let mut used = std::collections::BTreeSet::new();
         let extra_boar = self.start_roll(center, 200).is_multiple_of(2);
-        for (slot, (kind, founders, recruits, min, max)) in [
+        let mut sheep_anchors = Vec::new();
+        // Keep the opening food allotment. The nearest flock is immediately
+        // useful while discovery of both outlying flocks rewards scouting.
+        for (salt, kind, founders, recruits, min, max) in [
             (
+                210,
                 AnimalKind::Sheep,
-                if extra_boar { 7 } else { 8 },
+                if extra_boar { 3 } else { 4 },
                 0,
                 3_u64,
-                6_u64,
+                8_u64,
             ),
-            (AnimalKind::Boar, if extra_boar { 3 } else { 2 }, 1, 9, 15),
-            (AnimalKind::Deer, if extra_boar { 2 } else { 4 }, 2, 9, 15),
-            (AnimalKind::Wolf, 1, 0, 16, 20),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+            (214, AnimalKind::Sheep, 2, 0, 10, 14),
+            (215, AnimalKind::Sheep, 2, 0, 15, 20),
+            (
+                211,
+                AnimalKind::Boar,
+                if extra_boar { 3 } else { 2 },
+                1,
+                9,
+                15,
+            ),
+            (
+                212,
+                AnimalKind::Deer,
+                if extra_boar { 2 } else { 4 },
+                2,
+                9,
+                15,
+            ),
+            (213, AnimalKind::Wolf, 1, 0, 16, 20),
+        ] {
             let distance = |t: TileCoord, c: TileCoord| {
                 u64::from(t.x.abs_diff(c.x)).pow(2) + u64::from(t.y.abs_diff(c.y)).pow(2)
             };
@@ -245,16 +297,78 @@ impl GameWorld {
                         && (kind != AnimalKind::Wolf || self.animal_spawn_open(*tile))
                 })
                 .collect();
-            let salt = self.start_roll(center, 210 + slot as u64);
+            let salt = self.start_roll(center, salt);
+            if kind == AnimalKind::Sheep {
+                candidates.retain(|tile| !self.living_animal_at(*tile) && !used.contains(tile));
+                if candidates.len() < founders {
+                    // Narrow starts can borrow legal ground from an adjacent
+                    // band. Keep the flock within the same scouting radius.
+                    let mut nearby: Vec<_> = region
+                        .iter()
+                        .copied()
+                        .filter(|tile| {
+                            (9..=400).contains(&distance(*tile, center))
+                                && self.tile_free(*tile)
+                                && !used.contains(tile)
+                                && !self.living_animal_at(*tile)
+                                && !candidates.contains(tile)
+                        })
+                        .collect();
+                    nearby.sort_unstable_by_key(|&tile| {
+                        let gap = distance(tile, center);
+                        (
+                            gap.saturating_sub(max.pow(2))
+                                .max(min.pow(2).saturating_sub(gap)),
+                            self.start_roll(tile, salt),
+                        )
+                    });
+                    candidates.extend(nearby.into_iter().take(founders - candidates.len()));
+                }
+            }
             candidates.sort_by_key(|tile| self.start_roll(*tile, salt));
             let guaranteed = matches!(kind, AnimalKind::Boar | AnimalKind::Deer);
-            let Some(anchor) = candidates.first().copied() else {
+            // Prefer a tight flock clear of the previous anchors. A narrow
+            // strip of land can still hold a flock if it has enough legal tiles.
+            let anchor = if kind == AnimalKind::Sheep {
+                let legal = candidates
+                    .iter()
+                    .copied()
+                    .collect::<std::collections::BTreeSet<_>>();
+                let patch = |at: TileCoord| {
+                    (-2..=2).flat_map(move |dy| {
+                        (-2..=2).filter_map(move |dx| {
+                            (dx * dx + dy * dy <= 5).then_some(TileCoord::new(at.x + dx, at.y + dy))
+                        })
+                    })
+                };
+                candidates
+                    .iter()
+                    .copied()
+                    .find(|&tile| {
+                        sheep_anchors.iter().all(|&old| distance(tile, old) >= 36)
+                            && patch(tile)
+                                .filter(|other| legal.contains(other))
+                                .take(founders)
+                                .count()
+                                == founders
+                    })
+                    .or_else(|| candidates.first().copied())
+            } else {
+                candidates.first().copied()
+            };
+            let Some(anchor) = anchor else {
                 short_herds += usize::from(guaranteed);
                 continue;
             };
-            candidates.sort_by_key(|tile| {
-                distance(*tile, anchor) * 8 + self.start_roll(*tile, salt) % 64
-            });
+            if kind == AnimalKind::Sheep {
+                sheep_anchors.push(anchor);
+                candidates
+                    .sort_by_key(|tile| (distance(*tile, anchor), self.start_roll(*tile, salt)));
+            } else {
+                candidates.sort_by_key(|tile| {
+                    distance(*tile, anchor) * 8 + self.start_roll(*tile, salt) % 64
+                });
+            }
             let mut members = Vec::new();
             for tile in candidates
                 .iter()

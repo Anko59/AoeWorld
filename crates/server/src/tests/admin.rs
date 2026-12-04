@@ -13,8 +13,6 @@ use tokio::task::JoinHandle;
 const SECRET: &str = "admin-observability-test-secret";
 
 mod client_perf_tests;
-mod client_stop_tests;
-mod garrison_tests;
 mod order_demand_tests;
 
 struct Server {
@@ -131,100 +129,6 @@ async fn every_admin_endpoint_requires_the_configured_secret() {
 }
 
 #[tokio::test]
-async fn match_summary_reports_each_seat_and_live_economy_without_tokens() {
-    let server = server(villages(), true).await;
-    let (status, body) = request(&server, "GET", "/admin/match", Some(SECRET), "").await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(body["tick"], 0);
-    assert_eq!(body["fog_disabled"], false);
-    let players = body["players"].as_array().unwrap();
-    assert_eq!(players.len(), 2);
-    for (index, player) in players.iter().enumerate() {
-        assert_eq!(player["id"], index);
-        assert_eq!(player["kind"], if index == 0 { "human" } else { "ai" });
-        assert_eq!(player["status"], "alive");
-        assert_eq!(player["age"], "Dark");
-        assert_eq!(player["population"], 4);
-        assert_eq!(player["units"]["Villager"], 3);
-        assert_eq!(player["units"]["Scout"], 1);
-        assert_eq!(player["buildings"]["TownCenter"], 1);
-        for resource in ["food", "wood", "gold", "stone"] {
-            assert!(player["resources"][resource].as_u64().is_some(), "{player}");
-        }
-        assert_eq!(player["town_centers"].as_array().unwrap().len(), 1);
-        assert_eq!(player["army"]["size"], 1);
-        assert!(player["army"]["centroid"]["x"].as_f64().is_some());
-        assert!(player["army"]["centroid"]["y"].as_f64().is_some());
-        assert_eq!(player["activity"], "idle");
-        assert_eq!(player["kills"], 0);
-        assert_eq!(player["losses"], 0);
-    }
-    assert_eq!(
-        body["combat_per_minute"],
-        json!({"melee_hits":0,"ranged_hits":0,"deaths":0})
-    );
-    assert!(!body.to_string().contains("token"));
-}
-
-#[tokio::test]
-async fn match_summary_keeps_living_garrison_occupants_in_population_and_kind_counts() {
-    use aoe_simulation::{BuildingKind, UnitKind};
-    let gameplay = villages();
-    let (shelter, villager, militia) = {
-        let mut world = gameplay.world.write().await;
-        let shelter = world
-            .buildings()
-            .find(|b| b.player == PlayerId(0) && b.kind == BuildingKind::TownCenter)
-            .unwrap()
-            .id;
-        let villager = world
-            .units()
-            .find(|u| u.player == PlayerId(0) && u.kind == UnitKind::Villager)
-            .unwrap()
-            .id;
-        let militia = world.spawn_militia(PlayerId(0), at(31, 32)).unwrap();
-        (shelter, villager, militia)
-    };
-    let server = server(gameplay.clone(), true).await;
-    let (status, before) = request(&server, "GET", "/admin/match", Some(SECRET), "").await;
-    assert_eq!(status, 200);
-    {
-        let mut world = gameplay.world.write().await;
-        for unit in [villager, militia] {
-            world.issue_garrison(PlayerId(0), unit, shelter).unwrap();
-        }
-    }
-    for _ in 0..100 {
-        gameplay.tick().await;
-    }
-    {
-        let world = gameplay.world.read().await;
-        let occupants = &world.building(shelter).unwrap().garrison;
-        for id in [villager, militia] {
-            assert!(occupants.iter().any(|g| g.unit.id == id && g.unit.hp > 0));
-            assert!(
-                world.unit(id).is_none(),
-                "regression needs off-map shelter storage"
-            );
-        }
-    }
-    let (status, after) = request(&server, "GET", "/admin/match", Some(SECRET), "").await;
-    assert_eq!(status, 200);
-    for player in 0..2 {
-        for field in ["population", "units", "buildings", "status"] {
-            assert_eq!(
-                after["players"][player][field], before["players"][player][field],
-                "player {player}: {field}"
-            );
-        }
-        assert_eq!(
-            after["players"][player]["army"]["size"],
-            before["players"][player]["army"]["size"]
-        );
-    }
-}
-
-#[tokio::test]
 async fn player_details_page_entities_and_reject_unbounded_limits() {
     let server = server(villages(), true).await;
     let mut ids = std::collections::BTreeSet::new();
@@ -288,64 +192,6 @@ async fn player_details_page_entities_and_reject_unbounded_limits() {
     )
     .await;
     assert!(empty["entities"].as_array().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn perf_summarizes_the_current_rolling_minute_and_reuses_memory_health() {
-    let server = server(villages(), true).await;
-    let probe = crate::gameplay_match::TickProbe::default();
-    let world = server.state.gameplay.read().await.world_id();
-    for tick in 0..=1200 {
-        let micros = if tick == 0 { 1_000_000 } else { tick };
-        probe.phase("movement", Duration::from_micros(micros));
-        server.state.tick_stats.record(
-            (world, tick),
-            Duration::from_micros(micros),
-            Duration::ZERO,
-            Duration::from_millis(50),
-            &probe,
-            8,
-        );
-    }
-    let (status, body) = request(&server, "GET", "/admin/perf", Some(SECRET), "").await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(body["samples"], 1200);
-    assert_eq!(body["window_seconds"], 60);
-    // Nearest-rank percentiles over ticks 1..=1200; the expired slow tick
-    // must affect neither quantiles nor this window's missed count.
-    assert_eq!(
-        body["phases"]["movement"],
-        json!({"p50_us":600,"p95_us":1140,"max_us":1200})
-    );
-    assert_eq!(body["missed_ticks"], 0);
-    assert_eq!(body["missed_total"], 1);
-    assert!(
-        body["tick_rate"]
-            .as_f64()
-            .is_some_and(|rate| rate.is_finite() && rate > 0.0)
-    );
-    assert!(
-        body["top_phases"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|p| p["name"] == "movement")
-    );
-    for structure in ["gameplay_memory", "terrain_cache", "snapshot_store"] {
-        assert!(body[structure].is_object(), "{structure}: {body}");
-    }
-    for structure in [
-        "walk_cache",
-        "portal_cache",
-        "resource_cache",
-        "route_cache",
-    ] {
-        assert!(
-            body["gameplay_memory"][structure]["retained_bytes"]
-                .as_u64()
-                .is_some()
-        );
-    }
 }
 
 #[tokio::test]

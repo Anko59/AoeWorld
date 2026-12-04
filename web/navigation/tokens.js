@@ -79,7 +79,9 @@ export function initTokens() {
     },
     mine() { const c = teamColours[document.getElementById('playground')?.dataset.playerColour] ?? teamColours.blue; return parseInt(c.slice(1), 16); },
     drawRoads(context, project) {
-      context.strokeStyle = '#f8dfac'; context.lineWidth = 4;
+      if (!bridges.length) return;
+      context.save();
+      const decks = new Path2D();
       for (const [x0, y0, x1, y1, kind] of bridges) {
         if (kind === 23) {
           const corners = [[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(project);
@@ -87,9 +89,12 @@ export function initTokens() {
           for (const p of corners.slice(1)) context.lineTo(...p);
           context.closePath(); context.fill(); continue;
         }
-        const a = project([x0, y0]), b = project([x1, y1]);
-        context.beginPath(); context.moveTo(...a); context.lineTo(...b); context.stroke();
+        decks.moveTo(...project([x0, y0]));
+        decks.lineTo(...project([x1, y1]));
       }
+      context.strokeStyle = '#f8dfac'; context.lineWidth = 4;
+      context.lineCap = 'round'; context.stroke(decks);
+      context.restore();
     },
     zone(id, vassal, edges) {
       if (!edges.length) {

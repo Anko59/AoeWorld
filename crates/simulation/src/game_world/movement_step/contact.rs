@@ -69,6 +69,40 @@ impl UnitKind {
     }
 }
 
+impl GameUnit {
+    /// A body working in place: friendly traffic keeps most of its distance.
+    #[inline(always)]
+    pub(crate) fn working(&self) -> bool {
+        !self.moving
+            // A pursuit waiting for a route still occupies a combat position.
+            // Its truthful Moving task must not grant friendly passing rights.
+            && (self.attack_target.is_some() || matches!(
+                self.task,
+                UnitTask::Gathering
+                    | UnitTask::Building
+                    | UnitTask::Seeding
+                    | UnitTask::Farming
+                    | UnitTask::Fishing
+                    | UnitTask::Hunting
+                    | UnitTask::Shepherding
+                    | UnitTask::Attacking
+            ))
+    }
+}
+
+/// A stalled work approach passes settled friends as idle friends pass each
+/// other (`collision::HARD_FRIEND_IDLE`), so working bodies cannot seal it in.
+/// Three squeeze waits without progress leave no lateral room: a settled
+/// friend in a one-tile lane is then walked through, as AoE2 villagers pass.
+#[inline(always)]
+pub(super) fn stalled_work_distance(unit: &GameUnit, other: &GameUnit, blocked: u16) -> i64 {
+    if blocked >= 3 * super::settling::PASS_AFTER_TICKS {
+        return 0;
+    }
+    let sum = i64::from(unit.kind.collision_radius() + other.kind.collision_radius());
+    (sum * super::collision::HARD_FRIEND_IDLE + 99) / 100
+}
+
 impl GameWorld {
     #[inline(always)]
     fn stationary_work_distance(&self, unit: &GameUnit, other: &GameUnit) -> Option<i64> {
@@ -118,16 +152,26 @@ impl GameWorld {
     }
 
     pub(crate) fn work_point_clear(&self, index: usize, at: WorldPosition) -> bool {
-        self.work_point_clear_for::<false>(index, at)
+        self.work_point_clear_for::<false, false>(index, at)
+    }
+
+    /// A work approach's goal: an idle friend on it is asked to step aside
+    /// (`yielding`), so it holds only its idle hard circle, not a wall.
+    pub(crate) fn work_goal_clear(&self, index: usize, at: WorldPosition) -> bool {
+        self.work_point_clear_for::<false, true>(index, at)
     }
 
     /// A queue may wait for moving or idle friendly traffic, but cannot take
     /// a settled worker's hard contact circle or a stationary enemy's body.
     pub(crate) fn work_queue_point_clear(&self, index: usize, at: WorldPosition) -> bool {
-        self.work_point_clear_for::<true>(index, at)
+        self.work_point_clear_for::<true, false>(index, at)
     }
 
-    fn work_point_clear_for<const QUEUE: bool>(&self, index: usize, at: WorldPosition) -> bool {
+    fn work_point_clear_for<const QUEUE: bool, const IDLE_YIELDS: bool>(
+        &self,
+        index: usize,
+        at: WorldPosition,
+    ) -> bool {
         let unit = self.units[index].state;
         !self.collisions.blocked(
             (at, unit.kind.collision_radius() + 512),
@@ -151,6 +195,10 @@ impl GameWorld {
                 let r = self
                     .naval_worker_distance(&unit, &other)
                     .or_else(|| self.stationary_work_distance(&unit, &other))
+                    .or_else(|| {
+                        (IDLE_YIELDS && other.player == unit.player && !other.moving)
+                            .then(|| stalled_work_distance(&unit, &other, 0))
+                    })
                     .unwrap_or_else(|| {
                         i64::from(unit.kind.collision_radius() + other.kind.collision_radius())
                     });

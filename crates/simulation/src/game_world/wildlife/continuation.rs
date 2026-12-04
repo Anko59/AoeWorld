@@ -3,7 +3,25 @@ use super::{AnimalKind, GameAnimal, cell_of, distance, radius};
 use crate::{GameWorld, TileVisibility, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 
+/// Where a hunt took place, kept after its carcass is gone so the hunter
+/// looks for its next prey around that spot.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PreyPatch {
+    pub(super) kind: AnimalKind,
+    pub(super) tile: TileCoord,
+}
+
 impl GameWorld {
+    pub(super) fn prey_patch(&self, id: EntityId) -> Option<PreyPatch> {
+        self.wildlife.carcass_patches.get(&id).copied().or_else(|| {
+            let a = self.animal(id)?;
+            Some(PreyPatch {
+                kind: a.kind,
+                tile: a.position.tile_floor(),
+            })
+        })
+    }
+
     /// At most sixteen eight-tile cells for the shared ten-tile replacement
     /// radius. Work depends on nearby animals, never on distant seats or map
     /// area. Equal distances choose the smaller identity on every replay.
@@ -34,7 +52,9 @@ impl GameWorld {
                     let Some(a) = self.wildlife.animals.get(id).map(|a| a.state) else {
                         continue;
                     };
-                    let same_kind = if kind == AnimalKind::Sheep {
+                    // Any huntable food near the spent one, live or a carcass
+                    // with food left, as DE hunters move on: no herd identity.
+                    let huntable = if kind == AnimalKind::Sheep {
                         a.kind == AnimalKind::Sheep && a.owner == Some(player)
                     } else {
                         matches!(a.kind, AnimalKind::Deer | AnimalKind::Boar)
@@ -44,7 +64,7 @@ impl GameWorld {
                     // runs last and only for an animal that would be chosen.
                     if *id == exclude
                         || a.food_remaining == 0
-                        || !same_kind
+                        || !huntable
                         || gap > squared
                         || nearest
                             .as_ref()

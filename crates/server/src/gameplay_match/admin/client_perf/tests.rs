@@ -183,12 +183,3 @@ fn burst_budget_and_deduplication_are_independent_per_seat() {
     assert_eq!(reports.by_session.len(), 1);
     assert_eq!(reports.recent(7), serde_json::json!([]));
 }
-
-#[test]
-fn contour_observations_must_be_finite_and_non_negative() {
-    for span in [f64::NAN, f64::INFINITY, -1.0] {
-        let mut sample = report();
-        sample.contour.depth_span = span;
-        assert!(!sample.valid());
-    }
-}

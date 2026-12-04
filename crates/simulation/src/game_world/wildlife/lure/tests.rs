@@ -99,3 +99,22 @@ fn a_sheep_without_a_food_dropoff_is_slaughtered_where_it_stands() {
     assert_eq!(carcass.hp, 0);
     assert_eq!(carcass.position, start);
 }
+
+#[test]
+fn a_led_sheep_walks_round_a_building_instead_of_stalling_against_it() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.place_town_center(PlayerId(0), TileCoord::new(95, 95))
+        .unwrap();
+    let sheep = w.spawn_animal(AnimalKind::Sheep, at(90, 96)).unwrap();
+    let goal = at(103, 96);
+    for _ in 0..20 * 90 {
+        w.follow(sheep, Some(goal));
+        w.advance();
+    }
+    let at_goal = w.animal(sheep).unwrap().position;
+    let (dx, dy) = (i64::from(at_goal.x - goal.x), i64::from(at_goal.y - goal.y));
+    assert!(
+        dx * dx + dy * dy <= i64::from(FIXED_SUBUNITS_PER_TILE).pow(2),
+        "the sheep stalled at {at_goal:?}"
+    );
+}

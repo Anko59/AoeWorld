@@ -1,4 +1,5 @@
 import { diplomacyMessages } from './messages.js';
+import { initMatchChat } from './chat.js';
 import { icon } from '/interface/ui-art.js';
 import { playerLabel, scoreboard, stances } from './scoreboard.js';
 
@@ -46,6 +47,14 @@ export function initDiplomacy() {
   chatToggle.addEventListener('click', () => {
     chatToggle.textContent = 'Chat';
     open(chat);
+    matchChat.focus();
+  });
+  byId('scene').addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.repeat && !chatToggle.disabled
+        && !document.querySelector('dialog[open]')) {
+      event.preventDefault();
+      chatToggle.click();
+    }
   });
   byId('match-chat-close').addEventListener('click', () => chat.close());
   byId('match-chat-diplomacy').addEventListener('click', () => {
@@ -65,6 +74,7 @@ export function initDiplomacy() {
     window.aoeBuildings.command(action, code, player, count);
   };
   const messages = diplomacyMessages(order, amount, resource, resources, panel);
+  const matchChat = initMatchChat(chat, messages.noteChat);
   function row(player, stance, offer, colour, name, hasMarket) {
     const line = element('tr');
     const label = playerLabel('th', name, player, colour);
@@ -134,6 +144,7 @@ export function initDiplomacy() {
           if (player !== viewer) rows.push(row(player, stance, offer, colour, name, hasMarket));
         }
         messages.setPlayers(viewer, seats);
+        matchChat.setPlayers(viewer, seats);
         body.replaceChildren(...rows);
         scores.setPlayers(viewer, seats);
       }
@@ -147,6 +158,9 @@ export function initDiplomacy() {
     },
     scoreboard(values) { scores.update(values); },
     log(entries) { messages.log(entries); },
+    bindChat: matchChat.bind,
+    chat: matchChat.update,
+    chatResult: matchChat.result,
     name(player) { return messages.playerName(player); },
     result(accepted) {
       if (!pending) return;

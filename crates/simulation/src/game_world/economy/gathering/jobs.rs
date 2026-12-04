@@ -48,6 +48,7 @@ impl GatherTask {
             failed_dropoffs: Default::default(),
             retry_tick: 0,
             sleep: None,
+            remote: None,
         }
     }
 }

@@ -34,6 +34,16 @@ impl RouteTerrain for NavalNavigation<'_> {
     fn memoize_route_queries(&self) -> bool {
         false
     }
+    fn route_neighbor_known(
+        &self,
+        overlay: &ResourceOverlay,
+        from: TileCoord,
+        offset: (i32, i32),
+    ) -> Option<bool> {
+        // Every naval poll reads the empty overlay; another has bridges.
+        std::ptr::eq(overlay, ResourceOverlay::empty())
+            .then(|| self.world.naval_step_known(from, offset))?
+    }
     fn route_walkable(
         &self,
         _: &ResourceOverlay,
@@ -89,6 +99,35 @@ impl RouteTerrain for NavalNavigation<'_> {
 }
 
 impl GameWorld {
+    /// A ship's step from `from` by `offset` from kept ground alone: its
+    /// tiles (both corners on a diagonal) are wet and unreserved. This is
+    /// the walk, edge and corner reads of a search folded into one lock
+    /// (#978: 19G of 78G on Asia 12-02); `None` while a tile is unread.
+    pub(crate) fn naval_step_known(&self, from: TileCoord, (dx, dy): (i32, i32)) -> Option<bool> {
+        if matches!(self.terrain, crate::Terrain::Uniform(_)) {
+            return None;
+        }
+        let to = TileCoord::new(from.x + dx, from.y + dy);
+        let corners = [TileCoord::new(from.x, to.y), TileCoord::new(to.x, from.y)];
+        let tiles = [to, from, corners[0], corners[1]];
+        let tiles = if dx == 0 || dy == 0 {
+            &tiles[..2]
+        } else {
+            &tiles[..]
+        };
+        let cache = self.economy.movement_ground[1]
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // The search's own read order, so stopping at a closed tile never
+        // skips a read that would have failed first.
+        for tile in tiles {
+            if self.economy.blocked_tiles.contains(tile) || !cache.peek(*tile)? {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
+
     pub(crate) fn unit_step_clear(
         &self,
         kind: UnitKind,

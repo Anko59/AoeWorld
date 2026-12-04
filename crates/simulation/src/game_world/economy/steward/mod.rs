@@ -343,6 +343,13 @@ impl GameWorld {
             })
     }
     /// The managing Steward's unit ID, only while this worker is in its active domain.
+    /// Whether a Steward searched for work for this idle villager and found none.
+    pub(crate) fn steward_found_no_work(&self, worker: EntityId) -> bool {
+        self.steward_controller(worker)
+            .and_then(|id| self.economy.steward_homes.get(&id))
+            .is_some_and(|home| home.unemployed.contains_key(&worker))
+    }
+
     pub fn steward_controller(&self, id: EntityId) -> Option<EntityId> {
         // Frame construction asks for every visible unit. Most have no manager:
         // reject those before another world-unit lookup or shelter inspection.

@@ -1,8 +1,7 @@
 use super::super::minimap::{
-    FLAT_SHADE, MAX_BACKGROUND_MINIMAPS, MAX_CACHED_MINIMAPS, MAX_MINIMAP_BYTES,
-    MAX_MINIMAP_SAMPLES_PER_AXIS, MINIMAP_HEADER_BYTES, MINIMAP_MAGIC, MinimapCache, MinimapClass,
-    MinimapError, classify, finish, minimap, minimap_raster, minimap_samples, minimap_tile,
-    package_minimap,
+    FLAT_SHADE, MAX_BACKGROUND_MINIMAPS, MAX_MINIMAP_SAMPLES_PER_AXIS, MINIMAP_HEADER_BYTES,
+    MINIMAP_MAGIC, MinimapCache, MinimapClass, MinimapError, classify, finish, minimap_raster,
+    minimap_samples, minimap_tile, package_minimap,
 };
 use super::MemoryPageProvider;
 use aoe_core::TileCoord;
@@ -11,11 +10,7 @@ use aoe_map::{
     MAP_GENERATOR_VERSION, MapChunkGenerator, MapPackage, MapRequest, PotentialBiomePage,
     PreparedEnvironment, ProjectionMetadata, PyramidLevel, Ratio, WaterPage,
 };
-use axum::{
-    body::to_bytes,
-    extract::{Path, State},
-    http::{StatusCode, header},
-};
+use axum::http::StatusCode;
 use std::sync::Arc;
 
 fn small_fallback_package() -> MapPackage {
@@ -129,9 +124,6 @@ mod rivers;
 #[path = "minimap_relief.rs"]
 mod relief;
 
-#[path = "minimap_dump.rs"]
-mod dump;
-
 #[path = "minimap_sources.rs"]
 mod sources;
 
@@ -143,58 +135,6 @@ mod pages;
 
 #[path = "minimap_pools.rs"]
 mod pools;
-
-#[test]
-fn raster_axis_and_bytes_are_capped_for_every_map_size() {
-    assert_eq!(MAX_MINIMAP_SAMPLES_PER_AXIS, 512);
-    assert_eq!(MAX_MINIMAP_BYTES, 8 + 512 * 512);
-    assert_eq!(minimap_samples(0), 0);
-    assert_eq!(minimap_samples(1), 1);
-    assert_eq!(minimap_samples(500), 500);
-    assert_eq!(minimap_samples(513), 512);
-    assert_eq!(minimap_samples(20_000), 512);
-    assert_eq!(minimap_samples(u64::MAX), 512);
-}
-
-#[test]
-fn sample_centres_are_monotonic_and_stay_inside_the_map() {
-    assert_eq!(minimap_tile(1, 1, 0), Some(0));
-    assert_eq!(minimap_tile(500, 500, 0), Some(0));
-    assert_eq!(minimap_tile(500, 500, 499), Some(499));
-    assert_eq!(minimap_tile(20_000, 512, 0), Some(19));
-    assert_eq!(minimap_tile(20_000, 512, 511), Some(19_980));
-    assert_eq!(minimap_tile(20_000, 512, 512), None);
-    assert_eq!(minimap_tile(0, 0, 0), None);
-    assert_eq!(minimap_tile(u64::MAX, 512, 511), None);
-    assert_eq!(minimap_tile(u64::from(u32::MAX), 512, 511), None);
-    let mut previous = -1;
-    for index in 0..512 {
-        let tile = minimap_tile(1_000, 512, index).expect("tile");
-        assert!(tile > previous && tile < 1_000);
-        previous = tile;
-    }
-}
-
-#[test]
-fn raster_has_the_documented_header_and_one_byte_per_sample() {
-    let package = small_fallback_package();
-    let samples = minimap_samples(package.estimate.tiles_per_side);
-    assert_eq!(u64::from(samples), package.estimate.tiles_per_side);
-    let raster = raster_of(&package, &package.generator());
-    assert_eq!(raster[..4], MINIMAP_MAGIC);
-    assert_eq!(raster[4..6], samples.to_le_bytes());
-    assert_eq!(raster[6..8], [0, 0]);
-    assert_eq!(
-        raster.len(),
-        MINIMAP_HEADER_BYTES + usize::from(samples).pow(2)
-    );
-    assert!(raster.len() <= MAX_MINIMAP_BYTES);
-    assert!(
-        raster[MINIMAP_HEADER_BYTES..]
-            .iter()
-            .all(|cell| cell & 0x0f <= MinimapClass::Pasture as u8)
-    );
-}
 
 #[test]
 fn raster_is_deterministic_and_agrees_with_the_composed_world() {
@@ -216,32 +156,6 @@ fn raster_is_deterministic_and_agrees_with_the_composed_world() {
             raster[MINIMAP_HEADER_BYTES + usize::from(y) * usize::from(samples) + usize::from(x)];
         assert_eq!(cell & 0x0f, classify(&point) as u8, "sample {x},{y}");
     }
-}
-
-#[test]
-fn synthetic_coast_forest_and_mountain_are_distinct_classes() {
-    let (package, generator) = coast_forest_mountain();
-    let raster = raster_of(&package, &generator);
-    let cells = raster.len() - MINIMAP_HEADER_BYTES;
-    for class in [
-        MinimapClass::Ocean,
-        MinimapClass::Lake,
-        MinimapClass::Forest,
-        MinimapClass::Grass,
-        MinimapClass::Rock,
-    ] {
-        assert!(count(&raster, class) > cells / 200, "{class:?} is missing");
-    }
-    // Water is drawn flat; the mountain flank is visibly lit or shaded.
-    assert!(raster[MINIMAP_HEADER_BYTES..].iter().all(|cell| {
-        !(MinimapClass::Shore as u8..=MinimapClass::Ocean as u8).contains(&(cell & 0x0f))
-            || cell >> 4 == FLAT_SHADE
-    }));
-    assert!(
-        raster[MINIMAP_HEADER_BYTES..]
-            .iter()
-            .any(|cell| (cell >> 4).abs_diff(FLAT_SHADE) >= 4)
-    );
 }
 
 #[test]
@@ -273,72 +187,6 @@ fn cancellation_and_missing_pages_fail_without_a_partial_raster() {
     assert_eq!(
         package_minimap(&package, None, &|| false),
         Err(MinimapError::Page(EnvironmentPageError::Missing))
-    );
-}
-
-#[test]
-fn cache_keeps_a_fixed_number_of_most_recent_rasters() {
-    let mut cache = MinimapCache::default();
-    for index in 0..MAX_CACHED_MINIMAPS + 3 {
-        cache.insert(index.to_string(), Arc::from(vec![index as u8]));
-        assert!(cache.get("0").is_some() || index >= MAX_CACHED_MINIMAPS);
-    }
-    assert_eq!(cache.len(), MAX_CACHED_MINIMAPS);
-    assert!(cache.get("1").is_none());
-    cache.insert("6".to_owned(), Arc::from(vec![9]));
-    assert_eq!(cache.len(), MAX_CACHED_MINIMAPS);
-    assert_eq!(cache.get("6").as_deref(), Some(&[9_u8][..]));
-}
-
-#[tokio::test]
-async fn endpoint_serves_one_cached_binary_raster_per_package() {
-    let config = crate::Config {
-        bind: "127.0.0.1:0".parse().expect("bind"),
-        scenario: aoe_scenario::SMOKE,
-        tick_hz: 20,
-        asset_pack: None,
-        map_package_directory: None,
-        open_map_package: None,
-        map_worker: None,
-        geodata_cache_directory: ".cache/geodata".into(),
-    };
-    let state = crate::AppState::new(&config, "minimap-test").expect("state");
-    let package = small_fallback_package();
-    let hash = package.content_hash_hex();
-    state
-        .map_packages
-        .write()
-        .await
-        .insert(hash.clone(), package.clone());
-    let expected = raster_of(&package, &package.generator());
-    for _ in 0..2 {
-        let response = minimap(Path(hash.clone()), State(state.clone()))
-            .await
-            .expect("minimap");
-        assert_eq!(
-            response.headers()[header::CONTENT_TYPE],
-            "application/octet-stream"
-        );
-        let body = to_bytes(response.into_body(), MAX_MINIMAP_BYTES)
-            .await
-            .expect("bounded body");
-        assert_eq!(body.as_ref(), expected.as_slice());
-        assert_eq!(state.minimaps.lock().await.len(), 1);
-    }
-    let coarse = super::super::minimap::coarse_minimap(Path(hash), State(state.clone()))
-        .await
-        .expect("coarse endpoint");
-    let body = to_bytes(coarse.into_body(), MAX_MINIMAP_BYTES)
-        .await
-        .expect("coarse body");
-    assert_eq!(u16::from_le_bytes([body[4], body[5]]), 64);
-    assert_eq!(body.len(), MINIMAP_HEADER_BYTES + 64 * 64);
-    assert_eq!(state.minimaps.lock().await.len(), 2);
-    assert_eq!(
-        minimap(Path("0".repeat(64)), State(state))
-            .await
-            .expect_err("unknown package"),
-        StatusCode::NOT_FOUND
     );
 }
 

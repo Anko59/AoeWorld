@@ -89,7 +89,7 @@ impl Foundations {
         }
     }
 
-    pub(super) fn nearest(&self, player: PlayerId, tile: TileCoord) -> Nearest {
+    pub(super) fn nearest(&self, player: PlayerId, tile: TileCoord, max_gap: u64) -> Nearest {
         let mut queue = BinaryHeap::new();
         if let Some(root) = self.root
             && self.nodes.contains_key(&(player, root))
@@ -100,6 +100,7 @@ impl Foundations {
             player,
             tile,
             queue,
+            max_gap,
         }
     }
 }
@@ -107,6 +108,7 @@ impl Foundations {
 pub(super) struct Nearest {
     player: PlayerId,
     tile: TileCoord,
+    max_gap: u64,
     // At equal distances expand cells before yielding a site, then prefer
     // lower entity IDs. A cell contains each of its indexed footprints.
     queue: BinaryHeap<Reverse<(u64, Option<EntityId>, Cell)>>,
@@ -114,15 +116,6 @@ pub(super) struct Nearest {
 
 impl Nearest {
     pub(super) fn next(&mut self, index: &Foundations) -> Option<EntityId> {
-        let distance = |rect: TileRect| {
-            distance_squared(
-                self.tile,
-                TileCoord::new(
-                    self.tile.x.clamp(rect.min.x, rect.max.x - 1),
-                    self.tile.y.clamp(rect.min.y, rect.max.y - 1),
-                ),
-            )
-        };
         while let Some(Reverse((_, site, cell))) = self.queue.pop() {
             if let Some(site) = site {
                 return Some(site);
@@ -133,16 +126,28 @@ impl Nearest {
             self.queue.extend(
                 node.sites
                     .iter()
-                    .map(|(&id, &rect)| Reverse((distance(rect), Some(id), cell))),
+                    .map(|(&id, &rect)| Reverse((footprint_gap(self.tile, rect), Some(id), cell)))
+                    .filter(|Reverse((gap, _, _))| *gap <= self.max_gap),
             );
             self.queue.extend(
                 cell.children()
                     .filter(|&child| index.nodes.contains_key(&(self.player, child)))
-                    .map(|child| Reverse((distance(child.rect()), None, child))),
+                    .map(|child| Reverse((footprint_gap(self.tile, child.rect()), None, child)))
+                    .filter(|Reverse((gap, _, _))| *gap <= self.max_gap),
             );
         }
         None
     }
+}
+
+pub(super) fn footprint_gap(tile: TileCoord, rect: TileRect) -> u64 {
+    distance_squared(
+        tile,
+        TileCoord::new(
+            tile.x.clamp(rect.min.x, rect.max.x - 1),
+            tile.y.clamp(rect.min.y, rect.max.y - 1),
+        ),
+    )
 }
 
 impl GameWorld {

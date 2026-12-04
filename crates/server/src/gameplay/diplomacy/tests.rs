@@ -120,3 +120,61 @@ async fn ai_resubscription_clears_a_withdrawn_offer_but_keeps_its_chat_history()
     }
     panic!("AI retained the withdrawn alliance offer");
 }
+
+#[tokio::test]
+async fn a_private_chat_frame_reaches_only_the_authenticated_sender_and_addressee() {
+    use super::super::{GameplayService, PendingAction, SlotSetup};
+    use aoe_core::{MatchChatAudience, MatchChatBody, WorldPosition};
+
+    let (mut world, starts) = GameWorld::diplomacy_demo(Seed(7)).unwrap();
+    let outsider = PlayerId(2);
+    world
+        .place_town_center(outsider, TileCoord::new(120, 60))
+        .unwrap();
+    let outsider_start = world
+        .spawn_militia(
+            outsider,
+            WorldPosition::from_tile_center(TileCoord::new(125, 60)).unwrap(),
+        )
+        .unwrap();
+    let slots = starts
+        .into_iter()
+        .chain([outsider_start])
+        .enumerate()
+        .map(|(index, primary_unit_id)| SlotSetup {
+            player: PlayerId(index as u16),
+            primary_unit_id,
+            human: true,
+        })
+        .collect();
+    let service = GameplayService::from_world_slots(world, slots, None, None);
+    let mut world = service.world.write().await;
+    let sender = PlayerId(0);
+    let recipient = PlayerId(1);
+    world
+        .set_diplomatic_stance(sender, outsider, DiplomaticStance::Ally)
+        .unwrap();
+    let result = super::super::commands::apply(
+        &mut world,
+        sender,
+        PendingAction::MatchChat {
+            audience: MatchChatAudience::Private(recipient),
+            body: MatchChatBody::Text("Parley at the bridge".into()),
+        },
+    );
+    assert_eq!(result, aoe_protocol::CommandResult::Accepted);
+    let for_seat = |seat| view(&world, &service.slots, seat, 4, false, None).unwrap();
+    let sender_view = for_seat(sender);
+    let recipient_view = for_seat(recipient);
+    assert_eq!(sender_view.chat, recipient_view.chat);
+    assert_eq!(sender_view.chat[0].from, sender);
+    assert_eq!(
+        sender_view.chat[0].audience,
+        MatchChatAudience::Private(recipient)
+    );
+    assert!(for_seat(outsider).chat.is_empty());
+    let ai_view = view(&world, &service.slots, recipient, 4, true, None).unwrap();
+    assert_eq!(ai_view.chat, recipient_view.chat);
+    aoe_protocol::encode_gameplay_server(&GameplayServerMessage::Diplomacy(recipient_view))
+        .unwrap();
+}

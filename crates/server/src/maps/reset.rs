@@ -91,8 +91,15 @@ pub(crate) async fn reset(
         }
         None => GameplayService::new(state.diagnostic_scenario.seed),
         Some(
-            name @ ("behaviour-tc" | "behaviour-wolf" | "behaviour-deer" | "behaviour-hunt"
-            | "behaviour-camps" | "behaviour-bridge" | "regrowth"),
+            name @ ("behaviour-tc"
+            | "behaviour-wolf"
+            | "behaviour-deer"
+            | "behaviour-hunt"
+            | "behaviour-camps"
+            | "behaviour-bridge"
+            | "regrowth"
+            | "behaviour-hunt-group"
+            | "behaviour-build-near"),
         ) => {
             use aoe_simulation::BehaviourScene;
             let scene = match name {
@@ -102,6 +109,8 @@ pub(crate) async fn reset(
                 "behaviour-hunt" => BehaviourScene::Hunt,
                 "behaviour-bridge" => BehaviourScene::Bridge,
                 "regrowth" => BehaviourScene::Regrowth(crate::Config::sim_hz_from_env()),
+                "behaviour-hunt-group" => BehaviourScene::HuntGroup,
+                "behaviour-build-near" => BehaviourScene::BuildNear,
                 _ => BehaviourScene::Camps,
             };
             let Ok((package, elevation, water)) = aoe_simulation::GameWorld::behaviour_environment(

@@ -22,6 +22,7 @@ mod native;
 pub(crate) use loading::replace_civilisation_art;
 pub(crate) use loading::{civilisation_animation, civilisation_art, load};
 pub(crate) use native::NativeFrames;
+pub(crate) use native::far::civilisation_thumbnail_key;
 #[cfg(test)]
 #[path = "tests/player_masks.rs"]
 mod player_mask_tests;

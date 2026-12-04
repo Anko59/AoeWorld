@@ -3,6 +3,7 @@
 use super::super::seats::place_villages_observed;
 use super::super::*;
 use crate::map_store::PageResidency;
+use aoe_simulation::GameWorld;
 use std::path::PathBuf;
 
 const FRANCE: &str = "cf55200686bf3117e7ac33d48c3b8ae0354c8709cb33d54ba070def4fed12910";

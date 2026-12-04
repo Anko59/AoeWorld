@@ -134,8 +134,18 @@ impl GameWorld {
         let Some(u) = self.unit(id) else {
             return false;
         };
-        let Ok(a) = self.huntable(u.player, job.animal) else {
-            return false;
+        let a = match self.huntable(u.player, job.animal) {
+            Ok(a) => a,
+            Err(EconomyError::InvalidResource | EconomyError::InvalidTarget) => {
+                if let Some(patch) = self.prey_patch(job.animal)
+                    && let Some(next) =
+                        self.next_food_animal(u.player, patch.tile, patch.kind, job.animal, id)
+                {
+                    let _ = self.issue_hunt(u.player, &[id], next.id);
+                }
+                return false;
+            }
+            Err(_) => return false,
         };
         if a.hp == 0 {
             if a.task != AnimalTask::Carcass {

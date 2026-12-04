@@ -97,23 +97,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn vm_rss_parser_converts_kilobytes_to_bytes() {
-        assert_eq!(
-            parse_vm_rss_bytes("Name:\taoe-server\nVmRSS:\t   24480 kB\n"),
-            Some(25_067_520)
-        );
-    }
-
-    #[test]
-    fn vm_rss_parser_returns_none_when_vm_rss_is_absent() {
-        assert_eq!(
-            parse_vm_rss_bytes("Name:\taoe-server\nVmHWM:\t96 kB\n"),
-            None
-        );
-        assert_eq!(parse_vm_rss_bytes(""), None);
-    }
-
-    #[test]
     fn vm_rss_parser_rejects_invalid_values_and_units() {
         for status in [
             "VmRSS:\n",

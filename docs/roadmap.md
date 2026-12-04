@@ -81,6 +81,9 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 15. **Engagement drops in cramped places** PLANNED. With many buildings, units, trees and chokepoints, the engagement
     rate "decreases a lot". Measure on asia-5.
 16. **Steward domains expand into unexplored land** PLANNED; limit them to explored tiles.
+17. **Units pushed onto unwalkable tiles get stuck** DONE (`movement/push-walkable`). "When walking in formation,
+    units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
+    checks the tile and body footprint; a body already off the ground walks back onto the nearest walkable tile.
 
 ## Owner playtest 12-02: priorities
 
@@ -116,26 +119,30 @@ checked at 1920x1080 and 2560x1440. Owner order: none ("in no particular order")
    `gameplay/playtest-1202` uses the placed footprint for native and stock building rings.
 8. Foundations render badly in the middle, "maybe sinking into the ground". `gameplay/playtest-1202` paints
    the placed footprint and clears construction art above its local terrain on slopes.
-9. Starting sheep all spawn next to the Town Center; place them naturally, as DE does.
-10. Auto-scout biased towards the top left (minor).
-11. Hunters auto-target the next animal of the patch until the patch is finished.
-12. Builders only follow on to nearby foundations, or to queued ones, "it shouldn't travel through the map".
+9. Starting sheep all spawn next to the Town Center. `gameplay/playtest-1202-village` keeps one flock near home
+   and puts two pairs farther out in scouting range.
+10. Auto-scout biased towards the top left. `gameplay/playtest-1202-village` keeps travel cost first and uses a
+    seed-based tie-break across equal-cost directions.
+11. Hunters auto-target the next animal of the patch. `gameplay/playtest-1202-village` keeps hunters on the
+    same herd through carcass depletion and delivery trips.
+12. Builders only follow on to nearby foundations, or to queued ones. `gameplay/playtest-1202-village` limits
+    automatic village dispatch and continuation to ten tiles from the placed footprint.
 13. Animals and relics disappear again under fog. `gameplay/playtest-1202-visibility` draws their last observed
     positions in explored fog and clears the memory when the tile can be seen again.
 14. Relics are too big on the minimap. `gameplay/playtest-1202` reduces the marker radius from 2.1 to 1
     in the 256-unit chart.
 15. Every new unit needs its own far-view icon. `gameplay/playtest-1202-visibility` uses the match roster
     for native portraits and checks the stock roster and all 62 civilisation bindings.
-16. Show civilisation-specific building art. `gameplay/playtest-1202` uses the owner’s architecture and
-    age for the placement preview. Far-view building art is still open.
+16. Placement previews and far-view building thumbnails use the building owner’s architecture and age.
+    The far view uses the last observed age for buildings remembered through fog.
 
 ### Map and naming (IN FLIGHT, `map/playtest-1202`)
 
 17. **Remove the 10,000 km map size limit** with river density about constant at every map size.
 18. **Map-generation estimate regressed.** "Instead I see 'estimating stage time' most of the creation time". Follows
     11-30 item 15 below: give a real estimate from the start.
-19. **AI names from real cities.** Download a large world city list (GeoNames, kept out of Git) and name each AI after
-    the biggest real city nearest its start, with distinct names.
+19. **AI names from real cities.** `map/playtest-1202-cities` fetches GeoNames into the local geodata cache.
+    AI seats get distinct, populous city names near their starting Town Centers.
 
 ## Owner playtest 11-30: priorities
 
@@ -199,7 +206,9 @@ spoiled by three regressions. Saves eurasia-1 to eurasia-6, the map package and 
 7. **Diplomacy mostly missing in play** PARTIAL (#1254, #1282). Distinct realm names, alliance groups and direct
    stances, private AI messages and sortable military, economy, technology and society scores landed.
    #1178 shipped surrender with asset transfer. Players can signal allies with a three-second minimap flare.
-   Allied victory, shared exploration and DE chat and taunts remain open.
+   Match chat supports allied, private and public messages and numeric taunts. Resource and alliance taunts use the
+   AI's diplomacy requests. Saves retain recent chat for its original audience. Allied victory and shared
+   exploration remain open.
 8. **Statistics panel** DONE (#1271). Desktop width grew from 356 to 700 px. Live window presets, shared zoom
    and reset replace match-cursor and previous/next navigation. Gauge and rate series are smoothed.
 9. **Steward** PARTIAL (#1277). Outlines fill small enclosed forest clearings. Worker labels reflect current

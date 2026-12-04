@@ -46,6 +46,9 @@ impl Gatherers {
         if let Some(sleep) = task.sleep {
             self.dozes.until.remove(&(sleep.until(), id));
         }
+        if let Some(trip) = task.remote {
+            self.dozes.until.remove(&(trip.due, id));
+        }
         let target = task.target();
         if let Some(ids) = self.dozes.by_target.get_mut(&target) {
             ids.remove(&id);
@@ -245,6 +248,10 @@ impl GameWorld {
                 continue;
             }
             let task = &self.economy.gatherers[&id];
+            // An unwatched trip is checked on its own visits (`remote.rs`).
+            if task.remote.is_some() {
+                continue;
+            }
             let sleep = task.sleep.expect("a dozer sleeps");
             let holds = self
                 .lookup

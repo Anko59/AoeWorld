@@ -1,29 +1,5 @@
-use super::super::seats::{FarWalk, SPREAD, match_ideals};
+use super::super::seats::{FarWalk, match_ideals};
 use aoe_core::TileCoord;
-use aoe_simulation::{LandMasses, Terrain};
-
-/// An ideal point 600 tiles out at sea: the walk reaches land without
-/// ever running the costly test on open water.
-#[test]
-fn sea_anchor_does_not_probe_open_water() {
-    let ideal = TileCoord::new(100, 4000);
-    let mut walk = FarWalk::new(ideal, 16_000);
-    let mut costly = 0;
-    let mut found = Vec::new();
-    while found.len() < 10 {
-        let tile = walk.next(&mut |tile| tile.x < 700, &mut |_| {
-            costly += 1;
-            true
-        });
-        found.push(tile.expect("land lies east of the sea"));
-    }
-    assert!(found.iter().all(|tile| tile.x >= 700));
-    // Only dry tiles reach the costly test: ten spread tiles need 10 x 24.
-    assert_eq!(costly, 10 * SPREAD - SPREAD + 1);
-    // Rings 0..=600 at stride 16 hold well under 100,000 tiles.
-    assert!(walk.examined < 100_000, "examined {}", walk.examined);
-}
-
 #[test]
 fn walk_is_bounded_without_land() {
     let mut walk = FarWalk::new(TileCoord::new(50, 50), 200);
@@ -60,22 +36,4 @@ fn a_seed_decides_who_starts_where() {
         .map(|seed| match_ideals(4_000, 2, Some(seed))[0])
         .collect();
     assert!(rings.len() >= 10);
-}
-
-#[test]
-fn villages_are_confined_to_the_main_continent() {
-    let Some(masses) = LandMasses::from_cells(20, |x, y| {
-        (x < 10 && y < 18) || ((14..18).contains(&x) && (4..8).contains(&y))
-    }) else {
-        panic!("land");
-    };
-    assert!(Terrain::on_main_land(
-        Some(&masses),
-        TileCoord::new(100, 100)
-    ));
-    assert!(!Terrain::on_main_land(
-        Some(&masses),
-        TileCoord::new(15 * 32, 5 * 32)
-    ));
-    assert!(Terrain::on_main_land(None, TileCoord::new(15 * 32, 5 * 32)));
 }

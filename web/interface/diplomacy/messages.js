@@ -130,9 +130,15 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
   chat.addEventListener('close', () => { unread = 0; });
   chatToggle.addEventListener('click', () => { unread = 0; });
 
+  function noteChat(count) {
+    unread += count;
+    chatToggle.textContent = `Chat (${unread})`;
+  }
+
   return {
     playerName: name,
     refresh: render,
+    noteChat,
     setPlayers(local, roster) {
       viewer = local;
       players = roster;
@@ -156,8 +162,7 @@ export function diplomacyMessages(order, amount, resource, resources, panel) {
       const incoming = entries.filter(entry => entry[3] === viewer && newer(entry, last));
       last = entries.at(-1);
       if (!incoming.length || chat.open || panel.open && incoming.every(entry => entry[4] !== 6)) return;
-      unread += incoming.length;
-      chatToggle.textContent = `Chat (${unread})`;
+      noteChat(incoming.length);
       const latest = incoming.at(-1);
       const line = text(latest, requestsById);
       notice.textContent = incoming.length === 1 ? line : `${line} (+${incoming.length - 1} in chat)`;

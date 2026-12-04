@@ -42,3 +42,25 @@ fn world_footprint_covers_every_longitude_and_reaches_both_poles() {
     assert!(distortion.min_scale_error_ppm < 0);
     assert!(distortion.max_scale_error_ppm > 0);
 }
+
+#[test]
+fn a_larger_world_square_covers_the_same_earth() {
+    let preset = MapRequest {
+        requested_side_meters: aoe_map::WHOLE_WORLD_SIDE_METERS,
+        compression: aoe_map::Ratio::new(240, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    let larger = MapRequest {
+        requested_side_meters: 24_000_000,
+        ..preset
+    };
+    assert_eq!(
+        projected_footprint(larger, 4).unwrap(),
+        projected_footprint(preset, 4).unwrap()
+    );
+    let side = larger.estimate().unwrap().effective_side_meters as f64;
+    let definition = crate::request_projection(larger).unwrap();
+    let (longitude, latitude) = inverse_project(&definition, side / 4.0, -side / 4.0).unwrap();
+    assert!((longitude - 90.0).abs() < 0.000001);
+    assert!((latitude + 45.0).abs() < 0.000001);
+}
