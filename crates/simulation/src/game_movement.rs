@@ -73,6 +73,16 @@ impl GameWorld {
             self.work_approach_clearance = None;
             self.melee_traffic_clearance = None;
             let id = movers[(start + turn) % mover_count];
+            // An obstructed body may be stranded off walkable ground, where
+            // every ordinary step is refused: it walks back on first.
+            if let Some(&index) = self.lookup.get(&id)
+                && self.units[index].obstruction.is_some()
+                && self.step_onto_ground(index)
+            {
+                changed.push(id);
+                still_moving.push(id);
+                continue;
+            }
             if let Some(&index) = self.lookup.get(&id)
                 && self.settle_movement_if_needed(index)
             {
@@ -150,6 +160,13 @@ impl GameWorld {
                     }
                 };
                 if !terrain_ok || !self.building_step_clear(previous_tile, tile) {
+                    // A body stranded off walkable ground walks back first.
+                    if self.step_onto_ground(index) {
+                        changed.push(id);
+                        still_moving.push(id);
+                        finished = true;
+                        break;
+                    }
                     // Return to a graph centre before replanning a refused
                     // chord. Drop the chord so a return to its origin cannot
                     // retry it, or strand a body in an off-grid bridge pocket.

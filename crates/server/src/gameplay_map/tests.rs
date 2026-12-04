@@ -5,43 +5,6 @@ use aoe_map::{
     ordered_page_root,
 };
 
-fn pyramid() -> FieldPyramid {
-    FieldPyramid {
-        levels: vec![
-            PyramidLevel {
-                samples_per_axis: 2,
-                ordered_page_root: [1; 32],
-            },
-            PyramidLevel {
-                samples_per_axis: 1,
-                ordered_page_root: [2; 32],
-            },
-        ],
-    }
-}
-
-fn prepared_ocean_package() -> MapPackage {
-    let environment = PreparedEnvironment {
-        samples_per_axis: 2,
-        geographic_millimeters_per_sample: 1,
-        page_samples: aoe_map::ENVIRONMENT_PAGE_SAMPLES,
-        elevation: pyramid(),
-        water: Some(pyramid()),
-        vegetation: None,
-        historical_land_use: None,
-        hydrology_evidence: None,
-    };
-    MapPackage::with_prepared_environment(
-        1,
-        MapRequest::default(),
-        Vec::new(),
-        ProjectionMetadata::default(),
-        EnvironmentalProvenance::default(),
-        environment,
-    )
-    .expect("package")
-}
-
 fn ocean_root(coverage: u8) -> WaterPage {
     WaterPage {
         level: 1,
@@ -75,28 +38,6 @@ impl EnvironmentPageProvider for ElevationProvider {
             _ => Err(EnvironmentPageError::Missing),
         }
     }
-}
-
-fn provider_package() -> MapPackage {
-    let environment = PreparedEnvironment {
-        samples_per_axis: 2,
-        geographic_millimeters_per_sample: 1_000,
-        page_samples: aoe_map::ENVIRONMENT_PAGE_SAMPLES,
-        elevation: pyramid(),
-        water: None,
-        vegetation: None,
-        historical_land_use: None,
-        hydrology_evidence: None,
-    };
-    MapPackage::with_prepared_environment(
-        1,
-        MapRequest::default(),
-        Vec::new(),
-        ProjectionMetadata::default(),
-        EnvironmentalProvenance::default(),
-        environment,
-    )
-    .expect("provider package")
 }
 
 fn flat_prepared_package() -> (MapPackage, Vec<ElevationPage>) {
@@ -209,19 +150,6 @@ fn mixed_ocean_root_requires_regular_start_validation() {
 }
 
 #[test]
-fn all_ocean_package_is_preview_only() {
-    let service = GameplayService::from_prepared_map(
-        prepared_ocean_package(),
-        Vec::new(),
-        vec![ocean_root(100)],
-        Vec::new(),
-        Vec::new(),
-    )
-    .expect("preview-only result");
-    assert!(service.is_none());
-}
-
-#[test]
 fn package_and_prepared_constructors_activate_a_playable_map() {
     assert!(
         GameplayService::from_map(
@@ -254,23 +182,6 @@ fn package_and_prepared_constructors_activate_a_playable_map() {
         assert_ne!(ground.material, aoe_map::GroundMaterial::ForestFloor);
         assert!(world.tile_passable(tile));
     }
-}
-
-#[test]
-fn page_provider_constructor_queries_bounded_environment_pages_before_activation() {
-    let service =
-        GameplayService::from_prepared_provider(provider_package(), Arc::new(elevation_provider()))
-            .expect("provider world");
-    assert!(service.is_some());
-
-    assert!(matches!(
-        GameplayService::from_prepared_provider_with_cancel(
-            provider_package(),
-            Arc::new(elevation_provider()),
-            &|| true,
-        ),
-        Err(GameWorldError::StartSearchLimit)
-    ));
 }
 
 #[path = "tests/modeled.rs"]

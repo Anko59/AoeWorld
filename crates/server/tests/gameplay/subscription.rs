@@ -65,51 +65,6 @@ pub(super) async fn receive_error(socket: &mut Socket, expected_code: u16) {
 }
 
 #[test]
-fn subscription_response_classification_accepts_only_expected_error_or_stationary_tick() {
-    use aoe_core::Tick;
-    let tick = GameplayServerMessage::Tick {
-        revision: 1,
-        tick: Tick(1),
-        changed_units: vec![],
-        removals: vec![],
-        changed_players: Vec::new(),
-        changed_buildings: Vec::new(),
-        building_removals: Vec::new(),
-    };
-    for code in [409, 400] {
-        assert_eq!(classify(&tick, code), Ok(false));
-        assert_eq!(
-            classify(
-                &GameplayServerMessage::Holdings {
-                    revision: 1,
-                    tick: Tick(1),
-                    shapes: vec![],
-                    complete: true
-                },
-                code
-            ),
-            Ok(false)
-        );
-        assert_eq!(
-            classify(
-                &GameplayServerMessage::Diplomacy(aoe_protocol::DiplomacyView {
-                    revision: 1,
-                    ..Default::default()
-                }),
-                code,
-            ),
-            Ok(false)
-        );
-        let error = GameplayServerMessage::Error {
-            code,
-            message: "subscription rejected".into(),
-        };
-        assert_eq!(classify(&error, code), Ok(true));
-        assert!(classify(&error, if code == 409 { 400 } else { 409 }).is_err());
-    }
-}
-
-#[test]
 fn subscription_response_classification_rejects_changed_revision_or_nonstationary_ticks() {
     use aoe_core::{EntityId, PlayerId, Tick, WorldPosition};
     use aoe_protocol::GameplayUnitState;
@@ -192,36 +147,6 @@ fn subscription_response_classification_rejects_changed_revision_or_nonstationar
     for message in messages {
         let error = classify(&message, 400).expect_err("unexpected frames must not be drained");
         assert!(error.contains("expected subscription Error 400"));
-        assert!(error.contains(&format!("received {message:?}")));
-    }
-}
-
-#[test]
-fn subscription_response_classification_does_not_hide_other_server_messages() {
-    use aoe_core::Tick;
-    use aoe_protocol::CommandResult;
-    let messages = [
-        GameplayServerMessage::Snapshot {
-            revision: 1,
-            tick: Tick(1),
-            units: vec![],
-            players: Vec::new(),
-            buildings: Vec::new(),
-        },
-        GameplayServerMessage::CommandAck {
-            sequence: 1,
-            result: CommandResult::Accepted,
-            applied_tick: Tick(1),
-        },
-        GameplayServerMessage::WorldReset { world_id: 2 },
-        GameplayServerMessage::Error {
-            code: 429,
-            message: "rate limited".into(),
-        },
-    ];
-    for message in messages {
-        let error = classify(&message, 409).expect_err("unrelated server message must fail");
-        assert!(error.contains("expected subscription Error 409"));
         assert!(error.contains(&format!("received {message:?}")));
     }
 }

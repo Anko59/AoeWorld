@@ -79,13 +79,16 @@ pub(crate) struct Vision {
     /// Per player, the region its view at unit zoom left last, watched until
     /// its tick (`views.rs`).
     pub(crate) recent_views: Vec<(PlayerId, TileRect, u64)>,
+    /// The probe row a measurement asked for (`views.rs`). Set by the host,
+    /// never hashed.
+    pub(crate) unwatched: views::UnwatchedProbe,
 }
 
 mod batch;
 mod explored;
 mod views;
 pub(crate) use explored::ExploredChunks;
-pub use views::HumanView;
+pub use views::{HumanView, UnwatchedProbe};
 mod census;
 pub use census::StateCensus;
 mod change;

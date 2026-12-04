@@ -99,10 +99,51 @@ for (const [width, height] of [
         }
       }
       if (width >= 1920 && name === "Town Center, queue 1, empty garrison") {
-        await expect(page.locator("#selection")).toHaveCSS(
-          "max-width",
-          "560px",
-        );
+        const [selection, map] = await Promise.all([
+          page.locator("#selection").boundingBox(),
+          page.locator("#minimap").boundingBox(),
+        ]);
+        if (!selection || !map) throw new Error("HUD panels missing");
+        expect
+          .soft(map.x - (selection.x + selection.width))
+          .toBeLessThanOrEqual(8);
+      }
+      if (width >= 1920 && name.includes("queue")) {
+        const targets = await page
+          .locator("#production-queue .unit-token")
+          .evaluateAll((buttons) =>
+            buttons.every((button) => {
+              const { x, y, width, height } = button.getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                x + width / 2,
+                y + height / 2,
+              );
+              return width > 0 && height > 0 && button.contains(hit);
+            }),
+          );
+        expect
+          .soft(targets, `${name}: production tiles stay clickable`)
+          .toBe(true);
+      }
+      if (
+        width >= 1920 &&
+        (name === "Steward sliders" || name.endsWith("with a Steward"))
+      ) {
+        const [controls, selection] = await Promise.all([
+          page.locator("#steward-controls").boundingBox(),
+          page.locator("#selection-content").boundingBox(),
+        ]);
+        if (!controls || !selection) throw new Error("Steward panels missing");
+        const centre = controls.x + controls.width / 2;
+        expect
+          .soft(
+            Math.abs(centre - (selection.x + selection.width / 2)),
+            `${name}: sliders are in the centre of the selection panel`,
+          )
+          .toBeLessThan(selection.width * 0.13);
+        await expect(
+          page.getByLabel("Villager cap", { exact: true }),
+        ).toBeVisible();
       }
     }
   });

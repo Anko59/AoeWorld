@@ -95,6 +95,35 @@ jobs:
             .cache/benchmark/stages
             .cache/benchmark/map
           key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+  spread:
+    # How far each stage row moves by chance on the lists of the night (#1109 step 11b): every stage at six
+    # seeds, written beside the lists, saved as a newer entry so pull requests restore lists, map and spread.
+    # After the two browser jobs, not beside them: the night holds at most two runner slots at a time.
+    needs: [plan, summary, browser]
+    if: always() && needs.summary.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
+      - uses: ./.github/actions/docker-setup
+      # The summary saves the entry only for a finished game: a night that ended on a checkpoint has none.
+      - id: restore
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}
+      - if: steps.restore.outputs.cache-hit == 'true'
+        run: make benchmark-spread
+      - if: steps.restore.outputs.cache-hit == 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: |
+            .cache/benchmark/stages
+            .cache/benchmark/map
+          key: benchmark-stages-${{ needs.plan.outputs.place }}-${{ needs.plan.outputs.key }}-spread
   browser:
     # Every night (#1109 step 8): the browser frame benchmark in Chromium and Firefox over the newest stored map,
     # with CI's generated art. Its numbers go to the run page only: no map, list or picture leaves the runner.

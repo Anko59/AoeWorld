@@ -122,3 +122,24 @@ gathering and building-memory phase functions are inlined in this build and have
 (`present: false`), so they are **not measured** (their wall time is in the rung-0 table).
 Three ticks right after warmup are not a steady-state sample; counts were not repeated, so the
 plan's ±3% over 3 runs is not shown.
+
+## Corridor dithering (#1381): instructions before and after (2026-12-03)
+
+Owner, 2026-12-03: "Wasn't this PR a big perf regression?" CI's game score on #1381 showed
++11% instructions per tick per unit on the early stage (23,679 to 26,373), but that row is the
+first 20 ticks of a window in a game that had already diverged (more villagers reach work), it
+was inside the row's usual spread (not bold), and the whole run read -1.4%. The other rows that
+moved (seconds inside ticks, pressure snapshot latency) are runner timings. Measured here at
+`484171384` (dev, with #1381) and the same tree with #1381 reverted, one rayon worker:
+
+| workload | before | after | change |
+|---|---|---|---|
+| `match-bench --scale 1 --callgrind --warmup 1300 --counted 40` (late game, 9,949 units), Mi/tick | 27.53 | 27.60 | +0.28% |
+| obstruction-test world (`perf-scale --players 4 --units-per-player 1000 --seed 3 --ticks 600`), instructions/tick, Callgrind on `run_ticks` | 1,558,258 | 1,307,633 | -16.1% |
+
+The second row is the world of `scale_tail_movers_have_a_bounded_obstruction_budget`: fewer
+villagers stay stalled at work approaches (stalled movers at tick 600: 15 to 7), so the collision
+sweeps fall from 106.3M to 78.7M over the 600 ticks. The new code's own cost is small:
+`advance_yields` 1.96M and `work_point_clear` +1.2M over 600 ticks (together 0.4% of the tick).
+No change was made: #1381 stays. Not measured locally: the CI early stage itself (its stage
+lists and map are only in the Actions cache).

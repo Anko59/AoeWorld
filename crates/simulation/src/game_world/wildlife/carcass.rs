@@ -39,7 +39,10 @@ impl GameWorld {
         if a.state.kind != super::AnimalKind::Wolf {
             self.wildlife.recovery.revision += 1;
         }
-        if let Some(patch) = self.prey_patch(id).filter(|patch| patch.herd.is_some()) {
+        if let Some(patch) = self
+            .prey_patch(id)
+            .filter(|p| p.kind != super::AnimalKind::Wolf)
+        {
             self.wildlife.carcass_patches.insert(id, patch);
         }
         self.herd_lost_member(id);
@@ -109,7 +112,6 @@ impl GameWorld {
                         .carcass_patches
                         .entry(id)
                         .or_insert(PreyPatch {
-                            herd: self.wildlife.recovery.membership.get(&id).copied(),
                             kind: a.state.kind,
                             tile: a.state.position.tile_floor(),
                         });

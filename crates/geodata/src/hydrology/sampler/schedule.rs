@@ -3,6 +3,7 @@ use super::super::hydrology_sampling::local_transform;
 use super::super::{GeodataError, HydrologyPage, MapRequest, ModernLandCoverPage, Tile};
 use super::Sampler;
 use super::topology::{RiverCellProjection, RiverReachMetadata};
+use crate::preparation_progress::{self, Phase, Unit};
 use gdal::spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef};
 use std::path::PathBuf;
 
@@ -19,6 +20,7 @@ pub(super) struct PageOutput {
     pub(super) land_cover: ModernLandCoverPage,
     pub(super) reaches: Vec<(u32, RiverReachMetadata)>,
     pub(super) cells: Vec<(usize, RiverCellProjection)>,
+    pub(super) kept_river_ids: Vec<u32>,
 }
 
 /// Coordinate transforms are built once per thread, not per page.
@@ -85,12 +87,24 @@ impl Sampler {
             1
         };
         let next = AtomicUsize::new(0);
+        let completed = AtomicUsize::new(0);
+        let total = coordinates.len();
+        let report = |done| {
+            preparation_progress::count(
+                Phase::SamplingWater,
+                None,
+                done as u64,
+                total as u64,
+                Unit::Pages,
+            );
+        };
+        report(0);
         let slots = std::sync::Mutex::new(
             (0..coordinates.len())
                 .map(|_| None)
                 .collect::<Vec<Option<Result<PageOutput, GeodataError>>>>(),
         );
-        let run = |sampler: &mut Self| {
+        let run = |sampler: &mut Self, reporting_thread: bool| {
             let projections = match Projections::new(sampler.request) {
                 Ok(projections) => projections,
                 Err(error) => return Some(error),
@@ -111,10 +125,14 @@ impl Sampler {
                     next.store(coordinates.len(), Ordering::SeqCst);
                     return None;
                 }
+                let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+                if reporting_thread && done < total {
+                    report(done);
+                }
             }
         };
         let failure = if threads <= 1 {
-            run(self)
+            run(self, true)
         } else {
             let reopen = self.reopen.clone().ok_or(GeodataError::Preparation(
                 "sampler cannot reopen its sources",
@@ -124,13 +142,13 @@ impl Sampler {
                 let handles = (1..threads)
                     .map(|_| {
                         scope.spawn(|| match Self::worker(request, axis, &ocean, &reopen) {
-                            Ok(mut worker) => run(&mut worker),
+                            Ok(mut worker) => run(&mut worker, false),
                             Err(error) => Some(error),
                         })
                     })
                     .collect::<Vec<_>>();
                 // This thread keeps working through its own handles.
-                let mut failures = vec![run(self)];
+                let mut failures = vec![run(self, true)];
                 failures.extend(handles.into_iter().map(|handle| {
                     handle.join().unwrap_or(Some(GeodataError::Preparation(
                         "page sampling thread panicked",
@@ -140,6 +158,7 @@ impl Sampler {
             });
             failures.into_iter().flatten().next()
         };
+        report(completed.load(Ordering::Relaxed));
         let mut slots = slots
             .into_inner()
             .unwrap_or_else(std::sync::PoisonError::into_inner);

@@ -6,6 +6,86 @@ import { sint, uint } from "./fixture.js";
 import { fiveVillagerFixture } from "../fixtures/village.js";
 import { centerVillage } from "../fixtures/resources.js";
 
+function bridgeState(
+  id: number,
+  x: number,
+  y: number,
+  endX: number,
+  endY: number,
+) {
+  return [
+    id,
+    0,
+    20,
+    ...sint(x),
+    ...sint(Math.min(y, endY)),
+    ...sint(endX + 1),
+    ...sint(Math.max(y, endY) + 1),
+    1,
+    ...uint(1000),
+    ...uint(1200),
+    ...uint(1200),
+    4,
+    0, // Farm food.
+    0, // Production queue.
+    0, // Last hit.
+    1, // Feudal Age.
+    0, // Flags.
+    0, // Rally point.
+    0, // Farm reseeds.
+    0, // Garrison.
+    1, // Exact bridge span.
+    ...sint(x),
+    ...sint(y),
+    ...sint(endX),
+    ...sint(endY),
+  ];
+}
+
+test("far-view bridges paint the deck and leave off-deck water clear", async ({
+  page,
+}) => {
+  const bridges = [
+    bridgeState(70, 8174, 8194, 8210, 8181),
+    bridgeState(71, 8193, 8200, 8209, 8218),
+  ];
+  await gameAssets(page);
+  await fiveVillagerFixture(
+    page,
+    undefined,
+    undefined,
+    true,
+    false,
+    2,
+    5,
+    bridges,
+  );
+  await page.goto("/?play=1#x=8192&y=8192&zoom=.06");
+  await expect(page.locator("#population")).toHaveText("6/10");
+  await expect(page.locator("#scene")).toHaveAttribute("data-lod", "markers");
+  const pixels = () =>
+    page.locator("#strategic-scene").evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Strategic canvas missing");
+      return [
+        [8178.5, 8193.5], // A step along the negative-slope deck.
+        [8206.5, 8182.5], // The other bank of the same deck.
+        [8204.5, 8212.5], // Positive-slope deck.
+        [8178, 8183], // Inside the footprint but away from the deck.
+      ].map(([x = 0, y = 0]) => {
+        const px = Math.floor(canvas.width / 2 + (x - y) * 64 * 0.06);
+        const py = Math.floor(canvas.height / 2 + (x + y - 16384) * 32 * 0.06);
+        return [...context.getImageData(px, py, 1, 1).data];
+      });
+    });
+  const deck = [248, 223, 172, 255];
+  await expect
+    .poll(async () => (await pixels()).slice(0, 3))
+    .toEqual([deck, deck, deck]);
+  expect((await pixels())[3]).not.toEqual(deck);
+});
+
 for (const queued of [false, true]) {
   test(`Feudal bridge placement preserves Shift=${queued} and rejects a lateral endpoint`, async ({
     page,
@@ -27,34 +107,7 @@ for (const queued of [false, true]) {
         }
         if (bytes[0] === 24) {
           orders.push(bytes);
-          // Return a completed span using the real current bridge wire layout.
-          const bridge = [
-            99,
-            0,
-            20,
-            ...sint(8188),
-            ...sint(8189),
-            ...sint(8193),
-            ...sint(8190),
-            1,
-            ...uint(1000),
-            ...uint(1200),
-            ...uint(1200),
-            4,
-            0, // Farm food.
-            0, // Production queue.
-            0, // Last hit.
-            1, // Feudal Age.
-            0,
-            0,
-            0,
-            0, // Current bridge state includes an empty shelter list.
-            1,
-            ...sint(8188),
-            ...sint(8189),
-            ...sint(8192),
-            ...sint(8189), // Exact raster endpoints.
-          ];
+          const bridge = bridgeState(99, 8188, 8189, 8192, 8189);
           socket.send(
             Buffer.from([2, ...uint(revision), 1, 0, 0, 0, 1, ...bridge, 0]),
           );

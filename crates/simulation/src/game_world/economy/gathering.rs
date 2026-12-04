@@ -18,7 +18,9 @@ mod positions;
 mod steps;
 pub(crate) use jobs::{Gatherers, WorkTarget};
 pub(crate) use positions::WorkPositions;
+mod remote;
 mod replacement;
+pub(crate) use remote::RemoteTrip;
 mod returning;
 mod sleep;
 pub(crate) use sleep::GatherSleep;
@@ -190,7 +192,10 @@ impl GameWorld {
             cursor = Some(id);
             self.economy.gatherers.observe_crowd(id);
             self.refine_gather_approach(id);
-            if self.gather_visit_skips(id) {
+            if self.gather_visit_skips(id)
+                || self.unwatched_unit_stops(id)
+                || self.remote_gather(id, sink)
+            {
                 continue;
             }
             let Some(mut task) = self.economy.gatherers.remove(&id) else {

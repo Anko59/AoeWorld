@@ -28,7 +28,7 @@ neither. Package manifests list the lock of every source they used (`source_lock
 
 ## City names
 
-AI seat names come from the [GeoNames gazetteer](https://www.geonames.org/export/) under its CC BY licence. Install the UTF-8 text member of a GeoNames city export such as `cities15000.zip` at `local-assets/geodata/cities.txt` before starting the server. Each seat takes the name of the nearest retained city to its starting Town Center. The data stays local. Maps without a usable city atlas use stable realm names. Nearby starts that resolve to the same city get distinct realm labels. Saves preserve the names assigned at match creation.
+Run `make geodata-cities` to put the GeoNames cities15000 extract in the local geodata cache. Each AI takes the most populous available city name within 250 km of its starting Town Center, with distance breaking ties. If that radius has no unused name, the server uses the nearest unused city. The data stays local, and saves preserve the names assigned at match creation. City data is provided by GeoNames under CC BY 4.0. [GeoNames extract documentation](https://download.geonames.org/export/dump/readme.txt)
 
 ## Where generated packages and sources may be kept
 

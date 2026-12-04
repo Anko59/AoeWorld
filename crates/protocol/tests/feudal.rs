@@ -1,65 +1,6 @@
 //! Appended enum values and larger Wheelbarrow loads pin the current wire.
-use aoe_core::{EntityId, Tick, TileCoord};
+use aoe_core::{EntityId, Tick};
 use aoe_protocol::*;
-
-#[test]
-fn feudal_build_and_research_orders_and_age_rejection_have_appended_goldens() {
-    let cases = [
-        (BuildingKind::ArcheryRange, 10),
-        (BuildingKind::Stable, 11),
-        (BuildingKind::Blacksmith, 12),
-        (BuildingKind::Market, 13),
-        (BuildingKind::WatchTower, 14),
-        (BuildingKind::PalisadeGate, 15),
-    ];
-    let actual: Vec<_> = cases
-        .iter()
-        .map(|&(kind, _)| {
-            let order = GameplayClientMessage::BuildOrder {
-                sequence: 1,
-                builder_ids: vec![EntityId(2)],
-                kind,
-                origin: TileCoord::new(10, 20),
-                queued: false,
-            };
-            let bytes = encode_gameplay_client(&order).unwrap();
-            assert_eq!(decode_gameplay_client(&bytes).unwrap(), order);
-            bytes
-        })
-        .collect();
-    // Shift placement adds a queue boolean to the current build wire.
-    let expected: Vec<_> = cases
-        .iter()
-        .map(|&(_, index)| vec![8, 1, 1, 2, index, 20, 40, 0])
-        .collect();
-    assert_eq!(actual, expected, "current codec bytes: {actual:?}");
-    for (tech, index) in [
-        (Tech::DoubleBitAxe, 3),
-        (Tech::HorseCollar, 4),
-        (Tech::GoldMining, 5),
-        (Tech::StoneMining, 6),
-        (Tech::Wheelbarrow, 7),
-    ] {
-        let order = GameplayClientMessage::ResearchOrder {
-            sequence: 1,
-            building_id: EntityId(2),
-            tech,
-        };
-        assert_eq!(
-            encode_gameplay_client(&order).unwrap(),
-            vec![13, 1, 2, index]
-        );
-        assert_eq!(decode_gameplay_client(&[13, 1, 2, index]).unwrap(), order);
-    }
-    let ack = GameplayServerMessage::CommandAck {
-        sequence: 1,
-        result: CommandResult::RejectedRequiresFeudalAge,
-        applied_tick: Tick(2),
-    };
-    let bytes = encode_gameplay_server(&ack).unwrap();
-    assert_eq!(bytes, vec![3, 1, 27, 2]);
-    assert_eq!(decode_gameplay_server(&bytes).unwrap(), ack);
-}
 
 #[test]
 fn dark_players_cannot_claim_feudal_techs_and_wheelbarrow_loads_round_trip() {

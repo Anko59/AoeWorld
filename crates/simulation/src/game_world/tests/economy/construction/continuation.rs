@@ -282,3 +282,28 @@ fn auto_continue_skips_four_sealed_foundations_and_reaches_a_nearby_site() {
     finish(&mut world, next, 1600);
     assert!(!world.economy.builders.contains_key(&builder));
 }
+
+/// The owner's scene: a house is finished with another foundation close by,
+/// of another kind. The builder walks to it; a site past ten tiles is left.
+#[test]
+fn a_finished_house_builder_moves_to_a_nearby_foundation_of_any_kind() {
+    let (mut world, _, _) = village();
+    let builder = villager_at(&mut world, 99, 100);
+    let house = world
+        .issue_build(
+            PlayerId(0),
+            &[builder],
+            BuildingKind::House,
+            at(100, 100),
+            false,
+        )
+        .unwrap();
+    let rect = aoe_core::TileRect::new(at(104, 99), at(107, 102));
+    let barracks = world
+        .insert_building(PlayerId(0), BuildingKind::Barracks, rect, false)
+        .unwrap();
+    let far = foundation(&mut world, PlayerId(0), 116, 100);
+    finish(&mut world, house, 600);
+    assert_eq!(world.economy.builders[&builder].building, barracks);
+    assert_eq!(world.building(far).unwrap().work_done, 0);
+}

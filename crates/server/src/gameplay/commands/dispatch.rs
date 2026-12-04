@@ -16,6 +16,7 @@ impl GameplayService {
         match message {
             GameplayClientMessage::DiplomacyOrder { .. }
             | GameplayClientMessage::DiplomacyMessageOrder { .. }
+            | GameplayClientMessage::MatchChatOrder { .. }
             | GameplayClientMessage::TributeOrder { .. }
             | GameplayClientMessage::AlliedFlareOrder { .. } => {
                 super::diplomacy::dispatch(service, session_id, message).await

@@ -220,7 +220,21 @@ pub fn run(options: Options) -> Result<(), BoxError> {
             {
                 look(base_key);
             }
-            let mut outcome = execute(&run, &Real::CI, Spread::committed()?)?;
+            // A stage is judged with the spread the night measured on its very list, if any.
+            let (spread, line) = match &run.stage {
+                Some(stage) => Spread::committed()?.with_stage(
+                    &stage
+                        .directory
+                        .join(crate::game_score::stages::spread::FILE),
+                    &stage.scenario,
+                    &stage.list_hash,
+                ),
+                None => (Spread::committed()?.clone(), String::new()),
+            };
+            if !line.is_empty() {
+                run.notes.push(line);
+            }
+            let mut outcome = execute(&run, &Real::CI, &spread)?;
             if outcome.fault.is_none()
                 && let Some(entry) = cache::load(&results, &run.branch_key)
             {

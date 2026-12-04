@@ -82,20 +82,27 @@ pub(super) fn import_legacy_save(
     store(source, destination, &bytes, &card)
 }
 
+/// Bring an exported save from any supported source envelope to the compiled
+/// format. Each source lists only the fields added after it was written.
 fn migrate(save: &mut Value) -> UpgradeResult<()> {
     let version = field(save, "version")?;
-    if *version != Value::from(47u16) {
-        return Err("expected an exported save at version 47".into());
-    }
+    let envelope = version.clone();
     *version = Value::from(SAVE_VERSION);
     let world = field(save, "world")?;
     let version = field(world, "version")?;
-    if *version != Value::from(53u16) {
-        return Err("expected an exported world at version 53".into());
-    }
+    let snapshot = version.clone();
     *version = Value::from(WORLD_SNAPSHOT_VERSION);
-    defaults::world(world)?;
+    if envelope == Value::from(47u16) && snapshot == Value::from(53u16) {
+        defaults::world(world, defaults::EMPTY_WORLD_FIELDS)?;
+        migrate_47(world)
+    } else if envelope == Value::from(52u16) && snapshot == Value::from(58u16) {
+        defaults::world(world, defaults::SINCE_58)
+    } else {
+        Err("expected an exported save at envelope 47 / world 53 or envelope 52 / world 58".into())
+    }
+}
 
+fn migrate_47(world: &mut Value) -> UpgradeResult<()> {
     let damage = defaults::damage()?;
     let saved_rules = field(world, "civilisations")?;
     for seat in array(saved_rules, "civilisations")? {

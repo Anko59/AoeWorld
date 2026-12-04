@@ -343,6 +343,11 @@ pub enum ClientMessage {
         sequence: u64,
         tile: TileCoord,
     },
+    MatchChatOrder {
+        sequence: u64,
+        audience: MatchChatAudience,
+        body: MatchChatBody,
+    },
 }
 
 pub const MAX_TRAIN_BATCH: usize = 5;
@@ -366,6 +371,11 @@ fn bounded_members<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<EntityId>, D::
 }
 
 pub(super) fn validate(message: &ClientMessage) -> Result<(), Error> {
+    if let ClientMessage::MatchChatOrder { body, .. } = message
+        && !body.valid()
+    {
+        return Err(Error::InvalidEconomyState);
+    }
     if let ClientMessage::AlliedFlareOrder { tile, .. } = message
         && (tile.x < 0 || tile.y < 0)
     {

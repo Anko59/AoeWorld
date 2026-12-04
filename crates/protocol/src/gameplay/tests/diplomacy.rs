@@ -64,7 +64,7 @@ fn diplomacy_messages_pin_the_current_wire() {
     });
     let bytes = [
         15, 7, 0, 1, 2, 1, 4, 76, 121, 111, 110, 2, 0, 1, 2, 6, 8, 1, 9, 0, 1, 1, 2, 0, 6, 1, 0, 1,
-        2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37,
+        2, 2, 2, 0, 5, 15, 30, 60, 1, 2, 6, 8, 37, 0,
     ];
     assert_eq!(encode_server(&view).unwrap(), bytes);
     assert_eq!(decode_server(&bytes).unwrap(), view);

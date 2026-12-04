@@ -86,6 +86,14 @@ impl RouteGroundCache {
         answer
     }
 
+    /// A kept tile answer, without counting a miss.
+    #[inline]
+    pub fn peek(&self, tile: TileCoord) -> Option<bool> {
+        let (word, mask) = bit(tile);
+        let chunk = self.ground.get(&key(tile))?;
+        (chunk.known[word] & mask != 0).then_some(chunk.wet[word] & mask != 0)
+    }
+
     fn edge_chunk_mut(&mut self, tile: TileCoord) -> &mut EdgeChunk {
         if self.edges.is_empty() {
             self.edges.resize_with(SLOTS, || None);

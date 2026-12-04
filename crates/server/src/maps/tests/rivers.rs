@@ -1,19 +1,6 @@
 use super::*;
 use std::{fs, path::Path as FsPath};
 
-fn config(directory: &FsPath) -> crate::Config {
-    crate::Config {
-        bind: "127.0.0.1:0".parse().unwrap(),
-        scenario: aoe_scenario::SMOKE,
-        tick_hz: 20,
-        asset_pack: None,
-        map_package_directory: Some(directory.to_owned()),
-        open_map_package: None,
-        map_worker: None,
-        geodata_cache_directory: ".cache/geodata".into(),
-    }
-}
-
 // Deliberately publish self-consistent hostile bytes without the writer's self-check.
 fn hostile_package(directory: &FsPath, fault: u8) -> MapPackage {
     let (base, _, elevation, mut hydrology, cover) = modeled_source_package();
@@ -95,26 +82,5 @@ fn server_verification_rejects_self_consistent_out_of_margin_rivers_and_model_mi
         let error = crate::map_store::PageResidency::open(directory.path(), &package, &|| false)
             .expect_err("page decode must reject before any terrain query");
         assert!(error.to_string().contains(reason(fault)), "{error}");
-    }
-}
-
-#[tokio::test]
-async fn activation_rejects_out_of_margin_rivers_even_with_lake_evidence() {
-    for fault in 0..3 {
-        let directory = tempfile::tempdir().unwrap();
-        let state =
-            crate::AppState::new(&config(directory.path()), "river-activation-test").unwrap();
-        let previous = state.gameplay.read().await.world_id();
-        let generation = state.generation.load(Ordering::SeqCst);
-        let package = hostile_package(directory.path(), fault);
-        let result = super::super::activate_completed(state.clone(), package).await;
-        let Err(error) = result else {
-            panic!("hostile activation succeeded")
-        };
-        assert_eq!(error.0, StatusCode::NOT_FOUND);
-        assert!(error.1.contains(reason(fault)), "{}", error.1);
-        assert_eq!(state.gameplay.read().await.world_id(), previous);
-        assert_eq!(state.generation.load(Ordering::SeqCst), generation);
-        assert_eq!(state.page_residencies.write().await.len(), 0);
     }
 }

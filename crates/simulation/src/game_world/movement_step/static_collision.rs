@@ -67,9 +67,12 @@ fn sweeps_corner(a: WorldPosition, b: WorldPosition, tile: TileCoord, radius: i6
 }
 
 impl GameWorld {
-    /// A newly placed building can overlap a body whose centre lies outside
-    /// its footprint. Permit ordinary short steps out of that existing overlap,
-    /// never a new overlap or a direction that deepens penetration.
+    /// A newly placed building, or a squeeze against a forest, cliff or
+    /// shore, can leave a body overlapping a static footprint while its centre
+    /// stands on walkable ground. Permit ordinary short steps out of that
+    /// existing overlap, never a new overlap or a direction that deepens
+    /// penetration: otherwise every small step still overlaps and the body
+    /// freezes on the tile edge.
     fn static_overlap_escape(
         &self,
         kind: UnitKind,
@@ -80,6 +83,9 @@ impl GameWorld {
             || !self.config.valid_ground_position(to)
             || self.economy.blocked_tiles.contains(&from.tile_floor())
             || self.economy.blocked_tiles.contains(&to.tile_floor())
+            || !self
+                .unit_tile_passable(kind, to.tile_floor(), &|| false)
+                .unwrap_or(false)
         {
             return false;
         }
@@ -94,29 +100,31 @@ impl GameWorld {
                 if point_distance(to, tile) >= i64::from(r).pow(2) {
                     continue;
                 }
-                if !self.economy.blocked_tiles.contains(&tile) {
-                    if !self
-                        .unit_tile_passable(kind, tile, &|| false)
-                        .unwrap_or(false)
-                    {
+                let rect = if self.economy.blocked_tiles.contains(&tile) {
+                    let Some(building) =
+                        self.building_at_tile(tile).and_then(|id| self.building(id))
+                    else {
                         return false;
-                    }
+                    };
+                    let Some(rect) = building
+                        .kind
+                        .collision_rect(building.footprint, building.is_complete())
+                    else {
+                        return false;
+                    };
+                    (rect.min, rect.max)
+                } else if self
+                    .unit_tile_passable(kind, tile, &|| false)
+                    .unwrap_or(false)
+                {
                     continue;
-                }
-                let Some(building) = self.building_at_tile(tile).and_then(|id| self.building(id))
-                else {
-                    return false;
+                } else {
+                    (tile, TileCoord::new(tile.x + 1, tile.y + 1))
                 };
-                let Some(rect) = building
-                    .kind
-                    .collision_rect(building.footprint, building.is_complete())
-                else {
-                    return false;
-                };
-                let dx = i64::from(from.x)
-                    - i64::from(from.x.clamp(rect.min.x * 1024, rect.max.x * 1024));
-                let dy = i64::from(from.y)
-                    - i64::from(from.y.clamp(rect.min.y * 1024, rect.max.y * 1024));
+                let dx =
+                    i64::from(from.x) - i64::from(from.x.clamp(rect.0.x * 1024, rect.1.x * 1024));
+                let dy =
+                    i64::from(from.y) - i64::from(from.y.clamp(rect.0.y * 1024, rect.1.y * 1024));
                 if dx * dx + dy * dy >= i64::from(r).pow(2)
                     || dx * (i64::from(to.x) - i64::from(from.x))
                         + dy * (i64::from(to.y) - i64::from(from.y))

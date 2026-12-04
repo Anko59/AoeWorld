@@ -3,6 +3,10 @@ use crate::{DamageKind, GameWorld, HitRecord, UnitKind, damage_dealt};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 use std::collections::BTreeMap;
 
+/// A led sheep follows its shepherd round an obstacle within this many tiles
+/// of local search; only a sheep whose straight walk is blocked searches.
+const LED_SHEEP_EXPANSIONS: usize = 1024;
+
 impl GameWorld {
     pub(crate) fn advance_wildlife(&mut self, changed: &mut Vec<EntityId>) {
         self.wildlife.stats = Default::default();
@@ -82,10 +86,23 @@ impl GameWorld {
                     if let Some(destination) = a.herd {
                         let from = a.state.position;
                         if from != destination {
+                            // A sheep led past a tree line or a building walks
+                            // round it instead of stalling against it.
+                            let tile = from.tile_floor();
+                            let goal = destination.tile_floor();
+                            let waypoint = if tile == goal
+                                || self.straight_walk_open(from, destination)
+                            {
+                                destination
+                            } else {
+                                self.detour_first_tile(tile, goal, LED_SHEEP_EXPANSIONS)
+                                    .and_then(|first| WorldPosition::from_tile_center(first).ok())
+                                    .unwrap_or(destination)
+                            };
                             self.move_animal(
                                 &mut a,
-                                i64::from(destination.x) - i64::from(from.x),
-                                i64::from(destination.y) - i64::from(from.y),
+                                i64::from(waypoint.x) - i64::from(from.x),
+                                i64::from(waypoint.y) - i64::from(from.y),
                             );
                         }
                         if a.state.position == destination || !a.state.moving {

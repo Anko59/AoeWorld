@@ -42,7 +42,7 @@ same install. Rust owns every number: `research/generic.rs` (table),
 | Spies/Treason (408) | Castle / Imperial | research only: the reveal command is not implemented |
 | Caravan (48) | Market / Castle | `trade_speed_percent` = 120 for the trade track's units |
 | Guilds (15) | Market / Imperial | market commission 30% -> 15% |
-| Coinage (23), Banking (17) | Market / Castle, Imperial | `tribute_fee_permyriad` 30% -> 20% -> 0; Tribute is not a command yet |
+| Coinage (23), Banking (17) | Market / Castle, Imperial | The sending player's Diplomacy tribute fee falls from 30% to 20% and then to 0%. |
 
 ## Monk conversion (new mechanic)
 

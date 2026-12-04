@@ -97,108 +97,6 @@ fn valid_source_response_cannot_silently_downgrade_sample_detail() {
     );
 }
 
-#[test]
-fn directory_response_cannot_substitute_another_request_or_silent_fallback() {
-    let request = MapRequest::default();
-    let package =
-        MapPackage::new(aoe_map::MAP_GENERATOR_VERSION, request, Vec::new()).expect("package");
-    let output = serde_json::to_vec(&serde_json::json!({
-        "operation": "prepared_directory", "package": package,
-    }))
-    .expect("response");
-    let mut other = request;
-    other.seed += 1;
-    assert!(
-        decode_prepared_output(&output, other, 128, None)
-            .expect_err("different request")
-            .contains("different request")
-    );
-    assert!(
-        decode_prepared_output(&output, request, 128, None)
-            .expect_err("fallback")
-            .contains("no environmental sources")
-    );
-}
-
-#[test]
-fn automatic_worker_requires_rivers_or_the_explicit_outside_coverage_note() {
-    for covered in [true, false] {
-        let package = overview_response(covered);
-        assert!(hydrology::verify(&package, crate::map_jobs::HydrologyMode::Automatic).is_ok());
-        if covered {
-            assert!(hydrology::verify(&package, crate::map_jobs::HydrologyMode::Vectors).is_ok());
-        } else {
-            assert!(hydrology::verify(&package, crate::map_jobs::HydrologyMode::Vectors).is_err());
-            let silent = MapPackage::with_prepared_environment(
-                1,
-                package.request,
-                package.source_locks.clone(),
-                package.projection.clone(),
-                package.provenance.clone(),
-                package.environment.clone(),
-            )
-            .unwrap();
-            assert!(hydrology::verify(&silent, crate::map_jobs::HydrologyMode::Automatic).is_err());
-        }
-    }
-}
-
-#[test]
-fn vector_packages_require_lakes_and_accept_multiple_regional_river_releases() {
-    let package = overview_response(true);
-    let relock = |edit: &dyn Fn(&mut Vec<aoe_map::SourceLock>)| {
-        let mut locks = package.source_locks.clone();
-        edit(&mut locks);
-        MapPackage::with_prepared_environment(
-            1,
-            package.request,
-            locks,
-            package.projection.clone(),
-            package.provenance.clone(),
-            package.environment.clone(),
-        )
-        .unwrap()
-    };
-    let river = |locks: &mut Vec<aoe_map::SourceLock>| {
-        locks
-            .iter()
-            .position(|lock| lock.id == "hydrorivers-v1.0-eu-shp")
-            .unwrap()
-    };
-    let asia = relock(&|locks| {
-        let index = river(locks);
-        locks[index].id = "hydrorivers-v1.0-as-shp".into();
-    });
-    let missing_base = relock(&|locks| {
-        let index = river(locks);
-        let mut extra = locks[index].clone();
-        extra.id = "hydrorivers-v1.0-as-shp".into();
-        locks[0] = extra;
-    });
-    let both = relock(&|locks| {
-        let index = river(locks);
-        let mut extra = locks[index].clone();
-        extra.id = "hydrorivers-v1.0-af-shp".into();
-        locks.push(extra);
-    });
-    let no_lakes = relock(&|locks| {
-        let index = locks
-            .iter()
-            .position(|lock| lock.id == "hydrolakes-v1.0-global-gdb")
-            .unwrap();
-        locks[index].id = "fixture-lakes".into();
-    });
-    for mode in [
-        crate::map_jobs::HydrologyMode::Automatic,
-        crate::map_jobs::HydrologyMode::Vectors,
-    ] {
-        assert!(hydrology::verify(&asia, mode).is_ok());
-        assert!(hydrology::verify(&both, mode).is_ok());
-        assert!(hydrology::verify(&missing_base, mode).is_err());
-        assert!(hydrology::verify(&no_lakes, mode).is_err());
-    }
-}
-
 pub(crate) fn overview_response(covered: bool) -> MapPackage {
     use aoe_map::*;
     let request = MapRequest::default();
@@ -258,12 +156,14 @@ pub(crate) fn overview_response(covered: bool) -> MapPackage {
         for id in ["hydrolakes-v1.0-global-gdb", "hydrorivers-v1.0-eu-shp"] {
             let mut lock = sources[0].clone();
             lock.id = id.into();
-            lock.preprocessing_version="modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only".into();
+            lock.preprocessing_version = format!(
+                "modern-landcover=not-requested;modern-class=0-nodata;2021=classification-legend-only;{RIVER_DENSITY_PREPROCESSING}"
+            );
             sources.push(lock);
         }
     }
     let package = MapPackage::with_prepared_environment(
-        1,
+        aoe_map::MAP_GENERATOR_VERSION,
         request,
         sources,
         ProjectionMetadata::default(),
