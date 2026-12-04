@@ -263,9 +263,7 @@ pub(super) fn append_building(
                 false,
             )
         });
-        // The flag stands at the DAT anchor of this architecture, above the roof.
         if crate::playground::game::village::hud::flagged(client, state) {
-            // Sorted with the building it flies from, never as a unit at its centre.
             flag = sprite(
                 &catalogue,
                 art.garrison,
@@ -292,7 +290,7 @@ pub(super) fn append_building(
     let Some(front) = front else { return false };
     units.push(front);
     units.extend(damage);
-    units.extend(flag);
+    units.extend(flag.map(|flag| aoe_rendering::scene_roof_flag(&client.art, front, flag)));
     true
 }
 

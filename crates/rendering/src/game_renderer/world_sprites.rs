@@ -18,6 +18,9 @@ pub(super) mod bounds;
 mod decks;
 #[path = "village/fronts.rs"]
 mod fronts;
+#[path = "world_sprites/object.rs"]
+mod object;
+use object::WorldObject;
 #[path = "village/ground_art.rs"]
 pub(super) mod ground_art;
 pub(super) use bounds::resource_sprite_bounds;
@@ -28,8 +31,8 @@ mod actor_frames;
 pub use actor_frames::actor_frame_index;
 use actor_frames::{unit_direction, unit_frame_index};
 pub use bounds::{
-    scene_building_hit, scene_building_top, scene_building_visible, scene_unit_bounds,
-    scene_unit_depth, scene_unit_render_key,
+    scene_building_hit, scene_building_top, scene_building_visible, scene_roof_flag,
+    scene_unit_bounds, scene_unit_depth, scene_unit_render_key,
 };
 
 /// Fallback broadleaf selection retains its paired shadow index.
@@ -177,6 +180,7 @@ pub(super) fn emit_world_sprite_frames(
         })
         .chain(units.iter().copied().map(WorldObject::Unit));
 
+    let mut last_building = None;
     for object in objects {
         let WorldObject::Unit(unit) = object else {
             let WorldObject::Resource(resource, frame, paired_shadow) = object else {
@@ -230,7 +234,7 @@ pub(super) fn emit_world_sprite_frames(
             }
             continue;
         };
-        let screen =
+        let ground =
             projection.world_to_screen_at_height(unit.position, f64::from(unit.elevation_meters));
         let above_foundation = |depth: f64| {
             foundation_depths
@@ -279,7 +283,7 @@ pub(super) fn emit_world_sprite_frames(
         let actor_depth = |depth| fronts.actor_depth(unit.position, depth);
         // Player bodies share the emitter with projectiles and scenery. Only
         // living player actors paint by their projected ground contact.
-        let screen_foot = (!corpse && unit.visual.colour().is_some()).then_some(screen.y as f32);
+        let screen_foot = (!corpse && unit.visual.colour().is_some()).then_some(ground.y as f32);
         let order = |sprite| {
             if let Some(y) = screen_foot {
                 Sprite::with_painter_order(sprite, y)
@@ -287,8 +291,24 @@ pub(super) fn emit_world_sprite_frames(
                 sprite
             }
         };
-        let building_depth = bounds::building_sprite_depth(unit).map(above_foundation);
+        let roof_lift = unit.visual.roof_lift();
+        let building_depth = if roof_lift.is_some() {
+            last_building
+                .filter(|&(id, _)| id == unit.id)
+                .map(|(_, depth)| depth)
+        } else {
+            let depth = bounds::building_sprite_depth(unit).map(above_foundation);
+            if let Some(depth) = depth {
+                last_building = Some((unit.id, depth));
+            }
+            depth
+        };
+        let mut screen = ground;
+        screen.y -= roof_lift.unwrap_or_default() * camera.zoom;
         let Some((frames, stride, animated)) = village::frames(art, unit) else {
+            if roof_lift.is_some() {
+                continue;
+            }
             village::marker(unit, camera, &mut |(sprite, frame, depth, id)| {
                 let depth = building_depth.unwrap_or_else(|| actor_depth(depth));
                 let sprite = if unit.visual.ghost() {
@@ -362,7 +382,10 @@ pub(super) fn emit_world_sprite_frames(
         sprite = order(sprite);
         if unit.visual.ghost() {
             sprite = tint_ghost(sprite, unit);
-        } else if unit.kind.imported_building() && !unit.kind.imported_corpse() {
+        } else if unit.kind.imported_building()
+            && !unit.kind.imported_corpse()
+            && roof_lift.is_none()
+        {
             sprite.pages[3] |= Sprite::OCCLUDER;
         }
         let mut scaled_frame = frame;
@@ -380,7 +403,8 @@ pub(super) fn emit_world_sprite_frames(
         });
         let id = object.stable_id();
         let painted = screen_foot.is_some() || unit.visual.ghost();
-        if !unit.visual.ghost()
+        if roof_lift.is_none()
+            && !unit.visual.ghost()
             && let Some((shadow, shadow_frame)) = alpha_shadow(
                 frame,
                 unit.position,
@@ -422,35 +446,6 @@ fn world_frame(frame: GameFrame) -> GameFrame {
         frame,
         aoe_core::ISO_TILE_WIDTH as f32 / crate::terrain::TERRAIN_NATIVE_DIAMOND_WIDTH,
     )
-}
-
-#[derive(Clone, Copy)]
-enum WorldObject {
-    Resource(SceneResource, GameFrame, Option<GameFrame>),
-    Unit(SceneUnit),
-}
-
-impl WorldObject {
-    fn position(self) -> [f64; 2] {
-        match self {
-            Self::Resource(resource, _, _) => resource.position,
-            Self::Unit(unit) => unit.position,
-        }
-    }
-
-    fn stable_id(self) -> u64 {
-        match self {
-            Self::Resource(resource, _, _) => resource.id,
-            Self::Unit(unit) => u64::from(unit.id.0),
-        }
-    }
-
-    fn elevation_meters(self) -> f64 {
-        match self {
-            Self::Resource(resource, _, _) => resource.elevation_meters,
-            Self::Unit(unit) => f64::from(unit.elevation_meters),
-        }
-    }
 }
 
 fn scene_sprite(
