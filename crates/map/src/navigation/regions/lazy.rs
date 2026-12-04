@@ -1,6 +1,6 @@
 //! Demand-built chunk labels. Connectivity walks the shared region graph from
 //! both ends: a small sealed goal is rejected without labelling its continent.
-use super::proofs::Query;
+use super::proofs::{Query, Reuse};
 use super::{CHUNK, RegionGround, Regions, label};
 use aoe_core::TileCoord;
 use std::collections::{BTreeMap, BTreeSet};
@@ -197,17 +197,6 @@ impl Regions {
         out
     }
 
-    fn connected(
-        &mut self,
-        ground: &dyn RegionGround,
-        player: u32,
-        start: Node,
-        goal: Node,
-    ) -> bool {
-        self.connected_bounded(ground, player, start, goal, None, None)
-            .unwrap_or(false)
-    }
-
     /// `connected`, answered from and adding to what `reach` already knows.
     fn connected_learning(
         &mut self,
@@ -220,7 +209,14 @@ impl Regions {
             return answer;
         }
         let answer = self
-            .connected_bounded(ground, player, start, goal, None, Some(&mut *reach))
+            .proved(
+                ground,
+                Query(player, start, goal),
+                Reuse::Reachable,
+                |regions| {
+                    regions.connected_bounded(ground, player, start, goal, None, Some(&mut *reach))
+                },
+            )
             .unwrap_or(false);
         reach.known.insert(goal, answer);
         answer
@@ -234,15 +230,15 @@ impl Regions {
         goal: Node,
         mut remaining: Option<u32>,
         reach: Option<&mut Reach>,
-    ) -> Option<bool> {
+    ) -> (Option<bool>, u32) {
         if !self.allowed_node(player, start, start) {
-            return Some(false);
+            return (Some(false), 0);
         }
         if start == goal {
-            return Some(true);
+            return (Some(true), 0);
         }
         if !self.allowed_node(player, goal, start) {
-            return Some(false);
+            return (Some(false), 0);
         }
         let mut seen = [BTreeSet::from([start]), BTreeSet::from([goal])];
         let mut queues = [BTreeSet::from([(0, start)]), BTreeSet::from([(0, goal)])];
@@ -250,15 +246,15 @@ impl Regions {
             label::origin(self.key(goal.0)),
             label::origin(self.key(start.0)),
         ];
-        let mut turn = 0;
+        let mut turn = 0_u32;
         while ground.available() && !queues[0].is_empty() && !queues[1].is_empty() {
             if let Some(left) = &mut remaining {
                 if *left == 0 {
-                    return None;
+                    return (None, turn);
                 }
                 *left -= 1;
             }
-            let side = turn % 2;
+            let side = (turn % 2) as usize;
             turn += 1;
             let Some((_, node)) = queues[side].pop_first() else {
                 break;
@@ -266,7 +262,7 @@ impl Regions {
             self.stats.searched += 1;
             for next in self.adjacent(ground, player, node, start, side == 1) {
                 if seen[1 - side].contains(&next) {
-                    return Some(true);
+                    return (Some(true), turn);
                 }
                 if seen[side].insert(next) {
                     let near = label::origin(self.key(next.0));
@@ -286,7 +282,7 @@ impl Regions {
                 reach.all = Some(forward);
             }
         }
-        Some(false)
+        (Some(false), turn)
     }
 
     pub(super) fn lazy_reachable_bounded(
@@ -306,7 +302,12 @@ impl Regions {
         let Some(goal) = self.lazy_node(ground, to) else {
             return Some(false);
         };
-        self.connected_bounded(ground, player, start, goal, Some(limit), None)
+        self.proved(
+            ground,
+            Query(player, start, goal),
+            Reuse::Within(limit),
+            |regions| regions.connected_bounded(ground, player, start, goal, Some(limit), None),
+        )
     }
 
     pub(super) fn lazy_reachable(
@@ -326,7 +327,7 @@ impl Regions {
         // Keep the cheap witness for endpoints whose chunks are still cold.
         if self.clear_ray(ground, player, from, to) {
             if let Some(query) = known {
-                self.proofs.insert(query, true);
+                self.proofs.insert(query, true, u32::MAX);
             }
             return true;
         }
@@ -336,15 +337,10 @@ impl Regions {
         let Some(goal) = self.lazy_node(ground, to) else {
             return false;
         };
-        let query = Query(player, start, goal);
-        if let Some(answer) = self.known_reach(query) {
-            return answer;
-        }
-        let reachable = self.connected(ground, player, start, goal);
-        if ground.available() {
-            self.proofs.insert(query, reachable);
-        }
-        reachable
+        self.proved(ground, Query(player, start, goal), Reuse::Any, |regions| {
+            regions.connected_bounded(ground, player, start, goal, None, None)
+        })
+        .unwrap_or(false)
     }
 
     pub(super) fn lazy_frontier(

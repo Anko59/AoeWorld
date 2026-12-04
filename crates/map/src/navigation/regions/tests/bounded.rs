@@ -111,3 +111,44 @@ fn bounded_queries_preserve_dirty_labels_of_a_materialized_region_graph() {
         "an optional lookup must not consume the full graph's dirty markers"
     );
 }
+
+#[test]
+fn a_repeated_bounded_lookup_reuses_its_proof_only_within_its_own_allowance() {
+    let mut grid = Grid::new(96, 64);
+    for y in 0..56 {
+        grid.set(TileCoord::new(48, y), RegionTile::Blocked);
+    }
+    let (from, to) = (TileCoord::new(10, 10), TileCoord::new(80, 10));
+    let mut regions = Regions::new(96, 64, LandBucket::Small);
+    let cold = |limit| {
+        Regions::new(96, 64, LandBucket::Small).reachable_bounded(&grid, 1, from, to, limit)
+    };
+    assert_eq!(
+        regions.reachable_bounded(&grid, 1, from, to, 32),
+        RegionReachability::Connected
+    );
+    let flooded = regions.stats().searched;
+    assert!(flooded > 1, "the detour must take a flood of several steps");
+    // The same lookup on unchanged ground is the kept proof: no flood.
+    assert_eq!(
+        regions.reachable_bounded(&grid, 1, from, to, 32),
+        RegionReachability::Connected
+    );
+    assert_eq!(regions.stats().searched, flooded);
+    // A smaller allowance answers as a cold lookup does, warm or not.
+    for limit in 1..=32 {
+        assert_eq!(
+            regions.reachable_bounded(&grid, 1, from, to, limit),
+            cold(limit)
+        );
+    }
+    assert_eq!(regions.stats().searched, flooded);
+    // A ground edit retires the proof: the next lookup floods again.
+    grid.set(TileCoord::new(20, 20), RegionTile::Blocked);
+    regions.invalidate(TileCoord::new(20, 20), TileCoord::new(21, 21));
+    assert_eq!(
+        regions.reachable_bounded(&grid, 1, from, to, 32),
+        RegionReachability::Connected
+    );
+    assert!(regions.stats().searched > flooded);
+}
