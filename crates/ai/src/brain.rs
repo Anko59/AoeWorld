@@ -336,6 +336,13 @@ pub fn on_rejected(ctx: &mut Context<'_>, tracked: &Tracked, result: CommandResu
                 mem.bad_resources.insert(*resource);
             }
         }
+        Order::Civic {
+            goal: aoe_core::CivicGoal::Settle,
+            at,
+            ..
+        } => {
+            release_plan(mem, &[], (at.x, at.y), Some(BuildingKind::TownCenter));
+        }
         Order::Build {
             builders,
             kind,

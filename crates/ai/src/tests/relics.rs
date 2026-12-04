@@ -1,6 +1,5 @@
 use aoe_sdk::{
-    Age, BuildingKind, EntityId, GroundRelic, Order, RelicAction, RelicView, TileCoord, UnitKind,
-    WorldPosition,
+    Age, BuildingKind, EntityId, GroundRelic, Order, RelicView, TileCoord, UnitKind, WorldPosition,
 };
 
 use crate::tests::fake::{FakeWorld, building, unit_of};
@@ -14,7 +13,7 @@ fn relic(id: u32, x: i32, y: i32) -> GroundRelic {
 }
 
 #[test]
-fn the_rust_seat_sends_its_idle_monk_to_the_nearest_visible_relic() {
+fn the_ruler_commissions_relic_collection_from_a_local_monastery() {
     let mut world = FakeWorld::new(
         vec![unit_of(13, UnitKind::Monk, (50, 50))],
         vec![
@@ -28,17 +27,27 @@ fn the_rust_seat_sends_its_idle_monk_to_the_nearest_visible_relic() {
         ..RelicView::default()
     });
     let (_, orders) = play_fresh(&world);
-    assert!(orders.orders.contains(&Order::Relic(RelicAction::PickUp {
-        monk: EntityId(13),
-        relic: EntityId(21)
-    })));
+    assert!(orders.orders.iter().any(|order| matches!(
+        order,
+        Order::Civic {
+            headquarters: EntityId(1),
+            goal: aoe_core::CivicGoal::Relics,
+            ..
+        }
+    )));
     world.buildings.pop();
     let (_, orders) = play_fresh(&world);
-    assert!(!orders.orders.iter().any(|o| matches!(o, Order::Relic(_))));
+    assert!(!orders.orders.iter().any(|order| matches!(
+        order,
+        Order::Civic {
+            goal: aoe_core::CivicGoal::Relics,
+            ..
+        }
+    )));
 }
 
 #[test]
-fn the_rust_seat_delivers_a_carrier_to_its_nearest_completed_monastery() {
+fn the_church_intent_names_the_nearest_completed_monastery_to_its_carrier() {
     let mut wrong_site = building(2, BuildingKind::Monastery, (50, 53));
     wrong_site.complete = false;
     let mut world = FakeWorld::new(
@@ -55,9 +64,12 @@ fn the_rust_seat_delivers_a_carrier_to_its_nearest_completed_monastery() {
         ..RelicView::default()
     });
     let (_, orders) = play_fresh(&world);
-    assert!(orders.orders.contains(&Order::Garrison {
-        unit: EntityId(13),
-        building: EntityId(3)
+    let seat = world.buildings[2].center();
+    assert!(orders.orders.contains(&Order::Civic {
+        headquarters: EntityId(1),
+        goal: aoe_core::CivicGoal::Relics,
+        at: TileCoord::new(seat.0, seat.1),
+        receiver: aoe_core::CivicReceiver::Realm,
     }));
 }
 
@@ -131,13 +143,17 @@ fn a_relic_carrier_uses_the_nearest_monastery_on_its_side_of_a_river() {
         (from.0 < 50 && to.0 < 50).then(|| vec![from, to])
     }));
     let (_, orders) = play_fresh(&world);
-    let deliveries = orders
+    let targets: Vec<_> = orders
         .orders
         .iter()
         .filter_map(|order| match order {
-            Order::Garrison { unit, building } if *unit == EntityId(13) => Some(*building),
+            Order::Civic {
+                goal: aoe_core::CivicGoal::Relics,
+                at,
+                ..
+            } => Some((at.x, at.y)),
             _ => None,
         })
-        .collect::<Vec<_>>();
-    assert_eq!(deliveries, [EntityId(3)]);
+        .collect();
+    assert_eq!(targets, [world.buildings[2].center()]);
 }

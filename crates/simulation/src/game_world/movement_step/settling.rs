@@ -282,7 +282,7 @@ impl GameWorld {
         stored.state.previous_position = unit.position;
         stored.state.moving = false;
         stored.state.planning = false;
-        if plain_move && stored.state.task == UnitTask::Moving {
+        if plain_move && matches!(stored.state.task, UnitTask::Moving | UnitTask::Scouting) {
             stored.state.task = if unit.carried.is_some() {
                 UnitTask::Carrying
             } else {
