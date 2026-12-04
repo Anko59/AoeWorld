@@ -312,6 +312,8 @@ pub(crate) struct GatherTask {
     kind: ResourceKind,
     phase: GatherPhase,
     approach_failures: u8,
+    /// Traffic retries since the last contact; bounded by its width: 255 retries 3 s apart.
+    traffic_retries: u8,
     /// Retain crowded-work clearance when other workers re-pick nearby nodes.
     crowded: bool,
     credits: u64,
