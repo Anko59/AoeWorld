@@ -146,6 +146,7 @@ fn authorize(state: &AppState, headers: &HeaderMap) -> Result<(), (StatusCode, S
     }
 }
 
+mod civic;
 pub(crate) mod history;
 
 pub(crate) fn routes() -> axum::Router<AppState> {
@@ -154,6 +155,7 @@ pub(crate) fn routes() -> axum::Router<AppState> {
         .route("/match", post(start_match))
         .route("/match/stats", get(stats::match_stats))
         .merge(history::routes())
+        .merge(civic::routes())
         .merge(combat_statistics::routes())
         .merge(pause::routes())
         .merge(saves::routes())

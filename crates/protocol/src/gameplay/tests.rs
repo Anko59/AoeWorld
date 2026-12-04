@@ -9,6 +9,35 @@ mod garrison;
 mod queues;
 mod vassal;
 
+#[test]
+fn civic_order_pins_the_current_wire_and_refuses_negative_sites() {
+    let order = |at, receiver| ClientMessage::CivicOrder {
+        sequence: 7,
+        headquarters: EntityId(9),
+        goal: aoe_core::CivicGoal::Watch,
+        at,
+        receiver,
+    };
+    let at = TileCoord::new(50, 37);
+    let message = order(at, aoe_core::CivicReceiver::Realm);
+    let bytes = [55, 7, 9, 8, 100, 74, 0];
+    assert_eq!(encode_client(&message).unwrap(), bytes);
+    assert_eq!(decode_client(&bytes).unwrap(), message);
+    let local = order(at, aoe_core::CivicReceiver::Local(TileCoord::new(50, 36)));
+    assert_eq!(
+        encode_client(&local).unwrap(),
+        [55, 7, 9, 8, 100, 74, 2, 100, 72]
+    );
+    for invalid in [
+        order(TileCoord::new(-1, 37), aoe_core::CivicReceiver::Realm),
+        order(at, aoe_core::CivicReceiver::Region(TileCoord::new(-1, 37))),
+    ] {
+        assert!(encode_client(&invalid).is_err());
+        let bytes = postcard::to_allocvec(&invalid).unwrap();
+        assert!(decode_client(&bytes).is_err());
+    }
+}
+
 fn region() -> TileRect {
     TileRect::new(TileCoord::new(0, 0), TileCoord::new(8, 8))
 }

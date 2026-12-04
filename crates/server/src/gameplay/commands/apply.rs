@@ -64,6 +64,14 @@ pub(in crate::gameplay) fn apply(
             world.send_match_chat(player, audience, body)
         }
         PendingAction::AlliedVictory(enabled) => world.set_allied_victory(player, enabled),
+        PendingAction::CivicOrder {
+            headquarters,
+            goal,
+            at,
+            receiver,
+        } => world
+            .issue_civic_command(player, headquarters, receiver, goal, at)
+            .map(|_| ()),
         PendingAction::Tribute {
             player: other,
             market,

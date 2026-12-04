@@ -151,9 +151,23 @@ impl ScoutManager {
             board.scout_targets.insert(scout.id, target);
             board.scout_sent.insert(scout.id, tick);
             board.scout_progress.insert(scout.id, (scout.tile(), tick));
-            let order = Order::Move {
-                unit: EntityId(scout.id),
-                to: TileCoord::new(target.0, target.1),
+            let at = TileCoord::new(target.0, target.1);
+            let office = ctx
+                .center
+                .as_ref()
+                .filter(|home| home.complete && ctx.castle() && live.first() == Some(&scout.id));
+            let order = if let Some(home) = office {
+                Order::Civic {
+                    headquarters: EntityId(home.id),
+                    goal: aoe_core::CivicGoal::Scout,
+                    at,
+                    receiver: aoe_core::CivicReceiver::Realm,
+                }
+            } else {
+                Order::Move {
+                    unit: EntityId(scout.id),
+                    to: at,
+                }
             };
             ctx.order_or_stop("move", order)?;
         }

@@ -156,7 +156,9 @@ pub(super) fn wire_unit(
             unit.task
         } {
             aoe_simulation::UnitTask::Idle => UnitTask::Idle,
-            aoe_simulation::UnitTask::Moving => UnitTask::Moving,
+            aoe_simulation::UnitTask::Moving | aoe_simulation::UnitTask::Scouting => {
+                UnitTask::Moving
+            }
             aoe_simulation::UnitTask::Gathering => UnitTask::Gathering,
             aoe_simulation::UnitTask::Carrying => UnitTask::Carrying,
             aoe_simulation::UnitTask::Returning => UnitTask::Returning,

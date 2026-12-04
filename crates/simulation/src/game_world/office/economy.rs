@@ -8,6 +8,7 @@ pub(super) enum District {
     Site(TileCoord),
     /// A fixed slot in one Admiral's flotilla list.
     Flotilla(u32),
+    Realm,
 }
 
 impl From<Territory> for District {

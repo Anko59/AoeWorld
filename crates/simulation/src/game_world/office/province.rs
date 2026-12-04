@@ -17,6 +17,7 @@ pub(crate) struct Provinces {
     chunks: BTreeMap<u32, Vec<Run>>,
     seats: BTreeMap<u64, TileCoord>,
     crossings: BTreeMap<u64, Vec<(u64, ProvinceCrossing)>>,
+    survey_stops: BTreeMap<u64, Vec<TileCoord>>,
 }
 
 impl GameWorld {
@@ -25,7 +26,10 @@ impl GameWorld {
         let mut chunks = BTreeMap::<_, Vec<Run>>::new();
         let mut seats = BTreeMap::new();
         let mut crossings = BTreeMap::new();
+        let chunks_across = (atlas.side + CHUNK_TILES - 1) / CHUNK_TILES;
+        let mut survey_stops = BTreeMap::new();
         for province in atlas.provinces {
+            let mut stops = BTreeMap::new();
             seats.insert(province.id, province.seat);
             crossings.insert(
                 province.id,
@@ -36,22 +40,39 @@ impl GameWorld {
                     .collect(),
             );
             for run in province.runs {
+                if run.len != 0 {
+                    let middle = ((CHUNK_TILES / 2) * (CHUNK_TILES + 1)) as u16;
+                    let sample = middle.clamp(run.start, run.start + run.len - 1);
+                    let chunk = run.chunk as i32;
+                    let tile = TileCoord::new(
+                        (chunk % chunks_across) * CHUNK_TILES + i32::from(sample) % CHUNK_TILES,
+                        (chunk / chunks_across) * CHUNK_TILES + i32::from(sample) / CHUNK_TILES,
+                    );
+                    let distance = middle.abs_diff(sample);
+                    let best = stops.entry(run.chunk).or_insert((distance, tile));
+                    *best = (*best).min((distance, tile));
+                }
                 chunks.entry(run.chunk).or_default().push(Run {
                     start: run.start,
                     end: run.start + run.len,
                     province: province.id,
                 });
             }
+            survey_stops.insert(
+                province.id,
+                stops.into_values().map(|(_, tile)| tile).collect(),
+            );
         }
         for runs in chunks.values_mut() {
             runs.sort_unstable_by_key(|run| run.start);
         }
         self.economy.provinces = Provinces {
             side: atlas.side,
-            chunks_across: (atlas.side + CHUNK_TILES - 1) / CHUNK_TILES,
+            chunks_across,
             chunks,
             seats,
             crossings,
+            survey_stops,
         };
     }
 
@@ -70,6 +91,10 @@ impl Provinces {
 
     pub(crate) fn crossings(&self, province: u64) -> &[(u64, ProvinceCrossing)] {
         self.crossings.get(&province).map_or(&[], Vec::as_slice)
+    }
+
+    pub(super) fn survey_stops(&self, province: u64) -> &[TileCoord] {
+        self.survey_stops.get(&province).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn contains(&self, province: Option<u64>, tile: TileCoord) -> bool {
