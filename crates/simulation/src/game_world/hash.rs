@@ -32,6 +32,15 @@ const UNIT_BLOCK: usize = 1024;
 
 impl GameWorld {
     fn hash_unit(&self, hash: &mut blake3::Hasher, unit: &super::StoredUnit) {
+        self.hash_unit_with_checkpoints(hash, unit, |_, _| {});
+    }
+
+    fn hash_unit_with_checkpoints(
+        &self,
+        hash: &mut blake3::Hasher,
+        unit: &super::StoredUnit,
+        mut checkpoint: impl FnMut(usize, &blake3::Hasher),
+    ) {
         hash.update(&unit.state.id.0.to_le_bytes());
         hash.update(&self.collisions.sampling_slot(unit.state.id).to_le_bytes());
         let wildlife_slot = match unit.wildlife_slot {
@@ -78,6 +87,7 @@ impl GameWorld {
         } else {
             hash.update(&[0]);
         }
+        checkpoint(0, hash);
         if let Some(order) = unit.order {
             hash.update(&order.origin.x.to_le_bytes());
             hash.update(&order.origin.y.to_le_bytes());
@@ -93,12 +103,14 @@ impl GameWorld {
         } else {
             hash.update(&[0; 48]);
         }
+        checkpoint(1, hash);
         hash.update(&(unit.route.len() as u64).to_le_bytes());
         for tile in &unit.route {
             hash.update(&tile.x.to_le_bytes());
             hash.update(&tile.y.to_le_bytes());
         }
         hash.update(&[u8::from(unit.fast_route_tried)]);
+        checkpoint(2, hash);
         if let Some(obstruction) = unit.obstruction {
             hash.update(&[1]);
             hash.update(&obstruction.goal.x.to_le_bytes());
@@ -122,17 +134,43 @@ impl GameWorld {
                 hash.update(&at.to_le_bytes())
             }
         };
+        checkpoint(3, hash);
         if let Some(planner) = &unit.planner {
             hash.update(&[1]);
             planner.update_hash(hash);
         } else {
             hash.update(&[0]);
         }
+        checkpoint(4, hash);
         if let Some(error) = unit.last_movement_error {
             hash.update(&[1, movement_error_code(error)]);
         } else {
             hash.update(&[0, 0]);
         }
+        checkpoint(5, hash);
+    }
+
+    /// Compact cumulative fingerprints of each unit's state, in storage order.
+    /// The last pair gives retained route work and expansions for diagnosis.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn unit_hash_checkpoints(&self) -> Vec<(u32, [u64; 6], [u32; 2])> {
+        self.units
+            .iter()
+            .map(|unit| {
+                let mut sections = [0; 6];
+                self.hash_unit_with_checkpoints(&mut blake3::Hasher::new(), unit, |index, hash| {
+                    let digest = hash.finalize();
+                    let mut short = [0; 8];
+                    short.copy_from_slice(&digest.as_bytes()[..8]);
+                    sections[index] = u64::from_le_bytes(short);
+                });
+                let planner = unit
+                    .planner
+                    .as_ref()
+                    .map_or([0, 0], |planner| [planner.work(), planner.expansions()]);
+                (unit.state.id.0, sections, planner)
+            })
+            .collect()
     }
 }
 
