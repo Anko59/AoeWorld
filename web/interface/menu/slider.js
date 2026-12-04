@@ -38,6 +38,7 @@ function slider({ label, name = label, hint, id, step = 1, max = 100, suffix = '
 }
 
 export function sliders(parent, fields) {
+  parent.classList.add('office-sliders');
   const controls = fields.map(slider);
   parent.prepend(...controls.map(control => control.row));
   return controls;

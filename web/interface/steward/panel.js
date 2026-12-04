@@ -111,8 +111,9 @@ export function initVassal() {
     ['Road density', 'Connect more gates and work sites to the Castle. Above 50%, add secondary roads along building entrances. Terrain controls where routes fit.'],
     ['Building speed', 'Raise the limits on shared builders and open foundations and keep less of the stockpile and the last minute of local gathered income in reserve. At 0%, no new foundations start and paid work can still finish.'],
   ].map(([name, hint, label = name], i) => ({ label, name, hint, id: `vassal-setting-${i}`, suffix: '%' })));
+  const hints = controls.map(({ input }) => input.getAttribute('aria-description'));
   const effects = controls.map((control, i) => {
-    updateButtonTooltip(control.input, control.input.getAttribute('aria-description'));
+    updateButtonTooltip(control.input, hints[i]);
     control.row.removeAttribute('title');
     const effect = document.createElement('p');
     effect.id = `vassal-effect-${i}`;
@@ -188,7 +189,12 @@ export function initVassal() {
         'vassal-panel': { 'data-alert': alert === 1 },
         'vassal-status': { textContent: label },
       });
-      effectText.split('\n').forEach((text, i) => set(effects[i], 'textContent', text));
+      const effectLines = effectText.split('\n');
+      controls.forEach(({ input }, i) => {
+        const text = effectLines[i] || '';
+        set(effects[i], 'textContent', text);
+        updateButtonTooltip(input, text ? `${hints[i]}\n${text}` : hints[i]);
+      });
       const lines = jobs.split('\n');
       rows.forEach((row, i) => {
         const entries = (lines[i] || '').split('\t').filter(Boolean);

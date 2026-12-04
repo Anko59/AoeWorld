@@ -85,7 +85,7 @@
 #bottom-panel[data-slider-art=native] .menu-slider input:hover { --thumb-image:var(--slider-thumb-hover); }
 #bottom-panel[data-slider-art=native] .menu-slider input:active { --thumb-image:var(--slider-thumb-active); }
 .menu-slider input:focus-visible { outline:1px solid currentColor; outline-offset:1px; }
-#bottom-panel[data-frame=native] #general-sliders .menu-slider { grid-template-columns:50px 1fr 30px; gap:5px; margin-bottom:1px; }
+
 #bottom-panel[data-frame=native] .menu-slider output { color:#4b2f0e; font-weight:600; }
 
 /* Owner colour fills the transparent player-colour regions of unit portraits. */
@@ -110,13 +110,8 @@
   column-gap:var(--building-gap,12px);
   align-items:stretch;
 }
-#bottom-panel #selection-content:has(>#vassal-panel:not([hidden])):has(>#building-panel:not([hidden])) {
-  --building-columns:minmax(120px,min(28%,218px)) minmax(0,1fr) minmax(220px,min(48%,330px));
-  --building-gap:8px;
-  grid-template-areas:"card queue manager" "details queue manager" "report queue manager" "shelter queue manager";
-}
-#bottom-panel #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) {
-  --building-columns:minmax(125px,min(28%,218px)) minmax(138px,min(33%,230px)) minmax(0,1fr);
+#bottom-panel #selection-content:has(>:is(#steward-controls,#vassal-panel):not([hidden])):has(>#building-panel:not([hidden])) {
+  --building-columns:minmax(150px,min(29%,218px)) minmax(220px,min(45%,310px)) minmax(0,1fr);
   --building-gap:8px;
   grid-template-areas:"card manager queue" "details manager queue" "report manager queue" "shelter manager queue";
 }
@@ -134,22 +129,17 @@
   >#garrison-panel { grid-area:shelter; min-height:0; margin:0; }
   >:is(#vassal-panel,#steward-controls) { grid-area:manager; }
   >#steward-status { grid-area:report; align-self:start; margin:2px 0; font-size:9px; line-height:11px; white-space:normal; }
-  >#steward-controls { align-self:start; font-size:9px; line-height:12px; gap:1px; padding-right:8px; }
-  >#steward-controls label { gap:3px; }
-  >#steward-controls input[type=range] { min-width:40px; width:50px; height:14px; }
-  >#steward-controls output { width:18px; }
+  >:is(#steward-controls,#vassal-panel) { align-self:start; font-size:11px; line-height:12px; padding:0; }
   >#steward-controls input[type=checkbox] { margin:0; }
   >#steward-controls button { --button-height:16px; font-size:9px; line-height:10px; padding:1px 2px; }
 }
 #bottom-panel #selection-content:has(>#production:not([hidden])) #selection-task { display:none; }
 #bottom-panel[data-frame=native] #selection[data-type=enemy] #selection-content #selection-heading .eyebrow { display:block; }
-#bottom-panel[data-frame=native] #vassal-panel { font-size:10px; line-height:11px; }
-#bottom-panel[data-frame=native] #vassal-panel .vassal-effect { line-height:10px; margin-bottom:1px; }
-#bottom-panel[data-frame=native] #vassal-panel:not([hidden]) { grid-template-columns:minmax(0,1fr) minmax(84px,32%); }
+#bottom-panel[data-frame=native] .vassal-effect { font-size:10px; line-height:11px; }
 #bottom-panel[data-frame=native] #vassal-jobs li { min-height:11px; gap:0 2px; }
 #bottom-panel[data-frame=native] #vassal-jobs :is(.art-icon,.icon) { width:9px; height:9px; }
 #bottom-panel[data-frame=native] #vassal-squads { margin:0; line-height:10px; }
-#bottom-panel[data-frame=native] #vassal-panel input[type=range], #bottom-panel[data-frame=native] #vassal-chooser select { height:14px; }
+#bottom-panel[data-frame=native] #vassal-chooser select { height:14px; }
 #bottom-panel[data-frame=native] #vassal-chooser select { font:inherit; padding:0; }
 #bottom-panel[data-frame=native] #garrison-panel>b { font-size:10px; line-height:10px; }
 #bottom-panel[data-frame=native] #garrison-panel:not([hidden]) { display:flex; flex-direction:column; align-items:stretch; gap:0; }
@@ -194,6 +184,18 @@
   width:clamp(8px,calc((100cqw - 28px) / 15),22px); height:auto; aspect-ratio:1;
 }
 .training-row .unit-token :is(.art-icon,.icon) { width:100%; height:100%; }
+
+@media(max-width:1599px) {
+  .office-sliders { gap:2px; }
+  .office-sliders .menu-slider { grid-template-columns:minmax(0,70px) minmax(0,1fr) 4ch; }
+  #bottom-panel[data-frame=native] .office-sliders input[type=range] { height:16px; }
+  #bottom-panel[data-frame=native] #vassal-panel:not([hidden]) {
+    grid-template-columns:minmax(0,1fr) minmax(74px,29%);
+    column-gap:6px;
+  }
+  #bottom-panel[data-frame=native] #vassal-heading { grid-column:1 / -1; }
+  #bottom-panel[data-frame=native] .vassal-effect { display:none; }
+}
 /* Desktop cards use the extra room for larger artwork and type. The minimap
    keeps its original geometry so its button sockets and hit area still align. */
 @media(min-width:1600px) {
@@ -256,11 +258,12 @@
   .training-rows { grid-auto-rows:32px; }
   .training-row { font:700 12px/1.2 system-ui,sans-serif; }
   #training-multi .unit-token { width:clamp(8px,calc((100cqw - 28px) / 15),28px); }
-  #bottom-panel #selection-content:has(>#vassal-panel:not([hidden])):has(>#building-panel:not([hidden])) {
-    --building-columns:minmax(190px,min(26%,290px)) minmax(0,1fr) minmax(280px,min(34%,480px));
+  #bottom-panel #selection-content:has(>:is(#steward-controls,#vassal-panel):not([hidden])):has(>#building-panel:not([hidden])) {
+    --building-columns:minmax(0,1fr) minmax(296px,1.08fr) minmax(0,1fr);
   }
-  #bottom-panel #selection-content:has(>#steward-controls:not([hidden])):has(>#building-panel:not([hidden])) {
-    --building-columns:minmax(0,1fr) minmax(260px,1.08fr) minmax(0,1fr);
+  .office-sliders .menu-slider {
+    grid-template-columns:90px minmax(0,250px) 4ch;
+    font:650 13px/1.2 system-ui,sans-serif;
   }
   #bottom-panel #selection #selection-content:has(>#steward-controls:not([hidden])):not(:has(>#building-panel:not([hidden]))) {
     grid-template-columns:minmax(0,1fr) minmax(260px,1.08fr) minmax(0,1fr);
@@ -272,9 +275,7 @@
     >#steward-status { grid-area:report; margin:0; }
   }
   #bottom-panel #selection #selection-content:has(>#steward-controls:not([hidden])) {
-    >#steward-controls { width:min(100%,400px); justify-self:center; font:650 13px/1.25 system-ui,sans-serif; gap:3px; padding:0; }
-    >#steward-controls input[type=range] { width:140px; height:17px; }
-    >#steward-controls output { flex:0 0 3ch; width:3ch; }
+    >#steward-controls { width:100%; font:650 13px/1.25 system-ui,sans-serif; gap:3px; padding:0; }
     >#steward-controls button { --button-height:23px; font:650 12px/1.2 system-ui,sans-serif; }
     >#steward-status { font:650 12px/1.3 system-ui,sans-serif; }
   }
