@@ -1,6 +1,6 @@
 //! Resource nodes read from public map chunks, the same terrain the browser
 //! downloads. A node is exposed to a bot only once its tile is explored.
-use aoe_core::TileCoord;
+use aoe_core::{TileCoord, TileRect};
 use aoe_map::{CompactChunk, LandscapeChunk, ObjectKind, ResourceKind as MapKind, Tile, WaterKind};
 use aoe_protocol::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -90,6 +90,9 @@ fn chunk_index(tile: TileCoord) -> usize {
 #[derive(Clone, Debug, Default)]
 pub struct ResourceCatalog {
     pub(crate) nodes: BTreeMap<u64, Node>,
+    /// The ids of each read chunk's nodes, so a search near a tile reads only
+    /// the chunks around it.
+    by_chunk: BTreeMap<(i32, i32), Vec<u64>>,
     /// Fetches in flight; downloaded chunks are tracked by `ground`.
     requested: BTreeSet<(i32, i32)>,
     /// 32x32 ground samples per chunk (the map format's fixed chunk edge).
@@ -123,6 +126,8 @@ impl ResourceCatalog {
         }
         self.ground.insert(key, walkable);
         self.requested.remove(&key);
+        self.by_chunk
+            .insert(key, landscape.resources.iter().map(|r| r.node.id).collect());
         for resource in &landscape.resources {
             let node = resource.node;
             self.nodes.insert(
@@ -140,6 +145,21 @@ impl ResourceCatalog {
             );
         }
         Ok(())
+    }
+
+    /// The map nodes on tiles inside `area`, read chunk by chunk.
+    pub(crate) fn nodes_in(&self, area: TileRect) -> impl Iterator<Item = Node> + '_ {
+        let chunk = |tile: TileCoord| (tile.x.div_euclid(32), tile.y.div_euclid(32));
+        let (low, high) = (
+            chunk(area.min),
+            chunk(TileCoord::new(area.max.x - 1, area.max.y - 1)),
+        );
+        (low.1..=high.1)
+            .flat_map(move |cy| (low.0..=high.0).map(move |cx| (cx, cy)))
+            .filter_map(|key| self.by_chunk.get(&key))
+            .flatten()
+            .filter_map(|id| self.nodes.get(id).copied())
+            .filter(move |node| area.contains(node.tile))
     }
 
     /// The public physical step rule, including cliff ledges between tiles.
