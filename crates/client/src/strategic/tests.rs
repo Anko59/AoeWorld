@@ -55,3 +55,15 @@ fn dominant_kind_is_exact_only_for_a_complete_army_report_and_ties_use_kind_orde
     assert_eq!(army.complete_dominant(6), Some(Knight));
     assert_eq!(ArmyKinds::default().complete_dominant(0), None);
 }
+
+#[test]
+fn the_prepared_detail_view_is_the_first_sprite_zoom_at_any_viewport() {
+    for viewport in [[1280.0, 720.0], [3840.0, 2160.0]] {
+        let mut far = aoe_core::Camera::new([40.0, 60.0], viewport);
+        far.zoom = 0.04;
+        let near = detail_camera(far);
+        assert_eq!(near.center, far.center);
+        assert_eq!(lod_for_viewport(near.zoom, viewport), Lod::Sprites);
+        assert_ne!(lod_for_viewport(near.zoom * 0.99, viewport), Lod::Sprites);
+    }
+}

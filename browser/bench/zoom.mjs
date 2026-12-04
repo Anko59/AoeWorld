@@ -1,4 +1,4 @@
-/* global window, document, performance, requestAnimationFrame */
+/* global window, document, navigator, performance, requestAnimationFrame, PerformanceObserver */
 // Frame intervals of a real skirmish while the camera zooms between the
 // detailed view and the strategic view and back (docs/performance/client-zoom.md).
 // Usage: node bench/zoom.mjs <server url> <report.json> [cycles] [client pkg dir]
@@ -162,7 +162,7 @@ try {
         else if (stageNames[section - 7] && open[section - 7] !== undefined) {
           const name = stageNames[section - 7];
           stages[name] = (stages[name] ?? 0) + at - open[section - 7];
-          delete open[section - 7];
+          open[section - 7] = undefined;
         }
         return original.call(this, section);
       };
