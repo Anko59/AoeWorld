@@ -331,6 +331,41 @@ fn an_outrider_sweeps_unseen_parts_of_the_province() {
 }
 
 #[test]
+fn intelligence_waits_on_the_same_unstarted_outpost() {
+    let (mut world, home) = realm();
+    let player = PlayerId(0);
+    let site = TileCoord::new(47, 42);
+    let existing = world
+        .insert_building(
+            player,
+            BuildingKind::Outpost,
+            TileRect::from_xywh(47, 42, 1, 1),
+            false,
+        )
+        .unwrap();
+    world
+        .spawn_villager(
+            player,
+            WorldPosition::from_tile_center(TileCoord::new(77, 70)).unwrap(),
+        )
+        .unwrap();
+    let stock = &mut world.economy.players.get_mut(&player).unwrap().stockpile;
+    stock.wood = 500;
+    stock.stone = 500;
+    world
+        .issue_civic_order(player, home, CivicGoal::Watchtower, site)
+        .unwrap();
+    for _ in 0..world.config().tick_hz * 4 {
+        world.advance();
+    }
+    let known: Vec<_> = world
+        .player_buildings_of(player, BuildingKind::Outpost)
+        .map(|site| site.id)
+        .collect();
+    assert_eq!(known, [existing]);
+}
+
+#[test]
 fn intelligence_commissions_an_outpost_with_the_shared_builders() {
     let (mut world, home) = realm();
     let player = PlayerId(0);
