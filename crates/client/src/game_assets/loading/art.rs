@@ -59,6 +59,7 @@ pub(super) fn resolve(input: Input<'_>) -> Result<GameArt, JsValue> {
         });
     Ok(GameArt {
         resident: vec![None; residents],
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment,
         actor_rows: crate::building_ui::content::sprites()

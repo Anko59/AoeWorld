@@ -235,9 +235,6 @@ pub(super) fn append_building(
         body.visual.set_moving(collapsing);
         sprite(&catalogue, graphic, (time, false), 0, body, true, true)
     } else if state.progress_permille < 1000 {
-        let phase = |clip: NativeAnimation| {
-            (u32::from(state.progress_permille) * u32::from(clip.frames) / 1000) as u16
-        };
         art.construction.and_then(clip).and_then(|(slot, a)| {
             let kind = SceneUnitKind::imported_actor(slot, false, true)?;
             Some(
@@ -246,7 +243,7 @@ pub(super) fn append_building(
                     visual: body.visual.with_construction_foundation(),
                     ..body
                 }
-                .with_actor_frame(phase(a) << 4),
+                .with_actor_frame(construction_frame(a, state.progress_permille)),
             )
         })
     } else {
@@ -292,6 +289,18 @@ pub(super) fn append_building(
     units.extend(damage);
     units.extend(flag.map(|flag| aoe_rendering::scene_roof_flag(&client.art, front, flag)));
     true
+}
+
+fn construction_frame(clip: NativeAnimation, progress: u16) -> u16 {
+    let progress = u32::from(progress.min(999));
+    if clip.frames == 1 && clip.rows == 3 && clip.frame_seconds == 0.0 {
+        // DE's three scaffold stages are stored as three single-frame rows.
+        // The imported actor indexes each row from a sixteen-position heading.
+        let row = (progress * 3 / 1000) as u16;
+        (row * 16).div_ceil(3)
+    } else {
+        ((progress * u32::from(clip.frames) / 1000) as u16) << 4
+    }
 }
 
 pub(super) fn projectile(id: u16, travelled_seconds: f64) -> Option<(SceneUnitKind, u16, f64)> {

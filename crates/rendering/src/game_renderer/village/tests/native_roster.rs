@@ -315,11 +315,11 @@ fn imported_building_hit_follows_the_displayed_native_cell() {
     assert_eq!(crate::scene_native_frames(&art, &scene, camera(), 0), [2]);
     assert_eq!(
         crate::scene_native_prefetch(&art, &scene, camera(), 0),
-        [1, 2]
+        (vec![], vec![1, 2])
     );
     assert_eq!(
         crate::scene_native_substitutes(&art, &scene, &[], camera(), 0),
-        [(2, 0)]
+        [(2, 0, true)]
     );
     assert!(!hit(&art, building, 400.0, 290.0), "no drawable cell");
     art.resident[0] = Some(crate::AtlasAddress::WHITE);
@@ -345,6 +345,15 @@ fn shelter_flag_anchor_matches_the_top_of_the_emitted_building() {
         .reduce(f64::min);
     assert!(top.is_some());
     assert_eq!(crate::scene_building_top(&art, shelter, camera, 0), top);
+}
+
+#[wasm_bindgen_test]
+fn a_quarter_pixel_roof_lift_does_not_use_the_effect_path() {
+    let visual = crate::SceneUnitVisual::new(false);
+    let flag = visual.with_roof_lift(0.25);
+    assert_eq!(flag.roof_lift(), Some(0.25));
+    assert!(!flag.effect());
+    assert!(visual.with_effect().effect());
 }
 
 #[wasm_bindgen_test]

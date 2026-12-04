@@ -390,3 +390,14 @@ fn webgl_transparent_terrain_preserves_the_coverage_of_objects_behind_it() {
     render(&mut renderer, &mut [actor, blocker(4), face]);
     assert_pixel(&canvas, 87, 64, [0, 0, 255, 255]);
 }
+
+#[wasm_bindgen_test]
+fn webgl_decals_blend_over_relief_and_keep_terrain_depth_for_units() {
+    use crate::web::tests::occlusion::{DECAL_COLORS, DECAL_PROBES, decal_scene};
+    let (atlas, mut sprites) = decal_scene();
+    let (canvas, mut renderer) = target(&atlas);
+    render(&mut renderer, &mut sprites);
+    for ([x, y], expected) in DECAL_PROBES.into_iter().zip(DECAL_COLORS) {
+        assert_pixel(&canvas, x, y, expected);
+    }
+}

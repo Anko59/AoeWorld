@@ -3,27 +3,41 @@
 use super::Sprite;
 use std::{borrow::Cow, ops::Range};
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Kind {
+    Plain,
+    Mixed,
+    Ground,
+}
+
 #[cfg(test)]
-pub(super) fn draw_ranges(instances: &[Sprite]) -> Vec<(Range<u32>, bool)> {
+pub(super) fn draw_ranges(instances: &[Sprite]) -> Vec<(Range<u32>, Kind)> {
     let mut ranges = Vec::new();
     write_draw_ranges(instances, &mut ranges);
     ranges
 }
 
-pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u32>, bool)>) {
+pub(super) fn write_draw_ranges(instances: &[Sprite], ranges: &mut Vec<(Range<u32>, Kind)>) {
     ranges.clear();
     for (index, sprite) in instances.iter().enumerate() {
-        let mixed = sprite.color[3] == -3.0
+        let kind = if sprite.is_ground() {
+            Kind::Ground
+        } else if sprite.color[3] == -3.0
             && sprite.color[2] as u32 % 8 == 6
             && sprite.pages[3] & 1 != 0
-            && sprite.terrain_blend[0][2] as u32 != 0;
+            && sprite.terrain_blend[0][2] as u32 != 0
+        {
+            Kind::Mixed
+        } else {
+            Kind::Plain
+        };
         if let Some((range, prior)) = ranges.last_mut() {
-            if *prior == mixed {
+            if *prior == kind {
                 range.end = index as u32 + 1;
                 continue;
             }
         }
-        ranges.push((index as u32..index as u32 + 1, mixed));
+        ranges.push((index as u32..index as u32 + 1, kind));
     }
 }
 
@@ -55,7 +69,7 @@ pub(super) fn pipeline(
     format: wgpu::TextureFormat,
     mixed: bool,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, mixed, None, true)
+    pipeline_for(device, layout, format, mixed, None, Some(true))
 }
 
 pub(super) fn painter_pipeline(
@@ -63,7 +77,15 @@ pub(super) fn painter_pipeline(
     layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, false, None, false)
+    pipeline_for(device, layout, format, false, None, Some(false))
+}
+
+pub(super) fn ground_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    pipeline_for(device, layout, format, false, None, None)
 }
 
 pub(super) fn contour_pipeline(
@@ -72,7 +94,7 @@ pub(super) fn contour_pipeline(
     mask: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
-    pipeline_for(device, layout, format, false, Some(mask), false)
+    pipeline_for(device, layout, format, false, Some(mask), None)
 }
 
 fn pipeline_for(
@@ -81,7 +103,7 @@ fn pipeline_for(
     format: wgpu::TextureFormat,
     mixed: bool,
     mask: Option<&wgpu::BindGroupLayout>,
-    writes_depth: bool,
+    tested_depth_write: Option<bool>,
 ) -> wgpu::RenderPipeline {
     let source = Cow::Borrowed(shader_source(mixed));
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -140,11 +162,11 @@ fn pipeline_for(
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth24Plus,
-            depth_write_enabled: Some(writes_depth),
-            depth_compare: Some(if mask.is_some() {
-                wgpu::CompareFunction::Always
-            } else {
+            depth_write_enabled: Some(tested_depth_write.unwrap_or(false)),
+            depth_compare: Some(if tested_depth_write.is_some() {
                 wgpu::CompareFunction::LessEqual
+            } else {
+                wgpu::CompareFunction::Always
             }),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),

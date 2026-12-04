@@ -1,5 +1,26 @@
 use super::*;
 
+#[wasm_bindgen_test]
+fn a_cold_collapse_cannot_borrow_pixels_from_a_later_phase() {
+    let mut art = art();
+    let part = animation(&mut art);
+    art.compositions[0].states = vec![(0, vec![part])];
+    let mut building = unit(SceneUnitKind::TownCenter);
+    building.visual.set_moving(true);
+    art.resident.swap(0, 1);
+    assert!(art.resident[0].is_none());
+    assert!(art.resident[1].is_some());
+    assert!(
+        world_sprite_frames(&art, &[], &[], &[building], camera(), 0)
+            .iter()
+            .all(|(_, _, _, id)| *id != u64::from(building.id.0))
+    );
+    assert_eq!(
+        crate::scene_native_substitutes(&art, &[building], &[], camera(), 0),
+        [(1, 0, false)]
+    );
+}
+
 fn animation(art: &mut GameArt) -> crate::BuildingPart {
     let mut part = art.compositions[0].parts[0].clone();
     let mut first = part.frame;
@@ -51,6 +72,7 @@ fn cold_native_building_parts_keep_their_own_previous_geometry_and_dat_offset() 
 fn cold_native_environment_parts_keep_their_own_previous_geometry_and_dat_offset() {
     let mut art = art();
     let part = animation(&mut art);
+    art.set_resident_shadow(1, true);
     art.environment.push(crate::BuildingArt {
         unit_id: 349,
         footprint: [1.0; 2],
@@ -82,10 +104,20 @@ fn cold_native_environment_parts_keep_their_own_previous_geometry_and_dat_offset
         2,
         "cold environment layers must remain visible"
     );
-    assert_eq!(after[0].0.uv, before[0].0.uv);
-    assert_eq!(after[0].0.position, before[0].0.position);
-    assert_eq!(after[0].1.size, before[0].1.size);
-    assert_eq!(after[0].1.anchor, before[0].1.anchor);
+    assert_eq!(
+        before
+            .iter()
+            .filter(|(sprite, ..)| sprite.is_ground())
+            .count(),
+        1
+    );
+    for (prior, current) in before.iter().zip(&after) {
+        assert_eq!(current.0.pages, prior.0.pages);
+        assert_eq!(current.0.uv, prior.0.uv);
+        assert_eq!(current.0.position, prior.0.position);
+        assert_eq!(current.1.size, prior.1.size);
+        assert_eq!(current.1.anchor, prior.1.anchor);
+    }
 }
 
 #[wasm_bindgen_test]
@@ -96,7 +128,7 @@ fn native_substitutions_keep_raw_demand_and_pin_only_visible_resident_representa
     let building = unit(SceneUnitKind::TownCenter);
     assert_eq!(
         crate::scene_native_substitutes(&art, &[building], &[], camera(), 51),
-        [(2, 1)]
+        [(2, 1, true)]
     );
     assert_eq!(
         crate::scene_native_frames(&art, &[building], camera(), 51),
@@ -105,7 +137,7 @@ fn native_substitutions_keep_raw_demand_and_pin_only_visible_resident_representa
     art.resident[0] = None;
     assert_eq!(
         crate::scene_native_substitutes(&art, &[building], &[], camera(), 51),
-        [(2, 0)]
+        [(2, 0, true)]
     );
     let distant = SceneUnit {
         position: [10000.0; 2],
@@ -135,7 +167,7 @@ fn streamed_rally_flags_request_native_pixels_and_hold_the_previous_phase() {
     );
     assert_eq!(
         crate::scene_native_substitutes(&art, &[], &[flag], camera(), 0),
-        [(2, 1)]
+        [(2, 1, true)]
     );
     let shown = world_sprite_frames(&art, &[], &[flag], &[], camera(), 0);
     let body = shown

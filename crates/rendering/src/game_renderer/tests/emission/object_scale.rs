@@ -86,6 +86,7 @@ fn frame(size: [f32; 2], anchor: [f32; 2]) -> GameFrame {
 fn art() -> GameArt {
     GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: {
@@ -361,11 +362,34 @@ fn decay_body_keeps_its_anchor_and_lies_above_the_ground_below_the_hotspot() {
         visual: crate::SceneUnitVisual::new(false),
         facing: 0,
     };
-    let drawn = world_sprite_frames(&art, &[], &[], &[unit], camera(1.0), 0);
+    let camera = camera(1.0);
+    let drawn = world_sprite_frames(&art, &[], &[], &[unit], camera, 0);
     let (sprite, frame, depth, _) = drawn.last().unwrap();
     assert!((f64::from(frame.anchor[1]) - f64::from(native.anchor[1]) * WORLD).abs() < 0.001);
-    // A corpse lies on the ground plane: its last row clears flat ground there.
-    assert!(sprite.pages[3] & Sprite::GROUND != 0);
-    let bottom = depth + f64::from(sprite.depths[1]);
-    assert!((bottom - 21.0) * 32.0 > f64::from(frame.size[1] - frame.anchor[1]));
+    assert!(sprite.is_ground());
+    assert_eq!(*depth, 21.0);
+
+    let document = web_sys::window().unwrap().document().unwrap();
+    let canvas = document
+        .create_element("canvas")
+        .unwrap()
+        .dyn_into::<HtmlCanvasElement>()
+        .unwrap();
+    canvas.set_width(512);
+    canvas.set_height(512);
+    let context = context(&canvas).unwrap();
+    let mut renderer = GameRenderer::Canvas {
+        canvas,
+        context: context.clone(),
+        atlas: [None, None, None, None],
+        source_atlas: vec![255; crate::GAME_ATLAS_BYTES],
+        presentation: CanvasPresentation::new(512, 512),
+    };
+    renderer
+        .render_world(&art, &ground(), &[], &[unit], camera, 0, false)
+        .unwrap();
+    let bottom = rect(sprite)[3];
+    let at = |y: f64| context.get_image_data(256.0, y, 1.0, 1.0).unwrap().data().0;
+    assert_eq!(at(bottom.floor() - 1.0), [255; 4]);
+    assert_ne!(at(bottom.ceil()), [255; 4]);
 }

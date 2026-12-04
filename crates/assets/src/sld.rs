@@ -2,7 +2,7 @@
 //! description: a 16-byte header, per-frame headers, and up to five layers per
 //! frame. The main layer is BC1 (DXT1), the shadow and player-colour layers are
 //! BC4, and the damage-mask layers are skipped by length. A layer with the
-//! reuse flag fills its skipped blocks from the last full cell of that layer.
+//! reuse flag fills its skipped blocks from the preceding decoded cell of that layer.
 //! Every count, size and offset is checked before use, so malformed input
 //! yields an [`Error`], never a panic.
 use crate::{Error, invalid, slice, u16_at, u32_at};
@@ -58,7 +58,7 @@ const LAYERS: [Kind; 5] = [
     Kind::Player,
 ];
 
-type FullLayers = [Option<Layer>; LAYERS.len()];
+type PreviousLayers = [Option<Layer>; LAYERS.len()];
 
 fn rgb565(value: u16) -> [u8; 4] {
     let red = ((value >> 11) & 31) as u8;
@@ -141,7 +141,7 @@ fn layer(
     kind: Kind,
     canvas: (usize, usize),
     main: &Rect,
-    full_layer: &mut Option<Layer>,
+    previous_layer: &mut Option<Layer>,
     pixel_budget: &mut usize,
 ) -> Result<(Option<Layer>, usize), Error> {
     let length = u32_at(bytes, start, FORMAT)? as usize;
@@ -205,8 +205,11 @@ fn layer(
     }
     let blocks_wide = rect.width / 4;
     let blocks = blocks_wide * (rect.height / 4);
-    let delta = flags & REUSE_FLAG != 0;
-    let reuse = if delta { full_layer.as_ref() } else { None };
+    let reuse = if flags & REUSE_FLAG != 0 {
+        previous_layer.as_ref()
+    } else {
+        None
+    };
     let mut pixels = vec![[0u8; 4]; pixel_count];
     let mut ordinal = 0usize;
     for pair in command_bytes.as_chunks::<2>().0 {
@@ -241,7 +244,7 @@ fn layer(
         }
     }
     // A sparse command list may stop early. Unmentioned tail blocks remain
-    // transparent; only explicit skip commands can reuse full-layer pixels.
+    // transparent; only explicit skip commands can reuse preceding pixels.
     if data != end {
         return Err(invalid(FORMAT, start, "unused compressed layer payload"));
     }
@@ -253,9 +256,7 @@ fn layer(
         height: to_u16(rect.height),
         pixels: Arc::new(pixels),
     };
-    if !delta {
-        *full_layer = Some(decoded.clone());
-    }
+    *previous_layer = Some(decoded.clone());
     Ok((Some(decoded), end))
 }
 
@@ -311,9 +312,9 @@ fn decode_frame(
     bytes: &[u8],
     mut pos: usize,
     header: usize,
-    full_layers: &FullLayers,
+    previous_layers: &PreviousLayers,
     budget: &mut usize,
-) -> Result<(Frame, usize, FullLayers), Error> {
+) -> Result<(Frame, usize, PreviousLayers), Error> {
     let width = usize::from(u16_at(bytes, pos, FORMAT)?);
     let height = usize::from(u16_at(bytes, pos + 2, FORMAT)?);
     if width > MAX_SIDE || height > MAX_SIDE {
@@ -324,10 +325,10 @@ fn decode_frame(
     let flags = slice(bytes, pos + 8, 1, FORMAT)?[0];
     let index = u16_at(bytes, pos + 10, FORMAT)?;
     pos += FRAME_HEADER;
-    let mut next_full_layers = if index == 0 {
-        FullLayers::default()
+    let mut next_layers = if index == 0 {
+        PreviousLayers::default()
     } else {
-        full_layers.clone()
+        previous_layers.clone()
     };
     let mut main = Rect {
         x: 0,
@@ -349,7 +350,7 @@ fn decode_frame(
             kind,
             (width, height),
             &main,
-            &mut next_full_layers[bit],
+            &mut next_layers[bit],
             budget,
         )?;
         if let Some(found) = &found
@@ -377,7 +378,7 @@ fn decode_frame(
         shadow,
         player,
     };
-    Ok((frame, pos, next_full_layers))
+    Ok((frame, pos, next_layers))
 }
 
 /// Decodes every frame while retaining the original whole-file memory bound.
@@ -386,12 +387,12 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Frame>, Error> {
     let mut pos = header;
     let mut budget = MAX_TOTAL_PIXELS;
     let mut frames = Vec::with_capacity(count.min(256));
-    let mut full_layers = FullLayers::default();
+    let mut previous_layers = PreviousLayers::default();
     for _ in 0..count {
-        let (frame, next, next_full_layers) =
-            decode_frame(bytes, pos, header, &full_layers, &mut budget)?;
+        let (frame, next, next_layers) =
+            decode_frame(bytes, pos, header, &previous_layers, &mut budget)?;
         frames.push(frame);
-        full_layers = next_full_layers;
+        previous_layers = next_layers;
         pos = next;
     }
     if pos != bytes.len() {

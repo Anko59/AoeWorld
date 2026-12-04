@@ -6,8 +6,18 @@ The WebGPU world pass also writes an R8Uint coverage attachment: one for an
 opaque upright resource/building fragment, zero for other final fragments.
 Alpha discard, ordinary depth and painter order determine that coverage, so
 transparent holes and equal-depth unit/building ties keep their normal pixels.
-Ground, farms, rubble, fish and separate generated shadows do not mark the mask;
-partially transparent native shadows fail its 0.8 alpha cutoff.
+Ground, farms, rubble, fish and cast shadows leave the mask clear. Native
+shadow opacity occupies the alpha byte of the aligned player-mask page.
+The colour plane retains straight-alpha body pixels, including translucent art.
+
+Terrain draws first, followed by ground art, depth-tested objects, and
+screen-ordered actors and projectile effects. Ground art blends into the
+displayed terrain before any upright body and leaves the terrain depth intact.
+This keeps authored shadows visible on the trees' own relief and puts corpses,
+stumps and debris below standing units. Ground art keeps its native hotspot.
+Active collapses retain footprint ordering above their near corner.
+Cold one-shot animation cells stream while the rest of the world draws.
+A warm collapse cell can substitute for a later phase in the same row.
 
 A second pass loads world colour/depth and draws eligible, contiguous runs.
 Only living player-unit quads reach rasterization; greater-or-equal depth and
@@ -25,12 +35,12 @@ contour pipeline and bind group.
 WebGL2 uses the same final coverage bits and contour kernels. The world renders
 directly into the browser framebuffer, a coverage-only pass writes R8UI and
 Depth24, and contours load the browser framebuffer. The mask reuses the world
-instance upload and painter order. An instanced draw handles mixed ground and
-props through their packet tags. Ground writes its depth and clears coverage
-without sampling its colour in the mask pass. The ordered unit range adds one
-instanced draw to each of the colour and coverage passes when present. A reused
-contour buffer receives only eligible packets in painter order. WebGL2 submits
-at most two draws without effects and five with effects.
+instance upload and painter order. Terrain writes its depth and clears coverage
+without sampling its colour in the mask pass. The ground-art range draws only
+in the colour pass. The ordered unit range adds one instanced draw to each of
+the colour and coverage passes when present. A reused contour buffer receives
+only eligible packets in painter order. WebGL2 submits at most four draws
+without effects and eight with effects.
 The targets allocate only when effects are present, resize in place and release
 after 60 consecutive rendered frames without effects, avoiding allocation churn
 when camera/hover changes briefly remove effects. Zero-size backing and disposal

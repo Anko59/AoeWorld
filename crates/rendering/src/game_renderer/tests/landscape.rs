@@ -58,8 +58,9 @@ fn indexed_world_layers_match_original_stable_sort_packets_and_frame_order() {
     original.sort_by(|left, right| {
         let left = layer_order(left);
         let right = layer_order(right);
-        left.0
-            .total_cmp(&right.0)
+        (left.1 != 0)
+            .cmp(&(right.1 != 0))
+            .then_with(|| left.0.total_cmp(&right.0))
             .then(left.1.cmp(&right.1))
             .then(left.2.cmp(&right.2))
     });

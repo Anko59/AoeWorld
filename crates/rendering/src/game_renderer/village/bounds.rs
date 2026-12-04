@@ -117,7 +117,7 @@ fn actor_frame(
     };
     let (index, mirrored) = unit_frame_index(unit, stride, phase, frames.len() / stride);
     let frame = world_frame(if use_resident_cell {
-        art.resident_animation(frames, index, stride)?
+        actor_frames::resident_frame(art, unit, frames, index, stride)?
     } else {
         *frames.get(index)?
     });

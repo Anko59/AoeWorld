@@ -64,11 +64,28 @@ fn digest(layers: &[WorldLayer]) -> u64 {
     hash
 }
 
-/// The stable-sort contract: (depth by total order, surface < ring < sprite, id).
+/// Each pass keeps deterministic depth order, with stable source ties.
 fn assert_sorted(layers: &[WorldLayer]) {
+    let pass = |layer: &WorldLayer| match layer {
+        WorldLayer::Surface(_) => 0,
+        WorldLayer::Sprite(sprite, ..) if sprite.is_ground() => {
+            if sprite.pages[3] & Sprite::CAST_SHADOW != 0 {
+                1
+            } else {
+                2
+            }
+        }
+        WorldLayer::Sprite(sprite, ..) if sprite.pages[3] & Sprite::NEAREST_TERRAIN_QUAD != 0 => 0,
+        WorldLayer::Sprite(sprite, ..) if sprite.has_painter_order() => 4,
+        _ => 3,
+    };
     for pair in layers.windows(2) {
         let (a, b) = (layer_order(&pair[0]), layer_order(&pair[1]));
-        let ordering = a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2));
+        let ordering = pass(&pair[0])
+            .cmp(&pass(&pair[1]))
+            .then_with(|| a.0.total_cmp(&b.0))
+            .then(a.1.cmp(&b.1))
+            .then(a.2.cmp(&b.2));
         assert!(ordering.is_le(), "layers out of order: {a:?} then {b:?}");
     }
 }
@@ -98,6 +115,7 @@ fn direct_scene_is_deterministic_with_expected_order_and_ties_in_72_bounded_case
     for mode in 0..6 {
         let mut art = GameArt {
             resident: Vec::new(),
+            resident_shadows: Vec::new(),
             building_clocks: Vec::new(),
             environment: Vec::new(),
             actors: Vec::new(),

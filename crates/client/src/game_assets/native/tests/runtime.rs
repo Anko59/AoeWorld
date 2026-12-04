@@ -94,6 +94,7 @@ async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_uploa
 pub(super) fn empty_art() -> GameArt {
     GameArt {
         resident: vec![None],
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

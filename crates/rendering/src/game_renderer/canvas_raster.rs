@@ -313,7 +313,11 @@ pub(super) fn raster_sprite(
         return;
     }
     let untinted = sprite.color == [1.0; 4];
-    let writes_depth = !sprite.has_painter_order();
+    let ground = sprite.is_ground();
+    let writes_depth = !ground && !sprite.has_painter_order();
+    // The ground pass blends over the displayed terrain without keeping its
+    // own depth. Its planar approximation cannot clip relief under the art.
+    let layer_depth = if ground { f64::MAX } else { layer_depth };
     let center_x = (f64::from(sprite.position[0]) + 1.0) * viewport[0] * 0.5;
     let center_y = (1.0 - f64::from(sprite.position[1])) * viewport[1] * 0.5;
     let origin_x = center_x - f64::from(frame.size[0]) * 0.5;
@@ -338,7 +342,6 @@ pub(super) fn raster_sprite(
     for y in bounds[1]..bounds[3] {
         let row = (f64::from(y) + 0.5 - origin_y) / f64::from(frame.size[1]);
         let texture_v = v + row * source_height;
-        let layer_depth = filter::row_depth(sprite, layer_depth, row);
         for x in bounds[0]..bounds[2] {
             if layer_depth < depth[y as usize * width as usize + x as usize] {
                 continue;
@@ -371,7 +374,7 @@ pub(super) fn raster_sprite(
                     source,
                 );
             }
-            if source[3] == 0 || !filter::texel_kept(sprite, source[3]) {
+            if source[3] == 0 {
                 continue;
             }
             if !untinted {

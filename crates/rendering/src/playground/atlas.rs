@@ -97,3 +97,72 @@ pub fn atlas_pages(bytes: usize) -> Option<u32> {
 pub const fn atlas_mask_page(colour: u32) -> u32 {
     if colour < 5 { colour + 3 } else { colour + 1 }
 }
+
+impl super::GameArt {
+    pub fn set_resident_shadow(&mut self, stream: u32, shadow: bool) {
+        let Some(index) = stream.checked_sub(1).map(|id| id as usize) else {
+            return;
+        };
+        if index >= self.resident.len() {
+            return;
+        }
+        if self.resident_shadows.len() <= index / 32 {
+            self.resident_shadows.resize(index / 32 + 1, 0);
+        }
+        let bit = 1 << (index % 32);
+        let mask = &mut self.resident_shadows[index / 32];
+        *mask = (*mask & !bit) | if shadow { bit } else { 0 };
+    }
+
+    pub(crate) fn has_resident_shadow(&self, stream: u32) -> bool {
+        stream.checked_sub(1).is_some_and(|index| {
+            self.resident_shadows
+                .get(index as usize / 32)
+                .is_some_and(|word| word & (1 << (index % 32)) != 0)
+        })
+    }
+
+    /// A cold animation cell retains a resident phase in the same facing row.
+    /// Return that phase's complete geometry as well as its physical address.
+    pub fn resident_animation(
+        &self,
+        frames: &[super::GameFrame],
+        index: usize,
+        stride: usize,
+    ) -> Option<super::GameFrame> {
+        self.animation_fallback(frames, index, stride, true)
+    }
+
+    pub(crate) fn animation_fallback(
+        &self,
+        frames: &[super::GameFrame],
+        index: usize,
+        stride: usize,
+        looping: bool,
+    ) -> Option<super::GameFrame> {
+        let current = *frames.get(index)?;
+        self.resident_frame(current).or_else(|| {
+            if current.stream == 0 || stride == 0 {
+                return None;
+            }
+            let row = index / stride * stride;
+            let limit = if looping { stride } else { index % stride + 1 };
+            (1..limit).find_map(|ago| {
+                let frame = *frames.get(row + (index % stride + stride - ago) % stride)?;
+                (frame.stream != 0)
+                    .then(|| self.resident_frame(frame))
+                    .flatten()
+            })
+        })
+    }
+    pub fn resident_frame(&self, mut frame: super::GameFrame) -> Option<super::GameFrame> {
+        if frame.stream != 0 {
+            frame.atlas = self
+                .resident
+                .get(frame.stream as usize - 1)
+                .copied()
+                .flatten()?;
+        }
+        Some(frame)
+    }
+}

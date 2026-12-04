@@ -36,7 +36,7 @@ fn cold_native_admission_preserves_source_order_within_both_priority_groups() {
     let mut art = art();
     art.resident = vec![Some(aoe_rendering::AtlasAddress::WHITE); 256];
     let substitutes: Vec<_> = (1..=256)
-        .map(|id| (id, if id % 3 == 0 { 0 } else { id }))
+        .map(|id| (id, if id % 3 == 0 { 0 } else { id }, true))
         .collect();
     let coverage = NativeCoverage::new(&art, &substitutes);
     let input: Vec<_> = (1..=300).rev().collect();
@@ -56,9 +56,9 @@ fn native_coverage_holds_the_frame_until_every_visible_layer_has_pixels() {
     let mut art = art();
     let address = aoe_rendering::AtlasAddress::WHITE;
     art.resident = vec![None, None, Some(address), Some(address)];
-    let partial = NativeCoverage::new(&art, &[(1, 3), (2, 0)]);
+    let partial = NativeCoverage::new(&art, &[(1, 3, true), (2, 0, true)]);
     assert!(!partial.ready(&art, &[1, 2]));
-    let covered = NativeCoverage::new(&art, &[(1, 3), (2, 4)]);
+    let covered = NativeCoverage::new(&art, &[(1, 3, true), (2, 4, true)]);
     assert!(covered.ready(&art, &[1, 2]));
     assert_eq!(covered.keep, [3, 4]);
     art.resident[3] = None;
@@ -71,11 +71,20 @@ fn native_coverage_holds_the_frame_until_every_visible_layer_has_pixels() {
         partial.ready(&art, &[1, 2]),
         "newly uploaded current cells supersede a cold substitute"
     );
-    let shared = NativeCoverage::new(&art, &[(1, 3), (1, 0)]);
+    let shared = NativeCoverage::new(&art, &[(1, 3, true), (1, 0, true)]);
     assert!(
         !shared.ready(&art, &[1]),
         "all semantic users of a shared cell need a representation"
     );
+}
+
+#[wasm_bindgen_test]
+fn cold_transients_leave_a_complete_world_drawable_and_keep_warm_cells_pinned() {
+    let mut art = art();
+    art.resident = vec![Some(aoe_rendering::AtlasAddress::WHITE), None, None];
+    let coverage = NativeCoverage::new(&art, &[(1, 1, true), (2, 1, false), (3, 0, false)]);
+    assert!(coverage.ready(&art, &[1]));
+    assert_eq!(coverage.keep, [1]);
 }
 
 #[wasm_bindgen_test]
@@ -333,6 +342,7 @@ fn art() -> aoe_rendering::GameArt {
     };
     aoe_rendering::GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

@@ -167,12 +167,12 @@ fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() 
                         ..fixture::camera()
                     };
                     let drawn = world_sprite_frames(&art, &[], &[resource], &[], camera, 0);
-                    let (_, native, depth, _) = drawn.last().unwrap();
+                    let (sprite, native, depth, _) = drawn.last().unwrap();
                     let scale = 128.0 / 96.0 * zoom as f32;
                     assert_eq!(native.size, selected.size.map(|p| p * scale));
                     assert_eq!(native.anchor, selected.anchor.map(|p| p * scale));
-                    // Stumps, logs and snags lie on the ground plane (1.0 + 0.25 lift).
-                    assert_eq!(*depth, 1.25);
+                    assert!(sprite.is_ground());
+                    assert_eq!(*depth, 1.0);
                     assert!(resource_sprite_bounds(resource, selected, camera).is_some());
                 }
             }
@@ -205,10 +205,10 @@ fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() 
             _ => None,
         })
         .collect::<Vec<_>>();
-    // Deadwood and both cast shadows lie on the ground before either body.
+    // All cast shadows are below the deadwood and both upright bodies.
     assert_eq!(
         ids,
-        [7, 7, 9, 11, 9, 11],
+        [7, 9, 11, 7, 9, 11],
         "equal-depth scenery/tree/unit tie order"
     );
     let unit = SceneUnit {
@@ -224,8 +224,9 @@ fn dressing_variants_keep_native_anchors_scale_and_order_with_trees_and_units() 
             _ => None,
         })
         .collect::<Vec<_>>();
-    // The shallower unit's shadow, then the ground art, then the bodies.
-    assert_eq!(ids, [11, 7, 7, 9, 11, 9], "ground depth before stable IDs");
+    // The shallower unit's shadow precedes the other shadows. Its body
+    // precedes the tree body in the independent upright pass.
+    assert_eq!(ids, [11, 7, 9, 7, 11, 9], "ground depth before stable IDs");
 }
 
 #[wasm_bindgen_test]

@@ -178,7 +178,8 @@ Definitive Edition install (`DE_DIR`, default
 `~/.steam/steam/steamapps/common/AoE2DE`, mounted read-only into the container).
 It decodes `resources/_common/drs/graphics/<stem>_x1.sld` with the bounded SLD
 decoder (`crates/assets/src/sld.rs`: BC1 colour, BC4 shadow and player-mask
-layers, skip-previous-frame reuse) and writes a separate pack below
+layers, skip reuse from the preceding decoded layer, including consecutive
+deltas) and writes a separate pack below
 `local-assets/packs/`, previews to `local-assets/de-preview/` and the building to
 pack-source mapping to `local-assets/de-table.md`. Nothing derived from the
 install is committed. The importer scans sources for metadata, then streams building cells while

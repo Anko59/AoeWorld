@@ -114,11 +114,23 @@ pub(super) fn building(
     animation: usize,
     emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
 ) {
+    building_ahead(art, unit, camera, animation, 0, emit);
+}
+
+pub(super) fn building_ahead(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    animation: usize,
+    ahead: usize,
+    emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
+) {
     building_select(
         art,
         unit,
         camera,
         animation,
+        ahead,
         &mut |frame, _, _, _| frame,
         emit,
     );
@@ -136,11 +148,12 @@ pub(super) fn resident_building(
         unit,
         camera,
         animation,
+        0,
         &mut |frame, frames, index, stride| {
             let resolved = if frames.is_empty() {
                 art.resident_frame(frame)
             } else {
-                art.resident_animation(frames, index, stride)
+                art.animation_fallback(frames, index, stride, !unit.visual.moving())
             };
             resolved.unwrap_or(frame)
         },
@@ -177,9 +190,11 @@ pub(super) fn building_select(
     unit: SceneUnit,
     camera: SceneCamera,
     animation: usize,
+    ahead: usize,
     select: &mut dyn FnMut(GameFrame, &[GameFrame], usize, usize) -> GameFrame,
     emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
 ) {
+    let animation = animation + ahead;
     if unit.visual.ghost() && unit.kind == SceneUnitKind::Farm {
         // Farms are terrain, not scaffolding. Draw their native crop diamonds
         // as translucent sprites without mutating the cached ground mesh.
@@ -240,25 +255,16 @@ pub(super) fn building_select(
             .iter()
             .find(|(id, _)| *id == unit.id.0)
             .map_or(0.0, |(_, millis)| *millis)
+            + ahead as f64
     } else {
         f64::INFINITY
     };
-    let destruction = building
-        .states
-        .iter()
-        .find(|(role, _)| *role == 0)
-        .map(|(_, p)| p);
-    let destruction_ms = destruction
-        .into_iter()
-        .flatten()
-        .map(|p| {
-            p.frame_rate as f64
-                * 1000.0
-                * (p.animation.len().max(1) / usize::from(p.angles).max(1)) as f64
-        })
-        .fold(0.0, f64::max);
     let state = if destroyed {
-        Some(if elapsed < destruction_ms { 0 } else { 1 })
+        Some(if elapsed < f64::from(building.destruction_millis()) {
+            0
+        } else {
+            1
+        })
     } else if matches!(
         unit.kind,
         SceneUnitKind::OpenPalisadeGate | SceneUnitKind::OpenStoneGate
@@ -335,19 +341,15 @@ pub(super) fn building_select(
             let index = if unit.kind.is_foundation() || (wall && !is_overlay) {
                 0
             } else if part.frame_rate > 0.0 {
-                {
-                    let clock = if destroyed { elapsed } else { animation as f64 };
-                    let step = f64::from(part.frame_rate) * 1000.0;
-                    let phase = (clock + step * 1e-5)
+                let step = f64::from(part.frame_rate) * 1000.0;
+                let phase = if destroyed {
+                    (elapsed / step) as usize
+                } else {
+                    let phase = (animation as f64 + step * 1e-5)
                         % (step * count as f64 + f64::from(part.replay_delay) * 1000.0);
-                    let index = (phase / step + 1e-5) as usize;
-                    if destroyed {
-                        (clock / step) as usize
-                    } else {
-                        index
-                    }
-                    .min(count - 1)
-                }
+                    (phase / step + 1e-5) as usize
+                };
+                phase.min(count - 1)
             } else {
                 unit.id.0 as usize % count
             };
