@@ -144,11 +144,6 @@ impl GameWorld {
             .map_or(0, |vision| vision.explored_stamp(rect))
     }
 
-    /// Fog-free worlds treat every tile as seen.
-    pub(crate) fn fog_active(&self) -> bool {
-        !self.vision.disabled
-    }
-
     pub fn visibility(&self, player: PlayerId, tile: TileCoord) -> TileVisibility {
         if self.vision.disabled {
             return TileVisibility::Visible;

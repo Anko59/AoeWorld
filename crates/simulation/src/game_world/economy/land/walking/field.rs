@@ -57,36 +57,34 @@ impl TerrainKey {
 
     /// A domain grows only over ground its owner has explored: unexplored
     /// tiles are barriers, never part of the walking zone.
-    pub(super) fn within_explored(self, world: &GameWorld, player: PlayerId) -> Self {
-        if !world.fog_active() {
-            return self;
-        }
+    pub(super) fn within_explored(mut self, world: &GameWorld, player: PlayerId) -> Self {
         let origin = self.origin;
-        let unexplored = tiles(self.bounds).filter(|&tile| {
-            !origin.contains(tile)
-                && world.visibility(player, tile) == crate::TileVisibility::Unexplored
+        world.for_each_unexplored(player, self.bounds, |tile| {
+            if !origin.contains(tile) {
+                self.insert_barrier(tile);
+            }
         });
-        self.with_barriers(unexplored)
+        self
     }
 
     /// More tiles no unit may stand on, e.g. buildings for a route guide.
     pub(super) fn with_barriers(mut self, extra: impl IntoIterator<Item = TileCoord>) -> Self {
-        let mut extra = extra.into_iter();
-        let Some(first) = extra.next() else {
-            return self;
-        };
+        for tile in extra {
+            self.insert_barrier(tile);
+        }
+        self
+    }
+
+    fn insert_barrier(&mut self, tile: TileCoord) {
         let bounds = self.bounds;
+        debug_assert!(bounds.contains(tile));
         let word_bits = u64::BITS as usize;
         if self.barriers.is_empty() {
             let cells = (bounds.width() * bounds.height()) as usize;
             self.barriers = vec![0; cells.div_ceil(word_bits)].into_boxed_slice();
         }
-        for tile in std::iter::once(first).chain(extra) {
-            debug_assert!(bounds.contains(tile));
-            let slot = local_index(bounds, tile);
-            self.barriers[slot / word_bits] |= 1 << (slot % word_bits);
-        }
-        self
+        let slot = local_index(bounds, tile);
+        self.barriers[slot / word_bits] |= 1 << (slot % word_bits);
     }
 
     fn barrier_slots(&self) -> impl Iterator<Item = usize> {
