@@ -1,6 +1,31 @@
 use super::*;
 
 #[test]
+fn a_second_province_order_reassigns_the_only_outrider() {
+    let (mut world, home, [first, second]) = two_province_realm();
+    let player = PlayerId(0);
+    let scout = world
+        .spawn_kind(
+            player,
+            UnitKind::Scout,
+            WorldPosition::from_tile_center(first).unwrap(),
+        )
+        .unwrap();
+    for (province, watch) in [(1, first), (2, second)] {
+        world
+            .issue_civic_order(player, home, CivicGoal::Watch, watch)
+            .unwrap();
+        for _ in 0..world.config().tick_hz * 6 {
+            world.advance();
+        }
+        let outrider = world.office_held_by(OfficeRank::Outrider, scout).unwrap();
+        assert_eq!(outrider.territory.province, Some(province));
+        assert_eq!(outrider.intent(world.tick.0).unwrap().at, watch);
+    }
+    assert!(world.unit(scout).unwrap().position.tile_floor().x > first.x);
+}
+
+#[test]
 fn an_outrider_keeps_watch_instead_of_charging_a_visible_enemy() {
     let (mut world, home) = realm();
     let watch = TileCoord::new(47, 42);

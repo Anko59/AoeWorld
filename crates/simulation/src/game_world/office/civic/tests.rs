@@ -23,6 +23,46 @@ fn realm() -> (GameWorld, EntityId) {
     (world, home)
 }
 
+fn two_province_realm() -> (GameWorld, EntityId, [TileCoord; 2]) {
+    use aoe_map::{ChunkRun, Province, ProvinceAtlas};
+
+    let (mut world, _) = realm();
+    let home = world
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::TownCenter,
+            TileRect::from_xywh(18, 30, 4, 4),
+            true,
+        )
+        .unwrap();
+    assert_ne!(home, EntityId(0));
+    let seats = [TileCoord::new(44, 40), TileCoord::new(74, 42)];
+    world.install_provinces(ProvinceAtlas {
+        side: 96,
+        provinces: seats
+            .into_iter()
+            .zip([1, 2])
+            .zip([4, 5])
+            .map(|((seat, id), chunk)| Province {
+                id,
+                area: 1024,
+                centre: seat,
+                seat,
+                harbour: None,
+                terrain: Default::default(),
+                resources: Default::default(),
+                runs: vec![ChunkRun {
+                    chunk,
+                    start: 0,
+                    len: 1024,
+                }],
+                neighbors: Vec::new(),
+            })
+            .collect(),
+    });
+    (world, home, seats)
+}
+
 #[test]
 fn a_ruler_commissions_the_top_office_and_its_lower_offices_report() {
     let (mut world, home) = realm();

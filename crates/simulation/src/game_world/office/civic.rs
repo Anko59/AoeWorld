@@ -250,7 +250,7 @@ impl GameWorld {
             self.plan_bishop(office, goal, intent, &mut report, &mut actions);
         } else if id.rank == middle {
             let leaf = OfficeId::civic_branch(id.anchor, office.player, leaf, territory);
-            let holder = self.civic_holder(office, goal, intent.at);
+            let holder = self.civic_holder(office, leaf, intent.at);
             report.needs = u32::from(holder.is_none());
             if let Some(holder) = holder
                 && leaf.rank.accepts(intent.goal)
@@ -277,22 +277,17 @@ impl GameWorld {
         actions
     }
 
-    fn civic_holder(&self, office: &Office, goal: CivicGoal, at: TileCoord) -> Option<EntityId> {
-        match ladder(goal)[2] {
+    fn civic_holder(&self, office: &Office, leaf: OfficeId, at: TileCoord) -> Option<EntityId> {
+        match leaf.rank {
             OfficeRank::Pioneer => Some(office.id.anchor),
             _ => {
                 let available = |unit: &crate::GameUnit| {
                     intelligence::scout(unit)
                         && !unit.auto_scout
                         && self.general_controller(unit.id).is_none()
+                        && self.civic_holder_available(office.id, leaf, unit.id)
                 };
-                let outrider = OfficeId::civic_branch(
-                    office.id.anchor,
-                    office.player,
-                    OfficeRank::Outrider,
-                    office.territory,
-                );
-                self.office(outrider)
+                self.office(leaf)
                     .and_then(|leaf| leaf.holder)
                     .filter(|&id| {
                         self.unit(id).is_some_and(|unit| {

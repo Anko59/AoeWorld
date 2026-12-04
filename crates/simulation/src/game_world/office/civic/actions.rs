@@ -17,13 +17,48 @@ pub(super) enum Action {
 }
 
 impl GameWorld {
+    pub(super) fn civic_holder_available(
+        &self,
+        parent: OfficeId,
+        child: OfficeId,
+        holder: EntityId,
+    ) -> bool {
+        if matches!(parent.district, Some((_, economy::District::Realm))) {
+            return true;
+        }
+        let Some(prior) = self
+            .economy
+            .offices
+            .held_by(child.rank, holder)
+            .filter(|&prior| prior != child)
+        else {
+            return true;
+        };
+        if !matches!(child.rank, OfficeRank::Pioneer | OfficeRank::Outrider) {
+            return false;
+        }
+        // Moving the headquarters' regional appointment leaves the former
+        // branch vacant. Its local holder can follow the same realm office.
+        let realm = self.office(parent).and_then(|office| office.parent);
+        realm.is_some()
+            && self
+                .office(prior)
+                .and_then(|office| office.parent)
+                .and_then(|id| self.office(id))
+                .is_some_and(|office| office.holder.is_none() && office.parent == realm)
+    }
+
     pub(super) fn apply_civic_action(
         &mut self,
         id: OfficeId,
         action: Action,
         changed: &mut Vec<EntityId>,
     ) {
-        let Some(player) = self.office(id).map(|office| office.player) else {
+        let Some(player) = self
+            .office(id)
+            .filter(|office| office.holder.is_some())
+            .map(|office| office.player)
+        else {
             return;
         };
         match action {
@@ -31,12 +66,7 @@ impl GameWorld {
                 let rank = child.rank;
                 let period = civic_period(rank, self.config.tick_hz);
                 let first = self.office(child).is_none();
-                let free = id.anchor == EntityId(0)
-                    || self
-                        .economy
-                        .offices
-                        .held_by(rank, holder)
-                        .is_none_or(|old| old == child);
+                let free = self.civic_holder_available(id, child, holder);
                 if first {
                     let offices = &mut self.economy.offices;
                     let phase = offices.spread(rank, period, u64::from(child.anchor.0));

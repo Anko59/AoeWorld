@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn a_second_province_order_staffs_the_new_pioneer_from_the_same_headquarters() {
+    let (mut world, home, [first, second]) = two_province_realm();
+    let player = PlayerId(0);
+    let economy = world.economy.players.get_mut(&player).unwrap();
+    economy.age = crate::Age::Castle;
+    economy.stockpile.wood = 2_000;
+    economy.stockpile.stone = 2_000;
+    for (province, site) in [(1, first), (2, second)] {
+        let worker = WorldPosition::from_tile_center(TileCoord::new(site.x - 3, site.y)).unwrap();
+        world.spawn_villager(player, worker).unwrap();
+        world
+            .issue_civic_order(player, home, CivicGoal::Settle, site)
+            .unwrap();
+        for _ in 0..world.config().tick_hz * 6 {
+            world.advance();
+        }
+        let pioneer = world.office_held_by(OfficeRank::Pioneer, home).unwrap();
+        assert_eq!(pioneer.territory.province, Some(province));
+        let town = world
+            .building_at_for(player, site)
+            .and_then(|id| world.building(id))
+            .unwrap();
+        assert_eq!(town.kind, BuildingKind::TownCenter);
+    }
+    assert!(world.building_at_for(player, first).is_some());
+}
+
+#[test]
 fn an_annex_order_replaces_a_blocked_province_seat_on_nearby_ground() {
     use aoe_map::{ChunkRun, Province, ProvinceAtlas};
 
