@@ -76,8 +76,8 @@ pub(in crate::game_score) struct Sample {
     pub wait_p95_ticks: u64,
     pub oldest_wait_ticks: u64,
     pub routes: RouteTotals,
-    /// The search work of failed routes so far, by the call site that asked (`file:line:column`;
-    /// only those with failed work).
+    /// The search work of failed routes so far, by the call site that asked and the reason its
+    /// searches failed (`file:line reason`; only those with failed work).
     #[serde(default)]
     pub failed_work_by_caller: std::collections::BTreeMap<String, u64>,
     pub issuers: [IssuerTotals; 8],
@@ -153,12 +153,19 @@ pub(in crate::game_score) fn capture(
             failed: failed_by_kind(&metrics.attribution, |class| class.failed),
             failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
+        // `file:line reason`: which call site, and why its searches failed.
         failed_work_by_caller: metrics
             .attribution
             .callers
             .iter()
-            .filter(|(_, caller)| caller.failed_work > 0)
-            .map(|(at, caller)| (at.clone(), caller.failed_work))
+            .flat_map(|(at, caller)| {
+                caller
+                    .failed_work_by_reason
+                    .iter()
+                    .zip(aoe_simulation::ROUTE_FAILURES)
+                    .filter(|(work, _)| **work > 0)
+                    .map(move |(work, reason)| (format!("{at} {reason}"), *work))
+            })
             .collect(),
         issuers,
         kills,
