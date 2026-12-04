@@ -76,6 +76,26 @@ mod tests;
 #[repr(C)]
 pub struct SceneUnitVisual(u16, [u8; 2]);
 impl SceneUnitVisual {
+    /// Roof flags share the building's footprint at emission. Use their
+    /// dimensions bytes for the lift in quarter pixels at zoom one.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn with_roof_lift(mut self, pixels: f32) -> Self {
+        self.0 = (self.0 & !1024) | 4096;
+        self.1 = ((pixels * 4.0).ceil() as u16).to_le_bytes();
+        self
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn is_roof_flag(self) -> bool {
+        self.0 & (2048 | 4096) == 4096
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn roof_lift(self) -> Option<f64> {
+        self.is_roof_flag()
+            .then(|| f64::from(u16::from_le_bytes(self.1)) / 4.0)
+    }
+
     /// Keep a building's ground dimensions with its flat animation frame.
     pub fn with_building_size(mut self, dimensions: [u8; 2]) -> Self {
         let foundation = self.1[0] & 128;
@@ -95,6 +115,9 @@ impl SceneUnitVisual {
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn building_half_size(self) -> Option<[f64; 2]> {
+        if self.is_roof_flag() {
+            return None;
+        }
         let [packed, height] = self.1;
         (height != 0).then(|| {
             let width = match packed & 127 {
@@ -107,7 +130,7 @@ impl SceneUnitVisual {
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn construction_foundation(self) -> bool {
-        self.1[0] & 128 != 0
+        self.1[0] & 128 != 0 && !self.is_roof_flag()
     }
 
     /// Placement previews share native sprites without changing scene layout.

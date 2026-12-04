@@ -44,7 +44,7 @@ pub fn scene_building_hit(
     point: aoe_core::ScreenPoint,
 ) -> bool {
     if unit.kind.is_imported() {
-        if !unit.kind.imported_building() {
+        if !unit.kind.imported_building() || unit.visual.is_roof_flag() {
             return false;
         }
         if village::frames(art, unit).is_some() {
@@ -88,6 +88,24 @@ fn actor_bounds(
     if unit.kind.building_side().is_some() {
         return None;
     }
+    let (mut frame, mirrored) = actor_frame(art, unit, animation, use_resident_cell)?;
+    if mirrored {
+        frame.anchor[0] = frame.size[0] - frame.anchor[0];
+    }
+    sprite_screen_bounds(
+        lifted(frame, unit),
+        unit.position,
+        f64::from(unit.elevation_meters),
+        camera,
+    )
+}
+
+fn actor_frame(
+    art: &GameArt,
+    unit: SceneUnit,
+    animation: usize,
+    use_resident_cell: bool,
+) -> Option<(GameFrame, bool)> {
     let (frames, stride, animated) = village::frames(art, unit)?;
     let phase = if unit.kind.actor_slot().is_some() {
         usize::from(unit.actor_frame() >> if unit.kind.native_directions() { 4 } else { 3 })
@@ -98,20 +116,34 @@ fn actor_bounds(
         0
     };
     let (index, mirrored) = unit_frame_index(unit, stride, phase, frames.len() / stride);
-    let mut frame = world_frame(if use_resident_cell {
+    let frame = world_frame(if use_resident_cell {
         art.resident_animation(frames, index, stride)?
     } else {
         *frames.get(index)?
     });
-    if mirrored {
-        frame.anchor[0] = frame.size[0] - frame.anchor[0];
-    }
-    sprite_screen_bounds(
-        frame,
-        unit.position,
-        f64::from(unit.elevation_meters),
-        camera,
-    )
+    Some((frame, mirrored))
+}
+
+/// Keep native flags over the roof, including lower side turrets. Raise
+/// ground-level flag sets to the top of the same art that draws the building.
+pub fn scene_roof_flag(art: &GameArt, building: SceneUnit, mut flag: SceneUnit) -> SceneUnit {
+    let lift = actor_frame(art, building, 0, false)
+        .zip(actor_frame(art, flag, 0, false))
+        .map_or(0.0, |((roof, _), (pole, _))| {
+            let pole_below_top = roof.anchor[1] + pole.size[1] - pole.anchor[1];
+            if pole_below_top <= roof.size[1] / 3.0 {
+                0.0
+            } else {
+                pole_below_top
+            }
+        });
+    flag.visual = flag.visual.with_roof_lift(lift);
+    flag
+}
+
+fn lifted(mut frame: GameFrame, unit: SceneUnit) -> GameFrame {
+    frame.anchor[1] += unit.visual.roof_lift().unwrap_or_default() as f32;
+    frame
 }
 
 /// Exclude packed actor phases that cannot affect visible animated pixels.
@@ -142,7 +174,7 @@ pub(super) fn frames_visible(
                 frame.anchor[0] = frame.size[0] - frame.anchor[0];
             }
             sprite_screen_bounds(
-                frame,
+                lifted(frame, unit),
                 unit.position,
                 f64::from(unit.elevation_meters),
                 camera,

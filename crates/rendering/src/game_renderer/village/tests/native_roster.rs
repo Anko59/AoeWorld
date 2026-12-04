@@ -346,3 +346,54 @@ fn shelter_flag_anchor_matches_the_top_of_the_emitted_building() {
     assert!(top.is_some());
     assert_eq!(crate::scene_building_top(&art, shelter, camera, 0), top);
 }
+
+#[wasm_bindgen_test]
+fn native_garrison_flags_stand_on_the_roof_and_share_the_building_depth() {
+    let mut art = art();
+    let frame = art.village[1][0];
+    let building_frame = GameFrame {
+        size: [220.0, 159.0],
+        anchor: [110.0, 101.0],
+        ..frame
+    };
+    let flag_frame = |anchor| GameFrame {
+        size: [24.0, 26.0],
+        anchor: [10.0, anchor],
+        ..frame
+    };
+    art.actors = vec![
+        vec![building_frame],
+        vec![flag_frame(0.0)],
+        vec![flag_frame(136.0)],
+        vec![flag_frame(95.0)],
+    ];
+    art.actor_rows = vec![1; 4];
+    let actor = |slot| unit(SceneUnitKind::imported_actor(slot, false, true).unwrap());
+    let mut building = actor(0);
+    building.visual = building.visual.with_building_size([4, 4]);
+    let camera = camera();
+    let roof = crate::scene_building_top(&art, building, camera, 0).unwrap();
+    for (slot, needs_lift) in [(1, true), (2, false), (3, false)] {
+        let mut flag = actor(slot);
+        flag.visual = flag.visual.with_selected(true);
+        let flag_top = crate::scene_building_top(&art, flag, camera, 0).unwrap();
+        let flag = crate::scene_roof_flag(&art, building, flag);
+        assert!(!flag.visual.selected());
+        assert!(!flag.visual.construction_foundation());
+        let after = crate::scene_unit_bounds(&art, flag, camera, 0).unwrap();
+        if needs_lift {
+            assert!(after[3] <= roof + 1.0, "flag pole is below the roof");
+        }
+        assert_eq!(after[1] < flag_top, needs_lift);
+        let (ground, standing): (Vec<_>, Vec<_>) =
+            world_sprite_frames(&art, &[], &[], &[building, flag], camera, 0)
+                .into_iter()
+                .filter(|&(_, _, _, id)| id == u64::from(building.id.0))
+                .partition(|(sprite, _, _, _)| sprite.pages[3] & Sprite::GROUND != 0);
+        assert_eq!(ground.len(), 1, "only the building casts a shadow");
+        assert_eq!(standing.len(), 2, "building and flag both draw");
+        assert_eq!(standing[0].2, standing[1].2, "flag shares the roof depth");
+        assert_ne!(standing[0].0.pages[3] & Sprite::OCCLUDER, 0);
+        assert_eq!(standing[1].0.pages[3] & Sprite::OCCLUDER, 0);
+    }
+}
