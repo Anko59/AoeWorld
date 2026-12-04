@@ -50,13 +50,13 @@ Items are grouped by area, with occlusion first because the owner wrote the most
    has holes". Forest soil hides units standing on it ("weird z index mixup around tree bottoms"). Follows 11-30 occlusion.
 2. **Click target attribution** DONE (#1368). "Trees intercept too many clicks". Without villagers selected, prefer units and
    buildings behind a tree. "Click target attribution is far from perfect in the whole game."
-3. **Garrison and relic flags on buildings** IN REVIEW (`client/de-building-flags`). They were "ugly and poorly placed compared to DE". Each building
+3. **Garrison and relic flags on buildings** DONE (#1369; Castle flag with real occupancy not yet filmed). They were "ugly and poorly placed compared to DE". Each building
    names its flag set in the DAT (the creatable `garrison_graphic`); the importer composes it at the DAT anchors and the world renderer
    draws it above an occupied building. The HTML overlay is gone.
 4. **Far view after reload shows sea where there is land** DONE (#1361) (sometimes).
 5. **Far-view bridges that are not straight point the wrong way** DONE (#1361).
 6. **Wall orientation broken again** DONE (#1361) (regression).
-7. **Frame rate, and far/close view transitions** IN FLIGHT (`client/frame-rate`). "Frame rate isn't ideal, transitions far view close view can
+7. **Frame rate, and far/close view transitions** IN FLIGHT (#1399: zoom-in no longer waits for terrain). "Frame rate isn't ideal, transitions far view close view can
    be difficult."
 
 ### Interface
@@ -72,15 +72,15 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 
 ### Movement, combat and economy
 
-11. **Villager pathfinding seems weaker than military** PLANNED. Owner asks whether it differs; answer from code and measure.
+11. **Villager pathfinding seems weaker than military** IN FLIGHT (`economy/villager-pathing`): same planner, but give-up counters, a 4-per-tick repick budget and dropped route waits hurt villagers. Owner asks whether it differs; answer from code and measure.
 12. **Offensive movement still routes around enemy buildings** DONE (#1363, #1377). Attack orders should path through them (11-19 ask).
-13. **Builders no longer help nearby foundations** IN FLIGHT (#1362, after #1323's 10-tile reach). "You over corrected too hard" (12-02 item 12): after a
+13. **Builders no longer help nearby foundations** DONE (#1362, after #1323's 10-tile reach). "You over corrected too hard" (12-02 item 12): after a
     foundation completes, builders must join foundations close to them.
-14. **New units have no formation or stance** IN FLIGHT (#1362). "Maybe that deserves a refactoring? Having to add units to a bunch
+14. **New units have no formation or stance** DONE (#1362: formation band and stance come from unit stats, no lists). "Maybe that deserves a refactoring? Having to add units to a bunch
     of lists is usually bad practice." Derive both from unit class data so every unit gets them.
-15. **Engagement drops in cramped places** IN FLIGHT (`combat/cramped-engagement`). With many buildings, units, trees and chokepoints, the engagement
+15. **Engagement drops in cramped places** DONE (#1392: soldiers skip houses, farms and mills while enemies are within 16 tiles). With many buildings, units, trees and chokepoints, the engagement
     rate "decreases a lot". Measure on asia-5.
-16. **Steward domains expand into unexplored land** IN FLIGHT (#1362); limit them to explored tiles.
+16. **Steward domains expand into unexplored land** DONE (#1362); limit them to explored tiles.
 17. **Units pushed onto unwalkable tiles get stuck** DONE (#1380). "When walking in formation,
     units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
     checks the tile and body footprint; a body already off the ground walks back onto the nearest walkable tile.
