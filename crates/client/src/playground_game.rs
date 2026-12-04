@@ -1,4 +1,4 @@
-use crate::camera_demand::{self, PanMotion};
+use crate::camera_demand::{self, LandscapeCover, PanMotion};
 use aoe_core::{Camera, EntityId, ScreenPoint, TileRect, WorldConfig};
 use aoe_protocol::{
     GAMEPLAY_VERSION, GameplayClientMessage, GameplayUnitState, ResumeToken, encode_gameplay_client,
@@ -63,7 +63,7 @@ pub(super) struct Client {
     connection_callbacks: Option<network::ConnectionCallbacks>,
     pub connection_id: u64,
     pub camera: Camera,
-    pub detail_preview: bool,
+    pub landscape_cover: LandscapeCover,
     pub capture: capture::Capture,
     pub config: WorldConfig,
     pub primary: Option<EntityId>,
@@ -238,25 +238,34 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         let detailed_view =
             !controls::navigation::overview_active() && !strategic::render(&mut client);
         let chunks = map::heights::settle_counts(&mut client);
+        let terrain_pending = chunks.pending != 0;
         if !detailed_view && let Some(native) = &mut client.native {
             native.suspend();
         }
-        let scene = if detailed_view && !backlogged && chunks.pending == 0 {
+        let scene = if detailed_view
+            && !backlogged
+            && !client.landscape_cover.waits_for_terrain(terrain_pending)
+        {
             #[cfg(feature = "frame-bench")]
             let _terrain = perf::Scope::stage(3);
             map::scene::prepare_frame(&client)
         } else {
             None
         };
+        let ground_missing = terrain_pending
+            && scene.as_ref().map_or_else(
+                || !client.rendered_frame.has_frame(),
+                |scene| scene.triangles.is_empty(),
+            );
         #[cfg(feature = "frame-bench")]
         if detailed_view {
             if backlogged {
                 perf::perf_mark(60);
-            } else if scene.is_none() {
+            } else if scene.is_none() || ground_missing {
                 perf::perf_mark(61);
             }
         }
-        if let Some(scene) = scene {
+        if let Some(scene) = scene.filter(|_| !ground_missing) {
             let live = client
                 .presentation
                 .live_tick(time)
@@ -400,16 +409,16 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
                 }
             }
         }
-        client.detail_preview = camera_demand::detail_preview_needed(
-            detailed_view && !client.capture.current_view && client.map_content_hash.is_some(),
-            client.detail_preview,
-            chunks.pending != 0,
-            client.rendered_frame.has_frame(),
-        );
-        if client.detail_preview {
-            strategic::preview(&client);
-        } else if detailed_view && client.capture.current_view {
-            strategic::present();
+        if detailed_view {
+            let presented = client.capture.current_view;
+            client.landscape_cover = client
+                .landscape_cover
+                .after_detail_frame(presented, ground_missing);
+            if client.landscape_cover.visible() {
+                strategic::preview(&client);
+            } else if presented {
+                strategic::present();
+            }
         }
         drop(draw);
         let ui_stage = perf::Scope::stage(5);

@@ -2,18 +2,26 @@ use super::*;
 
 #[test]
 fn detail_preview_keeps_following_the_camera_until_the_replacement_frame() {
-    assert!(!detail_preview_needed(true, false, false, true));
-    let preview = detail_preview_needed(true, false, true, true);
-    assert!(
-        preview,
-        "missing terrain starts the preview during a close pan"
+    let preview = LandscapeCover::Hidden.after_detail_frame(false, true);
+    assert_eq!(preview, LandscapeCover::MissingGround);
+    assert_eq!(preview.after_detail_frame(false, false), preview);
+    assert_eq!(
+        preview.after_detail_frame(true, false),
+        LandscapeCover::Hidden
     );
-    let preview = detail_preview_needed(true, preview, false, true);
-    assert!(
-        preview,
-        "the older detailed frame cannot finish the handoff"
-    );
-    assert!(!detail_preview_needed(false, preview, false, true));
+}
+
+#[test]
+fn only_the_overview_handoff_waits_for_all_terrain() {
+    let hidden = LandscapeCover::Hidden;
+    let overview = LandscapeCover::Overview;
+    assert!(!hidden.waits_for_terrain(true));
+    assert_eq!(hidden.after_detail_frame(false, false), hidden);
+    assert!(!LandscapeCover::MissingGround.waits_for_terrain(true));
+    assert!(overview.waits_for_terrain(true));
+    assert!(!overview.waits_for_terrain(false));
+    assert_eq!(overview.after_detail_frame(false, false), overview);
+    assert_eq!(overview.after_detail_frame(true, false), hidden);
 }
 
 #[test]

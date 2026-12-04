@@ -21,14 +21,35 @@ impl PanMotion {
     }
 }
 
-/// Keep a visible preview until the current detailed frame can replace it.
-pub(crate) fn detail_preview_needed(
-    detail_pending: bool,
-    preview_visible: bool,
-    terrain_pending: bool,
-    has_rendered_frame: bool,
-) -> bool {
-    detail_pending && (preview_visible || terrain_pending || !has_rendered_frame)
+/// Why the landscape covers the detailed renderer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LandscapeCover {
+    #[default]
+    Hidden,
+    Overview,
+    MissingGround,
+}
+
+impl LandscapeCover {
+    pub(crate) fn visible(self) -> bool {
+        self != Self::Hidden
+    }
+
+    /// An overview handoff waits for all its visible terrain requests to resolve.
+    /// An ordinary close view can paint with the ground it already has.
+    pub(crate) fn waits_for_terrain(self, pending: bool) -> bool {
+        self == Self::Overview && pending
+    }
+
+    pub(crate) fn after_detail_frame(self, presented: bool, ground_missing: bool) -> Self {
+        if presented {
+            Self::Hidden
+        } else if !self.visible() && ground_missing {
+            Self::MissingGround
+        } else {
+            self
+        }
+    }
 }
 
 pub(crate) fn contains(outer: TileRect, inner: TileRect) -> bool {

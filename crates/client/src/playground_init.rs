@@ -65,7 +65,7 @@ pub(super) async fn initialize(document: Document) -> Result<(), JsValue> {
             viewport: [1.0, 1.0],
             focus_elevation_meters: 0.0,
         },
-        detail_preview: false,
+        landscape_cover: Default::default(),
         config,
         capture: Default::default(),
         primary: None,

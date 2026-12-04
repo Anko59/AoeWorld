@@ -1,5 +1,6 @@
 //! Bounded strategic presentation shared by every renderer backend.
 use super::Client;
+use crate::camera_demand::LandscapeCover;
 use crate::strategic::{Lod, focus_zoom, lod_for_viewport};
 use aoe_core::ScreenPoint;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -45,6 +46,10 @@ pub(super) fn active(client: &Client) -> bool {
     level(client) != Lod::Sprites
 }
 
+pub(super) fn preview_blocks_pointer(client: &Client) -> bool {
+    client.landscape_cover.visible() && !active(client)
+}
+
 pub(super) fn render(client: &mut Client) -> bool {
     let level = level(client);
     if level == Lod::Sprites && client.village.far_placement {
@@ -62,6 +67,7 @@ pub(super) fn render(client: &mut Client) -> bool {
         // An unchanged strategic frame retains its already painted pixels.
         // Only the lifetime frame counter above requires an actual redraw.
         client.capture.current_view = true;
+        client.landscape_cover = LandscapeCover::Overview;
         client.rendered_frame.clear();
         true
     } else {

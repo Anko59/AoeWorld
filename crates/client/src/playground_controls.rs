@@ -170,7 +170,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
         }
         // The preview follows the camera while the previous detailed pick
         // surface may still refer to a different part of the world.
-        if client.detail_preview && event.button() != 1 {
+        if event.button() != 1 && super::strategic::preview_blocks_pointer(&client) {
             return;
         }
         if event.button() == 2 {
@@ -255,7 +255,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             super::village::construction::cancel(&mut client);
             return;
         }
-        if event.button() != 0 || client.detail_preview {
+        if event.button() != 0 || super::strategic::preview_blocks_pointer(&client) {
             client.drag = None;
             let _ = client.canvas.release_pointer_capture(event.pointer_id());
             return;
@@ -292,7 +292,7 @@ pub(super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
     let doubled = shared.clone();
     let ondouble = Closure::<dyn FnMut(PointerEvent)>::new(move |event: PointerEvent| {
         let mut client = doubled.borrow_mut();
-        if client.detail_preview {
+        if super::strategic::preview_blocks_pointer(&client) {
             return;
         }
         let target = point(&mut client, &event);

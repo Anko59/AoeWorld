@@ -1,7 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { gameAssets } from "../game-assets.js";
 import { forceWebGl } from "./backends.js";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { test } from "../../server.js";
 
 test("a complete far surface replaces the live game and returns to a complete near frame", async ({
@@ -146,6 +151,32 @@ async function openLandscapeOverview(page: Page, request: APIRequestContext) {
   return hash;
 }
 
+async function selectScout(page: Page, scene: Locator) {
+  const findScout = async () =>
+    (
+      JSON.parse((await scene.getAttribute("data-actors")) ?? "[]") as {
+        kind: string;
+        x: number;
+        y: number;
+      }[]
+    ).find((actor) => actor.kind.startsWith("Scout"));
+  await expect.poll(findScout).toBeDefined();
+  const scout = await findScout();
+  if (!scout) throw new Error("Scout missing from the detailed frame");
+  await page.mouse.click(scout.x, scout.y);
+  await expect(page.locator("#selection-name")).toContainText("Scout");
+}
+
+function moveOrders(page: Page) {
+  let moves = 0;
+  page.on("websocket", (socket) => {
+    socket.on("framesent", ({ payload }) => {
+      if (typeof payload !== "string" && payload[0] === 2) moves++;
+    });
+  });
+  return () => moves;
+}
+
 test("the ground follows the close camera while streamed chunks are withheld", async ({
   page,
   request,
@@ -202,12 +233,7 @@ test("a failed visible chunk allows detailed rendering, picking and orders", asy
   request,
 }) => {
   test.setTimeout(90_000);
-  let moves = 0;
-  page.on("websocket", (socket) => {
-    socket.on("framesent", ({ payload }) => {
-      if (typeof payload !== "string" && payload[0] === 2) moves++;
-    });
-  });
+  const moves = moveOrders(page);
   const hash = await openLandscapeOverview(page, request);
   await page.route(`**/maps/${hash}/chunks/7/8`, (route) =>
     route.fulfill({ status: 503 }),
@@ -221,19 +247,47 @@ test("a failed visible chunk allows detailed rendering, picking and orders", asy
   await expect(scene).toHaveAttribute("data-view-painted", "true");
   await expect(page.locator("#strategic-scene")).toBeHidden();
 
-  const findScout = async () =>
-    (
-      JSON.parse((await scene.getAttribute("data-actors")) ?? "[]") as {
-        kind: string;
-        x: number;
-        y: number;
-      }[]
-    ).find((actor) => actor.kind.startsWith("Scout"));
-  await expect.poll(findScout).toBeDefined();
-  const scout = await findScout();
-  if (!scout) throw new Error("Scout missing from the detailed frame");
-  await page.mouse.click(scout.x, scout.y);
-  await expect(page.locator("#selection-name")).toContainText("Scout");
+  await selectScout(page, scene);
   await page.mouse.click(700, 360, { button: "right" });
-  await expect.poll(() => moves).toBeGreaterThan(0);
+  await expect.poll(moves).toBeGreaterThan(0);
+});
+
+test("detailed ground accepts orders while neighboring terrain streams", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const moves = moveOrders(page);
+  const hash = await openLandscapeOverview(page, request);
+  const scene = page.locator("#scene");
+  const far = page.locator("#strategic-scene");
+  await page.evaluate(() => {
+    location.hash = "x=256&y=256&zoom=.85";
+  });
+  await expect(scene).toHaveAttribute("data-lod", "sprites");
+  await expect(scene).toHaveAttribute("data-chunks-pending", "0");
+  await expect(far).toBeHidden();
+
+  let releaseChunks: () => void = () => {};
+  const chunkBarrier = new Promise<void>((resolve) => {
+    releaseChunks = resolve;
+  });
+  await page.route(`**/maps/${hash}/chunks/**`, async (route) => {
+    await chunkBarrier;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await page.evaluate(() => {
+      location.hash = "x=256&y=256&zoom=.12";
+    });
+    await expect(page.locator("#minimap")).toHaveAttribute("data-zoom", "0.12");
+    await expect(scene).not.toHaveAttribute("data-chunks-pending", "0");
+    await expect(scene).toHaveAttribute("data-view-painted", "true");
+    await expect(far).toBeHidden();
+    await selectScout(page, scene);
+    await page.mouse.click(700, 360, { button: "right" });
+    await expect.poll(moves).toBeGreaterThan(0);
+  } finally {
+    releaseChunks();
+  }
 });
