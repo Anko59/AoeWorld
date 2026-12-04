@@ -144,6 +144,41 @@ fn research_state_distinguishes_automatic_enabling_from_a_manual_queue() {
 }
 
 #[test]
+fn the_starting_town_center_annex_satisfies_a_lone_native_prerequisite() {
+    let mut tech = Tech {
+        name: String::new(),
+        civ: 1,
+        requires: vec![307, -1, -1, -1, -1, -1],
+        required_count: 1,
+        cost: [aoe_assets::dat::Cost {
+            resource: -1,
+            amount: 0,
+            enabled: 0,
+        }; 3],
+        full_tech_mode: 0,
+        language_name: -1,
+        language_description: -1,
+        effect: 0,
+        kind: 0,
+        icon: -1,
+        repeatable: 1,
+        locations: vec![],
+    };
+    assert_eq!(game_pack::passive_age(&tech), Some(0));
+
+    tech.requires = vec![639, 307];
+    tech.required_count = 2;
+    assert_eq!(game_pack::passive_age(&tech), Some(0));
+
+    tech.requires = vec![20, 307];
+    assert_eq!(game_pack::passive_age(&tech), None);
+
+    tech.requires = vec![639];
+    tech.required_count = 1;
+    assert_eq!(game_pack::passive_age(&tech), None);
+}
+
+#[test]
 fn resolves_bom_labels_without_requiring_a_label_for_hidden_research() {
     let strings = strings("\u{feff}// comments\r\n123 \"Example\"\r\n789 \"Other\"");
     assert_eq!(strings.get(&123), Some(&"Example"));

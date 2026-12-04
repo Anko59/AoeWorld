@@ -12,6 +12,7 @@ mod demo;
 pub use demo::{BehaviourScene, LateGameSeat, LateGameSeeded};
 mod dropoff;
 mod farm;
+pub(crate) use farm::FarmProgress;
 #[path = "economy/fishing/mod.rs"]
 mod fishing;
 #[path = "economy/garrison/mod.rs"]
@@ -24,7 +25,7 @@ mod gathering;
 mod insertion;
 pub use garrison::GarrisonedUnit;
 pub(super) use gathering::DELIVERY_ONLY;
-pub(crate) use gathering::WorkTarget;
+pub(crate) use gathering::{HarvestProgress, WorkTarget};
 mod hash;
 mod land;
 mod limits;

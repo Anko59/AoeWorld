@@ -110,11 +110,7 @@ pub struct NativeResearch {
 
 impl NativeResearch {
     pub(super) fn upgrades(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
-        self.commands.iter().filter_map(|&(op, from, to, _, _)| {
-            (op == 3)
-                .then(|| Some((u16::try_from(from).ok()?, u16::try_from(to).ok()?)))
-                .flatten()
-        })
+        upgrade_pairs(&self.commands)
     }
 
     pub(super) fn enables(&self) -> impl Iterator<Item = u16> + '_ {
@@ -124,4 +120,15 @@ impl NativeResearch {
                 .flatten()
         })
     }
+}
+
+pub(super) fn upgrade_pairs(
+    commands: &[NativeEffectCommand],
+) -> impl Iterator<Item = (u16, u16)> + '_ {
+    commands.iter().filter_map(|&(op, from, to, _, _)| {
+        if op != 3 {
+            return None;
+        }
+        Some((u16::try_from(from).ok()?, u16::try_from(to).ok()?))
+    })
 }

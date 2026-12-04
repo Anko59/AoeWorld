@@ -166,6 +166,12 @@ impl GameWorld {
         }
         self.change_unit_census(player, Some(from), Some(to), upgraded);
         let team = self.economy.team_bonuses.get(&player);
+        let profile = self
+            .economy
+            .civilisations
+            .get(usize::from(player.0))
+            .and_then(Option::as_ref)
+            .map(|seat| &seat.rules);
         for b in self
             .economy
             .buildings
@@ -185,6 +191,12 @@ impl GameWorld {
                             / crate::training_speed_percent(b.kind, researched);
                         let total =
                             team.map_or(total, |team| team.training_ticks(to, b.kind, total));
+                        let total = profile.map_or(total, |rules| {
+                            crate::civilisation::scale_creation_time(
+                                total,
+                                rules.personal_queue_factor(b.kind, Some(to), researched),
+                            )
+                        });
                         e.progress_ticks = (u128::from(e.progress_ticks) * u128::from(total)
                             / u128::from(e.total_ticks.max(1)))
                             as u64;

@@ -1,8 +1,44 @@
-use super::{BuildingRecord, WorldSnapshot};
-use crate::{ConstructionState, ProductionKind, VILLAGE_RULES, trainable_units};
+use super::{BuildingRecord, GameWorld, WorldSnapshot};
+use crate::{BuildingKind, ConstructionState, ProductionKind, VILLAGE_RULES, trainable_units};
+use aoe_core::REFERENCE_HZ;
 use std::collections::BTreeSet;
 
+impl GameWorld {
+    pub(super) fn snapshot_buildings(&self) -> Vec<BuildingRecord> {
+        self.economy
+            .buildings
+            .values()
+            .map(|building| {
+                self.economy
+                    .queues
+                    .project(self.economy.construction.project(building))
+            })
+            .map(|building| {
+                let mut record = BuildingRecord::from(building.as_ref());
+                record.general_recruit = self.economy.generals.recruits.get(&building.id).copied();
+                record
+            })
+            .collect()
+    }
+}
+
 impl WorldSnapshot {
+    pub(super) fn farm_progress_is_valid(&self) -> bool {
+        let mut farms = self
+            .buildings
+            .iter()
+            .filter(|building| building.kind == BuildingKind::Farm);
+        self.farm_progress.len() == farms.clone().count()
+            && farms.all(|farm| {
+                self.farm_progress
+                    .get(&farm.id)
+                    .zip(farm.food_remaining)
+                    .is_some_and(|(progress, remaining)| {
+                        progress.valid_at(self.tick, REFERENCE_HZ, remaining)
+                    })
+            })
+    }
+
     pub(super) fn production_is_valid(&self) -> bool {
         let mut technologies = BTreeSet::new();
         self.buildings.iter().all(|building| {

@@ -9,7 +9,7 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 62;
+pub const WORLD_SNAPSHOT_VERSION: u16 = 68;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -19,7 +19,12 @@ pub struct WorldSnapshot {
     pub fog_disabled: bool,
     pub hp_quarters: Vec<u8>,
     pub players: Vec<PlayerEconomy>,
+    pub(crate) combat_reward_remainders: std::collections::BTreeMap<PlayerId, [u16; 4]>,
     pub(crate) civilisations: Vec<(PlayerId, crate::civilisation::CivilisationRules)>,
+    pub(crate) harvest_progress:
+        std::collections::BTreeMap<(PlayerId, u8), super::super::economy::HarvestProgress>,
+    pub(crate) farm_progress:
+        std::collections::BTreeMap<EntityId, super::super::economy::FarmProgress>,
     pub(crate) stances: Vec<super::super::diplomacy::StanceRecord>,
     pub(crate) diplomacy_history: super::super::diplomacy::History,
     pub(crate) flares: super::super::diplomacy::SavedFlares,
@@ -284,6 +289,8 @@ pub enum SnapshotError {
     Offices,
     #[error("invalid saved production queue")]
     Production,
+    #[error("invalid saved Farm progress")]
+    FarmProgress,
     #[error("the world already holds units or buildings")]
     NotEmpty,
     #[error("the snapshot does not fit this map: {0}")]

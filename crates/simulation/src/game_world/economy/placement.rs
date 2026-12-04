@@ -358,6 +358,7 @@ impl GameWorld {
                 "village near {origin:?} is partial: {short_herds} guaranteed wildlife herds unplaced"
             );
         }
+        self.grant_automatic_research(player, &mut Vec::new());
         self.remember_visible_resources();
         Ok(scout)
     }

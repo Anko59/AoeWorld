@@ -174,6 +174,7 @@ impl GameWorld {
         }
         if unit.death_tick.is_none() {
             self.record_unit_outcome(unit.id, unit.player, cause);
+            self.credit_death_refund(unit);
             self.forget_foundation_worker(unit);
             self.change_unit_census(unit.player, Some(unit.kind), None, 1);
             // The corpse stays in its bucket but no longer counts as present.

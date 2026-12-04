@@ -247,7 +247,12 @@ impl crate::GameWorld {
         };
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
         let hp = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial].map(|age| {
-            building_hp_from_base(to, self.building_age_stats(player, to, age).0, researched)
+            self.building_hp_with_research(
+                player,
+                to,
+                self.building_age_stats(player, to, age).0,
+                researched,
+            )
         });
         for &id in &ids {
             if let Some(building) = self.economy.buildings.get_mut(&id) {
@@ -263,22 +268,60 @@ impl crate::GameWorld {
 
     pub(super) fn refresh_building_hp(&mut self, player: aoe_core::PlayerId) {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let hp = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial].map(|age| {
-            crate::BUILDING_RULES.map(|rule| {
-                let base = self.building_age_stats(player, rule.kind, age).0;
-                building_hp_from_base(rule.kind, base, researched)
-            })
-        });
+        let ages = [Age::Dark, Age::Feudal, Age::Castle, Age::Imperial];
+        let hit_points = |kind, age| {
+            let base = self.building_age_stats(player, kind, age).0;
+            self.building_hp_with_research(player, kind, base, researched)
+        };
+        let hp = ages.map(|age| crate::BUILDING_RULES.map(|rule| hit_points(rule.kind, age)));
+        let imported: std::collections::BTreeMap<_, _> = self
+            .civilisation_rules(player)
+            .into_iter()
+            .flat_map(|rules| rules.imported_buildings())
+            .map(|(kind, _)| (kind, ages.map(|age| hit_points(kind, age))))
+            .collect();
         for b in self
             .economy
             .buildings
             .values_mut()
             .filter(|b| b.player == player)
         {
-            if let Some(&target) = hp[b.age as usize].get(b.kind as usize)
+            if let Some(&target) = hp[b.age as usize]
+                .get(b.kind as usize)
+                .or_else(|| imported.get(&b.kind).map(|stats| &stats[b.age as usize]))
                 && refresh_hit_points(b, target)
             {
                 self.vision.dirty_buildings.insert(b.id);
+            }
+        }
+    }
+
+    pub(super) fn refresh_native_building_hp(
+        &mut self,
+        player: aoe_core::PlayerId,
+        tech: Tech,
+        researched: TechMask,
+    ) {
+        let world = &*self;
+        let updates: Vec<_> = world
+            .native_hp_targets(player, tech)
+            .flat_map(|kind| {
+                world
+                    .player_buildings_of(player, kind)
+                    .map(move |building| {
+                        let base = world.building_age_stats(player, kind, building.age).0;
+                        (
+                            building.id,
+                            world.building_hp_with_research(player, kind, base, researched),
+                        )
+                    })
+            })
+            .collect();
+        for (id, hp) in updates {
+            if let Some(building) = self.building_mut(id)
+                && refresh_hit_points(building, hp)
+            {
+                self.vision.dirty_buildings.insert(id);
             }
         }
     }
@@ -286,17 +329,18 @@ impl crate::GameWorld {
 
 /// Preserve damage taken. Incomplete buildings gain only the share of the
 /// increase they have earned through construction.
-fn refresh_hit_points(b: &mut crate::GameBuilding, target: u16) -> bool {
-    if target <= b.max_hp {
+pub(super) fn refresh_hit_points(b: &mut crate::GameBuilding, target: u16) -> bool {
+    if target == b.max_hp {
         return false;
     }
-    let bonus = target - b.max_hp;
+    let change = i32::from(target) - i32::from(b.max_hp);
     b.max_hp = target;
-    b.hp += if b.is_complete() {
-        bonus
+    let earned = if b.is_complete() {
+        change
     } else {
-        (u64::from(bonus) * b.work_done / b.work_total.max(1)) as u16
+        (i64::from(change) * b.work_done as i64 / b.work_total.max(1) as i64) as i32
     };
+    b.hp = (i32::from(b.hp) + earned).clamp(1, i32::from(target)) as u16;
     true
 }
 

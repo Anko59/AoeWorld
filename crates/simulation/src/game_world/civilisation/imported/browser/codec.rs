@@ -250,8 +250,20 @@ impl<'a> Input<'a> {
             let from = UnitKind::from_code(input.u8()?)?;
             Some((from, input.requirement()??))
         })?;
+        let research_cost_factors = match self.u8()? {
+            0 => None,
+            1 => {
+                let bytes = self.array::<16>()?;
+                let words = bytes.as_chunks::<4>().0;
+                Some(std::array::from_fn(|index| {
+                    u32::from_le_bytes(words[index])
+                }))
+            }
+            _ => return None,
+        };
         let prices = NativePrices {
             by_target: self.keyed(512, Input::price_row)?.into_iter().collect(),
+            research_cost_factors,
         };
         Some((
             id,
@@ -392,6 +404,12 @@ impl Output {
             output.u8(kind as u8);
             output.requirement(Some(requirement));
         });
+        self.u8(u8::from(seat.prices.research_cost_factors.is_some()));
+        if let Some(factors) = seat.prices.research_cost_factors {
+            for factor in factors {
+                self.0.extend(factor.to_le_bytes());
+            }
+        }
         self.u16(seat.prices.by_target.len() as u16);
         for (&target, effects) in &seat.prices.by_target {
             let [group, kind] = match target {

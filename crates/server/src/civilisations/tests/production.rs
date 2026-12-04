@@ -46,14 +46,16 @@ fn creation_time_effects_compose_for_imported_training_sites() {
     assert_eq!(training[1].seconds, 19);
 }
 
-#[test]
-fn builder_work_rate_combines_with_native_construction_times() {
+fn builder_work_rate_catalog(annex: Option<f32>) -> Catalog {
     let mut civ = invented(1, "Northlanders", true);
     civ.passive = vec![
         (5, 118, -1, 13, 1.3),
         (5, 212, -1, 13, 1.3),
         (5, 621, -1, 101, 1.3),
     ];
+    if let Some(factor) = annex {
+        civ.passive.push((5, 621, -1, 101, factor));
+    }
     for (id, name, seconds, builder) in [
         (70, "House", 25, 118),
         (109, "Town Center", 150, 118),
@@ -84,23 +86,30 @@ fn builder_work_rate_combines_with_native_construction_times() {
             });
         }
     }
-    let catalog = Catalog::from_pack(
+    Catalog::from_pack(
         CivilisationPack {
             dat_blake3: "a".repeat(64),
             civilisations: vec![civ],
         },
         Default::default(),
     )
-    .unwrap();
-    let rules = &catalog.civs[&1].1;
-    assert_eq!(rules.building(BuildingKind::House).unwrap().seconds, 19);
-    assert_eq!(
-        rules.building(BuildingKind::TownCenter).unwrap().seconds,
-        150
-    );
-    assert_eq!(rules.building(BuildingKind::FishTrap).unwrap().seconds, 40);
-    let (_, hall) = rules.imported_buildings().next().unwrap();
-    assert_eq!(hall.baseline.seconds, 50);
+    .unwrap()
+}
+
+#[test]
+fn builder_work_rate_combines_with_native_construction_times() {
+    for (annex, town_center_seconds) in [(None, 150), (Some(0.769231), 115)] {
+        let catalog = builder_work_rate_catalog(annex);
+        let rules = &catalog.civs[&1].1;
+        assert_eq!(rules.building(BuildingKind::House).unwrap().seconds, 19);
+        assert_eq!(
+            rules.building(BuildingKind::TownCenter).unwrap().seconds,
+            town_center_seconds
+        );
+        assert_eq!(rules.building(BuildingKind::FishTrap).unwrap().seconds, 40);
+        let (_, hall) = rules.imported_buildings().next().unwrap();
+        assert_eq!(hall.baseline.seconds, 50);
+    }
 }
 
 #[test]

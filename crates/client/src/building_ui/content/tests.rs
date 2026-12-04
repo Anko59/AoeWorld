@@ -1,6 +1,20 @@
 use super::*;
+use aoe_core::{PlayerId, Seed, WorldConfig};
+use aoe_simulation::{GameWorld, civilisation::CivilisationRules};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::wasm_bindgen_test;
+
+pub(crate) fn fixture_roster(
+    owner: PlayerId,
+    seats: impl IntoIterator<Item = (PlayerId, CivilisationRules)>,
+) -> Arc<NativeBrowserContent> {
+    let mut world = GameWorld::new(WorldConfig::new(72, 72, Seed(19)).unwrap()).unwrap();
+    for (player, rules) in seats {
+        world.set_civilisation_rules(player, rules).unwrap();
+    }
+    let bytes = world.native_browser_content(owner).unwrap().encode();
+    Arc::new(NativeBrowserContent::decode(&bytes).unwrap())
+}
 
 #[wasm_bindgen_test]
 fn native_static_pose_and_pitch_cells_keep_zero_duration() {

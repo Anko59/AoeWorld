@@ -23,12 +23,22 @@ impl GameWorld {
             return Err(CivilisationError(player));
         }
         let bytes = postcard::to_allocvec(&rules).map_err(|_| CivilisationError(player))?;
+        let automatic_research = crate::TECH_RULES
+            .iter()
+            .map(|row| row.tech)
+            .chain(rules.imported_technologies().map(|(tech, _)| tech))
+            .filter(|&tech| {
+                rules.tech_available(tech)
+                    && rules.tech(tech).is_some_and(ResearchBaseline::is_automatic)
+            })
+            .collect();
         self.economy
             .civilisations
             .resize_with(self.economy.civilisations.len().max(index + 1), || None);
         self.economy.civilisations[index] = Some(SeatRules {
             rules,
             digest: *blake3::hash(&bytes).as_bytes(),
+            automatic_research,
         });
         self.refresh_team_bonuses(player);
         Ok(())
@@ -40,6 +50,14 @@ impl GameWorld {
             .get(usize::from(player.0))?
             .as_ref()
             .map(|seat| &seat.rules)
+    }
+
+    pub(in crate::game_world) fn automatic_research(&self, player: PlayerId) -> &[Tech] {
+        self.economy
+            .civilisations
+            .get(usize::from(player.0))
+            .and_then(Option::as_ref)
+            .map_or(&[], |seat| seat.automatic_research.as_slice())
     }
 
     pub(crate) fn base_unit_stats(&self, player: PlayerId, kind: UnitKind) -> &UnitCombat {
@@ -152,12 +170,16 @@ impl GameWorld {
             return (base.hp, base.los);
         }
         let (hp, los) = kind.age_stats(age);
-        let Some(base) = self.building_baseline(player, kind) else {
+        let Some(rules) = self.civilisation_rules(player) else {
+            return (hp, los);
+        };
+        let Some(base) = rules.building(kind) else {
             return (hp, los);
         };
         let (generic_hp, generic_los) = kind.age_stats(kind.rules().age);
+        let hp_delta = rules.building_age_hp_delta(kind, i64::from(hp) - i64::from(generic_hp));
         (
-            (i32::from(hp) + i32::from(base.hp) - i32::from(generic_hp)).clamp(1, 60_000) as u16,
+            (i64::from(base.hp) + hp_delta).clamp(1, 60_000) as u16,
             (i32::from(los) + i32::from(base.los) - i32::from(generic_los)).clamp(0, 64) as u8,
         )
     }

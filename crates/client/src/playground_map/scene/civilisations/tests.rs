@@ -2,11 +2,11 @@ use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
 fn roster(civ: u16) -> std::sync::Arc<aoe_simulation::civilisation::NativeBrowserContent> {
-    // One owner seat and its civilisation, with five empty imported lists.
-    let bytes = [civ, 1, 0, civ, 1, civ, 0, 0, 0, 0, 0].map(u16::to_le_bytes);
-    std::sync::Arc::new(
-        aoe_simulation::civilisation::NativeBrowserContent::decode(bytes.as_flattened()).unwrap(),
-    )
+    use aoe_core::PlayerId;
+    use aoe_simulation::civilisation::CivilisationRules;
+
+    let owner = PlayerId(0);
+    crate::building_ui::content::fixture_roster(owner, [(owner, CivilisationRules::new(civ))])
 }
 
 #[wasm_bindgen_test]

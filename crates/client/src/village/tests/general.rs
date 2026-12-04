@@ -200,20 +200,22 @@ fn site_record_uses_each_buildings_observed_age() {
 #[wasm_bindgen_test]
 fn far_buildings_use_their_owners_architecture_and_observed_age() {
     use crate::{
-        building_ui::content::replace_native_roster, game_assets::replace_civilisation_art,
+        building_ui::content::{fixture_roster, replace_native_roster},
+        game_assets::replace_civilisation_art,
     };
     use aoe_assets::catalog::civilisations::{BuildingArt, CivilisationArt};
     use aoe_core::PlayerId;
     use aoe_protocol::{Age, BuildingKind};
-    use aoe_simulation::civilisation::NativeBrowserContent;
+    use aoe_simulation::civilisation::CivilisationRules;
 
-    // Two seats and their matching civilisation records, with empty native rosters.
-    let bytes = [
-        6_u16, 2, 0, 6, 1, 28, 2, 6, 0, 0, 0, 0, 0, 28, 0, 0, 0, 0, 0,
-    ]
-    .map(u16::to_le_bytes);
-    let roster = NativeBrowserContent::decode(bytes.as_flattened()).unwrap();
-    let previous_roster = replace_native_roster(Some(std::sync::Arc::new(roster)));
+    let roster = fixture_roster(
+        PlayerId(0),
+        [
+            (PlayerId(0), CivilisationRules::new(6)),
+            (PlayerId(1), CivilisationRules::new(28)),
+        ],
+    );
+    let previous_roster = replace_native_roster(Some(roster));
     let art = CivilisationArt {
         buildings: [(6, 463, 10), (6, 464, 11), (28, 463, 20), (28, 464, 21)]
             .into_iter()

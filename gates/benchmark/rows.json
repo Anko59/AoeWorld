@@ -70,6 +70,7 @@
   {"path": "fights.first_blow_wait_ticks", "label": "ticks the first blows waited", "kind": "effect", "better": "neither"},
   {"path": "fights.kills", "label": "kills", "kind": "effect", "better": "neither", "key": true},
   {"path": "fights.losses", "label": "units and buildings lost", "kind": "effect", "better": "neither"},
+  {"path": "fights.combat_rewards", "label": "resources credited by combat rewards", "kind": "effect", "better": "neither"},
   {"path": "fights.counter_attacks", "label": "AI counter-attacks ordered after raids", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_messages", "label": "private diplomatic messages sent", "kind": "effect", "better": "neither"},
   {"path": "diplomacy_flares", "label": "allied minimap flares sent", "kind": "effect", "better": "neither"},

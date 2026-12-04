@@ -185,7 +185,17 @@ pub(crate) fn research(
     if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
     }
-    cost(p.stockpile, stock(r.cost))
+    cost(p.stockpile, stock(research_price(r, p.researched)))
+}
+
+pub(crate) fn research_price(tech: &sim::BrowserTech, researched: u128) -> sim::Stockpile {
+    super::content::native_roster()
+        .as_ref()
+        .and_then(|view| view.owner())
+        .zip(sim::Tech::from_code(tech.tech))
+        .map_or(tech.cost, |(seat, id)| {
+            seat.prices().research_price(id, researched, tech.cost)
+        })
 }
 
 pub(crate) fn training(
