@@ -139,10 +139,12 @@ impl GameWorld {
             let mut target = self.reachable_group_contact(id, &mut seen);
             if target.is_none() && self.enemy_buildings_near(bounds, player) {
                 seen.clear();
-                // With enemy soldiers about, a member leaves houses and other
-                // harmless buildings to the march's end: members peeling off
-                // to raze a town never met its defenders (roadmap 12-03 item 15).
-                let defended = self.enemy_units_near(player, tile);
+                // Keep the march past off-route homes while still travelling.
+                // A defender's blocker already qualified above. An arriving
+                // member can attack the buildings at its slot.
+                let still_travelling =
+                    (unit.moving || unit.planning) && resume.approaching_slot(unit.position);
+                let passing_defenders = still_travelling && self.enemy_units_near(player, tile);
                 for cell in look_chunks(bounds, PRESENCE_CELL_TILES) {
                     let contacts = buildings
                         .entry(cell)
@@ -150,7 +152,9 @@ impl GameWorld {
                     seen.extend(
                         contacts
                             .iter()
-                            .filter(|&&(enemy, _)| !defended || !self.harmless_building(enemy))
+                            .filter(|&&(enemy, _)| {
+                                !passing_defenders || !self.harmless_building(enemy)
+                            })
                             .filter_map(|&(enemy, goal)| sees(goal).map(|d| (true, d, enemy))),
                     );
                 }
@@ -205,6 +209,13 @@ impl GameWorld {
             .iter()
             .map(|&(_, _, enemy)| enemy)
             .find(|&enemy| enemy != first && self.attack_spot_free(id, enemy))
+            .or_else(|| {
+                contacts
+                    .iter()
+                    .map(|&(_, _, target)| target)
+                    .find(|target| self.lookup.contains_key(target))
+                    .and_then(|target| self.blocked_contact_target(id, target))
+            })
     }
 
     /// Every visible living enemy unit in `chunk`; none at all is read where

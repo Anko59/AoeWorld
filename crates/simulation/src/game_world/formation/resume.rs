@@ -20,6 +20,11 @@ impl Resume {
             empty: 0,
         }
     }
+
+    pub(crate) fn approaching_slot(&self, at: WorldPosition) -> bool {
+        use crate::game_world::movement_step::slots::squared;
+        squared(at, self.slot) > (2 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
+    }
 }
 
 impl GameWorld {

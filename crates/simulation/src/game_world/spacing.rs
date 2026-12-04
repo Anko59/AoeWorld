@@ -1,5 +1,6 @@
 //! Fallback separation and convoy spacing; movement does the primary avoidance.
 use super::{GameWorld, GameWorldError};
+use crate::game_world::combat::in_building_contact;
 use aoe_core::{ChunkCoord, EntityId, TileCoord, WorldPosition};
 
 mod cells;
@@ -56,6 +57,9 @@ impl GameWorld {
                 || self.trebuchet_anchored(&unit)
                 || self.units[index].order.is_some()
                 || self.units[index].formation.is_some()
+                || self
+                    .melee_building_assault(&unit)
+                    .is_some_and(|goal| in_building_contact(goal, unit.position))
                 || u64::from(unit.id.0) % 4 != self.tick.0 % 4
             {
                 continue;

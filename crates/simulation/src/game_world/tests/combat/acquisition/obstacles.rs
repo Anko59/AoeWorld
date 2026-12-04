@@ -68,20 +68,18 @@ fn an_obstacle_attack_yields_to_a_house_that_comes_into_sight() {
 }
 
 #[test]
-fn a_stand_ground_unit_ignores_a_wall_while_it_can_see_an_enemy_past_its_range() {
+fn a_stand_ground_unit_attacks_a_wall_in_range_with_an_enemy_in_sight() {
     let mut w = world();
     let archer = w.spawn_kind(OWN, UnitKind::Archer, at(100, 100)).unwrap();
     w.issue_stance(OWN, &[archer], CombatStance::StandGround)
         .unwrap();
     let wall = obstacle(&mut w, BuildingKind::PalisadeWall);
     let enemy = w.spawn_villager(ENEMY, at(105, 100)).unwrap();
-    advance(&mut w, 10);
-    assert!(w.unit_visible_to(OWN, enemy));
-    assert_eq!(w.unit(archer).unwrap().attack_target, None);
-    w.issue_delete(ENEMY, &[enemy]).unwrap();
     ticks_until(&mut w, 20, |w| {
         w.unit(archer).unwrap().attack_target == Some(wall)
     });
+    assert!(w.unit_visible_to(OWN, enemy));
+    assert_eq!(w.unit(archer).unwrap().position, at(100, 100));
 }
 
 #[test]

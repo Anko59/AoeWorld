@@ -1,11 +1,27 @@
-//! Melee endpoints are free circles on the target perimeter, reached via the
-//! ordinary static attack search. Ranged searches retain their range boundary.
+//! Unit contact uses free points around the target. Land melee attackers share
+//! the edge of a building, and ranged attacks keep their weapon's boundaries.
 use super::{approach::FiringArea, tick::Goal};
 use crate::game_world::movement_step::slots::{perimeter_positions, squared};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, WorldPosition};
 
 impl GameWorld {
+    pub(super) fn retains_attack_destination(
+        &self,
+        unit: crate::GameUnit,
+        attacker: super::Attacker,
+        goal: Goal,
+        destination: WorldPosition,
+    ) -> bool {
+        if self.melee_attack_positions(&unit) && !self.shares_building_contact(&unit, &goal) {
+            return attacker.goal_tile == Some(goal.centre().tile_floor())
+                && self.interaction_point_free(unit.id, destination);
+        }
+        let stats = self.unit_state_stats(&unit);
+        let (min, range) = self.native_attack_ranges(unit.player, &stats);
+        (min * min..=range * range).contains(&goal.distance_squared(destination))
+    }
+
     pub(super) fn can_strike_on_approach(
         &self,
         id: EntityId,
@@ -147,6 +163,14 @@ impl GameWorld {
         }
         if distance <= range * range {
             return true;
+        }
+        if self.shares_building_contact(&unit, &goal) {
+            return self
+                .building_contact_point(&unit, &goal, (min, range))
+                .is_some()
+                || self
+                    .firing_area_destination(&unit, &goal, min, range, FiringArea::Acquisition)
+                    .is_ok_and(|at| at.is_some());
         }
         if self.melee_attack_positions(&unit) {
             return self.melee_position_free(&unit, range, &goal);

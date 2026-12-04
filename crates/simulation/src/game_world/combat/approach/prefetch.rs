@@ -62,7 +62,7 @@ impl GameWorld {
             attacker.origin.is_some() || attacker.resume.is_some(),
         )?;
         let stats = self.unit_state_stats(&unit);
-        let (min, range) = self.native_attack_ranges(unit.player, &stats);
+        let (_, range) = self.native_attack_ranges(unit.player, &stats);
         let distance = goal.distance_squared(unit.position);
         // A fighter already in reach that is only drifting to a free slot
         // is left to the loop: telling would cost its slot test twice.
@@ -82,15 +82,9 @@ impl GameWorld {
         }
         if let Some(o) = order
             && !far
+            && self.retains_attack_destination(unit, attacker, goal, o.destination)
         {
-            let kept = if self.melee_attack_positions(&unit) {
-                attacker.goal_tile == Some(centre) && self.interaction_point_free(id, o.destination)
-            } else {
-                (min * min..=range * range).contains(&goal.distance_squared(o.destination))
-            };
-            if kept {
-                return None;
-            }
+            return None;
         }
         Some(goal)
     }

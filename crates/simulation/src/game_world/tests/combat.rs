@@ -5,6 +5,7 @@ use crate::{DamageKind, EconomyError, UNIT_COMBAT, UnitTask, damage_dealt};
 
 mod acquisition;
 mod approach;
+mod building_contact;
 mod buildings;
 mod delete;
 pub(crate) mod engage;

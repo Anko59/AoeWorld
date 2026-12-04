@@ -11,6 +11,8 @@ use std::{
 
 /// Bounds both search work and retained frontier entries, independent of map size.
 const MAX_ATTACK_SEARCH_TILES: usize = 1_024;
+/// Extra walking worth taking instead of breaking a building along the line.
+const ATTACK_DETOUR_SLACK: u64 = 6 * MELEE_RANGE_SUBUNITS as u64;
 /// Targets within this many tiles are checked for reachability on the region layer.
 const REGION_PROOF_TILES: i64 = 400;
 /// Candidate tiles proven on the region layer per search, so a target in a
@@ -57,12 +59,24 @@ pub(crate) struct AttackSearch {
     pub(crate) destination: Option<WorldPosition>,
     /// The local search hit its cap and the far fallback decided.
     pub(crate) far: bool,
-    /// Unit congestion deferred this search.
+    /// The local search proved a substantial detour over the direct approach.
+    pub(crate) detour: bool,
+    /// Unit congestion deferred this search at a unit contact.
     pub(crate) wait: Option<SearchWait>,
     /// `destination` was chosen because its spot was free: an attacker
     /// earlier in the same loop may since have taken it. Far tiles and a
     /// crowd's preferred spot are never free by design.
     pub(crate) free_spot: bool,
+}
+
+impl AttackSearch {
+    pub(crate) fn may_need_breach(&self) -> bool {
+        self.wait.is_none() && (self.detour || self.far || self.destination.is_none())
+    }
+
+    pub(super) fn may_have_short_detour(&self) -> bool {
+        self.destination.is_some()
+    }
 }
 
 impl GameWorld {
@@ -116,8 +130,17 @@ impl GameWorld {
         let stats = self.unit_state_stats(&unit);
         let (min, range) = self.native_attack_ranges(unit.player, &stats);
         let origin = unit.position.tile_floor();
-        let mut spots = self
-            .melee_attack_positions(&unit)
+        let shared = self.shares_building_contact(&unit, goal);
+        if shared && let Some(point) = self.building_contact_point(&unit, goal, (min, range)) {
+            return Ok(AttackSearch {
+                destination: Some(point),
+                far: false,
+                detour: false,
+                wait: None,
+                free_spot: false,
+            });
+        }
+        let mut spots = (!shared && self.melee_attack_positions(&unit))
             .then(|| self.melee_positions(&unit, range, goal));
         // Spots are nearest first. Only the first four free ones get the
         // cheap straight-line proof, so test them lazily: the rest are needed
@@ -136,6 +159,7 @@ impl GameWorld {
                     return Ok(AttackSearch {
                         destination: Some(at),
                         far: false,
+                        detour: false,
                         wait: None,
                         free_spot: true,
                     });
@@ -148,6 +172,7 @@ impl GameWorld {
                 return Ok(AttackSearch {
                     destination: None,
                     far: false,
+                    detour: false,
                     wait: None,
                     free_spot: false,
                 });
@@ -164,6 +189,7 @@ impl GameWorld {
                     return Ok(AttackSearch {
                         destination: Some(nearest),
                         far: false,
+                        detour: false,
                         wait: None,
                         free_spot: false,
                     });
@@ -171,6 +197,7 @@ impl GameWorld {
                 return Ok(AttackSearch {
                     destination: None,
                     far: false,
+                    detour: false,
                     wait: Some(SearchWait::Crowded),
                     free_spot: false,
                 });
@@ -205,6 +232,7 @@ impl GameWorld {
         ))]);
         let mut expanded = 0;
         let mut capped = false;
+        let detour_limit = estimate(unit.position) + ATTACK_DETOUR_SLACK;
         'search: while let Some(Reverse((_, cost, y, x))) = frontier.pop() {
             let tile = TileCoord::new(x, y);
             if reached.get(&tile_key(tile)) != Some(&cost) {
@@ -216,7 +244,7 @@ impl GameWorld {
             if distance <= range * range && distance >= min * min {
                 let destination = if let Some(points) = &melee {
                     points.iter().copied().find(|p| p.tile_floor() == tile)
-                } else if self.interaction_point_free(id, at) {
+                } else if shared || self.interaction_point_free(id, at) {
                     Some(at)
                 } else {
                     None
@@ -225,8 +253,9 @@ impl GameWorld {
                     return Ok(AttackSearch {
                         destination: Some(destination),
                         far: false,
+                        detour: cost > detour_limit,
                         wait: None,
-                        free_spot: true,
+                        free_spot: !shared,
                     });
                 }
             }
@@ -293,6 +322,7 @@ impl GameWorld {
                     FiringArea::FarApproach,
                 )?,
                 far: true,
+                detour: false,
                 wait: None,
                 free_spot: false,
             });
@@ -300,6 +330,7 @@ impl GameWorld {
         Ok(AttackSearch {
             destination: None,
             far: false,
+            detour: false,
             wait: None,
             free_spot: false,
         })
@@ -350,6 +381,7 @@ impl GameWorld {
             .max((i64::from(origin.y) - i64::from(centre.y)).abs())
             <= REGION_PROOF_TILES;
         let acquiring = mode == FiringArea::Acquisition;
+        let shared = acquiring && self.shares_building_contact(unit, goal);
         let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius()).filter(|_| {
             !kind.is_naval()
                 && (if acquiring {
@@ -371,7 +403,7 @@ impl GameWorld {
                 Ok(self.unit_step_clear(kind, from, to).unwrap_or(false)
                     && self.unit_step_clear(kind, to, from).unwrap_or(false))
             },
-            |at| !acquiring || self.interaction_point_free(unit.id, at),
+            |at| !acquiring || shared || self.interaction_point_free(unit.id, at),
             |tile| {
                 bucket.is_none_or(|bucket| {
                     !matches!(
@@ -435,6 +467,7 @@ fn pick_firing_tile(
 }
 
 mod breach;
+pub(super) mod building;
 mod prefetch;
 #[cfg(test)]
 mod tests;

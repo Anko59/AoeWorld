@@ -123,7 +123,9 @@ impl GameWorld {
         let (min, range) = self.native_attack_ranges(before.player, &stats);
         let distance = goal.distance_squared(before.position);
         // Outside reach this branch must approach regardless of endpoint space.
-        let approaching_slot = distance <= range * range && self.approaching_melee_slot(index);
+        let approaching_slot = distance <= range * range
+            && !self.shares_building_contact(&before, &goal)
+            && self.approaching_melee_slot(index);
         if distance > range * range || approaching_slot {
             self.approach(id, index, attacker, goal, now, changed);
             if !self.can_strike_on_approach(id, &goal, distance, range) {
@@ -199,7 +201,11 @@ impl GameWorld {
         self.mark_attack_approach(index);
         let order = self.units[index].order;
         if order.is_none() && self.units[index].last_movement_error.is_some() {
-            self.end_attack(id, changed);
+            if self.breach_toward(id, attacker.target, &goal, false) {
+                changed.push(id);
+            } else {
+                self.end_attack(id, changed);
+            }
             return;
         }
         // The firing-position search runs only when the repath timer expires,
@@ -225,16 +231,8 @@ impl GameWorld {
             // contacts keep their target-tile and free-slot rules: those
             // positions also determine how the crowd makes room at the front.
             let retained = order.filter(|o| {
-                if counts_as_far {
-                    return false;
-                }
-                if self.melee_attack_positions(&before) {
-                    return attacker.goal_tile == Some(centre)
-                        && self.interaction_point_free(id, o.destination);
-                }
-                let stats = self.unit_state_stats(&before);
-                let (min, range) = self.native_attack_ranges(before.player, &stats);
-                (min * min..=range * range).contains(&goal.distance_squared(o.destination))
+                !counts_as_far
+                    && self.retains_attack_destination(before, attacker, goal, o.destination)
             });
             let destination = if let Some(order) = retained {
                 Some(order.destination)
@@ -255,19 +253,13 @@ impl GameWorld {
                     }
                     return;
                 }
-                // An ordered attack breaks the enemy building in its way
-                // rather than walking round (or giving up behind) it.
-                if attacker.origin.is_none()
-                    && search
-                        .as_ref()
-                        .is_none_or(|s| s.far || s.destination.is_none())
+                // Reuse the firing search's route cost and reachability.
+                if search.as_ref().is_none_or(|s| s.may_need_breach())
                     && self.breach_toward(
                         id,
                         attacker.target,
                         &goal,
-                        search
-                            .as_ref()
-                            .is_some_and(|s| s.far && s.destination.is_some()),
+                        search.as_ref().is_some_and(|s| s.may_have_short_detour()),
                     )
                 {
                     changed.push(id);

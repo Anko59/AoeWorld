@@ -1,8 +1,4 @@
-//! An attack order whose target stands behind hostile buildings breaks the
-//! first one on the straight line, then attack-moves on to the target. The
-//! 11-19 rule for offensive orders: an enemy building on the way is a target,
-//! never a wall to walk round (attack-move groups already breach this way,
-//! `formation/orders/breach.rs`).
+//! Attack the hostile footprint that prevents a direct or short approach.
 use super::super::tick::Goal;
 use crate::game_world::formation::Resume;
 use crate::{GameWorld, MovementWaypoint};
@@ -12,57 +8,82 @@ impl GameWorld {
     /// The hostile building to break before `target` can be hit: the first on
     /// the straight line from the attacker to the target's centre, unless the
     /// attacker's weapon already reaches the target from the near side of it.
-    /// A target the attacker can still reach (a far one) is not worth a
-    /// breach when the building can be walked round in a few steps.
+    /// A local bypass can rule out a building on a route with a long detour.
     pub(in crate::game_world) fn attack_breach(
         &self,
         id: EntityId,
         target: EntityId,
         goal: &Goal,
-        reachable: bool,
+        check_short_detour: bool,
     ) -> Option<EntityId> {
         let unit = self.unit(id)?;
         if unit.kind.is_naval() || crate::unit_combat(unit.kind).attack == 0 {
             return None;
         }
         let (approach, blocker) = self.direct_blocker(unit.player, unit.position, goal.centre())?;
-        if blocker == target
-            || (reachable
-                && self.short_way_round(unit.player, unit.kind, approach, blocker, goal.centre()))
-        {
+        if blocker == target {
             return None;
         }
         let stats = self.unit_state_stats(&unit);
         let (_, range) = self.native_attack_ranges(unit.player, &stats);
         let near_side = WorldPosition::from_tile_center(approach).ok()?;
-        (goal.distance_squared(near_side) > range * range).then_some(blocker)
+        (goal.distance_squared(near_side) > range * range
+            && !(check_short_detour
+                && self.short_way_round(unit.player, unit.kind, approach, blocker, goal.centre())))
+        .then_some(blocker)
     }
 
-    /// Turns `id`'s attack on `target` into an attack on the building in the
-    /// way; the attack then resumes as an attack-move to the target's place,
-    /// or the attack-move the unit was already on. False when no building
-    /// blocks the straight line or it cannot be attacked. `reachable`: the
-    /// search found a far firing tile, so a short way round is preferred.
+    /// Acquisition rejected the contact itself. Use the blocker if it is
+    /// visible and reachable and there is no short bypass around it.
+    pub(crate) fn blocked_contact_target(
+        &self,
+        id: EntityId,
+        target: EntityId,
+    ) -> Option<EntityId> {
+        let unit = self.unit(id)?;
+        let goal = self.attack_order_goal(target, unit.player, true)?;
+        let blocker = self.attack_breach(id, target, &goal, true)?;
+        (self.target_visible_to(unit.player, blocker) && self.attack_spot_free(id, blocker))
+            .then_some(blocker)
+    }
+
+    /// Keep a pursuing soldier's stance and a march's continuation through
+    /// the breach. An explicit attack resumes toward the original target.
     pub(in crate::game_world) fn breach_toward(
         &mut self,
         id: EntityId,
         target: EntityId,
         goal: &Goal,
-        reachable: bool,
+        check_short_detour: bool,
     ) -> bool {
-        let Some(blocker) = self.attack_breach(id, target, goal, reachable) else {
+        let Some(blocker) = self.attack_breach(id, target, goal, check_short_detour) else {
             return false;
         };
         let Some(player) = self.unit(id).map(|unit| unit.player) else {
             return false;
         };
-        let destination = self.config.snap_ground_position(goal.centre());
-        let resume = self.offensive_resume(id).unwrap_or_else(|| {
-            Resume::new(destination, MovementWaypoint::individual(destination, true))
+        let attack = self
+            .combat
+            .attackers
+            .get(&id)
+            .filter(|a| a.target == target);
+        let origin = attack.and_then(|a| a.origin);
+        if origin.is_some()
+            && (!self.target_visible_to(player, blocker) || !self.attack_spot_free(id, blocker))
+        {
+            return false;
+        }
+        let resume = self.offensive_resume(id).or_else(|| {
+            origin.is_none().then(|| {
+                let at = self.config.snap_ground_position(goal.centre());
+                Resume::new(at, MovementWaypoint::individual(at, true))
+            })
         });
         // The player's queued legs stay behind the breach, as behind a repath.
         let queue = self.move_queues.remove(&id);
-        let issued = self.issue_attack(player, id, blocker).is_ok();
+        let issued = self
+            .issue_attack_in_combat_phase(player, id, blocker)
+            .is_ok();
         if let Some(queue) = queue {
             self.move_queues.insert(id, queue);
         }
@@ -70,7 +91,8 @@ impl GameWorld {
             return false;
         }
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
-            attacker.resume = Some(resume);
+            attacker.origin = origin;
+            attacker.resume = resume;
         }
         true
     }

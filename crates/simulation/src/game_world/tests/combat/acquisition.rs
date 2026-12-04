@@ -1,6 +1,7 @@
 //! Unordered armies defend their owners without a controller issuing targets.
 use super::*;
 use crate::{BuildingKind, UnitKind};
+mod house_row;
 mod obstacles;
 mod passing;
 mod sleep;
