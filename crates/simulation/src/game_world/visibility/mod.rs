@@ -2,7 +2,7 @@
 //! observer appears, dies or changes LOS, and through disc-edge diffs when it
 //! merely moves. Building memory consumes the sight flips separately. No
 //! allocation or iteration depends on map area.
-use super::{GameBuilding, GameUnit, GameWorld, UnitKind};
+use super::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
