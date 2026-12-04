@@ -246,3 +246,15 @@ fn route_failure_issuer_counts_a_queued_region_proof_once() {
         [0, 1, 0, 0, 0, 0, 0, 0, 0]
     );
 }
+
+#[test]
+fn every_failed_search_counts_its_work_by_reason_for_its_caller() {
+    let mut attribution = crate::RouteAttribution::default();
+    let at = Some(std::panic::Location::caller());
+    let (from, to) = (TileCoord::new(0, 0), TileCoord::new(10, 0));
+    // A search limit of any size, and an unreachable goal inside 1 to 4 Ki.
+    attribution.failed(UnitKind::Villager, from, to, 50_000, 2, at, None);
+    attribution.failed(UnitKind::Villager, from, to, 2_000, 0, at, None);
+    let caller = attribution.callers.values().next().unwrap();
+    assert_eq!(caller.failed_work_by_reason, [2_000, 0, 50_000, 0, 0]);
+}
