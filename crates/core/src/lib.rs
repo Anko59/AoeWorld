@@ -1,9 +1,16 @@
 //! Configuration-independent values shared by diagnostics and gameplay.
 mod bridge;
 pub use bridge::{BridgeSpan, raster_bridge_line, snap_bridge_start};
+#[cfg(test)]
+mod chat_tests;
 mod clamp;
 mod combat;
 mod diplomacy;
+mod match_chat;
+pub use match_chat::{
+    MAX_MATCH_CHAT, MAX_MATCH_CHAT_TEXT_BYTES, MatchChatAudience, MatchChatBody, MatchChatEntry,
+    MatchChatLog,
+};
 mod economy_kinds;
 pub use diplomacy::{
     DiplomacyEntry, DiplomacyLog, DiplomacyMessage, DiplomacyNotice, MAX_DIPLOMACY_LOG,

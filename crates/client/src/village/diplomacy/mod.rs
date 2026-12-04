@@ -1,10 +1,13 @@
 use super::{Client, orders};
-use aoe_core::{EntityId, PlayerId, TileCoord};
+use aoe_core::{EntityId, MatchChatEntry, PlayerId, TileCoord};
 use aoe_protocol::{
     CommandResult, DiplomacyEntry, DiplomacyMessage, DiplomacyNotice, DiplomacyView,
     DiplomaticStance, GameplayClientMessage, ResourceKind,
 };
 use wasm_bindgen::prelude::*;
+
+mod chat;
+pub(in super::super) use chat::install as install_chat;
 
 #[wasm_bindgen(inline_js = "
 export function update_diplomacy(info, names, markets) { window.aoeDiplomacy?.update(info, names, markets); }
@@ -26,7 +29,9 @@ pub(super) struct Diplomacy {
     relations: Vec<(PlayerId, DiplomaticStance)>,
     market: Option<EntityId>,
     pending: Option<u64>,
+    pending_chat: Option<u64>,
     log: Vec<DiplomacyEntry>,
+    chat: Option<Vec<MatchChatEntry>>,
 }
 
 pub(super) fn attackable(client: &Client, player: PlayerId) -> bool {
@@ -133,6 +138,10 @@ pub(crate) fn sync(client: &mut Client, view: DiplomacyView) {
         client.village.diplomacy.log = view.log;
         diplomacy_log(&log);
     }
+    if client.village.diplomacy.chat.as_ref() != Some(&view.chat) {
+        chat::update(&view.chat);
+        client.village.diplomacy.chat = Some(view.chat);
+    }
 }
 
 pub(crate) fn clear() {
@@ -140,6 +149,7 @@ pub(crate) fn clear() {
     scoreboard(&[]);
     diplomacy_log(&js_sys::Array::new());
     allied_flares(&[], false);
+    chat::update(&[]);
 }
 
 pub(in super::super) fn signal(client: &mut Client, [x, y]: [f64; 2]) {
@@ -151,6 +161,10 @@ pub(in super::super) fn signal(client: &mut Client, [x, y]: [f64; 2]) {
 }
 
 pub(crate) fn acknowledge(client: &mut Client, sequence: u64, result: CommandResult) {
+    if client.village.diplomacy.pending_chat == Some(sequence) {
+        client.village.diplomacy.pending_chat = None;
+        chat::match_chat_result(result == CommandResult::Accepted);
+    }
     if client.village.diplomacy.pending == Some(sequence) {
         client.village.diplomacy.pending = None;
         diplomacy_result(result == CommandResult::Accepted);

@@ -134,6 +134,7 @@ export async function ownersFixture(page: Page, awayFromPlace = 0) {
           0,
           0,
           0, // Allied flares.
+          0, // Match chat.
         ]),
       );
     });

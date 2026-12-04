@@ -69,3 +69,112 @@ async fn viewer_receives_a_name_and_only_their_own_allies_market_positions() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn ai_resubscription_clears_a_withdrawn_offer_but_keeps_its_chat_history() {
+    let service = super::super::GameplayService::diplomacy_demo(Seed(7), false).unwrap();
+    let human = PlayerId(0);
+    let ai = PlayerId(1);
+    service
+        .world
+        .write()
+        .await
+        .offer_alliance(human, ai)
+        .unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
+    let (session, _) = service
+        .join_slot(service.slots[1].token, sender)
+        .await
+        .unwrap();
+    let region = aoe_core::TileRect::from_xywh(0, 0, 256, 256);
+    service.subscribe(session, 1, region, true).await;
+    let mut diplomacy = None;
+    while let Ok(message) = receiver.try_recv() {
+        if let GameplayServerMessage::Diplomacy(view) = message {
+            diplomacy = Some(view);
+        }
+    }
+    assert_eq!(diplomacy.unwrap().seats[0].offer, AllianceOffer::Received);
+
+    service
+        .world
+        .write()
+        .await
+        .set_diplomatic_stance(human, ai, DiplomaticStance::Neutral)
+        .unwrap();
+    service.subscribe(session, 2, region, true).await;
+    while let Ok(message) = receiver.try_recv() {
+        if let GameplayServerMessage::Diplomacy(view) = message {
+            assert_eq!(view.revision, 2);
+            assert_eq!(view.viewer, ai);
+            assert!(view.seats.is_empty());
+            assert_eq!(view.log.len(), 1);
+            assert_eq!(
+                view.log[0].message,
+                aoe_protocol::DiplomacyMessage::Notice(
+                    aoe_protocol::DiplomacyNotice::AllianceOffered
+                )
+            );
+            return;
+        }
+    }
+    panic!("AI retained the withdrawn alliance offer");
+}
+
+#[tokio::test]
+async fn a_private_chat_frame_reaches_only_the_authenticated_sender_and_addressee() {
+    use super::super::{GameplayService, PendingAction, SlotSetup};
+    use aoe_core::{MatchChatAudience, MatchChatBody, WorldPosition};
+
+    let (mut world, starts) = GameWorld::diplomacy_demo(Seed(7)).unwrap();
+    let outsider = PlayerId(2);
+    world
+        .place_town_center(outsider, TileCoord::new(120, 60))
+        .unwrap();
+    let outsider_start = world
+        .spawn_militia(
+            outsider,
+            WorldPosition::from_tile_center(TileCoord::new(125, 60)).unwrap(),
+        )
+        .unwrap();
+    let slots = starts
+        .into_iter()
+        .chain([outsider_start])
+        .enumerate()
+        .map(|(index, primary_unit_id)| SlotSetup {
+            player: PlayerId(index as u16),
+            primary_unit_id,
+            human: true,
+        })
+        .collect();
+    let service = GameplayService::from_world_slots(world, slots, None, None);
+    let mut world = service.world.write().await;
+    let sender = PlayerId(0);
+    let recipient = PlayerId(1);
+    world
+        .set_diplomatic_stance(sender, outsider, DiplomaticStance::Ally)
+        .unwrap();
+    let result = super::super::commands::apply(
+        &mut world,
+        sender,
+        PendingAction::MatchChat {
+            audience: MatchChatAudience::Private(recipient),
+            body: MatchChatBody::Text("Parley at the bridge".into()),
+        },
+    );
+    assert_eq!(result, aoe_protocol::CommandResult::Accepted);
+    let for_seat = |seat| view(&world, &service.slots, seat, 4, false, None).unwrap();
+    let sender_view = for_seat(sender);
+    let recipient_view = for_seat(recipient);
+    assert_eq!(sender_view.chat, recipient_view.chat);
+    assert_eq!(sender_view.chat[0].from, sender);
+    assert_eq!(
+        sender_view.chat[0].audience,
+        MatchChatAudience::Private(recipient)
+    );
+    assert!(for_seat(outsider).chat.is_empty());
+    let ai_view = view(&world, &service.slots, recipient, 4, true, None).unwrap();
+    assert_eq!(ai_view.chat, recipient_view.chat);
+    aoe_protocol::encode_gameplay_server(&GameplayServerMessage::Diplomacy(recipient_view))
+        .unwrap();
+}

@@ -286,6 +286,8 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         0, // diplomacy message ID
         0, // diplomacy logs
         0, // active allied flares
+        0, // latest chat message ID
+        0, // chat transcripts by viewer
         0, // AI seats eligible to surrender
         0, // surrender candidates
         0, // surrendered seats
