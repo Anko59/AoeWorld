@@ -35,6 +35,7 @@ fn fished(watched: bool) -> (u32, u64) {
         })
         .expect("a ship beside the fish");
     world.issue_gather(PlayerId(0), ship, node.id).unwrap();
+    world.set_unwatched_trips(true);
     world.set_human_seats(&[PlayerId(1)]);
     let (side, far) = (world.config().width_tiles, 100_000);
     let region = if watched {

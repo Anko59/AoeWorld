@@ -96,6 +96,7 @@ fn civilisation_thumbnails_share_the_first_standing_frame_and_its_scale() {
                 open: None,
                 construction: None,
                 death: None,
+                garrison: None,
                 rubble: None,
                 damaged: Vec::new(),
             })
