@@ -28,10 +28,12 @@ pub(crate) struct RemoteTrip {
 }
 
 impl GameWorld {
-    /// On by default. Off, an unwatched gatherer walks its trips as a
-    /// watched one does: the work sleep oracle compares exact runs only.
+    /// Off by default: on CI's middle and late stages trips delivered 32%
+    /// and 57% less than walking (#1382), against a few percent in quiet
+    /// scenes. Off, an unwatched gatherer walks its trips as a watched one
+    /// does; the plausibility tests turn trips on.
     pub fn set_unwatched_trips(&mut self, enabled: bool) {
-        self.economy.no_trips = !enabled;
+        self.economy.trips = enabled;
     }
 
     /// Runs the trips of an unwatched gatherer on its visit. False: it takes
@@ -41,7 +43,7 @@ impl GameWorld {
         id: EntityId,
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
     ) -> bool {
-        if self.vision.human_seats.is_empty() || self.economy.no_sleep || self.economy.no_trips {
+        if self.vision.human_seats.is_empty() || self.economy.no_sleep || !self.economy.trips {
             return false;
         }
         let (Some(&index), Some(task)) = (self.lookup.get(&id), self.economy.gatherers.get(&id))
