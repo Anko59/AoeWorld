@@ -28,12 +28,10 @@ pub(crate) struct RemoteTrip {
 }
 
 impl GameWorld {
-    /// Off by default: on CI's middle and late stages trips delivered 32%
-    /// and 57% less than walking (#1382), against a few percent in quiet
-    /// scenes. Off, an unwatched gatherer walks its trips as a watched one
-    /// does; the plausibility tests turn trips on.
+    /// On by default. Off, an unwatched gatherer walks its trips as a
+    /// watched one does: the work sleep oracle compares exact runs only.
     pub fn set_unwatched_trips(&mut self, enabled: bool) {
-        self.economy.trips = enabled;
+        self.economy.no_trips = !enabled;
     }
 
     /// Runs the trips of an unwatched gatherer on its visit. False: it takes
@@ -43,7 +41,7 @@ impl GameWorld {
         id: EntityId,
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
     ) -> bool {
-        if self.vision.human_seats.is_empty() || self.economy.no_sleep || !self.economy.trips {
+        if self.vision.human_seats.is_empty() || self.economy.no_sleep || self.economy.no_trips {
             return false;
         }
         let (Some(&index), Some(task)) = (self.lookup.get(&id), self.economy.gatherers.get(&id))
@@ -66,9 +64,24 @@ impl GameWorld {
     }
 
     /// Nothing the trips were timed with has changed, and no person looks.
+    /// A push by a passer-by moves a worker a little (spacing): it keeps its
+    /// trip while it stays within a tile of where the trip began. Comparing
+    /// the whole record ended 990 of 1,007 trips in a busy camp, each one
+    /// postponing its load by a whole trip (CI on #1382: -57% delivered).
     fn trip_holds(&self, index: usize, task: &GatherTask, trip: &RemoteTrip) -> bool {
         let stored = &self.units[index];
-        stored.state == trip.unit
+        let (now, then) = (&stored.state, &trip.unit);
+        let (at, began) = (now.position.tile_floor(), then.position.tile_floor());
+        now.player == then.player
+            && now.kind == then.kind
+            && now.task == then.task
+            && now.hp >= then.hp
+            && now.carried == then.carried
+            && now.attack_target.is_none()
+            && !now.moving
+            && !now.planning
+            && (at.x - began.x).abs() <= 1
+            && (at.y - began.y).abs() <= 1
             && stored.order.is_none()
             && !self.watched_tile(stored.state.position.tile_floor())
             && self
