@@ -27,7 +27,10 @@ impl GameWorld {
     ) {
         if goal == CivicGoal::Watchtower {
             if let Some(site) = self.outpost_site(office, at) {
-                if let Some(outpost) = self.building_at(site).and_then(|id| self.building(id)) {
+                if let Some(outpost) = self
+                    .building_at_for(office.player, site)
+                    .and_then(|id| self.building(id))
+                {
                     report.progress = u32::from(outpost.progress_permille());
                     if outpost.is_complete() {
                         self.survey_intelligence(
@@ -60,7 +63,7 @@ impl GameWorld {
             .chain(std::iter::once(at))
             .chain(nearby(at));
         if let Some(existing) = candidates.clone().find(|&tile| {
-            self.building_at_tile(tile)
+            self.building_at_for(office.player, tile)
                 .and_then(|id| self.economy.buildings.get(&id))
                 .is_some_and(|building| {
                     building.player == office.player

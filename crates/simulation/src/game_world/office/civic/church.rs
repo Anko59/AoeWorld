@@ -47,7 +47,7 @@ impl GameWorld {
     ) {
         let player = office.player;
         let selected = self
-            .building_at(intent.at)
+            .building_at_for(player, intent.at)
             .and_then(|id| self.building(id))
             .filter(|site| {
                 site.player == player && site.hp > 0 && site.kind == BuildingKind::Monastery
