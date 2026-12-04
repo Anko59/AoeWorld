@@ -30,6 +30,7 @@ impl GameWorld {
                 && !v.planning
                 && v.attack_target.is_none()
                 && !v.auto_scout
+                && !self.civic_scout_stays_clear(&v)
             {
                 self.claim_general_unit(id, v);
             }

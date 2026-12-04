@@ -46,7 +46,7 @@ pub(in crate::game_world) struct RelicOrder {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Relics {
-    pub(super) ground: BTreeMap<EntityId, WorldPosition>,
+    pub(super) ground: super::ground::GroundRelics,
     pub(super) carriers: BTreeMap<EntityId, EntityId>,
     pub(super) stored: BTreeMap<EntityId, MonasteryStore>,
     pub(in crate::game_world) orders: BTreeMap<EntityId, RelicOrder>,

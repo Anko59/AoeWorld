@@ -23,6 +23,7 @@ impl GameWorld {
                     && !u.moving
                     && !u.planning
                     && autonomous_kind(u.kind)
+                    && !self.civic_scout_stays_clear(u)
                     && !self.embarked(u.id)
             }) else {
                 continue;

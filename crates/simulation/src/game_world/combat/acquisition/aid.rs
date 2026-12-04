@@ -70,7 +70,7 @@ impl GameWorld {
         let mut tiles = IdleByTile::new();
         for &id in self.chunks.get(&chunk).into_iter().flatten() {
             let unit = &self.units[self.lookup[&id]].state;
-            if available(unit) && !self.embarked(id) {
+            if available(unit) && !self.embarked(id) && !self.civic_scout_stays_clear(unit) {
                 let at = unit.position.tile_floor();
                 tiles.entry((at.y, at.x)).or_default().push(id);
             }

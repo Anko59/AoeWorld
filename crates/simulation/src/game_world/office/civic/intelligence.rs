@@ -9,6 +9,14 @@ pub(super) fn scout(unit: &crate::GameUnit) -> bool {
 }
 
 impl GameWorld {
+    pub(in crate::game_world) fn civic_scout_stays_clear(&self, unit: &crate::GameUnit) -> bool {
+        scout(unit)
+            && self
+                .office_held_by(OfficeRank::Outrider, unit.id)
+                .is_some_and(|office| office.intent(self.tick.0).is_some())
+            && self.offensive_continuation(unit.id).is_none()
+    }
+
     pub(super) fn plan_watch(
         &self,
         office: &Office,
@@ -21,43 +29,118 @@ impl GameWorld {
             if let Some(site) = self.outpost_site(office, at) {
                 if let Some(outpost) = self.building_at(site).and_then(|id| self.building(id)) {
                     report.progress = u32::from(outpost.progress_permille());
+                    if outpost.is_complete() {
+                        self.survey_intelligence(
+                            office,
+                            center(outpost.footprint),
+                            self.team_building_sight(outpost.player, outpost.kind, outpost.los),
+                            report,
+                        );
+                        return;
+                    }
                 } else {
                     actions.push(Action::Build(BuildingKind::Outpost, site));
                 }
             }
         }
-        self.observe_contacts(office.player, at, report);
+        Self::retain_watch_report(office, report);
     }
 
     pub(super) fn outpost_site(&self, office: &Office, at: TileCoord) -> Option<TileCoord> {
-        let crossing = office.territory.province.and_then(|id| {
-            self.economy
-                .provinces
-                .crossings(id)
-                .iter()
-                .map(|&(_, crossing)| crossing.from)
-                .filter(|&tile| distance(tile, at) <= 48 * 48)
-                .min_by_key(|&tile| (distance(tile, at), tile))
-        });
-        // Watch from beside the crossing so the outpost does not block the route.
-        let nearby = crossing.into_iter().flat_map(|tile| {
-            [(2, 0), (0, 2), (-2, 0), (0, -2)].map(|(x, y)| TileCoord::new(tile.x + x, tile.y + y))
-        });
-        nearby.chain(std::iter::once(at)).find(|&tile| {
-            if self.visibility(office.player, tile) == TileVisibility::Unexplored
-                || !self
+        let crossing = self.watch_crossing(office, at);
+        let nearby = |tile: TileCoord| {
+            [2, 3].into_iter().flat_map(move |step| {
+                [(step, 0), (0, step), (-step, 0), (0, -step)]
+                    .map(|(x, y)| TileCoord::new(tile.x + x, tile.y + y))
+            })
+        };
+        let around_crossing = crossing.into_iter().flat_map(nearby);
+        let candidates = around_crossing
+            .clone()
+            .chain(std::iter::once(at))
+            .chain(nearby(at));
+        if let Some(existing) = candidates.clone().find(|&tile| {
+            self.building_at_tile(tile)
+                .and_then(|id| self.economy.buildings.get(&id))
+                .is_some_and(|building| {
+                    building.player == office.player
+                        && building.kind == BuildingKind::Outpost
+                        && building.hp > 0
+                })
+        }) {
+            return Some(existing);
+        }
+        let legal = |&tile: &TileCoord| {
+            self.visibility(office.player, tile) != TileVisibility::Unexplored
+                && self
                     .economy
                     .provinces
                     .contains(office.territory.province, tile)
-            {
-                return false;
-            }
-            if let Some(building) = self.building_at(tile).and_then(|id| self.building(id)) {
-                building.player == office.player && building.kind == BuildingKind::Outpost
-            } else {
-                self.tile_passable(tile)
-            }
-        })
+                && self
+                    .validate_building_placement(office.player, BuildingKind::Outpost, tile)
+                    .is_ok()
+        };
+        let preferred = |&tile: &TileCoord| self.outpost_position_score(tile, at);
+        // The structure stays beside a crossing so units can keep using it.
+        around_crossing
+            .filter(legal)
+            .max_by_key(preferred)
+            .or_else(|| legal(&at).then_some(at))
+            .or_else(|| nearby(at).filter(legal).max_by_key(preferred))
+    }
+
+    fn outpost_position_score(
+        &self,
+        tile: TileCoord,
+        requested: TileCoord,
+    ) -> (
+        usize,
+        i16,
+        std::cmp::Reverse<u64>,
+        std::cmp::Reverse<TileCoord>,
+    ) {
+        let roads = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+            .into_iter()
+            .filter(|(dx, dy)| {
+                let neighbor = TileCoord::new(tile.x + dx, tile.y + dy);
+                self.building_at_tile(neighbor)
+                    .and_then(|id| self.economy.buildings.get(&id))
+                    .is_some_and(|site| {
+                        matches!(site.kind, BuildingKind::Road | BuildingKind::Bridge)
+                            && site.is_complete()
+                    })
+            })
+            .count();
+        let height = if let crate::terrain::Terrain::Map { generator, .. } = &self.terrain {
+            generator
+                .walk_at_with_cancel(tile, &|| false)
+                .ok()
+                .flatten()
+                .map_or(0, |cell| cell.game_height_level)
+        } else {
+            0
+        };
+        (
+            roads,
+            height,
+            std::cmp::Reverse(distance(tile, requested)),
+            std::cmp::Reverse(tile),
+        )
+    }
+
+    fn watch_crossing(&self, office: &Office, at: TileCoord) -> Option<TileCoord> {
+        let province = office.territory.province?;
+        self.economy
+            .provinces
+            .crossings(province)
+            .iter()
+            .map(|&(_, crossing)| crossing.from)
+            .filter(|&tile| {
+                distance(tile, at) <= 48 * 48
+                    && self.visibility(office.player, tile) != TileVisibility::Unexplored
+                    && self.tile_passable(tile)
+            })
+            .min_by_key(|&tile| (distance(tile, at), tile))
     }
 
     pub(super) fn plan_outrider(
@@ -74,7 +157,7 @@ impl GameWorld {
             .and_then(|id| self.unit(id))
             .filter(|unit| unit.player == player && unit.hp > 0 && scout(unit))
         else {
-            report.alert = Some(OfficeAlert::HolderLost);
+            report.set_alert(Some(OfficeAlert::HolderLost));
             return;
         };
         report.include(unit);
@@ -83,7 +166,8 @@ impl GameWorld {
         if let Some(hit) = unit.last_hit
             && now.saturating_sub(hit.tick.0) < u64::from(self.config.tick_hz)
         {
-            report.alert = Some(OfficeAlert::Attacked);
+            Self::retain_watch_report(office, report);
+            report.set_alert(Some(OfficeAlert::Attacked));
             if self.civic_can_retreat(player, unit.id)
                 && let Some(away) = self.scout_retreat(office, here, hit)
             {
@@ -92,12 +176,21 @@ impl GameWorld {
             return;
         }
         let hz = u64::from(self.config.tick_hz);
-        if (now + u64::from(unit.id.0)).is_multiple_of(hz) {
-            self.observe_contacts(player, here, report);
+        if (now + u64::from(unit.id.0)).is_multiple_of(hz)
+            && let Some((_, at, sight)) = self.unit_observer(&unit)
+        {
+            self.survey_intelligence(office, at, sight, report);
+        } else {
+            Self::retain_watch_report(office, report);
         }
         if unit.moving || unit.task != UnitTask::Idle {
             return;
         }
+        let at = if goal == CivicGoal::Watch {
+            self.watch_crossing(office, at).unwrap_or(at)
+        } else {
+            at
+        };
         if goal == CivicGoal::Scout
             && let Some(province) = office.territory.province
         {
@@ -131,6 +224,16 @@ impl GameWorld {
             }
         } else {
             report.progress = 1_000;
+        }
+    }
+
+    fn retain_watch_report(office: &Office, report: &mut OfficeReport) {
+        if let Some(previous) = office
+            .last_report
+            .as_ref()
+            .and_then(OfficeReport::intelligence)
+        {
+            report.set_intelligence(previous.clone());
         }
     }
 
