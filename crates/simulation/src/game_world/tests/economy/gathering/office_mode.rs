@@ -11,8 +11,9 @@ const VILLAGERS: i32 = 20;
 
 /// Wood banked and return routes asked for in `ticks` with the forest `distance`
 /// tiles east of the Town Center; a person at seat 1 looks at the camp when
-/// `watched`, else far away.
-fn camp(distance: i32, watched: bool, ticks: u32) -> (u32, u64) {
+/// `watched`, else far away. With `research_every`, the player's researched
+/// technologies change that often (ticks), as an AI's do in a late game.
+fn camp(distance: i32, watched: bool, ticks: u32, research_every: u32) -> (u32, u64) {
     let mut w = wide_world();
     let player = PlayerId(0);
     w.set_fog_disabled(true);
@@ -52,7 +53,13 @@ fn camp(distance: i32, watched: bool, ticks: u32) -> (u32, u64) {
         unit_zoom: true,
     }]);
     let before = w.gather_work().return_routes;
-    for _ in 0..ticks {
+    for tick in 0..ticks {
+        if research_every > 0 && tick % research_every == 0 {
+            // Loom changes nothing a woodcutter's trip is timed with.
+            // `complete_research` wakes the player's gatherers the same way.
+            w.economy.players.get_mut(&player).unwrap().researched ^= crate::Tech::Loom.bit();
+            w.wake_player_gatherers(player);
+        }
         w.advance();
     }
     let wood = w.player_economy(player).unwrap().stockpile.wood;
@@ -62,8 +69,8 @@ fn camp(distance: i32, watched: bool, ticks: u32) -> (u32, u64) {
 #[test]
 fn an_unwatched_camp_banks_the_watched_wood_within_fifteen_percent() {
     for distance in [4, 8, 16] {
-        let (watched, _) = camp(distance, true, 6_000);
-        let (unwatched, _) = camp(distance, false, 6_000);
+        let (watched, _) = camp(distance, true, 6_000, 0);
+        let (unwatched, _) = camp(distance, false, 6_000, 0);
         assert!(
             watched > 0,
             "{distance} tiles: the watched camp banked nothing"
@@ -79,8 +86,8 @@ fn an_unwatched_camp_banks_the_watched_wood_within_fifteen_percent() {
 
 #[test]
 fn an_unwatched_woodcutter_asks_for_no_route_once_its_trips_are_banked() {
-    let (_, watched) = camp(8, true, 6_000);
-    let (_, unwatched) = camp(8, false, 6_000);
+    let (_, watched) = camp(8, true, 6_000, 0);
+    let (_, unwatched) = camp(8, false, 6_000, 0);
     assert!(
         watched > 2 * VILLAGERS as u64,
         "watched return routes: {watched}"
@@ -88,5 +95,20 @@ fn an_unwatched_woodcutter_asks_for_no_route_once_its_trips_are_banked() {
     assert!(
         unwatched <= VILLAGERS as u64,
         "return routes: unwatched {unwatched} against watched {watched}"
+    );
+}
+
+/// A late game's AI finishes a technology every few seconds. A trip only
+/// banks when it is due, so a technology that ended every trip begun before
+/// it (B2a, #1382) left most trips unbanked: CI's late stage lost 57%.
+#[test]
+fn an_unwatched_camp_keeps_its_trips_while_the_player_researches() {
+    let (watched, _) = camp(8, true, 6_000, 200);
+    let (unwatched, _) = camp(8, false, 6_000, 200);
+    let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
+    assert!(
+        gap.abs() <= 0.15,
+        "unwatched {unwatched} against watched {watched} ({:+.1}%)",
+        gap * 100.0
     );
 }

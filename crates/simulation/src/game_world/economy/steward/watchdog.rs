@@ -209,7 +209,10 @@ impl GameWorld {
                 || unit.planning
                 || gather.is_some()
                 || build.is_some();
-            if !busy {
+            // An unwatched gatherer on its trips banks loads without moving
+            // or carrying (`gathering/remote.rs`): that is progress.
+            let on_trip = gather.is_some_and(|task| task.remote.is_some());
+            if !busy || on_trip {
                 // Starting a job after long idle deserves a full interval.
                 (entry.since, entry.stalled) = (now, false);
             }
