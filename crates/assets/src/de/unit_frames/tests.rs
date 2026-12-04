@@ -20,6 +20,44 @@ fn delta_offsets_crop_union_and_player_weights_follow_draw_order() {
 }
 
 #[test]
+fn translucent_collapse_dust_blends_over_walls_and_preserves_owner_coverage() {
+    let mut wall = Planes::blank(3, 1, 0, 0);
+    wall.color[..8].copy_from_slice(&[40, 80, 120, 255, 40, 80, 120, 255]);
+    wall.player[4..8].copy_from_slice(&[4, 0, 0, 128]);
+    wall.shadow[11] = 100;
+    let mut smoke = Planes::blank(3, 1, 0, 0);
+    let dust = [240, 228, 216, 64];
+    for pixel in smoke.color.as_chunks_mut::<4>().0 {
+        *pixel = dust;
+    }
+
+    let out = merge(&[wall.clone(), smoke]).unwrap();
+    assert_eq!(&out.color[..4], &[90, 117, 144, 255]);
+    assert_eq!(&out.color[8..], &dust);
+    assert_eq!(out.shadow[11], 100);
+    assert_eq!(&out.player[4..8], &[4, 0, 0, 96]);
+
+    for team in [[24, 164, 220], [220, 40, 12]] {
+        let body = crate::pack::blend_player([40, 80, 120, 255], 4, 128, team);
+        let expected = body[..3].iter().zip(dust).map(|(&wall, dust)| {
+            ((u32::from(dust) * 64 + u32::from(wall) * 191 + 127) / 255) as u8
+        });
+        let actual = crate::pack::blend_player(
+            out.color[4..8].try_into().unwrap(),
+            out.player[4],
+            out.player[7],
+            team,
+        );
+        assert_eq!(actual[3], 255);
+        assert!(
+            expected
+                .zip(actual)
+                .all(|(expected, actual)| expected.abs_diff(actual) <= 1)
+        );
+    }
+}
+
+#[test]
 fn the_generic_decoder_preserves_every_native_cell_anchor_and_plane() {
     use crate::sld::{Frame, Layer};
     for count in [481, 721, 960] {

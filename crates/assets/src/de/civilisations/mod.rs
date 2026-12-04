@@ -176,7 +176,8 @@ pub fn import(
     let mut selected = Vec::new();
     let mut sprites = Vec::new();
     let mut hasher = blake3::Hasher::new();
-    hasher.update(b"local streamed civilisation art and architecture, consecutive SLD deltas\0");
+    hasher
+        .update(b"local streamed civilisation art and architecture, SLD deltas and source-over\0");
     hasher.update(dat_blake3.as_bytes());
     for (id, samples) in needed {
         if let Some(resolved) = source.resolve(id, samples, assemblies.roots(id))? {

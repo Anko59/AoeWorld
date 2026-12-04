@@ -194,6 +194,9 @@ drawn layers and anchors move with the crop; the player plane stores a 0-7 ramp
 from the colour layer's luma for every nonzero mask, with the mask value as alpha
 to weight the blend. The trial's player plane uses the same ramp with alpha 255;
 the client and DE previews share the blend calculation.
+When a DAT graphic includes a DDS particle layer, the importer blends it over
+the SLD colour and player coverage. Translucent dust leaves the walls behind
+it visible and keeps the separate shadow plane.
 DE terrain, resources and trees now use the generic DAT environment pass. All 85
 DDS textures retain their native levels and separate view levels in streamed
 cells. Farms use the same terrain directory and bounded residency; the old

@@ -260,7 +260,7 @@ fn layer(
     Ok((Some(decoded), end))
 }
 
-/// Copies a 4x4 block from the last full layer, in canvas coordinates.
+/// Copies a 4x4 block from the preceding decoded layer, in canvas coordinates.
 fn copy_block(
     pixels: &mut [[u8; 4]],
     rect: &Rect,
