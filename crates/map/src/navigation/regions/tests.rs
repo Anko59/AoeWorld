@@ -409,6 +409,8 @@ mod churn;
 
 #[path = "tests/edges.rs"]
 mod edges;
+#[path = "tests/gate_access.rs"]
+mod gate_access;
 
 #[path = "tests/gated_bulk.rs"]
 mod gated_bulk;
