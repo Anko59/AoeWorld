@@ -60,11 +60,17 @@ fn count_flags(binary: &Path) -> Vec<String> {
 /// early stage fits the job's 40 minutes beside the rest of CI; the others report native numbers.
 pub(super) const COUNTED_STAGES: &[&str] = &["stage-early"];
 
-/// Whether `run` counts instructions: every run but a stage outside `COUNTED_STAGES`.
+/// Whether `run` counts instructions: every run but a stage outside `COUNTED_STAGES` that nobody
+/// asked to count.
 pub(super) fn counts(run: &Run) -> bool {
     run.stage
         .as_ref()
-        .is_none_or(|stage| COUNTED_STAGES.contains(&stage.scenario.as_str()))
+        .is_none_or(|stage| stage.asked || COUNTED_STAGES.contains(&stage.scenario.as_str()))
+}
+
+/// Whether `run`'s builds carry line tables, which phases need (`profile`): a stage asked for.
+fn line_tables(run: &Run) -> bool {
+    run.stage.as_ref().is_some_and(|stage| stage.asked)
 }
 
 /// The flags every game score child takes to find the map, and to count where `binary` can.
@@ -121,7 +127,7 @@ impl Runner for Real {
     fn play_branch(&self, run: &Run) -> Result<BranchPlayed, BoxError> {
         let directory = scratch(run, "branch")?;
         let target = launch::target(&run.root);
-        let built = launch::build(&run.root, &target)?;
+        let built = launch::build(&run.root, &target, line_tables(run))?;
         if !built.success {
             return Ok(BranchPlayed {
                 report: None,
@@ -168,7 +174,7 @@ impl Runner for Real {
         } else {
             &checkout
         });
-        let built = launch::build(&checkout, &target)?;
+        let built = launch::build(&checkout, &target, line_tables(run))?;
         if !built.success {
             return Err(format!("its release build failed: {}", built.tail_text()).into());
         }

@@ -108,7 +108,7 @@ game-score-pr-steps:
 .PHONY: game-score-ci
 game-score-ci: orchestrator-tools
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked -p aoe-harness
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_BASE_SHA -e AOE_MAP_EXACT -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-score-ci $(GAME_SCORE_CI_ARGS)
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e GITHUB_TOKEN -e AOE_PR_NUMBER -e AOE_BASE_SHA -e AOE_MAP_EXACT -e AOE_COUNT_STAGES -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e PERF_COMMENT_PRINT -e AOE_COMMENT_SETTLE_MS -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-score-ci $(GAME_SCORE_CI_ARGS)
 
 # The `game-score` job of CI after its `game-stage` jobs (#1109 step 6): joins their sections into the game
 # section of the performance comment. Built without the token first, as above; it plays nothing.

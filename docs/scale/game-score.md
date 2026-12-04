@@ -136,6 +136,8 @@ The window then holds:
 
 - `cost.counted.per_tick`, every thread;
 - `cost.counted.per_tick_main`, the loop's thread only (Callgrind's thread 1);
+- `cost.counted.phases.*`, by phase of the tick, in a build with line tables
+  ([phases](phases.md));
 - `cost.counted.per_tick_per_unit`, per unit alive at the window's end, so
   that a game that does more is not read as a regression;
 - the total and the slice length, hidden.
@@ -291,9 +293,8 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
 2. **The stages and their map.** Since #1109 step 6 the job is three `game-stage` jobs, one per
-   stage of the nightly benchmark game, 40 minutes at most each (only the early stage counts
-   instructions), then `game-score`, which joins
-   their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
+   stage of the nightly benchmark game, 60 minutes at most each, 120 when counted by phase (otherwise only the early stage counts
+   instructions), then `game-score`, which joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
    is published. Without a list its part says "not played" and the job passes. The owner's

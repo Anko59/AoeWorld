@@ -14,7 +14,7 @@ pub(in crate::game_score) struct TickMs {
     pub max: f64,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(in crate::game_score) struct Cost {
     /// Instructions counted for the window: `null` until the Callgrind child
     /// exists (docs/scale/game-score.md).

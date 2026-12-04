@@ -344,6 +344,7 @@ fn the_instruction_note_says_the_slice_and_whether_a_count_repeats() {
         directory: "/stages".into(),
         map_hash: run.map_hash.clone(),
         list_hash: "list".to_owned(),
+        asked: false,
     });
     let skipped = rows::counted_note(&late, None, Some(&json!({"scenarios": []})));
     assert!(skipped.contains("only the early stage"), "{skipped}");

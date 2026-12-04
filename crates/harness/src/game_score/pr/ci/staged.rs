@@ -21,6 +21,27 @@ pub(crate) struct Staged {
     pub map_hash: String,
     /// The hash of the list's file.
     pub list_hash: String,
+    /// Counted on request (`asked`): instructions, by phase, in a build with line tables.
+    pub asked: bool,
+}
+
+/// The line of a pull request description that asks for counts by phase on some stages
+/// (#1109 step 12b): `game-score-count: middle late`. Its own prefix: `game-score:` lines explain a
+/// move and would read this as a broken declaration.
+pub(crate) const ASK: &str = "game-score-count:";
+
+/// Whether `stage` is counted on request: named by `AOE_COUNT_STAGES` (the daily run on `dev`,
+/// comma-separated) or by a line of the pull request description.
+pub(crate) fn asked(description: &str, environment: Option<&str>, stage: &str) -> bool {
+    let named = |text: &str| {
+        text.split(|c: char| c == ',' || c.is_whitespace())
+            .any(|word| word == stage)
+    };
+    environment.is_some_and(named)
+        || description
+            .lines()
+            .filter_map(|line| line.split_once(ASK).map(|(_, stages)| stages))
+            .any(named)
 }
 
 impl Staged {
@@ -41,11 +62,17 @@ impl Staged {
             directory: directory.to_owned(),
             map_hash: stored.package_hash,
             list_hash: blake3::hash(&bytes).to_hex().to_string(),
+            asked: false,
         })
     }
 
-    /// What the key hashes in place of the map: the map, the scenario and the list.
+    /// What the key hashes in place of the map: the map, the scenario and the list, and whether
+    /// it is counted by phase (a build with line tables, another entry).
     pub(crate) fn keyed_map(&self) -> String {
-        format!("{}/{}/{}", self.map_hash, self.scenario, self.list_hash)
+        let phases = if self.asked { "/phases" } else { "" };
+        format!(
+            "{}/{}/{}{phases}",
+            self.map_hash, self.scenario, self.list_hash
+        )
     }
 }
