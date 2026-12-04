@@ -16,6 +16,7 @@ fn camp(distance: i32, watched: bool, ticks: u32) -> (u32, u64) {
     let mut w = wide_world();
     let player = PlayerId(0);
     w.set_fog_disabled(true);
+    w.set_unwatched_trips(true);
     w.place_town_center(player, TOWN).unwrap();
     let east = TOWN.x + 4 + distance;
     let mut trees = Vec::new();
