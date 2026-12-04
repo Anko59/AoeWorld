@@ -1,13 +1,13 @@
 //! Retain the last two exact inputs for an office. Automatic gates can toggle
 //! while units pass, or change twice before this office's next service phase.
-use super::{
-    Claim, Field, GameWorld, PatchBlocks, PlayerId, TileRect, ZoneCache, field::TerrainKey,
-};
+use super::{Claim, Field, GameWorld, PatchBlocks, PlayerId, TileRect, field::TerrainKey};
 use std::sync::Arc;
 
 #[derive(Debug)]
 pub(super) struct OfficeField {
     revision: u64,
+    /// The owner's newest exploration inside the field's box.
+    explored: u64,
     pub(super) active: Variant,
     alternate: Option<Variant>,
 }
@@ -30,13 +30,19 @@ impl OfficeField {
         let cache = &world.economy.walking;
         let bounds = Field::bounds(world, origin);
         let revision = cache.latest(bounds);
+        let explored = world.explored_revision(player, bounds);
         let mut reused = previous
-            .filter(|old| old.revision == revision && old.active.field.terrain.origin == origin)
+            .filter(|old| {
+                old.revision == revision
+                    && old.explored == explored
+                    && old.active.field.terrain.origin == origin
+            })
             .map(|old| &old.active);
         let field = if let Some(reused) = reused {
             reused.field.clone()
         } else {
-            let terrain = TerrainKey::new(world, player, origin, bounds);
+            let terrain =
+                TerrainKey::new(world, player, origin, bounds).within_explored(world, player);
             reused = previous.and_then(|old| {
                 std::iter::once(&old.active)
                     .chain(&old.alternate)
@@ -69,6 +75,7 @@ impl OfficeField {
         });
         Some(Self {
             revision,
+            explored,
             active: Variant {
                 field,
                 claims,
@@ -78,7 +85,9 @@ impl OfficeField {
         })
     }
 
-    pub(super) fn current(&self, cache: &ZoneCache) -> bool {
-        self.revision == cache.latest(self.active.field.terrain.bounds)
+    pub(super) fn current(&self, world: &GameWorld, player: PlayerId) -> bool {
+        let bounds = self.active.field.terrain.bounds;
+        self.revision == world.economy.walking.latest(bounds)
+            && self.explored == world.explored_revision(player, bounds)
     }
 }

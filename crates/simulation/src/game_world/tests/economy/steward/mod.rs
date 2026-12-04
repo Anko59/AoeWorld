@@ -12,6 +12,8 @@ use crate::{Age, Stockpile};
 
 fn setup() -> (GameWorld, EntityId) {
     let (mut w, _, _) = village();
+    // A domain grows only over ground its owner has explored.
+    fixture::survey(&mut w, PlayerId(0), TileCoord::new(100, 100), 150);
     let p = w.economy.players.get_mut(&PlayerId(0)).unwrap();
     p.age = Age::Castle;
     p.stockpile = Stockpile {

@@ -186,3 +186,47 @@ fn finished_builders_continue_nearby_or_follow_an_explicit_distant_queue() {
         );
     }
 }
+
+#[test]
+fn finished_builders_join_a_nearby_foundation_that_already_has_a_crew() {
+    let mut world = GameWorld::new(WorldConfig::new(96, 96, Seed(7)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    let completed = TileRect::from_xywh(16, 16, 2, 2);
+    let previous = world
+        .insert_building(player, BuildingKind::House, completed, true)
+        .unwrap();
+    let near = world
+        .insert_building(
+            player,
+            BuildingKind::House,
+            TileRect::from_xywh(22, 16, 2, 2),
+            false,
+        )
+        .unwrap();
+    let spot = |x| position(TileCoord::new(x, 18)).unwrap();
+    let worker = world.spawn_villager(player, spot(16)).unwrap();
+    let crew = world.spawn_villager(player, spot(21)).unwrap();
+    // Almost done, so the dispatch limit of one is already met by `crew`.
+    let total = world.economy.buildings[&near].work_total;
+    world.economy.buildings.get_mut(&near).unwrap().work_done = total - 1;
+    assert!(world.assign_builders(&[crew], |_| near));
+    let limit = world.automatic_builder_limit(&world.economy.buildings[&near]);
+    assert!(world.economy.builders.assigned_count(near) >= limit);
+    world.economy.builders.insert(
+        worker,
+        BuildTask {
+            building: previous,
+            works_repair: false,
+            attempts: 0,
+            queue: Vec::new(),
+        },
+    );
+    world.finish_builders(
+        &BTreeMap::from([(previous, (player, BuildingKind::House, completed))]),
+        &mut Vec::new(),
+    );
+    assert_eq!(
+        world.economy.builders.get(&worker).map(|job| job.building),
+        Some(near)
+    );
+}

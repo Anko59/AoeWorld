@@ -229,6 +229,36 @@ fn bottom_menu_combat_capabilities_follow_the_current_unit_stats() {
 }
 
 #[wasm_bindgen_test]
+fn every_trainable_fighter_gets_stance_and_formation_commands() {
+    use aoe_protocol::UnitKind as U;
+    let units = &crate::building_ui::content::rules().units;
+    let mut fighters = 0;
+    for kind in U::ALL {
+        let combat = &units[kind as usize].combat;
+        if combat.training.is_none()
+            || combat.attack == 0
+            || matches!(kind, U::Villager | U::General)
+        {
+            continue;
+        }
+        fighters += 1;
+        assert!(
+            super::super::orders::can_choose_stance(kind),
+            "{kind:?} stance"
+        );
+        assert_eq!(
+            super::super::orders::can_form(kind),
+            !kind.is_naval(),
+            "{kind:?} formation"
+        );
+    }
+    assert!(
+        fighters > 20,
+        "only {fighters} trainable fighters were checked"
+    );
+}
+
+#[wasm_bindgen_test]
 fn selection_keeps_ten_thousand_units() {
     let mut selection = Selection::default();
     let units = (0..10_000).map(EntityId).collect::<Vec<_>>();

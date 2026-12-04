@@ -391,7 +391,7 @@ impl GameWorld {
             .due(self.tick.0, self.config.tick_hz)
         {
             let cache = &self.economy.walking;
-            let Some(walking) = cache.vassals.refresh(self, key, cache) else {
+            let Some(walking) = cache.vassals.refresh(self, key) else {
                 continue;
             };
             for id in walking.offices() {

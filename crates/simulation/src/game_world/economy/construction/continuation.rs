@@ -127,7 +127,7 @@ impl GameWorld {
                 && (kind == BuildingKind::Farm
                     || self.steward_has_held_job(builder)
                     || self.economy.dispatch.lent.contains_key(&builder)
-                    || !self.continue_foundation(builder, player))
+                    || !self.continue_foundation(builder, player, kind))
             {
                 self.after_building(builder, player, building, kind, footprint);
             }
@@ -223,7 +223,12 @@ impl GameWorld {
     }
 
     /// Read only the owner's live foundations, nearest footprint first.
-    pub(super) fn continue_foundation(&mut self, builder: EntityId, player: PlayerId) -> bool {
+    pub(super) fn continue_foundation(
+        &mut self,
+        builder: EntityId,
+        player: PlayerId,
+        finished: BuildingKind,
+    ) -> bool {
         let Some(unit) = self.unit(builder) else {
             return false;
         };
@@ -251,8 +256,15 @@ impl GameWorld {
                 || (active_vassals && self.economy.dispatch.sites.get(&target).copied().flatten()
                     .and_then(|vassal| self.vassal_status(vassal))
                     .is_some_and(|status| status.settings.speed < 50))
+                // A crew that finished a building helps a neighbouring one of
+                // the same kind wherever hands fit around its footprint, as in
+                // DE; any other foundation takes only its dispatch quota.
                 || self.economy.builders.assigned_count(target)
-                    >= self.automatic_builder_limit(&building)
+                    >= if building.kind == finished {
+                        self.builder_slots(&building)
+                    } else {
+                        self.automatic_builder_limit(&building)
+                    }
                 || self.foundation_has_other_blocker(target, builder)
                 || steward.is_some_and(|id| {
                     !self.economy.steward_homes[&id].connects(from, building.footprint)

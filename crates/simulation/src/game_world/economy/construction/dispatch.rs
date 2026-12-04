@@ -134,6 +134,11 @@ impl GameWorld {
         self.economy.stewards.automatic = automatic;
     }
 
+    /// Builders that physically fit along the footprint's edges.
+    pub(super) fn builder_slots(&self, b: &crate::GameBuilding) -> usize {
+        2 * (b.footprint.width() + b.footprint.height()) as usize
+    }
+
     pub(super) fn automatic_builder_limit(&self, b: &crate::GameBuilding) -> usize {
         let remaining = b.work_total.saturating_sub(b.work_done);
         let work_per_builder = 20 * u64::from(self.config.tick_hz) * BUILD_WORK_PER_BASE_TICK;

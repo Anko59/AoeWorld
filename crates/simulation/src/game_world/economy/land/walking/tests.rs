@@ -44,6 +44,7 @@ fn a_walking_zone_respects_walls_and_its_owners_gate() {
     let player = PlayerId(0);
     let sources = vec![(EntityId(1000), TileRect::from_xywh(7, 12, 4, 4))];
     let far = TileCoord::new(20, 16);
+    crate::game_world::tests::economy::fixture::survey(&mut world, player, far, 30);
     let before = install(&mut world, player, &sources);
     assert!(before.owns(sources[0].0, far));
 
@@ -74,6 +75,37 @@ fn a_walking_zone_respects_walls_and_its_owners_gate() {
     assert_ne!(published_shape(&world, player, sources[0].0), open_shape);
 }
 
+#[test]
+fn a_walking_zone_grows_only_over_explored_ground() {
+    use aoe_core::{Seed, WorldConfig};
+
+    let mut world = GameWorld::new(WorldConfig::new(96, 32, Seed(1)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    let office = EntityId(1000);
+    let sources = vec![(office, TileRect::from_xywh(7, 12, 4, 4))];
+    let (near, far) = (TileCoord::new(14, 14), TileCoord::new(40, 14));
+    crate::game_world::tests::economy::fixture::survey(
+        &mut world,
+        player,
+        TileCoord::new(9, 14),
+        8,
+    );
+    let before = install(&mut world, player, &sources);
+    assert!(before.owns(office, near));
+    assert!(
+        !before.owns(office, far),
+        "the zone crossed unexplored ground"
+    );
+    crate::game_world::tests::economy::fixture::survey(
+        &mut world,
+        player,
+        TileCoord::new(26, 14),
+        20,
+    );
+    let after = refresh(&mut world, player).expect("new ground rebuilds the zone");
+    assert!(after.owns(office, far));
+}
+
 fn install(
     world: &mut GameWorld,
     player: PlayerId,
@@ -88,7 +120,7 @@ fn install(
 fn refresh(world: &mut GameWorld, player: PlayerId) -> Option<Arc<Walking>> {
     let key = Groups::key(player);
     let cache = &world.economy.walking;
-    let next = cache.stewards.refresh(world, key, cache)?;
+    let next = cache.stewards.refresh(world, key)?;
     world
         .economy
         .walking

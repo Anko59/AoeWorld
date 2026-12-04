@@ -16,6 +16,10 @@ extern "C" {
     fn native_prices(rows: &[f64]);
 }
 
+fn protocol_kind(kind: aoe_simulation::UnitKind) -> Option<UnitKind> {
+    UnitKind::from_code(kind as u8)
+}
+
 pub(super) fn install_catalog() {
     let rows = Array::new();
     let Some(catalogue) = building_ui::content::native_roster() else {
@@ -27,7 +31,8 @@ pub(super) fn install_catalog() {
                   name: &str,
                   id: u16,
                   prices: aoe_simulation::Stockpile,
-                  naval: bool| {
+                  naval: bool,
+                  commands: [bool; 2]| {
         let row = Array::new();
         for value in [
             f64::from(category),
@@ -42,6 +47,10 @@ pub(super) fn install_catalog() {
             row.push(&JsValue::from_f64(value));
         }
         row.push(&JsValue::from_str(name));
+        // Formation and stance commands follow the unit's combat data.
+        for allowed in commands {
+            row.push(&JsValue::from_f64(f64::from(u8::from(allowed))));
+        }
         rows.push(&row);
     };
     let Some(mine) = catalogue.owner() else {
@@ -63,6 +72,10 @@ pub(super) fn install_catalog() {
                     stone: stock.stone,
                 },
                 kind.is_imported_naval(),
+                [
+                    protocol_kind(*kind).is_some_and(super::super::orders::can_form),
+                    protocol_kind(*kind).is_some_and(super::super::orders::can_choose_stance),
+                ],
             );
         }
         for (kind, building) in &seat.buildings {
@@ -73,11 +86,20 @@ pub(super) fn install_catalog() {
                 building.native_id,
                 building.cost,
                 building.attacks,
+                [false; 2],
             );
         }
     }
     for (tech, r) in &mine.research {
-        insert(2, *tech as u8, &r.name, r.native_id, r.cost, false);
+        insert(
+            2,
+            *tech as u8,
+            &r.name,
+            r.native_id,
+            r.cost,
+            false,
+            [false; 2],
+        );
     }
     native_catalog(&rows);
 }

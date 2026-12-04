@@ -56,6 +56,22 @@ impl TerrainKey {
         }
     }
 
+    /// A domain grows only over ground its owner has explored: unexplored
+    /// tiles are barriers, never part of the walking zone.
+    pub(super) fn within_explored(self, world: &GameWorld, player: PlayerId) -> Self {
+        if !world.fog_active() {
+            return self;
+        }
+        let origin = self.origin;
+        let unexplored = tiles(self.bounds)
+            .filter(|&tile| {
+                !origin.contains(tile)
+                    && world.visibility(player, tile) == crate::TileVisibility::Unexplored
+            })
+            .collect::<Vec<_>>();
+        self.with_barriers(unexplored)
+    }
+
     /// More tiles no unit may stand on, e.g. buildings for a route guide.
     pub(super) fn with_barriers(mut self, extra: impl IntoIterator<Item = TileCoord>) -> Self {
         self.barriers.extend(extra);
