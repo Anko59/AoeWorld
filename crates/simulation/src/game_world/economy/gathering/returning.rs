@@ -178,7 +178,7 @@ impl GameWorld {
 
     /// A drop-off's usable perimeter tiles: passable, unblocked, not failed
     /// before this trip and inside a managed worker's domain.
-    fn dropoff_tiles_unranked(
+    pub(super) fn dropoff_tiles_unranked(
         &self,
         id: EntityId,
         building: EntityId,

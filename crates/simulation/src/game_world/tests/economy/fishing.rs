@@ -2,6 +2,7 @@ use super::*;
 use aoe_map::{ObjectKind, ordered_water_page_root};
 
 mod dock_reach;
+mod dock_return;
 mod exhausted;
 mod fish_trap;
 mod out_of_reach;
