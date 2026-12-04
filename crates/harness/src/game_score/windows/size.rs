@@ -30,4 +30,10 @@ pub(in crate::game_score) struct Size {
     /// Unclaimed tiles enclosed by an owned Vassal forest at the end of the window.
     #[serde(default)]
     pub vassal_forest_clearing_tiles: u64,
+    #[serde(default)]
+    pub expansion_towns: u64,
+    #[serde(default)]
+    pub church_relics: u64,
+    #[serde(default)]
+    pub intelligence_watches: u64,
 }

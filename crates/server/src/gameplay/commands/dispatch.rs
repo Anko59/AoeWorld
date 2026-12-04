@@ -29,6 +29,26 @@ impl GameplayService {
             | GameplayClientMessage::CancelProductionBatchOrder { .. } => {
                 super::production::dispatch(service, session_id, message).await
             }
+            GameplayClientMessage::CivicOrder {
+                sequence,
+                headquarters,
+                goal,
+                at,
+                receiver,
+            } => {
+                service
+                    .queue_command(
+                        session_id,
+                        sequence,
+                        super::PendingAction::CivicOrder {
+                            headquarters,
+                            goal,
+                            at,
+                            receiver,
+                        },
+                    )
+                    .await
+            }
             GameplayClientMessage::RelicOrder { sequence, action } => {
                 service
                     .queue_command(session_id, sequence, super::PendingAction::Relic(action))

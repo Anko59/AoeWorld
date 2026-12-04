@@ -424,6 +424,9 @@ pub(in crate::game_score) fn service(
             ),
             navy_passengers_landed: grew(first.navy_passengers_landed, last.navy_passengers_landed),
             vassal_forest_clearing_tiles: last.vassal_forest_clearing_tiles,
+            expansion_towns: last.expansion_towns,
+            church_relics: last.church_relics,
+            intelligence_watches: last.intelligence_watches,
         },
         arrival: Arrival {
             orders_given: row.orders_given,
