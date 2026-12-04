@@ -8,7 +8,8 @@ the score. Keep the vector: bytes, triangles and API calls have different units
 and must not be added into an invented instruction or millisecond estimate.
 
 For wall-clock frame intervals during a fast pan and a crowded hold on a
-restored match, use the [saved-game mode](client-stutter.md).
+restored match, use the [saved-game mode](client-stutter.md). For the zoom between
+the detailed and strategic views on a live skirmish, see [client zoom](client-zoom.md).
 
 ## Run
 

@@ -65,10 +65,13 @@ pub enum Lod {
     Map,
 }
 
+/// The zoom, per viewport scale, at which the detailed view opens.
+const DETAIL_ZOOM: f64 = 0.1;
+
 pub fn lod(zoom: f64) -> Lod {
     // Keep the tile grid readable at the ordinary 1500-delta zoom (~10.54%).
     // The viewport-scaled cutoff still bounds detailed terrain on large canvases.
-    if zoom >= 0.1 {
+    if zoom >= DETAIL_ZOOM {
         Lod::Sprites
     } else if zoom >= 0.03125 {
         Lod::Markers
@@ -86,6 +89,16 @@ fn viewport_scale(viewport: [f64; 2]) -> f64 {
     (viewport[0] * viewport[1] / (1280.0 * 720.0))
         .sqrt()
         .max(1.0)
+}
+
+/// The camera of the nearest detailed view: the same place at the zoom where
+/// sprites begin.
+#[cfg(any(all(target_arch = "wasm32", not(feature = "diagnostics")), test))]
+pub(crate) fn detail_camera(camera: aoe_core::Camera) -> aoe_core::Camera {
+    aoe_core::Camera {
+        zoom: DETAIL_ZOOM * viewport_scale(camera.viewport),
+        ..camera
+    }
 }
 
 /// A cluster opens the marker view; a marker opens the detailed game view.

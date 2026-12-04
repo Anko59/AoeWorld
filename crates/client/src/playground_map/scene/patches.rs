@@ -10,11 +10,20 @@ type Coordinate = (i32, i32);
 const PREPARATION_MS: f64 = 6.0;
 const MAX_PREPARATIONS: usize = 4;
 const RETAINED_BYTES: usize = 20 * 1024 * 1024;
+// A zoom step changes the tessellation of every visible patch. The refined
+// meshes cost several times the base ones and the next step discards them, so
+// they wait until the zoom has rested this long. Base coverage is never delayed.
+const REFINE_AFTER_ZOOM_MS: f64 = 400.0;
 
 #[derive(Default)]
 pub(in super::super::super) struct PatchCache {
     size: i32,
+    /// When the tessellation last changed under a retained view, if it has.
+    size_changed_at: Option<f64>,
     patches: ChunkTable<Patch>,
+    /// Meshes of earlier tessellations, drawn for chunks whose new mesh is not
+    /// built yet so a zoom step never freezes the picture.
+    previous: ChunkTable<Patch>,
 }
 
 struct Patch {
@@ -22,6 +31,8 @@ struct Patch {
     faces: Vec<ProjectedSurfaceTriangle>,
     foundations: Option<[[f64; 2]; 2]>,
     dirty: bool,
+    /// Built without the refinement halo; no data change made it stale.
+    base_only: bool,
 }
 
 impl Patch {
@@ -76,6 +87,7 @@ impl Patch {
             faces,
             foundations: foundation_view,
             dirty: !refined,
+            base_only: !refined,
         }
     }
 
@@ -87,20 +99,37 @@ impl Patch {
 
 impl PatchCache {
     pub(super) fn advance(&mut self, client: &Client, ahead: Camera) -> bool {
-        let size = cell_size(client.camera);
+        self.advance_view(client, client.camera, ahead)
+    }
+
+    /// Prepare the meshes `view` needs, which may differ from the camera: the
+    /// strategic view readies the detailed view it will open into.
+    pub(super) fn advance_view(&mut self, client: &Client, view: Camera, ahead: Camera) -> bool {
+        let size = cell_size(view);
         if self.size != size {
+            if self.size != 0 {
+                self.size_changed_at = Some(super::super::super::now());
+            }
             self.size = size;
-            self.patches.clear();
+            let retired: Vec<_> = self.patches.keys().copied().collect();
+            for key in retired {
+                if let Some(patch) = self.patches.remove(&key) {
+                    self.previous.insert(key, patch);
+                }
+            }
         }
+        let zooming = self
+            .size_changed_at
+            .is_some_and(|at| super::super::super::now() - at < REFINE_AFTER_ZOOM_MS);
         let mut jobs = Vec::new();
         for &key in client.terrain_chunks.keys() {
             let patch = self.patches.get(&key);
-            if patch.is_some_and(|p| !p.dirty) {
+            if patch.is_some_and(|p| !p.dirty || (zooming && p.base_only)) {
                 continue;
             }
-            let visible = heights::patch_may_intersect(client, client.camera, key);
+            let visible = heights::patch_may_intersect(client, view, key);
             let camera = if visible {
-                client.camera
+                view
             } else if heights::patch_may_intersect(client, ahead, key) {
                 ahead
             } else {
@@ -123,11 +152,21 @@ impl PatchCache {
                 .insert(key, Patch::build(client, key, size, refined));
             visible_updated |= !prefetch;
         }
-        self.evict(client, ahead);
+        if !self.previous.is_empty() {
+            let covered = client
+                .terrain_chunks
+                .keys()
+                .filter(|&&key| heights::patch_may_intersect(client, view, key))
+                .all(|key| self.patches.contains_key(key));
+            if covered || self.resident_bytes() > RETAINED_BYTES {
+                self.previous.clear();
+            }
+        }
+        self.evict(client, view, ahead);
         visible_updated
     }
 
-    fn evict(&mut self, client: &Client, ahead: Camera) {
+    fn evict(&mut self, client: &Client, view: Camera, ahead: Camera) {
         let bytes = self.resident_bytes();
         if bytes <= RETAINED_BYTES {
             return;
@@ -137,7 +176,7 @@ impl PatchCache {
             .patches
             .keys()
             .copied()
-            .filter(|&key| !heights::patch_may_intersect(client, client.camera, key))
+            .filter(|&key| !heights::patch_may_intersect(client, view, key))
             .map(|key| ((false, false), chunk_distance_for(key, ahead), key))
             .collect::<Vec<_>>();
         sort_chunks(&mut distant);
@@ -166,11 +205,13 @@ impl PatchCache {
         let retired: Vec<_> = self
             .patches
             .keys()
+            .chain(self.previous.keys())
             .copied()
             .filter(|key| !chunks.contains_key(key))
             .collect();
         for key in retired {
             self.patches.remove(&key);
+            self.previous.remove(&key);
             self.chunk_arrived(key);
         }
     }
@@ -182,7 +223,11 @@ impl PatchCache {
     }
 
     pub(in super::super::super) fn resident_bytes(&self) -> usize {
-        self.patches.values().map(Patch::bytes).sum()
+        self.patches
+            .values()
+            .chain(self.previous.values())
+            .map(Patch::bytes)
+            .sum()
     }
 
     pub(super) fn scene(&self, client: &Client) -> Option<PreparedScene> {
@@ -190,7 +235,7 @@ impl PatchCache {
             .terrain_chunks
             .keys()
             .filter(|&&key| heights::patch_may_intersect(client, client.camera, key))
-            .map(|key| self.patches.get(key))
+            .map(|key| self.patches.get(key).or_else(|| self.previous.get(key)))
             .collect::<Option<Vec<_>>>()?;
         let mut terrain = Vec::new();
         let mut faces = Vec::new();

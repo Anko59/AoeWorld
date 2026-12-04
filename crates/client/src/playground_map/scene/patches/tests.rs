@@ -39,6 +39,28 @@ async fn a_complete_ground_patch_can_paint_before_material_refinement() {
 }
 
 #[wasm_bindgen_test]
+async fn an_earlier_tessellation_covers_the_view_until_the_new_one_is_built() {
+    let camera = Camera::new([16.0; 2], [128.0; 2]);
+    let fixture = PreparedScene::new(camera, vec![]);
+    let mut client = super::super::review_tests::client(&fixture).await;
+    client.map_content_hash = Some([1; 32]);
+    let source = aoe_map::MapChunkGenerator::new([1; 32], 1, 32);
+    let chunk = flat_chunk(&source, (0, 0));
+    include_chunk_height_bounds(&mut client, &chunk);
+    client.terrain_chunks.insert((0, 0), chunk);
+    let mut cache = PatchCache::default();
+    cache.advance(&client, camera);
+    // A zoom step retires the built mesh into the earlier generation.
+    let retired = cache.patches.remove(&(0, 0)).unwrap();
+    cache.previous.insert((0, 0), retired);
+    assert!(cache.scene(&client).is_some(), "the view must not freeze");
+    cache.advance(&client, camera);
+    assert!(cache.patches.contains_key(&(0, 0)));
+    assert!(cache.previous.is_empty(), "covered view drops the old mesh");
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
 async fn unfinished_prefetch_does_not_hold_complete_visible_terrain() {
     let camera = Camera::new([50.0; 2], [320.0; 2]);
     let fixture = PreparedScene::new(camera, vec![]);

@@ -209,3 +209,9 @@ balance-match-admitted: job-bootstrap
 
 balance-match-steps:
 	@$(DOCKER_RUN) nice -n 10 cargo run --release --locked -p aoe-harness -- balance-match $(BALANCE_MATCH_ARGS)
+
+# Frame intervals while zooming between the detailed and strategic views of a
+# running server: CLIENT_ZOOM_ARGS="<server url> <report.json> [cycles] [client pkg dir]".
+.PHONY: client-zoom-bench
+client-zoom-bench: browser-deps
+	@$(BROWSER_RUN) node $(or $(CLIENT_ZOOM_SCRIPT),bench/zoom.mjs) $(CLIENT_ZOOM_ARGS)

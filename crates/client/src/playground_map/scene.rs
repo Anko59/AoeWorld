@@ -60,11 +60,16 @@ fn streamed_patches(client: &Client) -> bool {
 }
 
 pub(in super::super) fn advance_terrain(client: &mut Client) {
-    if !streamed_patches(client) || super::super::strategic::active(client) {
+    if !streamed_patches(client) {
         return;
     }
     let mut patches = std::mem::take(&mut client.terrain_patches);
-    if patches.advance(client, heights::ahead_camera(client)) {
+    if super::super::strategic::active(client) {
+        // The overview covers the scene. Ready the meshes of the detailed view a
+        // zoom-in opens into, so the switch does not wait for terrain.
+        let view = crate::strategic::detail_camera(client.camera);
+        patches.advance_view(client, view, view);
+    } else if patches.advance(client, heights::ahead_camera(client)) {
         client.terrain_scene.get_mut().take();
     }
     client.terrain_patches = patches;
