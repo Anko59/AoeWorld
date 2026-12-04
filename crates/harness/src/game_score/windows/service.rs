@@ -61,8 +61,8 @@ pub(in crate::game_score) struct Planning {
     pub failed_searches: u64,
     pub failed_search_work: u64,
     pub failed_search_work_by_kind: ByKind,
-    /// The call sites whose failed routes spent the most search work in the window (at most
-    /// `CALLERS`), to name who asks for the impossible.
+    /// The call sites and failure reasons (`file:line reason`) whose failed routes spent the
+    /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
     #[serde(default)]
     pub failed_search_work_by_caller: BTreeMap<String, u64>,
 }
