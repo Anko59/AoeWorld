@@ -255,8 +255,11 @@ impl GameWorld {
             // buildings and obstacles are still fought; a blocking building is
             // the group's breach, and the march's end fights whatever stands
             // there.
+            // Siege cannot hit units: its only fight is the buildings.
+            let fights_units = !u.kind.is_siege();
             let target = probe.target.filter(|&t| {
-                !(self.harmless_building(t)
+                !(fights_units
+                    && self.harmless_building(t)
                     && self.enemy_units_near(u.player, u.position.tile_floor()))
             });
             if target.is_none()
@@ -273,6 +276,7 @@ impl GameWorld {
             // A house razed with enemy soldiers about: leave it, back to the
             // march if there is one; its end and contacts fight them.
             if target.is_none()
+                && fights_units
                 && let Some((a, false)) = building_attack
                 && self.harmless_building(a.target)
                 && self.enemy_units_near(u.player, u.position.tile_floor())
@@ -409,9 +413,10 @@ impl GameWorld {
             BuildingTargets::Ordinary
         };
         let at = u.position.tile_floor();
-        self.acquire_target(&area, buildings)
-            .target
-            .filter(|&t| !(self.harmless_building(t) && self.enemy_units_near(u.player, at)))
+        let fights_units = !u.kind.is_siege();
+        self.acquire_target(&area, buildings).target.filter(|&t| {
+            !(fights_units && self.harmless_building(t) && self.enemy_units_near(u.player, at))
+        })
     }
 
     pub(crate) fn begin_autonomous_attack(
