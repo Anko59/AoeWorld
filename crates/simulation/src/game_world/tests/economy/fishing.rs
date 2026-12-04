@@ -4,6 +4,7 @@ use aoe_map::{ObjectKind, ordered_water_page_root};
 mod dock_reach;
 mod exhausted;
 mod fish_trap;
+mod out_of_reach;
 mod retry;
 mod steward;
 mod unreachable;
