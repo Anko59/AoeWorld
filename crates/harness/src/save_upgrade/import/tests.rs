@@ -1,9 +1,9 @@
 use super::{
     SaveCard, SaveFile, add_construction_paid, check_archive, check_preserved, defaults, field,
 };
-use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig};
+use aoe_core::{PlayerId, Seed, Tick, TileCoord, TileRect, WorldConfig};
 use aoe_simulation::{
-    BuildingKind, ConstructionState, GameWorld, Stockpile, UnitKind,
+    BuildingKind, ConstructionState, GameWorld, RelicVictory, Stockpile, UnitKind,
     civilisation::{CivilisationRules, NativeDamage},
 };
 use ciborium::value::Value;
@@ -161,6 +161,7 @@ fn upgraded_save_uses_the_native_types_and_keeps_its_statistics_archive() {
         !key.as_text()
             .is_some_and(|name| defaults::EMPTY_WORLD_FIELDS.contains(&name))
     });
+    strip_relic_victory_defaults(&mut world);
     let legacy = Value::Map(vec![
         ("version".into(), 47u16.into()),
         ("seats".into(), Value::Array(Vec::new())),
@@ -219,7 +220,49 @@ fn upgraded_save_uses_the_native_types_and_keeps_its_statistics_archive() {
 }
 
 #[test]
-fn a_save_52_export_gains_only_the_navy_checkpoint() {
+fn upgraded_relic_victory_keeps_its_original_leader() {
+    let leader = PlayerId(3);
+    for (victory, expected) in [
+        (
+            Some(RelicVictory::Holding {
+                player: leader,
+                deadline: Tick(456),
+            }),
+            vec![leader],
+        ),
+        (Some(RelicVictory::Won(leader)), vec![leader]),
+        (None, vec![]),
+    ] {
+        let saved_victory = Value::serialized(&victory).unwrap();
+        let mut relics = Value::Map(vec![("victory".into(), saved_victory.clone())]);
+
+        defaults::relics(&mut relics).unwrap();
+
+        assert_eq!(*field(&mut relics, "victory").unwrap(), saved_victory);
+        assert_eq!(
+            *field(&mut relics, "allied_victory").unwrap(),
+            Value::Array(Vec::new())
+        );
+        assert_eq!(
+            field(&mut relics, "victors")
+                .unwrap()
+                .deserialized::<Vec<PlayerId>>()
+                .unwrap(),
+            expected
+        );
+    }
+}
+
+fn strip_relic_victory_defaults(world: &mut Value) {
+    field(world, "relics")
+        .unwrap()
+        .as_map_mut()
+        .unwrap()
+        .retain(|(key, _)| !matches!(key.as_text(), Some("allied_victory" | "victors")));
+}
+
+#[test]
+fn a_save_52_export_gains_the_navy_chat_and_relic_fields() {
     let staging = tempfile::tempdir().unwrap();
     let source = staging.path().join("old.save");
     let upgrade = staging.path().join("new");
@@ -236,10 +279,11 @@ fn a_save_52_export_gains_only_the_navy_checkpoint() {
     snapshot.tick = 123;
     snapshot.version = 58;
     let mut world = Value::serialized(&snapshot).unwrap();
-    world.as_map_mut().unwrap().retain(|(key, _)| {
-        !key.as_text()
-            .is_some_and(|name| defaults::SINCE_58.contains(&name))
-    });
+    world
+        .as_map_mut()
+        .unwrap()
+        .retain(|(key, _)| !matches!(key.as_text(), Some("navy" | "chat")));
+    strip_relic_victory_defaults(&mut world);
     let legacy = Value::Map(vec![
         ("version".into(), 52u16.into()),
         ("seats".into(), Value::Array(Vec::new())),

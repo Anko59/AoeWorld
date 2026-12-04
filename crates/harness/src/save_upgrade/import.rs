@@ -1,4 +1,4 @@
-//! Offline import of a named export from the pinned save-47 writer.
+//! Offline import of a named export from a pinned save writer.
 use aoe_core::{PlayerId, TileRect};
 use aoe_server::{
     SAVE_VERSION,
@@ -31,7 +31,7 @@ struct LegacyBuilding {
     state: ConstructionState,
 }
 
-/// Convert a save-47 export into the compiled save format and copy its archive.
+/// Convert an export into the compiled save format and copy its archive.
 pub(super) fn import_legacy_save(
     export: &Path,
     source: &Path,
@@ -94,12 +94,15 @@ fn migrate(save: &mut Value) -> UpgradeResult<()> {
     *version = Value::from(WORLD_SNAPSHOT_VERSION);
     if envelope == Value::from(47u16) && snapshot == Value::from(53u16) {
         defaults::world(world, defaults::EMPTY_WORLD_FIELDS)?;
-        migrate_47(world)
+        migrate_47(world)?;
     } else if envelope == Value::from(52u16) && snapshot == Value::from(58u16) {
-        defaults::world(world, defaults::SINCE_58)
+        defaults::world(world, defaults::SINCE_58)?;
     } else {
-        Err("expected an exported save at envelope 47 / world 53 or envelope 52 / world 58".into())
+        return Err(
+            "expected an exported save at envelope 47 / world 53 or envelope 52 / world 58".into(),
+        );
     }
+    defaults::relics(field(world, "relics")?)
 }
 
 fn migrate_47(world: &mut Value) -> UpgradeResult<()> {
