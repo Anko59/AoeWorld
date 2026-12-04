@@ -7,6 +7,8 @@ use aoe_core::CivicReceiver;
 mod actions;
 use actions::Action;
 
+#[path = "civic/chaplains.rs"]
+mod chaplains;
 #[path = "civic/church.rs"]
 mod church;
 #[path = "civic/expansion.rs"]
@@ -18,6 +20,8 @@ mod orders;
 #[path = "civic/outcomes.rs"]
 mod outcomes;
 pub use outcomes::CivicOutcomes;
+#[path = "civic/survey.rs"]
+mod survey;
 #[path = "civic/tests.rs"]
 #[cfg(test)]
 mod tests;
@@ -43,7 +47,11 @@ const INTELLIGENCE: [OfficeRank; 3] = [
 pub(super) const fn ladder(goal: CivicGoal) -> [OfficeRank; 3] {
     match goal {
         CivicGoal::Settle | CivicGoal::Annex | CivicGoal::Develop => EXPANSION,
-        CivicGoal::Monastery | CivicGoal::Heal | CivicGoal::Convert | CivicGoal::Relics => CHURCH,
+        CivicGoal::Monastery
+        | CivicGoal::Heal
+        | CivicGoal::Convert
+        | CivicGoal::Relics
+        | CivicGoal::Balance => CHURCH,
         CivicGoal::Scout | CivicGoal::Watch | CivicGoal::Watchtower => INTELLIGENCE,
     }
 }
@@ -57,6 +65,8 @@ pub struct CivicCard {
     pub territory: Territory,
     pub intent: Option<Intent>,
     pub report: Option<OfficeReport>,
+    pub alert: Option<OfficeAlert>,
+    pub chaplain_for: Option<EntityId>,
 }
 
 impl OfficeId {
@@ -122,6 +132,10 @@ impl GameWorld {
                     territory: office.territory,
                     intent: office.intent(self.tick.0),
                     report: office.last_report.clone(),
+                    alert: office.last_report.as_ref().and_then(OfficeReport::alert),
+                    chaplain_for: office
+                        .chaplain_assignment(self.tick.0)
+                        .and_then(|army| self.office(army)?.holder),
                 });
             }
         };
@@ -206,17 +220,31 @@ impl GameWorld {
         let mut actions = Vec::new();
         if id.rank == head {
             let branch = OfficeId::civic_branch(holder, office.player, middle, territory);
-            actions.push(Action::Delegate(branch, territory, holder, intent));
-            if head == OfficeRank::Viceroy
-                && let Some(threat) = report.threat
-                && now.saturating_sub(threat.seen) < u64::from(self.config.tick_hz) * 30
-                && self
-                    .economy
-                    .provinces
-                    .contains(territory.province, threat.at)
-                && let Some(general) = self.civic_guard(office, threat.at)
-            {
-                actions.push(Action::AskArmy(general, threat.at));
+            if goal == CivicGoal::Balance {
+                self.delegate_church_policy(office.player, holder, territory, intent, &mut actions);
+            } else {
+                actions.push(Action::Delegate(branch, territory, holder, intent));
+            }
+            if head == OfficeRank::Viceroy {
+                let threat = report.threat.filter(|threat| {
+                    now.saturating_sub(threat.seen) < u64::from(self.config.tick_hz) * 30
+                        && self
+                            .economy
+                            .provinces
+                            .contains(territory.province, threat.at)
+                });
+                let defences = threat.map(|threat| threat.at).or_else(|| {
+                    if goal == CivicGoal::Annex {
+                        self.civic_frontier_crossing(office.player, territory)
+                    } else {
+                        None
+                    }
+                });
+                if let Some(at) = defences
+                    && let Some(general) = self.civic_guard(office, at)
+                {
+                    actions.push(Action::AskArmy(general, at));
+                }
             }
         } else if id.rank == OfficeRank::Bishop {
             self.plan_bishop(office, goal, intent, &mut report, &mut actions);
@@ -253,6 +281,11 @@ impl GameWorld {
         match ladder(goal)[2] {
             OfficeRank::Pioneer => Some(office.id.anchor),
             _ => {
+                let available = |unit: &crate::GameUnit| {
+                    intelligence::scout(unit)
+                        && !unit.auto_scout
+                        && self.general_controller(unit.id).is_none()
+                };
                 let outrider = OfficeId::civic_branch(
                     office.id.anchor,
                     office.player,
@@ -263,15 +296,13 @@ impl GameWorld {
                     .and_then(|leaf| leaf.holder)
                     .filter(|&id| {
                         self.unit(id).is_some_and(|unit| {
-                            unit.player == office.player
-                                && unit.hp > 0
-                                && intelligence::scout(&unit)
+                            unit.player == office.player && unit.hp > 0 && available(&unit)
                         })
                     })
-                    .or_else(|| self.civic_unit(office, at, intelligence::scout))
+                    .or_else(|| self.civic_unit(office, at, available))
                     .or_else(|| {
                         self.building(office.id.anchor).and_then(|home| {
-                            self.civic_unit(office, center(home.footprint), intelligence::scout)
+                            self.civic_unit(office, center(home.footprint), available)
                         })
                     })
             }

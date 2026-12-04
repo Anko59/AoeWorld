@@ -16,7 +16,7 @@ impl Offices {
                     .into_iter()
                     .chain(office.delegated)
                     .flatten()
-                    .chain(office.works_request)
+                    .chain(office.standing_request)
                     .any(|intent| !id.rank.accepts(intent.goal))
             {
                 return None;
@@ -69,7 +69,7 @@ impl Office {
             .iter_mut()
             .chain(&mut self.delegated)
             .flatten()
-            .chain(&mut self.works_request)
+            .chain(&mut self.standing_request)
         {
             intent.deadline = intent.deadline.map(&at);
         }
@@ -77,6 +77,14 @@ impl Office {
             report.tick = at(report.tick);
             if let Some(threat) = &mut report.threat {
                 threat.seen = at(threat.seen);
+            }
+            if let Some(reports::Notice::Intelligence { report, .. }) = &mut report.notice {
+                for sighting in &mut report.contacts {
+                    sighting.seen = at(sighting.seen);
+                }
+                for discovery in &mut report.discoveries {
+                    discovery.seen = at(discovery.seen);
+                }
             }
         }
     }

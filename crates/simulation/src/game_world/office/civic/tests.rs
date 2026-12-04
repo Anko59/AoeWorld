@@ -1,6 +1,11 @@
 use super::*;
+use crate::Stockpile;
 use aoe_core::{Seed, TileRect, WorldConfig};
 
+#[path = "tests/church.rs"]
+mod church_tests;
+#[path = "tests/expansion.rs"]
+mod expansion_tests;
 #[path = "tests/intelligence.rs"]
 mod intelligence_tests;
 
@@ -370,7 +375,7 @@ fn a_pioneer_founds_a_town_and_seats_a_prefect() {
 }
 
 #[test]
-fn scouts_and_settlers_give_the_same_result_at_one_and_four_workers() {
+fn civic_tracks_give_the_same_result_at_one_and_four_workers() {
     let run = |workers| {
         let (mut world, home) = realm();
         let player = PlayerId(0);
@@ -388,6 +393,25 @@ fn scouts_and_settlers_give_the_same_result_at_one_and_four_workers() {
         world
             .issue_civic_order(player, home, CivicGoal::Settle, TileCoord::new(38, 35))
             .unwrap();
+        let monastery = TileCoord::new(30, 55);
+        world
+            .insert_building(
+                player,
+                BuildingKind::Monastery,
+                TileRect::from_xywh(30, 55, 3, 3),
+                true,
+            )
+            .unwrap();
+        world
+            .spawn_kind(
+                player,
+                UnitKind::Monk,
+                WorldPosition::from_tile_center(TileCoord::new(29, 55)).unwrap(),
+            )
+            .unwrap();
+        world
+            .issue_civic_order(player, home, CivicGoal::Balance, monastery)
+            .unwrap();
         rayon::ThreadPoolBuilder::new()
             .num_threads(workers)
             .build()
@@ -396,6 +420,15 @@ fn scouts_and_settlers_give_the_same_result_at_one_and_four_workers() {
                 for _ in 0..250 {
                     world.advance();
                 }
+                assert!(
+                    world
+                        .civic_cards(player, home)
+                        .unwrap()
+                        .iter()
+                        .any(|office| {
+                            office.rank == OfficeRank::Abbot && office.holder.is_some()
+                        })
+                );
                 world.canonical_hash()
             })
     };

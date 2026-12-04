@@ -30,7 +30,8 @@ pub type OfficeZoneChunk = (aoe_core::TileCoord, [u32; 32]);
 pub type OfficeZone = (aoe_core::EntityId, std::sync::Arc<[OfficeZoneChunk]>);
 pub use game_world::relics::RelicVictory;
 pub use game_world::{
-    ArmyGoal, CivicCard, CivicGoal, CivicOutcomes, Goal, Intent, NavyGoal, Office, OfficeAlert,
+    ArmyGoal, CivicCard, CivicGoal, CivicOutcomes, Goal, IntelContact, IntelContactKind,
+    IntelDiscovery, IntelDiscoveryKind, IntelReport, Intent, NavyGoal, Office, OfficeAlert,
     OfficeId, OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,
 };
 pub use game_world::{HumanView, StateCensus, TileVisibility, UnwatchedProbe};

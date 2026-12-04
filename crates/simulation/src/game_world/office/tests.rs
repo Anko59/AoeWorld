@@ -99,11 +99,11 @@ fn reports_travel_only_to_the_parent_and_alert_wakes_it_once() {
         offices.found(id, PlayerId(0), Territory::site(at(4)), Some(id.anchor), 10);
     }
     assert!(offices.link(steward, prefect));
-    let report = OfficeReport {
+    let mut report = OfficeReport {
         tick: 5,
-        alert: Some(OfficeAlert::Attacked),
         ..OfficeReport::default()
     };
+    report.set_alert(Some(OfficeAlert::Attacked));
     offices.report(prefect, report.clone());
     assert_eq!(
         offices.reports(steward).collect::<Vec<_>>(),
@@ -152,14 +152,12 @@ fn a_vacant_office_and_its_report_survive_restoration() {
     let id = seat(OfficeRank::General, 2);
     original.found(id, PlayerId(0), Territory::site(at(2)), Some(id.anchor), 10);
     original.vacate(id);
-    original.report(
-        id,
-        OfficeReport {
-            tick: 20,
-            alert: Some(OfficeAlert::HolderLost),
-            ..Default::default()
-        },
-    );
+    let mut report = OfficeReport {
+        tick: 20,
+        ..Default::default()
+    };
+    report.set_alert(Some(OfficeAlert::HolderLost));
+    original.report(id, report);
     let restored = Offices::restore(original.snapshot()).unwrap();
     assert_eq!(restored.get(id), original.get(id));
 }
@@ -423,7 +421,7 @@ fn a_general_replacement_takes_the_same_seat_and_intent() {
     let office = world.office(id).unwrap();
     assert_eq!(office.holder, None);
     assert_eq!(
-        office.last_report.as_ref().unwrap().alert,
+        office.last_report.as_ref().unwrap().alert(),
         Some(OfficeAlert::HolderLost)
     );
     let replacement = world
