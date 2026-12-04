@@ -200,7 +200,6 @@ fn real_de_building_icons_and_interface_sources_decode() {
     let mut groups = [false; 6];
     let mut shelter_actions = BTreeMap::new();
     let mut sliders = BTreeMap::new();
-    let mut flags = BTreeMap::new();
     for source in &sources {
         let bytes = read_bounded(&source.path).unwrap();
         assert_eq!(blake3::hash(&bytes).to_hex().as_str(), source.hash);
@@ -223,16 +222,6 @@ fn real_de_building_icons_and_interface_sources_decode() {
                 Role::Panel("western-commands") => groups[3] = true,
                 Role::Panel("menu-background") => groups[4] = true,
                 Role::Unit(199) => groups[5] = true,
-                Role::Panel(name @ ("garrison-flag" | "garrison-flag-mask")) => {
-                    let opaque = planes
-                        .color
-                        .as_chunks::<4>()
-                        .0
-                        .iter()
-                        .any(|pixel| pixel[3] != 0);
-                    assert!(opaque, "{name}");
-                    flags.insert(*name, (planes.width, planes.height));
-                }
                 Role::Panel(name) if name.starts_with("slider-") => {
                     assert!(
                         sliders
@@ -244,8 +233,6 @@ fn real_de_building_icons_and_interface_sources_decode() {
             }
         }
     }
-    assert_eq!(flags.len(), 2);
-    assert_eq!(flags["garrison-flag"], flags["garrison-flag-mask"]);
     assert_eq!(groups, [true; 6], "real DE UI inventory is incomplete");
     assert_eq!(
         sliders,

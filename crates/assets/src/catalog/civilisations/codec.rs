@@ -62,7 +62,7 @@ impl Read<'_> {
     }
 
     fn building(&mut self) -> Option<BuildingArt> {
-        let [civ, id, idle, open, construction, death, rubble] = self.words::<7, 14>()?;
+        let [civ, id, idle, open, construction, death, rubble, garrison] = self.words::<8, 16>()?;
         let damaged = self.rows(32, 4, |input| {
             let [percent, replace, lo, hi] = input.array()?;
             (replace <= 1).then_some(DamageArt {
@@ -79,6 +79,7 @@ impl Read<'_> {
             construction: graphic(construction),
             death: graphic(death),
             rubble: graphic(rubble),
+            garrison: graphic(garrison),
             damaged,
         })
     }
@@ -143,8 +144,15 @@ pub(super) fn encode(art: &CivilisationArt) -> Vec<u8> {
         words(&mut bytes, [row.civ, row.id]);
         words(
             &mut bytes,
-            [row.idle, row.open, row.construction, row.death, row.rubble]
-                .map(|id| id.unwrap_or(u16::MAX)),
+            [
+                row.idle,
+                row.open,
+                row.construction,
+                row.death,
+                row.rubble,
+                row.garrison,
+            ]
+            .map(|id| id.unwrap_or(u16::MAX)),
         );
         words(&mut bytes, [row.damaged.len() as u16]);
         for stage in &row.damaged {

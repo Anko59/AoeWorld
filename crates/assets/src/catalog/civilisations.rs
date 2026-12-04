@@ -89,6 +89,8 @@ pub struct BuildingArt {
     pub construction: Option<u16>,
     pub death: Option<u16>,
     pub rubble: Option<u16>,
+    /// Garrison and relic flags, composed at their DAT anchors on the building.
+    pub garrison: Option<u16>,
     pub damaged: Vec<DamageArt>,
 }
 
@@ -172,10 +174,17 @@ impl CivilisationArt {
                     && b.damaged
                         .iter()
                         .all(|stage| stage.percent <= 100 && has(stage.graphic))
-                    && [b.idle, b.open, b.construction, b.death, b.rubble]
-                        .into_iter()
-                        .flatten()
-                        .all(has)
+                    && [
+                        b.idle,
+                        b.open,
+                        b.construction,
+                        b.death,
+                        b.rubble,
+                        b.garrison,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .all(has)
             })
             && bound(self.projectiles.len())
             && self.projectiles.windows(2).all(|a| a[0].id < a[1].id)

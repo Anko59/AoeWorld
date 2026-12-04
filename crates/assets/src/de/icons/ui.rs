@@ -192,16 +192,6 @@ pub(super) fn resolve(install: &Path, hash: &mut blake3::Hasher) -> Result<Vec<S
         install.join("widgetui/textures/backgrounds/mainmenu_bg.dds"),
         Role::Panel("menu-background"),
     );
-    for role in ["garrison-flag", "garrison-flag-mask"] {
-        add(
-            &mut sources,
-            format!("de/interface/{role}.sld"),
-            install
-                .join(super::super::GRAPHICS)
-                .join("b_west_garrison_flag_x1.sld"),
-            Role::Panel(role),
-        );
-    }
     let mut sources: Vec<_> = sources.into_values().collect();
     hash.update(b"DE native interface roles\0");
     for source in &mut sources {

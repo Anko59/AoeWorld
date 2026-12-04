@@ -31,6 +31,14 @@ fn rendered_colour(client: &Client, player: aoe_core::PlayerId, owner: aoe_core:
     f64::from(r << 16 | g << 8 | b)
 }
 
+/// Whether the building shows a garrison or relic flag to this viewer.
+pub(in super::super) fn flagged(
+    client: &Client,
+    building: &aoe_protocol::GameplayBuildingState,
+) -> bool {
+    flag_count(client, building, owner(client)) != 0.0
+}
+
 fn flag_count(
     client: &Client,
     building: &aoe_protocol::GameplayBuildingState,
@@ -274,29 +282,6 @@ pub(in super::super) fn update(client: &Client) {
         if !crate::hud_visibility::visible([x, y], y - 48.0, viewport, selected) {
             continue;
         }
-        let garrison = if overview {
-            0.0
-        } else {
-            flag_count(client, building, owner)
-        };
-        let roof = if garrison != 0.0 {
-            client
-                .rendered_frame
-                .building_parts(building.id)
-                .iter()
-                .filter_map(|&part| {
-                    aoe_rendering::scene_building_top(
-                        &client.art,
-                        part,
-                        camera,
-                        (client.last_frame / 100.0) as usize,
-                    )
-                })
-                .reduce(f64::min)
-                .map_or(y - 42.0 * client.camera.zoom, |top| top * scale[1])
-        } else {
-            y
-        };
         values[12] += 1.0;
         values.extend_from_slice(&[
             f64::from(building.id.0),
@@ -316,9 +301,8 @@ pub(in super::super) fn update(client: &Client) {
             0.0,
             0.0,
             0.0,
-            roof,
-            // Map flag in the unit-only capacity slot: -1 is presence only.
-            garrison,
+            y,
+            0.0,
             0.0,
             f64::from(building.player.0),
             flag(building.player == owner),

@@ -60,6 +60,10 @@ impl<'a> Assemblies<'a> {
             construction: reference(states[0]),
             death: reference(unit.dying).or_else(|| reference(states[2])),
             rubble,
+            garrison: unit
+                .creatable
+                .as_ref()
+                .and_then(|c| u16::try_from(c.garrison_graphic).ok()),
             damaged: unit
                 .damage_graphics
                 .iter()

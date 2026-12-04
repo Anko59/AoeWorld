@@ -59,6 +59,7 @@ pub struct Combat {
 pub struct Creatable {
     pub costs: [Cost; 3],
     pub locations: Vec<Location>,
+    pub garrison_graphic: i32,
     pub charge_projectile: i32,
     pub projectiles: f32,
     pub max_projectiles: u8,
@@ -303,7 +304,11 @@ fn creatable(r: &mut Reader<'_>, keep: bool) -> Result<Creatable, Error> {
         r.skip(n * 9)?;
         Vec::new()
     };
-    r.skip(36)?;
+    // Rear and flank attack modifiers, creatable type and hero mode precede the
+    // building's garrison graphic: the per-architecture flag set.
+    r.skip(10)?;
+    let garrison_graphic = r.i32()?;
+    r.skip(22)?;
     let charge_projectile = r.i32()?;
     r.skip(29)?;
     let projectiles = finite(r)?;
@@ -314,6 +319,7 @@ fn creatable(r: &mut Reader<'_>, keep: bool) -> Result<Creatable, Error> {
     Ok(Creatable {
         costs,
         locations,
+        garrison_graphic,
         charge_projectile,
         projectiles,
         max_projectiles,

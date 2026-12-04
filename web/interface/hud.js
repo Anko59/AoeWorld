@@ -80,7 +80,6 @@ export function initInterface() {
     labels.health(state.actors.filter(a=>a.selected && a.hp>0 && !isBuilding(a.kind)));
     const onMap = a => a.hp>0 && a.x>0 && a.y>54 && a.y<innerHeight-bottom;
     labels.idle(state.actors.filter(a=>onMap(a) && a.owned && a.task==='Idle' && (a.kind==='Villager' || a.kind==='FishingShip')));
-    labels.flags(state.actors.filter(a=>a.garrison && a.hp>0 && a.x>0 && a.head>54 && a.head<innerHeight-bottom));
     labels.loads(state.actors.filter(a=>onMap(a) && a.load));
   };
   window.aoeInterface = { details: updateDetails, numeric(values,status) {
@@ -99,7 +98,7 @@ export function initInterface() {
       const load = key === 'Monk' && resource === 5
         ? ['relic', '']
         : key === 'Villager' && amount ? [resources[resource], amount] : null;
-      state.actors.push({id,player,owned:!!owned,kind:key,x,y,selected:!!selected,hp,maxHp,head,task:taskName,load,colour,garrison:isBuilding(key)?capacity:0});
+      state.actors.push({id,player,owned:!!owned,kind:key,x,y,selected:!!selected,hp,maxHp,head,task:taskName,load,colour});
       if (selected) state.selected.push({id,player,owned:!!owned,colour,kind:key,name:names[key],task:taskName,resource:resources[resource],amount,hp,maxHp,attack,melee,pierce,capacity,range});
     }
     while (at < values.length) {

@@ -39,21 +39,6 @@ export function actorLabels(icon, playerTint) {
   const idle = layer('idle-markers', () => span('idle-marker', 'z'), (node, actor) => {
     style(node, 'left', `${actor.x - 6}px`); style(node, 'top', `${actor.head - 16}px`);
   });
-  const flags = layer('garrison-flags', actor => {
-    const node = span('garrison-flag');
-    node.dataset.buildingId = String(actor.id);
-    node.append(span('garrison-cloth'), span('garrison-count'));
-    return node;
-  }, (node, actor) => {
-    const relics = actor.kind === 'Monastery';
-    const count = actor.owned && actor.selected ? actor.garrison : '';
-    set(node, 'title', relics ? 'Relics stored' : 'Garrisoned');
-    set(node.lastChild, 'textContent', count);
-    style(node, 'left', `${actor.x}px`);
-    style(node, 'top', `${actor.head}px`);
-    const colour = playerTint(actor.player, actor.owned, actor.colour);
-    if (node.style.getPropertyValue('--flag-colour') !== colour) node.style.setProperty('--flag-colour', colour);
-  });
   const kinds = new WeakMap();
   const loads = layer('carried-loads', () => span('load-badge'), (node, actor) => {
     if (kinds.get(node) !== actor.load[0]) {
@@ -64,5 +49,5 @@ export function actorLabels(icon, playerTint) {
     set(node.lastChild, 'textContent', actor.load[1]);
     style(node, 'left', `${actor.x + 12}px`); style(node, 'top', `${actor.y - 36}px`);
   });
-  return { health, idle, flags, loads };
+  return { health, idle, loads };
 }

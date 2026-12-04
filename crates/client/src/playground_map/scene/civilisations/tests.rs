@@ -56,6 +56,7 @@ fn owner_review_stock_buildings_use_the_owner_architecture_and_age() {
         construction: None,
         death: None,
         rubble: None,
+        garrison: None,
         damaged: Vec::new(),
     };
     let catalogue = CivilisationArt {
@@ -128,6 +129,7 @@ async fn placement_uses_the_players_age_and_architecture() {
                     construction: None,
                     death: None,
                     rubble: None,
+                    garrison: None,
                     damaged: Vec::new(),
                 })
             })
@@ -173,6 +175,70 @@ async fn placement_uses_the_players_age_and_architecture() {
 }
 
 #[wasm_bindgen_test]
+async fn garrison_flags_stand_only_over_buildings_with_visible_occupants() {
+    use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
+    use aoe_protocol::{
+        Age, BuildingKind, ConstructionState, GameplayPlayerState, GarrisonUnitState, Stockpile,
+        UnitKind,
+    };
+    let scene = super::super::review_tests::contact_scene();
+    let mut client = super::super::review_tests::client(&scene).await;
+    client.units.values_mut().next().unwrap().player = PlayerId(0);
+    client.village.players.push(GameplayPlayerState {
+        player: PlayerId(0),
+        age: Age::Feudal,
+        researched: 0,
+        stockpile: Stockpile::default(),
+        population_used: 0,
+        population_cap: 0,
+        recent_deliveries: [0; 4],
+        unit_counts: [0; aoe_protocol::UnitKind::ALL.len()],
+        held_tiles: 0,
+        held_share_ppm: 0,
+        food_upkeep_per_minute: 0,
+        food_upkeep_shortage: false,
+        market_prices: Default::default(),
+    });
+    let mut castle = GameplayBuildingState {
+        id: EntityId(1),
+        player: PlayerId(0),
+        kind: BuildingKind::TownCenter,
+        footprint: TileRect {
+            min: TileCoord::new(0, 0),
+            max: TileCoord::new(4, 4),
+        },
+        construction: ConstructionState::Complete,
+        progress_permille: 1000,
+        hp: 2400,
+        max_hp: 2400,
+        los: 8,
+        food_remaining: None,
+        production_queue: vec![],
+        last_hit: None,
+        age: Age::Feudal,
+        flags: Default::default(),
+        rally_point: None,
+        farm_reseeds: 0,
+        garrison: Vec::new(),
+        bridge_span: None,
+    };
+    let hud = crate::playground::game::village::hud::flagged;
+    assert!(!hud(&client, &castle), "an empty building raises no flag");
+    castle.garrison.push(GarrisonUnitState {
+        id: EntityId(2),
+        kind: UnitKind::Militia,
+        hp: 20,
+        max_hp: 40,
+        steward: None,
+        vassal: None,
+    });
+    assert!(hud(&client, &castle), "the owner sees its garrison");
+    castle.player = PlayerId(1);
+    assert!(!hud(&client, &castle), "unseen enemy occupants stay hidden");
+    client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
 async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() {
     use aoe_assets::catalog::civilisations::BuildingArt;
     use aoe_core::{EntityId, PlayerId, TileRect};
@@ -193,6 +259,7 @@ async fn wall_segments_keep_their_native_direction_with_a_civilisation_roster() 
                     construction: None,
                     death: None,
                     rubble: None,
+                    garrison: None,
                     damaged: Vec::new(),
                 })
                 .to_vec(),

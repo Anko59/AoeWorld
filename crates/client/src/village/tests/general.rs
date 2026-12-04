@@ -225,6 +225,7 @@ fn far_buildings_use_their_owners_architecture_and_observed_age() {
                 construction: None,
                 death: None,
                 rubble: None,
+                garrison: None,
                 damaged: Vec::new(),
             })
             .collect(),

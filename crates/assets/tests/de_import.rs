@@ -8,6 +8,8 @@ use std::{
 mod environment;
 #[path = "de_import/fixture.rs"]
 mod fixture;
+#[path = "de_import/garrison_flags.rs"]
+mod garrison_flags;
 
 #[path = "de_import/unit_timelines.rs"]
 mod unit_timelines;
@@ -107,10 +109,6 @@ fn synthetic_install_imports_into_a_verified_pack_with_previews_and_table() {
     for role in ["relic-pickup-cursor", "garrison-cursor"] {
         let art = &interface.commands[role];
         assert_eq!((art.width, art.height), (32, 32), "{role}");
-    }
-    for role in ["garrison-flag", "garrison-flag-mask"] {
-        let art = &interface.panels[role];
-        assert_eq!((art.width, art.height), (4, 4), "{role}");
     }
     for id in fixture::HERO_PORTRAITS {
         assert!(interface.units.contains_key(&i32::from(id)), "hero {id}");

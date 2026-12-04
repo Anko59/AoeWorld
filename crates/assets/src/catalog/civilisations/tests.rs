@@ -68,6 +68,7 @@ fn building_damage_chooses_the_latest_crossed_damage_threshold() {
         construction: Some(12),
         death: Some(13),
         rubble: Some(14),
+        garrison: Some(16),
         damaged: vec![
             DamageArt {
                 percent: 25,
