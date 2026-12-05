@@ -122,8 +122,9 @@ of orders arrived 83.4% to 85.5%, resources delivered 44,314 to 45,591, route or
 to 6,129, wait for a route at the worst sample 572 to 593 ticks. A stage is judged with the spread
 of its very list when the night measured one (#1109 step 11b): after the summary and the browser
 jobs, the `spread` job of `benchmark-nightly.yml` plays every stage at six seeds on the night's
-commit (`make benchmark-spread`, one worker each, as many at once as the runner has cores), writes
-`spread.json` beside the lists with the hash of each list, and saves a newer
+commit (`make benchmark-spread`, one worker each). The first seed of each stage runs alone. The
+largest peak observed so far sizes the remaining batches against the container's memory cap and
+available cores. The job writes `spread.json` beside the lists with the hash of each list and saves a newer
 `benchmark-stages-…-spread` entry, which the stage jobs restore. A stage job uses it only for the
 list it was measured on, and its comment says which spread it used; otherwise a number is judged at
 the unmeasured 25%.
