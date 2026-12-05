@@ -114,8 +114,10 @@ fn a_wood_gatherer_far_from_a_dropoff_gets_a_lumber_camp_by_its_tree() {
         node(1, ResourceKind::Wood, (81, 50)),
         node(2, ResourceKind::Wood, (52, 60)),
     ];
-    let mut config = Config::default();
-    config.defer_to_steward = false;
+    let config = Config {
+        defer_to_steward: false,
+        ..Config::default()
+    };
     let (_, orders) = with_context(&world, &[], &mut Blackboard::default(), &config, |ctx| {
         crate::play::economy::wood_dropoff(ctx).unwrap();
     });
