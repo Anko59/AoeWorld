@@ -39,8 +39,8 @@ when the move is beyond the row's usual spread
    - `key`: optional. When `true`, the row is a key row (#1370 rule 6.2):
      the CI rows decide whether a change may ship, and the key rows decide
      "no worse". Each stage's verdict has one line, "no key row worse", or
-     the key rows that are worse beyond their spread with both values, and
-     the stage's summary ends with the same words. Today: instructions per
+     "key rows worse or moved" beyond their spread with both values. The
+     stage's summary ends with the same words. Today: instructions per
      tick per unit alive; share of orders arrived; order to arrival, p95;
      resources delivered; villagers standing idle; route orders stuck;
      movers waiting for a route, peak; wait for a route, p95 at the worst
