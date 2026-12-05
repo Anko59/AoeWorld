@@ -131,17 +131,24 @@ pub fn wood_dropoff(ctx: &mut Context<'_>) -> Done {
     let worker = &workers[ctx.board.wood_dropoff_cursor % workers.len()];
     ctx.board.wood_dropoff_cursor = (ctx.board.wood_dropoff_cursor + 1) % workers.len();
     let sent = ctx.board.gather_sent.get(&worker.id).copied();
-    let trees: Vec<Node> = ctx.resources(ResourceKind::Wood).to_vec();
-    let mut node = sent.and_then(|(id, _)| trees.iter().find(|n| n.id == id && n.remaining > 0));
-    let known_destination = node.is_some();
     let loaded = worker.carrying.is_some() || worker.task == UnitTask::Returning;
-    if node.is_none() && !loaded {
-        let live: Vec<&Node> = trees.iter().filter(|n| n.remaining > 0).collect();
-        node = nearest(&live, worker.tile(), |n| n.tile()).copied();
-    }
+    // Read from the decision's list in place: only the chosen tree is copied.
+    let (node, known_destination) = {
+        let trees = ctx.resources(ResourceKind::Wood);
+        let sent = sent.and_then(|(id, _)| trees.iter().find(|n| n.id == id && n.remaining > 0));
+        let known = sent.is_some();
+        let node = sent.or_else(|| {
+            (!loaded).then(|| {
+                let live: Vec<&Node> = trees.iter().filter(|n| n.remaining > 0).collect();
+                nearest(&live, worker.tile(), |n| n.tile()).copied()
+            })?
+        });
+        (node.cloned(), known)
+    };
     let Some(node) = node else {
         return Ok(());
     };
+    let node = &node;
     let cfg = ctx.config;
     if ctx.settlement_distance(node.tile()) > f64::from(cfg.wood_gather_distance)
         || ctx.dropoff_distance(node) <= f64::from(cfg.dropoff_distance)
