@@ -183,23 +183,75 @@ pub(super) fn merge(parts: &[Planes]) -> Result<Planes, Error> {
         return Err(invalid("DE unit", 0, "composite extent bound"));
     }
     let mut out = Planes::blank((right - left) as u16, (bottom - top) as u16, -left, -top);
+    let target_colors = out.color.as_chunks_mut::<4>().0;
+    let target_players = out.player.as_chunks_mut::<4>().0;
     for p in parts {
+        let colors = p.color.as_chunks::<4>().0;
+        let players = p.player.as_chunks::<4>().0;
         for y in 0..usize::from(p.height) {
             for x in 0..usize::from(p.width) {
-                let from = (y * usize::from(p.width) + x) * 4;
+                let from = y * usize::from(p.width) + x;
                 let dx = x as i32 - p.hotspot_x - left;
                 let dy = y as i32 - p.hotspot_y - top;
-                let to = (dy as usize * usize::from(out.width) + dx as usize) * 4;
-                // SLD colour coverage is binary. Its BC4 player weight remains exact.
-                if p.color[from + 3] != 0 {
-                    out.color[to..to + 4].copy_from_slice(&p.color[from..from + 4]);
-                    out.player[to..to + 4].copy_from_slice(&p.player[from..from + 4]);
-                }
-                out.shadow[to + 3] = out.shadow[to + 3].max(p.shadow[from + 3]);
+                let to = dy as usize * usize::from(out.width) + dx as usize;
+                blend_color(
+                    &mut target_colors[to],
+                    &mut target_players[to],
+                    colors[from],
+                    players[from],
+                );
+                out.shadow[to * 4 + 3] = out.shadow[to * 4 + 3].max(p.shadow[from * 4 + 3]);
             }
         }
     }
     Ok(out)
 }
+
+fn blend_color(base: &mut [u8; 4], owner: &mut [u8; 4], top: [u8; 4], tint: [u8; 4]) {
+    if top[3] == 0 && tint[3] == 0 {
+        return;
+    }
+    if top[3] == 255 || tint[3] == 255 || (base[3] == 0 && owner[3] == 0) {
+        *base = top;
+        *owner = tint;
+        return;
+    }
+
+    // Retain the contributions of literal colour and team tint separately.
+    // DDS smoke is translucent, so it only covers part of the SLD underneath.
+    const FULL: u64 = 255 * 255;
+    let top_owner = u64::from(tint[3]) * 255;
+    let top_color = u64::from(top[3]) * (255 - u64::from(tint[3]));
+    let uncovered = FULL - top_owner - top_color;
+    let base_owner = u64::from(owner[3]) * 255 * uncovered;
+    let base_color = u64::from(base[3]) * (255 - u64::from(owner[3])) * uncovered;
+    let top_owner = top_owner * FULL;
+    let top_color = top_color * FULL;
+    let owner_coverage = top_owner + base_owner;
+    let color_coverage = top_color + base_color;
+    for (channel, top) in base[..3].iter_mut().zip(top) {
+        *channel = rounded_ratio(
+            u64::from(top) * top_color + u64::from(*channel) * base_color,
+            color_coverage,
+        );
+    }
+    // The mask is applied over straight RGBA later. Divide literal alpha by
+    // the portion of the pixel left for colour after applying the mask.
+    base[3] = rounded_ratio(color_coverage * 255, FULL * FULL - owner_coverage);
+    *owner = [
+        rounded_ratio(
+            u64::from(tint[0]) * top_owner + u64::from(owner[0]) * base_owner,
+            owner_coverage,
+        ),
+        0,
+        0,
+        rounded_ratio(owner_coverage, 255 * FULL),
+    ];
+}
+
+fn rounded_ratio(numerator: u64, denominator: u64) -> u8 {
+    ((numerator + denominator / 2) / denominator.max(1)) as u8
+}
+
 #[cfg(test)]
 mod tests;

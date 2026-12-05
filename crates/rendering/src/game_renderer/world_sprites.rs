@@ -172,10 +172,9 @@ pub(super) fn emit_world_sprite_frames(
         .filter_map(|resource| {
             let (frame, shadow) = resource_presentation_at(art, *resource, animation)?;
             let frame = scenery::resident(art, *resource, frame)?;
-            let shadow = match shadow {
-                Some(frame) => Some(world_frame(art.resident_frame(frame)?)),
-                None => None,
-            };
+            let shadow = shadow
+                .and_then(|frame| art.resident_frame(frame))
+                .map(world_frame);
             Some(WorldObject::Resource(*resource, world_frame(frame), shadow))
         })
         .chain(units.iter().copied().map(WorldObject::Unit));
@@ -193,12 +192,13 @@ pub(super) fn emit_world_sprite_frames(
             }
             let plane = Plane::at(resource.position, resource.elevation_meters, camera);
             if let Some(shadow_frame) = paired_shadow {
-                if let Some(sprite) = scene_sprite(
+                if let Some(mut sprite) = scene_sprite(
                     shadow_frame,
                     resource.position,
                     resource.elevation_meters,
                     camera,
                 ) {
+                    sprite.pages[3] |= Sprite::CAST_SHADOW;
                     let shadow_frame = scaled(shadow_frame, camera.zoom as f32);
                     plane.lay((sprite, shadow_frame, depth, object.stable_id()), &mut emit);
                 }
@@ -264,6 +264,9 @@ pub(super) fn emit_world_sprite_frames(
                     sprite.uv = frame.atlas.uv;
                     sprite.pages[0] = frame.atlas.page;
                     let entry = (sprite, frame, above_foundation(depth), id);
+                    if !unit.visual.ghost() {
+                        plane.native_shadow(art, entry, &mut emit);
+                    }
                     if flat {
                         plane.lay(entry, &mut emit);
                     } else if collapse {
@@ -281,9 +284,9 @@ pub(super) fn emit_world_sprite_frames(
         let collapse = unit.kind.imported_building() && unit.visual.moving();
         let flat = corpse && !collapse && !unit.visual.ghost();
         let actor_depth = |depth| fronts.actor_depth(unit.position, depth);
-        // Player bodies share the emitter with projectiles and scenery. Only
-        // living player actors paint by their projected ground contact.
-        let screen_foot = (!corpse && unit.visual.colour().is_some()).then_some(ground.y as f32);
+        // Living actors and airborne effects read world depth in painter order.
+        let screen_foot = (!corpse && (unit.visual.colour().is_some() || unit.visual.effect()))
+            .then_some(ground.y as f32);
         let order = |sprite| {
             if let Some(y) = screen_foot {
                 Sprite::with_painter_order(sprite, y)
@@ -335,9 +338,8 @@ pub(super) fn emit_world_sprite_frames(
             0
         };
         let (index, _) = unit_frame_index(unit, stride, phase, frames.len() / stride);
-        let Some(frame) = art
-            .resident_animation(frames, index, stride)
-            .map(world_frame)
+        let Some(frame) =
+            actor_frames::resident_frame(art, unit, frames, index, stride).map(world_frame)
         else {
             continue;
         };
@@ -402,9 +404,12 @@ pub(super) fn emit_world_sprite_frames(
             actor_depth(base + clearance + decks.lift(unit.position))
         });
         let id = object.stable_id();
-        let painted = screen_foot.is_some() || unit.visual.ghost();
-        if roof_lift.is_none()
-            && !unit.visual.ghost()
+        let entry = (sprite, scaled_frame, depth, id);
+        let casts_shadow = roof_lift.is_none() && !unit.visual.ghost() && !unit.visual.effect();
+        if casts_shadow && frame.stream != 0 {
+            plane.native_shadow(art, entry, &mut emit);
+        } else if casts_shadow
+            && !corpse
             && let Some((shadow, shadow_frame)) = alpha_shadow(
                 frame,
                 unit.position,
@@ -413,13 +418,8 @@ pub(super) fn emit_world_sprite_frames(
                 0.28,
             )
         {
-            if painted {
-                emit((order(shadow), shadow_frame, depth, id));
-            } else {
-                plane.lay((shadow, shadow_frame, depth, id), &mut emit);
-            }
+            plane.lay((shadow, shadow_frame, depth, id), &mut emit);
         }
-        let entry = (sprite, scaled_frame, depth, id);
         if flat {
             plane.lay(entry, &mut emit);
         } else if collapse && building_depth.is_some() {

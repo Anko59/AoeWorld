@@ -17,6 +17,7 @@ pub(crate) fn scene(zoom: f64) -> (SceneCamera, Vec<Quad>, Vec<u8>) {
     };
     let art = GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

@@ -1,25 +1,26 @@
 //! Native animation working-set demand, independent of physical atlas placement.
 use super::*;
 
-/// Requested cells and their currently drawable substitutes (zero is cold).
-/// Multiple semantic users of one pixel identity retain all their choices.
+/// Requested cell, drawable substitute (zero is cold), and whether this layer
+/// must be present before the scene can draw.
 pub fn scene_native_substitutes(
     art: &GameArt,
     units: &[SceneUnit],
     resources: &[SceneResource],
     camera: SceneCamera,
     animation: usize,
-) -> Vec<(u32, u32)> {
+) -> Vec<(u32, u32, bool)> {
     use std::collections::BTreeSet;
     let mut result = Vec::new();
-    let choose = |frame: GameFrame, frames: &[GameFrame], index, stride| {
+    let choose = |frame: GameFrame, frames: &[GameFrame], index, stride, looping| {
         if frames.is_empty() {
             art.resident_frame(frame)
         } else {
-            art.resident_animation(frames, index, stride)
+            art.animation_fallback(frames, index, stride, looping)
         }
     };
     for &unit in units {
+        let blocks = !actor_frames::transient(unit);
         if unit.kind.building_side().is_some() {
             let mut choices = Vec::new();
             let mut visible = BTreeSet::new();
@@ -28,11 +29,13 @@ pub fn scene_native_substitutes(
                 unit,
                 camera,
                 animation,
+                0,
                 &mut |frame, frames, index, stride| {
                     if frame.stream != 0 {
                         choices.push((
                             frame.stream,
-                            choose(frame, frames, index, stride).map_or(0, |f| f.stream),
+                            choose(frame, frames, index, stride, blocks).map_or(0, |f| f.stream),
+                            blocks,
                         ));
                     }
                     frame
@@ -45,7 +48,7 @@ pub fn scene_native_substitutes(
             );
             for id in visible {
                 let mut found = false;
-                for &pair in choices.iter().filter(|(requested, _)| *requested == id) {
+                for &pair in choices.iter().filter(|(requested, _, _)| *requested == id) {
                     result.push(pair);
                     found = true;
                 }
@@ -61,6 +64,7 @@ pub fn scene_native_substitutes(
                         } else {
                             0
                         },
+                        blocks,
                     ));
                 }
             }
@@ -83,8 +87,9 @@ pub fn scene_native_substitutes(
         if requested.stream != 0 {
             result.push((
                 requested.stream,
-                art.resident_animation(frames, index, stride)
+                actor_frames::resident_frame(art, unit, frames, index, stride)
                     .map_or(0, |f| f.stream),
+                blocks,
             ));
         }
     }
@@ -98,7 +103,7 @@ pub fn scene_native_substitutes(
                     if frame.stream != 0
                         && resource_sprite_bounds(resource, frame, camera).is_some()
                     {
-                        result.push((frame.stream, resolved.map_or(0, |f| f.stream)));
+                        result.push((frame.stream, resolved.map_or(0, |f| f.stream), true));
                     }
                 }
             }
@@ -114,7 +119,8 @@ pub fn scene_native_substitutes(
                 if frame.stream != 0 {
                     choices.push((
                         frame.stream,
-                        choose(frame, frames, index, stride).map_or(0, |f| f.stream),
+                        choose(frame, frames, index, stride, true).map_or(0, |f| f.stream),
+                        true,
                     ));
                 }
                 frame
@@ -125,7 +131,11 @@ pub fn scene_native_substitutes(
                 }
             },
         );
-        result.extend(choices.into_iter().filter(|(id, _)| visible.contains(id)));
+        result.extend(
+            choices
+                .into_iter()
+                .filter(|(id, _, _)| visible.contains(id)),
+        );
     }
     // Coverage combines semantic users and deduplicates the pinned IDs. Keep
     // each user's choice here instead of instantiating another tuple sort.
@@ -139,17 +149,18 @@ pub fn scene_native_frames(
     camera: SceneCamera,
     animation: usize,
 ) -> Vec<u32> {
-    demand(art, units, camera, animation, 0..=0)
+    demand(art, units, camera, animation, false).0
 }
 
-/// Two source phases of lookahead, always inside the current facing row.
+/// Visible transients and two source phases of lookahead. Both can stream
+/// during play, but visible cells can claim atlas space ahead of future poses.
 pub fn scene_native_prefetch(
     art: &GameArt,
     units: &[SceneUnit],
     camera: SceneCamera,
     animation: usize,
-) -> Vec<u32> {
-    demand(art, units, camera, animation, 1..=2)
+) -> (Vec<u32>, Vec<u32>) {
+    demand(art, units, camera, animation, true)
 }
 
 fn demand(
@@ -157,22 +168,37 @@ fn demand(
     units: &[SceneUnit],
     camera: SceneCamera,
     animation: usize,
-    ahead: std::ops::RangeInclusive<usize>,
-) -> Vec<u32> {
-    let mut required = std::collections::BTreeSet::new();
+    prefetch: bool,
+) -> (Vec<u32>, Vec<u32>) {
+    use std::collections::BTreeSet;
+    let mut current = BTreeSet::new();
+    let mut upcoming = BTreeSet::new();
     for &unit in units {
+        let transient = actor_frames::transient(unit);
+        let ahead = match (prefetch, transient) {
+            (false, true) => continue,
+            (false, false) => 0..=0,
+            (true, false) => 1..=2,
+            (true, true) => 0..=2,
+        };
+        let mut require = |id, offset| {
+            if id != 0 {
+                if offset == 0 {
+                    current.insert(id);
+                } else {
+                    upcoming.insert(id);
+                }
+            }
+        };
         if unit.kind.building_side().is_some() {
-            for offset in ahead.clone() {
-                village::building(
+            for offset in ahead {
+                village::building_ahead(
                     art,
                     unit,
                     camera,
-                    animation + offset * 100,
-                    &mut |(_, frame, _, _)| {
-                        if frame.stream != 0 {
-                            required.insert(frame.stream);
-                        }
-                    },
+                    animation,
+                    offset * 100,
+                    &mut |(_, frame, _, _)| require(frame.stream, offset),
                 );
             }
             continue;
@@ -192,19 +218,18 @@ fn demand(
         let phase =
             usize::from(unit.actor_frame() >> if unit.kind.native_directions() { 4 } else { 3 })
                 .min(stride - 1);
-        for offset in ahead.clone() {
-            let (index, _) = unit_frame_index(
-                unit,
-                stride,
-                (phase + offset) % stride,
-                frames.len() / stride,
-            );
-            if frames[index].stream != 0 {
-                required.insert(frames[index].stream);
-            }
+        for offset in ahead {
+            let next = if transient {
+                (phase + offset).min(stride - 1)
+            } else {
+                (phase + offset) % stride
+            };
+            let (index, _) = unit_frame_index(unit, stride, next, frames.len() / stride);
+            require(frames[index].stream, offset);
         }
     }
-    required.into_iter().collect()
+    let future = upcoming.difference(&current).copied().collect();
+    (current.into_iter().collect(), future)
 }
 
 /// Native resource cells share the same visible LRU as units and buildings.

@@ -211,6 +211,7 @@ impl NativeFrames {
             + self.retries.capacity() * size_of::<Retry>()
             + completed.capacity() * size_of::<(u16, Result<Vec<u8>, JsValue>)>()
             + art.resident.capacity() * size_of::<Option<AtlasAddress>>()
+            + art.resident_shadows.capacity() * size_of::<u32>()
             + art.actor_rows.capacity() * size_of::<usize>()
             + art
                 .actors

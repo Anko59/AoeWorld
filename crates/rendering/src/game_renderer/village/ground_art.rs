@@ -1,15 +1,6 @@
-//! Ground art lies on the terrain plane, as DE draws its shadow, rubble and
-//! corpse layers under every standing object. A flat sprite at one sort depth
-//! hid whatever stood behind its contact: rubble and corpses covered units
-//! walking over them, a tree's shadow covered a woodcutter beside it, and the
-//! terrain in front of a footprint painted over a collapse's falling debris.
-//! Ground quads instead take the plane's depth row by row, so a standing body
-//! wins every pixel at or above its feet and nearer ground never covers them.
+//! Ground art blends between terrain and upright objects. Native shadow
+//! pixels live in the alpha channel of the aligned mask texture.
 use super::*;
-
-/// Above the plane, so coplanar or coarser terrain never covers ground art,
-/// and far below the 1.5 clearance that keeps every standing body in front.
-pub(super) const GROUND_LIFT: f64 = 0.25;
 
 /// A squashed, darkened copy of a body cast on the ground beside it.
 pub(super) fn alpha_shadow(
@@ -29,6 +20,7 @@ pub(super) fn alpha_shadow(
     sprite.position[0] += (12.0 * camera.zoom / camera.viewport[0]) as f32;
     sprite.position[1] -= (8.0 * camera.zoom / camera.viewport[1]) as f32;
     sprite.color = [0.0, 0.0, 0.0, opacity];
+    sprite.pages[3] |= Sprite::CAST_SHADOW;
     Some((sprite, scaled(shadow_frame, camera.zoom as f32)))
 }
 
@@ -62,10 +54,6 @@ impl Plane {
         }
     }
 
-    fn depth(self, row: f64) -> f64 {
-        self.depth + (row - self.row) * self.per_pixel
-    }
-
     /// The screen row where this plane reaches `depth` (a footprint's near corner).
     fn row(self, depth: f64) -> f64 {
         self.row + (depth - self.depth) / self.per_pixel
@@ -79,13 +67,9 @@ impl Plane {
 
     /// Lay a quad on the plane. It never occludes or outlines a body.
     pub(in crate::game_renderer) fn ground(self, mut sprite: Sprite) -> (Sprite, f64) {
-        let key = self.depth + GROUND_LIFT;
-        let [top, bottom] = self.rows(&sprite);
         sprite.pages[3] &= !(Sprite::OCCLUDER | Sprite::UNIT_CONTOUR | 48);
         sprite.pages[3] |= Sprite::GROUND;
-        sprite.depths[0] = (self.depth(top) + GROUND_LIFT - key) as f32;
-        sprite.depths[1] = (self.depth(bottom) + GROUND_LIFT - key) as f32;
-        (sprite, key)
+        (sprite, self.depth)
     }
 
     /// The rows of a quad above (`upper`) or below `row`, if any.
@@ -113,24 +97,23 @@ impl Plane {
         Some((part, cropped))
     }
 
-    /// A body standing on the plane: its opaque texels keep the flat sort
-    /// depth, its translucent shadow texels lie on the ground.
-    pub(in crate::game_renderer) fn standing(
+    /// Blend the authored shadow under the body, even where they overlap.
+    pub(in crate::game_renderer) fn native_shadow(
         self,
-        (sprite, frame, depth, id): (Sprite, GameFrame, f64, u64),
+        art: &GameArt,
+        (mut sprite, frame, depth, id): (Sprite, GameFrame, f64, u64),
         emit: &mut dyn FnMut((Sprite, GameFrame, f64, u64)),
     ) {
-        let mut body = sprite;
-        body.pages[3] |= Sprite::BODY_TEXELS;
-        emit((body, frame, depth, id));
-        let mut shadow = sprite;
-        shadow.pages[3] |= Sprite::SHADOW_TEXELS;
-        let (shadow, key) = self.ground(shadow);
-        emit((shadow, frame, key, id));
+        if art.has_resident_shadow(frame.stream) {
+            sprite.pages[0] = crate::atlas_mask_page(sprite.pages[0]);
+            sprite.pages[3] = Sprite::CAST_SHADOW;
+            sprite.color[..3].fill(0.0);
+            self.lay((sprite, frame, depth, id), emit);
+        }
     }
 
     /// A footprint body sorted at its near corner `depth`: above that corner's
-    /// row it stands, while its shadow and everything drawn below the corner
+    /// row it stands, while everything drawn below the corner
     /// (foundation edges, a collapse's debris and dust) lie on the ground.
     pub(in crate::game_renderer) fn footprint(
         self,
@@ -139,7 +122,7 @@ impl Plane {
     ) {
         let corner = self.row(depth);
         if let Some((upper, frame)) = self.crop(sprite, frame, corner, true) {
-            self.standing((upper, frame, depth, id), emit);
+            emit((upper, frame, depth, id));
         }
         if let Some((lower, frame)) = self.crop(sprite, frame, corner, false) {
             let (lower, key) = self.ground(lower);

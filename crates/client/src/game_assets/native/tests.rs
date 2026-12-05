@@ -299,18 +299,22 @@ fn native_upload_tiles_preserve_owner_weights_shadow_and_transparent_gutters() {
         width: 2,
         height: 1,
     };
-    let [colour, mask] = pixels::compose(&planes, placement, true, [65, 145, 245]).unwrap();
+    let ([colour, mask], shadow) =
+        pixels::compose(&planes, placement, true, [65, 145, 245]).unwrap();
+    assert!(shadow);
     let at = (2 * 64 + 2) * 4;
     assert_eq!(colour.len(), 64 * 64 * 4);
     assert_eq!(&colour[at..at + 4], &[117, 120, 115, 187]);
-    assert_eq!(&mask[at..at + 4], &[7, 119, 128, 0]);
-    assert_eq!(&colour[at + 4..at + 8], &[0, 0, 0, 88]);
+    assert_eq!(&mask[at..at + 8], &[7, 119, 128, 77, 0, 0, 0, 88]);
+    assert_eq!(&colour[at + 4..at + 8], &[0; 4]);
     assert_eq!(&colour[..4], &[255; 4]);
     assert_eq!(&mask[..4], &[0; 4]);
     assert_eq!(&colour[4..8], &[0; 4]);
-    let [colour, mask] = pixels::compose(&planes, placement, false, [65, 145, 245]).unwrap();
+    let ([colour, mask], shadow) =
+        pixels::compose(&planes, placement, false, [65, 145, 245]).unwrap();
+    assert!(shadow);
     assert_eq!(&colour[at..at + 4], &[84, 136, 198, 187]);
-    assert!(mask.iter().all(|b| *b == 0));
+    assert_eq!(&mask[at..at + 8], &[0, 0, 0, 77, 0, 0, 0, 88]);
     assert!(
         pixels::compose(
             &[Vec::new(), Vec::new(), Vec::new()],

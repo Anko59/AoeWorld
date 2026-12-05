@@ -28,6 +28,7 @@ pub(super) fn synthetic_art() -> GameArt {
     };
     GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: {
@@ -208,7 +209,7 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
         game_grid::selection_ring(camera, unit.position, f64::from(unit.elevation_meters))[0];
     let screen = ScreenPoint {
         x: (f64::from(marker.position[0]) + 1.0) * camera.viewport[0] * 0.5,
-        y: (1.0 - f64::from(marker.position[1])) * camera.viewport[1] * 0.5,
+        y: (1.0 - f64::from(marker.position[1] - marker.radius[1])) * camera.viewport[1] * 0.5,
     };
     let cliff = ProjectedSurfaceTriangle {
         appearance: 0,
@@ -264,7 +265,36 @@ fn an_overlapping_cliff_is_drawn_over_a_lower_depth_selection_marker() {
         .iter()
         .position(|layer| matches!(layer, WorldLayer::Surface(triangle) if triangle.skirt))
         .unwrap();
-    assert!(marker_index < cliff_index);
+    assert!(cliff_index < marker_index);
+
+    let document = web_sys::window().unwrap().document().unwrap();
+    let canvas = document
+        .create_element("canvas")
+        .unwrap()
+        .dyn_into::<HtmlCanvasElement>()
+        .unwrap();
+    canvas.set_width(256);
+    canvas.set_height(128);
+    let context = context(&canvas).unwrap();
+    let mut presentation = CanvasPresentation::new(256, 128);
+    let pixel = ((screen.y as usize * 256) + screen.x as usize) * 4;
+    let mut draw = |layers: &[WorldLayer]| {
+        render_canvas_world(
+            &canvas,
+            &context,
+            &[],
+            &mut presentation,
+            layers,
+            camera,
+            false,
+        )
+        .unwrap();
+        <[u8; 4]>::try_from(&presentation.color_buffer[pixel..pixel + 4]).unwrap()
+    };
+    let ring_color = draw(&layers[marker_index..=marker_index]);
+    let cliff_color = draw(&layers[cliff_index..=cliff_index]);
+    assert_ne!(ring_color, cliff_color);
+    assert_eq!(draw(&layers), cliff_color);
 }
 
 #[wasm_bindgen_test]
@@ -307,22 +337,28 @@ fn units_order_behind_and_in_front_of_a_raised_surface_at_contact_height() {
     );
     assert_eq!(objects.len(), 4);
     let layers = ordered_world_layers(surfaces, objects, &[], camera);
-    let surface_index = layers
+    let (terrain, sprites) =
+        layers.split_at(layers.partition_point(|layer| matches!(layer, WorldLayer::Surface(_))));
+    assert!(!terrain.is_empty());
+    let bodies = sprites
         .iter()
-        .position(|layer| matches!(layer, WorldLayer::Surface(_)))
-        .unwrap();
-    let sprite_indices = layers
-        .iter()
-        .enumerate()
-        .filter_map(|(index, layer)| {
-            matches!(layer, WorldLayer::Sprite(_, _, _, _)).then_some(index)
+        .map(|layer| match layer {
+            WorldLayer::Sprite(sprite, _, depth, id) => (sprite.is_ground(), *depth, *id),
+            _ => panic!("expected sprite after the terrain pass"),
         })
         .collect::<Vec<_>>();
-    assert_eq!(sprite_indices.len(), 4);
-    assert!(sprite_indices[0] < surface_index);
-    assert!(sprite_indices[1] < surface_index);
-    assert!(sprite_indices[2] > surface_index);
-    assert!(sprite_indices[3] > surface_index);
+    assert_eq!(bodies.len(), 4);
+    assert!(bodies[..2].iter().all(|(ground, ..)| *ground));
+    let [(false, low, 1), (false, high, 2)] = bodies[2..] else {
+        panic!("expected the low and raised bodies in depth order");
+    };
+    for surface in terrain {
+        let WorldLayer::Surface(surface) = surface else {
+            unreachable!();
+        };
+        let depth = triangle_depth(surface);
+        assert!(low < depth && depth < high);
+    }
 }
 
 #[wasm_bindgen_test]

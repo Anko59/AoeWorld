@@ -1,4 +1,4 @@
-//! Sequential native cells retain the current frame and the last full layer of each kind.
+//! Sequential native cells retain the current frame and the preceding layer of each kind.
 use super::*;
 pub struct Stream {
     bytes: Vec<u8>,
@@ -7,7 +7,7 @@ pub struct Stream {
     count: usize,
     next: usize,
     current: Option<Frame>,
-    full_layers: FullLayers,
+    previous_layers: PreviousLayers,
 }
 impl Stream {
     pub fn new(bytes: Vec<u8>) -> Result<Self, Error> {
@@ -22,7 +22,7 @@ impl Stream {
             count,
             next: 0,
             current: None,
-            full_layers: FullLayers::default(),
+            previous_layers: PreviousLayers::default(),
         })
     }
     pub fn len(&self) -> usize {
@@ -38,20 +38,20 @@ impl Stream {
         }
         while self.next <= index {
             // Up to three 48 MiB sets of layers can coexist during decoding:
-            // the retained frame, the full reference layers and the new frame.
+            // the retained frame, the reference layers and the new frame.
             let mut budget = MAX_TOTAL_PIXELS;
-            let (frame, pos, full_layers) = decode_frame(
+            let (frame, pos, previous_layers) = decode_frame(
                 &self.bytes,
                 self.pos,
                 self.header,
-                &self.full_layers,
+                &self.previous_layers,
                 &mut budget,
             )?;
             if self.next + 1 == self.count && pos != self.bytes.len() {
                 return Err(invalid(FORMAT, pos, "unparsed trailing bytes"));
             }
             self.current = Some(frame);
-            self.full_layers = full_layers;
+            self.previous_layers = previous_layers;
             self.pos = pos;
             self.next += 1;
         }

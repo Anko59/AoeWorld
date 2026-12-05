@@ -121,12 +121,12 @@ fn lazy_objects_preserve_materialized_order_and_every_packet_bit() {
                 actual.iter().map(|(_, _, _, id)| *id).collect::<Vec<_>>(),
                 expected_ids
             );
-            // Bodies: ground depth 1.0 plus the shared 1.5 clearance. Cast
-            // shadows lie on the ground plane with its 0.25 lift.
+            // Bodies retain the shared 1.5 clearance. Cast shadows use the
+            // ground depth for ordering within the shadow pass.
             assert!(actual.iter().all(|(sprite, _, depth, _)| {
                 *depth
                     == if sprite.pages[3] & Sprite::GROUND != 0 {
-                        1.25
+                        1.0
                     } else {
                         2.5
                     }

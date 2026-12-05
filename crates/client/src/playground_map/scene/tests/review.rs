@@ -154,6 +154,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         scene_actor_extents: None,
         art: GameArt {
             resident: Vec::new(),
+            resident_shadows: Vec::new(),
             building_clocks: Vec::new(),
             environment: Vec::new(),
             actors: Vec::new(),

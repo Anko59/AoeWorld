@@ -3,10 +3,11 @@ use wasm_bindgen::JsCast;
 
 #[wasm_bindgen_test]
 async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_upload_again() {
+    const SHADOW_ALPHA: u8 = 77;
     let planes = [
         vec![117, 120, 115, 128],
         vec![7, 0, 0, 119],
-        vec![0, 0, 0, 77],
+        vec![0, 0, 0, SHADOW_ALPHA],
     ];
     let bytes = compressed::encode_frame([1, 1], planes.each_ref().map(Vec::as_slice)).unwrap();
     let chunk = FrameChunk::from_bytes("frames-0000.bin".into(), &bytes).unwrap();
@@ -48,14 +49,20 @@ async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_uploa
     assert!(requests.is_empty());
     let address = art.resident[0].unwrap();
     assert_eq!(address.page, 8);
+    assert_eq!(
+        art.resident_shadows,
+        [1],
+        "the uploaded cell casts a shadow"
+    );
     let aoe_rendering::GameRenderer::Canvas { source_atlas, .. } = &renderer else {
         unreachable!()
     };
     let at = 8 * GAME_ATLAS_PAGE_BYTES + (2 * GAME_ATLAS_SIDE as usize + 2) * 4;
     assert_eq!(&source_atlas[at..at + 4], &[117, 120, 115, 187]);
+    // The aligned mask retains the ramp, weight, base alpha, and shadow alpha.
     assert_eq!(
         &source_atlas[at + GAME_ATLAS_PAGE_BYTES..at + GAME_ATLAS_PAGE_BYTES + 4],
-        &[7, 119, 128, 0]
+        &[7, 119, 128, SHADOW_ALPHA]
     );
     let (changed, requests) = native
         .update(&[1], &[], &[], &mut art, &mut renderer)
@@ -94,6 +101,7 @@ async fn verified_native_chunks_upload_on_demand_and_resident_cells_do_not_uploa
 pub(super) fn empty_art() -> GameArt {
     GameArt {
         resident: vec![None],
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

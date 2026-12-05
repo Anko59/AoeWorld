@@ -141,11 +141,17 @@ fn assert_draws_in_front_with(
         let actors: Vec<_> = layers
             .iter()
             .filter_map(|layer| match layer {
-                WorldLayer::Sprite(_, _, _, id) if *id == 11 || *id == 12 => Some(*id),
+                WorldLayer::Sprite(sprite, _, _, id) if *id == 11 || *id == 12 => {
+                    Some((sprite.is_ground(), *id))
+                }
                 _ => None,
             })
             .collect();
-        assert_eq!(actors, [12, 12, 11, 11]);
+        assert_eq!(actors.len(), 4);
+        let mut shadows = [actors[0], actors[1]];
+        shadows.sort_unstable();
+        assert_eq!(shadows, [(true, 11), (true, 12)]);
+        assert_eq!(actors[2..], [(false, 12), (false, 11)]);
     }
 }
 

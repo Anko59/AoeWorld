@@ -31,6 +31,7 @@ wasm_bindgen_test_configure!(run_in_browser);
 fn test_art(frame: GameFrame) -> GameArt {
     GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

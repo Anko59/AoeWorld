@@ -37,6 +37,7 @@ pub(crate) fn frame(x: usize) -> GameFrame {
 pub(crate) fn art() -> GameArt {
     GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

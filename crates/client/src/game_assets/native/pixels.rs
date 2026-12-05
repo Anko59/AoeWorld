@@ -7,7 +7,7 @@ pub(super) fn compose(
     p: Placement,
     owned: bool,
     team: [u8; 3],
-) -> Result<[Vec<u8>; 2], JsValue> {
+) -> Result<([Vec<u8>; 2], bool), JsValue> {
     let size = [p.width, p.height];
     let expected = usize::from(p.width) * usize::from(p.height) * 4;
     if size
@@ -27,6 +27,7 @@ pub(super) fn compose(
     if p.x == GUTTER && p.y == GUTTER {
         output[0][..4].copy_from_slice(&[255; 4]);
     }
+    let mut has_shadow = false;
     for row in 0..usize::from(p.height) {
         for col in 0..usize::from(p.width) {
             let from = (row * usize::from(p.width) + col) * 4;
@@ -35,8 +36,13 @@ pub(super) fn compose(
             let mut colour = [pixel[0], pixel[1], pixel[2], pixel[3]];
             let ramp = planes[1][from];
             let weight = planes[1][from + 3];
+            // The authored shadow stays independent under both opaque and
+            // translucent colour. The aligned mask already has a spare byte.
+            let shadow = planes[2][from + 3];
+            has_shadow |= shadow != 0;
+            output[1][to + 3] = shadow;
             if owned {
-                output[1][to..to + 4].copy_from_slice(&[ramp, weight, colour[3], 0]);
+                output[1][to..to + 4].copy_from_slice(&[ramp, weight, colour[3], shadow]);
                 colour[3] = ((u32::from(weight) * 255
                     + u32::from(colour[3]) * (255 - u32::from(weight))
                     + 127)
@@ -44,11 +50,8 @@ pub(super) fn compose(
             } else {
                 colour = aoe_assets::pack::blend_player(colour, ramp, weight, team);
             }
-            if colour[3] == 0 {
-                colour.copy_from_slice(&planes[2][from..from + 4]);
-            }
             output[0][to..to + 4].copy_from_slice(&colour);
         }
     }
-    Ok(output)
+    Ok((output, has_shadow))
 }

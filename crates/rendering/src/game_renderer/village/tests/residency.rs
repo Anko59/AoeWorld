@@ -23,7 +23,7 @@ fn native_lookahead_wraps_inside_the_current_facing_without_changing_the_display
     );
     assert_eq!(
         crate::scene_native_prefetch(&art, &[unit], camera(), 0),
-        vec![451, 452]
+        (vec![], vec![451, 452])
     );
 }
 
@@ -245,21 +245,22 @@ fn native_building_demand_timing_and_destruction_share_immutable_geometry() {
     }
     .with_actor_frame(3);
     assert_eq!(
-        crate::scene_native_frames(&art, &[dying], camera(), 999),
-        vec![2]
+        crate::scene_native_prefetch(&art, &[dying], camera(), 999),
+        (vec![2], vec![5])
     );
+    assert!(crate::scene_native_frames(&art, &[dying], camera(), 999).is_empty());
     art.building_clocks[0].1 = 110.0;
     let dead = dying;
     assert_eq!(
-        crate::scene_native_frames(&art, &[dead], camera(), 0),
-        vec![5]
+        crate::scene_native_prefetch(&art, &[dead], camera(), 0),
+        (vec![5], vec![])
     );
     assert_eq!(art.compositions[0].destruction_millis(), 101); // Stored f32 duration is slightly above 25ms.
     art.resident[4] = None;
     assert!(world_sprite_frames(&art, &[], &[], &[dead], camera(), 0).is_empty());
     assert_eq!(
-        crate::scene_native_frames(&art, &[dead], camera(), 0),
-        vec![5],
+        crate::scene_native_prefetch(&art, &[dead], camera(), 0),
+        (vec![5], vec![]),
         "eviction cannot erase demand"
     );
 }
@@ -440,7 +441,11 @@ fn many_kind_pressure_keeps_two_thousand_actors_when_the_next_phase_is_cold() {
         .iter()
         .map(|u| u.with_actor_frame(u.actor_frame() | 1 << 4))
         .collect();
-    let desired = crate::scene_native_frames(&art, &next, camera, 0);
+    let blocking = crate::scene_native_frames(&art, &next, camera, 0);
+    let (transient, _) = crate::scene_native_prefetch(&art, &next, camera, 0);
+    assert_eq!(blocking.len(), 624);
+    assert_eq!(transient.len(), 400);
+    let desired: std::collections::BTreeSet<_> = blocking.into_iter().chain(transient).collect();
     assert_eq!(desired.len(), 1024);
     assert!(
         desired.iter().all(|id| id % 2 == 0),
