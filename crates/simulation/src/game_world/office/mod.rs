@@ -1,13 +1,19 @@
 //! Territory-bound command slots and their deterministic mailboxes.
 use super::GameWorld;
-use crate::{StewardSettings, Stockpile, VassalSettings};
+use crate::{StewardSettings, VassalSettings};
 use aoe_core::{EntityId, PlayerId, TileCoord, WorldPosition};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 mod checkpoint;
+mod civic;
+pub use civic::{CivicCard, CivicGoal, CivicOutcomes};
 mod economy;
 mod income;
+mod intelligence;
+pub use intelligence::{
+    IntelContact, IntelContactKind, IntelDiscovery, IntelDiscoveryKind, IntelReport,
+};
 #[cfg(test)]
 mod tests;
 pub(crate) use income::OfficeIncome;
@@ -32,6 +38,15 @@ pub enum OfficeRank {
     Admiral,
     Commodore,
     Captain,
+    Viceroy,
+    Margrave,
+    Pioneer,
+    Archbishop,
+    Bishop,
+    Abbot,
+    Spymaster,
+    RangerCaptain,
+    Outrider,
 }
 
 impl OfficeRank {
@@ -46,6 +61,12 @@ impl OfficeRank {
                 | (Self::Castellan, Self::MasterBuilder)
                 | (Self::Admiral, Self::Commodore)
                 | (Self::Commodore, Self::Captain)
+                | (Self::Viceroy, Self::Margrave)
+                | (Self::Margrave, Self::Pioneer)
+                | (Self::Archbishop, Self::Bishop)
+                | (Self::Bishop, Self::Abbot)
+                | (Self::Spymaster, Self::RangerCaptain)
+                | (Self::RangerCaptain, Self::Outrider)
         )
     }
 
@@ -65,6 +86,24 @@ impl OfficeRank {
                 Goal::WorksOrder(WorksGoal::Build(_) | WorksGoal::Repair)
             ),
             Self::Admiral | Self::Commodore | Self::Captain => matches!(goal, Goal::Navy(_)),
+            Self::Outrider => matches!(goal, Goal::Civic(CivicGoal::Scout | CivicGoal::Watch)),
+            Self::Bishop => matches!(
+                goal,
+                Goal::Civic(
+                    CivicGoal::Monastery
+                        | CivicGoal::Heal
+                        | CivicGoal::Convert
+                        | CivicGoal::Relics
+                        | CivicGoal::Balance
+                ) | Goal::ChaplainLoan { .. }
+            ),
+            Self::Abbot => matches!(
+                goal,
+                Goal::Civic(
+                    CivicGoal::Monastery | CivicGoal::Heal | CivicGoal::Convert | CivicGoal::Relics
+                ) | Goal::ChaplainLoan { .. }
+            ),
+            _ => matches!(goal, Goal::Civic(goal) if civic::ladder(goal).contains(&self)),
         }
     }
 }
@@ -130,6 +169,8 @@ pub enum Goal {
     Works(VassalSettings),
     WorksOrder(WorksGoal),
     Navy(crate::NavyGoal),
+    Civic(CivicGoal),
+    ChaplainLoan { army: OfficeId },
 }
 
 impl Goal {
@@ -137,7 +178,7 @@ impl Goal {
     fn channel(self) -> usize {
         usize::from(matches!(
             self,
-            Self::Army(ArmyGoal::Recruit { .. }) | Self::WorksOrder(_)
+            Self::Army(ArmyGoal::Recruit { .. }) | Self::WorksOrder(_) | Self::ChaplainLoan { .. }
         ))
     }
 }
@@ -161,33 +202,7 @@ impl Intent {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum OfficeAlert {
-    Attacked,
-    HolderLost,
-    IntentImpossible,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub struct OfficeThreat {
-    pub at: TileCoord,
-    pub seen: u64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct OfficeReport {
-    pub tick: u64,
-    pub strength: u32,
-    pub units: BTreeMap<crate::UnitKind, u32>,
-    pub health: u32,
-    pub working: u32,
-    pub needs: u32,
-    pub stock: Option<Stockpile>,
-    pub delivered_per_minute: [u64; 4],
-    pub threat: Option<OfficeThreat>,
-    pub progress: u32,
-    pub alert: Option<OfficeAlert>,
-}
+pub use reports::{OfficeAlert, OfficeReport, OfficeThreat};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Office {
@@ -201,7 +216,7 @@ pub struct Office {
     phase: u64,
     direct: [Option<Intent>; 2],
     delegated: [Option<Intent>; 2],
-    works_request: Option<Intent>,
+    standing_request: Option<Intent>,
     wake: Option<u64>,
 }
 
@@ -308,7 +323,7 @@ impl Offices {
                 last_report: None,
                 direct: [None; 2],
                 delegated: [None; 2],
-                works_request: None,
+                standing_request: None,
                 wake: None,
             });
             if let Some(holder) = holder {
@@ -424,7 +439,7 @@ impl Offices {
         let Some(office) = self.records.get_mut(&id) else {
             return;
         };
-        let alert = report.alert.is_some();
+        let alert = report.alert().is_some();
         let at = report.tick.saturating_add(1);
         let parent = office.parent;
         office.last_report = Some(report);

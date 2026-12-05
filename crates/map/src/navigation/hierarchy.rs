@@ -144,7 +144,6 @@ struct Ground<'a> {
     cancelled: &'a dyn Fn() -> bool,
     overlay: &'a ResourceOverlay,
     walk: RefCell<HashMap<TileCoord, Option<WalkCell>>>,
-    atlas: Option<Arc<prepared::Atlas>>,
 }
 
 impl<'a> Ground<'a> {
@@ -158,7 +157,6 @@ impl<'a> Ground<'a> {
             cancelled,
             overlay,
             walk: RefCell::default(),
-            atlas: None,
         }
     }
 }
@@ -361,9 +359,6 @@ impl Ground<'_> {
     }
 
     fn portals(&self, key: Key) -> Result<Arc<ChunkPortals>> {
-        if let Some(atlas) = &self.atlas {
-            return atlas.chunk(self.generator, key, self.cancelled);
-        }
         let stamp = self.overlay.navigation_key(key);
         if stamp == ResourceOverlay::empty().navigation_key(key)
             && let Some(graph) = self.generator.static_navigation_graph(key)
@@ -392,13 +387,9 @@ impl Ground<'_> {
             let _span = self
                 .generator
                 .measure_navigation(crate::NavigationPhase::PortalCosts);
-            let overlay = self
-                .atlas
-                .as_ref()
-                .map_or(self.overlay, |atlas| atlas.overlay());
             // The grid is a pure function of the chunk and its collision
             // fingerprint, so the one retained from its portal build is exact.
-            let stamp = overlay.navigation_key(key);
+            let stamp = self.overlay.navigation_key(key);
             let retained = self
                 .generator
                 .portal_cache()
@@ -413,7 +404,7 @@ impl Ground<'_> {
             let grid = match retained {
                 Some(grid) => grid,
                 None => Box::new(grid::Grid::new(
-                    &Ground::new(self.generator, overlay, self.cancelled),
+                    &Ground::new(self.generator, self.overlay, self.cancelled),
                     key,
                 )?),
             };

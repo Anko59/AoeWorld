@@ -81,6 +81,14 @@ fn what_differs(base: &Digest, other: &Digest) -> String {
             base.buildings, other.buildings
         ));
     }
+    if let Some(((section, _), _)) = base
+        .checkpoints
+        .iter()
+        .zip(&other.checkpoints)
+        .find(|((section, a), (other, b))| section == other && a != b)
+    {
+        parts.push(format!("first changed section: {section}"));
+    }
     if parts.is_empty() {
         "same unit and building counts, a different world state".to_owned()
     } else {

@@ -99,7 +99,7 @@ impl GameWorld {
             return;
         };
         let count = self.economy.builders.assigned_count(building) as u32;
-        let report = OfficeReport {
+        let mut report = OfficeReport {
             tick: self.tick.0,
             working: count,
             needs: u32::from(count == 0),
@@ -109,9 +109,9 @@ impl GameWorld {
             } else {
                 b.work_done as u32
             },
-            alert: (prior.is_some() && holder.is_none()).then_some(OfficeAlert::HolderLost),
             ..Default::default()
         };
+        report.set_alert((prior.is_some() && holder.is_none()).then_some(OfficeAlert::HolderLost));
         self.economy.offices.report(id, report);
     }
 }

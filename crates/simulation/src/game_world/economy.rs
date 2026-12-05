@@ -107,6 +107,8 @@ pub enum UnitTask {
     Fishing,
     /// Constructing a farm by sowing seed.
     Seeding,
+    /// Moving on an Outrider's order, which the office may redirect.
+    Scouting,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CarriedResource {

@@ -101,6 +101,11 @@ pub(in crate::game_score) struct Sample {
     pub navy_passengers_landed: u64,
     #[serde(default)]
     pub vassal_forest_clearing_tiles: u64,
+    pub expansion_towns: u64,
+    pub church_relics: u64,
+    pub church_chaplains: u64,
+    pub intelligence_watches: u64,
+    pub intelligence_contacts: u64,
     /// What the watch at the choke counts, in the staged scenarios; `None` elsewhere.
     pub choke: Option<ChokeTotals>,
     /// The necks of the map watched, in a game played from a stage; `None` elsewhere.
@@ -131,6 +136,7 @@ pub(in crate::game_score) fn capture(
         *total = demand.into();
     }
     debug_assert_eq!(OrderIssuer::RustAi as usize, ISSUERS.len() - 1);
+    let civic = world.civic_outcomes();
     Sample {
         tick: world.tick().0,
         units: census.units,
@@ -186,6 +192,11 @@ pub(in crate::game_score) fn capture(
         works_defences_repaired: world.works_defences_repaired(),
         navy_passengers_landed: world.navy_passengers_landed(),
         vassal_forest_clearing_tiles: world.vassal_forest_clearing_tiles(),
+        expansion_towns: civic.expansion_towns,
+        church_relics: civic.church_relics,
+        church_chaplains: civic.church_chaplains,
+        intelligence_watches: civic.intelligence_watches,
+        intelligence_contacts: civic.intelligence_contacts,
         choke: None,
         necks_watched: None,
         resident_mib: memory()["rss_mib"].as_u64().unwrap_or(0),

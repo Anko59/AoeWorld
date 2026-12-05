@@ -138,6 +138,22 @@ impl GameWorld {
 
 impl GameWorld {
     pub fn canonical_hash(&self) -> [u8; 32] {
+        self.hash_with_checkpoints(|_, _| {})
+    }
+
+    /// Record cumulative hashes to locate the first part of the world that
+    /// differs between two replays. The returned canonical hash is unchanged.
+    pub fn canonical_hash_with_checkpoints(
+        &self,
+        mut record: impl FnMut(&'static str, [u8; 32]),
+    ) -> [u8; 32] {
+        self.hash_with_checkpoints(|section, hash| record(section, *hash.finalize().as_bytes()))
+    }
+
+    fn hash_with_checkpoints(
+        &self,
+        mut checkpoint: impl FnMut(&'static str, &blake3::Hasher),
+    ) -> [u8; 32] {
         let mut hash = blake3::Hasher::new();
         hash.update(&self.config.width_tiles.to_le_bytes());
         hash.update(&self.config.height_tiles.to_le_bytes());
@@ -162,6 +178,7 @@ impl GameWorld {
             hash.update(&(index as u16).to_le_bytes());
             hash.update(&seat.digest);
         }
+        checkpoint("world setup", &hash);
         if !self.economy.harvest_progress.is_empty() {
             hash.update(b"harvest progress");
             for ((player, source), progress) in &self.economy.harvest_progress {
@@ -179,12 +196,15 @@ impl GameWorld {
                 }
             }
         }
+        checkpoint("civilisation economy balances", &hash);
         hash.update(&(self.planning_cursor as u64).to_le_bytes());
         self.idle_spacing.update_hash(&mut hash);
+        checkpoint("movement scheduling", &hash);
         hash.update(&(self.active_planner_count as u64).to_le_bytes());
         hash.update(&(self.active_route_searches as u64).to_le_bytes());
         hash.update(&self.planning_budget.unwrap_or(u32::MAX).to_le_bytes());
         hash.update(&self.local_refinement_left.to_le_bytes());
+        checkpoint("route scheduling", &hash);
         hash.update(
             &self
                 .navigation_preparation_budget
@@ -193,22 +213,32 @@ impl GameWorld {
                 .to_le_bytes(),
         );
         hash.update(&self.fast_route_budget.unwrap_or(u32::MAX).to_le_bytes());
+        checkpoint("navigation allowance", &hash);
         self.terrain.update_mutable_state_hash(&mut hash);
         self.economy.resource_recovery.hash(&mut hash);
+        checkpoint("terrain and resources", &hash);
         hash.update(&self.next_entity_id.to_le_bytes());
+        checkpoint("entity allocation", &hash);
         self.economy.update_hash(&mut hash, self.tick.0);
+        checkpoint("economy", &hash);
         self.economy.offices.hash(&mut hash);
+        checkpoint("offices", &hash);
         self.economy.navy.hash(&mut hash);
         self.economy.office_income.hash(&mut hash);
+        checkpoint("navy and office income", &hash);
         self.combat.update_hash(&mut hash);
+        checkpoint("combat", &hash);
         self.diplomacy.hash(self.tick.0, &mut hash);
         self.wildlife.update_hash(&mut hash);
         self.hash_relics(&mut hash);
+        checkpoint("diplomacy, wildlife and relics", &hash);
         self.vision.update_hash(&mut hash);
+        checkpoint("sight", &hash);
         // Units are hashed in fixed blocks on worker threads and the block
         // digests are folded in index order, so the result never depends on
         // the thread count.
         hash.update(&(self.units.len() as u64).to_le_bytes());
+        checkpoint("unit count", &hash);
         for digest in super::parallel::par_map_each(
             &self.units.chunks(UNIT_BLOCK).collect::<Vec<_>>(),
             |block| {
@@ -220,6 +250,7 @@ impl GameWorld {
             },
         ) {
             hash.update(&digest);
+            checkpoint("unit block", &hash);
         }
         if !self.move_queues.is_empty() {
             hash.update(b"player move queues\0");
@@ -237,6 +268,7 @@ impl GameWorld {
         }
         self.hash_formations(&mut hash);
         self.yields.update_hash(&mut hash);
+        checkpoint("move queues and formations", &hash);
         let sergeants: Vec<_> = self
             .units
             .iter()
@@ -250,6 +282,7 @@ impl GameWorld {
                 hash.update(&id.0.to_le_bytes());
             }
         }
+        checkpoint("sergeants", &hash);
         *hash.finalize().as_bytes()
     }
 
