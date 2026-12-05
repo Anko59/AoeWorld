@@ -73,6 +73,15 @@ enum Command {
         #[arg(long, default_value = ".cache/benchmark/stages")]
         directory: std::path::PathBuf,
     },
+    /// Fetch the frozen benchmark from its draft pool, or pin the restored source cache.
+    BenchmarkReferenceData {
+        #[arg(long)]
+        freeze: bool,
+    },
+    /// Replay the pinned England benchmark and summarize its measured rows.
+    BenchmarkReference(game_score::stages::reference::Options),
+    /// Post this nightly run's reference result on the scale issue.
+    BenchmarkReferencePost,
     ScopeCheck {
         #[arg(long)]
         revision: Option<String>,

@@ -129,6 +129,42 @@ available cores. The job writes `spread.json` beside the lists with the hash of 
 list it was measured on, and its comment says which spread it used; otherwise a number is judged at
 the unmeasured 25%.
 
+## Frozen England reference
+
+The December 2 England match reached tick 216,000 with 67,658 units. That late
+list is the reference through December 19. Its source revision, map hash and
+expected unit count are in `gates/benchmark/reference.json`. The list and the
+matching map belong in the private draft release `benchmark-pool`.
+[Nightly run 46920042827](https://github.com/Anko59/AoeWorld/actions/runs/46920042827)
+
+The nightly workflow plays the list on `dev`, including nights when the
+rotating game has a cache hit. Row 1 uses the scripted person's normal view.
+Row 2 tells the simulation the person watches the whole map while keeping the
+same camera, orders and delivery. A manual run can request rows 3 and 4 with
+`reference_probes`. For scheduled runs, set the `AOE_REFERENCE_PROBES`
+repository variable to `true`. Those rows keep unwatched units still, then
+also stop the economy of unwatched land.
+
+Each row plays the same list at one and four workers for determinism and
+counts the measure window at one worker. The run summary contains phase and
+function costs. The daily instruction counts on #978 link back to the run.
+The reference job follows the browser and spread jobs, using one runner.
+
+To capture the first reference, dispatch `benchmark-nightly.yml` on `dev`
+with `freeze_reference=true`. That run restores the exact source cache and
+verifies the list against the pin and its draft map before uploading. The
+normal nightly fetches its own copy from the draft release.
+
+When a map package version changes, rebuild England from its original map
+recipe with `make benchmark-pool`. Check that the tile grid and positions
+match, update the list's package hash and the pin, and replace the list in
+the draft with the matching map beside it. When a named unit or building is
+removed, replace that name in the list with its current equivalent and
+verify the resulting placement. Record either prerequisite change in the
+reference pin's pull request so the run history identifies the change. A
+reference that requires a different map layout or a material composition
+change needs a new measurement baseline.
+
 ## A real game as a stage
 
 A save of one of the owner's games is played the same way, on any later code, once it is written

@@ -7,6 +7,7 @@
 //! - `summary`: the morning summary, from the stage lists the chain wrote.
 use super::{Stored, place_of_the_day};
 use crate::game_score::pool::{Locations, Pool};
+use serde::Deserialize;
 use std::{
     fmt::Write as _,
     fs,
@@ -18,7 +19,7 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// The private draft release that holds the archived maps of the pool.
-const RELEASE: &str = "benchmark-pool";
+pub(super) const RELEASE: &str = "benchmark-pool";
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Planned {
@@ -99,7 +100,7 @@ pub(crate) fn run_plan() -> Result<()> {
     ])
 }
 
-fn gh(args: &[&str]) -> Result<Vec<u8>> {
+pub(super) fn gh(args: &[&str]) -> Result<Vec<u8>> {
     let output = Command::new("gh").args(args).output()?;
     if !output.status.success() {
         return Err(format!(
@@ -112,10 +113,37 @@ fn gh(args: &[&str]) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-/// Downloads and unpacks the map of `place` into `out`; refuses a release that is not a draft.
-pub(crate) fn run_fetch(place: &str, package_hash: &str, out: &Path) -> Result<()> {
-    let repository =
-        std::env::var("GITHUB_REPOSITORY").unwrap_or_else(|_| "Anko59/AoeWorld".into());
+pub(super) fn repository() -> String {
+    std::env::var("GITHUB_REPOSITORY").unwrap_or_else(|_| "Anko59/AoeWorld".into())
+}
+
+#[derive(Deserialize)]
+pub(super) struct DraftPool {
+    draft: bool,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    id: u64,
+}
+
+impl DraftPool {
+    pub(super) fn asset(&self, name: &str) -> Option<u64> {
+        self.assets
+            .iter()
+            .find(|asset| asset.name == name)
+            .map(|asset| asset.id)
+    }
+
+    pub(super) fn required_asset(&self, name: &str) -> Result<u64> {
+        self.asset(name)
+            .ok_or_else(|| format!("release {RELEASE} has no asset {name}").into())
+    }
+}
+
+pub(super) fn draft_pool(repository: &str) -> Result<DraftPool> {
     // `gh` 2.23 (the job image) has no `--slurp`: each page is filtered to the one release.
     let filter = format!(
         ".[] | select(.tag_name == \"{RELEASE}\") | {{draft, assets: [.assets[] | {{name, id}}]}}"
@@ -127,30 +155,44 @@ pub(crate) fn run_fetch(place: &str, package_hash: &str, out: &Path) -> Result<(
         "--jq",
         &filter,
     ])?;
-    let release: serde_json::Value = String::from_utf8_lossy(&found)
+    let release: DraftPool = String::from_utf8_lossy(&found)
         .lines()
         .next()
         .map(serde_json::from_str)
         .transpose()?
         .ok_or_else(|| format!("no release {RELEASE} is visible to this token"))?;
     // The maps carry a CC BY-SA 4.0 layer: a release that is public must not be used.
-    if release["draft"] != true {
+    if !release.draft {
         return Err(format!("release {RELEASE} is not a draft: it must never be published").into());
     }
-    let name = archive_name(place, package_hash);
-    let asset = release["assets"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|asset| asset["name"] == name.as_str())
-        .and_then(|asset| asset["id"].as_u64())
-        .ok_or_else(|| format!("release {RELEASE} has no asset {name}"))?;
-    let bytes = gh(&[
+    Ok(release)
+}
+
+pub(super) fn download(repository: &str, asset: u64) -> Result<Vec<u8>> {
+    gh(&[
         "api",
         &format!("repos/{repository}/releases/assets/{asset}"),
         "-H",
         "Accept: application/octet-stream",
-    ])?;
+    ])
+}
+
+/// Downloads and unpacks the map of `place` into `out`; refuses a release that is not a draft.
+pub(crate) fn run_fetch(place: &str, package_hash: &str, out: &Path) -> Result<()> {
+    let repository = repository();
+    let release = draft_pool(&repository)?;
+    fetch_map(&repository, &release, place, package_hash, out)
+}
+
+pub(super) fn fetch_map(
+    repository: &str,
+    release: &DraftPool,
+    place: &str,
+    package_hash: &str,
+    out: &Path,
+) -> Result<()> {
+    let name = archive_name(place, package_hash);
+    let bytes = download(repository, release.required_asset(&name)?)?;
     fs::create_dir_all(out)?;
     let archive = out.join(&name);
     fs::write(&archive, bytes)?;
