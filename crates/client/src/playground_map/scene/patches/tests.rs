@@ -29,6 +29,15 @@ async fn a_complete_ground_patch_can_paint_before_material_refinement() {
         "material refinement is still queued"
     );
     let height = base.height(camera.center).unwrap();
+    let ahead = Camera {
+        center: [20.0; 2],
+        ..camera
+    };
+    assert!(!cache.advance(&client, ahead));
+    assert!(
+        cache.patches.get(&(0, 0)).unwrap().dirty,
+        "panning does not spend the terrain budget on optional refinement"
+    );
     assert!(cache.advance(&client, camera));
     assert!(!cache.patches.get(&(0, 0)).unwrap().dirty);
     assert_eq!(
@@ -65,7 +74,7 @@ async fn unfinished_prefetch_does_not_hold_complete_visible_terrain() {
 #[wasm_bindgen_test]
 async fn prepares_visible_chunks_over_turns_and_reuses_mesh_when_camera_moves() {
     let camera = Camera {
-        center: [96.0; 2],
+        center: [96.25; 2],
         zoom: 0.102,
         viewport: [1280.0, 720.0],
         focus_elevation_meters: 0.0,
@@ -78,9 +87,9 @@ async fn prepares_visible_chunks_over_turns_and_reuses_mesh_when_camera_moves() 
     let source = aoe_map::MapChunkGenerator::new([1; 32], 1, 256);
     for y in 2..=4 {
         for x in 2..=4 {
-            let chunk =
-                CachedChunk::from(source.landscape_chunk_with_cancel(x, y, &|| false).unwrap());
-            client.terrain_chunks.insert((x, y), chunk);
+            client
+                .terrain_chunks
+                .insert((x, y), flat_chunk(&source, (x, y)));
         }
     }
 
@@ -103,6 +112,23 @@ async fn prepares_visible_chunks_over_turns_and_reuses_mesh_when_camera_moves() 
         before.triangles[0].points[0].screen,
         after.triangles[0].points[0].screen
     );
+    let height = after
+        .height(client.camera.center)
+        .expect("the camera focuses on visible flat ground");
+
+    // A zoom step changes tessellation. Existing terrain remains usable
+    // while the per-turn budget still prevents a complete rebuild.
+    let mut zoomed = client.camera;
+    zoomed.zoom = 0.19;
+    let previous_size = cell_size(client.camera);
+    assert_ne!(previous_size, cell_size(zoomed));
+    client.camera = zoomed;
+    cache.advance(&client, zoomed);
+    let zoomed_scene = cache.scene(&client).expect("retained zoom coverage");
+    assert_eq!(zoomed_scene.height(zoomed.center), Some(height));
+    let retained = cache.patches.get(&(3, 3)).unwrap();
+    assert_eq!(retained.size, previous_size);
+    assert_eq!(retained.faces.as_ptr(), identity);
     client.canvas.remove();
 }
 
@@ -114,6 +140,7 @@ async fn evicted_sources_invalidate_neighboring_patches_without_discarding_them(
     let source = aoe_map::MapChunkGenerator::new([1; 32], 1, 64);
     let mut cache = PatchCache {
         size: 1,
+        radius: radius(1),
         ..Default::default()
     };
     for key in [(0, 0), (1, 0)] {

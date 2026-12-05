@@ -35,6 +35,7 @@ export function initStrategic(fog, actors) {
   initialScene.after(canvas, label);
   const context = canvas.getContext('2d', { alpha: false });
   let terrain = null, terrainRevision = 0, previous = '', redraws = 0, picks = [], pickRadius = 0;
+  let previewKey = '';
   let representedUnits = 0;
   let resources = [], resourceRevision = 0;
   const knownResources = [new Map(), new Map()], retiredResources = new Set();
@@ -73,6 +74,55 @@ export function initStrategic(fog, actors) {
     settlements.show(value); mapKey.show(value);
     window.aoeNavigation?.views?.show(value);
   }
+  function ground(state) {
+    const [worldWidth, worldHeight, cx, cy, width, height, zoom] = state;
+    if (canvas.width !== width || canvas.height !== height) {
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      // Nominal RGBA backing bytes, excluding driver and compositor storage.
+      canvas.dataset.workingBytes = String(width * height * 4);
+    }
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = '#1e292b';
+    context.fillRect(0, 0, width, height);
+    const plane = () => context.setTransform(64 * zoom, 32 * zoom, -64 * zoom, 32 * zoom,
+      width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
+    plane();
+    context.imageSmoothingEnabled = true;
+    if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
+    else {
+      context.fillStyle = '#383e3c';
+      context.fillRect(0, 0, worldWidth, worldHeight);
+    }
+    return plane;
+  }
+  function paintFog(state, plane) {
+    if (fog.disabled) return;
+    plane();
+    context.imageSmoothingEnabled = false;
+    context.drawImage(fog.canvas, 0, 0, state[0], state[1]);
+  }
+  function cover(scene) {
+    if (scene.dataset.strategicCovered !== 'true') scene.dataset.strategicCovered = 'true';
+    const terrainDraws = terrain ? '1' : '0';
+    if (canvas.dataset.terrainDraws !== terrainDraws) canvas.dataset.terrainDraws = terrainDraws;
+    canvas.dataset.redraws = String(++redraws);
+  }
+  function preview(state) {
+    if (!context) return;
+    const key = [...state, terrainRevision, fog.revision].join(',');
+    if (key === previewKey) return;
+    previewKey = key;
+    previous = ''; lastState = null;
+    paintFog(state, ground(state));
+    if (!canvas.dataset.detailPreview) {
+      canvas.dataset.detailPreview = 'true';
+      canvas.hidden = false;
+      label.textContent = 'Loading landscape detail';
+      label.hidden = false;
+    }
+    cover(document.getElementById('scene'));
+  }
   function frame(state) {
     // Renderer fallback replaces a context-bound canvas during startup.
     const scene = document.getElementById('scene');
@@ -89,10 +139,10 @@ export function initStrategic(fog, actors) {
     if (drawing) {
       if (canvas.hidden) canvas.hidden = false;
       if (label.hidden) label.hidden = false;
+      const terrainStatus = terrain ? '' : ' · Terrain pending';
+      const title = `${level === 2 ? 'Kingdom' : 'Province'} · ${worldWidth.toLocaleString()} × ${worldHeight.toLocaleString()} tiles · ${(zoom * 100).toPrecision(3)}%${terrainStatus}`;
+      if (label.textContent !== title) label.textContent = title;
     }
-    const terrainStatus = terrain ? '' : ' · Terrain pending';
-    const title = `${level === 2 ? 'Kingdom' : 'Province'} · ${worldWidth.toLocaleString()} × ${worldHeight.toLocaleString()} tiles · ${(zoom * 100).toPrecision(3)}%${terrainStatus}`;
-    if (label.textContent !== title) label.textContent = title;
     if (!drawing || !context) {
       previous = ''; picks = [];
       return false;
@@ -111,23 +161,9 @@ export function initStrategic(fog, actors) {
     window.aoeTelemetry?.mark(10);
     previous = key;
     lastState = Array.from(state);
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
-    // Nominal RGBA backing bytes; driver/compositor overhead is additional.
-    // Terrain and fog are shared cached rasters, not duplicated per frame.
-    canvas.dataset.workingBytes = String(width * height * 4);
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = '#1e292b';
-    context.fillRect(0, 0, width, height);
-    const plane = () => context.setTransform(64 * zoom, 32 * zoom, -64 * zoom, 32 * zoom,
-      width / 2 - (cx - cy) * 64 * zoom, height / 2 - (cx + cy) * 32 * zoom);
-    plane();
-    context.imageSmoothingEnabled = true;
-    if (terrain) context.drawImage(terrain, 0, 0, worldWidth, worldHeight);
-    else {
-      context.fillStyle = '#383e3c';
-      context.fillRect(0, 0, worldWidth, worldHeight);
-    }
+    previewKey = '';
+    if (canvas.dataset.detailPreview) delete canvas.dataset.detailPreview;
+    const plane = ground(state);
     window.aoeTelemetry?.mark(17);
     window.aoeTelemetry?.mark(11);
     const project = ([x, y]) => [width / 2 + (x - cx - y + cy) * 64 * zoom,
@@ -144,11 +180,7 @@ export function initStrategic(fog, actors) {
     const holdings = settlements.draw(context, project, layers.enabled.ownership, width, height, scale, plane, zoom, space);
     window.aoeTelemetry?.mark(18);
     window.aoeTelemetry?.mark(13);
-    if (!fog.disabled) {
-      plane();
-      context.imageSmoothingEnabled = false;
-      context.drawImage(fog.canvas, 0, 0, worldWidth, worldHeight);
-    }
+    paintFog(state, plane);
     context.setTransform(1, 0, 0, 1, 0, 0);
     window.aoeTelemetry?.mark(20);
     window.aoeTelemetry?.mark(11);
@@ -175,7 +207,6 @@ export function initStrategic(fog, actors) {
     window.aoeTelemetry?.mark(18);
     canvas.dataset.resources = String(resources.length);
     canvas.dataset.clusters = String(picks.length);
-    canvas.dataset.terrainDraws = terrain ? '1' : '0';
     canvas.dataset.territory = 'server holdings clipped to explored tiles';
     canvas.dataset.fields = String(holdings.fields);
     canvas.dataset.settlements = String(holdings.icons);
@@ -183,8 +214,7 @@ export function initStrategic(fog, actors) {
     canvas.dataset.borders = String(holdings.borders);
     // Retained GPU canvases can composite independently. Cover their whole
     // surface until the detailed renderer presents a complete replacement.
-    scene.dataset.strategicCovered = 'true';
-    canvas.dataset.redraws = String(++redraws);
+    cover(scene);
     canvas.dataset.picks = JSON.stringify(picks.map(p => ({ x: p.x * scale, y: p.y * scale, count: p.count, kind: p.kind, class: p.class, art: p.art, hostile: p.hostile })));
     canvas.dataset.frameMs = (performance.now() - started).toFixed(3);
     return true;
@@ -204,9 +234,12 @@ export function initStrategic(fog, actors) {
     return nearest;
   }
   function present() {
+    if (canvas.hidden) return;
     delete document.getElementById('scene').dataset.strategicCovered;
-    if (!canvas.hidden) canvas.hidden = true;
-    if (!label.hidden) label.hidden = true;
+    delete canvas.dataset.detailPreview;
+    previewKey = ''; lastState = null;
+    canvas.hidden = true;
+    label.hidden = true;
     showControls(false);
     contacts.hide();
     reveal.show(false);
@@ -219,8 +252,8 @@ export function initStrategic(fog, actors) {
       if (next === modelSignature) return;
       modelSignature = next; tokens.update(a, e, b, portraits); modelRevision++;
   }
-  return { frame, pick, present, installSprites,
-    visibleUnits: () => canvas.hidden ? null : representedUnits,
+  return { frame, pick, present, preview, installSprites,
+    visibleUnits: () => canvas.hidden || canvas.dataset.detailPreview ? null : representedUnits,
     navigation: reveal.navigation, cameraLink: reveal.link, interrupt: reveal.interrupt, cinematic: reveal.active, skipReveal: reveal.skip, entity: tokens.entity, update, cockpit: cockpit.update, production: cockpit.production, building: cockpit.building, commerce: cockpit.commerce,
     // All arrays are the bounded, authorized HUD stream. Aggregate jobs once
     // at HUD cadence, rather than retaining Rust map implementations in WASM.
