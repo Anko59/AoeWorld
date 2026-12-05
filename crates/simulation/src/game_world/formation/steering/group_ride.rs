@@ -1,8 +1,8 @@
 //! An unwatched group with nothing to fight rides its path (#978 4.3, slice
 //! 4c): it steps on a longer stride, and on its turn every member is set on
 //! its slot along the group's path instead of steering towards it. An
-//! attack-mover rides too while no enemy stands near (issue 1370 B3): its
-//! look (`engage_formations`) still runs and breaks a member off on contact,
+//! attack-mover rides too while no enemy stands near any member (issue 1370
+//! B3): its look still runs and breaks a member off on contact,
 //! which ends the ride. Packed files, a group still forming and the end of
 //! the path keep the full model; a slot that terrain or a building refuses
 //! ends the ride.
@@ -13,9 +13,8 @@ use crate::game_world::formation::layout::Rotation;
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
-/// Tiles around an attack-moving group's leader, beyond its half width, that
-/// must hold no enemy unit and no other player's building for it to ride:
-/// past a soldier's sight, so a ride never skips a contact its look sees.
+/// Clear margin around the group's bodies and landing slots, beyond a
+/// soldier's sight. The chunk census can conservatively include more ground.
 const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
 
 impl GameWorld {
@@ -23,29 +22,46 @@ impl GameWorld {
     /// unseen bystander and the group is formed, in open order and far from
     /// its end.
     pub(crate) fn group_rides(&self, leader: EntityId, group: &Group) -> bool {
-        !self.vision.human_seats.is_empty()
-            && !self
-                .lookup
-                .get(&leader)
-                .is_some_and(|&i| self.unwatched_still_unit(i))
-            && !group.settled
-            && !group.attack_move
-            && !self.enemies_near_group(leader, group)
-            && group.breach.is_none()
-            && group.packing_files >= group.members.len()
-            && group.progress - group.form_start >= group.form_distance
-            && group.path.end() - group.progress > LAST_STRETCH + i64::from(group.half_width)
-            && self
-                .lookup
-                .get(&leader)
-                .is_some_and(|&i| self.units[i].order.is_some() && !self.units[i].state.planning)
-            && group.members.iter().all(|m| {
-                !m.detached
-                    && self
-                        .lookup
-                        .get(&m.id)
-                        .is_some_and(|&i| self.unseen_bystander(i))
-            })
+        let Some(&index) = self.lookup.get(&leader) else {
+            return false;
+        };
+        let carrier = &self.units[index];
+        if self.vision.human_seats.is_empty()
+            || self.unwatched_still_unit(index)
+            || group.settled
+            || group.breach.is_some()
+            || group.packing_files < group.members.len()
+            || group.progress - group.form_start < group.form_distance
+            || group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width)
+            || carrier.order.is_none()
+            || carrier.state.planning
+        {
+            return false;
+        }
+        let at = carrier.state.position.tile_floor();
+        let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
+        if !group.attack_move
+            && self.enemies_near_ride(
+                bounds,
+                ATTACK_RIDE_CLEAR_TILES + group.half_width / FIXED_SUBUNITS_PER_TILE,
+                carrier.state.player,
+            )
+        {
+            return false;
+        }
+        for member in &group.members {
+            let Some(&index) = self.lookup.get(&member.id) else {
+                return false;
+            };
+            if member.detached || !self.unseen_bystander(index) {
+                return false;
+            }
+            if group.attack_move {
+                include_tile(&mut bounds, self.units[index].state.position.tile_floor());
+            }
+        }
+        !group.attack_move
+            || !self.enemies_near_ride(bounds, ATTACK_RIDE_CLEAR_TILES, carrier.state.player)
     }
 
     /// Sets every member of `leader`'s riding group on its slot. False, with
@@ -58,6 +74,8 @@ impl GameWorld {
         let Some(group) = self.formations.get(&leader) else {
             return false;
         };
+        let anchor = group.anchor.tile_floor();
+        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
         for (at, member) in group.members.iter().enumerate() {
             let Some(&index) = self.lookup.get(&member.id) else {
@@ -80,7 +98,25 @@ impl GameWorld {
             {
                 return false;
             }
+            if group.attack_move {
+                if self.watched_tile(to) {
+                    return false;
+                }
+                include_tile(&mut landing, from);
+                include_tile(&mut landing, to);
+            }
             moves.push((at, index, slot, progress, cursor));
+        }
+        // Placement uses the current census. An earlier placement can have
+        // crossed a chunk boundary since this phase selected the riders.
+        if group.attack_move
+            && self.enemies_near_ride(
+                landing,
+                ATTACK_RIDE_CLEAR_TILES,
+                self.units[self.lookup[&leader]].state.player,
+            )
+        {
+            return false;
         }
         let facing = group.facing;
         for (at, index, slot, progress, cursor) in moves {
@@ -115,36 +151,26 @@ impl GameWorld {
         true
     }
 
-    /// Whether an enemy unit, or another player's building, stands in a
-    /// spatial chunk within `ATTACK_RIDE_CLEAR_TILES` of the group's reach.
-    fn enemies_near_group(&self, leader: EntityId, group: &Group) -> bool {
-        let Some(&index) = self.lookup.get(&leader) else {
-            return true;
-        };
-        let unit = self.units[index].state;
-        let at = unit.position.tile_floor();
-        let reach = group
-            .half_width
-            .div_euclid(aoe_core::FIXED_SUBUNITS_PER_TILE)
-            + ATTACK_RIDE_CLEAR_TILES;
-        let rect = aoe_core::TileRect::new(
-            TileCoord::new(at.x - reach, at.y - reach),
-            TileCoord::new(at.x + reach + 1, at.y + reach + 1),
+    /// Read the ordered tick's live chunk census, including enemy units and
+    /// any other player's buildings within the clear margin.
+    fn enemies_near_ride(&self, bounds: TileRect, margin: i32, player: PlayerId) -> bool {
+        let rect = TileRect::new(
+            TileCoord::new(bounds.min.x - margin, bounds.min.y - margin),
+            TileCoord::new(bounds.max.x + margin, bounds.max.y + margin),
         );
         let size = aoe_core::SPATIAL_CHUNK_TILES;
         let units = (rect.min.y.div_euclid(size)..=(rect.max.y - 1).div_euclid(size)).any(|y| {
             (rect.min.x.div_euclid(size)..=(rect.max.x - 1).div_euclid(size)).any(|x| {
-                self.enemies_present(
-                    &self.chunks.presence,
-                    aoe_core::ChunkCoord { x, y },
-                    unit.player,
-                )
+                self.enemies_present(&self.chunks.presence, aoe_core::ChunkCoord { x, y }, player)
             })
         });
-        units
-            || self
-                .vision
-                .building_chunks
-                .others_in_chunks(rect, unit.player)
+        units || self.vision.building_chunks.others_in_chunks(rect, player)
     }
+}
+
+fn include_tile(bounds: &mut TileRect, tile: TileCoord) {
+    bounds.min.x = bounds.min.x.min(tile.x);
+    bounds.min.y = bounds.min.y.min(tile.y);
+    bounds.max.x = bounds.max.x.max(tile.x + 1);
+    bounds.max.y = bounds.max.y.max(tile.y + 1);
 }
