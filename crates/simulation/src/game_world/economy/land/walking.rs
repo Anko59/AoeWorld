@@ -35,6 +35,11 @@ impl RouteGuide {
 }
 
 impl GameWorld {
+    /// Original forest identities survive depletion and include starting woods.
+    pub(in crate::game_world) fn recovery_forest(&self, tree: TileCoord) -> Option<Arc<[u64]>> {
+        PatchBlocks::new(self)?.tree_ids(tree)
+    }
+
     /// Currently owned Vassal forest clearings, sampled by the game benchmark.
     pub fn vassal_forest_clearing_tiles(&self) -> u64 {
         self.economy.walking.vassals.clearing_count()

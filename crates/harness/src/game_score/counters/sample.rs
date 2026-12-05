@@ -109,6 +109,8 @@ pub(in crate::game_score) struct Sample {
     pub navy_passengers_landed: u64,
     #[serde(default)]
     pub vassal_forest_clearing_tiles: u64,
+    #[serde(default)]
+    pub trees_felled: u64,
     pub expansion_towns: u64,
     pub church_relics: u64,
     pub church_chaplains: u64,
@@ -206,6 +208,7 @@ pub(in crate::game_score) fn capture(
         works_defences_repaired: world.works_defences_repaired(),
         navy_passengers_landed: world.navy_passengers_landed(),
         vassal_forest_clearing_tiles: world.vassal_forest_clearing_tiles(),
+        trees_felled: world.trees_felled(),
         expansion_towns: civic.expansion_towns,
         church_relics: civic.church_relics,
         church_chaplains: civic.church_chaplains,

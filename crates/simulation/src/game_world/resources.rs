@@ -47,7 +47,10 @@ impl PreparedResourceDepletion<'_> {
             unreachable!("prepared mutation exclusively borrows a map world");
         };
         overlay.apply_depletion(&self.depletion);
-        if self.depletion.added > 0 && self.node.object == ObjectKind::Tree {
+        if self.depletion.added > 0
+            && self.depletion.remaining == self.depletion.added
+            && self.node.object == ObjectKind::Tree
+        {
             self.world.collision_closed(resource_area(self.node.id));
         } else if self.depletion.became_nonblocking {
             self.world

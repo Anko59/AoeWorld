@@ -1,11 +1,14 @@
 //! Sparse, deterministic work at cut forest edges and depleted fishing sites.
 use super::{GameWorld, PreparedResourceDepletion};
 use crate::Terrain;
+use crate::game_world::economy::WorkTarget;
 use aoe_core::{TileCoord, TileRect, WorldRect};
 use aoe_map::{Depletion, ObjectKind, ResourceNode, ResourceOverlay, ResourceOverlaySnapshot};
 use std::collections::{BTreeMap, BTreeSet};
 
-const FOREST_SECONDS: u64 = 120;
+const FOREST_QUIET_SECONDS: u64 = 600;
+const TREE_GROWTH_SECONDS: u64 = 120;
+const TREE_GROWTH_WOOD: u16 = 10;
 const FISH_SECONDS: u64 = 180;
 const FISH_RECRUITS: u16 = 10;
 
@@ -13,6 +16,7 @@ const FISH_RECRUITS: u16 = 10;
 pub(crate) struct ResourceRecovery {
     due: BTreeSet<(u64, u64)>,
     scheduled: BTreeMap<u64, u64>,
+    trees_felled: u64,
 }
 
 impl ResourceRecovery {
@@ -34,6 +38,34 @@ impl ResourceRecovery {
     pub(crate) fn cancel(&mut self, id: u64) {
         if let Some(due) = self.scheduled.remove(&id) {
             self.due.remove(&(due, id));
+        }
+    }
+
+    fn postpone(&mut self, id: u64, due: u64) {
+        if let Some(old) = self.scheduled.get_mut(&id)
+            && *old < due
+        {
+            self.due.remove(&(*old, id));
+            *old = due;
+            self.due.insert((due, id));
+        }
+    }
+
+    fn postpone_forest(&mut self, ids: &[u64], until: u64) {
+        if ids.len() <= self.scheduled.len() {
+            for &id in ids {
+                self.postpone(id, until);
+            }
+        } else {
+            let pending = self
+                .scheduled
+                .iter()
+                .filter(|&(&id, &due)| due < until && ids.binary_search(&id).is_ok())
+                .map(|(&id, _)| id)
+                .collect::<Vec<_>>();
+            for id in pending {
+                self.postpone(id, until);
+            }
         }
     }
 
@@ -101,6 +133,11 @@ fn neighbors(tile: TileCoord) -> impl Iterator<Item = TileCoord> {
 }
 
 impl GameWorld {
+    /// Tree tiles opened by harvesting since the match started or restored.
+    pub fn trees_felled(&self) -> u64 {
+        self.economy.resource_recovery.trees_felled
+    }
+
     fn recovery_deadline(&self, seconds: u64) -> u64 {
         self.tick
             .0
@@ -115,8 +152,11 @@ impl GameWorld {
     ) {
         match node.object {
             ObjectKind::Tree if change.became_nonblocking => {
+                timers.trees_felled = timers.trees_felled.saturating_add(1);
+                let quiet = self.recovery_deadline(FOREST_QUIET_SECONDS);
+                timers.cancel(node.id);
                 if self.has_tree_seed(node.tile, None) {
-                    timers.schedule(node.id, self.recovery_deadline(FOREST_SECONDS));
+                    timers.schedule(node.id, quiet);
                 }
                 // The prepared snapshot and the live commit examine opposite
                 // sides of the mutation. Exclude the felled seed in both.
@@ -128,16 +168,30 @@ impl GameWorld {
                         timers.cancel(cut.id);
                     }
                 }
+                // A new felling restarts the quiet period across the forest,
+                // including young trees and cut edges separated by clearings.
+                if timers.scheduled.len() > usize::from(timers.scheduled.contains_key(&node.id))
+                    && let Some(ids) = self.recovery_forest(node.tile)
+                {
+                    timers.postpone_forest(&ids, quiet);
+                }
             }
             ObjectKind::Tree if change.added > 0 => {
                 timers.cancel(node.id);
+                let next_growth = self.recovery_deadline(TREE_GROWTH_SECONDS);
+                if change.remaining < node.initial_amount {
+                    timers.schedule(node.id, next_growth);
+                }
+                if change.remaining != change.added {
+                    return;
+                }
                 for tile in neighbors(node.tile) {
                     if let Some(cut) = self.original_tree(tile)
                         && self.resource_remaining(cut.id) == Some(0)
                     {
                         // A new seed starts an unscheduled edge. A scheduled
                         // edge has had continuous access to a seed.
-                        timers.schedule(cut.id, self.recovery_deadline(FOREST_SECONDS));
+                        timers.schedule(cut.id, next_growth);
                     }
                 }
             }
@@ -161,9 +215,8 @@ impl GameWorld {
         }
     }
 
-    /// The original forest footprint consists of cardinally connected tree
-    /// tiles, including starting-kit woods. Exhaustion changes the amount,
-    /// so the immutable node (or the original starting node) still resolves.
+    /// Resolve the original tree on this tile, including starting-kit woods.
+    /// An exhausted tree still has a node with zero stock.
     fn original_tree(&self, tile: TileCoord) -> Option<ResourceNode> {
         let Terrain::Map { generator, overlay } = &self.terrain else {
             return None;
@@ -211,18 +264,53 @@ impl GameWorld {
         for (id, _) in finished {
             self.economy.resource_recovery.cancel(id);
         }
-        for (_, node) in ready {
-            if let Some(node) = node {
-                self.recover_resource(node, sink);
+        let mut worked_forests = BTreeMap::new();
+        for node in ready.into_iter().filter_map(|(_, node)| node) {
+            if node.object == ObjectKind::Tree
+                && self.defer_worked_forest(node, &mut worked_forests)
+            {
+                continue;
             }
+            self.recover_resource(node, sink);
         }
+    }
+
+    fn defer_worked_forest(
+        &mut self,
+        node: ResourceNode,
+        worked: &mut BTreeMap<u64, bool>,
+    ) -> bool {
+        if self.economy.gatherers.is_empty() {
+            return false;
+        }
+        let Some(ids) = self.recovery_forest(node.tile) else {
+            self.defer_resource_recovery(node.id, TREE_GROWTH_SECONDS);
+            return true;
+        };
+        *worked.entry(ids[0]).or_insert_with(|| {
+            // A job keeps its source reservation throughout the delivery
+            // route and during an unwatched trip.
+            let active = ids
+                .iter()
+                .any(|&id| self.economy.gatherers.count_target(WorkTarget::Node(id)) != 0);
+            if active {
+                let until = self.recovery_deadline(FOREST_QUIET_SECONDS);
+                self.economy.resource_recovery.postpone_forest(&ids, until);
+            }
+            active
+        })
     }
 
     fn can_recover_resource(&self, node: ResourceNode) -> bool {
         match node.object {
-            ObjectKind::Tree => {
-                self.resource_remaining(node.id) == Some(0) && self.has_tree_seed(node.tile, None)
-            }
+            ObjectKind::Tree => self.resource_remaining(node.id).is_some_and(|remaining| {
+                if remaining == 0 {
+                    self.has_tree_seed(node.tile, None)
+                } else {
+                    // Only established seedlings have a growth timer.
+                    remaining < node.initial_amount
+                }
+            }),
             ObjectKind::ShoreFish | ObjectKind::DeepFish => self
                 .resource_remaining(node.id)
                 .is_some_and(|amount| amount > 0 && amount < node.initial_amount),
@@ -268,8 +356,12 @@ impl GameWorld {
         sink: &mut impl FnMut(&PreparedResourceDepletion<'_>) -> bool,
     ) {
         let tree = node.object == ObjectKind::Tree;
-        let seconds = if tree { FOREST_SECONDS } else { FISH_SECONDS };
-        if tree && !self.tree_site_free(node.tile) {
+        let seconds = if tree {
+            TREE_GROWTH_SECONDS
+        } else {
+            FISH_SECONDS
+        };
+        if tree && self.resource_remaining(node.id) == Some(0) && !self.tree_site_free(node.tile) {
             self.defer_resource_recovery(node.id, seconds);
             return;
         }
@@ -277,7 +369,7 @@ impl GameWorld {
             return;
         };
         let amount = if tree {
-            node.initial_amount
+            TREE_GROWTH_WOOD
         } else {
             FISH_RECRUITS
         };

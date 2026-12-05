@@ -30,6 +30,9 @@ pub(in crate::game_score) struct Size {
     /// Unclaimed tiles enclosed by an owned Vassal forest at the end of the window.
     #[serde(default)]
     pub vassal_forest_clearing_tiles: u64,
+    /// Tree tiles opened by harvesting during the window.
+    #[serde(default)]
+    pub trees_felled: u64,
     #[serde(default)]
     pub expansion_towns: u64,
     #[serde(default)]

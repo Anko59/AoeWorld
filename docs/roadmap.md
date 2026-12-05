@@ -87,6 +87,10 @@ Items are grouped by area, with occlusion first because the owner wrote the most
     units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
     checks the tile and body footprint; a body already off the ground walks back onto the nearest walkable tile.
 
+18. **Worked forests should clear** IN FLIGHT (`economy/trees-never-clear`). Gathering and deliveries suspend
+    recovery across the woodline. Surviving trees seed gradual growth at least ten game minutes after the last felling.
+    Fully cleared patches stay gone.
+
 ## Owner playtest 12-02: priorities
 
 Build play27 (dev ab7a1af33). Fresh Asia map, 99 Rust AIs, played to tick 50,516 (6,833 units, 3,451 buildings).

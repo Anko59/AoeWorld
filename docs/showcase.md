@@ -165,8 +165,8 @@ count alone does not establish that arrows are visible.
 POST `/maps/reset?scenario=regrowth` sets up a cut forest and three surviving
 deer. Frame the forest at `x=115&y=120&zoom=0.65` and the herd at
 `x=138&y=127&zoom=0.65`. In arena mode, advance the game between shots. Run
-one tick after each browser connects to publish its resource view. The cut
-columns regrow at game minutes two and four, and a fourth deer appears at four.
+one tick after each browser connects. Quiet forest edges start regrowing at
+game minutes ten and twelve, in 10-wood stages. A fourth deer appears at four.
 
 Fog is enabled in ordinary games. For terrain/art showcases that need the whole
 map, start the filmed server with `AOE_FOG_DISABLED=1 make dev DEV_PORT=8097`.
