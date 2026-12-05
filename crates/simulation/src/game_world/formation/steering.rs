@@ -5,10 +5,12 @@ use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
 mod group_ride;
+mod parking;
 mod ride;
 mod speed;
 mod stride;
 pub(crate) use group_ride::RideRefusals;
+pub(crate) use parking::Formations;
 pub(crate) use ride::Rides;
 
 /// How far a slot may drift from a member's target while its group waits for a route.
@@ -21,29 +23,22 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
         scratch: &mut crate::game_world::movement_step::Scratch,
     ) {
-        if self.formations.is_empty() {
-            return;
-        }
-        let leaders = self
-            .formations
-            .iter()
-            .filter_map(|(&id, group)| (!group.settled).then_some(id))
-            .collect::<Vec<_>>();
-        if leaders.is_empty() {
+        if self.formations.active.is_empty() {
             return;
         }
         let mut movers = Vec::new();
-        // Temporarily detach the map so no parallel task can observe another
-        // group's intermediate targets. Canonical apply order stays unchanged.
+        let leaders;
         {
             let probe = self.planning_probe.clone();
             let _span = probe
                 .as_ref()
                 .and_then(|p| p.movement_span("group_prepare"));
-            // An unseen group with nothing near rides (`group_ride.rs`): set
-            // on its slots on its turn, never stepped; a refused slot makes
-            // it steer this tick.
-            let mut riding = self.groups_that_ride();
+            // Parked groups leave the active map before any group or member
+            // movement work. Riders are placed only on their next due turn.
+            let mut riding = self.groups_that_ride(changed);
+            if self.formations.active.is_empty() {
+                return;
+            }
             let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS);
             let due: Vec<_> = riding
                 .iter()
@@ -55,32 +50,34 @@ impl GameWorld {
                     riding.remove(&leader);
                 }
             }
+            leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
             // An unseen group that sits out this tick keeps its targets.
             let resting = self
                 .formations
+                .active
                 .iter()
                 .filter(|(leader, group)| {
-                    !group.settled
-                        && (riding.contains(*leader) || self.group_sits_out(**leader, group))
+                    riding.contains(*leader) || self.group_sits_out(**leader, group)
                 })
                 .map(|(&leader, _)| leader)
                 .collect::<std::collections::BTreeSet<_>>();
-            let mut groups = std::mem::take(&mut self.formations);
+            let mut groups = std::mem::take(&mut self.formations.active);
             {
                 let mut jobs = groups
                     .iter_mut()
-                    .filter(|(id, group)| !group.settled && !resting.contains(id))
+                    .filter(|(id, _)| !resting.contains(id))
                     .map(|(&id, group)| (id, group))
                     .collect::<Vec<_>>();
                 crate::game_world::parallel::par_each_mut(&mut jobs, |(leader, group)| {
                     self.prepare_group_targets(*leader, group);
                 });
             }
-            self.formations = groups;
+            self.formations.active = groups;
             for (_, group) in self
                 .formations
+                .active
                 .iter()
-                .filter(|(leader, group)| !group.settled && !resting.contains(*leader))
+                .filter(|(leader, _)| !resting.contains(*leader))
             {
                 movers.extend(
                     group

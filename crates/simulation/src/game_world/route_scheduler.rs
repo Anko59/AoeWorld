@@ -161,7 +161,7 @@ impl GameWorld {
         // sustained near demand must never consume another player's far share.
         let mut waiting = BTreeMap::<PlayerId, Vec<EntityId>>::new();
         let mut expired = Vec::new();
-        for id in self.active_movers.iter() {
+        for id in self.active_movers.union(&self.formations.waiting) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };

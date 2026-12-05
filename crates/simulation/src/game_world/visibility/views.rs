@@ -55,6 +55,17 @@ impl GameWorld {
     pub fn set_human_views(&mut self, views: &[HumanView]) {
         let now = self.tick.0;
         let old = std::mem::replace(&mut self.vision.human_views, views.to_vec());
+        for view in views.iter().filter(|v| v.unit_zoom && !old.contains(v)) {
+            let margin = WATCH_MARGIN_TILES;
+            let min = view.region.min;
+            let max = view.region.max;
+            self.wake_formations_in_view(TileRect::from_xywh(
+                min.x - margin,
+                min.y - margin,
+                max.x - min.x + 2 * margin,
+                max.y - min.y + 2 * margin,
+            ));
+        }
         for view in old.iter().filter(|v| v.unit_zoom && !views.contains(v)) {
             let zoomed_out = views
                 .iter()

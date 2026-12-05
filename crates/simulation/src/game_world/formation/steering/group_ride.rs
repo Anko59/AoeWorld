@@ -17,14 +17,13 @@ const LAST_STRETCH: i64 = 24 * 1024;
 /// Tiles around an attack-moving group's leader, beyond its half width, that
 /// must hold no enemy unit and no other player's building for it to ride:
 /// past a soldier's sight, so a ride never skips a contact its look sees.
-const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
+pub(super) const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
 
 /// The first failed eligibility or placement check owns the refusal. Only the
 /// movement thread writes these diagnostic counts, outside canonical state.
 #[derive(Clone, Copy)]
 #[repr(usize)]
 enum Refusal {
-    Settled,
     NoHuman,
     ProbeStill,
     MissingCarrier,
@@ -46,7 +45,6 @@ enum Refusal {
 }
 
 const NAMES: [&str; Refusal::Building as usize + 1] = [
-    "settled",
     "no_human",
     "probe_still",
     "missing_carrier",
@@ -74,26 +72,40 @@ impl GameWorld {
         NAMES.into_iter().zip(self.ride_refusals)
     }
 
-    pub(super) fn groups_that_ride(&mut self) -> BTreeSet<EntityId> {
+    pub(super) fn groups_that_ride(&mut self, changed: &mut Vec<EntityId>) -> BTreeSet<EntityId> {
         let mut riding = BTreeSet::new();
         let mut refusals = [0; NAMES.len()];
-        for (&leader, group) in &self.formations {
+        let mut parked = Vec::new();
+        for (&leader, group) in &self.formations.active {
             match self.can_group_ride(leader, group) {
                 Ok(()) => {
                     riding.insert(leader);
                 }
-                Err(reason) => refusals[reason as usize] += 1,
+                Err(reason) => {
+                    refusals[reason as usize] += 1;
+                    if matches!(reason, Refusal::RouteWait | Refusal::RouteDone) {
+                        let waiting = matches!(reason, Refusal::RouteWait);
+                        if let Some(watch) =
+                            self.group_park_watch(group, self.lookup[&leader], waiting)
+                        {
+                            parked.push((leader, watch, waiting));
+                        }
+                    }
+                }
             }
         }
         for (total, count) in self.ride_refusals.iter_mut().zip(refusals) {
             *total += count;
+        }
+        for (leader, watch, waiting) in parked {
+            self.park_formation(leader, watch, waiting, changed);
         }
         riding
     }
 
     #[cfg(test)]
     pub(crate) fn group_rides(&self, leader: EntityId, group: &Group) -> bool {
-        self.can_group_ride(leader, group).is_ok()
+        !group.settled && self.can_group_ride(leader, group).is_ok()
     }
 
     fn can_group_ride(&self, leader: EntityId, group: &Group) -> Result<(), Refusal> {
@@ -102,9 +114,7 @@ impl GameWorld {
             .get(&leader)
             .copied()
             .ok_or(Refusal::MissingCarrier)?;
-        if group.settled {
-            Err(Refusal::Settled)
-        } else if self.vision.human_seats.is_empty() {
+        if self.vision.human_seats.is_empty() {
             Err(Refusal::NoHuman)
         } else if self.unwatched_still_unit(carrier) {
             Err(Refusal::ProbeStill)

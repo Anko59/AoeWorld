@@ -23,7 +23,7 @@ mod slots;
 mod steering;
 pub(crate) use path::step as group_step;
 pub(crate) use resume::Resume;
-pub(crate) use steering::{RideRefusals, Rides};
+pub(crate) use steering::{Formations, RideRefusals, Rides};
 
 const FRACTION: u64 = 1 << 32;
 
@@ -256,6 +256,7 @@ impl GameWorld {
         let mut stopped = Vec::new();
         for (leader, mut leavers) in leaving {
             leavers.sort_unstable();
+            self.wake_parked_formation(leader);
             if let Some(mut group) = self.formations.remove(&leader) {
                 group
                     .members

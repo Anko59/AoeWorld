@@ -186,6 +186,7 @@ impl GameWorld {
             }
         } else {
             self.combat.quiet.wake_area(footprint);
+            self.wake_formations_by_building(footprint, player);
             for tile in footprint_tiles(footprint, span) {
                 if let Some(old) = self.vision.building_at_tile.insert(tile, id)
                     && let Some(owner) = self.economy.buildings.get(&old).map(|b| b.player)

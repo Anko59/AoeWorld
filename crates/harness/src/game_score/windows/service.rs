@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod battle;
+mod group_activity;
 mod quantiles;
-pub(in crate::game_score) use battle::Battle;
-pub(in crate::game_score) use quantiles::Quantiles;
+pub(in crate::game_score) use self::{battle::Battle, quantiles::Quantiles};
 
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
@@ -229,6 +229,8 @@ pub(in crate::game_score) struct Service {
     pub size: Size,
     pub arrival: Arrival,
     pub planning: Planning,
+    #[serde(default)]
+    pub formations_parked: u64,
     #[serde(default)]
     pub group_ride_refusals: BTreeMap<String, u64>,
     pub management: Management,
@@ -466,14 +468,8 @@ pub(in crate::game_score) fn service(
             ),
             failed_route_samples: last.failed_route_samples.clone(),
         },
-        group_ride_refusals: last
-            .group_ride_refusals
-            .iter()
-            .map(|(reason, &total)| {
-                let before = first.group_ride_refusals.get(reason).copied().unwrap_or(0);
-                (reason.clone(), grew(before, total))
-            })
-            .collect(),
+        formations_parked: grew(first.formations_parked, last.formations_parked),
+        group_ride_refusals: group_activity::refusals_between(first, last),
         management: Management {
             steward,
             general,

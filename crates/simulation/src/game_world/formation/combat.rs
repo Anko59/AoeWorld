@@ -33,10 +33,10 @@ impl GameWorld {
     pub(crate) fn engage_formations(&mut self, changed: &mut Vec<EntityId>) {
         let leaders = self
             .formations
+            .active
             .iter()
             .filter(|(id, g)| {
                 g.attack_move
-                    && !g.settled
                     && (u64::from(id.0) + self.tick.0)
                         .is_multiple_of(self.config.ticks(ENGAGE_CADENCE))
             })
@@ -284,7 +284,7 @@ impl GameWorld {
 
 /// The squares of side `size` (spatial chunks or presence cells) that a tile
 /// rectangle touches.
-fn look_chunks(bounds: TileRect, size: i32) -> impl Iterator<Item = ChunkCoord> {
+pub(super) fn look_chunks(bounds: TileRect, size: i32) -> impl Iterator<Item = ChunkCoord> {
     let (x0, y0) = (bounds.min.x.div_euclid(size), bounds.min.y.div_euclid(size));
     let (x1, y1) = (
         (bounds.max.x - 1).div_euclid(size),

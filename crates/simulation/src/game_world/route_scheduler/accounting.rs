@@ -111,7 +111,7 @@ impl GameWorld {
             metrics,
             ..RouteSchedulerStats::default()
         };
-        for id in self.active_movers.iter() {
+        for id in self.active_movers.union(&self.formations.waiting) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
@@ -131,7 +131,11 @@ impl GameWorld {
         stats.orphan_planners = self
             .units
             .iter()
-            .filter(|unit| unit.planner.is_some() && !self.active_movers.contains(unit.state.id))
+            .filter(|unit| {
+                unit.planner.is_some()
+                    && !self.active_movers.contains(unit.state.id)
+                    && !self.formations.waiting.contains(unit.state.id)
+            })
             .count();
         stats.waiting_players = waiting.len();
         if let Some((player, count)) = waiting.iter().max_by_key(|(_, count)| **count) {

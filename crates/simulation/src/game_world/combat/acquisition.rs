@@ -84,6 +84,7 @@ impl GameWorld {
             attacker.far = None;
             attacker.goal_tile = None;
             self.combat.attackers.insert(id, attacker);
+            self.wake_formation_of(target);
             self.units[index].state.attack_target = Some(target);
             changed.push(id);
         }

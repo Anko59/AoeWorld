@@ -166,7 +166,7 @@ impl GameWorld {
     /// taken once: one lookup a group, not one per helper (about 10k resting
     /// groups a tick at 250k units, #978).
     pub(crate) fn bank_resting_groups(&mut self, resting: &std::collections::BTreeSet<EntityId>) {
-        let mut groups = std::mem::take(&mut self.formations);
+        let mut groups = std::mem::take(&mut self.formations.active);
         let mut others = Vec::new();
         for &leader in resting {
             let Some(group) = groups.get_mut(&leader) else {
@@ -175,7 +175,7 @@ impl GameWorld {
             self.group_work.members(group.members.len() as u64);
             self.credit_rest(leader, group, &mut others);
         }
-        self.formations = groups;
+        self.formations.active = groups;
         for (index, id) in others {
             self.bank_rest(index, id, true);
         }

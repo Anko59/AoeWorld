@@ -205,7 +205,7 @@ pub struct GameWorld {
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
     pub(crate) melee_traffic_clearance: Option<(EntityId, WorldPosition, bool)>,
     pub(crate) local_refinement_left: u32,
-    pub(crate) formations: BTreeMap<EntityId, formation::Group>,
+    pub(crate) formations: formation::Formations,
     pub(crate) move_queues: BTreeMap<EntityId, PlayerMoveQueue>,
     pub(crate) waypoint_order: u32,
     pub(crate) destinations: spacing::Destinations,
@@ -277,7 +277,7 @@ impl GameWorld {
             local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
-            formations: BTreeMap::new(),
+            formations: Default::default(),
             destinations: spacing::Destinations::default(),
             planning_budget: None,
             navigation_preparation_budget: Mutex::new(crate::MAX_NAV_PREPARATIONS_PER_TICK),
@@ -408,7 +408,7 @@ impl GameWorld {
     }
 
     pub fn active_mover_count(&self) -> usize {
-        self.active_movers.len()
+        self.active_movers.len() + self.formations.waiting.len()
     }
 
     pub fn units(&self) -> impl Iterator<Item = GameUnit> + '_ {
@@ -462,6 +462,9 @@ impl GameWorld {
         let new_slot = self.chunks.push(bucket, self.units[index].state.id, owner);
         self.units[index].bucket = bucket;
         self.units[index].bucket_slot = new_slot;
+        if let Some(player) = owner {
+            self.wake_formations_by_arrival(bucket, player);
+        }
     }
 }
 

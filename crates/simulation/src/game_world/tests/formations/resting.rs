@@ -105,11 +105,10 @@ fn an_unseen_unit_being_attacked_is_not_a_bystander() {
     );
 }
 
-/// A group whose route is done steps on the long stride when nobody sees it,
-/// but banks its walk: its members fill their slots about as soon as a
-/// watched group's do, not four times later.
+/// A group can hold its unfinished slots off screen after its route ends.
+/// Once watched, it finishes them within the ordinary march's time budget.
 #[test]
-fn an_unseen_group_past_its_route_still_fills_its_slots_in_time() {
+fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
     let fill = |watcher: Option<PlayerId>| {
         let mut w = wide_world();
         match watcher {
@@ -127,22 +126,42 @@ fn an_unseen_group_past_its_route_still_fills_its_slots_in_time() {
             })
             .collect::<Vec<_>>();
         w.prepare_navigation(&|| false).unwrap();
-        w.issue_formation_move(
-            PlayerId(0),
-            &ids,
-            Formation::Line,
-            center(46, 52),
-            false,
-            false,
-        )
-        .unwrap();
-        (1..=3000)
+        let goal = center(46, 52);
+        w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, false)
+            .unwrap();
+        let march = if let Some(player) = watcher {
+            let leader = w.units[w.lookup[&ids[0]]].formation.unwrap();
+            let march = (1..=3000)
+                .find(|_| {
+                    w.advance_movement();
+                    w.refill_route_budgets();
+                    w.units[w.lookup[&leader]].order.is_none()
+                        && w.formation_anchor(leader) == Some(goal)
+                })
+                .expect("the route finished outside the view");
+            let work = w.route_scheduler_stats().metrics.group_member_work;
+            assert!(ids.iter().any(|id| w.unit(*id).unwrap().moving));
+            for _ in 0..40 {
+                w.advance_movement();
+            }
+            assert_eq!(w.route_scheduler_stats().metrics.group_member_work, work);
+            w.set_human_views(&[crate::HumanView {
+                player,
+                region: TileRect::from_xywh(24, 40, 35, 25),
+                unit_zoom: true,
+            }]);
+            march
+        } else {
+            0
+        };
+        let settling = (1..=3000)
             .find(|_| {
                 w.advance_movement();
                 w.refill_route_budgets();
                 ids.iter().all(|id| !w.unit(*id).unwrap().moving)
             })
-            .expect("the group came to rest")
+            .expect("the group came to rest");
+        march + settling
     };
     let watched = fill(None);
     let unseen = fill(Some(PlayerId(1)));

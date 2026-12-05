@@ -309,19 +309,24 @@ impl GameWorld {
     ) -> Result<(), EconomyError> {
         let (ids, centroid) = self.formation_members(player, ids)?;
         let carrier = self.units[self.lookup[&ids[0]]].formation.unwrap_or(ids[0]);
-        if let Some(mut group) = self.formations.remove(&carrier) {
-            if group.members.iter().map(|m| m.id).eq(ids.iter().copied()) {
-                group.form = form;
-                self.reset_group_detours(&mut group);
-                self.assign_group_slots(&mut group);
-                group.settled = false;
-                self.formations.insert(carrier, group);
-                for &id in &ids {
-                    self.vassal_player_override(id);
-                }
-                return Ok(());
-            }
+        if self
+            .formations
+            .get(&carrier)
+            .is_some_and(|group| group.members.iter().map(|m| m.id).eq(ids.iter().copied()))
+        {
+            self.wake_parked_formation(carrier);
+            let Some(mut group) = self.formations.remove(&carrier) else {
+                return Err(EconomyError::UnknownEntity);
+            };
+            group.form = form;
+            self.reset_group_detours(&mut group);
+            self.assign_group_slots(&mut group);
+            group.settled = false;
             self.formations.insert(carrier, group);
+            for &id in &ids {
+                self.vassal_player_override(id);
+            }
+            return Ok(());
         }
         let at = self.formation_origin(&ids, centroid)?;
         self.issue_formation_move(player, &ids, form, at, false, false)
@@ -421,7 +426,10 @@ impl GameWorld {
         } else {
             None
         };
-        group.speed_limit = normalized;
+        if group.speed_limit != normalized {
+            group.speed_limit = normalized;
+            self.wake_parked_formation(leader);
+        }
         Ok(())
     }
 }
