@@ -150,6 +150,18 @@ impl GameWorld {
             self.march_squads(id, &available, goal, false, changed, work);
             return;
         }
+        let at = general.position.tile_floor();
+        let target = goal.tile_floor();
+        if at.x.abs_diff(target.x).max(at.y.abs_diff(target.y)) <= 4
+            && let Some(office) = self.economy.offices.held_by(crate::OfficeRank::General, id)
+        {
+            self.economy.offices.feed_outcome(
+                office,
+                self.tick.0,
+                target,
+                crate::ReportNews::ArmyArrived,
+            );
+        }
         let Some(army) = self.economy.generals.armies.get_mut(&id) else {
             return;
         };

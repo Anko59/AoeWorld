@@ -44,6 +44,7 @@ struct Region {
     own: BattleSide,
     enemy: BattleSide,
     civilians: HashSet<EntityId>,
+    incoming_alerts: [Option<u64>; 2],
 }
 
 #[derive(Debug, Default)]
@@ -82,6 +83,7 @@ impl Regions {
             own: BattleSide::default(),
             enemy: BattleSide::default(),
             civilians: HashSet::new(),
+            incoming_alerts: [None; 2],
         })
     }
 }
@@ -98,6 +100,7 @@ pub(crate) struct BattleImpact {
     pub victim: (EntityId, PlayerId),
     pub at: TileCoord,
     pub lost: Option<(UnitKind, u16)>,
+    pub site: bool,
 }
 
 impl GameWorld {
@@ -159,6 +162,14 @@ impl GameWorld {
             };
             side.lost += cost;
             side.max_hp += 4 * u64::from(hp);
+        }
+        let next_alert = u64::from(aoe_core::REFERENCE_HZ) * 30;
+        let last = &mut region.incoming_alerts[usize::from(impact.site)];
+        if own_loss && last.is_none_or(|last| now.saturating_sub(last) >= next_alert) {
+            *last = Some(now);
+            self.economy
+                .offices
+                .feed_attack(viewer, self.tick.0, impact.at, impact.site);
         }
         let centre = region.centre;
         if let Some(general) = general {

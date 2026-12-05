@@ -4,6 +4,7 @@ import { initBuildings } from '/interface/buildings.js';
 import { initArt, playerTint, icon as packIcon } from '/interface/ui-art.js';
 import { actorKind, isBuilding, names } from '/interface/menu/catalog.js';
 import { initSteward, initVassal } from '/interface/steward/panel.js';
+import { initReportFeed } from '/interface/steward/report-feed.js';
 import { initCivicOffices } from '/interface/steward/offices.js';
 import { initGeneralPanel } from '/interface/general-panel.js';
 import { updateDetails } from '/interface/details.js';
@@ -27,7 +28,7 @@ export function initInterface() {
   initDiplomacy();
   initSteward();
   initVassal();
-  initCivicOffices();
+  initCivicOffices(initReportFeed());
   initGeneralPanel();
   initArt();
   const scene = () => byId('scene');
@@ -77,6 +78,7 @@ export function initInterface() {
       byId('game-notice').classList.toggle('connected',state.status==='connected');
     }
     window.aoeBuildings.selection(state);
+    window.aoeCivic.selectActor(state.selected.length === 1 ? state.selected[0] : null);
     attribute(scene(),'data-actors',JSON.stringify(state.actors));
     attribute(scene(),'data-village-art',state.art?'native':'markers');
     labels.health(state.actors.filter(a=>a.selected && a.hp>0 && !isBuilding(a.kind)));

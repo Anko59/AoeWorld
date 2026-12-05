@@ -9,6 +9,8 @@ mod checkpoint;
 mod civic;
 pub use civic::{CivicCard, CivicGoal, CivicOutcomes};
 mod economy;
+mod feed;
+pub use feed::{BriefingCard, FEED_ALERTS, FeedReport, REPORTS_PER_RANK, ReportNews};
 mod income;
 mod intelligence;
 pub use intelligence::{
@@ -18,6 +20,7 @@ pub use intelligence::{
 mod tests;
 pub(crate) use income::OfficeIncome;
 mod province;
+mod reports;
 mod roster;
 pub(crate) mod worker;
 pub(crate) use province::Provinces;
@@ -244,6 +247,7 @@ impl Office {
 #[derive(Debug, Default)]
 pub(crate) struct Offices {
     records: BTreeMap<OfficeId, Office>,
+    feeds: BTreeMap<PlayerId, feed::ReportFeed>,
     holders: BTreeMap<(OfficeRank, EntityId), OfficeId>,
     vacant: roster::Vacancies,
     children: BTreeMap<OfficeId, BTreeSet<OfficeId>>,
@@ -439,6 +443,9 @@ impl Offices {
         let Some(office) = self.records.get_mut(&id) else {
             return;
         };
+        if let Some(feed) = self.feeds.get_mut(&office.player) {
+            feed.publish(office, &report);
+        }
         let alert = report.alert().is_some();
         let at = report.tick.saturating_add(1);
         let parent = office.parent;
@@ -489,5 +496,3 @@ impl GameWorld {
         self.economy.offices.records.values()
     }
 }
-
-mod reports;

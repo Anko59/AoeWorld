@@ -214,6 +214,13 @@ impl GameWorld {
         if local.is_some_and(|castellan| self.request_works(source, castellan, request)) {
             return;
         }
-        let _ = self.issue_build(player, &[], kind, at, false);
+        if self.issue_build(player, &[], kind, at, false).is_ok() {
+            self.economy.offices.feed_outcome(
+                source,
+                self.tick.0,
+                at,
+                ReportNews::FoundationPlaced(kind),
+            );
+        }
     }
 }
