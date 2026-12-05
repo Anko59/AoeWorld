@@ -175,9 +175,7 @@ impl GameWorld {
         // The current planner is set aside, not dropped: its slot is free
         // while the new route is planned, and it comes back if that fails.
         let previous = self.take_planner(index);
-        self.routing_contact = matches!(precision, GoalPrecision::Contact);
-        let routed = self.order_route(index, origin, destination, false);
-        self.routing_contact = false;
+        let routed = self.order_route(index, origin, destination, false, Some(precision));
         let (waypoint, route, planner, planning, fast_tried) = match routed {
             Ok(route) => route,
             Err(error) => {
@@ -301,6 +299,7 @@ impl GameWorld {
         origin: WorldPosition,
         destination: WorldPosition,
         breach_approach: bool,
+        precision: Option<GoalPrecision>,
     ) -> Result<OrderRoute, GameWorldError> {
         self.order_diagnostics.demand[self.order_diagnostics.issuer as usize].route_requests += 1;
         let caller = Some(std::panic::Location::caller());
@@ -317,7 +316,7 @@ impl GameWorld {
             return Ok((destination, VecDeque::new(), None, false, false));
         }
         Ok(
-            match self.next_map_route(origin.tile_floor(), target_tile, kind, player) {
+            match self.next_map_route(origin.tile_floor(), target_tile, kind, player, precision) {
                 Some(MapRoutePlan::Outcome(MovementOutcome::Path(path))) => {
                     let (waypoint, route) = route_waypoint(path.tiles, origin, destination)?;
                     (waypoint, route, None, false, false)
@@ -331,7 +330,13 @@ impl GameWorld {
                     // (#1040) is retried once from the tile the body overlaps.
                     let start = self.route_origin(kind, origin);
                     if start != origin {
-                        return self.order_route(index, start, destination, breach_approach);
+                        return self.order_route(
+                            index,
+                            start,
+                            destination,
+                            breach_approach,
+                            precision,
+                        );
                     }
                     return Err(GameWorldError::InvalidPosition);
                 }

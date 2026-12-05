@@ -9,6 +9,9 @@ use aoe_map::{LandBucket, MapRegionGround, RegionChunk, RegionGround, RegionTile
 /// A bounded optional witness can cover a modest detour around a chunk wall.
 /// Longer questions remain with the ordinary resumable route planner.
 const REGION_PROOF_NODES: u32 = 64;
+/// A second, still bounded region query is worth taking once a full route
+/// search actually failed. Routine nearby and successful orders use 64.
+const REFUSAL_PROOF_NODES: u32 = 256;
 
 struct Ground<'a> {
     world: &'a GameWorld,
@@ -304,6 +307,84 @@ impl GameWorld {
         })
     }
 
+    pub(super) fn cached_route_refusal(
+        &self,
+        player: PlayerId,
+        bucket: LandBucket,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
+        self.with_regions(bucket, |regions, ground| {
+            regions.cached_route_refusal(ground, u32::from(player.0), from, to, REGION_PROOF_NODES)
+        })
+        .unwrap_or(false)
+    }
+
+    pub(super) fn remember_refused_region(
+        &self,
+        kind: crate::UnitKind,
+        player: PlayerId,
+        from: TileCoord,
+        to: TileCoord,
+    ) {
+        if !kind.is_naval()
+            && let Some(bucket) = LandBucket::for_radius(kind.collision_radius())
+        {
+            let _ = self.with_regions(bucket, |regions, ground| {
+                regions.remember_failed_route(
+                    ground,
+                    u32::from(player.0),
+                    from,
+                    to,
+                    REFUSAL_PROOF_NODES,
+                );
+            });
+        }
+    }
+
+    pub(super) fn remember_refused_search(
+        &self,
+        kind: crate::UnitKind,
+        player: PlayerId,
+        planner: &aoe_map::RoutePlanner,
+    ) {
+        if kind.is_naval() {
+            return;
+        }
+        let Some(bucket) = LandBucket::for_radius(kind.collision_radius()) else {
+            return;
+        };
+        let to = planner.destination();
+        if let Terrain::Map { overlay, .. } = &self.terrain
+            && self
+                .with_regions(bucket, |regions, ground| {
+                    regions.remember_certified_disconnection(
+                        ground,
+                        u32::from(player.0),
+                        planner,
+                        overlay,
+                    )
+                })
+                .unwrap_or(false)
+        {
+            return;
+        }
+        self.remember_refused_region(kind, player, planner.origin(), to);
+    }
+
+    pub(super) fn may_reach_beside(
+        &self,
+        player: PlayerId,
+        bucket: LandBucket,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> bool {
+        self.with_regions(bucket, |regions, ground| {
+            regions.may_reach_beside(ground, u32::from(player.0), from, to, REGION_PROOF_NODES)
+        })
+        .unwrap_or(true)
+    }
+
     /// The tile nearest to `target` that `player` can reach from `from`.
     pub(crate) fn land_frontier(
         &self,
@@ -331,6 +412,8 @@ impl GameWorld {
             total.unchanged += stats.unchanged;
             total.super_rebuilds += stats.super_rebuilds;
             total.global_rebuilds += stats.global_rebuilds;
+            total.searched += stats.searched;
+            total.frontier_cells += stats.frontier_cells;
         }
         total
     }

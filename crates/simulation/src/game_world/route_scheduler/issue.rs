@@ -4,6 +4,7 @@
 //! none, is answered at once. An order its fast attempt cannot settle keeps
 //! its frontier and searches on, a slice every tick (no slots since #978).
 use crate::game_movement::FAST_ROUTE_WORK;
+use crate::game_world::orders::GoalPrecision;
 use crate::{GameWorld, MAX_ROUTE_WORK_PER_ORDER, UnitKind};
 use aoe_core::{PlayerId, TileCoord};
 use aoe_map::{MovementOutcome, RoutePlanner, RoutePlannerPoll};
@@ -109,7 +110,7 @@ impl GameWorld {
         }
     }
 
-    /// A near contact order (a task's work or build spot; reaching a tile
+    /// A contact order (a task's work or build spot; reaching a tile
     /// beside it is no use) is asked of the region layer before any search:
     /// one the regions prove disconnected is refused without one (#978).
     pub(crate) fn contact_route_disconnected(
@@ -123,8 +124,18 @@ impl GameWorld {
         }
         // At any distance: the proof floods from both ends and stops at its
         // bound, so a sealed goal is refused here for the price of its pocket.
-        aoe_map::LandBucket::for_radius(kind.collision_radius())
-            .is_some_and(|bucket| self.near_route_disconnected(player, bucket, planner))
+        let Some(bucket) = aoe_map::LandBucket::for_radius(kind.collision_radius()) else {
+            return false;
+        };
+        let (from, to) = (planner.origin(), planner.destination());
+        if self.cached_route_refusal(player, bucket, from, to) {
+            return true;
+        }
+        let disconnected = self.near_route_disconnected(player, bucket, planner);
+        if disconnected {
+            self.remember_refused_region(kind, player, from, to);
+        }
+        disconnected
     }
 
     pub(crate) fn next_map_route(
@@ -133,6 +144,7 @@ impl GameWorld {
         destination: TileCoord,
         kind: UnitKind,
         player: PlayerId,
+        precision: Option<GoalPrecision>,
     ) -> Option<MapRoutePlan> {
         if !self.has_route_navigation() {
             return None;
@@ -144,9 +156,21 @@ impl GameWorld {
             .attribution
             .order(kind, origin, destination, caller);
         let mut planner = RoutePlanner::new(origin, destination, MAX_ROUTE_WORK_PER_ORDER);
-        // An area order keeps its search: refinement may serve it from the
-        // nearest reachable tile.
-        if self.routing_contact && self.contact_route_disconnected(&mut planner, kind, player) {
+        // Formations still plan toward the best reachable frontier. An
+        // individual area order can do so on its first attempt, or when
+        // the cached disconnection still allows a nearby substitute contact.
+        let refused = match precision {
+            Some(GoalPrecision::Contact) => {
+                self.contact_route_disconnected(&mut planner, kind, player)
+            }
+            Some(GoalPrecision::Area) if !kind.is_naval() => {
+                aoe_map::LandBucket::for_radius(kind.collision_radius()).is_some_and(|bucket| {
+                    self.cached_route_refusal(player, bucket, origin, destination)
+                })
+            }
+            _ => false,
+        };
+        if refused {
             self.route_metrics.stuck += 1;
             self.route_metrics
                 .attribution
@@ -213,6 +237,9 @@ impl GameWorld {
                 settled(self, MovementOutcome::InvalidDestination)
             }
             RoutePlannerPoll::Unreachable => {
+                if precision.is_some() {
+                    self.remember_refused_search(kind, player, &planner);
+                }
                 fail(self);
                 settled(self, MovementOutcome::Unreachable)
             }

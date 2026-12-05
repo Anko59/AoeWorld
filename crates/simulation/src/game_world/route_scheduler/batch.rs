@@ -386,6 +386,9 @@ impl GameWorld {
             self.group_route_failed(index, error, reason, nearest, changed);
             return spent;
         }
+        if error == Some(GameWorldError::Unreachable) {
+            self.remember_refused_search(kind, player, &planner);
+        }
         self.stop_route(index, error);
         self.active_movers.remove(id);
         changed.push(id);

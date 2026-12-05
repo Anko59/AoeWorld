@@ -56,6 +56,7 @@ impl RoutePlanner {
             ResolutionOutcome::Destination(None) => return Err(Terminal::InvalidDestination),
             ResolutionOutcome::Destination(Some(target)) => {
                 self.resolved_destination = (target != self.destination).then_some(target);
+                self.resolved_disconnection = finished.disconnection(target).map(Box::new);
                 if target == self.leg_origin && target != self.destination {
                     return Err(Terminal::Unreachable);
                 }

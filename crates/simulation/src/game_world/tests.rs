@@ -131,7 +131,8 @@ fn exhausting_a_resource_releases_its_blocking_tile() {
                 TileCoord::new(0, 0),
                 TileCoord::new(0, 0),
                 crate::UnitKind::Scout,
-                PlayerId(0)
+                PlayerId(0),
+                None,
             )
             .is_some()
     );
