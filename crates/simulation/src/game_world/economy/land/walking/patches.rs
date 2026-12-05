@@ -48,6 +48,7 @@ struct PatchData {
     tiles: Box<[TileCoord]>,
     wood: bool,
     clearings: OnceLock<Box<[Box<[TileCoord]>]>>,
+    tree_ids: OnceLock<Arc<[u64]>>,
 }
 
 impl Patch {
@@ -181,6 +182,32 @@ impl<'a> PatchBlocks<'a> {
         !self.failed
     }
 
+    pub(super) fn tree_ids(&mut self, tile: TileCoord) -> Option<Arc<[u64]>> {
+        let index = self.patch_at(tile, ResourceKind::Wood);
+        if self.failed {
+            return None;
+        }
+        let patch = &self.catalog.patches[index].data;
+        if let Some(ids) = patch.tree_ids.get() {
+            return Some(ids.clone());
+        }
+        let mut ids = patch
+            .tiles
+            .iter()
+            .map(|&tile| {
+                self.generator
+                    .object_at_with_cancel(tile, &|| false)
+                    .ok()?
+                    .or_else(|| self.overlay.starting_nodes_in(tile, tile).next())
+                    .filter(|node| node.object == ObjectKind::Tree)
+                    .map(|node| node.id)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        ids.sort_unstable();
+        let ids = patch.tree_ids.get_or_init(|| ids.into());
+        Some(ids.clone())
+    }
+
     fn patch_at(&mut self, tile: TileCoord, kind: ResourceKind) -> usize {
         let next = self.catalog.patches.len() as u32;
         let at = &mut self.block(page(tile, CHUNK_TILES)).patch[super::ground::chunk_index(tile)];
@@ -215,6 +242,7 @@ impl<'a> PatchBlocks<'a> {
                 tiles: tiles.into_boxed_slice(),
                 wood: kind == ResourceKind::Wood,
                 clearings: OnceLock::new(),
+                tree_ids: OnceLock::new(),
             }),
         });
         next as usize

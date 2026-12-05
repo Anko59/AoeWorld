@@ -34,6 +34,7 @@
   {"path": "size.units_in_detail", "label": "units simulated in detail (in a province a person watches)", "kind": "effect", "better": "neither"},
   {"path": "size.units_as_groups", "label": "units office mode would simulate as groups (no person watches their province)", "kind": "effect", "better": "neither"},
   {"path": "size.vassal_forest_clearing_tiles", "label": "forest clearing tiles under Vassal ownership", "kind": "effect", "better": "neither"},
+  {"path": "size.trees_felled", "label": "tree tiles opened by harvesting", "kind": "effect", "better": "neither"},
   {"path": "size.expansion_towns", "label": "towns seated by Expansion", "kind": "effect", "better": "neither"},
   {"path": "size.church_relics", "label": "relics held by Church offices", "kind": "effect", "better": "neither"},
   {"path": "size.church_chaplains", "label": "monks lent to army offices", "kind": "effect", "better": "neither"},

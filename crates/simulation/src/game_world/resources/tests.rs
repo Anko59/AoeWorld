@@ -115,7 +115,7 @@ fn regrowing_neighbor_preserves_a_cut_trees_original_recovery_deadline() {
                 .flatten()
         })
         .expect("four cardinally connected trees");
-    let mut world = GameWorld::from_map(package).unwrap();
+    let mut world = GameWorld::from_map(package.clone()).unwrap();
     let hz = u64::from(world.config.tick_hz);
     let cut = |world: &mut GameWorld, tree: ResourceNode| {
         world
@@ -126,14 +126,21 @@ fn regrowing_neighbor_preserves_a_cut_trees_original_recovery_deadline() {
     cut(&mut world, a);
     world.tick = aoe_core::Tick(100 * hz);
     cut(&mut world, b);
-    world.tick = aoe_core::Tick(120 * hz);
-    world.advance_resource_recovery(&mut |_| true);
-    assert_eq!(world.resource_remaining(a.id), Some(a.initial_amount));
-    assert_eq!(world.resource_remaining(b.id), Some(0));
-    world.tick = aoe_core::Tick(220 * hz - 1);
-    world.advance_resource_recovery(&mut |_| true);
-    assert_eq!(world.resource_remaining(b.id), Some(0));
-    world.tick = aoe_core::Tick(220 * hz);
-    world.advance_resource_recovery(&mut |_| true);
-    assert_eq!(world.resource_remaining(b.id), Some(b.initial_amount));
+
+    // Both cuts share a quiet deadline. Restore a snapshot where the second
+    // site has a later pending retry, independent of its neighbor's growth.
+    let mut snapshot = world.resource_snapshot([0; 32]).unwrap();
+    assert_eq!(snapshot.recovery, vec![(600 * hz, a.id), (600 * hz, b.id)]);
+    snapshot.recovery[1].0 += 100 * hz;
+    let mut restored = GameWorld::from_map(package).unwrap();
+    restored.tick = world.tick;
+    restored
+        .restore_resources(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for (tick, a_wood, b_wood) in [(700 * hz, 10, 0), (800 * hz - 1, 10, 0), (800 * hz, 10, 10)] {
+        restored.tick = aoe_core::Tick(tick);
+        restored.advance_resource_recovery(&mut |_| true);
+        assert_eq!(restored.resource_remaining(a.id), Some(a_wood));
+        assert_eq!(restored.resource_remaining(b.id), Some(b_wood));
+    }
 }

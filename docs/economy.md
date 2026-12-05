@@ -357,10 +357,13 @@ Births and tree regrowth leave building footprints, work and arrival
 reservations, and the exit ring around training and garrison buildings free.
 Planned foundations reserve their exits too.
 
-A cut tree can grow back after two game minutes when an original tree tile
-beside it still has a living tree. Each new tree can seed the next edge of the
-original footprint. Occupied or reserved ground defers growth for another
-interval. A fully cleared patch cannot seed itself. Standalone resource
+A forest can be cleared while villagers work it. Regrowth can begin at
+least ten game minutes after the last tree falls in the patch. Gathering
+and return trips suspend growth throughout the original patch. A cut tile
+needs a living cardinal neighbor to return. A new tree starts with 10 wood
+and gains up to 10 every two game minutes. It can seed the next edge of the
+original footprint. Occupied or reserved ground defers the first growth
+stage. A fully cleared patch cannot seed itself. Standalone resource
 overlays preserve the remaining time, and full saves rescale it when the
 server tick rate changes.
 

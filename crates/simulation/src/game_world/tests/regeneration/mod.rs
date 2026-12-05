@@ -2,12 +2,18 @@ use super::*;
 use crate::AnimalKind;
 use aoe_map::{ObjectKind, ResourceKind, ResourceNode};
 
+mod forest;
 mod training;
 
 fn advance(w: &mut GameWorld, seconds: u32) {
     for _ in 0..seconds * w.config().tick_hz {
         w.advance();
     }
+}
+
+fn recover_after(w: &mut GameWorld, seconds: u64) {
+    w.tick.0 += seconds * u64::from(w.config().tick_hz);
+    w.advance_resource_recovery(&mut |_| true);
 }
 
 fn tree_line() -> (GameWorld, [ResourceNode; 3]) {
@@ -47,13 +53,19 @@ fn a_forest_regrows_along_its_original_edge_and_recloses_ground() {
         w.deplete_resource(tree.id, tree.initial_amount).unwrap();
         assert!(w.tile_passable(tree.tile));
     }
-    advance(&mut w, 119);
+    recover_after(&mut w, 599);
     assert_eq!(w.resource_remaining(edge.id), Some(0));
-    advance(&mut w, 1);
-    assert_eq!(w.resource_remaining(edge.id), Some(edge.initial_amount));
+    recover_after(&mut w, 1);
+    assert_eq!(w.resource_remaining(edge.id), Some(10));
     assert!(!w.tile_passable(edge.tile));
     assert_eq!(w.resource_remaining(far.id), Some(0));
-    advance(&mut w, 120);
+    recover_after(&mut w, 120);
+    assert_eq!(w.resource_remaining(edge.id), Some(20));
+    assert_eq!(w.resource_remaining(far.id), Some(10));
+    for _ in 0..9 {
+        recover_after(&mut w, 120);
+    }
+    assert_eq!(w.resource_remaining(edge.id), Some(edge.initial_amount));
     assert_eq!(w.resource_remaining(far.id), Some(far.initial_amount));
     assert!(w.tile_passable(TileCoord::new(far.tile.x + 1, far.tile.y)));
 }
@@ -65,7 +77,7 @@ fn a_fully_cleared_patch_never_regrows() {
         w.deplete_resource(tree.id, tree.initial_amount).unwrap();
     }
     assert!(w.resource_recovery_deadline().is_none());
-    advance(&mut w, 360);
+    recover_after(&mut w, 1_800);
     for tree in trees {
         assert_eq!(w.resource_remaining(tree.id), Some(0));
     }
@@ -77,21 +89,18 @@ fn occupied_ground_defers_regrowth_and_pending_growth_survives_a_save() {
     w.deplete_resource(edge.id, edge.initial_amount).unwrap();
     let at = WorldPosition::from_tile_center(edge.tile).unwrap();
     let villager = w.spawn_villager(PlayerId(0), at).unwrap();
-    advance(&mut w, 119);
+    recover_after(&mut w, 599);
     let snapshot = w.snapshot([0; 32]).unwrap();
     let mut restored = super::snapshot_roundtrip::flat().0;
     restored.set_tick_hz(10);
     restored
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
-    advance(&mut restored, 1);
+    recover_after(&mut restored, 1);
     assert_eq!(restored.resource_remaining(edge.id), Some(0));
     restored.kill_unit(restored.lookup[&villager]);
     advance(&mut restored, 120);
-    assert_eq!(
-        restored.resource_remaining(edge.id),
-        Some(edge.initial_amount)
-    );
+    assert_eq!(restored.resource_remaining(edge.id), Some(10));
 }
 
 #[test]
@@ -166,23 +175,24 @@ fn a_refused_growth_transaction_retries_without_publishing_stock() {
     let (mut w, [_, edge, _]) = tree_line();
     w.deplete_resource(edge.id, edge.initial_amount).unwrap();
     let revision = w.resource_revision().unwrap();
-    advance(&mut w, 119);
-    for _ in 0..w.config().tick_hz {
-        w.advance_with_resource_sink(&mut |growth| {
-            assert_eq!(growth.previous_revision(), revision);
-            assert_eq!(growth.snapshot([0; 32]).revision, revision + 1);
-            false
-        });
-    }
+    w.tick.0 += 600 * u64::from(w.config().tick_hz);
+    let mut attempted = 0;
+    w.advance_with_resource_sink(&mut |growth| {
+        attempted += 1;
+        assert_eq!(growth.previous_revision(), revision);
+        assert_eq!(growth.snapshot([0; 32]).revision, revision + 1);
+        false
+    });
+    assert_eq!(attempted, 1);
     assert!(w.take_resource_changes().is_empty());
     assert_eq!(w.resource_revision(), Some(revision));
     assert_eq!(w.resource_remaining(edge.id), Some(0));
-    advance(&mut w, 120);
-    assert_eq!(w.resource_remaining(edge.id), Some(edge.initial_amount));
+    recover_after(&mut w, 120);
+    assert_eq!(w.resource_remaining(edge.id), Some(10));
     let changes = w.take_resource_changes();
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].id, edge.id);
-    assert_eq!(changes[0].added, edge.initial_amount);
+    assert_eq!(changes[0].added, 10);
     assert_eq!(changes[0].revision, revision + 1);
 }
 
@@ -201,7 +211,7 @@ fn recovery_replays_at_one_and_four_workers() {
                 }
                 let [first, _] = herd(&mut w, 100);
                 w.strike_animal(first, EntityId(u32::MAX), u16::MAX);
-                [0, 120, 120].map(|seconds| {
+                [0, 600, 120].map(|seconds| {
                     advance(&mut w, seconds);
                     w.canonical_hash()
                 })
@@ -248,7 +258,7 @@ fn a_prepared_cut_persists_the_recovery_deadline_before_commit() {
         .restore_resources(&stored, [0; 32], &|| false)
         .unwrap();
     assert_eq!(restored.canonical_hash(), world.canonical_hash());
-    advance(&mut world, 40);
+    recover_after(&mut world, 40);
     let mut restored = tree_line().0;
     restored.set_tick_hz(10);
     restored
@@ -256,13 +266,10 @@ fn a_prepared_cut_persists_the_recovery_deadline_before_commit() {
             false
         })
         .unwrap();
-    advance(&mut restored, 79);
+    recover_after(&mut restored, 559);
     assert_eq!(restored.resource_remaining(edge.id), Some(0));
-    advance(&mut restored, 1);
-    assert_eq!(
-        restored.resource_remaining(edge.id),
-        Some(edge.initial_amount)
-    );
+    recover_after(&mut restored, 1);
+    assert_eq!(restored.resource_remaining(edge.id), Some(10));
 }
 
 #[test]
@@ -275,7 +282,7 @@ fn a_tree_waits_while_a_unit_overlaps_from_the_adjacent_tile() {
     let at = WorldPosition::new(center.x, center.y + 520);
     assert_ne!(at.tile_floor(), edge.tile);
     let unit = world.spawn_villager(PlayerId(0), at).unwrap();
-    advance(&mut world, 120);
+    recover_after(&mut world, 600);
     let unit = world.unit(unit).unwrap();
     assert!(world.body_position_clear(unit.kind, unit.position));
     assert_eq!(world.resource_remaining(edge.id), Some(0));
@@ -330,8 +337,7 @@ fn a_tree_waits_while_a_unit_has_reserved_the_tile_for_arrival() {
         .issue_move(unit, WorldPosition::from_tile_center(edge.tile).unwrap())
         .unwrap();
     assert_eq!(world.unit(unit).unwrap().position.tile_floor(), approach);
-    world.tick.0 = 120 * u64::from(world.config().tick_hz);
-    world.advance_resource_recovery(&mut |_| true);
+    recover_after(&mut world, 600);
     assert_eq!(world.resource_remaining(edge.id), Some(0));
 }
 

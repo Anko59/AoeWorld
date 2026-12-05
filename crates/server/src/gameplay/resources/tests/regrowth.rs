@@ -16,7 +16,7 @@ async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_grow
             package.clone(),
             Some(Arc::new(Flat)),
             Some(directory.path().to_owned()),
-            RECOVERY_TEST_HZ,
+            1,
             &|| false,
         )
         .unwrap()
@@ -65,7 +65,7 @@ async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_grow
     assert_eq!(cut.recovery.len(), 1);
     assert_eq!(
         cut.recovery[0],
-        (120 * u64::from(cut.recovery_hz) - 3, tree.id)
+        (600 * u64::from(cut.recovery_hz) - 3, tree.id)
     );
     assert!(service.world.read().await.tile_passable(tree.tile));
     drop(service);
@@ -128,13 +128,13 @@ async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_grow
         delta.changes,
         [ResourceAmount {
             id: tree.id,
-            remaining: tree.initial_amount
+            remaining: 10,
         }]
     );
     let grown = service.resource_snapshot().await.unwrap();
     assert_eq!(grown.revision, cut.revision + 1);
-    assert_eq!(grown.replenished, u64::from(tree.initial_amount));
-    assert!(grown.recovery.is_empty());
+    assert_eq!(grown.replenished, 10);
+    assert_eq!(grown.recovery, [(120, tree.id)]);
     assert!(!service.world.read().await.tile_passable(tree.tile));
     drop(service);
 
@@ -142,7 +142,7 @@ async fn a_partly_elapsed_regrowth_timer_resumes_and_restores_its_committed_grow
     assert_eq!(restarted.resource_snapshot().await.unwrap(), grown);
     assert_eq!(
         restarted.world.read().await.resource_remaining(tree.id),
-        Some(tree.initial_amount)
+        Some(10)
     );
     assert!(!restarted.world.read().await.tile_passable(tree.tile));
 }
