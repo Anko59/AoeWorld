@@ -29,7 +29,7 @@ impl RoutePlanner {
         generator: &crate::MapChunkGenerator,
         remaining: &mut u32,
         cancelled: &dyn Fn() -> bool,
-        prepare: &dyn Fn() -> bool,
+        prepare: &dyn Fn(Option<(i32, i32)>) -> bool,
     ) -> Result<bool, Terminal> {
         let Some(resolution) = self.resolution.as_mut() else {
             return Ok(true);

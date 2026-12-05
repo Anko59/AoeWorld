@@ -14,7 +14,9 @@ pub trait RouteTerrain {
 
     /// Static map guidance is optional for other movement domains.
     /// Reserve one logical chunk preparation, independently of physical cache hits.
-    fn prepare_navigation_chunk(&self) -> bool {
+    /// `chunk` is the chunk about to be prepared, when the search knows it.
+    fn prepare_navigation_chunk(&self, chunk: Option<(i32, i32)>) -> bool {
+        let _ = chunk;
         true
     }
 

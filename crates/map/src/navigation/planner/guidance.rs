@@ -133,8 +133,8 @@ impl RoutePlanner {
                 0
             };
             let mut proof = remaining - local;
-            let ready = self.poll_components(generator, &mut proof, cancelled, &|| {
-                terrain.prepare_navigation_chunk()
+            let ready = self.poll_components(generator, &mut proof, cancelled, &|chunk| {
+                terrain.prepare_navigation_chunk(chunk)
             })?;
             remaining = local + proof;
             if !ready {
@@ -157,8 +157,8 @@ impl RoutePlanner {
             let mut proof = remaining - local;
             let before = proof;
             let outcome =
-                hierarchy.poll_budgeted(generator, overlay, &mut proof, cancelled, &|| {
-                    terrain.prepare_navigation_chunk()
+                hierarchy.poll_budgeted(generator, overlay, &mut proof, cancelled, &|chunk| {
+                    terrain.prepare_navigation_chunk(chunk)
                 });
             self.work = self.work.saturating_add(before - proof);
             self.update_peak_retained_entries();

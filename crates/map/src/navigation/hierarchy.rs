@@ -436,6 +436,19 @@ enum Node {
 }
 
 /// Plans `origin` to `destination` over chunk portals.
+/// Builds the portals of chunk `key` into the generator's portal cache, as a
+/// search preparing the chunk would. Pure in the chunk and its overlay stamp,
+/// so several chunks may be built on workers at once.
+pub fn prepare_chunk_portals(
+    generator: &MapChunkGenerator,
+    overlay: &ResourceOverlay,
+    key: (i32, i32),
+) -> Result<()> {
+    Ground::new(generator, overlay, &|| false)
+        .portals(key)
+        .map(drop)
+}
+
 pub fn hierarchical_route(
     generator: &MapChunkGenerator,
     origin: TileCoord,

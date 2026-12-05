@@ -9,6 +9,9 @@ pub(super) struct LimitedMap<'a> {
     pub(super) allowance: &'a Mutex<u32>,
     /// Set when a chunk preparation was refused for want of allowance.
     pub(super) denied: Option<&'a AtomicBool>,
+    /// The chunks refused, when the search said which (`route_scheduler::batch`
+    /// builds them on workers before polling the search again).
+    pub(super) wanted: Option<&'a Mutex<std::collections::BTreeSet<(i32, i32)>>>,
     pub(super) world: &'a crate::GameWorld,
     pub(super) player: aoe_core::PlayerId,
 }
@@ -16,7 +19,7 @@ impl RouteTerrain for LimitedMap<'_> {
     fn route_generator(&self) -> Option<&MapChunkGenerator> {
         Some(self.generator)
     }
-    fn prepare_navigation_chunk(&self) -> bool {
+    fn prepare_navigation_chunk(&self, chunk: Option<(i32, i32)>) -> bool {
         let mut left = self
             .allowance
             .lock()
@@ -24,6 +27,12 @@ impl RouteTerrain for LimitedMap<'_> {
         if *left == 0 {
             if let Some(denied) = self.denied {
                 denied.store(true, Ordering::Relaxed);
+            }
+            if let (Some(wanted), Some(chunk)) = (self.wanted, chunk) {
+                wanted
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .insert(chunk);
             }
             false
         } else {

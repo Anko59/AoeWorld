@@ -30,6 +30,8 @@ pub(super) struct Search {
     fresh: bool,
     work_before: u32,
     denied: AtomicBool,
+    /// The chunks a refused poll wanted (`LimitedMap`).
+    wanted: Mutex<std::collections::BTreeSet<(i32, i32)>>,
     result: Option<RoutePlannerPoll>,
 }
 
@@ -104,6 +106,20 @@ impl GameWorld {
                 search.result = Some(world.poll_search(search, &none));
             });
         }
+        // The chunks the refused polls wanted, built on workers; the serial
+        // polls below then find them cached and only take their allowance.
+        let wanted: std::collections::BTreeSet<(i32, i32)> = searches
+            .iter()
+            .filter(|search| search.denied.load(Ordering::Relaxed))
+            .flat_map(|search| {
+                let chunks = search
+                    .wanted
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                chunks.iter().copied().collect::<Vec<_>>()
+            })
+            .collect();
+        self.prebuild_navigation_chunks(&wanted);
         for search in &mut searches {
             // A denied chunk only asks for more allowance: a poll that still
             // ended (a path found locally) keeps its result.
@@ -197,6 +213,7 @@ impl GameWorld {
             planner,
             fresh,
             denied: AtomicBool::new(false),
+            wanted: Mutex::default(),
             result: None,
         })
     }
@@ -226,6 +243,7 @@ impl GameWorld {
                 search.player,
                 preparations,
                 Some(&search.denied),
+                Some(&search.wanted),
             );
             let spent = search.planner.work().saturating_sub(before);
             left -= spent.min(left);
