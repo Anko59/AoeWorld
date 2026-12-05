@@ -4,6 +4,7 @@ use super::packing::block_heading;
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
+mod group_ride;
 mod ride;
 mod speed;
 mod stride;
@@ -38,11 +39,34 @@ impl GameWorld {
                 .planning_probe
                 .as_ref()
                 .and_then(|p| p.movement_span("group_prepare"));
+            // An unseen group with nothing near rides (`group_ride.rs`): set
+            // on its slots on its turn, never stepped; a refused slot makes
+            // it steer this tick.
+            let mut riding = self
+                .formations
+                .iter()
+                .filter(|(leader, group)| !group.settled && self.group_rides(**leader, group))
+                .map(|(&leader, _)| leader)
+                .collect::<std::collections::BTreeSet<_>>();
+            let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS);
+            let due: Vec<_> = riding
+                .iter()
+                .copied()
+                .filter(|leader| (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn))
+                .collect();
+            for leader in due {
+                if !self.place_riding_group(leader, changed) {
+                    riding.remove(&leader);
+                }
+            }
             // An unseen group that sits out this tick keeps its targets.
             let resting = self
                 .formations
                 .iter()
-                .filter(|(leader, group)| !group.settled && self.group_sits_out(**leader, group))
+                .filter(|(leader, group)| {
+                    !group.settled
+                        && (riding.contains(*leader) || self.group_sits_out(**leader, group))
+                })
                 .map(|(&leader, _)| leader)
                 .collect::<std::collections::BTreeSet<_>>();
             let mut groups = std::mem::take(&mut self.formations);
@@ -71,8 +95,10 @@ impl GameWorld {
                         .map(|m| m.id),
                 );
             }
-            // Already known to sit out: banked without asking again.
-            self.bank_resting_groups(&resting);
+            // Already known to sit out: banked without asking again. A
+            // riding group banks nothing: its slots follow the anchor.
+            let banked = resting.difference(&riding).copied().collect();
+            self.bank_resting_groups(&banked);
         }
         movers.retain(|&id| !self.park_unseen(id, true));
         scratch.group_phase = true;

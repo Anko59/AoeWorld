@@ -1,8 +1,11 @@
 //! An unwatched group with nothing to fight rides its path (#978 4.3, slice
 //! 4c): it steps on a longer stride, and on its turn every member is set on
-//! its slot along the group's path instead of steering towards it. Attack-
-//! movers, packed files, a group still forming and the end of the path keep
-//! the full model; a slot that terrain or a building refuses ends the ride.
+//! its slot along the group's path instead of steering towards it. An
+//! attack-mover rides too while no enemy stands near (issue 1370 B3): its
+//! look (`engage_formations`) still runs and breaks a member off on contact,
+//! which ends the ride. Packed files, a group still forming and the end of
+//! the path keep the full model; a slot that terrain or a building refuses
+//! ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
@@ -10,6 +13,10 @@ use crate::game_world::formation::layout::Rotation;
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
+/// Tiles around an attack-moving group's leader, beyond its half width, that
+/// must hold no enemy unit and no other player's building for it to ride:
+/// past a soldier's sight, so a ride never skips a contact its look sees.
+const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
 
 impl GameWorld {
     /// Whether the group led by `leader` rides: every member it steers is an
@@ -19,7 +26,7 @@ impl GameWorld {
         !self.vision.human_seats.is_empty()
             && !self.unwatched_still()
             && !group.settled
-            && !group.attack_move
+            && (!group.attack_move || !self.enemies_near_group(leader, group))
             && group.breach.is_none()
             && group.packing_files >= group.members.len()
             && group.progress - group.form_start >= group.form_distance
@@ -102,5 +109,38 @@ impl GameWorld {
             changed.push(after.id);
         }
         true
+    }
+
+    /// Whether an enemy unit, or another player's building, stands in a
+    /// spatial chunk within `ATTACK_RIDE_CLEAR_TILES` of the group's reach.
+    fn enemies_near_group(&self, leader: EntityId, group: &Group) -> bool {
+        let Some(&index) = self.lookup.get(&leader) else {
+            return true;
+        };
+        let unit = self.units[index].state;
+        let at = unit.position.tile_floor();
+        let reach = group
+            .half_width
+            .div_euclid(aoe_core::FIXED_SUBUNITS_PER_TILE)
+            + ATTACK_RIDE_CLEAR_TILES;
+        let rect = aoe_core::TileRect::new(
+            TileCoord::new(at.x - reach, at.y - reach),
+            TileCoord::new(at.x + reach + 1, at.y + reach + 1),
+        );
+        let size = aoe_core::SPATIAL_CHUNK_TILES;
+        let units = (rect.min.y.div_euclid(size)..=(rect.max.y - 1).div_euclid(size)).any(|y| {
+            (rect.min.x.div_euclid(size)..=(rect.max.x - 1).div_euclid(size)).any(|x| {
+                self.enemies_present(
+                    &self.chunks.presence,
+                    aoe_core::ChunkCoord { x, y },
+                    unit.player,
+                )
+            })
+        });
+        units
+            || self
+                .vision
+                .building_chunks
+                .others_in_chunks(rect, unit.player)
     }
 }

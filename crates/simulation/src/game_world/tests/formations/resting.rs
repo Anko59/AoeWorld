@@ -151,3 +151,47 @@ fn an_unseen_group_past_its_route_still_fills_its_slots_in_time() {
         "unseen group rested after {unseen} ticks, watched after {watched}"
     );
 }
+
+/// An attack-moving group nobody sees rides through empty country, like a
+/// plain move (issue 1370 B3), and stops riding once an enemy stands near.
+#[test]
+fn an_unseen_attack_moving_group_rides_until_an_enemy_is_near() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    let ids = (0..20)
+        .map(|n| {
+            w.spawn_kind(
+                PlayerId(0),
+                UnitKind::Militia,
+                center(30 + n % 5, 50 + n / 5),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(230, 52),
+        false,
+        true,
+    )
+    .unwrap();
+    let rides = |w: &GameWorld| {
+        w.formations
+            .iter()
+            .any(|(&leader, group)| w.group_rides(leader, group))
+    };
+    let rode = (1..=600).any(|_| {
+        w.advance_movement();
+        w.refill_route_budgets();
+        rides(&w)
+    });
+    assert!(rode, "the unseen attack-moving group never rode");
+    let leader = *w.formations.keys().next().unwrap();
+    let at = w.unit(leader).unwrap().position.tile_floor();
+    w.spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 6, at.y))
+        .unwrap();
+    assert!(!rides(&w), "an enemy six tiles away let the group ride on");
+}

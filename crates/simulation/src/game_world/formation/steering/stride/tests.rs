@@ -31,7 +31,7 @@ fn march(watched: bool) -> (GameWorld, [EntityId; 2]) {
 }
 
 #[test]
-fn unseen_movers_step_every_fourth_tick_and_cover_the_same_ground() {
+fn unseen_movers_stride_or_ride_and_cover_the_same_ground() {
     let (mut every, ids) = march(false);
     let (mut strided, _) = march(true);
     let mut steps = [0u32; 2];
@@ -43,10 +43,12 @@ fn unseen_movers_step_every_fourth_tick_and_cover_the_same_ground() {
             steps[n] += u32::from(strided.unit(*id).unwrap().position != before[n]);
         }
     }
-    for (n, id) in ids.iter().enumerate() {
+    // The walker strides (a step in four ticks); the formed group rides,
+    // set on its slots once in `GROUP_RIDE_TICKS` (issue 1370 B3).
+    for (n, (id, moves)) in ids.iter().zip([36..=44, 8..=20]).enumerate() {
         assert!(
-            (36..=44).contains(&steps[n]),
-            "unit {n} stepped on {} of 160 ticks",
+            moves.contains(&steps[n]),
+            "unit {n} moved on {} of 160 ticks",
             steps[n]
         );
         let x = |w: &GameWorld| w.unit(*id).unwrap().position.x - 60 * 1024;
