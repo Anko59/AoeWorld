@@ -26,7 +26,8 @@ impl GameWorld {
         !self.vision.human_seats.is_empty()
             && !self.unwatched_still()
             && !group.settled
-            && (!group.attack_move || !self.enemies_near_group(leader, group))
+            && !group.attack_move
+            && !self.enemies_near_group(leader, group)
             && group.breach.is_none()
             && group.packing_files >= group.members.len()
             && group.progress - group.form_start >= group.form_distance
