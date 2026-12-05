@@ -56,6 +56,9 @@ pub(in crate::game_score) struct RouteTotals {
     /// unit that asked (villager, soldier, siege, ship): wasted route work.
     pub failed: [u64; 4],
     pub failed_work: [u64; 4],
+    /// Steps of soldiers no person sees: alone, in a group, in an attack-moving group (B3).
+    #[serde(default)]
+    pub unwatched_soldier_steps: [u64; 3],
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -152,6 +155,7 @@ pub(in crate::game_score) fn capture(
             approached: metrics.approached,
             failed: failed_by_kind(&metrics.attribution, |class| class.failed),
             failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
+            unwatched_soldier_steps: metrics.unwatched_soldier_steps,
         },
         // `file:line reason`: which call site, and why its searches failed.
         failed_work_by_caller: metrics

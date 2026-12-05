@@ -57,11 +57,19 @@ impl GameWorld {
                 });
             }
             self.formations = groups;
-            for (_, group) in self
+            let mut unseen_steps = [0_u64; 3];
+            for (leader, group) in self
                 .formations
                 .iter()
                 .filter(|(leader, group)| !group.settled && !resting.contains(*leader))
             {
+                // B3's measure: a group whose leader is an unseen soldier.
+                if let Some(&index) = self.lookup.get(leader)
+                    && stride::soldier(self.units[index].state.kind)
+                    && self.unseen_bystander(index)
+                {
+                    unseen_steps[1 + usize::from(group.attack_move)] += group.members.len() as u64;
+                }
                 movers.extend(
                     group
                         .members
@@ -70,6 +78,14 @@ impl GameWorld {
                         .filter(|m| !m.detached)
                         .map(|m| m.id),
                 );
+            }
+            for (total, steps) in self
+                .route_metrics
+                .unwatched_soldier_steps
+                .iter_mut()
+                .zip(unseen_steps)
+            {
+                *total += steps;
             }
             // Already known to sit out: banked without asking again.
             self.bank_resting_groups(&resting);

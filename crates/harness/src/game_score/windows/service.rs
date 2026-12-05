@@ -65,6 +65,14 @@ pub(in crate::game_score) struct Planning {
     /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
     #[serde(default)]
     pub failed_search_work_by_caller: BTreeMap<String, u64>,
+    /// Steps of soldiers no person sees, walking alone, in a group and in an attack-moving group:
+    /// what B3's group marches could save (issue 1370).
+    #[serde(default)]
+    pub unwatched_soldier_steps_alone: u64,
+    #[serde(default)]
+    pub unwatched_soldier_steps_group: u64,
+    #[serde(default)]
+    pub unwatched_soldier_steps_attack_move: u64,
 }
 
 /// How many call sites `Planning::failed_search_work_by_caller` keeps.
@@ -274,6 +282,12 @@ fn routes_between(a: &RouteTotals, b: &RouteTotals) -> RouteTotals {
         approached: grew(a.approached, b.approached),
         failed: std::array::from_fn(|kind| grew(a.failed[kind], b.failed[kind])),
         failed_work: std::array::from_fn(|kind| grew(a.failed_work[kind], b.failed_work[kind])),
+        unwatched_soldier_steps: std::array::from_fn(|class| {
+            grew(
+                a.unwatched_soldier_steps[class],
+                b.unwatched_soldier_steps[class],
+            )
+        }),
     }
 }
 
@@ -451,6 +465,9 @@ pub(in crate::game_score) fn service(
                 &first.failed_work_by_caller,
                 &last.failed_work_by_caller,
             ),
+            unwatched_soldier_steps_alone: routes.unwatched_soldier_steps[0],
+            unwatched_soldier_steps_group: routes.unwatched_soldier_steps[1],
+            unwatched_soldier_steps_attack_move: routes.unwatched_soldier_steps[2],
         },
         management: Management {
             steward,

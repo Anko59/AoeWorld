@@ -61,6 +61,9 @@ pub struct RouteMetrics {
     pub expired: u64,
     /// Near routes given up on for the closest reachable tile.
     pub approached: u64,
+    /// Steps of soldiers no person sees, walking alone, in a group, and in
+    /// an attack-moving group (issue 1370 B3: what group marches could save).
+    pub unwatched_soldier_steps: [u64; 3],
     /// The latest searches that ended stuck or needed 64 Ki work or more.
     pub samples: std::collections::VecDeque<String>,
     /// Work and outcomes by category, distance and caller (`attribution`).
