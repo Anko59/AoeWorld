@@ -1,7 +1,7 @@
 //! Radius reservations for move endpoints and persistent work positions.
 use super::*;
 use crate::game_world::movement_step::{CellHasher, tile_key};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::hash::BuildHasherDefault;
 
 #[derive(Debug, Default)]
@@ -9,11 +9,11 @@ pub(crate) struct Destinations {
     /// Probed for every nearby tile of every reservation query. Only
     /// membership questions are asked of it, so hash order decides nothing.
     by_tile: HashMap<u64, BTreeSet<EntityId>, BuildHasherDefault<CellHasher>>,
-    by_unit: BTreeMap<EntityId, [Option<TileCoord>; 2]>,
+    by_unit: HashMap<u64, [Option<TileCoord>; 2], BuildHasherDefault<CellHasher>>,
 }
 impl Destinations {
     pub(crate) fn remove(&mut self, id: EntityId) {
-        if let Some(tiles) = self.by_unit.remove(&id) {
+        if let Some(tiles) = self.by_unit.remove(&u64::from(id.0)) {
             for tile in tiles.into_iter().flatten() {
                 if let Some(ids) = self.by_tile.get_mut(&tile_key(tile)) {
                     ids.remove(&id);
@@ -25,14 +25,16 @@ impl Destinations {
         }
     }
     fn insert(&mut self, id: EntityId, tiles: [Option<TileCoord>; 2]) {
-        if self.by_unit.get(&id) == Some(&tiles) {
+        if tiles == [None, None] {
+            self.remove(id);
+            return;
+        }
+        let key = u64::from(id.0);
+        if self.by_unit.get(&key) == Some(&tiles) {
             return;
         }
         self.remove(id);
-        if tiles == [None, None] {
-            return;
-        }
-        self.by_unit.insert(id, tiles);
+        self.by_unit.insert(key, tiles);
         for tile in tiles.into_iter().flatten() {
             self.by_tile.entry(tile_key(tile)).or_default().insert(id);
         }
@@ -92,20 +94,28 @@ impl GameWorld {
                     if id == except {
                         continue;
                     }
-                    let Some(other) = self.unit(id) else {
+                    let Some(&other_index) = self.lookup.get(&id) else {
                         continue;
                     };
+                    let stored = &self.units[other_index];
+                    let other = &stored.state;
                     if unit.kind.is_naval() != other.kind.is_naval() {
                         continue;
                     }
-                    let r = self.naval_worker_distance(unit, &other).unwrap_or_else(|| {
+                    let r = self.naval_worker_distance(unit, other).unwrap_or_else(|| {
                         i64::from(unit.kind.collision_radius() + other.kind.collision_radius())
                     });
-                    if self
-                        .reserved_positions(id)
-                        .into_iter()
-                        .flatten()
-                        .any(|p| super::super::movement_step::slots::squared(at, p) < r * r)
+                    let overlaps = |position| {
+                        super::super::movement_step::slots::squared(at, position) < r * r
+                    };
+                    if stored.order.is_some_and(|order| {
+                        overlaps(order.destination) && self.melee_building_assault(other).is_none()
+                    }) || self
+                        .economy
+                        .gatherers
+                        .get(&id)
+                        .and_then(|task| task.work_position)
+                        .is_some_and(overlaps)
                     {
                         return true;
                     }
