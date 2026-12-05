@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const CHUNK: i32 = 32;
 
+/// The last chunk a run of `visibility_memo` lookups read, and its remembered bits.
+pub(crate) type ChunkMemo<'a> = Option<((i32, i32), Option<&'a [u8; 1024]>)>;
+
 /// The server's strategic overview is 256 x 256 pixels over the whole map.
 const OVERVIEW_AXIS: i64 = 256;
 
@@ -118,7 +121,7 @@ impl FogMemory {
     pub(crate) fn visibility_memo<'a>(
         &'a self,
         tile: TileCoord,
-        memo: &mut Option<((i32, i32), Option<&'a [u8; 1024]>)>,
+        memo: &mut ChunkMemo<'a>,
     ) -> Visibility {
         if self.disabled {
             return Visibility::Visible;
