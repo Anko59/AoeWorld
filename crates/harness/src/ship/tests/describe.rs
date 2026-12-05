@@ -226,3 +226,21 @@ fn only_safely_named_videos_are_attached() {
         assert!(!attachable_video(Path::new(bad)), "{bad:?}");
     }
 }
+
+#[test]
+fn game_score_lines_are_kept_for_ci() {
+    let text = GOOD.replacen(
+        "<!-- level: medium -->\n",
+        "<!-- level: medium -->\ngame-score-count: middle late\n",
+        1,
+    ) + "game-score: kills moved because soldiers ride\n";
+    let template = parse(&text).unwrap();
+    assert_eq!(
+        template.game_score,
+        [
+            "game-score-count: middle late",
+            "game-score: kills moved because soldiers ride"
+        ]
+    );
+    assert!(parse(GOOD).unwrap().game_score.is_empty());
+}

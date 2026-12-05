@@ -67,6 +67,9 @@ pub(crate) struct Template {
     pub(crate) why: String,
     pub(crate) what: String,
     pub(crate) for_ai: String,
+    /// `game-score-count:` and `game-score:` lines, which CI reads from the description
+    /// (`game_score::pr`): kept under the level marker, wherever the text had them.
+    pub(crate) game_score: Vec<String>,
 }
 
 fn section(text: &str, name: &str) -> Option<String> {
@@ -200,6 +203,12 @@ impl Template {
                 why,
                 what,
                 for_ai: section(text, "For AI").unwrap_or_default(),
+                game_score: text
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| l.starts_with("game-score-count:") || l.starts_with("game-score:"))
+                    .map(str::to_owned)
+                    .collect(),
             }),
             _ => None,
         };
@@ -438,7 +447,11 @@ pub(crate) fn render(
     extras: &Extras,
 ) -> String {
     // The marker lets `make level-stats` read the level of merged pull requests.
-    let mut out = format!("<!-- level: {} -->\n# 🧑 For humans", template.level.name());
+    let mut out = format!("<!-- level: {} -->\n", template.level.name());
+    for line in &template.game_score {
+        out.push_str(&format!("{line}\n"));
+    }
+    out.push_str("# 🧑 For humans");
     out.push_str(&format!(
         "\n\n### 🎯 Why\n\n{}\n\n### 🛠️ What\n\n{}\n",
         template.why, template.what
