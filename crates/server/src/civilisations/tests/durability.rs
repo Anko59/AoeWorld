@@ -88,7 +88,7 @@ fn native_starting_hp_scaling_applies_to_the_new_age_base() {
     world
         .issue_research(player, center, Tech::FeudalAge)
         .unwrap();
-    for _ in 0..u32::from(config.tick_hz) * 2 {
+    for _ in 0..config.tick_hz * 2 {
         world.advance();
     }
     assert!(world.has_researched(player, Tech::FeudalAge));
