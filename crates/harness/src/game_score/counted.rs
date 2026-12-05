@@ -16,6 +16,7 @@
 //! every thread, and the loop's thread (Callgrind's thread 1) apart.
 use super::BoxError;
 use super::plan::Plan;
+use super::profile::{Costs, FunctionCost, Profile};
 use gungraun::client_requests::callgrind;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -43,6 +44,9 @@ pub(super) struct Counted {
     /// Instructions per tick by phase, every thread (`profile`), when the build had line tables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phases: Option<BTreeMap<String, u64>>,
+    /// Instructions per tick for the highest folded function costs, with line tables.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub functions: Vec<FunctionCost>,
 }
 
 /// The child's side: which ticks it counts. A counted child counts one window: the one whose
@@ -124,8 +128,8 @@ pub(super) struct Slice {
     pub main: u64,
     /// Units alive when the slice began.
     pub units: u64,
-    /// Instructions by phase, every thread (`profile::Costs::phases`).
-    pub phases: Option<BTreeMap<String, u64>>,
+    /// Folded instructions by phase and by function across every thread.
+    pub profile: Option<Profile>,
 }
 
 /// Callgrind's thread number of an output file, the digits after its last `-`; 1 when the run
@@ -215,7 +219,7 @@ pub(super) fn run(
             )
             .into());
         }
-        let mut costs = super::profile::Costs::default();
+        let mut costs = Costs::default();
         let mut counted = Slice {
             units: fs::read_to_string(units_file(&out))?.trim().parse()?,
             ..Slice::default()
@@ -232,7 +236,7 @@ pub(super) fn run(
                 fs::remove_file(&path)?;
             }
         }
-        counted.phases = costs.phases();
+        counted.profile = costs.profile();
         counts.insert(from, counted);
     }
     Ok(counts)
@@ -268,18 +272,20 @@ pub(super) fn count(
             };
             let ticks = slice.min(window.to_tick - window.from_tick).max(1);
             let per_tick = counted.all / ticks;
+            let (phases, functions) = counted
+                .profile
+                .as_ref()
+                .map(|profile| profile.per_tick(ticks))
+                .map(|profile| (Some(profile.phases), profile.functions))
+                .unwrap_or_default();
             window.cost.counted = Some(Counted {
                 slice_ticks: ticks,
                 instructions: counted.all,
                 per_tick,
                 per_tick_main: Some(counted.main / ticks),
                 per_tick_per_unit: per_tick.checked_div(counted.units),
-                phases: counted.phases.as_ref().map(|phases| {
-                    phases
-                        .iter()
-                        .map(|(phase, cost)| (phase.clone(), cost / ticks))
-                        .collect()
-                }),
+                phases,
+                functions,
                 again: again
                     .as_ref()
                     .and_then(|again| again.get(&window.from_tick).map(|counted| counted.all)),
