@@ -161,16 +161,10 @@ impl GameWorld {
         {
             return false;
         }
-        if distance <= range * range {
+        // Buildings share contact. Pick from sight and stance here; the
+        // attack order itself finds a path to the footprint if one is needed.
+        if distance <= range * range || matches!(goal, Goal::Building(_)) {
             return true;
-        }
-        if self.shares_building_contact(&unit, &goal) {
-            return self
-                .building_contact_point(&unit, &goal, (min, range))
-                .is_some()
-                || self
-                    .firing_area_destination(&unit, &goal, min, range, FiringArea::Acquisition)
-                    .is_ok_and(|at| at.is_some());
         }
         if self.melee_attack_positions(&unit) {
             return self.melee_position_free(&unit, range, &goal);
@@ -260,7 +254,8 @@ impl GameWorld {
         wait: Option<super::SearchWait>,
         standing: bool,
     ) -> bool {
-        wait == Some(super::SearchWait::Crowded)
+        matches!(goal, Goal::Unit(..))
+            && wait == Some(super::SearchWait::Crowded)
             && standing
             && (attacker.origin.is_some() || attacker.resume.is_some())
             && self

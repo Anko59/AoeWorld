@@ -92,41 +92,11 @@ impl GameWorld {
         }
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
             attacker.origin = origin;
-            attacker.resume = resume;
+            attacker.resume = resume.map(|mut leg| {
+                leg.after_building = true;
+                leg
+            });
         }
         true
-    }
-}
-
-impl GameWorld {
-    /// An enemy building that neither shoots nor obstructs a march: a house,
-    /// a farm, a mill. Its owner's soldiers are the fight.
-    pub(in crate::game_world) fn harmless_building(&self, id: EntityId) -> bool {
-        self.building(id)
-            .is_some_and(|b| !b.kind.is_obstacle_target() && self.building_arrow_count(id) == 0)
-    }
-
-    /// Whether another player's units stand in a spatial chunk within
-    /// `DEFENDED_TILES` of `at`: the fight is with them, not the houses.
-    pub(in crate::game_world) fn enemy_units_near(
-        &self,
-        player: aoe_core::PlayerId,
-        at: aoe_core::TileCoord,
-    ) -> bool {
-        const DEFENDED_TILES: i32 = 16;
-        let size = aoe_core::SPATIAL_CHUNK_TILES;
-        let (x0, y0) = (
-            (at.x - DEFENDED_TILES).div_euclid(size),
-            (at.y - DEFENDED_TILES).div_euclid(size),
-        );
-        let (x1, y1) = (
-            (at.x + DEFENDED_TILES).div_euclid(size),
-            (at.y + DEFENDED_TILES).div_euclid(size),
-        );
-        (y0..=y1).any(|y| {
-            (x0..=x1).any(|x| {
-                self.enemies_present(&self.chunks.presence, aoe_core::ChunkCoord { x, y }, player)
-            })
-        })
     }
 }

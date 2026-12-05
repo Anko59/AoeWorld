@@ -157,7 +157,7 @@ impl GameWorld {
                 self.combat.tower_targets.remove(&id);
             }
             let target =
-                manual.or_else(|| self.acquire_target(&area, BuildingTargets::Tower).target);
+                manual.or_else(|| self.acquire_target(&area, BuildingTargets::Ordinary).target);
             if let Some(target) = target {
                 self.combat.tower_ready.insert(
                     id,

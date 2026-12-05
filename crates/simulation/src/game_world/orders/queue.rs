@@ -30,6 +30,7 @@ impl MovementWaypoint {
 pub(crate) struct PlayerMoveQueue {
     pub(crate) pending: VecDeque<MovementWaypoint>,
     pub(crate) current: Option<MovementWaypoint>,
+    pub(crate) continuing_after_building: bool,
 }
 
 impl GameWorld {
@@ -391,6 +392,10 @@ impl GameWorld {
                     queue.current = (leg.order_id != 0).then_some(leg);
                     if leg.order_id != 0 {
                         self.set_formation_marker(id, leg);
+                    }
+                    queue.continuing_after_building &= attack_move;
+                    if queue.continuing_after_building {
+                        self.continue_formation_after_building(id);
                     }
                     self.move_queues.insert(id, queue);
                     break;

@@ -126,7 +126,7 @@ impl GameWorld {
                 let y = i64::from(at.y) - i64::from(other.position.y);
                 other.hp > 0 && (!stationary || !other.moving) && x * x + y * y < r * r
             },
-            |_| true,
+            |_| assault.is_none(),
         )
     }
 
@@ -324,6 +324,11 @@ impl GameWorld {
                     && self.passing_lane(self.collisions.unit_index(id), other.position, u16::MAX))
             },
             |tile| {
+                if assault.is_some() {
+                    // The members of a shared assault may fill a whole cell.
+                    // Keep the body checks and drop the blanket crowd veto.
+                    return false;
+                }
                 // More than 32 centres in one tile cannot form a separated packing
                 // even for infantry. Treat it as a compressed spawn region: an
                 // actor inside may escape radially; external traffic must route round.

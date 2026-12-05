@@ -130,6 +130,8 @@ pub(crate) struct Group {
     queue: VecDeque<MovementWaypoint>,
     marker: MovementWaypoint,
     attack_move: bool,
+    /// Finish the interrupted route and its queued waypoints after a building attack.
+    continuing_after_building: bool,
     /// The hostile obstacle this leg is approaching on the way to the marker.
     breach: Option<EntityId>,
     path: path::Path,
@@ -349,6 +351,14 @@ impl GameWorld {
             && let Some(group) = self.formations.get_mut(&leader)
         {
             group.marker = marker;
+        }
+    }
+
+    pub(crate) fn continue_formation_after_building(&mut self, id: EntityId) {
+        if let Some(leader) = self.lookup.get(&id).and_then(|&i| self.units[i].formation)
+            && let Some(group) = self.formations.get_mut(&leader)
+        {
+            group.continuing_after_building = true;
         }
     }
 

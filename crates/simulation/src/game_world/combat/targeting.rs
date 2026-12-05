@@ -10,7 +10,6 @@ use aoe_core::{
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(crate) mod contacts;
-mod obstacles;
 #[cfg(test)]
 mod tests;
 
@@ -27,12 +26,9 @@ pub(super) struct TargetArea {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum BuildingTargets {
     None,
-    Tower,
-    Unit,
-    /// Buildings other than walls, gates and roads.
     Ordinary,
+    Unit,
     Marching,
-    RecheckObstacle,
 }
 
 #[derive(Default)]
@@ -41,7 +37,6 @@ pub(super) struct TargetProbe {
     /// A sampled living enemy rules out quietness. False is not an empty proof:
     /// unseen entries of a dense bucket still require the full region check.
     pub sampled_hostile: bool,
-    pub preferred_in_sight: bool,
 }
 
 impl TargetArea {
@@ -238,13 +233,10 @@ impl GameWorld {
         });
         if let Some(id) = unit_target {
             result.target = Some(id);
-            result.preferred_in_sight = true;
             return result;
         }
-        if matches!(
-            buildings,
-            BuildingTargets::Unit | BuildingTargets::Ordinary | BuildingTargets::Marching
-        ) && let Some((_, _, unit)) = nearest
+        if matches!(buildings, BuildingTargets::Unit | BuildingTargets::Marching)
+            && let Some((_, _, unit)) = nearest
             && let Some(blocker) = self.blocked_contact_target(area.actor, unit)
         {
             result.target = Some(blocker);
@@ -254,7 +246,7 @@ impl GameWorld {
         if buildings == BuildingTargets::None || self.economy.buildings.is_empty() {
             return result;
         }
-        let obstacle_area = TargetArea {
+        let building_area = TargetArea {
             max: if buildings == BuildingTargets::Marching {
                 area.sight
             } else {
@@ -263,7 +255,7 @@ impl GameWorld {
             ..*area
         };
         let building_bounds = if buildings == BuildingTargets::Marching {
-            obstacle_area.bounds(self)
+            building_area.bounds(self)
         } else {
             bounds
         };
@@ -294,11 +286,10 @@ impl GameWorld {
                 };
                 let obstacle = b.kind.is_obstacle_target();
                 let goal = Goal::Building(b.footprint);
-                let target_area = if obstacle { &obstacle_area } else { area };
                 if b.kind == BuildingKind::Bridge
                     || (obstacle
                         && !matches!(buildings, BuildingTargets::Unit | BuildingTargets::Marching))
-                    || !target_area.accepts(goal)
+                    || !building_area.accepts(goal)
                     || !self.building_visible_to(area.player, b.footprint)
                 {
                     continue;
@@ -323,19 +314,7 @@ impl GameWorld {
                 .into_iter()
                 .find(|&key| key != first && self.target_fits_actor(area, key.3));
         }
-        if let Some((false, _, _, id)) = best {
-            result.target = Some(id);
-            result.preferred_in_sight = true;
-            return result;
-        }
-        let needs_sight_proof = area.min > 0 || area.max < area.sight;
-        if best.is_some() || buildings == BuildingTargets::RecheckObstacle {
-            let occupied = needs_sight_proof && self.preferred_target_in_sight(area);
-            result.preferred_in_sight = occupied;
-            if !occupied {
-                result.target = best.map(|(_, _, _, id)| id);
-            }
-        }
+        result.target = best.map(|(_, _, _, id)| id);
         result
     }
 }

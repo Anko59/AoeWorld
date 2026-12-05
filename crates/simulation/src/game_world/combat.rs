@@ -362,6 +362,9 @@ impl GameWorld {
         } else {
             UnitTask::Attacking
         };
+        if self.units[index].order.is_some() {
+            self.index_destination(id);
+        }
     }
 
     pub(super) fn mark_attack_approach(&mut self, index: usize) {
@@ -383,6 +386,9 @@ impl GameWorld {
             && let Some(&index) = self.lookup.get(&id)
         {
             self.units[index].state.attack_target = None;
+            if self.units[index].order.is_some() {
+                self.index_destination(id);
+            }
         }
     }
 

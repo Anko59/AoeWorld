@@ -257,7 +257,10 @@ impl GameWorld {
             hash.update(&(self.move_queues.len() as u64).to_le_bytes());
             for (id, queue) in &self.move_queues {
                 hash.update(&id.0.to_le_bytes());
-                hash.update(&(queue.pending.len() as u64).to_le_bytes());
+                let length = queue.pending.len() as u64;
+                hash.update(
+                    &(length | (u64::from(queue.continuing_after_building) << 63)).to_le_bytes(),
+                );
                 for marker in &queue.pending {
                     let (point, attack_move) = marker.leg();
                     hash.update(&point.x.to_le_bytes());
