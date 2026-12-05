@@ -113,6 +113,108 @@ fn the_castle_gets_the_first_affordable_unique_recruit() {
 }
 
 #[test]
+fn recruits_the_first_unique_unit_at_its_unlocked_barracks() {
+    let mut world = town(Age::Castle, &[Tech::Loom], &[B::Stable, B::Barracks]);
+    world.economy.as_mut().unwrap().food = 60;
+    let mut rules = CivilisationRules::new(1);
+    let (castle, barracks) = castle_bowmen();
+    rules.add_imported_unit(castle);
+    rules.add_imported_unit(barracks);
+    set_civ(&mut world, &rules);
+
+    let first = |world: &FakeWorld| {
+        let mut board = crate::blackboard::Blackboard::default();
+        let config = crate::config::Config::default();
+        let mut seat = Recorder::default();
+        let mut ctx = crate::context::Context::new(world, &[], &mut board, &config, &mut seat);
+        crate::play::military::train_first_castle_unit(&mut ctx).unwrap();
+        trains(&seat)
+    };
+    assert!(first(&world).is_empty());
+    world
+        .economy
+        .as_mut()
+        .unwrap()
+        .researched
+        .push(Tech::Imported000);
+    assert_eq!(first(&world), [(601, U::ImportedLand001)]);
+    let civilisation = world.civilisation.as_ref().unwrap();
+    assert_eq!(
+        civilisation.unit_profile(U::ImportedLand000).unwrap().line,
+        civilisation.unit_profile(U::ImportedLand001).unwrap().line
+    );
+}
+
+#[test]
+fn researches_the_unique_recruitment_technology_when_its_alternate_site_stands() {
+    let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle]);
+    let economy = world.economy.as_mut().unwrap();
+    economy.food = 2_000;
+    economy.gold = 2_000;
+    world.units.push(unit_of(900, U::ImportedLand000, (58, 60)));
+    let mut rules = CivilisationRules::new(1);
+    let (mut castle, barracks) = castle_bowmen();
+    castle.stat_effects.push(NativeUnitEffect {
+        tech: SimTech::Imported001,
+        stat: NativeUnitStat::HitPoints,
+        change: NativeStatChange::Multiply(11_000),
+    });
+    rules.add_imported_unit(castle);
+    rules.add_imported_unit(barracks);
+    for (tech, native_id, name) in [
+        (SimTech::Imported000, 998, "Barracks recruitment"),
+        (SimTech::Imported001, 997, "Protective armour"),
+    ] {
+        rules.add_imported_research(
+            tech,
+            ImportedResearch {
+                native_id,
+                name: name.into(),
+                site: SimBuilding::Castle,
+                age: SimAge::Castle,
+                baseline: ResearchBaseline {
+                    cost: Stockpile {
+                        gold: 80,
+                        ..Default::default()
+                    },
+                    seconds: 33,
+                    requirement: None,
+                },
+                upgrades: vec![],
+            },
+        );
+    }
+    set_civ(&mut world, &rules);
+    assert_eq!(
+        researches(&play_fresh(&world).1),
+        [(600, Tech::Imported001)]
+    );
+
+    world.buildings.push(building(601, B::Barracks, (66, 54)));
+    assert_eq!(
+        researches(&play_fresh(&world).1),
+        [(600, Tech::Imported000)]
+    );
+}
+
+fn castle_bowmen() -> (ImportedUnit, ImportedUnit) {
+    let cost = aoe_simulation::UnitCost {
+        food: 55,
+        ..Default::default()
+    };
+    let castle = castle_bowman(cost, None);
+    let mut barracks = castle.clone();
+    barracks.native_id += 1;
+    barracks.combat.kind = SimUnit::ImportedLand001;
+    barracks.training_sites = vec![TrainingSite {
+        building: SimBuilding::Barracks,
+        seconds: 22,
+        required: Some(SimTech::Imported000),
+    }];
+    (castle, barracks)
+}
+
+#[test]
 fn favours_the_unit_line_with_the_passive_combat_bonus() {
     let mut world = town(Age::Feudal, &[Tech::Loom], &[B::ArcheryRange]);
     let mut rules = CivilisationRules::new(1);
