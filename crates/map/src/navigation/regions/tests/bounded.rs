@@ -4,9 +4,11 @@ use std::cell::Cell;
 struct Observed<'a> {
     grid: &'a Grid,
     chunks: Cell<u32>,
+    tiles: Cell<u32>,
 }
 impl RegionGround for Observed<'_> {
     fn tile(&self, tile: TileCoord) -> RegionTile {
+        self.tiles.set(self.tiles.get() + 1);
         self.grid.tile(tile)
     }
     fn edge_clear(&self, from: TileCoord, to: TileCoord) -> bool {
@@ -30,6 +32,7 @@ fn exhausted_region_lookup_is_unknown_and_independent_of_cache_warming() {
     let ground = Observed {
         grid: &grid,
         chunks: Cell::new(0),
+        tiles: Cell::new(0),
     };
     let mut regions = Regions::new(640, 64, LandBucket::Small);
     let (from, to) = (TileCoord::new(10, 10), TileCoord::new(630, 10));
@@ -56,6 +59,102 @@ fn exhausted_region_lookup_is_unknown_and_independent_of_cache_warming() {
         regions.reachable_bounded(&ground, 1, from, to, 4),
         RegionReachability::Unknown
     );
+}
+
+#[test]
+fn a_region_refusal_skips_the_ray_for_other_tiles_until_ground_changes() {
+    let mut grid = Grid::new(96, 64);
+    for y in 0..64 {
+        grid.set(TileCoord::new(48, y), RegionTile::Blocked);
+    }
+    let mut regions = Regions::new(96, 64, LandBucket::Small);
+    let ground = Observed {
+        grid: &grid,
+        chunks: Cell::new(0),
+        tiles: Cell::new(0),
+    };
+    assert_eq!(
+        regions.reachable_bounded(
+            &ground,
+            1,
+            TileCoord::new(10, 10),
+            TileCoord::new(80, 10),
+            32
+        ),
+        RegionReachability::Unreachable
+    );
+    let searched = regions.stats().searched;
+    assert!(searched > 0);
+    ground.tiles.set(0);
+    for y in 11..15 {
+        assert_eq!(
+            regions.reachable_bounded(&ground, 1, TileCoord::new(12, y), TileCoord::new(82, y), 32),
+            RegionReachability::Unreachable
+        );
+    }
+    assert_eq!(regions.stats().searched, searched);
+    assert_eq!(
+        ground.tiles.get(),
+        0,
+        "a known refusal must not trace a ray"
+    );
+
+    grid.set(TileCoord::new(48, 12), RegionTile::Open);
+    regions.invalidate(TileCoord::new(48, 12), TileCoord::new(49, 13));
+    assert!(
+        regions
+            .reachable_bounded(&grid, 1, TileCoord::new(12, 12), TileCoord::new(82, 12), 32)
+            .is_reachable()
+    );
+}
+
+#[test]
+fn a_route_refusal_keeps_adjacent_frontiers_available_in_the_same_goal_region() {
+    let mut grid = Grid::new(96, 64);
+    for y in 0..64 {
+        for dy in -1..=1 {
+            let (left, right) = (TileCoord::new(47, y), TileCoord::new(48, y + dy));
+            grid.walls.insert((left, right));
+            grid.walls.insert((right, left));
+        }
+    }
+    let mut regions = Regions::new(96, 64, LandBucket::Small);
+    let from = TileCoord::new(10, 10);
+    let deep = TileCoord::new(50, 10);
+    let beside = TileCoord::new(48, 10);
+    regions.remember_failed_route(&grid, 1, from, deep, 32);
+    assert_eq!(
+        regions.current_query(1, from, deep),
+        regions.current_query(1, from, beside)
+    );
+    assert!(regions.cached_route_refusal(&grid, 1, from, deep, 32));
+    assert!(!regions.cached_route_refusal(&grid, 1, from, beside, 32));
+}
+
+#[test]
+fn a_route_failure_can_remember_a_disconnection_beyond_the_issue_bound() {
+    let mut grid = Grid::new(384, 384);
+    for y in 0..384 {
+        grid.set(TileCoord::new(192, y), RegionTile::Blocked);
+    }
+    let (from, to) = (TileCoord::new(25, 16), TileCoord::new(360, 16));
+    let mut regions = Regions::new(384, 384, LandBucket::Small);
+    assert_eq!(
+        regions.reachable_bounded(&grid, 1, from, to, 64),
+        RegionReachability::Unknown
+    );
+    assert!(!regions.cached_route_refusal(&grid, 1, from, to, 64));
+    regions.remember_failed_route(&grid, 1, from, to, 256);
+    let searched = regions.stats().searched;
+    assert!(regions.cached_route_refusal(&grid, 1, from, to, 64));
+    assert!(regions.cached_route_refusal(
+        &grid,
+        1,
+        TileCoord::new(26, 17),
+        TileCoord::new(361, 17),
+        64
+    ));
+    assert_eq!(regions.stats().searched, searched);
 }
 
 #[test]

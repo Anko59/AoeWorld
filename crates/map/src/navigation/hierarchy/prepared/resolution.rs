@@ -38,6 +38,14 @@ impl Resolution {
     pub(crate) fn overlay(&self) -> &ResourceOverlay {
         self.atlas.overlay()
     }
+
+    /// With every atlas tile eligible, a different endpoint certifies that
+    /// even the atlas without player-specific gates cannot reach the goal.
+    pub(crate) fn disconnection(&self, endpoint: TileCoord) -> Option<(TileCoord, [u8; 32])> {
+        (endpoint != self.destination && self.excluded.is_empty())
+            .then(|| (self.origin, self.atlas.stamp()))
+    }
+
     pub(crate) fn new(atlas: Arc<Atlas>, origin: TileCoord, destination: TileCoord) -> Self {
         let key = chunk_of(destination);
         let key = (

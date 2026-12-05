@@ -53,6 +53,8 @@ pub struct RoutePlanner {
     origin: TileCoord,
     destination: TileCoord,
     resolved_destination: Option<TileCoord>,
+    /// Origin and collision stamp of a complete atlas disconnection.
+    resolved_disconnection: Option<Box<(TileCoord, [u8; 32])>>,
     max_work: u32,
     work: u32,
     /// Where the planned route ends and the next leg search starts.
@@ -130,6 +132,7 @@ impl RoutePlanner {
             origin,
             destination,
             resolved_destination: None,
+            resolved_disconnection: None,
             max_work: max_work.min(MAX_ROUTE_PLANNER_WORK),
             work: 0,
             leg_origin: origin,
@@ -177,6 +180,14 @@ impl RoutePlanner {
     /// Nearest endpoint certified by the prepared live land components.
     pub fn certified_destination(&self) -> Option<TileCoord> {
         self.resolved_destination
+    }
+
+    /// The origin of a terminal atlas disconnection on current ground.
+    /// The goal is the original destination, even after endpoint refinement.
+    pub(super) fn certified_disconnection(&self, overlay: &ResourceOverlay) -> Option<TileCoord> {
+        let &(from, stamp) = self.resolved_disconnection.as_deref()?;
+        (self.terminal == Some(Terminal::Unreachable) && stamp == overlay.navigation_stamp())
+            .then_some(from)
     }
 
     /// After an `Unreachable` answer, the reachable tile nearest the

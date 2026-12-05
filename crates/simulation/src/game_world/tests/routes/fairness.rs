@@ -17,8 +17,8 @@ pub(super) const RING: i32 = 70;
 /// A uniform world whose tiles around `(cx, cy)` (radius `RING - 1`) are
 /// sealed by a ring of blocked tiles. From the four outside tiles nearest the
 /// centre no tile is nearer, so a route into the ring searches the whole map.
-/// Area orders (`issue_move`) into the ring still search: only a contact
-/// order is refused at issue when the region layer proves it sealed.
+/// The first area order into the ring searches. A contact order can be
+/// refused at issue when the region layer proves it sealed.
 pub(super) fn sealed_ring_world(side: i32, cx: i32, cy: i32) -> GameWorld {
     let config = WorldConfig::new(side, side, Seed(0)).expect("config");
     let mut world = GameWorld::new(config).expect("world");

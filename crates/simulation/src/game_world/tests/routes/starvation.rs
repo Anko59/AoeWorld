@@ -287,3 +287,100 @@ fn a_costly_failed_search_is_sampled_with_its_goal() {
         "{sample}"
     );
 }
+
+#[test]
+fn route_refusal_is_shared_by_the_region_pair_until_terrain_changes() {
+    let mut world = sealed_near_world();
+    let player = PlayerId(3);
+    let issue = |world: &mut GameWorld, x, goal_x| {
+        let id = world
+            .spawn_unit(player, tile_position(x, CY - RADIUS - 1))
+            .unwrap();
+        world.issue_task_move(id, tile_position(goal_x, CY))
+    };
+    assert_eq!(issue(&mut world, CX, CX), Err(GameWorldError::Unreachable));
+    let first = world.region_stats();
+    assert!(first.searched > 0);
+    assert_eq!(first.frontier_cells, 0);
+    for offset in 1..5 {
+        assert_eq!(
+            issue(&mut world, CX + offset, CX + offset),
+            Err(GameWorldError::Unreachable)
+        );
+    }
+    assert_eq!(world.region_stats().searched, first.searched);
+    assert_eq!(world.region_stats().frontier_cells, first.frontier_cells);
+    assert_eq!(world.route_metrics.searches_started, 0);
+
+    // An edit outside both endpoints still expires the directed proof.
+    let isolated = TileCoord::new(15, 15);
+    world.economy.blocked_tiles.insert(isolated);
+    world.collision_closed(aoe_core::TileRect::from_xywh(15, 15, 1, 1));
+    assert_eq!(
+        issue(&mut world, CX + 5, CX + 5),
+        Err(GameWorldError::Unreachable)
+    );
+    assert!(world.region_stats().searched > first.searched);
+
+    let entrance = TileCoord::new(CX + 6, CY - RADIUS);
+    world.economy.blocked_tiles.remove(&entrance);
+    world.collision_opened(aoe_core::TileRect::from_xywh(entrance.x, entrance.y, 1, 1));
+    assert_eq!(issue(&mut world, CX + 6, CX + 6), Ok(true));
+}
+
+#[test]
+fn a_refused_area_order_is_shared_with_another_unit_in_the_same_region() {
+    let mut world = sealed_near_world();
+    let player = PlayerId(3);
+    let id = world
+        .spawn_unit(player, tile_position(CX, CY - RADIUS - 1))
+        .unwrap();
+    world.fast_route_budget = Some(0);
+    world.planning_budget = Some(0);
+    assert_eq!(world.issue_move(id, tile_position(CX, CY)), Ok(true));
+    world.advance();
+    assert_eq!(
+        world.movement_failure(id),
+        Some(GameWorldError::Unreachable)
+    );
+    let area_retry = world
+        .spawn_unit(player, tile_position(CX + 1, CY - RADIUS - 1))
+        .unwrap();
+    let searched = world.region_stats().searched;
+    let work = world.route_metrics.issue_work;
+    assert_eq!(
+        world.issue_move(area_retry, tile_position(CX + 1, CY)),
+        Err(GameWorldError::Unreachable)
+    );
+    assert_eq!(world.region_stats().searched, searched);
+    assert_eq!(world.route_metrics.issue_work, work);
+
+    let entrance = TileCoord::new(CX + 1, CY - RADIUS);
+    world.economy.blocked_tiles.remove(&entrance);
+    world.collision_opened(aoe_core::TileRect::from_xywh(entrance.x, entrance.y, 1, 1));
+    assert_eq!(
+        world.issue_move(area_retry, tile_position(CX + 1, CY)),
+        Ok(true)
+    );
+}
+
+#[test]
+fn repeated_unreachable_moves_do_one_tile_search() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(0)).unwrap()).unwrap();
+    for y in 109..=129 {
+        for x in 109..=129 {
+            if [109, 129].contains(&x) || [109, 129].contains(&y) {
+                world.economy.blocked_tiles.insert(TileCoord::new(x, y));
+            }
+        }
+    }
+    let player = PlayerId(3);
+    for y in 117..=121 {
+        let unit = world.spawn_unit(player, tile_position(108, y)).unwrap();
+        assert_eq!(
+            world.issue_move(unit, tile_position(119, y)),
+            Err(GameWorldError::Unreachable)
+        );
+        assert_eq!(world.route_metrics.searches_started, 1);
+    }
+}

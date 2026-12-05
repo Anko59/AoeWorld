@@ -203,6 +203,33 @@ fn fixed_wall_without_a_gateway_is_proven_disconnected() {
         planner.certified_destination(),
         Some(TileCoord::new(31, 32))
     );
+    assert!(
+        planner
+            .certified_disconnection(&overlay)
+            .is_some_and(|from| from.x < 32)
+    );
+    let ground = crate::MapRegionGround::new(&terrain, &overlay, &|| false);
+    let mut regions = crate::Regions::new(64, 64, crate::LandBucket::Small);
+    assert!(regions.remember_certified_disconnection(&ground, 1, &planner, &overlay));
+    let another_start = TileCoord::new(2, 33);
+    let another_goal = TileCoord::new(61, 33);
+    assert!(regions.cached_route_refusal(&ground, 1, another_start, another_goal, 64));
+    assert_eq!(
+        regions.stats().searched,
+        0,
+        "reuse the finished planner's proof"
+    );
+    // The original goal touches another chunk. Its adjacent region needs
+    // its own witness once, without re-running it for later requests.
+    assert!(regions.cached_route_refusal(&ground, 1, another_start, destination, 64));
+    let searched = regions.stats().searched;
+    assert!(regions.cached_route_refusal(&ground, 1, another_start, destination, 64));
+    assert_eq!(regions.stats().searched, searched);
+    let mut changed = overlay.clone();
+    changed
+        .add_footprint(aoe_core::TileRect::from_xywh(10, 10, 1, 1))
+        .unwrap();
+    assert_eq!(planner.certified_disconnection(&changed), None);
     assert!(planner.is_terminal());
     assert_eq!(
         planner.poll(&terrain, &overlay, 4_096, &|| false),

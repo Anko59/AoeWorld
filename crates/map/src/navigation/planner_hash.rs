@@ -22,6 +22,12 @@ impl RoutePlanner {
             hash.update(&target.x.to_le_bytes());
             hash.update(&target.y.to_le_bytes());
         }
+        if let Some((from, stamp)) = self.resolved_disconnection.as_deref() {
+            hash.update(b"resolved-disconnection");
+            hash.update(&from.x.to_le_bytes());
+            hash.update(&from.y.to_le_bytes());
+            hash.update(stamp);
+        }
         hash.update(&self.max_work.to_le_bytes());
         hash.update(&self.work.to_le_bytes());
         hash.update(&self.expansions.to_le_bytes());

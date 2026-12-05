@@ -13,8 +13,10 @@
 //! label. Changed chunks are batched and relabelled
 //! on the next query; a chunk whose tile classes did not change keeps
 //! everything.
+use super::tile_hash::TileHasher;
 use aoe_core::TileCoord;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::BuildHasherDefault;
 
 mod batch;
 mod bucket;
@@ -167,9 +169,9 @@ pub struct Regions {
     chunks_y: i32,
     chunks: Vec<ChunkRegions>,
     /// Demand-built labels, moved into the dense census by an explicit flush.
-    pending: BTreeMap<u32, ChunkRegions>,
+    pending: HashMap<u32, ChunkRegions, BuildHasherDefault<TileHasher>>,
     /// Lazy lookups and the dense census each retain their invalidations.
-    pending_dirty: BTreeSet<u32>,
+    pending_dirty: HashSet<u32, BuildHasherDefault<TileHasher>>,
     dirty: BTreeSet<u32>,
     supers: Vec<SuperRegions>,
     global: Global,
@@ -194,8 +196,8 @@ impl Regions {
             chunks_x,
             chunks_y,
             chunks: Vec::new(),
-            pending: BTreeMap::new(),
-            pending_dirty: BTreeSet::new(),
+            pending: HashMap::default(),
+            pending_dirty: HashSet::default(),
             dirty: BTreeSet::new(),
             supers: Vec::new(),
             global: Global::default(),
@@ -354,7 +356,8 @@ impl Regions {
 
     fn build(&mut self, ground: &dyn RegionGround) {
         self.stats.builds = self.stats.builds.max(1);
-        let pending: Vec<_> = self.pending.keys().copied().collect();
+        let mut pending: Vec<_> = self.pending.keys().copied().collect();
+        pending.sort_unstable();
         for chunk in pending {
             self.load(ground, chunk);
         }
@@ -441,35 +444,6 @@ impl Regions {
         self.flush(ground);
         let root = self.global.root(self.node(tile)?);
         Some(self.closure_root(player, root))
-    }
-
-    /// A bounded optional certificate. Exhaustion is unknown, never a proof
-    /// of disconnection. The node allowance counts cached labels too, so
-    /// warming changes cost but cannot change the returned verdict.
-    pub fn reachable_bounded(
-        &mut self,
-        ground: &dyn RegionGround,
-        player: u32,
-        from: TileCoord,
-        to: TileCoord,
-        limit: u32,
-    ) -> RegionReachability {
-        if limit == 0 {
-            return RegionReachability::Unknown;
-        }
-        let distance = (i64::from(from.x) - i64::from(to.x))
-            .abs()
-            .max((i64::from(from.y) - i64::from(to.y)).abs());
-        if distance <= i64::from(limit) * i64::from(CHUNK)
-            && self.clear_ray(ground, player, from, to)
-        {
-            return RegionReachability::Straight;
-        }
-        match self.lazy_reachable_bounded(ground, player, from, to, limit) {
-            None => RegionReachability::Unknown,
-            Some(false) => RegionReachability::Unreachable,
-            Some(true) => RegionReachability::Connected,
-        }
     }
 
     /// True when `player` can walk from `from` to `to` on today's ground.

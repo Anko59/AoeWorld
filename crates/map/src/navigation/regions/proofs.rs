@@ -1,5 +1,5 @@
 //! Exact directed answers shared by walkers and contacts on the same regions.
-use super::{Regions, label, sparse::ReachableChunks};
+use super::{CHUNK, RegionGround, RegionReachability, Regions, label, sparse::ReachableChunks};
 use aoe_core::TileCoord;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -29,6 +29,13 @@ struct Proof {
     steps: u32,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct RouteRefusal {
+    query: Query,
+    generation: u64,
+    disconnected: bool,
+}
+
 #[derive(Debug)]
 struct SparseProof {
     key: (u32, Node),
@@ -53,6 +60,9 @@ pub(super) enum Reuse {
 pub(super) struct Proofs {
     generation: u64,
     slots: Box<[Option<Proof>]>,
+    /// Disconnections checked after an actual route refusal. Separate slots
+    /// keep successful movement queries from evicting route refusals.
+    refusals: Box<[Option<RouteRefusal>]>,
     /// A start's whole reach per player, as a frontier walk learned it: the
     /// next walk from it reads its own chunks only (#1179). Cleared with the
     /// proofs, so a ground edit cannot leave a stale reach.
@@ -139,6 +149,22 @@ impl Proofs {
         let proof = self.slots.get(query.slot())?.as_ref()?;
         (proof.generation == self.generation && proof.query == query)
             .then_some((proof.reachable, proof.steps))
+    }
+
+    fn refusal(&self, query: Query) -> Option<bool> {
+        let entry = self.refusals.get(query.slot())?.as_ref()?;
+        (entry.generation == self.generation && entry.query == query).then_some(entry.disconnected)
+    }
+
+    fn keep_refusal(&mut self, query: Query, refused: bool) {
+        if self.refusals.is_empty() {
+            self.refusals = vec![None; SLOTS].into_boxed_slice();
+        }
+        self.refusals[query.slot()] = Some(RouteRefusal {
+            query,
+            generation: self.generation,
+            disconnected: refused,
+        });
     }
 
     pub(super) fn insert(&mut self, query: Query, reachable: bool, steps: u32) {
@@ -235,5 +261,144 @@ impl Regions {
             );
         }
         self.proofs.get(query)
+    }
+}
+
+impl Regions {
+    /// A bounded optional certificate. Exhaustion is unknown, never a proof
+    /// of disconnection. The node allowance counts cached labels too, so
+    /// warming changes cost but cannot change the returned verdict.
+    pub fn reachable_bounded(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        to: TileCoord,
+        limit: u32,
+    ) -> RegionReachability {
+        if limit == 0 {
+            return RegionReachability::Unknown;
+        }
+        if self
+            .current_query(player, from, to)
+            .and_then(|query| self.proofs.get_steps(query))
+            .is_some_and(|(reachable, steps)| !reachable && steps <= limit)
+        {
+            return RegionReachability::Unreachable;
+        }
+        let distance = (i64::from(from.x) - i64::from(to.x))
+            .abs()
+            .max((i64::from(from.y) - i64::from(to.y)).abs());
+        if distance <= i64::from(limit) * i64::from(CHUNK)
+            && self.clear_ray(ground, player, from, to)
+        {
+            return RegionReachability::Straight;
+        }
+        match self.lazy_reachable_bounded(ground, player, from, to, limit) {
+            None => RegionReachability::Unknown,
+            Some(false) => RegionReachability::Unreachable,
+            Some(true) => RegionReachability::Connected,
+        }
+    }
+
+    /// Retain a failed route only when today's directed graph confirms the
+    /// disconnection. A route may also fail at a refined endpoint or after
+    /// exhausting its work allowance; neither establishes disconnection.
+    pub fn remember_failed_route(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        to: TileCoord,
+        limit: u32,
+    ) {
+        let Some(start) = self.lazy_node(ground, from) else {
+            return;
+        };
+        let Some(goal) = self.lazy_node(ground, to) else {
+            return;
+        };
+        let query = Query(player, start, goal);
+        if self.proofs.refusal(query).is_none() {
+            let refused =
+                self.lazy_reachable_bounded(ground, player, from, to, limit) == Some(false);
+            if ground.available() {
+                self.proofs.keep_refusal(query, refused);
+            }
+        }
+    }
+
+    /// Transfer a current atlas proof to the directed region pair. A player
+    /// can reach any other tile in either ordinary local label using only
+    /// its reversible edges. Gate endpoints use the player-specific proof.
+    pub fn remember_certified_disconnection(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        planner: &super::super::RoutePlanner,
+        overlay: &crate::ResourceOverlay,
+    ) -> bool {
+        let Some(from) = planner.certified_disconnection(overlay) else {
+            return false;
+        };
+        let to = planner.destination();
+        let Some(start) = self.lazy_node(ground, from) else {
+            return false;
+        };
+        let Some(goal) = self.lazy_node(ground, to) else {
+            return false;
+        };
+        if start == goal
+            || [start, goal]
+                .into_iter()
+                .any(|(chunk, label)| self.pending[&chunk].gates[usize::from(label) - 1].is_some())
+            || !ground.available()
+        {
+            return false;
+        }
+        self.proofs.keep_refusal(Query(player, start, goal), true);
+        true
+    }
+
+    /// The remembered disconnection is shared by every walker in the same
+    /// start region. A destination beside reachable ground still gets its
+    /// endpoint refinement, so check its immediate neighbours only.
+    pub fn cached_route_refusal(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        to: TileCoord,
+        limit: u32,
+    ) -> bool {
+        !self.proofs.refusals.is_empty()
+            && self
+                .current_query(player, from, to)
+                .is_some_and(|query| self.proofs.refusal(query) == Some(true))
+            && !self.may_reach_beside(ground, player, from, to, limit)
+    }
+
+    /// Once the target is proved disconnected, a substitute contact can use
+    /// one of its eight neighbours. They have smaller squared
+    /// distance than any other tile. An unknown neighbour leaves refinement
+    /// available, as does a reachable one.
+    pub fn may_reach_beside(
+        &mut self,
+        ground: &dyn RegionGround,
+        player: u32,
+        from: TileCoord,
+        to: TileCoord,
+        limit: u32,
+    ) -> bool {
+        let disconnected = self.lazy_node(ground, to);
+        label::NEIGHBOURS.into_iter().any(|(dx, dy)| {
+            let beside = TileCoord::new(to.x.saturating_add(dx), to.y.saturating_add(dy));
+            let Some(node) = self.lazy_node(ground, beside) else {
+                return false;
+            };
+            Some(node) != disconnected
+                && self.pending[&node.0].gates[usize::from(node.1) - 1].is_none()
+                && self.lazy_reachable_bounded(ground, player, from, beside, limit) != Some(false)
+        })
     }
 }
