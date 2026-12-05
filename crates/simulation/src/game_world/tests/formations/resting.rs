@@ -221,11 +221,13 @@ fn check_group_ride(attack_move: bool) {
             "a contact near the distant member ends the ride"
         );
         let mut changed = Vec::new();
+        let before = w.canonical_hash();
         assert!(
             !w.place_riding_group(leader, &mut changed),
             "placement must recheck the census after rider selection"
         );
         assert!(changed.is_empty(), "a refused ride must move no member");
+        assert_eq!(before, w.canonical_hash(), "a refused ride is atomic");
     } else {
         w.spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 6, at.y))
             .unwrap();
