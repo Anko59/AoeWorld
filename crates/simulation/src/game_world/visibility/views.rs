@@ -35,6 +35,9 @@ pub enum UnwatchedProbe {
     /// Row 4: as `Still`, and the economy of land no person watches stops:
     /// no Steward visit, no villager job, no villager route.
     NoEconomy,
+    /// Row 3a: as `Still` for military units only; villagers, fishing ships,
+    /// traders and transports play on. Prices B3 (armies on the march).
+    StillArmies,
 }
 
 /// One human client's subscription: `unit_zoom` when it draws single units
@@ -90,7 +93,17 @@ impl GameWorld {
 
     /// Row 3 or 4: an unwatched bystander never moves.
     pub(crate) fn unwatched_still(&self) -> bool {
-        self.vision.unwatched != UnwatchedProbe::AsPlayed
+        matches!(
+            self.vision.unwatched,
+            UnwatchedProbe::Still | UnwatchedProbe::NoEconomy
+        )
+    }
+
+    /// Rows 3, 4 or 3a for the unit at `index`: row 3a holds only soldiers.
+    pub(crate) fn unwatched_still_unit(&self, index: usize) -> bool {
+        self.unwatched_still()
+            || (self.vision.unwatched == UnwatchedProbe::StillArmies
+                && !civilian(self.units[index].state.kind))
     }
 
     /// Row 4, and no person watches `tile`: its economy stops.
@@ -197,4 +210,10 @@ fn within_margin(region: TileRect, tile: TileCoord) -> bool {
         && tile.x < region.max.x + WATCH_MARGIN_TILES
         && tile.y >= region.min.y - WATCH_MARGIN_TILES
         && tile.y < region.max.y + WATCH_MARGIN_TILES
+}
+
+/// Villagers, fishing ships, traders and transports: not an army.
+fn civilian(kind: crate::UnitKind) -> bool {
+    use crate::UnitKind as K;
+    matches!(kind, K::Villager | K::FishingShip | K::TransportShip) || kind.is_trader()
 }
