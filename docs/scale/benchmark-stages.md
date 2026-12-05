@@ -155,7 +155,9 @@ The reference job follows the browser and spread jobs, using one runner.
 To capture the first reference, dispatch `benchmark-nightly.yml` on `dev`
 with `freeze_reference=true`. That run restores the exact source cache and
 verifies the list against the pin and its draft map before uploading. The
-normal nightly fetches its own copy from the draft release.
+capture has its own workflow group and uses one runner for capture and replay
+in sequence. Dispatch it while the rotating night has at most one runner
+active. Each scheduled replay fetches its copy from the draft release.
 
 When a map package version changes, rebuild England from its original map
 recipe with `make benchmark-pool`. Check that the tile grid and positions

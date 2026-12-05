@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: benchmark-nightly
+  group: ${{ inputs.freeze_reference && 'benchmark-reference-freeze' || 'benchmark-nightly' }}
   cancel-in-progress: false
 
 jobs:
