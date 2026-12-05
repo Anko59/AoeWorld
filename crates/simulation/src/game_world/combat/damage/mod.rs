@@ -245,6 +245,7 @@ impl GameWorld {
                     victim: (target, victim_player),
                     at,
                     lost,
+                    site: false,
                 });
             }
             self.combat.healing.notify(at);
@@ -377,6 +378,7 @@ impl GameWorld {
                     victim: (target, player),
                     at: super::tick::Goal::Building(footprint).centre().tile_floor(),
                     lost: None,
+                    site: true,
                 });
             }
             self.record_combat_hit(

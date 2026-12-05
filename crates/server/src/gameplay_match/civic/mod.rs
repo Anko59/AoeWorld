@@ -1,6 +1,8 @@
 use crate::{AppState, GameplayService, maps::controller_token};
 use aoe_core::{EntityId, PlayerId, TileRect};
-use aoe_simulation::{CivicCard, IntelContact};
+use aoe_simulation::{
+    BriefingCard, CivicCard, FEED_ALERTS, FeedReport, IntelContact, REPORTS_PER_RANK,
+};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -16,6 +18,8 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/match/offices/{headquarters}", get(report))
         .route("/match/intelligence", get(intelligence))
+        .route("/match/office-reports", get(feed))
+        .route("/match/office-briefing/{actor}", get(briefing))
 }
 
 async fn report(
@@ -35,6 +39,66 @@ async fn report(
         .civic_cards(player, EntityId(headquarters))
         .map(Json)
         .ok_or(StatusCode::NOT_FOUND)
+}
+
+#[derive(Deserialize)]
+struct FeedCursor {
+    #[serde(default)]
+    after: u64,
+}
+
+#[derive(Serialize)]
+struct OfficeReports {
+    hz: u32,
+    rank_limit: usize,
+    alert_limit: usize,
+    entries: Vec<FeedReport>,
+}
+
+async fn feed(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(cursor): Query<FeedCursor>,
+) -> Result<Json<OfficeReports>, StatusCode> {
+    let _reader = READERS
+        .try_acquire()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let (service, player) = controller(&state, &headers).await?;
+    let world = service
+        .world
+        .try_read()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(OfficeReports {
+        hz: world.config().tick_hz,
+        rank_limit: REPORTS_PER_RANK,
+        alert_limit: FEED_ALERTS,
+        entries: world.office_feed(player, cursor.after),
+    }))
+}
+
+#[derive(Serialize)]
+struct OfficeBriefing {
+    hz: u32,
+    cards: Vec<BriefingCard>,
+}
+
+async fn briefing(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(actor): Path<u32>,
+) -> Result<Json<OfficeBriefing>, StatusCode> {
+    let _reader = READERS
+        .try_acquire()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let (service, player) = controller(&state, &headers).await?;
+    let world = service
+        .world
+        .try_read()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(OfficeBriefing {
+        hz: world.config().tick_hz,
+        cards: world.office_briefing(player, EntityId(actor)),
+    }))
 }
 
 #[derive(Deserialize)]
