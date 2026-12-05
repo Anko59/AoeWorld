@@ -2,7 +2,7 @@
 //! observer appears, dies or changes LOS, and through disc-edge diffs when it
 //! merely moves. Building memory consumes the sight flips separately. No
 //! allocation or iteration depends on map area.
-use super::{GameBuilding, GameUnit, GameWorld, UnitKind};
+use super::{GameUnit, GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -144,11 +144,6 @@ impl GameWorld {
             .map_or(0, |vision| vision.explored_stamp(rect))
     }
 
-    /// Fog-free worlds treat every tile as seen.
-    pub(crate) fn fog_active(&self) -> bool {
-        !self.vision.disabled
-    }
-
     pub fn visibility(&self, player: PlayerId, tile: TileCoord) -> TileVisibility {
         if self.vision.disabled {
             return TileVisibility::Visible;
@@ -255,30 +250,6 @@ impl GameWorld {
             b.player == player
                 || (!b.is_unstarted() && self.building_visible_to(player, b.footprint))
         })
-    }
-
-    /// Authoritative last observations, including buildings destroyed unseen.
-    pub fn known_buildings(&self, player: PlayerId) -> Vec<GameBuilding> {
-        if self.vision.disabled {
-            return self
-                .buildings()
-                .filter(|b| !b.is_unstarted() || b.player == player)
-                .map(|b| b.into_owned())
-                .collect();
-        }
-        let mut known = self
-            .vision
-            .players
-            .get(&player)
-            .map(|v| v.remembered.clone())
-            .unwrap_or_default();
-        for building in self.buildings().filter(|b| {
-            b.player == player
-                || (!b.is_unstarted() && self.building_visible_to(player, b.footprint))
-        }) {
-            known.insert(building.id, building.into_owned());
-        }
-        known.into_values().collect()
     }
 
     /// Chunk count, current visible tile count and total tile touches, for

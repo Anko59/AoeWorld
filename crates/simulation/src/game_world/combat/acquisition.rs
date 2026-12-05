@@ -7,6 +7,7 @@ use super::{
 use crate::{EconomyError, GameWorld, UnitKind, UnitTask};
 use aoe_core::{CombatStance, EntityId, PlayerId, WorldPosition};
 mod aid;
+mod area;
 pub(crate) mod awake;
 mod share;
 pub(crate) mod sleep;
@@ -216,6 +217,12 @@ impl GameWorld {
             let Some(mut area) = self.acquisition_area(&u) else {
                 continue;
             };
+            if self.civic_scout_stays_clear(&u) {
+                if self.stands_idle(&u) {
+                    self.sleep_quiet_acquisition(&u, &area);
+                }
+                continue;
+            }
             if marching {
                 // A close contact can interrupt the march.
                 let range = self
@@ -353,6 +360,7 @@ impl GameWorld {
             u.hp > 0
                 && !u.auto_scout
                 && u.stance != CombatStance::NoAttack
+                && !self.civic_scout_stays_clear(u)
                 && matches!(u.task, UnitTask::Idle)
                 && !self.embarked(u.id)
         }) else {
@@ -367,44 +375,11 @@ impl GameWorld {
         }
     }
 
-    /// The sight and range window within which an idle unit looks for enemies.
-    pub(super) fn acquisition_area(&self, u: &crate::GameUnit) -> Option<TargetArea> {
-        let (_, _, los) = self.unit_observer(u)?;
-        let sight = i64::from(los) * MELEE_RANGE_SUBUNITS;
-        let (min, max) = if u.stance == CombatStance::StandGround {
-            let (min, range) = self.native_attack_ranges(u.player, &self.unit_state_stats(u));
-            (min, range.min(sight))
-        } else {
-            // Ordinary looks use sight and the profile's unmodified minimum range.
-            let min = if u.kind.is_imported()
-                && let Some(native) = self.imported_unit_stats(u.player, u.kind)
-            {
-                i64::from(native.range_hundredths[0]) * MELEE_RANGE_SUBUNITS / 100
-            } else {
-                i64::from(self.base_unit_stats(u.player, u.kind).min_range) * MELEE_RANGE_SUBUNITS
-            };
-            (min, sight)
-        };
-        Some(TargetArea {
-            player: u.player,
-            source: Goal::Unit(u.position, u.kind.collision_radius()),
-            min,
-            max,
-            sight: if u.stance == CombatStance::StandGround {
-                max
-            } else {
-                sight
-            },
-            actor: u.id,
-            ram: u.kind.is_ram(),
-        })
-    }
-
     /// A soldier about to resume a march leaves obstacle selection to the
     /// march itself, so it can walk through the gap it just opened.
     pub(crate) fn probe_for_resume_target(&mut self, id: EntityId) -> Option<EntityId> {
         let u = self.unit(id)?;
-        if u.stance == CombatStance::NoAttack || u.auto_scout {
+        if u.stance == CombatStance::NoAttack || u.auto_scout || self.civic_scout_stays_clear(&u) {
             return None;
         }
         let area = self.acquisition_area(&u)?;

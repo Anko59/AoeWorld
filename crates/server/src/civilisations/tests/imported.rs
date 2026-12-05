@@ -1,6 +1,75 @@
 use super::*;
 use aoe_simulation::{Age, DamageKind, UnitKind};
 
+#[test]
+fn compiles_structure_durability_by_class_and_exact_object() {
+    use aoe_simulation::civilisation::{NativeStatChange as Change, NativeUnitStat as Stat};
+
+    let mut civ = invented(1, "Northlanders", true);
+    let mut house = unit(70, "House", 1, None, None);
+    house.kind = TreeKind::Building;
+    house.node_type = Some("Building".into());
+    civ.tree.push(house);
+    civ.objects.insert(
+        70,
+        NativeObject {
+            unit_class: 3,
+            ..row(100)
+        },
+    );
+    civ.age_passive[0] = vec![
+        (5, -1, 3, 0, 1.2),
+        (4, 70, -1, 8, 1026.0),
+        (4, 71, -1, 0, 15.0),
+    ];
+    let mut research = unit(1401, "Fortified timbers", 3, None, None);
+    research.kind = TreeKind::Tech;
+    research.node_type = Some("UniqueTech".into());
+    civ.tree.push(research);
+    civ.research.insert(
+        1401,
+        NativeResearch {
+            cost: Stockpile::default(),
+            locations: vec![NativeLocation {
+                building: 82,
+                seconds: 12,
+                button: 1,
+            }],
+            prerequisites: vec![],
+            required_count: 0,
+            commands: vec![(4, 70, -1, 0, 25.0)],
+        },
+    );
+
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "a".repeat(64),
+            civilisations: vec![civ],
+        },
+        Default::default(),
+    )
+    .unwrap();
+    let profiles = catalog.select(Some(&[Some(1)]), 1, 4);
+    let unique = profiles[0]
+        .imported_technologies()
+        .find(|(_, row)| row.native_id == 1401)
+        .unwrap()
+        .0;
+    let effects: Vec<_> = profiles[0]
+        .building_durability(BuildingKind::House)
+        .iter()
+        .map(|effect| (effect.tech, effect.stat, effect.change))
+        .collect();
+    assert_eq!(
+        effects,
+        [
+            (Tech::FeudalAge, Stat::HitPoints, Change::Multiply(12_000)),
+            (Tech::FeudalAge, Stat::Armour(4), Change::Add(200)),
+            (unique, Stat::HitPoints, Change::Add(2_500)),
+        ]
+    );
+}
+
 pub(super) fn unit(
     id: u16,
     name: &str,
@@ -159,6 +228,30 @@ fn random_uses_the_named_civilisations_era() {
     assert!(catalog.validate(Some(&[Some(1), Some(2)]), 2).is_err());
     assert_eq!(catalog.select(Some(&[Some(2), None]), 2, 4)[1].id(), 2);
     assert_eq!(catalog.select(Some(&[None, None]), 2, 4)[1].id(), 1);
+}
+
+#[test]
+fn age_triggered_native_replacements_use_the_age_unlock_without_a_queue() {
+    let mut civ = invented(1, "Northlanders", true);
+    civ.tree.push(unit(2901, "Early ram", 2, None, None));
+    civ.tree.push(unit(2902, "Ram", 3, Some(2901), None));
+    civ.objects.insert(2901, row(65));
+    civ.objects.insert(2902, row(82));
+    civ.age_passive[1].push((3, 2901, 2902, -1, 0.0));
+
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "a".repeat(64),
+            civilisations: vec![civ],
+        },
+        Default::default(),
+    )
+    .unwrap();
+    let profile = &catalog.civs[&1].1;
+    let early = UnitKind::from_imported_land(0).unwrap();
+    let ram = UnitKind::from_imported_land(1).unwrap();
+    assert_eq!(profile.upgrade_unit(early, Tech::FeudalAge.bit()), early);
+    assert_eq!(profile.upgrade_unit(early, Tech::CastleAge.bit()), ram);
 }
 
 #[test]

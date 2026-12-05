@@ -56,6 +56,8 @@ pub struct SceneryArt {
 pub struct GameArt {
     /// Native geometry remains immutable while these physical addresses change.
     pub resident: Vec<Option<AtlasAddress>>,
+    /// Native stream cells whose aligned mask contains an authored shadow.
+    pub resident_shadows: Vec<u32>,
     /// Current authoritative presentation time since destruction, per visible cosmetic building.
     pub building_clocks: Vec<(u32, f64)>,
     pub actors: Vec<Vec<GameFrame>>,
@@ -143,39 +145,6 @@ impl GameArt {
             }
         }
         extents
-    }
-
-    /// A cold animation cell retains a resident phase in the same facing row.
-    /// Return that phase's complete geometry as well as its physical address.
-    pub fn resident_animation(
-        &self,
-        frames: &[GameFrame],
-        index: usize,
-        stride: usize,
-    ) -> Option<GameFrame> {
-        let current = *frames.get(index)?;
-        self.resident_frame(current).or_else(|| {
-            if current.stream == 0 || stride == 0 {
-                return None;
-            }
-            let row = index / stride * stride;
-            (1..stride).find_map(|ago| {
-                let frame = *frames.get(row + (index % stride + stride - ago) % stride)?;
-                (frame.stream != 0)
-                    .then(|| self.resident_frame(frame))
-                    .flatten()
-            })
-        })
-    }
-    pub fn resident_frame(&self, mut frame: GameFrame) -> Option<GameFrame> {
-        if frame.stream != 0 {
-            frame.atlas = self
-                .resident
-                .get(frame.stream as usize - 1)
-                .copied()
-                .flatten()?;
-        }
-        Some(frame)
     }
 }
 

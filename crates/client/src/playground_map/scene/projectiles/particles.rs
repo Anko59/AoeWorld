@@ -44,7 +44,7 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, out: &mut Vec<Scene
                 id: scene_id(shot.id, true),
                 kind: SceneUnitKind::actor(pose as u16),
                 position,
-                visual: aoe_rendering::SceneUnitVisual::new(true),
+                visual: aoe_rendering::SceneUnitVisual::new(true).with_effect(),
                 facing: 0,
                 elevation_meters: scene
                     .height(position)
@@ -95,7 +95,7 @@ fn fire_stream(
             id: scene_id(shot.id, false),
             kind: SceneUnitKind::actor(pose as u16),
             position,
-            visual: aoe_rendering::SceneUnitVisual::new(true),
+            visual: aoe_rendering::SceneUnitVisual::new(true).with_effect(),
             facing: 0,
             elevation_meters: (scene
                 .height(position)

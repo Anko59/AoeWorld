@@ -13,6 +13,8 @@ const MAX_APPROACH_FAILURES: u8 = 8;
 mod approach;
 mod chunks;
 pub(crate) use chunks::{BLOCK_TILES, ResourceSearchWork};
+mod harvest;
+pub(crate) use harvest::HarvestProgress;
 mod jobs;
 mod positions;
 mod steps;
@@ -427,60 +429,29 @@ impl GameWorld {
             return true;
         }
         task.credits -= threshold;
-        if task.farm.is_some() || task.animal.is_some() {
-            let left = if let Some(animal) = task.animal {
-                self.deplete_carcass(animal)
-            } else {
-                task.farm.and_then(|farm| self.deplete_farm(farm))
-            };
-            let Some(left) = left else {
-                if task.farm.is_some() {
-                    // Work can be ready before FARM has produced its next
-                    // food. Keep one ready cycle, not an unbounded work bank.
-                    task.credits = threshold;
-                    self.count_gather(Count::FarmWaits, 1);
-                    return true;
-                }
+        let unit = self.units[index].state;
+        let Some((gained, remaining)) =
+            self.harvest_task(unit.player, unit.kind, task, remaining, 1, sink)
+        else {
+            if task.farm.is_some() {
+                task.credits = threshold;
+                self.count_gather(Count::FarmWaits, 1);
+            } else if task.animal.is_some() {
                 return false;
-            };
-            let amount = self.units[index]
-                .state
-                .carried
-                .map_or(0, |load| load.amount)
-                + 1;
-            self.units[index].state.carried = Some(CarriedResource {
-                kind: task.kind,
-                amount,
-            });
-            if amount >= self.gather_task_capacity(&self.units[index].state, task) || left == 0 {
-                return self.begin_return(id, task);
-            }
-            return true;
-        }
-        let depletion = match self.prepare_resource_depletion(task.node, 1) {
-            Ok(mutation) if sink(&mutation) => mutation.commit(),
-            _ => {
-                // Failed storage earns no delayed burst of resources. Retry
-                // after a bounded game-time pause, without accruing credits.
+            } else {
+                // A failed storage transaction earns no delayed burst.
                 task.credits = 0;
                 task.retry_tick = self.tick.0.saturating_add(u64::from(self.config.tick_hz));
-                return true;
             }
+            return true;
         };
-        if depletion.removed > 0 {
-            let amount = self.units[index]
-                .state
-                .carried
-                .map_or(0, |load| load.amount)
-                + depletion.removed;
+        if gained > 0 {
+            let amount = unit.carried.map_or(0, |load| load.amount) + gained;
             self.units[index].state.carried = Some(CarriedResource {
                 kind: task.kind,
                 amount,
             });
-            self.economy.depletions.push(depletion);
-            if amount >= self.gather_task_capacity(&self.units[index].state, task)
-                || depletion.remaining == 0
-            {
+            if amount >= self.gather_task_capacity(&unit, task) || remaining == 0 {
                 return self.begin_return(id, task);
             }
         }

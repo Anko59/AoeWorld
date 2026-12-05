@@ -1,5 +1,6 @@
 //! Mixed ground must never make ordinary faces run the ground-mixing program.
 //! Runs remain contiguous so equal-depth alpha and sprite order cannot change.
+use super::draw::Kind::{Mixed, Plain};
 use super::*;
 
 fn mixed() -> Sprite {
@@ -19,16 +20,16 @@ fn shader_runs_cover_every_instance_once_without_reordering() {
     assert_eq!(
         ranges,
         vec![
-            (0..2, false),
-            (2..4, true),
-            (4..5, false),
-            (5..6, true),
-            (6..7, false)
+            (0..2, Plain),
+            (2..4, Mixed),
+            (4..5, Plain),
+            (5..6, Mixed),
+            (6..7, Plain)
         ]
     );
     assert_eq!(draw_ranges(&[]), vec![]);
-    assert_eq!(draw_ranges(&[plain; 32]), vec![(0..32, false)]);
-    assert_eq!(draw_ranges(&[mix; 32]), vec![(0..32, true)]);
+    assert_eq!(draw_ranges(&[plain; 32]), vec![(0..32, Plain)]);
+    assert_eq!(draw_ranges(&[mix; 32]), vec![(0..32, Mixed)]);
 }
 
 #[wasm_bindgen_test]
@@ -37,7 +38,7 @@ fn only_actual_tiled_ground_mix_packets_choose_the_mixing_program() {
     for mode in [1.0, 2.0, 3.0] {
         let mut packet = mix;
         packet.terrain_blend[0][2] = mode;
-        assert_eq!(draw_ranges(&[packet]), vec![(0..1, true)]);
+        assert_eq!(draw_ranges(&[packet]), vec![(0..1, Mixed)]);
     }
     let mut candidates = [mix; 5];
     candidates[0].color[3] = 1.0; // Ordinary sprites, even with spare-word garbage.
@@ -45,7 +46,7 @@ fn only_actual_tiled_ground_mix_packets_choose_the_mixing_program() {
     candidates[2].color[2] = 4.0; // Non-tiled material triangles.
     candidates[3].pages[3] = 0; // Metadata-free and water blends.
     candidates[4].terrain_blend[0][2] = 0.0; // Forest-floor-only blend.
-    assert_eq!(draw_ranges(&candidates), vec![(0..5, false)]);
+    assert_eq!(draw_ranges(&candidates), vec![(0..5, Plain)]);
 }
 
 #[wasm_bindgen_test]
@@ -57,7 +58,7 @@ async fn production_submission_keeps_program_runs_and_equal_depth_painter_order(
     let mix = faces
         .iter()
         .map(|face| surface_instance(face, [128.0; 2], 0.0))
-        .find(|packet| draw_ranges(&[*packet]) == vec![(0..1, true)])
+        .find(|packet| draw_ranges(&[*packet]) == vec![(0..1, Mixed)])
         .expect("fixture has a real ground-mixing face");
     // Equal-depth sprites cover the probe with a white atlas sample. Reversing
     // red/blue across a mixing run must change the last painter and alpha.
@@ -104,7 +105,7 @@ async fn production_submission_keeps_program_runs_and_equal_depth_painter_order(
         assert_eq!(counters.draw_calls, 3);
         assert_eq!(
             renderer.draws,
-            vec![(0..1, false), (1..2, true), (2..3, false)]
+            vec![(0..1, Plain), (1..2, Mixed), (2..3, Plain)]
         );
         assert!(renderer.mixed_pipeline.is_some());
         assert_pixel(read_pixel(&renderer, 3, [64, 64]).await, expected);

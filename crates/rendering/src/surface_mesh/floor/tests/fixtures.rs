@@ -82,6 +82,7 @@ pub(crate) fn forest_faces(
     };
     let art = crate::GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

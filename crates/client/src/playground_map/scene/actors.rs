@@ -107,7 +107,7 @@ pub(super) fn death_effect(
             // Keep the effect distinct from its hull and from projectile actors.
             id: aoe_core::EntityId(0x4000_0000 | (unit.id.0 & 0x3fff_ffff)),
             kind: aoe_rendering::SceneUnitKind::actor(pose as u16),
-            visual: aoe_rendering::SceneUnitVisual::new(true),
+            visual: aoe_rendering::SceneUnitVisual::new(true).with_effect(),
             ..body
         }
         .with_actor_frame((phase as u16) << 4),

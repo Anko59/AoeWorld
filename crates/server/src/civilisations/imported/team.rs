@@ -2,6 +2,27 @@ use super::{Civilisation, CivilisationRules, Slots, bindings};
 use aoe_simulation::civilisation::CreationTarget;
 
 pub(super) fn compile_creation(civ: &Civilisation, slots: &Slots, rules: &mut CivilisationRules) {
+    // DAT player resource 86 scales all research time for the team's seats.
+    let research = civ
+        .team
+        .iter()
+        .fold(1.0, |factor, &(op, id, mode, _, amount)| {
+            if id != 86 || !amount.is_finite() {
+                return factor;
+            }
+            let amount = f64::from(amount);
+            match (op, mode) {
+                (1 | 11, 0) => amount,
+                (1 | 11, 1) => factor + amount,
+                (6 | 16, _) => factor * amount,
+                _ => factor,
+            }
+        });
+    let permyriad = (research * 10_000.0).round().max(1.0) as u32;
+    if permyriad != 10_000 {
+        rules.set_team_creation_factor(CreationTarget::Research, permyriad);
+    }
+
     let effects: Vec<_> = civ
         .team
         .iter()

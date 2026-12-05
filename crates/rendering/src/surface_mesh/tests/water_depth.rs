@@ -115,3 +115,33 @@ fn far_zoom_directory_resolves_every_water_class_to_the_same_sheet_as_near_zoom(
         );
     }
 }
+
+#[wasm_bindgen_test]
+fn water_mesh_keeps_the_authoritative_surface_height() {
+    let camera = SceneCamera {
+        center: [0.5, 0.5],
+        zoom: 1.0,
+        viewport: [256.0, 128.0],
+        focus_elevation_meters: 4.0,
+    };
+    let water = SceneTerrain {
+        appearance: None,
+        position: [0.5, 0.5],
+        material: 5,
+        elevation_meters: 0.0,
+        surface: SceneTerrainSurface {
+            corner_game_height_levels: [4, 4, 4, 4],
+            kind: SceneTerrainSurface::PLATEAU,
+            triangulation: 0,
+            water: 1,
+        },
+    };
+    let triangles = projected_surface_triangles(&[water], camera);
+    assert_eq!(triangles.len(), 2);
+    assert!(
+        triangles
+            .iter()
+            .flat_map(|triangle| triangle.points)
+            .all(|point| { (point.world[2] - 4.0).abs() < f64::EPSILON })
+    );
+}

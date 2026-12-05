@@ -317,13 +317,14 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             );
             let coverage = map::render_cache::NativeCoverage::new(&client.art, &substitutes);
             coverage.prioritize(&mut required);
-            // Keep cold startup requests for visible pixels. Future animation
-            // poses can stream after the first populated scene is presented.
-            let prefetch = if client.rendered_frame.prefetch_ready() {
+            // Optional animation cells can stream after the first populated frame.
+            let blocking = required.len();
+            let (transient, prefetch) = if client.rendered_frame.prefetch_ready() {
                 aoe_rendering::scene_native_prefetch(&client.art, &units, camera, time as usize)
             } else {
-                Vec::new()
+                (Vec::new(), Vec::new())
             };
+            required.extend(transient);
             drop(culling);
             #[cfg(feature = "frame-bench")]
             let streaming_detail = perf::Scope::new(55);
@@ -354,7 +355,7 @@ fn animate(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
             drop(streaming_detail);
             let grid = client.grid;
             let animation = time as usize;
-            let asset_ready = coverage.ready(&client.art, &required)
+            let asset_ready = coverage.ready(&client.art, &required[..blocking])
                 && client.native.as_ref().is_none_or(|native| native.ready());
             #[cfg(feature = "frame-bench")]
             if !asset_ready {

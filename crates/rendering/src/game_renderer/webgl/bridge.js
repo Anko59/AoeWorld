@@ -345,7 +345,7 @@ export class AoeWebGl {
             if (this.disposed || !gl.isContextLost()) throw error;
         }
     }
-    render(instances, contours, worldCount, black, effects, start, end) {
+    render(instances, contours, worldCount, groundStart, groundEnd, black, effects, start, end) {
         if (!this.poll() || this.frameBacklogged) return false;
         if (this.drainingForAtlas) {
             this.prioritizeAtlasUpdates();
@@ -364,7 +364,8 @@ export class AoeWebGl {
             return false;
         }
         const count = instances.byteLength / stride;
-        if (!Number.isInteger(worldCount) || worldCount < 0 || worldCount > count)
+        if (![groundStart, groundEnd, worldCount].every(Number.isInteger) ||
+            groundStart < 0 || groundStart > groundEnd || groundEnd > worldCount || worldCount > count)
             throw new Error('WebGL2 world instance range invalid');
         // Allocation validation is synchronous. Keep existing storage while
         // an earlier frame is in flight, then retry the latest complete view.
@@ -418,7 +419,7 @@ export class AoeWebGl {
             return true;
         }
         gl.useProgram(this.programs[0]);
-        this.draws.drawWorld(gl, count, worldCount);
+        this.draws.drawWorld(gl, count, worldCount, groundStart, groundEnd);
         if (effects) {
             // Coverage/depth only: the default framebuffer already owns the
             // full-resolution world colour and depth used by the contour pass.
@@ -427,7 +428,7 @@ export class AoeWebGl {
             gl.clearBufferuiv(gl.COLOR, 1, [0, 0, 0, 0]);
             gl.clear(gl.DEPTH_BUFFER_BIT);
             gl.useProgram(this.programs[1]);
-            this.draws.drawWorld(gl, count, worldCount);
+            this.draws.drawWorld(gl, count, worldCount, groundStart, groundEnd, true);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
             gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             gl.activeTexture(gl.TEXTURE1);

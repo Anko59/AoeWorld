@@ -1,12 +1,52 @@
-//! Fog exploration and last sightings in a save.
+//! Fog exploration and persistence of last sightings.
 use super::GameWorld;
 use crate::game_world::snapshot::{BuildingMemoryRecord, BuildingRecord};
-use aoe_core::{PlayerId, TileCoord};
+use aoe_core::{PlayerId, TileCoord, TileRect};
 
 /// One player's explored 32x32-tile chunks with their bitsets.
 pub type ExploredChunks = Vec<((i32, i32), [u64; 16])>;
 
 impl GameWorld {
+    /// Visit unexplored ground with one bitmap lookup per intersecting fog chunk.
+    pub(crate) fn for_each_unexplored(
+        &self,
+        player: PlayerId,
+        rect: TileRect,
+        mut visit: impl FnMut(TileCoord),
+    ) {
+        if self.vision.disabled || rect.width() <= 0 || rect.height() <= 0 {
+            return;
+        }
+        const SIDE: i32 = u32::BITS as i32;
+        let vision = self.vision.players.get(&player);
+        let (first, _, _) = super::state::address(rect.min);
+        let last_tile = TileCoord::new(rect.max.x - 1, rect.max.y - 1);
+        let (last, _, _) = super::state::address(last_tile);
+        for cy in first.1..=last.1 {
+            let y = cy * SIDE;
+            let rows = rect.min.y.max(y) - y..rect.max.y.min(y + SIDE) - y;
+            for cx in first.0..=last.0 {
+                let x = cx * SIDE;
+                let left = rect.min.x.max(x) - x;
+                let right = rect.max.x.min(x + SIDE) - x;
+                let columns = (u32::MAX << left) & (u32::MAX >> (SIDE - right));
+                // The two 32-tile rows in each word store all explored ground,
+                // including tiles that are still visible.
+                let bits = vision.and_then(|vision| vision.explored.get(&(cx, cy)));
+                for row in rows.clone() {
+                    let explored = bits.map_or(0, |bits| {
+                        (bits[row as usize / 2] >> ((row % 2) * SIDE)) as u32
+                    });
+                    let mut unseen = columns & !explored;
+                    while unseen != 0 {
+                        visit(TileCoord::new(x + unseen.trailing_zeros() as i32, y + row));
+                        unseen &= unseen - 1;
+                    }
+                }
+            }
+        }
+    }
+
     pub(crate) fn explored_records(&self) -> Vec<(PlayerId, ExploredChunks)> {
         self.vision
             .players

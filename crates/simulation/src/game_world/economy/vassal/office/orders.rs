@@ -5,12 +5,32 @@ use aoe_core::{BridgeSpan, TileLine};
 impl GameWorld {
     /// Economy and Army can commission a building from their local Castellan.
     pub fn request_works(&mut self, from: OfficeId, to: OfficeId, intent: Intent) -> bool {
-        if to.rank != OfficeRank::Castellan
-            || !matches!(
-                from.rank,
-                OfficeRank::General | OfficeRank::Steward | OfficeRank::Prefect
+        let allowed = matches!(
+            (from.rank, intent.goal),
+            (
+                OfficeRank::General | OfficeRank::Steward | OfficeRank::Prefect,
+                Goal::WorksOrder(WorksGoal::Build(_)),
+            ) | (
+                OfficeRank::Abbot | OfficeRank::Bishop,
+                Goal::WorksOrder(WorksGoal::Build(BuildingKind::Monastery)),
+            ) | (
+                OfficeRank::RangerCaptain,
+                Goal::WorksOrder(WorksGoal::Build(
+                    BuildingKind::WatchTower | BuildingKind::Outpost,
+                )),
+            ) | (
+                OfficeRank::Pioneer | OfficeRank::Margrave,
+                Goal::WorksOrder(WorksGoal::Build(
+                    BuildingKind::TownCenter
+                        | BuildingKind::House
+                        | BuildingKind::Mill
+                        | BuildingKind::Market
+                        | BuildingKind::WatchTower,
+                )),
             )
-            || !matches!(intent.goal, Goal::WorksOrder(WorksGoal::Build(_)))
+        );
+        if to.rank != OfficeRank::Castellan
+            || !allowed
             || intent
                 .deadline
                 .is_some_and(|deadline| deadline <= self.tick.0)

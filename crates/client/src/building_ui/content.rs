@@ -156,3 +156,5 @@ fn decode(bytes: &[u8]) -> Result<(Content, JsValue), JsValue> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::fixture_roster;

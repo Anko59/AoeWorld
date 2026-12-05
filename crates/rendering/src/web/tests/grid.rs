@@ -38,6 +38,7 @@ async fn webgpu_live_source_grid_has_pixels_and_toggle_off_removes_them() {
     }];
     let art = GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

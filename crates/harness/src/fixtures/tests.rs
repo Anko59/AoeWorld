@@ -265,68 +265,14 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
     )
     .unwrap();
     let world = aoe_simulation::GameWorld::new(Default::default()).unwrap();
-    let version = u8::try_from(world.snapshot([0; 32]).unwrap().version).unwrap();
-    // Minimal current postcard save: save header, zero seats, empty snapshot.
-    // With no player entries, there are no food-upkeep progress fields.
-    // This is a synthetic current-format pin, never a compatibility reader.
-    // Both versions come from their constants: a literal here would fail the
-    // next time either is bumped, which is a save-format change, not a defect.
-    let save_version = u8::try_from(aoe_server::SAVE_VERSION).unwrap();
-    let mut bytes = [
-        save_version,
-        0, // seats
-        version,
-        0, // tick
-        0, // next entity ID
-        0, // fog disabled
-        0, // HP quarters
-        0, // players
-        0, // civilisation rules
-        0, // diplomatic stances
-        0, // diplomacy message ID
-        0, // diplomacy logs
-        0, // active allied flares
-        0, // latest chat message ID
-        0, // chat transcripts by viewer
-        0, // AI seats eligible to surrender
-        0, // surrender candidates
-        0, // surrendered seats
-        0, // alliance offers
-        0, // last hostile ticks
-        0, // market recovery
-        0, // resources
-        0, // buildings (no production queues in the empty snapshot)
-        0, // dispatch sites
-        0, // dispatch cursor
-        0, // Works reserve delivery histories
-        0, // province delivery histories
-        0, // units
-        0, // offices
-        0, // Navy ferry assignments
-        0, // Navy active Captain orders
-        0, // Navy passengers landed
-        0, // formations
-        0, // animals
-        0, // relics on the ground
-        0, // relic carriers
-        0, // relics stored in monasteries
-        0, // relic orders
-        0, // relic victory enabled
-        0, // relic victory
-        0, // allied victory choices
-        0, // relic victors
-        0, // herd recovery
-        0, // next herd recruit
-        0, // town bells
-        0, // explored chunks
-        0, // building memory
-        0, // resource memory
-        0, // next projectile ID
-        0, // in-flight projectiles
-        0, // combat records
-        0, // retired combat sources with in-flight shots
-        0, // no statistics checkpoint or journal prefix
-    ];
+    let mut snapshot = world.snapshot([0; 32]).unwrap();
+    // Encode the current envelope with no seats and no history, and let the
+    // simulation serialize its own snapshot fields.
+    let encode = |snapshot: &aoe_simulation::WorldSnapshot| {
+        let seats: &[()] = &[];
+        postcard::to_allocvec(&(aoe_server::SAVE_VERSION, seats, snapshot, None::<()>)).unwrap()
+    };
+    let bytes = encode(&snapshot);
     let byte_count = bytes.len();
     fs::write(saves.join("empty.json"), format!(r#"{{"id":"empty","name":"empty","saved_at":0,"tick":0,"game_seconds":0,"map_hash":"{hash}","opponents":0,"units":0,"buildings":0,"bytes":{byte_count},"save_ms":0}}"#)).unwrap();
     let fixture = Fixture {
@@ -340,8 +286,8 @@ fn fixtures_load_a_small_save_and_reject_its_snapshot_version() {
         "{}",
         String::from_utf8_lossy(&output)
     );
-    bytes[2] = 0;
-    fs::write(saves.join("empty.save"), bytes).unwrap();
+    snapshot.version = 0;
+    fs::write(saves.join("empty.save"), encode(&snapshot)).unwrap();
     let mut output = Vec::new();
     assert!(!check(temp.path(), &[fixture], &mut output).unwrap());
     assert!(

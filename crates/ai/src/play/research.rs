@@ -192,7 +192,10 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
     let mut gold_goal = 0;
     let mut ranked: Vec<_> = candidates
         .iter()
-        .map(|row| (priority(ctx, row, &fielded), *row))
+        .map(|row| {
+            let opens_production = opens_unique_training(ctx, row, &complete);
+            (priority(ctx, row, &fielded, opens_production), *row)
+        })
         .collect();
     ranked.sort_by_key(|(priority, _)| *priority);
     for (priority, row) in ranked {
@@ -297,7 +300,7 @@ fn first_castle_upgrade(
         .collect();
     let order = |row: &&Technology| {
         ctx.civilisation()
-            .map_or((0, 0, 0), |_| priority(ctx, row, fielded))
+            .map_or((0, 0, 0), |_| priority(ctx, row, fielded, false))
     };
     let mut chosen = upgrades
         .iter()
@@ -353,7 +356,42 @@ fn claim(ctx: &mut Context<'_>, row: &Technology, building: &Building) -> Done {
     Ok(())
 }
 
-fn priority(ctx: &Context<'_>, row: &Technology, fielded: &Lines) -> (i64, i64, i64) {
+fn opens_unique_training(ctx: &Context<'_>, row: &Technology, complete: &[BuildingKind]) -> bool {
+    let (Some(civ), Some(economy)) = (ctx.civilisation(), &ctx.economy) else {
+        return false;
+    };
+    if !row.unlocks.iter().any(|&kind| civ.is_castle_unit(kind)) {
+        return false;
+    }
+    let mut researched = economy.researched.clone();
+    researched.push(row.tech);
+    complete
+        .iter()
+        .copied()
+        .filter(|&site| {
+            site != BuildingKind::Castle && civ.has_training(site, |kind| civ.is_castle_unit(kind))
+        })
+        .any(|site| {
+            let before = ctx.training_options(site, economy.age);
+            civ.training_options(site, economy.age, &researched)
+                .into_iter()
+                .any(|kind| {
+                    row.unlocks.contains(&kind)
+                        && civ.is_castle_unit(kind)
+                        && ctx.land_soldier(kind)
+                        && before.iter().all(|&previous| {
+                            ctx.unit_profile(previous).line != ctx.unit_profile(kind).line
+                        })
+                })
+        })
+}
+
+fn priority(
+    ctx: &Context<'_>,
+    row: &Technology,
+    fielded: &Lines,
+    opens_production: bool,
+) -> (i64, i64, i64) {
     let age = -(age_rank(row.age) as i64);
     let Some(civ) = ctx.civilisation() else {
         let beneficiaries: i64 = row
@@ -388,9 +426,14 @@ fn priority(ctx: &Context<'_>, row: &Technology, fielded: &Lines) -> (i64, i64, 
         .chain(&row.improves)
         .map(|&kind| civ.unit_advantage(kind, combat_age))
         .fold(0.0, f64::max);
+    let production = if opens_production {
+        ctx.config.civilisation_alternate_site_research_weight
+    } else {
+        0.0
+    };
     (
-        priority_band(ctx, row, beneficiaries > 0.0),
-        -((beneficiaries + favoured) * 100.0) as i64,
+        priority_band(ctx, row, beneficiaries > 0.0 || production > 0.0),
+        -((beneficiaries + favoured + production) * 100.0) as i64,
         age,
     )
 }

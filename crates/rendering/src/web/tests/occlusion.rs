@@ -6,6 +6,56 @@ pub(crate) const FRONT: [u8; 4] = [30, 80, 220, 255];
 pub(crate) const BACK: [u8; 4] = [220, 30, 80, 255];
 pub(crate) const BLOCKER: [u8; 4] = [8, 160, 50, 255];
 
+pub(crate) fn decal_scene() -> (Vec<u8>, [Sprite; 5]) {
+    let mut atlas = vec![0; crate::GAME_ATLAS_BYTES];
+    atlas[..12].copy_from_slice(&[200, 80, 40, 255, 0, 0, 0, 128, 30, 80, 220, 255]);
+    let quad = |x: f32, center, width, depth| Sprite {
+        position: [center, 0.0],
+        radius: [width, 0.75],
+        color: [1.0; 4],
+        uv: [x / 2048.0, 0.0, 1.0 / 2048.0, 1.0 / 2048.0],
+        depths: [depth; 4],
+        terrain_blend: [[0.0; 4]; 2],
+        pages: [0; 4],
+    };
+    let shadow = |center, depth| Sprite {
+        pages: [0, 0, 0, Sprite::GROUND],
+        ..quad(1.0, center, 0.5, depth)
+    };
+    (
+        atlas,
+        [
+            quad(0.0, 0.0, 1.0, 10.0),
+            shadow(-0.5, 0.0),
+            shadow(0.5, 20.0),
+            quad(2.0, 0.5, 0.25, 11.0).with_painter_order(64.0),
+            Sprite {
+                color: [1.0, 1.0, 1.0, 0.5],
+                ..quad(0.0, 0.5, 0.1, 11.0).with_painter_order(70.0)
+            },
+        ],
+    )
+}
+
+pub(crate) const DECAL_PROBES: [[u32; 2]; 4] = [[32, 64], [68, 64], [110, 64], [96, 64]];
+pub(crate) const DECAL_COLORS: [[u8; 4]; 4] = [
+    [100, 40, 20, 255],
+    [100, 40, 20, 255],
+    FRONT,
+    [115, 80, 130, 255],
+];
+
+#[wasm_bindgen_test]
+async fn webgpu_decals_blend_over_relief_and_keep_terrain_depth_for_units() {
+    let (atlas, sprites) = decal_scene();
+    let mut renderer = surface_renderer_with_atlas(&atlas).await;
+    assert!(renderer.render_sprites(&sprites).unwrap().did_present);
+    let pixels = read_pixels(&renderer, 5, DECAL_PROBES).await;
+    for (actual, expected) in pixels.into_iter().zip(DECAL_COLORS) {
+        assert_pixel(actual, expected);
+    }
+}
+
 pub(crate) fn foot_order_scene() -> (Vec<u8>, [Sprite; 3]) {
     let mut atlas = vec![0; crate::GAME_ATLAS_BYTES];
     for (x, color) in [BLOCKER, BACK, FRONT].into_iter().enumerate() {

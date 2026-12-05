@@ -113,6 +113,17 @@ impl SceneUnitVisual {
         self
     }
 
+    /// A projectile or particle has no footprint, owner highlight or cast shadow.
+    pub fn with_effect(mut self) -> Self {
+        self.1 = [1, 0];
+        self
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn effect(self) -> bool {
+        self.1 == [1, 0] && !self.is_roof_flag()
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn building_half_size(self) -> Option<[f64; 2]> {
         if self.is_roof_flag() {

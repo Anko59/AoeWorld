@@ -61,6 +61,7 @@ fn canvas_zero_backing_size_does_not_advance_presentation() {
     };
     let art = GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

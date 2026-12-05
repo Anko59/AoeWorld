@@ -1,7 +1,12 @@
 use super::*;
 use std::cmp::Ordering;
 
-const PAINTER_LAYER: u8 = 3;
+const TERRAIN_LAYER: u8 = 0;
+const SHADOW_LAYER: u8 = 1;
+const GROUND_LAYER: u8 = 2;
+const SELECTION_LAYER: u8 = 3;
+const OBJECT_LAYER: u8 = 4;
+const PAINTER_LAYER: u8 = 5;
 
 impl GameRenderer {
     pub(super) fn world_layers(
@@ -221,18 +226,39 @@ impl LayerSort {
 
 pub(super) fn layer_order(layer: &WorldLayer) -> (f64, u8, u64) {
     match layer {
-        WorldLayer::Surface(triangle) => (triangle_depth(triangle), 0, 0),
-        WorldLayer::Selection(_, depth) => (*depth, 1, 0),
+        WorldLayer::Surface(triangle) => (triangle_depth(triangle), TERRAIN_LAYER, 0),
+        WorldLayer::Selection(_, depth) => (*depth, SELECTION_LAYER, 0),
+        WorldLayer::Sprite(sprite, _, depth, id) if sprite.is_ground() => {
+            let layer = if sprite.pages[3] & Sprite::CAST_SHADOW != 0 {
+                SHADOW_LAYER
+            } else {
+                GROUND_LAYER
+            };
+            (*depth, layer, *id)
+        }
+        WorldLayer::Sprite(sprite, _, depth, id)
+            if sprite.pages[3] & Sprite::NEAREST_TERRAIN_QUAD != 0 =>
+        {
+            (*depth, TERRAIN_LAYER, *id)
+        }
         WorldLayer::Sprite(sprite, _, _, id) if sprite.has_painter_order() => {
             (f64::from(sprite.terrain_blend[0][3]), PAINTER_LAYER, *id)
         }
-        WorldLayer::Sprite(_, _, depth, id) => (*depth, 2, *id),
+        WorldLayer::Sprite(_, _, depth, id) => (*depth, OBJECT_LAYER, *id),
     }
 }
 
 pub(super) fn compare_order(a: (f64, u8, u64), b: (f64, u8, u64)) -> Ordering {
-    (a.1 == PAINTER_LAYER)
-        .cmp(&(b.1 == PAINTER_LAYER))
+    // Keep selections and upright objects depth ordered in the same pass.
+    let pass = |layer| {
+        if layer == OBJECT_LAYER {
+            SELECTION_LAYER
+        } else {
+            layer
+        }
+    };
+    pass(a.1)
+        .cmp(&pass(b.1))
         .then_with(|| a.0.total_cmp(&b.0))
         .then(a.1.cmp(&b.1))
         .then(a.2.cmp(&b.2))
@@ -265,14 +291,7 @@ pub(super) fn pack_world(
         }
         WorldLayer::Sprite(sprite, _, depth, _) => {
             let mut sprite = *sprite;
-            let base = (*depth - depth_origin) as f32;
-            sprite.depths = if sprite.pages[3] & Sprite::GROUND != 0 {
-                // Top and bottom offsets from the sort depth, as for selections.
-                let [top, bottom, ..] = sprite.depths.map(|offset| base + offset);
-                [top, bottom, bottom, top]
-            } else {
-                [base; 4]
-            };
+            sprite.depths = [(*depth - depth_origin) as f32; 4];
             sprite
         }
     };

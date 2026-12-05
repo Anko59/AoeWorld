@@ -59,7 +59,7 @@ impl GameWorld {
         }
         self.eject_from_footprint(kind, footprint);
         if kind == BuildingKind::Farm {
-            self.reset_farm_production(id);
+            self.reset_farm_production(id, player);
         }
         if kind == BuildingKind::TownCenter {
             self.open_town_center_arches(footprint);

@@ -195,6 +195,34 @@ fn production_lines_expose_only_the_current_unit_and_next_technology() {
 }
 
 #[wasm_bindgen_test]
+fn research_availability_uses_the_discount_in_the_seated_browser_rules() {
+    use crate::building_ui::{
+        availability::{Availability, research},
+        content,
+    };
+    use aoe_protocol::Tech;
+    use aoe_simulation::civilisation::CivilisationRules;
+
+    let owner = PlayerId(0);
+    let mut civ = CivilisationRules::new(1);
+    civ.set_research_cost_factors([10_000, 9_500, 9_000, 8_500]);
+    let native = content::fixture_roster(owner, [(owner, civ)]);
+    let old = content::replace_native_roster(Some(native));
+    let mut player = rich_player(Tech::FeudalAge.bit() | Tech::CastleAge.bit());
+    player.stockpile.gold = 45;
+    let result = research(
+        &building(1),
+        Some(&player),
+        owner,
+        0,
+        false,
+        &content::rules().techs[Tech::Loom as usize],
+    );
+    content::replace_native_roster(old);
+    assert!(matches!(result, Availability::Ready));
+}
+
+#[wasm_bindgen_test]
 fn age_technology_line_exposes_only_its_current_step() {
     use crate::building_ui::{availability::research, content};
     use aoe_protocol::{Age, Tech};

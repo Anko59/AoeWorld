@@ -147,6 +147,7 @@ fn native_species_resource_state_depletion_precedes_actual_viewport_selection() 
 fn resource_art(frame: GameFrame) -> GameArt {
     GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Vec::new(),

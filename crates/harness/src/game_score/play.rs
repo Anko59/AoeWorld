@@ -208,7 +208,7 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     let mut digests = Vec::new();
     game.look(|world| {
         recorder.start(world);
-        digests.push(measure::digest(world));
+        digests.push(measure::digest(world, hash_every == 1));
     })
     .await;
     let mut tick_time = Duration::ZERO;
@@ -239,7 +239,7 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
                 if sample {
                     recorder.sample(world, counter_attacks);
                 }
-                hash.then(|| measure::digest(world))
+                hash.then(|| measure::digest(world, hash_every == 1))
             })
             .await;
         digests.extend(digest);

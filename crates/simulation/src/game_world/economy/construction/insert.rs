@@ -64,7 +64,7 @@ impl GameWorld {
         let kind = crate::game_world::research::researched_building_kind(kind, researched);
         let rules = kind.rules();
         let (base_hp, los) = self.building_age_stats(player, kind, age);
-        let max_hp = crate::game_world::research::building_hp_from_base(kind, base_hp, researched);
+        let max_hp = self.building_hp_with_research(player, kind, base_hp, researched);
         if complete {
             self.install_building_collision(kind, footprint, true, bridge_span)?;
         }
@@ -146,7 +146,7 @@ impl GameWorld {
                 rally_point: None,
                 food_remaining: match kind {
                     BuildingKind::Farm => Some(self.farm_food(player)),
-                    BuildingKind::FishTrap => Some(rules.food),
+                    BuildingKind::FishTrap => Some(self.fish_trap_food(player)),
                     _ => None,
                 },
                 farm_reseeds: 0,
@@ -161,7 +161,7 @@ impl GameWorld {
             self.economy.roads.insert(footprint.min);
         }
         if kind == BuildingKind::Farm {
-            self.reset_farm_production(id);
+            self.reset_farm_production(id, player);
         }
         let bucket = self.economy.dropoffs.entry((player, kind)).or_default();
         let at = bucket.binary_search(&id).unwrap_or_else(|at| at);

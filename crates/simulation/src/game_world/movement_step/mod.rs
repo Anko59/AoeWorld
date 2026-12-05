@@ -334,7 +334,10 @@ impl GameWorld {
             && !self.economy.builders.contains_key(&id)
         {
             state.task = if state.moving || state.planning {
-                UnitTask::Moving
+                match state.task {
+                    UnitTask::Scouting => UnitTask::Scouting,
+                    _ => UnitTask::Moving,
+                }
             } else if state.carried.is_some() {
                 UnitTask::Carrying
             } else {

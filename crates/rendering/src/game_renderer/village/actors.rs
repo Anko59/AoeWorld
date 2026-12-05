@@ -1,5 +1,24 @@
 use super::*;
 
+/// A transient one-shot may be cold while the rest of the world keeps drawing.
+pub(super) fn transient(unit: SceneUnit) -> bool {
+    unit.visual.effect()
+        || unit.kind.is_corpse()
+        || unit.kind.imported_corpse()
+        || unit.kind.rubble()
+        || (unit.kind.building_side().is_some() && unit.visual.moving())
+}
+
+pub(super) fn resident_frame(
+    art: &GameArt,
+    unit: SceneUnit,
+    frames: &[GameFrame],
+    index: usize,
+    stride: usize,
+) -> Option<GameFrame> {
+    art.animation_fallback(frames, index, stride, !transient(unit))
+}
+
 pub(super) fn sprite_direction(facing: u8) -> (usize, bool) {
     let facing = facing % 8;
     let row = [0_usize, 1, 2, 3, 4, 3, 2, 1][usize::from(facing)];

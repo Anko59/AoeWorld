@@ -178,7 +178,8 @@ Definitive Edition install (`DE_DIR`, default
 `~/.steam/steam/steamapps/common/AoE2DE`, mounted read-only into the container).
 It decodes `resources/_common/drs/graphics/<stem>_x1.sld` with the bounded SLD
 decoder (`crates/assets/src/sld.rs`: BC1 colour, BC4 shadow and player-mask
-layers, skip-previous-frame reuse) and writes a separate pack below
+layers, skip reuse from the preceding decoded layer, including consecutive
+deltas) and writes a separate pack below
 `local-assets/packs/`, previews to `local-assets/de-preview/` and the building to
 pack-source mapping to `local-assets/de-table.md`. Nothing derived from the
 install is committed. The importer scans sources for metadata, then streams building cells while
@@ -193,6 +194,9 @@ drawn layers and anchors move with the crop; the player plane stores a 0-7 ramp
 from the colour layer's luma for every nonzero mask, with the mask value as alpha
 to weight the blend. The trial's player plane uses the same ramp with alpha 255;
 the client and DE previews share the blend calculation.
+When a DAT graphic includes a DDS particle layer, the importer blends it over
+the SLD colour and player coverage. Translucent dust leaves the walls behind
+it visible and keeps the separate shadow plane.
 DE terrain, resources and trees now use the generic DAT environment pass. All 85
 DDS textures retain their native levels and separate view levels in streamed
 cells. Farms use the same terrain directory and bounded residency; the old

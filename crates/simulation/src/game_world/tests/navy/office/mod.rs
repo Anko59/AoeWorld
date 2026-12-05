@@ -13,6 +13,50 @@ fn dock(world: &mut GameWorld, water: TileCoord) -> EntityId {
 }
 
 #[test]
+fn navy_scouts_share_a_counted_fleet_on_the_owners_threat_map() {
+    let mut world = coast();
+    let (_, water) = bank(&world);
+    let harbor = dock(&mut world, water);
+    let scout = ship(&mut world, UnitKind::Galley, water, 0);
+    let enemy = PlayerId(1);
+    let targets = [1, 2].map(|dy| {
+        ship(
+            &mut world,
+            UnitKind::Galley,
+            TileCoord::new(water.x + 3, water.y + dy),
+            1,
+        )
+    });
+    world
+        .issue_stance(enemy, &targets, aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    let player = PlayerId(0);
+    world
+        .issue_stance(player, &[scout], aoe_core::CombatStance::NoAttack)
+        .unwrap();
+    let admiral = world.appoint_navy(player, harbor, &[scout]).unwrap();
+    assert!(world.issue_navy_intent(
+        player,
+        admiral,
+        Intent::ongoing(Goal::Navy(NavyGoal::Scout { radius: 5 }), water),
+    ));
+    let ticks = world.config().tick_hz * 6;
+    advance(&mut world, ticks);
+    let area = TileRect::from_xywh(water.x - 6, water.y - 6, 20, 20);
+    let total: u32 = world
+        .civic_intelligence(player, area)
+        .contacts
+        .into_iter()
+        .filter(|sighting| {
+            sighting.kind == crate::IntelContactKind::Fleet && sighting.player == enemy
+        })
+        .map(|sighting| sighting.size)
+        .sum();
+    assert_eq!(total, 2);
+    assert!(world.civic_intelligence(enemy, area).contacts.is_empty());
+}
+
+#[test]
 fn a_patrol_selection_appoints_the_warships_at_their_dock() {
     let mut world = coast();
     let (_, water) = bank(&world);

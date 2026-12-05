@@ -12,7 +12,9 @@
 //! their waypoints, queued moves, hunts, animals, fog exploration and last sightings.
 //! Route searches, trade runs, carcasses and a General's current decisions are
 //! restarted. `RestoreReport` counts misses.
+mod civilisation_balances;
 mod general;
+mod harvest;
 mod orders;
 mod phase;
 mod production;
@@ -119,21 +121,6 @@ impl GameWorld {
             }
         }
         units.sort_by_key(|record| record.unit.id);
-        let buildings = self
-            .economy
-            .buildings
-            .values()
-            .map(|b| {
-                self.economy
-                    .queues
-                    .project(self.economy.construction.project(b))
-            })
-            .map(|b| {
-                let mut record = BuildingRecord::from(b.as_ref());
-                record.general_recruit = self.economy.generals.recruits.get(&b.id).copied();
-                record
-            })
-            .collect();
         // A save holds reference ticks, so it resumes at any rate.
         let snapshot = WorldSnapshot {
             version: WORLD_SNAPSHOT_VERSION,
@@ -142,6 +129,7 @@ impl GameWorld {
             fog_disabled: self.fog_disabled(),
             hp_quarters: self.combat.hp_quarters.clone(),
             players: self.economy.players.values().copied().collect(),
+            combat_reward_remainders: self.economy.combat_reward_remainders.clone(),
             civilisations: self
                 .economy
                 .civilisations
@@ -153,6 +141,13 @@ impl GameWorld {
                         seat.as_ref()?.rules.clone(),
                     ))
                 })
+                .collect(),
+            harvest_progress: self.economy.harvest_progress.clone(),
+            farm_progress: self
+                .economy
+                .farm_production
+                .iter()
+                .map(|(&id, production)| (id, production.progress))
                 .collect(),
             stances: self.diplomacy.records().collect(),
             diplomacy_history: self.diplomacy.history.clone(),
@@ -168,7 +163,7 @@ impl GameWorld {
                 .collect(),
             market_recovery: self.economy.market_recovery.snapshot(self.tick.0),
             resources,
-            buildings,
+            buildings: self.snapshot_buildings(),
             dispatch_sites: self
                 .economy
                 .dispatch
@@ -237,6 +232,9 @@ impl GameWorld {
         if !snapshot.production_is_valid() {
             return Err(SnapshotError::Production);
         }
+        if !snapshot.farm_progress_is_valid() {
+            return Err(SnapshotError::FarmProgress);
+        }
         let players = snapshot
             .players
             .iter()
@@ -255,6 +253,9 @@ impl GameWorld {
         {
             return Err(SnapshotError::Diplomacy);
         }
+        if !snapshot.civilisation_balances_are_valid(&players) {
+            return Err(SnapshotError::Civilisation);
+        }
         let mut snapshot = snapshot.clone().retimed(REFERENCE_HZ, self.config.tick_hz);
         let offices = super::office::Offices::restore(snapshot.offices.clone())
             .ok_or(SnapshotError::Offices)?;
@@ -262,6 +263,9 @@ impl GameWorld {
             self.set_civilisation_rules(*player, rules.clone())
                 .map_err(|_| SnapshotError::Civilisation)?;
         }
+        self.economy.harvest_progress = std::mem::take(&mut snapshot.harvest_progress);
+        self.economy.combat_reward_remainders =
+            std::mem::take(&mut snapshot.combat_reward_remainders);
         probe(RestorePhase::Rest);
         if let Some(resources) = &snapshot.resources {
             self.restore_resources_at(resources, content_hash, cancelled, snapshot.tick)
@@ -304,6 +308,11 @@ impl GameWorld {
             for record in &snapshot.buildings {
                 world.expect_id(record.id);
                 world.restore_building(record, &mut report);
+                if let Some(progress) = snapshot.farm_progress.get(&record.id)
+                    && let Some(farm) = world.economy.farm_production.get_mut(&record.id)
+                {
+                    farm.progress = *progress;
+                }
                 world.note_works_damage(record.id);
             }
         });

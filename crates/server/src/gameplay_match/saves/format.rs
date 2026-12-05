@@ -5,7 +5,7 @@ use crate::gameplay_match::history::SavedHistory;
 /// projectiles, territorial offices, Navy orders, allied flares, recent chat,
 /// Allied Victory,
 /// match history, match statistics and a sealed journal cursor.
-pub const SAVE_VERSION: u16 = 56;
+pub const SAVE_VERSION: u16 = 62;
 #[derive(Serialize, Deserialize)]
 pub struct SaveSeat {
     pub(super) primary_unit_id: u32,

@@ -137,6 +137,7 @@ impl GameWorld {
             w.advance_stewards(&mut changed)
         });
         self.advance_province_stewards();
+        self.advance_civic_offices(&mut changed);
         probe(TickPhase::StewardEconomy);
         self.remember_visible_buildings();
         probe(TickPhase::BuildingMemory);

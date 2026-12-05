@@ -117,3 +117,38 @@ fn farmers_sent_in_one_decision_read_the_buildings_from_the_view_once() {
     assert!(farms(&orders).len() >= 2, "{:?}", orders.orders);
     assert_eq!(world.building_reads.get(), 1);
 }
+
+#[test]
+fn a_wood_gatherer_far_from_a_dropoff_gets_a_lumber_camp_by_its_tree() {
+    use crate::tests::fake::node;
+    use aoe_sdk::{ResourceKind, UnitTask};
+
+    let (mut units, buildings) = base(2);
+    let lumberjack = &mut units[0];
+    (lumberjack.x, lumberjack.y) = (80, 50);
+    lumberjack.task = UnitTask::Gathering;
+    lumberjack.idle = false;
+    lumberjack.gathering = Some(ResourceKind::Wood);
+    let mut world = FakeWorld::new(units, buildings);
+    world.economy = Some(eco(200, 500, 100, 3, 10));
+    world.nodes = vec![
+        node(1, ResourceKind::Wood, (81, 50)),
+        node(2, ResourceKind::Wood, (52, 60)),
+    ];
+    let config = Config {
+        defer_to_steward: false,
+        ..Config::default()
+    };
+    let (_, orders) = with_context(&world, &[], &mut Blackboard::default(), &config, |ctx| {
+        crate::play::economy::wood_dropoff(ctx).unwrap();
+    });
+    let camps: Vec<_> = builds(&orders)
+        .into_iter()
+        .filter(|(kind, _)| *kind == BuildingKind::LumberCamp)
+        .collect();
+    assert_eq!(camps.len(), 1, "{:?}", orders.orders);
+    assert!(
+        crate::geometry::dist(camps[0].1, (81, 50)) < 9.0,
+        "{camps:?}"
+    );
+}

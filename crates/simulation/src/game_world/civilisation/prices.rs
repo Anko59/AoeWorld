@@ -1,5 +1,5 @@
 //! Native age and research modifiers for the prices paid on new orders.
-use super::{BuildingKind, NativeStatChange, Stockpile, Tech, UnitKind};
+use super::{Age, BuildingKind, NativeStatChange, Stockpile, Tech, UnitKind};
 use aoe_core::ResourceKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -21,6 +21,7 @@ pub struct NativePriceEffect {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct NativePrices {
     pub(super) by_target: BTreeMap<PriceTarget, Vec<NativePriceEffect>>,
+    pub(super) research_cost_factors: Option<[u32; 4]>,
 }
 
 /// Shared price projection for authoritative orders and clients planning them.
@@ -43,6 +44,31 @@ pub fn unit_production_price(
 }
 
 impl NativePrices {
+    /// Price paid when ordering research, based on the seat's completed age.
+    pub fn research_price(&self, tech: Tech, researched: u128, base: Stockpile) -> Stockpile {
+        let Some(factors) = self.research_cost_factors else {
+            return base;
+        };
+        if matches!(tech, Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge) {
+            return base;
+        }
+        let age = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+            .into_iter()
+            .rposition(|age| researched & age.bit() != 0)
+            .map_or(Age::Dark as usize, |index| index + 1);
+        let factor = u64::from(factors[age]);
+        let amount = |value| {
+            let rounded = (u64::from(value) * factor + 5_000) / 10_000;
+            u32::try_from(rounded).unwrap_or(u32::MAX)
+        };
+        Stockpile {
+            food: amount(base.food),
+            wood: amount(base.wood),
+            gold: amount(base.gold),
+            stone: amount(base.stone),
+        }
+    }
+
     fn has_shipwright_wood_effect(&self, target: PriceTarget) -> bool {
         self.by_target.get(&target).is_some_and(|effects| {
             effects.iter().any(|effect| {
@@ -93,10 +119,15 @@ impl NativePrices {
     }
 
     pub(super) fn technologies(&self) -> u128 {
+        let ages = if self.research_cost_factors.is_some() {
+            Tech::FeudalAge.bit() | Tech::CastleAge.bit() | Tech::ImperialAge.bit()
+        } else {
+            0
+        };
         self.by_target
             .values()
             .flatten()
-            .fold(0, |mask, effect| mask | effect.tech.bit())
+            .fold(ages, |mask, effect| mask | effect.tech.bit())
     }
 
     pub(super) fn valid(&self) -> bool {

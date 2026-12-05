@@ -1,12 +1,37 @@
 use super::*;
 use wasm_bindgen_test::wasm_bindgen_test;
 
+#[wasm_bindgen_test]
+fn native_foundations_advance_through_static_construction_rows() {
+    let clip = NativeAnimation {
+        id: 1,
+        frames: 1,
+        source_frames: 1,
+        rows: 3,
+        frame_seconds: 0.0,
+        replay_seconds: 0.0,
+        scale: 1,
+    };
+    for (progress, expected) in [(0, 0), (333, 0), (334, 1), (666, 1), (667, 2), (999, 2)] {
+        let packed = construction_frame(clip, progress);
+        assert_eq!((packed & 15) * 3 / 16, expected);
+        assert_eq!(packed >> 4, 0);
+    }
+    let timed = NativeAnimation {
+        rows: 1,
+        frames: 6,
+        frame_seconds: 0.1,
+        ..clip
+    };
+    assert_eq!(construction_frame(timed, 500), 3 << 4);
+}
+
 fn roster(civ: u16) -> std::sync::Arc<aoe_simulation::civilisation::NativeBrowserContent> {
-    // One owner seat and its civilisation, with five empty imported lists.
-    let bytes = [civ, 1, 0, civ, 1, civ, 0, 0, 0, 0, 0].map(u16::to_le_bytes);
-    std::sync::Arc::new(
-        aoe_simulation::civilisation::NativeBrowserContent::decode(bytes.as_flattened()).unwrap(),
-    )
+    use aoe_core::PlayerId;
+    use aoe_simulation::civilisation::CivilisationRules;
+
+    let owner = PlayerId(0);
+    crate::building_ui::content::fixture_roster(owner, [(owner, CivilisationRules::new(civ))])
 }
 
 #[wasm_bindgen_test]

@@ -12,10 +12,37 @@ use crate::tests::fake::{Recorder, enemy, foreign_building, unit_of};
 
 fn town_center_builds(tape: &super::Tape) -> Vec<(BuildingKind, (i32, i32))> {
     tape.orders()
-        .builds()
-        .into_iter()
-        .filter(|(kind, _)| *kind == BuildingKind::TownCenter)
+        .iter()
+        .filter_map(|order| match order {
+            Order::Build {
+                kind: BuildingKind::TownCenter,
+                origin,
+                ..
+            }
+            | Order::Civic {
+                goal: aoe_core::CivicGoal::Settle,
+                at: origin,
+                ..
+            } => Some((BuildingKind::TownCenter, (origin.x, origin.y))),
+            _ => None,
+        })
         .collect()
+}
+
+#[test]
+fn the_ruler_commissions_expansion_from_a_living_town_center() {
+    let mut realm = kingdom(180, 4);
+    let tape = realm.tape();
+    let mut ctx = realm.ctx();
+    let home = ctx.center.as_ref().unwrap().id;
+    ManagementManager::default().expand(&mut ctx).unwrap();
+    assert!(
+        tape.orders()
+            .iter()
+            .any(|order| matches!(order, Order::Civic {
+        headquarters, goal: aoe_core::CivicGoal::Settle, ..
+    } if headquarters.0 == home))
+    );
 }
 
 #[test]

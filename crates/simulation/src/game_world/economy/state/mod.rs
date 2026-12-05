@@ -69,9 +69,13 @@ pub(crate) struct Economy {
     pub(crate) navy: super::super::navy::FleetWork,
     pub(crate) embarked: BTreeMap<EntityId, EntityId>,
     pub(crate) players: BTreeMap<PlayerId, PlayerEconomy>,
+    pub(crate) combat_reward_remainders: BTreeMap<PlayerId, [u16; 4]>,
+    pub(crate) combat_resources_credited: u64,
     /// Derived from living units, including garrisons and passengers.
     pub(crate) upkeep_units: BTreeMap<PlayerId, u32>,
     pub(crate) civilisations: Vec<Option<crate::civilisation::SeatRules>>,
+    pub(crate) gather_effects: Vec<Option<crate::civilisation::GatherEffects>>,
+    pub(crate) harvest_progress: BTreeMap<(PlayerId, u8), gathering::HarvestProgress>,
     pub(crate) team_bonuses: BTreeMap<PlayerId, crate::civilisation::TeamBonuses>,
     /// Owners whose population space is counted when the bulk load under way
     /// ends (`GameWorld::count_housing_once`); `None` outside one.

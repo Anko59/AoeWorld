@@ -7,14 +7,18 @@ use aoe_map::ResourceKind;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-const BASE: u32 = 10_000;
-const GATHER_SOURCES: usize = 8;
+mod harvest;
+pub(crate) use harvest::GatherEffects;
+
+pub(super) const BASE: u32 = 10_000;
+pub(crate) const GATHER_SOURCES: usize = 9;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]
 pub enum CreationTarget {
     Unit(UnitKind),
     Building(BuildingKind),
     Site(BuildingKind),
+    Research,
 }
 
 /// Gathering jobs with separate native villager work rates.
@@ -25,16 +29,18 @@ pub enum GatherSource {
     Hunt,
     Herd,
     ShoreFish,
+    FishingShip,
 }
 
 impl GatherSource {
-    fn index(self) -> usize {
+    pub(crate) fn index(self) -> usize {
         match self {
             Self::Resource(kind) => kind as usize,
             Self::Farm => 4,
             Self::Hunt => 5,
             Self::Herd => 6,
             Self::ShoreFish => 7,
+            Self::FishingShip => 8,
         }
     }
 }
@@ -43,7 +49,14 @@ impl GatherSource {
 pub(super) struct Bonuses {
     name: Option<String>,
     personal_gather: [Option<u32>; GATHER_SOURCES],
+    personal_age_gather: [[Option<u32>; GATHER_SOURCES]; 3],
     team_gather: [Option<u32>; GATHER_SOURCES],
+    personal_yield: [Option<u32>; GATHER_SOURCES],
+    team_yield: [Option<u32>; GATHER_SOURCES],
+    personal_carry: [i16; GATHER_SOURCES],
+    fish_trap_food: Option<u16>,
+    farm_upgrade_food_factor: Option<u32>,
+    farm_production_factor: Option<u32>,
     team_sight: BTreeMap<UnitKind, i16>,
     team_building_sight: BTreeMap<BuildingKind, i16>,
     starting_stockpile: Option<Stockpile>,
@@ -59,6 +72,19 @@ impl Bonuses {
             && self.team_sight.len() <= 256
             && self.team_building_sight.len() <= 256
             && self.team_creation.values().all(|&factor| factor > 0)
+            && self
+                .personal_carry
+                .iter()
+                .all(|amount| (-1000..=1000).contains(amount))
+            && self
+                .farm_upgrade_food_factor
+                .is_none_or(|factor| factor <= 10 * BASE)
+            && self
+                .personal_yield
+                .iter()
+                .chain(&self.team_yield)
+                .flatten()
+                .all(|yield_factor| (BASE..=10 * BASE).contains(yield_factor))
             && self
                 .team_sight
                 .values()
@@ -202,9 +228,19 @@ impl TeamBonuses {
         let site = self.creation_factor(CreationTarget::Site(site));
         scale_creation_time(base, multiply(unit, site).max(1))
     }
+
+    pub(crate) fn research_ticks(&self, tech: Tech, site: BuildingKind, base: u64) -> u64 {
+        let site = self.creation_factor(CreationTarget::Site(site));
+        let factor = if matches!(tech, Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge) {
+            site
+        } else {
+            multiply(site, self.creation_factor(CreationTarget::Research)).max(1)
+        };
+        scale_creation_time(base, factor)
+    }
 }
 
-fn multiply(a: u32, b: u32) -> u32 {
+pub(super) fn multiply(a: u32, b: u32) -> u32 {
     u32::try_from(u64::from(a) * u64::from(b) / u64::from(BASE)).unwrap_or(u32::MAX)
 }
 
@@ -351,24 +387,6 @@ impl GameWorld {
         state.clear_funded_shortage();
     }
 
-    pub(crate) fn civilisation_gather_multiplier(
-        &self,
-        player: PlayerId,
-        source: GatherSource,
-    ) -> u32 {
-        let index = source.index();
-        let personal = self
-            .civilisation_rules(player)
-            .and_then(|rules| rules.bonuses.personal_gather[index])
-            .unwrap_or(BASE);
-        let team = self
-            .economy
-            .team_bonuses
-            .get(&player)
-            .map_or(BASE, |bonuses| bonuses.gather[index]);
-        multiply(personal, team)
-    }
-
     pub(crate) fn team_sight(&self, player: PlayerId, kind: UnitKind, base: u8) -> u8 {
         let bonus = self
             .economy
@@ -413,10 +431,16 @@ impl GameWorld {
             }
         }
         let mut next = TeamBonuses::default();
+        let mut yields = [BASE; GATHER_SOURCES];
         for bonus in distinct.into_values() {
             for (factor, bonus) in next.gather.iter_mut().zip(bonus.team_gather) {
                 if let Some(bonus) = bonus {
                     *factor = multiply(*factor, bonus);
+                }
+            }
+            for (factor, bonus) in yields.iter_mut().zip(bonus.team_yield) {
+                if let Some(bonus) = bonus {
+                    *factor = multiply(*factor, bonus).min(10 * BASE);
                 }
             }
             merge_sight(&mut next.sight, &bonus.team_sight);
@@ -426,9 +450,8 @@ impl GameWorld {
                 *total = multiply(*total, factor).max(1);
             }
         }
+        let gather_changed = self.refresh_gather_effects(player, next.gather, yields);
         let previous = self.economy.team_bonuses.get(&player);
-        let gather_changed =
-            previous.map_or([BASE; GATHER_SOURCES], |bonus| bonus.gather) != next.gather;
         let sight_changed =
             previous.map_or(!next.sight.is_empty(), |bonus| bonus.sight != next.sight);
         let prior_building_sight = previous.map(|bonus| &bonus.building_sight);

@@ -4,21 +4,30 @@ const RED_BLUE: [u8; 8] = [0x00, 0xF8, 0x1F, 0x00, 0x01, 0, 0, 0]; // pixel 0 us
 const SHADOW: [u8; 8] = [200, 0, 0x01, 0, 0, 0, 0, 0]; // pixel 0 is 0, the rest 200
 
 #[test]
-fn deltas_reuse_the_last_full_layer_without_retaining_earlier_changes() {
+fn consecutive_deltas_keep_the_preceding_decoded_blocks_in_every_plane() {
     let mut file = header(3);
     let rect = Some([0, 0, 8, 4]);
-    for (index, flags, command, blocks) in [
-        (0, 0, (0, 1), &[RED_BLUE][..]),
-        (1, REUSE_FLAG, (1, 1), &[RED_BLUE][..]),
-        (2, REUSE_FLAG, (2, 0), &[]),
+    for (index, flags, command, drawn) in [
+        (0, 0, (0, 1), true),
+        (1, REUSE_FLAG, (1, 1), true),
+        (2, REUSE_FLAG, (2, 0), false),
     ] {
-        frame_header(&mut file, 8, 1, index);
-        file.extend(layer_bytes(rect, flags, &[command], blocks));
-        pad(&mut file);
+        frame_header(&mut file, 8, 0b1_0011, index);
+        for (region, raw) in [(rect, [RED_BLUE]), (rect, [SHADOW]), (None, [SHADOW])] {
+            file.extend(layer_bytes(
+                region,
+                flags,
+                &[command],
+                &raw[..usize::from(drawn)],
+            ));
+            pad(&mut file);
+        }
     }
     let frames = parse(&file).unwrap();
     assert_eq!(frames[1].main.as_ref().unwrap().pixels[4][3], 255);
-    assert_eq!(frames[2].main, frames[0].main);
+    assert_eq!(frames[2].main, frames[1].main);
+    assert_eq!(frames[2].shadow, frames[1].shadow);
+    assert_eq!(frames[2].player, frames[1].player);
     assert_eq!(Stream::new(file).unwrap().frame(2).unwrap(), &frames[2]);
 }
 

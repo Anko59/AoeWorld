@@ -102,24 +102,21 @@ impl GameWorld {
             let Some(task) = self.economy.gatherers.get(&id) else {
                 return;
             };
-            let (node, farm, kind, source) = (task.node, task.farm, task.kind, task.tile);
-            let amount = match farm {
-                // A farm yields what it has grown, one food at a time.
-                Some(farm) => (0..trip.load)
-                    .take_while(|_| self.deplete_farm(farm).is_some())
-                    .count() as u16,
-                None => match self.prepare_resource_depletion(node, trip.load) {
-                    Ok(mutation) if sink(&mutation) => {
-                        let depletion = mutation.commit();
-                        self.economy.depletions.push(depletion);
-                        depletion.removed
-                    }
-                    _ => 0,
-                },
-            };
+            let (kind, tile) = (task.kind, task.tile);
+            let remaining = self.task_remaining(task).unwrap_or_default();
+            let amount = self
+                .harvest(
+                    trip.unit.player,
+                    task.gather_source(trip.unit.kind),
+                    task.target(),
+                    remaining,
+                    trip.load,
+                    sink,
+                )
+                .map_or(0, |(cargo, _)| cargo);
             if amount > 0 {
                 let load = CarriedResource { kind, amount };
-                self.record_worker_delivery(trip.unit.player, trip.unit.kind, load, Some(source));
+                self.record_worker_delivery(trip.unit.player, trip.unit.kind, load, Some(tile));
             }
             trip.due = trip.due.saturating_add(trip.period);
         }

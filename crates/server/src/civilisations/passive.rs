@@ -1,40 +1,10 @@
 use super::{Civilisation, NativeEffectCommand, NativeObject, TreeKind, bindings};
-use aoe_core::ResourceKind;
-use aoe_simulation::{
-    Age, Stockpile, VILLAGE_RULES,
-    civilisation::{CivilisationRules, GatherSource},
-};
+use aoe_simulation::{Age, Stockpile, VILLAGE_RULES, civilisation::CivilisationRules};
 use std::collections::BTreeSet;
 
 const BUILDERS: [i16; 2] = [118, 212];
 
-// Paired villager variants for each job and the associated native yield resources.
-const GATHER_WORK: [(GatherSource, [i16; 2], &[i16]); 8] = [
-    (
-        GatherSource::Resource(ResourceKind::Food),
-        [120, 354],
-        &[190, 296],
-    ),
-    (
-        GatherSource::Resource(ResourceKind::Wood),
-        [123, 218],
-        &[189],
-    ),
-    (
-        GatherSource::Resource(ResourceKind::Gold),
-        [579, 581],
-        &[47],
-    ),
-    (
-        GatherSource::Resource(ResourceKind::Stone),
-        [124, 220],
-        &[79],
-    ),
-    (GatherSource::Farm, [214, 259], &[190]),
-    (GatherSource::Hunt, [122, 216], &[190, 268]),
-    (GatherSource::Herd, [592, 590], &[190, 216]),
-    (GatherSource::ShoreFish, [56, 57], &[190, 219]),
-];
+mod gather;
 
 impl Civilisation {
     pub(super) fn apply_passive_objects(&mut self) -> Result<(), String> {
@@ -50,12 +20,19 @@ impl Civilisation {
                 self.id
             ));
         }
-        // A zero-duration native grant must not become a free timed button.
+        // A hidden row with no queue location cannot become a free timed button.
         let instant: BTreeSet<_> = self
             .passive
             .iter()
             .filter_map(|&(op, id, _, mode, value)| {
-                (op == 103 && mode == 0 && value == 0.0).then_some(id)
+                (op == 103
+                    && mode == 0
+                    && value == 0.0
+                    && self
+                        .research
+                        .get(&(id as u16))
+                        .is_some_and(|row| row.locations.iter().all(|site| site.building <= 0)))
+                .then_some(id)
             })
             .collect();
         for &(op, object, class, attribute, value) in &self.passive {
@@ -113,8 +90,46 @@ impl Civilisation {
                 _ => {}
             }
         }
+        self.apply_research_times();
         self.apply_creation_times();
         Ok(())
+    }
+
+    fn apply_research_times(&mut self) {
+        let changes: Vec<_> = self
+            .passive
+            .iter()
+            .copied()
+            .filter(|&(op, _, _, mode, _)| op == 103 && matches!(mode, 0..=2))
+            .collect();
+        for (&id, row) in &mut self.research {
+            let changes = changes
+                .iter()
+                .filter(|&&(_, target, _, _, _)| u16::try_from(target) == Ok(id));
+            for site in row
+                .locations
+                .iter_mut()
+                .filter(|site| site.building > 0 && site.seconds > 0)
+            {
+                let seconds = changes.clone().fold(
+                    f64::from(site.seconds),
+                    |seconds, &(_, _, _, mode, value)| match mode {
+                        0 => f64::from(value),
+                        1 => seconds + f64::from(value),
+                        2 => seconds * f64::from(value),
+                        _ => seconds,
+                    },
+                );
+                site.seconds = seconds.round().max(if seconds <= 0.0 { 0.0 } else { 1.0 }) as i16;
+            }
+            if row
+                .locations
+                .iter()
+                .any(|site| site.building > 0 && site.button > 0 && site.seconds == 0)
+            {
+                row.cost = Stockpile::default();
+            }
+        }
     }
 
     fn apply_creation_times(&mut self) {
@@ -124,7 +139,7 @@ impl Civilisation {
             .copied()
             .filter(|&(op, _, _, attribute, _)| matches!(op, 0 | 4 | 5) && attribute == 101)
             .collect();
-        let builder_rate = work_rate(&self.passive, BUILDERS, &[]).filter(|&rate| rate > 0);
+        let builder_rate = gather::work_rate(&self.passive, BUILDERS, 4).filter(|&rate| rate > 0);
         if commands.is_empty() && builder_rate.is_none() {
             return;
         }
@@ -182,14 +197,7 @@ impl Civilisation {
             }
             rules.set_age_resources(age, resources);
         }
-        for (source, workers, yield_ids) in GATHER_WORK {
-            if let Some(factor) = work_rate(&self.passive, workers, yield_ids) {
-                rules.set_gather_source_multiplier(source, factor);
-            }
-            if let Some(factor) = work_rate(&self.team, workers, yield_ids) {
-                rules.set_team_gather_source_multiplier(source, factor);
-            }
-        }
+        gather::compile(self, rules);
     }
 
     pub(super) fn apply_team_sight(&self, rules: &mut CivilisationRules) {
@@ -369,41 +377,4 @@ fn genie_resource(pile: &mut Stockpile, id: i16) -> Option<&mut u32> {
         3 => Some(&mut pile.gold),
         _ => None,
     }
-}
-
-fn work_rate(
-    commands: &[NativeEffectCommand],
-    [primary, alternate]: [i16; 2],
-    yield_ids: &[i16],
-) -> Option<u32> {
-    let matches_worker = |op, attr| matches!(op, 5 | 15) && attr == 13;
-    // Both models perform the same job. Repeated commands for the alternate
-    // model must not stack with those for the primary model.
-    let worker = if commands
-        .iter()
-        .any(|&(op, id, _, attr, _)| id == primary && matches_worker(op, attr))
-    {
-        primary
-    } else {
-        alternate
-    };
-    // A work-rate reduction can compensate for harvesting more from each
-    // node. Keep the two effects together until yields are represented.
-    let coupled_yield = commands.iter().any(|&(op, resource, _, _, value)| {
-        matches!(op, 6 | 16) && value > 1.0 && yield_ids.contains(&resource)
-    });
-    let mut factors = commands
-        .iter()
-        .filter_map(|&(op, id, class, attr, factor)| {
-            (matches_worker(op, attr)
-                && (id == worker || (id < 0 && class == 4))
-                && factor.is_finite()
-                && factor >= 0.0
-                && !(coupled_yield && factor < 1.0))
-                .then_some((f64::from(factor) * 10_000.0).round() as u32)
-        });
-    let first = factors.next()?;
-    Some(factors.fold(first, |a, b| {
-        u32::try_from(u64::from(a) * u64::from(b) / 10_000).unwrap_or(u32::MAX)
-    }))
 }

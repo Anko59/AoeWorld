@@ -19,16 +19,32 @@ function instanceOffset(gl, offset) {
     gl.vertexAttribIPointer(6, 4, gl.UNSIGNED_INT, STRIDE, offset + 96);
 }
 
-function drawWorld(gl, count, worldCount) {
-    if (worldCount) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, worldCount);
+function drawRange(gl, start, end) {
+    if (start === end) return;
+    if (start) instanceOffset(gl, start * STRIDE);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, end - start);
+}
+
+function drawWorld(gl, count, worldCount, groundStart, groundEnd, coverage = false) {
+    drawRange(gl, 0, groundStart);
+    if (groundStart < groundEnd && !coverage) {
+        gl.depthMask(false);
+        gl.depthFunc(gl.ALWAYS);
+        drawRange(gl, groundStart, groundEnd);
+        gl.depthFunc(gl.LEQUAL);
+        gl.depthMask(true);
+    }
+    drawRange(gl, groundEnd, worldCount);
     if (worldCount < count) {
         // Screen-ordered actors read only the world contact depth.
         gl.depthMask(false);
-        if (worldCount) instanceOffset(gl, worldCount * STRIDE);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count - worldCount);
-        if (worldCount) instanceOffset(gl, 0);
+        drawRange(gl, worldCount, count);
         gl.depthMask(true);
     }
+    if ((worldCount > 0 && worldCount < count) ||
+        (groundEnd > 0 && groundEnd < worldCount) ||
+        (!coverage && groundStart > 0 && groundStart < groundEnd))
+        instanceOffset(gl, 0);
 }
 
 const draws = { stride: STRIDE, instanceLayout, drawWorld };

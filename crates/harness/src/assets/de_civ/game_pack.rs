@@ -108,7 +108,9 @@ fn passive_commands(
     (passive, teams.collect(), age_passive)
 }
 
-fn passive_age(tech: &Tech) -> Option<usize> {
+pub(super) fn passive_age(tech: &Tech) -> Option<usize> {
+    const SHADOW_TC_ANNEX: i16 = 307;
+    const TOWN_CENTER_SPAWN: i16 = 639;
     let prerequisites: BTreeSet<_> = tech
         .requires
         .iter()
@@ -119,7 +121,10 @@ fn passive_age(tech: &Tech) -> Option<usize> {
         tech.required_count,
         prerequisites.into_iter().collect::<Vec<_>>().as_slice(),
     ) {
-        (0, _) | (1, [104]) | (2, [307, 639]) => Some(0),
+        // A fresh skirmish supplies each seat's first Town Center at setup.
+        (0, _) | (1, [104 | SHADOW_TC_ANNEX]) | (2, [SHADOW_TC_ANNEX, TOWN_CENTER_SPAWN]) => {
+            Some(0)
+        }
         (1, [101]) => Some(1),
         (1, [102]) => Some(2),
         (1, [103]) => Some(3),

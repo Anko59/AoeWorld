@@ -156,11 +156,14 @@ fn town_center_uses_construction_cost_and_operating_stats() {
     assert_eq!(town_center.max_hp, 2100);
 }
 
+mod durability;
 mod imported;
 mod prices;
 mod production;
 mod research;
+mod rewards;
 mod team;
+mod throughput;
 
 #[test]
 fn roster_identity_projects_the_first_nonempty_description_line() {

@@ -8,6 +8,74 @@ fn at(x: i32, y: i32) -> TileCoord {
     TileCoord::new(x, y)
 }
 
+fn completed_farm(world: &mut GameWorld) -> EntityId {
+    world
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::Farm,
+            aoe_core::TileRect::from_xywh(100, 100, 3, 3),
+            true,
+        )
+        .unwrap()
+}
+
+#[test]
+fn farm_food_uses_the_building_rate_and_keeps_its_storage_limit() {
+    use crate::civilisation::{CivilisationRules, GatherSource};
+
+    for (factor, first_food) in [(10_000, 25), (10_500, 24), (11_500, 22)] {
+        let mut world = world();
+        world.set_tick_hz(10);
+        let mut rules = CivilisationRules::new(1);
+        rules.set_farm_production_factor(factor);
+        rules.set_gather_source_multiplier(GatherSource::Farm, 15_000);
+        world.set_civilisation_rules(PlayerId(0), rules).unwrap();
+        let farm = completed_farm(&mut world);
+        advance(&mut world, first_food - 1);
+        assert_eq!(world.farm_food_ready(farm), Some(0), "factor {factor}");
+        world.advance();
+        assert_eq!(world.farm_food_ready(farm), Some(1), "factor {factor}");
+        advance(&mut world, 1000);
+        assert_eq!(world.farm_food_ready(farm), Some(15), "factor {factor}");
+        assert_eq!(world.building(farm).unwrap().food_remaining, Some(175));
+    }
+}
+
+#[test]
+fn farm_food_progress_survives_saving_at_another_tick_rate() {
+    let mut saved = world();
+    saved.set_tick_hz(10);
+    let farm = completed_farm(&mut saved);
+    advance(&mut saved, 30);
+    assert_eq!(saved.deplete_farm(farm), Some(174));
+    advance(&mut saved, 14);
+    assert_eq!(saved.farm_food_ready(farm), Some(0));
+
+    let (mut restored, report) =
+        crate::game_world::tests::snapshot_roundtrip::roundtrip(&saved, world());
+    assert_eq!(report.buildings_lost, 0);
+    assert_eq!(restored.farm_food_ready(farm), Some(0));
+    advance(&mut restored, 11);
+    assert_eq!(restored.farm_food_ready(farm), Some(0));
+    restored.advance();
+    assert_eq!(restored.farm_food_ready(farm), Some(1));
+}
+
+#[test]
+fn a_snapshot_missing_farm_progress_rejects_before_restoring() {
+    let mut saved = world();
+    let farm = completed_farm(&mut saved);
+    let mut snapshot = saved.snapshot([0; 32]).unwrap();
+    assert!(snapshot.farm_progress.remove(&farm).is_some());
+
+    let mut restored = world();
+    assert!(matches!(
+        restored.restore_snapshot(&snapshot, [0; 32], &|| false),
+        Err(crate::SnapshotError::FarmProgress)
+    ));
+    assert_eq!(restored.buildings().count(), 0);
+}
+
 pub(super) fn mill_and_farm() -> (GameWorld, EntityId, EntityId, EntityId) {
     let (mut world, scout, _) = village();
     // Track the farm's gross deliveries in a village with no army expenses.

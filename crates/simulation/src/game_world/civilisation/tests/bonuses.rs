@@ -3,6 +3,64 @@ use aoe_core::{DiplomaticStance, TileRect};
 use aoe_map::ResourceKind;
 
 #[test]
+fn free_technologies_complete_when_eligible_without_using_a_production_queue() {
+    let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    let [player, other] = [PlayerId(0), PlayerId(1)];
+    let mut rules = CivilisationRules::new(8);
+    for (tech, previous) in [
+        (Tech::Loom, None),
+        (Tech::HorseCollar, Some(Tech::FeudalAge)),
+        (Tech::HeavyPlow, Some(Tech::HorseCollar)),
+        (Tech::LightCavalry, Some(Tech::CastleAge)),
+    ] {
+        rules.set_tech(
+            tech,
+            ResearchBaseline {
+                cost: Stockpile::default(),
+                seconds: 0,
+                requirement: previous.map(|tech| ResearchPrerequisites {
+                    technologies: tech.bit(),
+                    required: 1,
+                }),
+            },
+        );
+    }
+    world.set_civilisation_rules(player, rules).unwrap();
+    let scout = world
+        .initialize_village(player, TileCoord::new(35, 40))
+        .unwrap();
+    world
+        .initialize_village(other, TileCoord::new(130, 130))
+        .unwrap();
+    assert!(world.has_researched(player, Tech::Loom));
+    assert!(!world.has_researched(other, Tech::Loom));
+    assert!(!world.has_researched(player, Tech::HorseCollar));
+    let stockpile = world.player_economy(player).unwrap().stockpile;
+    world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
+    assert!(world.has_researched(player, Tech::HorseCollar));
+    assert!(!world.has_researched(player, Tech::HeavyPlow));
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(config).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    restored.complete_research(player, Tech::CastleAge, &mut Vec::new());
+    assert!(restored.has_researched(player, Tech::HeavyPlow));
+    assert!(restored.has_researched(player, Tech::LightCavalry));
+    assert_eq!(restored.unit(scout).unwrap().kind, UnitKind::LightCavalry);
+    assert_eq!(
+        restored.player_economy(player).unwrap().stockpile,
+        stockpile
+    );
+    assert!(
+        restored
+            .player_buildings(player)
+            .all(|site| site.production_queue.is_empty())
+    );
+}
+
+#[test]
 fn age_gated_civilisation_combat_updates_live_units_and_keeps_damage_taken() {
     let config = WorldConfig::new(192, 192, Seed(11)).unwrap();
     let mut world = GameWorld::new(config).unwrap();
@@ -93,6 +151,8 @@ fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
     personal.set_gather_source_multiplier(GatherSource::Resource(ResourceKind::Wood), 12_500);
     let mut team = CivilisationRules::new(8);
     team.set_team_gather_source_multiplier(GatherSource::Resource(ResourceKind::Wood), 12_000);
+    let gold = GatherSource::Resource(ResourceKind::Gold);
+    team.set_team_gather_yield(gold, 11_500);
     team.set_team_sight(UnitKind::Knight, 2);
     assert_eq!(
         personal.own_gather_multiplier(GatherSource::Resource(ResourceKind::Wood)),
@@ -131,11 +191,14 @@ fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
     };
     rate(&world, a, 12_500);
     rate(&world, b, 12_000);
+    assert_eq!(world.civilisation_gather_yield(a, gold), 10_000);
+    assert_eq!(world.civilisation_gather_yield(b, gold), 11_500);
     for ally in [b, c] {
         world
             .set_diplomatic_stance(a, ally, DiplomaticStance::Ally)
             .unwrap();
         rate(&world, a, 15_000);
+        assert_eq!(world.civilisation_gather_yield(a, gold), 11_500);
         assert_eq!(world.unit_stats(knight).unwrap().los, base_sight + 2);
     }
     let snapshot = world.snapshot([0; 32]).unwrap();
@@ -144,6 +207,7 @@ fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
         .restore_snapshot(&snapshot, [0; 32], &|| false)
         .unwrap();
     rate(&restored, a, 15_000);
+    assert_eq!(restored.civilisation_gather_yield(a, gold), 11_500);
     assert_eq!(restored.unit_stats(knight).unwrap().los, base_sight + 2);
     for ally in [b, c] {
         restored
@@ -151,6 +215,7 @@ fn gathering_uses_personal_and_distinct_allied_civilisation_bonuses() {
             .unwrap();
     }
     rate(&restored, a, 12_500);
+    assert_eq!(restored.civilisation_gather_yield(a, gold), 10_000);
     assert_eq!(restored.unit_stats(knight).unwrap().los, base_sight);
 }
 

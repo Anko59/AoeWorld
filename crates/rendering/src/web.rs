@@ -58,12 +58,9 @@ impl Sprite {
 
     pub(crate) const PLAYER_MASK: u32 = 64;
     const PAINTER_ORDER: u32 = 256;
-    /// Ground art on the terrain plane: top vertices take `depths[0]`, bottom `depths[1]`.
+    /// Ground art blends into terrain before upright objects draw.
     pub(crate) const GROUND: u32 = 512;
-    /// Keep only the translucent (shadow) texels, or only the opaque body.
-    pub(crate) const SHADOW_TEXELS: u32 = 1024;
-    pub(crate) const BODY_TEXELS: u32 = 2048;
-
+    pub(crate) const CAST_SHADOW: u32 = 1024;
     /// Ordered quads test against the world's contact depth without updating it.
     /// The sort key occupies a spare object word in the shared instance packet.
     pub(crate) fn with_painter_order(mut self, screen_y: f32) -> Self {
@@ -74,6 +71,10 @@ impl Sprite {
 
     pub(crate) fn has_painter_order(&self) -> bool {
         self.color[3] >= 0.0 && self.pages[3] & Self::PAINTER_ORDER != 0
+    }
+
+    pub(crate) fn is_ground(&self) -> bool {
+        self.color[3] >= 0.0 && self.pages[3] & Self::GROUND != 0
     }
 
     pub(crate) fn painter_start(instances: &[Self]) -> usize {
@@ -112,13 +113,14 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     pub(crate) pipeline: wgpu::RenderPipeline,
     mixed_pipeline: Option<wgpu::RenderPipeline>,
+    ground_pipeline: Option<wgpu::RenderPipeline>,
     painter_pipeline: Option<wgpu::RenderPipeline>,
     painter_start: u32,
     mask: occlusion::Mask,
     occlusion: Option<occlusion::Contour>,
     has_occlusion: bool,
     pub(crate) contour_stats: ContourStats,
-    draws: Vec<(std::ops::Range<u32>, bool)>,
+    draws: Vec<(std::ops::Range<u32>, draw::Kind)>,
     contour_draws: Vec<std::ops::Range<u32>>,
     pub(crate) staging: Vec<Sprite>,
     pub(crate) layer_sort: crate::game_renderer::LayerSort,
@@ -319,6 +321,7 @@ impl Renderer {
             config,
             pipeline,
             mixed_pipeline: None,
+            ground_pipeline: None,
             painter_pipeline: None,
             painter_start: 0,
             mask,
@@ -439,12 +442,12 @@ impl Renderer {
 
     pub(crate) fn draw_on(&self, pass: &mut wgpu::RenderPass<'_>, count: u32) {
         self.instances.set_on(pass);
-        for (range, mixed) in &self.draws {
+        for (range, kind) in &self.draws {
             assert!(range.end <= count, "draw exceeds instances");
-            let pipeline = if *mixed {
-                self.mixed_pipeline.as_ref().expect("mixed pipeline")
-            } else {
-                &self.pipeline
+            let pipeline = match kind {
+                draw::Kind::Mixed => self.mixed_pipeline.as_ref().expect("mixed pipeline"),
+                draw::Kind::Ground => self.ground_pipeline.as_ref().expect("ground pipeline"),
+                draw::Kind::Plain => &self.pipeline,
             };
             pass.set_pipeline(pipeline);
             pass.draw(0..6, range.clone());

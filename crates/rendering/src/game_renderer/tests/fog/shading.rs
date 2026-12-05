@@ -9,6 +9,7 @@ fn resource_and_unit_identity_collision_cannot_change_their_fog_shading() {
     unit_frame.atlas.uv[0] = 0.5;
     let mut art = GameArt {
         resident: Vec::new(),
+        resident_shadows: Vec::new(),
         building_clocks: Vec::new(),
         environment: Vec::new(),
         actors: Default::default(),

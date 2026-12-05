@@ -63,9 +63,8 @@ impl GameWorld {
         building: EntityId,
         tech: Tech,
     ) -> Result<(), EconomyError> {
-        let imported = self
-            .civilisation_rules(player)
-            .and_then(|r| r.imported_research(tech));
+        let profile = self.civilisation_rules(player);
+        let imported = profile.and_then(|rules| rules.imported_research(tech));
         if tech.is_imported() && imported.is_none() {
             return Err(EconomyError::NotResearchable);
         }
@@ -84,15 +83,15 @@ impl GameWorld {
         if !site.is_complete() {
             return Err(EconomyError::UnderConstruction);
         }
-        if site.kind != site_kind
-            || self
-                .civilisation_rules(player)
-                .is_some_and(|rules| !rules.tech_available(tech))
-        {
+        if site.kind != site_kind || profile.is_some_and(|rules| !rules.tech_available(tech)) {
             return Err(EconomyError::NotResearchable);
         }
         if self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
+        }
+        let baseline = self.research_baseline(player, tech);
+        if baseline.is_automatic() {
+            return Err(EconomyError::NotResearchable);
         }
         self.require_age(player, age)?;
         if self
@@ -105,23 +104,17 @@ impl GameWorld {
         if site.production_queue.len() >= VILLAGE_RULES.production_queue_limit {
             return Err(EconomyError::TrainingQueueFull);
         }
-        let baseline = self.research_baseline(player, tech);
-        let meets_requirement = baseline.requirement.map_or_else(
-            || self.requirement_met(player, requires),
-            |requires| {
-                let researched = self
-                    .player_economy(player)
-                    .map_or(0, |state| state.researched);
-                (researched & requires.technologies).count_ones() >= u32::from(requires.required)
-            },
-        );
-        if !meets_requirement
-            || (matches!(requires, TechRequirement::BuildingKinds { .. })
-                && !self.requirement_met(player, requires))
-        {
+        if !self.research_requirement_met(player, requires, baseline.requirement) {
             return Err(EconomyError::TechRequirementMissing);
         }
-        let need = baseline.cost;
+        let researched = self
+            .player_economy(player)
+            .map_or(0, |state| state.researched);
+        let need = profile.map_or(baseline.cost, |rules| {
+            rules
+                .prices()
+                .research_price(tech, researched, baseline.cost)
+        });
         let paid = UnitCost {
             food: need.food,
             wood: need.wood,
@@ -129,10 +122,15 @@ impl GameWorld {
             stone: need.stone,
         };
         let total_ticks = u64::from(self.config.tick_hz) * u64::from(baseline.seconds);
-        let total_ticks = crate::civilisation::scale_creation_time(
-            total_ticks,
-            self.team_creation_factor(player, crate::civilisation::CreationTarget::Site(site.kind)),
-        );
+        let total_ticks = self
+            .economy
+            .team_bonuses
+            .get(&player)
+            .map_or(total_ticks, |team| {
+                team.research_ticks(tech, site.kind, total_ticks)
+            });
+        let total_ticks =
+            self.scale_personal_queue_time(player, site.kind, None, researched, total_ticks);
         self.enqueue_production(
             building,
             player,
@@ -144,6 +142,23 @@ impl GameWorld {
             EconomyError::InsufficientFood => EconomyError::InsufficientResources,
             other => other,
         })
+    }
+
+    fn research_requirement_met(
+        &self,
+        player: PlayerId,
+        generic: TechRequirement,
+        native: Option<crate::civilisation::ResearchPrerequisites>,
+    ) -> bool {
+        if let Some(native) = native {
+            native.met(
+                self.player_economy(player)
+                    .map_or(0, |state| state.researched),
+            ) && (!matches!(generic, TechRequirement::BuildingKinds { .. })
+                || self.requirement_met(player, generic))
+        } else {
+            self.requirement_met(player, generic)
+        }
     }
 
     fn requirement_met(&self, player: PlayerId, requirement: TechRequirement) -> bool {

@@ -158,7 +158,7 @@ pub(super) fn append(client: &Client, scene: &PreparedScene, units: &mut Vec<Sce
                 id: particles::scene_id(shot.id, false),
                 kind,
                 position,
-                visual: aoe_rendering::SceneUnitVisual::new(true).with_selected(false),
+                visual: aoe_rendering::SceneUnitVisual::new(true).with_effect(),
                 facing: 0,
                 elevation_meters: (scene
                     .height(position)

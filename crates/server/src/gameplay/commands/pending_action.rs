@@ -177,4 +177,10 @@ pub(super) enum PendingAction {
         body: aoe_core::MatchChatBody,
     },
     AlliedVictory(bool),
+    CivicOrder {
+        headquarters: EntityId,
+        goal: aoe_core::CivicGoal,
+        at: aoe_core::TileCoord,
+        receiver: aoe_core::CivicReceiver,
+    },
 }

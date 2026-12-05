@@ -151,7 +151,7 @@ impl NativeFrames {
                 let planes = self
                     .decode(id)?
                     .ok_or_else(|| error("Admitted native chunk disappeared"))?;
-                let pixels = pixels::compose(&planes, p, cell.owned, cell.team)?;
+                let (pixels, has_shadow) = pixels::compose(&planes, p, cell.owned, cell.team)?;
                 for (layer, pixels) in [p.page, p.page + 1].into_iter().zip(&pixels) {
                     renderer
                         .update_game_atlas(
@@ -163,6 +163,7 @@ impl NativeFrames {
                         .map_err(error)?;
                 }
                 art.resident[id as usize - 1] = Some(address(p));
+                art.set_resident_shadow(id, has_shadow);
                 changed = true;
                 uploads += 1;
                 uploaded_bytes += bytes;

@@ -14,6 +14,7 @@ use std::{
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 
 mod catalog;
+mod civic;
 mod imported;
 
 thread_local! {
@@ -88,6 +89,7 @@ pub(super) fn update(client: &Client, scale: f64) {
         v[0] = p.age as u8 as f64;
     }
     let b = super::production::selected(client);
+    civic::present(client, b);
     if let Some(b) = b {
         v[1] = b.kind as u8 as f64;
         v[2] = f64::from(b.hp);
@@ -334,6 +336,7 @@ pub(in super::super) fn preview(client: &Client, units: &mut Vec<aoe_rendering::
 // All menu controls, portraits and idle buttons enter through this callback.
 #[inline(never)]
 pub(in super::super) fn install(shared: Rc<RefCell<Client>>) -> Result<(), JsValue> {
+    civic::install(shared.clone());
     let callback = Closure::<dyn FnMut(u32, u32, u32, u32, u32)>::new(
         move |action, code, target, lots, shift| {
             let mut client = shared.borrow_mut();

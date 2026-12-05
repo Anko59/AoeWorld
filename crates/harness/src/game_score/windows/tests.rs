@@ -1,3 +1,5 @@
+mod combat_rewards;
+
 use super::service::service;
 use super::{Record, TICKS_PER_MINUTE, series, window};
 use crate::game_score::choke::ChokeTotals;

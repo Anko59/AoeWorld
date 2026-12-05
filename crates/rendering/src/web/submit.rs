@@ -33,7 +33,7 @@ impl Renderer {
         self.staging.capacity() * std::mem::size_of::<Sprite>()
             + self.layer_sort.resident_bytes()
             + self.instances.retained_bytes()
-            + self.draws.capacity() * std::mem::size_of::<(std::ops::Range<u32>, bool)>()
+            + self.draws.capacity() * std::mem::size_of::<(std::ops::Range<u32>, draw::Kind)>()
             + self.contour_draws.capacity() * std::mem::size_of::<std::ops::Range<u32>>()
     }
 
@@ -90,7 +90,24 @@ impl Renderer {
                 self.config.format,
             ));
         }
-        if self.mixed_pipeline.is_none() && self.draws.iter().any(|(_, mixed)| *mixed) {
+        if self.ground_pipeline.is_none()
+            && self
+                .draws
+                .iter()
+                .any(|(_, kind)| *kind == draw::Kind::Ground)
+        {
+            self.ground_pipeline = Some(draw::ground_pipeline(
+                &self.device,
+                &self.pipeline.get_bind_group_layout(0),
+                self.config.format,
+            ));
+        }
+        if self.mixed_pipeline.is_none()
+            && self
+                .draws
+                .iter()
+                .any(|(_, kind)| *kind == draw::Kind::Mixed)
+        {
             self.mixed_pipeline = Some(draw::pipeline(
                 &self.device,
                 &self.pipeline.get_bind_group_layout(0),
@@ -138,6 +155,7 @@ impl Renderer {
             gpu_buffer_bytes: self.instances.bytes(),
             persistent_gpu_resources: 10
                 + usize::from(self.mixed_pipeline.is_some())
+                + usize::from(self.ground_pipeline.is_some())
                 + usize::from(self.painter_pipeline.is_some())
                 + 2 * usize::from(self.occlusion.is_some()),
             atlas_pages: self._atlas.size().depth_or_array_layers as usize,

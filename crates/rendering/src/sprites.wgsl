@@ -156,7 +156,7 @@ fn sprite_vertex(vertex: u32, sprite: Sprite) -> VertexOutput {
         // Selection ellipses carry the depth of their top edge in x and of
         // their bottom edge in y, so they follow the ground under the stroke.
         var quad_depth = sprite.depths.x;
-        if (sprite.pages.w == 2u || (sprite.pages.w & 512u) != 0u) && corners[vertex].y < 0.0 {
+        if sprite.pages.w == 2u && corners[vertex].y < 0.0 {
             quad_depth = sprite.depths.y;
         }
         out.clip = vec4<f32>(
@@ -294,7 +294,6 @@ fn world_colour(in: VertexOutput) -> vec4<f32> {
             if average.a >= 0.0 { texel = average; }
         }
         if texel.a <= 0.0 { discard; }
-        if (in.pages.w & 3072u) != 0u && ((in.pages.w & 1024u) != 0u) != (texel.a < 0.7) { discard; }
         if in.color.r > 1.0 { texel.r = min(texel.r, 1.0 / in.color.r); }
         return texel * in.color;
     }

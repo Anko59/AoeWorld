@@ -5,7 +5,7 @@ use std::rc::Rc;
 /// Pixels that can represent each requested native layer during this turn.
 pub(crate) struct NativeCoverage<'a> {
     covered: Vec<u32>,
-    substitutes: &'a [(u32, u32)],
+    substitutes: &'a [(u32, u32, bool)],
     pub(crate) keep: Vec<u32>,
 }
 fn resident(art: &aoe_rendering::GameArt, id: u32) -> bool {
@@ -14,15 +14,17 @@ fn resident(art: &aoe_rendering::GameArt, id: u32) -> bool {
         .is_some_and(Option::is_some)
 }
 impl<'a> NativeCoverage<'a> {
-    pub(crate) fn new(art: &aoe_rendering::GameArt, substitutes: &'a [(u32, u32)]) -> Self {
+    pub(crate) fn new(art: &aoe_rendering::GameArt, substitutes: &'a [(u32, u32, bool)]) -> Self {
         let mut covered = Vec::new();
         let mut cold = Vec::new();
         let mut keep = Vec::new();
-        for &(requested, fallback) in substitutes {
+        for &(requested, fallback, blocks) in substitutes {
             if resident(art, fallback) {
-                covered.push(requested);
                 keep.push(fallback);
-            } else {
+                if blocks {
+                    covered.push(requested);
+                }
+            } else if blocks {
                 cold.push(requested);
             }
         }
@@ -57,10 +59,9 @@ impl<'a> NativeCoverage<'a> {
         required
             .iter()
             .all(|&id| resident(art, id) || self.covered.binary_search(&id).is_ok())
-            && self
-                .substitutes
-                .iter()
-                .all(|&(id, fallback)| resident(art, id) || resident(art, fallback))
+            && self.substitutes.iter().all(|&(id, fallback, blocks)| {
+                !blocks || resident(art, id) || resident(art, fallback)
+            })
     }
 }
 
