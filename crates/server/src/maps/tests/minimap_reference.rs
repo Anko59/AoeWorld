@@ -82,18 +82,12 @@ pub(super) fn reference(
             let mut class = classify(&point);
             let corrected_land = terrain.water == WaterKind::None
                 && terrain.water_provenance == Provenance::HistoricallyCorrected;
-            let open_water = matches!(
-                class,
-                MinimapClass::Ocean | MinimapClass::Lake | MinimapClass::River
-            );
             if geometry && class == MinimapClass::River {
                 let reach = footprint + WARP_MARGIN_TILES;
                 if !drawn_river(tile, reach) {
                     class = surrounding_class(generator, tile, reach + 2);
                     omitted_streams += 1;
                 }
-            } else if geometry && !corrected_land && !open_water && drawn_river(tile, footprint) {
-                class = MinimapClass::River;
             }
             corrected += usize::from(corrected_land);
             cliffs += usize::from(terrain.surface.is_cliff());

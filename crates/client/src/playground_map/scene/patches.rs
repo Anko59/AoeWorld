@@ -10,14 +10,19 @@ type Coordinate = (i32, i32);
 const PREPARATION_MS: f64 = 6.0;
 const MAX_PREPARATIONS: usize = 4;
 const RETAINED_BYTES: usize = 20 * 1024 * 1024;
+// Wait for the wheel to settle before upgrading drawable meshes.
+const ZOOM_SETTLE_MS: f64 = 200.0;
 
 #[derive(Default)]
 pub(in super::super::super) struct PatchCache {
     size: i32,
+    radius: i32,
+    zoomed_at: Option<f64>,
     patches: ChunkTable<Patch>,
 }
 
 struct Patch {
+    size: i32,
     tiles: Vec<SceneTerrain>,
     faces: Vec<ProjectedSurfaceTriangle>,
     foundations: Option<[[f64; 2]; 2]>,
@@ -72,6 +77,7 @@ impl Patch {
         });
         tiles.shrink_to_fit();
         Self {
+            size,
             tiles,
             faces,
             foundations: foundation_view,
@@ -89,13 +95,22 @@ impl PatchCache {
     pub(super) fn advance(&mut self, client: &Client, ahead: Camera) -> bool {
         let size = cell_size(client.camera);
         if self.size != size {
+            if self.size != 0 {
+                self.zoomed_at = Some(super::super::super::now());
+            }
             self.size = size;
-            self.patches.clear();
+            self.radius = self.radius.max(radius(size));
         }
+        let zooming = self
+            .zoomed_at
+            .is_some_and(|at| super::super::super::now() - at < ZOOM_SETTLE_MS);
+        let moving = zooming || ahead.center != client.camera.center;
         let mut jobs = Vec::new();
         for &key in client.terrain_chunks.keys() {
             let patch = self.patches.get(&key);
-            if patch.is_some_and(|p| !p.dirty) {
+            // A mesh is in world coordinates and remains drawable at any zoom.
+            // Keep one mesh per chunk and replace it only when its job completes.
+            if patch.is_some_and(|p| moving || (p.size == size && !p.dirty)) {
                 continue;
             }
             let visible = heights::patch_may_intersect(client, client.camera, key);
@@ -152,7 +167,7 @@ impl PatchCache {
     }
 
     pub(in super::super) fn chunk_arrived(&mut self, key: Coordinate) {
-        let halo = radius(self.size);
+        let halo = self.radius;
         for y in key.1 - halo..=key.1 + halo {
             for x in key.0 - halo..=key.0 + halo {
                 if let Some(patch) = self.patches.get_mut(&(x, y)) {

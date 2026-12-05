@@ -67,6 +67,8 @@ pub struct RouteCaller {
     pub failed: u64,
     pub failed_1_4ki: u64,
     pub failed_work: u64,
+    /// Work of every failed search, by `ROUTE_FAILURES`.
+    pub failed_work_by_reason: [u64; 5],
     /// By `ROUTE_FAILURES`, failures of 1 to 4 Ki work only.
     pub reasons_1_4ki: [u64; 5],
     /// By `ROUTE_CATEGORIES`, failures of 1 to 4 Ki work only.
@@ -218,6 +220,7 @@ impl RouteAttribution {
         let caller = self.callers.entry(key.clone()).or_default();
         caller.failed += 1;
         caller.failed_work += u64::from(work);
+        caller.failed_work_by_reason[reason.min(4)] += u64::from(work);
         if small {
             caller.failed_1_4ki += 1;
             caller.reasons_1_4ki[reason.min(4)] += 1;

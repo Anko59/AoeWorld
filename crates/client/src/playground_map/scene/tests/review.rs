@@ -151,6 +151,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         document,
         canvas,
         renderer,
+        scene_actor_extents: None,
         art: GameArt {
             resident: Vec::new(),
             resident_shadows: Vec::new(),
@@ -178,6 +179,7 @@ pub(super) async fn client_with_backend(scene: &PreparedScene, backend: Option<&
         connection_callbacks: None,
         connection_id: 0,
         camera: scene.camera,
+        landscape_cover: Default::default(),
         capture: Default::default(),
         config: WorldConfig::default(),
         primary: Some(id),

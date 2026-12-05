@@ -1,6 +1,7 @@
 //! One decision's view: the world, the budget and the order helpers
 //! (`ai/aoe_ai/context.py`).
 mod civilisation;
+mod enemies;
 mod land;
 mod manager;
 
@@ -128,6 +129,7 @@ pub struct Context<'a> {
     pub reserved_workers: BTreeSet<u32>,
     lines: OnceCell<Lines>,
     specialists: [OnceCell<Option<BuildingKind>>; 4],
+    enemy_buildings: OnceCell<Vec<Building>>,
 }
 
 impl<'a> Context<'a> {
@@ -176,8 +178,7 @@ impl<'a> Context<'a> {
             .filter(|b| b.kind == BuildingKind::TownCenter && b.complete)
             .map(Building::center)
             .collect();
-        // Every candidate node is measured against every Town Center: the
-        // distances are kept while the sites stay the same.
+        // Each node's distance to every Town Center is kept while the sites stay.
         let sites = (centers.clone(), home);
         if board.settlements.sites.as_ref() != Some(&sites)
             || board.settlements.distances.len() > DROPOFF_MEMO
@@ -203,8 +204,7 @@ impl<'a> Context<'a> {
             .retain(|i, target| managers.contains(i) && building_ids.contains(target));
         board.manager_settings.retain(|i, _| managers.contains(i));
         board.general_training.retain(|i, _| managers.contains(i));
-        // Recovery: until a Town Center is complete, Vassal reservations are
-        // released so the survivors can rebuild one.
+        // Until a Town Center is complete, Vassal workers are free to rebuild one.
         let recovering = centers.is_empty();
         let reserved_workers = if recovering {
             BTreeSet::new()
@@ -255,6 +255,7 @@ impl<'a> Context<'a> {
             reserved_workers,
             lines: OnceCell::new(),
             specialists: Default::default(),
+            enemy_buildings: OnceCell::new(),
         }
     }
 

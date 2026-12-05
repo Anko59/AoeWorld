@@ -149,16 +149,13 @@ Fords use the required shallow-water sheet at 85% coverage over the bank dirt (l
 shoreline shallows), including packs with optional depth
 and marsh sheets. Streams one or two tiles wide draw as one continuous band, not
 faded necks (docs/assets/landscape.md). Browser pixel tests check Canvas, WebGL2 and WebGPU.
-The minimap
-uses the same persisted lines with pixel-half-diagonal footprint discovery, so a
-sub-pixel river remains connected at strategic scale without widening its
-physical channel. It draws only channels at least 3.5 tiles wide (about 4.7 m³/s,
-the rivers the former size-scaled cutoff kept on Paris Large): narrower streams are
-real water in the game but are omitted from the raster, and a physical water sample
-with no such river nearby is drawn as the dry land it stands on. Lake and sea classes take priority at mouths. A composed
-SetLand correction also wins at the raster sample; the raw footprint cannot
-restore a river removed by that correction. Ordinary dry sample centres keep
-footprint discovery for subpixel rivers.
+The minimap and strategic view classify river water at the centre of each
+raster cell. The composed terrain determines whether that tile is wet.
+The persisted lines determine which wet river samples represent channels at
+least 3.5 tiles wide (about 4.7 m³/s). Omitted streams take their surrounding
+land's colour. Lake and sea classes take priority at mouths. Cited SetLand
+corrections and ordinary dry banks both keep their ground colour. Channels
+narrower than the sample spacing can have gaps at overview scale.
 
 Queries retain at most 64 page-local 16×16 segment indexes and 16,384 exact
 physical water kinds. Tile keys are checked on memo hits; collisions miss.

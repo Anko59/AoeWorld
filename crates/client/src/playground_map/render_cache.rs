@@ -100,6 +100,10 @@ impl<S> Default for RenderFrameCache<S> {
 }
 
 impl<S> RenderFrameCache<S> {
+    pub(crate) fn has_frame(&self) -> bool {
+        self.previous.is_some()
+    }
+
     pub(crate) fn painted_units(&self) -> &[SceneUnit] {
         self.previous.as_ref().map_or(&[], |frame| &frame.units)
     }

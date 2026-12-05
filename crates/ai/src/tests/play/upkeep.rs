@@ -96,3 +96,24 @@ fn a_large_idle_reserve_delays_recruitment_during_peacetime() {
     assert!(recruits(marching).iter().any(|(id, _)| *id == 600));
     assert!(!recruits(units).iter().any(|(id, _)| *id == 600));
 }
+
+#[test]
+fn farmers_sent_in_one_decision_read_the_buildings_from_the_view_once() {
+    let (units, mut buildings) = base(6);
+    for (id, x) in [(700, 56), (701, 59), (702, 62)] {
+        buildings.push(building(id, BuildingKind::Farm, (x, 50)));
+    }
+    let mut world = FakeWorld::new(units, buildings);
+    world.economy = Some(eco(50, 300, 100, 6, 30));
+    let (_, orders) = with_context(
+        &world,
+        &[],
+        &mut Blackboard::default(),
+        &Config::default(),
+        |ctx| {
+            crate::play::economy::work(ctx).unwrap();
+        },
+    );
+    assert!(farms(&orders).len() >= 2, "{:?}", orders.orders);
+    assert_eq!(world.building_reads.get(), 1);
+}
