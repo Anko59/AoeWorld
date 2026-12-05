@@ -52,6 +52,64 @@ fn prepared_navigation_keeps_only_pinned_collision_without_resource_amounts() {
 }
 
 #[test]
+fn a_portal_search_pins_the_same_ground_before_or_after_another_search_refreshes() {
+    let generator = flat_terrain_with_water_wall(128, -1, -1);
+    let mut ground = ResourceOverlay::default();
+    generator.prepare_navigation(&ground, &|| false).unwrap();
+    ground
+        .add_footprint(aoe_core::TileRect::from_xywh(40, 31, 1, 1))
+        .unwrap();
+    let origin = TileCoord::new(8, 31);
+    let goal = TileCoord::new(96, 31);
+    let run = || {
+        let mut search = incremental::Search::new(origin, goal, 64);
+        let mut remaining = 20_000;
+        assert_eq!(
+            search.poll_budgeted(&generator, &ground, &mut remaining, &|| false, &|| false),
+            Ok(None)
+        );
+        let mut hash = blake3::Hasher::new();
+        search.update_hash(&mut hash);
+        (hash.finalize(), remaining)
+    };
+
+    let first = run();
+    generator.prepare_navigation(&ground, &|| false).unwrap();
+    assert_eq!(first, run());
+}
+
+#[test]
+fn a_suspended_portal_search_uses_its_pinned_ground_for_endpoint_attachments() {
+    let generator = flat_terrain_with_water_wall(128, -1, -1);
+    let ground = ResourceOverlay::default();
+    generator.prepare_navigation(&ground, &|| false).unwrap();
+    let origin = TileCoord::new(8, 31);
+    let goal = TileCoord::new(96, 31);
+    let mut search = incremental::Search::new(origin, goal, 64);
+    assert_eq!(
+        search.poll_overlay(&generator, &ground, &mut 1, &|| false),
+        Ok(None)
+    );
+    let mut changed = ground.clone();
+    changed
+        .add_footprint(aoe_core::TileRect::from_xywh(goal.x, goal.y, 1, 1))
+        .unwrap();
+    generator.prepare_navigation(&changed, &|| false).unwrap();
+
+    let result = (0..8)
+        .find_map(|_| {
+            search
+                .poll_overlay(&generator, &changed, &mut 65_536, &|| false)
+                .unwrap()
+        })
+        .expect("the small route finishes");
+    assert!(
+        matches!(result, HierarchicalOutcome::Path { .. }),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn chunk_preparation_cost_breakdown() {
     let cold = MapChunkGenerator::new([7; 32], 7, 64);
     let probes = std::cell::Cell::new(0);

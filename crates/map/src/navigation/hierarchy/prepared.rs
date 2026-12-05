@@ -122,10 +122,7 @@ impl Atlas {
 }
 
 impl MapChunkGenerator {
-    pub(crate) fn has_prepared_navigation(&self, overlay: &ResourceOverlay) -> bool {
-        self.prepared_navigation(overlay).is_some()
-    }
-
+    #[cfg(test)]
     pub(super) fn prepared_navigation(&self, overlay: &ResourceOverlay) -> Option<Arc<Atlas>> {
         self.portal_cache()
             .lock()
@@ -142,11 +139,48 @@ impl MapChunkGenerator {
         overlay: &ResourceOverlay,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<()> {
+        self.navigation_atlas(overlay, cancelled, true).map(drop)
+    }
+
+    pub(crate) fn refresh_navigation(
+        &self,
+        overlay: &ResourceOverlay,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool> {
+        Ok(self.refresh_navigation_atlas(overlay, cancelled)?.is_some())
+    }
+
+    pub(super) fn refresh_navigation_atlas(
+        &self,
+        overlay: &ResourceOverlay,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Option<Arc<Atlas>>> {
+        self.navigation_atlas(overlay, cancelled, false)
+    }
+
+    /// Return the exact view under the same lock that publishes it. A search
+    /// due to start after ground changed must keep its atlas whichever worker
+    /// is first to refresh the shared slot.
+    fn navigation_atlas(
+        &self,
+        overlay: &ResourceOverlay,
+        cancelled: &dyn Fn() -> bool,
+        initialize: bool,
+    ) -> Result<Option<Arc<Atlas>>> {
         if cancelled() {
             return Err(EnvironmentPageError::Cancelled);
         }
-        if self.has_prepared_navigation(overlay) {
-            return Ok(());
+        let mut cache = self
+            .portal_cache()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(atlas) = &cache.prepared
+            && atlas.stamp() == overlay.navigation_stamp()
+        {
+            return Ok(Some(Arc::clone(atlas)));
+        }
+        if cache.prepared.is_none() && !initialize {
+            return Ok(None);
         }
         let side = self.navigation_chunk_side();
         if side <= 0 {
@@ -157,26 +191,8 @@ impl MapChunkGenerator {
             overlay: overlay.navigation_snapshot(),
             destinations: Mutex::default(),
         });
-        if let Ok(mut cache) = self.portal_cache().lock() {
-            cache.prepared = Some(atlas);
-        }
-        Ok(())
-    }
-
-    pub(crate) fn refresh_navigation(
-        &self,
-        overlay: &ResourceOverlay,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<bool> {
-        let present = self
-            .portal_cache()
-            .lock()
-            .ok()
-            .is_some_and(|cache| cache.prepared.is_some());
-        if present {
-            self.prepare_navigation(overlay, cancelled)?;
-        }
-        Ok(present)
+        cache.prepared = Some(Arc::clone(&atlas));
+        Ok(Some(atlas))
     }
 
     pub(crate) fn navigation_resolution(
@@ -186,17 +202,8 @@ impl MapChunkGenerator {
         destination: TileCoord,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<Resolution>> {
-        if self
-            .portal_cache()
-            .lock()
-            .ok()
-            .is_none_or(|cache| cache.prepared.is_none())
-        {
-            return Ok(None);
-        }
-        self.prepare_navigation(overlay, cancelled)?;
         Ok(self
-            .prepared_navigation(overlay)
+            .refresh_navigation_atlas(overlay, cancelled)?
             .map(|atlas| Resolution::new(atlas, origin, destination)))
     }
 
@@ -211,18 +218,10 @@ impl MapChunkGenerator {
         destination: TileCoord,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<TileCoord>> {
-        if self
-            .portal_cache()
-            .lock()
-            .ok()
-            .is_none_or(|cache| cache.prepared.is_none())
-        {
-            return Ok(None);
-        }
-        self.prepare_navigation(overlay, cancelled)?;
-        self.prepared_navigation(overlay).map_or(Ok(None), |atlas| {
-            atlas.nearest(self, origin, destination, cancelled)
-        })
+        self.refresh_navigation_atlas(overlay, cancelled)?
+            .map_or(Ok(None), |atlas| {
+                atlas.nearest(self, origin, destination, cancelled)
+            })
     }
 }
 

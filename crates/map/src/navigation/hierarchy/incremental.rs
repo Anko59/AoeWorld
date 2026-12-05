@@ -119,11 +119,13 @@ impl Search {
     ) -> Result<Option<HierarchicalOutcome>> {
         let _span = generator.measure_navigation(crate::NavigationPhase::Hierarchy);
         if !self.atlas_checked {
-            self.atlas = generator.prepared_navigation(overlay);
+            self.atlas = generator.refresh_navigation_atlas(overlay, cancelled)?;
             self.atlas_checked = true;
         }
-        let mut ground = Ground::new(generator, overlay, cancelled);
-        ground.atlas = self.atlas.clone();
+        // Endpoint attachments and the portal graph must read the same ground.
+        let atlas = self.atlas.clone();
+        let ground_overlay = atlas.as_deref().map_or(overlay, prepared::Atlas::overlay);
+        let ground = Ground::new(generator, ground_overlay, cancelled);
         loop {
             if cancelled() {
                 return Err(EnvironmentPageError::Cancelled);
