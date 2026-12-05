@@ -172,6 +172,26 @@ impl GameWorld {
             })
             .collect()
     }
+
+    /// Post-tick routing progress, for the units currently retaining a search.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn unit_route_diagnostics(&self) -> Vec<(u32, String)> {
+        self.units
+            .iter()
+            .filter_map(|unit| {
+                let planner = unit.planner.as_ref()?;
+                let state = unit.state;
+                let tile = state.position.tile_floor();
+                let caller = unit.route_caller.map(|at| (at.file(), at.line()));
+                let detail = format!(
+                    "{:?} seat {} at ({},{}), {:?}, moving {}, planning {}, issuer {:?}, caller {caller:?}, {}",
+                    state.kind, state.player.0, tile.x, tile.y, state.task, state.moving,
+                    state.planning, unit.route_issuer, planner.replay_progress()
+                );
+                Some((state.id.0, detail))
+            })
+            .collect()
+    }
 }
 
 impl GameWorld {

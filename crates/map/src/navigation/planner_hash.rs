@@ -12,6 +12,71 @@ fn environment_error_tag(error: EnvironmentPageError) -> u8 {
 }
 
 impl RoutePlanner {
+    /// State of a retained search for diagnosis. Canonical encoding is separate.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn replay_progress(&self) -> String {
+        use std::fmt::Write as _;
+
+        let Self {
+            origin,
+            destination,
+            resolved_destination,
+            leg_origin,
+            work,
+            leg_work,
+            expansions,
+            validation_step,
+            pocket_checked,
+            guidance_checked,
+            route_cursor,
+            ..
+        } = self;
+        let mut detail = format!(
+            "({},{}) -> ({},{}), leg ({},{}), work {work}/{leg_work}, expansions {expansions}, validation {validation_step}, pocket checked {pocket_checked}, guidance checked {guidance_checked}, cursor {route_cursor}",
+            origin.x, origin.y, destination.x, destination.y, leg_origin.x, leg_origin.y
+        );
+        if let Some(target) = resolved_destination {
+            let _ = write!(detail, ", resolved ({},{})", target.x, target.y);
+        }
+        if let Some(proof) = &self.region_proof {
+            let _ = write!(detail, ", region {:?}", proof.reachable);
+        }
+        if let Some(search) = &self.hierarchy {
+            let (phase, credit, cost, pops, pending, chunks) = search.replay_progress();
+            let _ = write!(
+                detail,
+                ", portal phase {phase} credit {credit}/{cost} pops {pops} preparing {pending:?} chunks {chunks}"
+            );
+        }
+        if let Some(search) = &self.resolution {
+            let (phase, credit, cost, spent, chunks) = search.replay_progress();
+            let _ = write!(
+                detail,
+                ", component phase {phase} credit {credit}/{cost} work {spent} chunks {chunks}"
+            );
+        }
+        if let Some(pocket) = &self.pocket {
+            let _ = write!(detail, ", pocket entries {}", pocket.retained_entries());
+        }
+        if let Some(search) = &self.search {
+            let _ = write!(
+                detail,
+                ", local open {} records {} active {:?}",
+                search.open.len(),
+                search.records.len(),
+                search.active
+            );
+        }
+        if let Some(state) = &self.reconstruction {
+            let _ = write!(
+                detail,
+                ", reconstruct at ({},{})",
+                state.current.x, state.current.y
+            );
+        }
+        detail
+    }
+
     pub fn update_hash(&self, hash: &mut blake3::Hasher) {
         hash.update(&self.origin.x.to_le_bytes());
         hash.update(&self.origin.y.to_le_bytes());
