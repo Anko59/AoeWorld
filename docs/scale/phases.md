@@ -68,3 +68,12 @@ step 12b):
 - **Every day on `dev`**, by the daily full run of `ci.yml` (04:13 UTC), which
   sets `AOE_COUNT_STAGES=early,middle,late`: every stage of the newest list,
   counted by phase, in its stage jobs' outcome on the run page.
+
+## Function profile
+
+The same counted play provides the function profile for #1109 step 13. In each
+requested stage job's run summary, each counted window lists up to 15 functions
+from the tested revision with their source files and instructions per tick.
+Ranks use the same library-cost folding across all Callgrind threads as the
+phase totals. The profile uses the stage's existing line-table build and
+counted play.
