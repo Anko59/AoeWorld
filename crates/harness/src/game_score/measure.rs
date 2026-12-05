@@ -16,6 +16,8 @@ pub(super) struct Digest {
     pub checkpoints: Vec<(String, String)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unit_checkpoints: Vec<(u32, [u64; 6], [u32; 2])>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub route_details: Vec<(u32, String)>,
 }
 
 /// One run in one process at one worker count.
@@ -89,5 +91,6 @@ pub(super) fn digest(world: &GameWorld, diagnose: bool) -> Digest {
         buildings: world.buildings().count() as u64,
         checkpoints,
         unit_checkpoints: Vec::new(),
+        route_details: Vec::new(),
     }
 }

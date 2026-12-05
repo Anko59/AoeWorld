@@ -306,6 +306,7 @@ fn replay_digest(world: &GameWorld, hash_every: u64, ticks_left: u64) -> measure
     // preceding the suspect tick while bounding the diagnostic output.
     if hash_every == 1 && ticks_left <= 16 {
         digest.unit_checkpoints = world.unit_hash_checkpoints();
+        digest.route_details = world.unit_route_diagnostics();
     }
     digest
 }

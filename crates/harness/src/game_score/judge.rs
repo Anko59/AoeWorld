@@ -57,14 +57,18 @@ pub(super) struct Verdict {
 }
 
 /// The first position where `a` and `b` differ, or where one ends early.
-fn first_mismatch<T: PartialEq>(a: &[T], b: &[T]) -> Option<usize> {
+fn first_mismatch<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> Option<usize> {
     a.iter()
         .zip(b)
-        .position(|(x, y)| x != y)
+        .position(|(x, y)| !same(x, y))
         .or((a.len() != b.len()).then_some(a.len().min(b.len())))
 }
 
-fn what_differs(base: &Digest, other: &Digest) -> String {
+fn what_differs(
+    base: &Digest,
+    other: &Digest,
+    previous: (Option<&Digest>, Option<&Digest>),
+) -> String {
     if base.tick != other.tick {
         return format!(
             "the runs hashed different ticks ({} and {})",
@@ -89,7 +93,7 @@ fn what_differs(base: &Digest, other: &Digest) -> String {
     {
         parts.push(format!("first changed section: {section}"));
         if section.starts_with("unit block") {
-            parts.extend(unit_difference(base, other));
+            parts.extend(unit_difference(base, other, previous));
         }
     }
     if parts.is_empty() {
@@ -99,7 +103,11 @@ fn what_differs(base: &Digest, other: &Digest) -> String {
     }
 }
 
-fn unit_difference(base: &Digest, other: &Digest) -> Option<String> {
+fn unit_difference(
+    base: &Digest,
+    other: &Digest,
+    previous: (Option<&Digest>, Option<&Digest>),
+) -> Option<String> {
     const FIELDS: [&str; 6] = [
         "unit state",
         "active movement order",
@@ -116,22 +124,44 @@ fn unit_difference(base: &Digest, other: &Digest) -> Option<String> {
     if id != other_id {
         return Some(format!("unit storage order: {id} against {other_id}"));
     }
-    let index = first_mismatch(fields, other_fields)?;
+    let index = first_mismatch(fields, other_fields, |a, b| a == b)?;
     let field = FIELDS[index];
-    Some(format!(
+    let mut detail = format!(
         "unit {id}: {field} (planner: {} work, {} expansions against {} work, {} expansions)",
         planner[0], planner[1], other_planner[0], other_planner[1]
-    ))
+    );
+    if index == 4 {
+        for (label, digest) in [
+            ("before, base", previous.0),
+            ("before, other", previous.1),
+            ("after, base", Some(base)),
+            ("after, other", Some(other)),
+        ] {
+            if let Some((_, route)) =
+                digest.and_then(|d| d.route_details.iter().find(|row| row.0 == *id))
+            {
+                detail.push_str(&format!("; {label}: {route}"));
+            }
+        }
+    }
+    Some(detail)
 }
 
 pub(super) fn first_difference(base: &[Digest], other: &[Digest]) -> Option<DigestDifference> {
-    let index = first_mismatch(base, other)?;
+    let index = first_mismatch(base, other, |a, b| {
+        a.tick == b.tick && a.hash == b.hash && a.units == b.units && a.buildings == b.buildings
+    })?;
     let (a, b) = (base.get(index), other.get(index));
     let tick = a
         .map_or(u64::MAX, |d| d.tick)
         .min(b.map_or(u64::MAX, |d| d.tick));
     let what = match (a, b) {
-        (Some(a), Some(b)) => what_differs(a, b),
+        (Some(a), Some(b)) => {
+            let previous = index
+                .checked_sub(1)
+                .map_or((None, None), |index| (base.get(index), other.get(index)));
+            what_differs(a, b, previous)
+        }
         (Some(_), None) => "the other run stopped hashing earlier".to_owned(),
         _ => "the base run stopped hashing earlier".to_owned(),
     };
@@ -151,6 +181,7 @@ fn compact_digest(digest: &Digest) -> Digest {
         buildings: digest.buildings,
         checkpoints: digest.checkpoints.clone(),
         unit_checkpoints: Vec::new(),
+        route_details: Vec::new(),
     }
 }
 
@@ -160,7 +191,7 @@ fn line_tick(line: &str) -> Option<u64> {
 }
 
 pub(super) fn first_order_difference(base: &[String], other: &[String]) -> Option<OrderDifference> {
-    let index = first_mismatch(base, other)?;
+    let index = first_mismatch(base, other, |a, b| a == b)?;
     let (a, b) = (base.get(index), other.get(index));
     let tick = |line: Option<&String>| line.and_then(|line| line_tick(line));
     let tick = match (tick(a), tick(b)) {
