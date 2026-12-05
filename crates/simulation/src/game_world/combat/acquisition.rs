@@ -84,6 +84,7 @@ impl GameWorld {
             attacker.far = None;
             attacker.goal_tile = None;
             self.combat.attackers.insert(id, attacker);
+            self.wake_formation_of(target);
             self.units[index].state.attack_target = Some(target);
             if matches!(goal, Some(Goal::Building(_))) && self.units[index].order.is_some() {
                 self.index_destination(id);

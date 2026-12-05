@@ -298,6 +298,7 @@ impl GameWorld {
         self.wake_queue_exits(previous_tile);
         let tile = unit.position.tile_floor();
         if previous_tile != tile {
+            self.wake_formation_of(id);
             self.economy.gatherers.notify_walkers_at(tile);
             self.wake_queue_exits(tile);
             self.management_tile_changed(id);

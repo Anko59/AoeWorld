@@ -198,13 +198,14 @@ pub struct GameWorld {
     pub(crate) movement_scratch: movement_step::Scratch,
     pub(crate) yields: movement_step::Yields,
     pub(crate) rides: formation::Rides, // off-screen rides (`steering/ride.rs`)
+    pub(crate) ride_refusals: formation::RideRefusals,
     pub(crate) route_guides: route_scheduler::RouteGuides, // `route_scheduler/fields.rs`
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
     pub(crate) melee_traffic_clearance: Option<(EntityId, WorldPosition, bool)>,
     pub(crate) local_refinement_left: u32,
-    pub(crate) formations: BTreeMap<EntityId, formation::Group>,
+    pub(crate) formations: formation::Formations,
     pub(crate) move_queues: BTreeMap<EntityId, PlayerMoveQueue>,
     pub(crate) waypoint_order: u32,
     pub(crate) destinations: spacing::Destinations,
@@ -265,6 +266,7 @@ impl GameWorld {
             movement_scratch: Default::default(),
             yields: Default::default(),
             rides: Default::default(),
+            ride_refusals: Default::default(),
             route_guides: Default::default(),
             work_approach_clearance: None,
             melee_traffic_clearance: None,
@@ -272,7 +274,7 @@ impl GameWorld {
             local_refinement_left: 4,
             move_queues: BTreeMap::new(),
             waypoint_order: 0,
-            formations: BTreeMap::new(),
+            formations: Default::default(),
             destinations: spacing::Destinations::default(),
             planning_budget: None,
             navigation_preparation_budget: Mutex::new(crate::MAX_NAV_PREPARATIONS_PER_TICK),
@@ -402,7 +404,7 @@ impl GameWorld {
     }
 
     pub fn active_mover_count(&self) -> usize {
-        self.active_movers.len()
+        self.active_movers.len() + self.formations.waiting.len()
     }
 
     pub fn units(&self) -> impl Iterator<Item = GameUnit> + '_ {
@@ -456,6 +458,9 @@ impl GameWorld {
         let new_slot = self.chunks.push(bucket, self.units[index].state.id, owner);
         self.units[index].bucket = bucket;
         self.units[index].bucket_slot = new_slot;
+        if let Some(player) = owner {
+            self.wake_formations_by_arrival(bucket, player);
+        }
     }
 }
 

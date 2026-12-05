@@ -176,7 +176,7 @@ impl GameWorld {
         if resting.is_empty() {
             return;
         }
-        let mut groups = std::mem::take(&mut self.formations);
+        let mut groups = std::mem::take(&mut self.formations.active);
         let mut others = Vec::new();
         let mut credits = Vec::new();
         for (leader, range) in resting {
@@ -187,7 +187,7 @@ impl GameWorld {
             credits.clear();
             self.credit_rest(leader, group, &indices[range], &mut others, &mut credits);
         }
-        self.formations = groups;
+        self.formations.active = groups;
         for (index, id) in others {
             self.bank_rest(index, id, true);
         }

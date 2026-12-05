@@ -329,6 +329,7 @@ impl GameWorld {
                         .filter_map(|t| aoe_core::WorldPosition::from_tile_center(t).ok())
                         .collect();
                     self.units[index].fast_route_tried = false;
+                    self.wake_parked_formation(id);
                     // A certified nearest endpoint still owes the order its
                     // terminal Unreachable result after this final segment.
                     if !planner.is_terminal()

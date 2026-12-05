@@ -182,6 +182,7 @@ impl GameWorld {
         let end = tiles[tiles.len() - 1];
         self.units[index].route = route;
         self.units[index].fast_route_tried = false;
+        self.wake_parked_formation(id);
         if end != target {
             self.store_planner(index, Some(super::leg_planner(end, target)));
         }

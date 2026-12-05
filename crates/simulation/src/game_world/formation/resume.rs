@@ -112,7 +112,8 @@ impl GameWorld {
     /// going and the waypoints behind that.
     pub(crate) fn formation_records(&self) -> Vec<crate::game_world::snapshot::FormationRecord> {
         self.formations
-            .values()
+            .iter()
+            .map(|(_, group)| group)
             .map(|group| crate::game_world::snapshot::FormationRecord {
                 form: group.form,
                 members: group.members.iter().map(|member| member.id).collect(),

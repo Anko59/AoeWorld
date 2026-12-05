@@ -1,6 +1,29 @@
 use super::*;
 
 #[test]
+fn ride_refusal_counts_the_carrier_waiting_for_a_route() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
+    let at = |x, y| WorldPosition::new(x * 1024, y * 1024);
+    let ids = [30, 32].map(|x| w.spawn_militia(PlayerId(0), at(x, 30)).unwrap());
+    w.set_human_seats(&[PlayerId(1)]);
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        at(130, 30),
+        false,
+        false,
+    )
+    .unwrap();
+    let leader = w.units[w.lookup[&ids[0]]].formation.unwrap();
+    w.units[w.lookup[&leader]].state.planning = true;
+    w.advance_formations(&mut Vec::new(), &mut Default::default());
+    let refusals = w.group_ride_refusals().collect::<BTreeMap<_, _>>();
+    assert_eq!(refusals["route_wait"], 1);
+    assert_eq!(refusals.values().sum::<u64>(), 1);
+}
+
+#[test]
 fn members_keep_their_targets_while_the_carrier_waits_for_a_route() {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
     let at = |x, y| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, y)).unwrap();

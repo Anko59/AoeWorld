@@ -159,6 +159,9 @@ impl GameWorld {
     /// hosts) keeps every mover stepping every tick.
     pub fn set_human_seats(&mut self, players: &[PlayerId]) {
         self.vision.human_seats = players.to_vec();
+        if players.is_empty() {
+            self.wake_parked_formations(None);
+        }
     }
 
     pub fn set_fog_disabled(&mut self, disabled: bool) {

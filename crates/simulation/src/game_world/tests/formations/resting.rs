@@ -105,11 +105,10 @@ fn an_unseen_unit_being_attacked_is_not_a_bystander() {
     );
 }
 
-/// A group whose route is done steps on the long stride when nobody sees it,
-/// but banks its walk: its members fill their slots about as soon as a
-/// watched group's do, not four times later.
+/// A group can hold its unfinished slots off screen after its route ends.
+/// Once watched, it finishes them within the ordinary march's time budget.
 #[test]
-fn an_unseen_group_past_its_route_still_fills_its_slots_in_time() {
+fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
     let fill = |watcher: Option<PlayerId>| {
         let mut w = wide_world();
         match watcher {
@@ -127,22 +126,52 @@ fn an_unseen_group_past_its_route_still_fills_its_slots_in_time() {
             })
             .collect::<Vec<_>>();
         w.prepare_navigation(&|| false).unwrap();
-        w.issue_formation_move(
-            PlayerId(0),
-            &ids,
-            Formation::Line,
-            center(46, 52),
-            false,
-            false,
-        )
-        .unwrap();
-        (1..=3000)
+        let goal = center(46, 52);
+        w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, false)
+            .unwrap();
+        let positions = |world: &GameWorld| {
+            ids.iter()
+                .map(|&id| world.unit(id).unwrap().position)
+                .collect::<Vec<_>>()
+        };
+        let (march, parked) = if let Some(player) = watcher {
+            let leader = w.units[w.lookup[&ids[0]]].formation.unwrap();
+            let march = (1..=3000)
+                .find(|_| {
+                    w.advance_movement();
+                    w.refill_route_budgets();
+                    w.units[w.lookup[&leader]].order.is_none()
+                        && w.formation_anchor(leader) == Some(goal)
+                })
+                .expect("the route finished outside the view");
+            let work = w.route_scheduler_stats().metrics.group_member_work;
+            let parked = positions(&w);
+            assert!(ids.iter().all(|id| !w.unit(*id).unwrap().moving));
+            for _ in 0..40 {
+                w.advance_movement();
+            }
+            assert_eq!(w.route_scheduler_stats().metrics.group_member_work, work);
+            assert_eq!(positions(&w), parked);
+            w.set_human_views(&[crate::HumanView {
+                player,
+                region: TileRect::from_xywh(24, 40, 35, 25),
+                unit_zoom: true,
+            }]);
+            (march, Some(parked))
+        } else {
+            (0, None)
+        };
+        let settling = (1..=3000)
             .find(|_| {
                 w.advance_movement();
                 w.refill_route_budgets();
                 ids.iter().all(|id| !w.unit(*id).unwrap().moving)
             })
-            .expect("the group came to rest")
+            .expect("the group came to rest");
+        if let Some(parked) = parked {
+            assert_ne!(positions(&w), parked);
+        }
+        march + settling
     };
     let watched = fill(None);
     let unseen = fill(Some(PlayerId(1)));
@@ -222,10 +251,18 @@ fn check_group_ride(attack_move: bool) {
         );
         let mut changed = Vec::new();
         let before = w.canonical_hash();
+        let refusals = |world: &GameWorld| {
+            world
+                .group_ride_refusals()
+                .map(|(_, total)| total)
+                .sum::<u64>()
+        };
+        let before_refusals = refusals(&w);
         assert!(
             !w.place_riding_group(leader, &mut changed),
             "placement must recheck the census after rider selection"
         );
+        assert_eq!(refusals(&w), before_refusals + 1);
         assert!(changed.is_empty(), "a refused ride must move no member");
         assert_eq!(before, w.canonical_hash(), "a refused ride is atomic");
     } else {

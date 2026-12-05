@@ -329,6 +329,8 @@ impl GameWorld {
     /// the unit (`StoredUnit::next_hit_tick`), so no order sequence can speed it up.
     pub(crate) fn begin_attack(&mut self, id: EntityId, target: EntityId) {
         self.clear_scalar_march(id);
+        self.wake_formation_of(id);
+        self.wake_formation_of(target);
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);
         self.cancel_auto_scout(id);

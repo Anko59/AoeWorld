@@ -62,13 +62,16 @@ impl GameWorld {
             unit.state.planning = true;
             unit.state.moving = true;
             self.route_metrics.attribution.group_replans += 1;
-            self.active_movers.insert(id);
+            if !self.formations.waiting.contains(id) {
+                self.active_movers.insert(id);
+            }
             return;
         }
         // A proven failure stops the carrier as before; the group stays, and
         // each member's own recovery (a detour to its slot, the General's
         // next order) takes over. Dissolving the group here stranded
         // General squads (recovery_recording_has_a_full_army...: 53 of 101).
+        self.wake_parked_formation(id);
         let target = self.units[index].order.map(|order| order.target_tile);
         self.route_metrics.attribution.group_carriers_stopped += 1;
         self.stop_route(index, error);

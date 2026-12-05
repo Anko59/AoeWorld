@@ -81,6 +81,21 @@ impl IdSet {
             .map(|id| EntityId(id as u32))
     }
 
+    /// The ids in either set, in ascending order, without visiting overlap twice.
+    pub(crate) fn union<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = EntityId> + 'a {
+        (0..self.summary.len().max(other.summary.len()))
+            .flat_map(move |block| {
+                let a = self.summary.get(block).copied().unwrap_or(0);
+                let b = other.summary.get(block).copied().unwrap_or(0);
+                bits(a | b).map(move |bit| block * 64 + bit)
+            })
+            .flat_map(move |word| {
+                let a = self.words.get(word).copied().unwrap_or(0);
+                let b = other.words.get(word).copied().unwrap_or(0);
+                bits(a | b).map(move |bit| EntityId((word * 64 + bit) as u32))
+            })
+    }
+
     /// Appends the ids in ascending order.
     pub(crate) fn extend_into(&self, out: &mut Vec<EntityId>) {
         out.reserve(self.len);

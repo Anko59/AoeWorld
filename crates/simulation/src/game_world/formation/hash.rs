@@ -11,7 +11,10 @@ impl GameWorld {
             hash.update(&p.x.to_le_bytes());
             hash.update(&p.y.to_le_bytes());
         };
-        for (id, group) in &self.formations {
+        for (id, group) in self.formations.iter() {
+            if self.formations.is_parked(id) {
+                hash.update(b"parked formation\0");
+            }
             hash.update(&id.0.to_le_bytes());
             hash.update(&[
                 group.form as u8,

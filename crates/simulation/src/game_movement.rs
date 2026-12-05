@@ -39,6 +39,7 @@ impl GameWorld {
         let holding = self.hold_transforming_movers(&mut changed);
         self.active_movers.extend_into(&mut movers);
         self.active_movers.clear();
+        self.clear_formation_route_wakes();
         let mut parked = self.park_unseen_movers(&mut movers, &mut changed);
         parked.extend(holding);
         let mover_count = movers.len();
@@ -354,6 +355,7 @@ impl GameWorld {
         for &id in &still_moving {
             self.active_movers.insert(id);
         }
+        self.keep_woken_formation_routes();
         scratch.still_moving = still_moving;
         self.advance_formations(&mut changed, &mut scratch);
         self.advance_yields(&mut changed);

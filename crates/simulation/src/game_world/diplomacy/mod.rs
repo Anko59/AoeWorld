@@ -182,6 +182,7 @@ impl GameWorld {
         }
         if stance == DiplomaticStance::Enemy && current != stance {
             self.combat.quiet.rouse_player(from);
+            self.wake_parked_formations(Some(from));
         }
         Ok(())
     }

@@ -97,6 +97,7 @@ impl GameWorld {
                     .push_back(marker);
                 self.vassal_player_override(id);
             }
+            self.wake_parked_formation(existing);
             return Ok(());
         }
         if queued
@@ -117,6 +118,7 @@ impl GameWorld {
             for &id in &ids {
                 self.vassal_player_override(id);
             }
+            self.wake_parked_formation(existing);
             return Ok(());
         }
         let origin = self.formation_origin(&ids, centroid)?;

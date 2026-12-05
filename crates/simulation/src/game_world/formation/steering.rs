@@ -5,9 +5,12 @@ use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
 mod group_ride;
+mod parking;
 mod ride;
 mod speed;
 mod stride;
+pub(crate) use group_ride::RideRefusals;
+pub(crate) use parking::Formations;
 pub(crate) use ride::Rides;
 
 /// How far a slot may drift from a member's target while its group waits for a route.
@@ -20,43 +23,32 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
         scratch: &mut crate::game_world::movement_step::Scratch,
     ) {
-        if self.formations.is_empty() {
-            return;
-        }
-        let leaders = self
-            .formations
-            .iter()
-            .filter_map(|(&id, group)| (!group.settled).then_some(id))
-            .collect::<Vec<_>>();
-        if leaders.is_empty() {
+        if self.formations.active.is_empty() {
             return;
         }
         let mut movers = Vec::new();
-        // Temporarily detach the map so no parallel task can observe another
-        // group's intermediate targets. Canonical apply order stays unchanged.
+        let leaders;
         {
-            let _span = self
-                .planning_probe
+            let probe = self.planning_probe.clone();
+            let _span = probe
                 .as_ref()
                 .and_then(|p| p.movement_span("group_prepare"));
-            // Select riders from one post-movement census before placing any.
-            // Apply due placements by leader ID, checking for contacts again
-            // before an attack-move group changes the census.
-            let mut riding = self
-                .formations
-                .iter()
-                .filter(|(leader, group)| !group.settled && self.group_rides(**leader, group))
-                .map(|(&leader, _)| leader)
-                .collect::<Vec<_>>();
+            // Parked groups leave the active map before any group or member
+            // movement work. Riders are placed only on their next due turn.
+            let mut riding = self.groups_that_ride(changed);
+            if self.formations.active.is_empty() {
+                return;
+            }
             let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS);
             riding.retain(|&leader| {
                 !(self.tick.0 + u64::from(leader.0)).is_multiple_of(turn)
                     || self.place_riding_group(leader, changed)
             });
+            leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
             let mut resting = Vec::new();
             let mut indices = Vec::new();
             let mut steering = Vec::new();
-            for (&leader, group) in &self.formations {
+            for (&leader, group) in &self.formations.active {
                 if group.settled || riding.binary_search(&leader).is_ok() {
                     continue;
                 }
@@ -68,7 +60,7 @@ impl GameWorld {
                     steering.push(leader);
                 }
             }
-            let mut groups = std::mem::take(&mut self.formations);
+            let mut groups = std::mem::take(&mut self.formations.active);
             let mut steering = steering.into_iter().peekable();
             let mut jobs = groups
                 .iter_mut()
@@ -88,7 +80,7 @@ impl GameWorld {
                         .map(|m| m.id),
                 );
             }
-            self.formations = groups;
+            self.formations.active = groups;
             self.bank_resting_groups(resting, &indices);
         }
         movers.retain(|&id| !self.park_unseen(id, true));

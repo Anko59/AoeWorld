@@ -7,8 +7,8 @@ impl GameWorld {
     /// extra subunits make the ordered-batch separation certificate strict.
     pub(crate) fn formation_step_bound(&self) -> i32 {
         self.formations
+            .active
             .values()
-            .filter(|group| !group.settled)
             .map(|group| {
                 let mut bound =
                     (u128::from(group.pace.0) * 3).div_ceil(u128::from(group.pace.1) * 2);

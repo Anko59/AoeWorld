@@ -23,7 +23,7 @@ mod slots;
 mod steering;
 pub(crate) use path::step as group_step;
 pub(crate) use resume::Resume;
-pub(crate) use steering::Rides;
+pub(crate) use steering::{Formations, RideRefusals, Rides};
 
 const FRACTION: u64 = 1 << 32;
 
@@ -163,12 +163,11 @@ impl GameWorld {
         leader: EntityId,
     ) -> Option<WorldPosition> {
         self.formations
-            .get(&leader)
+            .with_movement_goal(leader)
             .filter(|g| {
-                !g.settled
-                    && g.members
-                        .binary_search_by_key(&id, |m| m.id)
-                        .is_ok_and(|at| !g.members[at].arrived)
+                g.members
+                    .binary_search_by_key(&id, |m| m.id)
+                    .is_ok_and(|at| !g.members[at].arrived)
             })
             .map(|g| g.destination)
     }
@@ -258,6 +257,7 @@ impl GameWorld {
         let mut stopped = Vec::new();
         for (leader, mut leavers) in leaving {
             leavers.sort_unstable();
+            self.wake_parked_formation(leader);
             if let Some(mut group) = self.formations.remove(&leader) {
                 group
                     .members

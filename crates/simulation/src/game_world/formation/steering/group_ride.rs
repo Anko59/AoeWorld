@@ -15,54 +15,155 @@ pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
 const LAST_STRETCH: i64 = 24 * 1024;
 /// Clear margin around the group's bodies and landing slots, beyond a
 /// soldier's sight. The chunk census can conservatively include more ground.
-const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
+pub(super) const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
+
+/// The first failed eligibility or placement check owns the refusal. Only the
+/// movement thread writes these diagnostic counts, outside canonical state.
+#[derive(Clone, Copy)]
+#[repr(usize)]
+enum Refusal {
+    NoHuman,
+    ProbeStill,
+    MissingCarrier,
+    RouteWait,
+    RouteDone,
+    Breach,
+    Packed,
+    Forming,
+    NearEnd,
+    Enemy,
+    Detached,
+    MemberMissing,
+    WatchedOrFighting,
+    LandingWatched,
+    Deck,
+    Terrain,
+    Segment,
+    Building,
+}
+
+const NAMES: [&str; Refusal::Building as usize + 1] = [
+    "no_human",
+    "probe_still",
+    "missing_carrier",
+    "route_wait",
+    "route_done",
+    "breach",
+    "packed",
+    "forming",
+    "near_end",
+    "enemy",
+    "detached",
+    "member_missing",
+    "watched_or_fighting",
+    "landing_watched",
+    "deck",
+    "terrain",
+    "segment",
+    "building",
+];
+pub(crate) type RideRefusals = [u64; NAMES.len()];
 
 impl GameWorld {
-    /// Whether the group led by `leader` rides: every member it steers is an
-    /// unseen bystander and the group is formed, in open order and far from
-    /// its end.
+    /// Cumulative counts sampled at the ends of the game-score windows.
+    pub fn group_ride_refusals(&self) -> impl Iterator<Item = (&'static str, u64)> {
+        NAMES.into_iter().zip(self.ride_refusals)
+    }
+
+    pub(super) fn groups_that_ride(&mut self, changed: &mut Vec<EntityId>) -> Vec<EntityId> {
+        let mut riding = Vec::new();
+        let mut refusals = [0; NAMES.len()];
+        let mut parked = Vec::new();
+        for (&leader, group) in &self.formations.active {
+            match self.can_group_ride(leader, group) {
+                Ok(()) => {
+                    riding.push(leader);
+                }
+                Err(reason) => {
+                    refusals[reason as usize] += 1;
+                    if matches!(reason, Refusal::RouteWait | Refusal::RouteDone) {
+                        let waiting = matches!(reason, Refusal::RouteWait);
+                        if let Some(watch) =
+                            self.group_park_watch(group, self.lookup[&leader], waiting)
+                        {
+                            parked.push((leader, watch, waiting));
+                        }
+                    }
+                }
+            }
+        }
+        for (total, count) in self.ride_refusals.iter_mut().zip(refusals) {
+            *total += count;
+        }
+        for (leader, watch, waiting) in parked {
+            self.park_formation(leader, watch, waiting, changed);
+        }
+        riding
+    }
+
+    #[cfg(test)]
     pub(crate) fn group_rides(&self, leader: EntityId, group: &Group) -> bool {
-        let Some(&index) = self.lookup.get(&leader) else {
-            return false;
-        };
-        let carrier = &self.units[index];
-        if self.vision.human_seats.is_empty()
-            || self.unwatched_still_unit(index)
-            || group.settled
-            || group.breach.is_some()
-            || group.packing_files < group.members.len()
-            || group.progress - group.form_start < group.form_distance
-            || group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width)
-            || carrier.order.is_none()
-            || carrier.state.planning
-        {
-            return false;
-        }
-        let at = carrier.state.position.tile_floor();
-        let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
-        let margin = if group.attack_move {
-            ATTACK_RIDE_CLEAR_TILES
+        !group.settled && self.can_group_ride(leader, group).is_ok()
+    }
+
+    fn can_group_ride(&self, leader: EntityId, group: &Group) -> Result<(), Refusal> {
+        let carrier = self
+            .lookup
+            .get(&leader)
+            .copied()
+            .ok_or(Refusal::MissingCarrier)?;
+        if self.vision.human_seats.is_empty() {
+            Err(Refusal::NoHuman)
+        } else if self.unwatched_still_unit(carrier) {
+            Err(Refusal::ProbeStill)
+        } else if self.units[carrier].order.is_none() {
+            Err(Refusal::RouteDone)
+        } else if self.units[carrier].state.planning {
+            Err(Refusal::RouteWait)
+        } else if group.breach.is_some() {
+            Err(Refusal::Breach)
+        } else if group.packing_files < group.members.len() {
+            Err(Refusal::Packed)
+        } else if group.progress - group.form_start < group.form_distance {
+            Err(Refusal::Forming)
+        } else if group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width) {
+            Err(Refusal::NearEnd)
         } else {
-            ATTACK_RIDE_CLEAR_TILES + group.half_width / FIXED_SUBUNITS_PER_TILE
-        };
-        let carrier_chunks = ride_chunks(bounds, margin);
-        if self.enemies_near_ride(carrier_chunks, carrier.state.player) {
-            return false;
-        }
-        for member in &group.members {
-            let Some(&index) = self.lookup.get(&member.id) else {
-                return false;
+            let at = self.units[carrier].state.position.tile_floor();
+            let player = self.units[carrier].state.player;
+            let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
+            let margin = if group.attack_move {
+                ATTACK_RIDE_CLEAR_TILES
+            } else {
+                ATTACK_RIDE_CLEAR_TILES + group.half_width / FIXED_SUBUNITS_PER_TILE
             };
-            if member.detached || !self.unseen_bystander(index) {
-                return false;
+            let carrier_chunks = ride_chunks(bounds, margin);
+            if self.enemies_near_ride(carrier_chunks, player) {
+                return Err(Refusal::Enemy);
+            }
+            for member in &group.members {
+                if member.detached {
+                    return Err(Refusal::Detached);
+                }
+                let index = self
+                    .lookup
+                    .get(&member.id)
+                    .copied()
+                    .ok_or(Refusal::MemberMissing)?;
+                if !self.unseen_bystander(index) {
+                    return Err(Refusal::WatchedOrFighting);
+                }
+                if group.attack_move {
+                    include_tile(&mut bounds, self.units[index].state.position.tile_floor());
+                }
             }
             if group.attack_move {
-                include_tile(&mut bounds, self.units[index].state.position.tile_floor());
+                let chunks = ride_chunks(bounds, margin);
+                if chunks != carrier_chunks && self.enemies_near_ride(chunks, player) {
+                    return Err(Refusal::Enemy);
+                }
             }
-        }
-        !group.attack_move || {
-            let chunks = ride_chunks(bounds, margin);
-            chunks == carrier_chunks || !self.enemies_near_ride(chunks, carrier.state.player)
+            Ok(())
         }
     }
 
@@ -73,16 +174,33 @@ impl GameWorld {
         leader: EntityId,
         changed: &mut Vec<EntityId>,
     ) -> bool {
-        let Some(group) = self.formations.get(&leader) else {
-            return false;
-        };
+        match self.try_place_riding_group(leader, changed) {
+            Ok(()) => true,
+            Err(reason) => {
+                self.ride_refusals[reason as usize] += 1;
+                false
+            }
+        }
+    }
+
+    fn try_place_riding_group(
+        &mut self,
+        leader: EntityId,
+        changed: &mut Vec<EntityId>,
+    ) -> Result<(), Refusal> {
+        let group = self
+            .formations
+            .get(&leader)
+            .ok_or(Refusal::MissingCarrier)?;
         let anchor = group.anchor.tile_floor();
         let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
         for member in &group.members {
-            let Some(&index) = self.lookup.get(&member.id) else {
-                return false;
-            };
+            let index = self
+                .lookup
+                .get(&member.id)
+                .copied()
+                .ok_or(Refusal::MemberMissing)?;
             let unit = self.units[index].state;
             let progress = (group.progress + i64::from(member.offset.y)).clamp(0, group.path.end());
             let mut cursor = member.cursor;
@@ -90,19 +208,24 @@ impl GameWorld {
             let slot =
                 Rotation::new(heading).oriented(point, WorldPosition::new(member.offset.x, 0));
             let (from, to) = (unit.position.tile_floor(), slot.tile_floor());
-            if self.near_deck(slot)
-                || !self.body_position_clear(unit.kind, slot)
-                || !matches!(
-                    self.unit_position_step_clear(unit.kind, unit.position, slot),
-                    Ok(true)
-                )
-                || !self.building_step_clear(from, to)
-            {
-                return false;
+            if self.near_deck(slot) {
+                return Err(Refusal::Deck);
+            }
+            if !self.body_position_clear(unit.kind, slot) {
+                return Err(Refusal::Terrain);
+            }
+            if !matches!(
+                self.unit_position_step_clear(unit.kind, unit.position, slot),
+                Ok(true)
+            ) {
+                return Err(Refusal::Segment);
+            }
+            if !self.building_step_clear(from, to) {
+                return Err(Refusal::Building);
             }
             if group.attack_move {
                 if self.watched_tile(to) {
-                    return false;
+                    return Err(Refusal::LandingWatched);
                 }
                 include_tile(&mut landing, from);
                 include_tile(&mut landing, to);
@@ -117,12 +240,13 @@ impl GameWorld {
                 self.units[self.lookup[&leader]].state.player,
             )
         {
-            return false;
+            return Err(Refusal::Enemy);
         }
         let facing = group.facing;
-        let Some(group) = self.formations.get_mut(&leader) else {
-            return false;
-        };
+        let group = self
+            .formations
+            .get_mut(&leader)
+            .ok_or(Refusal::MissingCarrier)?;
         for (member, &(_, slot, progress, cursor)) in group.members.iter_mut().zip(&moves) {
             member.progress = progress;
             member.cursor = cursor;
@@ -151,7 +275,7 @@ impl GameWorld {
             }
             changed.push(after.id);
         }
-        true
+        Ok(())
     }
 
     /// Read both parts of the ordered tick's live census for these chunks.

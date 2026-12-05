@@ -72,7 +72,7 @@ impl GameWorld {
             tick: self.tick.0,
             ..RouteQueueBreakdown::default()
         };
-        for id in self.active_movers.iter() {
+        for id in self.active_movers.union(&self.formations.waiting) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };

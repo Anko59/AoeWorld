@@ -140,7 +140,7 @@ impl GameWorld {
 
     fn accept_arrivals_beside_slots(&mut self) {
         let mut accepted = Vec::new();
-        for group in self.formations.values().filter(|group| !group.settled) {
+        for group in self.formations.active.values() {
             for (at, member) in group.members.iter().enumerate() {
                 if !member.arrived
                     && !member.detached
@@ -167,8 +167,8 @@ impl GameWorld {
         let tick = self.tick.0;
         let ids = self
             .formations
+            .active
             .values()
-            .filter(|group| !group.settled)
             .flat_map(|group| group.members.iter())
             .inspect(|_| self.group_work.members(1))
             .filter(|member| {
@@ -313,7 +313,7 @@ impl GameWorld {
         // its best distance in `remaining`; at the give-up it rejoins.
         let step = self.config.reference_ticks_per_tick();
         let mut still = Vec::new();
-        for (&leader, group) in self.formations.iter().filter(|(_, g)| !g.settled) {
+        for (&leader, group) in &self.formations.active {
             for (at, member) in group.members.iter().enumerate() {
                 let index = self.lookup[&member.id];
                 if member.detached
@@ -342,10 +342,7 @@ impl GameWorld {
             }
         }
         let mut ready = Vec::new();
-        for (&leader, group) in &self.formations {
-            if group.settled {
-                continue;
-            }
+        for (&leader, group) in &self.formations.active {
             let navigating = self.units[self.lookup[&leader]].order.is_some();
             for member in group
                 .members
