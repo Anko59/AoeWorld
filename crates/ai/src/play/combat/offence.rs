@@ -19,14 +19,14 @@ impl CombatManager {
     ) -> Option<Building> {
         let countering = raid::countering(ctx);
         let mut known: Vec<Building> = ctx
-            .world
-            .known_enemy_buildings()
-            .into_iter()
+            .enemy_buildings()
+            .iter()
             .filter(|b| {
                 b.hp > 0
                     && !ctx.board.cooling(&format!("target:{}", b.id), ctx.tick)
                     && unit.is_none_or(|u| self.available_target(ctx, u, b.id))
             })
+            .cloned()
             .collect();
         if countering {
             let owner = ctx.board.counter_owner;

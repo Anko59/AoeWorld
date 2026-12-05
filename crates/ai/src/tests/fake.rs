@@ -239,6 +239,8 @@ pub struct FakeWorld {
     pub frontier_queries: RefCell<Vec<(Tile, Tile)>>,
     /// Every `find_build_site` the world answered (`fakes.FakeWorld.sites`).
     pub sites: RefCell<Vec<(BuildingKind, Tile)>>,
+    /// How many times `known_enemy_buildings` was asked.
+    pub enemy_building_reads: std::cell::Cell<u32>,
 }
 
 impl FakeWorld {
@@ -271,6 +273,7 @@ impl FakeWorld {
             reachability_queries: RefCell::new(Vec::new()),
             frontier_queries: RefCell::new(Vec::new()),
             sites: RefCell::new(Vec::new()),
+            enemy_building_reads: std::cell::Cell::new(0),
         }
     }
 
@@ -357,6 +360,8 @@ impl View for FakeWorld {
         })
     }
     fn known_enemy_buildings(&self) -> Vec<Building> {
+        self.enemy_building_reads
+            .set(self.enemy_building_reads.get() + 1);
         self.enemy_buildings.clone()
     }
     fn town_center(&self) -> Option<Building> {

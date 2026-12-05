@@ -32,7 +32,7 @@ impl BridgeManager {
             return Ok(());
         }
         let soldier = ctx.army[0].tile();
-        let mut targets = ctx.world.known_enemy_buildings();
+        let mut targets = ctx.enemy_buildings().to_vec();
         targets.sort_by(|a, b| {
             dist(soldier, a.center())
                 .total_cmp(&dist(soldier, b.center()))
