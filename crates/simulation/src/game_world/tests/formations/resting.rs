@@ -151,3 +151,95 @@ fn an_unseen_group_past_its_route_still_fills_its_slots_in_time() {
         "unseen group rested after {unseen} ticks, watched after {watched}"
     );
 }
+
+/// A moving group nobody sees rides through empty country (issue 1370 B3),
+/// and stops riding once an enemy stands near.
+#[test]
+fn an_unseen_moving_group_rides_until_an_enemy_is_near() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    let ids = (0..20)
+        .map(|n| {
+            w.spawn_kind(
+                PlayerId(0),
+                UnitKind::Militia,
+                center(30 + n % 5, 50 + n / 5),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(230, 52),
+        false,
+        false,
+    )
+    .unwrap();
+    let rides = |w: &GameWorld| {
+        w.formations
+            .iter()
+            .any(|(&leader, group)| w.group_rides(leader, group))
+    };
+    let rode = (1..=600).any(|_| {
+        w.advance_movement();
+        w.refill_route_budgets();
+        rides(&w)
+    });
+    assert!(rode, "the unseen moving group never rode");
+    let leader = *w.formations.keys().next().unwrap();
+    let at = w.unit(leader).unwrap().position.tile_floor();
+    w.spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 6, at.y))
+        .unwrap();
+    assert!(!rides(&w), "an enemy six tiles away let the group ride on");
+}
+
+/// Riding groups play the same game at any worker count.
+#[test]
+fn riding_groups_play_the_same_game_at_any_worker_count() {
+    let play = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let mut w = wide_world();
+            w.set_human_seats(&[PlayerId(7)]);
+            for g in 0..6_i32 {
+                let ids = (0..20)
+                    .map(|n| {
+                        w.spawn_kind(
+                            PlayerId(g as u16 % 3),
+                            UnitKind::Militia,
+                            center(30 + n % 5, 20 + g * 25 + n / 5),
+                        )
+                        .unwrap()
+                    })
+                    .collect::<Vec<_>>();
+                w.prepare_navigation(&|| false).unwrap();
+                w.issue_formation_move(
+                    PlayerId(g as u16 % 3),
+                    &ids,
+                    Formation::Line,
+                    center(200, 20 + g * 25),
+                    false,
+                    g % 2 == 0,
+                )
+                .unwrap();
+            }
+            let mut hashes = Vec::new();
+            for tick in 1..=400 {
+                w.advance();
+                if tick % 50 == 0 {
+                    hashes.push(w.canonical_hash_hex());
+                }
+            }
+            hashes
+        })
+    };
+    let one = play(1);
+    assert_eq!(play(4), one);
+    assert_eq!(play(6), one);
+}
