@@ -88,3 +88,24 @@ fn near_any_answers_like_a_scan_of_every_tile() {
     }
     assert!(!near_any(&[], 30.0)((5, 5)));
 }
+
+#[test]
+fn the_closest_nodes_are_those_a_stable_sort_of_every_node_keeps() {
+    use super::fake::node;
+    use aoe_sdk::ResourceKind;
+    // A grid with many equal distances, listed in a scrambled id order.
+    let nodes: Vec<_> = (0..400_u64)
+        .map(|i| {
+            let tile = (((i * 37) % 40) as i32, ((i * 11) % 20) as i32);
+            node(1_000 - i, ResourceKind::Wood, tile)
+        })
+        .collect();
+    for (at, count) in [((20, 10), 48), ((0, 0), 48), ((5, 5), 1), ((20, 10), 500)] {
+        let mut expected = nodes.clone();
+        expected.sort_by_key(|n| dist2(n.tile(), at));
+        expected.truncate(count);
+        let ids = |list: &[crate::view::Node]| list.iter().map(|n| n.id).collect::<Vec<_>>();
+        let found = crate::play::economy::closest_nodes(&nodes, at, count);
+        assert_eq!(ids(&found), ids(&expected), "at {at:?}, {count}");
+    }
+}

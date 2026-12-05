@@ -285,6 +285,21 @@ fn gather(ctx: &mut Context<'_>, villager: &Unit, node: &Node) -> Done {
     Ok(())
 }
 
+/// The `count` nodes closest to `at`, closest first; ties keep the list's
+/// order, as a stable sort of the whole list would. Only the nearest are
+/// sorted: a late economy knows thousands of nodes of a kind.
+pub(crate) fn closest_nodes(nodes: &[Node], at: Tile, count: usize) -> Vec<Node> {
+    let mut keys: Vec<_> = (0..nodes.len())
+        .map(|i| (dist2(nodes[i].tile(), at), i))
+        .collect();
+    if keys.len() > count {
+        keys.select_nth_unstable(count - 1);
+        keys.truncate(count);
+    }
+    keys.sort_unstable();
+    keys.into_iter().map(|(_, i)| nodes[i].clone()).collect()
+}
+
 fn best_node(ctx: &mut Context<'_>, villager: &Unit, kind: ResourceKind) -> Option<Node> {
     if ctx.late_economy && (ctx.land_budget_exhausted() || !ctx.world.land_known(villager.tile())) {
         return None;
@@ -295,9 +310,7 @@ fn best_node(ctx: &mut Context<'_>, villager: &Unit, kind: ResourceKind) -> Opti
         ResourceKind::Gold | ResourceKind::Stone => cfg.ore_gather_distance,
         ResourceKind::Food => cfg.max_gather_distance,
     };
-    let mut nodes: Vec<Node> = ctx.resources(kind).to_vec();
-    nodes.sort_by_key(|n| dist2(n.tile(), villager.tile()));
-    nodes.truncate(48);
+    let nodes = closest_nodes(ctx.resources(kind), villager.tile(), 48);
     let mut scored = Vec::new();
     for node in nodes {
         if ctx.settlement_distance(node.tile()) > f64::from(reach)
