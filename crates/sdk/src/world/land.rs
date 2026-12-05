@@ -5,14 +5,36 @@ use aoe_map::{ANY_PLAYER, LandBucket, RegionChunk, Regions};
 use std::{
     cmp::Reverse,
     collections::{BinaryHeap, HashMap},
+    hash::{BuildHasherDefault, Hasher},
     sync::{Arc, Mutex},
 };
 
 mod ground;
 use ground::KnownLand;
 
+/// A tile coordinate's two halves, mixed (as `aoe_simulation`'s tile maps do).
+#[derive(Default)]
+struct TileHasher(u64);
+
+impl Hasher for TileHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.write_i32(i32::from(*byte));
+        }
+    }
+    fn write_i32(&mut self, value: i32) {
+        self.0 =
+            (self.0.rotate_left(5) ^ u64::from(value as u32)).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
 const MAX_LAND_NODES: usize = 8_192;
-type Records = HashMap<TileCoord, (u32, Option<TileCoord>)>;
+/// The search's records, read and written by tile, never iterated: its
+/// hasher decides nothing but speed (std's SipHash was a third of a search).
+type Records = HashMap<TileCoord, (u32, Option<TileCoord>), BuildHasherDefault<TileHasher>>;
 type Routes = HashMap<(TileCoord, TileCoord), Vec<TileCoord>>;
 
 #[derive(Debug)]
@@ -187,7 +209,8 @@ fn search_land(
     from: TileCoord,
     goal: TileCoord,
 ) -> Option<Vec<TileCoord>> {
-    let mut records = Records::from([(from, (0, None))]);
+    let mut records = Records::default();
+    records.insert(from, (0, None));
     let mut open = BinaryHeap::from([Reverse((
         2 * distance(from, goal),
         u32::MAX,
