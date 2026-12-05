@@ -159,6 +159,22 @@ fn research_supports_the_bonused_line_when_armies_are_equally_represented() {
 }
 
 #[test]
+fn research_budget_uses_the_discount_for_the_seats_completed_age() {
+    let mut world = town(Age::Castle, &[Tech::FeudalAge, Tech::CastleAge], &[]);
+    world.economy.as_mut().unwrap().gold = 45;
+    let mut rules = CivilisationRules::new(1);
+    rules.set_research_cost_factors([10_000, 9_500, 9_000, 8_500]);
+    set_civ(&mut world, &rules);
+    let mut board = crate::blackboard::Blackboard::default();
+    let config = crate::config::Config::default();
+    let mut seat = Recorder::default();
+    let ctx = crate::context::Context::new(&world, &[], &mut board, &config, &mut seat);
+    let price = ctx.research_price(Tech::Loom);
+    assert_eq!(price[2], 45);
+    assert!(ctx.can_afford(price));
+}
+
+#[test]
 fn researches_a_unique_technology_and_skips_an_unavailable_one() {
     let mut world = town(Age::Castle, &[Tech::Loom], &[B::Castle, B::Blacksmith]);
     let economy = world.economy.as_mut().unwrap();

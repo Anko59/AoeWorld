@@ -102,12 +102,23 @@ fractional seconds in the training queue and foundation work. Production-site
 work-rate multipliers apply to both units and technologies queued at the site.
 A queued order keeps its duration when diplomacy changes.
 
-The importer leaves out conditional commands that require an unsupported
-trigger. This includes building-annex and other hidden research dependencies,
-special unit abilities, enemy and neutral effects, and modifiers that would
-need new production or resource mechanics. Coupled work-rate and yield changes
-for Maya and Muisca are skipped together. Technologies marked as instant in the
-native tree keep their ordinary manual price when the grant is unsupported.
+Native time commands update the research recipe in DAT order. A bound
+research card with zero duration completes automatically once its age and
+supported prerequisites are met. It uses the same effects as queued research
+and occupies no production slot. A bound unit replacement can also run
+directly on an age milestone.
+
+Standard skirmishes place a Town Center for every seat. The importer can
+therefore include the DAT's match-start recipe changes that require the
+Shadow TC Annex. These include the Goth one-second Loom recipe and several
+Town Center prices and construction times. Loom keeps its native gold cost.
+
+Conditional events still need explicit gameplay support, including food
+granted for each Town Center completed. Other missing triggers include
+special unit abilities, enemy and neutral effects, and modifiers that need
+new production or resource mechanics. Coupled work-rate and yield changes
+for Maya and Muisca are skipped together. See the
+[effect inventory](de-civ-effects.md) for the remaining gaps by mechanic and civilisation.
 
 The in-process Rust AI receives the public rules of its own seat when it joins.
 It plans with native prices and prerequisites, trains Castle units, and researches

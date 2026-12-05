@@ -168,10 +168,17 @@ impl Civilisation {
         ))
     }
 
-    pub fn tech_cost(&self, tech: Tech) -> Stockpile {
-        self.rules
-            .tech(native_tech(tech))
-            .map_or_else(|| tech_cost(tech), |row| stock(row.cost))
+    pub fn tech_cost(&self, tech: Tech, researched: &[Tech]) -> Stockpile {
+        let native = native_tech(tech);
+        let base = self
+            .rules
+            .tech(native)
+            .map_or_else(|| native_stock(tech_cost(tech)), |row| row.cost);
+        stock(
+            self.rules
+                .prices()
+                .research_price(native, research_mask(researched), base),
+        )
     }
 
     pub fn technologies(&self) -> &[Technology] {

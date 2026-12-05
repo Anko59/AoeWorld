@@ -162,6 +162,23 @@ impl GameWorld {
             hash.update(&(index as u16).to_le_bytes());
             hash.update(&seat.digest);
         }
+        if !self.economy.harvest_progress.is_empty() {
+            hash.update(b"harvest progress");
+            for ((player, source), progress) in &self.economy.harvest_progress {
+                hash.update(&player.0.to_le_bytes());
+                hash.update(&[*source]);
+                progress.update_hash(&mut hash);
+            }
+        }
+        if !self.economy.combat_reward_remainders.is_empty() {
+            hash.update(b"combat reward remainders");
+            for (player, remainders) in &self.economy.combat_reward_remainders {
+                hash.update(&player.0.to_le_bytes());
+                for remainder in remainders {
+                    hash.update(&remainder.to_le_bytes());
+                }
+            }
+        }
         hash.update(&(self.planning_cursor as u64).to_le_bytes());
         self.idle_spacing.update_hash(&mut hash);
         hash.update(&(self.active_planner_count as u64).to_le_bytes());

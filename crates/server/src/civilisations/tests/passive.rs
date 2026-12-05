@@ -2,6 +2,101 @@ use super::*;
 use aoe_simulation::UnitKind;
 
 #[test]
+fn native_research_preserves_ordered_time_commands_and_free_completion() {
+    let mut civ = invented(8, "Riverfolk", true);
+    for (id, name, building) in [(14, "Horse Collar", 68), (202, "Double-Bit Axe", 562)] {
+        civ.tree.push(CivilisationTreeNode {
+            id,
+            name: name.into(),
+            kind: TreeKind::Tech,
+            available: true,
+            age: Some(2),
+            building: Some(building),
+            link: None,
+            link_kind: None,
+            trigger_tech: None,
+            node_type: None,
+        });
+        civ.research.insert(
+            id,
+            NativeResearch {
+                cost: Stockpile {
+                    food: 75,
+                    wood: 75,
+                    ..Stockpile::default()
+                },
+                locations: vec![NativeLocation {
+                    building: building as i16,
+                    seconds: 25,
+                    button: 1,
+                }],
+                prerequisites: vec![101],
+                required_count: 1,
+                commands: vec![],
+            },
+        );
+    }
+    civ.passive = vec![
+        (101, 14, 0, 0, 0.0),
+        (101, 14, 1, 0, 0.0),
+        (103, 14, -1, 0, 0.0),
+        (103, 202, -1, 2, 0.5),
+        (103, 202, -1, 1, 7.0),
+    ];
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "b".repeat(64),
+            civilisations: vec![civ],
+        },
+        std::path::PathBuf::new(),
+    )
+    .unwrap();
+    let rules = &catalog.civs[&8].1;
+    let collar = rules.tech(Tech::HorseCollar).unwrap();
+    assert_eq!(collar.cost, Stockpile::default());
+    assert_eq!(collar.seconds, 0);
+    let axe = rules.tech(Tech::DoubleBitAxe).unwrap();
+    assert_eq!(axe.cost.food, 75);
+    assert_eq!(axe.seconds, 20);
+}
+
+#[test]
+fn a_one_second_native_loom_recipe_still_requires_payment() {
+    let mut civ = invented(8, "Riverfolk", true);
+    let price = Stockpile {
+        gold: 50,
+        ..Stockpile::default()
+    };
+    civ.research.insert(
+        22,
+        NativeResearch {
+            cost: price,
+            locations: vec![NativeLocation {
+                building: 109,
+                seconds: 25,
+                button: 6,
+            }],
+            prerequisites: vec![104],
+            required_count: 1,
+            commands: vec![],
+        },
+    );
+    civ.passive = vec![(103, 22, -1, 0, 1.0)];
+
+    let catalog = Catalog::from_pack(
+        CivilisationPack {
+            dat_blake3: "b".repeat(64),
+            civilisations: vec![civ],
+        },
+        Default::default(),
+    )
+    .unwrap();
+    let loom = catalog.civs[&8].1.tech(Tech::Loom).unwrap();
+    assert_eq!((loom.seconds, loom.cost), (1, price));
+    assert!(!loom.is_automatic());
+}
+
+#[test]
 fn native_passive_effects_change_recipe_cost_live_attack_hp_and_research_availability() {
     let mut civ = invented(8, "Riverfolk", true);
     civ.tree.push(CivilisationTreeNode {
@@ -100,7 +195,7 @@ fn native_passive_effects_change_recipe_cost_live_attack_hp_and_research_availab
 }
 
 #[test]
-fn unsupported_coupled_native_effects_leave_manual_prices_and_work_rates_intact() {
+fn native_yield_and_work_rate_compose_without_changing_hidden_research_prices() {
     use aoe_core::ResourceKind;
     use aoe_simulation::{GameWorld, VILLAGE_RULES};
     let mut civ = invented(8, "Riverfolk", true);
@@ -139,10 +234,43 @@ fn unsupported_coupled_native_effects_leave_manual_prices_and_work_rates_intact(
     let mut rules = aoe_simulation::civilisation::CivilisationRules::new(8);
     civ.apply_passive_economy(&mut rules);
     world.set_civilisation_rules(player, rules).unwrap();
-    for (resource, expected_percent) in [(ResourceKind::Wood, 100), (ResourceKind::Stone, 125)] {
+    for (resource, expected_permyriad) in
+        [(ResourceKind::Wood, 10_005), (ResourceKind::Stone, 12_500)]
+    {
         let (num, den) = world.gather_rate(player, resource);
         let base = u32::from(VILLAGE_RULES.gather_hundredths_per_second[resource as usize]);
-        assert_eq!(num * 100, base * expected_percent * den);
+        assert_eq!(num * 10_000, base * expected_permyriad * den);
+    }
+}
+
+#[test]
+fn native_farm_objects_and_farmer_jobs_keep_separate_work_rates() {
+    use aoe_simulation::civilisation::GatherSource;
+
+    for (objects, factor, expected) in [
+        (vec![50, 1187], 1.05, 10_500),
+        (vec![50, 1187], 1.15, 11_500),
+        (vec![1187], 1.15, 11_500),
+        (vec![], 1.0, 10_000),
+        (vec![-1], 1.15, 11_500),
+    ] {
+        let mut civ = invented(8, "Riverfolk", true);
+        civ.passive = objects
+            .into_iter()
+            .map(|id| (5, id, if id < 0 { 49 } else { -1 }, 13, factor))
+            .chain([(5, 214, -1, 13, 1.23)])
+            .collect();
+        let catalog = Catalog::from_pack(
+            CivilisationPack {
+                dat_blake3: "b".repeat(64),
+                civilisations: vec![civ],
+            },
+            std::path::PathBuf::new(),
+        )
+        .unwrap();
+        let rules = &catalog.civs[&8].1;
+        assert_eq!(rules.farm_production_factor(), expected);
+        assert_eq!(rules.own_gather_multiplier(GatherSource::Farm), 12_300);
     }
 }
 

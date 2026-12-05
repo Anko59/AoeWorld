@@ -90,6 +90,23 @@ fn seated_prices_follow_researched_native_recipes() {
 }
 
 #[test]
+fn seated_research_prices_use_completed_ages() {
+    use crate::Tech;
+    use aoe_simulation::civilisation::CivilisationRules;
+
+    let mut native = CivilisationRules::new(1);
+    native.set_research_cost_factors([10_000, 9_500, 9_000, 8_500]);
+    let civ = rules::Civilisation::from_rules(native);
+    assert_eq!(civ.tech_cost(Tech::Loom, &[]), rules::tech_cost(Tech::Loom));
+    let researched = [Tech::FeudalAge, Tech::CastleAge];
+    assert_eq!(civ.tech_cost(Tech::Loom, &researched).gold, 45);
+    assert_eq!(
+        civ.tech_cost(Tech::ImperialAge, &researched),
+        rules::tech_cost(Tech::ImperialAge)
+    );
+}
+
+#[test]
 fn castle_blast_research_names_the_stock_unit_that_benefits() {
     use crate::{Tech, UnitKind};
     use aoe_simulation::{

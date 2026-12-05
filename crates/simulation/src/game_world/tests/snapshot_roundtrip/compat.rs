@@ -73,6 +73,15 @@ fn busy() -> GameWorld {
         },
     );
     civilisation.set_tech_available(crate::Tech::TownWatch, false);
+    civilisation.set_building_age_hp_factor(crate::BuildingKind::House, 11_000);
+    civilisation.set_building_durability(
+        crate::BuildingKind::House,
+        vec![crate::civilisation::NativeUnitEffect {
+            tech: crate::Tech::FeudalAge,
+            stat: crate::civilisation::NativeUnitStat::HitPoints,
+            change: crate::civilisation::NativeStatChange::Multiply(10_909),
+        }],
+    );
     civilisation.set_team_creation_factor(
         crate::civilisation::CreationTarget::Unit(crate::UnitKind::Villager),
         8_000,
@@ -81,6 +90,11 @@ fn busy() -> GameWorld {
         crate::civilisation::CreationTarget::Site(crate::BuildingKind::TownCenter),
         9_000,
     );
+    civilisation.set_creation_effects(
+        crate::civilisation::CreationTarget::Site(crate::BuildingKind::TownCenter),
+        vec![(None, 9_524), (Some(crate::Tech::FeudalAge), 9_545)],
+    );
+    civilisation.set_research_cost_factors([10_000, 9_500, 9_000, 8_500]);
     civilisation.set_price_effects(
         crate::civilisation::PriceTarget::Unit(crate::UnitKind::Villager),
         vec![crate::civilisation::NativePriceEffect {

@@ -24,7 +24,7 @@ pub(super) fn compile_slots(
             built_in_tech(id).is_none()
                 && civ.research.get(&id).is_some_and(|row| {
                     row.locations.iter().any(|location| {
-                        location.seconds > 0
+                        location.can_research()
                             && u16::try_from(location.building)
                                 .ok()
                                 .and_then(|id| slots.building(id))
@@ -70,7 +70,9 @@ fn is_supported_unique(
             })
     }) || (!research.commands.iter().any(|&(op, _, _, _, _)| op == 102)
         && (prices::has_target(civ, active, slots, &research.commands)
-            || has_blast_target(civ, active, slots, &research.commands))))
+            || has_blast_target(civ, active, slots, &research.commands)
+            || super::durability::has_target(civ, active, slots, &research.commands)
+            || super::throughput::has_target(civ, active, slots, &research.commands))))
 }
 
 fn has_blast_target(
@@ -125,7 +127,7 @@ pub(super) fn compile_rows(
             .locations
             .iter()
             .find_map(|location| {
-                if location.seconds <= 0 {
+                if !location.can_research() {
                     return None;
                 }
                 let site = slots.building(u16::try_from(location.building).ok()?)?;
@@ -165,4 +167,10 @@ pub(super) fn compile_rows(
         );
     }
     Ok(())
+}
+
+impl super::super::NativeLocation {
+    fn can_research(&self) -> bool {
+        self.seconds > 0 || (self.seconds == 0 && self.button > 0)
+    }
 }

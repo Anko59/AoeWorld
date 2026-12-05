@@ -90,6 +90,13 @@ impl GameWorld {
             .map_or(total_ticks, |team| {
                 team.training_ticks(kind, building.kind, total_ticks)
             });
+        let total_ticks = self.scale_personal_queue_time(
+            player,
+            building.kind,
+            Some(kind),
+            researched,
+            total_ticks,
+        );
         self.enqueue_production(
             center,
             player,

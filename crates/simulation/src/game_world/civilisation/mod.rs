@@ -8,10 +8,13 @@ mod blast;
 mod bonuses;
 pub use blast::NativeBlast;
 pub use bonuses::{CreationTarget, GatherSource};
-pub(crate) use bonuses::{TeamBonuses, scale_creation_time};
+pub(crate) use bonuses::{GATHER_SOURCES, GatherEffects, TeamBonuses, scale_creation_time};
 mod damage;
+mod durability;
 mod imported;
 mod prices;
+mod rewards;
+mod throughput;
 mod world;
 pub use damage::NativeDamage;
 pub(crate) use imported::effects::{set_unit_max_hp, value as native_stat_value};
@@ -56,6 +59,12 @@ pub struct ResearchBaseline {
     pub requirement: Option<ResearchPrerequisites>,
 }
 
+impl ResearchBaseline {
+    pub fn is_automatic(self) -> bool {
+        self.seconds == 0 && self.cost == Stockpile::default()
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct CivilisationRules {
     id: u16,
@@ -68,12 +77,15 @@ pub struct CivilisationRules {
     unavailable_techs: u128,
     unit_damage: BTreeMap<UnitKind, NativeDamage>,
     building_damage: BTreeMap<BuildingKind, NativeDamage>,
+    building_durability: BTreeMap<BuildingKind, durability::BuildingDurability>,
     imported_units: BTreeMap<UnitKind, ImportedUnit>,
     imported_buildings: BTreeMap<BuildingKind, ImportedBuilding>,
     imported_research: BTreeMap<Tech, ImportedResearch>,
     starting_scout: Option<UnitKind>,
     triggered_upgrades: Vec<TriggeredUpgrade>,
     prices: NativePrices,
+    combat_rewards: rewards::NativeCombatRewards,
+    creation_effects: BTreeMap<CreationTarget, Vec<(Option<Tech>, u32)>>,
 }
 
 impl CivilisationRules {
@@ -89,12 +101,15 @@ impl CivilisationRules {
             unavailable_techs: 0,
             unit_damage: BTreeMap::new(),
             building_damage: BTreeMap::new(),
+            building_durability: BTreeMap::new(),
             imported_units: BTreeMap::new(),
             imported_buildings: BTreeMap::new(),
             imported_research: BTreeMap::new(),
             starting_scout: None,
             triggered_upgrades: Vec::new(),
             prices: NativePrices::default(),
+            combat_rewards: rewards::NativeCombatRewards::default(),
+            creation_effects: BTreeMap::new(),
         }
     }
 
@@ -104,6 +119,10 @@ impl CivilisationRules {
 
     pub fn prices(&self) -> &NativePrices {
         &self.prices
+    }
+
+    pub fn set_research_cost_factors(&mut self, factors: [u32; 4]) {
+        self.prices.research_cost_factors = (factors != [10_000; 4]).then_some(factors);
     }
 
     pub fn set_price_effects(&mut self, target: PriceTarget, effects: Vec<NativePriceEffect>) {
@@ -312,6 +331,10 @@ impl CivilisationRules {
     fn valid(&self) -> bool {
         self.bonuses.valid(self.id)
             && self.prices.valid()
+            && self.combat_rewards.valid()
+            && self.creation_effects.values().all(|effects| {
+                effects.len() <= 128 && effects.iter().all(|&(_, factor)| factor > 0)
+            })
             && self
                 .starting_scout
                 .is_none_or(|kind| kind.is_imported() && self.unit_available(kind))
@@ -361,6 +384,20 @@ impl CivilisationRules {
             && self.building_damage.iter().all(|(&kind, damage)| {
                 (!kind.is_imported() || self.building_available(kind)) && damage.valid()
             })
+            && self.building_durability.iter().all(|(&kind, row)| {
+                (!kind.is_imported() || self.building_available(kind))
+                    && row.effects.len() <= 128
+                    && row.effects.iter().all(|effect| {
+                        matches!(
+                            effect.stat,
+                            NativeUnitStat::HitPoints | NativeUnitStat::Armour(_)
+                        ) && (self.imported_research(effect.tech).is_some()
+                            || matches!(
+                                effect.tech,
+                                Tech::FeudalAge | Tech::CastleAge | Tech::ImperialAge
+                            ))
+                    })
+            })
             && self
                 .units
                 .iter()
@@ -386,6 +423,7 @@ pub struct CivilisationError(PlayerId);
 pub(crate) struct SeatRules {
     pub(super) rules: CivilisationRules,
     pub(super) digest: [u8; 32],
+    pub(super) automatic_research: Vec<Tech>,
 }
 
 #[cfg(test)]

@@ -96,7 +96,7 @@ pub(super) fn install_catalog() {
             *tech as u8,
             &r.name,
             r.native_id,
-            r.cost,
+            mine.prices().research_price(*tech, 0, r.cost),
             false,
             [false; 2],
         );
@@ -129,6 +129,14 @@ pub(super) fn update_prices(researched: u128) {
             *kind as u8,
             own.prices()
                 .price(PriceTarget::Building(*kind), researched, building.cost),
+        );
+    }
+    for (tech, research) in &own.research {
+        append(
+            2.0,
+            *tech as u8,
+            own.prices()
+                .research_price(*tech, researched, research.cost),
         );
     }
     native_prices(&rows);
@@ -185,7 +193,10 @@ pub(super) fn update(
             } else if site.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
                 availability::Availability::QueueFull
             } else {
-                availability::cost(player.stockpile, building_ui::stock(row.cost))
+                let price = own
+                    .prices()
+                    .research_price(*tech, player.researched, row.cost);
+                availability::cost(player.stockpile, building_ui::stock(price))
             };
             actions.extend([2.0, f64::from(*tech as u8), r.number()]);
         }

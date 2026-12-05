@@ -34,7 +34,9 @@ pub(super) fn values(researched: u128) -> Vec<f64> {
     }
     for tech in &rules.techs {
         values.push(f64::from(tech.building));
-        values.extend(stock_values(building_ui::stock(tech.cost)));
+        values.extend(stock_values(building_ui::stock(
+            availability::research_price(tech, researched),
+        )));
     }
     for kind in UnitKind::ALL {
         values.extend([

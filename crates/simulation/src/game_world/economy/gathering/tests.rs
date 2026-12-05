@@ -4,6 +4,7 @@ use aoe_map::ResourceNode;
 
 use crate::game_world::tests::economy::fixture;
 
+mod conservation;
 mod facing;
 mod occupancy;
 mod repeated_orders;

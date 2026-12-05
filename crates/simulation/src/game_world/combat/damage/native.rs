@@ -17,9 +17,9 @@ pub(super) enum Weapon {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum TargetClasses {
+pub(super) enum TargetClasses<'a> {
     Unit(PlayerId, UnitKind),
-    Building(PlayerId, BuildingKind, bool),
+    Building(PlayerId, BuildingKind, bool, &'a [NativeUnitEffect], u128),
 }
 
 impl GameWorld {
@@ -28,7 +28,7 @@ impl GameWorld {
         source: PlayerId,
         target: EntityId,
         power: &HitPower,
-        victim: TargetClasses,
+        victim: TargetClasses<'_>,
         melee: i16,
         pierce: u16,
     ) -> Option<u16> {
@@ -40,32 +40,35 @@ impl GameWorld {
         };
         let (native_armour, masonry) = match victim {
             TargetClasses::Unit(player, kind) => (self.unit_damage_profile(player, kind), false),
-            TargetClasses::Building(player, kind, masonry) => {
+            TargetClasses::Building(player, kind, masonry, _, _) => {
                 (self.building_damage_profile(player, kind), masonry)
             }
         };
-        if native_attack.is_none() && native_armour.is_none() {
+        let structure_effects = match victim {
+            TargetClasses::Building(_, _, _, effects, _) => effects,
+            _ => &[],
+        };
+        if native_attack.is_none() && native_armour.is_none() && structure_effects.is_empty() {
             return None;
         }
-
         let (defence_effects, defence_research, imported_defender) = match victim {
             TargetClasses::Unit(player, kind) => {
                 let researched = self.player_economy(player).map_or(0, |p| p.researched);
                 self.damage_effects(player, kind, researched)
             }
-            _ => (&[][..], 0, false),
+            TargetClasses::Building(_, _, _, effects, researched) => (effects, researched, false),
         };
         let armour = |id| -> i32 {
+            let modified = |base| {
+                effective_class(
+                    defence_effects,
+                    NativeUnitStat::Armour(id),
+                    defence_research,
+                    base,
+                )
+            };
             let amount = if let Some(native) = native_armour {
                 let listed = native.listed_armour(id);
-                let modified = |base| {
-                    effective_class(
-                        defence_effects,
-                        NativeUnitStat::Armour(id),
-                        defence_research,
-                        base,
-                    )
-                };
                 match (id, listed) {
                     (MELEE, Some(_)) if !imported_defender => i32::from(melee),
                     (PIERCE, Some(base)) if !imported_defender => {
@@ -77,17 +80,22 @@ impl GameWorld {
             } else {
                 let generic = match victim {
                     TargetClasses::Unit(_, kind) => profiles::unit_armour(kind),
-                    TargetClasses::Building(_, kind, _) => profiles::building_armour(kind),
+                    TargetClasses::Building(_, kind, _, _, _) => profiles::building_armour(kind),
                 };
                 match id {
                     MELEE => i32::from(melee),
                     PIERCE => i32::from(pierce),
-                    _ => generic
-                        .iter()
-                        .find_map(|&(class, value)| {
-                            (id == class as i16).then_some(i32::from(value))
-                        })
-                        .unwrap_or(1_000),
+                    _ => {
+                        let base = generic
+                            .iter()
+                            .find_map(|&(class, value)| (id == class as i16).then_some(value))
+                            .unwrap_or(1_000);
+                        if structure_effects.is_empty() {
+                            i32::from(base)
+                        } else {
+                            modified(base)
+                        }
+                    }
                 }
             };
             amount + if id == BUILDING && masonry { 3 } else { 0 }
@@ -161,7 +169,7 @@ impl GameWorld {
     }
 }
 
-fn effective_class(
+pub(super) fn effective_class(
     effects: &[NativeUnitEffect],
     stat: NativeUnitStat,
     researched: u128,

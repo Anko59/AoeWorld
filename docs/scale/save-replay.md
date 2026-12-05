@@ -142,12 +142,15 @@ alias. The content-addressed compiler object cache can still be reused.
 
 ## Current save format
 
-Save envelope 56 retains the match statistics checkpoint and sealed journal
-cursor. World snapshot 62 retains each seat's recent chat and the next message
-ID, Allied Victory choices, relic winners, active allied flares, diplomatic
-notices, civilisation rules, territorial offices, Vassal settings, and delivery
-histories. It also retains the native blast research active when an in-flight
-projectile launched. The gameplay WebSocket protocol is version 45.
+Save envelope 62 retains the match statistics checkpoint and sealed journal
+cursor. World snapshot 68 stores Farm production progress along with native
+research prices, production-time effects, structure durability rules and
+per-seat harvest and combat reward balances. It retains each seat's recent
+chat and the next message ID, Allied Victory choices, relic winners, active
+allied flares, diplomatic notices, civilisation rules, territorial offices,
+Vassal settings, and delivery histories. It also retains the native blast
+research active when an in-flight projectile launched. The gameplay
+WebSocket protocol is version 45.
 
 ## Measured reference
 

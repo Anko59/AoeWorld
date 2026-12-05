@@ -298,16 +298,39 @@ impl GameWorld {
         unit: &crate::GameUnit,
         task: &super::GatherTask,
     ) -> u16 {
-        if matches!(
+        let source = task.gather_source(unit.kind);
+        let bonus = self.civilisation_gather_carry(unit.player, source);
+        let large_game = matches!(
             task.carcass_kind,
             Some(crate::AnimalKind::Deer | crate::AnimalKind::Boar)
-        ) {
-            let researched = self.player_economy(unit.player).map_or(0, |p| p.researched);
-            // DAT VMHUN/VFHUN carry 35, rather than the other professions' 10.
-            crate::game_world::research::carry_capacity(researched, 35)
-        } else {
-            self.gather_capacity(unit, task.farm.is_some())
+        );
+        if bonus == 0 && !large_game {
+            return self.gather_capacity(unit, task.farm.is_some());
         }
+        let player = unit.player;
+        if unit.kind == UnitKind::FishingShip {
+            return 15_u16.saturating_add_signed(bonus).max(1)
+                + 5 * self.fishing_ship_upgrades(player);
+        }
+        let base = if large_game {
+            35_u16
+        } else {
+            crate::VILLAGE_RULES.villager_capacity
+        };
+        let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let capacity = crate::game_world::research::carry_capacity(
+            researched,
+            base.saturating_add_signed(bonus).max(1),
+        );
+        let farm_extra = match crate::Tech::HeavyPlow.rules().effect {
+            crate::TechEffect::FarmFoodAndCarry { carry, .. }
+                if task.farm.is_some() && self.has_researched(player, crate::Tech::HeavyPlow) =>
+            {
+                carry
+            }
+            _ => 0,
+        };
+        capacity.saturating_add(farm_extra)
     }
 
     /// Fishing Lines and Gillnets: +10% gather rate and +5 carried each.

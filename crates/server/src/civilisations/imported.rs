@@ -12,11 +12,14 @@ use aoe_simulation::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+mod durability;
 pub(super) mod effects;
 mod prices;
 mod research;
+mod rewards;
 mod slots;
 mod team;
+mod throughput;
 pub(super) use slots::Slots;
 use slots::{imported_building, imported_unit};
 
@@ -55,9 +58,12 @@ impl Civilisation {
             ));
         }
         team::compile_creation(self, slots, rules);
+        rewards::compile(self, slots, rules);
         let active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
         let techs = research::compile_slots(self, &active, slots)?;
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
+        durability::compile(self, &active, slots, rules, |id| techs.get(&id).copied());
+        throughput::compile(self, &active, slots, rules, |id| techs.get(&id).copied());
         for &(kind, id) in bindings::UNITS {
             let id = bindings::unit_stats_id(kind, id);
             if let Some(unit) = self.objects.get(&id) {
@@ -151,6 +157,25 @@ impl Civilisation {
                     rules.add_triggered_upgrade(TriggeredUpgrade {
                         requirement,
                         upgrade,
+                    });
+                }
+            }
+        }
+        for (tech, commands) in [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+            .into_iter()
+            .zip(&self.age_passive)
+        {
+            for (from, to) in super::pack::upgrade_pairs(commands) {
+                if let (Some(from), Some(to)) = (slots.unit(from), slots.unit(to))
+                    && from != to
+                    && rules.unit_available(to)
+                {
+                    rules.add_triggered_upgrade(TriggeredUpgrade {
+                        requirement: ResearchPrerequisites {
+                            technologies: tech.bit(),
+                            required: 1,
+                        },
+                        upgrade: UnitUpgrade { from, to },
                     });
                 }
             }

@@ -81,18 +81,19 @@ impl GameWorld {
     }
 
     pub(crate) fn farm_food(&self, player: PlayerId) -> u16 {
-        TECH_RULES
+        let upgrades = TECH_RULES
             .iter()
             .filter(|r| self.has_researched(player, r.tech))
-            .fold(crate::BuildingKind::Farm.rules().food, |total, r| {
-                match r.effect {
-                    TechEffect::FarmFood(bonus)
-                    | TechEffect::FarmFoodAndCarry { food: bonus, .. } => {
-                        total.saturating_add(bonus)
-                    }
-                    _ => total,
+            .fold(0_u16, |total, r| match r.effect {
+                TechEffect::FarmFood(bonus) | TechEffect::FarmFoodAndCarry { food: bonus, .. } => {
+                    total.saturating_add(bonus)
                 }
-            })
+                _ => total,
+            });
+        crate::BuildingKind::Farm
+            .rules()
+            .food
+            .saturating_add(self.farm_upgrade_food(player, upgrades))
     }
 
     /// Summed villager `(hp, melee armour, pierce armour)` bonuses of every
@@ -138,6 +139,60 @@ impl GameWorld {
         tech: Tech,
         changed: &mut Vec<EntityId>,
     ) {
+        self.apply_research_completion(player, tech, changed);
+        self.grant_automatic_research(player, changed);
+    }
+
+    pub(in crate::game_world) fn grant_automatic_research(
+        &mut self,
+        player: PlayerId,
+        changed: &mut Vec<EntityId>,
+    ) {
+        while let Some(tech) = self.next_automatic_research(player) {
+            self.apply_research_completion(player, tech, changed);
+        }
+    }
+
+    fn next_automatic_research(&self, player: PlayerId) -> Option<Tech> {
+        let technologies = self.automatic_research(player);
+        if technologies.is_empty() {
+            return None;
+        }
+        let state = self.player_economy(player)?;
+        technologies.iter().copied().find(|&tech| {
+            if state.researched & tech.bit() != 0 {
+                return false;
+            }
+            let generic = tech.rules();
+            let imported = self
+                .civilisation_rules(player)
+                .and_then(|rules| rules.imported_research(tech));
+            let age = imported.map_or(generic.age, |row| row.age);
+            let requirement = imported.map_or(generic.requires, |_| super::TechRequirement::None);
+            age <= state.age
+                && self.research_requirement_met(
+                    player,
+                    requirement,
+                    self.research_baseline(player, tech).requirement,
+                )
+        })
+    }
+
+    fn apply_research_completion(
+        &mut self,
+        player: PlayerId,
+        tech: Tech,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(state) = self.economy.players.get_mut(&player) else {
+            return;
+        };
+        if state.researched & tech.bit() != 0 {
+            return;
+        }
+        state.researched |= tech.bit();
+        let researched = state.researched;
+
         // Rates and carry capacity change: dozing workers re-check.
         self.combat.quiet.clear();
         self.combat.healing.wake_all();
@@ -146,19 +201,17 @@ impl GameWorld {
             .player_buildings(player)
             .map(|b| b.id)
             .collect::<Vec<_>>();
+        let retime = self
+            .civilisation_rules(player)
+            .is_some_and(|rules| rules.changes_queue_time(tech));
         for id in sites {
             self.wake_construction(id);
             self.wake_queues(id);
+            if retime {
+                self.refresh_personal_queue_time(player, id, researched & !tech.bit(), researched);
+            }
         }
-        let Some(state) = self.economy.players.get_mut(&player) else {
-            return;
-        };
-        let previous = state.researched;
-        state.researched |= tech.bit();
-        let researched = state.researched;
-        if researched != previous {
-            self.refresh_imported_research(player, tech, researched, changed);
-        }
+        self.refresh_imported_research(player, tech, researched, changed);
         if tech.is_imported() {
             let upgrades = self
                 .civilisation_rules(player)
@@ -170,9 +223,8 @@ impl GameWorld {
                 self.upgrade_sheltered_line(player, upgrade.from, upgrade.to);
             }
             self.apply_triggered_upgrades(player, tech, changed);
-            if researched != previous {
-                self.refresh_stock_unit_effects(player, tech, changed);
-            }
+            self.refresh_stock_unit_effects(player, tech, changed);
+            self.refresh_native_building_hp(player, tech, researched);
             return;
         }
         match tech.rules().effect {
@@ -226,20 +278,28 @@ impl GameWorld {
                 if let Some(state) = self.economy.players.get_mut(&player) {
                     state.age = age;
                 }
+                self.refresh_team_bonuses(player);
                 let old_age = match age {
                     super::Age::Imperial => super::Age::Castle,
                     super::Age::Castle => super::Age::Feudal,
                     _ => super::Age::Dark,
                 };
-                let age_stats = crate::BUILDING_RULES.map(|r| {
-                    let (base, los) = self.building_age_stats(player, r.kind, age);
-                    let (_, old_los) = self.building_age_stats(player, r.kind, old_age);
+                let stats = |kind| {
+                    let (base, los) = self.building_age_stats(player, kind, age);
+                    let (_, old_los) = self.building_age_stats(player, kind, old_age);
                     (
-                        super::building_hp_from_base(r.kind, base, researched),
+                        self.building_hp_with_research(player, kind, base, researched),
                         los,
                         old_los,
                     )
-                });
+                };
+                let age_stats = crate::BUILDING_RULES.map(|row| stats(row.kind));
+                let imported_stats: std::collections::BTreeMap<_, _> = self
+                    .civilisation_rules(player)
+                    .into_iter()
+                    .flat_map(|rules| rules.imported_buildings())
+                    .map(|(kind, _)| (kind, stats(kind)))
+                    .collect();
                 for building in self
                     .economy
                     .buildings
@@ -248,17 +308,13 @@ impl GameWorld {
                 {
                     building.age = age;
                     self.vision.dirty_buildings.insert(building.id);
-                    let Some(&(hp, los, old_los)) = age_stats.get(building.kind as usize) else {
+                    let Some(&(hp, los, old_los)) = age_stats
+                        .get(building.kind as usize)
+                        .or_else(|| imported_stats.get(&building.kind))
+                    else {
                         continue;
                     };
-                    let bonus = hp.saturating_sub(building.max_hp);
-                    let earned = if building.is_complete() {
-                        bonus
-                    } else {
-                        (u64::from(bonus) * building.work_done / building.work_total.max(1)) as u16
-                    };
-                    building.hp = building.hp.saturating_add(earned).min(hp);
-                    building.max_hp = hp;
+                    super::generic_effects::refresh_hit_points(building, hp);
                     building.los = building.los.saturating_add(los.saturating_sub(old_los));
                 }
             }
@@ -289,9 +345,7 @@ impl GameWorld {
         }
         self.upgrade_garrisoned_units(player, tech);
         self.apply_triggered_upgrades(player, tech, changed);
-        if researched != previous {
-            self.refresh_stock_unit_effects(player, tech, changed);
-        }
+        self.refresh_stock_unit_effects(player, tech, changed);
         if matches!(
             tech,
             Tech::TownWatch

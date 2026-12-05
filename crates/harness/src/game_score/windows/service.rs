@@ -129,6 +129,8 @@ pub(in crate::game_score) struct Fights {
     pub kills: u64,
     /// Units and buildings lost.
     pub losses: u64,
+    /// Resources credited by death refunds and razing rewards in the window.
+    pub combat_rewards: u64,
     /// Retaliation orders issued by Rust AI seats in the window.
     pub counter_attacks: u64,
 }
@@ -470,6 +472,7 @@ pub(in crate::game_score) fn service(
             first_blow_wait_ticks: row.first_blow_wait_ticks,
             kills: grew(first.kills, last.kills),
             losses: grew(first.losses, last.losses),
+            combat_rewards: grew(first.combat_rewards, last.combat_rewards),
             counter_attacks: grew(first.counter_attacks, last.counter_attacks),
         },
         economy: Economy {

@@ -10,7 +10,7 @@ pub(super) const FARM_PRODUCTION_HUNDREDTHS: u16 = 40;
 pub(super) const FARM_STORAGE_CAPACITY: u16 = 15;
 
 mod production;
-pub(crate) use production::FarmProduction;
+pub(crate) use production::{FarmProduction, FarmProgress};
 
 impl GameWorld {
     /// Prepay one reseed at an owned completed Mill, or cancel and refund one.

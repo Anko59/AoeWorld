@@ -65,20 +65,21 @@ impl GameWorld {
         let rate = |base, source| {
             base * u64::from(self.civilisation_gather_multiplier(unit.player, source))
         };
+        let ship = |base| {
+            let percent = self.fishing_ship_percent(unit.player);
+            let factor = u64::from(
+                self.civilisation_gather_multiplier(unit.player, GatherSource::FishingShip),
+            );
+            base * percent * factor / 1_000_000
+        };
         // Fish rates use current DE naval balance, independent of land technologies.
         match (task.fish, unit.kind) {
-            (Some(aoe_map::ObjectKind::DeepFish), UnitKind::FishingShip) => {
-                416500 * self.fishing_ship_percent(unit.player) / 100
-            }
-            (Some(aoe_map::ObjectKind::ShoreFish), UnitKind::FishingShip) => {
-                238000 * self.fishing_ship_percent(unit.player) / 100
-            }
+            (Some(aoe_map::ObjectKind::DeepFish), UnitKind::FishingShip) => ship(416_500),
+            (Some(aoe_map::ObjectKind::ShoreFish), UnitKind::FishingShip) => ship(238_000),
             (Some(_), _) => rate(43, GatherSource::ShoreFish),
             // The Fish Trap rate is the Fishing Ship's DE 0.35 food/s, raised by
             // Fishing Lines and Gillnets like fish.
-            _ if task.farm.is_some() && unit.kind == UnitKind::FishingShip => {
-                350000 * self.fishing_ship_percent(unit.player) / 100
-            }
+            _ if task.farm.is_some() && unit.kind == UnitKind::FishingShip => ship(350_000),
             _ if task.farm.is_some() => rate(
                 u64::from(super::super::farm::FARMER_WORK_HUNDREDTHS),
                 GatherSource::Farm,

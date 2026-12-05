@@ -26,6 +26,17 @@ pub(super) fn compile(
     rules: &mut CivilisationRules,
     technology: impl Fn(u16) -> Option<Tech>,
 ) {
+    let mut factor = 1.0;
+    let mut factors = [0; 4];
+    for (slot, commands) in factors
+        .iter_mut()
+        .zip(std::iter::once(&civ.passive).chain(&civ.age_passive))
+    {
+        factor = research_cost_factor(commands, factor);
+        *slot = (factor * 10_000.0).round() as u32;
+    }
+    rules.set_research_cost_factors(factors);
+
     let ages = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
         .into_iter()
         .zip(&civ.age_passive);
@@ -50,6 +61,24 @@ pub(super) fn compile(
             .collect();
         rules.set_price_effects(target, effects);
     }
+}
+
+fn research_cost_factor(commands: &[NativeEffectCommand], initial: f64) -> f64 {
+    // DAT player resource 85 is the whole technology cost factor.
+    commands
+        .iter()
+        .fold(initial, |factor, &(op, id, mode, _, amount)| {
+            if id != 85 || !amount.is_finite() {
+                return factor;
+            }
+            let amount = f64::from(amount);
+            match (op, mode) {
+                (1, 0) => amount,
+                (1, 1) => factor + amount,
+                (6, _) => factor * amount,
+                _ => factor,
+            }
+        })
 }
 
 fn targets<'a>(
