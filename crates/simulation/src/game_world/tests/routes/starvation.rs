@@ -258,3 +258,17 @@ fn every_failed_search_counts_its_work_by_reason_for_its_caller() {
     let caller = attribution.callers.values().next().unwrap();
     assert_eq!(caller.failed_work_by_reason, [2_000, 0, 50_000, 0, 0]);
 }
+
+/// A contact order into sealed ground from beyond the near range is refused
+/// when issued, as a near one is: no search floods the region to find out.
+#[test]
+fn a_far_contact_order_into_sealed_ground_is_refused_when_issued() {
+    let mut world = sealed_near_world();
+    let id = world
+        .spawn_unit(PlayerId(3), tile_position(CX - 100, CY))
+        .unwrap();
+    assert_eq!(
+        world.issue_task_move(id, tile_position(CX, CY)),
+        Err(GameWorldError::Unreachable)
+    );
+}

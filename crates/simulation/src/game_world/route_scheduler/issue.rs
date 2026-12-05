@@ -121,9 +121,10 @@ impl GameWorld {
         if kind.is_naval() {
             return self.naval_route_disconnected(planner.origin(), planner.destination());
         }
-        !super::far_route(planner.origin(), planner.destination())
-            && aoe_map::LandBucket::for_radius(kind.collision_radius())
-                .is_some_and(|bucket| self.near_route_disconnected(player, bucket, planner))
+        // At any distance: the proof floods from both ends and stops at its
+        // bound, so a sealed goal is refused here for the price of its pocket.
+        aoe_map::LandBucket::for_radius(kind.collision_radius())
+            .is_some_and(|bucket| self.near_route_disconnected(player, bucket, planner))
     }
 
     pub(crate) fn next_map_route(
