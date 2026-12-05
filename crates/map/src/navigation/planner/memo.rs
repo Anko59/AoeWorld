@@ -9,7 +9,11 @@ use crate::{EnvironmentPageError, ResourceOverlay};
 use aoe_core::TileCoord;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::hash::BuildHasherDefault;
+use std::hash::{BuildHasherDefault, Hash};
+
+#[path = "memo/tests.rs"]
+#[cfg(test)]
+mod tests;
 
 // The persistent search records also use point lookups, never iteration to
 // decide a route. Their canonical serialization sorts keys separately.
@@ -35,22 +39,21 @@ impl<'a> MemoTerrain<'a> {
         Self {
             inner,
             overlay,
-            // A leg search probes a few hundred tiles: start the maps at that
-            // size instead of rehashing through every power of two.
-            walkable: RefCell::new(Map::with_capacity_and_hasher(
-                MEMO_START,
-                Default::default(),
-            )),
-            edges: RefCell::new(Map::with_capacity_and_hasher(
-                4 * MEMO_START,
-                Default::default(),
-            )),
-            costs: RefCell::new(Map::with_capacity_and_hasher(
-                MEMO_START,
-                Default::default(),
-            )),
+            walkable: RefCell::default(),
+            edges: RefCell::default(),
+            costs: RefCell::default(),
         }
     }
+}
+
+fn remember<K: Eq + Hash, V>(table: &RefCell<Map<K, V>>, capacity: usize, key: K, value: V) {
+    let mut table = table.borrow_mut();
+    // Short polls often never consult a table. Reserve the usual working
+    // capacity on its first answer so longer polls avoid repeated growth.
+    if table.capacity() == 0 {
+        table.reserve(capacity);
+    }
+    table.insert(key, value);
 }
 
 impl RouteTerrain for MemoTerrain<'_> {
@@ -87,7 +90,7 @@ impl RouteTerrain for MemoTerrain<'_> {
             return Ok(*known);
         }
         let walkable = self.inner.route_walkable(overlay, tile, cancelled)?;
-        self.walkable.borrow_mut().insert(tile, walkable);
+        remember(&self.walkable, MEMO_START, tile, walkable);
         Ok(walkable)
     }
 
@@ -101,7 +104,7 @@ impl RouteTerrain for MemoTerrain<'_> {
             return Ok(*known);
         }
         let clear = self.inner.route_edge_clear(from, to, cancelled)?;
-        self.edges.borrow_mut().insert((from, to), clear);
+        remember(&self.edges, 4 * MEMO_START, (from, to), clear);
         Ok(clear)
     }
 
@@ -117,7 +120,7 @@ impl RouteTerrain for MemoTerrain<'_> {
             return Ok(*known);
         }
         let cost = self.inner.route_step_cost(from, to, cancelled)?;
-        self.costs.borrow_mut().insert(key, cost);
+        remember(&self.costs, MEMO_START, key, cost);
         Ok(cost)
     }
 }

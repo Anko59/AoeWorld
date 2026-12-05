@@ -261,6 +261,43 @@ impl GameWorld {
         self.economy.gatherers.end_loop();
     }
 
+    fn failed_gather_approach(&mut self, index: usize, task: &mut GatherTask) -> bool {
+        let unit = self.units[index].state;
+        if task.fish.is_some()
+            && unit.kind == UnitKind::FishingShip
+            && self.units[index].last_movement_error == Some(GameWorldError::Unreachable)
+        {
+            return self.retry_fishing_approach(unit.id, task);
+        }
+        if task.farm.is_some()
+            || (task.fish.is_some() && unit.kind.is_naval())
+            || task.approach_failures >= MAX_APPROACH_FAILURES
+        {
+            return false;
+        }
+        task.approach_failures += 1;
+        if task.animal.is_some() {
+            return self.replacement_animal(unit.id, task);
+        }
+        if task.fish.is_some() {
+            return self.replacement_fish(unit.id, task);
+        }
+        let failed = task.tile;
+        if self.replacement_failed_resource(unit.id, task) {
+            self.steward_note_failed_gather(unit.id, failed, task.kind);
+            return true;
+        }
+        // A certified worksite with nearby traffic can still clear.
+        if self.gather_traffic_blocked(unit.id)
+            && self.walking_resource_reachable(unit.id, failed)
+            && self.queue_resource_approach(unit.id, failed)
+        {
+            return true;
+        }
+        self.steward_note_failed_gather(unit.id, failed, task.kind);
+        false
+    }
+
     fn gather_step(
         &mut self,
         id: EntityId,
@@ -281,6 +318,9 @@ impl GameWorld {
             }
             return self.begin_return(id, task);
         }
+        if task.phase == GatherPhase::WaitingApproach {
+            return self.retry_gather_approach(index, task);
+        }
         if self.gather_contact(index, task) {
             self.clear_planner(index);
             self.set_movement_error(index, None);
@@ -300,40 +340,15 @@ impl GameWorld {
         }
         if task.phase == GatherPhase::Approaching && self.units[index].last_movement_error.is_some()
         {
-            if task.fish.is_some()
-                && self.units[index].state.kind == UnitKind::FishingShip
-                && self.units[index].last_movement_error == Some(GameWorldError::Unreachable)
+            if self.units[index].last_movement_error == Some(GameWorldError::PathBudgetExceeded)
+                && task.farm.is_none()
+                && task.fish.is_none()
+                && task.animal.is_none()
             {
-                return self.retry_fishing_approach(id, task);
-            }
-            if task.farm.is_some()
-                || (task.fish.is_some() && self.units[index].state.kind.is_naval())
-                || task.approach_failures >= MAX_APPROACH_FAILURES
-            {
-                return false;
-            }
-            task.approach_failures += 1;
-            if task.animal.is_some() {
-                return self.replacement_animal(id, task);
-            }
-            if task.fish.is_some() {
-                return self.replacement_fish(id, task);
-            }
-            let failed = task.tile;
-            if self.replacement_failed_resource(id, task) {
-                self.steward_note_failed_gather(id, failed, task.kind);
+                self.wait_for_gather_approach(task);
                 return true;
             }
-            // A certified worksite with nearby traffic can still clear.
-            // A disconnected patch never gets the same order again.
-            if self.gather_traffic_blocked(id)
-                && self.walking_resource_reachable(id, failed)
-                && self.queue_resource_approach(id, failed)
-            {
-                return true;
-            }
-            self.steward_note_failed_gather(id, failed, task.kind);
-            return false;
+            return self.failed_gather_approach(index, task);
         }
         if task.phase == GatherPhase::Returning {
             let unit = self.units[index].state;
@@ -383,6 +398,8 @@ impl GameWorld {
         }
         if task.phase == GatherPhase::Approaching {
             task.approach_failures = 0;
+            task.approach_backoff = 0;
+            task.repick_backoff = 0;
             task.retry_tick = 0;
             task.work_position = Some(self.units[index].state.position);
         }

@@ -72,7 +72,9 @@ Items are grouped by area, with occlusion first because the owner wrote the most
 
 ### Movement, combat and economy
 
-11. **Villager pathfinding seems weaker than military** IN FLIGHT (`economy/villager-pathing`): same planner, but give-up counters, a 4-per-tick repick budget and dropped route waits hurt villagers. Owner asks whether it differs; answer from code and measure.
+11. **Villager pathfinding seems weaker than military** IN FLIGHT (`economy/villager-pathing`). Individual moves share the route planner, and work orders need exact contact.
+    Mining, logging and other land-resource jobs survive traffic and expired route waits. Each worker can retry or choose another resource on its own schedule.
+    Formation carriers can still renew their route waits.
 12. **Offensive movement still routes around enemy buildings** DONE (#1363, #1377). Attack orders should path through them (11-19 ask).
 13. **Builders no longer help nearby foundations** DONE (#1362, after #1323's 10-tile reach). "You over corrected too hard" (12-02 item 12): after a
     foundation completes, builders must join foundations close to them.

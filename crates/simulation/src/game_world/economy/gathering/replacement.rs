@@ -15,17 +15,13 @@ impl GameWorld {
                 >= AUTO_TREE_CUTTERS
     }
 
-    /// Re-pick before an obstructed approach gives up. Four searches per tick
-    /// and one attempt per worker/second bound the local flood and route work.
+    /// Re-pick before a crowded approach gives up, on the worker's own clock.
     pub(crate) fn repick_obstructed_gatherer(&mut self, id: EntityId) -> bool {
-        if self.economy.gather_repick_budget == 0 {
-            return false;
-        }
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
         if task.phase != GatherPhase::Approaching
-            || !task.crowded
+            || !(task.crowded || self.blocked_at_worksite(id, task.tile))
             || task.farm.is_some()
             || task.animal.is_some()
             || task.fish.is_some()
@@ -36,13 +32,16 @@ impl GameWorld {
         {
             return false;
         }
-        self.economy.gather_repick_budget -= 1;
         let Some(mut task) = self.economy.gatherers.remove(&id) else {
             return false;
         };
-        task.retry_tick = self.tick.0 + u64::from(self.config.tick_hz);
         let tile = task.tile;
         let changed = self.replacement_resource_in(id, &mut task, true, tile, false);
+        // Contact resets the pause, so a worker switching among crowded
+        // alternatives asks less often until it actually reaches one.
+        let backoff = task.repick_backoff;
+        task.retry_tick = self.tick.0 + (u64::from(self.config.tick_hz) << backoff);
+        task.repick_backoff = (backoff + 1).min(3);
         self.economy.gatherers.insert(id, task);
         if changed {
             self.index_destination(id);
@@ -198,6 +197,7 @@ impl GameWorld {
                 task.tile = node.tile;
                 task.fish = self.fish_object(node.id);
                 task.phase = GatherPhase::Approaching;
+                task.approach_backoff = 0;
                 task.return_target = None;
                 task.credits = 0;
                 task.retry_tick = 0;

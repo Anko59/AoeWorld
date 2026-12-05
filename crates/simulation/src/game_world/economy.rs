@@ -296,6 +296,7 @@ pub(crate) enum GatherPhase {
     Gathering,
     Returning,
     WaitingDropoff,
+    WaitingApproach,
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GatherTask {
@@ -312,6 +313,10 @@ pub(crate) struct GatherTask {
     kind: ResourceKind,
     phase: GatherPhase,
     approach_failures: u8,
+    /// Delay exponent for the next interrupted approach, reset at work contact.
+    approach_backoff: u8,
+    /// Delay exponent for the next repick that finds no alternative node.
+    repick_backoff: u8,
     /// Retain crowded-work clearance when other workers re-pick nearby nodes.
     crowded: bool,
     credits: u64,

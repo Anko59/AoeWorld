@@ -1,5 +1,5 @@
 //! Hysteresis counts obstruction until real progress, never sidestep distance.
-use crate::{GameWorld, GameWorldError, UnitTask};
+use crate::{GameWorld, GameWorldError, UnitKind, UnitTask};
 use aoe_core::WorldPosition;
 
 #[derive(Clone, Copy, Debug)]
@@ -157,15 +157,14 @@ impl GameWorld {
     /// id, instead of sweeping every candidate every tick; its own straight
     /// step is still tried every tick, so a gap that opens is taken at once.
     pub(crate) fn sidestep_due(&self, index: usize) -> bool {
-        let blocked = self.units[index].obstruction.map_or(0, |o| o.blocked);
-        // Work approaches fan out by continuous small steps, a group's
-        // detached member rejoins its files and an attacker closes on its
-        // target: all keep every round. Backing attackers off left more
-        // attack approaches waiting for routes at the end of the war replay.
+        let unit = &self.units[index];
+        let blocked = unit.obstruction.map_or(0, |o| o.blocked);
+        // Work approaches, group members and attacks need the full local fan-out.
         if blocked < 16
-            || self.units[index].formation.is_some()
-            || self.has_work_task(self.units[index].state.id)
-            || self.units[index].state.attack_target.is_some()
+            || unit.formation.is_some()
+            || unit.state.attack_target.is_some()
+            || (matches!(unit.state.kind, UnitKind::Villager | UnitKind::FishingShip)
+                && self.has_work_task(unit.state.id))
         {
             return true;
         }
@@ -272,9 +271,16 @@ impl GameWorld {
             }
         }
         self.clear_planner(index);
-        // Giving up reports the goal as unreachable for now, as on dev; an
-        // arrival beside a taken goal (`nearby`) is a success and has no error.
-        self.set_movement_error(index, (!nearby).then_some(GameWorldError::Unreachable));
+        // Physical traffic can clear. Land gatherers keep their job and wait
+        // before asking for a fresh approach.
+        let error = (!nearby).then(|| {
+            if self.land_resource_approach(index) {
+                GameWorldError::PathBudgetExceeded
+            } else {
+                GameWorldError::Unreachable
+            }
+        });
+        self.set_movement_error(index, error);
         let stored = &mut self.units[index];
         stored.order = None;
         stored.route.clear();

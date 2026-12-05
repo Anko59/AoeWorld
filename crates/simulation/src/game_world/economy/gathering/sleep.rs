@@ -117,8 +117,12 @@ impl GameWorld {
         let now = self.tick.0;
         let asleep = !self.economy.no_sleep
             && match task.sleep {
-                // Waiting for a drop-off reads nothing but the retry tick.
-                None => task.phase == GatherPhase::WaitingDropoff && now < task.retry_tick,
+                None => {
+                    matches!(
+                        task.phase,
+                        GatherPhase::WaitingDropoff | GatherPhase::WaitingApproach
+                    ) && now < task.retry_tick
+                }
                 Some(sleep) => now < sleep.until && self.sleep_holds(index, task, &sleep),
             };
         self.count_gather(Count::Visits, 1);

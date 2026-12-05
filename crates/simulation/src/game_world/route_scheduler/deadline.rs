@@ -262,7 +262,12 @@ impl GameWorld {
         remember: bool,
         changed: &mut Vec<EntityId>,
     ) {
-        if remember && let Some(order) = self.units[index].order {
+        // The gathering job already backs off on expiry. Its next attempt
+        // should be able to ask about the original work spot.
+        if remember
+            && !self.land_resource_approach(index)
+            && let Some(order) = self.units[index].order
+        {
             self.remember_unreachable(index, order.target_tile);
         }
         let group = self.end_group_of(index);

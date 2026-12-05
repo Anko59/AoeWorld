@@ -418,6 +418,12 @@ impl GameWorld {
                     UnitTask::Building
                 };
                 *working.entry(target).or_insert(0) += 1;
+                // Reaching the site is progress: reset the refusal count.
+                if attempts != 0
+                    && let Some(task) = self.economy.builders.get_mut(&id)
+                {
+                    task.attempts = 0;
+                }
                 continue;
             }
             if self.units[index].order.is_some() || self.units[index].state.planning {
