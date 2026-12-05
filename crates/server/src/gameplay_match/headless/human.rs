@@ -46,6 +46,7 @@ pub(super) struct Human {
     player: PlayerId,
     home: TileCoord,
     receiver: mpsc::Receiver<GameplayServerMessage>,
+    pub(super) watch_all: bool,
     revision: u64,
     sequence: u64,
     orders: u64,
@@ -100,6 +101,7 @@ impl Human {
             player,
             home,
             receiver,
+            watch_all: false,
             revision: 0,
             sequence: 0,
             orders: 0,
@@ -120,6 +122,21 @@ impl Human {
             gameplay
                 .subscribe(self.session, self.revision, region, true)
                 .await;
+            if self.watch_all {
+                // Widen simulation detail while keeping the camera's normal delivery and orders.
+                gameplay
+                    .human_views
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .insert(
+                        self.session,
+                        aoe_simulation::HumanView {
+                            player: self.player,
+                            region: TileRect::from_xywh(0, 0, width, height),
+                            unit_zoom: true,
+                        },
+                    );
+            }
         }
         if tick > 0 && tick % ORDERS_EVERY == 0 {
             self.order(gameplay, tick, width, height).await;

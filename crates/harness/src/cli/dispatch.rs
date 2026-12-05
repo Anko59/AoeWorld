@@ -71,6 +71,9 @@ pub(super) fn run(
         Command::BenchmarkNightlySummary { directory } => {
             game_score::stages::nightly::run_summary(&directory)?
         }
+        Command::BenchmarkReferenceData { freeze } => game_score::stages::reference::data(freeze)?,
+        Command::BenchmarkReference(options) => game_score::stages::reference::run(options)?,
+        Command::BenchmarkReferencePost => game_score::stages::reference::post()?,
         Command::BenchmarkPoolCheck => game_score::pool::check(&std::env::current_dir()?)?,
         Command::ScopeCheck { revision } => {
             gates::scopes::inspect(Path::new("."), revision.as_deref())?

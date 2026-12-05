@@ -177,6 +177,13 @@ impl HeadlessMatch {
         self.gameplay.tick().await;
     }
 
+    /// Simulate all units at watched detail for the headless reference benchmark.
+    pub async fn watch_all_units(&self) {
+        if let Some(human) = &self.human {
+            human.lock().await.watch_all = true;
+        }
+    }
+
     /// What the person received since the last call (nothing without one). A
     /// socket encodes on its own task, so call this outside the timed tick.
     pub async fn take_delivered(&self) -> Delivered {

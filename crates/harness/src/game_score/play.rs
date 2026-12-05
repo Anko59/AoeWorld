@@ -3,6 +3,7 @@
 //! world after every tick and writes its `Measurement` where the parent asked.
 use super::counters::Recorder;
 use super::measure::{self, Measurement};
+use super::plan::Unwatched;
 use super::scenarios::{self, Scenario, Start};
 use super::stages::Stored;
 use super::staging;
@@ -111,9 +112,15 @@ impl Game {
     }
 
     /// Turns the plan's probe row on (`Unwatched`).
-    async fn probe(&mut self, probe: aoe_simulation::UnwatchedProbe) {
+    async fn probe(&mut self, unwatched: Unwatched) {
+        let probe = unwatched.probe();
         match self {
-            Self::Match(game) => game.gameplay().set_unwatched_probe(probe).await,
+            Self::Match(game) => {
+                game.gameplay().set_unwatched_probe(probe).await;
+                if unwatched == Unwatched::AllWatched {
+                    game.watch_all_units().await;
+                }
+            }
             Self::Staged { world, .. } => world.set_unwatched_probe(probe),
         }
     }
@@ -185,7 +192,7 @@ impl Game {
 async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measurement, BoxError> {
     let started = Instant::now();
     let mut game = Game::start(plan, scenario).await?;
-    game.probe(plan.unwatched.probe()).await;
+    game.probe(plan.unwatched).await;
     let setup_seconds = started.elapsed().as_secs_f64();
     let tick_hz = game.look(|world| world.config().tick_hz).await;
     let mut recorder = Recorder::new(plan.seats, tick_hz);

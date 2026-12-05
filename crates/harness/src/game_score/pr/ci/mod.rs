@@ -124,7 +124,7 @@ fn code_cell(value: &str) -> String {
 }
 
 /// The tested revision's per-function costs, one table per profiled window.
-fn function_summary(report: &Value) -> String {
+pub(in crate::game_score) fn function_summary(report: &Value) -> String {
     let mut text = String::new();
     for scenario in report["scenarios"].as_array().into_iter().flatten() {
         let stage = scenario["id"].as_str().unwrap_or("stage");

@@ -10,6 +10,8 @@ pub(super) enum Unwatched {
     /// Row 1: the game as played.
     #[default]
     AsPlayed,
+    /// Row 2: simulate all units as watched.
+    AllWatched,
     /// Row 3: units no person watches do not move.
     Still,
     /// Row 4: as `still`, and the economy of land no person watches stops:
@@ -22,7 +24,7 @@ pub(super) enum Unwatched {
 impl Unwatched {
     pub(super) fn probe(self) -> aoe_simulation::UnwatchedProbe {
         match self {
-            Self::AsPlayed => aoe_simulation::UnwatchedProbe::AsPlayed,
+            Self::AsPlayed | Self::AllWatched => aoe_simulation::UnwatchedProbe::AsPlayed,
             Self::Still => aoe_simulation::UnwatchedProbe::Still,
             Self::NoEconomy => aoe_simulation::UnwatchedProbe::NoEconomy,
             Self::StillArmies => aoe_simulation::UnwatchedProbe::StillArmies,

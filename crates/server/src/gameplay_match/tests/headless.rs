@@ -126,6 +126,30 @@ async fn a_human_plan_seats_one_person_and_ais_in_the_other_slots() {
 }
 
 #[tokio::test]
+async fn watching_all_units_gives_the_staged_simulation_a_whole_map_view() {
+    let (directory, hash) = stored_package();
+    let game = HeadlessMatch::start(&HeadlessPlan {
+        human: true,
+        ..plan(&directory, &hash, 7)
+    })
+    .await
+    .expect("a headless match with a person");
+    game.watch_all_units().await;
+    game.tick().await;
+    game.gameplay()
+        .inspect_scale_world(|world| {
+            let [view] = world.human_views() else {
+                panic!("one scripted person must watch the map");
+            };
+            assert!(view.unit_zoom);
+            assert_eq!(view.region.min, aoe_core::TileCoord::new(0, 0));
+            assert_eq!(view.region.width(), world.config().width_tiles);
+            assert_eq!(view.region.height(), world.config().height_tiles);
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn the_person_receives_frames_and_gives_orders_on_the_tick_and_twice_is_the_same() {
     let (hash, delivered, orders) = watched(320).await;
     assert!(delivered.messages > 320, "{delivered:?}");
