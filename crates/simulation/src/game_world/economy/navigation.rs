@@ -204,6 +204,7 @@ impl GameWorld {
                 generator,
                 allowance: &allowance,
                 denied: None,
+                wanted: None,
                 world: self,
                 player,
             };
@@ -232,6 +233,7 @@ impl GameWorld {
                     generator,
                     allowance: &self.navigation_preparation_budget,
                     denied: None,
+                    wanted: None,
                     world: self,
                     player,
                 },
@@ -269,7 +271,24 @@ impl GameWorld {
             player,
             &self.navigation_preparation_budget,
             None,
+            None,
         )
+    }
+
+    /// Builds the portals of `chunks` on workers (`aoe_map::prepare_chunk_portals`),
+    /// so a later poll that prepares one finds it cached. A chunk's portals
+    /// depend only on it: the order of building changes no route.
+    pub(crate) fn prebuild_navigation_chunks(
+        &self,
+        chunks: &std::collections::BTreeSet<(i32, i32)>,
+    ) {
+        let Terrain::Map { generator, overlay } = &self.terrain else {
+            return;
+        };
+        let mut keys: Vec<_> = chunks.iter().copied().collect();
+        crate::game_world::parallel::par_each_mut(&mut keys, |key| {
+            let _ = aoe_map::prepare_chunk_portals(generator, overlay, *key);
+        });
     }
 
     /// A poll that prepares cold chunks only from `preparations`, and marks
@@ -285,6 +304,7 @@ impl GameWorld {
         player: aoe_core::PlayerId,
         preparations: &std::sync::Mutex<u32>,
         denied: Option<&std::sync::atomic::AtomicBool>,
+        wanted: Option<&std::sync::Mutex<std::collections::BTreeSet<(i32, i32)>>>,
     ) -> RoutePlannerPoll {
         if kind.is_naval() {
             return planner.poll(
@@ -300,6 +320,7 @@ impl GameWorld {
                     generator,
                     allowance: preparations,
                     denied,
+                    wanted,
                     world: self,
                     player,
                 },
@@ -348,6 +369,7 @@ impl GameWorld {
                     generator,
                     allowance: preparations,
                     denied,
+                    wanted: None,
                     world: self,
                     player,
                 },
@@ -385,6 +407,7 @@ impl GameWorld {
                     generator,
                     allowance: &allowance,
                     denied: None,
+                    wanted: None,
                     world: self,
                     player,
                 },
