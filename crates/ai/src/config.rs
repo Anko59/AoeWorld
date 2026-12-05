@@ -119,6 +119,8 @@ pub struct Config {
     pub civilisation_min_advantage: f64,
     /// Additional recruitment weight for a Castle unit in its own roster.
     pub civilisation_unique_weight: f64,
+    /// Equivalent fielded units for a technology that opens unique-unit production.
+    pub civilisation_alternate_site_research_weight: f64,
     /// Reserve the first Castle training orders for the civilisation's army.
     pub civilisation_castle_opening_units: u32,
     pub civilisation_specialist_producers: usize,
@@ -323,6 +325,7 @@ impl Default for Config {
             civilisation_army_bias: 5.0,
             civilisation_min_advantage: 0.12,
             civilisation_unique_weight: 8.0,
+            civilisation_alternate_site_research_weight: 2.0,
             civilisation_castle_opening_units: 3,
             civilisation_specialist_producers: 2,
             army_line_weight: 1.0,

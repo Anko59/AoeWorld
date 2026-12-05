@@ -1,5 +1,7 @@
 //! Compose an army from completed production buildings and rally it
 //! (`ai/aoe_ai/play/military.py`).
+use std::collections::BTreeMap;
+
 use aoe_sdk::{BuildingKind, EntityId, Order, RallyTarget, TileCoord, UnitKind, WorldPosition};
 
 use super::buildorder;
@@ -11,8 +13,8 @@ use crate::view::Tile;
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
 
-/// Give the first Castle troops access to the stockpile before recruiting
-/// management units or spending on ordinary barracks and stable queues.
+/// Give the first Castle troops access to the stockpile at any of their legal
+/// sites before management units and the ordinary army.
 pub fn train_first_castle_unit(ctx: &mut Context<'_>) -> Done {
     let (Some(civ), Some(economy)) = (ctx.civilisation(), &ctx.economy) else {
         return Ok(());
@@ -24,31 +26,45 @@ pub fn train_first_castle_unit(ctx: &mut Context<'_>) -> Done {
     {
         return Ok(());
     }
-    let Some(castle) = ctx.buildings.iter().find(|building| {
-        building.kind == BuildingKind::Castle
-            && building.complete
-            && building.queue_length < ctx.config.army_training_queue as usize
-            && building.queued_technologies.is_empty()
-            && !ctx.draining.contains(&building.id)
-            && !ctx.board.tracked.values().any(|tracked| {
-                matches!(tracked.order, Order::Train { building: site, .. } if site.0 == building.id)
-            })
-    }) else {
-        return Ok(());
-    };
-    let options = ctx.training_options(BuildingKind::Castle, economy.age);
     let have = ctx.combat_lines();
-    let choices: Vec<_> = options
-        .into_iter()
-        .filter(|&kind| {
-            civ.is_castle_unit(kind)
-                && ctx.land_soldier(kind)
-                && have.get(ctx.unit_profile(kind).line)
-                    < ctx.config.civilisation_castle_opening_units
+    let mut recruits = BTreeMap::new();
+    let first = ctx
+        .buildings
+        .iter()
+        .filter(|building| {
+            building.complete
+                && building.queue_length < ctx.config.army_training_queue as usize
+                && building.queued_technologies.is_empty()
+                && !ctx.draining.contains(&building.id)
         })
-        .collect();
-    if let Some(kind) = best_recruit(ctx, &choices, have, &Default::default(), None, None) {
-        let id = castle.id;
+        .filter_map(|building| {
+            let kind = *recruits.entry(building.kind).or_insert_with(|| {
+                if !civ.has_training(building.kind, |kind| civ.is_castle_unit(kind)) {
+                    return None;
+                }
+                let choices: Vec<_> = ctx
+                    .training_options(building.kind, economy.age)
+                    .into_iter()
+                    .filter(|&kind| {
+                        civ.is_castle_unit(kind)
+                            && ctx.land_soldier(kind)
+                            && have.get(ctx.unit_profile(kind).line)
+                                < ctx.config.civilisation_castle_opening_units
+                    })
+                    .collect();
+                best_recruit(ctx, &choices, have, &Default::default(), None, None)
+            });
+            let kind = kind?;
+            let pending = ctx.board.tracked.values().any(|tracked| {
+                matches!(tracked.order, Order::Train { building: site, .. } if site.0 == building.id)
+            });
+            (!pending).then_some((building, kind))
+        })
+        .min_by_key(|(building, _)| {
+            (building.queue_length, building.kind != BuildingKind::Castle, building.id)
+        });
+    if let Some((building, kind)) = first {
+        let id = building.id;
         queue(ctx, id, kind)?;
         ctx.draining.insert(id);
     }
