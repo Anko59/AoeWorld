@@ -109,7 +109,7 @@ fn a_different_game_says_how_many_numbers_moved_and_how_many_beyond_their_usual_
     );
     assert_eq!(
         verdicts.summary,
-        "informational: different game: 2 numbers moved, 1 beyond their usual spread (1 worse, 0 explained); key rows worse"
+        "informational: different game: 2 numbers moved, 1 beyond their usual spread (1 worse, 0 explained); key rows worse or moved"
     );
 }
 
@@ -446,13 +446,13 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
     assert!(
         has(
             &worse,
-            "**key rows worse** beyond their spread: natural/early share of orders arrived"
+            "**key rows worse or moved** beyond their spread: natural/early share of orders arrived"
         ),
         "{:?}",
         worse.lines
     );
     assert!(
-        worse.summary.ends_with("; key rows worse"),
+        worse.summary.ends_with("; key rows worse or moved"),
         "{}",
         worse.summary
     );
@@ -468,6 +468,8 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
             json!(kills),
         );
         let fights = judged(&base, &branch, &[]);
+        assert!(fights.summary.ends_with("; key rows worse or moved"));
+        assert!(has(&fights, "**key rows worse or moved**"));
         assert!(
             has(&fights, "natural/early kills") && has(&fights, "(moved)"),
             "{kills}: {:?}",
@@ -488,7 +490,7 @@ fn one_line_says_whether_a_key_row_is_worse_beyond_its_spread() {
     assert!(
         has(
             &costlier,
-            "**key rows worse** beyond their spread: natural/early instructions per tick per unit alive"
+            "**key rows worse or moved** beyond their spread: natural/early instructions per tick per unit alive"
         ),
         "{:?}",
         costlier.lines

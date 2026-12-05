@@ -39,9 +39,9 @@ impl GameWorld {
                 .planning_probe
                 .as_ref()
                 .and_then(|p| p.movement_span("group_prepare"));
-            // An unseen group with nothing near rides (`group_ride.rs`): set
-            // on its slots on its turn, never stepped; a refused slot makes
-            // it steer this tick.
+            // Select riders from one post-movement census before placing any.
+            // Apply due placements by leader ID, checking for contacts again
+            // before an attack-move group changes the census.
             let mut riding = self
                 .formations
                 .iter()
