@@ -40,6 +40,7 @@ pub(in crate::game_score) struct Arrival {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub(in crate::game_score) struct Planning {
     pub route_orders: u64,
     pub route_searches: u64,
@@ -63,8 +64,11 @@ pub(in crate::game_score) struct Planning {
     pub failed_search_work_by_kind: ByKind,
     /// The call sites and failure reasons (`file:line reason`) whose failed routes spent the
     /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
-    #[serde(default)]
     pub failed_search_work_by_caller: BTreeMap<String, u64>,
+    /// Steps of unseen soldiers alone, in a group, in an attack-moving group (issue 1370 B3).
+    pub unwatched_soldier_steps_alone: u64,
+    pub unwatched_soldier_steps_group: u64,
+    pub unwatched_soldier_steps_attack_move: u64,
 }
 
 /// How many call sites `Planning::failed_search_work_by_caller` keeps.
@@ -276,6 +280,9 @@ fn routes_between(a: &RouteTotals, b: &RouteTotals) -> RouteTotals {
         approached: grew(a.approached, b.approached),
         failed: std::array::from_fn(|kind| grew(a.failed[kind], b.failed[kind])),
         failed_work: std::array::from_fn(|kind| grew(a.failed_work[kind], b.failed_work[kind])),
+        unwatched_soldier_steps: std::array::from_fn(|c| {
+            grew(a.unwatched_soldier_steps[c], b.unwatched_soldier_steps[c])
+        }),
     }
 }
 
@@ -458,6 +465,9 @@ pub(in crate::game_score) fn service(
                 &first.failed_work_by_caller,
                 &last.failed_work_by_caller,
             ),
+            unwatched_soldier_steps_alone: routes.unwatched_soldier_steps[0],
+            unwatched_soldier_steps_group: routes.unwatched_soldier_steps[1],
+            unwatched_soldier_steps_attack_move: routes.unwatched_soldier_steps[2],
         },
         management: Management {
             steward,

@@ -43,6 +43,11 @@ impl GameWorld {
             let park = rides || self.park_unseen(id, false);
             if park {
                 parked.push(id);
+            } else if let Some(&index) = self.lookup.get(&id)
+                && soldier(self.units[index].state.kind)
+                && !self.seen_by_a_person(index)
+            {
+                self.route_metrics.unwatched_soldier_steps[0] += 1;
             }
             !park
         });
@@ -286,3 +291,8 @@ impl GameWorld {
 #[path = "stride/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+/// Not a villager, fishing ship, trader or transport: what B3 would march.
+pub(crate) fn soldier(kind: crate::UnitKind) -> bool {
+    !crate::game_world::visibility::civilian(kind)
+}
