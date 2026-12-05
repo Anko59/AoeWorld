@@ -195,3 +195,51 @@ fn an_unseen_attack_moving_group_rides_until_an_enemy_is_near() {
         .unwrap();
     assert!(!rides(&w), "an enemy six tiles away let the group ride on");
 }
+
+/// Riding groups play the same game at any worker count.
+#[test]
+fn riding_groups_play_the_same_game_at_any_worker_count() {
+    let play = |threads: usize| {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let mut w = wide_world();
+            w.set_human_seats(&[PlayerId(7)]);
+            for g in 0..6_i32 {
+                let ids = (0..20)
+                    .map(|n| {
+                        w.spawn_kind(
+                            PlayerId(g as u16 % 3),
+                            UnitKind::Militia,
+                            center(30 + n % 5, 20 + g * 25 + n / 5),
+                        )
+                        .unwrap()
+                    })
+                    .collect::<Vec<_>>();
+                w.prepare_navigation(&|| false).unwrap();
+                w.issue_formation_move(
+                    PlayerId(g as u16 % 3),
+                    &ids,
+                    Formation::Line,
+                    center(200, 20 + g * 25),
+                    false,
+                    g % 2 == 0,
+                )
+                .unwrap();
+            }
+            let mut hashes = Vec::new();
+            for tick in 1..=400 {
+                w.advance();
+                if tick % 50 == 0 {
+                    hashes.push(w.canonical_hash_hex());
+                }
+            }
+            hashes
+        })
+    };
+    let one = play(1);
+    assert_eq!(play(4), one);
+    assert_eq!(play(6), one);
+}
