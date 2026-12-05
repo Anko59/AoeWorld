@@ -97,9 +97,13 @@ impl ChunkCounts {
     ) -> Self {
         let mut counts = Self::default();
         for coordinate in visible {
-            if !resident(coordinate) {
+            if resident(coordinate) {
+                continue;
+            }
+            if failures.contains(coordinate) {
+                counts.failed += 1;
+            } else {
                 counts.pending += 1;
-                counts.failed += usize::from(failures.contains(coordinate));
             }
         }
         counts
@@ -126,8 +130,7 @@ impl Capture {
     }
 }
 
-pub(super) fn update(client: &mut Client) {
-    let counts = map::heights::settle_counts(client);
+pub(super) fn update(client: &Client, counts: ChunkCounts) {
     super::controls::navigation::capture_update(
         &client.canvas,
         counts.pending,

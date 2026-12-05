@@ -136,7 +136,13 @@ pub(in super::super) fn prepare(client: &Client) -> Rc<PreparedScene> {
 }
 
 fn finish_scene(client: &Client, scene: &mut PreparedScene) {
-    scene.actor_extents = Some(client.art.scene_actor_extents());
+    // Streaming changes atlas addresses. Culling uses the dimensions that
+    // were established when the art was installed.
+    scene.actor_extents = Some(
+        client
+            .scene_actor_extents
+            .unwrap_or_else(|| client.art.scene_actor_extents()),
+    );
     #[cfg(feature = "frame-bench")]
     let _dressing = super::super::perf::Scope::new(33);
     scene.decorations = decorations::for_scene(client, scene);

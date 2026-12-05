@@ -72,7 +72,15 @@ Zooming does not
 request detailed terrain for the whole map. While it covers the detailed scene,
 the retained renderer canvas is transparent but remains the input surface. The
 strategic cover is removed only after a complete near frame is presented,
-including when terrain or art delays that replacement.
+including when terrain or art delays that replacement. While detail is loading,
+the terrain and fog stay aligned to the requested camera without strategic
+symbols. The preview does not declare the detailed view ready. Loaded terrain
+meshes stay drawable across zoom steps and are refined after the wheel settles.
+Camera controls stay active during the preview. Picking and placement resume
+with the detailed scene, when they can use the ground shown under the pointer.
+Within the detailed view, ready ground remains playable while neighboring
+chunks stream. A jump with no drawable ground uses the landscape until a
+detailed frame can replace it.
 
 Resource discovery retains exact resource IDs in a 2,048-entry browser cache.
 Accepted authoritative resource updates retire depleted IDs incrementally;

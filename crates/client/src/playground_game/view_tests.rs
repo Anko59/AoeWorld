@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn detail_preview_keeps_following_the_camera_until_the_replacement_frame() {
+    let preview = LandscapeCover::Hidden.after_detail_frame(false, true);
+    assert_eq!(preview, LandscapeCover::MissingGround);
+    assert_eq!(preview.after_detail_frame(false, false), preview);
+    assert_eq!(
+        preview.after_detail_frame(true, false),
+        LandscapeCover::Hidden
+    );
+}
+
+#[test]
+fn only_the_overview_handoff_waits_for_all_terrain() {
+    let hidden = LandscapeCover::Hidden;
+    let overview = LandscapeCover::Overview;
+    assert!(!hidden.waits_for_terrain(true));
+    assert_eq!(hidden.after_detail_frame(false, false), hidden);
+    assert!(!LandscapeCover::MissingGround.waits_for_terrain(true));
+    assert!(overview.waits_for_terrain(true));
+    assert!(!overview.waits_for_terrain(false));
+    assert_eq!(overview.after_detail_frame(false, false), overview);
+    assert_eq!(overview.after_detail_frame(true, false), hidden);
+}
+
+#[test]
 fn lookahead_reverses_with_the_pan_and_stops_when_the_camera_stops() {
     let mut motion = PanMotion::default();
     assert_eq!(motion.observe([320.0, 320.0], 1.0), [320.0; 2]);
