@@ -188,7 +188,7 @@ fn run_managers(ctx: &mut Context<'_>) {
 pub fn note_damage(ctx: &mut Context<'_>) {
     let mut seen: Vec<(u32, u16, Tile)> =
         ctx.enemies.iter().map(|e| (e.id, e.hp, e.tile())).collect();
-    for building in ctx.world.known_enemy_buildings() {
+    for building in ctx.enemy_buildings().to_vec() {
         let entry = (building.id, building.hp, building.center());
         match seen.iter_mut().find(|(id, ..)| *id == building.id) {
             Some(known) => *known = entry,

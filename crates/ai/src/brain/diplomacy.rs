@@ -145,9 +145,8 @@ fn attack(ctx: &mut Context<'_>, target: PlayerId) -> Option<u64> {
         .find(|unit| unit.alive && unit.owner == target.0)
         .map(|u| u.tile())
         .or_else(|| {
-            ctx.world
-                .known_enemy_buildings()
-                .into_iter()
+            ctx.enemy_buildings()
+                .iter()
                 .find(|b| b.hp > 0 && b.owner == target.0)
                 .map(|b| b.center())
         });
