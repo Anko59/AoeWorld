@@ -197,16 +197,17 @@ pub fn forget_farmers(ctx: &mut Context<'_>) {
 }
 
 fn send_to_farm(ctx: &mut Context<'_>, villager: &Unit) -> Done<bool> {
+    // The decision's own copy: the view does not change while it runs.
     let free: Vec<Building> = ctx
-        .world
-        .my_buildings()
-        .into_iter()
+        .buildings
+        .iter()
         .filter(|f| {
             f.kind == BuildingKind::Farm
                 && f.complete
                 && !ctx.board.farmers.contains_key(&f.id)
                 && !ctx.board.cooling(&format!("farm:{}", f.id), ctx.tick)
         })
+        .cloned()
         .collect();
     if let Some(farm) = nearest(&free, villager.tile(), |b| b.center()) {
         ctx.board.farmers.insert(farm.id, villager.id);
