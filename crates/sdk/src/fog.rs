@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const CHUNK: i32 = 32;
 
+/// The last chunk a run of `visibility_memo` lookups read, and its remembered bits.
+pub(crate) type ChunkMemo<'a> = Option<((i32, i32), Option<&'a [u8; 1024]>)>;
+
 /// The server's strategic overview is 256 x 256 pixels over the whole map.
 const OVERVIEW_AXIS: i64 = 256;
 
@@ -109,6 +112,17 @@ impl FogMemory {
     }
 
     pub fn visibility(&self, tile: TileCoord) -> Visibility {
+        self.visibility_memo(tile, &mut None)
+    }
+
+    /// `visibility` for tiles read in row order (as node ids run): `memo`
+    /// keeps the last chunk's remembered bits, so a run of tiles in one chunk
+    /// looks the chunk up once.
+    pub(crate) fn visibility_memo<'a>(
+        &'a self,
+        tile: TileCoord,
+        memo: &mut ChunkMemo<'a>,
+    ) -> Visibility {
         if self.disabled {
             return Visibility::Visible;
         }
@@ -121,12 +135,18 @@ impl FogMemory {
                 _ => Visibility::Unexplored,
             };
         }
-        let remembered = self
-            .explored
-            .get(&(tile.x.div_euclid(CHUNK), tile.y.div_euclid(CHUNK)))
-            .is_some_and(|bits| {
-                bits[(tile.y.rem_euclid(CHUNK) * CHUNK + tile.x.rem_euclid(CHUNK)) as usize] != 0
-            });
+        let chunk = (tile.x.div_euclid(CHUNK), tile.y.div_euclid(CHUNK));
+        let bits = match *memo {
+            Some((at, bits)) if at == chunk => bits,
+            _ => {
+                let bits = self.explored.get(&chunk).map(|bits| &**bits);
+                *memo = Some((chunk, bits));
+                bits
+            }
+        };
+        let remembered = bits.is_some_and(|bits| {
+            bits[(tile.y.rem_euclid(CHUNK) * CHUNK + tile.x.rem_euclid(CHUNK)) as usize] != 0
+        });
         if remembered || self.overview_pixel_explored(tile) {
             Visibility::Explored
         } else {
