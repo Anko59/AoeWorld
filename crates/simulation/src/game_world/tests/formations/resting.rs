@@ -185,6 +185,11 @@ fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
 /// and stops riding once an enemy stands near.
 #[test]
 fn an_unseen_moving_group_rides_until_an_enemy_is_near() {
+    check_group_ride(false);
+    check_group_ride(true);
+}
+
+fn check_group_ride(attack_move: bool) {
     let mut w = wide_world();
     w.set_human_seats(&[PlayerId(1)]);
     let ids = (0..20)
@@ -204,7 +209,7 @@ fn an_unseen_moving_group_rides_until_an_enemy_is_near() {
         Formation::Line,
         center(230, 52),
         false,
-        false,
+        attack_move,
     )
     .unwrap();
     let rides = |w: &GameWorld| {
@@ -217,12 +222,54 @@ fn an_unseen_moving_group_rides_until_an_enemy_is_near() {
         w.refill_route_budgets();
         rides(&w)
     });
-    assert!(rode, "the unseen moving group never rode");
+    assert!(
+        rode,
+        "the unseen group never rode (attack_move={attack_move})"
+    );
     let leader = *w.formations.keys().next().unwrap();
     let at = w.unit(leader).unwrap().position.tile_floor();
-    w.spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 6, at.y))
-        .unwrap();
-    assert!(!rides(&w), "an enemy six tiles away let the group ride on");
+    if attack_move {
+        // A body can end up apart from the carrier after a detour. The
+        // carrier's chunk window alone misses a contact the outlier can see.
+        let tail = w.lookup[ids.last().unwrap()];
+        let past = w.units[tail].state.position.tile_floor();
+        let far = at.x + 96;
+        w.units[tail].state.position = center(far, at.y);
+        let moved = w.units[tail].state;
+        w.track_unit_step(moved.id, past, &moved);
+        w.move_bucket(tail, aoe_core::ChunkCoord::from_position(moved.position));
+        w.update_unit_vision(moved.id);
+        assert!(
+            rides(&w),
+            "a distant member in clear terrain can still ride"
+        );
+        w.spawn_kind(PlayerId(2), UnitKind::Militia, center(far + 6, at.y))
+            .unwrap();
+        assert!(
+            !rides(&w),
+            "a contact near the distant member ends the ride"
+        );
+        let mut changed = Vec::new();
+        let before = w.canonical_hash();
+        let refusals = |world: &GameWorld| {
+            world
+                .group_ride_refusals()
+                .map(|(_, total)| total)
+                .sum::<u64>()
+        };
+        let before_refusals = refusals(&w);
+        assert!(
+            !w.place_riding_group(leader, &mut changed),
+            "placement must recheck the census after rider selection"
+        );
+        assert_eq!(refusals(&w), before_refusals + 1);
+        assert!(changed.is_empty(), "a refused ride must move no member");
+        assert_eq!(before, w.canonical_hash(), "a refused ride is atomic");
+    } else {
+        w.spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 6, at.y))
+            .unwrap();
+        assert!(!rides(&w), "an enemy six tiles away let the group ride on");
+    }
 }
 
 /// Riding groups play the same game at any worker count.
@@ -236,39 +283,82 @@ fn riding_groups_play_the_same_game_at_any_worker_count() {
         pool.install(|| {
             let mut w = wide_world();
             w.set_human_seats(&[PlayerId(7)]);
+            w.prepare_navigation(&|| false).unwrap();
             for g in 0..6_i32 {
-                let ids = (0..20)
-                    .map(|n| {
+                let row = 64 + g * 96;
+                let origin = center(30, row);
+                let ids = crate::game_world::formation::layout::slots(Formation::Line, 48)
+                    .into_iter()
+                    .map(|offset| {
                         w.spawn_kind(
                             PlayerId(g as u16 % 3),
                             UnitKind::Militia,
-                            center(30 + n % 5, 20 + g * 25 + n / 5),
+                            WorldPosition::new(origin.x + offset.y, origin.y + offset.x),
                         )
                         .unwrap()
                     })
                     .collect::<Vec<_>>();
-                w.prepare_navigation(&|| false).unwrap();
                 w.issue_formation_move(
                     PlayerId(g as u16 % 3),
                     &ids,
                     Formation::Line,
-                    center(200, 20 + g * 25),
+                    center(200, row),
                     false,
                     g % 2 == 0,
                 )
                 .unwrap();
             }
             let mut hashes = Vec::new();
-            for tick in 1..=400 {
-                w.advance();
-                if tick % 50 == 0 {
-                    hashes.push(w.canonical_hash_hex());
+            let mut riding_ticks = 0;
+            let mut placed = false;
+            let mut contacted = false;
+            let mut enemy = None;
+            let march = *w.formations.keys().next().unwrap();
+            for _ in 0..400 {
+                let rides = w
+                    .formations
+                    .get(&march)
+                    .is_some_and(|group| w.group_rides(march, group));
+                if rides && enemy.is_none() {
+                    riding_ticks += 1;
                 }
+                if riding_ticks == 64 && enemy.is_none() {
+                    let at = w.unit(march).unwrap().position.tile_floor();
+                    enemy = Some(
+                        w.spawn_kind(PlayerId(5), UnitKind::Militia, center(at.x + 5, at.y))
+                            .unwrap(),
+                    );
+                    assert!(!w.group_rides(march, &w.formations[&march]));
+                }
+                let before = w.unit(march).unwrap().position;
+                let ride_turn = (w.tick.0 + u64::from(march.0)).is_multiple_of(w.config.ticks(16));
+                w.advance();
+                if rides && enemy.is_none() {
+                    let moved = w.unit(march).unwrap().position != before;
+                    assert!(
+                        !moved || ride_turn,
+                        "a riding member stepped between placements"
+                    );
+                    placed |= moved;
+                }
+                contacted |= enemy.is_some_and(|id| w.units().any(|u| u.attack_target == Some(id)));
+                hashes.push(w.canonical_hash());
             }
+            assert_eq!(riding_ticks, 64, "attack-move ride at {threads} workers");
+            assert!(
+                placed,
+                "the attack-move ride placed a body at {threads} workers"
+            );
+            assert!(contacted, "the riding formation acquired the enemy");
             hashes
         })
     };
     let one = play(1);
-    assert_eq!(play(4), one);
-    assert_eq!(play(6), one);
+    for threads in [4, 6] {
+        let first = play(threads).iter().zip(&one).position(|(a, b)| a != b);
+        assert_eq!(
+            first, None,
+            "replay differed after tick index {first:?} at {threads} workers"
+        );
+    }
 }

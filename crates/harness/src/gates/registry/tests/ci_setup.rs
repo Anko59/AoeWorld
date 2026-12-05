@@ -106,6 +106,13 @@ fn the_game_score_job_is_selected_like_the_others_and_the_required_check_waits_f
 }
 
 #[test]
+fn daily_counted_game_stages_have_two_slots() {
+    let workflow = read(".github/workflows/ci.yml");
+    let stages = job(&workflow, "game-stage");
+    assert!(stages.contains(r#"max-parallel: "${{ github.event_name == 'schedule' && 2 || 3 }}""#));
+}
+
+#[test]
 fn the_game_score_job_keeps_its_token_out_of_the_checkout_and_the_games() {
     let workflow = read(".github/workflows/ci.yml");
     // A stage job needs the token for the reference only: it reads, and writes no comment.

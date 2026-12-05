@@ -40,45 +40,37 @@ impl GameWorld {
                 return;
             }
             let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS);
-            let due: Vec<_> = riding
-                .iter()
-                .copied()
-                .filter(|leader| (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn))
-                .collect();
-            for leader in due {
-                if !self.place_riding_group(leader, changed) {
-                    riding.remove(&leader);
+            riding.retain(|&leader| {
+                !(self.tick.0 + u64::from(leader.0)).is_multiple_of(turn)
+                    || self.place_riding_group(leader, changed)
+            });
+            leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
+            let mut resting = Vec::new();
+            let mut indices = Vec::new();
+            let mut steering = Vec::new();
+            for (&leader, group) in &self.formations.active {
+                if group.settled || riding.binary_search(&leader).is_ok() {
+                    continue;
+                }
+                let start = indices.len();
+                if self.group_sits_out(leader, group, &mut indices) {
+                    resting.push((leader, start..indices.len()));
+                } else {
+                    indices.truncate(start);
+                    steering.push(leader);
                 }
             }
-            leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
-            // An unseen group that sits out this tick keeps its targets.
-            let resting = self
-                .formations
-                .active
-                .iter()
-                .filter(|(leader, group)| {
-                    riding.contains(*leader) || self.group_sits_out(**leader, group)
-                })
-                .map(|(&leader, _)| leader)
-                .collect::<std::collections::BTreeSet<_>>();
             let mut groups = std::mem::take(&mut self.formations.active);
-            {
-                let mut jobs = groups
-                    .iter_mut()
-                    .filter(|(id, _)| !resting.contains(id))
-                    .map(|(&id, group)| (id, group))
-                    .collect::<Vec<_>>();
-                crate::game_world::parallel::par_each_mut(&mut jobs, |(leader, group)| {
-                    self.prepare_group_targets(*leader, group);
-                });
-            }
-            self.formations.active = groups;
-            for (_, group) in self
-                .formations
-                .active
-                .iter()
-                .filter(|(leader, _)| !resting.contains(*leader))
-            {
+            let mut steering = steering.into_iter().peekable();
+            let mut jobs = groups
+                .iter_mut()
+                .filter(|(id, _)| steering.next_if_eq(*id).is_some())
+                .map(|(&id, group)| (id, group))
+                .collect::<Vec<_>>();
+            crate::game_world::parallel::par_each_mut(&mut jobs, |(leader, group)| {
+                self.prepare_group_targets(*leader, group);
+            });
+            for (_, group) in jobs {
                 movers.extend(
                     group
                         .members
@@ -88,10 +80,8 @@ impl GameWorld {
                         .map(|m| m.id),
                 );
             }
-            // Already known to sit out: banked without asking again. A
-            // riding group banks nothing: its slots follow the anchor.
-            let banked = resting.difference(&riding).copied().collect();
-            self.bank_resting_groups(&banked);
+            self.formations.active = groups;
+            self.bank_resting_groups(resting, &indices);
         }
         movers.retain(|&id| !self.park_unseen(id, true));
         scratch.group_phase = true;
@@ -114,17 +104,30 @@ impl GameWorld {
         }
         scratch.group_phase = false;
         for leader in leaders {
-            let Some(mut group) = self.formations.remove(&leader) else {
+            let Some(group) = self.formations.get(&leader) else {
                 continue;
             };
-            if (group.queue.is_empty() || group.breach.is_some())
+            let arrived = (group.queue.is_empty() || group.breach.is_some())
                 && group
                     .members
                     .iter()
                     .inspect(|_| self.group_work.members(1))
-                    .all(|member| member.arrived)
-            {
-                let index = self.lookup[&leader];
+                    .all(|member| member.arrived);
+            let index = self.lookup[&leader];
+            let carrier = &self.units[index];
+            if !arrived && carrier.order.is_some() {
+                continue;
+            }
+            let blocked_breach = group
+                .breach
+                .is_some_and(|id| self.breach_still_blocks(carrier.state.player, id));
+            if !arrived && blocked_breach {
+                continue;
+            }
+            let Some(mut group) = self.formations.remove(&leader) else {
+                continue;
+            };
+            if arrived {
                 self.clear_planner(index);
                 self.units[index].order = None;
                 self.units[index].route.clear();
@@ -133,12 +136,7 @@ impl GameWorld {
                 group.anchor = group.destination;
                 group.progress = group.path.end();
             }
-            let carrier = &self.units[self.lookup[&leader]];
-            if carrier.order.is_none()
-                && group
-                    .breach
-                    .is_none_or(|id| !self.breach_still_blocks(carrier.state.player, id))
-            {
+            if !blocked_breach {
                 // A member on a detour or still short of its give-up is not done:
                 // settling would stop the rejoin and retries that finish it.
                 group.settled = group.members.iter().all(|m| {

@@ -1,22 +1,20 @@
 //! An unwatched group with nothing to fight rides its path (#978 4.3, slice
 //! 4c): it steps on a longer stride, and on its turn every member is set on
 //! its slot along the group's path instead of steering towards it. An
-//! attack-mover rides too while no enemy stands near (issue 1370 B3): its
-//! look (`engage_formations`) still runs and breaks a member off on contact,
+//! attack-mover rides too while no enemy stands near any member (issue 1370
+//! B3): its look still runs and breaks a member off on contact,
 //! which ends the ride. Packed files, a group still forming and the end of
 //! the path keep the full model; a slot that terrain or a building refuses
 //! ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
-use std::collections::BTreeSet;
 
 /// Reference ticks between two placements of a riding group.
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
-/// Tiles around an attack-moving group's leader, beyond its half width, that
-/// must hold no enemy unit and no other player's building for it to ride:
-/// past a soldier's sight, so a ride never skips a contact its look sees.
+/// Clear margin around the group's bodies and landing slots, beyond a
+/// soldier's sight. The chunk census can conservatively include more ground.
 pub(super) const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
 
 /// The first failed eligibility or placement check owns the refusal. Only the
@@ -29,7 +27,6 @@ enum Refusal {
     MissingCarrier,
     RouteWait,
     RouteDone,
-    AttackMove,
     Breach,
     Packed,
     Forming,
@@ -38,6 +35,7 @@ enum Refusal {
     Detached,
     MemberMissing,
     WatchedOrFighting,
+    LandingWatched,
     Deck,
     Terrain,
     Segment,
@@ -50,7 +48,6 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "missing_carrier",
     "route_wait",
     "route_done",
-    "attack_move",
     "breach",
     "packed",
     "forming",
@@ -59,6 +56,7 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "detached",
     "member_missing",
     "watched_or_fighting",
+    "landing_watched",
     "deck",
     "terrain",
     "segment",
@@ -72,14 +70,14 @@ impl GameWorld {
         NAMES.into_iter().zip(self.ride_refusals)
     }
 
-    pub(super) fn groups_that_ride(&mut self, changed: &mut Vec<EntityId>) -> BTreeSet<EntityId> {
-        let mut riding = BTreeSet::new();
+    pub(super) fn groups_that_ride(&mut self, changed: &mut Vec<EntityId>) -> Vec<EntityId> {
+        let mut riding = Vec::new();
         let mut refusals = [0; NAMES.len()];
         let mut parked = Vec::new();
         for (&leader, group) in &self.formations.active {
             match self.can_group_ride(leader, group) {
                 Ok(()) => {
-                    riding.insert(leader);
+                    riding.push(leader);
                 }
                 Err(reason) => {
                     refusals[reason as usize] += 1;
@@ -122,8 +120,6 @@ impl GameWorld {
             Err(Refusal::RouteDone)
         } else if self.units[carrier].state.planning {
             Err(Refusal::RouteWait)
-        } else if group.attack_move {
-            Err(Refusal::AttackMove)
         } else if group.breach.is_some() {
             Err(Refusal::Breach)
         } else if group.packing_files < group.members.len() {
@@ -132,9 +128,19 @@ impl GameWorld {
             Err(Refusal::Forming)
         } else if group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width) {
             Err(Refusal::NearEnd)
-        } else if self.enemies_near_group(leader, group) {
-            Err(Refusal::Enemy)
         } else {
+            let at = self.units[carrier].state.position.tile_floor();
+            let player = self.units[carrier].state.player;
+            let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
+            let margin = if group.attack_move {
+                ATTACK_RIDE_CLEAR_TILES
+            } else {
+                ATTACK_RIDE_CLEAR_TILES + group.half_width / FIXED_SUBUNITS_PER_TILE
+            };
+            let carrier_chunks = ride_chunks(bounds, margin);
+            if self.enemies_near_ride(carrier_chunks, player) {
+                return Err(Refusal::Enemy);
+            }
             for member in &group.members {
                 if member.detached {
                     return Err(Refusal::Detached);
@@ -146,6 +152,15 @@ impl GameWorld {
                     .ok_or(Refusal::MemberMissing)?;
                 if !self.unseen_bystander(index) {
                     return Err(Refusal::WatchedOrFighting);
+                }
+                if group.attack_move {
+                    include_tile(&mut bounds, self.units[index].state.position.tile_floor());
+                }
+            }
+            if group.attack_move {
+                let chunks = ride_chunks(bounds, margin);
+                if chunks != carrier_chunks && self.enemies_near_ride(chunks, player) {
+                    return Err(Refusal::Enemy);
                 }
             }
             Ok(())
@@ -177,8 +192,10 @@ impl GameWorld {
             .formations
             .get(&leader)
             .ok_or(Refusal::MissingCarrier)?;
+        let anchor = group.anchor.tile_floor();
+        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
-        for (at, member) in group.members.iter().enumerate() {
+        for member in &group.members {
             let index = self
                 .lookup
                 .get(&member.id)
@@ -206,21 +223,41 @@ impl GameWorld {
             if !self.building_step_clear(from, to) {
                 return Err(Refusal::Building);
             }
-            moves.push((at, index, slot, progress, cursor));
+            if group.attack_move {
+                if self.watched_tile(to) {
+                    return Err(Refusal::LandingWatched);
+                }
+                include_tile(&mut landing, from);
+                include_tile(&mut landing, to);
+            }
+            moves.push((index, slot, progress, cursor));
+        }
+        // Placement uses the current census. An earlier placement can have
+        // crossed a chunk boundary since this phase selected the riders.
+        if group.attack_move
+            && self.enemies_near_ride(
+                ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES),
+                self.units[self.lookup[&leader]].state.player,
+            )
+        {
+            return Err(Refusal::Enemy);
         }
         let facing = group.facing;
-        for (at, index, slot, progress, cursor) in moves {
-            if let Some(group) = self.formations.get_mut(&leader) {
-                let member = &mut group.members[at];
-                member.progress = progress;
-                member.cursor = cursor;
-                member.target_progress = progress;
-                member.target = slot;
-                member.center = slot;
-                member.carry = 0;
-                member.blocked = 0;
-                member.stalled = 0;
-            }
+        let group = self
+            .formations
+            .get_mut(&leader)
+            .ok_or(Refusal::MissingCarrier)?;
+        for (member, &(_, slot, progress, cursor)) in group.members.iter_mut().zip(&moves) {
+            member.progress = progress;
+            member.cursor = cursor;
+            member.target_progress = progress;
+            member.target = slot;
+            member.center = slot;
+            member.carry = 0;
+            member.blocked = 0;
+            member.stalled = 0;
+        }
+        for (index, slot, _, _) in moves {
             let before = self.units[index].state;
             let previous_tile = before.position.tile_floor();
             let stored = &mut self.units[index];
@@ -241,36 +278,35 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Whether an enemy unit, or another player's building, stands in a
-    /// spatial chunk within `ATTACK_RIDE_CLEAR_TILES` of the group's reach.
-    fn enemies_near_group(&self, leader: EntityId, group: &Group) -> bool {
-        let Some(&index) = self.lookup.get(&leader) else {
-            return true;
-        };
-        let unit = self.units[index].state;
-        let at = unit.position.tile_floor();
-        let reach = group
-            .half_width
-            .div_euclid(aoe_core::FIXED_SUBUNITS_PER_TILE)
-            + ATTACK_RIDE_CLEAR_TILES;
-        let rect = aoe_core::TileRect::new(
-            TileCoord::new(at.x - reach, at.y - reach),
-            TileCoord::new(at.x + reach + 1, at.y + reach + 1),
-        );
-        let size = aoe_core::SPATIAL_CHUNK_TILES;
-        let units = (rect.min.y.div_euclid(size)..=(rect.max.y - 1).div_euclid(size)).any(|y| {
-            (rect.min.x.div_euclid(size)..=(rect.max.x - 1).div_euclid(size)).any(|x| {
-                self.enemies_present(
-                    &self.chunks.presence,
-                    aoe_core::ChunkCoord { x, y },
-                    unit.player,
-                )
+    /// Read both parts of the ordered tick's live census for these chunks.
+    fn enemies_near_ride(&self, (first, last): (ChunkCoord, ChunkCoord), player: PlayerId) -> bool {
+        (first.y..=last.y).any(|y| {
+            (first.x..=last.x).any(|x| {
+                let chunk = ChunkCoord { x, y };
+                self.enemies_present(&self.chunks.presence, chunk, player)
+                    || self.vision.building_chunks.others(chunk, player)
             })
-        });
-        units
-            || self
-                .vision
-                .building_chunks
-                .others_in_chunks(rect, unit.player)
+        })
     }
+}
+
+fn ride_chunks(bounds: TileRect, margin: i32) -> (ChunkCoord, ChunkCoord) {
+    let size = aoe_core::SPATIAL_CHUNK_TILES;
+    (
+        ChunkCoord {
+            x: (bounds.min.x - margin).div_euclid(size),
+            y: (bounds.min.y - margin).div_euclid(size),
+        },
+        ChunkCoord {
+            x: (bounds.max.x + margin - 1).div_euclid(size),
+            y: (bounds.max.y + margin - 1).div_euclid(size),
+        },
+    )
+}
+
+fn include_tile(bounds: &mut TileRect, tile: TileCoord) {
+    bounds.min.x = bounds.min.x.min(tile.x);
+    bounds.min.y = bounds.min.y.min(tile.y);
+    bounds.max.x = bounds.max.x.max(tile.x + 1);
+    bounds.max.y = bounds.max.y.max(tile.y + 1);
 }
