@@ -17,6 +17,8 @@ pub(super) const RING: i32 = 70;
 /// A uniform world whose tiles around `(cx, cy)` (radius `RING - 1`) are
 /// sealed by a ring of blocked tiles. From the four outside tiles nearest the
 /// centre no tile is nearer, so a route into the ring searches the whole map.
+/// Area orders (`issue_move`) into the ring still search: only a contact
+/// order is refused at issue when the region layer proves it sealed.
 pub(super) fn sealed_ring_world(side: i32, cx: i32, cy: i32) -> GameWorld {
     let config = WorldConfig::new(side, side, Seed(0)).expect("config");
     let mut world = GameWorld::new(config).expect("world");
@@ -57,7 +59,7 @@ fn one_players_route_flood_never_delays_another_players_order() {
         world.planning_budget = Some(FAIR_ROUTE_WORK_RESERVE);
         assert!(
             world
-                .issue_task_move(id, tile_position(250, 250))
+                .issue_move(id, tile_position(250, 250))
                 .expect("accepted")
         );
         flood.push(id);
@@ -109,14 +111,14 @@ fn sustained_near_searches_cannot_starve_a_retained_far_search() {
             let id = world
                 .spawn_unit(PlayerId(1), beside_ring(200, 200, raw))
                 .unwrap();
-            world.issue_task_move(id, tile_position(200, 200)).unwrap();
+            world.issue_move(id, tile_position(200, 200)).unwrap();
             id
         })
         .collect::<Vec<_>>();
     let far = world
         .spawn_unit(PlayerId(2), tile_position(200, 100))
         .unwrap();
-    world.issue_task_move(far, tile_position(200, 200)).unwrap();
+    world.issue_move(far, tile_position(200, 200)).unwrap();
     world.planning_budget = Some(FAIR_ROUTE_WORK_RESERVE);
     world.advance();
     assert!(world.unit(far).unwrap().planning);
@@ -129,7 +131,7 @@ fn sustained_near_searches_cannot_starve_a_retained_far_search() {
     for _ in 0..12 {
         for id in &near {
             if world.units[world.lookup[id]].order.is_none() {
-                world.issue_task_move(*id, tile_position(200, 200)).unwrap();
+                world.issue_move(*id, tile_position(200, 200)).unwrap();
             }
         }
         world.planning_budget = Some(FAIR_ROUTE_WORK_RESERVE);
@@ -163,7 +165,7 @@ fn every_waiting_search_advances_every_tick() {
                 .spawn_unit(PlayerId(1), beside_ring(250, 250, raw))
                 .expect("unit");
             world
-                .issue_task_move(id, tile_position(250, 250))
+                .issue_move(id, tile_position(250, 250))
                 .expect("accepted");
             id
         })
