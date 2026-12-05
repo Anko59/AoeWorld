@@ -29,6 +29,18 @@ pub(crate) struct Search {
 }
 
 impl Search {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn replay_progress(&self) -> (u8, u32, u32, u32, Option<Key>, usize) {
+        (
+            self.phase,
+            self.credit,
+            self.stage_work,
+            self.expansions,
+            self.preparing,
+            self.chunks.len(),
+        )
+    }
+
     pub(crate) fn with_preparation(
         origin: TileCoord,
         destination: TileCoord,

@@ -35,6 +35,17 @@ pub(crate) struct Resolution {
 }
 
 impl Resolution {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn replay_progress(&self) -> (u8, u32, u32, u64, usize) {
+        (
+            self.phase,
+            self.credit,
+            self.stage_work,
+            self.work,
+            self.chunks.len(),
+        )
+    }
+
     pub(crate) fn overlay(&self) -> &ResourceOverlay {
         self.atlas.overlay()
     }
