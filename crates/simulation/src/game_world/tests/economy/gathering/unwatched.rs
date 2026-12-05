@@ -80,3 +80,43 @@ fn row_three_a_keeps_unwatched_soldiers_still_and_villagers_walking() {
     assert_eq!(soldier_walked(UnwatchedProbe::StillArmies), 0);
     assert!(walked(UnwatchedProbe::StillArmies, false) > 0);
 }
+
+/// B3's counter after 200 ticks of seat 0's soldiers given one order 30
+/// tiles away: one alone, or `group` of them as an attack-moving formation.
+fn soldier_steps(group: usize, watched: bool) -> [u64; 3] {
+    let (mut world, _, id) = probe_world(UnwatchedProbe::AsPlayed, watched);
+    let at = world.unit(id).unwrap().position.tile_floor();
+    let soldiers: Vec<_> = (0..group.max(1) as i32)
+        .map(|i| {
+            let spawn =
+                WorldPosition::from_tile_center(TileCoord::new(at.x + 2 + i % 4, at.y + i / 4));
+            world.spawn_unit(PlayerId(0), spawn.unwrap()).unwrap()
+        })
+        .collect();
+    let goal = WorldPosition::from_tile_center(TileCoord::new(at.x + 2, at.y + 30)).unwrap();
+    if group > 0 {
+        world
+            .issue_formation_move(
+                PlayerId(0),
+                &soldiers,
+                aoe_core::Formation::Line,
+                goal,
+                false,
+                true,
+            )
+            .unwrap();
+    } else {
+        world.issue_move(soldiers[0], goal).unwrap();
+    }
+    advance(&mut world, 200);
+    world.route_metrics.unwatched_soldier_steps
+}
+
+#[test]
+fn unseen_soldiers_in_an_attack_moving_group_count_their_steps_for_b3() {
+    // A lone unseen soldier rides its route (`ride.rs`): no step to count.
+    assert_eq!(soldier_steps(0, false), [0, 0, 0]);
+    let marching = soldier_steps(8, false);
+    assert!(marching[2] > 0, "{marching:?}");
+    assert_eq!(soldier_steps(8, true), [0, 0, 0]);
+}

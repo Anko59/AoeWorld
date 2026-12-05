@@ -43,6 +43,11 @@ impl GameWorld {
             let park = rides || self.park_unseen(id, false);
             if park {
                 parked.push(id);
+            } else if let Some(&index) = self.lookup.get(&id)
+                && soldier(self.units[index].state.kind)
+                && !self.seen_by_a_person(index)
+            {
+                self.route_metrics.unwatched_soldier_steps[0] += 1;
             }
             !park
         });
@@ -283,6 +288,39 @@ impl GameWorld {
     }
 }
 
+impl GameWorld {
+    /// B3's measure: the members stepped this tick of each group whose
+    /// leader is an unseen soldier, by plain or attack move.
+    pub(super) fn count_unseen_group_steps(
+        &mut self,
+        resting: &std::collections::BTreeSet<EntityId>,
+    ) {
+        let mut steps = [0_u64; 2];
+        for (leader, group) in &self.formations {
+            if group.settled || resting.contains(leader) {
+                continue;
+            }
+            if let Some(&index) = self.lookup.get(leader)
+                && soldier(self.units[index].state.kind)
+                && self.unseen_bystander(index)
+            {
+                steps[usize::from(group.attack_move)] += group.members.len() as u64;
+            }
+        }
+        for (total, steps) in self.route_metrics.unwatched_soldier_steps[1..]
+            .iter_mut()
+            .zip(steps)
+        {
+            *total += steps;
+        }
+    }
+}
+
 #[path = "stride/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+/// Not a villager, fishing ship, trader or transport: what B3 would march.
+pub(crate) fn soldier(kind: crate::UnitKind) -> bool {
+    !crate::game_world::visibility::civilian(kind)
+}

@@ -81,6 +81,7 @@ impl GameWorld {
                 });
             }
             self.formations = groups;
+            self.count_unseen_group_steps(&resting);
             for (_, group) in self
                 .formations
                 .iter()
