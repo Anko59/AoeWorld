@@ -69,3 +69,12 @@ step 12b):
   sets `AOE_COUNT_STAGES=early,middle,late`: every stage of the newest list,
   counted by phase, in its stage jobs' outcome on the run page. At most two
   of those jobs run at once.
+
+## Function profile
+
+The same counted play provides the function profile for #1109 step 13. In each
+requested stage job's run summary, each counted window lists up to 15 functions
+from the tested revision with their source files and instructions per tick.
+Ranks use the same library-cost folding across all Callgrind threads as the
+phase totals. The profile uses the stage's existing line-table build and
+counted play.

@@ -21,7 +21,7 @@ pub(crate) struct Staged {
     pub map_hash: String,
     /// The hash of the list's file.
     pub list_hash: String,
-    /// Counted on request (`asked`): instructions, by phase, in a build with line tables.
+    /// Counted on request (`asked`), with phase and function costs from a line-table build.
     pub asked: bool,
 }
 

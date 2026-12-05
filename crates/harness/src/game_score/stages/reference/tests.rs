@@ -1,5 +1,5 @@
-use super::{Pin, measured_window, modes};
-use crate::game_score::plan::Unwatched;
+use super::{Pin, measured_window, modes, profile_details};
+use crate::game_score::{counted::Counted, plan::Unwatched, profile::FunctionCost};
 use serde_json::json;
 
 #[test]
@@ -66,4 +66,26 @@ fn the_daily_line_requires_a_count_of_the_measure_window() {
     );
     report["scenarios"][0]["windows"][1]["cost"]["counted"] = serde_json::Value::Null;
     assert!(measured_window(&report).is_err());
+}
+
+#[test]
+fn the_reference_summary_renders_the_counted_report_profile() {
+    let counted = Counted {
+        per_tick: 700,
+        per_tick_main: Some(100),
+        functions: vec![FunctionCost {
+            name: "example::move::<Unit>".to_owned(),
+            file: "crates/simulation/src/movement.rs".to_owned(),
+            instructions: 500,
+        }],
+        ..Counted::default()
+    };
+    let report = json!({"scenarios": [{"id": "stage-late", "windows": [
+        {"id": "measure", "from_tick": 1200, "cost": {"counted": counted}},
+    ]}]});
+    let summary = profile_details(&report).expect("the counted report has a profile");
+    assert!(summary.contains("stage-late / measure (first tick 1201)"));
+    assert!(summary.contains("example::move::&lt;Unit&gt;"));
+    assert!(summary.contains("crates/simulation/src/movement.rs</code> | 500 |"));
+    assert!(profile_details(&json!({"scenarios": []})).is_err());
 }

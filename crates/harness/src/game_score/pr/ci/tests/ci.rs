@@ -72,3 +72,30 @@ fn a_game_not_played_says_so_and_stays_one_block_of_the_comment() {
     let alone = unavailable(None, "no cache");
     assert!(alone.contains("The real-map games: **not played**"));
 }
+
+#[test]
+fn the_job_summary_lists_functions_for_each_profiled_window() {
+    let functions = serde_json::json!([
+        {"name": "aoe::place::<A | B>", "file": "crates/map/src/a.rs", "instructions": 250},
+    ]);
+    let report = serde_json::json!({"scenarios": [{"id": "stage-late", "windows": [
+        {"id": "warmup", "cost": {"counted": null}},
+        {"id": "measure", "from_tick": 200, "cost": {"counted": {"functions": &functions}}},
+        {"id": "drain", "from_tick": 400, "cost": {"counted": {"functions": &functions}}},
+    ]}]});
+
+    let text = function_summary(&report);
+    assert!(text.contains("stage-late / measure (first tick 201)"));
+    assert!(text.contains("stage-late / drain (first tick 401)"));
+    assert!(!text.contains("warmup"));
+    assert_eq!(text.matches("Instructions per tick").count(), 2);
+    assert!(text.contains(
+        "| <code>aoe::place::&lt;A &#124; B&gt;</code> | <code>crates/map/src/a.rs</code> | 250 |"
+    ));
+    assert!(
+        function_summary(&serde_json::json!({"scenarios": [{"windows": [
+            {"id": "measure", "cost": {"counted": {"per_tick": 30}}}
+        ]}]}))
+        .is_empty()
+    );
+}

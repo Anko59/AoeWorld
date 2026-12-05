@@ -187,6 +187,18 @@ pub(super) fn measured_window(report: &Value) -> Result<&Value, BoxError> {
         .ok_or_else(|| "the reference replay did not count the measure window".into())
 }
 
+fn profile_details(report: &Value) -> Result<String, BoxError> {
+    let profile = game_score::pr::ci::function_summary(report);
+    if profile.is_empty() {
+        return Err(
+            "the reference replay has no function costs; check the line-table build".into(),
+        );
+    }
+    Ok(format!(
+        "<details><summary>Folded instructions per tick by function</summary>\n\n{profile}</details>\n\n"
+    ))
+}
+
 pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     let pin = Pin::read()?;
     pin.check(&fs::read(Path::new(WORK).join("stages/late.json"))?)?;
@@ -223,13 +235,7 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
             }
             summary.push('\n');
         }
-        let functions = &counted["functions"];
-        if functions.as_array().is_some_and(|rows| !rows.is_empty()) {
-            let _ = writeln!(
-                summary,
-                "<details><summary>Folded instructions per tick by function</summary>\n\n```json\n{functions:#}\n```\n\n</details>\n"
-            );
-        }
+        summary.push_str(&profile_details(&report)?);
         if let Some(table) = report["table"].as_str() {
             let _ = writeln!(
                 summary,

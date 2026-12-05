@@ -1,4 +1,4 @@
-//! Instructions by phase of the tick, from the Callgrind files of a counted play (#1109 step 12).
+//! Instructions by phase and by function, from the Callgrind files of a counted play (#1109).
 //! A file lists, for each function, the cost of its own instructions, its source file (`fl=`)
 //! and the inclusive cost of each call it makes. Inclusive costs cannot be used: work that rayon
 //! runs on its pool thread is not under its caller, and recursion renames functions. Own costs
@@ -6,7 +6,8 @@
 //! names (`PHASES`), and the own cost of library code (allocation, hashing, copies) is folded
 //! onto the game's functions that called it, along the call edges, in proportion to the calls.
 //! The source file is known only in a build with line tables
-//! (`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`); without them `phases` gives nothing.
+//! (`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`); without them there is no profile.
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Each phase and the parts of a source path that put a function in it, first match wins.
@@ -70,6 +71,41 @@ pub(super) const OTHER: &str = "other";
 const LINE_TABLES_SHARE: f64 = 0.2;
 /// Rounds of folding library cost up one call edge.
 const FOLD_ROUNDS: usize = 16;
+/// Bound the function table for each window in the job summary.
+const TOP_FUNCTIONS: usize = 15;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct FunctionCost {
+    pub name: String,
+    pub file: String,
+    pub instructions: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Profile {
+    pub phases: BTreeMap<String, u64>,
+    pub functions: Vec<FunctionCost>,
+}
+
+impl Profile {
+    pub(super) fn per_tick(&self, ticks: u64) -> Self {
+        Self {
+            phases: self
+                .phases
+                .iter()
+                .map(|(phase, cost)| (phase.clone(), cost / ticks))
+                .collect(),
+            functions: self
+                .functions
+                .iter()
+                .map(|cost| FunctionCost {
+                    instructions: cost.instructions / ticks,
+                    ..cost.clone()
+                })
+                .collect(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Costs {
@@ -212,9 +248,8 @@ impl Costs {
         folded
     }
 
-    /// Instructions by phase (`PHASES`, then `other`), or `None` when the build had no line
-    /// tables: then too little of the cost has a source file of the game to place it.
-    pub(super) fn phases(&self) -> Option<BTreeMap<String, u64>> {
+    /// Folded instructions by phase and by function when line tables give enough source files.
+    pub(super) fn profile(&self) -> Option<Profile> {
         let placed: u64 = self
             .own
             .iter()
@@ -234,7 +269,8 @@ impl Costs {
             .map(|(phase, _)| ((*phase).to_owned(), 0.0))
             .chain([(OTHER.to_owned(), 0.0)])
             .collect();
-        for (function, cost) in self.folded() {
+        let folded = self.folded();
+        for (&function, &cost) in &folded {
             let file = self.file.get(function).map_or("", String::as_str);
             let phase = PHASES
                 .iter()
@@ -242,41 +278,30 @@ impl Costs {
                 .map_or(OTHER, |(phase, _)| phase);
             *phases.entry(phase.to_owned()).or_default() += cost;
         }
-        Some(
-            phases
+        let mut ranked: Vec<_> = folded.into_iter().collect();
+        ranked
+            .sort_unstable_by(|(left, a), (right, b)| b.total_cmp(a).then_with(|| left.cmp(right)));
+        Some(Profile {
+            phases: phases
                 .into_iter()
                 .map(|(phase, cost)| (phase, cost.round() as u64))
                 .collect(),
-        )
+            functions: ranked
+                .into_iter()
+                .take(TOP_FUNCTIONS)
+                .map(|(name, cost)| FunctionCost {
+                    name: name.to_owned(),
+                    file: self
+                        .file
+                        .get(name)
+                        .cloned()
+                        .unwrap_or_else(|| "???".to_owned()),
+                    instructions: cost.round() as u64,
+                })
+                .collect(),
+        })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Two threads' worth: `tick` (the game's) calls `alloc` (a library's) and `search` (route
-    /// search); `alloc` is folded onto its callers by their calls to it.
-    const FILE: &str = "version: 1\npositions: line\nevents: Ir\nsummary: 0\n\nfl=(1) /w/crates/simulation/src/game_movement.rs\nfn=(1) game::tick\n1 100\ncfl=(2) /rustc/x/library/alloc/src/lib.rs\ncfn=(2) alloc::grow\ncalls=1 5\n2 40\ncfl=(3) /w/crates/map/src/navigation/search.rs\ncfn=(3) map::search\ncalls=1 7\n3 160\n\nfl=(2)\nfn=(2)\n5 40\n\nfl=(3)\nfn=(3)\n7 120\ncfn=(2)\ncalls=1 5\n8 40\n\nfl=(2)\nfn=(4) alloc::grow'2\n9 40\ntotals: 300\n";
-
-    #[test]
-    fn own_costs_by_phase_with_library_cost_folded_onto_its_callers() {
-        let mut costs = Costs::default();
-        costs.add(FILE);
-        assert_eq!(costs.total, 100 + 40 + 120 + 40);
-        let phases = costs.phases().expect("line tables");
-        // `alloc::grow` (80 own, `'2` included) is called by `tick` and by `search` for 40 each.
-        assert_eq!(phases["movement"], 100 + 40);
-        assert_eq!(phases["route_search"], 120 + 40);
-        assert_eq!(phases[OTHER], 0);
-        assert_eq!(phases.values().sum::<u64>(), costs.total);
-    }
-
-    #[test]
-    fn without_line_tables_there_are_no_phases() {
-        let mut costs = Costs::default();
-        costs.add("positions: line\nfl=(1) ???\nfn=(1) game::tick\n1 100\ntotals: 100\n");
-        assert_eq!(costs.total, 100);
-        assert_eq!(costs.phases(), None);
-    }
-}
+mod tests;

@@ -16,9 +16,13 @@ pub(crate) mod staged;
 use super::{
     BoxError, Outcome, Plan, Request, cache, execute, git, home, real::Real, spread::Spread,
 };
+use crate::game_score::profile::FunctionCost;
 use crate::perf_comment::blocks::{GAME_BEGIN, GAME_END};
 use clap::Args;
+use serde::Deserialize;
+use serde_json::Value;
 use std::{
+    fmt::Write as _,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -108,13 +112,62 @@ fn unavailable(link: Option<&str>, reason: &str) -> String {
     )
 }
 
-/// One line of the log and the job summary, markdown: the section and the table as text.
-fn write_summary(outcome: &Outcome) {
+/// A symbol or path in a GitHub Markdown table.
+fn code_cell(value: &str) -> String {
+    let escaped = value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('|', "&#124;")
+        .replace('`', "&#96;");
+    format!("<code>{escaped}</code>")
+}
+
+/// The tested revision's per-function costs, one table per profiled window.
+pub(in crate::game_score) fn function_summary(report: &Value) -> String {
+    let mut text = String::new();
+    for scenario in report["scenarios"].as_array().into_iter().flatten() {
+        let stage = scenario["id"].as_str().unwrap_or("stage");
+        for window in scenario["windows"].as_array().into_iter().flatten() {
+            let Ok(functions): Result<Vec<FunctionCost>, _> =
+                Deserialize::deserialize(&window["cost"]["counted"]["functions"])
+            else {
+                continue;
+            };
+            if functions.is_empty() {
+                continue;
+            }
+            if text.is_empty() {
+                text.push_str("### Instruction profile by function\n\n");
+            }
+            let name = window["id"].as_str().unwrap_or("window");
+            let first = window["from_tick"].as_u64().unwrap_or_default() + 1;
+            let _ = writeln!(text, "#### {stage} / {name} (first tick {first})\n");
+            text.push_str(
+                "| Function | Source file | Instructions per tick |\n| --- | --- | ---: |\n",
+            );
+            for cost in functions {
+                let _ = writeln!(
+                    text,
+                    "| {} | {} | {} |",
+                    code_cell(&cost.name),
+                    code_cell(&cost.file),
+                    cost.instructions,
+                );
+            }
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// The stage section, terminal table and any function profiles in the job summary.
+fn write_summary(outcome: &Outcome, functions: &str) {
     let Some(path) = variable("GITHUB_STEP_SUMMARY") else {
         return;
     };
     let text = format!(
-        "{}\n<details><summary>As the terminal prints it</summary>\n\n```text\n{}```\n\n</details>\n",
+        "{}\n<details><summary>As the terminal prints it</summary>\n\n```text\n{}```\n\n</details>\n\n{functions}",
         outcome.section, outcome.terminal
     );
     if let Ok(mut file) = fs::OpenOptions::new().append(true).open(path) {
@@ -188,6 +241,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         )?,
         Err(reason) => Plan::Skip(format!("{}: {reason}", staged::UNAVAILABLE)),
     };
+    let mut functions = String::new();
     let outcome = match planned {
         Plan::Skip(reason) => {
             eprintln!("game score: {reason}");
@@ -246,22 +300,22 @@ pub fn run(options: Options) -> Result<(), BoxError> {
                 run.notes.push(line);
             }
             let mut outcome = execute(&run, &Real::CI, &spread)?;
-            if outcome.fault.is_none()
-                && let Some(entry) = cache::load(&results, &run.branch_key)
-            {
-                outcome.fault =
-                    limit_faults(&root, repository.as_deref(), &options.stage, &entry.report);
-            }
-            // The entry a push to `dev` leaves is the one it played itself, not one it found.
-            if context.is_reference()
-                && !known
-                && let Some(entry) = cache::load(&results, &run.branch_key)
-            {
-                fs::write(
-                    options.out.join(reference::FILE),
-                    serde_json::to_vec(&entry)?,
-                )?;
-                write_output(&reference::artifact_name(&run.branch_key));
+            if let Some(entry) = cache::load(&results, &run.branch_key) {
+                if outcome.fault.is_none() {
+                    outcome.fault =
+                        limit_faults(&root, repository.as_deref(), &options.stage, &entry.report);
+                }
+                if run.stage.as_ref().is_some_and(|stage| stage.asked) {
+                    functions = function_summary(&entry.report);
+                }
+                // The entry a push to `dev` leaves is the one it played itself, not one it found.
+                if context.is_reference() && !known {
+                    fs::write(
+                        options.out.join(reference::FILE),
+                        serde_json::to_vec(&entry)?,
+                    )?;
+                    write_output(&reference::artifact_name(&run.branch_key));
+                }
             }
             outcome
         }
@@ -279,7 +333,7 @@ pub fn run(options: Options) -> Result<(), BoxError> {
         eprint!("{}", outcome.terminal);
     }
     eprintln!("game score: {}", outcome.summary);
-    write_summary(&outcome);
+    write_summary(&outcome, &functions);
     // The section is one part of the game section: `game-score-join` writes the comment.
     match outcome.fault {
         Some(fault) => Err(fault.into()),

@@ -147,7 +147,9 @@ also stop the economy of unwatched land.
 
 Each row plays the same list at one and four workers for determinism and
 counts the measure window at one worker. The run summary contains phase and
-function costs. The daily instruction counts on #978 link back to the run.
+function costs from the line-table build. The reference reports an error if
+that profile is missing. The daily instruction counts on #978 link back to
+the run.
 The reference job follows the browser and spread jobs, using one runner.
 
 To capture the first reference, dispatch `benchmark-nightly.yml` on `dev`
