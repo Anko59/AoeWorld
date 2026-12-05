@@ -70,7 +70,7 @@ fn a_chunk_of_only_own_units_is_not_read() {
 }
 
 #[test]
-fn an_enemy_in_sight_of_a_dense_crowd_blocks_an_obstacle() {
+fn an_enemy_outside_the_fight_does_not_veto_a_wall() {
     let (mut world, actor, enemy, area) = scene(512);
     let tile = world.unit(actor).unwrap().position.tile_floor();
     let wall = world
@@ -83,12 +83,14 @@ fn an_enemy_in_sight_of_a_dense_crowd_blocks_an_obstacle() {
         .unwrap();
     let probe = world.acquire_target(&area, BuildingTargets::Unit);
     assert!(probe.sampled_hostile);
-    assert_eq!(probe.target, None);
-    assert!(probe.preferred_in_sight);
-    world.issue_delete(PlayerId(1), &[enemy]).unwrap();
+    assert_eq!(probe.target, Some(wall));
+    let area = TargetArea {
+        max: area.sight,
+        ..area
+    };
     assert_eq!(
         world.acquire_target(&area, BuildingTargets::Unit).target,
-        Some(wall)
+        Some(enemy)
     );
 }
 

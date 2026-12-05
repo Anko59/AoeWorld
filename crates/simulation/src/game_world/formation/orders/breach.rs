@@ -10,20 +10,14 @@ impl Group {
         } else {
             slot
         };
-        Resume::new(destination, self.marker)
+        Resume {
+            after_building: self.continuing_after_building,
+            ..Resume::new(destination, self.marker)
+        }
     }
 }
 
 impl GameWorld {
-    /// Marching formations, including one-member formations, select the
-    /// obstructions on their own route.
-    pub(crate) fn in_breaching_group(&self, id: EntityId) -> bool {
-        self.units[self.lookup[&id]]
-            .formation
-            .and_then(|leader| self.formations.get(&leader))
-            .is_some_and(|group| (group.attack_move && !group.settled) || group.members.len() > 1)
-    }
-
     pub(crate) fn hostile_ground_blocker(
         &self,
         player: PlayerId,

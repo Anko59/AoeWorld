@@ -75,7 +75,7 @@ fn attack_order_walks_round_a_lone_enemy_house() {
 }
 
 #[test]
-fn attack_move_walks_round_a_lone_enemy_house_to_its_defender() {
+fn attack_move_walks_round_a_lone_enemy_house_to_a_defender_in_sight() {
     let (mut world, _, _) = village();
     world.set_fog_disabled(true);
     world
@@ -90,11 +90,11 @@ fn attack_move_walks_round_a_lone_enemy_house_to_its_defender() {
         )
         .unwrap();
     let hp = world.building(house).unwrap().hp;
-    let defender = militia(&mut world, 1, &[(116, 102)])[0];
+    let defender = militia(&mut world, 1, &[(108, 101)])[0];
     world
         .issue_stance(PlayerId(1), &[defender], aoe_core::CombatStance::NoAttack)
         .unwrap();
-    let army = militia(&mut world, 0, &[(100, 101), (100, 102), (100, 103)]);
+    let army = militia(&mut world, 0, &[(105, 101), (105, 102), (105, 103)]);
     let target = WorldPosition::from_tile_center(TileCoord::new(118, 102)).unwrap();
     world
         .issue_formation_move(PlayerId(0), &army, Formation::Line, target, false, true)

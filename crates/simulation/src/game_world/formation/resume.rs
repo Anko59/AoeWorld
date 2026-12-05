@@ -10,6 +10,7 @@ pub(crate) struct Resume {
     pub(crate) slot: WorldPosition,
     pub(crate) marker: MovementWaypoint,
     pub(crate) empty: u8,
+    pub(crate) after_building: bool,
 }
 
 impl Resume {
@@ -18,12 +19,8 @@ impl Resume {
             slot,
             marker,
             empty: 0,
+            after_building: false,
         }
-    }
-
-    pub(crate) fn approaching_slot(&self, at: WorldPosition) -> bool {
-        use crate::game_world::movement_step::slots::squared;
-        squared(at, self.slot) > (2 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
     }
 }
 
@@ -42,6 +39,7 @@ impl GameWorld {
         );
         if let Some(personal) = self.move_queues.get(&id) {
             queue.pending.extend(personal.pending.iter().copied());
+            queue.continuing_after_building = personal.continuing_after_building;
         }
         queue
     }
@@ -82,7 +80,7 @@ impl GameWorld {
             }
             // An enemy whose every melee spot is taken is not a fight to
             // stand and wait for: the member marches on, as the group does.
-            if let Some(target) = self.probe_for_resume_target(id) {
+            if let Some(target) = self.probe_for_resume_target(id, resume.after_building) {
                 self.begin_autonomous_attack(id, target, unit.position);
                 changed.push(id);
             } else if resume.empty + 1 < EMPTY_LOOKS {
@@ -94,8 +92,12 @@ impl GameWorld {
                 let queue = self.move_queues.remove(&id);
                 if self.resume_attack_move(id, resume.slot) {
                     self.set_formation_marker(id, resume.marker);
+                    if resume.after_building {
+                        self.continue_formation_after_building(id);
+                    }
                 }
-                if let Some(queue) = queue {
+                if let Some(mut queue) = queue {
+                    queue.continuing_after_building |= resume.after_building;
                     self.move_queues.insert(id, queue);
                 }
                 // If the slot is now blocked, the movement phase tries the next leg.

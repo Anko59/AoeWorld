@@ -42,7 +42,12 @@ impl Destinations {
 impl GameWorld {
     fn reserved_positions(&self, id: EntityId) -> [Option<WorldPosition>; 2] {
         [
-            self.movement_order(id).map(|o| o.destination),
+            self.lookup.get(&id).and_then(|&index| {
+                let unit = &self.units[index];
+                unit.order
+                    .filter(|_| self.melee_building_assault(&unit.state).is_none())
+                    .map(|order| order.destination)
+            }),
             self.economy
                 .gatherers
                 .get(&id)

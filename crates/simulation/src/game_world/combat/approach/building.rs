@@ -11,9 +11,17 @@ pub(crate) fn in_building_contact(goal: Goal, at: WorldPosition) -> bool {
 
 impl GameWorld {
     pub(crate) fn shares_building_contact(&self, unit: &GameUnit, goal: &Goal) -> bool {
-        matches!(goal, Goal::Building(_))
-            && !unit.kind.is_naval()
-            && self.melee_attack_positions(unit)
+        if !matches!(goal, Goal::Building(_)) || unit.kind.is_naval() {
+            return false;
+        }
+        if unit.kind.is_imported() {
+            return self
+                .imported_unit_stats(unit.player, unit.kind)
+                .is_some_and(|row| {
+                    row.combat.attack_kind == crate::DamageKind::Melee && row.projectile.is_none()
+                });
+        }
+        self.melee_attack_positions(unit)
     }
 
     pub(crate) fn melee_building_assault(&self, unit: &GameUnit) -> Option<Goal> {

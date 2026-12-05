@@ -85,6 +85,9 @@ impl GameWorld {
             attacker.goal_tile = None;
             self.combat.attackers.insert(id, attacker);
             self.units[index].state.attack_target = Some(target);
+            if matches!(goal, Some(Goal::Building(_))) && self.units[index].order.is_some() {
+                self.index_destination(id);
+            }
             changed.push(id);
         }
         attacker
@@ -198,10 +201,8 @@ impl GameWorld {
             // a General's soldier — strikes what is already in its weapon's
             // reach instead of walking past it. The group's engage
             // look still decides who leaves the march to chase.
-            let march = (u.moving || u.planning || matches!(u.task, UnitTask::Moving))
-                .then(|| self.offensive_continuation(id))
-                .flatten();
-            let marching = march.is_some();
+            let marching = (u.moving || u.planning || matches!(u.task, UnitTask::Moving))
+                && self.offensive_continuation(id).is_some();
             if u.hp == 0
                 || ((u.moving || u.planning) && building_attack.is_none() && !marching)
                 || (!matches!(u.task, UnitTask::Idle) && building_attack.is_none() && !marching)
@@ -231,41 +232,24 @@ impl GameWorld {
                 area.max = area.max.min(range);
             }
             let buildings = match building_attack {
-                Some((_, true)) => BuildingTargets::RecheckObstacle,
-                Some((_, false)) => BuildingTargets::None,
-                // A marcher can leave to pursue an isolated obstacle. Spread
-                // those wider looks out like the formation's periodic scans.
-                // A grouped soldier leaves wall work to its group's breach: its
-                // own look would pull it out of the formation and lose the
-                // order the wall stands in the way of.
-                None if self.in_breaching_group(id)
-                    || (!u.kind.is_naval()
-                        && u.kind != UnitKind::Villager
-                        && self.combat.resuming.contains_key(&id)) =>
+                Some((attack, true)) if attack.resume.is_none() => BuildingTargets::Ordinary,
+                Some(_) => BuildingTargets::None,
+                // The formation checks its members' full sight for units and
+                // buildings together. This closer probe only interrupts for units.
+                None if marching && self.units[index].formation.is_some() => BuildingTargets::None,
+                None if self
+                    .combat
+                    .resuming
+                    .get(&id)
+                    .is_some_and(|r| r.after_building) =>
                 {
-                    BuildingTargets::Ordinary
+                    BuildingTargets::None
                 }
-                None if marching
-                    && u.stance != CombatStance::StandGround
-                    && (self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4)) =>
-                {
-                    BuildingTargets::Marching
-                }
+                None if marching => BuildingTargets::Marching,
                 None => BuildingTargets::Unit,
             };
-            // A melee unit does not take on an enemy whose every spot is
-            // taken: it would only stand and wait out of reach.
             let probe = self.acquire_target(&area, buildings);
             let target = probe.target.filter(|&t| {
-                // While the march still has a way to go, pass ordinary homes
-                // near defenders. A selected blocker is the route to a fight.
-                if probe.preferred_in_sight
-                    && march.is_some_and(|resume| resume.approaching_slot(u.position))
-                    && self.harmless_building(t)
-                    && self.enemy_units_near(u.player, u.position.tile_floor())
-                {
-                    return false;
-                }
                 let Some((attack, _)) = building_attack else {
                     return true;
                 };
@@ -282,17 +266,8 @@ impl GameWorld {
             {
                 self.sleep_quiet_acquisition(&u, &area);
             }
-            if buildings == BuildingTargets::RecheckObstacle
-                && probe.preferred_in_sight
-                && target.is_some()
-            {
-                self.end_attack(id, changed);
-            }
-            // A recheck that finds the obstacle already under attack keeps that
-            // attack: beginning it again would drop the way back to the march.
-            let target = target.filter(|&t| building_attack.is_none_or(|(a, _)| a.target != t));
             if let Some(target) = target {
-                if matches!(building_attack, Some((_, false))) {
+                if building_attack.is_some() {
                     self.stop_movement(self.lookup[&id]);
                 }
                 let mates = self.units[index]
@@ -369,34 +344,29 @@ impl GameWorld {
         let Some(area) = self.acquisition_area(&u) else {
             return;
         };
-        if let Some(target) = self.acquire_target(&area, BuildingTargets::None).target {
+        if let Some(target) = self.acquire_target(&area, BuildingTargets::Unit).target {
             self.begin_autonomous_attack(id, target, origin);
             changed.push(id);
         }
     }
 
-    /// A soldier about to resume a march leaves obstacle selection to the
-    /// march itself, so it can walk through the gap it just opened.
-    pub(crate) fn probe_for_resume_target(&mut self, id: EntityId) -> Option<EntityId> {
+    /// Fight the next contact before rejoining the march.
+    pub(crate) fn probe_for_resume_target(
+        &mut self,
+        id: EntityId,
+        after_building: bool,
+    ) -> Option<EntityId> {
         let u = self.unit(id)?;
         if u.stance == CombatStance::NoAttack || u.auto_scout || self.civic_scout_stays_clear(&u) {
             return None;
         }
         let area = self.acquisition_area(&u)?;
-        let buildings = if u.kind.is_naval() || u.kind == crate::UnitKind::Villager {
-            BuildingTargets::Unit
+        let buildings = if after_building {
+            BuildingTargets::None
         } else {
-            BuildingTargets::Ordinary
+            BuildingTargets::Unit
         };
-        let probe = self.acquire_target(&area, buildings);
-        probe.target.filter(|&target| {
-            !(probe.preferred_in_sight
-                && self
-                    .offensive_resume(id)
-                    .is_some_and(|resume| resume.approaching_slot(u.position))
-                && self.harmless_building(target)
-                && self.enemy_units_near(u.player, u.position.tile_floor()))
-        })
+        self.acquire_target(&area, buildings).target
     }
 
     pub(crate) fn begin_autonomous_attack(
@@ -408,7 +378,7 @@ impl GameWorld {
         // An attack-move member between fights keeps its way back to its slot.
         let continuation = self.offensive_continuation(id);
         let queue = continuation.map(|_| self.detached_waypoints(id));
-        let resume = self.combat.resuming.remove(&id).or(continuation);
+        let resume = self.offensive_resume(id).or(continuation);
         self.leave_group(id);
         self.arm_autonomous_attack(id, target, origin, resume);
         if let Some(queue) = queue.filter(|queue| !queue.pending.is_empty()) {
@@ -423,6 +393,10 @@ impl GameWorld {
         origin: WorldPosition,
         resume: Option<crate::game_world::formation::Resume>,
     ) {
+        let resume = resume.map(|mut leg| {
+            leg.after_building |= self.building(target).is_some();
+            leg
+        });
         self.begin_attack(id, target);
         if let Some(a) = self.combat.attackers.get_mut(&id) {
             a.origin = Some(origin);

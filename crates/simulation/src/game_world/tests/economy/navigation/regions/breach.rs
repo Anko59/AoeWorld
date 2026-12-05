@@ -34,15 +34,26 @@ fn attack_move_breaches_an_enemy_wall_and_finishes_the_original_order() {
                 advance(&mut world, 2_400);
                 let remaining = world.building(wall).map(|b| b.hp);
                 assert_eq!(remaining, None, "the clicked gate survived");
+                let entered = army
+                    .iter()
+                    .filter(|&&id| {
+                        let at = world.unit(id).unwrap().position.tile_floor();
+                        (101..110).contains(&at.x) && (101..108).contains(&at.y)
+                    })
+                    .count();
                 assert!(
+                    entered >= 5,
+                    "the army never followed its queued order into the fort: {:#?}",
                     army.iter()
-                        .filter(|&&id| {
-                            let at = world.unit(id).unwrap().position.tile_floor();
-                            (101..110).contains(&at.x) && (101..108).contains(&at.y)
+                        .map(|&id| {
+                            let u = world.unit(id).unwrap();
+                            (
+                                u.position.tile_floor(),
+                                u.attack_target,
+                                world.movement_waypoints(id),
+                            )
                         })
-                        .count()
-                        >= 5,
-                    "the army never followed its queued order into the fort"
+                        .collect::<Vec<_>>()
                 );
                 world.canonical_hash()
             })

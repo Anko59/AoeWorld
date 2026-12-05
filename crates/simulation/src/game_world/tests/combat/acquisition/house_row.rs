@@ -139,3 +139,15 @@ fn idle_and_holding_troops_hit_ordinary_buildings_with_or_without_distant_enemie
         }
     }
 }
+
+#[test]
+fn a_soldier_picks_up_the_building_when_its_defender_disappears() {
+    let mut w = world();
+    let soldier = w.spawn_militia(OWN, at(101, 100)).unwrap();
+    let guard = defender(&mut w, 100, 100);
+    let house = building(&mut w, BuildingKind::House, 102, 100);
+    w.issue_attack(OWN, soldier, guard).unwrap();
+    w.issue_delete(ENEMY, &[guard]).unwrap();
+    w.advance();
+    assert_eq!(w.unit(soldier).unwrap().attack_target, Some(house));
+}

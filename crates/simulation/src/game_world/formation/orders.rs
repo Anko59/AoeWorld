@@ -231,6 +231,7 @@ impl GameWorld {
                 attack_move,
             ),
             attack_move,
+            continuing_after_building: false,
             breach,
             path: path::Path::new(
                 std::iter::once(origin)
@@ -384,6 +385,8 @@ impl GameWorld {
                 group.destination = destination;
                 group.marker = marker;
                 group.attack_move = attack_move;
+                group.continuing_after_building =
+                    attack_move && (group.continuing_after_building || Some(marker) == breached);
                 group.breach = breach;
                 group.heading = WorldPosition::new(
                     destination.x - group.anchor.x,

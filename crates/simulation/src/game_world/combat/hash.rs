@@ -107,7 +107,7 @@ impl Combat {
             }
             if let Some(resume) = attacker.resume {
                 let slot = resume.slot;
-                hash.update(&[1]);
+                hash.update(&[1 + u8::from(resume.after_building)]);
                 hash.update(&slot.x.to_le_bytes());
                 hash.update(&slot.y.to_le_bytes());
             } else {
@@ -142,7 +142,7 @@ impl Combat {
             hash.update(&id.0.to_le_bytes());
             hash.update(&resume.slot.x.to_le_bytes());
             hash.update(&resume.slot.y.to_le_bytes());
-            hash.update(&[resume.empty]);
+            hash.update(&[resume.empty | (u8::from(resume.after_building) << 7)]);
         }
         hash.update(&(self.dying.len() as u64).to_le_bytes());
         for (due, id) in &self.dying {

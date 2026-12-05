@@ -19,8 +19,8 @@ struct GeneralSight {
 /// every member whose sight touches the chunk, with the bits of the 8-tile
 /// cells (`presence::cell_bit`) that hold any.
 type Contacts = BTreeMap<ChunkCoord, (u16, Vec<(EntityId, Goal)>)>;
-/// Ordinary enemy buildings with a tile in one 8-tile cell.
-type BuildingContacts = BTreeMap<ChunkCoord, Vec<(EntityId, Goal)>>;
+/// Visible enemy buildings in one 8-tile cell, with their obstacle priority.
+type BuildingContacts = BTreeMap<ChunkCoord, Vec<(bool, EntityId, Goal)>>;
 
 impl GameWorld {
     /// Every `ENGAGE_CADENCE` ticks each attack-move group looks: every member
@@ -120,7 +120,7 @@ impl GameWorld {
             if let Some((enemy, goal)) = breach
                 && let Some(d) = sees(goal)
             {
-                seen.push((false, d, enemy));
+                seen.push((true, d, enemy));
             }
             for chunk in look_chunks(bounds, SPATIAL_CHUNK_TILES) {
                 let (cells, contacts) = units
@@ -133,30 +133,24 @@ impl GameWorld {
                     if unit.kind.is_ram() && self.unit(enemy).is_none_or(|u| !u.kind.is_siege()) {
                         return None;
                     }
-                    sees(goal).map(|d| (true, d, enemy))
+                    sees(goal).map(|d| (false, d, enemy))
                 }));
             }
             let mut target = self.reachable_group_contact(id, &mut seen);
-            if target.is_none() && self.enemy_buildings_near(bounds, player) {
+            // After diverting to a building, finish this leg while still
+            // reacting to defenders and any actual blocker ahead.
+            if target.is_none()
+                && !group.continuing_after_building
+                && self.enemy_buildings_near(bounds, player)
+            {
                 seen.clear();
-                // Keep the march past off-route homes while still travelling.
-                // A defender's blocker already qualified above. An arriving
-                // member can attack the buildings at its slot.
-                let still_travelling =
-                    (unit.moving || unit.planning) && resume.approaching_slot(unit.position);
-                let passing_defenders = still_travelling && self.enemy_units_near(player, tile);
                 for cell in look_chunks(bounds, PRESENCE_CELL_TILES) {
                     let contacts = buildings
                         .entry(cell)
                         .or_insert_with(|| self.formation_building_contacts(player, cell));
-                    seen.extend(
-                        contacts
-                            .iter()
-                            .filter(|&&(enemy, _)| {
-                                !passing_defenders || !self.harmless_building(enemy)
-                            })
-                            .filter_map(|&(enemy, goal)| sees(goal).map(|d| (true, d, enemy))),
-                    );
+                    seen.extend(contacts.iter().filter_map(|&(obstacle, enemy, goal)| {
+                        sees(goal).map(|d| (obstacle, d, enemy))
+                    }));
                 }
                 target = self.reachable_group_contact(id, &mut seen);
             }
@@ -176,10 +170,9 @@ impl GameWorld {
         let ids: Vec<_> = released.iter().map(|&(id, ..)| id).collect();
         self.leave_groups(&ids);
         for (id, origin, target, resume, queue) in released {
-            // Start the chosen approach before the next movement step. If
-            // the front claims its last firing position on this look, the
-            // normal combat step can find another spot or resume the march.
-            if self.issue_attack(player, id, target).is_ok() {
+            // Defer building approaches so a whole army can use the combat
+            // phase's parallel position searches.
+            if self.building(target).is_none() && self.issue_attack(player, id, target).is_ok() {
                 if let Some(attacker) = self.combat.attackers.get_mut(&id) {
                     attacker.origin = Some(origin);
                     attacker.resume = Some(resume);
@@ -247,14 +240,12 @@ impl GameWorld {
         out
     }
 
-    /// Ordinary visible enemy buildings with a tile in the 8-tile `cell`; walls, gates
-    /// and roads are left to a member's own acquisition, which can rule out
-    /// alternatives in its sight before it stops for one.
+    /// Visible enemy buildings with a tile in the 8-tile cell.
     fn formation_building_contacts(
         &self,
         player: PlayerId,
         cell: ChunkCoord,
-    ) -> Vec<(EntityId, Goal)> {
+    ) -> Vec<(bool, EntityId, Goal)> {
         let size = PRESENCE_CELL_TILES;
         let rect = TileRect::from_xywh(cell.x * size, cell.y * size, size, size);
         if !self.enemy_buildings_near(rect, player) {
@@ -270,15 +261,21 @@ impl GameWorld {
                 if out.contains_key(&id) {
                     continue;
                 }
-                if let Some(b) = self.building(id).filter(|b| {
-                    self.is_enemy(player, b.player) && b.hp > 0 && !b.kind.is_obstacle_target()
-                }) && self.visibility(player, tile) == TileVisibility::Visible
+                if let Some(b) = self
+                    .building(id)
+                    .filter(|b| self.is_enemy(player, b.player) && b.hp > 0)
+                    && self.visibility(player, tile) == TileVisibility::Visible
                 {
-                    out.insert(id, Goal::Building(b.footprint));
+                    out.insert(
+                        id,
+                        (b.kind.is_obstacle_target(), Goal::Building(b.footprint)),
+                    );
                 }
             }
         }
-        out.into_iter().collect()
+        out.into_iter()
+            .map(|(id, (obstacle, goal))| (obstacle, id, goal))
+            .collect()
     }
 }
 

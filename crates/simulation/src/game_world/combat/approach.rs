@@ -381,7 +381,6 @@ impl GameWorld {
             .max((i64::from(origin.y) - i64::from(centre.y)).abs())
             <= REGION_PROOF_TILES;
         let acquiring = mode == FiringArea::Acquisition;
-        let shared = acquiring && self.shares_building_contact(unit, goal);
         let bucket = aoe_map::LandBucket::for_radius(kind.collision_radius()).filter(|_| {
             !kind.is_naval()
                 && (if acquiring {
@@ -403,7 +402,7 @@ impl GameWorld {
                 Ok(self.unit_step_clear(kind, from, to).unwrap_or(false)
                     && self.unit_step_clear(kind, to, from).unwrap_or(false))
             },
-            |at| !acquiring || shared || self.interaction_point_free(unit.id, at),
+            |at| !acquiring || self.interaction_point_free(unit.id, at),
             |tile| {
                 bucket.is_none_or(|bucket| {
                     !matches!(

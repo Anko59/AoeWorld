@@ -80,8 +80,8 @@ Items are grouped by area, with occlusion first because the owner wrote the most
     foundation completes, builders must join foundations close to them.
 14. **New units have no formation or stance** DONE (#1362: formation band and stance come from unit stats, no lists). "Maybe that deserves a refactoring? Having to add units to a bunch
     of lists is usually bad practice." Derive both from unit class data so every unit gets them.
-15. **Engagement drops in cramped places** DONE (#1392: soldiers skip houses, farms and mills while enemies are within 16 tiles). With many buildings, units, trees and chokepoints, the engagement
-    rate "decreases a lot". Measure on asia-5.
+15. **Engagement drops in cramped places** IN FLIGHT (`combat/elephant-buildings`). #1415 reverted the building veto from #1392, and #1417 let melee soldiers share a building edge.
+    The owner confirmed that direct attacks work. Idle soldiers and troops on attack-move should pick up enemy buildings on their own when they have no better unit target.
 16. **Steward domains expand into unexplored land** DONE (#1362); limit them to explored tiles.
 17. **Units pushed onto unwalkable tiles get stuck** DONE (#1380). "When walking in formation,
     units push each other a bit and can push to not walkable positions. Where they get stuck." Every displacement
