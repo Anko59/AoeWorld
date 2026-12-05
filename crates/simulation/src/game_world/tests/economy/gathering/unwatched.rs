@@ -59,3 +59,24 @@ fn row_four_stops_an_unwatched_gatherer_that_row_three_keeps_working() {
     assert_eq!(gathered(UnwatchedProbe::Still), played);
     assert_eq!(gathered(UnwatchedProbe::NoEconomy), 0);
 }
+
+/// How far a soldier of seat 0, spawned beside the villager, got in tiles,
+/// 120 ticks after an order 12 tiles away; nobody watches it.
+fn soldier_walked(probe: UnwatchedProbe) -> i32 {
+    let (mut world, _, id) = probe_world(probe, false);
+    let at = world.unit(id).unwrap().position.tile_floor();
+    let spawn = WorldPosition::from_tile_center(TileCoord::new(at.x + 2, at.y)).unwrap();
+    let soldier = world.spawn_unit(PlayerId(0), spawn).unwrap();
+    let goal = WorldPosition::from_tile_center(TileCoord::new(at.x + 2, at.y + 12)).unwrap();
+    world.issue_move(soldier, goal).unwrap();
+    advance(&mut world, 120);
+    let to = world.unit(soldier).unwrap().position.tile_floor();
+    (to.x - at.x - 2).abs().max((to.y - at.y).abs())
+}
+
+#[test]
+fn row_three_a_keeps_unwatched_soldiers_still_and_villagers_walking() {
+    assert!(soldier_walked(UnwatchedProbe::AsPlayed) > 0);
+    assert_eq!(soldier_walked(UnwatchedProbe::StillArmies), 0);
+    assert!(walked(UnwatchedProbe::StillArmies, false) > 0);
+}
