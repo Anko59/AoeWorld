@@ -308,7 +308,7 @@ fn judge(facts: &Facts<'_>, same_game: bool, tally: &mut Tally) {
     }
 }
 
-/// The key rows worse beyond their spread in a compared window but `whole`, whether or not the
+/// The key rows worse or moved beyond their spread in a compared window but `whole`, whether or not the
 /// game is the same (two counts of one game differ by less than 1%, never beyond the 5% floor).
 /// Counted costs are in `noisy` beside wall time; only the key ones among them are judged here.
 fn worse_key_rows(facts: &Facts<'_>) -> Vec<String> {
@@ -337,7 +337,7 @@ fn summary(v: &Verdicts, branch_only: Option<&str>) -> String {
     let key = if !v.compared || v.crashed || !v.determinism_holds {
         ""
     } else if v.key_rows_worse {
-        "; key rows worse"
+        "; key rows worse or moved"
     } else {
         "; no key row worse"
     };
@@ -419,7 +419,7 @@ pub(super) fn verdicts(facts: &Facts<'_>) -> Verdicts {
                 numbers::keys().len()
             ),
             true => format!(
-                "**key rows worse** beyond their spread: {}",
+                "**key rows worse or moved** beyond their spread: {}",
                 worse_keys.join("; ")
             ),
         });

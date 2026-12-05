@@ -62,9 +62,10 @@ step 12b):
 - **On a pull request**, by one line of its description, for instance
   `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
   prefix: a `game-score:` line explains a move. Those stage jobs build the
-  branch and the merge base with line tables, count both, and get 120
-  minutes instead of 40; the comment comes when the slowest ends (late: about
-  an hour and a half). Other pull requests are unchanged.
+  branch and the merge base with line tables and count both. The job has a
+  120-minute deadline and the comment comes when the slowest ends (late:
+  about an hour and a half).
 - **Every day on `dev`**, by the daily full run of `ci.yml` (04:13 UTC), which
   sets `AOE_COUNT_STAGES=early,middle,late`: every stage of the newest list,
-  counted by phase, in its stage jobs' outcome on the run page.
+  counted by phase, in its stage jobs' outcome on the run page. At most two
+  of those jobs run at once.
