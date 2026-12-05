@@ -195,9 +195,10 @@ impl World {
     /// Resource nodes on explored tiles that still hold something, with the
     /// last amount the slot saw.
     pub fn resources(&self, kind: Option<ResourceKind>) -> Vec<ResourceNode> {
+        let mut memo = None;
         self.nodes()
             .filter(|node| kind.is_none_or(|k| node.kind == k))
-            .filter(|node| self.fog.visibility(node.tile) != Visibility::Unexplored)
+            .filter(|node| self.fog.visibility_memo(node.tile, &mut memo) != Visibility::Unexplored)
             .filter_map(|node| {
                 let remaining = self.amounts.get(&node.id).copied().unwrap_or(node.initial);
                 (remaining > 0).then_some(ResourceNode {
