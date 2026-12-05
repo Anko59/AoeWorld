@@ -80,6 +80,10 @@ pub(in crate::game_score) struct Sample {
     /// searches failed (`file:line reason`; only those with failed work).
     #[serde(default)]
     pub failed_work_by_caller: std::collections::BTreeMap<String, u64>,
+    /// The latest route searches that failed after 16 Ki work or more: call site, unit kind,
+    /// start and goal tiles, reason and work.
+    #[serde(default)]
+    pub failed_route_samples: Vec<String>,
     pub issuers: [IssuerTotals; 8],
     /// Kills and losses of every seat since the start (a loss may be a
     /// building).
@@ -174,6 +178,7 @@ pub(in crate::game_score) fn capture(
                     .map(move |(work, reason)| (format!("{at} {reason}"), *work))
             })
             .collect(),
+        failed_route_samples: metrics.attribution.large_samples.iter().cloned().collect(),
         issuers,
         kills,
         losses,
