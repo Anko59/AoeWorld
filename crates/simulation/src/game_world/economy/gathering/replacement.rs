@@ -15,15 +15,13 @@ impl GameWorld {
                 >= AUTO_TREE_CUTTERS
     }
 
-    /// Re-pick before an obstructed approach gives up. One attempt per worker
-    /// and second keeps the local flood proportional to the workers waiting,
-    /// however many there are, without a global cap that starves the rest.
+    /// Re-pick before a crowded approach gives up, on the worker's own clock.
     pub(crate) fn repick_obstructed_gatherer(&mut self, id: EntityId) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
         if task.phase != GatherPhase::Approaching
-            || !(task.crowded || self.work_blocked(id))
+            || !(task.crowded || self.blocked_at_worksite(id, task.tile))
             || task.farm.is_some()
             || task.animal.is_some()
             || task.fish.is_some()
@@ -39,15 +37,11 @@ impl GameWorld {
         };
         let tile = task.tile;
         let changed = self.replacement_resource_in(id, &mut task, true, tile, false);
-        // A repick that finds nothing new asks again later, twice as late each
-        // time (1 s up to 8 s), so a worker stuck in a long jam stops searching.
-        task.repick_misses = if changed {
-            0
-        } else {
-            task.repick_misses.saturating_add(1)
-        };
-        task.retry_tick = self.tick.0
-            + (u64::from(self.config.tick_hz) << task.repick_misses.saturating_sub(1).min(3));
+        // Contact resets the pause, so a worker switching among crowded
+        // alternatives asks less often until it actually reaches one.
+        let backoff = task.repick_backoff;
+        task.retry_tick = self.tick.0 + (u64::from(self.config.tick_hz) << backoff);
+        task.repick_backoff = (backoff + 1).min(3);
         self.economy.gatherers.insert(id, task);
         if changed {
             self.index_destination(id);
@@ -203,6 +197,7 @@ impl GameWorld {
                 task.tile = node.tile;
                 task.fish = self.fish_object(node.id);
                 task.phase = GatherPhase::Approaching;
+                task.approach_backoff = 0;
                 task.return_target = None;
                 task.credits = 0;
                 task.retry_tick = 0;

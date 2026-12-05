@@ -1,6 +1,9 @@
 //! Work positions reserve circles around the resource footprint, not whole tiles.
 use super::*;
-use crate::game_world::movement_step::slots::{squared, within_work_reach};
+use crate::game_world::movement_step::{
+    settling::PASS_AFTER_TICKS,
+    slots::{squared, within_work_reach},
+};
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 use std::collections::BTreeMap;
 
@@ -11,7 +14,6 @@ impl GameWorld {
                 && task.animal.is_none()
                 && task.fish.is_none()
                 && (task.crowded
-                    || self.work_blocked(id)
                     || self
                         .economy
                         .gatherers
@@ -20,16 +22,13 @@ impl GameWorld {
         })
     }
 
-    /// Ticks a worker's approach stays blocked before the work squeeze and the
-    /// re-pick switch on, whatever the crowd's size (1.6 s at 20 Hz).
-    const WORK_BLOCKED_TICKS: u16 = 32;
-
-    /// Whether this approaching worker has been blocked for a short while.
-    pub(crate) fn work_blocked(&self, id: EntityId) -> bool {
+    pub(super) fn blocked_at_worksite(&self, id: EntityId, tile: TileCoord) -> bool {
         self.lookup.get(&id).is_some_and(|&index| {
-            self.units[index]
+            let worker = &self.units[index];
+            worker
                 .obstruction
-                .is_some_and(|o| o.blocked >= Self::WORK_BLOCKED_TICKS)
+                .is_some_and(|o| o.blocked >= PASS_AFTER_TICKS)
+                && near_worksite(worker.state.position.tile_floor(), tile)
         })
     }
 
@@ -43,6 +42,7 @@ impl GameWorld {
         }
         let refine = self.economy.gatherers.get(&id).is_some_and(|task| {
             task.phase == GatherPhase::Approaching
+                && self.tick.0 >= task.retry_tick
                 && task.crowded
                 && task.farm.is_none()
                 && task.animal.is_none()
@@ -59,6 +59,55 @@ impl GameWorld {
         });
         if refine {
             self.repick_obstructed_gatherer(id);
+        }
+    }
+
+    pub(super) fn wait_for_gather_approach(&self, task: &mut GatherTask) {
+        task.phase = GatherPhase::WaitingApproach;
+        task.work_position = None;
+        // Give a newly blocked worker the next tick to take an open spot.
+        // Repeated interruptions pause for 1, 2, 4, then 8 seconds.
+        let delay = if task.approach_backoff == 0 {
+            1
+        } else {
+            u64::from(self.config.tick_hz) << (task.approach_backoff - 1)
+        };
+        task.retry_tick = self.tick.0 + delay;
+        task.approach_backoff = (task.approach_backoff + 1).min(4);
+    }
+
+    pub(super) fn retry_gather_approach(&mut self, index: usize, task: &mut GatherTask) -> bool {
+        if self.tick.0 < task.retry_tick {
+            return true;
+        }
+        let id = self.units[index].state.id;
+        if self.resource_remaining(task.node) == Some(0) {
+            return self.resume_resource(id, task);
+        }
+        match self.approach_resource(id, task.tile) {
+            Ok(()) => {
+                task.phase = GatherPhase::Approaching;
+                task.retry_tick = 0;
+                task.work_position = self.movement_order(id).map(|order| order.destination);
+                true
+            }
+            Err(EconomyError::Movement(GameWorldError::Unreachable))
+                if !self.walking_resource_reachable(id, task.tile) =>
+            {
+                self.set_movement_error(index, Some(GameWorldError::Unreachable));
+                task.phase = GatherPhase::Approaching;
+                self.failed_gather_approach(index, task)
+            }
+            Err(EconomyError::Movement(GameWorldError::Unreachable))
+                if near_worksite(self.units[index].state.position.tile_floor(), task.tile)
+                    && self.replacement_resource(id, task) =>
+            {
+                true
+            }
+            Err(_) => {
+                self.wait_for_gather_approach(task);
+                true
+            }
         }
     }
 
@@ -340,4 +389,8 @@ impl GameWorld {
         }
         Err(failure.into())
     }
+}
+
+fn near_worksite(from: TileCoord, target: TileCoord) -> bool {
+    from.x.abs_diff(target.x).max(from.y.abs_diff(target.y)) <= 3
 }

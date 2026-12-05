@@ -67,7 +67,12 @@ impl GameWorld {
         let has_route = || self.movement_order(id).is_some() || unit.planning;
         let gather = || self.economy.gatherers.get(&id);
         let stale = match unit.task {
-            UnitTask::Moving | UnitTask::Returning => !has_route(),
+            UnitTask::Moving => {
+                !has_route()
+                    && gather()
+                        .is_none_or(|task| task.phase != super::super::GatherPhase::WaitingApproach)
+            }
+            UnitTask::Returning => !has_route(),
             UnitTask::Gathering | UnitTask::Farming | UnitTask::Fishing => {
                 gather().is_none_or(|task| task.phase != super::super::GatherPhase::Gathering)
             }
@@ -222,10 +227,15 @@ impl GameWorld {
                 changed.push(worker);
             }
 
-            // A load waiting for a drop-off has its own retry path.
-            let waiting_delivery =
-                gather.is_some_and(|task| task.phase == super::super::GatherPhase::WaitingDropoff);
-            if due && !waiting_delivery {
+            // A job waiting for a fresh approach or a drop-off has its own retry path.
+            let retrying = gather.is_some_and(|task| {
+                matches!(
+                    task.phase,
+                    super::super::GatherPhase::WaitingApproach
+                        | super::super::GatherPhase::WaitingDropoff
+                )
+            });
+            if due && !retrying {
                 // The operation may be retried after another interval. Keep
                 // the stalled label until the replacement actually progresses.
                 entry.since = now;

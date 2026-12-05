@@ -8,9 +8,8 @@ use crate::GameWorld;
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
 
-/// Builders give up after this many failed approaches to one foundation
-/// without reaching it once: displaced by traffic, a builder tries twice as long.
-const MAX_APPROACH_ATTEMPTS: u8 = 12;
+/// Builders give up after this many failed approaches to one foundation.
+const MAX_APPROACH_ATTEMPTS: u8 = 6;
 
 mod clearance;
 /// Local automatic construction uses the same reach as gathering hand-offs.
