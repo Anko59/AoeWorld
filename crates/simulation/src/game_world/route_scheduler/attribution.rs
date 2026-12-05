@@ -118,6 +118,9 @@ pub struct RouteAttribution {
     pub detours_without_fast: u64,
     /// The latest 1 to 4 Ki failures: caller, kind, ends, reason, work.
     pub samples: std::collections::VecDeque<String>,
+    /// The latest failures of 16 Ki work or more, as `samples` writes them: what the costly
+    /// failed searches were looking for.
+    pub large_samples: std::collections::VecDeque<String>,
 }
 
 /// Where a search came from, for the per-caller table.
@@ -221,6 +224,19 @@ impl RouteAttribution {
         caller.failed += 1;
         caller.failed_work += u64::from(work);
         caller.failed_work_by_reason[reason.min(4)] += u64::from(work);
+        if work >= 16_384 {
+            if self.large_samples.len() >= 8 {
+                self.large_samples.pop_front();
+            }
+            self.large_samples.push_back(format!(
+                "{key} {kind:?} ({},{})->({},{}) {} work {work}",
+                from.x,
+                from.y,
+                to.x,
+                to.y,
+                ROUTE_FAILURES[reason.min(4)]
+            ));
+        }
         if small {
             caller.failed_1_4ki += 1;
             caller.reasons_1_4ki[reason.min(4)] += 1;

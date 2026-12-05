@@ -65,6 +65,10 @@ pub(in crate::game_score) struct Planning {
     /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
     #[serde(default)]
     pub failed_search_work_by_caller: BTreeMap<String, u64>,
+    /// The latest searches that failed after 16 Ki work or more, at the window's end: what the
+    /// costly failures were looking for.
+    #[serde(default)]
+    pub failed_route_samples: Vec<String>,
 }
 
 /// How many call sites `Planning::failed_search_work_by_caller` keeps.
@@ -458,6 +462,7 @@ pub(in crate::game_score) fn service(
                 &first.failed_work_by_caller,
                 &last.failed_work_by_caller,
             ),
+            failed_route_samples: last.failed_route_samples.clone(),
         },
         management: Management {
             steward,
