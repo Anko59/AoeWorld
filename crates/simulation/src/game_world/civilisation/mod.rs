@@ -2,7 +2,7 @@
 use crate::{Age, BuildingAttack, BuildingKind, GameWorld, Stockpile, Tech, UnitCombat, UnitKind};
 use aoe_core::PlayerId;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod blast;
 mod bonuses;
@@ -180,6 +180,28 @@ impl CivilisationRules {
                 .iter()
                 .any(|site| site.building == BuildingKind::Castle)
         })
+    }
+
+    /// The Castle actor of each unique unit, including its alternate-site copy.
+    /// Companion DAT rows share a name and age but keep their own training and combat data.
+    pub fn castle_unit_families(&self) -> BTreeMap<UnitKind, UnitKind> {
+        let castle: BTreeMap<_, _> = self
+            .imported_units()
+            .filter(|unit| self.is_castle_unit(unit.combat.kind))
+            .map(|unit| ((unit.name.as_str(), unit.age), unit.combat.kind))
+            .collect();
+        self.imported_units()
+            .filter(|unit| !unit.training_sites.is_empty())
+            .filter_map(|unit| {
+                let kind = unit.combat.kind;
+                let primary = if self.is_castle_unit(kind) {
+                    kind
+                } else {
+                    *castle.get(&(unit.name.as_str(), unit.age))?
+                };
+                Some((kind, primary))
+            })
+            .collect()
     }
 
     pub fn imported_building(&self, kind: BuildingKind) -> Option<&ImportedBuilding> {
@@ -424,6 +446,7 @@ pub(crate) struct SeatRules {
     pub(super) rules: CivilisationRules,
     pub(super) digest: [u8; 32],
     pub(super) automatic_research: Vec<Tech>,
+    pub(super) castle_unique_units: BTreeSet<UnitKind>,
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Static rules for the seated player's own civilisation. No world state is
 //! needed to project the roster, and no other seat's rules are consulted.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use aoe_simulation::{
@@ -23,11 +23,14 @@ pub struct Civilisation {
     training: BTreeMap<BuildingKind, Vec<sim::UnitKind>>,
     technologies: Vec<Technology>,
     units: BTreeMap<UnitKind, (UnitProfile, [f64; 4])>,
+    castle_units: BTreeSet<UnitKind>,
 }
 
 impl Civilisation {
     pub fn from_rules(rules: CivilisationRules) -> Self {
-        let units = unit_profiles(&rules);
+        let castle_families = rules.castle_unit_families();
+        let units = unit_profiles(&rules, &castle_families);
+        let castle_units = castle_families.into_keys().map(public_unit).collect();
         let mut training = BTreeMap::new();
         for building in BuildingKind::ALL.into_iter().chain(
             rules
@@ -117,6 +120,7 @@ impl Civilisation {
             training,
             technologies,
             units,
+            castle_units,
         }
     }
 
@@ -128,9 +132,9 @@ impl Civilisation {
         public_unit(self.rules.starting_scout())
     }
 
-    /// An imported unit with a Castle training site, including its upgrades.
+    /// A native Castle unit, including its upgrades and alternate-site copies.
     pub fn is_castle_unit(&self, kind: UnitKind) -> bool {
-        self.rules.is_castle_unit(native_unit(kind))
+        self.castle_units.contains(&kind)
     }
 
     pub fn gather_multiplier(&self, source: GatherSource) -> u32 {
@@ -314,7 +318,10 @@ fn planning_technologies() -> Vec<Technology> {
     .clone()
 }
 
-fn unit_profiles(rules: &CivilisationRules) -> BTreeMap<UnitKind, (UnitProfile, [f64; 4])> {
+fn unit_profiles(
+    rules: &CivilisationRules,
+    castle_families: &BTreeMap<sim::UnitKind, sim::UnitKind>,
+) -> BTreeMap<UnitKind, (UnitProfile, [f64; 4])> {
     let available = |kind: sim::UnitKind| rules.unit_available(kind);
     let mut families = BTreeMap::new();
     for kind in sim::UnitKind::ALL
@@ -334,8 +341,11 @@ fn unit_profiles(rules: &CivilisationRules) -> BTreeMap<UnitKind, (UnitProfile, 
         .map(|kind| {
             let imported = rules.imported_unit(kind);
             let unit = public_unit(kind);
-            let last = rules.upgrade_unit(kind, u128::MAX);
-            let line = *families.entry(last).or_insert(unit);
+            let canonical = castle_families.get(&kind).copied().unwrap_or(kind);
+            let last = rules.upgrade_unit(canonical, u128::MAX);
+            let line = *families
+                .entry(last)
+                .or_insert_with(|| public_unit(canonical));
             let profile = UnitProfile {
                 line,
                 age: public_age(imported.map_or_else(|| kind.required_age(), |row| row.age)),

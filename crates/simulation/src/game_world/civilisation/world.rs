@@ -36,6 +36,7 @@ impl GameWorld {
             .civilisations
             .resize_with(self.economy.civilisations.len().max(index + 1), || None);
         self.economy.civilisations[index] = Some(SeatRules {
+            castle_unique_units: rules.castle_unit_families().into_keys().collect(),
             rules,
             digest: *blake3::hash(&bytes).as_bytes(),
             automatic_research,
@@ -50,6 +51,18 @@ impl GameWorld {
             .get(usize::from(player.0))?
             .as_ref()
             .map(|seat| &seat.rules)
+    }
+
+    pub(in crate::game_world) fn civilisation_castle_unique(
+        &self,
+        player: PlayerId,
+        kind: UnitKind,
+    ) -> bool {
+        self.economy
+            .civilisations
+            .get(usize::from(player.0))
+            .and_then(Option::as_ref)
+            .is_some_and(|seat| seat.castle_unique_units.contains(&kind))
     }
 
     pub(in crate::game_world) fn automatic_research(&self, player: PlayerId) -> &[Tech] {

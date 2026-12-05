@@ -117,7 +117,9 @@ fn recruits_the_first_unique_unit_at_its_unlocked_barracks() {
     let mut world = town(Age::Castle, &[Tech::Loom], &[B::Stable, B::Barracks]);
     world.economy.as_mut().unwrap().food = 60;
     let mut rules = CivilisationRules::new(1);
-    rules.add_imported_unit(bowman_with_alternate_site());
+    let (castle, barracks) = castle_bowmen();
+    rules.add_imported_unit(castle);
+    rules.add_imported_unit(barracks);
     set_civ(&mut world, &rules);
 
     let first = |world: &FakeWorld| {
@@ -135,7 +137,12 @@ fn recruits_the_first_unique_unit_at_its_unlocked_barracks() {
         .unwrap()
         .researched
         .push(Tech::Imported000);
-    assert_eq!(first(&world), [(601, U::ImportedLand000)]);
+    assert_eq!(first(&world), [(601, U::ImportedLand001)]);
+    let civilisation = world.civilisation.as_ref().unwrap();
+    assert_eq!(
+        civilisation.unit_profile(U::ImportedLand000).unwrap().line,
+        civilisation.unit_profile(U::ImportedLand001).unwrap().line
+    );
 }
 
 #[test]
@@ -146,13 +153,14 @@ fn researches_the_unique_recruitment_technology_when_its_alternate_site_stands()
     economy.gold = 2_000;
     world.units.push(unit_of(900, U::ImportedLand000, (58, 60)));
     let mut rules = CivilisationRules::new(1);
-    let mut unit = bowman_with_alternate_site();
-    unit.stat_effects.push(NativeUnitEffect {
+    let (mut castle, barracks) = castle_bowmen();
+    castle.stat_effects.push(NativeUnitEffect {
         tech: SimTech::Imported001,
         stat: NativeUnitStat::HitPoints,
         change: NativeStatChange::Multiply(11_000),
     });
-    rules.add_imported_unit(unit);
+    rules.add_imported_unit(castle);
+    rules.add_imported_unit(barracks);
     for (tech, native_id, name) in [
         (SimTech::Imported000, 998, "Barracks recruitment"),
         (SimTech::Imported001, 997, "Protective armour"),
@@ -189,18 +197,21 @@ fn researches_the_unique_recruitment_technology_when_its_alternate_site_stands()
     );
 }
 
-fn bowman_with_alternate_site() -> ImportedUnit {
+fn castle_bowmen() -> (ImportedUnit, ImportedUnit) {
     let cost = aoe_simulation::UnitCost {
         food: 55,
         ..Default::default()
     };
-    let mut unit = castle_bowman(cost, None);
-    unit.training_sites.push(TrainingSite {
+    let castle = castle_bowman(cost, None);
+    let mut barracks = castle.clone();
+    barracks.native_id += 1;
+    barracks.combat.kind = SimUnit::ImportedLand001;
+    barracks.training_sites = vec![TrainingSite {
         building: SimBuilding::Barracks,
         seconds: 22,
         required: Some(SimTech::Imported000),
-    });
-    unit
+    }];
+    (castle, barracks)
 }
 
 #[test]

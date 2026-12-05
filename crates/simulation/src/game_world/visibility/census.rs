@@ -96,11 +96,7 @@ impl GameWorld {
                 || self.combat.attackers.contains_key(&unit.id)
                 || self.offensive_continuation(unit.id).is_some();
             census.units += 1;
-            if unit.kind.is_imported()
-                && self
-                    .civilisation_rules(unit.player)
-                    .is_some_and(|rules| rules.is_castle_unit(unit.kind))
-            {
+            if unit.kind.is_imported() && self.civilisation_castle_unique(unit.player, unit.kind) {
                 census.castle_unique_units += 1;
             }
             census.movers += u64::from(stored.order.is_some());
