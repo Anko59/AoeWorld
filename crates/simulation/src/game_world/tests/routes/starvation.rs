@@ -258,3 +258,18 @@ fn every_failed_search_counts_its_work_by_reason_for_its_caller() {
     let caller = attribution.callers.values().next().unwrap();
     assert_eq!(caller.failed_work_by_reason, [2_000, 0, 50_000, 0, 0]);
 }
+
+#[test]
+fn a_costly_failed_search_is_sampled_with_its_goal() {
+    let mut attribution = crate::RouteAttribution::default();
+    let at = Some(std::panic::Location::caller());
+    let (from, to) = (TileCoord::new(3, 4), TileCoord::new(30, 40));
+    attribution.failed(UnitKind::Villager, from, to, 2_000, 0, at, None);
+    assert!(attribution.large_samples.is_empty());
+    attribution.failed(UnitKind::Villager, from, to, 50_000, 0, at, None);
+    let sample = attribution.large_samples.back().unwrap();
+    assert!(
+        sample.ends_with("Villager (3,4)->(30,40) unreachable work 50000"),
+        "{sample}"
+    );
+}
