@@ -7,6 +7,11 @@ use aoe_map::{
 /// Two flat, explored chunks side by side (tiles 64-127 by 64-95), with one
 /// tree at `tree` and nothing else.
 fn flat_with_tree(tree: TileCoord) -> World {
+    flat_with_trees(&[(7, tree)])
+}
+
+/// The same chunks with a tree of id `id` at each tile.
+fn flat_with_trees(trees: &[(u64, TileCoord)]) -> World {
     let mut world = started();
     world.map_hash = Some([0; 32]);
     let generator = MapChunkGenerator::new([0; 32], 0, 200);
@@ -23,10 +28,10 @@ fn flat_with_tree(tree: TileCoord) -> World {
             sample.terrain.surface.kind = SurfaceKind::Plateau;
             sample.terrain.water = WaterKind::None;
         }
-        if tree.x.div_euclid(32) == cx {
+        for &(id, tree) in trees.iter().filter(|(_, t)| t.x.div_euclid(32) == cx) {
             chunk.resources.push(LandscapeResource {
                 node: ResourceNode {
-                    id: 7,
+                    id,
                     tile: tree,
                     kind: ResourceKind::Wood,
                     object: ObjectKind::Tree,
@@ -95,4 +100,35 @@ fn a_cut_tree_no_longer_blocks_a_site() {
         snapshot_page: None,
     }));
     assert_eq!(world.find_build_site(kind, tree, 0, 0, &[]), Some(tree));
+}
+
+#[test]
+fn explored_resources_match_the_fog_tile_by_tile() {
+    // Map ids run row by row, as `aoe_map` makes them.
+    let trees: Vec<_> = (64..96)
+        .step_by(3)
+        .flat_map(|y| (64..128).step_by(5).map(move |x| TileCoord::new(x, y)))
+        .map(|t| (((t.y as u64) << 19) | ((t.x as u64) << 1), t))
+        .collect();
+    let mut world = flat_with_trees(&trees);
+    // A later live window across the chunk edge that has not seen half of it.
+    world.apply(M::FogState(FogState {
+        revision: 1,
+        tick: Tick(2),
+        region: TileRect::from_xywh(90, 70, 12, 12),
+        disabled: false,
+        tiles: (0..144).map(|i| if i % 12 < 6 { 0 } else { 2 }).collect(),
+        overview: Vec::new(),
+    }));
+    let expected: Vec<u64> = trees
+        .iter()
+        .filter(|(_, t)| world.visibility(*t) != Visibility::Unexplored)
+        .map(|(id, _)| *id)
+        .collect();
+    let found: Vec<u64> = world.resources(None).iter().map(|n| n.id).collect();
+    assert_eq!(found, expected);
+    assert!(
+        found.len() < trees.len(),
+        "the live window hides some trees"
+    );
 }
