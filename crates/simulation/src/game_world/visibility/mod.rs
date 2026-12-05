@@ -162,6 +162,7 @@ impl GameWorld {
         if players.is_empty() {
             self.wake_parked_formations(None);
         }
+        self.set_office_feed_players(players);
     }
 
     pub fn set_fog_disabled(&mut self, disabled: bool) {

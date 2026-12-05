@@ -1,14 +1,24 @@
-#civic-offices { width:min(940px,calc(100vw - 48px)); max-height:80vh; overflow:auto; }
-#civic-offices header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-#civic-offices h2 { margin:0; }
-#civic-offices-order { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-block:12px; }
-#civic-offices-order label { display:grid; gap:3px; }
+.office-dialog { width:min(940px,calc(100vw - 48px)); max-height:80vh; overflow:auto; }
+.office-dialog header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.office-dialog h2 { margin:0; }
+#civic-offices-order:not([hidden]),.report-filters { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-block:12px; }
+#civic-offices-order label,.report-filters label:has(select):not([hidden]) { display:grid; gap:3px; }
 #civic-offices-order input { width:7ch; }
-#civic-office-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:8px; }
-#civic-office-cards article { padding:8px; border:1px solid currentColor; }
-#civic-office-cards h3,#civic-office-cards dl { margin:0; }
-#civic-office-cards dl { display:grid; grid-template-columns:auto 1fr; gap:4px 8px; margin-top:6px; }
-#civic-office-cards dd { margin:0; }
+.office-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:8px; }
+.office-cards article { padding:8px; border:1px solid currentColor; }
+.office-cards h3,.office-cards dl { margin:0; }
+.office-cards dl { display:grid; grid-template-columns:auto 1fr; gap:4px 8px; margin-top:6px; }
+.office-cards dd { margin:0; }
+.office-cards article > button { margin-top:6px; }
+#office-reports { position:fixed; z-index:7; inset:62px 12px auto auto; margin:0; width:min(400px,calc(100vw - 24px)); max-height:calc(100dvh - var(--bottom) - 74px); }
+#office-reports > header { position:sticky; top:0; background:inherit; }
+#report-entries { grid-template-columns:1fr; }
+#report-entries article { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 8px; }
+#report-entries article[data-alert] { border-inline-start:4px solid #e6a14e; }
+#report-entries article[data-alert="Attacked"] { border-inline-start-color:#f47d6d; }
+#report-entries article p,#report-entries article button { margin:0; }
+#report-entries article time { justify-self:end; font-variant-numeric:tabular-nums; }
+#report-entries article button { justify-self:end; }
 @media (max-width:1599px) {
   #civic-offices-open { --button-height:22px; --button-font-size:11px; --button-padding:2px 6px; }
 }

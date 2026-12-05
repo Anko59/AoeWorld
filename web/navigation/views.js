@@ -57,6 +57,7 @@ export function initViews(jump) {
     }
   });
   return {
+    focus,
     show(value) { nav.hidden = !value; },
     present(state) {
       const next = [state[2], state[3], state[8]];

@@ -290,6 +290,7 @@ export function initNavigation() {
   }
 
   window.aoeNavigation = {
+    jumpToTile(x, y) { views.focus([x, y]); },
     clearGroups() {
       views.reset();
       alerts.clear();

@@ -58,6 +58,7 @@ pub(super) const fn ladder(goal: CivicGoal) -> [OfficeRank; 3] {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CivicCard {
+    pub id: feed::FeedOffice,
     pub rank: OfficeRank,
     pub holder: Option<EntityId>,
     pub holder_kind: Option<String>,
@@ -110,6 +111,7 @@ impl GameWorld {
         let mut add = |id: OfficeId| {
             if let Some(office) = self.office(id).filter(|office| office.player == player) {
                 cards.push(CivicCard {
+                    id: feed::FeedOffice(id),
                     rank: id.rank,
                     holder: office.holder,
                     receiver: match id.rank {

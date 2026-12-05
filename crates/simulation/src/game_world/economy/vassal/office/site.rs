@@ -64,6 +64,7 @@ impl GameWorld {
             WorksGoal::Build(b.kind)
         };
         let id = OfficeId::master_builder(building);
+        let first = self.office(id).is_none();
         self.economy.offices.found(
             id,
             player,
@@ -78,6 +79,14 @@ impl GameWorld {
             self.economy
                 .offices
                 .send(parent, id, Intent::ongoing(Goal::WorksOrder(goal), tile));
+            if first && let WorksGoal::Build(kind) = goal {
+                self.economy.offices.feed_outcome(
+                    id,
+                    self.tick.0,
+                    tile,
+                    crate::ReportNews::FoundationPlaced(kind),
+                );
+            }
         }
     }
 
