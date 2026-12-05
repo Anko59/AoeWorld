@@ -21,10 +21,10 @@ type Site = (Tile, i32);
 
 /// The enemy-facing edge of the nearest surviving settlement.
 pub fn frontier(ctx: &Context<'_>) -> Option<Tile> {
-    let enemies = ctx.world.known_enemy_buildings();
+    let enemies = ctx.enemy_buildings();
     let mut best: Option<(Tile, Tile, f64)> = None;
     for center in &ctx.centers {
-        for enemy in &enemies {
+        for enemy in enemies {
             let d = dist(*center, enemy.center());
             if best.is_none_or(|(.., least)| d < least) {
                 best = Some((*center, enemy.center(), d));
@@ -63,10 +63,10 @@ impl FortificationManager {
         rejected: &BTreeSet<Tile>,
     ) -> Option<Tile> {
         let cfg = ctx.config;
-        let enemies = ctx.world.known_enemy_buildings();
+        let enemies = ctx.enemy_buildings();
         let mut goal = None;
         let mut least = f64::INFINITY;
-        for enemy in &enemies {
+        for enemy in enemies {
             let d = dist(center, enemy.center());
             if d < least {
                 (goal, least) = (Some(enemy.center()), d);

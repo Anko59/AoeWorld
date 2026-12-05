@@ -153,9 +153,8 @@ fn coordinate_attack(ctx: &mut Context<'_>) {
         .find(|u| u.alive && u.id == target)
         .map(|u| u.owner)
         .or_else(|| {
-            ctx.world
-                .known_enemy_buildings()
-                .into_iter()
+            ctx.enemy_buildings()
+                .iter()
                 .find(|b| b.hp > 0 && b.id == target)
                 .map(|b| b.owner)
         });

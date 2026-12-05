@@ -118,10 +118,10 @@ pub fn train(ctx: &mut Context<'_>) -> Done {
     let mut have = ctx.combat_lines().clone();
     let enemies = visible_composition(&ctx.enemies, |kind| !profile(kind).naval);
     let known: Vec<_> = ctx
-        .world
-        .known_enemy_buildings()
-        .into_iter()
+        .enemy_buildings()
+        .iter()
         .filter(|b| !ctx.board.cooling(&format!("target:{}", b.id), ctx.tick))
+        .cloned()
         .collect();
     let target = known
         .iter()

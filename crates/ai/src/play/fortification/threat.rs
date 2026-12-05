@@ -32,7 +32,7 @@ pub fn threatened(ctx: &Context<'_>, tile: Tile) -> bool {
         .chain(alerts)
         .any(|point| reaches(point, config.fort_threat_radius));
     local
-        || ctx.world.known_enemy_buildings().iter().any(|b| {
+        || ctx.enemy_buildings().iter().any(|b| {
             let c = b.center();
             reaches(
                 (f64::from(c.0), f64::from(c.1)),
