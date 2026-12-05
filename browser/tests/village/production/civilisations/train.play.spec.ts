@@ -49,6 +49,7 @@ function nativeCatalog() {
     ...u16(0),
     ...u16(0),
     ...u16(0),
+    0, // No age-based research cost factors.
     // One unit recipe, halved by this test's price research.
     ...u16(1),
     0,
