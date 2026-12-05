@@ -145,6 +145,21 @@ pub(super) fn pixels(tile: i32, axis: i32) -> std::ops::Range<i64> {
 }
 
 impl PlayerVision {
+    /// Every tile seen now, in no fixed order: callers collect into ordered
+    /// sets, so the hash map's order never reaches a result.
+    pub(super) fn visible_tiles(&self) -> impl Iterator<Item = TileCoord> + '_ {
+        self.visible.iter().flat_map(|(&(cx, cy), chunk)| {
+            chunk
+                .counts
+                .iter()
+                .enumerate()
+                .filter(|(_, count)| **count > 0)
+                .map(move |(index, _)| {
+                    TileCoord::new(cx * 32 + (index % 32) as i32, cy * 32 + (index / 32) as i32)
+                })
+        })
+    }
+
     /// Keeps a destroyed building's last sighting until its site is seen.
     pub(super) fn haunt(&mut self, id: EntityId, footprint: TileRect) {
         self.remove_ghost_site(id);
