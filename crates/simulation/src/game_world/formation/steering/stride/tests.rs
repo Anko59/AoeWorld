@@ -98,7 +98,12 @@ fn an_unseen_group_waiting_for_its_route_steps_every_sixteenth_tick_and_banks_no
         .iter()
         .map(|m| m.carry)
         .collect();
-    w.bank_group_rest(leader);
+    if (w.tick.0 + u64::from(leader.0)).is_multiple_of(w.config.ticks(WAITING_STRIDE)) {
+        w.tick.0 += 1;
+    }
+    let mut indices = Vec::new();
+    assert!(w.group_sits_out(leader, &w.formations[&leader], &mut indices));
+    w.bank_resting_groups(vec![(leader, 0..indices.len())], &indices);
     let after: Vec<u64> = w.formations[&leader]
         .members
         .iter()

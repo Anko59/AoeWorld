@@ -40,13 +40,13 @@ impl GameWorld {
         }
         let at = carrier.state.position.tile_floor();
         let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
-        if !group.attack_move
-            && self.enemies_near_ride(
-                bounds,
-                ATTACK_RIDE_CLEAR_TILES + group.half_width / FIXED_SUBUNITS_PER_TILE,
-                carrier.state.player,
-            )
-        {
+        let margin = if group.attack_move {
+            ATTACK_RIDE_CLEAR_TILES
+        } else {
+            ATTACK_RIDE_CLEAR_TILES + group.half_width / FIXED_SUBUNITS_PER_TILE
+        };
+        let carrier_chunks = ride_chunks(bounds, margin);
+        if self.enemies_near_ride(carrier_chunks, carrier.state.player) {
             return false;
         }
         for member in &group.members {
@@ -60,8 +60,10 @@ impl GameWorld {
                 include_tile(&mut bounds, self.units[index].state.position.tile_floor());
             }
         }
-        !group.attack_move
-            || !self.enemies_near_ride(bounds, ATTACK_RIDE_CLEAR_TILES, carrier.state.player)
+        !group.attack_move || {
+            let chunks = ride_chunks(bounds, margin);
+            chunks == carrier_chunks || !self.enemies_near_ride(chunks, carrier.state.player)
+        }
     }
 
     /// Sets every member of `leader`'s riding group on its slot. False, with
@@ -77,7 +79,7 @@ impl GameWorld {
         let anchor = group.anchor.tile_floor();
         let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
-        for (at, member) in group.members.iter().enumerate() {
+        for member in &group.members {
             let Some(&index) = self.lookup.get(&member.id) else {
                 return false;
             };
@@ -105,32 +107,33 @@ impl GameWorld {
                 include_tile(&mut landing, from);
                 include_tile(&mut landing, to);
             }
-            moves.push((at, index, slot, progress, cursor));
+            moves.push((index, slot, progress, cursor));
         }
         // Placement uses the current census. An earlier placement can have
         // crossed a chunk boundary since this phase selected the riders.
         if group.attack_move
             && self.enemies_near_ride(
-                landing,
-                ATTACK_RIDE_CLEAR_TILES,
+                ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES),
                 self.units[self.lookup[&leader]].state.player,
             )
         {
             return false;
         }
         let facing = group.facing;
-        for (at, index, slot, progress, cursor) in moves {
-            if let Some(group) = self.formations.get_mut(&leader) {
-                let member = &mut group.members[at];
-                member.progress = progress;
-                member.cursor = cursor;
-                member.target_progress = progress;
-                member.target = slot;
-                member.center = slot;
-                member.carry = 0;
-                member.blocked = 0;
-                member.stalled = 0;
-            }
+        let Some(group) = self.formations.get_mut(&leader) else {
+            return false;
+        };
+        for (member, &(_, slot, progress, cursor)) in group.members.iter_mut().zip(&moves) {
+            member.progress = progress;
+            member.cursor = cursor;
+            member.target_progress = progress;
+            member.target = slot;
+            member.center = slot;
+            member.carry = 0;
+            member.blocked = 0;
+            member.stalled = 0;
+        }
+        for (index, slot, _, _) in moves {
             let before = self.units[index].state;
             let previous_tile = before.position.tile_floor();
             let stored = &mut self.units[index];
@@ -151,21 +154,30 @@ impl GameWorld {
         true
     }
 
-    /// Read the ordered tick's live chunk census, including enemy units and
-    /// any other player's buildings within the clear margin.
-    fn enemies_near_ride(&self, bounds: TileRect, margin: i32, player: PlayerId) -> bool {
-        let rect = TileRect::new(
-            TileCoord::new(bounds.min.x - margin, bounds.min.y - margin),
-            TileCoord::new(bounds.max.x + margin, bounds.max.y + margin),
-        );
-        let size = aoe_core::SPATIAL_CHUNK_TILES;
-        let units = (rect.min.y.div_euclid(size)..=(rect.max.y - 1).div_euclid(size)).any(|y| {
-            (rect.min.x.div_euclid(size)..=(rect.max.x - 1).div_euclid(size)).any(|x| {
-                self.enemies_present(&self.chunks.presence, aoe_core::ChunkCoord { x, y }, player)
+    /// Read both parts of the ordered tick's live census for these chunks.
+    fn enemies_near_ride(&self, (first, last): (ChunkCoord, ChunkCoord), player: PlayerId) -> bool {
+        (first.y..=last.y).any(|y| {
+            (first.x..=last.x).any(|x| {
+                let chunk = ChunkCoord { x, y };
+                self.enemies_present(&self.chunks.presence, chunk, player)
+                    || self.vision.building_chunks.others(chunk, player)
             })
-        });
-        units || self.vision.building_chunks.others_in_chunks(rect, player)
+        })
     }
+}
+
+fn ride_chunks(bounds: TileRect, margin: i32) -> (ChunkCoord, ChunkCoord) {
+    let size = aoe_core::SPATIAL_CHUNK_TILES;
+    (
+        ChunkCoord {
+            x: (bounds.min.x - margin).div_euclid(size),
+            y: (bounds.min.y - margin).div_euclid(size),
+        },
+        ChunkCoord {
+            x: (bounds.max.x + margin - 1).div_euclid(size),
+            y: (bounds.max.y + margin - 1).div_euclid(size),
+        },
+    )
 }
 
 fn include_tile(bounds: &mut TileRect, tile: TileCoord) {
