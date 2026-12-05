@@ -15,6 +15,8 @@ pub(super) enum Unwatched {
     /// Row 4: as `still`, and the economy of land no person watches stops:
     /// no Steward visit, no villager job, no villager route.
     NoEconomy,
+    /// Row 3a: as `still` for military units only (prices B3).
+    StillArmies,
 }
 
 impl Unwatched {
@@ -23,6 +25,7 @@ impl Unwatched {
             Self::AsPlayed => aoe_simulation::UnwatchedProbe::AsPlayed,
             Self::Still => aoe_simulation::UnwatchedProbe::Still,
             Self::NoEconomy => aoe_simulation::UnwatchedProbe::NoEconomy,
+            Self::StillArmies => aoe_simulation::UnwatchedProbe::StillArmies,
         }
     }
 }
