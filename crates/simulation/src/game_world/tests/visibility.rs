@@ -146,3 +146,30 @@ fn re_enabling_fog_bumps_the_revision_of_a_player_whose_observer_vanished() {
         "re-enabling fog cleared this player's sight and must bump it"
     );
 }
+
+#[test]
+fn known_buildings_are_own_seen_and_remembered_buildings() {
+    let mut w = world();
+    let viewer = PlayerId(0);
+    w.spawn_unit(viewer, at(64, 64)).unwrap();
+    w.place_town_center(viewer, TileCoord::new(20, 20)).unwrap();
+    // Others' buildings inside, across and beyond the scout's sight.
+    for (x, done) in [(61, true), (63, false), (65, true), (70, true), (100, true)] {
+        let rect = TileRect::from_xywh(x, 64, 2, 2);
+        w.insert_building(PlayerId(1), crate::BuildingKind::House, rect, done)
+            .unwrap();
+    }
+    w.advance();
+    let expected: Vec<_> = w
+        .buildings()
+        .filter(|b| {
+            b.player == viewer
+                || (!b.is_unstarted() && w.building_visible_to(viewer, b.footprint))
+                || w.remembered_building(viewer, b.id).is_some()
+        })
+        .map(|b| b.id)
+        .collect();
+    let known: Vec<_> = w.known_buildings(viewer).iter().map(|b| b.id).collect();
+    assert_eq!(known, expected);
+    assert!(known.len() >= 3, "{known:?}");
+}
