@@ -198,6 +198,7 @@ pub struct GameWorld {
     pub(crate) movement_scratch: movement_step::Scratch,
     pub(crate) yields: movement_step::Yields,
     pub(crate) rides: formation::Rides, // off-screen rides (`steering/ride.rs`)
+    pub(crate) ride_refusals: formation::RideRefusals,
     pub(crate) route_guides: route_scheduler::RouteGuides, // `route_scheduler/fields.rs`
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
@@ -268,6 +269,7 @@ impl GameWorld {
             movement_scratch: Default::default(),
             yields: Default::default(),
             rides: Default::default(),
+            ride_refusals: Default::default(),
             route_guides: Default::default(),
             work_approach_clearance: None,
             melee_traffic_clearance: None,

@@ -8,6 +8,7 @@
 //! ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
+use std::collections::BTreeSet;
 
 /// Reference ticks between two placements of a riding group.
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
@@ -18,34 +19,127 @@ const LAST_STRETCH: i64 = 24 * 1024;
 /// past a soldier's sight, so a ride never skips a contact its look sees.
 const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
 
+/// The first failed eligibility or placement check owns the refusal. Only the
+/// movement thread writes these diagnostic counts, outside canonical state.
+#[derive(Clone, Copy)]
+#[repr(usize)]
+enum Refusal {
+    Settled,
+    NoHuman,
+    ProbeStill,
+    MissingCarrier,
+    RouteWait,
+    RouteDone,
+    AttackMove,
+    Breach,
+    Packed,
+    Forming,
+    NearEnd,
+    Enemy,
+    Detached,
+    MemberMissing,
+    WatchedOrFighting,
+    Deck,
+    Terrain,
+    Segment,
+    Building,
+}
+
+const NAMES: [&str; Refusal::Building as usize + 1] = [
+    "settled",
+    "no_human",
+    "probe_still",
+    "missing_carrier",
+    "route_wait",
+    "route_done",
+    "attack_move",
+    "breach",
+    "packed",
+    "forming",
+    "near_end",
+    "enemy",
+    "detached",
+    "member_missing",
+    "watched_or_fighting",
+    "deck",
+    "terrain",
+    "segment",
+    "building",
+];
+pub(crate) type RideRefusals = [u64; NAMES.len()];
+
 impl GameWorld {
-    /// Whether the group led by `leader` rides: every member it steers is an
-    /// unseen bystander and the group is formed, in open order and far from
-    /// its end.
+    /// Cumulative counts sampled at the ends of the game-score windows.
+    pub fn group_ride_refusals(&self) -> impl Iterator<Item = (&'static str, u64)> {
+        NAMES.into_iter().zip(self.ride_refusals)
+    }
+
+    pub(super) fn groups_that_ride(&mut self) -> BTreeSet<EntityId> {
+        let mut riding = BTreeSet::new();
+        let mut refusals = [0; NAMES.len()];
+        for (&leader, group) in &self.formations {
+            match self.can_group_ride(leader, group) {
+                Ok(()) => {
+                    riding.insert(leader);
+                }
+                Err(reason) => refusals[reason as usize] += 1,
+            }
+        }
+        for (total, count) in self.ride_refusals.iter_mut().zip(refusals) {
+            *total += count;
+        }
+        riding
+    }
+
+    #[cfg(test)]
     pub(crate) fn group_rides(&self, leader: EntityId, group: &Group) -> bool {
-        !self.vision.human_seats.is_empty()
-            && !self
-                .lookup
-                .get(&leader)
-                .is_some_and(|&i| self.unwatched_still_unit(i))
-            && !group.settled
-            && !group.attack_move
-            && !self.enemies_near_group(leader, group)
-            && group.breach.is_none()
-            && group.packing_files >= group.members.len()
-            && group.progress - group.form_start >= group.form_distance
-            && group.path.end() - group.progress > LAST_STRETCH + i64::from(group.half_width)
-            && self
-                .lookup
-                .get(&leader)
-                .is_some_and(|&i| self.units[i].order.is_some() && !self.units[i].state.planning)
-            && group.members.iter().all(|m| {
-                !m.detached
-                    && self
-                        .lookup
-                        .get(&m.id)
-                        .is_some_and(|&i| self.unseen_bystander(i))
-            })
+        self.can_group_ride(leader, group).is_ok()
+    }
+
+    fn can_group_ride(&self, leader: EntityId, group: &Group) -> Result<(), Refusal> {
+        let carrier = self
+            .lookup
+            .get(&leader)
+            .copied()
+            .ok_or(Refusal::MissingCarrier)?;
+        if group.settled {
+            Err(Refusal::Settled)
+        } else if self.vision.human_seats.is_empty() {
+            Err(Refusal::NoHuman)
+        } else if self.unwatched_still_unit(carrier) {
+            Err(Refusal::ProbeStill)
+        } else if self.units[carrier].order.is_none() {
+            Err(Refusal::RouteDone)
+        } else if self.units[carrier].state.planning {
+            Err(Refusal::RouteWait)
+        } else if group.attack_move {
+            Err(Refusal::AttackMove)
+        } else if group.breach.is_some() {
+            Err(Refusal::Breach)
+        } else if group.packing_files < group.members.len() {
+            Err(Refusal::Packed)
+        } else if group.progress - group.form_start < group.form_distance {
+            Err(Refusal::Forming)
+        } else if group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width) {
+            Err(Refusal::NearEnd)
+        } else if self.enemies_near_group(leader, group) {
+            Err(Refusal::Enemy)
+        } else {
+            for member in &group.members {
+                if member.detached {
+                    return Err(Refusal::Detached);
+                }
+                let index = self
+                    .lookup
+                    .get(&member.id)
+                    .copied()
+                    .ok_or(Refusal::MemberMissing)?;
+                if !self.unseen_bystander(index) {
+                    return Err(Refusal::WatchedOrFighting);
+                }
+            }
+            Ok(())
+        }
     }
 
     /// Sets every member of `leader`'s riding group on its slot. False, with
@@ -55,14 +149,31 @@ impl GameWorld {
         leader: EntityId,
         changed: &mut Vec<EntityId>,
     ) -> bool {
-        let Some(group) = self.formations.get(&leader) else {
-            return false;
-        };
+        match self.try_place_riding_group(leader, changed) {
+            Ok(()) => true,
+            Err(reason) => {
+                self.ride_refusals[reason as usize] += 1;
+                false
+            }
+        }
+    }
+
+    fn try_place_riding_group(
+        &mut self,
+        leader: EntityId,
+        changed: &mut Vec<EntityId>,
+    ) -> Result<(), Refusal> {
+        let group = self
+            .formations
+            .get(&leader)
+            .ok_or(Refusal::MissingCarrier)?;
         let mut moves = Vec::with_capacity(group.members.len());
         for (at, member) in group.members.iter().enumerate() {
-            let Some(&index) = self.lookup.get(&member.id) else {
-                return false;
-            };
+            let index = self
+                .lookup
+                .get(&member.id)
+                .copied()
+                .ok_or(Refusal::MemberMissing)?;
             let unit = self.units[index].state;
             let progress = (group.progress + i64::from(member.offset.y)).clamp(0, group.path.end());
             let mut cursor = member.cursor;
@@ -70,15 +181,20 @@ impl GameWorld {
             let slot =
                 Rotation::new(heading).oriented(point, WorldPosition::new(member.offset.x, 0));
             let (from, to) = (unit.position.tile_floor(), slot.tile_floor());
-            if self.near_deck(slot)
-                || !self.body_position_clear(unit.kind, slot)
-                || !matches!(
-                    self.unit_position_step_clear(unit.kind, unit.position, slot),
-                    Ok(true)
-                )
-                || !self.building_step_clear(from, to)
-            {
-                return false;
+            if self.near_deck(slot) {
+                return Err(Refusal::Deck);
+            }
+            if !self.body_position_clear(unit.kind, slot) {
+                return Err(Refusal::Terrain);
+            }
+            if !matches!(
+                self.unit_position_step_clear(unit.kind, unit.position, slot),
+                Ok(true)
+            ) {
+                return Err(Refusal::Segment);
+            }
+            if !self.building_step_clear(from, to) {
+                return Err(Refusal::Building);
             }
             moves.push((at, index, slot, progress, cursor));
         }
@@ -112,7 +228,7 @@ impl GameWorld {
             }
             changed.push(after.id);
         }
-        true
+        Ok(())
     }
 
     /// Whether an enemy unit, or another player's building, stands in a

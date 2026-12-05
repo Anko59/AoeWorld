@@ -229,6 +229,8 @@ pub(in crate::game_score) struct Service {
     pub size: Size,
     pub arrival: Arrival,
     pub planning: Planning,
+    #[serde(default)]
+    pub group_ride_refusals: BTreeMap<String, u64>,
     pub management: Management,
     pub fights: Fights,
     pub diplomacy_messages: u64,
@@ -464,6 +466,14 @@ pub(in crate::game_score) fn service(
             ),
             failed_route_samples: last.failed_route_samples.clone(),
         },
+        group_ride_refusals: last
+            .group_ride_refusals
+            .iter()
+            .map(|(reason, &total)| {
+                let before = first.group_ride_refusals.get(reason).copied().unwrap_or(0);
+                (reason.clone(), grew(before, total))
+            })
+            .collect(),
         management: Management {
             steward,
             general,

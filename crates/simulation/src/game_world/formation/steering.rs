@@ -8,6 +8,7 @@ mod group_ride;
 mod ride;
 mod speed;
 mod stride;
+pub(crate) use group_ride::RideRefusals;
 pub(crate) use ride::Rides;
 
 /// How far a slot may drift from a member's target while its group waits for a route.
@@ -35,19 +36,14 @@ impl GameWorld {
         // Temporarily detach the map so no parallel task can observe another
         // group's intermediate targets. Canonical apply order stays unchanged.
         {
-            let _span = self
-                .planning_probe
+            let probe = self.planning_probe.clone();
+            let _span = probe
                 .as_ref()
                 .and_then(|p| p.movement_span("group_prepare"));
             // An unseen group with nothing near rides (`group_ride.rs`): set
             // on its slots on its turn, never stepped; a refused slot makes
             // it steer this tick.
-            let mut riding = self
-                .formations
-                .iter()
-                .filter(|(leader, group)| !group.settled && self.group_rides(**leader, group))
-                .map(|(&leader, _)| leader)
-                .collect::<std::collections::BTreeSet<_>>();
+            let mut riding = self.groups_that_ride();
             let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS);
             let due: Vec<_> = riding
                 .iter()

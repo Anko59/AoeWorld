@@ -69,6 +69,14 @@ fn exposed() -> Vec<String> {
             .orders_by_issuer
             .insert((*issuer).to_owned(), IssuerTotals::default());
     }
+    let world = aoe_simulation::GameWorld::new(
+        aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap(),
+    )
+    .unwrap();
+    service.group_ride_refusals = world
+        .group_ride_refusals()
+        .map(|(reason, count)| (reason.to_owned(), count))
+        .collect();
     service
         .planning
         .failed_search_work_by_caller

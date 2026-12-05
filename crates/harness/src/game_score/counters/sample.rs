@@ -76,6 +76,8 @@ pub(in crate::game_score) struct Sample {
     pub wait_p95_ticks: u64,
     pub oldest_wait_ticks: u64,
     pub routes: RouteTotals,
+    #[serde(default)]
+    pub group_ride_refusals: std::collections::BTreeMap<String, u64>,
     /// The search work of failed routes so far, by the call site that asked and the reason its
     /// searches failed (`file:line reason`; only those with failed work).
     #[serde(default)]
@@ -164,6 +166,10 @@ pub(in crate::game_score) fn capture(
             failed: failed_by_kind(&metrics.attribution, |class| class.failed),
             failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
+        group_ride_refusals: world
+            .group_ride_refusals()
+            .map(|(reason, count)| (reason.to_owned(), count))
+            .collect(),
         // `file:line reason`: which call site, and why its searches failed.
         failed_work_by_caller: metrics
             .attribution
