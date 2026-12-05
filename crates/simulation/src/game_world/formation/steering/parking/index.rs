@@ -47,6 +47,20 @@ impl Formations {
             .or_else(|| self.inactive.get_mut(id).map(|g| &mut g.group))
     }
 
+    /// Waiting carriers still owe a route. Parked final slots are placement
+    /// work after the navigation order has completed.
+    pub(in crate::game_world::formation) fn with_movement_goal(
+        &self,
+        id: EntityId,
+    ) -> Option<&Group> {
+        self.active.get(&id).or_else(|| {
+            self.inactive
+                .get(&id)
+                .filter(|_| self.waiting.contains(id))
+                .map(|formation| &formation.group)
+        })
+    }
+
     pub(crate) fn contains_key(&self, id: &EntityId) -> bool {
         self.get(id).is_some()
     }

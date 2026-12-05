@@ -87,9 +87,18 @@ impl GameWorld {
         }
         for member in &self.formations.active[&id].members {
             let index = self.lookup[&member.id];
-            let state = self.units[index].state;
-            if state.previous_position != state.position {
-                self.units[index].state.previous_position = state.position;
+            let state = &mut self.units[index].state;
+            // Automation can issue the next leg once the route ends. Keep the
+            // slot itself pending for the next order, enemy, or camera wake.
+            let stopping = !waiting && (state.moving || state.task == UnitTask::Moving);
+            if stopping {
+                state.moving = false;
+                if state.task == UnitTask::Moving {
+                    state.task = UnitTask::Idle;
+                }
+            }
+            if stopping || state.previous_position != state.position {
+                state.previous_position = state.position;
                 changed.push(state.id);
             }
         }

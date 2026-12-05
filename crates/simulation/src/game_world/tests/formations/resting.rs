@@ -129,7 +129,12 @@ fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
         let goal = center(46, 52);
         w.issue_formation_move(PlayerId(0), &ids, Formation::Line, goal, false, false)
             .unwrap();
-        let march = if let Some(player) = watcher {
+        let positions = |world: &GameWorld| {
+            ids.iter()
+                .map(|&id| world.unit(id).unwrap().position)
+                .collect::<Vec<_>>()
+        };
+        let (march, parked) = if let Some(player) = watcher {
             let leader = w.units[w.lookup[&ids[0]]].formation.unwrap();
             let march = (1..=3000)
                 .find(|_| {
@@ -140,19 +145,21 @@ fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
                 })
                 .expect("the route finished outside the view");
             let work = w.route_scheduler_stats().metrics.group_member_work;
-            assert!(ids.iter().any(|id| w.unit(*id).unwrap().moving));
+            let parked = positions(&w);
+            assert!(ids.iter().all(|id| !w.unit(*id).unwrap().moving));
             for _ in 0..40 {
                 w.advance_movement();
             }
             assert_eq!(w.route_scheduler_stats().metrics.group_member_work, work);
+            assert_eq!(positions(&w), parked);
             w.set_human_views(&[crate::HumanView {
                 player,
                 region: TileRect::from_xywh(24, 40, 35, 25),
                 unit_zoom: true,
             }]);
-            march
+            (march, Some(parked))
         } else {
-            0
+            (0, None)
         };
         let settling = (1..=3000)
             .find(|_| {
@@ -161,6 +168,9 @@ fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
                 ids.iter().all(|id| !w.unit(*id).unwrap().moving)
             })
             .expect("the group came to rest");
+        if let Some(parked) = parked {
+            assert_ne!(positions(&w), parked);
+        }
         march + settling
     };
     let watched = fill(None);

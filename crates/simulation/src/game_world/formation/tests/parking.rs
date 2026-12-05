@@ -39,6 +39,7 @@ fn awaiting_route() -> (GameWorld, [EntityId; 4], EntityId) {
 #[test]
 fn a_parked_formation_does_no_group_work_and_keeps_its_search() {
     let (mut w, ids, leader) = awaiting_route();
+    let destination = w.formations[&leader].destination;
     let before = w.route_scheduler_stats();
     assert_eq!(before.waiting_units, 1);
     let positions = ids.map(|id| w.unit(id).unwrap().position);
@@ -50,6 +51,7 @@ fn a_parked_formation_does_no_group_work_and_keeps_its_search() {
     let after = w.route_scheduler_stats();
     assert_eq!(after.waiting_units, 1);
     assert_eq!(w.active_mover_count(), 1);
+    assert_eq!(w.movement_goal(leader), Some(destination));
     assert!(
         !w.active_movers.contains(leader),
         "the route waiter is out of the mover rotation"
@@ -136,6 +138,7 @@ fn a_parked_formation_that_finished_its_route_resumes_its_slots_when_seen() {
     let (mut w, ids, leader) = group();
     let index = w.lookup[&leader];
     w.units[index].order = None;
+    w.units[index].state.planning = false;
     w.active_movers.remove(leader);
     let g = w.formations.get_mut(&leader).unwrap();
     g.anchor = g.destination;
@@ -146,6 +149,14 @@ fn a_parked_formation_that_finished_its_route_resumes_its_slots_when_seen() {
         group_turn(&mut w);
     }
     assert_eq!(w.route_scheduler_stats().metrics.group_member_work, before);
+    let parked = &w.formations[&leader];
+    for id in ids {
+        let unit = w.unit(id).unwrap();
+        assert!(!unit.moving);
+        assert_eq!(unit.task, UnitTask::Idle);
+        assert_eq!(w.movement_goal(id), None);
+        assert!(!parked.members[parked.member_index(id).unwrap()].arrived);
+    }
     let positions = ids.map(|id| w.unit(id).unwrap().position);
     w.set_human_views(&[crate::HumanView {
         player: PlayerId(1),
@@ -154,6 +165,7 @@ fn a_parked_formation_that_finished_its_route_resumes_its_slots_when_seen() {
     }]);
     group_turn(&mut w);
     assert_ne!(ids.map(|id| w.unit(id).unwrap().position), positions);
+    assert!(ids.iter().any(|&id| w.unit(id).unwrap().moving));
 }
 
 #[test]

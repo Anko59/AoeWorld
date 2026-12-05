@@ -161,12 +161,11 @@ impl GameWorld {
         leader: EntityId,
     ) -> Option<WorldPosition> {
         self.formations
-            .get(&leader)
+            .with_movement_goal(leader)
             .filter(|g| {
-                !g.settled
-                    && g.members
-                        .binary_search_by_key(&id, |m| m.id)
-                        .is_ok_and(|at| !g.members[at].arrived)
+                g.members
+                    .binary_search_by_key(&id, |m| m.id)
+                    .is_ok_and(|at| !g.members[at].arrived)
             })
             .map(|g| g.destination)
     }
