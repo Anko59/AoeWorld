@@ -24,7 +24,10 @@ pub(super) struct Search {
     spans: Vec<(TileCoord, TileCoord)>,
     banks: BTreeSet<TileCoord>,
     cursor: usize,
-    history: blake3::Hasher,
+    /// A running fold of every push and pop, hashed in place of the
+    /// lookup-only table. One multiply per word: a cryptographic hasher fed
+    /// a few bytes per expanded tile cost as much as the search itself.
+    history: u64,
 }
 impl Search {
     pub(super) fn new(view: &View<'_>, starts: &[TileCoord], node: TileRect, tier: u8) -> Self {
@@ -42,7 +45,7 @@ impl Search {
             spans: Vec::new(),
             banks: BTreeSet::new(),
             cursor: 0,
-            history: blake3::Hasher::new(),
+            history: 0,
         };
         for &t in starts.iter().filter(|t| view.walkable(**t)) {
             search.record((t, 4), 0, None);
@@ -55,23 +58,24 @@ impl Search {
         self.aim
             .map_or(0, |a| ((t.x - a.x).abs() + (t.y - a.y).abs()) as u32)
     }
+    fn fold(&mut self, word: u64) {
+        self.history = (self.history ^ word)
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .rotate_left(29);
+    }
+    fn fold_state(&mut self, tag: u64, (tile, heading): State, extra: u64) {
+        self.fold((tag << 56) | (u64::from(heading) << 48) | extra);
+        self.fold((u64::from(tile.x as u32) << 32) | u64::from(tile.y as u32));
+    }
     fn record(&mut self, state: State, cost: u32, parent: Option<(State, bool)>) {
-        self.history.update(&[1, state.1]);
-        for n in [state.0.x, state.0.y] {
-            self.history.update(&n.to_le_bytes());
-        }
-        self.history.update(&cost.to_le_bytes());
-        if let Some((p, b)) = parent {
-            self.history.update(&[1, p.1, u8::from(b)]);
-            for n in [p.0.x, p.0.y] {
-                self.history.update(&n.to_le_bytes());
-            }
-        } else {
-            self.history.update(&[0]);
+        self.fold_state(1, state, u64::from(cost));
+        match parent {
+            Some((p, b)) => self.fold_state(3, p, u64::from(b)),
+            None => self.fold(0),
         }
     }
     pub(super) fn hash(&self, h: &mut blake3::Hasher) {
-        h.update(self.history.finalize().as_bytes());
+        h.update(&self.history.to_le_bytes());
         h.update(
             format!(
                 "{:?}",
@@ -150,11 +154,7 @@ impl Search {
         let Some(Reverse((_, cost, y, x, heading))) = self.heap.pop() else {
             return Some(false);
         };
-        self.history.update(&[2, heading]);
-        for n in [x, y] {
-            self.history.update(&n.to_le_bytes());
-        }
-        self.history.update(&cost.to_le_bytes());
+        self.fold_state(2, (TileCoord::new(x, y), heading), u64::from(cost));
         let tile = TileCoord::new(x, y);
         let here = (tile, heading);
         if self.best.get(&here).is_none_or(|(c, _)| *c < cost) {

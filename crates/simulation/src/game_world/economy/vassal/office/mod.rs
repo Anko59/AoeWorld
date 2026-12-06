@@ -5,6 +5,7 @@ use crate::{Goal, Intent, OfficeAlert, OfficeId, OfficeRank, OfficeReport, Offic
 
 mod demo;
 mod march;
+mod members;
 mod orders;
 mod site;
 pub(super) use site::blocks_march;

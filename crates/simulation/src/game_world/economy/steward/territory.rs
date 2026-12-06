@@ -60,12 +60,9 @@ impl Home {
             (rect.min.x + rect.max.x) * FIXED_SUBUNITS_PER_TILE / 2,
             (rect.min.y + rect.max.y) * FIXED_SUBUNITS_PER_TILE / 2,
         );
-        let owns = if shore {
-            self.owns_water(center)
-        } else {
-            self.owns(center)
-        };
-        owns && [rect.min.x - margin, rect.max.x + margin]
+        // The corners first: a distance test rejects the far buildings of a
+        // sweep before the dearer ownership lookup in the walking zone.
+        [rect.min.x - margin, rect.max.x + margin]
             .into_iter()
             .all(|x| {
                 [rect.min.y - margin, rect.max.y + margin]
@@ -77,6 +74,11 @@ impl Home {
                         ))
                     })
             })
+            && if shore {
+                self.owns_water(center)
+            } else {
+                self.owns(center)
+            }
     }
 }
 impl GameWorld {
