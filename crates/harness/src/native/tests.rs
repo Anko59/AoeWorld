@@ -431,4 +431,5 @@ fn a_selection_with_the_harness_builds_one_crate_at_a_time() {
     use super::selection_build_jobs;
     let harness = ["aoe-core".to_owned(), "aoe-harness".to_owned()];
     assert_eq!(selection_build_jobs(&harness), "1");
+    assert_eq!(super::whole_workspace_unit_jobs(), "1");
 }
