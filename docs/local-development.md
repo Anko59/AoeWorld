@@ -30,6 +30,19 @@ with building recipes but no attached Definitive Edition overlay (its
 `buildings` link) is refused with the `make assets-import-de` step, because it
 would draw squares for bridges, galleys and kings.
 
+For an in-process CPU sample, stop any running dev server and create a writable
+host output directory. Both the delay and sample duration are in seconds.
+
+```sh
+mkdir -p .cache/cpu-profile
+DEV_SAMPLING_PROFILER=1 AOE_SAMPLING_PROFILE=.cache/cpu-profile \
+  AOE_SAMPLING_PROFILE_AFTER=1 AOE_SAMPLING_PROFILE_SECONDS=5 make dev
+```
+
+`make logs` reports the output directory or the error. A successful run writes
+`stacks.folded`, `top.txt` and `flame.svg`, which survive `make down`. The output
+directory can also be an existing path outside the checkout.
+
 ## macOS with Colima
 
 The harness, its hook judge and its resource runner are Linux programs, so on a

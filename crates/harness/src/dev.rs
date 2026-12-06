@@ -1,4 +1,5 @@
 //! Checkout-scoped Docker lifecycle for the local AoeWorld server.
+use sampling::sampling_arguments;
 use std::{
     error::Error,
     fs,
@@ -377,6 +378,10 @@ fn start_with<R: Runtime>(
         "-e",
         "AOE_PRESET_MAPS",
         "-e",
+        "AOE_SAMPLING_PROFILE_AFTER",
+        "-e",
+        "AOE_SAMPLING_PROFILE_SECONDS",
+        "-e",
         &worker_env,
         "-e",
         &cache_env,
@@ -397,7 +402,12 @@ fn start_with<R: Runtime>(
     .map(str::to_owned)
     .collect::<Vec<_>>();
     let image_at = arguments.len() - 2;
-    arguments.splice(image_at..image_at, ai_environment);
+    let profile = std::env::var_os("AOE_SAMPLING_PROFILE");
+    let sampling = sampling_arguments(profile.as_deref().map(Path::new))?;
+    arguments.splice(
+        image_at..image_at,
+        ai_environment.into_iter().chain(sampling),
+    );
     if let Some(hash) = open_map {
         arguments.splice(
             1..1,
@@ -468,5 +478,6 @@ fn logs_with<R: Runtime>(runtime: &R, name: &str) -> Result<()> {
 }
 
 mod ai;
+mod sampling;
 #[cfg(test)]
 mod tests;

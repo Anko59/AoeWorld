@@ -147,6 +147,8 @@ fn development_lifecycle_uses_checkout_name_and_cleans_stale_container() {
         "AOE_FOG_DISABLED",
         "AOE_FOG_SHOWCASE",
         "AOE_MATCH_TOKEN",
+        "AOE_SAMPLING_PROFILE_AFTER",
+        "AOE_SAMPLING_PROFILE_SECONDS",
     ] {
         assert!(run.contains(&forwarded.to_owned()));
     }
@@ -220,6 +222,33 @@ fn development_lifecycle_uses_checkout_name_and_cleans_stale_container() {
     assert!(logs_with(&runtime, &name(checkout.path())).is_err());
     down_with(&runtime, &name(checkout.path())).expect("idempotent stop");
     status_with(&runtime, &name(checkout.path())).expect("stopped status");
+}
+
+#[test]
+fn profile_directory_is_forwarded_and_mounted_writable() {
+    let temp = tempfile::tempdir().expect("profile parent");
+    let path = temp.path().join("profile results");
+    assert!(sampling_arguments(Some(&path)).is_err());
+    std::fs::create_dir(&path).expect("profile directory");
+    let canonical = path.canonicalize().expect("canonical profile directory");
+    assert_eq!(
+        sampling_arguments(Some(&path)).expect("profile arguments"),
+        [
+            "-e".to_owned(),
+            format!("AOE_SAMPLING_PROFILE={}", canonical.display()),
+            "--mount".to_owned(),
+            format!(
+                "type=bind,\"source={}\",\"target={}\"",
+                canonical.display(),
+                canonical.display()
+            ),
+        ]
+    );
+    assert!(
+        sampling_arguments(None)
+            .expect("profile disabled")
+            .is_empty()
+    );
 }
 
 #[test]

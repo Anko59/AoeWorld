@@ -24,7 +24,7 @@ pub fn spawn(profile: crate::SamplingProfile) {
         .spawn(move || {
             std::thread::sleep(Duration::from_secs(profile.after_seconds));
             if let Err(error) = record(&profile) {
-                tracing::error!(%error, "sampling profile failed");
+                tracing::error!(directory = %profile.directory.display(), %error, "sampling profile failed");
             }
         });
     if let Err(error) = spawned {
@@ -34,7 +34,8 @@ pub fn spawn(profile: crate::SamplingProfile) {
 
 #[cfg(feature = "sampling-profiler")]
 fn record(profile: &crate::SamplingProfile) -> Result<(), Box<dyn std::error::Error>> {
-    tracing::info!(seconds = profile.seconds, "sampling profile started");
+    std::fs::create_dir_all(&profile.directory)?;
+    tracing::info!(directory = %profile.directory.display(), seconds = profile.seconds, "sampling profile started");
     let guard = pprof::ProfilerGuardBuilder::default()
         .frequency(FREQUENCY)
         .blocklist(&["libc", "libgcc", "pthread", "vdso"])
@@ -52,7 +53,6 @@ fn record(profile: &crate::SamplingProfile) -> Result<(), Box<dyn std::error::Er
         }
         *stacks.entry(stack).or_default() += u64::try_from(*count).unwrap_or(0);
     }
-    std::fs::create_dir_all(&profile.directory)?;
     write_outputs(&profile.directory, &stacks)?;
     tracing::info!(directory = %profile.directory.display(), "sampling profile written");
     Ok(())
