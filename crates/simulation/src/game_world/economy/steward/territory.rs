@@ -82,9 +82,15 @@ impl Home {
 impl GameWorld {
     pub(super) fn refresh_steward_walk(&mut self) {
         let period = self.config.tick_hz;
-        for key in self.economy.walking.stewards.due(self.tick.0, period) {
-            let cache = &self.economy.walking;
-            let Some(walking) = cache.stewards.refresh(self, key, false) else {
+        let due = self.economy.walking.stewards.due(self.tick.0, period);
+        // Each zone is a flood that only reads the world: the due ones are
+        // built side by side, then published in key order.
+        let cache = &self.economy.walking;
+        let built = crate::game_world::office::worker::map_due(&due, |&key| {
+            cache.stewards.refresh(self, key, false)
+        });
+        for (key, walking) in due.into_iter().zip(built) {
+            let Some(walking) = walking else {
                 continue;
             };
             for id in walking.offices() {
