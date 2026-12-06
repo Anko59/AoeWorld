@@ -224,7 +224,7 @@ fn within_margin(region: TileRect, tile: TileCoord) -> bool {
 }
 
 /// Villagers, fishing ships, traders and transports: not an army.
-fn civilian(kind: crate::UnitKind) -> bool {
+pub(crate) fn civilian(kind: crate::UnitKind) -> bool {
     use crate::UnitKind as K;
     matches!(kind, K::Villager | K::FishingShip | K::TransportShip) || kind.is_trader()
 }

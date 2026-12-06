@@ -90,6 +90,7 @@ mod batch;
 mod explored;
 mod views;
 pub(crate) use explored::ExploredChunks;
+pub(crate) use views::civilian;
 pub use views::{HumanView, UnwatchedProbe};
 mod census;
 pub use census::StateCensus;

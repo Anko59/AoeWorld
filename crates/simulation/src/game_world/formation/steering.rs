@@ -60,6 +60,7 @@ impl GameWorld {
                     steering.push(leader);
                 }
             }
+            self.count_unseen_group_steps(&steering);
             let mut groups = std::mem::take(&mut self.formations.active);
             let mut steering = steering.into_iter().peekable();
             let mut jobs = groups
