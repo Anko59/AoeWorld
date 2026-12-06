@@ -1,5 +1,5 @@
 use super::{MAX_ROUTE_PLANNER_NODES, MAX_ROUTE_PLANNER_WORK, RouteTerrain, Terminal};
-use super::{frontier::Frontier, memo::Map};
+use super::{frontier::Frontier, records::Records};
 use crate::{EnvironmentPageError, ResourceOverlay};
 use aoe_core::TileCoord;
 use std::cmp::Ordering;
@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct SearchState {
     pub(super) open: Frontier,
-    pub(super) records: Map<TileCoord, SearchRecord>,
+    pub(super) records: Records,
     pub(super) active: Option<ActiveExpansion>,
 }
 
@@ -17,6 +17,8 @@ pub(super) struct SearchRecord(u64);
 impl SearchRecord {
     const COST_BITS: u32 = 60;
     const COST_MASK: u64 = (1 << Self::COST_BITS) - 1;
+    const COMPACT_COST_BITS: u32 = 28;
+    const COMPACT_COST_MASK: u32 = (1 << Self::COMPACT_COST_BITS) - 1;
 
     /// The edge from the parent occupies the high four bits. Its ordinal in
     /// the 3×3 neighbourhood is 4 for the centre, used by the root.
@@ -32,6 +34,21 @@ impl SearchRecord {
 
     pub(super) fn cost(self) -> u64 {
         self.0 & Self::COST_MASK
+    }
+
+    pub(super) fn compact(self) -> Option<u32> {
+        let cost = self.cost();
+        if cost > u64::from(Self::COMPACT_COST_MASK) {
+            return None;
+        }
+        let edge = (self.0 >> Self::COST_BITS) as u32;
+        Some((edge << Self::COMPACT_COST_BITS) | cost as u32)
+    }
+
+    pub(super) fn from_compact(value: u32) -> Self {
+        let edge = u64::from(value >> Self::COMPACT_COST_BITS);
+        let cost = u64::from(value & Self::COMPACT_COST_MASK);
+        Self((edge << Self::COST_BITS) | cost)
     }
 
     pub(super) fn parent(self, tile: TileCoord) -> Option<TileCoord> {
@@ -85,7 +102,7 @@ impl SearchState {
             super::super::priority_cost(0),
             origin,
         ));
-        let mut records = Map::default();
+        let mut records = Records::new(origin);
         records.insert(origin, SearchRecord::new(0, (0, 0)));
         Self {
             open,
@@ -135,7 +152,7 @@ impl<'a> ExpansionContext<'a> {
         // Step costs are unsigned, so a record no costlier than this tile
         // already dominates every edge into `next`: skip its terrain reads.
         // Cancellation is still observed exactly where a read would check it.
-        let known = search.records.get(&next).map(|known| known.cost());
+        let known = search.records.get(&next).map(SearchRecord::cost);
         if known.is_some_and(|known| known <= active.cost) {
             if (self.cancelled)() {
                 return Err(Terminal::Environment(EnvironmentPageError::Cancelled));

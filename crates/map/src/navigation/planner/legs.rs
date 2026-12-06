@@ -256,7 +256,7 @@ impl RoutePlanner {
                 return Err(Terminal::Unreachable);
             };
             self.charge(&mut remaining);
-            let record = search.records.get(&current.tile).copied();
+            let record = search.records.get(&current.tile);
             self.search = Some(search);
             let Some(record) = record else {
                 continue;

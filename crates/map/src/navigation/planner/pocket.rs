@@ -2,8 +2,8 @@
 //! Every neighbour probe spends the caller's current allowance; no batch can
 //! run thousands of uncharged terrain reads inside a one-work poll.
 use super::super::tile_hash::TileHasher;
-use super::memo::Map;
-use super::search::{SearchRecord, checked_walkable, neighbor_clear, neighbor_offset};
+use super::records::Records;
+use super::search::{checked_walkable, neighbor_clear, neighbor_offset};
 use super::{MAX_ROUTE_PLANNER_NODES, RoutePlanner, RouteTerrain, Terminal};
 use crate::{RegionReachability, ResourceOverlay};
 use aoe_core::TileCoord;
@@ -84,7 +84,7 @@ impl Proof {
         terrain: &dyn RouteTerrain,
         overlay: &ResourceOverlay,
         origin: TileCoord,
-        reached: Option<&Map<TileCoord, SearchRecord>>,
+        reached: Option<&Records>,
         remaining: &mut u32,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<bool>, Terminal> {

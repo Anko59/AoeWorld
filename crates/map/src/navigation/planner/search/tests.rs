@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "tests/record_storage.rs"]
+mod record_storage;
+
 #[test]
 fn a_route_search_record_uses_one_word() {
     assert_eq!(size_of::<SearchRecord>(), size_of::<u64>());
@@ -329,7 +332,10 @@ fn a_dominated_neighbour_skips_terrain_but_still_observes_cancellation() {
         .expand_neighbor(&mut search, expansion, (-1, 0))
         .unwrap();
     assert!(terrain.0.get() > 0);
-    assert_eq!(search.records[&origin].cost(), 0);
+    assert_eq!(
+        search.records.get(&origin).expect("origin record").cost(),
+        0
+    );
 }
 
 /// Cliff behind kept step masks, as the live game's step masks answer them;
