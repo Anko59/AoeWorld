@@ -115,10 +115,26 @@ impl Mirror {
 
     /// A fetched chunk; a failed fetch lets it be requested again.
     pub fn insert_chunk(&mut self, chunk: (i32, i32), result: Result<CompactChunk, String>) {
-        if result
+        let loaded = result
             .and_then(|data| self.world.insert_land_chunk(&data))
-            .is_err()
-        {
+            .is_ok();
+        self.finish_chunk(chunk, loaded);
+    }
+
+    /// Installs the same public terrain from a shared in-process observation.
+    pub fn insert_observation(
+        &mut self,
+        chunk: (i32, i32),
+        result: Result<Arc<crate::TerrainObservation>, String>,
+    ) {
+        let loaded = result
+            .map(|observation| self.world.insert_terrain_observation(&observation))
+            .is_ok();
+        self.finish_chunk(chunk, loaded);
+    }
+
+    fn finish_chunk(&mut self, chunk: (i32, i32), loaded: bool) {
+        if !loaded {
             Arc::make_mut(&mut self.world.catalog).forget(chunk);
         }
         self.world.fog_dirty = true;

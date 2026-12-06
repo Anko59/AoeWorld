@@ -334,11 +334,19 @@ impl World {
         chunk: &aoe_map::CompactChunk,
     ) -> Result<(), String> {
         Arc::make_mut(&mut self.catalog).insert(chunk)?;
-        let key = (chunk.x, chunk.y);
+        self.refresh_observed_land((chunk.x, chunk.y));
+        Ok(())
+    }
+
+    pub(crate) fn insert_terrain_observation(&mut self, observation: &crate::TerrainObservation) {
+        Arc::make_mut(&mut self.catalog).insert_observation(observation);
+        self.refresh_observed_land(observation.key);
+    }
+
+    fn refresh_observed_land(&mut self, key: (i32, i32)) {
         if self.fog.disabled() || self.fog.exact_chunk(key).is_some() {
             self.invalidate_land([key]);
         }
-        Ok(())
     }
 }
 

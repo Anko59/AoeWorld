@@ -15,7 +15,7 @@ use std::sync::{
 
 mod chunks;
 pub(crate) use chunks::terrain_chunk;
-pub(crate) use chunks::{ChunkSource, page_residency};
+pub(crate) use chunks::{SeatTerrain, page_residency};
 mod creation;
 pub(super) use creation::{cancel_job, create_job, estimate, job_status, list_jobs};
 mod height_bounds;
