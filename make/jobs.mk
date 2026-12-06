@@ -276,8 +276,10 @@ test-country-source-steps:
 dev-build: job-bootstrap sdk-python-tools
 	@$(JOB_RUN) dev-build -- make --no-print-directory dev-build-steps
 
+# Opt into in-process CPU sampling for the release dev server.
+DEV_SAMPLING_PROFILER ?= 0
 dev-build-steps:
-	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server
+	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server $(if $(filter 1,$(DEV_SAMPLING_PROFILER)),--features sampling-profiler)
 	@$(DOCKER_RUN) cargo build --locked --release -p aoe-geodata --bin aoe-map-worker
 	@make --no-print-directory sdk-python-steps
 
