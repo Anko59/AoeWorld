@@ -35,7 +35,7 @@ const UNIT_BUDGET: Duration = Duration::from_secs(2400);
 pub(crate) fn run_in(root: &Path, environment: &[(&str, &str)]) -> Result<(), ProcessError> {
     let exclude = tiers::exclude();
     let args = [ARGS, &["-E", exclude.as_str()]].concat();
-    let jobs = workspace_build_jobs();
+    let jobs = whole_workspace_unit_jobs();
     let environment = [environment, &[("CARGO_BUILD_JOBS", jobs.as_str())]].concat();
     process::run_in(root, "cargo", &args, &environment, UNIT_BUDGET)
 }
@@ -66,6 +66,13 @@ fn selection_build_jobs(packages: &[String]) -> String {
     } else {
         workspace_build_jobs()
     }
+}
+
+/// The whole-workspace unit run (a protected path such as the Makefile selects
+/// every crate) always holds aoe-harness, so it builds one crate at a time too:
+/// with two jobs it was OOM-killed at the cap in CI and locally (#1488).
+fn whole_workspace_unit_jobs() -> String {
+    selection_build_jobs(&["aoe-harness".to_owned()])
 }
 
 fn capped_jobs(inherited: Option<&str>) -> usize {

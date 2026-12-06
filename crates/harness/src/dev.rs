@@ -382,6 +382,8 @@ fn start_with<R: Runtime>(
         "-e",
         "AOE_SAMPLING_PROFILE_SECONDS",
         "-e",
+        "AOE_SAMPLING_PROFILE_EVERY",
+        "-e",
         &worker_env,
         "-e",
         &cache_env,

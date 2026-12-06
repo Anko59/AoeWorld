@@ -149,6 +149,7 @@ fn development_lifecycle_uses_checkout_name_and_cleans_stale_container() {
         "AOE_MATCH_TOKEN",
         "AOE_SAMPLING_PROFILE_AFTER",
         "AOE_SAMPLING_PROFILE_SECONDS",
+        "AOE_SAMPLING_PROFILE_EVERY",
     ] {
         assert!(run.contains(&forwarded.to_owned()));
     }
