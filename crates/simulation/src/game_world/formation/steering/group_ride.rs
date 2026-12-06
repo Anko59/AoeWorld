@@ -3,15 +3,19 @@
 //! its slot along the group's path instead of steering towards it. An
 //! attack-mover rides too while no enemy stands near any member (issue 1370
 //! B3): its look still runs and breaks a member off on contact,
-//! which ends the ride. A group still forming rides on the slots steering
-//! aims at (`Group::slot_offset`). Packed files (whose forming stretches a
-//! block into a long column) and the end of the path keep the full model; a
-//! slot that terrain or a building refuses ends the ride.
+//! which ends the ride. A group rides on the slots steering aims at
+//! (`Group::slot_offset`), packed or forming, once every member is near its
+//! slot; a member still behind keeps the full model until it catches up, as
+//! does the end of the path. A slot that terrain or a building refuses ends
+//! the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
 /// Reference ticks between two placements of a riding group.
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
+/// How far behind its slot a member may be for its group to ride: more than
+/// the anchor marches between two placements, far less than a stranded tail.
+const RIDE_LAG: i64 = 6 * 1024;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
 /// Clear margin around the group's bodies and landing slots, beyond a
@@ -29,10 +33,10 @@ enum Refusal {
     RouteWait,
     RouteDone,
     Breach,
-    Packed,
     NearEnd,
     Enemy,
     Detached,
+    Lagging,
     MemberMissing,
     WatchedOrFighting,
     LandingWatched,
@@ -49,10 +53,10 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "route_wait",
     "route_done",
     "breach",
-    "packed",
     "near_end",
     "enemy",
     "detached",
+    "lagging",
     "member_missing",
     "watched_or_fighting",
     "landing_watched",
@@ -121,8 +125,6 @@ impl GameWorld {
             Err(Refusal::RouteWait)
         } else if group.breach.is_some() {
             Err(Refusal::Breach)
-        } else if group.packing_files < group.members.len() {
-            Err(Refusal::Packed)
         } else if group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width) {
             Err(Refusal::NearEnd)
         } else {
@@ -141,6 +143,13 @@ impl GameWorld {
             for member in &group.members {
                 if member.detached {
                     return Err(Refusal::Detached);
+                }
+                // A member far behind its slot steers up first: a ride would
+                // set it on a slot it cannot reach in one step, be refused,
+                // and leave it standing while the anchor marches on.
+                let slot = group.progress + i64::from(group.slot_offset(member).y);
+                if slot - member.progress > RIDE_LAG {
+                    return Err(Refusal::Lagging);
                 }
                 let index = self
                     .lookup
