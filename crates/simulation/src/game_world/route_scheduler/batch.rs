@@ -92,7 +92,7 @@ impl GameWorld {
         // falls here), so every later one would stop at that same step: they
         // are left as they are.
         let mut spent = false;
-        let mut starved = Vec::new();
+        let rest_until = self.tick.0 + self.config.ticks(super::ROUTE_BACKOFF_TICKS);
         for search in &mut searches {
             // A denied chunk only asks for more allowance: a poll that still
             // ended (a path found locally) keeps its result.
@@ -105,17 +105,14 @@ impl GameWorld {
             }
             // Refused for allowance with no work at all, local or not: it
             // would be refused again next tick. It rests a few ticks
-            // (`route_backoff`) instead of being taken and stored for nothing.
+            // (`RoutePlanner::rest`) instead of being taken and stored for
+            // nothing; a new order brings a new planner, which does not rest.
             if denied
                 && matches!(search.result, Some(RoutePlannerPoll::Pending))
                 && search.planner.work() == search.work_before
             {
-                starved.push(search.id);
+                search.planner.rest(rest_until);
             }
-        }
-        let until = self.tick.0 + self.config.ticks(super::ROUTE_BACKOFF_TICKS);
-        for id in starved {
-            self.route_backoff.insert(id, until);
         }
         self.release(reserved);
         searches

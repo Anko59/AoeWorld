@@ -33,8 +33,6 @@ impl GameWorld {
             .unwrap_or_else(|error| error.into_inner()) =
             config.scaled_budget(crate::MAX_NAV_PREPARATIONS_PER_TICK);
         self.fast_route_budget.take();
-        let tick = self.tick.0;
-        self.route_backoff.retain(|_, until| *until > tick);
     }
 
     /// Work the next fast attempt may spend.

@@ -172,10 +172,10 @@ impl GameWorld {
             let unit = &self.units[index];
             if unit.order.is_none()
                 || self.villager_route_stops(index)
-                || self
-                    .route_backoff
-                    .get(&id)
-                    .is_some_and(|&until| until > self.tick.0)
+                || unit
+                    .planner
+                    .as_deref()
+                    .is_some_and(|planner| planner.rests_at(self.tick.0))
             {
                 continue;
             }
