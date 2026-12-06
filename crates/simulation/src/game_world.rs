@@ -438,6 +438,15 @@ impl GameWorld {
         Ok(self.prepare_resource_depletion(id, requested)?.commit())
     }
 
+    /// A per-unit or per-query movement span, when the probe asks for them
+    /// (`PlanningProbe::fine_spans`).
+    pub(crate) fn fine_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        self.planning_probe
+            .as_ref()
+            .filter(|probe| probe.fine_spans())
+            .and_then(|probe| probe.movement_span(name))
+    }
+
     pub(crate) fn move_bucket(&mut self, index: usize, bucket: ChunkCoord) {
         let _span = self
             .planning_probe

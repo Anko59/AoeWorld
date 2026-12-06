@@ -150,10 +150,7 @@ impl GameWorld {
         repairing_spawn: bool,
         bounds: Option<(i32, i32)>,
     ) -> bool {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("body_sweep"));
+        let _span = self.fine_span("body_sweep");
         self.collision_sweep_impl::<true>(
             index,
             from,

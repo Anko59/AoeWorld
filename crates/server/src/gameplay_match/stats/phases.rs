@@ -6,7 +6,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-pub(super) const NAMES: [&str; 48] = [
+pub(super) const NAMES: [&str; 45] = [
     "sessions",
     "world_lock",
     "orders",
@@ -49,10 +49,7 @@ pub(super) const NAMES: [&str; 48] = [
     "group_prepare",
     "group_propose",
     "group_apply",
-    "local_refinement",
-    "sidestep",
     "attack_position_search",
-    "index_collision",
     "index_chunks",
     "other",
 ];
