@@ -123,8 +123,8 @@ impl StewardSettings {
     }
 }
 
-/// Replay-only inclusive spans around the parts of a Steward pass.
-pub const STEWARD_SPANS: [&str; 29] = [
+/// Replay-only inclusive spans around the parts of a Steward or Vassal pass.
+pub const STEWARD_SPANS: [&str; 33] = [
     "steward_walk",
     "steward_members",
     "steward_transfers",
@@ -154,10 +154,14 @@ pub const STEWARD_SPANS: [&str; 29] = [
     "steward_wood",
     "steward_retire",
     "steward_relocate",
+    "vassal_walk",
+    "vassal_members",
+    "vassal_plans",
+    "vassal_castellans",
 ];
 
 impl crate::GameWorld {
-    pub(super) fn steward_span(
+    pub(in crate::game_world::economy) fn steward_span(
         &self,
         name: &'static str,
     ) -> Option<Box<dyn aoe_map::NavigationSpan>> {

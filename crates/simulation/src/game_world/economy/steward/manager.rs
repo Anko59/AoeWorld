@@ -109,6 +109,10 @@ impl GameWorld {
                 home.settings = settings;
             }
             let span = self.steward_span("steward_release");
+            self.economy.stewards.visiting = self.economy.steward_homes[&id]
+                .town_center
+                .and_then(|c| self.economy.buildings.get(&c))
+                .map(|b| (id, b.player));
             let workers: Vec<_> = self.economy.steward_homes[&id]
                 .workers
                 .iter()
@@ -120,6 +124,7 @@ impl GameWorld {
                     self.release_steward_worker(worker);
                 }
             }
+            self.economy.stewards.visiting = None;
             self.recheck_steward_walk(id, changed);
             drop(span);
             if let Some(view) = self.steward_prepare_view(id, &mut work) {
@@ -154,6 +159,7 @@ impl GameWorld {
             work.domains += 1;
             let mut budget = Budget::default();
             self.economy.stewards.ordering = Some(id);
+            self.economy.stewards.visiting = Some((id, snapshot.player));
             // Villagers above the owner's cap walk to a Steward with room first.
             let cap = self.economy.steward_homes[&id].cap();
             let excess: Vec<_> = self.economy.steward_homes[&id]
@@ -240,6 +246,7 @@ impl GameWorld {
             queued.insert(snapshot.player, snapshot.global_queued);
             self.steward_publish_status(id, snapshot.villagers, wait);
             self.economy.stewards.ordering = None;
+            self.economy.stewards.visiting = None;
             self.publish_prefect_report(id, (work.orders - orders_before) as u64);
         }
         self.record_order_decisions(work.orders as u64);

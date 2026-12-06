@@ -104,6 +104,11 @@ pub(crate) struct Manager {
     /// Issuing domain before a new worker has a controller. Transient within
     /// one admitted domain pass, including ordinary resource replacements.
     pub(super) ordering: Option<EntityId>,
+    /// The domain this pass is visiting, already found active, and its Town
+    /// Center's owner: `steward_controller` asks for every worker several
+    /// times a visit and need not re-read the Town Center and its garrison.
+    /// Transient within one domain's visit, like `ordering`.
+    pub(super) visiting: Option<(EntityId, PlayerId)>,
     pub(super) work: StewardWork,
     /// Each tracked unit's domain (if any) and the tile it was placed from.
     pub(super) member_of: BTreeMap<EntityId, (Option<EntityId>, aoe_core::TileCoord)>,
@@ -324,25 +329,6 @@ impl GameWorld {
         self.set_steward_town_center(id, None);
         self.economy.steward_homes.remove(&id);
     }
-    fn active_steward(&self, id: EntityId) -> bool {
-        // The stored Town Center, not its projection: asked for every managed
-        // villager several times a visit, and projecting a training Town
-        // Center copies it. Only an unfinished foundation needs the clock.
-        self.economy.stewards.active.contains(&id)
-            && self.steward_town_center(id).is_some_and(|c| {
-                let houses = |b: &crate::GameBuilding| {
-                    b.hp > 0
-                        && b.is_complete()
-                        && b.garrison.iter().any(|g| g.unit.id == id && g.unit.hp > 0)
-                };
-                match self.economy.buildings.get(&c) {
-                    Some(b) if b.is_complete() => houses(b),
-                    Some(_) => self.building(c).is_some_and(|b| houses(&b)),
-                    None => false,
-                }
-            })
-    }
-    /// The managing Steward's unit ID, only while this worker is in its active domain.
     /// Whether a Steward searched for work for this idle villager and found none.
     pub(crate) fn steward_found_no_work(&self, worker: EntityId) -> bool {
         self.steward_controller(worker)
@@ -350,25 +336,6 @@ impl GameWorld {
             .is_some_and(|home| home.unemployed.contains_key(&worker))
     }
 
-    pub fn steward_controller(&self, id: EntityId) -> Option<EntityId> {
-        // Frame construction asks for every visible unit. Most have no manager:
-        // reject those before another world-unit lookup or shelter inspection.
-        let (steward, _) = *self.economy.stewards.controlled.get(&id)?;
-        let unit = self.unit(id).filter(|u| {
-            matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)
-                && u.hp > 0
-                && !self.embarked(id)
-        })?;
-        let home = self.economy.steward_homes.get(&steward)?;
-        (home.owns_resident(unit.kind, unit.position)
-            && self.active_steward(steward)
-            && self
-                .economy
-                .buildings
-                .get(&home.town_center?)
-                .is_some_and(|b| b.player == unit.player))
-        .then_some(steward)
-    }
     pub fn steward_work(&self) -> StewardWork {
         self.economy.stewards.work
     }

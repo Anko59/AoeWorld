@@ -7,6 +7,55 @@ use aoe_core::{EntityId, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceKind;
 
 impl GameWorld {
+    pub(super) fn active_steward(&self, id: EntityId) -> bool {
+        // The stored Town Center, not its projection: asked for every managed
+        // villager several times a visit, and projecting a training Town
+        // Center copies it. Only an unfinished foundation needs the clock.
+        self.economy.stewards.active.contains(&id)
+            && self.steward_town_center(id).is_some_and(|c| {
+                let houses = |b: &crate::GameBuilding| {
+                    b.hp > 0
+                        && b.is_complete()
+                        && b.garrison.iter().any(|g| g.unit.id == id && g.unit.hp > 0)
+                };
+                match self.economy.buildings.get(&c) {
+                    Some(b) if b.is_complete() => houses(b),
+                    Some(_) => self.building(c).is_some_and(|b| houses(&b)),
+                    None => false,
+                }
+            })
+    }
+    /// The managing Steward's unit ID, only while this worker is in its active domain.
+    pub fn steward_controller(&self, id: EntityId) -> Option<EntityId> {
+        // Frame construction asks for every visible unit. Most have no manager:
+        // reject those before another world-unit lookup or shelter inspection.
+        let (steward, _) = *self.economy.stewards.controlled.get(&id)?;
+        let unit = self.unit(id).filter(|u| {
+            matches!(u.kind, UnitKind::Villager | UnitKind::FishingShip)
+                && u.hp > 0
+                && !self.embarked(id)
+        })?;
+        let home = self.economy.steward_homes.get(&steward)?;
+        let visiting = self
+            .economy
+            .stewards
+            .visiting
+            .filter(|(visited, _)| *visited == steward);
+        (home.owns_resident(unit.kind, unit.position)
+            && match visiting {
+                Some((_, owner)) => owner == unit.player,
+                None => {
+                    self.active_steward(steward)
+                        && self
+                            .economy
+                            .buildings
+                            .get(&home.town_center?)
+                            .is_some_and(|b| b.player == unit.player)
+                }
+            })
+        .then_some(steward)
+    }
+
     /// Bookkeeping only (no orders, no search): bounded by the snapshot and the
     /// 100-worker cap. Idle villagers are adopted by the job pass instead, which
     /// also gives them work.

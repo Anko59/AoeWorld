@@ -233,13 +233,21 @@ impl GameWorld {
         self.economy.vassals.manual.remove(&id);
     }
     pub(crate) fn advance_vassals(&mut self, changed: &mut Vec<EntityId>) {
+        let span = self.steward_span("vassal_walk");
         self.refresh_vassal_walk();
+        drop(span);
+        let span = self.steward_span("vassal_members");
         self.vassal_track_members();
+        drop(span);
+        let span = self.steward_span("vassal_plans");
         self.advance_vassal_plans();
+        drop(span);
         if self.tick.0.is_multiple_of(PASS_TICKS) && !self.economy.vassals.returns.is_empty() {
             self.finish_vassal_returns();
         }
+        let span = self.steward_span("vassal_castellans");
         self.advance_castellans(changed);
+        drop(span);
     }
     fn visit_vassal(
         &mut self,
@@ -424,67 +432,5 @@ impl GameWorld {
 impl GameWorld {
     pub(crate) fn vassal_domains_exist(&self) -> bool {
         !self.economy.vassals.domains.is_empty()
-    }
-
-    fn vassal_set_member(&mut self, unit: EntityId, domain: EntityId, member: bool) {
-        let m = &mut self.economy.vassals;
-        let Some(d) = m.domains.get_mut(&domain) else {
-            return;
-        };
-        let list = m.member_of.entry(unit).or_default();
-        if member {
-            d.members.insert(unit);
-            if !list.contains(&domain) {
-                list.push(domain);
-            }
-        } else {
-            d.members.remove(&unit);
-            list.retain(|&other| other != domain);
-        }
-        if list.is_empty() {
-            m.member_of.remove(&unit);
-        }
-    }
-
-    /// Units movement stepped onto a new tile (or placed on the map) join or
-    /// leave the domains whose ground that tile is; a box test first, so the
-    /// ownership lookup runs only near a domain.
-    fn vassal_track_members(&mut self) {
-        if self.economy.vassals.domains.is_empty() {
-            return;
-        }
-        let moved = self.economy.walking.moved.clone();
-        for id in moved {
-            let Some(u) = self.unit(id) else {
-                continue;
-            };
-            let tile = u.position.tile_floor();
-            let inside: Vec<_> = self
-                .economy
-                .vassals
-                .domains
-                .iter()
-                .filter(|&(&domain, d)| {
-                    d.census
-                        && (tile.x - d.center.x).abs() <= VASSAL_RADIUS
-                        && (tile.y - d.center.y).abs() <= VASSAL_RADIUS
-                        && owns(d.walking.as_deref(), domain, d.center, u.position)
-                })
-                .map(|(&domain, _)| domain)
-                .collect();
-            let before = self
-                .economy
-                .vassals
-                .member_of
-                .get(&id)
-                .cloned()
-                .unwrap_or_default();
-            for domain in before.iter().filter(|d| !inside.contains(d)) {
-                self.vassal_set_member(id, *domain, false);
-            }
-            for domain in inside {
-                self.vassal_set_member(id, domain, true);
-            }
-        }
     }
 }
