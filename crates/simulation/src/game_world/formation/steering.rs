@@ -224,7 +224,6 @@ impl GameWorld {
         let count = group.members.len();
         self.assign_packing_ranks(group, files.min(count), heading);
         let rotation = layout::Rotation::new(heading);
-        let forming = (group.progress - group.form_start).clamp(0, group.form_distance);
         let stretching = files < count && group.long_files;
         let last = group.path.points.len().saturating_sub(1);
         let end = group.path.points[last];
@@ -232,7 +231,9 @@ impl GameWorld {
         let final_heading = WorldPosition::new(end.x - before.x, end.y - before.y);
         let final_length = path::distance(before, end).max(1);
         let static_area = group.static_area;
-        for member in &mut group.members {
+        for at in 0..group.members.len() {
+            let offset = group.slot_offset(&group.members[at]);
+            let member = &mut group.members[at];
             self.group_work.members(1);
             let unit = self.units[self.lookup[&member.id]].state;
             let held = member.target;
@@ -240,30 +241,6 @@ impl GameWorld {
             // the route's bends. Keep its shared corridor until it catches up.
             let catching_up = group.progress - member.progress > i64::from(group.half_width) + 1024;
             member.following_corridor |= !navigating && !group.direct && catching_up;
-            let blend = |start: i32, end: i32| {
-                if group.form_distance == 0 {
-                    end
-                } else {
-                    (i64::from(start) + i64::from(end - start) * forming / group.form_distance)
-                        as i32
-                }
-            };
-            let offset = if files < count {
-                let packed = slots::packed(member.rank, count, files, group.narrow_gap);
-                if group.long_files {
-                    WorldPosition::new(
-                        blend(member.start_offset.x, packed.x),
-                        blend(member.start_offset.y, packed.y),
-                    )
-                } else {
-                    packed
-                }
-            } else {
-                WorldPosition::new(
-                    blend(member.start_offset.x, member.offset.x),
-                    blend(member.start_offset.y, member.offset.y),
-                )
-            };
             // Project the slot's centre rather than its displaced body. On an
             // inside bend, projecting the body alone can keep selecting the
             // preceding leg forever even after the anchor has passed the turn.

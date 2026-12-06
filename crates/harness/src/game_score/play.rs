@@ -263,6 +263,9 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
             );
         }
     }
+    if let Game::Match(game) = &game {
+        print_phases(&game.take_phase_totals(), plan.ticks);
+    }
     let record = Record {
         rows: &recorder.rows,
         samples: &recorder.samples,
@@ -314,4 +317,17 @@ pub(super) fn slowest_tick(milliseconds: &[f64]) -> u64 {
         .enumerate()
         .max_by(|(_, a), (_, b)| a.total_cmp(b))
         .map_or(0, |(index, _)| index as u64 + 1)
+}
+
+/// Where the ticks went, by server phase, milliseconds per tick (largest first): phases nest, so
+/// they overlap and do not add up to the tick; `ai_seats` is the seats' decisions before it.
+fn print_phases(totals: &std::collections::BTreeMap<&'static str, u64>, ticks: u64) {
+    let mut phases: Vec<_> = totals.iter().filter(|(_, micros)| **micros > 0).collect();
+    phases.sort_by_key(|(name, micros)| (std::cmp::Reverse(**micros), **name));
+    for (name, micros) in phases {
+        eprintln!(
+            "phase {name:<24} {:>10.2} ms per tick",
+            *micros as f64 / 1e3 / ticks.max(1) as f64
+        );
+    }
 }

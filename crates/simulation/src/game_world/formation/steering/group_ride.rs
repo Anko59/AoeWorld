@@ -3,9 +3,10 @@
 //! its slot along the group's path instead of steering towards it. An
 //! attack-mover rides too while no enemy stands near any member (issue 1370
 //! B3): its look still runs and breaks a member off on contact,
-//! which ends the ride. Packed files, a group still forming and the end of
-//! the path keep the full model; a slot that terrain or a building refuses
-//! ends the ride.
+//! which ends the ride. A group still forming rides on the slots steering
+//! aims at (`Group::slot_offset`). Packed files (whose forming stretches a
+//! block into a long column) and the end of the path keep the full model; a
+//! slot that terrain or a building refuses ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
@@ -29,7 +30,6 @@ enum Refusal {
     RouteDone,
     Breach,
     Packed,
-    Forming,
     NearEnd,
     Enemy,
     Detached,
@@ -50,7 +50,6 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "route_done",
     "breach",
     "packed",
-    "forming",
     "near_end",
     "enemy",
     "detached",
@@ -124,8 +123,6 @@ impl GameWorld {
             Err(Refusal::Breach)
         } else if group.packing_files < group.members.len() {
             Err(Refusal::Packed)
-        } else if group.progress - group.form_start < group.form_distance {
-            Err(Refusal::Forming)
         } else if group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width) {
             Err(Refusal::NearEnd)
         } else {
@@ -202,11 +199,12 @@ impl GameWorld {
                 .copied()
                 .ok_or(Refusal::MemberMissing)?;
             let unit = self.units[index].state;
-            let progress = (group.progress + i64::from(member.offset.y)).clamp(0, group.path.end());
+            // The slot steering aims at: a file slot, blended while forming.
+            let offset = group.slot_offset(member);
+            let progress = (group.progress + i64::from(offset.y)).clamp(0, group.path.end());
             let mut cursor = member.cursor;
             let (point, heading) = group.path.point(progress, &mut cursor);
-            let slot =
-                Rotation::new(heading).oriented(point, WorldPosition::new(member.offset.x, 0));
+            let slot = Rotation::new(heading).oriented(point, WorldPosition::new(offset.x, 0));
             let (from, to) = (unit.position.tile_floor(), slot.tile_floor());
             if self.near_deck(slot) {
                 return Err(Refusal::Deck);

@@ -17,6 +17,33 @@ pub(super) fn class_of(stats: &UnitCombat) -> u8 {
 const MELEE_RANGE: u8 = 1;
 
 impl Group {
+    /// The offset from the anchor that steering aims `member` at now: its
+    /// file slot when packed, blended from where it stood while forming.
+    pub(super) fn slot_offset(&self, member: &Member) -> WorldPosition {
+        let forming = (self.progress - self.form_start).clamp(0, self.form_distance);
+        let blend = |start: i32, end: i32| {
+            if self.form_distance == 0 {
+                end
+            } else {
+                (i64::from(start) + i64::from(end - start) * forming / self.form_distance) as i32
+            }
+        };
+        let count = self.members.len();
+        let end = if self.packing_files < count {
+            let packed = packed(member.rank, count, self.packing_files, self.narrow_gap);
+            if !self.long_files {
+                return packed;
+            }
+            packed
+        } else {
+            member.offset
+        };
+        WorldPosition::new(
+            blend(member.start_offset.x, end.x),
+            blend(member.start_offset.y, end.y),
+        )
+    }
+
     pub(super) fn tight_destination(&self) -> bool {
         self.slots_tight
     }
