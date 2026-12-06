@@ -11,6 +11,10 @@ use aoe_core::{EntityId, PlayerId};
 use aoe_map::RoutePlanner;
 use std::collections::BTreeMap;
 
+/// Reference ticks a search refused for chunk allowance, with no work done,
+/// rests before it is polled again (`batch.rs`).
+const ROUTE_BACKOFF_TICKS: u64 = 8;
+
 mod accounting;
 mod attribution;
 mod batch;
@@ -166,7 +170,13 @@ impl GameWorld {
                 continue;
             };
             let unit = &self.units[index];
-            if unit.order.is_none() || self.villager_route_stops(index) {
+            if unit.order.is_none()
+                || self.villager_route_stops(index)
+                || self
+                    .route_backoff
+                    .get(&id)
+                    .is_some_and(|&until| until > self.tick.0)
+            {
                 continue;
             }
             if unit.state.planning

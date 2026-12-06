@@ -217,6 +217,9 @@ pub struct GameWorld {
     /// test may hold the next fair pass to this much work.
     pub(crate) planning_budget: Option<u32>,
     pub(crate) navigation_preparation_budget: Mutex<u32>,
+    /// Searches refused for chunk allowance with no work done, and the tick
+    /// they may be polled again. Derived: never hashed or saved.
+    pub(crate) route_backoff: BTreeMap<EntityId, u64>,
     /// As `planning_budget`, for this tick's fast attempts (`Some(0)` skips).
     pub(crate) fast_route_budget: Option<u32>,
     pub(crate) navigation_cache: NavigationCache,
@@ -278,6 +281,7 @@ impl GameWorld {
             destinations: spacing::Destinations::default(),
             planning_budget: None,
             navigation_preparation_budget: Mutex::new(crate::MAX_NAV_PREPARATIONS_PER_TICK),
+            route_backoff: Default::default(),
             fast_route_budget: None,
             navigation_cache: NavigationCache::default(),
             regions: Mutex::new(std::array::from_fn(|_| None)),
