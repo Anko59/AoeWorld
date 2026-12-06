@@ -42,6 +42,11 @@ DEV_SAMPLING_PROFILER=1 AOE_SAMPLING_PROFILE=.cache/cpu-profile \
 `make logs` reports the output directory or the error. A successful run writes
 `stacks.folded`, `top.txt` and `flame.svg`, which survive `make down`. The output
 directory can also be an existing path outside the checkout.
+For a long play session, `AOE_SAMPLING_PROFILE_EVERY=900` repeats the window
+every 15 minutes (start to start), each into `<directory>/<UTC time>/`
+(`20261206T171547Z`); unset or 0 takes one window into the directory itself.
+The server checks at boot that it can write the directory and logs
+`sampling profiler armed`, or the error at once instead of after the first window.
 
 ## macOS with Colima
 

@@ -37,11 +37,14 @@ pub enum AiRuntime {
 
 /// The opt-in sampling profiler (`--features sampling-profiler`): where it
 /// writes, how long after start it begins and how many seconds it samples.
+/// With `every_seconds`, a window starts that often (start to start), each
+/// into its own timestamped subdirectory; without, one window into `directory`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SamplingProfile {
     pub directory: PathBuf,
     pub after_seconds: u64,
     pub seconds: u64,
+    pub every_seconds: Option<u64>,
 }
 
 impl Config {
@@ -145,7 +148,8 @@ impl Config {
     pub const DEFAULT_GEODATA_CACHE_DIRECTORY: &'static str = ".cache/geodata";
 
     /// `AOE_SAMPLING_PROFILE=<dir>`, `AOE_SAMPLING_PROFILE_AFTER` (s, default
-    /// 300) and `AOE_SAMPLING_PROFILE_SECONDS` (default 60).
+    /// 300), `AOE_SAMPLING_PROFILE_SECONDS` (default 60) and
+    /// `AOE_SAMPLING_PROFILE_EVERY` (s; unset or 0 = one window).
     pub fn sampling_profile_from_env() -> Result<Option<SamplingProfile>, String> {
         let Some(directory) = env::var_os("AOE_SAMPLING_PROFILE").filter(|v| !v.is_empty()) else {
             return Ok(None);
@@ -160,6 +164,8 @@ impl Config {
             directory: PathBuf::from(directory),
             after_seconds: seconds("AOE_SAMPLING_PROFILE_AFTER", 300)?,
             seconds: seconds("AOE_SAMPLING_PROFILE_SECONDS", 60)?.max(1),
+            every_seconds: Some(seconds("AOE_SAMPLING_PROFILE_EVERY", 0)?)
+                .filter(|every| *every > 0),
         }))
     }
 
