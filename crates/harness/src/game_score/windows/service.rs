@@ -11,8 +11,10 @@ use std::collections::BTreeMap;
 
 mod battle;
 mod group_activity;
+mod planning;
 mod quantiles;
-pub(in crate::game_score) use self::{battle::Battle, quantiles::Quantiles};
+use self::planning::top_callers;
+pub(in crate::game_score) use self::{battle::Battle, planning::Planning, quantiles::Quantiles};
 
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
@@ -37,59 +39,6 @@ pub(in crate::game_score) struct Arrival {
     pub order_to_arrival_ticks: Quantiles,
     /// From the order showing to the unit stepping (its position changing).
     pub order_to_first_step_ticks: Quantiles,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Planning {
-    pub route_orders: u64,
-    pub route_searches: u64,
-    pub solved_when_given: u64,
-    pub cache_hits: u64,
-    pub stuck: u64,
-    pub expired: u64,
-    pub approached: u64,
-    /// Movers waiting for a route, at the end and the most at a sample.
-    pub waiting_end: u64,
-    pub waiting_peak: u64,
-    /// The 95th percentile of their wait so far (ticks), at the end and the
-    /// worst at a sample; and the longest single wait at a sample.
-    pub wait_p95_ticks_end: u64,
-    pub wait_p95_ticks_peak: u64,
-    pub oldest_wait_ticks_peak: u64,
-    /// Route searches that ended without a route, and the search nodes they spent: wasted route
-    /// work, in all and by the kind of unit that asked.
-    pub failed_searches: u64,
-    pub failed_search_work: u64,
-    pub failed_search_work_by_kind: ByKind,
-    /// The call sites and failure reasons (`file:line reason`) whose failed routes spent the
-    /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
-    #[serde(default)]
-    pub failed_search_work_by_caller: BTreeMap<String, u64>,
-    /// The latest searches that failed after 16 Ki work or more, at the window's end: what the
-    /// costly failures were looking for.
-    #[serde(default)]
-    pub failed_route_samples: Vec<String>,
-}
-
-/// How many call sites `Planning::failed_search_work_by_caller` keeps.
-const CALLERS: usize = 8;
-
-/// The `CALLERS` call sites whose failed work grew most from `first` to `last`.
-fn top_callers(
-    first: &BTreeMap<String, u64>,
-    last: &BTreeMap<String, u64>,
-) -> BTreeMap<String, u64> {
-    let mut grown: Vec<(&String, u64)> = last
-        .iter()
-        .map(|(at, &work)| (at, work.saturating_sub(first.get(at).copied().unwrap_or(0))))
-        .filter(|&(_, work)| work > 0)
-        .collect();
-    grown.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-    grown
-        .into_iter()
-        .take(CALLERS)
-        .map(|(at, work)| (at.clone(), work))
-        .collect()
 }
 
 /// One number for each kind of unit that asks for routes.
@@ -284,6 +233,9 @@ fn routes_between(a: &RouteTotals, b: &RouteTotals) -> RouteTotals {
         approached: grew(a.approached, b.approached),
         failed: std::array::from_fn(|kind| grew(a.failed[kind], b.failed[kind])),
         failed_work: std::array::from_fn(|kind| grew(a.failed_work[kind], b.failed_work[kind])),
+        unwatched_soldier_steps: std::array::from_fn(|c| {
+            grew(a.unwatched_soldier_steps[c], b.unwatched_soldier_steps[c])
+        }),
     }
 }
 
@@ -468,6 +420,9 @@ pub(in crate::game_score) fn service(
                 &last.failed_work_by_caller,
             ),
             failed_route_samples: last.failed_route_samples.clone(),
+            unwatched_soldier_steps_alone: routes.unwatched_soldier_steps[0],
+            unwatched_soldier_steps_group: routes.unwatched_soldier_steps[1],
+            unwatched_soldier_steps_attack_move: routes.unwatched_soldier_steps[2],
         },
         formations_parked: grew(first.formations_parked, last.formations_parked),
         group_ride_refusals: group_activity::refusals_between(first, last),
