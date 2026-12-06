@@ -200,7 +200,10 @@ impl GameWorld {
         )
         .clamp(self.config.width_tiles, self.config.height_tiles);
         let mut candidates = Vec::new();
-        for u in self.query(area).0 {
+        // Read each bucket member in place: a works site's reach covers tens
+        // of thousands of units, and the candidates are ordered below by
+        // their whole key, so the visiting order does not matter.
+        self.visit_units_in_rect(area, |u| {
             let distance = foundations::footprint_gap(u.position.tile_floor(), target);
             if u.player != player
                 || u.kind != UnitKind::Villager
@@ -208,10 +211,10 @@ impl GameWorld {
                 || distance > (reach as u64).pow(2)
                 || self.embarked(u.id)
             {
-                continue;
+                return;
             }
             if self.economy.builders.contains_key(&u.id) {
-                continue;
+                return;
             }
             if u.carried.is_some()
                 || u.attack_target.is_some()
@@ -219,7 +222,7 @@ impl GameWorld {
                 || self.economy.garrison_orders.contains_key(&u.id)
                 || self.steward_has_held_job(u.id)
             {
-                continue;
+                return;
             }
             let gathering = self.economy.gatherers.contains_key(&u.id);
             let manual = self.economy.stewards.manual.contains(&u.id);
@@ -231,12 +234,12 @@ impl GameWorld {
                 .provinces
                 .contains(province, u.position.tile_floor())
             {
-                continue;
+                return;
             }
             if let Some(steward) = steward
                 && !self.economy.steward_homes[&steward].covers(footprint, 1)
             {
-                continue;
+                return;
             }
             // Idle first, then Steward-managed gatherers, then the player's own.
             let tier = if idle {
@@ -246,13 +249,13 @@ impl GameWorld {
             } else if gathering && distance <= (MANUAL_REACH as u64).pow(2) {
                 2
             } else {
-                continue;
+                return;
             };
             if jobless_only && (tier != 0 || !self.steward_found_no_work(u.id)) {
-                continue;
+                return;
             }
             candidates.push((tier, distance, u.id));
-        }
+        });
         let wanted = if jobless_only {
             need - assigned
         } else {
