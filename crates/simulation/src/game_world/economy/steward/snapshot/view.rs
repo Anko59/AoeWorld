@@ -169,31 +169,31 @@ impl GameWorld {
             .as_ref()
             .zip(home.regions.as_ref())
             .is_some_and(|(seen, now)| std::sync::Arc::ptr_eq(seen, now));
-        scan.known.retain(|id| {
-            let keep = stored.get(id).is_some_and(|b| {
-                b.player == player && ((same_zone && !coastal(b.kind)) || covers(b))
-            });
-            if !keep {
-                dropped.push(*id);
-            }
-            keep
-        });
-        scan.zone = home.regions.clone();
+        // One lookup per known building: keep or drop it, count its
+        // garrisoned villagers and copy it brought up to the phase clock.
+        let economy = &self.economy;
         let mut buildings = Vec::new();
         let mut garrisoned = 0;
-        for id in &scan.known {
-            let Some(b) = stored.get(id) else { continue };
+        scan.known.retain(|id| {
+            let Some(b) = stored
+                .get(id)
+                .filter(|b| b.player == player && ((same_zone && !coastal(b.kind)) || covers(b)))
+            else {
+                dropped.push(*id);
+                return false;
+            };
             garrisoned += b
                 .garrison
                 .iter()
                 .filter(|g| g.unit.kind == UnitKind::Villager && g.unit.hp > 0)
                 .count();
-            if steward_reads(b.kind)
-                && let Some(b) = self.building(*id)
-            {
-                buildings.push(b.into_owned());
+            if steward_reads(b.kind) {
+                let projected = economy.construction.project(b);
+                buildings.push(economy.queues.project(projected).into_owned());
             }
-        }
+            true
+        });
+        scan.zone = home.regions.clone();
         drop(span);
         let complete_buildings = scan.swept;
         let queued = buildings

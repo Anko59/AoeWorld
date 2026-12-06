@@ -257,11 +257,17 @@ pub(super) fn standing_tower(
     (at.y - near..=at.y + near)
         .flat_map(|y| (at.x - near..=at.x + near).map(move |x| TileCoord::new(x, y)))
         .filter_map(|tile| {
-            let b = w.building(w.building_at_for(player, tile)?)?;
-            (b.player == player
-                && b.kind.is_tower()
-                && center_of(b.footprint) == tile
-                && b.hp > 0
+            // Owner, kind and place on the stored copy; project only a tower.
+            let id = w.building_at_for(player, tile)?;
+            let stored = w.economy.buildings.get(&id)?;
+            if stored.player != player
+                || !stored.kind.is_tower()
+                || center_of(stored.footprint) != tile
+            {
+                return None;
+            }
+            let b = w.building(id)?;
+            (b.hp > 0
                 && w.works_footprint(province, b.footprint)
                 && (b.is_complete() || !refused.contains_key(&b.footprint.min)))
             .then_some((b.id, b.footprint.min))
