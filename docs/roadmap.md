@@ -36,6 +36,9 @@ Owner 11-24: "priority goes to any decisions we still have to take that block th
    After 2,018 ticks it held 233,110 units at 17.6 KB RSS and 16.4 KB live heap per unit, measured with jemalloc.
    Packed route search records used 14.4 KB RSS and 13.0 KB live heap per unit at the same 230,212-unit seating checkpoint.
    The packed run used 17.1 KB RSS and 15.5 KB live heap per unit after 2,000 ticks with 232,919 units.
+   The separate native-terrain run on the same baseline used 13.4 KB RSS and 12.6 KB live heap per unit at seating.
+   After 2,023 ticks it held 233,097 units at 16.2 KB RSS and 14.9 KB live heap per unit. The encoded terrain cache held
+   zero bytes throughout the headless run.
 5. **Players and AI cost.** Python AIs cost about 47 ms CPU per decision (#942); 2M units with 99 AIs or with hundreds of
    players decides whether AI decisions move into Rust.
 
