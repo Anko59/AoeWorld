@@ -65,8 +65,7 @@ pub(in crate::game_score) struct Planning {
     /// most search work in the window (at most `CALLERS`), to name who asks for what and why.
     #[serde(default)]
     pub failed_search_work_by_caller: BTreeMap<String, u64>,
-    /// The latest searches that failed after 16 Ki work or more, at the window's end: what the
-    /// costly failures were looking for.
+    /// The latest searches that failed after 16 Ki work or more: what the costly ones looked for.
     #[serde(default)]
     pub failed_route_samples: Vec<String>,
 }

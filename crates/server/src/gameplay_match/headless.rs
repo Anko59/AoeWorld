@@ -64,6 +64,9 @@ pub struct HeadlessMatch {
     seats: tokio::sync::Mutex<SteppedSeats>,
     gameplay: GameplayService,
     human: Option<tokio::sync::Mutex<human::Human>>,
+    /// Every tick phase drained so far, microseconds, plus `ai_seats`: the
+    /// stepped seats' decisions before each tick (`take_phase_totals`).
+    phase_totals: std::sync::Mutex<std::collections::BTreeMap<&'static str, u64>>,
 }
 
 /// The state of a server that serves `directory`, and the package `hash` in it.
@@ -164,6 +167,7 @@ impl HeadlessMatch {
             seats,
             gameplay,
             human,
+            phase_totals: Default::default(),
         }
     }
 
@@ -173,7 +177,9 @@ impl HeadlessMatch {
             human.lock().await.act(&self.gameplay).await;
         }
         let mut seats = self.seats.lock().await;
+        let deciding = std::time::Instant::now();
         seats.before_tick(&self.gameplay).await;
+        self.add_phases([("ai_seats", deciding.elapsed().as_micros() as u64)]);
         self.gameplay.tick().await;
     }
 
@@ -204,6 +210,7 @@ impl HeadlessMatch {
     /// The fan-out phases since the last call; it drains every phase counter.
     pub fn take_viewer_micros(&self) -> ViewerMicros {
         let phases = self.gameplay.probe().take_phase_micros();
+        self.add_phases(phases.iter().map(|(&name, &micros)| (name, micros)));
         let phase = |name: &str| phases.get(name).copied().unwrap_or(0);
         ViewerMicros {
             fanout_wait: phase("fanout_wait"),
@@ -211,6 +218,19 @@ impl HeadlessMatch {
             frame: phase("frame"),
             session_views: phase("session_views"),
             delivery: phase("delivery"),
+        }
+    }
+
+    /// The tick phases drained by `take_viewer_micros` since the last call, and the seats'
+    /// decisions (`ai_seats`), microseconds: where the ticks of a run went.
+    pub fn take_phase_totals(&self) -> std::collections::BTreeMap<&'static str, u64> {
+        std::mem::take(&mut *self.phase_totals.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    fn add_phases(&self, phases: impl IntoIterator<Item = (&'static str, u64)>) {
+        let mut totals = self.phase_totals.lock().unwrap_or_else(|e| e.into_inner());
+        for (name, micros) in phases {
+            *totals.entry(name).or_default() += micros;
         }
     }
 
