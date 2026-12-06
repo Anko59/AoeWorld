@@ -101,7 +101,8 @@ impl Quiet {
             .filter_map(|(&id, job)| (job.player == player).then_some(id))
             .collect();
         for id in ids {
-            self.wake(id);
+            // At once, roaming or not: the proof read the old stances.
+            self.wake_now(id);
         }
     }
 

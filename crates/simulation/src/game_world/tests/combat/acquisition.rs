@@ -4,6 +4,7 @@ use crate::{BuildingKind, UnitKind};
 mod house_row;
 mod obstacles;
 mod passing;
+mod roam;
 mod sleep;
 
 #[test]
