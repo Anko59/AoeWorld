@@ -64,10 +64,7 @@ impl GameWorld {
         maximum_radius: i32,
         padding: i32,
     ) -> bool {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("avoidance_query"));
+        let _span = self.fine_span("avoidance_query");
         self.collision_sweep_bounded(
             index,
             from,

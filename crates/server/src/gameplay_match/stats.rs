@@ -67,6 +67,9 @@ impl aoe_map::NavigationProbe for TickProbe {
 }
 
 impl aoe_simulation::PlanningProbe for TickProbe {
+    fn fine_spans(&self) -> bool {
+        false
+    }
     fn movement_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         aoe_simulation::PLANNING_SPANS
             .contains(&name)

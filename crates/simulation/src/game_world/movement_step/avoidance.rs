@@ -177,10 +177,7 @@ impl GameWorld {
         at: WorldPosition,
         stationary_only: bool,
     ) -> bool {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("avoidance_query"));
+        let _span = self.fine_span("avoidance_query");
         self.collision_occupied(index, at, stationary_only)
     }
 
@@ -229,10 +226,7 @@ impl GameWorld {
         if from == to {
             return true;
         }
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("avoidance_query"));
+        let _span = self.fine_span("avoidance_query");
         // Crowded candidates need no terrain query once their sweep fails.
         self.collision_sweep(index, from, to, stationary_only, false)
             && self.body_step_clear(self.units[index].state.kind, from, to)
@@ -245,10 +239,7 @@ impl GameWorld {
         to: WorldPosition,
         neighbors: &super::collision::Neighborhood<'_>,
     ) -> bool {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("body_sweep"));
+        let _span = self.fine_span("body_sweep");
         let clear = self.collision_sweep_impl::<true>(
             index,
             from,
@@ -280,10 +271,7 @@ impl GameWorld {
         if from == to {
             return true;
         }
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("avoidance_query"));
+        let _span = self.fine_span("avoidance_query");
         self.collision_sweep_neighborhood(index, from, to, neighbors)
             && self.body_step_clear(self.units[index].state.kind, from, to)
     }
@@ -296,10 +284,7 @@ impl GameWorld {
         index: usize,
         proposed: WorldPosition,
     ) -> WorldPosition {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("sidestep"));
+        let _span = self.fine_span("sidestep");
         let unit = self.units[index].state;
         let from = unit.position;
         if self.config.valid_ground_position(proposed)
@@ -450,10 +435,7 @@ impl GameWorld {
     }
 
     pub(crate) fn replace_occupied_arrival(&mut self, index: usize) {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("arrival_search"));
+        let _span = self.fine_span("arrival_search");
         // A detached recovery still belongs to its group. Reissuing an
         // ordinary move here would leave that group and discard its final slot.
         // The corridor's rejoin/recovery logic owns its temporary endpoint.

@@ -146,6 +146,12 @@ pub trait PlanningProbe: std::fmt::Debug + Send + Sync {
     fn movement_span(&self, _name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         None
     }
+    /// Whether to time the per-unit and per-query spans of movement (a body
+    /// sweep, a relocation, a sidestep). Each costs an allocation and two
+    /// clock reads on the hottest paths: a live server leaves them off.
+    fn fine_spans(&self) -> bool {
+        true
+    }
     /// Optional work census. Counts are adapter-owned and never canonical.
     fn movement_count(&self, _name: &'static str, _count: usize) {}
     /// Request extra geometric queries for the diagnostic apply census.
@@ -162,9 +168,9 @@ pub trait PlanningProbe: std::fmt::Debug + Send + Sync {
 /// the whole fair pass (with its bookkeeping), the fast attempts, the fair
 /// searches, and planning ahead. Each is inclusive of the planner's own phases.
 /// The rest split a real tick's movement: the parallel proposals, the groups,
-/// and the per-unit fallbacks and attack searches that run on the tick thread.
-/// Index spans measure body and presence-bucket relocation, not spatial queries.
-pub const PLANNING_SPANS: [&str; 15] = [
+/// and the attack searches that run on the tick thread. The index span
+/// measures presence-bucket relocation, not spatial queries.
+pub const PLANNING_SPANS: [&str; 12] = [
     "plan_serve",
     "plan_fast",
     "plan_fair",
@@ -175,10 +181,7 @@ pub const PLANNING_SPANS: [&str; 15] = [
     "group_prepare",
     "group_propose",
     "group_apply",
-    "local_refinement",
-    "sidestep",
     "attack_position_search",
-    "index_collision",
     "index_chunks",
 ];
 

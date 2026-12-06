@@ -257,10 +257,7 @@ impl GameWorld {
         free_arrival: bool,
         step: i32,
     ) -> Option<VecDeque<WorldPosition>> {
-        let _span = self
-            .planning_probe
-            .as_ref()
-            .and_then(|p| p.movement_span("local_refinement"));
+        let _span = self.fine_span("local_refinement");
         let unit = self.units[index].state;
         let start = grid(unit.position, step);
         let start_tile = unit.position.tile_floor();
