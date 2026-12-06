@@ -171,12 +171,12 @@ fn hash_search(search: &SearchState, hash: &mut blake3::Hasher) {
     }
     hash.update(&(search.records.len() as u64).to_le_bytes());
     let mut records = search.records.iter().collect::<Vec<_>>();
-    records.sort_unstable_by_key(|(tile, _)| **tile);
+    records.sort_unstable_by_key(|(tile, _)| *tile);
     for (tile, record) in records {
         hash.update(&tile.x.to_le_bytes());
         hash.update(&tile.y.to_le_bytes());
         hash.update(&record.cost().to_le_bytes());
-        match record.parent(*tile) {
+        match record.parent(tile) {
             None => {
                 hash.update(&[0]);
             }

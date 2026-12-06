@@ -18,6 +18,8 @@ mod origin_pocket;
 pub use origin_pocket::RouteOriginPocket;
 #[path = "planner/reconstruction.rs"]
 mod reconstruction;
+#[path = "planner/records.rs"]
+mod records;
 #[path = "planner/search.rs"]
 mod search;
 use reconstruction::{ReconstructionPhase, ReconstructionState};
