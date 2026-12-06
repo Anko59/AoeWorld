@@ -58,9 +58,17 @@ impl GameWorld {
                 })
             })
             .collect();
+        // Prepared and charged in order, polled on workers as one batch,
+        // finished in order (`batch.rs`), like the other waiting searches.
+        let mut reserved = super::batch::Reserved::default();
+        let searches: Vec<_> = carriers
+            .into_iter()
+            .filter_map(|(player, id)| {
+                self.prepare_search(player, id, super::ROUTE_SLICE_WORK, &mut reserved)
+            })
+            .collect();
         let mut spent = 0_u32;
-        for (player, id) in carriers {
-            let work = self.search_waiting_route(player, id, super::ROUTE_SLICE_WORK, changed);
+        for (_, _, _, work) in self.run_searches(searches, reserved, changed) {
             spent = spent.saturating_add(work);
             self.route_metrics.attribution.group_pool_work += u64::from(work);
         }

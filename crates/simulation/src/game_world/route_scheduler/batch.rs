@@ -57,39 +57,6 @@ pub(super) type Batch = (Vec<Search>, Vec<(EntityId, bool, Option<usize>)>);
 pub(super) struct Reserved(Vec<(PlayerId, bool)>);
 
 impl GameWorld {
-    /// One waiting unit's search with at most `allowance` work of the fair
-    /// budget; returns the fair work spent. A unit that holds no search slot
-    /// first gets its fast attempt (once per leg, from the fast budget); only
-    /// a search that attempt cannot settle takes a slot, and with no slot free
-    /// it keeps no frontier.
-    pub(super) fn search_waiting_route(
-        &mut self,
-        player: PlayerId,
-        id: EntityId,
-        allowance: u32,
-        changed: &mut Vec<EntityId>,
-    ) -> u32 {
-        let mut reserved = Reserved::default();
-        let Some(mut search) = self.prepare_search(player, id, allowance, &mut reserved) else {
-            return 0;
-        };
-        let probe = self.planning_probe.clone();
-        let name = if search.fast.is_some() {
-            "plan_fast"
-        } else {
-            "plan_fair"
-        };
-        let span = probe.as_ref().and_then(|p| p.movement_span(name));
-        {
-            let _measurement = self.measure_planning();
-            let budget = &self.navigation_preparation_budget;
-            search.result = Some(self.poll_search(&mut search, budget));
-        }
-        drop(span);
-        self.release(reserved);
-        self.finish_search(search, changed)
-    }
-
     /// Polls `searches` on workers, then finishes them in order; returns the
     /// fair work each spent.
     pub(super) fn run_searches(
