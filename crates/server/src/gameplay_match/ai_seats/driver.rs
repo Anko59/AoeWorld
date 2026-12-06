@@ -4,13 +4,12 @@
 //! submits through the socket dispatch. The game takes the ready orders at
 //! ordinary intake, and warm-ups delay their orders the same way as for sockets.
 use super::Stats;
-use crate::{AppState, GameplayService, SlotInfo, maps::ChunkSource, terrain_cache};
+use crate::{AppState, GameplayService, SlotInfo, maps::SeatTerrain, terrain_cache};
 use aoe_ai::{Brain, Config as AiConfig, Seat as OrderSeat};
 use aoe_core::{PlayerId, TileCoord};
-use aoe_map::CompactChunk;
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 use aoe_sdk::rules::Civilisation;
-use aoe_sdk::{Event, Mirror, Order, ViewPolicy};
+use aoe_sdk::{Event, Mirror, Order, TerrainObservation, ViewPolicy};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 use tokio::{
@@ -29,8 +28,8 @@ const SEAT_QUEUE: usize = 4_096;
 const CHUNKS_PER_SEAT: usize = 16;
 
 type Chunk = (i32, i32);
-type ChunkLoad = JoinHandle<Result<CompactChunk, String>>;
-pub(super) type Loaded = (Chunk, Result<CompactChunk, String>);
+type ChunkLoad = JoinHandle<Result<Arc<TerrainObservation>, String>>;
+pub(super) type Loaded = (Chunk, Result<Arc<TerrainObservation>, String>);
 pub(super) type Messages = Vec<GameplayClientMessage>;
 
 pub(super) struct Seat {
@@ -118,7 +117,7 @@ impl Seat {
             self.events.extend(self.mirror.apply(message));
         }
         for (chunk, result) in loaded {
-            self.mirror.insert_chunk(chunk, result);
+            self.mirror.insert_observation(chunk, result);
         }
     }
 
@@ -157,7 +156,7 @@ impl Seat {
 
     pub(super) fn fetch(
         &mut self,
-        chunks: &ChunkSource,
+        chunks: &SeatTerrain,
         game: &GameplayService,
         wanted: Vec<terrain_cache::Key>,
     ) {
@@ -253,10 +252,11 @@ fn pool() -> Result<&'static rayon::ThreadPool, &'static rayon::ThreadPoolBuildE
     .as_ref()
 }
 
+#[derive(Clone)]
 struct Live {
     active: Weak<RwLock<GameplayService>>,
     world_id: u64,
-    chunks: ChunkSource,
+    chunks: SeatTerrain,
     stats: Arc<Stats>,
 }
 
@@ -265,7 +265,7 @@ impl Live {
         Self {
             active: Arc::downgrade(&state.gameplay),
             world_id: game.world_id(),
-            chunks: ChunkSource::new(state),
+            chunks: SeatTerrain::new(state),
             stats: game.ai_seats.stats.clone(),
         }
     }
@@ -350,6 +350,7 @@ impl GameplayService {
             return 0;
         }
         let mut players = self.ai_seats.players.lock().await;
+        let live = Live::new(state, self);
         let mut seated = 0;
         for info in self
             .slot_infos()
@@ -361,7 +362,7 @@ impl GameplayService {
                 && let Some(seat) = Seat::connect(self, info, false).await
             {
                 players.insert(info.player);
-                tokio::spawn(run(seat, Live::new(state, self), decision(info.player)));
+                tokio::spawn(run(seat, live.clone(), decision(info.player)));
                 seated += 1;
             }
         }

@@ -4,8 +4,9 @@ use aoe_core::{TileCoord, TileRect};
 use aoe_map::{CompactChunk, LandscapeChunk, ObjectKind, ResourceKind as MapKind, Tile, WaterKind};
 use aoe_protocol::ResourceKind;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Node {
     pub id: u64,
     pub tile: TileCoord,
@@ -41,7 +42,7 @@ fn map_kind(kind: MapKind) -> ResourceKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Ground {
     // Keep the full signed height without padding every cell to i16 alignment.
     height: [u8; 2],
@@ -81,10 +82,49 @@ impl Ground {
         self.flags & Self::DRY != 0
     }
 }
-type GroundChunk = Box<[Ground; 1024]>;
+type GroundChunk = Arc<[Ground; 1024]>;
 
 fn chunk_index(tile: TileCoord) -> usize {
     (tile.y.rem_euclid(32) * 32 + tile.x.rem_euclid(32)) as usize
+}
+
+/// The immutable ground and resources the SDK reads from a public map chunk.
+#[derive(Debug, Eq, PartialEq)]
+pub struct TerrainObservation {
+    pub(crate) key: (i32, i32),
+    ground: GroundChunk,
+    nodes: Box<[Node]>,
+}
+
+impl TerrainObservation {
+    pub fn from_landscape(chunk: &LandscapeChunk) -> Self {
+        let mut ground = [Ground::default(); 1024];
+        for tile in &chunk.tiles {
+            ground[chunk_index(tile.tile)] = Ground::new(tile.terrain);
+        }
+        let nodes = chunk
+            .resources
+            .iter()
+            .map(|resource| {
+                let node = resource.node;
+                Node {
+                    id: node.id,
+                    tile: node.tile,
+                    kind: map_kind(node.kind),
+                    initial: node.initial_amount,
+                    blocks_walk: !matches!(
+                        node.object,
+                        ObjectKind::ShoreFish | ObjectKind::DeepFish
+                    ),
+                }
+            })
+            .collect();
+        Self {
+            key: (chunk.x, chunk.y),
+            ground: Arc::new(ground),
+            nodes,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -119,32 +159,18 @@ impl ResourceCatalog {
 
     pub(crate) fn insert(&mut self, chunk: &CompactChunk) -> Result<(), String> {
         let landscape: LandscapeChunk = chunk.decode().map_err(|error| error.to_string())?;
-        let key = (landscape.x, landscape.y);
-        let mut walkable = Box::new([Ground::default(); 1024]);
-        for tile in &landscape.tiles {
-            walkable[chunk_index(tile.tile)] = Ground::new(tile.terrain);
-        }
-        self.ground.insert(key, walkable);
+        self.insert_observation(&TerrainObservation::from_landscape(&landscape));
+        Ok(())
+    }
+
+    pub(crate) fn insert_observation(&mut self, observation: &TerrainObservation) {
+        let key = observation.key;
+        self.ground.insert(key, observation.ground.clone());
         self.requested.remove(&key);
         self.by_chunk
-            .insert(key, landscape.resources.iter().map(|r| r.node.id).collect());
-        for resource in &landscape.resources {
-            let node = resource.node;
-            self.nodes.insert(
-                node.id,
-                Node {
-                    id: node.id,
-                    tile: node.tile,
-                    kind: map_kind(node.kind),
-                    initial: node.initial_amount,
-                    blocks_walk: !matches!(
-                        node.object,
-                        ObjectKind::ShoreFish | ObjectKind::DeepFish
-                    ),
-                },
-            );
-        }
-        Ok(())
+            .insert(key, observation.nodes.iter().map(|node| node.id).collect());
+        self.nodes
+            .extend(observation.nodes.iter().map(|&node| (node.id, node)));
     }
 
     /// The map nodes on tiles inside `area`, read chunk by chunk.
@@ -181,7 +207,7 @@ impl ResourceCatalog {
     }
 
     pub(crate) fn ground_chunk(&self, chunk: (i32, i32)) -> Option<&[Ground; 1024]> {
-        self.ground.get(&chunk).map(Box::as_ref)
+        self.ground.get(&chunk).map(Arc::as_ref)
     }
 
     fn ground_at(&self, tile: TileCoord) -> Option<Ground> {

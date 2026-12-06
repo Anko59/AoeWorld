@@ -1,6 +1,7 @@
 use super::request_cancellation;
 use crate::{AppState, GameplayService, map_store, terrain_cache};
-use aoe_map::{CompactChunk, MapPackage};
+use aoe_map::{CompactChunk, LandscapeChunk, MapPackage};
+use aoe_sdk::TerrainObservation;
 use axum::http::StatusCode;
 use std::{
     collections::BTreeMap,
@@ -15,7 +16,7 @@ use tokio::sync::{Mutex, RwLock};
 /// The map data needed by clients fetching chunks. It does not own the active
 /// match or the server, so a client can use it without keeping either alive.
 #[derive(Clone)]
-pub(crate) struct ChunkSource {
+struct ChunkSource {
     cache: Arc<Mutex<terrain_cache::TerrainCache>>,
     packages: Arc<RwLock<BTreeMap<String, MapPackage>>>,
     providers: Arc<RwLock<crate::page_residency::Registry>>,
@@ -23,7 +24,7 @@ pub(crate) struct ChunkSource {
 }
 
 impl ChunkSource {
-    pub(crate) fn new(state: &AppState) -> Self {
+    fn new(state: &AppState) -> Self {
         Self {
             cache: state.terrain_cache.clone(),
             packages: state.map_packages.clone(),
@@ -32,21 +33,11 @@ impl ChunkSource {
         }
     }
 
-    /// The same chunk as the HTTP route, with queued background admission.
-    pub(crate) async fn queued(
-        &self,
-        game: &GameplayService,
-        key: terrain_cache::Key,
-    ) -> Result<CompactChunk, StatusCode> {
-        self.load(game, key, None).await
-    }
-
-    /// `human` is the route's lane; `None` queues in the background lane.
     async fn load(
         &self,
         game: &GameplayService,
         key: terrain_cache::Key,
-        human: Option<bool>,
+        human: bool,
     ) -> Result<CompactChunk, StatusCode> {
         if let Some(chunk) = self.cache.lock().await.get(&key) {
             return Ok(chunk);
@@ -54,6 +45,23 @@ impl ChunkSource {
         if let Some(chunk) = game.initial_terrain_chunk(&key) {
             return Ok(chunk);
         }
+        let chunk = self
+            .prepare(game, &key, Some(human), |scene| {
+                CompactChunk::encode(scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+            })
+            .await?;
+        self.cache.lock().await.insert(key, chunk.clone());
+        Ok(chunk)
+    }
+
+    /// `human` is the HTTP lane. Native seats queue in the background lane.
+    async fn prepare<T: Send + 'static>(
+        &self,
+        game: &GameplayService,
+        key: &terrain_cache::Key,
+        human: Option<bool>,
+        project: impl FnOnce(&LandscapeChunk) -> Result<T, StatusCode> + Send + 'static,
+    ) -> Result<T, StatusCode> {
         let package = self
             .packages
             .read()
@@ -72,7 +80,7 @@ impl ChunkSource {
             .residency(&package, cancelled.clone())
             .await
             .map_err(|_| StatusCode::NOT_FOUND)?;
-        let work = move || -> Result<CompactChunk, StatusCode> {
+        let work = move || {
             let generator = if let Some(provider) = provider {
                 package
                     .generator_with_page_provider(provider)
@@ -83,15 +91,13 @@ impl ChunkSource {
             let scene = generator
                 .landscape_chunk_with_cancel(x, y, &|| cancelled.load(Ordering::Acquire))
                 .map_err(|_| StatusCode::NOT_FOUND)?;
-            CompactChunk::encode(&scene).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+            project(&scene)
         };
         let prepared = match human {
             Some(human) => game.prepare_terrain(human, work).await,
             None => game.prepare_terrain_queued(work).await,
         };
-        let chunk = prepared.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
-        self.cache.lock().await.insert(key, chunk.clone());
-        Ok(chunk)
+        prepared.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     }
 
     async fn residency(
@@ -131,13 +137,51 @@ impl ChunkSource {
     }
 }
 
+/// One copy of the public terrain observed by the native seats of a match.
+/// The seats share its ground with their SDK catalogs and drop it with the match.
+#[derive(Clone)]
+pub(crate) struct SeatTerrain {
+    source: ChunkSource,
+    observed: Arc<Mutex<BTreeMap<terrain_cache::Key, Arc<TerrainObservation>>>>,
+}
+
+impl SeatTerrain {
+    pub(crate) fn new(state: &AppState) -> Self {
+        Self {
+            source: ChunkSource::new(state),
+            observed: Arc::default(),
+        }
+    }
+
+    pub(crate) async fn queued(
+        &self,
+        game: &GameplayService,
+        key: terrain_cache::Key,
+    ) -> Result<Arc<TerrainObservation>, StatusCode> {
+        if let Some(chunk) = self.observed.lock().await.get(&key).cloned() {
+            return Ok(chunk);
+        }
+        let chunk = self
+            .source
+            .prepare(game, &key, None, |scene| {
+                Ok(TerrainObservation::from_landscape(scene))
+            })
+            .await?;
+        let mut observed = self.observed.lock().await;
+        Ok(observed
+            .entry(key)
+            .or_insert_with(|| Arc::new(chunk))
+            .clone())
+    }
+}
+
 pub(crate) async fn terrain_chunk(
     state: &AppState,
     key: terrain_cache::Key,
     human: bool,
 ) -> Result<CompactChunk, StatusCode> {
     let game = state.gameplay.read().await.clone();
-    ChunkSource::new(state).load(&game, key, Some(human)).await
+    ChunkSource::new(state).load(&game, key, human).await
 }
 
 pub(crate) async fn page_residency(

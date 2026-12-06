@@ -2,12 +2,12 @@
 //! tick, so separate benchmark runs can compare worker counts. All waiting
 //! happens in this caller, before it invokes the gameplay tick.
 use super::driver::{Messages, Seat, decision_hz, dispatch};
-use crate::{AppState, GameplayService, maps::ChunkSource};
+use crate::{AppState, GameplayService, maps::SeatTerrain};
 use rayon::prelude::*;
 
 pub(crate) struct SteppedSeats {
     seats: Vec<Seat>,
-    chunks: ChunkSource,
+    chunks: SeatTerrain,
     period: u64,
     // A decision from view k provides input for tick k + 2.
     next: Vec<(u64, Messages)>,
@@ -31,7 +31,7 @@ impl SteppedSeats {
         }
         Self {
             seats,
-            chunks: ChunkSource::new(state),
+            chunks: SeatTerrain::new(state),
             period,
             next: Vec::new(),
             following: Vec::new(),

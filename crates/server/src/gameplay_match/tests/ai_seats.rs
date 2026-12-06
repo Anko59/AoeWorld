@@ -199,8 +199,10 @@ async fn a_seats_chunk_waits_in_the_queue_when_the_preparation_lanes_are_full() 
         Err(axum::http::StatusCode::SERVICE_UNAVAILABLE),
         "the chunk route still refuses a full queue"
     );
+    let source = crate::maps::SeatTerrain::new(&state);
+    let browser_usage = state.terrain_cache.lock().await.usage();
     let queued = tokio::spawn({
-        let source = crate::maps::ChunkSource::new(&state);
+        let source = source.clone();
         let (game, key) = (gameplay.clone(), key.clone());
         async move { source.queued(&game, key).await }
     });
@@ -216,9 +218,19 @@ async fn a_seats_chunk_waits_in_the_queue_when_the_preparation_lanes_are_full() 
         .expect("the load task")
         .expect("a chunk, not a refusal");
     assert_eq!(
-        Ok(chunk),
-        crate::maps::terrain_chunk(&state, key, false).await,
-        "the same data as the chunk route"
+        state.terrain_cache.lock().await.usage(),
+        browser_usage,
+        "native seats do not populate the browser terrain cache"
+    );
+    let again = source.queued(&gameplay, key.clone()).await.unwrap();
+    assert!(std::sync::Arc::ptr_eq(&chunk, &again));
+    let wire = crate::maps::terrain_chunk(&state, key, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        *chunk,
+        aoe_sdk::TerrainObservation::from_landscape(&wire.decode().unwrap()),
+        "the same terrain and resources the SDK obtains over HTTP"
     );
 }
 

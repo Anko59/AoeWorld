@@ -46,7 +46,7 @@ pub use aoe_protocol::{CombatStance, GeneralState, GeneralStatus, SquadKind, Squ
 pub use aoe_protocol::{GroundRelic, MonasteryRelics, RelicAction, RelicVictory, RelicView};
 pub use aoe_protocol::{ProductionKind, ProductionState};
 pub use bot::{Bot, RunLimits, RunSummary, run_bot};
-pub use catalog::ResourceCatalog;
+pub use catalog::{ResourceCatalog, TerrainObservation};
 pub use client::{Client, ConnectOptions, ConnectionStats, Decision, ViewPolicy, parse_token};
 pub use error::{Result, SdkError};
 pub use events::Event;
