@@ -384,14 +384,19 @@ impl GameWorld {
     }
 
     fn refresh_vassal_walk(&mut self) {
-        for key in self
+        let due = self
             .economy
             .walking
             .vassals
-            .due(self.tick.0, self.config.tick_hz)
-        {
-            let cache = &self.economy.walking;
-            let Some(walking) = cache.vassals.refresh(self, key, true) else {
+            .due(self.tick.0, self.config.tick_hz);
+        // As the Steward's (`refresh_steward_walk`): floods side by side,
+        // published in key order.
+        let cache = &self.economy.walking;
+        let built = crate::game_world::office::worker::map_due(&due, |&key| {
+            cache.vassals.refresh(self, key, true)
+        });
+        for (key, walking) in due.into_iter().zip(built) {
+            let Some(walking) = walking else {
                 continue;
             };
             for id in walking.offices() {
