@@ -77,20 +77,25 @@ impl GameWorld {
         let mut riding = Vec::new();
         let mut refusals = [0; NAMES.len()];
         let mut parked = Vec::new();
-        for (&leader, group) in &self.formations.active {
-            match self.can_group_ride(leader, group) {
-                Ok(()) => {
-                    riding.push(leader);
-                }
-                Err(reason) => {
+        // Each group's verdict only reads the world: decided on workers, then
+        // counted and applied in carrier order.
+        let groups: Vec<_> = self.formations.active.iter().collect();
+        let verdicts = crate::game_world::parallel::par_map_each(&groups, |&(&leader, group)| {
+            self.can_group_ride(leader, group).map_err(|reason| {
+                let waiting = matches!(reason, Refusal::RouteWait);
+                let watch = matches!(reason, Refusal::RouteWait | Refusal::RouteDone)
+                    .then(|| self.group_park_watch(group, self.lookup[&leader], waiting))
+                    .flatten();
+                (reason, watch.map(|watch| (watch, waiting)))
+            })
+        });
+        for (&(&leader, _), verdict) in groups.iter().zip(verdicts) {
+            match verdict {
+                Ok(()) => riding.push(leader),
+                Err((reason, watch)) => {
                     refusals[reason as usize] += 1;
-                    if matches!(reason, Refusal::RouteWait | Refusal::RouteDone) {
-                        let waiting = matches!(reason, Refusal::RouteWait);
-                        if let Some(watch) =
-                            self.group_park_watch(group, self.lookup[&leader], waiting)
-                        {
-                            parked.push((leader, watch, waiting));
-                        }
+                    if let Some((watch, waiting)) = watch {
+                        parked.push((leader, watch, waiting));
                     }
                 }
             }
