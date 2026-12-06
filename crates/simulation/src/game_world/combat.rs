@@ -34,6 +34,7 @@ mod targeting;
 mod telemetry;
 pub(super) mod tick;
 pub use telemetry::{CombatTelemetry, DamageObservation};
+pub use tick::COMBAT_SPANS;
 mod towers;
 
 #[cfg(test)]

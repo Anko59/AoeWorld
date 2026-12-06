@@ -56,8 +56,8 @@ pub use game_world::{
 };
 pub use game_world::{
     Age, BUILDING_COMBAT, BUILDING_RULES, BUILDINGS_PER_PLAYER, BehaviourScene, BuildingAttack,
-    BuildingCombat, BuildingKind, BuildingRules, CORPSE_SECONDS, CarriedResource, CombatStats,
-    CombatTelemetry, ConstructionState, ConstructionWork, DYING_SECONDS, DamageKind,
+    BuildingCombat, BuildingKind, BuildingRules, COMBAT_SPANS, CORPSE_SECONDS, CarriedResource,
+    CombatStats, CombatTelemetry, ConstructionState, ConstructionWork, DYING_SECONDS, DamageKind,
     DamageObservation, DatProjectile, EconomyError, FEUDAL_BUILDINGS,
     FISHING_SHIP_SPEED_HUNDREDTHS, Facing, GameBuilding, GameUnit, GameWorld, GameWorldError,
     GarrisonedUnit, GatherWork, GeneralState, GeneralStatus, GeneralWork, GroupProbe, HitRecord,

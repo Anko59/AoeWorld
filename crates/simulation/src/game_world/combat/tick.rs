@@ -6,6 +6,9 @@ use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileRect, WorldPosition};
 #[cfg(test)]
 mod tests;
 
+/// Replay-only spans around the stages of the combat phase, one each per tick.
+pub const COMBAT_SPANS: [&str; 3] = ["combat_acquisition", "combat_prefetch", "combat_attackers"];
+
 /// What an attacker is walking to and hitting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Goal {
@@ -52,20 +55,34 @@ impl GameWorld {
             self.combat.dying.pop_first();
             self.remove_unit(id);
         }
+        let span = self.combat_span("combat_acquisition");
         self.advance_acquisition(changed);
+        drop(span);
         // Melee retaliation created during this loop acts next tick;
         // projectile reactions and acquisition already join this snapshot.
         let ids = self.combat.attackers.keys().copied().collect::<Vec<_>>();
+        let span = self.combat_span("combat_prefetch");
         self.prefetch_attack_searches(&ids, now);
+        drop(span);
+        let span = self.combat_span("combat_attackers");
         for id in ids {
             self.step_attacker(id, now, changed);
         }
+        drop(span);
         self.combat.prefetched.clear();
         self.advance_towers(changed);
         self.run_incendiary_blasts(changed);
         self.answer_ally_attacks(changed);
         self.advance_healing(changed);
         self.combat.contacts.close();
+    }
+
+    /// One span per combat stage and tick: a clock read per unit would
+    /// cost more than the work it measures.
+    fn combat_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        self.planning_probe
+            .as_ref()
+            .and_then(|probe| probe.movement_span(name))
     }
 
     fn step_attacker(&mut self, id: EntityId, now: u64, changed: &mut Vec<EntityId>) {
