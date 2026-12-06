@@ -34,6 +34,8 @@ Owner 11-24: "priority goes to any decisions we still have to take that block th
    7–8 KB per unit. #1075 saved about 240 MB of heap at 5x by boxing the planner.
    The headless Asia 11 replay at `0f1d08803` reached 16.1 KB of server RSS per unit after seating 99 Rust AIs.
    After 2,018 ticks it held 233,110 units at 17.6 KB RSS and 16.4 KB live heap per unit, measured with jemalloc.
+   Packed route search records used 14.4 KB RSS and 13.0 KB live heap per unit at the same 230,212-unit seating checkpoint.
+   The packed run used 17.1 KB RSS and 15.5 KB live heap per unit after 2,000 ticks with 232,919 units.
 5. **Players and AI cost.** Python AIs cost about 47 ms CPU per decision (#942); 2M units with 99 AIs or with hundreds of
    players decides whether AI decisions move into Rust.
 
