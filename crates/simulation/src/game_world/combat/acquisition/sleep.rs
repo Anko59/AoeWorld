@@ -71,6 +71,10 @@ impl Quiet {
     /// marching where it was.
     #[inline]
     pub(crate) fn wake(&mut self, id: EntityId) {
+        // Active or no seeker: most of the units that step every tick.
+        if !self.awake.stirred.contains(id) {
+            return;
+        }
         if let Some(roam) = self.roam_of(id) {
             self.roaming.verify.push((id, roam));
             return;
@@ -87,10 +91,15 @@ impl Quiet {
 
     #[inline]
     pub(super) fn wake_now(&mut self, id: EntityId) {
+        if !self.awake.stirred.contains(id) {
+            return;
+        }
         // Every event that wakes a seeker also ends its idle cadence: back in
         // the rotation first (as idle), then active.
         self.rouse(id);
         self.awake.activate(id);
+        // Now active or no seeker at all: neither asleep, parked nor idle.
+        self.awake.stirred.remove(id);
     }
 
     /// A declaration of war invalidates the quiet proof even if nobody moved.
@@ -227,6 +236,7 @@ impl Quiet {
     pub(super) fn park(&mut self, id: EntityId) {
         self.wake_now(id);
         self.parked.insert(id);
+        self.awake.stirred.insert(id);
         self.awake.remove(&id);
     }
 }
@@ -270,6 +280,7 @@ impl GameWorld {
                 source: *u,
             },
         );
+        self.combat.quiet.awake.stirred.insert(u.id);
         self.combat.quiet.awake.remove(&u.id);
     }
 
@@ -287,6 +298,7 @@ impl GameWorld {
                 source: *u,
             },
         );
+        self.combat.quiet.awake.stirred.insert(u.id);
         self.combat.quiet.awake.remove(&u.id);
     }
 
@@ -325,6 +337,17 @@ impl GameWorld {
         let mut all = quiet.awake.set();
         for id in quiet.jobs.keys().chain(&quiet.parked) {
             assert!(all.insert(*id), "missed wake: {id:?} asleep and awake");
+        }
+        for id in quiet
+            .jobs
+            .keys()
+            .chain(&quiet.parked)
+            .chain(&quiet.awake.idle_set())
+        {
+            assert!(
+                quiet.awake.stirred.contains(*id),
+                "missed wake: {id:?} unmarked"
+            );
         }
         assert_eq!(
             all, self.combat.seekers,
@@ -405,6 +428,24 @@ mod tests {
         let id = EntityId(7);
         quiet.join(id);
         quiet.park(id);
+        quiet.wake(id);
+        assert!(quiet.awake.is_active(id));
+        // A second wake of an active seeker changes nothing, and neither
+        // does one of an id the rest never saw.
+        quiet.wake(id);
+        quiet.wake(EntityId(8));
+        assert!(quiet.awake.is_active(id) && !quiet.awake.contains(&EntityId(8)));
+    }
+
+    #[test]
+    fn an_idle_seeker_is_activated_by_a_step() {
+        let mut quiet = Quiet::default();
+        let id = EntityId(9);
+        quiet.join(id);
+        assert!(!quiet.awake.is_active(id));
+        quiet.wake(id);
+        assert!(quiet.awake.is_active(id));
+        quiet.awake.idle(id);
         quiet.wake(id);
         assert!(quiet.awake.is_active(id));
     }

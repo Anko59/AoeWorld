@@ -16,6 +16,8 @@ pub(crate) struct Rest {
     parked: BTreeSet<EntityId>,
     jobs: BTreeMap<EntityId, Sleep>,
     chunks: BTreeMap<ChunkCoord, BTreeSet<EntityId>>,
+    /// Every id that may be asleep or parked: a step wakes no other.
+    resting: crate::game_world::combat::acquisition::marks::Marks,
 }
 
 fn chunk(tile: TileCoord) -> ChunkCoord {
@@ -54,17 +56,19 @@ impl Rest {
         self.take(id);
         self.parked.remove(&id);
         self.awake.remove(&id);
+        self.resting.remove(id);
     }
 
     #[inline]
     pub(crate) fn wake(&mut self, id: EntityId) {
-        if self.jobs.is_empty() && self.parked.is_empty() {
+        if !self.resting.contains(id) {
             return;
         }
         let region = self.take(id).is_some();
         if self.parked.remove(&id) || region {
             self.awake.insert(id);
         }
+        self.resting.remove(id);
     }
 
     pub(crate) fn notify(&mut self, tile: TileCoord) {
@@ -81,6 +85,7 @@ impl Rest {
             .extend(std::mem::take(&mut self.jobs).into_keys());
         self.awake.append(&mut self.parked);
         self.chunks.clear();
+        self.resting.clear();
     }
 
     pub(crate) fn ready(&mut self, no_sleep: bool, healers: &BTreeSet<EntityId>) -> Vec<EntityId> {
@@ -95,6 +100,7 @@ impl Rest {
     pub(super) fn park(&mut self, id: EntityId) {
         self.awake.remove(&id);
         self.parked.insert(id);
+        self.resting.insert(id);
     }
 
     pub(super) fn sleep(&mut self, source: &GameUnit, area: TileRect) {
@@ -104,6 +110,7 @@ impl Rest {
         for chunk in &chunks {
             self.chunks.entry(*chunk).or_default().insert(source.id);
         }
+        self.resting.insert(source.id);
         self.jobs.insert(
             source.id,
             Sleep {
@@ -118,6 +125,13 @@ impl Rest {
 impl GameWorld {
     #[cfg(test)]
     pub(in crate::game_world::combat) fn assert_resting_healers(&self) {
+        let healing = &self.combat.healing;
+        for id in healing.jobs.keys().chain(&healing.parked) {
+            assert!(
+                healing.resting.contains(*id),
+                "missed wake: healer {id:?} unmarked"
+            );
+        }
         for (&id, job) in &self.combat.healing.jobs {
             let m = self.unit(id).expect("missed wake: healer removed");
             assert!(

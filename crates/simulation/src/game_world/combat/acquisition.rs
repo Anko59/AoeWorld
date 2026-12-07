@@ -9,6 +9,7 @@ use aoe_core::{CombatStance, EntityId, PlayerId, WorldPosition};
 mod aid;
 mod area;
 pub(crate) mod awake;
+pub(crate) mod marks;
 mod roam;
 mod share;
 pub(crate) mod sleep;
