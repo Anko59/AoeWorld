@@ -188,7 +188,9 @@ impl GameWorld {
             return Ok(());
         }
         let farm = task.farm;
-        if task.farm.is_none() && task.animal.is_none() && task.fish.is_none() {
+        if self.office_approach(id, &task) {
+            // Not walked: its trips start where it stands (`remote.rs`).
+        } else if task.farm.is_none() && task.animal.is_none() && task.fish.is_none() {
             if !self.admit_resource_approach(id, &mut task) {
                 return Err(EconomyError::InvalidResource);
             }

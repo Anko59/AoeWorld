@@ -1,12 +1,16 @@
 //! Office mode (#1370 B2): a gatherer no person watches does not walk its
-//! trips. At its work spot on a map resource, fish or a farm, with a
-//! finished drop-off it may use (a fishing ship: a Dock on its water), it
-//! banks one load a trip (from a farm, what it has grown, up to a load) and
-//! dozes in between: no step, no route. A trip is the work of a full load
-//! at its gather rate plus the way out and back at its speed,
-//! `DETOUR_PERCENT` of the straight line. Watched again, given an order or
-//! out of resource, it takes the ordinary step from where it stands. Like
-//! the unwatched tier, nothing changes without a human seat. Not an exact
+//! trips. At work on a map resource, fish or a farm, with a finished
+//! drop-off it may use (a fishing ship: a Dock on its water), it banks one
+//! load a trip (from a farm, what it has grown, up to a load) and dozes in
+//! between: no step, no route. A trip is the work of a full load at its
+//! gather rate plus the way from the work site to that drop-off and back at
+//! its speed, `DETOUR_PERCENT` of the straight line. Its walks are not
+//! walked either (B2b): sent to work, it stops where it stands and its first
+//! load also waits for the way there; carrying a load home, it banks it
+//! where it stands. It stays parked at that spot. Watched again (a view at
+//! unit zoom wakes it), given an order or out of resource, it takes the
+//! ordinary step from where it stands and walks to its work. Like the
+//! unwatched tier, nothing changes without a human seat. Not an exact
 //! shortcut: the replay oracle of work sleep turns it off
 //! (`set_unwatched_trips`), as it does with sleep off.
 use super::*;
@@ -134,7 +138,8 @@ impl GameWorld {
         unit: &crate::GameUnit,
         task: &GatherTask,
     ) -> Option<crate::GameBuilding> {
-        let from = unit.position.tile_floor();
+        // From the work site: a parked gatherer may stand elsewhere.
+        let from = task.tile;
         let ship = unit.kind == UnitKind::FishingShip;
         self.dropoff_order(unit.player, from, task.kind)
             .into_iter()
@@ -166,8 +171,13 @@ impl GameWorld {
         };
         let stored = &self.units[index];
         let unit = stored.state;
+        // An approach that stopped where it stood (`office_approach`) or
+        // arrived: its trips start here, the way there timed in.
+        let parked = task.phase == GatherPhase::Approaching
+            && stored.last_movement_error.is_none()
+            && task.animal.is_none();
         if !matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
-            || task.phase != GatherPhase::Gathering
+            || !(task.phase == GatherPhase::Gathering || parked)
             || task.sleep.is_some()
             || task.animal.is_some()
             || stored.order.is_some()
@@ -188,14 +198,26 @@ impl GameWorld {
         }
         let threshold = u64::from(self.config.tick_hz) * 1_000_000;
         let work = (u64::from(load) * threshold).div_ceil(rate);
-        let tiles =
-            super::super::dropoff::ring_distance(dropoff.footprint, unit.position.tile_floor())
-                .isqrt();
-        let (subunits, ticks) = self.movement_speed(unit.kind, unit.player);
-        let walk = (2 * tiles * FIXED_SUBUNITS_PER_TILE as u64 * DETOUR_PERCENT * ticks)
-            .div_ceil(100 * subunits.max(1));
+        let tiles = super::super::dropoff::ring_distance(dropoff.footprint, task.tile).isqrt();
+        let walk = 2 * self.office_walk_ticks(&unit, tiles);
+        let mut way_there = 0;
+        if task.phase == GatherPhase::Approaching {
+            let from = unit.position.tile_floor();
+            let tiles = from
+                .x
+                .abs_diff(task.tile.x)
+                .max(from.y.abs_diff(task.tile.y));
+            way_there = self.office_walk_ticks(&unit, u64::from(tiles));
+            let at_work = self.working_task(task);
+            self.economy.gatherers.update_progress(&id, |task| {
+                task.phase = GatherPhase::Gathering;
+                task.approach_failures = 0;
+            });
+            self.units[index].state.task = at_work;
+        }
+        let unit = self.units[index].state;
         let trip = RemoteTrip {
-            due: self.tick.0 + (work + walk).saturating_sub(walked),
+            due: self.tick.0 + way_there + (work + walk).saturating_sub(walked),
             period: work + walk,
             load,
             dropoff: dropoff.id,
@@ -207,5 +229,120 @@ impl GameWorld {
             .update_progress(&id, |task| task.remote = Some(trip));
         self.economy.gatherers.doze_until(id, trip.due);
         true
+    }
+
+    /// Ticks to walk `tiles` at `unit`'s speed, `DETOUR_PERCENT` of the line.
+    fn office_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
+        let (subunits, ticks) = self.movement_speed(unit.kind, unit.player);
+        (tiles * FIXED_SUBUNITS_PER_TILE as u64 * DETOUR_PERCENT * ticks)
+            .div_ceil(100 * subunits.max(1))
+    }
+
+    /// The unit's index when office mode plays its walks: a villager or a
+    /// fishing ship with trips on, working no animal, neither it nor its
+    /// work site watched, and a human seat in the game.
+    fn office_walker(&self, id: EntityId, task: &GatherTask) -> Option<usize> {
+        if self.vision.human_seats.is_empty()
+            || self.economy.no_sleep
+            || self.economy.no_trips
+            || task.animal.is_some()
+            || task.node == DELIVERY_ONLY
+        {
+            return None;
+        }
+        let &index = self.lookup.get(&id)?;
+        let unit = &self.units[index].state;
+        (matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
+            && !self.watched_tile(unit.position.tile_floor())
+            && !self.watched_tile(task.tile))
+        .then_some(index)
+    }
+
+    /// B2b: an approach no person watches is not walked when its trips can
+    /// start: the unit stops where it stands, and its next visit starts them
+    /// (`start_trips`). False: it walks as a watched one does.
+    pub(super) fn office_approach(&mut self, id: EntityId, task: &GatherTask) -> bool {
+        let Some(index) = self.office_walker(id, task) else {
+            return false;
+        };
+        let unit = self.units[index].state;
+        let reachable = if unit.kind.is_naval() {
+            !self.naval_route_disconnected(unit.position.tile_floor(), task.tile)
+        } else {
+            self.walking_resource_reachable(id, task.tile)
+        };
+        if !reachable
+            || (task.farm.is_none()
+                && task.fish.is_none()
+                && !self.node_has_work_slot(task.node, id))
+            || !self.task_remaining(task).is_some_and(|left| left > 0)
+            || self.gather_tick_rate(index, task) == 0
+            || self.gather_task_capacity(&unit, task) == 0
+            || self.trip_dropoff(&unit, task).is_none()
+        {
+            return false;
+        }
+        self.park_for_trips(index);
+        true
+    }
+
+    /// B2b: a load no person watches is banked where its carrier stands, which
+    /// then goes back to work there. None: it walks it home.
+    pub(super) fn office_return(&mut self, id: EntityId, task: &mut GatherTask) -> Option<bool> {
+        let index = self.office_walker(id, task)?;
+        let unit = self.units[index].state;
+        let load = unit.carried?;
+        self.trip_dropoff(&unit, task)?;
+        self.record_worker_delivery(unit.player, unit.kind, load, Some(task.tile))
+            .then_some(())?;
+        self.units[index].state.carried = None;
+        self.park_for_trips(index);
+        task.failed_dropoffs.clear();
+        task.return_target = None;
+        if self.task_remaining(task).is_some_and(|left| left > 0) {
+            task.phase = GatherPhase::Gathering;
+            self.units[index].state.task = self.working_task(task);
+            return Some(true);
+        }
+        Some(self.resume_resource(id, task))
+    }
+
+    /// Ends the unit's walk, if any, where it stands.
+    fn park_for_trips(&mut self, index: usize) {
+        let stored = &self.units[index];
+        if stored.order.is_some() || stored.state.moving || stored.state.planning {
+            let id = stored.state.id;
+            self.stop_movement(index);
+            self.active_movers.remove(id);
+        }
+        self.set_movement_error(index, None);
+    }
+
+    /// A view at unit zoom arrived over `area`: the gatherers on trips there
+    /// are woken, so they end their trips and walk to work at once.
+    pub(crate) fn wake_trips_in_view(&mut self, area: aoe_core::TileRect) {
+        let size = aoe_core::SPATIAL_CHUNK_TILES;
+        let (x0, y0) = (area.min.x.div_euclid(size), area.min.y.div_euclid(size));
+        let (x1, y1) = (
+            (area.max.x - 1).div_euclid(size),
+            (area.max.y - 1).div_euclid(size),
+        );
+        let mut woken = Vec::new();
+        for cy in y0..=y1 {
+            for cx in x0..=x1 {
+                let Some(ids) = self.chunks.get(&aoe_core::ChunkCoord { x: cx, y: cy }) else {
+                    continue;
+                };
+                woken.extend(ids.iter().copied().filter(|id| {
+                    self.economy
+                        .gatherers
+                        .get(id)
+                        .is_some_and(|t| t.remote.is_some())
+                }));
+            }
+        }
+        for id in woken {
+            self.economy.gatherers.wake(id);
+        }
     }
 }

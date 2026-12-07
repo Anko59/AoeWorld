@@ -44,6 +44,9 @@ impl GameWorld {
     }
 
     pub(super) fn begin_return(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
+        if let Some(keep) = self.office_return(id, task) {
+            return keep;
+        }
         let Some(unit) = self.unit(id) else {
             return false;
         };
@@ -285,11 +288,13 @@ impl GameWorld {
     }
 
     pub(super) fn restart_approach(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
-        if (task.farm.is_none()
-            && task.animal.is_none()
-            && task.fish.is_none()
-            && !self.node_has_work_slot(task.node, id))
-            || self.approach_resource(id, task.tile).is_err()
+        let parked = self.office_approach(id, task);
+        if !parked
+            && ((task.farm.is_none()
+                && task.animal.is_none()
+                && task.fish.is_none()
+                && !self.node_has_work_slot(task.node, id))
+                || self.approach_resource(id, task.tile).is_err())
         {
             if !(task.farm.is_none() && task.animal.is_none() && task.fish.is_none()) {
                 return false;

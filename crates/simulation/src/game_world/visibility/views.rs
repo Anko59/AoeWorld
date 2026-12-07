@@ -59,12 +59,14 @@ impl GameWorld {
             let margin = WATCH_MARGIN_TILES;
             let min = view.region.min;
             let max = view.region.max;
-            self.wake_formations_in_view(TileRect::from_xywh(
+            let watched = TileRect::from_xywh(
                 min.x - margin,
                 min.y - margin,
                 max.x - min.x + 2 * margin,
                 max.y - min.y + 2 * margin,
-            ));
+            );
+            self.wake_formations_in_view(watched);
+            self.wake_trips_in_view(watched);
         }
         for view in old.iter().filter(|v| v.unit_zoom && !views.contains(v)) {
             let zoomed_out = views
