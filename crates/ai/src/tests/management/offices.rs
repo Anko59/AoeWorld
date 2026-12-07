@@ -7,12 +7,15 @@ use std::collections::BTreeSet;
 use aoe_sdk::{BuildingKind, Order, ResourceKind, UnitKind};
 
 use super::{castle_base, castle_stock, world_of};
+use crate::blackboard::Blackboard;
 use crate::brain::Brain;
 use crate::config::Config;
+use crate::context::Context;
+use crate::play::buildorder::wanted_centers;
 use crate::play::economy::steward_builds;
 use crate::tests::fake::{FakeWorld, Recorder, node, unit};
 use crate::tests::play::play;
-use crate::view::Economy;
+use crate::view::{Economy, StewardOffice};
 
 const STEWARD: u32 = 900;
 
@@ -31,6 +34,14 @@ fn governed(villagers: u32, managed: u32) -> FakeWorld {
     }
     units.retain(|u| u.kind != UnitKind::Scout);
     buildings[0].garrison = vec![(STEWARD, UnitKind::Steward, 50, 50)];
+    buildings[0].steward = Some(StewardOffice {
+        id: STEWARD,
+        cap: 100,
+        training: true,
+        managed: managed as u16,
+        residents: villagers as u16,
+        full: false,
+    });
     let mut world = world_of(units, buildings, rich());
     world.nodes = vec![
         node(1, ResourceKind::Wood, (56, 52)),
@@ -183,4 +194,38 @@ fn test_steward_settings_are_not_resent_for_a_small_drift() {
             .count();
     }
     assert!(sent <= 2, "settings sent {sent} times");
+}
+
+#[test]
+fn test_a_steward_that_trains_fills_its_own_town_center_queue() {
+    let world = governed(12, 12);
+    let mut brain = Brain::new(Config::default());
+    let seat = play(&world, &mut brain, &[]);
+    let villagers_at_500 = seat
+        .orders
+        .iter()
+        .filter(|o| {
+            matches!(o, Order::Train { building, kind: UnitKind::Villager } if building.0 == 500)
+        })
+        .count();
+    assert_eq!(villagers_at_500, 0, "{:?}", seat.orders);
+}
+
+#[test]
+fn test_full_domains_ask_for_another_town_center() {
+    let wanted = |world: &FakeWorld| {
+        let (mut board, config, mut seat) = (
+            Blackboard::default(),
+            Config::default(),
+            Recorder::default(),
+        );
+        let ctx = Context::new(world, &[], &mut board, &config, &mut seat);
+        wanted_centers(&ctx)
+    };
+    let mut world = governed(12, 12);
+    assert_eq!(wanted(&world), 1, "twelve villagers, room to spare");
+    if let Some(office) = world.buildings[0].steward.as_mut() {
+        office.full = true;
+    }
+    assert_eq!(wanted(&world), 2, "its one domain reports full");
 }

@@ -57,8 +57,8 @@ pub use mirror::Mirror;
 pub use model::{
     Age, Animal, AnimalKind, AnimalTask, Building, BuildingKind, CarriedResource, CommandResult,
     ConstructionState, Economy, GarrisonUnitState, MarketPrices, Projectile, RallyPoint,
-    RallyTarget, ResourceKind, ResourceNode, Stockpile, Tech, TradeResource, Unit, UnitKind,
-    UnitTask, Visibility, distance_squared,
+    RallyTarget, ResourceKind, ResourceNode, StewardReport, StewardWait, Stockpile, Tech,
+    TradeResource, Unit, UnitKind, UnitTask, Visibility, distance_squared,
 };
 pub use orders::Order;
 pub use world::World;

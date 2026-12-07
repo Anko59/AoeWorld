@@ -110,6 +110,23 @@ pub struct Building {
     pub researching: Option<Tech>,
     pub queued_technologies: Vec<Tech>,
     pub idle: bool,
+    /// The report of the active Steward seated here (owner only): the office
+    /// the AI reads instead of counting villagers one by one.
+    pub steward: Option<StewardOffice>,
+}
+
+/// A seated Steward's report, as its Town Center carries it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StewardOffice {
+    pub id: u32,
+    pub cap: u8,
+    pub training: bool,
+    /// Villagers it manages now.
+    pub managed: u16,
+    /// Living villagers inside its territory, managed or not.
+    pub residents: u16,
+    /// Residents and queued villagers reached its cap.
+    pub full: bool,
 }
 
 impl Building {
@@ -146,6 +163,17 @@ impl From<aoe_sdk::Building> for Building {
                 .iter()
                 .map(|u| (u.id.0, u.kind, u.hp, u.max_hp))
                 .collect(),
+            steward: building.state.garrison.iter().find_map(|u| {
+                let report = u.steward?;
+                Some(StewardOffice {
+                    id: u.id.0,
+                    cap: report.cap,
+                    training: report.training,
+                    managed: report.managed,
+                    residents: report.residents,
+                    full: matches!(report.wait, aoe_sdk::StewardWait::Full),
+                })
+            }),
             rally_position: rally.map(|r| {
                 let t = r.position.tile_floor();
                 (t.x, t.y)

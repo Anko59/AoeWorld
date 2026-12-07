@@ -16,7 +16,7 @@ use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, dist2, nearest};
 use crate::view::{Node, Tile, Unit};
 
-pub use offices::{steward_builds, stewards_govern};
+pub use offices::{domains_full, steward_builds, stewards_govern};
 pub use shares::{counts, shares};
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
@@ -91,6 +91,12 @@ pub fn work(ctx: &mut Context<'_>) -> Done {
     if ctx.economy.is_none() || ctx.home.is_none() {
         return Ok(());
     }
+    if stewards_govern(ctx) {
+        // The Stewards' reports and settings carry the economy (jobs,
+        // balance, farms and their reseeds): the AI only places villagers no
+        // Steward has taken.
+        return idle::assign_idle(ctx);
+    }
     food::forget_farmers(ctx);
     food::drop_stuck_hunts(ctx)?;
     castle_food(ctx)?;
@@ -102,7 +108,7 @@ pub fn work(ctx: &mut Context<'_>) -> Done {
 /// Reserve camp wood while the cutter travels or delivers its load. Build
 /// beside the trees with an unloaded worker. The first Barracks has priority.
 pub fn wood_dropoff(ctx: &mut Context<'_>) -> Done {
-    if ctx.economy.is_none() || ctx.home.is_none() {
+    if ctx.economy.is_none() || ctx.home.is_none() || stewards_govern(ctx) {
         return Ok(());
     }
     let kind = BuildingKind::LumberCamp;

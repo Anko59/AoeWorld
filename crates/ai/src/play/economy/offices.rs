@@ -1,9 +1,7 @@
 //! The Stewards that run this realm's economy (#1524 W3): the AI sets their
 //! intents (resource mix, training) and leaves their villagers to them. It
 //! orders a villager itself only when no Steward can take it.
-use std::collections::BTreeMap;
-
-use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord, UnitKind};
+use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord};
 
 use super::Done;
 use crate::context::Context;
@@ -21,37 +19,45 @@ pub struct Domain {
     pub room: usize,
 }
 
-/// Every Steward seated in a finished Town Center, in building order.
+/// Every Steward seated in a finished Town Center, from its own report: how
+/// many villagers it manages, not a count of the AI's villagers.
 pub fn domains(ctx: &Context<'_>) -> Vec<Domain> {
-    let mut managed: BTreeMap<u32, usize> = BTreeMap::new();
-    for villager in &ctx.villagers {
-        if let Some(steward) = villager.managed_by {
-            *managed.entry(steward).or_default() += 1;
-        }
-    }
-    let cap = usize::from(ctx.config.steward_cap);
+    let cap = ctx.config.steward_cap;
     ctx.buildings
         .iter()
         .filter(|b| b.kind == BuildingKind::TownCenter && b.complete)
         .filter_map(|b| {
-            let steward = b.garrison.iter().find(|g| g.1 == UnitKind::Steward)?.0;
-            let held = managed.get(&steward).copied().unwrap_or(0);
+            let office = b.steward?;
+            let room = if office.full {
+                0
+            } else {
+                usize::from(office.cap.min(cap)).saturating_sub(usize::from(office.managed))
+            };
             Some(Domain {
-                steward,
+                steward: office.id,
                 center: b.center(),
                 door: (b.x - 1, b.y + b.height),
-                room: cap.saturating_sub(held),
+                room,
             })
         })
         .collect()
 }
 
-/// Whether Stewards run this realm's economy: one is seated and manages
-/// villagers. Houses, farms and camps are then theirs to build.
+/// Whether Stewards run this realm's economy: one reports villagers it
+/// manages. Houses, farms and camps are then theirs to build.
 pub fn stewards_govern(ctx: &Context<'_>) -> bool {
     ctx.config.defer_to_steward
-        && ctx.villagers.iter().any(|v| v.managed_by.is_some())
-        && !domains(ctx).is_empty()
+        && ctx
+            .buildings
+            .iter()
+            .any(|b| b.complete && b.steward.is_some_and(|office| office.managed > 0))
+}
+
+/// Every Steward reports its domain full: the realm needs another Town
+/// Center (and its Steward) for the villagers to come.
+pub fn domains_full(ctx: &Context<'_>) -> bool {
+    let mut offices = ctx.buildings.iter().filter_map(|b| b.steward).peekable();
+    offices.peek().is_some() && offices.all(|office| office.full)
 }
 
 /// The economy buildings a governing Steward raises and staffs itself.
