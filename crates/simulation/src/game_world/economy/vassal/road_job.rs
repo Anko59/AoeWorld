@@ -21,6 +21,9 @@ pub(super) struct Network {
     pub(super) fixed: BTreeMap<TileCoord, (TileCoord, u32)>,
     /// Spans already included in this plan, keyed by canonical bank order.
     pub(super) planned_spans: BTreeSet<(TileCoord, TileCoord)>,
+    /// Ground a finished search flooded without reaching the network: no
+    /// later endpoint of this plan can get through it either.
+    pub(super) dead: BTreeSet<TileCoord>,
 }
 
 #[derive(Debug)]
@@ -40,6 +43,8 @@ pub(super) struct Planner {
     tail: Vec<(TileCoord, u8, bool)>,
     tail_at: usize,
     search: Option<Search>,
+    /// The standing network became the goals (first poll, on a worker).
+    seeded: bool,
     trunk_slots: std::ops::Range<usize>,
     frontage: Vec<TileCoord>,
     frontage_at: usize,
@@ -166,6 +171,7 @@ impl Planner {
             .collect();
         let net = Network {
             planned_spans: BTreeSet::new(),
+            dead: BTreeSet::new(),
             player,
             province,
             avoid,
@@ -244,11 +250,15 @@ impl Planner {
             tail,
             tail_at: 0,
             search: None,
+            seeded: false,
         })
     }
     /// Takes up to `operations` steps of the plan: the result once it is done.
     pub(super) fn poll(&mut self, w: &GameWorld, operations: usize) -> Option<Vec<Site>> {
         let mut view = View::new(w, &mut self.net, self.reads.take().unwrap_or_default());
+        if !std::mem::replace(&mut self.seeded, true) {
+            view.seed_network();
+        }
         // A per-domain AI work quantum, not a match-wide admission/refusal cap.
         // Pops, traceback and output each consume one operation.
         let result = 'poll: {
@@ -332,6 +342,7 @@ impl Planner {
                     &self.remaining,
                     &self.tail,
                     self.tail_at,
+                    self.seeded,
                     &self.trunk_slots,
                     &self.frontage,
                     self.frontage_at,

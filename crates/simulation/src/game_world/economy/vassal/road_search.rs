@@ -47,7 +47,21 @@ impl Search {
             cursor: 0,
             history: 0,
         };
-        for &t in starts.iter().filter(|t| view.walkable(**t)) {
+        // An endpoint already beside the network is joined where it touches.
+        let touching: Vec<TileCoord> = starts
+            .iter()
+            .copied()
+            .filter(|t| view.goals.contains(t) && view.walkable(*t))
+            .collect();
+        let starts = if touching.is_empty() {
+            starts
+        } else {
+            &touching[..]
+        };
+        for &t in starts
+            .iter()
+            .filter(|t| view.walkable(**t) && !view.dead.contains(*t))
+        {
             search.record((t, 4), 0, None);
             search.best.insert((t, 4), (0, None));
             search.heap.push(Reverse((search.h(t), 0, t.y, t.x, 4)));
@@ -152,6 +166,10 @@ impl Search {
     }
     fn expand(&mut self, view: &mut View<'_>) -> Option<bool> {
         let Some(Reverse((_, cost, y, x, heading))) = self.heap.pop() else {
+            // Everything this search reached is cut off from the network
+            // (asia-10: such floods were 78% of all road-search work, each
+            // repeated for every endpoint in the same pocket).
+            view.dead.extend(self.best.keys().map(|&(tile, _)| tile));
             return Some(false);
         };
         self.fold_state(2, (TileCoord::new(x, y), heading), u64::from(cost));
@@ -231,6 +249,9 @@ impl Search {
             } else {
                 continue;
             };
+            if view.dead.contains(&to) {
+                continue;
+            }
             let total = cost + step + turn;
             let state = (to, d);
             if self.best.get(&state).is_none_or(|(c, _)| total < *c) {
