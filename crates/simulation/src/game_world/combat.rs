@@ -21,6 +21,8 @@ mod damage;
 mod hash;
 mod lifecycle;
 pub(crate) mod military;
+#[path = "combat/office/mod.rs"]
+pub(crate) mod office;
 mod projectiles;
 mod retaliation;
 #[path = "combat/siege/mod.rs"]
@@ -159,6 +161,8 @@ pub(crate) struct Combat {
     pub(crate) ground: approach::GroundChanges,
     /// Each attacker's last sealed search: its target tile and its answer.
     pub(crate) sealed: BTreeMap<EntityId, (TileCoord, approach::AttackSearch)>,
+    /// Unwatched fights played as held battles (`office`).
+    pub(crate) held: office::Held,
     /// Approaches deferred by a crowd since the world began.
     #[cfg(test)]
     pub(crate) waits: u64,

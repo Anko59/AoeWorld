@@ -55,12 +55,20 @@ impl GameWorld {
             self.combat.dying.pop_first();
             self.remove_unit(id);
         }
+        self.advance_held_battles(changed);
         let span = self.combat_span("combat_acquisition");
         self.advance_acquisition(changed);
         drop(span);
         // Melee retaliation created during this loop acts next tick;
         // projectile reactions and acquisition already join this snapshot.
-        let ids = self.combat.attackers.keys().copied().collect::<Vec<_>>();
+        // Held fighters strike in their battle's rounds instead (`office`).
+        let ids = self
+            .combat
+            .attackers
+            .keys()
+            .copied()
+            .filter(|&id| !self.combat.held.holds(id))
+            .collect::<Vec<_>>();
         let span = self.combat_span("combat_prefetch");
         self.prefetch_attack_searches(&ids, now);
         drop(span);

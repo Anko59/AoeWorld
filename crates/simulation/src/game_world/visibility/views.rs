@@ -208,7 +208,7 @@ impl GameWorld {
     }
 
     /// Whether some tile of `rect` is watched (see `watched_tile`).
-    fn watched_rect(&self, rect: TileRect) -> bool {
+    pub(crate) fn watched_rect(&self, rect: TileRect) -> bool {
         self.watched_regions().any(|region| {
             rect.min.x < region.max.x + WATCH_MARGIN_TILES
                 && rect.max.x > region.min.x - WATCH_MARGIN_TILES

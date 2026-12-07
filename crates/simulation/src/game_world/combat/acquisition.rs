@@ -318,7 +318,7 @@ impl GameWorld {
     }
 
     /// Standing idle: no order, no target, not attacking, not attack-moving.
-    fn stands_idle(&self, u: &crate::GameUnit) -> bool {
+    pub(super) fn stands_idle(&self, u: &crate::GameUnit) -> bool {
         matches!(u.task, UnitTask::Idle)
             && !u.moving
             && !u.planning

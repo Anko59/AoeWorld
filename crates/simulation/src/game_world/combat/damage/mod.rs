@@ -3,6 +3,7 @@ use super::{DamageKind, HitRecord, Projectile};
 use crate::GameWorld;
 use crate::game_world::match_statistics::{BattleImpact, Credit, Death};
 mod blast;
+mod held;
 mod native;
 use aoe_core::{EntityId, PlayerId, Tick};
 use blast::BlastImpact;
@@ -16,6 +17,11 @@ struct HitPower {
     elevation: bool,
     weapon: Option<Weapon>,
     area_hundredths: Option<i32>,
+    /// Blows folded into this one by a held battle (`combat/office`): its
+    /// damage counts this many times. One for every other hit.
+    blows: u16,
+    /// A held battle's blow: the battle, not the hit, picks the next target.
+    held: bool,
 }
 
 impl GameWorld {
@@ -38,6 +44,8 @@ impl GameWorld {
                 elevation: true,
                 weapon: None,
                 area_hundredths: None,
+                blows: 1,
+                held: false,
             },
             changed,
         );
@@ -59,6 +67,8 @@ impl GameWorld {
             elevation: true,
             weapon: Some(Weapon::Unit(stats.kind, researched)),
             area_hundredths: None,
+            blows: 1,
+            held: false,
         };
         let splash = self
             .native_blast_at(source.1, stats.kind, researched)
@@ -94,6 +104,8 @@ impl GameWorld {
                     .map(|kind| Weapon::Unit(kind, p.native.map_or(0, |(_, _, techs)| techs)))
                     .or_else(|| p.building.map(|kind| Weapon::Building(kind, p.secondary))),
                 area_hundredths: None,
+                blows: 1,
+                held: false,
             },
             changed,
         );
@@ -128,18 +140,16 @@ impl GameWorld {
             .map(|cell| cell.game_height_level)
     }
 
-    fn apply_combat_damage(
-        &mut self,
-        source: (EntityId, PlayerId),
+    /// Quarter points a hit of `raw` damage takes off `target`, all its
+    /// blows together. DE multiplies total damage, not attack, and applies
+    /// the minimum last. Only living primary shooters contribute elevation.
+    fn blow_quarters(
+        &self,
+        attacker: EntityId,
         target: EntityId,
-        victim: Option<PlayerId>,
-        hp: u16,
         raw: u16,
         power: &HitPower,
-    ) -> u16 {
-        let (attacker, player) = source;
-        // DE multiplies total damage, not attack, and applies the minimum last.
-        // Only living primary shooters contribute elevation at impact.
+    ) -> u64 {
         let fixed = power.area_hundredths.filter(|&amount| amount < 0);
         let factor = if power.elevation && fixed.is_none() && self.terrain.has_map_navigation() {
             match (self.combat_height(attacker), self.combat_height(target)) {
@@ -158,6 +168,20 @@ impl GameWorld {
             Some(area) => (u64::from(raw) * factor * area as u64 / 100).max(4),
             None => (u64::from(raw) * factor).max(4),
         };
+        damage * u64::from(power.blows.max(1))
+    }
+
+    fn apply_combat_damage(
+        &mut self,
+        source: (EntityId, PlayerId),
+        target: EntityId,
+        victim: Option<PlayerId>,
+        hp: u16,
+        raw: u16,
+        power: &HitPower,
+    ) -> u16 {
+        let (attacker, player) = source;
+        let damage = self.blow_quarters(attacker, target, raw, power);
         let quarter = if target.0 >= crate::game_world::wildlife::HERD_RECRUIT_ID_START {
             let Some(quarter) = self.animal_hp_quarters_mut(target) else {
                 return hp;
@@ -267,7 +291,9 @@ impl GameWorld {
                     Death::Weapon(attacker_id, attacker_player)
                 };
                 self.kill_unit_with_cause(victim_index, cause);
-                self.finish_target_attack(attacker_id, target, changed);
+                if !power.held {
+                    self.finish_target_attack(attacker_id, target, changed);
+                }
             } else if hostile {
                 self.retaliate(victim_index, attacker_id, changed);
             }
