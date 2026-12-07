@@ -38,12 +38,15 @@ impl GameWorld {
             return true;
         }
         // The watchdog's interval ran out for a busy worker without progress.
+        // Once a visit marked it stalled, later checks wait for full visits:
+        // a worker still queued for an approach or a drop-off stays past its
+        // interval without anything new for the watchdog to do.
         let timeout =
             super::super::watchdog::STEWARD_STALL_SECONDS * u64::from(self.config.tick_hz);
         let stalls = |unit: &EntityId| {
             home.stalls
                 .get(unit)
-                .is_some_and(|stall| now.saturating_sub(stall.since) >= timeout)
+                .is_some_and(|stall| !stall.stalled && now.saturating_sub(stall.since) >= timeout)
         };
         if home.workers.iter().chain(&home.navy.ships).any(stalls) {
             return true;
