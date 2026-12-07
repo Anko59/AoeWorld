@@ -155,7 +155,6 @@ fn the_branch_is_played_at_one_worker_and_four_not_at_every_core() {
             MAP,
             "--workers",
             "1,4",
-            "--parallel",
             "--out",
             "/o/report.json"
         ]

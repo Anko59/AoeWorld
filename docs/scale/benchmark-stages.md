@@ -104,7 +104,7 @@ a game minute, and the longest a unit stood still inside a neck: where armies qu
 ## Pull requests
 
 The `game-score` rule of `gates/ci-rules.json` runs three `game-stage` jobs, one per stage, each
-60 minutes at most (the late list of 12-03, 133k units, plays each side about 1,000 s). Only the early stage counts instructions with Callgrind
+60 minutes at most (the late stage 150: its branch games run one after the other, about 1,000 s at one worker and 770 s at four, then the merge base's 1,000 s when `dev` has no reference; two at once do not fit the 4 GiB cap, #1408). Only the early stage counts instructions with Callgrind
 (`real::COUNTED_STAGES`): Valgrind replays a stage at about seven times its pace,
 which costs about 13 minutes on the middle stage and 33 on the late one, twice when
 the merge base is played too (england, 2026-12-03). The middle and late stages

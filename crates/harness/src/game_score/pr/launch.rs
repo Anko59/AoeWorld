@@ -10,8 +10,11 @@ use std::{
 
 /// A cold release build of the harness in a container with four jobs.
 pub(super) const BUILD_DEADLINE: Duration = Duration::from_secs(45 * 60);
-/// Four runs of about a minute each, played at once, with room for a loaded machine.
+/// Four runs of about a minute each, with room for a loaded machine.
 pub(super) const PLAY_DEADLINE: Duration = Duration::from_secs(20 * 60);
+/// The late stage plays about 1,000 s at one worker and 770 s at four, one after the other (12-07),
+/// with room for a loaded machine; its job has 150 minutes (#1408).
+pub(super) const LATE_DEADLINE: Duration = Duration::from_secs(45 * 60);
 /// What the plays under Valgrind add when the flags ask for counted instructions: each scenario
 /// is played once more at about seven times its pace up to its last slice, twice on a push.
 pub(super) const COUNT_DEADLINE: Duration = Duration::from_secs(40 * 60);
@@ -20,10 +23,15 @@ pub(super) const COUNT_DEADLINE: Duration = Duration::from_secs(40 * 60);
 pub(super) fn deadline(flags: &[String]) -> Duration {
     let counted = flags.iter().any(|flag| flag == "--count-slice");
     let twice = flags.iter().any(|flag| flag == "--count-twice");
+    let play = if flags.iter().any(|flag| flag == "stage-late") {
+        LATE_DEADLINE
+    } else {
+        PLAY_DEADLINE
+    };
     match (counted, twice) {
-        (false, _) => PLAY_DEADLINE,
-        (true, false) => PLAY_DEADLINE + COUNT_DEADLINE,
-        (true, true) => PLAY_DEADLINE + 2 * COUNT_DEADLINE,
+        (false, _) => play,
+        (true, false) => play + COUNT_DEADLINE,
+        (true, true) => play + 2 * COUNT_DEADLINE,
     }
 }
 
