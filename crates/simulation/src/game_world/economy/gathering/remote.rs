@@ -91,6 +91,7 @@ impl GameWorld {
         let stored = &self.units[index];
         stored.order.is_none()
             && !self.watched_tile(stored.state.position.tile_floor())
+            && !self.watched_tile(task.tile)
             && self.building(trip.dropoff).is_some_and(|b| b.is_complete())
             && self.task_remaining(task).is_some_and(|left| left > 0)
     }
@@ -318,29 +319,23 @@ impl GameWorld {
         self.set_movement_error(index, None);
     }
 
-    /// A view at unit zoom arrived over `area`: the gatherers on trips there
-    /// are woken, so they end their trips and walk to work at once.
+    /// A view at unit zoom arrived over `area`: the gatherers on trips that
+    /// stand or work there are woken, so they end their trips and walk to
+    /// work at once. One pass over the jobs, only when a view changes.
     pub(crate) fn wake_trips_in_view(&mut self, area: aoe_core::TileRect) {
-        let size = aoe_core::SPATIAL_CHUNK_TILES;
-        let (x0, y0) = (area.min.x.div_euclid(size), area.min.y.div_euclid(size));
-        let (x1, y1) = (
-            (area.max.x - 1).div_euclid(size),
-            (area.max.y - 1).div_euclid(size),
-        );
-        let mut woken = Vec::new();
-        for cy in y0..=y1 {
-            for cx in x0..=x1 {
-                let Some(ids) = self.chunks.get(&aoe_core::ChunkCoord { x: cx, y: cy }) else {
-                    continue;
-                };
-                woken.extend(ids.iter().copied().filter(|id| {
-                    self.economy
-                        .gatherers
-                        .get(id)
-                        .is_some_and(|t| t.remote.is_some())
-                }));
-            }
-        }
+        let woken: Vec<EntityId> = self
+            .economy
+            .gatherers
+            .iter()
+            .filter(|(id, task)| {
+                task.remote.is_some()
+                    && (area.contains(task.tile)
+                        || self.lookup.get(id).is_some_and(|&i| {
+                            area.contains(self.units[i].state.position.tile_floor())
+                        }))
+            })
+            .map(|(&id, _)| id)
+            .collect();
         for id in woken {
             self.economy.gatherers.wake(id);
         }
