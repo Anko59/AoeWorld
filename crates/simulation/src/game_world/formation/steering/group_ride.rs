@@ -4,20 +4,16 @@
 //! attack-mover rides too while no enemy stands near any member (issue 1370
 //! B3): its look still runs and breaks a member off on contact,
 //! which ends the ride. A group rides on the slots steering aims at
-//! (`Group::slot_offset`), packed or forming. In the open layout a member
-//! behind its slot rides along the path towards it at the catch-up speed
-//! steering would allow, as an aggregate nobody watches would (B3); a packed
-//! group's lagging file steers until it catches up, as does the end of the
-//! path. A slot that terrain or a building refuses ends the ride.
+//! (`Group::slot_offset`), packed or forming. A member behind its slot
+//! rides along the path towards it at the catch-up speed steering would
+//! allow, keeping its place in the file, and the last stretch of a final leg
+//! ends by placement on the final slots, as an aggregate nobody watches would
+//! (B3). A slot that terrain or a building refuses ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
 /// Reference ticks between two placements of a riding group.
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
-/// How far behind its slot a member of a packed group may be for the group
-/// to ride: more than the anchor marches between two placements, far less
-/// than a stranded tail.
-const RIDE_LAG: i64 = 6 * 1024;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
 /// Clear margin around the group's bodies and landing slots, beyond a
@@ -38,7 +34,6 @@ enum Refusal {
     NearEnd,
     Enemy,
     Detached,
-    Lagging,
     MemberMissing,
     WatchedOrFighting,
     LandingWatched,
@@ -58,7 +53,6 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "near_end",
     "enemy",
     "detached",
-    "lagging",
     "member_missing",
     "watched_or_fighting",
     "landing_watched",
@@ -173,17 +167,9 @@ impl GameWorld {
             if self.enemies_near_ride(carrier_chunks, player) {
                 return Err(Refusal::Enemy);
             }
-            // A packed group's files stretch through a narrow way: a member
-            // far behind there is the file, and riding it strands part of the
-            // army (a one-tile forest pass test). Steering keeps it.
-            let packed = group.packing_files < group.members.len();
             for member in &group.members {
                 if member.detached {
                     return Err(Refusal::Detached);
-                }
-                let slot = group.progress + i64::from(group.slot_offset(member).y);
-                if packed && !arrive && slot - member.progress > RIDE_LAG {
-                    return Err(Refusal::Lagging);
                 }
                 let index = self
                     .lookup
