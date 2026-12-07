@@ -107,7 +107,10 @@ impl GameWorld {
                 Ok(Ride::Path) => riding.push(leader),
                 Ok(Ride::Arrive) => arriving.push(leader),
                 Err((reason, watch)) => {
-                    if matches!(reason, Refusal::Enemy) && group.attack_move {
+                    if matches!(reason, Refusal::Enemy)
+                        && group.attack_move
+                        && self.clash_turn(leader)
+                    {
                         clashes.push(leader);
                     }
                     refusals[reason as usize] += 1;
