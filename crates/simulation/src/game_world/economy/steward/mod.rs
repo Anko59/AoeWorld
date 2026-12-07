@@ -116,6 +116,8 @@ pub(crate) struct Manager {
     pub(super) work: StewardWork,
     /// Each tracked unit's domain (if any) and the tile it was placed from.
     pub(super) member_of: BTreeMap<EntityId, (Option<EntityId>, aoe_core::TileCoord)>,
+    /// The buildings domains sweep, by player and cell; derived, not saved.
+    pub(crate) sites: snapshot::sites::Sites,
 }
 impl GameWorld {
     pub(crate) fn register_steward(

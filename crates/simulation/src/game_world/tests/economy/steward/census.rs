@@ -171,13 +171,21 @@ fn a_new_shelter_behind_the_scan_cursor_still_counts_its_residents() {
         },
     )
     .unwrap();
-    // Houses outside the domain fill one visit's sweep (walls are not swept).
-    for i in 0..crate::STEWARD_RULES.building_visits_per_domain + 1 {
-        let (x, y) = (i as i32 % 20, i as i32 / 20);
+    // Houses outside the domain's circle, in the cells under its box, fill
+    // one visit's sweep (walls are not swept).
+    let center = w.building(tc).unwrap().footprint.min;
+    let r = crate::STEWARD_RULES.radius_tiles + 4;
+    let outside = (0..112)
+        .flat_map(|y| (0..112).map(move |x| (2 * x, 2 * y)))
+        .filter(|&(x, y)| {
+            let (dx, dy) = (x - center.x, y - center.y);
+            dx * dx + dy * dy > r * r
+        });
+    for (x, y) in outside.take(crate::STEWARD_RULES.building_visits_per_domain + 1) {
         w.insert_building(
             PlayerId(0),
             BuildingKind::House,
-            aoe_core::TileRect::from_xywh(212 + 2 * x, 4 + 2 * y, 2, 2),
+            aoe_core::TileRect::from_xywh(x, y, 2, 2),
             true,
         )
         .unwrap();

@@ -85,6 +85,8 @@ impl GameWorld {
             player,
             complete_units,
         } = *view;
+        #[cfg(test)]
+        self.assert_steward_sites(player);
         let live = &self.economy.steward_homes[&id];
         let home = live.view();
         let mut scan = live.building_scan.clone();
@@ -111,50 +113,56 @@ impl GameWorld {
         }
         units.sort_unstable_by_key(|u| u.id);
         boats.sort_unstable_by_key(|u| u.id);
-        let covers = |b: &crate::GameBuilding| {
-            if coastal(b.kind) {
-                home.covers_shore(b.footprint, 0)
+        let covers = |kind: BuildingKind, footprint: aoe_core::TileRect| {
+            if coastal(kind) {
+                home.covers_shore(footprint, 0)
             } else {
-                home.covers(b.footprint, 0)
+                home.covers(footprint, 0)
             }
         };
         drop(span);
         let span = self.steward_span("steward_building_sweep");
+        // Every building this visit tested, with the answer: the copy below
+        // does not ask the walking zone again for a building the sweep asked.
+        let mut tested = Vec::new();
         if !scan.swept {
-            let cursor = scan.after;
-            let first_kind = cursor.map_or(BuildingKind::TownCenter, |(kind, _)| kind);
-            let mut candidates = self
-                .economy
-                .dropoffs
-                .range((player, first_kind)..=(player, BuildingKind::FishTrap))
-                // Walls, roads, towers and military buildings are never read.
-                .filter(|((_, kind), _)| steward_reads(*kind))
-                .flat_map(|((_, kind), ids)| {
+            // The cells under the domain's box, row-major from the cursor: a
+            // covered footprint has its corner in the box (`covers`).
+            let r = STEWARD_RULES.radius_tiles;
+            let center = home.center.tile_floor();
+            let (y0, x0) = sites::cell(aoe_core::TileCoord::new(center.x - r, center.y - r));
+            let (y1, x1) = sites::cell(aoe_core::TileCoord::new(center.x + r, center.y + r));
+            let cursor = scan
+                .after
+                .filter(|&((y, x), _)| (y0..=y1).contains(&y) && (x0..=x1).contains(&x));
+            let index = &self.economy.stewards.sites;
+            let (from_y, from_x) = cursor.map_or((y0, x0), |(cell, _)| cell);
+            let mut candidates = (from_y..=y1)
+                .flat_map(|y| index.row(player, y, if y == from_y { from_x } else { x0 }, x1))
+                .flat_map(|(cell, sites)| {
                     let start = cursor
-                        .filter(|(previous, _)| previous == kind)
-                        .map_or(0, |(_, id)| {
-                            ids.partition_point(|candidate| *candidate <= id)
-                        });
-                    ids[start..].iter().map(move |id| (*kind, *id))
+                        .filter(|(previous, _)| *previous == cell)
+                        .map_or(0, |(_, id)| sites.partition_point(|s| s.id <= id));
+                    sites[start..].iter().map(move |s| (cell, s))
                 })
                 .peekable();
-            let batch: Vec<_> = candidates
-                .by_ref()
-                .take(STEWARD_RULES.building_visits_per_domain)
-                .collect();
-            let finished = candidates.peek().is_none();
-            for (kind, id) in batch {
+            while building_visits < STEWARD_RULES.building_visits_per_domain
+                && let Some((cell, site)) = candidates.next()
+            {
                 building_visits += 1;
-                scan.after = Some((kind, id));
-                if self.economy.buildings.get(&id).is_some_and(covers) && scan.known.insert(id) {
-                    added.push(id);
+                scan.after = Some((cell, site.id));
+                let covered = covers(site.kind, site.footprint);
+                tested.push((site.id, covered));
+                if covered && scan.known.insert(site.id) {
+                    added.push(site.id);
                 }
             }
-            if finished {
+            if candidates.peek().is_none() {
                 scan.after = None;
                 scan.swept = true;
             }
         }
+        tested.sort_unstable_by_key(|&(id, _)| id);
         // Read current state, not stale queue/garrison copies from prior slices.
         // Ownership, place, garrison and queue lengths are read from the
         // stored building, which is brought up to the phase clock and copied.
@@ -176,10 +184,13 @@ impl GameWorld {
         let mut buildings = Vec::with_capacity(scan.known.len());
         let mut garrisoned = 0;
         scan.known.retain(|id| {
-            let Some(b) = stored
-                .get(id)
-                .filter(|b| b.player == player && ((same_zone && !coastal(b.kind)) || covers(b)))
-            else {
+            let Some(b) = stored.get(id).filter(|b| {
+                b.player == player
+                    && ((same_zone && !coastal(b.kind))
+                        || tested
+                            .binary_search_by_key(id, |&(id, _)| id)
+                            .map_or_else(|_| covers(b.kind, b.footprint), |at| tested[at].1))
+            }) else {
                 dropped.push(*id);
                 return false;
             };
