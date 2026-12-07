@@ -10,6 +10,33 @@ fn d2(a: WorldPosition, b: WorldPosition) -> i64 {
     let dy = i64::from(a.y) - i64::from(b.y);
     dx * dx + dy * dy
 }
+/// One domain's walking-zone ownership answers by tile. The zone marks every
+/// domain whose ownership can move as changed, which restarts its sweeps and
+/// replaces this memo; until then each tile's answer stays the same. Job
+/// searches, the controller check and the building copy ask again every visit.
+#[derive(Debug, Default)]
+pub(super) struct Owned(
+    std::sync::Mutex<
+        std::collections::HashMap<
+            TileCoord,
+            bool,
+            std::hash::BuildHasherDefault<crate::game_world::visibility::TileHasher>,
+        >,
+    >,
+);
+
+impl Owned {
+    fn get(&self, tile: TileCoord) -> Option<bool> {
+        let memo = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        memo.get(&tile).copied()
+    }
+
+    fn insert(&self, tile: TileCoord, owns: bool) {
+        let mut memo = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        memo.insert(tile, owns);
+    }
+}
+
 impl Home {
     pub(super) fn connects_contact(&self, from: TileCoord, contact: TileCoord) -> bool {
         self.regions.as_ref().is_none_or(|regions| {
@@ -23,7 +50,21 @@ impl Home {
     pub(crate) fn owns(&self, at: WorldPosition) -> bool {
         self.walking.as_ref().map_or_else(
             || self.owns_water(at),
-            |walking| walking.owns(self.id, at.tile_floor()),
+            |walking| {
+                let tile = at.tile_floor();
+                if let Some(owns) = self.owned.get(tile) {
+                    #[cfg(test)]
+                    assert_eq!(
+                        owns,
+                        walking.owns(self.id, tile),
+                        "stale ownership at {tile:?}"
+                    );
+                    return owns;
+                }
+                let owns = walking.owns(self.id, tile);
+                self.owned.insert(tile, owns);
+                owns
+            },
         )
     }
 

@@ -58,6 +58,8 @@ pub(crate) struct Home {
     resources: search::Search,
     regions: Option<std::sync::Arc<territory::Regions>>,
     walking: Option<std::sync::Arc<super::land::walking::Walking>>,
+    /// `owns` answers from `walking`, shared with this domain's views.
+    owned: std::sync::Arc<territory::Owned>,
     walk_recheck: bool,
     navy: navy::Fleet,
     pub(crate) stalls: BTreeMap<EntityId, watchdog::Stall>,
@@ -72,6 +74,8 @@ impl Home {
     /// The zone changed: the unit and building sweeps start again from the
     /// first chunk and the first building.
     pub(super) fn restart_sweeps(&mut self) {
+        // Ownership answers are kept only while the zone stays put.
+        self.owned = Default::default();
         self.census_done = false;
         (self.scan_chunk, self.scan_offset) = (0, 0);
         self.building_scan.swept = false;
@@ -148,6 +152,7 @@ impl GameWorld {
                 resources: search::Search::default(),
                 regions: None,
                 walking: None,
+                owned: Default::default(),
                 walk_recheck: false,
                 navy: navy::Fleet::default(),
                 stalls: BTreeMap::new(),

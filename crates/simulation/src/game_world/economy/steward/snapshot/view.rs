@@ -45,6 +45,7 @@ impl Home {
             resources: self.resources.clone(),
             regions: self.regions.clone(),
             walking: self.walking.clone(),
+            owned: self.owned.clone(),
             walk_recheck: self.walk_recheck,
             navy: self.navy.view(),
             stalls: Default::default(),
@@ -91,10 +92,10 @@ impl GameWorld {
         let mut dropped = Vec::new();
         let mut building_visits = 0;
         let span = self.steward_span("steward_members_copy");
-        let mut units = Vec::new();
+        let mut units = Vec::with_capacity(live.members.len());
         let mut boats = Vec::new();
         let mut gone = Vec::new();
-        for &member in &self.economy.steward_homes[&id].members {
+        for &member in &live.members {
             match self.unit(member) {
                 // Membership follows every tile change and zone change, so
                 // a member stands on this domain's ground: no lookup again.
@@ -172,7 +173,7 @@ impl GameWorld {
         // One lookup per known building: keep or drop it, count its
         // garrisoned villagers and copy it brought up to the phase clock.
         let economy = &self.economy;
-        let mut buildings = Vec::new();
+        let mut buildings = Vec::with_capacity(scan.known.len());
         let mut garrisoned = 0;
         scan.known.retain(|id| {
             let Some(b) = stored

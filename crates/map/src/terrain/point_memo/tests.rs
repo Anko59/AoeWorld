@@ -110,7 +110,7 @@ fn memo_memory_is_a_fixed_budget() {
     let bytes = SLOTS
         * (std::mem::size_of::<Option<(TileCoord, Point)>>()
             + std::mem::size_of::<Option<(TileCoord, Option<super::super::super::Tile>)>>()
-            + std::mem::size_of::<Option<(TileCoord, bool)>>());
+            + 2 * std::mem::size_of::<Option<(TileCoord, bool)>>());
     assert!(bytes <= 40 << 20, "{bytes}");
     if cfg!(target_arch = "wasm32") {
         assert_eq!(SLOTS, 0);
@@ -134,4 +134,34 @@ fn rock_anchor_answers_are_bounded_and_distinguish_misses_from_empty_ground() {
     assert_eq!(memo.get_rock(b), Some(true));
     assert_eq!(memo.get_rock(c), Some(false));
     assert_eq!(memo.rocks.len(), SLOTS);
+}
+
+#[test]
+fn shallows_answers_are_kept_and_equal_a_fresh_generator() {
+    let generator = MapChunkGenerator::new([5; 32], 17, 256);
+    assert!(
+        generator
+            .shallows_at_with_cancel(TileCoord::new(3, 3), &|| true)
+            .is_err()
+    );
+    for y in (0..256).step_by(3) {
+        for x in (0..256).step_by(3) {
+            let tile = TileCoord::new(x, y);
+            let first = generator.shallows_at_with_cancel(tile, &|| false);
+            let again = generator.shallows_at_with_cancel(tile, &|| false);
+            let fresh =
+                MapChunkGenerator::new([5; 32], 17, 256).shallows_at_with_cancel(tile, &|| false);
+            assert_eq!(first, again);
+            assert_eq!(first, fresh);
+            if cfg!(not(target_arch = "wasm32")) {
+                let kept = generator
+                    .derived
+                    .point
+                    .lock()
+                    .expect("memo")
+                    .get_shallows(tile);
+                assert_eq!(kept, first.ok());
+            }
+        }
+    }
 }
