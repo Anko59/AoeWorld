@@ -137,3 +137,40 @@ fn a_sealed_answer_ends_when_the_attacker_leaves_its_tile() {
     w.units[index].state.position = at(117, 100);
     assert!(w.sealed_answer(archer, &goal).is_none());
 }
+
+/// 300 against 300 Men-at-Arms in one melee: most position searches come
+/// from the side-by-side prefetch, including those of fighters drifting to
+/// a free slot in reach and of fighters whose prefetched spot was taken.
+/// Before, two in three ran one after another on the tick thread.
+#[test]
+fn a_large_melee_takes_most_position_searches_from_the_prefetch() {
+    use aoe_core::{PlayerId, Seed, WorldConfig};
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let mut sides = [Vec::new(), Vec::new()];
+    for side in 0..2u16 {
+        for n in 0..300 {
+            let x = 100 + if side == 0 { -4 - n / 20 } else { 4 + n / 20 };
+            let kind = crate::UnitKind::ManAtArms;
+            let id = world.spawn_kind(PlayerId(side), kind, at(x, 90 + n % 20));
+            sides[usize::from(side)].push(id.unwrap());
+        }
+    }
+    for side in 0..2 {
+        for (n, &id) in sides[side].iter().enumerate() {
+            let player = PlayerId(side as u16);
+            let _ = world.issue_attack(player, id, sides[1 - side][n % 40]);
+        }
+    }
+    let mut searches = 0_u64;
+    for _ in 0..800 {
+        world.advance();
+        searches += u64::from(world.combat_stats().attack_searches);
+    }
+    let used = world.combat.prefetch_used;
+    assert!(
+        used * 100 >= searches * 55,
+        "{used} of {searches} searches came from the prefetch"
+    );
+}
