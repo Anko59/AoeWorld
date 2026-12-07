@@ -55,6 +55,9 @@ pub(super) const TIER_WORK_TOWER: u8 = 3;
 pub(super) const REPLAN_TICKS: u64 = 1_200;
 /// A refused site is re-planned around within ten seconds.
 pub(super) const REFUSED_REPLAN_TICKS: u64 = 200;
+/// Road-plan steps per tick of a planning domain; a due domain takes those
+/// of every tick of its period at once.
+pub(super) const POLL_OPERATIONS: usize = 128;
 
 impl GameWorld {
     /// The cached plan of domain `id`, rebuilt when stale.
@@ -415,10 +418,10 @@ impl GameWorld {
             self.economy.vassals.planning.remove(&id);
             return;
         };
-        let result = pending.poll(self);
+        let result = pending.poll(self, POLL_OPERATIONS);
         self.finish_vassal_poll(id, pending, result);
     }
-    fn finish_vassal_poll(
+    pub(super) fn finish_vassal_poll(
         &mut self,
         id: EntityId,
         pending: super::road_job::Planner,
@@ -434,46 +437,6 @@ impl GameWorld {
             } else {
                 d.pending = Some(pending);
             }
-        }
-    }
-    /// Every planning domain's road search takes its step at once on workers
-    /// (each reads the world, writes only its own planner); results land in
-    /// domain order (#978: one after another they were 209M of R1's 1,453M
-    /// main-thread instructions a tick once Vassals were uncapped).
-    pub(super) fn advance_vassal_plans(&mut self) {
-        let active = self
-            .economy
-            .vassals
-            .planning
-            .iter()
-            .copied()
-            .collect::<Vec<_>>();
-        let mut polls = active
-            .into_iter()
-            .map(|id| {
-                let pending = self
-                    .economy
-                    .vassals
-                    .domains
-                    .get_mut(&id)
-                    .and_then(|d| d.pending.take());
-                (id, pending, None)
-            })
-            .collect::<Vec<_>>();
-        {
-            let world = &*self;
-            crate::game_world::parallel::par_each_mut(&mut polls, |(_, pending, result)| {
-                if let Some(pending) = pending {
-                    *result = pending.poll(world);
-                }
-            });
-        }
-        for (id, pending, result) in polls {
-            let Some(pending) = pending else {
-                self.economy.vassals.planning.remove(&id);
-                continue;
-            };
-            self.finish_vassal_poll(id, pending, result);
         }
     }
     #[cfg(test)]

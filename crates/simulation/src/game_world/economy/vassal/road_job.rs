@@ -1,6 +1,6 @@
 //! Owned road planning state, resumed in bounded polls.
 use super::super::placement::{distance_squared, perimeter};
-use super::plan::{Site, TIER_ROAD};
+use super::plan::{POLL_OPERATIONS, Site, TIER_ROAD};
 use super::road_search::Search;
 use super::roads::{Out, Reads, STUB, TIER_GATE_ROAD, View, center_of, footprint_of};
 use super::*;
@@ -246,12 +246,13 @@ impl Planner {
             search: None,
         })
     }
-    pub(super) fn poll(&mut self, w: &GameWorld) -> Option<Vec<Site>> {
+    /// Takes up to `operations` steps of the plan: the result once it is done.
+    pub(super) fn poll(&mut self, w: &GameWorld, operations: usize) -> Option<Vec<Site>> {
         let mut view = View::new(w, &mut self.net, self.reads.take().unwrap_or_default());
         // A per-domain AI work quantum, not a match-wide admission/refusal cap.
         // Pops, traceback and output each consume one operation.
         let result = 'poll: {
-            for _ in 0..128 {
+            for _ in 0..operations {
                 #[cfg(test)]
                 super::super::bridge::work::operation();
                 if let Some(search) = &mut self.search {
@@ -344,6 +345,56 @@ impl Planner {
             search.hash(h);
         } else {
             h.update(&[0]);
+        }
+    }
+}
+
+impl GameWorld {
+    /// The planning domains due this tick take their steps at once on
+    /// workers (each reads the world, writes only its own planner); results
+    /// land in domain order (#978: one after another they were 209M of R1's
+    /// 1,453M main-thread instructions a tick once Vassals were uncapped).
+    /// A domain plans on its own phase of the office period, with the steps
+    /// of every tick of that period: the same road-search work per second,
+    /// a period's share of the domains each tick.
+    pub(super) fn advance_vassal_plans(&mut self) {
+        let period = self.config.ticks(PASS_TICKS).max(1);
+        let phase = self.tick.0 % period;
+        let operations = POLL_OPERATIONS * period as usize;
+        let active = self
+            .economy
+            .vassals
+            .planning
+            .iter()
+            .copied()
+            .filter(|id| u64::from(id.0) % period == phase)
+            .collect::<Vec<_>>();
+        let mut polls = active
+            .into_iter()
+            .map(|id| {
+                let pending = self
+                    .economy
+                    .vassals
+                    .domains
+                    .get_mut(&id)
+                    .and_then(|d| d.pending.take());
+                (id, pending, None)
+            })
+            .collect::<Vec<_>>();
+        {
+            let world = &*self;
+            crate::game_world::parallel::par_each_mut(&mut polls, |(_, pending, result)| {
+                if let Some(pending) = pending {
+                    *result = pending.poll(world, operations);
+                }
+            });
+        }
+        for (id, pending, result) in polls {
+            let Some(pending) = pending else {
+                self.economy.vassals.planning.remove(&id);
+                continue;
+            };
+            self.finish_vassal_poll(id, pending, result);
         }
     }
 }
