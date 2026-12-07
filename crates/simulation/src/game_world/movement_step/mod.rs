@@ -100,6 +100,8 @@ pub(crate) struct Scratch {
     /// The dirty bits of the tick's changed ids (`collect_changed`).
     pub(crate) changed: crate::game_world::IdSet,
     pub(crate) proposals: Vec<Option<FastStep>>,
+    /// Groups' paces for the movers' loop (`prepare_anchor_paces`).
+    pub(crate) paces: Vec<(EntityId, crate::game_world::formation::AnchorPace)>,
     tables: Tables,
     #[cfg(not(target_arch = "wasm32"))]
     jobs: Vec<usize>,

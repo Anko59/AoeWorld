@@ -66,6 +66,7 @@ impl GameWorld {
             let _span = probe.as_ref().and_then(|p| p.movement_span("propose"));
             self.propose_steps_into(&movers, start, &mut scratch);
         }
+        self.prepare_anchor_paces(&mut scratch.paces);
         let probe = self.planning_probe.clone();
         let apply_span = probe.as_ref().and_then(|p| p.movement_span("apply_loop"));
         for turn in 0..mover_count {
@@ -99,7 +100,7 @@ impl GameWorld {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
-            if self.advance_formation_anchor(index, &mut still_moving) {
+            if self.advance_formation_anchor(index, &mut still_moving, &scratch.paces) {
                 continue;
             }
             self.replace_occupied_arrival(index);
