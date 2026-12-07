@@ -8,20 +8,56 @@ mod taut;
 /// across leg boundaries before the block reaches them.
 const PREFETCH_DISTANCE: i64 = 64 * 1024;
 
+/// A group's speed, whether its front is near the path's end, and its brake
+/// (`group_speed`, `formation_brake`), decided before the movers' loop.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AnchorPace {
+    speed: ((u64, u64), bool),
+    brake: u64,
+}
+
 impl GameWorld {
+    /// Every active group's `AnchorPace` by leader, decided on workers. Only
+    /// a group without a detached member: its members step in the group
+    /// phase, after the movers' loop, so what these read cannot change
+    /// before its anchor advances; a detached member steps in that loop.
+    /// A group left out is decided in turn (`advance_formation_anchor`).
+    pub(crate) fn prepare_anchor_paces(&self, paces: &mut Vec<(EntityId, AnchorPace)>) {
+        let groups = self
+            .formations
+            .active
+            .iter()
+            .filter(|(_, group)| group.members.iter().all(|m| !m.detached))
+            .collect::<Vec<_>>();
+        let decided = crate::game_world::parallel::par_map_each(&groups, |&(&leader, group)| {
+            let pace = AnchorPace {
+                speed: self.group_speed(group),
+                brake: self.formation_brake(group),
+            };
+            (leader, pace)
+        });
+        paces.clear();
+        paces.extend(decided);
+    }
+
     /// Scheduler storage belongs to the first member; only this shared point
     /// consumes its route. No physical member is moved by this loop.
     pub(crate) fn advance_formation_anchor(
         &mut self,
         index: usize,
         still_moving: &mut Vec<EntityId>,
+        paces: &[(EntityId, AnchorPace)],
     ) -> bool {
         let leader = self.units[index].state.id;
         let Some(mut group) = self.formations.remove(&leader) else {
             return false;
         };
+        let decided = paces
+            .binary_search_by_key(&leader, |&(id, _)| id)
+            .ok()
+            .map(|at| paces[at].1);
         let previous_denominator = group.speed.1;
-        let (speed, front_near_end) = self.group_speed(&group);
+        let (speed, front_near_end) = decided.map_or_else(|| self.group_speed(&group), |p| p.speed);
         group.speed = speed;
         if let Some(mut order) = self.units[index].order {
             let (speed, denominator) = group.speed;
@@ -35,7 +71,8 @@ impl GameWorld {
             // Reserve at most 1/8 pace for cohesion, in proportion to how far
             // members trail. A prolonged 3/4-pace squeeze alone exceeds the
             // 1.3x arrival budget; persistent outliers recover independently.
-            let pace = speed * (64 - self.formation_brake(&group));
+            let brake = decided.map_or_else(|| self.formation_brake(&group), |p| p.brake);
+            let pace = speed * (64 - brake);
             group.pace = (pace, denom);
             self.prefetch_group_route(index, order, front_near_end, group.anchor);
             if let Some(mut points) = self
