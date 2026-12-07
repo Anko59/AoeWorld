@@ -293,6 +293,13 @@ impl World {
                 })
             }))
             .collect();
+        // Refused sites outside the searched square cannot match; the rest go
+        // in a set, so each candidate is one lookup, not a scan of the list.
+        let avoid: std::collections::HashSet<TileCoord> = avoid
+            .iter()
+            .copied()
+            .filter(|tile| (tile.x - near.x).abs().max((tile.y - near.y).abs()) <= max_radius)
+            .collect();
         for radius in 0..=max_radius {
             for dy in -radius..=radius {
                 for dx in -radius..=radius {
