@@ -120,6 +120,9 @@ pub(crate) struct Economy {
     /// Unwatched gatherers walk their trips instead of banking them
     /// (`gathering::remote`): the replay oracle's switch, off by default.
     pub(crate) no_trips: bool,
+    /// How much longer than the straight line gatherers' walks take in this
+    /// game (`gathering::remote::WalkPace`): office mode times trips by it.
+    pub(crate) walk_pace: super::gathering::WalkPace,
     /// Units changed after last tick's gathering loop: they wake dozers.
     pub(crate) late_changed: Vec<EntityId>,
     /// Benchmark counters (`GameWorld::gather_work`). Not replay state.

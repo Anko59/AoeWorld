@@ -4,7 +4,7 @@
 //! load a trip (from a farm, what it has grown, up to a load) and dozes in
 //! between: no step, no route. A trip is the work of a full load at its
 //! gather rate plus the way from the work site to that drop-off and back at
-//! its speed, `DETOUR_PERCENT` of the straight line. Its walks are not
+//! its speed, at the pace this game's walking gatherers take (`WalkPace`). Its walks are not
 //! walked either (B2b): sent to work, it stops where it stands and its first
 //! load also waits for the way there; carrying a load home, it banks it
 //! where it stands. It stays parked at that spot. Watched again (a view at
@@ -16,8 +16,42 @@
 use super::*;
 use aoe_core::FIXED_SUBUNITS_PER_TILE;
 
-/// The walk of an unwatched trip over the straight line, out and back.
-const DETOUR_PERCENT: u64 = 110;
+/// The walk of an unwatched trip over the straight line, in thousandths,
+/// until this game's walkers have been timed (`WalkPace`).
+const DETOUR_PERMILLE: u64 = 1_100;
+/// Walks shorter than this many tiles are not timed: turning and the last
+/// step dominate them.
+const PACE_MIN_TILES: u64 = 4;
+
+/// The pace of this game's walking gatherers: their walks to work and home,
+/// timed from the order to the arrival, over the straight line at their
+/// speed, in thousandths, as a running mean (one sample counts 1/16). It
+/// holds the detours, the waits for a route and the crowding of a busy
+/// game, so an unwatched trip takes what a watched one takes now. Not saved
+/// or hashed: a restored game starts from `DETOUR_PERMILLE`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WalkPace {
+    permille: u64,
+}
+
+impl WalkPace {
+    fn sample(&mut self, permille: u64) {
+        let permille = permille.clamp(900, 8_000);
+        self.permille = if self.permille == 0 {
+            permille
+        } else {
+            (self.permille * 15 + permille) / 16
+        };
+    }
+
+    pub(crate) fn permille(self) -> u64 {
+        if self.permille == 0 {
+            DETOUR_PERMILLE
+        } else {
+            self.permille
+        }
+    }
+}
 
 /// An unwatched gatherer's trips: when the next load is banked, and what
 /// it was started with, which any change ends.
@@ -69,10 +103,14 @@ impl GameWorld {
                 self.economy
                     .gatherers
                     .update_progress(&id, |task| task.remote = None);
-                let walked = (self.tick.0 + trip.period).saturating_sub(trip.due);
-                retime && self.start_trips(id, index, walked)
+                // Part of a trip already walked, or the way there to work
+                // still ahead of it (`start_trips`), carries over.
+                let now = self.tick.0;
+                let walked = (now + trip.period).saturating_sub(trip.due);
+                let ahead = trip.due.saturating_sub(now + trip.period);
+                retime && self.start_trips(id, index, walked, ahead)
             }
-            None => self.start_trips(id, index, 0),
+            None => self.start_trips(id, index, 0, 0),
         }
     }
 
@@ -165,8 +203,9 @@ impl GameWorld {
     /// The first trip of a villager or fishing ship that works a map
     /// resource, fish or a farm, unwatched, with no order and a finished
     /// drop-off for it; false when it does not qualify.
-    /// `walked`: ticks of a trip timed before, kept towards the first one.
-    fn start_trips(&mut self, id: EntityId, index: usize, walked: u64) -> bool {
+    /// `walked`: ticks of a trip timed before, kept towards the first one;
+    /// `ahead`: ticks of the way to work it had still to walk.
+    fn start_trips(&mut self, id: EntityId, index: usize, walked: u64, ahead: u64) -> bool {
         let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
@@ -201,13 +240,12 @@ impl GameWorld {
         let work = (u64::from(load) * threshold).div_ceil(rate);
         let tiles = super::super::dropoff::ring_distance(dropoff.footprint, task.tile).isqrt();
         let walk = 2 * self.office_walk_ticks(&unit, tiles);
-        let mut way_there = 0;
+        let mut way_there = ahead;
         if task.phase == GatherPhase::Approaching {
+            // To the work spot it holds (`office_approach`), else the site.
             let from = unit.position.tile_floor();
-            let tiles = from
-                .x
-                .abs_diff(task.tile.x)
-                .max(from.y.abs_diff(task.tile.y));
+            let to = task.work_position.map_or(task.tile, |at| at.tile_floor());
+            let tiles = from.x.abs_diff(to.x).max(from.y.abs_diff(to.y));
             way_there = self.office_walk_ticks(&unit, u64::from(tiles));
             let at_work = self.working_task(task);
             self.economy.gatherers.update_progress(&id, |task| {
@@ -232,11 +270,43 @@ impl GameWorld {
         true
     }
 
-    /// Ticks to walk `tiles` at `unit`'s speed, `DETOUR_PERCENT` of the line.
+    /// Ticks to walk `tiles` at `unit`'s speed, at this game's pace.
     fn office_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
+        self.straight_walk_ticks(unit, tiles * self.economy.walk_pace.permille())
+            .div_ceil(1_000)
+    }
+
+    /// Ticks to walk `tiles` in a straight line at `unit`'s speed.
+    fn straight_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
         let (subunits, ticks) = self.movement_speed(unit.kind, unit.player);
-        (tiles * FIXED_SUBUNITS_PER_TILE as u64 * DETOUR_PERCENT * ticks)
-            .div_ceil(100 * subunits.max(1))
+        (tiles * FIXED_SUBUNITS_PER_TILE as u64 * ticks).div_ceil(subunits.max(1))
+    }
+
+    /// A walk to work or home began: it is timed on arrival.
+    pub(super) fn start_walk_timer(&self, id: EntityId, task: &mut GatherTask) {
+        task.walk_started = self
+            .unit(id)
+            .map(|u| (self.tick.0, u.position.tile_floor()));
+    }
+
+    /// A walk to work or home arrived: its time joins this game's pace.
+    pub(super) fn time_walk(&mut self, index: usize, task: &mut GatherTask) {
+        let Some((started, from)) = task.walk_started.take() else {
+            return;
+        };
+        let unit = self.units[index].state;
+        let to = unit.position.tile_floor();
+        let (dx, dy) = (
+            u64::from(from.x.abs_diff(to.x)),
+            u64::from(from.y.abs_diff(to.y)),
+        );
+        let tiles = (dx * dx + dy * dy).isqrt();
+        if tiles < PACE_MIN_TILES {
+            return;
+        }
+        let straight = self.straight_walk_ticks(&unit, tiles).max(1);
+        let taken = self.tick.0.saturating_sub(started);
+        self.economy.walk_pace.sample(taken * 1_000 / straight);
     }
 
     /// The unit's index when office mode plays its walks: a villager or a
@@ -259,10 +329,25 @@ impl GameWorld {
         .then_some(index)
     }
 
+    /// Office mode: a villager sent across the land to another Steward stays
+    /// where it is when no person watches it or the place it would go.
+    pub(crate) fn office_keeps_walker(&self, id: EntityId, to: TileCoord) -> bool {
+        !self.vision.human_seats.is_empty()
+            && !self.economy.no_sleep
+            && !self.economy.no_trips
+            && !self.watched_tile(to)
+            && self
+                .unit(id)
+                .is_some_and(|u| !self.watched_tile(u.position.tile_floor()))
+    }
+
     /// B2b: an approach no person watches is not walked when its trips can
-    /// start: the unit stops where it stands, and its next visit starts them
-    /// (`start_trips`). False: it walks as a watched one does.
-    pub(super) fn office_approach(&mut self, id: EntityId, task: &GatherTask) -> bool {
+    /// start: the unit stops where it stands, holds a free work spot at the
+    /// site as `work_position` (the spot a walking worker would have taken,
+    /// so a crowded site parks no more workers than it has room for), and
+    /// its next visit starts the trips (`start_trips`). False: it walks as a
+    /// watched one does.
+    pub(super) fn office_approach(&mut self, id: EntityId, task: &mut GatherTask) -> bool {
         let Some(index) = self.office_walker(id, task) else {
             return false;
         };
@@ -283,8 +368,32 @@ impl GameWorld {
         {
             return false;
         }
+        let spot = if task.farm.is_some() {
+            aoe_core::WorldPosition::from_tile_center(task.tile).ok()
+        } else {
+            self.office_work_spot(index, task.tile)
+        };
+        let Some(spot) = spot else {
+            return false;
+        };
         self.park_for_trips(index);
+        task.work_position = Some(spot);
+        task.walk_started = None;
         true
+    }
+
+    /// A contact spot of the resource at `tile` that no worker holds or
+    /// stands on, as a walking worker's approach picks one.
+    fn office_work_spot(&self, index: usize, tile: TileCoord) -> Option<aoe_core::WorldPosition> {
+        let unit = self.units[index].state;
+        self.static_work_positions(unit.kind, tile)
+            .inner
+            .iter()
+            .copied()
+            .find(|&at| {
+                !self.destination_point_reserved(at, unit.id)
+                    && !self.position_occupied(index, at, true)
+            })
     }
 
     /// B2b: a load no person watches is banked where its carrier stands, which
@@ -298,6 +407,7 @@ impl GameWorld {
             .then_some(())?;
         self.units[index].state.carried = None;
         self.park_for_trips(index);
+        task.walk_started = None;
         task.failed_dropoffs.clear();
         task.return_target = None;
         if self.task_remaining(task).is_some_and(|left| left > 0) {
