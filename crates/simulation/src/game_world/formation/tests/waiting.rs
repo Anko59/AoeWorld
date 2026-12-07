@@ -171,8 +171,8 @@ fn a_member_far_behind_its_slot_is_set_on_it_while_the_group_rides() {
         "the unseen group never rode"
     );
     // A member left eight tiles behind its slot (a refused placement in a
-    // town): nobody watches, so the group rides on and the next placement
-    // sets the member on its slot (B3, #978).
+    // town): nobody watches, so the group rides on and the member rides
+    // along the path until it is back on its slot (B3, #978).
     w.formations.get_mut(&leader).unwrap().members[0].progress -= 8 * 1024;
     assert!(rides(&w), "a stranded member held the unseen group back");
     let behind = |w: &GameWorld| {
@@ -182,11 +182,11 @@ fn a_member_far_behind_its_slot_is_set_on_it_while_the_group_rides() {
     };
     assert!(behind(&w) > 6 * 1024);
     assert!(
-        (1..=64).any(|_| {
+        (1..=600).any(|_| {
             w.advance_movement();
             w.refill_route_budgets();
-            behind(&w) <= 6 * 1024
+            behind(&w) <= 1024
         }),
-        "the stranded member was never set on its slot"
+        "the stranded member never caught up"
     );
 }
