@@ -45,21 +45,7 @@ impl GameWorld {
                     || self.place_riding_group(leader, changed)
             });
             leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
-            let mut resting = Vec::new();
-            let mut indices = Vec::new();
-            let mut steering = Vec::new();
-            for (&leader, group) in &self.formations.active {
-                if group.settled || riding.binary_search(&leader).is_ok() {
-                    continue;
-                }
-                let start = indices.len();
-                if self.group_sits_out(leader, group, &mut indices) {
-                    resting.push((leader, start..indices.len()));
-                } else {
-                    indices.truncate(start);
-                    steering.push(leader);
-                }
-            }
+            let (resting, indices, steering) = self.groups_that_sit_out(&riding);
             let mut groups = std::mem::take(&mut self.formations.active);
             let mut steering = steering.into_iter().peekable();
             let mut jobs = groups
@@ -83,7 +69,7 @@ impl GameWorld {
             self.formations.active = groups;
             self.bank_resting_groups(resting, &indices);
         }
-        movers.retain(|&id| !self.park_unseen(id, true));
+        self.park_unseen_members(&mut movers);
         scratch.group_phase = true;
         {
             let _span = self

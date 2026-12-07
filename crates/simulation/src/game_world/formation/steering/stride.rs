@@ -18,6 +18,13 @@ pub(crate) const STRIDE: u64 = 4;
 pub(crate) const WAITING_STRIDE: u64 = 16;
 
 type RestCredit = ((UnitKind, PlayerId, bool), u64);
+/// Resting groups with their ranges of member indices, those indices, and
+/// the groups that steer (`groups_that_sit_out`).
+pub(super) type SittingGroups = (
+    Vec<(EntityId, std::ops::Range<usize>)>,
+    Vec<(usize, usize)>,
+    Vec<EntityId>,
+);
 
 impl GameWorld {
     /// Removes the movers that sit out this tick, or ride (`ride.rs`), and
@@ -167,7 +174,58 @@ impl GameWorld {
         self.sits_out(index) && self.bank_rest(index, id, as_member)
     }
 
+    /// Splits the unsettled groups that do not ride into those whose every
+    /// steered member sits out, with their member indices, and those that
+    /// steer. Each verdict only reads the world: decided on workers, then
+    /// gathered in leader order (a serial pass at 7 ms a tick, #978).
+    pub(super) fn groups_that_sit_out(&self, riding: &[EntityId]) -> SittingGroups {
+        let candidates = self
+            .formations
+            .active
+            .iter()
+            .filter(|(leader, group)| !group.settled && riding.binary_search(leader).is_err())
+            .collect::<Vec<_>>();
+        let verdicts =
+            crate::game_world::parallel::par_map_each(&candidates, |&(&leader, group)| {
+                let mut found = Vec::new();
+                self.group_sits_out(leader, group, &mut found)
+                    .then_some(found)
+            });
+        let (mut resting, mut indices, mut steering) = (Vec::new(), Vec::new(), Vec::new());
+        for (&(&leader, _), verdict) in candidates.iter().zip(verdicts) {
+            match verdict {
+                Some(found) => {
+                    let start = indices.len();
+                    indices.extend(found);
+                    resting.push((leader, start..indices.len()));
+                }
+                None => steering.push(leader),
+            }
+        }
+        (resting, indices, steering)
+    }
+
+    /// Removes the group members that sit out this tick and banks their
+    /// walk. Banking writes carries only, never what `sits_out` reads, so
+    /// every verdict is decided on workers first.
+    pub(super) fn park_unseen_members(&mut self, movers: &mut Vec<EntityId>) {
+        if self.vision.human_seats.is_empty() {
+            return;
+        }
+        let sits = crate::game_world::parallel::par_map_each(movers, |id| {
+            self.lookup
+                .get(id)
+                .is_some_and(|&index| self.sits_out(index))
+        });
+        let mut sits = sits.into_iter();
+        movers.retain(|&id| {
+            !(sits.next() == Some(true) && self.bank_rest(self.lookup[&id], id, true))
+        });
+    }
+
     /// Bank the groups that sit out, reusing their checked member indices.
+    /// Each group credits its own members on a worker; the carriers and
+    /// members of other groups are banked after, in leader order.
     pub(super) fn bank_resting_groups(
         &mut self,
         resting: Vec<(EntityId, std::ops::Range<usize>)>,
@@ -177,16 +235,29 @@ impl GameWorld {
             return;
         }
         let mut groups = std::mem::take(&mut self.formations.active);
-        let mut others = Vec::new();
-        let mut credits = Vec::new();
-        for (leader, range) in resting {
-            let Some(group) = groups.get_mut(&leader) else {
-                continue;
-            };
+        let mut resting = resting.into_iter().peekable();
+        let mut jobs = groups
+            .iter_mut()
+            .filter_map(|(id, group)| {
+                let (_, range) = resting.next_if(|(leader, _)| leader == id)?;
+                Some((*id, group, range, Vec::new()))
+            })
+            .collect::<Vec<_>>();
+        crate::game_world::parallel::par_each_mut(&mut jobs, |(leader, group, range, others)| {
             self.group_work.members(group.members.len() as u64);
-            credits.clear();
-            self.credit_rest(leader, group, &indices[range], &mut others, &mut credits);
-        }
+            let mut credits = Vec::new();
+            self.credit_rest(
+                *leader,
+                group,
+                &indices[range.clone()],
+                others,
+                &mut credits,
+            );
+        });
+        let others = jobs
+            .into_iter()
+            .flat_map(|(_, _, _, others)| others)
+            .collect::<Vec<_>>();
         self.formations.active = groups;
         for (index, id) in others {
             self.bank_rest(index, id, true);
