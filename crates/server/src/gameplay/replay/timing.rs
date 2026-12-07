@@ -300,6 +300,12 @@ impl aoe_map::NavigationProbe for Probe {
 impl aoe_simulation::PlanningProbe for Probe {
     fn begin(&self) {}
     fn end(&self) {}
+    /// As in a live game: per-unit spans cost two clock reads each, about
+    /// 15,000 a tick on the movement thread at 180k units (#978), and the
+    /// replay measured that overhead instead of the game.
+    fn fine_spans(&self) -> bool {
+        false
+    }
     fn movement_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
         Some(self.span(name))
     }
