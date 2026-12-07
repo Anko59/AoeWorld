@@ -271,7 +271,7 @@ impl GameWorld {
     }
 
     /// Ticks to walk `tiles` at `unit`'s speed, at this game's pace.
-    fn office_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
+    pub(crate) fn office_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
         self.straight_walk_ticks(unit, tiles * self.economy.walk_pace.permille())
             .div_ceil(1_000)
     }
@@ -329,8 +329,9 @@ impl GameWorld {
         .then_some(index)
     }
 
-    /// Office mode: a villager sent across the land to another Steward stays
-    /// where it is when no person watches it or the place it would go.
+    /// Office mode: a villager sent across the land to another Steward does
+    /// not walk when no person watches it or the place it would go; its walk
+    /// is timed instead (`steward/manager/transfer.rs`).
     pub(crate) fn office_keeps_walker(&self, id: EntityId, to: TileCoord) -> bool {
         !self.vision.human_seats.is_empty()
             && !self.economy.no_sleep

@@ -4,6 +4,7 @@ mod farming;
 mod kingdom;
 mod manager;
 mod movement;
+mod office;
 mod resources;
 mod settings;
 mod territory;
