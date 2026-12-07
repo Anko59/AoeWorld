@@ -111,3 +111,102 @@ fn a_view_over_the_work_site_alone_sends_its_parked_villagers_walking() {
         ids.len()
     );
 }
+
+/// Gold banked over 3,000 ticks by 30 villagers sent to a mine of six gold
+/// tiles 8 tiles from their Town Center, more than its edge has work spots
+/// for, and the most of them that worked it at once while parked.
+fn crowded_mine(watched: bool) -> (u32, usize) {
+    let mut w = crate::game_world::tests::far_orders::wide_world();
+    let player = PlayerId(0);
+    w.set_fog_disabled(true);
+    w.set_unwatched_trips(true);
+    w.place_town_center(player, TOWN).unwrap();
+    let tile = TileCoord::new(TOWN.x + 12, TOWN.y + 1);
+    let mut nodes = Vec::new();
+    if let Terrain::Map { generator, overlay } = &mut w.terrain {
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)] {
+            let at = TileCoord::new(tile.x + dx, tile.y + dy);
+            let node = ResourceNode::starting(at, ResourceKind::Gold).unwrap();
+            overlay.insert_starting_resource(generator, node).unwrap();
+            nodes.push(node);
+        }
+    }
+    w.prepare_navigation(&|| false).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    look(&mut w, if watched { TOWN } else { FAR });
+    let mut ids = Vec::new();
+    for n in 0..30 {
+        let at = TileCoord::new(TOWN.x + 4 + n % 5, TOWN.y - 6 + n / 5 * 2);
+        let id = w
+            .spawn_villager(player, WorldPosition::from_tile_center(at).unwrap())
+            .unwrap();
+        // Some refuse a full tile and stay idle, watched or not.
+        let _ = w.issue_gather(player, id, nodes[n as usize % nodes.len()].id);
+        ids.push(id);
+    }
+    let mut parked = 0;
+    for _ in 0..3_000 {
+        w.advance();
+        let now = ids
+            .iter()
+            .filter(|&&id| {
+                let unit = w.unit(id).unwrap();
+                unit.task == UnitTask::Gathering && !unit.moving && {
+                    let at = unit.position.tile_floor();
+                    at.x.abs_diff(tile.x).max(at.y.abs_diff(tile.y + 1)) > 3
+                }
+            })
+            .count();
+        parked = parked.max(now);
+    }
+    (w.player_economy(player).unwrap().stockpile.gold, parked)
+}
+
+/// A site holds the workers it has room for, parked or walking: the other
+/// villagers sent there do not bank its gold from where they stand.
+#[test]
+fn a_crowded_site_parks_no_more_workers_than_it_has_spots() {
+    let (watched, _) = crowded_mine(true);
+    let (unwatched, parked) = crowded_mine(false);
+    assert!(watched > 0);
+    assert!(parked < 30, "all {parked} villagers worked the mine parked");
+    let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
+    assert!(
+        gap.abs() <= 0.15,
+        "gold: unwatched {unwatched} against watched {watched} ({:+.1}%)",
+        gap * 100.0
+    );
+}
+
+/// A villager a Steward would send across the land to another Steward stays
+/// when no person sees it or where it would go (`office_keeps_walker`).
+#[test]
+fn a_walk_to_another_steward_is_kept_only_out_of_every_view() {
+    let (mut w, ids) = camp_world(8, false);
+    let far = TileCoord::new(TOWN.x + 300, TOWN.y);
+    assert!(w.office_keeps_walker(ids[0], far));
+    // A view at the destination: the villager walks into it.
+    look(&mut w, far);
+    assert!(!w.office_keeps_walker(ids[0], far));
+    // A view at the villager: it walks out of it.
+    look(&mut w, TOWN);
+    assert!(!w.office_keeps_walker(ids[0], far));
+    // No person in the game: everything plays as watched.
+    w.set_human_seats(&[]);
+    look(&mut w, FAR);
+    assert!(!w.office_keeps_walker(ids[0], far));
+}
+
+/// Watched woodcutters' walks time this game's pace, which unwatched trips
+/// then take: it holds what their walks really cost over the straight line.
+#[test]
+fn watched_walks_time_the_pace_of_unwatched_trips() {
+    let (mut w, _) = camp_world(16, true);
+    assert_eq!(w.economy.walk_pace.permille(), 1_100);
+    advance(&mut w, 3_000);
+    let pace = w.economy.walk_pace.permille();
+    assert!(
+        pace != 1_100 && (900..=4_000).contains(&pace),
+        "pace {pace} thousandths"
+    );
+}

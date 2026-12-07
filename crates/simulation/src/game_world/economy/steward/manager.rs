@@ -392,6 +392,11 @@ impl GameWorld {
             let Some((dest, center)) = self.steward_with_room(player, from, at, incoming) else {
                 break;
             };
+            // Office mode: no person sees either end, so it stays and works
+            // here, or idles, rather than walk across the land.
+            if self.office_keeps_walker(worker, center.tile_floor()) {
+                continue;
+            }
             budget.order(work);
             if !matches!(self.issue_move(worker, center), Ok(true)) {
                 continue;

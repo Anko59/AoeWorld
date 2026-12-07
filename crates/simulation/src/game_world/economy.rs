@@ -328,6 +328,9 @@ pub(crate) struct GatherTask {
     sleep: Option<gathering::GatherSleep>,
     /// The banked trips of a gatherer no person watches (`gathering::remote`).
     remote: Option<gathering::RemoteTrip>,
+    /// When and where its current walk to work or home began, to time it on
+    /// arrival (`gathering::remote::WalkPace`). Never hashed or saved.
+    walk_started: Option<(u64, TileCoord)>,
 }
 
 /// A villager assigned to a foundation.

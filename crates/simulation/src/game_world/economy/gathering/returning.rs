@@ -114,6 +114,7 @@ impl GameWorld {
                     );
                 }
                 if issued.is_ok() {
+                    self.start_walk_timer(id, task);
                     task.phase = GatherPhase::Returning;
                     task.dropoff = Some(building);
                     task.return_target = Some(tile);
@@ -307,10 +308,13 @@ impl GameWorld {
                 return self.replacement_resource(id, task);
             }
         }
-        task.work_position = self
-            .movement_order(id)
-            .map(|o| o.destination)
-            .or_else(|| self.unit(id).map(|u| u.position));
+        if !parked {
+            task.work_position = self
+                .movement_order(id)
+                .map(|o| o.destination)
+                .or_else(|| self.unit(id).map(|u| u.position));
+            self.start_walk_timer(id, task);
+        }
         task.phase = GatherPhase::Approaching;
         task.dropoff = None;
         task.return_target = None;

@@ -51,6 +51,7 @@ impl GatherTask {
             retry_tick: 0,
             sleep: None,
             remote: None,
+            walk_started: None,
         }
     }
 }
@@ -188,7 +189,8 @@ impl GameWorld {
             return Ok(());
         }
         let farm = task.farm;
-        if self.office_approach(id, &task) {
+        let parked = self.office_approach(id, &mut task);
+        if parked {
             // Not walked: its trips start where it stands (`remote.rs`).
         } else if task.farm.is_none() && task.animal.is_none() && task.fish.is_none() {
             if !self.admit_resource_approach(id, &mut task) {
@@ -197,10 +199,13 @@ impl GameWorld {
         } else {
             self.approach_resource(id, task.tile)?;
         }
-        task.work_position = self
-            .movement_order(id)
-            .map(|o| o.destination)
-            .or_else(|| self.unit(id).map(|u| u.position));
+        if !parked {
+            task.work_position = self
+                .movement_order(id)
+                .map(|o| o.destination)
+                .or_else(|| self.unit(id).map(|u| u.position));
+            self.start_walk_timer(id, &mut task);
+        }
         self.player_override(id);
         self.cancel_garrison_order(id);
         self.cancel_hunt(id);

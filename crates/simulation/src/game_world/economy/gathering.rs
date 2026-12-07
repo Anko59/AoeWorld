@@ -22,7 +22,7 @@ pub(crate) use jobs::{Gatherers, WorkTarget};
 pub(crate) use positions::WorkPositions;
 mod remote;
 mod replacement;
-pub(crate) use remote::RemoteTrip;
+pub(crate) use remote::{RemoteTrip, WalkPace};
 mod returning;
 mod sleep;
 pub(crate) use sleep::GatherSleep;
@@ -388,6 +388,7 @@ impl GameWorld {
             self.units[index].state.moving = false;
             self.units[index].state.planning = false;
             self.refresh_spacing_order(id);
+            self.time_walk(index, task);
             if let Some(load) = unit.carried
                 && self.record_worker_delivery(
                     unit.player,
@@ -410,6 +411,7 @@ impl GameWorld {
             return self.resume_resource(id, task);
         }
         if task.phase == GatherPhase::Approaching {
+            self.time_walk(index, task);
             task.approach_failures = 0;
             task.approach_backoff = 0;
             task.repick_backoff = 0;
