@@ -298,6 +298,19 @@ impl GameWorld {
         false
     }
 
+    /// What a gatherer at work shows it is doing.
+    fn working_task(&self, task: &GatherTask) -> UnitTask {
+        if task.fish.is_some() {
+            UnitTask::Fishing
+        } else if task.farm.is_some() {
+            UnitTask::Farming
+        } else if let Some(animal) = task.animal {
+            self.carcass_task(animal)
+        } else {
+            UnitTask::Gathering
+        }
+    }
+
     fn gather_step(
         &mut self,
         id: EntityId,
@@ -413,15 +426,7 @@ impl GameWorld {
         } else {
             self.units[index].state.face_tile(task.tile);
         }
-        self.units[index].state.task = if task.fish.is_some() {
-            UnitTask::Fishing
-        } else if task.farm.is_some() {
-            UnitTask::Farming
-        } else if let Some(animal) = task.animal {
-            self.carcass_task(animal)
-        } else {
-            UnitTask::Gathering
-        };
+        self.units[index].state.task = self.working_task(task);
         let Some(remaining) = self.task_remaining(task) else {
             return false;
         };
