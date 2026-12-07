@@ -87,7 +87,7 @@ pub struct Options {
     #[arg(long)]
     no_orders: bool,
     /// Play every run at once, each in its own process: all scenarios at all worker counts
-    /// (the pull request's way: about the time of the longest). Wall times then include the
+    /// (by hand: a pull request plays them in turn). Wall times then include the
     /// load of the others; the numbers of the game do not change.
     #[arg(long)]
     parallel: bool,

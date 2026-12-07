@@ -55,7 +55,7 @@ container sees. Any other package works too, down to a synthetic one.
 | `--hash-every` | hash the world every this many ticks | the scenario's (10) |
 | `--sample-every` | take the census every this many ticks | the scenario's (50) |
 | `--no-orders` | keep no order log: time the run as a live server runs | off |
-| `--parallel` | play every run at once, one process each (all scenarios at all worker counts): the pull request's way, about the time of the longest run | off |
+| `--parallel` | play every run at once, one process each (all scenarios at all worker counts): by hand only: a pull request plays them in turn, as the late stage's games do not fit 4 GiB together (#1408) | off |
 | `--out` | the JSON report | `.cache/game-score/game-score.json` |
 | `--survey-chokes`, `--survey-at x,y` | survey the map for chokes instead of playing it (written to `chokes.txt` beside `--out`), and measure the neck at a tile in full | off |
 

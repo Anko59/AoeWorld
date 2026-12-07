@@ -186,3 +186,10 @@ fn a_stage_is_counted_by_phase_when_the_description_or_the_daily_run_asks() {
     };
     assert_ne!(staged(true).keyed_map(), staged(false).keyed_map());
 }
+
+#[test]
+fn only_the_late_stage_gets_its_longer_deadline() {
+    let flags = |scenario: &str| vec!["--scenario".to_owned(), scenario.to_owned()];
+    assert_eq!(deadline(&flags("stage-late")), LATE_DEADLINE);
+    assert_eq!(deadline(&flags("stage-early")), PLAY_DEADLINE);
+}
