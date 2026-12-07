@@ -20,12 +20,15 @@ fn builder_limit(building: &crate::GameBuilding, starting_village: bool) -> usiz
 }
 
 /// Failed job searches for one idle villager: each retry waits twice as long
-/// (one to 32 visits). A different offer makes the villager eligible sooner.
+/// (one to 32 visits). A different offer makes the villager eligible sooner,
+/// but no sooner than one full visit after its last search.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Unemployed {
     pub(super) tries: u8,
     pub(super) retry_at: u64,
     pub(super) offer: u64,
+    /// The tick of the last search that found nothing.
+    pub(super) tried_at: u64,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -83,6 +83,7 @@ impl GameWorld {
         let mut unemployed = Vec::new();
         let now = self.tick.0;
         let period = self.config.ticks(STEWARD_RULES.period_ticks);
+        let full_visit = self.config.ticks(STEWARD_RULES.full_visit_ticks);
         if let Some(home) = self.economy.steward_homes.get_mut(&id) {
             let units = &self.units;
             let lookup = &self.lookup;
@@ -104,10 +105,14 @@ impl GameWorld {
             }
             // Retry even if the recorded offer is unchanged: a route or
             // work spot can clear without a change to the domain's offers.
+            // A changed offer is tried at most once per full visit: in a
+            // large economy it changes on nearly every turn (#978).
             if self.economy.steward_homes[&id]
                 .unemployed
                 .get(&worker)
-                .is_some_and(|u| u.retry_at > now && u.offer == offer)
+                .is_some_and(|u| {
+                    u.retry_at > now && (u.offer == offer || now < u.tried_at + full_visit)
+                })
             {
                 continue;
             }
@@ -133,6 +138,7 @@ impl GameWorld {
                     entry.tries = entry.tries.saturating_add(1);
                     entry.retry_at = now + (period << (entry.tries - 1).min(5));
                     entry.offer = offer;
+                    entry.tried_at = now;
                 }
                 // The search ran and found no work for this villager here.
                 unemployed.push(worker);
