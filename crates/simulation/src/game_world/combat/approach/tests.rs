@@ -64,3 +64,76 @@ fn contact_probe_keeps_its_route_until_the_next_blow_is_ready() {
     assert_eq!(result.target, distant);
     assert_eq!(w.combat.stats.targeting_scanned, 0);
 }
+
+#[test]
+fn a_sealed_far_answer_is_kept_until_its_ground_or_tile_changes() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    w.set_fog_disabled(true);
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    // A closed ring 20 tiles round (100, 100): more ground inside than one
+    // local search reaches, and no tile inside within an archer's range.
+    for d in -20..=20 {
+        for tile in [(d, -20), (d, 20), (-20, d), (20, d)] {
+            w.economy
+                .blocked_tiles
+                .insert(TileCoord::new(100 + tile.0, 100 + tile.1));
+        }
+    }
+    let archer = w
+        .spawn_kind(PlayerId(0), UnitKind::Archer, at(118, 100))
+        .unwrap();
+    let target = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(127, 100))
+        .unwrap();
+    let goal = w.attack_goal(target, PlayerId(0)).unwrap();
+    let search = w.attack_search(archer, &goal).unwrap();
+    assert!(search.far);
+    assert!(search.sealed.is_some(), "the search met no tile in range");
+    assert!(w.sealed_answer(archer, &goal).is_some());
+    // Another target tile is another question.
+    let other = Goal::Unit(at(127, 101), 0);
+    assert!(w.sealed_answer(archer, &other).is_none());
+    // A change far off keeps the answer; a gap in the ring ends it.
+    w.collision_opened(TileRect::new(
+        TileCoord::new(300, 300),
+        TileCoord::new(301, 301),
+    ));
+    assert!(w.sealed_answer(archer, &goal).is_some());
+    w.economy.blocked_tiles.remove(&TileCoord::new(120, 100));
+    w.collision_opened(TileRect::new(
+        TileCoord::new(120, 100),
+        TileCoord::new(121, 101),
+    ));
+    assert!(w.sealed_answer(archer, &goal).is_none());
+    let open = w.attack_search(archer, &goal).unwrap();
+    assert!(open.sealed.is_none() && !open.far && open.destination.is_some());
+    assert!(
+        w.combat.sealed.is_empty(),
+        "an open answer ends the sealed one"
+    );
+}
+
+#[test]
+fn a_sealed_answer_ends_when_the_attacker_leaves_its_tile() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    for d in -20..=20 {
+        for tile in [(d, -20), (d, 20), (-20, d), (20, d)] {
+            w.economy
+                .blocked_tiles
+                .insert(TileCoord::new(100 + tile.0, 100 + tile.1));
+        }
+    }
+    let archer = w
+        .spawn_kind(PlayerId(0), UnitKind::Archer, at(118, 100))
+        .unwrap();
+    let goal = Goal::Unit(at(127, 100), 0);
+    assert!(w.attack_search(archer, &goal).unwrap().sealed.is_some());
+    let index = w.lookup[&archer];
+    w.units[index].state.position = at(117, 100);
+    assert!(w.sealed_answer(archer, &goal).is_none());
+}

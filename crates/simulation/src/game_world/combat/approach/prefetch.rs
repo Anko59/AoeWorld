@@ -86,6 +86,6 @@ impl GameWorld {
         {
             return None;
         }
-        Some(goal)
+        self.sealed_answer(id, &goal).is_none().then_some(goal)
     }
 }

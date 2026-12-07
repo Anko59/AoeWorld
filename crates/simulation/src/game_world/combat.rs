@@ -155,6 +155,10 @@ pub(crate) struct Combat {
     /// state, consumed in attacker order and always empty between ticks:
     /// their goal and the outcome.
     pub(crate) prefetched: BTreeMap<EntityId, (tick::Goal, approach::AttackSearch)>,
+    /// Collision ground changes, for the answers sealed searches keep.
+    pub(crate) ground: approach::GroundChanges,
+    /// Each attacker's last sealed search: its target tile and its answer.
+    pub(crate) sealed: BTreeMap<EntityId, (TileCoord, approach::AttackSearch)>,
     /// Approaches deferred by a crowd since the world began.
     #[cfg(test)]
     pub(crate) waits: u64,
