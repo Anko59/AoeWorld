@@ -23,54 +23,52 @@ impl GameWorld {
     ) {
         // Each managed worker contributes at most one Farm. Retain a reseeding
         // builder's association too, so its search survives the rebuild.
-        let associations: Vec<_> = self.economy.steward_homes[&s.steward]
-            .workers
+        let dropoffs: Vec<_> = s
+            .buildings
             .iter()
-            .filter_map(|worker| {
-                let (farm, gathering) = match self.economy.gatherers.get(worker) {
-                    Some(task) => (task.farm?, true),
-                    None => (self.economy.builders.get(worker)?.building, false),
-                };
-                let building = self.building(farm)?;
-                if building.kind != BuildingKind::Farm
-                    || self.steward_controller(*worker) != Some(s.steward)
-                    || !s.home.covers(building.footprint, 0)
-                {
-                    return None;
-                }
-                Some((
-                    farm,
-                    *worker,
-                    TileCoord::new(building.footprint.min.x + 1, building.footprint.min.y + 1),
-                    gathering
-                        && building.is_complete()
-                        && self.unit(*worker).is_some_and(|u| u.carried.is_none()),
-                ))
+            .filter(|b| {
+                b.is_complete() && matches!(b.kind, BuildingKind::Mill | BuildingKind::TownCenter)
             })
+            .map(|b| b.footprint)
             .collect();
-        let dropoffs: Vec<_> = if associations.is_empty() {
-            Vec::new()
-        } else {
-            s.buildings
-                .iter()
-                .filter(|b| {
-                    b.is_complete()
-                        && matches!(b.kind, BuildingKind::Mill | BuildingKind::TownCenter)
-                })
-                .map(|b| b.footprint)
-                .collect()
-        };
+        // Cheap tests first: kind, place and the drop-off distance on the
+        // stored Farm, then the controller (a walking-zone lookup), then the
+        // projection for completion. A Farm near a drop-off needs no repair.
         let mut retained = BTreeSet::new();
         let mut targets = Vec::new();
-        for (farm, worker, near, can_repair) in associations {
-            if dropoffs.iter().any(|&rect| {
-                super::super::dropoff::ring_distance(rect, near) <= FARM_DROPOFF_DISTANCE_SQUARED
-            }) {
+        for worker in &self.economy.steward_homes[&s.steward].workers {
+            let (farm, gathering) = match self.economy.gatherers.get(worker) {
+                Some(task) => match task.farm {
+                    Some(farm) => (farm, true),
+                    None => continue,
+                },
+                None => match self.economy.builders.get(worker) {
+                    Some(task) => (task.building, false),
+                    None => continue,
+                },
+            };
+            let Some(stored) = self.economy.buildings.get(&farm) else {
+                continue;
+            };
+            if stored.kind != BuildingKind::Farm || !s.home.covers(stored.footprint, 0) {
                 continue;
             }
+            let near = TileCoord::new(stored.footprint.min.x + 1, stored.footprint.min.y + 1);
+            if dropoffs.iter().any(|&rect| {
+                super::super::dropoff::ring_distance(rect, near) <= FARM_DROPOFF_DISTANCE_SQUARED
+            }) || self.steward_controller(*worker) != Some(s.steward)
+            {
+                continue;
+            }
+            let Some(building) = self.building(farm) else {
+                continue;
+            };
             retained.insert(farm);
-            if can_repair {
-                targets.push((farm, worker, near));
+            if gathering
+                && building.is_complete()
+                && self.unit(*worker).is_some_and(|u| u.carried.is_none())
+            {
+                targets.push((farm, *worker, near));
             }
         }
         s.home
