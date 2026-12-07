@@ -53,6 +53,8 @@ impl GameWorld {
             elevation: true,
             weapon: Some(Weapon::Unit(kind, researched)),
             area_hundredths: None,
+            blows: 1,
+            held: false,
         };
         let source = (p.attacker, p.player);
         let primary_radius = i64::from(FIXED_SUBUNITS_PER_TILE) / 2;
