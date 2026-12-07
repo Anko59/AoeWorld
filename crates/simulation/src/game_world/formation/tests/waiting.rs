@@ -140,7 +140,7 @@ fn an_unseen_group_still_forming_rides_on_its_blended_slots() {
 }
 
 #[test]
-fn a_member_far_behind_its_slot_keeps_the_group_steering() {
+fn a_member_far_behind_its_slot_is_set_on_it_while_the_group_rides() {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
     let at = |x, y| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, y)).unwrap();
     let ids = (0..6)
@@ -171,11 +171,22 @@ fn a_member_far_behind_its_slot_keeps_the_group_steering() {
         "the unseen group never rode"
     );
     // A member left eight tiles behind its slot (a refused placement in a
-    // town): the group steers until it has caught up.
+    // town): nobody watches, so the group rides on and the member rides
+    // along the path until it is back on its slot (B3, #978).
     w.formations.get_mut(&leader).unwrap().members[0].progress -= 8 * 1024;
-    assert!(!rides(&w), "a stranded member let the group ride on");
-    let refusals = |w: &GameWorld| w.group_ride_refusals().collect::<BTreeMap<_, _>>();
-    let before = refusals(&w)["lagging"];
-    w.advance_formations(&mut Vec::new(), &mut Default::default());
-    assert_eq!(refusals(&w)["lagging"], before + 1);
+    assert!(rides(&w), "a stranded member held the unseen group back");
+    let behind = |w: &GameWorld| {
+        let group = &w.formations[&leader];
+        let member = &group.members[0];
+        group.progress + i64::from(group.slot_offset(member).y) - member.progress
+    };
+    assert!(behind(&w) > 6 * 1024);
+    assert!(
+        (1..=600).any(|_| {
+            w.advance_movement();
+            w.refill_route_budgets();
+            behind(&w) <= 1024
+        }),
+        "the stranded member never caught up"
+    );
 }
