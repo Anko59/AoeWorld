@@ -1,4 +1,5 @@
 mod idle;
+mod transfer;
 
 use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
@@ -45,6 +46,7 @@ impl GameWorld {
         drop(span);
         let span = self.steward_span("steward_members");
         self.steward_track_members();
+        self.advance_office_transfers(changed);
         drop(span);
         let mut work = StewardWork::default();
         let due = self
@@ -81,6 +83,7 @@ impl GameWorld {
                             u.hp == 0
                                 || (!u.moving
                                     && !u.planning
+                                    && !self.office_transfer_held(u.id)
                                     && !self.economy.steward_homes[dest].owns(u.position))
                         }))
             })
@@ -368,69 +371,6 @@ impl GameWorld {
             return StewardWait::Full;
         }
         wait
-    }
-    /// Moves villagers to the nearest other active Steward of the same player
-    /// that has room (including reservations for travelling arrivals). A worker that
-    /// cannot be sent stays where it is.
-    fn steward_send_away(
-        &mut self,
-        from: EntityId,
-        workers: &[EntityId],
-        budget: &mut Budget,
-        work: &mut StewardWork,
-        incoming: &mut BTreeMap<EntityId, usize>,
-        changed: &mut Vec<EntityId>,
-    ) -> Vec<EntityId> {
-        let mut sent = Vec::new();
-        let Some(player) = self.economy.steward_homes.get(&from).map(|h| h.player) else {
-            return sent;
-        };
-        for &worker in workers {
-            let Some(at) = self.unit(worker).map(|u| u.position) else {
-                continue;
-            };
-            let Some((dest, center)) = self.steward_with_room(player, from, at, incoming) else {
-                break;
-            };
-            // Office mode: no person sees either end, so it stays and works
-            // here, or idles, rather than walk across the land.
-            if self.office_keeps_walker(worker, center.tile_floor()) {
-                continue;
-            }
-            budget.order(work);
-            if !matches!(self.issue_move(worker, center), Ok(true)) {
-                continue;
-            }
-            self.release_steward_worker(worker);
-            // Manual: the source domain must not re-adopt it while it walks there.
-            self.economy.stewards.manual.insert(worker);
-            self.economy.stewards.transfers.insert(worker, dest);
-            *incoming.entry(dest).or_default() += 1;
-            changed.push(worker);
-            sent.push(worker);
-        }
-        sent
-    }
-    fn steward_with_room(
-        &self,
-        player: PlayerId,
-        from: EntityId,
-        at: WorldPosition,
-        incoming: &BTreeMap<EntityId, usize>,
-    ) -> Option<(EntityId, WorldPosition)> {
-        self.economy
-            .stewards
-            .by_player
-            .get(&player)?
-            .iter()
-            .filter(|(id, _)| **id != from)
-            .filter_map(|(id, center)| {
-                let home = self.economy.steward_homes.get(id)?;
-                let load = home.workers.len() + incoming.get(id).copied().unwrap_or(0);
-                (load < home.cap()).then_some((dist2(*center, at), *id, *center))
-            })
-            .min_by_key(|(d, id, _)| (*d, *id))
-            .map(|(_, id, center)| (id, arrival_point(center, at)))
     }
     fn steward_reseeds(&mut self, s: &Snapshot, budget: &mut Budget, work: &mut StewardWork) {
         if !s.units.iter().any(|u| {

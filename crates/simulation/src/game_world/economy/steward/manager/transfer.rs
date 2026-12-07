@@ -1,0 +1,178 @@
+//! Steward transfers: villagers above a domain's cap, or with no work in it,
+//! go to the nearest other domain with room. Office mode (#1370 B2b): when no
+//! person sees the villager or where it goes, the walk is not walked. The
+//! villager is held where it stands for the time the walk takes at this
+//! game's measured pace (`WalkPace`), then set down beside the destination,
+//! whose Steward adopts it on arrival and hands it work through the parked
+//! path. A view over either end at any moment sends it walking from where it
+//! stands; so does a set-down with no clear spot.
+use super::*;
+use aoe_core::ChunkCoord;
+
+/// Rings of tiles around the arrival point searched for a clear spot.
+const SET_DOWN_RINGS: i32 = 4;
+
+impl GameWorld {
+    /// Moves villagers to the nearest other active Steward of the same player
+    /// that has room (including reservations for travelling arrivals). A worker that
+    /// cannot be sent stays where it is.
+    pub(super) fn steward_send_away(
+        &mut self,
+        from: EntityId,
+        workers: &[EntityId],
+        budget: &mut Budget,
+        work: &mut StewardWork,
+        incoming: &mut BTreeMap<EntityId, usize>,
+        changed: &mut Vec<EntityId>,
+    ) -> Vec<EntityId> {
+        let mut sent = Vec::new();
+        let Some(player) = self.economy.steward_homes.get(&from).map(|h| h.player) else {
+            return sent;
+        };
+        for &worker in workers {
+            let Some(at) = self.unit(worker).map(|u| u.position) else {
+                continue;
+            };
+            let Some((dest, center)) = self.steward_with_room(player, from, at, incoming) else {
+                break;
+            };
+            budget.order(work);
+            // Office mode: no person sees either end, so the walk is timed,
+            // not walked (`advance_office_transfers`).
+            if self.office_keeps_walker(worker, center.tile_floor()) {
+                self.hold_office_transfer(worker, center);
+            } else if !matches!(self.issue_move(worker, center), Ok(true)) {
+                continue;
+            }
+            self.release_steward_worker(worker);
+            // Manual: the source domain must not re-adopt it while it walks there.
+            self.economy.stewards.manual.insert(worker);
+            self.economy.stewards.transfers.insert(worker, dest);
+            *incoming.entry(dest).or_default() += 1;
+            changed.push(worker);
+            sent.push(worker);
+        }
+        sent
+    }
+    fn steward_with_room(
+        &self,
+        player: PlayerId,
+        from: EntityId,
+        at: WorldPosition,
+        incoming: &BTreeMap<EntityId, usize>,
+    ) -> Option<(EntityId, WorldPosition)> {
+        self.economy
+            .stewards
+            .by_player
+            .get(&player)?
+            .iter()
+            .filter(|(id, _)| **id != from)
+            .filter_map(|(id, center)| {
+                let home = self.economy.steward_homes.get(id)?;
+                let load = home.workers.len() + incoming.get(id).copied().unwrap_or(0);
+                (load < home.cap()).then_some((dist2(*center, at), *id, *center))
+            })
+            .min_by_key(|(d, id, _)| (*d, *id))
+            .map(|(_, id, center)| (id, arrival_point(center, at)))
+    }
+
+    /// Whether `id` is on a transfer held by office mode.
+    pub(in crate::game_world::economy::steward) fn office_transfer_held(
+        &self,
+        id: EntityId,
+    ) -> bool {
+        self.economy.stewards.office_transfers.contains_key(&id)
+    }
+
+    /// Stops `worker` where it stands and times its walk to `to`.
+    fn hold_office_transfer(&mut self, worker: EntityId, to: WorldPosition) {
+        let Some(&index) = self.lookup.get(&worker) else {
+            return;
+        };
+        self.stop_unit_orders(index);
+        let unit = self.units[index].state;
+        let (from, at) = (unit.position.tile_floor(), to.tile_floor());
+        let (dx, dy) = (
+            u64::from(from.x.abs_diff(at.x)),
+            u64::from(from.y.abs_diff(at.y)),
+        );
+        let due = self.tick.0 + self.office_walk_ticks(&unit, (dx * dx + dy * dy).isqrt());
+        self.units[index].state.task = crate::UnitTask::Moving;
+        self.economy
+            .stewards
+            .office_transfers
+            .insert(worker, (due, to));
+    }
+
+    /// Held transfers whose time is up are set down beside their destination;
+    /// one a person now sees, at either end, walks from where it stands. One
+    /// that lost its transfer, its life or got an order is let go.
+    pub(super) fn advance_office_transfers(&mut self, changed: &mut Vec<EntityId>) {
+        if self.economy.stewards.office_transfers.is_empty() {
+            return;
+        }
+        let now = self.tick.0;
+        let held: Vec<_> = self
+            .economy
+            .stewards
+            .office_transfers
+            .iter()
+            .map(|(&id, &(due, to))| (id, due, to))
+            .collect();
+        for (id, due, to) in held {
+            let index = self.lookup.get(&id).copied();
+            let gone = index
+                .is_none_or(|i| self.units[i].state.hp == 0 || self.units[i].order.is_some())
+                || !self.economy.stewards.transfers.contains_key(&id);
+            let seen = !gone && !self.office_keeps_walker(id, to.tile_floor());
+            if !gone && !seen && now < due {
+                continue;
+            }
+            self.economy.stewards.office_transfers.remove(&id);
+            let Some(index) = index.filter(|_| !gone) else {
+                continue;
+            };
+            if seen || !self.office_set_down(index, to) {
+                let _ = self.issue_move(id, to);
+            }
+            changed.push(id);
+        }
+    }
+
+    /// Sets the unit at `index` down on the first clear spot at or around
+    /// `at`, as a riding group's members are placed on arrival: its position,
+    /// spatial index, chunk bucket and vision follow. False: no clear spot.
+    fn office_set_down(&mut self, index: usize, at: WorldPosition) -> bool {
+        let kind = self.units[index].state.kind;
+        let tile = FIXED_SUBUNITS_PER_TILE;
+        let spot = (0..=SET_DOWN_RINGS)
+            .flat_map(|r| {
+                (-r..=r).flat_map(move |dy| {
+                    (-r..=r)
+                        .filter(move |dx| dx.abs().max(dy.abs()) == r)
+                        .map(move |dx| WorldPosition::new(at.x + dx * tile, at.y + dy * tile))
+                })
+            })
+            .find(|&p| {
+                self.body_position_clear(kind, p) && !self.position_occupied(index, p, true)
+            });
+        let Some(spot) = spot else {
+            return false;
+        };
+        let previous = self.units[index].state.position.tile_floor();
+        let stored = &mut self.units[index];
+        stored.state.previous_position = spot;
+        stored.state.position = spot;
+        stored.state.task = crate::UnitTask::Idle;
+        let after = stored.state;
+        self.track_unit_step(after.id, previous, &after);
+        let bucket = ChunkCoord::from_position(spot);
+        if self.units[index].bucket != bucket {
+            self.move_bucket(index, bucket);
+        }
+        if previous != spot.tile_floor() {
+            self.update_unit_vision(after.id);
+        }
+        true
+    }
+}

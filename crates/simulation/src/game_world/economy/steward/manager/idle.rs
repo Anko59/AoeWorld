@@ -16,8 +16,9 @@ impl GameWorld {
             .transfers
             .iter()
             .filter(|(worker, _)| {
-                self.unit(**worker)
-                    .is_none_or(|u| u.hp == 0 || (!u.moving && !u.planning))
+                self.unit(**worker).is_none_or(|u| {
+                    u.hp == 0 || (!u.moving && !u.planning && !self.office_transfer_held(u.id))
+                })
             })
             .map(|(_, dest)| *dest)
             .collect()

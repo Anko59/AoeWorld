@@ -178,8 +178,8 @@ fn a_crowded_site_parks_no_more_workers_than_it_has_spots() {
     );
 }
 
-/// A villager a Steward would send across the land to another Steward stays
-/// when no person sees it or where it would go (`office_keeps_walker`).
+/// A villager a Steward would send across the land to another Steward does
+/// not walk when no person sees it or where it would go (`office_keeps_walker`).
 #[test]
 fn a_walk_to_another_steward_is_kept_only_out_of_every_view() {
     let (mut w, ids) = camp_world(8, false);

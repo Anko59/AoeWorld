@@ -102,7 +102,10 @@ pub(crate) struct Manager {
     /// Live units bound this set; snapshots remove idle entries, deaths remove directly.
     pub(super) manual: BTreeSet<EntityId>,
     /// Worker -> destination until an automatic arrival is adopted or cancelled.
-    pub(super) transfers: BTreeMap<EntityId, EntityId>,
+    pub(crate) transfers: BTreeMap<EntityId, EntityId>,
+    /// Office mode: transfers no person sees, held where the villager stands
+    /// until their walk time is up (`manager/transfer.rs`). Not saved.
+    pub(crate) office_transfers: BTreeMap<EntityId, (u64, aoe_core::WorldPosition)>,
     /// Villagers sent to another domain for want of work, until they work.
     pub(super) relocated: BTreeSet<EntityId>,
     /// Only set during an authoritative advance; never across an API boundary.
