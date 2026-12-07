@@ -21,7 +21,7 @@ impl Real {
         workers: "1,4",
         shared_target: false,
     };
-    /// A runner of four cores that plays every run at once.
+    /// A runner of four cores that plays one run at a time.
     pub const CI: Self = Self {
         workers: "1,4",
         shared_target: true,
@@ -93,15 +93,13 @@ fn map_flags(run: &Run, binary: &Path) -> Vec<String> {
     flags
 }
 
-/// The flags of the branch's run: every scenario at every count, all at once. The numbers of the
-/// game do not depend on the count: two different counts are the determinism check.
+/// The flags of the branch's run: every scenario at every count, one child after the other. The
+/// numbers of the game do not depend on the count: two different counts are the determinism check.
+/// Not `--parallel`: the late stage's children each peak at about 1.8 GiB, and two of them with
+/// the harness do not fit the job's 4 GiB cap (#1408).
 pub(super) fn branch_flags(run: &Run, binary: &Path, out: &Path, workers: &str) -> Vec<String> {
     let mut flags = map_flags(run, binary);
-    flags.extend([
-        "--workers".to_owned(),
-        workers.to_owned(),
-        "--parallel".to_owned(),
-    ]);
+    flags.extend(["--workers".to_owned(), workers.to_owned()]);
     if let Some(stage) = &run.stage {
         flags.extend(["--scenario".to_owned(), stage.scenario.clone()]);
     }
@@ -123,7 +121,7 @@ fn scratch(run: &Run, name: &str) -> Result<std::path::PathBuf, BoxError> {
 }
 
 impl Runner for Real {
-    /// Release-builds this checkout, then plays every scenario at every worker count at once.
+    /// Release-builds this checkout, then plays every scenario at every worker count in turn.
     fn play_branch(&self, run: &Run) -> Result<BranchPlayed, BoxError> {
         let directory = scratch(run, "branch")?;
         let target = launch::target(&run.root);

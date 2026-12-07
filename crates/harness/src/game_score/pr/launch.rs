@@ -10,8 +10,10 @@ use std::{
 
 /// A cold release build of the harness in a container with four jobs.
 pub(super) const BUILD_DEADLINE: Duration = Duration::from_secs(45 * 60);
-/// Four runs of about a minute each, played at once, with room for a loaded machine.
-pub(super) const PLAY_DEADLINE: Duration = Duration::from_secs(20 * 60);
+/// The branch's runs one after the other: the late stage plays about 1,000 s at one worker and
+/// 770 s at four (12-07), with room for a loaded machine. A single game of the merge base is far
+/// below it.
+pub(super) const PLAY_DEADLINE: Duration = Duration::from_secs(45 * 60);
 /// What the plays under Valgrind add when the flags ask for counted instructions: each scenario
 /// is played once more at about seven times its pace up to its last slice, twice on a push.
 pub(super) const COUNT_DEADLINE: Duration = Duration::from_secs(40 * 60);

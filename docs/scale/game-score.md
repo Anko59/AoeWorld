@@ -293,7 +293,7 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    or one of the rule's inputs, or the harness's `game_score` and `perf_comment` modules. A push to
    `dev` always runs it, and leaves its numbers as the reference for pull requests (below).
 2. **The stages and their map.** Since #1109 step 6 the job is three `game-stage` jobs, one per
-   stage of the nightly benchmark game, 60 minutes at most each, 120 when counted by phase (otherwise only the early stage counts
+   stage of the nightly benchmark game, 60 minutes at most each (the late stage 150), 120 when counted by phase (otherwise only the early stage counts
    instructions), then `game-score`, which joins their sections into the comment (`make game-score-join`, [stages](benchmark-stages.md#pull-requests)).
    A stage job restores the newest `benchmark-stages-…` entry of the Actions cache: the stage lists
    and the map of their place, stored by `benchmark-nightly.yml`; nothing derived from the geodata
@@ -302,7 +302,7 @@ make game-score-pr          # by hand: the same table, played on this machine (n
    `make game-map` and `make game-score` play them by hand.
 3. **The branch.** Its stage's scenario (by hand: every scenario of the set) at 1 and 4 workers (the determinism check: two different
    counts; `Real::CI` in `crates/harness/src/game_score/pr/real.rs`), every run in a process of its own
-   and all at once (`--parallel`), by the release binary the job built (`make game-score-ci`). The
+   one after the other (not `--parallel`: the late stage's children peak at about 1.8 GiB each, #1408), by the release binary the job built (`make game-score-ci`). The
    commit is the one the runner checks out: for a pull request, GitHub's merge of the branch into
    its base.
 4. **The merge base, without paying for it every time.** The `service` numbers are a function of the
