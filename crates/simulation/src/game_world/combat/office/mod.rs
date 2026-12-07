@@ -27,6 +27,9 @@ mod tests;
 /// Side of the square places a battle is keyed by, in tiles.
 const PLACE_TILES: i32 = 16;
 
+/// Tiles around a group within which an enemy is met (`hold_group_clash`).
+const CLASH_TILES: i32 = 8;
+
 /// Reference ticks between two rounds of a held battle: one reference second.
 pub(crate) const ROUND_TICKS: u64 = 20;
 
@@ -45,6 +48,8 @@ pub(crate) struct Held {
     pub(crate) dissolved: u64,
     /// Blows dealt by held battles since the world began; diagnostics only.
     pub(crate) blows: u64,
+    /// Groups held through `hold_group_clash`; diagnostics only.
+    pub(crate) group_clashes: u64,
 }
 
 impl Held {
@@ -221,6 +226,37 @@ impl GameWorld {
             }
         }
         true
+    }
+
+    /// An unwatched attack-moving group that has met an enemy: its members
+    /// and the hostile units within `CLASH_TILES` of them fight as a held
+    /// battle (called where a group's ride is refused for an enemy). False,
+    /// changing nothing, when no enemy is that close or the clash cannot be
+    /// held; the group then steers and fights unit by unit.
+    pub(crate) fn hold_group_clash(&mut self, members: &[EntityId]) -> bool {
+        let Some(first) = members.first().and_then(|&id| self.unit(id)) else {
+            return false;
+        };
+        let at = first.position.tile_floor();
+        let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
+        for unit in members.iter().filter_map(|&id| self.unit(id)) {
+            let tile = unit.position.tile_floor();
+            bounds = union(bounds, TileRect::from_xywh(tile.x, tile.y, 1, 1));
+        }
+        let near = TileRect::new(
+            TileCoord::new(bounds.min.x - CLASH_TILES, bounds.min.y - CLASH_TILES),
+            TileCoord::new(bounds.max.x + CLASH_TILES, bounds.max.y + CLASH_TILES),
+        );
+        let enemies: Vec<EntityId> = self
+            .query(near)
+            .0
+            .into_iter()
+            .filter(|u| u.hp > 0 && self.is_enemy(first.player, u.player))
+            .map(|u| u.id)
+            .collect();
+        let held = !enemies.is_empty() && self.hold_clash(members, &enemies);
+        self.combat.held.group_clashes += u64::from(held);
+        held
     }
 
     /// Alive on land or water, not carried, not a human's, not watched.

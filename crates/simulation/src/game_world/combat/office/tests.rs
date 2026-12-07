@@ -214,3 +214,72 @@ fn held_battles_are_deterministic() {
     let run = || fight(MIXED, false);
     assert_eq!(run(), run());
 }
+
+/// An attack-moving column of player 0 marching into idle defenders of player 1:
+/// losses of each side, ticks until one is gone, and battles folded.
+fn march(watched: bool) -> ([usize; 2], u32, u64) {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(3)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let column: Vec<_> = (0..12)
+        .map(|n| {
+            world
+                .spawn_kind(
+                    PlayerId(0),
+                    UnitKind::ManAtArms,
+                    at(40 + n % 3, 96 + n / 3 * 2),
+                )
+                .unwrap()
+        })
+        .collect();
+    let guard: Vec<_> = (0..10)
+        .map(|n| {
+            world
+                .spawn_kind(PlayerId(1), UnitKind::Militia, at(120 + n % 2, 95 + n))
+                .unwrap()
+        })
+        .collect();
+    world.set_human_seats(&[SEAT]);
+    let region = if watched {
+        TileRect::from_xywh(20, 70, 200, 60)
+    } else {
+        TileRect::from_xywh(200, 200, 32, 20)
+    };
+    world.set_human_views(&[HumanView {
+        player: SEAT,
+        region,
+        unit_zoom: true,
+    }]);
+    world
+        .issue_formation_move(
+            PlayerId(0),
+            &column,
+            aoe_core::Formation::Line,
+            at(200, 100),
+            false,
+            true,
+        )
+        .unwrap();
+    let mut ticks = 0;
+    while ticks < 12_000 && alive(&world, &column) > 0 && alive(&world, &guard) > 0 {
+        world.advance();
+        ticks += 1;
+    }
+    let losses = [
+        column.len() - alive(&world, &column),
+        guard.len() - alive(&world, &guard),
+    ];
+    assert_eq!(world.combat.held.group_clashes > 0, !watched);
+    (losses, ticks, world.combat.held.folded)
+}
+
+#[test]
+fn an_unwatched_army_that_meets_an_enemy_fights_it_as_a_held_battle() {
+    let (watched, watched_ticks, folded) = march(true);
+    assert_eq!(folded, 0);
+    let (held, held_ticks, folded) = march(false);
+    assert!(folded > 0, "the unwatched clash was never held");
+    eprintln!("march: watched {watched:?} in {watched_ticks}, held {held:?} in {held_ticks}");
+    let kills = |l: [usize; 2]| (l[0] + l[1]) as f64;
+    let gap = (kills(held) - kills(watched)) / kills(watched);
+    assert!(gap.abs() <= 0.2, "kills differ by {:.1}%", gap * 100.0);
+}

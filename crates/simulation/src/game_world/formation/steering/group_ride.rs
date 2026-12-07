@@ -101,11 +101,15 @@ impl GameWorld {
             })
         });
         let mut arriving = Vec::new();
-        for (&(&leader, _), verdict) in groups.iter().zip(verdicts) {
+        let mut clashes = Vec::new();
+        for (&(&leader, group), verdict) in groups.iter().zip(verdicts) {
             match verdict {
                 Ok(Ride::Path) => riding.push(leader),
                 Ok(Ride::Arrive) => arriving.push(leader),
                 Err((reason, watch)) => {
+                    if matches!(reason, Refusal::Enemy) && group.attack_move {
+                        clashes.push(leader);
+                    }
                     refusals[reason as usize] += 1;
                     if let Some((watch, waiting)) = watch {
                         parked.push((leader, watch, waiting));
@@ -118,6 +122,10 @@ impl GameWorld {
         }
         for (leader, watch, waiting) in parked {
             self.park_formation(leader, watch, waiting, changed);
+        }
+        // An unwatched army that meets an enemy fights as a held battle.
+        for leader in clashes {
+            self.hold_group_clash(&self.attached_members(leader));
         }
         for leader in arriving {
             if self.place_arrived_group(leader, changed) {
