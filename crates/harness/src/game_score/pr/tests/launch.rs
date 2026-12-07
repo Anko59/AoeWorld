@@ -192,4 +192,19 @@ fn only_the_late_stage_gets_its_longer_deadline() {
     let flags = |scenario: &str| vec!["--scenario".to_owned(), scenario.to_owned()];
     assert_eq!(deadline(&flags("stage-late")), LATE_DEADLINE);
     assert_eq!(deadline(&flags("stage-early")), PLAY_DEADLINE);
+    let counted = |scenario: &str| {
+        [
+            flags(scenario),
+            vec!["--count-slice".to_owned(), "20".to_owned()],
+        ]
+        .concat()
+    };
+    assert_eq!(
+        deadline(&counted("stage-late")),
+        LATE_DEADLINE + LATE_COUNT_DEADLINE
+    );
+    assert_eq!(
+        deadline(&counted("stage-early")),
+        PLAY_DEADLINE + COUNT_DEADLINE
+    );
 }
