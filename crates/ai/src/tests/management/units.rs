@@ -206,12 +206,14 @@ fn test_a_steward_in_production_still_counts_after_the_ten_second_cooldown() {
     let mut world = world_of(units, buildings, rich());
     let (mut brain, seat) = play_new(&world, stewards(1));
     assert_eq!(steward_trains(&seat), 1);
+    // Stewards follow the Town Centers: the second one gets its own, once.
+    let mut ordered = 0;
     for seconds in [15, 30, 50] {
         // past the 10 s cooldown, before the 60 s training ends
         world.tick = 100 + seconds * 20;
-        let seat = play(&world, &mut brain, &[]);
-        assert_eq!(steward_trains(&seat), 0, "{seconds}");
+        ordered += steward_trains(&play(&world, &mut brain, &[]));
     }
+    assert_eq!(ordered, 1);
 }
 
 #[test]
@@ -228,7 +230,7 @@ fn test_one_finished_steward_clears_only_its_own_order() {
         world.tick = 100 + seconds * 20;
         ordered += steward_trains(&play(&world, &mut brain, &[]));
     }
-    assert_eq!(ordered, 2);
+    assert_eq!(ordered, 3, "one Steward per Town Center");
     world.units.push(unit_of(903, UnitKind::Steward, (62, 62))); // the first one is out
     for seconds in [40, 55] {
         world.tick = 100 + seconds * 20;

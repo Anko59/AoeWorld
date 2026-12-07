@@ -2,6 +2,7 @@
 //! (`ai/aoe_ai/play/economy.py`).
 mod food;
 mod idle;
+mod offices;
 mod shares;
 
 use aoe_sdk::{BuildingKind, EntityId, Order, ResourceKind, Tech, UnitTask};
@@ -15,6 +16,7 @@ use crate::context::{Context, OrderBudgetExhausted};
 use crate::geometry::{dist, dist2, nearest};
 use crate::view::{Node, Tile, Unit};
 
+pub use offices::{steward_builds, stewards_govern};
 pub use shares::{counts, shares};
 
 type Done<T = ()> = Result<T, OrderBudgetExhausted>;
@@ -180,8 +182,10 @@ fn castle_food(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     }
     let pause = ctx.config.worker_dwell_seconds * ctx.hz();
+    let defer = ctx.config.defer_to_steward;
     for worker in ctx.villagers.clone() {
-        if worker.gathering == Some(ResourceKind::Gold)
+        if !(worker.managed_by.is_some() && defer)
+            && worker.gathering == Some(ResourceKind::Gold)
             && worker.carrying.is_none()
             && !worker.moving
             && worker.task == UnitTask::Gathering
