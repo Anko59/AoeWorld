@@ -63,6 +63,9 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
 ];
 pub(crate) type RideRefusals = [u64; NAMES.len()];
 
+/// A riding member's landing: its unit index, slot, path progress and cursor.
+type RideMove = (usize, WorldPosition, i64, usize);
+
 /// What an unwatched group does this tick instead of steering.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Ride {
@@ -210,15 +213,49 @@ impl GameWorld {
         }
     }
 
-    /// Sets every member of `leader`'s riding group on its slot. False, with
-    /// nothing moved, when a slot is refused: the group then steers.
+    /// Sets every member of each due riding group on its slot, and drops a
+    /// group a slot refuses from `riding`: it then steers. Each group's
+    /// placement only reads the world, so it is decided on workers against
+    /// the census before any of this tick's placements, then written in
+    /// leader order (10.9 ms a tick on the tick thread before, #978).
+    pub(crate) fn place_riding_groups(
+        &mut self,
+        riding: &mut Vec<EntityId>,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let turn = self.config.ticks(GROUP_RIDE_TICKS);
+        let due = riding
+            .iter()
+            .copied()
+            .filter(|&leader| (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn))
+            .collect::<Vec<_>>();
+        let plans =
+            crate::game_world::parallel::par_map_each(&due, |&leader| self.riding_moves(leader));
+        let mut refused = Vec::new();
+        for (leader, plan) in due.into_iter().zip(plans) {
+            match plan {
+                Ok(moves) => self.apply_riding_moves(leader, moves, changed),
+                Err(reason) => {
+                    self.ride_refusals[reason as usize] += 1;
+                    refused.push(leader);
+                }
+            }
+        }
+        riding.retain(|leader| refused.binary_search(leader).is_err());
+    }
+
+    /// One group's placement now, as `place_riding_groups` makes it.
+    #[cfg(test)]
     pub(crate) fn place_riding_group(
         &mut self,
         leader: EntityId,
         changed: &mut Vec<EntityId>,
     ) -> bool {
-        match self.try_place_riding_group(leader, changed) {
-            Ok(()) => true,
+        match self.riding_moves(leader) {
+            Ok(moves) => {
+                self.apply_riding_moves(leader, moves, changed);
+                true
+            }
             Err(reason) => {
                 self.ride_refusals[reason as usize] += 1;
                 false
@@ -226,11 +263,9 @@ impl GameWorld {
         }
     }
 
-    fn try_place_riding_group(
-        &mut self,
-        leader: EntityId,
-        changed: &mut Vec<EntityId>,
-    ) -> Result<(), Refusal> {
+    /// Where each member of `leader`'s riding group lands, or the first
+    /// check its landing fails.
+    fn riding_moves(&self, leader: EntityId) -> Result<Vec<RideMove>, Refusal> {
         let group = self
             .formations
             .get(&leader)
@@ -295,11 +330,19 @@ impl GameWorld {
         {
             return Err(Refusal::Enemy);
         }
+        Ok(moves)
+    }
+
+    fn apply_riding_moves(
+        &mut self,
+        leader: EntityId,
+        moves: Vec<RideMove>,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(group) = self.formations.get_mut(&leader) else {
+            return;
+        };
         let facing = group.facing;
-        let group = self
-            .formations
-            .get_mut(&leader)
-            .ok_or(Refusal::MissingCarrier)?;
         for (member, &(_, slot, progress, cursor)) in group.members.iter_mut().zip(&moves) {
             member.progress = progress;
             member.cursor = cursor;
@@ -328,7 +371,6 @@ impl GameWorld {
             }
             changed.push(after.id);
         }
-        Ok(())
     }
 
     /// Sets every member of `leader`'s group not yet arrived on its final
