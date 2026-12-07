@@ -5,10 +5,10 @@
 //! B3): its look still runs and breaks a member off on contact,
 //! which ends the ride. A group rides on the slots steering aims at
 //! (`Group::slot_offset`), packed or forming. In the open layout a member
-//! far behind its slot is set on it when the ground between is clear, as an
-//! aggregate nobody watches would be (B3); a packed group's lagging file
-//! steers until it catches up, as does the end of the path. A slot that
-//! terrain or a building refuses ends the ride.
+//! behind its slot rides along the path towards it at the catch-up speed
+//! steering would allow, as an aggregate nobody watches would (B3); a packed
+//! group's lagging file steers until it catches up, as does the end of the
+//! path. A slot that terrain or a building refuses ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
@@ -148,8 +148,8 @@ impl GameWorld {
                 return Err(Refusal::Enemy);
             }
             // A packed group's files stretch through a narrow way: a member
-            // far behind there is the file, and steering keeps it. In the
-            // open, it is a stranded body, set on its slot by the ride.
+            // far behind there is the file, and riding it strands part of the
+            // army (a one-tile forest pass test). Steering keeps it.
             let packed = group.packing_files < group.members.len();
             for member in &group.members {
                 if member.detached {
@@ -208,6 +208,11 @@ impl GameWorld {
             .ok_or(Refusal::MissingCarrier)?;
         let anchor = group.anchor.tile_floor();
         let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
+        // What a member may catch up between two placements: up to 1.5 times
+        // the group's pace (`matched_speed`), so a trailing file closes up.
+        let ticks = i128::from(self.config.ticks(GROUP_RIDE_TICKS));
+        let reach =
+            (ticks * i128::from(group.pace.0) * 3 / (2 * i128::from(group.pace.1.max(1)))) as i64;
         let mut moves = Vec::with_capacity(group.members.len());
         for member in &group.members {
             let index = self
@@ -218,7 +223,11 @@ impl GameWorld {
             let unit = self.units[index].state;
             // The slot steering aims at: a file slot, blended while forming.
             let offset = group.slot_offset(member);
-            let progress = (group.progress + i64::from(offset.y)).clamp(0, group.path.end());
+            // A member behind its slot rides along the path towards it, as
+            // fast as steering would let it catch up, keeping its file.
+            let progress = (group.progress + i64::from(offset.y))
+                .min(member.progress.saturating_add(reach))
+                .clamp(0, group.path.end());
             let mut cursor = member.cursor;
             let (point, heading) = group.path.point(progress, &mut cursor);
             let slot = Rotation::new(heading).oriented(point, WorldPosition::new(offset.x, 0));
@@ -229,10 +238,6 @@ impl GameWorld {
             if !self.body_position_clear(unit.kind, slot) {
                 return Err(Refusal::Terrain);
             }
-            // A member far behind its slot is set on it when the ground
-            // between is clear, as an aggregate nobody watches would be (B3,
-            // #978): one lagging body held its whole group out of the ride,
-            // about 20k members a tick on the asia-10 replay.
             if !matches!(
                 self.unit_position_step_clear(unit.kind, unit.position, slot),
                 Ok(true)
