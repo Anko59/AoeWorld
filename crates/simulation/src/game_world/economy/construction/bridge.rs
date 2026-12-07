@@ -118,12 +118,6 @@ impl GameWorld {
         if !span
             .footprint()
             .valid(self.config.width_tiles, self.config.height_tiles)
-            || self
-                .query(span.footprint())
-                .0
-                .iter()
-                .any(|u| u.hp > 0 && !self.embarked(u.id) && span.contains(u.position.tile_floor()))
-            || self.ground_relics().any(|(_, at)| span.contains(at.tile_floor()))
             // The footprint index includes foundations, nonblocking roads,
             // open gates and only the raster cells of angled bridges.
             || tiles.iter().copied().any(|tile| {
@@ -135,7 +129,8 @@ impl GameWorld {
             return Err(EconomyError::InvalidFootprint);
         }
         // Road searches also encounter dry obstacles. Reject those spans
-        // using physical water before reading ground and resource data.
+        // using physical water before querying units or reading ground and
+        // resource data.
         for &tile in &tiles {
             let end = tile == span.from || tile == span.to;
             let water = generator
@@ -145,6 +140,17 @@ impl GameWorld {
             if (water == WaterKind::None) != end {
                 return Err(EconomyError::InvalidFootprint);
             }
+        }
+        if self
+            .query(span.footprint())
+            .0
+            .iter()
+            .any(|u| u.hp > 0 && !self.embarked(u.id) && span.contains(u.position.tile_floor()))
+            || self
+                .ground_relics()
+                .any(|(_, at)| span.contains(at.tile_floor()))
+        {
+            return Err(EconomyError::InvalidFootprint);
         }
         for tile in tiles {
             #[cfg(test)]
