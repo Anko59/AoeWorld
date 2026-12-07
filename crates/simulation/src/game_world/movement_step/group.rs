@@ -163,17 +163,17 @@ impl GameWorld {
         {
             self.record_obstruction_towards(index, motion.target);
             let mut proposed = group_step(from, motion.target, motion.budget);
-            // Terrain cannot mutate during ordered movement. Reuse a positive
-            // primary proof when the actor still starts at its snapshot point;
-            // body traffic is the part that earlier writes can invalidate.
+            // Terrain cannot mutate during ordered movement. While the actor
+            // still starts at its snapshot point, the proposal tested this
+            // very primary step: reuse its verdict, refusal included (a
+            // blocked member re-ran it every tick, #978). Body traffic is the
+            // part that earlier writes can invalidate.
             let same_start = from == step.state.previous_position;
-            let terrain_clear = (same_start && !motion.obstructed)
-                || self.group_static_step_clear(
-                    step.state.kind,
-                    from,
-                    proposed,
-                    same_start && motion.static_clear,
-                );
+            let terrain_clear = if same_start {
+                !motion.obstructed
+            } else {
+                self.group_static_step_clear(step.state.kind, from, proposed, false)
+            };
 
             if !terrain_clear {
                 proposed = group_step(from, motion.center, motion.budget);
