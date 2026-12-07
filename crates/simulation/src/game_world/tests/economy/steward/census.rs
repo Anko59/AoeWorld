@@ -190,7 +190,8 @@ fn a_new_shelter_behind_the_scan_cursor_still_counts_its_residents() {
         )
         .unwrap();
     }
-    manager::pass(&mut w);
+    // One visit: the sweep is still unfinished.
+    advance(&mut w, crate::STEWARD_RULES.period_ticks as u32);
     assert_eq!(
         w.steward_status(steward).unwrap().wait,
         crate::StewardWait::Census

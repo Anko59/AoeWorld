@@ -38,6 +38,7 @@ impl Home {
             farms_full: self.farms_full,
             repair_after: self.repair_after,
             rebalance_after: self.rebalance_after,
+            visit_by: self.visit_by,
             rebalance_cursor: self.rebalance_cursor,
             assigned_at: Default::default(),
             repair_sites: self.repair_sites.clone(),

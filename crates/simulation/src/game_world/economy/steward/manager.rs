@@ -3,7 +3,7 @@ mod idle;
 use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
 use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, PlayerId, WorldPosition};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A point just outside the TownCenter footprint, on the side facing `from`. The
 /// TownCenter centre itself lies inside its own footprint and cannot be walked to.
@@ -51,9 +51,13 @@ impl GameWorld {
             .economy
             .offices
             .due(crate::OfficeRank::Prefect, self.tick.0);
+        let settled = self.steward_settled_transfers();
         let seated: Vec<_> = due
             .into_iter()
             .filter_map(|id| Some((id, self.office(id)?.holder?)))
+            .filter(|&(office, holder)| {
+                settled.contains(&holder) || self.steward_visit_wanted(office, holder)
+            })
             .collect();
         let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
         if ids.is_empty() {
@@ -61,8 +65,10 @@ impl GameWorld {
             return;
         }
         // A departure reserves its slot until arrival, even when the destination
-        // is not among this pass's admitted domains.
+        // is not among this pass's admitted domains. A transfer is settled on
+        // its destination's visit: that domain claims or drops it then.
         let span = self.steward_span("steward_transfers");
+        let visited: BTreeSet<_> = ids.iter().copied().collect();
         let finished: Vec<_> = self
             .economy
             .stewards
@@ -70,19 +76,20 @@ impl GameWorld {
             .iter()
             .filter(|(worker, dest)| {
                 !self.active_steward(**dest)
-                    || self.unit(**worker).is_none_or(|u| {
-                        u.hp == 0
-                            || (!u.moving
-                                && !u.planning
-                                && !self.economy.steward_homes[dest].owns(u.position))
-                    })
+                    || (visited.contains(*dest)
+                        && self.unit(**worker).is_none_or(|u| {
+                            u.hp == 0
+                                || (!u.moving
+                                    && !u.planning
+                                    && !self.economy.steward_homes[dest].owns(u.position))
+                        }))
             })
             .map(|(worker, _)| *worker)
             .collect();
         for worker in finished {
             self.economy.stewards.transfers.remove(&worker);
         }
-        self.steward_arrivals(changed);
+        self.steward_arrivals(&visited, changed);
         let mut incoming = BTreeMap::new();
         for dest in self.economy.stewards.transfers.values() {
             *incoming.entry(*dest).or_default() += 1;
@@ -92,7 +99,11 @@ impl GameWorld {
         self.steward_prepare_regions(&ids);
         drop(span);
         let mut preparing = Vec::new();
+        let visit_by = self.tick.0 + self.config.ticks(crate::STEWARD_RULES.full_visit_ticks);
         for (office, id) in seated {
+            if let Some(home) = self.economy.steward_homes.get_mut(&id) {
+                home.visit_by = visit_by;
+            }
             if !self.active_steward(id) {
                 self.set_steward_town_center(id, None);
                 continue;
@@ -256,16 +267,19 @@ impl GameWorld {
     /// it on arrival, even when that domain filled while it walked (#1021):
     /// the destination then manages it like any villager above its cap and
     /// sends it on to a Steward with room, instead of leaving it unmanaged.
-    fn steward_arrivals(&mut self, changed: &mut Vec<EntityId>) {
+    fn steward_arrivals(&mut self, visited: &BTreeSet<EntityId>, changed: &mut Vec<EntityId>) {
         let arrived: Vec<_> = self
             .economy
             .stewards
             .transfers
             .iter()
             .filter(|(worker, dest)| {
-                self.unit(**worker).is_some_and(|u| {
-                    !u.moving && !u.planning && self.economy.steward_homes[dest].owns(u.position)
-                })
+                visited.contains(*dest)
+                    && self.unit(**worker).is_some_and(|u| {
+                        !u.moving
+                            && !u.planning
+                            && self.economy.steward_homes[dest].owns(u.position)
+                    })
             })
             .map(|(worker, dest)| (*worker, *dest))
             .collect();

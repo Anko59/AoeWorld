@@ -33,8 +33,9 @@ pub(super) fn active() -> (GameWorld, EntityId, EntityId) {
     (w, town_center, id)
 }
 
+/// Long enough for one full visit of every domain.
 pub(super) fn pass(w: &mut GameWorld) {
-    advance(w, STEWARD_RULES.period_ticks as u32);
+    advance(w, STEWARD_RULES.full_visit_ticks as u32);
 }
 
 #[test]
@@ -408,5 +409,42 @@ fn assert_blocked_depot_recovered(old_camp_complete: bool) {
         world
             .player_buildings_of(player, BuildingKind::LumberCamp)
             .any(|b| { b.is_complete() && pocket.contains(b.footprint.min) })
+    );
+}
+
+#[test]
+fn a_domain_without_waiting_villagers_waits_for_its_full_visit_and_a_new_one_wakes_it() {
+    let (mut w, town_center, steward) = active();
+    let field: Vec<_> = w
+        .units()
+        .filter(|u| u.kind == UnitKind::Villager)
+        .map(|u| u.id)
+        .collect();
+    for id in field {
+        w.remove_unit(id);
+    }
+    pass(&mut w);
+    pass(&mut w);
+    let full = w.config().ticks(STEWARD_RULES.full_visit_ticks);
+    let period = w.config().ticks(STEWARD_RULES.period_ticks);
+    let mut visits = 0;
+    for _ in 0..2 * full {
+        w.advance();
+        visits += w.steward_work().domains;
+    }
+    assert_eq!(
+        visits as u64, 2,
+        "no villager waits: one visit per full period, not one per {period} ticks"
+    );
+    let center = w.building(town_center).unwrap().footprint;
+    let at = TileCoord::new(center.max.x + 2, center.min.y);
+    let newcomer = w
+        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(at).unwrap())
+        .unwrap();
+    advance(&mut w, period as u32 + 1);
+    assert_eq!(
+        w.steward_controller(newcomer),
+        Some(steward),
+        "an idle villager is taken on the domain's next turn"
     );
 }

@@ -153,7 +153,9 @@ pub(super) fn populate(
         // Adoption uses real accepted gather jobs. This is setup, before the
         // measured cap change that causes the Steward's own transfer orders.
         super::setup::assign_steward_jobs(&mut world, &ids, start)?;
-        for _ in 0..40 {
+        // Busy villagers join on the domain's full visit.
+        let rules = aoe_simulation::STEWARD_RULES;
+        for _ in 0..rules.full_visit_ticks + rules.period_ticks {
             world.advance();
         }
         if !ids
