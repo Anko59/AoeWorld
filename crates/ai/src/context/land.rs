@@ -138,11 +138,13 @@ impl Context<'_> {
         // A site the server refused stays refused: ask for the next nearest,
         // or the one nearest refused site would answer every search.
         let name = format!("{kind:?}");
+        // Only this kind's refusals: a range of the ordered set, not a scan.
+        let first = (name.clone(), i32::MIN, i32::MIN);
+        let last = (name, i32::MAX, i32::MAX);
         let avoid: Vec<Tile> = self
             .board
             .bad_sites
-            .iter()
-            .filter(|(refused, ..)| *refused == name)
+            .range(first..=last)
             .map(|&(_, x, y)| (x, y))
             .collect();
         self.world

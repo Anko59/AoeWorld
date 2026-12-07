@@ -132,3 +132,22 @@ fn explored_resources_match_the_fog_tile_by_tile() {
         "the live window hides some trees"
     );
 }
+
+#[test]
+fn refused_sites_are_skipped_and_far_ones_ignored() {
+    let kind = BuildingKind::House;
+    let world = flat_with_trees(&[]);
+    let near = TileCoord::new(80, 80);
+    assert_eq!(world.find_build_site(kind, near, 2, 0, &[]), Some(near));
+    // Thousands of refusals far away change nothing; the near one is skipped.
+    let mut avoid: Vec<TileCoord> = (0..2000).map(|i| TileCoord::new(i, 5)).collect();
+    assert_eq!(world.find_build_site(kind, near, 2, 0, &avoid), Some(near));
+    avoid.push(near);
+    let next = world.find_build_site(kind, near, 2, 0, &avoid);
+    assert_eq!(next, Some(TileCoord::new(near.x - 1, near.y - 1)));
+    // A refusal outside the searched square never hides the answer.
+    assert_eq!(
+        world.find_build_site(kind, near, 0, 0, &[TileCoord::new(near.x + 1, near.y)]),
+        Some(near)
+    );
+}
