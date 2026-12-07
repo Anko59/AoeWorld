@@ -4,17 +4,19 @@
 //! attack-mover rides too while no enemy stands near any member (issue 1370
 //! B3): its look still runs and breaks a member off on contact,
 //! which ends the ride. A group rides on the slots steering aims at
-//! (`Group::slot_offset`), packed or forming, once every member is near its
-//! slot; a member still behind keeps the full model until it catches up, as
-//! does the end of the path. A slot that terrain or a building refuses ends
-//! the ride.
+//! (`Group::slot_offset`), packed or forming. In the open layout a member
+//! far behind its slot is set on it when the ground between is clear, as an
+//! aggregate nobody watches would be (B3); a packed group's lagging file
+//! steers until it catches up, as does the end of the path. A slot that
+//! terrain or a building refuses ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
 /// Reference ticks between two placements of a riding group.
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
-/// How far behind its slot a member may be for its group to ride: more than
-/// the anchor marches between two placements, far less than a stranded tail.
+/// How far behind its slot a member of a packed group may be for the group
+/// to ride: more than the anchor marches between two placements, far less
+/// than a stranded tail.
 const RIDE_LAG: i64 = 6 * 1024;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
@@ -145,15 +147,16 @@ impl GameWorld {
             if self.enemies_near_ride(carrier_chunks, player) {
                 return Err(Refusal::Enemy);
             }
+            // A packed group's files stretch through a narrow way: a member
+            // far behind there is the file, and steering keeps it. In the
+            // open, it is a stranded body, set on its slot by the ride.
+            let packed = group.packing_files < group.members.len();
             for member in &group.members {
                 if member.detached {
                     return Err(Refusal::Detached);
                 }
-                // A member far behind its slot steers up first: a ride would
-                // set it on a slot it cannot reach in one step, be refused,
-                // and leave it standing while the anchor marches on.
                 let slot = group.progress + i64::from(group.slot_offset(member).y);
-                if slot - member.progress > RIDE_LAG {
+                if packed && slot - member.progress > RIDE_LAG {
                     return Err(Refusal::Lagging);
                 }
                 let index = self
@@ -226,6 +229,10 @@ impl GameWorld {
             if !self.body_position_clear(unit.kind, slot) {
                 return Err(Refusal::Terrain);
             }
+            // A member far behind its slot is set on it when the ground
+            // between is clear, as an aggregate nobody watches would be (B3,
+            // #978): one lagging body held its whole group out of the ride,
+            // about 20k members a tick on the asia-10 replay.
             if !matches!(
                 self.unit_position_step_clear(unit.kind, unit.position, slot),
                 Ok(true)
