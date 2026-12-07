@@ -16,9 +16,47 @@ pub(super) struct Positions {
     pub constrained: bool,
 }
 
+type Entries = BTreeMap<(u8, TileCoord), Arc<Positions>>;
+
+/// Perimeters in use, in two generations of at most 4,096 entries each:
+/// a full current generation becomes the previous one, and a perimeter
+/// found there moves back to the current one. Perimeters still in use
+/// survive a rollover; clearing the whole cache when it filled rebuilt
+/// every busy resource's perimeter again on a late-game map.
+#[derive(Debug, Default)]
+struct Generations {
+    current: Entries,
+    previous: Entries,
+}
+
+impl Generations {
+    fn get(&mut self, key: &(u8, TileCoord)) -> Option<Arc<Positions>> {
+        if let Some(points) = self.current.get(key) {
+            return Some(Arc::clone(points));
+        }
+        let points = self.previous.remove(key)?;
+        self.insert(*key, Arc::clone(&points));
+        Some(points)
+    }
+
+    fn insert(&mut self, key: (u8, TileCoord), points: Arc<Positions>) {
+        // Bounds derived memory, as the single generation did; answers are
+        // the same whatever the bound.
+        if self.current.len() == 4096 {
+            self.previous = std::mem::take(&mut self.current);
+        }
+        self.current.insert(key, points);
+    }
+
+    fn retain(&mut self, keep: impl Fn(&(u8, TileCoord)) -> bool) {
+        self.current.retain(|key, _| keep(key));
+        self.previous.retain(|key, _| keep(key));
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct WorkPositions {
-    entries: Mutex<BTreeMap<(u8, TileCoord), Arc<Positions>>>,
+    entries: Mutex<Generations>,
     steps: Mutex<super::steps::Steps>,
 }
 
@@ -32,10 +70,7 @@ impl WorkPositions {
             .get_mut()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
-        self.entries
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
+        *self.entries.get_mut().unwrap_or_else(|e| e.into_inner()) = Generations::default();
     }
 
     pub(crate) fn invalidate(&mut self, area: aoe_core::TileRect) {
@@ -47,7 +82,7 @@ impl WorkPositions {
         self.entries
             .get_mut()
             .unwrap_or_else(|e| e.into_inner())
-            .retain(|&(_, tile), _| {
+            .retain(|&(_, tile)| {
                 tile.x + 2 < area.min.x
                     || tile.y + 2 < area.min.y
                     || tile.x - 2 >= area.max.x
@@ -70,7 +105,7 @@ impl GameWorld {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some(points) = entries.get(&key) {
-            return Arc::clone(points);
+            return points;
         }
         let mut inner = work_candidates(kind, target);
         let count = inner.len();
@@ -95,10 +130,6 @@ impl GameWorld {
             contact_tiles,
             constrained,
         });
-        // Bound derived memory even when successive jobs visit new map regions.
-        if entries.len() == 4096 {
-            entries.clear();
-        }
         // Page failures can recover without a ground edit. Do not retain a
         // negative geometry answer if any tile used by its bodies is unknown.
         let known = (-2..=2).all(|dy| {
@@ -163,4 +194,45 @@ fn outer_work_candidates(kind: UnitKind, target: TileCoord) -> Vec<aoe_core::Wor
         }
     }
     points
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GENERATION: usize = 4096;
+
+    fn points() -> Arc<Positions> {
+        Arc::new(Positions {
+            inner: Vec::new(),
+            outer: Vec::new(),
+            contact_tiles: Vec::new(),
+            constrained: false,
+        })
+    }
+
+    fn key(i: usize) -> (u8, TileCoord) {
+        (0, TileCoord::new(i as i32, 0))
+    }
+
+    #[test]
+    fn perimeters_in_use_survive_a_full_generation() {
+        let mut cache = Generations::default();
+        for i in 0..GENERATION {
+            cache.insert(key(i), points());
+        }
+        // The rollover keeps the full generation as the previous one.
+        cache.insert(key(GENERATION), points());
+        assert_eq!(cache.current.len(), 1);
+        assert!(cache.get(&key(7)).is_some(), "a used perimeter moves back");
+        for i in GENERATION + 1..2 * GENERATION {
+            cache.insert(key(i), points());
+        }
+        // A second rollover drops only what nobody asked for since.
+        assert!(cache.get(&key(7)).is_some());
+        assert!(cache.get(&key(8)).is_none());
+        assert!(cache.current.len() + cache.previous.len() <= 2 * GENERATION);
+        cache.retain(|&(_, tile)| tile.x != 7);
+        assert!(cache.get(&key(7)).is_none(), "ground edits reach both");
+    }
 }
