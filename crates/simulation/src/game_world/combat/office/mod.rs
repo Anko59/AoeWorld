@@ -17,7 +17,7 @@
 //! Survivors resume detail combat where they stand with their orders and
 //! their weapon cooldowns. Everything runs on the main thread in id order.
 use crate::GameWorld;
-use aoe_core::{EntityId, TileCoord, TileRect};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
 mod round;
@@ -26,6 +26,9 @@ mod tests;
 
 /// Side of the square places a battle is keyed by, in tiles.
 const PLACE_TILES: i32 = 16;
+
+/// Tiles beyond its reach within which an attacker is in contact.
+const CONTACT_TILES: i32 = 2;
 
 /// Tiles around a group within which an enemy is met (`hold_group_clash`).
 const CLASH_TILES: i32 = 8;
@@ -109,7 +112,8 @@ impl GameWorld {
             .iter()
             .filter(|&(id, a)| {
                 let held = &self.combat.held.members;
-                held.get(id).is_none() || held.get(id) != held.get(&a.target)
+                (held.get(id).is_none() || held.get(id) != held.get(&a.target))
+                    && self.in_contact(*id, a.target)
             })
             .map(|(&id, a)| (id, a.target))
             .collect();
@@ -257,6 +261,28 @@ impl GameWorld {
         let held = !enemies.is_empty() && self.hold_clash(members, &enemies);
         self.combat.held.group_clashes += u64::from(held);
         held
+    }
+
+    /// An attack is folded once it is a fight, not a chase: the target
+    /// stands (or is already held) and the attacker is within
+    /// `CONTACT_TILES` of its reach. Folding approaches and chases stopped
+    /// marchers again and again as they left and rejoined (#1519 game score).
+    fn in_contact(&self, id: EntityId, target: EntityId) -> bool {
+        let (Some(&index), Some(&victim)) = (self.lookup.get(&id), self.lookup.get(&target)) else {
+            return false;
+        };
+        let standing = self.combat.held.holds(target) || {
+            let v = &self.units[victim];
+            v.order.is_none() && !v.state.moving && !v.state.planning
+        };
+        let unit = &self.units[index].state;
+        standing
+            && self.attack_goal(target, unit.player).is_some_and(|goal| {
+                let (_, range) =
+                    self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
+                let reach = range + i64::from(CONTACT_TILES * FIXED_SUBUNITS_PER_TILE);
+                goal.distance_squared(unit.position) <= reach * reach
+            })
     }
 
     /// Alive on land or water, not carried, not a human's, not watched.

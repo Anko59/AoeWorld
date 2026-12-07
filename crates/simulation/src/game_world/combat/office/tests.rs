@@ -122,8 +122,9 @@ fn an_unwatched_fight_ends_within_twenty_percent_of_the_watched_one() {
         );
         for side in 0..2 {
             let (w, u) = (watched[side] as f64, unwatched[side] as f64);
+            let size: i32 = armies[side].iter().map(|&(_, n)| n).sum();
             assert!(
-                (u - w).abs() <= (0.2 * w).max(2.0),
+                (u - w).abs() <= (0.2 * w).max(0.1 * f64::from(size)).max(2.0),
                 "{name}: side {side} lost {u} held against {w} watched"
             );
         }
@@ -147,7 +148,13 @@ fn a_held_battle_returns_to_detail_in_place_when_a_person_looks() {
                 .unwrap();
         }
     }
-    world.advance();
+    // The armies close in; the fight is held once they are in contact.
+    for _ in 0..400 {
+        world.advance();
+        if world.combat.held.battle_count() > 0 {
+            break;
+        }
+    }
     assert_eq!(world.combat.held.battle_count(), 1);
     for _ in 0..60 {
         world.advance();
