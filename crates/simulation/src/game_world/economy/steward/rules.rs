@@ -14,6 +14,10 @@ pub struct StewardRules {
     /// Reference ticks between two visits of one domain (`WorldConfig::ticks`):
     /// one second, whatever the number of domains in the world.
     pub period_ticks: u64,
+    /// Reference ticks a domain may go without a full visit. Between full
+    /// visits its due turn costs a look at its villagers: it is visited only
+    /// when one waits for work (#978).
+    pub full_visit_ticks: u64,
     /// Minimum productive job tenure before a shortage rebalance.
     pub worker_dwell_seconds: u64,
     pub unit_visits_per_domain: usize,
@@ -23,6 +27,7 @@ pub const STEWARD_RULES: StewardRules = StewardRules {
     radius_tiles: 100,
     max_villagers: 100,
     period_ticks: 20,
+    full_visit_ticks: 60,
     worker_dwell_seconds: 20,
     unit_visits_per_domain: 1_024,
     building_visits_per_domain: 2_048,

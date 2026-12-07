@@ -2,6 +2,76 @@ use super::*;
 use crate::STEWARD_RULES;
 
 impl GameWorld {
+    /// Destinations with a transfer to settle: its villager stopped or died.
+    /// Their turn is a visit, which claims the arrival or frees the slot.
+    pub(super) fn steward_settled_transfers(&self) -> std::collections::BTreeSet<EntityId> {
+        self.economy
+            .stewards
+            .transfers
+            .iter()
+            .filter(|(worker, _)| {
+                self.unit(**worker)
+                    .is_none_or(|u| u.hp == 0 || (!u.moving && !u.planning))
+            })
+            .map(|(_, dest)| *dest)
+            .collect()
+    }
+
+    /// A due domain is visited when its full visit is due, its zone or census
+    /// needs work, or one of its villagers or boats waits for work now; its
+    /// other turns cost this look alone (#978).
+    pub(super) fn steward_visit_wanted(&self, office: crate::OfficeId, id: EntityId) -> bool {
+        let now = self.tick.0;
+        let Some(home) = self.economy.steward_homes.get(&id) else {
+            return true;
+        };
+        if now >= home.visit_by || home.walk_recheck || !home.census_done {
+            return true;
+        }
+        // The owner changed the domain's settings: they apply on this turn.
+        if let Some(crate::Goal::Economy(settings)) = self
+            .office(office)
+            .and_then(|office| office.intent(now))
+            .map(|intent| intent.goal)
+            && settings != home.settings
+        {
+            return true;
+        }
+        // The watchdog's interval ran out for a busy worker without progress.
+        let timeout =
+            super::super::watchdog::STEWARD_STALL_SECONDS * u64::from(self.config.tick_hz);
+        let stalls = |unit: &EntityId| {
+            home.stalls
+                .get(unit)
+                .is_some_and(|stall| now.saturating_sub(stall.since) >= timeout)
+        };
+        if home.workers.iter().chain(&home.navy.ships).any(stalls) {
+            return true;
+        }
+        let waits = |unit: EntityId| {
+            if home.unemployed.get(&unit).is_some_and(|u| u.retry_at > now) {
+                return false;
+            }
+            match self.unit(unit) {
+                Some(u) if u.kind == UnitKind::FishingShip => {
+                    u.hp > 0
+                        && u.task == crate::UnitTask::Idle
+                        && !u.moving
+                        && !u.planning
+                        && !self.economy.gatherers.contains_key(&unit)
+                        && self.steward_controller(unit).is_none_or(|c| c == id)
+                }
+                Some(_) => self.steward_worker_idle(unit, id),
+                None => false,
+            }
+        };
+        home.workers
+            .iter()
+            .chain(&home.navy.ships)
+            .chain(&home.members)
+            .any(|&unit| waits(unit))
+    }
+
     pub(super) fn steward_idle(
         &mut self,
         id: EntityId,

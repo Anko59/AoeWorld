@@ -51,6 +51,8 @@ pub(crate) struct Home {
     pub(super) repair_after: Option<EntityId>,
     /// First tick at which another shortage rebalance may be tried.
     pub(super) rebalance_after: u64,
+    /// The tick by which the next full visit is due even without demand.
+    pub(super) visit_by: u64,
     pub(super) rebalance_cursor: Option<EntityId>,
     pub(super) assigned_at: BTreeMap<EntityId, u64>,
     pub(super) repair_sites: BTreeMap<EntityId, usize>,
@@ -147,6 +149,7 @@ impl GameWorld {
                 farms_full: None,
                 repair_after: None,
                 rebalance_after: 0,
+                visit_by: 0,
                 rebalance_cursor: None,
                 assigned_at: BTreeMap::new(),
                 repair_sites: BTreeMap::new(),

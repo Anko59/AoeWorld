@@ -86,6 +86,7 @@ impl Economy {
                 h.update(&assigned.to_le_bytes());
             }
             h.update(&home.rebalance_after.to_le_bytes());
+            h.update(&home.visit_by.to_le_bytes());
             h.update(
                 &home
                     .rebalance_cursor

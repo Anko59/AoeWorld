@@ -52,7 +52,9 @@ fn a_managed_gatherer_without_a_harvest_is_reassigned() {
     assert_eq!(w.unit(worker).unwrap().task, UnitTask::Gathering);
     let failed = w.gather_tile(worker).unwrap();
     let mut refused = 0;
-    for _ in 0..20 * 25 {
+    // The watchdog samples on full visits: a stall is seen up to one full
+    // visit later than with a sample every second.
+    for _ in 0..20 * 25 + crate::STEWARD_RULES.full_visit_ticks {
         let accept = w.gather_tile(worker) != Some(failed);
         w.advance_with_resource_sink(&mut |_| {
             refused += usize::from(!accept);
