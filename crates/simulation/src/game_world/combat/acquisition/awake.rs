@@ -16,6 +16,9 @@ pub(crate) const IDLE_TICKS: u64 = 20;
 pub(crate) struct Awake {
     active: [BTreeSet<EntityId>; ACTIVE_TICKS as usize],
     idle: [BTreeSet<EntityId>; IDLE_TICKS as usize],
+    /// Every id that may be idle here, asleep or parked (`Quiet`): a wake
+    /// of any other id changes nothing (`marks.rs`).
+    pub(super) stirred: super::marks::Marks,
 }
 
 fn active_slot(id: EntityId) -> usize {
@@ -32,6 +35,7 @@ impl Awake {
     pub(crate) fn insert(&mut self, id: EntityId) {
         if !self.active[active_slot(id)].contains(&id) {
             self.idle[idle_slot(id)].insert(id);
+            self.stirred.insert(id);
         }
     }
 
@@ -53,6 +57,7 @@ impl Awake {
     pub(crate) fn idle(&mut self, id: EntityId) {
         if self.active[active_slot(id)].remove(&id) {
             self.idle[idle_slot(id)].insert(id);
+            self.stirred.insert(id);
         }
     }
 
@@ -69,6 +74,11 @@ impl Awake {
     #[cfg(test)]
     pub(crate) fn is_active(&self, id: EntityId) -> bool {
         self.active[active_slot(id)].contains(&id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn idle_set(&self) -> BTreeSet<EntityId> {
+        self.idle.iter().flatten().copied().collect()
     }
 
     #[cfg(test)]
