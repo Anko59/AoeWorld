@@ -2,6 +2,12 @@ use super::*;
 use crate::STEWARD_RULES;
 
 impl GameWorld {
+    #[cfg(test)]
+    pub(crate) fn steward_wants_visit(&self, id: EntityId) -> bool {
+        let office = crate::OfficeId::new(id, crate::OfficeRank::Prefect);
+        self.steward_visit_wanted(office, id)
+    }
+
     /// Destinations with a transfer to settle: its villager stopped or died.
     /// Their turn is a visit, which claims the arrival or frees the slot.
     pub(super) fn steward_settled_transfers(&self) -> std::collections::BTreeSet<EntityId> {
@@ -38,12 +44,15 @@ impl GameWorld {
             return true;
         }
         // The watchdog's interval ran out for a busy worker without progress.
+        // Once a visit marked it stalled, later checks wait for full visits:
+        // a worker still queued for an approach or a drop-off stays past its
+        // interval without anything new for the watchdog to do.
         let timeout =
             super::super::watchdog::STEWARD_STALL_SECONDS * u64::from(self.config.tick_hz);
         let stalls = |unit: &EntityId| {
             home.stalls
                 .get(unit)
-                .is_some_and(|stall| now.saturating_sub(stall.since) >= timeout)
+                .is_some_and(|stall| !stall.stalled && now.saturating_sub(stall.since) >= timeout)
         };
         if home.workers.iter().chain(&home.navy.ships).any(stalls) {
             return true;

@@ -448,3 +448,45 @@ fn a_domain_without_waiting_villagers_waits_for_its_full_visit_and_a_new_one_wak
         "an idle villager is taken on the domain's next turn"
     );
 }
+
+#[test]
+fn a_stalled_worker_wakes_its_domain_once_not_on_every_turn() {
+    let (mut w, town_center, steward) = active();
+    let field: Vec<_> = w
+        .units()
+        .filter(|u| u.kind == UnitKind::Villager)
+        .map(|u| u.id)
+        .collect();
+    for id in field {
+        w.remove_unit(id);
+    }
+    let center = w.building(town_center).unwrap().footprint;
+    let at = TileCoord::new(center.max.x + 2, center.min.y);
+    let worker = w
+        .spawn_villager(PlayerId(0), WorldPosition::from_tile_center(at).unwrap())
+        .unwrap();
+    pass(&mut w);
+    pass(&mut w);
+    assert_eq!(w.steward_controller(worker), Some(steward));
+    let timeout = crate::STEWARD_STALL_SECONDS * u64::from(w.config().tick_hz);
+    let since = w.tick.0.saturating_sub(timeout + 1);
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    // Between full visits, as a worker queued for a drop-off past its
+    // interval: the watchdog keeps `since` while it retries.
+    home.visit_by = u64::MAX;
+    let stall = home
+        .stalls
+        .get_mut(&worker)
+        .expect("a working villager has a watchdog sample");
+    (stall.since, stall.stalled) = (since, false);
+    assert!(
+        w.steward_wants_visit(steward),
+        "a stall interval that just ran out wakes the domain"
+    );
+    let home = w.economy.steward_homes.get_mut(&steward).unwrap();
+    home.stalls.get_mut(&worker).unwrap().stalled = true;
+    assert!(
+        !w.steward_wants_visit(steward),
+        "once marked stalled, the worker waits for the full visits"
+    );
+}
