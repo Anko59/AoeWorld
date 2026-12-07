@@ -85,3 +85,29 @@ fn a_view_leaving_parks_villagers_where_they_stand() {
         ids.len()
     );
 }
+
+/// A view over the forest alone, not over the parked villagers beside their
+/// Town Center 40 tiles away, still sends them to work: the forest shows its
+/// workers arriving.
+#[test]
+fn a_view_over_the_work_site_alone_sends_its_parked_villagers_walking() {
+    let (mut w, ids) = camp_world(40, false);
+    advance(&mut w, 1_000);
+    let parked = positions(&w, &ids);
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(1),
+        region: aoe_core::TileRect::from_xywh(TOWN.x + 40, TOWN.y - 20, 40, 40),
+        unit_zoom: true,
+    }]);
+    advance(&mut w, 20);
+    let walked = positions(&w, &ids)
+        .iter()
+        .zip(&parked)
+        .filter(|(a, b)| a != b)
+        .count();
+    assert!(
+        walked * 4 >= ids.len() * 3,
+        "{walked} of {} left their parking spot",
+        ids.len()
+    );
+}
