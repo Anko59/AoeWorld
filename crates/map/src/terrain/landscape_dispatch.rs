@@ -172,16 +172,29 @@ impl MapChunkGenerator {
         tile: TileCoord,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<bool, EnvironmentPageError> {
-        if !self.water_possible_near(tile, 0, cancelled)? {
-            return Ok(false);
+        if cancelled() {
+            return Err(EnvironmentPageError::Cancelled);
         }
-        Ok(match self.water_at_with_cancel(tile, cancelled)? {
-            Some(WaterKind::Shallow) => true,
-            Some(WaterKind::River) => self
-                .walk_at_with_cancel(tile, cancelled)?
-                .is_some_and(|cell| cell.passable),
-            _ => false,
-        })
+        // The water reach test alone costs tens of thousands of
+        // instructions, and placement asks for every footprint tile again
+        // on every slot it tries: keep each answer with the generator.
+        if let Ok(memo) = self.derived.point.lock()
+            && let Some(shallow) = memo.get_shallows(tile)
+        {
+            return Ok(shallow);
+        }
+        let shallow = self.water_possible_near(tile, 0, cancelled)?
+            && match self.water_at_with_cancel(tile, cancelled)? {
+                Some(WaterKind::Shallow) => true,
+                Some(WaterKind::River) => self
+                    .walk_at_with_cancel(tile, cancelled)?
+                    .is_some_and(|cell| cell.passable),
+                _ => false,
+            };
+        if let Ok(mut memo) = self.derived.point.lock() {
+            memo.insert_shallows(tile, shallow);
+        }
+        Ok(shallow)
     }
 
     /// The terrain and resource of one tile, memoized per generator. A hit

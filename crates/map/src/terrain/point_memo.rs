@@ -21,6 +21,7 @@ pub(super) struct PointMemo {
     slots: Vec<Option<(TileCoord, Point)>>,
     bases: Vec<Option<(TileCoord, Option<Tile>)>>,
     rocks: Vec<Option<(TileCoord, bool)>>,
+    shallows: Vec<Option<(TileCoord, bool)>>,
 }
 
 fn index(tile: TileCoord) -> usize {
@@ -82,6 +83,21 @@ impl PointMemo {
     pub(super) fn insert_rock(&mut self, tile: TileCoord, rock: bool) {
         if SLOTS != 0 {
             store(&mut self.rocks, tile, rock);
+        }
+    }
+
+    /// Whether a tile is shallows: building placement asks again for every
+    /// footprint tile of every slot it tries.
+    pub(super) fn get_shallows(&self, tile: TileCoord) -> Option<bool> {
+        if SLOTS == 0 {
+            return None;
+        }
+        lookup(&self.shallows, tile)
+    }
+
+    pub(super) fn insert_shallows(&mut self, tile: TileCoord, shallow: bool) {
+        if SLOTS != 0 {
+            store(&mut self.shallows, tile, shallow);
         }
     }
 
