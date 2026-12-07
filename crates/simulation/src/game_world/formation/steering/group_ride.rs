@@ -113,12 +113,10 @@ impl GameWorld {
         for (leader, watch, waiting) in parked {
             self.park_formation(leader, watch, waiting, changed);
         }
+        // An arrived group steers no member: each stands on its final slot.
         for leader in arriving {
-            if self.place_arrived_group(leader, changed) {
-                riding.push(leader);
-            }
+            self.place_arrived_group(leader, changed);
         }
-        riding.sort_unstable();
         riding
     }
 
@@ -137,8 +135,6 @@ impl GameWorld {
             Err(Refusal::NoHuman)
         } else if self.unwatched_still_unit(carrier) {
             Err(Refusal::ProbeStill)
-        } else if self.units[carrier].order.is_none() {
-            Err(Refusal::RouteDone)
         } else if self.units[carrier].state.planning {
             Err(Refusal::RouteWait)
         } else if group.breach.is_some() {
@@ -149,9 +145,19 @@ impl GameWorld {
             // rear of an army in a one-tile forest pass. Another leg steers.
             let near_end =
                 group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width);
-            let arrive = near_end
-                && group.queue.is_empty()
-                && group.path.points.last() == Some(&group.destination);
+            let done = self.units[carrier].order.is_none();
+            let arrive = group.queue.is_empty()
+                && if done {
+                    group.anchor == group.destination
+                } else {
+                    near_end && group.path.points.last() == Some(&group.destination)
+                };
+            // A finished route whose members still settle arrives the same
+            // way when its anchor stands at the destination: about 2k members
+            // a tick on the asia-10 replay. One stopped short is refused.
+            if done && !arrive {
+                return Err(Refusal::RouteDone);
+            }
             if near_end && !arrive {
                 return Err(Refusal::NearEnd);
             }
@@ -350,9 +356,12 @@ impl GameWorld {
             return false;
         };
         let facing = group.facing;
+        let end = group.path.end();
         for &(at, _, goal) in &moves {
             let member = &mut group.members[at];
             member.arrived = true;
+            member.progress = end;
+            member.target_progress = end;
             member.target = goal;
             member.center = goal;
             member.ideal = goal;
