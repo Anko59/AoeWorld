@@ -1,14 +1,9 @@
-//! An unwatched group with nothing to fight rides its path (#978 4.3, slice
-//! 4c): it steps on a longer stride, and on its turn every member is set on
-//! its slot along the group's path instead of steering towards it. An
-//! attack-mover rides too while no enemy stands near any member (issue 1370
-//! B3): its look still runs and breaks a member off on contact,
-//! which ends the ride. A group rides on the slots steering aims at
-//! (`Group::slot_offset`), packed or forming. A member behind its slot
-//! rides along the path towards it at the catch-up speed steering would
-//! allow, keeping its place in the file, and the last stretch of a final leg
-//! ends by placement on the final slots, as an aggregate nobody watches would
-//! (B3). A slot that terrain or a building refuses ends the ride.
+//! An unwatched group with nothing to fight rides its path (#978 4.3, B3):
+//! it steps on a longer stride, and on its turn every member is set on its
+//! slot (`Group::slot_offset`) instead of steering, a trailing member along
+//! the path at the catch-up speed. The last stretch of a final leg ends by
+//! placement on the final slots, as an aggregate nobody watches would. A
+//! contact, or a slot that terrain or a building refuses, ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
@@ -234,6 +229,10 @@ impl GameWorld {
         let mut refused = Vec::new();
         for (leader, plan) in due.into_iter().zip(plans) {
             match plan {
+                Ok(moves) if self.landing_meets_enemy(leader, &moves) => {
+                    self.ride_refusals[Refusal::Enemy as usize] += 1;
+                    refused.push(leader);
+                }
                 Ok(moves) => self.apply_riding_moves(leader, moves, changed),
                 Err(reason) => {
                     self.ride_refusals[reason as usize] += 1;
@@ -242,6 +241,26 @@ impl GameWorld {
             }
         }
         riding.retain(|leader| refused.binary_search(leader).is_err());
+    }
+
+    /// An attack-mover's landing checked against the census as this tick's
+    /// earlier placements left it: the plan saw it before any of them, and an
+    /// enemy group placed since may stand in its range (review of #1523).
+    fn landing_meets_enemy(&self, leader: EntityId, moves: &[RideMove]) -> bool {
+        let Some(group) = self.formations.get(&leader) else {
+            return false;
+        };
+        if !group.attack_move {
+            return false;
+        }
+        let anchor = group.anchor.tile_floor();
+        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
+        for &(index, slot, _, _) in moves {
+            include_tile(&mut landing, self.units[index].state.position.tile_floor());
+            include_tile(&mut landing, slot.tile_floor());
+        }
+        let player = self.units[self.lookup[&leader]].state.player;
+        self.enemies_near_ride(ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES), player)
     }
 
     /// One group's placement now, as `place_riding_groups` makes it.
@@ -380,6 +399,8 @@ impl GameWorld {
         let Some(group) = self.formations.get(&leader) else {
             return false;
         };
+        let anchor = group.anchor.tile_floor();
+        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
         for (at, member) in group.members.iter().enumerate() {
             if member.arrived {
@@ -390,6 +411,8 @@ impl GameWorld {
             };
             let kind = self.units[index].state.kind;
             let goal = member.goal;
+            include_tile(&mut landing, self.units[index].state.position.tile_floor());
+            include_tile(&mut landing, goal.tile_floor());
             let reason = if self.near_deck(goal) {
                 Some(Refusal::Deck)
             } else if !self.body_position_clear(kind, goal) {
@@ -404,6 +427,14 @@ impl GameWorld {
                 return false;
             }
             moves.push((at, index, goal));
+        }
+        // The verdict looked round the members where they stand; the final
+        // slots can lie by an enemy the march has not yet met. A group never
+        // lands among enemies: it steers there and fights (review of #1523).
+        let player = self.units[self.lookup[&leader]].state.player;
+        if self.enemies_near_ride(ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES), player) {
+            self.ride_refusals[Refusal::Enemy as usize] += 1;
+            return false;
         }
         let Some(group) = self.formations.get_mut(&leader) else {
             return false;

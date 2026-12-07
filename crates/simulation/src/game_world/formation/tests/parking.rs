@@ -169,6 +169,34 @@ fn an_unwatched_formation_that_finished_its_route_arrives_formed() {
     assert_eq!(ids.map(|id| w.unit(id).unwrap().position), positions);
 }
 
+/// A finished group is never placed among enemies at its destination: its
+/// verdict looked round its members, sixty tiles back, and saw none.
+#[test]
+fn an_unwatched_formation_does_not_arrive_by_placement_among_enemies() {
+    let (mut w, ids, leader) = group();
+    let index = w.lookup[&leader];
+    w.units[index].order = None;
+    w.units[index].state.planning = false;
+    w.active_movers.remove(leader);
+    let g = w.formations.get_mut(&leader).unwrap();
+    g.anchor = g.destination;
+    g.progress = g.path.end();
+    w.spawn_kind(PlayerId(2), UnitKind::Militia, at(132, 72))
+        .unwrap();
+    let enemy = |w: &GameWorld| {
+        w.group_ride_refusals()
+            .find(|(name, _)| *name == "enemy")
+            .map_or(0, |(_, n)| n)
+    };
+    let before = enemy(&w);
+    group_turn(&mut w);
+    assert!(enemy(&w) > before, "the landing's enemy was seen");
+    for id in ids {
+        let x = w.unit(id).unwrap().position.x;
+        assert!(x < 80 * 1024, "{id:?} was set by the enemy at x {x}");
+    }
+}
+
 #[test]
 fn a_parked_carrier_rejoins_the_mover_rotation_when_its_search_answers() {
     let (mut w, _, leader) = awaiting_route();
