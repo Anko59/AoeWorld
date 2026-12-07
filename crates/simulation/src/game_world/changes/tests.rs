@@ -82,3 +82,30 @@ impl IndexMut<std::ops::RangeFrom<usize>> for Units {
         units
     }
 }
+
+#[test]
+fn one_players_upgrade_reports_only_that_players_units() {
+    let mut world = world();
+    let ours = world
+        .spawn_kind(PlayerId(0), crate::UnitKind::Militia, at(10))
+        .unwrap();
+    let theirs = world
+        .spawn_kind(PlayerId(1), crate::UnitKind::Militia, at(14))
+        .unwrap();
+    world.advance();
+    world.advance();
+    assert!(world.unit_changes().is_empty());
+    let mut changed = Vec::new();
+    world.upgrade_units(
+        PlayerId(0),
+        crate::UnitKind::Militia,
+        crate::UnitKind::ManAtArms,
+        &mut changed,
+    );
+    world.advance();
+    assert!(world.unit_changes().contains(&ours));
+    assert!(
+        !world.unit_changes().contains(&theirs),
+        "another player's technology republished this unit"
+    );
+}

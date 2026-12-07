@@ -100,6 +100,15 @@ impl<'a> IntoIterator for &'a mut Units {
     }
 }
 impl Units {
+    /// Slots whose state `keep` accepts, read without reporting any unit:
+    /// write through `IndexMut`, which reports only the slots it touches.
+    /// Iterating `&mut Units` reports every unit in the world, so one player's
+    /// technology made the next frame convert all of them (#1524 W1).
+    pub(crate) fn matching(&self, keep: impl Fn(&crate::GameUnit) -> bool) -> Vec<usize> {
+        (0..self.values.len())
+            .filter(|&at| keep(&self.values[at].state))
+            .collect()
+    }
     pub(crate) fn len(&self) -> usize {
         self.values.len()
     }
