@@ -3,6 +3,7 @@ use crate::{BuildingKind, GameBuilding, GameUnit, GameWorld, UnitKind};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, SPATIAL_CHUNK_TILES};
 use std::collections::BTreeSet;
 
+pub(super) mod sites;
 mod view;
 
 /// The domain's buildings: one sweep of the player's buildings when the
@@ -11,7 +12,8 @@ mod view;
 /// every visit. A work budget splits the sweep; it is never a size limit.
 #[derive(Clone, Debug, Default)]
 pub(super) struct BuildingScan {
-    pub after: Option<(BuildingKind, EntityId)>,
+    /// The cell and id the sweep last visited (`sites::Sites`, row-major).
+    pub after: Option<(sites::Cell, EntityId)>,
     pub known: BTreeSet<EntityId>,
     pub swept: bool,
     /// The region labels `known` was last checked against: labels are
@@ -79,6 +81,7 @@ impl GameWorld {
         if !steward_reads(kind) {
             return;
         }
+        self.steward_site_added(id, player, kind, footprint);
         for home in self.economy.steward_homes.values_mut() {
             if home.player == player
                 && if coastal(kind) {
@@ -90,6 +93,33 @@ impl GameWorld {
                 home.building_scan.known.insert(id);
             }
         }
+    }
+
+    /// The sweep index alone learns a building (conquered or upgraded):
+    /// domains find it when they sweep, as before.
+    pub(crate) fn steward_site_added(
+        &mut self,
+        id: EntityId,
+        player: PlayerId,
+        kind: BuildingKind,
+        footprint: aoe_core::TileRect,
+    ) {
+        let site = sites::Site {
+            id,
+            kind,
+            footprint,
+        };
+        self.economy.stewards.sites.insert(player, site);
+    }
+
+    /// A building left `player` (removed, conquered or changing kind).
+    pub(crate) fn steward_building_removed(
+        &mut self,
+        id: EntityId,
+        player: PlayerId,
+        footprint: aoe_core::TileRect,
+    ) {
+        self.economy.stewards.sites.remove(player, id, footprint);
     }
 
     /// Continues this domain's census sweep of its box (bounded per visit);
@@ -252,4 +282,30 @@ impl GameWorld {
 }
 
 #[cfg(test)]
-impl GameWorld {}
+impl GameWorld {
+    /// The sweep index holds exactly the stored buildings of `player` the
+    /// passes read, with their kinds and footprints (checked every visit).
+    pub(super) fn assert_steward_sites(&self, player: PlayerId) {
+        let indexed: Vec<_> = self
+            .economy
+            .stewards
+            .sites
+            .all()
+            .into_iter()
+            .filter(|(p, _)| *p == player)
+            .map(|(_, s)| s)
+            .collect();
+        let stored: Vec<_> = self
+            .economy
+            .buildings
+            .values()
+            .filter(|b| b.player == player && steward_reads(b.kind))
+            .map(|b| sites::Site {
+                id: b.id,
+                kind: b.kind,
+                footprint: b.footprint,
+            })
+            .collect();
+        assert_eq!(indexed, stored, "steward sites of {player:?}");
+    }
+}

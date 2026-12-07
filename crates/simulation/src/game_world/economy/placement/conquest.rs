@@ -55,6 +55,8 @@ impl GameWorld {
             if let Err(index) = bucket.binary_search(&id) {
                 bucket.insert(index, id);
             }
+            self.steward_building_removed(id, from, footprint);
+            self.steward_site_added(id, to, kind, footprint);
 
             let Some(building) = self.building_mut(id) else {
                 continue;

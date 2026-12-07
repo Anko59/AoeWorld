@@ -56,8 +56,9 @@ impl Economy {
             let scan = &home.building_scan;
             h.update(b"building-census");
             h.update(&[u8::from(scan.swept)]);
-            if let Some((kind, id)) = scan.after {
-                h.update(&[kind as u8]);
+            if let Some(((y, x), id)) = scan.after {
+                h.update(&y.to_le_bytes());
+                h.update(&x.to_le_bytes());
                 h.update(&id.0.to_le_bytes());
             }
             h.update(&(scan.known.len() as u64).to_le_bytes());

@@ -259,6 +259,9 @@ impl crate::GameWorld {
                 building.kind = to;
                 refresh_hit_points(building, hp[building.age as usize]);
                 self.vision.dirty_buildings.insert(id);
+                let footprint = building.footprint;
+                self.steward_building_removed(id, player, footprint);
+                self.steward_site_added(id, player, to, footprint);
             }
         }
         let bucket = self.economy.dropoffs.entry((player, to)).or_default();
