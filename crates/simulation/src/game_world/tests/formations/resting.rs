@@ -105,10 +105,11 @@ fn an_unseen_unit_being_attacked_is_not_a_bystander() {
     );
 }
 
-/// A group can hold its unfinished slots off screen after its route ends.
-/// Once watched, it finishes them within the ordinary march's time budget.
+/// A group nobody watches arrives by placement (B3, #978): its route ends
+/// with every member on its final slot, so the returning camera finds the
+/// group formed, within the ordinary march's time budget.
 #[test]
-fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
+fn an_unseen_group_is_formed_when_the_camera_returns() {
     let fill = |watcher: Option<PlayerId>| {
         let mut w = wide_world();
         match watcher {
@@ -169,7 +170,7 @@ fn an_unseen_group_finishes_its_slots_in_time_after_the_camera_returns() {
             })
             .expect("the group came to rest");
         if let Some(parked) = parked {
-            assert_ne!(positions(&w), parked);
+            assert_eq!(positions(&w), parked, "the unseen group arrived formed");
         }
         march + settling
     };
