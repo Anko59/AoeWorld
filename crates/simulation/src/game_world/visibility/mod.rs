@@ -374,11 +374,14 @@ impl GameWorld {
 
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn update_unit_vision(&mut self, id: EntityId) {
-        // A new sight ends a sleep; whether the soldier is active is for the
-        // events that change what it does (a move, an order, a target).
-        self.combat.quiet.rouse(id);
-        self.combat.healing.wake(id);
+        // A step or a new sight ends an exact sleep, and a new sight a roaming
+        // one; whether the soldier is active is for the events that change
+        // what it does (a move, an order, a target).
         let observer = self.unit(id).and_then(|u| self.unit_observer(&u));
+        self.combat
+            .quiet
+            .sighted(id, observer.map(|(_, _, los)| los));
+        self.combat.healing.wake(id);
         self.update_observer(id, observer);
     }
 

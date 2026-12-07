@@ -6,6 +6,7 @@
 //! that cannot act (no-attack stance, scouting, embarked) waits parked for the
 //! order or stance change that wakes it. After a restore nobody sleeps: every
 //! fighter takes its turn once and those with nothing near sleep again.
+//! A marching fighter sleeps on a wider proof (`roam`).
 use super::super::targeting::TargetArea;
 use crate::{GameUnit, GameWorld};
 use aoe_core::{ChunkCoord, EntityId, PlayerId, TileRect};
@@ -13,8 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug)]
 struct Sleep {
+    /// The chunks of an exact proof; a roaming one is filed by its home.
     chunks: Vec<ChunkCoord>,
     player: PlayerId,
+    roaming: Option<super::roam::Roam>,
     #[cfg(test)]
     source: GameUnit,
 }
@@ -24,6 +27,7 @@ pub(crate) struct Quiet {
     jobs: BTreeMap<EntityId, Sleep>,
     chunks: BTreeMap<ChunkCoord, BTreeSet<EntityId>>,
     parked: BTreeSet<EntityId>,
+    pub(super) roaming: super::roam::Roaming,
     /// Seekers neither asleep nor parked: the acquisition rotation.
     pub(super) awake: super::awake::Awake,
 }
@@ -57,12 +61,32 @@ impl Quiet {
 
     /// A seeker that died, left the map or stopped seeking leaves for good.
     pub(crate) fn leave(&mut self, id: EntityId) {
-        self.wake(id);
+        self.wake_now(id);
         self.awake.remove(&id);
     }
 
+    /// An event about the seeker itself (an order, a change of motion, a
+    /// target, a blow). A roaming sleeper is checked at the next pass
+    /// instead (`GameWorld::verify_roaming`): most such events leave it
+    /// marching where it was.
     #[inline]
     pub(crate) fn wake(&mut self, id: EntityId) {
+        if let Some(roam) = self.roam_of(id) {
+            self.roaming.verify.push((id, roam));
+            return;
+        }
+        self.wake_now(id);
+    }
+
+    pub(super) fn roam_of(&self, id: EntityId) -> Option<super::roam::Roam> {
+        if self.jobs.is_empty() {
+            return None;
+        }
+        self.jobs.get(&id).and_then(|job| job.roaming)
+    }
+
+    #[inline]
+    pub(super) fn wake_now(&mut self, id: EntityId) {
         // Every event that wakes a seeker also ends its idle cadence: back in
         // the rotation first (as idle), then active.
         self.rouse(id);
@@ -77,7 +101,8 @@ impl Quiet {
             .filter_map(|(&id, job)| (job.player == player).then_some(id))
             .collect();
         for id in ids {
-            self.wake(id);
+            // At once, roaming or not: the proof read the old stances.
+            self.wake_now(id);
         }
     }
 
@@ -95,6 +120,11 @@ impl Quiet {
             return;
         };
         self.awake.insert(id);
+        if let Some(roam) = job.roaming {
+            // It was marching, so active, when it fell asleep.
+            self.awake.activate(id);
+            self.roaming.leave(id, roam, job.player);
+        }
         for chunk in job.chunks {
             if let Some(ids) = self.chunks.get_mut(&chunk) {
                 ids.remove(&id);
@@ -103,6 +133,18 @@ impl Quiet {
                 }
             }
         }
+    }
+
+    /// The seeker's sight was recomputed (it stepped, or its sight changed):
+    /// an exact proof ends, a roaming one only with another sight.
+    pub(crate) fn sighted(&mut self, id: EntityId, los: Option<u8>) {
+        if self.jobs.is_empty() && self.parked.is_empty() {
+            return;
+        }
+        if los.is_some() && self.roam_of(id).map(|roam| roam.los) == los {
+            return;
+        }
+        self.rouse(id);
     }
 
     /// Wakes a sleeper whose proof an arrival may have ended. A sleeper
@@ -116,6 +158,9 @@ impl Quiet {
     }
 
     pub(crate) fn wake_chunk(&mut self, chunk: ChunkCoord) {
+        for id in self.roaming.near(chunk, None) {
+            self.alarm(id);
+        }
         let Some(ids) = self.chunks.get(&chunk).cloned() else {
             return;
         };
@@ -127,13 +172,16 @@ impl Quiet {
     /// `unit` enters `chunk`: it wakes itself, and the chunk's sleepers of
     /// every other player. Leaving a chunk cannot end a proof.
     pub(crate) fn arrive(&mut self, chunk: ChunkCoord, unit: &GameUnit) {
-        self.wake(unit.id);
+        self.wake_now(unit.id);
         self.wake_chunk_for(chunk, unit.player);
     }
 
     /// Wakes the chunk's sleepers that `arrival` is a threat to: those of
     /// every other player.
     pub(crate) fn wake_chunk_for(&mut self, chunk: ChunkCoord, arrival: PlayerId) {
+        for id in self.roaming.near(chunk, Some(arrival)) {
+            self.alarm(id);
+        }
         let Some(ids) = self.chunks.get(&chunk) else {
             return;
         };
@@ -161,14 +209,23 @@ impl Quiet {
             .chain(&self.parked)
             .copied()
             .collect::<Vec<_>>();
+        let roaming = self
+            .jobs
+            .iter()
+            .filter_map(|(&id, job)| job.roaming.map(|_| id))
+            .collect::<Vec<_>>();
         self.awake.extend(asleep);
+        for id in roaming {
+            self.awake.activate(id);
+        }
         self.jobs.clear();
         self.chunks.clear();
         self.parked.clear();
+        self.roaming = Default::default();
     }
 
     pub(super) fn park(&mut self, id: EntityId) {
-        self.wake(id);
+        self.wake_now(id);
         self.parked.insert(id);
         self.awake.remove(&id);
     }
@@ -178,10 +235,10 @@ impl GameWorld {
     /// Any unit or building of another player in a touched chunk, hidden or
     /// out of range, keeps this query awake; sampled dense buckets cannot hide
     /// a threat. Read from the chunk summaries, never the units or tiles.
-    fn quiet_region(&self, u: &GameUnit, area: &TargetArea) -> bool {
-        chunks(area.bounds(self)).all(|chunk| {
-            !self.enemies_present(&self.chunks.presence, chunk, u.player)
-                && !self.enemies_present(&self.vision.building_chunks, chunk, u.player)
+    pub(super) fn quiet_region(&self, player: PlayerId, bounds: TileRect) -> bool {
+        chunks(bounds).all(|chunk| {
+            !self.enemies_present(&self.chunks.presence, chunk, player)
+                && !self.enemies_present(&self.vision.building_chunks, chunk, player)
         })
     }
 
@@ -190,10 +247,11 @@ impl GameWorld {
         u: &GameUnit,
         area: &TargetArea,
     ) {
-        if !self.quiet_region(u, area) {
+        let bounds = area.bounds(self);
+        if !self.quiet_region(u.player, bounds) {
             return;
         }
-        let chunks: Vec<_> = chunks(area.bounds(self)).collect();
+        let chunks: Vec<_> = chunks(bounds).collect();
         for chunk in &chunks {
             self.combat
                 .quiet
@@ -207,6 +265,24 @@ impl GameWorld {
             Sleep {
                 chunks,
                 player: u.player,
+                roaming: None,
+                #[cfg(test)]
+                source: *u,
+            },
+        );
+        self.combat.quiet.awake.remove(&u.id);
+    }
+
+    /// Files `u` asleep on a roaming proof (`roam::sleep_roaming_acquisition`
+    /// proved it).
+    pub(super) fn sleep_roaming(&mut self, u: &GameUnit, roam: super::roam::Roam) {
+        self.combat.quiet.roaming.join(u.id, roam, u.player);
+        self.combat.quiet.jobs.insert(
+            u.id,
+            Sleep {
+                chunks: Vec::new(),
+                player: u.player,
+                roaming: Some(roam),
                 #[cfg(test)]
                 source: *u,
             },
@@ -283,6 +359,10 @@ impl GameWorld {
         }
         for (&id, job) in &self.combat.quiet.jobs {
             let u = self.unit(id).expect("missed wake: removed seeker");
+            if let Some(roam) = job.roaming {
+                self.assert_roaming(&u, roam);
+                continue;
+            }
             let old = job.source;
             assert!(
                 u.position == old.position
@@ -301,7 +381,7 @@ impl GameWorld {
                 .acquisition_area(&u)
                 .expect("missed wake: seeker observer");
             assert!(
-                self.quiet_region(&u, &area),
+                self.quiet_region(u.player, area.bounds(self)),
                 "missed wake: threat near {id:?}"
             );
             assert_eq!(job.player, u.player, "missed wake: seeker owner");

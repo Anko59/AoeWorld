@@ -9,6 +9,7 @@ use aoe_core::{CombatStance, EntityId, PlayerId, WorldPosition};
 mod aid;
 mod area;
 pub(crate) mod awake;
+mod roam;
 mod share;
 pub(crate) mod sleep;
 
@@ -136,6 +137,7 @@ impl GameWorld {
     }
 
     pub(super) fn advance_acquisition(&mut self, changed: &mut Vec<EntityId>) {
+        self.verify_roaming();
         #[cfg(test)]
         self.assert_quiet_acquisition();
         self.combat.stats.acquisition_slept = self.resting_seekers();
@@ -185,6 +187,9 @@ impl GameWorld {
                 && !self.combat.attackers.contains_key(&id)
                 && !self.enemy_within_look(&u)
             {
+                // Nothing within reach of its look from anywhere in its
+                // chunk either: asleep until it leaves the chunk (`roam`).
+                self.sleep_roaming_acquisition(&u);
                 continue;
             }
             let building_attack = self
