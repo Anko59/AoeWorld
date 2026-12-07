@@ -2,6 +2,12 @@ use super::*;
 use crate::STEWARD_RULES;
 
 impl GameWorld {
+    #[cfg(test)]
+    pub(crate) fn steward_wants_visit(&self, id: EntityId) -> bool {
+        let office = crate::OfficeId::new(id, crate::OfficeRank::Prefect);
+        self.steward_visit_wanted(office, id)
+    }
+
     /// Destinations with a transfer to settle: its villager stopped or died.
     /// Their turn is a visit, which claims the arrival or frees the slot.
     pub(super) fn steward_settled_transfers(&self) -> std::collections::BTreeSet<EntityId> {

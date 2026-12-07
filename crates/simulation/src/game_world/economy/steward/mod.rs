@@ -52,7 +52,7 @@ pub(crate) struct Home {
     /// First tick at which another shortage rebalance may be tried.
     pub(super) rebalance_after: u64,
     /// The tick by which the next full visit is due even without demand.
-    pub(super) visit_by: u64,
+    pub(crate) visit_by: u64,
     pub(super) rebalance_cursor: Option<EntityId>,
     pub(super) assigned_at: BTreeMap<EntityId, u64>,
     pub(super) repair_sites: BTreeMap<EntityId, usize>,
