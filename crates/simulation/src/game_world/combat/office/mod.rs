@@ -238,29 +238,42 @@ impl GameWorld {
     /// changing nothing, when no enemy is that close or the clash cannot be
     /// held; the group then steers and fights unit by unit.
     pub(crate) fn hold_group_clash(&mut self, members: &[EntityId]) -> bool {
-        let Some(first) = members.first().and_then(|&id| self.unit(id)) else {
+        let units: Vec<_> = members.iter().filter_map(|&id| self.unit(id)).collect();
+        let Some(first) = units.first() else {
             return false;
         };
-        let at = first.position.tile_floor();
-        let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
-        for unit in members.iter().filter_map(|&id| self.unit(id)) {
-            let tile = unit.position.tile_floor();
-            bounds = union(bounds, TileRect::from_xywh(tile.x, tile.y, 1, 1));
+        let player = first.player;
+        let (width, height) = (self.config.width_tiles, self.config.height_tiles);
+        // Enemies within `CLASH_TILES` of some member: each member looks in
+        // its own square, clipped to the map, not the group's whole box.
+        let mut enemies = std::collections::BTreeSet::new();
+        for unit in &units {
+            let at = unit.position.tile_floor();
+            let near = TileRect::new(
+                TileCoord::new((at.x - CLASH_TILES).max(0), (at.y - CLASH_TILES).max(0)),
+                TileCoord::new(
+                    (at.x + CLASH_TILES + 1).min(width),
+                    (at.y + CLASH_TILES + 1).min(height),
+                ),
+            );
+            enemies.extend(
+                self.query(near)
+                    .0
+                    .into_iter()
+                    .filter(|u| u.hp > 0 && self.is_enemy(player, u.player))
+                    .map(|u| u.id),
+            );
         }
-        let near = TileRect::new(
-            TileCoord::new(bounds.min.x - CLASH_TILES, bounds.min.y - CLASH_TILES),
-            TileCoord::new(bounds.max.x + CLASH_TILES, bounds.max.y + CLASH_TILES),
-        );
-        let enemies: Vec<EntityId> = self
-            .query(near)
-            .0
-            .into_iter()
-            .filter(|u| u.hp > 0 && self.is_enemy(first.player, u.player))
-            .map(|u| u.id)
-            .collect();
+        let enemies: Vec<_> = enemies.into_iter().collect();
         let held = !enemies.is_empty() && self.hold_clash(members, &enemies);
         self.combat.held.group_clashes += u64::from(held);
         held
+    }
+
+    /// Held battles folded and groups held through `hold_group_clash` since
+    /// the world began, for the game score.
+    pub fn held_battle_totals(&self) -> (u64, u64) {
+        (self.combat.held.folded, self.combat.held.group_clashes)
     }
 
     /// An attack is folded once it is a fight, not a chase: the target

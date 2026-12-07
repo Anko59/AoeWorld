@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 mod battle;
 mod group_activity;
+use group_activity::{issuer_between, routes_between};
 mod quantiles;
 pub(in crate::game_score) use self::{battle::Battle, quantiles::Quantiles};
 
@@ -231,6 +232,10 @@ pub(in crate::game_score) struct Service {
     #[serde(default)]
     pub formations_parked: u64,
     #[serde(default)]
+    pub held_battles: u64,
+    #[serde(default)]
+    pub held_group_clashes: u64,
+    #[serde(default)]
     pub group_ride_refusals: BTreeMap<String, u64>,
     pub management: Management,
     pub fights: Fights,
@@ -270,29 +275,6 @@ fn sample_at(samples: &[Sample], tick: u64) -> Result<&Sample, String> {
 /// What grew from `a` to `b` (the counters never shrink).
 fn grew(a: u64, b: u64) -> u64 {
     b.saturating_sub(a)
-}
-
-fn routes_between(a: &RouteTotals, b: &RouteTotals) -> RouteTotals {
-    RouteTotals {
-        orders: grew(a.orders, b.orders),
-        searches_started: grew(a.searches_started, b.searches_started),
-        solved_at_issue: grew(a.solved_at_issue, b.solved_at_issue),
-        cache_hits: grew(a.cache_hits, b.cache_hits),
-        stuck: grew(a.stuck, b.stuck),
-        expired: grew(a.expired, b.expired),
-        approached: grew(a.approached, b.approached),
-        failed: std::array::from_fn(|kind| grew(a.failed[kind], b.failed[kind])),
-        failed_work: std::array::from_fn(|kind| grew(a.failed_work[kind], b.failed_work[kind])),
-    }
-}
-
-fn issuer_between(a: &IssuerTotals, b: &IssuerTotals) -> IssuerTotals {
-    IssuerTotals {
-        decisions: grew(a.decisions, b.decisions),
-        orders: grew(a.orders, b.orders),
-        accepted: grew(a.accepted, b.accepted),
-        route_searches: grew(a.route_searches, b.route_searches),
-    }
 }
 
 /// The choke numbers of ticks `from + 1` through `to`, for a run watched at a choke: `rows` are
@@ -469,6 +451,8 @@ pub(in crate::game_score) fn service(
             failed_route_samples: last.failed_route_samples.clone(),
         },
         formations_parked: grew(first.formations_parked, last.formations_parked),
+        held_battles: grew(first.held_battles, last.held_battles),
+        held_group_clashes: grew(first.held_group_clashes, last.held_group_clashes),
         group_ride_refusals: group_activity::refusals_between(first, last),
         management: Management {
             steward,

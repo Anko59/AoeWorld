@@ -290,3 +290,30 @@ fn an_unwatched_army_that_meets_an_enemy_fights_it_as_a_held_battle() {
     let gap = (kills(held) - kills(watched)) / kills(watched);
     assert!(gap.abs() <= 0.2, "kills differ by {:.1}%", gap * 100.0);
 }
+
+#[test]
+fn a_group_clash_takes_enemies_near_a_member_only_and_works_at_the_map_edge() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(5)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    look(&mut world, false);
+    // Two soldiers far apart: an enemy in their box but 20 tiles from both.
+    let group = [at(20, 20), at(40, 40)].map(|p| {
+        world
+            .spawn_kind(PlayerId(0), UnitKind::ManAtArms, p)
+            .unwrap()
+    });
+    let far = world
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(20, 40))
+        .unwrap();
+    assert!(!world.hold_group_clash(&group));
+    assert!(!world.combat.held.holds(far));
+    // At the west edge the search square is clipped, not lost.
+    let edge = world
+        .spawn_kind(PlayerId(0), UnitKind::ManAtArms, at(3, 100))
+        .unwrap();
+    let foe = world
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(6, 100))
+        .unwrap();
+    assert!(world.hold_group_clash(&[edge]));
+    assert!(world.combat.held.holds(foe));
+}
