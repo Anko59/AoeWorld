@@ -228,6 +228,7 @@ impl GameWorld {
         self.combat.seekers.remove(&id);
         self.combat.quiet.leave(id);
         self.combat.target_rounds.remove(&id);
+        self.combat.sealed.remove(&id);
         self.stop_gathering(id);
         self.cancel_hunt(id);
         self.economy.builders.remove(&id);
@@ -328,6 +329,7 @@ impl GameWorld {
         self.combat.seekers.remove(&id);
         self.combat.quiet.leave(id);
         self.combat.target_rounds.remove(&id);
+        self.combat.sealed.remove(&id);
         self.stop_gathering(id);
         self.economy.builders.remove(&id);
         self.collision_subscribers.errors.remove(&id);

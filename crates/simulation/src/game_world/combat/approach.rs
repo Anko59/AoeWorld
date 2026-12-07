@@ -2,7 +2,8 @@
 use super::{MELEE_RANGE_SUBUNITS, tick::Goal};
 use crate::game_world::movement_step::{CellHasher, tile_key};
 use crate::{GameUnit, GameWorld, GameWorldError};
-use aoe_core::{EntityId, TileCoord, WorldPosition};
+use aoe_core::{EntityId, TileCoord, TileRect, WorldPosition};
+pub(crate) use sealed::{GroundChanges, Sealed};
 use std::{
     cmp::Reverse,
     collections::{BTreeSet, BinaryHeap, HashMap},
@@ -54,7 +55,7 @@ pub(crate) enum SearchWait {
     Crowded,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct AttackSearch {
     pub(crate) destination: Option<WorldPosition>,
     /// The local search hit its cap and the far fallback decided.
@@ -67,9 +68,30 @@ pub(crate) struct AttackSearch {
     /// earlier in the same loop may since have taken it. Far tiles and a
     /// crowd's preferred spot are never free by design.
     pub(crate) free_spot: bool,
+    /// A far answer whose local search met no tile in range at all.
+    pub(crate) sealed: Option<Sealed>,
 }
 
 impl AttackSearch {
+    fn none() -> Self {
+        Self {
+            destination: None,
+            far: false,
+            detour: false,
+            wait: None,
+            free_spot: false,
+            sealed: None,
+        }
+    }
+
+    fn to(destination: Option<WorldPosition>, free_spot: bool) -> Self {
+        Self {
+            destination,
+            free_spot,
+            ..Self::none()
+        }
+    }
+
     pub(crate) fn may_need_breach(&self) -> bool {
         self.wait.is_none() && (self.detour || self.far || self.destination.is_none())
     }
@@ -109,10 +131,11 @@ impl GameWorld {
         if cached.is_some() {
             self.combat.prefetch_used += 1;
         }
-        let search = match cached {
+        let search = match cached.or_else(|| self.sealed_answer(id, goal)) {
             Some(search) => search,
             None => self.attack_search_core(id, goal)?,
         };
+        self.keep_sealed(id, goal, search);
         #[cfg(test)]
         if search.wait == Some(SearchWait::Crowded) {
             self.combat.waits += 1;
@@ -132,13 +155,7 @@ impl GameWorld {
         let origin = unit.position.tile_floor();
         let shared = self.shares_building_contact(&unit, goal);
         if shared && let Some(point) = self.building_contact_point(&unit, goal, (min, range)) {
-            return Ok(AttackSearch {
-                destination: Some(point),
-                far: false,
-                detour: false,
-                wait: None,
-                free_spot: false,
-            });
+            return Ok(AttackSearch::to(Some(point), false));
         }
         let mut spots = (!shared && self.melee_attack_positions(&unit))
             .then(|| self.melee_positions(&unit, range, goal));
@@ -156,26 +173,14 @@ impl GameWorld {
                 }
                 free.push(at);
                 if self.interaction_line_clear(unit.kind, unit.position, at) {
-                    return Ok(AttackSearch {
-                        destination: Some(at),
-                        far: false,
-                        detour: false,
-                        wait: None,
-                        free_spot: true,
-                    });
+                    return Ok(AttackSearch::to(Some(at), true));
                 }
                 if free.len() == 4 {
                     break;
                 }
             }
             let Some(nearest) = nearest else {
-                return Ok(AttackSearch {
-                    destination: None,
-                    far: false,
-                    detour: false,
-                    wait: None,
-                    free_spot: false,
-                });
+                return Ok(AttackSearch::none());
             };
             if free.is_empty() {
                 // In a crowd the endpoint is a preference. Static route
@@ -186,20 +191,11 @@ impl GameWorld {
                 if self.crowded_melee_contact(id, goal)
                     || goal.distance_squared(unit.position) > near * near
                 {
-                    return Ok(AttackSearch {
-                        destination: Some(nearest),
-                        far: false,
-                        detour: false,
-                        wait: None,
-                        free_spot: false,
-                    });
+                    return Ok(AttackSearch::to(Some(nearest), false));
                 }
                 return Ok(AttackSearch {
-                    destination: None,
-                    far: false,
-                    detour: false,
                     wait: Some(SearchWait::Crowded),
-                    free_spot: false,
+                    ..AttackSearch::none()
                 });
             }
         }
@@ -232,6 +228,10 @@ impl GameWorld {
         ))]);
         let mut expanded = 0;
         let mut capped = false;
+        // Every tile reached, and whether any of them was in range: the
+        // proof a sealed answer keeps (`sealed.rs`).
+        let mut area = TileRect::new(origin, origin);
+        let mut met_range = false;
         let detour_limit = estimate(unit.position) + ATTACK_DETOUR_SLACK;
         'search: while let Some(Reverse((_, cost, y, x))) = frontier.pop() {
             let tile = TileCoord::new(x, y);
@@ -242,6 +242,7 @@ impl GameWorld {
                 .map_err(|_| GameWorldError::InvalidPosition)?;
             let distance = goal.distance_squared(at);
             if distance <= range * range && distance >= min * min {
+                met_range = true;
                 let destination = if let Some(points) = &melee {
                     points.iter().copied().find(|p| p.tile_floor() == tile)
                 } else if shared || self.interaction_point_free(id, at) {
@@ -251,11 +252,8 @@ impl GameWorld {
                 };
                 if let Some(destination) = destination {
                     return Ok(AttackSearch {
-                        destination: Some(destination),
-                        far: false,
                         detour: cost > detour_limit,
-                        wait: None,
-                        free_spot: !shared,
+                        ..AttackSearch::to(Some(destination), !shared)
                     });
                 }
             }
@@ -302,6 +300,7 @@ impl GameWorld {
                 let at = WorldPosition::from_tile_center(next)
                     .map_err(|_| GameWorldError::InvalidPosition)?;
                 reached.insert(tile_key(next), next_cost);
+                area = sealed::include(area, next);
                 frontier.push(Reverse((
                     next_cost + estimate(at),
                     next_cost,
@@ -313,27 +312,19 @@ impl GameWorld {
         if capped {
             // The bounded local search ran out before it met the target: a
             // far target. Pick the firing tile at the target instead.
+            let destination =
+                self.firing_area_destination(&unit, goal, min, range, FiringArea::FarApproach)?;
+            // Free spots and occupancy never entered a search that met no
+            // tile in range, so only its ground can change its answer.
+            let sealed = (!met_range && melee.is_none() && !unit.kind.is_naval())
+                .then(|| self.combat.ground.seal(origin, range, area));
             return Ok(AttackSearch {
-                destination: self.firing_area_destination(
-                    &unit,
-                    goal,
-                    min,
-                    range,
-                    FiringArea::FarApproach,
-                )?,
                 far: true,
-                detour: false,
-                wait: None,
-                free_spot: false,
+                sealed,
+                ..AttackSearch::to(destination, false)
             });
         }
-        Ok(AttackSearch {
-            destination: None,
-            far: false,
-            detour: false,
-            wait: None,
-            free_spot: false,
-        })
+        Ok(AttackSearch::none())
     }
 
     /// Firing tile for a target: the nearest eligible tile
@@ -468,5 +459,6 @@ fn pick_firing_tile(
 mod breach;
 pub(super) mod building;
 mod prefetch;
+mod sealed;
 #[cfg(test)]
 mod tests;
