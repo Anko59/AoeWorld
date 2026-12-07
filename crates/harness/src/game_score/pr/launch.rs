@@ -18,20 +18,23 @@ pub(super) const LATE_DEADLINE: Duration = Duration::from_secs(45 * 60);
 /// What the plays under Valgrind add when the flags ask for counted instructions: each scenario
 /// is played once more at about seven times its pace up to its last slice, twice on a push.
 pub(super) const COUNT_DEADLINE: Duration = Duration::from_secs(40 * 60);
+/// The same on the late stage: its 133k-unit list at one worker under Valgrind outlived 56
+/// minutes of counting on #1493 (12-07), against 33 on the 67k-unit list of 12-03.
+pub(super) const LATE_COUNT_DEADLINE: Duration = Duration::from_secs(120 * 60);
 
 /// The deadline of a play with `flags`: longer when it counts instructions.
 pub(super) fn deadline(flags: &[String]) -> Duration {
     let counted = flags.iter().any(|flag| flag == "--count-slice");
     let twice = flags.iter().any(|flag| flag == "--count-twice");
-    let play = if flags.iter().any(|flag| flag == "stage-late") {
-        LATE_DEADLINE
+    let (play, count) = if flags.iter().any(|flag| flag == "stage-late") {
+        (LATE_DEADLINE, LATE_COUNT_DEADLINE)
     } else {
-        PLAY_DEADLINE
+        (PLAY_DEADLINE, COUNT_DEADLINE)
     };
     match (counted, twice) {
         (false, _) => play,
-        (true, false) => play + COUNT_DEADLINE,
-        (true, true) => play + 2 * COUNT_DEADLINE,
+        (true, false) => play + count,
+        (true, true) => play + 2 * count,
     }
 }
 

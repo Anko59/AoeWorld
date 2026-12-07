@@ -55,16 +55,16 @@ offices 0.07M.
 ## Where it runs
 
 Not on every pull request: a build with line tables misses the compile cache,
-and Valgrind replays a stage for about 6 (early), 13 (middle) and 33 (late)
-minutes per side. A stage is counted by phase when it is asked for (#1109
+and Valgrind replays a stage for about 6 (early), 13 (middle) and over 56 (late,
+133k units, 12-07) minutes per side. A stage is counted by phase when it is asked for (#1109
 step 12b):
 
 - **On a pull request**, by one line of its description, for instance
   `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
   prefix: a `game-score:` line explains a move. Those stage jobs build the
   branch and the merge base with line tables and count both. The job has a
-  120-minute deadline and the comment comes when the slowest ends (late:
-  about an hour and a half).
+  120-minute deadline, 300 on the late stage, whose counted play alone may
+  take two hours; the comment comes when the slowest ends.
 - **Every day on `dev`**, by the daily full run of `ci.yml` (04:13 UTC), which
   sets `AOE_COUNT_STAGES=early,middle,late`: every stage of the newest list,
   counted by phase, in its stage jobs' outcome on the run page. At most two
