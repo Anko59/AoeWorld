@@ -123,6 +123,42 @@ impl<'a> View<'a> {
         })
     }
 
+    /// Own roads, bridges and gates already joined to the castle become the
+    /// goals: a route that reaches the standing network is connected. Every
+    /// survey used to route each endpoint back to the castle wall afresh,
+    /// which kept most late-game domains searching (asia-10: about 100
+    /// endpoints a domain, a survey lasting most of its replan period).
+    pub(super) fn seed_network(&mut self) {
+        let joined =
+            |view: &Self, tile: TileCoord| view.existing(tile) || view.gate_tiles.contains(&tile);
+        let mut stack: Vec<TileCoord> = self
+            .goals
+            .iter()
+            .copied()
+            .filter(|&tile| joined(self, tile))
+            .collect();
+        if stack.is_empty() {
+            return;
+        }
+        let mut network: BTreeSet<TileCoord> = stack.iter().copied().collect();
+        while let Some(tile) = stack.pop() {
+            let span = self.fixed.get(&tile).map(|&(bank, _)| bank);
+            for next in [(0, -1), (-1, 0), (1, 0), (0, 1)]
+                .into_iter()
+                .map(|(dx, dy)| TileCoord::new(tile.x + dx, tile.y + dy))
+                .filter(|&next| self.crossable(tile, next))
+                .chain(span)
+            {
+                if !network.contains(&next) && joined(self, next) {
+                    network.insert(next);
+                    stack.push(next);
+                }
+            }
+        }
+        self.goals = network;
+        self.rooted = true;
+    }
+
     pub(super) fn walkable(&self, tile: TileCoord) -> bool {
         self.free(tile) || self.existing(tile) || self.gate_tiles.contains(&tile)
     }
