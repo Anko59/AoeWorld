@@ -72,6 +72,16 @@ keeps. A failed read fails its source, which stores nothing, so the next
 collection reads it again; new runs are stored only once their artifacts were
 read. The other sources are still written, and the job then fails.
 
+## Deployment
+
+The `pages` job of `site.yml` runs after every `collect` job, even one where a
+source failed: `make site-pages` checks out `site-data` as it is on `origin`,
+builds the pages into `reports/site` (the guard runs there) and the pinned
+`actions/upload-pages-artifact` and `actions/deploy-pages` publish them to
+the `github-pages` environment. Its token reads contents and may write Pages
+only. Pages must be turned on for the repository, with GitHub Actions as its
+source; that is a repository setting only the owner changes.
+
 ## What may be published
 
 The build writes only the pages and the history files above, then reads every

@@ -1,8 +1,8 @@
 name: AoeWorld site
 
 # The public site (docs/site.md). One collector job adds what GitHub knows now to the history on the
-# orphan branch `site-data`, after a run of ci.yml on dev ends, after the nightly, and once a day. The
-# pages built from that history (`make site`) are deployed by a later job. The workflow file and the harness
+# orphan branch `site-data`, after a run of ci.yml on dev ends, after the nightly, and once a day; the
+# `pages` job then builds the pages from that history and deploys them. The workflow file and the harness
 # come from `dev` (`workflow_run` and `schedule` run the default branch's file); nothing of a pull
 # request runs here, and no pull request event starts it.
 on:
@@ -43,3 +43,32 @@ jobs:
       - run: make site-collect
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # Builds the pages from `site-data` as the collect job left it and deploys them. The build fails, and
+  # nothing is deployed, when anything but the pages and the history would be published (docs/site.md).
+  pages:
+    needs: collect
+    # The pages are rebuilt even when a source failed to collect: what is stored is still shown.
+    if: ${{ always() && needs.collect.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: dev
+          fetch-depth: 0
+      - uses: ./.github/actions/docker-setup
+      - run: make tools
+      - run: make site-pages
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: reports/site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

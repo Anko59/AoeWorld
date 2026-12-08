@@ -46,6 +46,9 @@ pub(crate) enum Command {
         data: Option<PathBuf>,
         #[arg(long)]
         out: Option<PathBuf>,
+        /// First check out `site-data` as it is on `origin` into DATA (the Pages job).
+        #[arg(long)]
+        checkout: bool,
     },
     /// Add what GitHub knows now to the history (DATA, a worktree of the
     /// `site-data` branch); in GitHub Actions only, commit and push that branch.
@@ -78,8 +81,15 @@ fn pick(arg: Option<PathBuf>, variable: &str, default: Option<&str>) -> Result<P
 
 pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
     match command {
-        Command::Build { data, out } => {
+        Command::Build {
+            data,
+            out,
+            checkout,
+        } => {
             let data = root.join(pick(data, "SITE_DATA", Some(DATA))?);
+            if checkout {
+                collect::branch::checkout(root, &data, false)?;
+            }
             build(root, &data, &root.join(pick(out, "SITE_OUT", Some(OUT))?))
         }
         Command::Collect { data } => {
@@ -181,7 +191,7 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
 /// (the collector job of `site.yml`), commits and pushes the branch. A run
 /// anywhere else leaves the result in `data` for `make site`.
 fn collect_command(root: &Path, data: &Path) -> Result<()> {
-    collect::branch::checkout(root, data)?;
+    collect::branch::checkout(root, data, true)?;
     let reader = collect::reader(root)?;
     let collected = collect::run(root, data, &reader);
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
