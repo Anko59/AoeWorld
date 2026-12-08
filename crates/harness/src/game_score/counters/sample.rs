@@ -78,6 +78,11 @@ pub(in crate::game_score) struct Sample {
     pub routes: RouteTotals,
     #[serde(default)]
     pub formations_parked: u64,
+    /// Held battles folded and army groups held at a clash (`combat/office`).
+    #[serde(default)]
+    pub held_battles: u64,
+    #[serde(default)]
+    pub held_group_clashes: u64,
     #[serde(default)]
     pub group_ride_refusals: std::collections::BTreeMap<String, u64>,
     /// The search work of failed routes so far, by the call site that asked and the reason its
@@ -171,6 +176,8 @@ pub(in crate::game_score) fn capture(
             failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
         formations_parked: world.formations_parked_total(),
+        held_battles: world.held_battle_totals().0,
+        held_group_clashes: world.held_battle_totals().1,
         group_ride_refusals: world
             .group_ride_refusals()
             .map(|(reason, count)| (reason.to_owned(), count))

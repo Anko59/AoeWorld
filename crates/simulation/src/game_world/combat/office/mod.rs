@@ -17,7 +17,7 @@
 //! Survivors resume detail combat where they stand with their orders and
 //! their weapon cooldowns. Everything runs on the main thread in id order.
 use crate::GameWorld;
-use aoe_core::{EntityId, TileCoord, TileRect};
+use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
 mod round;
@@ -26,6 +26,15 @@ mod tests;
 
 /// Side of the square places a battle is keyed by, in tiles.
 const PLACE_TILES: i32 = 16;
+
+/// Tiles beyond its reach within which an attacker is in contact.
+const CONTACT_TILES: i32 = 2;
+
+/// Reference ticks between two clash tries of one refused group.
+const CLASH_TICKS: u64 = 4;
+
+/// Tiles around a group within which an enemy is met (`hold_group_clash`).
+const CLASH_TILES: i32 = 8;
 
 /// Reference ticks between two rounds of a held battle: one reference second.
 pub(crate) const ROUND_TICKS: u64 = 20;
@@ -45,6 +54,8 @@ pub(crate) struct Held {
     pub(crate) dissolved: u64,
     /// Blows dealt by held battles since the world began; diagnostics only.
     pub(crate) blows: u64,
+    /// Groups held through `hold_group_clash`; diagnostics only.
+    pub(crate) group_clashes: u64,
 }
 
 impl Held {
@@ -104,7 +115,8 @@ impl GameWorld {
             .iter()
             .filter(|&(id, a)| {
                 let held = &self.combat.held.members;
-                held.get(id).is_none() || held.get(id) != held.get(&a.target)
+                (held.get(id).is_none() || held.get(id) != held.get(&a.target))
+                    && self.in_contact(*id, a.target)
             })
             .map(|(&id, a)| (id, a.target))
             .collect();
@@ -221,6 +233,91 @@ impl GameWorld {
             }
         }
         true
+    }
+
+    /// An unwatched attack-moving group that has met an enemy: its members
+    /// and the hostile units within `CLASH_TILES` of them fight as a held
+    /// battle (called where a group's ride is refused for an enemy). False,
+    /// changing nothing, when no enemy is that close or the clash cannot be
+    /// held; the group then steers and fights unit by unit.
+    pub(crate) fn hold_group_clash(&mut self, members: &[EntityId]) -> bool {
+        let tiles: Vec<_> = members
+            .iter()
+            .filter_map(|&id| self.unit(id))
+            .map(|u| (u.player, u.position.tile_floor()))
+            .collect();
+        let Some(&(player, at)) = tiles.first() else {
+            return false;
+        };
+        let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
+        for &(_, tile) in &tiles {
+            bounds = union(bounds, TileRect::from_xywh(tile.x, tile.y, 1, 1));
+        }
+        // One query over the group's box, clipped to the map; then only the
+        // enemies within `CLASH_TILES` of some member. A query per member on
+        // every refused group doubled the late stage's group step (#1522).
+        let (width, height) = (self.config.width_tiles, self.config.height_tiles);
+        let near = TileRect::new(
+            TileCoord::new(
+                (bounds.min.x - CLASH_TILES).max(0),
+                (bounds.min.y - CLASH_TILES).max(0),
+            ),
+            TileCoord::new(
+                (bounds.max.x + CLASH_TILES).min(width),
+                (bounds.max.y + CLASH_TILES).min(height),
+            ),
+        );
+        let enemies: Vec<EntityId> = self
+            .query(near)
+            .0
+            .into_iter()
+            .filter(|u| u.hp > 0 && self.is_enemy(player, u.player))
+            .filter(|u| {
+                let e = u.position.tile_floor();
+                tiles.iter().any(|&(_, m)| {
+                    (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES
+                })
+            })
+            .map(|u| u.id)
+            .collect();
+        let held = !enemies.is_empty() && self.hold_clash(members, &enemies);
+        self.combat.held.group_clashes += u64::from(held);
+        held
+    }
+
+    /// Whether `leader`'s group tries a clash this tick: one tick in
+    /// `CLASH_TICKS` reference ticks, phased by leader. A refused ride is
+    /// re-decided every tick; the clash need not be.
+    pub(crate) fn clash_turn(&self, leader: EntityId) -> bool {
+        (self.tick.0 + u64::from(leader.0)).is_multiple_of(self.config.ticks(CLASH_TICKS))
+    }
+
+    /// Held battles folded and groups held through `hold_group_clash` since
+    /// the world began, for the game score.
+    pub fn held_battle_totals(&self) -> (u64, u64) {
+        (self.combat.held.folded, self.combat.held.group_clashes)
+    }
+
+    /// An attack is folded once it is a fight, not a chase: the target
+    /// stands (or is already held) and the attacker is within
+    /// `CONTACT_TILES` of its reach. Folding approaches and chases stopped
+    /// marchers again and again as they left and rejoined (#1519 game score).
+    fn in_contact(&self, id: EntityId, target: EntityId) -> bool {
+        let (Some(&index), Some(&victim)) = (self.lookup.get(&id), self.lookup.get(&target)) else {
+            return false;
+        };
+        let standing = self.combat.held.holds(target) || {
+            let v = &self.units[victim];
+            v.order.is_none() && !v.state.moving && !v.state.planning
+        };
+        let unit = &self.units[index].state;
+        standing
+            && self.attack_goal(target, unit.player).is_some_and(|goal| {
+                let (_, range) =
+                    self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
+                let reach = range + i64::from(CONTACT_TILES * FIXED_SUBUNITS_PER_TILE);
+                goal.distance_squared(unit.position) <= reach * reach
+            })
     }
 
     /// Alive on land or water, not carried, not a human's, not watched.
