@@ -337,6 +337,8 @@ fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
         return Err("issue input exceeds the maximum UTF-8 byte size".into());
     }
     let input = String::from_utf8(bytes).map_err(|_| "issue input is not valid UTF-8")?;
+    // `type:` and `parent:` place the issue in the planning tree (docs/planning.md#filing).
+    let (input, placement) = crate::planning::link::split(&input)?;
     let (title, labels, body) = parse_issue_input(&input)?;
     validate_text("ISSUE_TITLE", &title, TITLE_LIMIT)?;
     if contains_marker_prefix(&title) || contains_marker_prefix(&body) {
@@ -344,6 +346,17 @@ fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
     }
     // Refuse an oversized body before any GitHub call.
     marked_body(&body, &title)?;
+    let placed = || -> Result<_> {
+        let (owner, name) = crate::planning::repository(root)?;
+        let graphql = move |query: &str, variables: &serde_json::Value| {
+            crate::planning::graphql(root, query, variables)
+        };
+        Ok((owner, name, graphql))
+    };
+    if !placement.is_empty() {
+        let (owner, name, graphql) = placed()?;
+        crate::planning::link::precheck(&graphql, (&owner, &name), &placement)?;
+    }
     let outcome = Target::load(root)?.file(
         root,
         &title,
@@ -352,6 +365,26 @@ fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
         "Duplicate request filed; keeping this issue as the shared task.",
     )?;
     println!("issue: {outcome}");
+    if let Some(number) = outcome
+        .strip_prefix("opened ")
+        .and_then(crate::planning::link::number_of)
+        .filter(|_| !placement.is_empty())
+    {
+        let (owner, name, graphql) = placed()?;
+        crate::planning::link::place(&graphql, (&owner, &name), number, &placement)?;
+        println!(
+            "issue: #{number} placed{}{}",
+            placement
+                .kind
+                .as_deref()
+                .map(|k| format!(", type {k}"))
+                .unwrap_or_default(),
+            placement
+                .parent
+                .map(|p| format!(", under #{p}"))
+                .unwrap_or_default()
+        );
+    }
     Ok(())
 }
 
