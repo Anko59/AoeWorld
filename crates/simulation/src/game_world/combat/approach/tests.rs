@@ -174,3 +174,40 @@ fn a_large_melee_takes_most_position_searches_from_the_prefetch() {
         "{used} of {searches} searches came from the prefetch"
     );
 }
+
+/// A closed pocket round an archer, too small for a target outside to be
+/// in range from any tile of it: the search empties its frontier, and
+/// that "no firing tile" is a proof kept while its ground holds.
+#[test]
+fn a_proved_no_firing_tile_is_kept_until_its_ground_changes() {
+    use crate::UnitKind;
+    use aoe_core::{PlayerId, WorldConfig};
+    let mut w = GameWorld::new(WorldConfig::default()).unwrap();
+    w.set_fog_disabled(true);
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    for d in -3..=3 {
+        for tile in [(d, -3), (d, 3), (-3, d), (3, d)] {
+            w.economy
+                .blocked_tiles
+                .insert(TileCoord::new(100 + tile.0, 100 + tile.1));
+        }
+    }
+    let archer = w
+        .spawn_kind(PlayerId(0), UnitKind::Archer, at(100, 100))
+        .unwrap();
+    let target = w
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(120, 100))
+        .unwrap();
+    let goal = w.attack_goal(target, PlayerId(0)).unwrap();
+    let search = w.attack_search(archer, &goal).unwrap();
+    assert!(!search.far && search.destination.is_none() && search.wait.is_none());
+    assert!(search.sealed.is_some(), "an emptied search is a proof");
+    assert!(w.sealed_answer(archer, &goal).is_some());
+    // A gap in the pocket ends the proof.
+    w.economy.blocked_tiles.remove(&TileCoord::new(103, 100));
+    w.collision_opened(TileRect::new(
+        TileCoord::new(103, 100),
+        TileCoord::new(104, 101),
+    ));
+    assert!(w.sealed_answer(archer, &goal).is_none());
+}
