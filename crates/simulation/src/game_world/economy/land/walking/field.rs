@@ -94,6 +94,28 @@ impl TerrainKey {
             .is_some_and(|word| word >> (slot % u64::BITS as usize) & 1 == 1)
     }
 
+    pub(super) fn same_bridges(&self, other: &Self) -> bool {
+        self.bridges == other.bridges
+    }
+
+    /// The slots whose barrier differs from `old`'s over the same box.
+    pub(super) fn changed_slots(&self, old: &Self) -> Vec<usize> {
+        let words = self.barriers.len().max(old.barriers.len());
+        let word = |key: &Self, index: usize| key.barriers.get(index).copied().unwrap_or(0);
+        (0..words)
+            .flat_map(|index| {
+                let mut diff = word(self, index) ^ word(old, index);
+                std::iter::from_fn(move || {
+                    (diff != 0).then(|| {
+                        let bit = diff.trailing_zeros() as usize;
+                        diff &= diff - 1;
+                        index * u64::BITS as usize + bit
+                    })
+                })
+            })
+            .collect()
+    }
+
     fn barrier_slots(&self) -> impl Iterator<Item = usize> {
         self.barriers.iter().enumerate().flat_map(|(index, &word)| {
             let mut word = word;
@@ -142,6 +164,13 @@ impl Field {
     }
 
     fn build(world: &GameWorld, terrain: TerrainKey, old: Option<&Self>) -> Option<Self> {
+        let terrain = match old {
+            Some(old) => match Self::patched(world, terrain, old) {
+                Ok(field) => return field,
+                Err(terrain) => terrain,
+            },
+            None => terrain,
+        };
         let bounds = terrain.bounds;
         let mut field = Self {
             center: center(terrain.origin),
@@ -229,20 +258,7 @@ impl Field {
             for from in neighbors(tile)
                 .filter(|&from| bounds.contains(from) && !self.terrain.is_barrier(from))
             {
-                let mut bits = 0;
-                for (bit, (dx, dy)) in NEIGHBORS.into_iter().enumerate() {
-                    let to = TileCoord::new(from.x + dx, from.y + dy);
-                    let corner = dx != 0
-                        && dy != 0
-                        && (tile == TileCoord::new(from.x, to.y)
-                            || tile == TileCoord::new(to.x, from.y));
-                    if to == tile
-                        || (corner
-                            && !overlay.is_some_and(|o| o.bridge_edge(from, to) == Some(true)))
-                    {
-                        bits |= 1 << bit;
-                    }
-                }
+                let bits = barrier_bits(from, tile, overlay);
                 strip(&mut ground[self.index(from)], bits);
             }
         }
@@ -392,6 +408,27 @@ impl Field {
             &steps,
         ))
     }
+}
+
+/// The steps of `from` into barrier `tile`, and the diagonals cutting its
+/// corner unless a bridge carries them.
+fn barrier_bits(
+    from: TileCoord,
+    tile: TileCoord,
+    overlay: Option<&aoe_map::ResourceOverlay>,
+) -> u8 {
+    let mut bits = 0;
+    for (bit, (dx, dy)) in NEIGHBORS.into_iter().enumerate() {
+        let to = TileCoord::new(from.x + dx, from.y + dy);
+        let corner = dx != 0
+            && dy != 0
+            && (tile == TileCoord::new(from.x, to.y) || tile == TileCoord::new(to.x, from.y));
+        if to == tile || (corner && !overlay.is_some_and(|o| o.bridge_edge(from, to) == Some(true)))
+        {
+            bits |= 1 << bit;
+        }
+    }
+    bits
 }
 
 pub(super) fn tiles(rect: TileRect) -> impl Iterator<Item = TileCoord> {
