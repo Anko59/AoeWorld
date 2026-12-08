@@ -44,6 +44,7 @@ impl GameWorld {
             }
             return None;
         }
+        self.trip_dropoffs_changed(player, kind);
         let building = self.economy.buildings.get_mut(&id)?;
         building.state = ConstructionState::Complete;
         building.construction_paid = crate::Stockpile::default();

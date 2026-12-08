@@ -172,15 +172,57 @@ impl GameWorld {
     /// A gatherer at work holds no drop-off yet: the nearest one it may turn
     /// back to, by a return's rule (`return_dropoff_allowed`): a ship only a
     /// Dock its water reaches, a villager a Dock only with fish.
+    /// The answer is kept per site (`TripDropoffs`) and read back while its
+    /// drop-off stands finished and owned.
     fn trip_dropoff(
-        &self,
+        &mut self,
         unit: &crate::GameUnit,
         task: &GatherTask,
     ) -> Option<crate::GameBuilding> {
+        let site = (task.tile, task.kind, task.fish.is_some());
+        self.trip_dropoff_at(unit, site)
+    }
+
+    /// `trip_dropoff` for a work site: its tile, resource and whether it is fish.
+    fn trip_dropoff_at(
+        &mut self,
+        unit: &crate::GameUnit,
+        (tile, kind, fish): (TileCoord, ResourceKind, bool),
+    ) -> Option<crate::GameBuilding> {
+        use crate::game_world::economy::TripSite;
+        let key = if unit.kind == UnitKind::FishingShip {
+            TripSite::Water((tile, kind))
+        } else {
+            TripSite::Land((tile, kind, fish))
+        };
+        let kept = self.economy.trip_dropoffs.get(unit.player, key);
+        match kept {
+            Some(None) => return None,
+            Some(Some(id)) => {
+                if let Some(b) = self
+                    .building(id)
+                    .filter(|b| b.player == unit.player && b.is_complete())
+                {
+                    return Some(b.into_owned());
+                }
+            }
+            None => {}
+        }
+        let found = self.find_trip_dropoff(unit, (tile, kind, fish));
+        self.economy
+            .trip_dropoffs
+            .insert(unit.player, key, found.as_ref().map(|b| b.id));
+        found
+    }
+
+    fn find_trip_dropoff(
+        &self,
+        unit: &crate::GameUnit,
+        (from, kind, fish): (TileCoord, ResourceKind, bool),
+    ) -> Option<crate::GameBuilding> {
         // From the work site: a parked gatherer may stand elsewhere.
-        let from = task.tile;
         let ship = unit.kind == UnitKind::FishingShip;
-        self.dropoff_order(unit.player, from, task.kind)
+        self.dropoff_order(unit.player, from, kind)
             .into_iter()
             .filter_map(|id| self.building(id))
             .find(|b| {
@@ -194,7 +236,7 @@ impl GameWorld {
                                 && !self.naval_route_disconnected(from, tile)
                         })
                 } else {
-                    !dock || task.fish.is_some()
+                    !dock || fish
                 }
             })
             .map(|b| b.into_owned())
@@ -228,7 +270,11 @@ impl GameWorld {
         {
             return false;
         }
-        let Some(dropoff) = self.trip_dropoff(&unit, task) else {
+        let site = (task.tile, task.kind, task.fish.is_some());
+        let Some(dropoff) = self.trip_dropoff_at(&unit, site) else {
+            return false;
+        };
+        let Some(task) = self.economy.gatherers.get(&id) else {
             return false;
         };
         let rate = self.gather_tick_rate(index, task);
