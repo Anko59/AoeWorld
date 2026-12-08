@@ -214,11 +214,11 @@ impl Delivery {
         }
     }
 
+    /// The hidden line. `>` is written `>` (the same JSON), so no value
+    /// can close the HTML comment early.
     pub(crate) fn render(&self) -> String {
-        format!(
-            "{TAG}{} -->",
-            serde_json::to_string(self).unwrap_or_default()
-        )
+        let json = serde_json::to_string(self).unwrap_or_default();
+        format!("{TAG}{} -->", json.replace('>', "\\u003e"))
     }
 
     /// The delivery line of a comment body, if it has one.

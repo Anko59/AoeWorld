@@ -142,7 +142,7 @@ pub(crate) struct Options {
     /// The shipping agent and the issue it closes, for the merge commit's
     /// trailers (SHIP_SESSION, SHIP_AGENT, SHIP_MODEL, SHIP_ISSUE).
     #[arg(skip)]
-    pub(crate) contributor: Option<postpush::delivery::Contributor>,
+    pub(crate) contributor: Option<Box<postpush::delivery::Contributor>>,
 }
 
 impl Default for Options {
@@ -198,7 +198,7 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
                 options.runtime = clap::ValueEnum::from_str(&runtime, true)
                     .map_err(|_| format!("SHIP_RUNTIME={runtime}: use claude, codex, dsh or pi"))?;
             }
-            options.contributor = Some(postpush::delivery::Contributor::from_env(env)?);
+            options.contributor = Some(Box::new(postpush::delivery::Contributor::from_env(env)?));
             check::publish(&root, &options)
         }
         Commands::Compare => compare::execute(&root),
@@ -422,7 +422,7 @@ pub(crate) fn ship_with(
                             &url,
                             report,
                             &evidence.base_branch,
-                            options.contributor.as_ref(),
+                            options.contributor.as_deref(),
                         )
                     } else {
                         review_gate::publish(
@@ -430,7 +430,7 @@ pub(crate) fn ship_with(
                             &url,
                             report,
                             &evidence.base_branch,
-                            options.contributor.as_ref(),
+                            options.contributor.as_deref(),
                         )
                     }
                 };

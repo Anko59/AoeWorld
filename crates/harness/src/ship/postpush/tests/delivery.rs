@@ -175,3 +175,15 @@ fn auto_merge_takes_the_commit_body_only_when_ship_gives_one() {
     let stacked = publish_calls_with("o/r", "u", &report, "parent", Some("Body")).unwrap();
     assert_eq!(stacked.len(), 1, "no merge into a stacked parent");
 }
+
+#[test]
+fn a_value_holding_the_comment_end_stays_inside_the_hidden_line() {
+    let world = World::new();
+    let report = graded(&world.root, Tier::Low, 9);
+    let odd = Contributor::from_env(env(&[("SHIP_MODEL", "x --> y")])).unwrap();
+    let line = Delivery::of(&report, &[], Some(&odd)).render();
+    assert_eq!(line.matches("-->").count(), 1, "{line}");
+    assert!(line.ends_with(" -->"));
+    let parsed = Delivery::parse(&line).unwrap();
+    assert_eq!(parsed.contributor.unwrap().model, "x --> y");
+}
