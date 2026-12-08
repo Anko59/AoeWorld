@@ -317,3 +317,61 @@ fn a_group_clash_takes_enemies_near_a_member_only_and_works_at_the_map_edge() {
     assert!(world.hold_group_clash(&[edge]));
     assert!(world.combat.held.holds(foe));
 }
+
+/// Men-at-Arms and rams of player 0 razing a Barracks of player 1: ticks
+/// until it falls, and battles folded.
+fn siege(watched: bool) -> (u32, u64) {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(9)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    let rect = TileRect::from_xywh(FIGHT.x + 2, FIGHT.y - 1, 3, 3);
+    let barracks = world
+        .insert_building(PlayerId(1), crate::BuildingKind::Barracks, rect, true)
+        .unwrap();
+    let mut crew = Vec::new();
+    for n in 0..8 {
+        crew.push(
+            world
+                .spawn_kind(
+                    PlayerId(0),
+                    UnitKind::ManAtArms,
+                    at(FIGHT.x - 3, FIGHT.y - 4 + n),
+                )
+                .unwrap(),
+        );
+    }
+    for n in 0..2 {
+        crew.push(
+            world
+                .spawn_kind(
+                    PlayerId(0),
+                    UnitKind::BatteringRam,
+                    at(FIGHT.x - 5, FIGHT.y + n * 2),
+                )
+                .unwrap(),
+        );
+    }
+    look(&mut world, watched);
+    for &id in &crew {
+        world.issue_attack(PlayerId(0), id, barracks).unwrap();
+    }
+    let mut ticks = 0;
+    while ticks < 20_000 && world.building(barracks).is_some_and(|b| b.hp > 0) {
+        world.advance();
+        ticks += 1;
+    }
+    (ticks, world.combat.held.folded)
+}
+
+#[test]
+fn an_unwatched_siege_razes_a_building_in_about_the_watched_time() {
+    let (watched, folded) = siege(true);
+    assert_eq!(folded, 0);
+    let (held, folded) = siege(false);
+    assert!(folded > 0, "the unwatched siege was never held");
+    assert!(watched < 20_000 && held < 20_000, "the barracks stood");
+    let pace = f64::from(held) / f64::from(watched);
+    assert!(
+        (0.8..=1.25).contains(&pace),
+        "razed in {held} ticks held against {watched} watched"
+    );
+}

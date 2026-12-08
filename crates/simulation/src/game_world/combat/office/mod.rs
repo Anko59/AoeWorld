@@ -17,10 +17,12 @@
 //! Survivors resume detail combat where they stand with their orders and
 //! their weapon cooldowns. Everything runs on the main thread in id order.
 use crate::GameWorld;
-use aoe_core::{EntityId, FIXED_SUBUNITS_PER_TILE, TileCoord, TileRect};
+use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
+mod members;
 mod round;
+use members::plain_weapon;
 #[cfg(test)]
 mod tests;
 
@@ -141,7 +143,7 @@ impl GameWorld {
         {
             return false;
         }
-        let (Some(a), Some(b)) = (self.unit(side[0]), self.unit(other[0])) else {
+        let (Some(a), Some(b)) = (self.spot(side[0]), self.spot(other[0])) else {
             return false;
         };
         if !self.is_enemy(a.player, b.player) {
@@ -166,7 +168,7 @@ impl GameWorld {
         let places: Vec<_> = side
             .iter()
             .chain(other)
-            .filter_map(|&id| self.unit(id).map(|u| place(u.position.tile_floor())))
+            .filter_map(|&id| self.spot(id).map(|m| place(m.at)))
             .collect();
         let mut battles: Vec<u64> = side
             .iter()
@@ -183,9 +185,7 @@ impl GameWorld {
         let battle = match battles.first() {
             Some(&first) => first,
             None => {
-                let at = self
-                    .unit(side[0])
-                    .map_or(TileCoord::new(0, 0), |u| u.position.tile_floor());
+                let at = self.spot(side[0]).map_or(TileCoord::new(0, 0), |m| m.at);
                 let held = &mut self.combat.held;
                 held.next += 1;
                 held.folded += 1;
@@ -298,41 +298,6 @@ impl GameWorld {
         (self.combat.held.folded, self.combat.held.group_clashes)
     }
 
-    /// An attack is folded once it is a fight, not a chase: the target
-    /// stands (or is already held) and the attacker is within
-    /// `CONTACT_TILES` of its reach. Folding approaches and chases stopped
-    /// marchers again and again as they left and rejoined (#1519 game score).
-    fn in_contact(&self, id: EntityId, target: EntityId) -> bool {
-        let (Some(&index), Some(&victim)) = (self.lookup.get(&id), self.lookup.get(&target)) else {
-            return false;
-        };
-        let standing = self.combat.held.holds(target) || {
-            let v = &self.units[victim];
-            v.order.is_none() && !v.state.moving && !v.state.planning
-        };
-        let unit = &self.units[index].state;
-        standing
-            && self.attack_goal(target, unit.player).is_some_and(|goal| {
-                let (_, range) =
-                    self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
-                let reach = range + i64::from(CONTACT_TILES * FIXED_SUBUNITS_PER_TILE);
-                goal.distance_squared(unit.position) <= reach * reach
-            })
-    }
-
-    /// Alive on land or water, not carried, not a human's, not watched.
-    fn holdable(&self, id: EntityId) -> bool {
-        let Some(&index) = self.lookup.get(&id) else {
-            return false;
-        };
-        let unit = &self.units[index].state;
-        unit.hp > 0
-            && !self.vision.human_seats.contains(&unit.player)
-            && !self.embarked(id)
-            && !self.watched_tile(unit.position.tile_floor())
-            && (!self.combat.attackers.contains_key(&id) || plain_weapon(unit.kind))
-    }
-
     /// Gives an idle or attack-moving soldier the nearest of `enemies`.
     fn arm_for_clash(&mut self, id: EntityId, enemies: &[EntityId]) {
         let Some(unit) = self.unit(id) else {
@@ -350,34 +315,26 @@ impl GameWorld {
         {
             return;
         }
-        if let Some(target) = self.nearest_enemy(unit.player, unit.position, enemies) {
+        if let Some(target) = self.nearest_enemy(unit.player, unit.position, enemies, false) {
             self.begin_autonomous_attack(id, target, unit.position);
         }
     }
 
-    /// The living unit of `among` hostile to `player` closest to `at`.
-    fn nearest_enemy(
-        &self,
-        player: aoe_core::PlayerId,
-        at: aoe_core::WorldPosition,
-        among: &[EntityId],
-    ) -> Option<EntityId> {
-        among
-            .iter()
-            .filter_map(|&id| self.unit(id))
-            .filter(|u| u.hp > 0 && self.is_enemy(player, u.player))
-            .min_by_key(|u| {
-                let (dx, dy) = (
-                    i64::from(u.position.x - at.x),
-                    i64::from(u.position.y - at.y),
-                );
-                (dx * dx + dy * dy, u.id)
-            })
-            .map(|u| u.id)
-    }
-
     fn join_battle(&mut self, battle: u64, id: EntityId) {
         let Some(&index) = self.lookup.get(&id) else {
+            // A building is held as a target: it only takes blows.
+            if let Some(footprint) = self.building(id).map(|b| b.footprint) {
+                let held = &mut self.combat.held;
+                held.members.insert(id, battle);
+                if let Some(entry) = held.battles.get_mut(&battle) {
+                    entry.bounds = union(entry.bounds, footprint);
+                    let member = Member {
+                        from: u64::MAX,
+                        charge: 0,
+                    };
+                    entry.members.insert(id, member);
+                }
+            }
             return;
         };
         let now = self.tick.0;
@@ -457,18 +414,6 @@ impl GameWorld {
         self.combat.quiet.wake(id);
         changed.push(id);
     }
-}
-
-/// Units whose blow is one ordinary hit: no conversion, explosion, splash,
-/// packing or siege weapon.
-fn plain_weapon(kind: crate::UnitKind) -> bool {
-    use crate::UnitKind as K;
-    !(matches!(kind, K::Monk | K::Petard)
-        || kind.is_demolition()
-        || kind.is_siege()
-        || kind.is_artillery()
-        || kind.is_trebuchet()
-        || kind.is_cannon_ship())
 }
 
 fn place(tile: TileCoord) -> (i32, i32) {

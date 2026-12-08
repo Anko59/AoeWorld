@@ -311,67 +311,7 @@ impl GameWorld {
         }) {
             let allied = power.area_hundredths.is_some()
                 && self.allied_seats(attacker_player, building.player);
-            let mut armour = super::table::age_armour(building.kind, building.age);
-            if let Some(base) = self.building_baseline(building.player, building.kind) {
-                let generic = super::table::age_armour(building.kind, building.kind.rules().age);
-                armour.melee_armour =
-                    base.melee_armour + armour.melee_armour - generic.melee_armour;
-                armour.pierce_armour = (i32::from(base.pierce_armour)
-                    + i32::from(armour.pierce_armour)
-                    - i32::from(generic.pierce_armour))
-                .clamp(0, i32::from(u16::MAX)) as u16;
-            }
-            let researched = self
-                .player_economy(building.player)
-                .map_or(0, |p| p.researched);
-            use crate::civilisation::NativeUnitStat::Armour;
-            let durability = self.building_durability(building.player, building.kind);
-            let effects = if durability.iter().any(|effect| {
-                matches!(effect.stat, Armour(_)) && researched & effect.tech.bit() != 0
-            }) {
-                durability
-            } else {
-                &[]
-            };
-            if !effects.is_empty() {
-                armour.melee_armour =
-                    native::effective_class(effects, Armour(4), researched, armour.melee_armour)
-                        .clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
-                armour.pierce_armour = native::effective_class(
-                    effects,
-                    Armour(3),
-                    researched,
-                    armour.pierce_armour.min(i16::MAX as u16) as i16,
-                )
-                .clamp(0, i32::from(u16::MAX)) as u16;
-            }
-            let masonry = self.building_has_masonry(&building);
-            let (research_melee, research_pierce) =
-                crate::game_world::research::building_armour_bonus(building.kind, researched);
-            let melee = armour
-                .melee_armour
-                .saturating_add(i16::from(masonry) + research_melee);
-            let pierce = armour
-                .pierce_armour
-                .saturating_add(u16::from(masonry) + research_pierce);
-            let raw = self
-                .class_damage(
-                    attacker_player,
-                    target,
-                    &power,
-                    TargetClasses::Building(
-                        building.player,
-                        building.kind,
-                        masonry,
-                        effects,
-                        researched,
-                    ),
-                    melee,
-                    pierce,
-                )
-                .unwrap_or_else(|| {
-                    super::table::damage_components(attack, kind, melee, pierce, bonus)
-                });
+            let raw = self.building_raw(attacker_player, target, &power);
             let first_damage = building.hp == building.max_hp;
             let hp = self.apply_combat_damage(
                 source,
@@ -431,7 +371,9 @@ impl GameWorld {
                 if completed_center {
                     self.town_center_conquered(player, attacker_player);
                 }
-                self.finish_target_attack(attacker_id, target, changed);
+                if !power.held {
+                    self.finish_target_attack(attacker_id, target, changed);
+                }
             }
         }
     }

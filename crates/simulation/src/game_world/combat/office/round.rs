@@ -73,7 +73,7 @@ impl GameWorld {
         }
         for (id, mut target, mut blows) in strikes {
             while blows > 0 {
-                if self.unit(target).is_none_or(|u| u.hp == 0) {
+                if self.spot(target).is_none() {
                     match self.held_target(id, battle) {
                         Some(next) => target = next,
                         None => break,
@@ -82,9 +82,7 @@ impl GameWorld {
                 let Some(quarters) = self.held_blow(id, target).filter(|&q| q > 0) else {
                     break;
                 };
-                let left = self.unit(target).map_or(0, |u| {
-                    u64::from(u.hp) * 4 + u64::from(self.combat.hp_quarters[target.0 as usize])
-                });
+                let left = self.quarters_left(target);
                 let dealt = blows
                     .min(left.div_ceil(quarters))
                     .clamp(1, u64::from(u16::MAX));
@@ -98,7 +96,10 @@ impl GameWorld {
     /// `Some(true)` to keep holding `id`, `Some(false)` to return it to
     /// detail, `None` when it is dead or gone.
     fn stays_held(&mut self, id: EntityId, battle: u64) -> Option<bool> {
-        let &index = self.lookup.get(&id)?;
+        let Some(&index) = self.lookup.get(&id) else {
+            // A building stays until it is razed.
+            return self.spot(id).map(|_| true);
+        };
         let unit = self.units[index].state;
         if unit.hp == 0 {
             return None;
@@ -111,7 +112,7 @@ impl GameWorld {
             // A held target walks off when it takes an order.
             return Some(!ordered);
         };
-        let target_alive = self.unit(attacker.target).is_some_and(|u| u.hp > 0);
+        let target_alive = self.spot(attacker.target).is_some();
         let target_here = self.combat.held.members.get(&attacker.target) == Some(&battle);
         if target_alive && !target_here {
             // Ordered onto something outside the battle.
@@ -136,7 +137,7 @@ impl GameWorld {
     fn held_target(&mut self, id: EntityId, battle: u64) -> Option<EntityId> {
         let attacker = self.combat.attackers.get(&id).copied();
         if let Some(a) = attacker
-            && self.unit(a.target).is_some_and(|u| u.hp > 0)
+            && self.spot(a.target).is_some()
             && self.combat.held.members.get(&a.target) == Some(&battle)
         {
             return Some(a.target);
@@ -154,7 +155,8 @@ impl GameWorld {
             .keys()
             .copied()
             .collect();
-        let next = self.nearest_enemy(unit.player, unit.position, &members)?;
+        let ram = unit.kind.is_ram();
+        let next = self.nearest_enemy(unit.player, unit.position, &members, ram)?;
         let goal_tile = self
             .attack_goal(next, unit.player)
             .map(|goal| goal.centre().tile_floor());
