@@ -39,11 +39,7 @@ impl GameWorld {
             if self.formations.active.is_empty() {
                 return;
             }
-            let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS);
-            riding.retain(|&leader| {
-                !(self.tick.0 + u64::from(leader.0)).is_multiple_of(turn)
-                    || self.place_riding_group(leader, changed)
-            });
+            self.place_riding_groups(&mut riding, changed);
             leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
             let (resting, indices, steering) = self.groups_that_sit_out(&riding);
             let mut groups = std::mem::take(&mut self.formations.active);

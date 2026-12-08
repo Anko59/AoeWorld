@@ -1,23 +1,14 @@
-//! An unwatched group with nothing to fight rides its path (#978 4.3, slice
-//! 4c): it steps on a longer stride, and on its turn every member is set on
-//! its slot along the group's path instead of steering towards it. An
-//! attack-mover rides too while no enemy stands near any member (issue 1370
-//! B3): its look still runs and breaks a member off on contact,
-//! which ends the ride. A group rides on the slots steering aims at
-//! (`Group::slot_offset`), packed or forming. In the open layout a member
-//! behind its slot rides along the path towards it at the catch-up speed
-//! steering would allow, as an aggregate nobody watches would (B3); a packed
-//! group's lagging file steers until it catches up, as does the end of the
-//! path. A slot that terrain or a building refuses ends the ride.
+//! An unwatched group with nothing to fight rides its path (#978 4.3, B3):
+//! it steps on a longer stride, and on its turn every member is set on its
+//! slot (`Group::slot_offset`) instead of steering, a trailing member along
+//! the path at the catch-up speed. The last stretch of a final leg ends by
+//! placement on the final slots, as an aggregate nobody watches would. A
+//! contact, or a slot that terrain or a building refuses, ends the ride.
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
 /// Reference ticks between two placements of a riding group.
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
-/// How far behind its slot a member of a packed group may be for the group
-/// to ride: more than the anchor marches between two placements, far less
-/// than a stranded tail.
-const RIDE_LAG: i64 = 6 * 1024;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
 /// Clear margin around the group's bodies and landing slots, beyond a
@@ -38,7 +29,6 @@ enum Refusal {
     NearEnd,
     Enemy,
     Detached,
-    Lagging,
     MemberMissing,
     WatchedOrFighting,
     LandingWatched,
@@ -58,7 +48,6 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "near_end",
     "enemy",
     "detached",
-    "lagging",
     "member_missing",
     "watched_or_fighting",
     "landing_watched",
@@ -68,6 +57,9 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "building",
 ];
 pub(crate) type RideRefusals = [u64; NAMES.len()];
+
+/// A riding member's landing: its unit index, slot, path progress and cursor.
+type RideMove = (usize, WorldPosition, i64, usize);
 
 /// What an unwatched group does this tick instead of steering.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,12 +122,10 @@ impl GameWorld {
         for leader in clashes {
             self.hold_group_clash(&self.attached_members(leader));
         }
+        // An arrived group steers no member: each stands on its final slot.
         for leader in arriving {
-            if self.place_arrived_group(leader, changed) {
-                riding.push(leader);
-            }
+            self.place_arrived_group(leader, changed);
         }
-        riding.sort_unstable();
         riding
     }
 
@@ -154,21 +144,25 @@ impl GameWorld {
             Err(Refusal::NoHuman)
         } else if self.unwatched_still_unit(carrier) {
             Err(Refusal::ProbeStill)
-        } else if self.units[carrier].order.is_none() {
-            Err(Refusal::RouteDone)
         } else if self.units[carrier].state.planning {
             Err(Refusal::RouteWait)
         } else if group.breach.is_some() {
             Err(Refusal::Breach)
         } else {
-            // On the last stretch of its final leg an unwatched group arrives
-            // by placement (B3): steering a stretched file there stranded the
-            // rear of an army in a one-tile forest pass. Another leg steers.
+            // A final leg's last stretch ends by placement (B3); others steer.
             let near_end =
                 group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width);
-            let arrive = near_end
-                && group.queue.is_empty()
-                && group.path.points.last() == Some(&group.destination);
+            let done = self.units[carrier].order.is_none();
+            let arrive = group.queue.is_empty()
+                && if done {
+                    group.anchor == group.destination
+                } else {
+                    near_end && group.path.points.last() == Some(&group.destination)
+                };
+            // A finished route arrives so too, unless it stopped short.
+            if done && !arrive {
+                return Err(Refusal::RouteDone);
+            }
             if near_end && !arrive {
                 return Err(Refusal::NearEnd);
             }
@@ -184,17 +178,9 @@ impl GameWorld {
             if self.enemies_near_ride(carrier_chunks, player) {
                 return Err(Refusal::Enemy);
             }
-            // A packed group's files stretch through a narrow way: a member
-            // far behind there is the file, and riding it strands part of the
-            // army (a one-tile forest pass test). Steering keeps it.
-            let packed = group.packing_files < group.members.len();
             for member in &group.members {
                 if member.detached {
                     return Err(Refusal::Detached);
-                }
-                let slot = group.progress + i64::from(group.slot_offset(member).y);
-                if packed && !arrive && slot - member.progress > RIDE_LAG {
-                    return Err(Refusal::Lagging);
                 }
                 let index = self
                     .lookup
@@ -218,15 +204,69 @@ impl GameWorld {
         }
     }
 
-    /// Sets every member of `leader`'s riding group on its slot. False, with
-    /// nothing moved, when a slot is refused: the group then steers.
+    /// Sets each due riding group on its slots; a refused group leaves
+    /// `riding`. Decided on workers, written in leader order.
+    pub(crate) fn place_riding_groups(
+        &mut self,
+        riding: &mut Vec<EntityId>,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let turn = self.config.ticks(GROUP_RIDE_TICKS);
+        let due = riding
+            .iter()
+            .copied()
+            .filter(|&leader| (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn))
+            .collect::<Vec<_>>();
+        let plans =
+            crate::game_world::parallel::par_map_each(&due, |&leader| self.riding_moves(leader));
+        let mut refused = Vec::new();
+        for (leader, plan) in due.into_iter().zip(plans) {
+            match plan {
+                Ok(moves) if self.landing_meets_enemy(leader, &moves) => {
+                    self.ride_refusals[Refusal::Enemy as usize] += 1;
+                    refused.push(leader);
+                }
+                Ok(moves) => self.apply_riding_moves(leader, moves, changed),
+                Err(reason) => {
+                    self.ride_refusals[reason as usize] += 1;
+                    refused.push(leader);
+                }
+            }
+        }
+        riding.retain(|leader| refused.binary_search(leader).is_err());
+    }
+
+    /// An attack-mover's landing against the census this tick's earlier
+    /// placements left: an enemy placed since may stand in its range.
+    fn landing_meets_enemy(&self, leader: EntityId, moves: &[RideMove]) -> bool {
+        let Some(group) = self.formations.get(&leader) else {
+            return false;
+        };
+        if !group.attack_move {
+            return false;
+        }
+        let anchor = group.anchor.tile_floor();
+        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
+        for &(index, slot, _, _) in moves {
+            include_tile(&mut landing, self.units[index].state.position.tile_floor());
+            include_tile(&mut landing, slot.tile_floor());
+        }
+        let player = self.units[self.lookup[&leader]].state.player;
+        self.enemies_near_ride(ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES), player)
+    }
+
+    /// One group's placement now, as `place_riding_groups` makes it.
+    #[cfg(test)]
     pub(crate) fn place_riding_group(
         &mut self,
         leader: EntityId,
         changed: &mut Vec<EntityId>,
     ) -> bool {
-        match self.try_place_riding_group(leader, changed) {
-            Ok(()) => true,
+        match self.riding_moves(leader) {
+            Ok(moves) => {
+                self.apply_riding_moves(leader, moves, changed);
+                true
+            }
             Err(reason) => {
                 self.ride_refusals[reason as usize] += 1;
                 false
@@ -234,11 +274,9 @@ impl GameWorld {
         }
     }
 
-    fn try_place_riding_group(
-        &mut self,
-        leader: EntityId,
-        changed: &mut Vec<EntityId>,
-    ) -> Result<(), Refusal> {
+    /// Where each member of `leader`'s riding group lands, or the first
+    /// check its landing fails.
+    fn riding_moves(&self, leader: EntityId) -> Result<Vec<RideMove>, Refusal> {
         let group = self
             .formations
             .get(&leader)
@@ -303,11 +341,19 @@ impl GameWorld {
         {
             return Err(Refusal::Enemy);
         }
+        Ok(moves)
+    }
+
+    fn apply_riding_moves(
+        &mut self,
+        leader: EntityId,
+        moves: Vec<RideMove>,
+        changed: &mut Vec<EntityId>,
+    ) {
+        let Some(group) = self.formations.get_mut(&leader) else {
+            return;
+        };
         let facing = group.facing;
-        let group = self
-            .formations
-            .get_mut(&leader)
-            .ok_or(Refusal::MissingCarrier)?;
         for (member, &(_, slot, progress, cursor)) in group.members.iter_mut().zip(&moves) {
             member.progress = progress;
             member.cursor = cursor;
@@ -336,16 +382,16 @@ impl GameWorld {
             }
             changed.push(after.id);
         }
-        Ok(())
     }
 
-    /// Sets every member of `leader`'s group not yet arrived on its final
-    /// slot, arrived and idle; the group then ends as on any arrival. False,
+    /// Sets each unarrived member on its final slot, arrived and idle. False,
     /// with nothing moved, when a slot is refused: the group then steers.
     fn place_arrived_group(&mut self, leader: EntityId, changed: &mut Vec<EntityId>) -> bool {
         let Some(group) = self.formations.get(&leader) else {
             return false;
         };
+        let anchor = group.anchor.tile_floor();
+        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         let mut moves = Vec::with_capacity(group.members.len());
         for (at, member) in group.members.iter().enumerate() {
             if member.arrived {
@@ -356,6 +402,8 @@ impl GameWorld {
             };
             let kind = self.units[index].state.kind;
             let goal = member.goal;
+            include_tile(&mut landing, self.units[index].state.position.tile_floor());
+            include_tile(&mut landing, goal.tile_floor());
             let reason = if self.near_deck(goal) {
                 Some(Refusal::Deck)
             } else if !self.body_position_clear(kind, goal) {
@@ -371,13 +419,22 @@ impl GameWorld {
             }
             moves.push((at, index, goal));
         }
+        // Never land among enemies at the final slots: steer there and fight.
+        let player = self.units[self.lookup[&leader]].state.player;
+        if self.enemies_near_ride(ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES), player) {
+            self.ride_refusals[Refusal::Enemy as usize] += 1;
+            return false;
+        }
         let Some(group) = self.formations.get_mut(&leader) else {
             return false;
         };
         let facing = group.facing;
+        let end = group.path.end();
         for &(at, _, goal) in &moves {
             let member = &mut group.members[at];
             member.arrived = true;
+            member.progress = end;
+            member.target_progress = end;
             member.target = goal;
             member.center = goal;
             member.ideal = goal;

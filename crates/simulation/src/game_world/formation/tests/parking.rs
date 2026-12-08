@@ -133,8 +133,11 @@ fn a_parked_formation_wakes_on_a_queued_order() {
     );
 }
 
+/// A group nobody watches whose route ended arrives by placement (B3, #978):
+/// every member stands on its final slot, so the returning camera finds it
+/// formed and nothing moves.
 #[test]
-fn a_parked_formation_that_finished_its_route_resumes_its_slots_when_seen() {
+fn an_unwatched_formation_that_finished_its_route_arrives_formed() {
     let (mut w, ids, leader) = group();
     let index = w.lookup[&leader];
     w.units[index].order = None;
@@ -143,19 +146,16 @@ fn a_parked_formation_that_finished_its_route_resumes_its_slots_when_seen() {
     let g = w.formations.get_mut(&leader).unwrap();
     g.anchor = g.destination;
     g.progress = g.path.end();
+    let goals = ids.map(|id| {
+        let g = &w.formations[&leader];
+        g.members[g.member_index(id).unwrap()].goal
+    });
     group_turn(&mut w);
-    let before = w.route_scheduler_stats().metrics.group_member_work;
-    for _ in 0..40 {
-        group_turn(&mut w);
-    }
-    assert_eq!(w.route_scheduler_stats().metrics.group_member_work, before);
-    let parked = &w.formations[&leader];
-    for id in ids {
+    for (id, goal) in ids.into_iter().zip(goals) {
         let unit = w.unit(id).unwrap();
         assert!(!unit.moving);
         assert_eq!(unit.task, UnitTask::Idle);
-        assert_eq!(w.movement_goal(id), None);
-        assert!(!parked.members[parked.member_index(id).unwrap()].arrived);
+        assert_eq!(unit.position, goal, "{id:?} stands on its final slot");
     }
     let positions = ids.map(|id| w.unit(id).unwrap().position);
     w.set_human_views(&[crate::HumanView {
@@ -163,9 +163,38 @@ fn a_parked_formation_that_finished_its_route_resumes_its_slots_when_seen() {
         region: TileRect::from_xywh(65, 65, 15, 15),
         unit_zoom: true,
     }]);
+    for _ in 0..8 {
+        group_turn(&mut w);
+    }
+    assert_eq!(ids.map(|id| w.unit(id).unwrap().position), positions);
+}
+
+/// A finished group is never placed among enemies at its destination: its
+/// verdict looked round its members, sixty tiles back, and saw none.
+#[test]
+fn an_unwatched_formation_does_not_arrive_by_placement_among_enemies() {
+    let (mut w, ids, leader) = group();
+    let index = w.lookup[&leader];
+    w.units[index].order = None;
+    w.units[index].state.planning = false;
+    w.active_movers.remove(leader);
+    let g = w.formations.get_mut(&leader).unwrap();
+    g.anchor = g.destination;
+    g.progress = g.path.end();
+    w.spawn_kind(PlayerId(2), UnitKind::Militia, at(132, 72))
+        .unwrap();
+    let enemy = |w: &GameWorld| {
+        w.group_ride_refusals()
+            .find(|(name, _)| *name == "enemy")
+            .map_or(0, |(_, n)| n)
+    };
+    let before = enemy(&w);
     group_turn(&mut w);
-    assert_ne!(ids.map(|id| w.unit(id).unwrap().position), positions);
-    assert!(ids.iter().any(|&id| w.unit(id).unwrap().moving));
+    assert!(enemy(&w) > before, "the landing's enemy was seen");
+    for id in ids {
+        let x = w.unit(id).unwrap().position.x;
+        assert!(x < 80 * 1024, "{id:?} was set by the enemy at x {x}");
+    }
 }
 
 #[test]
