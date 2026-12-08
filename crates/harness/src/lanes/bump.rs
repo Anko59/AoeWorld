@@ -147,6 +147,11 @@ pub(crate) fn check(rules: &Rules, pull: &Pull) -> Result<String> {
 /// One `gh` call: its arguments in, its JSON (or nothing) out.
 pub(crate) type Gh<'a> = dyn Fn(&[&str]) -> Result<Value> + 'a;
 
+/// The most pull requests one sweep reads. GitHub refuses a query that could
+/// reach more than 500,000 nodes, and each pull request may hold 100 commits of
+/// 100 authors: 40 keeps the query at 400,000. More open bumps wait for the next hour.
+pub(crate) const LIMIT: &str = "40";
+
 /// The fields the sweep reads of each open pull request.
 pub(crate) const FIELDS: &str = "number,author,baseRefName,headRefName,headRefOid,isCrossRepository,commits,files,statusCheckRollup,comments,autoMergeRequest";
 
@@ -279,7 +284,7 @@ pub(crate) fn sweep(rules: &Rules, repository: &str, gh: &Gh) -> Result<()> {
         "--author",
         "app/dependabot",
         "--limit",
-        "100",
+        LIMIT,
         "--json",
         FIELDS,
     ])?;
