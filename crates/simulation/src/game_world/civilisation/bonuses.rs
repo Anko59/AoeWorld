@@ -336,16 +336,16 @@ impl GameWorld {
             }
         };
         let mut vision = Vec::new();
-        for stored in &mut self.units {
-            let unit = &mut stored.state;
-            let kind = unit.kind as usize;
-            if unit.player == player && unit.hp != 0 && affected.get(kind) == Some(&true) {
-                apply(unit);
-                if sight[kind] {
-                    vision.push(unit.id);
-                }
-                changed.push(unit.id);
+        let touched = self.units.matching(|unit| {
+            unit.player == player && unit.hp != 0 && affected.get(unit.kind as usize) == Some(&true)
+        });
+        for at in touched {
+            let unit = &mut self.units[at].state;
+            apply(unit);
+            if sight[unit.kind as usize] {
+                vision.push(unit.id);
             }
+            changed.push(unit.id);
         }
         if health_changed {
             self.refresh_sheltered_units(player, apply);

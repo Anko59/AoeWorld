@@ -119,7 +119,7 @@ impl UnitKind {
     }
 }
 impl GameWorld {
-    pub(super) fn upgrade_units(
+    pub(crate) fn upgrade_units(
         &mut self,
         player: PlayerId,
         from: UnitKind,
@@ -149,20 +149,21 @@ impl GameWorld {
             .flatten();
         let mut vision = Vec::new();
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        for u in &mut self.units {
-            let s = &mut u.state;
-            if s.player == player && s.kind == from && s.hp > 0 {
-                s.kind = to;
-                upgraded += 1;
-                if let Some(maximum) = native_hp {
-                    crate::civilisation::set_unit_max_hp(s, maximum);
-                } else {
-                    s.hp += bonus;
-                    s.max_hp += bonus;
-                }
-                changed.push(s.id);
-                vision.push(s.id);
+        let touched = self
+            .units
+            .matching(|s| s.player == player && s.kind == from && s.hp > 0);
+        for at in touched {
+            let s = &mut self.units[at].state;
+            s.kind = to;
+            upgraded += 1;
+            if let Some(maximum) = native_hp {
+                crate::civilisation::set_unit_max_hp(s, maximum);
+            } else {
+                s.hp += bonus;
+                s.max_hp += bonus;
             }
+            changed.push(s.id);
+            vision.push(s.id);
         }
         self.change_unit_census(player, Some(from), Some(to), upgraded);
         let team = self.economy.team_bonuses.get(&player);

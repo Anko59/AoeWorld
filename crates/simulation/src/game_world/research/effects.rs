@@ -254,13 +254,14 @@ impl GameWorld {
             }
             TechEffect::UnitSpeed { .. } | TechEffect::Rule(_) => {}
             TechEffect::UnitHp { target, hp } => {
-                for stored in &mut self.units {
-                    let unit = &mut stored.state;
-                    if unit.player == player && target.includes(unit.kind) && unit.hp > 0 {
-                        unit.max_hp = unit.max_hp.saturating_add(hp);
-                        unit.hp = unit.hp.saturating_add(hp);
-                        changed.push(unit.id);
-                    }
+                let touched = self.units.matching(|unit| {
+                    unit.player == player && target.includes(unit.kind) && unit.hp > 0
+                });
+                for at in touched {
+                    let unit = &mut self.units[at].state;
+                    unit.max_hp = unit.max_hp.saturating_add(hp);
+                    unit.hp = unit.hp.saturating_add(hp);
+                    changed.push(unit.id);
                 }
             }
             TechEffect::UpgradeUnit { from, to } => {
@@ -328,13 +329,14 @@ impl GameWorld {
             }
             TechEffect::VillagerBonus { hp, .. } => {
                 // Damage already taken is kept: both values rise together.
-                for stored in &mut self.units {
-                    let unit = &mut stored.state;
-                    if unit.player == player && unit.kind == UnitKind::Villager && unit.hp > 0 {
-                        unit.max_hp = unit.max_hp.saturating_add(hp);
-                        unit.hp = unit.hp.saturating_add(hp);
-                        changed.push(unit.id);
-                    }
+                let touched = self.units.matching(|unit| {
+                    unit.player == player && unit.kind == UnitKind::Villager && unit.hp > 0
+                });
+                for at in touched {
+                    let unit = &mut self.units[at].state;
+                    unit.max_hp = unit.max_hp.saturating_add(hp);
+                    unit.hp = unit.hp.saturating_add(hp);
+                    changed.push(unit.id);
                 }
             }
         }
