@@ -19,7 +19,7 @@ pub(crate) const RIDE_TICKS: u64 = 16;
 pub(crate) struct Rides(
     std::collections::BTreeMap<EntityId, Ride>,
     std::collections::BTreeMap<u64, Vec<EntityId>>,
-    usize,
+    crate::game_world::IdSet,
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,17 +44,23 @@ impl Rides {
     /// that re-parked every mover every tick cost about 11 ms at 180k units.
     pub(crate) fn sleep(&mut self, id: EntityId, wake: u64) {
         self.1.entry(wake).or_default().push(id);
-        self.2 += 1;
+        self.2.insert(id);
     }
 
     /// Appends the movers due by `tick`; true when there were any.
     pub(crate) fn wake_due(&mut self, tick: u64, movers: &mut Vec<EntityId>) -> bool {
+        // A sleeper an order woke early moves now: its entries are stale.
+        for &id in movers.iter() {
+            self.2.remove(id);
+        }
         let later = self.1.split_off(&(tick + 1));
         let due = std::mem::replace(&mut self.1, later);
-        let woke = !due.is_empty();
-        for ids in due.into_values() {
-            self.2 -= ids.len();
-            movers.extend(ids);
+        let mut woke = false;
+        for id in due.into_values().flatten() {
+            if self.2.remove(id) {
+                movers.push(id);
+                woke = true;
+            }
         }
         woke
     }
@@ -64,9 +70,9 @@ impl Rides {
         self.0.get(&id).map(|ride| ride.wake)
     }
 
-    /// Parked movers asleep, who are still on their way.
+    /// Parked movers asleep, who are still on their way, each counted once.
     pub(crate) fn sleeping(&self) -> usize {
-        self.2
+        self.2.len()
     }
 
     #[cfg(test)]
