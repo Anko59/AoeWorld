@@ -106,6 +106,30 @@ fn a_walking_zone_grows_only_over_explored_ground() {
     assert!(after.owns(office, far));
 }
 
+#[test]
+fn an_unwatched_players_zone_looks_a_quarter_as_often() {
+    use aoe_core::{Seed, WorldConfig};
+
+    let mut world = GameWorld::new(WorldConfig::new(32, 32, Seed(1)).unwrap()).unwrap();
+    let player = PlayerId(0);
+    install(
+        &mut world,
+        player,
+        &[(EntityId(1000), TileRect::from_xywh(7, 12, 4, 4))],
+    );
+    let hz = world.config.tick_hz;
+    let looks = |world: &mut GameWorld, watched: bool| {
+        (u64::from(hz)..u64::from(hz) * 65)
+            .filter(|&tick| {
+                let due = world.economy.walking.stewards.due(tick, hz, |_| watched);
+                !due.is_empty()
+            })
+            .count()
+    };
+    assert_eq!(looks(&mut world, true), 8);
+    assert_eq!(looks(&mut world, false), 2);
+}
+
 fn install(
     world: &mut GameWorld,
     player: PlayerId,

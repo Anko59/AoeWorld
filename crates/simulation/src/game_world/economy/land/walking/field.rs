@@ -87,6 +87,13 @@ impl TerrainKey {
         self.barriers[slot / word_bits] |= 1 << (slot % word_bits);
     }
 
+    fn is_barrier(&self, tile: TileCoord) -> bool {
+        let slot = local_index(self.bounds, tile);
+        self.barriers
+            .get(slot / u64::BITS as usize)
+            .is_some_and(|word| word >> (slot % u64::BITS as usize) & 1 == 1)
+    }
+
     fn barrier_slots(&self) -> impl Iterator<Item = usize> {
         self.barriers.iter().enumerate().flat_map(|(index, &word)| {
             let mut word = word;
@@ -215,7 +222,13 @@ impl Field {
         for slot in self.terrain.barrier_slots() {
             let tile = self.tile(slot);
             ground[slot] = None;
-            for from in neighbors(tile).filter(|&from| bounds.contains(from)) {
+            // A barrier's ground is cleared outright: only open neighbours
+            // need their steps into it removed. An unexplored expanse used
+            // to visit every interior tile's neighbours (asia-10: 142M bridge
+            // reads in 865 field builds).
+            for from in neighbors(tile)
+                .filter(|&from| bounds.contains(from) && !self.terrain.is_barrier(from))
+            {
                 let mut bits = 0;
                 for (bit, (dx, dy)) in NEIGHBORS.into_iter().enumerate() {
                     let to = TileCoord::new(from.x + dx, from.y + dy);

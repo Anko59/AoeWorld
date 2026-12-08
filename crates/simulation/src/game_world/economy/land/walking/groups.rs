@@ -15,6 +15,10 @@ type Shapes = BTreeMap<EntityId, Arc<[OfficeZoneChunk]>>;
 /// felled tree by a few seconds changes nothing a Steward does; a new or
 /// removed office, or a bridge, is still seen within a second.
 const REFRESH_SECONDS: u64 = 8;
+/// A player no person watches looks every 32 seconds: what lags is the reach
+/// of newly explored ground into a zone nobody sees (asia-10: every stale
+/// look of a full replay was an exploration stamp, never a wall or a gate).
+const UNWATCHED_REFRESH_SECONDS: u64 = 32;
 
 #[derive(Debug, Default)]
 pub(crate) struct Groups(BTreeMap<Key, Group>);
@@ -115,23 +119,32 @@ impl Groups {
 
     /// The groups to look at this tick. A bridge's look is taken here, so a
     /// group it left current returns to its period.
-    pub(in super::super::super) fn due(&mut self, tick: u64, tick_hz: u32) -> Vec<Key> {
+    pub(in super::super::super) fn due(
+        &mut self,
+        tick: u64,
+        tick_hz: u32,
+        watched: impl Fn(PlayerId) -> bool,
+    ) -> Vec<Key> {
         let hz = u64::from(tick_hz);
         let phase = tick % hz;
         let bucket = |offset: u64| ((offset * u64::from(REFERENCE_HZ)).div_ceil(hz)) as u32;
         // A whole game second always services every reference bucket.
         // Tick one also covers the phase at world creation.
         let first = if tick == 1 { 0 } else { bucket(phase) };
-        let turn = tick / hz % REFRESH_SECONDS;
+        let second = tick / hz;
         self.0
             .range_mut((first, PlayerId(0))..(bucket(phase + 1), PlayerId(0)))
             .filter_map(|(&key, group)| {
                 let bridge = std::mem::take(&mut group.ground_changed);
-                (tick == 1
-                    || bridge
-                    || group.membership_changed
-                    || u64::from(key.1.0) % REFRESH_SECONDS == turn)
-                    .then_some(key)
+                (tick == 1 || bridge || group.membership_changed || {
+                    let period = if watched(key.1) {
+                        REFRESH_SECONDS
+                    } else {
+                        UNWATCHED_REFRESH_SECONDS
+                    };
+                    u64::from(key.1.0) % period == second % period
+                })
+                .then_some(key)
             })
             .collect()
     }
