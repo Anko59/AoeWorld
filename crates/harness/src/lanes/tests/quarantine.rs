@@ -56,11 +56,11 @@ fn issue(
 }
 
 #[test]
-fn added_entries_are_those_the_base_lacks_by_gate_and_test() {
+fn an_entry_counts_as_added_unless_the_base_holds_it_exactly() {
     let before = entries(&json!([entry("a.spec.ts:1", "#1", "2026-12-01")]).to_string()).unwrap();
     let now = entries(
         &json!([
-            entry("a.spec.ts:1", "#9", "2026-12-01"),
+            entry("a.spec.ts:1", "#1", "2026-12-01"),
             entry("b.spec.ts:2", "#2", "2026-12-01")
         ])
         .to_string(),
@@ -68,7 +68,24 @@ fn added_entries_are_those_the_base_lacks_by_gate_and_test() {
     .unwrap();
     let new = added(&before, &now);
     assert_eq!(new.len(), 1);
-    assert_eq!(new[0].1, "b.spec.ts:2");
+    assert_eq!(new[0]["test"], "b.spec.ts:2");
+    // Re-dated or re-pointed: changed, so checked as new.
+    let redated = entries(&json!([entry("a.spec.ts:1", "#1", "2026-12-07")]).to_string()).unwrap();
+    assert_eq!(added(&before, &redated).len(), 1);
+    let repointed =
+        entries(&json!([entry("a.spec.ts:1", "#9", "2026-12-01")]).to_string()).unwrap();
+    assert_eq!(added(&before, &repointed).len(), 1);
+}
+
+#[test]
+fn a_re_pointed_entry_needs_an_open_flaky_issue_too() {
+    let (dir, base) = repo(
+        &json!([entry("tests/e2e/a.spec.ts:12", "#1200", &today())]),
+        &json!([entry("tests/e2e/a.spec.ts:12", "#5", &today())]),
+    );
+    assert!(quarantine::check(dir.path(), &issue("CLOSED", "area:e2e"), &base).is_err());
+    let checked = quarantine::check(dir.path(), &issue("OPEN", "area:e2e"), &base).unwrap();
+    assert!(checked.contains("1 added or changed"), "{checked}");
 }
 
 #[test]
@@ -78,7 +95,7 @@ fn a_new_quarantine_naming_an_open_flaky_issue_holds() {
         &json!([entry("tests/e2e/a.spec.ts:12", "#1200", &today())]),
     );
     let checked = quarantine::check(dir.path(), &issue("OPEN", "area:e2e"), &base).unwrap();
-    assert!(checked.contains("1 added"), "{checked}");
+    assert!(checked.contains("1 added or changed"), "{checked}");
 }
 
 #[test]

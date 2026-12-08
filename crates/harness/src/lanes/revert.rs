@@ -195,7 +195,7 @@ pub(crate) fn report(
             .ok()
             .map(|t| Report::task_fingerprint(&t)),
         note: None,
-        decision: Some(format!("review: revert lane rule check — {checked}")),
+        decision: Some(format!("review: rule check — {checked}")),
         base_branch: evidence.base_branch.clone(),
         increment: None,
     };
