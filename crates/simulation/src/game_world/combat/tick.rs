@@ -348,6 +348,10 @@ impl GameWorld {
             self.end_attack(id, changed);
             return;
         };
+        #[cfg(test)]
+        {
+            self.combat.repaths += 1;
+        }
         let repath = now.saturating_add(self.repath_ticks());
         // A new approach to the same fight must leave the player's march intact.
         let queue = self.combat.attackers.get_mut(&id).and_then(|entry| {
