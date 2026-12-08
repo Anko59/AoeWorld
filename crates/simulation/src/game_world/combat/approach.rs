@@ -70,7 +70,13 @@ pub(crate) struct AttackSearch {
     pub(crate) free_spot: bool,
     /// A far answer whose local search met no tile in range at all.
     pub(crate) sealed: Option<Sealed>,
+    /// Further free spots in clear line, nearest first, proved by the
+    /// prefetch for when an earlier attacker takes `destination`.
+    pub(crate) spares: [Option<WorldPosition>; SPARE_SPOTS],
 }
+
+/// Free spots a prefetched melee search keeps besides its own.
+pub(crate) const SPARE_SPOTS: usize = 3;
 
 impl AttackSearch {
     fn none() -> Self {
@@ -81,6 +87,7 @@ impl AttackSearch {
             wait: None,
             free_spot: false,
             sealed: None,
+            spares: [None; SPARE_SPOTS],
         }
     }
 
@@ -115,18 +122,32 @@ impl GameWorld {
         // have taken it, which the snapshot could not see, and then it runs
         // here. Far tiles and a crowd's preferred spot are kept as computed.
         self.combat.stats.attack_searches += 1;
+        // When its spot was taken, the next free spot the prefetch proved
+        // stands in for a fresh search: in a large melee most attackers
+        // prefetch the same nearest spot (#1524 live game, rising
+        // attack_position_search).
         let cached = self
             .combat
             .prefetched
             .remove(&id)
-            .filter(|(at, search)| {
-                at == goal
-                    && (!search.free_spot
-                        || search
-                            .destination
-                            .is_none_or(|spot| self.interaction_point_free(id, spot)))
-            })
-            .map(|(_, search)| search);
+            .filter(|(at, _)| at == goal)
+            .and_then(|(_, search)| {
+                let free = |spot: WorldPosition| self.interaction_point_free(id, spot);
+                if !search.free_spot || search.destination.is_none_or(free) {
+                    return Some(search);
+                }
+                let spare = search
+                    .spares
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .find(|&at| free(at))?;
+                Some(AttackSearch {
+                    destination: Some(spare),
+                    spares: [None; SPARE_SPOTS],
+                    ..search
+                })
+            });
         #[cfg(test)]
         if cached.is_some() {
             self.combat.prefetch_used += 1;

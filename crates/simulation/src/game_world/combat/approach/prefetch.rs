@@ -5,10 +5,10 @@
 //! computed first, in parallel, on the state at the start of the loop. The
 //! loop then consumes them in canonical attacker order, so the outcome never
 //! depends on the worker count.
-use super::FAR_REUSE_TILES;
+use super::{FAR_REUSE_TILES, SPARE_SPOTS};
 use crate::GameWorld;
 use crate::game_world::combat::tick::Goal;
-use aoe_core::EntityId;
+use aoe_core::{EntityId, WorldPosition};
 
 /// A smaller fight spends more on looking for searches to prefetch than the
 /// few it has would save, so it runs inline.
@@ -37,7 +37,14 @@ impl GameWorld {
         }
         let world = &*self;
         let found = crate::game_world::parallel::par_map_each(&picked, |(id, goal)| {
-            world.attack_search_core(*id, goal)
+            world.attack_search_core(*id, goal).map(|mut search| {
+                if search.free_spot
+                    && let Some(taken) = search.destination
+                {
+                    search.spares = world.spare_spots(*id, goal, taken);
+                }
+                search
+            })
         });
         for (&(id, goal), search) in picked.iter().zip(found) {
             if let Ok(search) = search {
@@ -64,9 +71,11 @@ impl GameWorld {
         let stats = self.unit_state_stats(&unit);
         let (_, range) = self.native_attack_ranges(unit.player, &stats);
         let distance = goal.distance_squared(unit.position);
-        // A fighter already in reach that is only drifting to a free slot
-        // is left to the loop: telling would cost its slot test twice.
-        if distance <= range * range {
+        // In reach, it searches only while it drifts to a free melee slot;
+        // those searches were half the serial ones of a large melee.
+        if distance <= range * range
+            && (self.shares_building_contact(&unit, &goal) || !self.approaching_melee_slot(index))
+        {
             return None;
         }
         let order = self.units[index].order;
@@ -87,5 +96,33 @@ impl GameWorld {
             return None;
         }
         self.sealed_answer(id, &goal).is_none().then_some(goal)
+    }
+
+    /// Up to `SPARE_SPOTS` free melee spots after `taken` that the unit
+    /// reaches in a straight line, nearest first.
+    fn spare_spots(
+        &self,
+        id: EntityId,
+        goal: &Goal,
+        taken: WorldPosition,
+    ) -> [Option<WorldPosition>; SPARE_SPOTS] {
+        let mut spares = [None; SPARE_SPOTS];
+        let Some(unit) = self.unit(id) else {
+            return spares;
+        };
+        let range = self
+            .native_attack_ranges(unit.player, &self.unit_state_stats(&unit))
+            .1;
+        let mut found = self
+            .melee_positions(&unit, range, goal)
+            .filter(|&at| at != taken && self.interaction_point_free(id, at))
+            .filter(|&at| self.interaction_line_clear(unit.kind, unit.position, at));
+        for slot in &mut spares {
+            *slot = found.next();
+            if slot.is_none() {
+                break;
+            }
+        }
+        spares
     }
 }
