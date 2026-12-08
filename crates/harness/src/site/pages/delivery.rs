@@ -35,11 +35,29 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
 
 /// Who a pull request is from: the agent's runtime and model, else the GitHub author.
 pub(crate) fn contributor(row: &Row) -> String {
-    match (text(row, "runtime"), text(row, "model")) {
-        ("" | "unknown", _) => format!("{} (no trailer)", text(row, "author")),
-        (runtime, "" | "unknown") => runtime.to_owned(),
-        (runtime, model) => format!("{runtime} · {model}"),
+    // A merge with no `Lane` trailer predates the trailers (step 0 of #1544).
+    if text(row, "lane").is_empty() {
+        return format!("{} (no trailer)", text(row, "author"));
     }
+    let part = |field: &str| match text(row, field) {
+        "" => "unknown",
+        value => value,
+    };
+    format!("{} · {}", part("runtime"), part("model"))
+}
+
+/// Of the merges with trailers, how many name no model: the share of
+/// `Agent-Model: unknown` stays on the page until it is gone.
+pub(crate) fn unknown_models(pulls: &[Row]) -> (usize, usize) {
+    let tagged: Vec<&Row> = pulls
+        .iter()
+        .filter(|r| !text(r, "lane").is_empty())
+        .collect();
+    let unknown = tagged
+        .iter()
+        .filter(|r| matches!(text(r, "model"), "" | "unknown"))
+        .count();
+    (unknown, tagged.len())
 }
 
 pub(crate) fn delivery(site: &Site) -> String {
@@ -92,7 +110,8 @@ pub(crate) fn delivery(site: &Site) -> String {
         &chart(
             "to-merge",
             "hours",
-            Axis::Count,
+            // Minutes' axis writes plain values: no rounding that repeats a tick.
+            Axis::Minutes,
             vec![("hours".into(), time)],
         ),
     );
@@ -222,7 +241,8 @@ pub(crate) fn contributors(site: &Site) -> String {
         .collect();
     rows.sort_by_key(|row| std::cmp::Reverse(row.0));
     format!(
-        r#"<p class="note">Each agent session, by runtime and model, from the trailers make ship writes into every merge commit since step 0 of #1544; the two humans by their GitHub account. Pull requests merged before the trailers existed are counted under their GitHub author.</p>{}"#,
+        r#"<p class="note">Each agent session, by runtime and model, from the trailers make ship writes into every merge commit since step 0 of #1544; the two humans by their GitHub account. Pull requests merged before the trailers existed are counted under their GitHub author.</p><p class="lede">{}</p>{}"#,
+        unknown_line(&site.pulls),
         table(
             &[
                 "Contributor",
@@ -236,5 +256,16 @@ pub(crate) fn contributors(site: &Site) -> String {
             &[false, true, true, true, true, true, true],
             &rows.into_iter().map(|r| r.1).collect::<Vec<_>>()
         )
+    )
+}
+
+fn unknown_line(pulls: &[Row]) -> String {
+    let (unknown, tagged) = unknown_models(pulls);
+    if tagged == 0 {
+        return "No merge carries the trailers yet.".into();
+    }
+    format!(
+        "<b>{unknown}</b> of <b>{tagged}</b> merges with trailers ({:.0}%) say <code>Agent-Model: unknown</code>.",
+        unknown as f64 * 100.0 / tagged as f64
     )
 }

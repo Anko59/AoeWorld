@@ -250,3 +250,27 @@ fn a_return_to_an_earlier_place_counts_as_a_move() {
     game::number_stretches(&mut rows);
     assert_eq!(game::moves(&rows), 2);
 }
+
+#[test]
+fn a_tagged_merge_with_an_unknown_session_counts_under_its_model_and_the_unknown_share_shows() {
+    use super::pages::delivery::{contributor, unknown_models};
+    let old = row(json!({"author": "Anko59"}));
+    let tagged = row(
+        json!({"author": "Anko59", "lane": "standard", "runtime": "unknown", "model": "claude-opus-5-5"}),
+    );
+    let blind = row(
+        json!({"author": "Anko59", "lane": "standard", "runtime": "claude", "model": "unknown"}),
+    );
+    assert_eq!(contributor(&old), "Anko59 (no trailer)");
+    assert_eq!(contributor(&tagged), "unknown · claude-opus-5-5");
+    assert_eq!(contributor(&blind), "claude · unknown");
+    assert_eq!(unknown_models(&[old, tagged, blind]), (1, 2));
+}
+
+#[test]
+fn a_place_id_reads_as_a_name() {
+    assert_eq!(game::display("meseta"), "Meseta");
+    assert_eq!(game::display("paris-basin"), "Paris Basin");
+    let names = game::places(r#"{"places":[{"id":"meseta","package_hash":"276294c3ff"}]}"#);
+    assert_eq!(names["276294c3"], "Meseta");
+}

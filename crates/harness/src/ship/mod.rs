@@ -198,7 +198,13 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
                 options.runtime = clap::ValueEnum::from_str(&runtime, true)
                     .map_err(|_| format!("SHIP_RUNTIME={runtime}: use claude, codex, dsh or pi"))?;
             }
-            options.contributor = Some(Box::new(postpush::delivery::Contributor::from_env(env)?));
+            let contributor = postpush::delivery::Contributor::from_env(env)?;
+            if contributor.model == "unknown" {
+                eprintln!(
+                    "ship: WARNING: the merge commit will say `Agent-Model: unknown`; set SHIP_MODEL=<your model id> (docs/post-push.md#delivery-data)"
+                );
+            }
+            options.contributor = Some(Box::new(contributor));
             check::publish(&root, &options)
         }
         Commands::Compare => compare::execute(&root),

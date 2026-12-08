@@ -54,6 +54,9 @@ quote() {
   printf "'%s' " "$quoted"
 }
 
+# Claude Code keeps each session's transcript under the Mac's home, which the VM
+# mounts at the same path: `make ship` reads the model there when SHIP_MODEL is unset.
+[ -d "$HOME/.claude/projects" ] && export AOE_CLAUDE_PROJECTS="$HOME/.claude/projects"
 # The harness's own variables, Git's hook context, the committer identity and the
 # runtime's own markers (its name and session id, for the merge commit's trailers).
 # Never the Mac's paths (HOME, PATH, TMPDIR, GIT_EXEC_PATH), and never a token:
