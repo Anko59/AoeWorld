@@ -1,6 +1,7 @@
 mod bash;
 mod disk;
 mod dispatch;
+mod forward;
 mod hooks;
 mod mac;
 mod parse_failures;
