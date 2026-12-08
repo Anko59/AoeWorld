@@ -384,6 +384,14 @@ pub fn ci_explain(base: &str) -> Result<(), Box<dyn Error>> {
         println!("note: uncommitted changes are not counted; CI sees commits only");
     }
     print!("{}", explain(&selection, false));
+    // The lane (docs/lanes.md), from the same paths and dev's rules.
+    let root = Path::new(".");
+    let branch = git_output(&["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let rules = crate::lanes::Rules::load(root);
+    println!(
+        "{}",
+        crate::lanes::line(rules, branch.trim(), &selection.paths)
+    );
     Ok(())
 }
 

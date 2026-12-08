@@ -334,6 +334,15 @@ pub(crate) fn ship_with(
             );
         }
     }
+    // The lane (docs/lanes.md) is the harness's, from the diff and dev's rules;
+    // it reaches the merge commit's `Lane` trailer.
+    let lane =
+        crate::lanes::of_commit(root, &evidence.branch, &evidence.merge_base, &evidence.head);
+    match &lane {
+        Ok(decision) => eprintln!("ship: {}", decision.line()),
+        Err(error) => eprintln!("ship: lane not decided ({error}); the trailer says standard"),
+    }
+    let contributor = crate::lanes::with_lane(options.contributor.as_deref(), &lane);
     let early_draft =
         !options.no_pr && !options.no_review && !options.review_ahead && options.base == "dev";
     if early_draft {
@@ -422,7 +431,7 @@ pub(crate) fn ship_with(
                             &url,
                             report,
                             &evidence.base_branch,
-                            options.contributor.as_deref(),
+                            contributor.as_ref(),
                         )
                     } else {
                         review_gate::publish(
@@ -430,7 +439,7 @@ pub(crate) fn ship_with(
                             &url,
                             report,
                             &evidence.base_branch,
-                            options.contributor.as_deref(),
+                            contributor.as_ref(),
                         )
                     }
                 };
@@ -452,3 +461,4 @@ pub(crate) fn ship_with(
 
 pub(crate) use github::account::gh as gh_command;
 pub(crate) use github::gh;
+pub(crate) use postpush::delivery::Contributor;

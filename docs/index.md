@@ -21,6 +21,7 @@
 - [Performance](performance.md)
 - [CI report page](ci-report.md): `make ci-report`
 - [The site](site.md): `make site`, the public pages on GitHub Pages
+- [Lanes](lanes.md): the path a change takes to `dev`, printed by `make ship`
 - [CI caches and their budget](ci-cache.md)
 - [What a CI job prepares](ci-jobs.md)
 - [Assets](assets.md)
