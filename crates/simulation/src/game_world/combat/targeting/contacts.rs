@@ -50,7 +50,7 @@ pub(crate) struct ContactCache {
     live: bool,
     chunks: BTreeMap<ChunkCoord, Arc<ChunkContacts>>,
     /// Per chunk, the cells holding each owner's building tiles.
-    buildings: BTreeMap<ChunkCoord, Vec<(PlayerId, u16)>>,
+    buildings: BTreeMap<ChunkCoord, Arc<Vec<(PlayerId, u16)>>>,
 }
 
 impl ContactCache {
@@ -65,6 +65,17 @@ impl ContactCache {
         self.chunks.clear();
         self.buildings.clear();
     }
+}
+
+/// What one look read: the chunks it had to read that the step's shared
+/// contacts did not hold yet, and how many bucket entries it scanned. A look
+/// only reads the world, so many can run side by side; `absorb_look` then
+/// keeps their chunks for the step's later looks, in the order given.
+#[derive(Default)]
+pub(crate) struct Look {
+    scanned: u32,
+    chunks: Vec<(ChunkCoord, Arc<ChunkContacts>)>,
+    buildings: Vec<(ChunkCoord, Arc<Vec<(PlayerId, u16)>>)>,
 }
 
 /// Buckets this small are read in place at each look: building and keeping
@@ -92,7 +103,8 @@ impl GameWorld {
     /// `viewer` in the cells of `chunk` that `bounds` touches. A small bucket
     /// is read in place; a larger one through the step's shared contacts.
     pub(in crate::game_world::combat) fn each_enemy_contact(
-        &mut self,
+        &self,
+        look: &mut Look,
         chunk: ChunkCoord,
         viewer: PlayerId,
         bounds: TileRect,
@@ -104,8 +116,8 @@ impl GameWorld {
             return;
         }
         if len <= SMALL_BUCKET {
-            self.combat.stats.targeting_scanned += len as u32;
-            let world = &*self;
+            look.scanned += len as u32;
+            let world = self;
             for &id in world.chunks.get(&chunk).into_iter().flatten() {
                 // By reference: most entries are rejected on the owner alone.
                 let Some(u) = world.lookup.get(&id).map(|&at| &world.units[at].state) else {
@@ -121,7 +133,7 @@ impl GameWorld {
             }
             return;
         }
-        let contacts = self.chunk_contacts(chunk);
+        let contacts = self.chunk_contacts(look, chunk);
         if enemy_cells(self, &contacts.cells, viewer) & mask == 0 {
             return;
         }
@@ -137,23 +149,42 @@ impl GameWorld {
     /// `chunk`'s contacts, read from the bucket at most once per combat step
     /// whoever looks there.
     pub(in crate::game_world::combat) fn chunk_contacts(
-        &mut self,
+        &self,
+        look: &mut Look,
         chunk: ChunkCoord,
     ) -> Arc<ChunkContacts> {
         if let Some(contacts) = self.combat.contacts.chunks.get(&chunk) {
             return contacts.clone();
         }
-        let contacts = Arc::new(self.read_chunk_contacts(chunk));
+        if let Some((_, contacts)) = look.chunks.iter().find(|(c, _)| *c == chunk) {
+            return contacts.clone();
+        }
+        let contacts = Arc::new(self.read_chunk_contacts(look, chunk));
         if self.combat.contacts.live {
-            self.combat.contacts.chunks.insert(chunk, contacts.clone());
+            look.chunks.push((chunk, contacts.clone()));
         }
         contacts
+    }
+
+    /// Keeps what a look read for the step's later looks, and counts it.
+    pub(in crate::game_world::combat) fn absorb_look(&mut self, look: Look) {
+        self.combat.stats.targeting_scanned += look.scanned;
+        if !self.combat.contacts.live {
+            return;
+        }
+        for (chunk, contacts) in look.chunks {
+            self.combat.contacts.chunks.entry(chunk).or_insert(contacts);
+        }
+        for (chunk, cells) in look.buildings {
+            self.combat.contacts.buildings.entry(chunk).or_insert(cells);
+        }
     }
 
     /// `enemy_buildings_near` from the cell bits of the step's contacts: each
     /// chunk's cells are asked once per combat step, not once per look.
     pub(in crate::game_world::combat) fn building_cells_near(
-        &mut self,
+        &self,
+        look: &mut Look,
         bounds: TileRect,
         player: PlayerId,
     ) -> bool {
@@ -167,14 +198,18 @@ impl GameWorld {
                 if !self.enemies_present(&self.vision.building_chunks, chunk, player) {
                     continue;
                 }
-                if !self.combat.contacts.buildings.contains_key(&chunk) {
-                    let cells = self.read_building_cells(chunk);
-                    self.combat.contacts.buildings.insert(chunk, cells);
-                }
-                if enemy_cells(self, &self.combat.contacts.buildings[&chunk], player)
-                    & cell_mask(chunk, bounds)
-                    != 0
-                {
+                let cells = match self.combat.contacts.buildings.get(&chunk) {
+                    Some(cells) => cells.clone(),
+                    None => match look.buildings.iter().find(|(c, _)| *c == chunk) {
+                        Some((_, cells)) => cells.clone(),
+                        None => {
+                            let cells = Arc::new(self.read_building_cells(chunk));
+                            look.buildings.push((chunk, cells.clone()));
+                            cells
+                        }
+                    },
+                };
+                if enemy_cells(self, &cells, player) & cell_mask(chunk, bounds) != 0 {
                     return true;
                 }
             }
@@ -195,7 +230,7 @@ impl GameWorld {
         out
     }
 
-    fn read_chunk_contacts(&mut self, chunk: ChunkCoord) -> ChunkContacts {
+    fn read_chunk_contacts(&self, look: &mut Look, chunk: ChunkCoord) -> ChunkContacts {
         let mut out = ChunkContacts::default();
         let Some(bucket) = self.chunks.get(&chunk) else {
             return out;
@@ -216,7 +251,7 @@ impl GameWorld {
             );
             out.units.push(contact(&u));
         }
-        self.combat.stats.targeting_scanned += read;
+        look.scanned += read;
         out
     }
 }

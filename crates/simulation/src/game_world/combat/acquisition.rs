@@ -10,6 +10,7 @@ mod aid;
 mod area;
 pub(crate) mod awake;
 pub(crate) mod marks;
+mod prefetch;
 mod roam;
 mod share;
 pub(crate) mod sleep;
@@ -151,7 +152,9 @@ impl GameWorld {
         let tick = self.tick.0;
         let ids = self.combat.quiet.awake.turn(tick, period);
         let idle_period = period * IDLE_TURNS;
+        let mut prefetched = self.prefetch_acquisition(&ids, idle_period);
         for id in ids {
+            let looked = prefetched.remove(&id);
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
@@ -186,7 +189,11 @@ impl GameWorld {
             // its setup (S3, 250k units: 20.7k marchers' empty looks a tick).
             if (u.moving || u.planning)
                 && !self.combat.attackers.contains_key(&id)
-                && !self.enemy_within_look(&u)
+                && !looked
+                    .as_ref()
+                    .filter(|l| l.state == u)
+                    .and_then(|l| l.within)
+                    .unwrap_or_else(|| self.enemy_within_look(&u))
             {
                 // Nothing within reach of its look from anywhere in its
                 // chunk either: asleep until it leaves the chunk (`roam`).
@@ -238,24 +245,17 @@ impl GameWorld {
                     .1;
                 area.max = area.max.min(range);
             }
-            let buildings = match building_attack {
-                Some((attack, true)) if attack.resume.is_none() => BuildingTargets::Ordinary,
-                Some(_) => BuildingTargets::None,
-                // The formation checks its members' full sight for units and
-                // buildings together. This closer probe only interrupts for units.
-                None if marching && self.units[index].formation.is_some() => BuildingTargets::None,
-                None if self
-                    .combat
-                    .resuming
-                    .get(&id)
-                    .is_some_and(|r| r.after_building) =>
-                {
-                    BuildingTargets::None
+            let buildings = self.acquisition_buildings(id, index, marching, building_attack);
+            let probe = match looked.and_then(|l| l.fits(self, &u, &area, buildings)) {
+                Some(probe) => {
+                    #[cfg(test)]
+                    {
+                        self.combat.looks_used += 1;
+                    }
+                    probe
                 }
-                None if marching => BuildingTargets::Marching,
-                None => BuildingTargets::Unit,
+                None => self.acquire_target(&area, buildings),
             };
-            let probe = self.acquire_target(&area, buildings);
             let target = probe.target.filter(|&t| {
                 let Some((attack, _)) = building_attack else {
                     return true;
@@ -296,9 +296,36 @@ impl GameWorld {
         }
     }
 
+    /// Which buildings a look of the unit at `index` may pick.
+    fn acquisition_buildings(
+        &self,
+        id: EntityId,
+        index: usize,
+        marching: bool,
+        building_attack: Option<(super::Attacker, bool)>,
+    ) -> BuildingTargets {
+        match building_attack {
+            Some((attack, true)) if attack.resume.is_none() => BuildingTargets::Ordinary,
+            Some(_) => BuildingTargets::None,
+            // The formation checks its members' full sight for units and
+            // buildings together. This closer probe only interrupts for units.
+            None if marching && self.units[index].formation.is_some() => BuildingTargets::None,
+            None if self
+                .combat
+                .resuming
+                .get(&id)
+                .is_some_and(|r| r.after_building) =>
+            {
+                BuildingTargets::None
+            }
+            None if marching => BuildingTargets::Marching,
+            None => BuildingTargets::Unit,
+        }
+    }
+
     /// Whether a chunk the unit's widest look reads (its sight, which bounds
     /// both its unit and building looks) holds an enemy unit or building.
-    fn enemy_within_look(&self, u: &crate::GameUnit) -> bool {
+    pub(super) fn enemy_within_look(&self, u: &crate::GameUnit) -> bool {
         let Some(area) = self.acquisition_area(u) else {
             return true;
         };

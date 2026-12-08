@@ -172,6 +172,9 @@ pub(crate) struct Combat {
     /// Move orders attackers issued to reach their targets since the world began.
     #[cfg(test)]
     pub(crate) repaths: u64,
+    /// Acquisition looks taken from the workers since the world began.
+    #[cfg(test)]
+    pub(crate) looks_used: u64,
 }
 
 impl Combat {
