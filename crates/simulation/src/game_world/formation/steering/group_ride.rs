@@ -119,9 +119,7 @@ impl GameWorld {
             self.park_formation(leader, watch, waiting, changed);
         }
         // An unwatched army that meets an enemy fights as a held battle.
-        for leader in clashes {
-            self.hold_group_clash(&self.attached_members(leader));
-        }
+        self.hold_group_clashes(&clashes);
         // An arrived group steers no member: each stands on its final slot.
         for leader in arriving {
             self.place_arrived_group(leader, changed);
