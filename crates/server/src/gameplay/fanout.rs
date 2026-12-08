@@ -400,6 +400,8 @@ pub(super) mod defence;
 
 #[path = "fanout/nearby.rs"]
 mod nearby;
+#[path = "fanout/observation.rs"]
+pub(super) mod observation;
 #[path = "fanout/subscription.rs"]
 pub(super) mod subscription;
 #[path = "fanout/tests.rs"]

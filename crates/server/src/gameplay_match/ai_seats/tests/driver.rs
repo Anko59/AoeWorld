@@ -113,3 +113,119 @@ async fn a_blocked_brain_does_not_hold_the_tick_and_its_late_order_is_applied() 
         "the next job reads the latest view"
     );
 }
+
+/// Every answer the AI can ask of the world, as text, so two models compare.
+fn answers(world: &aoe_sdk::World) -> Vec<String> {
+    use aoe_ai::View;
+    use aoe_sdk::{ResourceKind, Visibility};
+    let mut out = vec![
+        format!("{:?}", View::tick(world)),
+        format!("{:?}", View::me(world)),
+        format!("{:?}", View::economy(world)),
+        format!("{:?}", View::my_units(world)),
+        format!("{:?}", View::my_buildings(world)),
+        format!("{:?}", View::visible_enemies(world)),
+        format!("{:?}", View::visible_neutrals(world)),
+        format!("{:?}", View::known_enemy_buildings(world)),
+        format!("{:?}", View::town_center(world)),
+        format!("{:?}", View::animals(world)),
+        format!("{:?}", View::relics(world)),
+        format!("{:?}", View::diplomacy(world)),
+        format!("{:?}", aoe_sdk::World::projectiles(world)),
+    ];
+    for kind in [
+        ResourceKind::Food,
+        ResourceKind::Wood,
+        ResourceKind::Gold,
+        ResourceKind::Stone,
+    ] {
+        out.push(format!("{:?}", View::resources(world, kind)));
+    }
+    let (width, height) = View::map_size(world);
+    let mut seen = [0_usize; 3];
+    for y in (0..height).step_by(3) {
+        for x in (0..width).step_by(3) {
+            let at = View::visibility(world, (x, y));
+            seen[match at {
+                Visibility::Visible => 0,
+                Visibility::Explored => 1,
+                _ => 2,
+            }] += 1;
+            out.push(format!("{at:?}"));
+        }
+    }
+    assert!(seen[0] > 0, "the scene shows the seat something");
+    out
+}
+
+#[tokio::test]
+async fn an_observation_answers_every_query_as_the_frames_do() {
+    let state = ai_test_state(7).await;
+    let game = state.gameplay.read().await.clone();
+    let slot = game
+        .slot_infos()
+        .await
+        .into_iter()
+        .find(|slot| !slot.human)
+        .unwrap();
+    let mut seat = Seat::connect(&game, slot, true).await.unwrap();
+    let (sender, _held) = mpsc::channel(8);
+    let (other, welcome) = game.join_slot(slot.token, sender).await.unwrap();
+    game.disconnect(other).await;
+    let mut observer = Mirror::new(&welcome).unwrap();
+    if let Some(rules) = game
+        .world
+        .read()
+        .await
+        .civilisation_rules(slot.player)
+        .cloned()
+    {
+        observer.set_civilisation(Civilisation::from_rules(rules));
+    }
+    // A foreign unit beside the seat's first building, to be seen. It is
+    // placed just before a compared tick, the town's arrows being quick.
+    let foe = PlayerId(slot.player.0 % 2 + 1);
+    let mut seen = 0;
+    let mut compared = 0;
+    for step in 0..120_u64 {
+        game.tick().await;
+        seat.feed(Vec::new());
+        // Follow the view as the brain would, so regions are not the start's.
+        if let Some(subscribe) = seat.mirror.take_subscribe() {
+            game.dispatch_client_message(seat.session, subscribe).await;
+        }
+        let tick = game.inspect_scale_world(|world| world.tick().0).await;
+        if tick % 20 == 18 {
+            let mut world = game.world.write().await;
+            let footprint = world
+                .buildings()
+                .find(|b| b.player == slot.player)
+                .unwrap()
+                .footprint;
+            let placed = (2..12).find_map(|gap| {
+                let at = TileCoord::new(footprint.max.x + 1, footprint.max.y + gap);
+                let at = aoe_core::WorldPosition::from_tile_center(at).unwrap();
+                world.spawn_unit(foe, at).ok()
+            });
+            assert!(placed.is_some(), "room for a foreign unit");
+        }
+        // The frames' fog is rebuilt every 20 ticks: compare right after it.
+        if step < 40 || !tick.is_multiple_of(20) {
+            continue;
+        }
+        let Some(observation) = game.observe_seat(seat.session).await else {
+            continue;
+        };
+        observer.observe(observation);
+        let (frames, observed) = (answers(seat.mirror.world()), answers(observer.world()));
+        assert_eq!(frames.len(), observed.len());
+        for (index, (frame, seen)) in frames.iter().zip(&observed).enumerate() {
+            assert_eq!(frame, seen, "answer {index} at tick {tick}");
+        }
+        compared += 1;
+        seen += aoe_ai::View::visible_enemies(observer.world()).len();
+    }
+    assert!(compared >= 2, "compared {compared} times");
+    assert!(seen > 0, "a foreign unit is seen in {compared} comparisons");
+    game.disconnect(seat.session).await;
+}

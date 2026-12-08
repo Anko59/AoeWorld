@@ -7,6 +7,10 @@ use aoe_map::CompactChunk;
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 use std::sync::Arc;
 
+#[path = "observation.rs"]
+mod observation;
+pub use observation::Observation;
+
 /// Ticks a window is held before the follow view may ask for another.
 pub(crate) const RESUBSCRIBE_MIN_TICKS: u64 = 20;
 const RESUBSCRIBE_DRIFT: i32 = 12;

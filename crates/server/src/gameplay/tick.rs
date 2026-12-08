@@ -293,7 +293,7 @@ impl GameplayService {
     }
 }
 
-fn view(session_id: u64, session: &Session) -> Option<View> {
+pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
     session.subscription.map(|subscription| View {
         session_id,
         subscription,
