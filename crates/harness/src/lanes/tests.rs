@@ -1,3 +1,4 @@
+mod bump;
 mod revert;
 
 use super::{Change, Lane, Rules, classify};

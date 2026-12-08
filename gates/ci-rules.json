@@ -59,7 +59,7 @@
         ".github/workflows/e2e-repeat.yml",
         ".github/workflows/cache-trim.yml", ".github/workflows/post-push.yml",
         ".github/workflows/dev-status.yml", ".github/workflows/benchmark-nightly.yml",
-        ".github/workflows/site.yml",
+        ".github/workflows/site.yml", ".github/workflows/bumps.yml",
         ".github/workflows/benchmark-leg.yml",
         ".github/CODEOWNERS", ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"
       ]

@@ -28,6 +28,8 @@ const PERSON_TARGETS: &[&str] = &[
     "level-stats",
     // It reads pull requests and dev's runs through gh and makes a branch: the main session only.
     "revert",
+    // It posts statuses, comments and arms auto-merge on Dependabot pull requests: CI and the main session.
+    "bump-sweep",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.

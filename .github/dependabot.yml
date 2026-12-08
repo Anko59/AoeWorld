@@ -5,16 +5,28 @@ updates:
     schedule:
       interval: weekly
     target-branch: dev
+    # One pull request a week for patch and minor updates: the bot-bump lane merges it (docs/lanes.md#bot-bump).
+    groups:
+      cargo-patch-minor:
+        update-types: [minor, patch]
   - package-ecosystem: cargo
     directory: /fuzz
     schedule:
       interval: weekly
     target-branch: dev
+    # One pull request a week for patch and minor updates: the bot-bump lane merges it (docs/lanes.md#bot-bump).
+    groups:
+      cargo-patch-minor:
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /browser
     schedule:
       interval: weekly
     target-branch: dev
+    # One pull request a week for patch and minor updates: the bot-bump lane merges it (docs/lanes.md#bot-bump).
+    groups:
+      npm-patch-minor:
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /docker
     schedule:

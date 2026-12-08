@@ -240,3 +240,10 @@ site-pages: job-bootstrap
 .PHONY: revert
 revert: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' revert
+
+# The bot-bump lane: Dependabot's patch and minor bumps of manifests and lock files, checked by a
+# fixed rule, get harness/review and auto-merge (docs/lanes.md#bot-bump). CI's bumps.yml and the
+# main session only: it posts statuses and arms auto-merge.
+.PHONY: bump-sweep
+bump-sweep: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' bump-sweep

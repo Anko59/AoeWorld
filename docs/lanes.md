@@ -21,7 +21,7 @@ test keeps every path of the registry's `everything` suite a harness path.
 |---|---|
 | `experiment` | an `exp/` branch; never merged |
 | `revert` | a `revert/N` branch that `make ship` checks is exactly the inverse of pull request N while `dev` is red because of it ([below](#revert)) |
-| `bot-bump` | a pull request by a bot of `bot_authors` that changes only manifests and lock files (`manifest_names`) |
+| `bot-bump` | a pull request by a bot of `bot_authors` that changes only manifests and lock files (`manifest_names`); merged by the hourly sweep ([below](#bot-bump)) |
 | `quarantine` | only the quarantine list of flaky tests (`gates/flaky.json`) |
 | `plan` | exactly one Markdown file directly under `docs/plans/` |
 | `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the plans and the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the roadmap rules, the ADRs) |
@@ -58,11 +58,38 @@ review, never a refusal. The owner's word cannot be checked (sessions act as
 the owner's account), so a revert on the owner's word alone takes that normal
 review.
 
+## Bot bump
+
+Once an hour, and by hand, the `bumps` job of `.github/workflows/bumps.yml`
+runs `make bump-sweep` from `dev`'s own code (no pull request's code runs;
+the sweep reads pull requests through the API only). For every open
+Dependabot pull request into `dev` it checks a fixed rule (`lanes/bump.rs`):
+
+- opened by a bot of `bot_authors`, into `dev`, from this repository;
+- every commit is the bot's, and each lists its updates in Dependabot's
+  metadata; every `update-type` is a patch or a minor version;
+- its files are the `bot-bump` lane's: manifests and lock files only, so a
+  workflow or Docker bump (harness paths) never is.
+
+When the rule holds it posts `harness/review` (`bot-bump rule check: …`) on
+the checked head and arms squash auto-merge pinned to it; CI's `required`
+check still gates the merge. A head already checked is left alone. When CI
+failed on a weeks-old base, it asks Dependabot to rebase, once per head; a
+second failure, a major update or a workflow or Docker bump is left for
+`make review-pr`, which the main session runs. `.github/dependabot.yml`
+groups the patch and minor updates of Cargo and npm into one pull request a
+week per directory.
+
+The job's token may write contents and pull requests (auto-merge) and
+statuses (`harness/review`). GitHub starts no workflow for events made with a
+workflow's own token, so the merge of a bump may start no `push` run of
+`ci.yml` on `dev`; the daily full run covers it.
+
 ## What a lane changes
 
-Apart from the revert lane, nothing yet: every lane keeps the review floors of `gates/review.json` and
-the CI selection of [CI selection](ci-selection.md). The other lanes that
-check a rule in place of a model review (bot bump, quarantine) and the
+Apart from the revert and bot-bump lanes, nothing yet: every lane keeps the review floors of `gates/review.json` and
+the CI selection of [CI selection](ci-selection.md). The other lane that
+checks a rule in place of a model review (quarantine) and the
 lighter reviews of follow-ups and small fixes come with their own pull
 requests, each at the high review tier. Two rules will hold for all of them:
 size never lowers review below what the touched paths need, and every lane
