@@ -332,6 +332,9 @@ pub(crate) struct GatherTask {
     /// When and where its current walk to work or home began, to time it on
     /// arrival (`gathering::remote::WalkPace`). Never hashed or saved.
     walk_started: Option<(u64, TileCoord)>,
+    /// A parked gatherer's work spot and its share of the time there, in
+    /// thousandths (`gathering::remote::ParkedSpots`). Never hashed or saved.
+    office_spot: Option<(aoe_core::WorldPosition, u16)>,
 }
 
 /// A villager assigned to a foundation.

@@ -245,3 +245,58 @@ fn a_sites_trip_dropoff_is_kept_until_a_dropoff_is_built() {
     let site = TripSite::Land((w.gather_tile(ids[0]).unwrap(), ResourceKind::Wood, false));
     assert_eq!(w.economy.trip_dropoffs.get(player, site), Some(Some(camp)));
 }
+
+/// Gold banked over 4,000 ticks and villagers working it parked at the end, with 16
+/// villagers sent to one gold tile 24 tiles from their Town Center: walking,
+/// each stands on the tile's edge only while it mines.
+fn far_mine(watched: bool) -> (u32, usize) {
+    let mut w = crate::game_world::tests::far_orders::wide_world();
+    let player = PlayerId(0);
+    w.set_fog_disabled(true);
+    w.set_unwatched_trips(true);
+    w.place_town_center(player, TOWN).unwrap();
+    let node = ResourceNode::starting(TileCoord::new(TOWN.x + 24, TOWN.y + 1), ResourceKind::Gold)
+        .unwrap();
+    if let Terrain::Map { generator, overlay } = &mut w.terrain {
+        overlay.insert_starting_resource(generator, node).unwrap();
+    }
+    w.prepare_navigation(&|| false).unwrap();
+    w.set_human_seats(&[PlayerId(1)]);
+    look(&mut w, if watched { TOWN } else { FAR });
+    let ids: Vec<_> = (0..16)
+        .map(|n| {
+            let at = TileCoord::new(TOWN.x + 4 + n % 4, TOWN.y - 4 + n / 4 * 2);
+            let id = w
+                .spawn_villager(player, WorldPosition::from_tile_center(at).unwrap())
+                .unwrap();
+            let _ = w.issue_gather(player, id, node.id);
+            id
+        })
+        .collect();
+    advance(&mut w, 4_000);
+    let parked = ids
+        .iter()
+        .filter(|&&id| {
+            let unit = w.unit(id).unwrap();
+            unit.task == UnitTask::Gathering && unit.position.tile_floor().x < TOWN.x + 12
+        })
+        .count();
+    (w.player_economy(player).unwrap().stockpile.gold, parked)
+}
+
+/// A walking miner holds its spot at the tile's edge only while it mines;
+/// parked ones hold it for that share of each trip, so the tile takes as
+/// many parked miners as it admits workers (12), not one per spot, and the
+/// gold matches the walking camp.
+#[test]
+fn parked_miners_share_a_spot_by_the_time_they_work_there() {
+    let (watched, _) = far_mine(true);
+    let (unwatched, parked) = far_mine(false);
+    assert_eq!(parked, 12, "parked miners");
+    let gap = (f64::from(unwatched) - f64::from(watched)) / f64::from(watched);
+    assert!(
+        gap.abs() <= 0.15,
+        "gold: unwatched {unwatched} against watched {watched} ({:+.1}%)",
+        gap * 100.0
+    );
+}

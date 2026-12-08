@@ -1,0 +1,89 @@
+//! The pace of this game's walking gatherers (`WalkPace`), which office
+//! mode's trips and walks are timed by.
+use super::*;
+
+/// The walk of an unwatched trip over the straight line, in thousandths,
+/// until this game's walkers have been timed (`WalkPace`).
+const DETOUR_PERMILLE: u64 = 1_100;
+/// Walks shorter than this many tiles are not timed: turning and the last
+/// step dominate them.
+const PACE_MIN_TILES: u64 = 4;
+
+/// The pace of this game's walking gatherers: their walks to work and home,
+/// timed from the order to the arrival, over the straight line at their
+/// speed, in thousandths, as a running mean (one sample counts 1/16). It
+/// holds the detours, the waits for a route and the crowding of a busy
+/// game, so an unwatched trip takes what a watched one takes now. Not saved
+/// or hashed: a restored game starts from `DETOUR_PERMILLE`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WalkPace {
+    permille: u64,
+}
+
+impl WalkPace {
+    fn sample(&mut self, permille: u64) {
+        let permille = permille.clamp(900, 8_000);
+        self.permille = if self.permille == 0 {
+            permille
+        } else {
+            (self.permille * 15 + permille) / 16
+        };
+    }
+
+    pub(crate) fn permille(self) -> u64 {
+        if self.permille == 0 {
+            DETOUR_PERMILLE
+        } else {
+            self.permille
+        }
+    }
+}
+
+impl GameWorld {
+    /// Ticks to walk `tiles` at `unit`'s speed, at this game's pace.
+    pub(crate) fn office_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
+        self.straight_walk_ticks(unit, tiles * self.economy.walk_pace.permille())
+            .div_ceil(1_000)
+    }
+
+    /// Ticks to walk `tiles` in a straight line at `unit`'s speed.
+    fn straight_walk_ticks(&self, unit: &crate::GameUnit, tiles: u64) -> u64 {
+        let (subunits, ticks) = self.movement_speed(unit.kind, unit.player);
+        (tiles * FIXED_SUBUNITS_PER_TILE as u64 * ticks).div_ceil(subunits.max(1))
+    }
+
+    /// A walk to work or home began: it is timed on arrival.
+    pub(in crate::game_world::economy::gathering) fn start_walk_timer(
+        &self,
+        id: EntityId,
+        task: &mut GatherTask,
+    ) {
+        task.walk_started = self
+            .unit(id)
+            .map(|u| (self.tick.0, u.position.tile_floor()));
+    }
+
+    /// A walk to work or home arrived: its time joins this game's pace.
+    pub(in crate::game_world::economy::gathering) fn time_walk(
+        &mut self,
+        index: usize,
+        task: &mut GatherTask,
+    ) {
+        let Some((started, from)) = task.walk_started.take() else {
+            return;
+        };
+        let unit = self.units[index].state;
+        let to = unit.position.tile_floor();
+        let (dx, dy) = (
+            u64::from(from.x.abs_diff(to.x)),
+            u64::from(from.y.abs_diff(to.y)),
+        );
+        let tiles = (dx * dx + dy * dy).isqrt();
+        if tiles < PACE_MIN_TILES {
+            return;
+        }
+        let straight = self.straight_walk_ticks(&unit, tiles).max(1);
+        let taken = self.tick.0.saturating_sub(started);
+        self.economy.walk_pace.sample(taken * 1_000 / straight);
+    }
+}
