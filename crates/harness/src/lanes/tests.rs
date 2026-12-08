@@ -1,4 +1,5 @@
 mod bump;
+mod quarantine;
 mod revert;
 
 use super::{Change, Lane, Rules, classify};

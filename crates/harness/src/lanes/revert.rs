@@ -145,7 +145,7 @@ pub(crate) fn check(
     ))
 }
 
-/// The report a passing rule check gives in place of a review: grade 10, no
+/// The report a passing rule check (revert, quarantine) gives in place of a review: grade 10, no
 /// reviewer, no round, its summary saying what was checked. Every later step
 /// of `make ship` (description, status, marker, auto-merge) reads it as it
 /// reads a review. It is never stored, so no later ship reuses it: each ship
@@ -180,7 +180,7 @@ pub(crate) fn report(
         findings: vec![],
         written_grade: 10,
         grade: 10,
-        summary: format!("Revert lane rule check, no model review: {checked}."),
+        summary: format!("{checked}."),
         failures: vec![],
         merge_grade: crate::review::config::Config::load(root)
             .map_err(|e| e.to_string())?
@@ -195,7 +195,7 @@ pub(crate) fn report(
             .ok()
             .map(|t| Report::task_fingerprint(&t)),
         note: None,
-        decision: Some(format!("review: revert lane rule check — {checked}")),
+        decision: Some(format!("review: rule check — {checked}")),
         base_branch: evidence.base_branch.clone(),
         increment: None,
     };
