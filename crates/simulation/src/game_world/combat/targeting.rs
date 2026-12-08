@@ -10,9 +10,11 @@ use aoe_core::{
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 pub(crate) mod contacts;
+pub(crate) use contacts::Look;
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct TargetArea {
     pub player: PlayerId,
     pub source: Goal,
@@ -31,7 +33,7 @@ pub(super) enum BuildingTargets {
     Marching,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct TargetProbe {
     pub target: Option<EntityId>,
     /// A sampled living enemy rules out quietness. False is not an empty proof:
@@ -155,7 +157,8 @@ impl GameWorld {
     }
 
     fn visit_unit_targets(
-        &mut self,
+        &self,
+        look: &mut Look,
         area: &TargetArea,
         bounds: TileRect,
         mut visit: impl FnMut((u8, i64, EntityId)),
@@ -173,7 +176,7 @@ impl GameWorld {
                     continue;
                 }
                 sampled_hostile = true;
-                self.each_enemy_contact(chunk, area.player, bounds, |world, c| {
+                self.each_enemy_contact(look, chunk, area.player, bounds, |world, c| {
                     let goal = Goal::Unit(c.position, c.radius);
                     if !bounds.contains(c.position.tile_floor())
                         || !area.accepts(goal)
@@ -194,7 +197,7 @@ impl GameWorld {
         sampled_hostile
     }
 
-    fn target_fits_actor(&self, area: &TargetArea, target: EntityId) -> bool {
+    pub(super) fn target_fits_actor(&self, area: &TargetArea, target: EntityId) -> bool {
         matches!(area.source, Goal::Building(_)) || self.attack_spot_free(area.actor, target)
     }
 
@@ -205,9 +208,22 @@ impl GameWorld {
         area: &TargetArea,
         buildings: BuildingTargets,
     ) -> TargetProbe {
+        let mut look = Look::default();
+        let probe = self.acquire_target_in(&mut look, area, buildings);
+        self.absorb_look(look);
+        probe
+    }
+
+    /// `acquire_target` reading only the world: what it read goes to `look`.
+    pub(super) fn acquire_target_in(
+        &self,
+        look: &mut Look,
+        area: &TargetArea,
+        buildings: BuildingTargets,
+    ) -> TargetProbe {
         let bounds = area.bounds(self);
         let mut nearest = None;
-        let sampled_hostile = self.visit_unit_targets(area, bounds, |key| {
+        let sampled_hostile = self.visit_unit_targets(look, area, bounds, |key| {
             nearest = Some(nearest.map_or(key, |old| std::cmp::min(old, key)));
         });
         let mut result = TargetProbe {
@@ -221,7 +237,7 @@ impl GameWorld {
             // Only a rejected first choice needs the alternative list.
             // Collect once, then test in preference order until one fits.
             let mut alternatives = Vec::new();
-            self.visit_unit_targets(area, bounds, |candidate| {
+            self.visit_unit_targets(look, area, bounds, |candidate| {
                 if candidate != key {
                     alternatives.push(Reverse(candidate));
                 }
@@ -264,7 +280,7 @@ impl GameWorld {
         let mut best = None;
         let mut alternatives = Vec::new();
         let check_alternatives = matches!(area.source, Goal::Unit(..));
-        let tiles = if self.building_cells_near(building_bounds, area.player) {
+        let tiles = if self.building_cells_near(look, building_bounds, area.player) {
             building_bounds.min.y..building_bounds.max.y
         } else {
             0..0
