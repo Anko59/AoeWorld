@@ -1,6 +1,20 @@
 //! A session whose delivery misses a tick's building changes must still end
 //! up with the buildings its viewer knows: nothing may leave it stale.
 use super::scenario::{Fixture, start, view_region};
+
+/// The scenario with every seat a person's: each session here is a browser, and an AI
+/// realm's own office (a Steward seated by the server, #1542) would change its Town Center
+/// on ticks an AI seat is not shown.
+async fn start_people() -> Fixture {
+    let fixture = start().await;
+    fixture
+        .service
+        .world
+        .write()
+        .await
+        .set_diplomacy_ai_seats(&[]);
+    fixture
+}
 use crate::gameplay::economy;
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use aoe_protocol::{GameplayBuildingState, GameplayServerMessage};
@@ -105,7 +119,7 @@ fn poll_once<F: Future + Unpin>(future: &mut F) -> impl Future<Output = ()> + '_
 /// Starts a house for player 0 and returns it with the number of ticks it
 /// needs to complete, found by running one fixture to completion.
 async fn house_and_completion_ticks() -> usize {
-    let fixture = start().await;
+    let fixture = start_people().await;
     let house = start_house(&fixture).await;
     for ticks in 1..2_000 {
         fixture.service.tick().await;
@@ -157,7 +171,7 @@ async fn a_subscribe_that_races_the_tick_still_learns_the_ticks_buildings() {
     // The simulation is deterministic: a first run tells which tick completes
     // the house, a second one races exactly that tick.
     let completing = house_and_completion_ticks().await;
-    let mut fixture = start().await;
+    let mut fixture = start_people().await;
     let house = start_house(&fixture).await;
     let mut clients = vec![Buildings::new(); fixture.ids.len()];
     settle(&mut fixture, &mut clients, completing - 1).await;
@@ -186,7 +200,7 @@ async fn a_subscribe_that_races_the_tick_still_learns_the_ticks_buildings() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tick_skipped_for_an_over_limit_region_does_not_lose_buildings() {
-    let mut fixture = start().await;
+    let mut fixture = start_people().await;
     let mut clients = vec![Buildings::new(); fixture.ids.len()];
     settle(&mut fixture, &mut clients, 3).await;
     let home = fixture.placed[3];
@@ -234,7 +248,7 @@ async fn a_tick_skipped_for_an_over_limit_region_does_not_lose_buildings() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn toggling_fog_rebuilds_every_buildings_baseline() {
-    let mut fixture = start().await;
+    let mut fixture = start_people().await;
     let mut clients = vec![Buildings::new(); fixture.ids.len()];
     settle(&mut fixture, &mut clients, 3).await;
     let fogged = clients[0].len();
@@ -253,7 +267,7 @@ async fn toggling_fog_rebuilds_every_buildings_baseline() {
 async fn a_guarded_subscription_can_exceed_the_limit_while_the_visible_region_fits() {
     use aoe_core::{TileRect, WorldPosition};
 
-    let mut fixture = start().await;
+    let mut fixture = start_people().await;
     let service = &fixture.service;
     let viewer = fixture.viewers[0];
     let home = fixture.placed[0];
