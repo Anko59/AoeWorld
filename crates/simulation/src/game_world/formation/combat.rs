@@ -7,6 +7,9 @@ use aoe_core::CombatStance;
 const ENGAGE_CADENCE: u64 = 4;
 /// Shared contacts only expand the local pursuit window around each soldier.
 const GENERAL_CONTACT_RANGE: i64 = 12 * FIXED_SUBUNITS_PER_TILE as i64;
+/// Beyond any soldier's sight and the General's contact range: a look never
+/// reaches a contact farther than this from a member.
+const LOOK_MARGIN_TILES: i32 = 24;
 
 #[derive(Clone, Copy)]
 struct GeneralSight {
@@ -53,6 +56,9 @@ impl GameWorld {
             return;
         };
         let player = self.units[self.lookup[&leader]].state.player;
+        if group.breach.is_none() && !self.group_enemy_within_look(group, player) {
+            return;
+        }
         let general = self
             .general_controller(leader)
             .and_then(|id| self.unit(id))
@@ -213,6 +219,45 @@ impl GameWorld {
 
     /// Every visible living enemy unit in `chunk`; none at all is read where
     /// the presence summary shows no other player.
+    /// Whether any other player's unit or building stands in a chunk within
+    /// `LOOK_MARGIN_TILES` of a member: with none, the look would find
+    /// nothing, so a group far from everyone skips it (#1524 W1 slice 3).
+    fn group_enemy_within_look(&self, group: &Group, player: PlayerId) -> bool {
+        let tiles = group
+            .members
+            .iter()
+            .filter_map(|m| self.lookup.get(&m.id))
+            .map(|&index| self.units[index].state.position.tile_floor());
+        let (mut lo, mut hi) = (
+            TileCoord::new(i32::MAX, i32::MAX),
+            TileCoord::new(i32::MIN, i32::MIN),
+        );
+        for tile in tiles {
+            (lo.x, lo.y) = (lo.x.min(tile.x), lo.y.min(tile.y));
+            (hi.x, hi.y) = (hi.x.max(tile.x), hi.y.max(tile.y));
+        }
+        if lo.x > hi.x {
+            return false;
+        }
+        let size = aoe_core::SPATIAL_CHUNK_TILES;
+        let chunk = |v: i32| v.div_euclid(size);
+        let (x0, x1) = (
+            chunk(lo.x - LOOK_MARGIN_TILES),
+            chunk(hi.x + LOOK_MARGIN_TILES),
+        );
+        let (y0, y1) = (
+            chunk(lo.y - LOOK_MARGIN_TILES),
+            chunk(hi.y + LOOK_MARGIN_TILES),
+        );
+        (y0..=y1).any(|y| {
+            (x0..=x1).any(|x| {
+                let chunk = ChunkCoord { x, y };
+                self.enemies_present(&self.chunks.presence, chunk, player)
+                    || self.vision.building_chunks.others(chunk, player)
+            })
+        })
+    }
+
     fn formation_unit_contacts(
         &self,
         player: PlayerId,
