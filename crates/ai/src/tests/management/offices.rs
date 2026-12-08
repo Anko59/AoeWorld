@@ -229,3 +229,31 @@ fn test_full_domains_ask_for_another_town_center() {
     }
     assert_eq!(wanted(&world), 2, "its one domain reports full");
 }
+
+#[test]
+fn test_a_villager_no_town_center_can_reach_is_not_walked_but_left_to_the_ai() {
+    let mut world = governed(8, 7);
+    world.units.push(unit(40, (400, 400)));
+    // An island: nothing reaches the villager's tile from home, or back.
+    world.route_fn = Some(Box::new(|from: (i32, i32), to: (i32, i32)| {
+        let island = |t: (i32, i32)| t.0 >= 300;
+        (island(from) == island(to)).then(|| vec![from, to])
+    }));
+    let mut brain = Brain::new(Config::default());
+    world.tick = 100;
+    let seat = play(&world, &mut brain, &[]);
+    let walked = seat
+        .orders
+        .iter()
+        .any(|o| matches!(o, Order::Move { unit, to } if unit.0 == 40 && to.x < 300));
+    assert!(!walked, "{:?}", seat.orders);
+    assert_eq!(brain.board.stats.get("walk_unreachable"), Some(&1));
+    // From then on the AI, not a Steward, finds it something to do.
+    world.tick = 100 + 5 * 20;
+    let _ = play(&world, &mut brain, &[]);
+    assert_eq!(
+        brain.board.stats.get("walk_unreachable"),
+        Some(&1),
+        "proved once"
+    );
+}

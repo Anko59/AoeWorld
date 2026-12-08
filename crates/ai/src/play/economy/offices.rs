@@ -88,6 +88,12 @@ pub fn care(ctx: &mut Context<'_>, domains: &mut [Domain], villager: &Unit) -> C
     if !ctx.config.defer_to_steward {
         return Care::Ai;
     }
+    if ctx
+        .board
+        .cooling(&format!("homeless:{}", villager.id), ctx.tick)
+    {
+        return Care::Ai; // no Steward's Town Center is reachable by land
+    }
     let tile = villager.tile();
     let reach = i64::from(ctx.config.steward_domain_tiles).pow(2);
     let Some(index) = (0..domains.len())
@@ -117,12 +123,28 @@ pub fn care(ctx: &mut Context<'_>, domains: &mut [Domain], villager: &Unit) -> C
     }
 }
 
+/// Seconds a villager no Steward's Town Center can reach is left to the AI.
+const HOMELESS_SECONDS: u64 = 300;
+
 /// Send an unmanaged villager toward a Steward's Town Center, once a minute
 /// at most.
 pub fn walk_home(ctx: &mut Context<'_>, villager: &Unit, door: Tile) -> Done {
     let key = format!("home:{}", villager.id);
     if ctx.board.cooling(&key, ctx.tick) {
         return Ok(());
+    }
+    // A walk to a door the villager cannot reach is a hopeless route search
+    // on the server, every minute: prove the way first.
+    match ctx.land_access(villager.tile(), door) {
+        Some(true) => {}
+        Some(false) => {
+            let wait = HOMELESS_SECONDS * ctx.hz();
+            ctx.board
+                .cool(&format!("homeless:{}", villager.id), ctx.tick, wait);
+            ctx.board.bump("walk_unreachable");
+            return Ok(());
+        }
+        None => return Ok(()), // no land query left this decision
     }
     let order = Order::Move {
         unit: EntityId(villager.id),
