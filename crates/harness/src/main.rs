@@ -20,6 +20,7 @@ mod gates;
 mod hooks;
 mod input_json;
 mod jobs;
+mod lanes;
 mod ledger;
 mod match_telemetry;
 mod native;
