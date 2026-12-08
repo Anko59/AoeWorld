@@ -13,9 +13,14 @@ use crate::game_world::{facing_for, interpolate};
 /// Reference ticks between two moves of a rider.
 pub(crate) const RIDE_TICKS: u64 = 16;
 
-/// The movers riding, by unit. Derived, never hashed or saved.
+/// The movers riding, by unit, and the parked movers asleep until a tick.
+/// Derived, never hashed or saved: a restore reissues every order.
 #[derive(Debug, Default)]
-pub(crate) struct Rides(std::collections::BTreeMap<EntityId, Ride>);
+pub(crate) struct Rides(
+    std::collections::BTreeMap<EntityId, Ride>,
+    std::collections::BTreeMap<u64, Vec<EntityId>>,
+    usize,
+);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ride {
@@ -33,6 +38,35 @@ impl Rides {
     /// A unit leaving the map leaves its ride.
     pub(crate) fn forget(&mut self, id: EntityId) {
         self.0.remove(&id);
+    }
+
+    /// A parked mover leaves the movers until `wake` (#1524 W1): the pass
+    /// that re-parked every mover every tick cost about 11 ms at 180k units.
+    pub(crate) fn sleep(&mut self, id: EntityId, wake: u64) {
+        self.1.entry(wake).or_default().push(id);
+        self.2 += 1;
+    }
+
+    /// Appends the movers due by `tick`; true when there were any.
+    pub(crate) fn wake_due(&mut self, tick: u64, movers: &mut Vec<EntityId>) -> bool {
+        let later = self.1.split_off(&(tick + 1));
+        let due = std::mem::replace(&mut self.1, later);
+        let woke = !due.is_empty();
+        for ids in due.into_values() {
+            self.2 -= ids.len();
+            movers.extend(ids);
+        }
+        woke
+    }
+
+    /// The tick a riding mover is next moved.
+    pub(crate) fn wake_of(&self, id: EntityId) -> Option<u64> {
+        self.0.get(&id).map(|ride| ride.wake)
+    }
+
+    /// Parked movers asleep, who are still on their way.
+    pub(crate) fn sleeping(&self) -> usize {
+        self.2
     }
 
     #[cfg(test)]

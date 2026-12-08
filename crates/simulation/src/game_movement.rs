@@ -38,10 +38,14 @@ impl GameWorld {
         movers.clear();
         let holding = self.hold_transforming_movers(&mut changed);
         self.active_movers.extend_into(&mut movers);
+        if self.rides.wake_due(self.tick.0, &mut movers) {
+            movers.sort_unstable();
+            movers.dedup();
+        }
         self.active_movers.clear();
         self.clear_formation_route_wakes();
-        let mut parked = self.park_unseen_movers(&mut movers, &mut changed);
-        parked.extend(holding);
+        self.park_unseen_movers(&mut movers, &mut changed);
+        let mut parked = holding;
         let mover_count = movers.len();
         let start = if mover_count == 0 {
             0
