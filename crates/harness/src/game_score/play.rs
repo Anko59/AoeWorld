@@ -213,7 +213,9 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     let sampled = scenario.sample_ticks(plan.ticks, plan.sample_every);
     let hash_every = plan.hash_every.max(1);
     let mut digests = Vec::new();
+    let mut start_tick = 0;
     game.look(|world| {
+        start_tick = world.tick().0;
         recorder.start(world);
         digests.push(measure::digest(world, hash_every == 1));
     })
@@ -271,10 +273,11 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
         samples: &recorder.samples,
         events: &recorder.events,
     };
-    let windows = windows::windows(record, &scenario.spans_for(plan.ticks))?;
-    let series = windows::series(record, plan.ticks)?;
+    let mut windows = windows::windows(record, &scenario.spans_for(plan.ticks))?;
+    let mut series = windows::series(record, plan.ticks)?;
     let (order_count, order_log_hash, order_log_file) = if plan.record_orders {
         let lines = game.order_log();
+        windows::commands::fill(&mut windows, &mut series, &lines, start_tick);
         let file = orders_path(out);
         fs::write(&file, lines.join("\n") + "\n")?;
         let hash = blake3::hash(lines.join("\n").as_bytes())
