@@ -227,6 +227,34 @@ Prefects read their ready local views in parallel and validate shared job and re
   shared office engine, identical for AI and human realms.
 - The Python SDK keeps working as a client that sends intents and reads reports; it is no longer the default AI.
 - A later LLM counsel is just another ruler implementation over the same intent language.
+- AI realms hold a free economic office in every Town Center from the Dark Age on (no price, no villager cap; #1542).
+  A person's Stewards keep their rules.
+
+### The AI's observation (#1524 W3 slice 3)
+
+Today every AI seat is a socket client in process: every second tick the fan-out builds it a frame (its units, the
+contacts around its towns, building changes, resources, fog), queues it, and the seat's SDK mirror applies it to a
+private `World`. That costs fan-out time on the tick's critical path and keeps a copy of the world per seat (AI seat
+state 368 MiB at 233k units). The observation replaces the frame and the mirror for Rust seats:
+
+- **What it is.** An immutable, fog-filtered read model of one realm, built once per AI cadence from the world frozen
+  after the tick: own units and buildings (with garrison and office reports), the enemy units and buildings the realm
+  sees (`unit_visible_to`, the same filters as a frame), the realm's economy, the resource amounts that changed on
+  explored nodes, and a shared handle to the realm's fog and the static terrain pages (never copied per seat). It is
+  data an SDK type defines, the same fields a frame carries, so `crates/ai` still reads only what fog lets the seat
+  see and never touches simulation state.
+- **Who builds it.** The server, on workers, after the tick and before intake, for each Rust seat whose decision is
+  due (staggered as today). Stepped seats (headless games) build it synchronously at the same ticks, so a game stays
+  the same at 1 and 4 workers. Building changes of AI realms are taken into the observation, not kept for frames.
+- **Who reads it.** `aoe-ai`'s `View` gains an implementation over the observation beside the one over the SDK
+  `World`; the brain does not change. Land queries keep using the shared region layer.
+- **Fan-out.** Sessions marked `rust_ai` get no frame: the tick skips them when it collects views and when it
+  delivers; command acknowledgements still reach them. The Python SDK keeps frames and its mirror over a socket.
+- **Slices.** (a) The observation type and its builder, with an oracle test: on a recorded match, every `View` answer
+  over the observation equals the answer over the mirror at the same tick. (b) Rust seats switch to it and fan-out
+  skips them. (c) The mirror code paths only Rust seats used are deleted.
+- **Judged by** the stage rows `viewers: waiting for the fan-out` and `the unit frame`, the Rust AI's CPU, and AI
+  seat memory (target 0.5 KB a unit at T1), with no key row worse.
 
 ## 8. Player experience
 
