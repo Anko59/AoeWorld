@@ -29,6 +29,29 @@ Only a marker from `OWNER`, `MEMBER` or `COLLABORATOR` counts, the newest one:
 anyone can comment on a pull request, and a forged marker would let a changed
 patch through.
 
+### Delivery data
+
+The same comment ends with one more hidden line, `<!-- aoe-delivery {…} -->`,
+that the site's collector reads (`postpush/delivery.rs`). From the stored
+reviews of the branch (reuse reports excluded) it holds the published review's
+`tier`, `grade` and `closing`, the number of `reviews` that ran, their `rounds`
+and `review_seconds` added up, `reships` (reviewed heads after the first: each
+is a `make ship` after a fix) and `first_review` (Unix seconds). Time from
+opening to merge is not there: the merge comes later, so the collector reads it
+from GitHub. A ship also records its `contributor` (below); `make review-pr` has
+none.
+
+On a ship into `dev`, auto-merge gets the squash commit body: the branch's
+messages as GitHub writes them (one commit: its body; several: `* ` items), then
+the trailers `Agent-Session`, `Agent-Runtime`, `Agent-Model`, `Lane` and, with
+`SHIP_ISSUE=N`, `Issue: #N`. The runtime and session come from the runtime's own
+markers: `CLAUDECODE` with `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, and
+`PI_CODING_AGENT` (pi names no session). No runtime names its model, so
+`SHIP_MODEL` gives it; `SHIP_AGENT` and `SHIP_SESSION` override the others (a
+human ships with `SHIP_AGENT=human`). A missing value reads `unknown`. `Lane` is
+`standard` until the lane classifier exists. A bad `SHIP_ISSUE` stops the ship
+before anything runs.
+
 ## 2. Carrying `harness/review` (`make carry-review`)
 
 On `pull_request_target` `synchronize` into `dev`, with `CARRY_PR=<number>`. The

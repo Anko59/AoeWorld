@@ -37,7 +37,7 @@ fn the_marker_holds_head_patch_policy_tier_and_grade_and_round_trips() {
 fn the_marker_is_added_once_and_then_edited_in_place() {
     let world = World::new();
     let report = report(&world);
-    record(&world.root, URL, &report).unwrap();
+    record(&world.root, URL, &report, None).unwrap();
     let calls = world.calls();
     assert!(
         calls.contains("<POST>") && calls.contains("<repos/project/checkout/issues/7/comments>"),
@@ -61,7 +61,7 @@ fn the_marker_is_added_once_and_then_edited_in_place() {
         .to_string(),
     );
     world.clear();
-    record(&world.root, URL, &report).unwrap();
+    record(&world.root, URL, &report, None).unwrap();
     let calls = world.calls();
     assert!(
         calls.contains("<PATCH>") && calls.contains("<repos/project/checkout/issues/comments/42>"),
@@ -81,7 +81,7 @@ fn a_marker_write_that_fails_reaches_the_caller_which_only_warns() {
     );
     world.answer("write-fails", "");
     // Both writes fail in the stub: the error reaches the caller, which only warns.
-    assert!(record(&world.root, URL, &report).is_err());
+    assert!(record(&world.root, URL, &report, None).is_err());
 }
 
 #[test]

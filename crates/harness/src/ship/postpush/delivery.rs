@@ -1,0 +1,231 @@
+//! Who shipped a pull request and what its review cost, for the site (docs/shipping.md#delivery-data).
+//! Two outputs: trailers on the squash commit that auto-merge makes, and one
+//! hidden line on the review-marker comment that the site's collector reads.
+//! The lane is `standard` for every change until the lane classifier exists.
+use crate::{review::Report, ship::git};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// The line of the review-marker comment that holds the delivery data.
+pub(crate) const TAG: &str = "<!-- aoe-delivery ";
+
+/// The agent that ships: its session, runtime and model, the issue it closes
+/// and its lane. Values come from the environment, never from shell text.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub(crate) struct Contributor {
+    pub(crate) session: String,
+    pub(crate) runtime: String,
+    pub(crate) model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) issue: Option<u64>,
+    pub(crate) lane: String,
+}
+
+/// Runtimes as their own environment markers name them, the same markers
+/// `make duel` reads; the session id is the runtime's own where it has one.
+const RUNTIMES: [(&str, &str, Option<&str>); 4] = [
+    ("CLAUDECODE", "claude", Some("CLAUDE_CODE_SESSION_ID")),
+    ("CODEX_THREAD_ID", "codex", Some("CODEX_THREAD_ID")),
+    ("CODEX_CI", "codex", None),
+    ("PI_CODING_AGENT", "pi", None),
+];
+
+impl Contributor {
+    /// `SHIP_SESSION`, `SHIP_AGENT` and `SHIP_MODEL` win over what the runtime
+    /// says of itself; no runtime names its model, so `SHIP_MODEL` is the only
+    /// source of it. `SHIP_ISSUE` is a positive issue number.
+    pub(crate) fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
+        let mut found: Vec<_> = RUNTIMES
+            .iter()
+            .filter(|(marker, ..)| get(marker).is_some())
+            .collect();
+        found.dedup_by_key(|(_, runtime, _)| *runtime);
+        let detected = (found.len() == 1).then(|| found[0]);
+        let runtime = get("SHIP_AGENT")
+            .or_else(|| detected.map(|(_, runtime, _)| (*runtime).to_owned()))
+            .unwrap_or_else(|| "unknown".into());
+        let session = get("SHIP_SESSION")
+            .or_else(|| detected.and_then(|entry| entry.2).and_then(&get))
+            .unwrap_or_else(|| "unknown".into());
+        let issue = match get("SHIP_ISSUE") {
+            None => None,
+            Some(text) => Some(
+                text.trim_start_matches('#')
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or(format!("SHIP_ISSUE={text}: give an issue number"))?,
+            ),
+        };
+        Ok(Self {
+            session: clean(&session),
+            runtime: clean(&runtime),
+            model: clean(&get("SHIP_MODEL").unwrap_or_else(|| "unknown".into())),
+            issue,
+            lane: "standard".into(),
+        })
+    }
+
+    /// The commit trailers, in a fixed order.
+    pub(crate) fn trailers(&self) -> Vec<(&'static str, String)> {
+        let mut out = vec![
+            ("Agent-Session", self.session.clone()),
+            ("Agent-Runtime", self.runtime.clone()),
+            ("Agent-Model", self.model.clone()),
+            ("Lane", self.lane.clone()),
+        ];
+        if let Some(issue) = self.issue {
+            out.push(("Issue", format!("#{issue}")));
+        }
+        out
+    }
+}
+
+/// A trailer value: one line of at most 100 printable characters.
+fn clean(value: &str) -> String {
+    let line: String = value
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(100)
+        .collect();
+    match line.trim() {
+        "" => "unknown".into(),
+        text => text.to_owned(),
+    }
+}
+
+/// The squash commit body GitHub would write from the branch's commit
+/// messages (one commit: its body; several: each message as a `* ` item),
+/// with the trailers joined to its last trailer block.
+pub(crate) fn squash_body(messages: &[String], contributor: &Contributor) -> String {
+    let body = match messages {
+        [one] => one
+            .trim()
+            .split_once('\n')
+            .map_or(String::new(), |(_, rest)| rest.trim().to_owned()),
+        many => many
+            .iter()
+            .map(|m| format!("* {}", m.trim()))
+            .collect::<Vec<_>>()
+            .join("\n\n"),
+    };
+    let trailers = contributor
+        .trailers()
+        .iter()
+        .map(|(key, value)| format!("{key}: {value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let last = body.rsplit("\n\n").next().unwrap_or_default();
+    if body.is_empty() {
+        trailers
+    } else if is_trailer_block(last) {
+        format!("{body}\n{trailers}")
+    } else {
+        format!("{body}\n\n{trailers}")
+    }
+}
+
+/// Every line of `paragraph` is a `Key: value` trailer.
+fn is_trailer_block(paragraph: &str) -> bool {
+    !paragraph.trim().is_empty()
+        && paragraph.lines().all(|line| {
+            line.split_once(": ").is_some_and(|(key, _)| {
+                !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            })
+        })
+}
+
+/// The squash commit body of the reviewed head: its own commits since the
+/// review's merge base, oldest first.
+pub(crate) fn commit_body(root: &Path, report: &Report, contributor: &Contributor) -> String {
+    let range = format!("{}..{}", report.merge_base, report.head);
+    let messages = git::git(root, &["log", "--reverse", "--format=%B%x00", &range])
+        .map(|log| {
+            log.split('\0')
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    squash_body(&messages, contributor)
+}
+
+/// What the reviews of a branch cost, read from its stored reports.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub(crate) struct Delivery {
+    pub(crate) version: u8,
+    pub(crate) head: String,
+    pub(crate) tier: String,
+    pub(crate) grade: u8,
+    pub(crate) closing: bool,
+    /// Reviews that ran (reuse reports excluded).
+    pub(crate) reviews: u32,
+    /// Rounds of every review that ran, added up.
+    pub(crate) rounds: u32,
+    /// Wall time of every review that ran, added up.
+    pub(crate) review_seconds: u64,
+    /// Reviewed heads after the first: each is a `make ship` after a fix.
+    pub(crate) reships: u32,
+    /// When the first review of the branch started (Unix seconds).
+    pub(crate) first_review: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) contributor: Option<Contributor>,
+}
+
+impl Delivery {
+    /// The delivery of `report`, the review being published, given every
+    /// stored review of its branch.
+    pub(crate) fn of(
+        report: &Report,
+        history: &[Report],
+        contributor: Option<&Contributor>,
+    ) -> Self {
+        let mut ran: Vec<&Report> = history
+            .iter()
+            .filter(|r| r.reused_from.is_none())
+            .filter(|r| !(r.head == report.head && r.started == report.started))
+            .collect();
+        if report.reused_from.is_none() {
+            ran.push(report);
+        }
+        let mut heads: Vec<&str> = ran.iter().map(|r| r.head.as_str()).collect();
+        heads.sort_unstable();
+        heads.dedup();
+        Self {
+            version: 1,
+            head: report.head.clone(),
+            tier: report.tier.clone(),
+            grade: report.grade,
+            closing: report.closing,
+            reviews: ran.len() as u32,
+            rounds: ran.iter().map(|r| r.rounds).sum(),
+            review_seconds: ran
+                .iter()
+                .map(|r| r.finished.saturating_sub(r.started))
+                .sum(),
+            reships: (heads.len() as u32).saturating_sub(1),
+            first_review: ran
+                .iter()
+                .map(|r| r.started)
+                .min()
+                .unwrap_or(report.started),
+            contributor: contributor.cloned(),
+        }
+    }
+
+    pub(crate) fn render(&self) -> String {
+        format!(
+            "{TAG}{} -->",
+            serde_json::to_string(self).unwrap_or_default()
+        )
+    }
+
+    /// The delivery line of a comment body, if it has one.
+    #[cfg(test)]
+    pub(crate) fn parse(body: &str) -> Option<Self> {
+        body.lines()
+            .find_map(|line| line.strip_prefix(TAG)?.strip_suffix(" -->"))
+            .and_then(|json| serde_json::from_str(json).ok())
+    }
+}

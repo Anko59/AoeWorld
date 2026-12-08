@@ -139,6 +139,10 @@ pub(crate) struct Options {
     /// The ship lock, let go during the review and taken again for the push.
     #[arg(skip)]
     pub(crate) lock: lock::Handoff,
+    /// The shipping agent and the issue it closes, for the merge commit's
+    /// trailers (SHIP_SESSION, SHIP_AGENT, SHIP_MODEL, SHIP_ISSUE).
+    #[arg(skip)]
+    pub(crate) contributor: Option<postpush::delivery::Contributor>,
 }
 
 impl Default for Options {
@@ -159,6 +163,7 @@ impl Default for Options {
             video: None,
             slots: Box::default(),
             lock: lock::Handoff::default(),
+            contributor: None,
         }
     }
 }
@@ -193,6 +198,7 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
                 options.runtime = clap::ValueEnum::from_str(&runtime, true)
                     .map_err(|_| format!("SHIP_RUNTIME={runtime}: use claude, codex, dsh or pi"))?;
             }
+            options.contributor = Some(postpush::delivery::Contributor::from_env(env)?);
             check::publish(&root, &options)
         }
         Commands::Compare => compare::execute(&root),
@@ -411,9 +417,21 @@ pub(crate) fn ship_with(
             if let Some(report) = &review {
                 let publish = || {
                     if early_draft {
-                        review_gate::publish_ready(root, &url, report, &evidence.base_branch)
+                        review_gate::publish_ready(
+                            root,
+                            &url,
+                            report,
+                            &evidence.base_branch,
+                            options.contributor.as_ref(),
+                        )
                     } else {
-                        review_gate::publish(root, &url, report, &evidence.base_branch)
+                        review_gate::publish(
+                            root,
+                            &url,
+                            report,
+                            &evidence.base_branch,
+                            options.contributor.as_ref(),
+                        )
                     }
                 };
                 postpush::cleanup::after_publication(root, &evidence.base_branch, publish)?;

@@ -1,0 +1,177 @@
+use super::stub::World;
+use crate::{
+    review::Tier,
+    ship::{
+        postpush::{
+            delivery::{Contributor, Delivery, squash_body},
+            marker::{Marker, record},
+        },
+        review_gate::{graded, publish_calls_with},
+    },
+};
+use std::collections::HashMap;
+
+const URL: &str = "https://github.com/project/checkout/pull/7";
+
+fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let map: HashMap<String, String> = pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+    move |key| map.get(key).cloned()
+}
+
+fn agent() -> Contributor {
+    Contributor::from_env(env(&[
+        ("CLAUDECODE", "1"),
+        ("CLAUDE_CODE_SESSION_ID", "f119943d"),
+        ("SHIP_MODEL", "claude-opus-5-5"),
+        ("SHIP_ISSUE", "#1544"),
+    ]))
+    .unwrap()
+}
+
+#[test]
+fn claude_code_names_its_session_and_runtime_and_ship_model_names_the_model() {
+    let agent = agent();
+    assert_eq!(agent.session, "f119943d");
+    assert_eq!(agent.runtime, "claude");
+    assert_eq!(agent.model, "claude-opus-5-5");
+    assert_eq!(agent.issue, Some(1544));
+    assert_eq!(agent.lane, "standard");
+}
+
+#[test]
+fn codex_gives_its_thread_and_pi_gives_no_session() {
+    let codex =
+        Contributor::from_env(env(&[("CODEX_THREAD_ID", "t-9"), ("CODEX_CI", "1")])).unwrap();
+    assert_eq!(
+        (codex.runtime.as_str(), codex.session.as_str()),
+        ("codex", "t-9")
+    );
+    let pi = Contributor::from_env(env(&[("PI_CODING_AGENT", "1")])).unwrap();
+    assert_eq!(
+        (pi.runtime.as_str(), pi.session.as_str()),
+        ("pi", "unknown")
+    );
+    let pi =
+        Contributor::from_env(env(&[("PI_CODING_AGENT", "1"), ("SHIP_SESSION", "s1")])).unwrap();
+    assert_eq!(pi.session, "s1");
+}
+
+#[test]
+fn two_runtimes_at_once_or_none_say_unknown_unless_ship_agent_says() {
+    let both =
+        Contributor::from_env(env(&[("CLAUDECODE", "1"), ("PI_CODING_AGENT", "1")])).unwrap();
+    assert_eq!(
+        (
+            both.runtime.as_str(),
+            both.session.as_str(),
+            both.model.as_str()
+        ),
+        ("unknown", "unknown", "unknown")
+    );
+    let named = Contributor::from_env(env(&[("SHIP_AGENT", "human")])).unwrap();
+    assert_eq!(named.runtime, "human");
+}
+
+#[test]
+fn a_bad_issue_is_refused_and_values_stay_on_one_line() {
+    for bad in ["abc", "0", "-3", "12 13"] {
+        assert!(
+            Contributor::from_env(env(&[("SHIP_ISSUE", bad)])).is_err(),
+            "{bad}"
+        );
+    }
+    let odd = Contributor::from_env(env(&[("SHIP_MODEL", "a\nIssue: #1")])).unwrap();
+    assert_eq!(odd.model, "aIssue: #1");
+    assert!(!odd.trailers().iter().any(|(_, v)| v.contains('\n')));
+}
+
+#[test]
+fn one_commit_keeps_its_body_and_joins_its_trailer_block() {
+    let message =
+        "Title\n\nWhy it changed.\n\nCo-authored-by: Claude <noreply@anthropic.com>".to_owned();
+    let body = squash_body(&[message], &agent());
+    assert_eq!(
+        body,
+        "Why it changed.\n\nCo-authored-by: Claude <noreply@anthropic.com>\n\
+         Agent-Session: f119943d\nAgent-Runtime: claude\nAgent-Model: claude-opus-5-5\n\
+         Lane: standard\nIssue: #1544"
+    );
+}
+
+#[test]
+fn a_commit_without_trailers_or_body_gets_its_own_trailer_block() {
+    let body = squash_body(&["Title\n\nWhy.".to_owned()], &agent());
+    assert!(
+        body.starts_with("Why.\n\nAgent-Session: f119943d\n"),
+        "{body}"
+    );
+    let body = squash_body(&["Title only".to_owned()], &agent());
+    assert!(body.starts_with("Agent-Session: f119943d\n"), "{body}");
+}
+
+#[test]
+fn several_commits_are_listed_as_github_lists_them() {
+    let body = squash_body(&["One\n\nFirst.".to_owned(), "Two".to_owned()], &agent());
+    assert!(
+        body.starts_with("* One\n\nFirst.\n\n* Two\n\nAgent-Session:"),
+        "{body}"
+    );
+}
+
+#[test]
+fn delivery_adds_up_every_review_that_ran_and_counts_reships_by_head() {
+    let world = World::new();
+    let mut first = graded(&world.root, Tier::Medium, 5);
+    first.head = "a".repeat(40);
+    (first.started, first.finished, first.rounds) = (100, 400, 2);
+    let mut reused = first.clone();
+    reused.head = "b".repeat(40);
+    reused.reused_from = Some(first.head.clone());
+    let mut last = graded(&world.root, Tier::Medium, 8);
+    (last.started, last.finished, last.rounds, last.closing) = (1000, 1100, 1, true);
+    let history = vec![first, reused, last.clone()];
+    let delivery = Delivery::of(&last, &history, Some(&agent()));
+    assert_eq!(delivery.reviews, 2);
+    assert_eq!(delivery.rounds, 3);
+    assert_eq!(delivery.review_seconds, 400);
+    assert_eq!(delivery.reships, 1);
+    assert_eq!(delivery.first_review, 100);
+    assert_eq!((delivery.grade, delivery.closing), (8, true));
+    assert_eq!(
+        Delivery::parse(&format!("x\n{}\ny", delivery.render())),
+        Some(delivery)
+    );
+}
+
+#[test]
+fn the_marker_comment_carries_the_delivery_line_and_still_parses_as_a_marker() {
+    let world = World::new();
+    let report = graded(&world.root, Tier::Low, 9);
+    record(&world.root, URL, &report, Some(&agent())).unwrap();
+    let calls = world.calls();
+    assert!(calls.contains("<!-- aoe-delivery {"), "{calls}");
+    assert!(calls.contains("\"session\":\"f119943d\""), "{calls}");
+    let rendered = Marker::of(&world.root, &report).unwrap().render();
+    let with_line = format!("{rendered}\n{}", Delivery::of(&report, &[], None).render());
+    assert_eq!(Marker::parse(&with_line), Marker::parse(&rendered));
+}
+
+#[test]
+fn auto_merge_takes_the_commit_body_only_when_ship_gives_one() {
+    let world = World::new();
+    let report = graded(&world.root, Tier::Low, 9);
+    let calls =
+        publish_calls_with("o/r", "u", &report, "dev", Some("Body\n\nLane: standard")).unwrap();
+    let merge = calls.last().unwrap();
+    assert_eq!(
+        &merge[merge.len() - 2..],
+        ["--body", "Body\n\nLane: standard"]
+    );
+    let calls = publish_calls_with("o/r", "u", &report, "dev", None).unwrap();
+    assert!(!calls.last().unwrap().iter().any(|a| a == "--body"));
+    let stacked = publish_calls_with("o/r", "u", &report, "parent", Some("Body")).unwrap();
+    assert_eq!(stacked.len(), 1, "no merge into a stacked parent");
+}

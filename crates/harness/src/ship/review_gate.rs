@@ -3,7 +3,7 @@
 //! appended to the pull request description, a `harness/review` commit status
 //! is posted and GitHub auto-merge is armed, so GitHub merges once every
 //! required check passes. No agent runs a merge command itself.
-use super::{Options, evidence::Evidence, git};
+use super::{Options, evidence::Evidence, git, postpush::delivery::Contributor};
 use crate::review::{
     self, Plan, Report, Tier,
     closing::{self, Next},
@@ -210,11 +210,24 @@ fn short(sha: &str) -> &str {
 /// The publication calls for a pull request into `base`: auto-merge is armed only
 /// into dev, never into a stacked parent branch, which GitHub would merge
 /// into without the parent's review.
+#[cfg(test)]
 fn publish_calls_onto(
     repository: &str,
     url: &str,
     report: &Report,
     base: &str,
+) -> Result<Vec<Vec<String>>> {
+    publish_calls_with(repository, url, report, base, None)
+}
+
+/// [`publish_calls_onto`], with the squash commit body auto-merge will use
+/// (the branch's messages and the contributor trailers), when given.
+pub(in crate::ship) fn publish_calls_with(
+    repository: &str,
+    url: &str,
+    report: &Report,
+    base: &str,
+    commit_body: Option<&str>,
 ) -> Result<Vec<Vec<String>>> {
     if !report.passes() {
         return Err(format!("a {}/10 review publishes nothing", report.grade).into());
@@ -271,30 +284,55 @@ fn publish_calls_onto(
         "--match-head-commit",
         &report.head,
     ]));
+    if let (Some(body), Some(merge)) = (commit_body, calls.last_mut()) {
+        merge.extend(["--body".to_owned(), body.to_owned()]);
+    }
     Ok(calls)
 }
 
 /// Post `harness/review` on the commit and, into dev, arm auto-merge on the
 /// pull request.
-pub(crate) fn publish(root: &Path, url: &str, report: &Report, base: &str) -> Result<()> {
-    publish_with(root, url, report, base, false)
+/// `contributor` is the shipping agent (`make ship`); `make review-pr` has none,
+/// and its squash commit keeps GitHub's own message.
+pub(crate) fn publish(
+    root: &Path,
+    url: &str,
+    report: &Report,
+    base: &str,
+    contributor: Option<&Contributor>,
+) -> Result<()> {
+    publish_with(root, url, report, base, false, contributor)
 }
 
 /// Approve a ship draft: status first, ready second, auto-merge last.
-pub(super) fn publish_ready(root: &Path, url: &str, report: &Report, base: &str) -> Result<()> {
-    publish_with(root, url, report, base, true)
+pub(super) fn publish_ready(
+    root: &Path,
+    url: &str,
+    report: &Report,
+    base: &str,
+    contributor: Option<&Contributor>,
+) -> Result<()> {
+    publish_with(root, url, report, base, true, contributor)
 }
 
-fn publish_with(root: &Path, url: &str, report: &Report, base: &str, ready: bool) -> Result<()> {
+fn publish_with(
+    root: &Path,
+    url: &str,
+    report: &Report,
+    base: &str,
+    ready: bool,
+    contributor: Option<&Contributor>,
+) -> Result<()> {
     let repository = git::origin_repository(root)?;
     // Both ship and review-pr publish here: every approval records the marker
     // before its status. Marker failure warns; only the later carry would fail.
-    if let Err(error) = super::postpush::marker::record(root, url, report) {
+    if let Err(error) = super::postpush::marker::record(root, url, report, contributor) {
         eprintln!(
             "review: the review marker was not written ({error}); a rebase will not carry the review"
         );
     }
-    for (index, call) in publish_calls_onto(&repository, url, report, base)?
+    let body = contributor.map(|c| super::postpush::delivery::commit_body(root, report, c));
+    for (index, call) in publish_calls_with(&repository, url, report, base, body.as_deref())?
         .iter()
         .enumerate()
     {
