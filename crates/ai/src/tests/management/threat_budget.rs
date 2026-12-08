@@ -153,7 +153,6 @@ fn test_nearby_enemy_enables_only_the_frontier_castles_vassal() {
 #[test]
 fn test_vassal_in_a_quiet_rear_castle_does_not_fill_a_threatened_frontier_seat() {
     let mut realm = kingdom(35, 1);
-    realm.config.stewards = 0;
     realm.config.generals = 0;
     realm.push_building(seated(
         950,

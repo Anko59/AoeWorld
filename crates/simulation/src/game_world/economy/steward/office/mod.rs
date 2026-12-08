@@ -63,7 +63,10 @@ impl GameWorld {
         {
             report.include(unit);
         }
-        report.needs = home.cap().saturating_sub(report.strength as usize) as u32;
+        report.needs = home
+            .cap()
+            .saturating_sub(report.strength as usize)
+            .min(u32::MAX as usize) as u32;
         let food = matches!(home.status.wait, StewardWait::Food);
         report.set_alert(food.then_some(OfficeAlert::IntentImpossible));
         report.stock = self.player_economy(home.player).map(|p| p.stockpile);

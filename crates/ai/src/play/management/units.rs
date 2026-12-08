@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use aoe_sdk::rules::unit_train_seconds;
 use aoe_sdk::{BuildingKind, EntityId, Order, TileCoord, UnitKind, UnitTask};
 
-use super::{Done, ManagementManager, available_vassals, garrisoned, ready_for_stewards};
+use super::{Done, ManagementManager, available_vassals, garrisoned};
 use crate::context::Context;
 use crate::geometry::{dist, dist2};
 use crate::play::buildorder::{self, Stage};
@@ -80,17 +80,6 @@ impl ManagementManager {
         let cfg = ctx.config;
         if !ctx.castle() || (ctx.hold_town_center && ctx.saving_castle) {
             return Ok(());
-        }
-        // Stewards follow the Town Centers: every one gets a domain, so
-        // every villager has a Steward to adopt it (#1524 W3).
-        if ready_for_stewards(ctx) {
-            let have =
-                Self::fielded(ctx, UnitKind::Steward) + Self::in_production(ctx, UnitKind::Steward);
-            if have < ctx.count(BuildingKind::TownCenter, true) {
-                self.train(ctx, BuildingKind::TownCenter, UnitKind::Steward, |_, b| {
-                    !garrisoned(b, UnitKind::Steward)
-                })?;
-            }
         }
         if ctx.count(BuildingKind::Castle, true) == 0 {
             return Ok(());
@@ -336,8 +325,11 @@ impl ManagementManager {
         // a flag that flips every decision resends every Steward's settings.
         let held = ctx.tick as i64 - ctx.board.hold_villagers_tick
             < (STEWARD_HOLD_SECONDS * ctx.hz()) as i64;
-        let training = !(ctx.hold_town_center || held);
-        let cap = ctx.config.steward_cap;
+        // The offices train villagers up to the build order's target.
+        let wanted = ctx.villagers.len() < buildorder::villager_target(ctx);
+        let training = wanted && !(ctx.hold_town_center || held);
+        // An AI realm's office has no villager cap (a server rule); 100 is the setting's limit.
+        let cap = 100;
         let mut seated: Vec<(u32, UnitKind, bool)> = Vec::new();
         for b in &ctx.buildings {
             for entry in &b.garrison {

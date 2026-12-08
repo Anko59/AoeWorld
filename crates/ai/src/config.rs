@@ -213,19 +213,9 @@ pub struct Config {
     pub expand_villagers: u32,
     pub expand_distance: i32,
     pub expansion_wood_float: u32,
-    pub stewards: u32,
-    pub steward_min_villagers: u32,
-    /// Villagers a Steward manages are its own: the AI never orders them.
-    pub defer_to_steward: bool,
-    /// Seconds an unmanaged villager inside a Steward domain with room waits
-    /// to be adopted before the AI gives it a job itself (ground the domain
-    /// does not reach).
-    pub steward_adopt_seconds: u64,
     /// Tiles from its Town Center a Steward's domain reaches (the server's
     /// `STEWARD_RULES.radius_tiles`).
     pub steward_domain_tiles: i32,
-    /// Villagers one Steward manages (its cap setting, at most 100).
-    pub steward_cap: u8,
     pub vassals: u32,
     pub generals: u32,
     pub save_for_management: bool,
@@ -412,12 +402,7 @@ impl Default for Config {
             expand_villagers: 30,
             expand_distance: 28,
             expansion_wood_float: 100,
-            stewards: 1,
-            steward_min_villagers: 40,
-            defer_to_steward: true,
-            steward_adopt_seconds: 20,
             steward_domain_tiles: 100,
-            steward_cap: 100,
             vassals: 1,
             generals: 1,
             save_for_management: true,

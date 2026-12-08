@@ -411,6 +411,7 @@ pub(in crate::game_score) fn service(
                 first.technologies_researched,
                 last.technologies_researched,
             ),
+            ages_advanced: grew(first.ages_advanced, last.ages_advanced),
             works_defences_repaired: grew(
                 first.works_defences_repaired,
                 last.works_defences_repaired,

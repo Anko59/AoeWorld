@@ -156,7 +156,6 @@ fn test_imperial_age_keeps_castle_age_training_and_the_villager_economy() {
     let seat = play(&w, &mut brain, &[]);
     let trained = trains(&seat);
     assert!(trained.contains(&(603, UnitKind::Knight)), "{trained:?}");
-    assert!(trained.iter().any(|(_, kind)| *kind == UnitKind::Villager));
 }
 
 #[test]

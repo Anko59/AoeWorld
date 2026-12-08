@@ -110,6 +110,9 @@ pub(in crate::game_score) struct Sample {
     pub buildings_born: u64,
     /// Technologies completed by every seat since the match started.
     pub technologies_researched: u64,
+    /// Feudal, Castle and Imperial Ages reached by every seat since the match started.
+    #[serde(default)]
+    pub ages_advanced: u64,
     pub works_defences_repaired: u64,
     pub navy_passengers_landed: u64,
     #[serde(default)]
@@ -211,6 +214,15 @@ pub(in crate::game_score) fn capture(
         technologies_researched: world
             .players()
             .map(|seat| u64::from(seat.researched.count_ones()))
+            .sum(),
+        ages_advanced: world
+            .players()
+            .map(|seat| {
+                let ages = aoe_simulation::Tech::FeudalAge.bit()
+                    | aoe_simulation::Tech::CastleAge.bit()
+                    | aoe_simulation::Tech::ImperialAge.bit();
+                u64::from((seat.researched & ages).count_ones())
+            })
             .sum(),
         works_defences_repaired: world.works_defences_repaired(),
         navy_passengers_landed: world.navy_passengers_landed(),

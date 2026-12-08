@@ -3,13 +3,13 @@ use aoe_simulation::{
     Age as SimAge, BuildingKind as SimBuilding, Stockpile, Tech as SimTech, UnitKind as SimUnit,
     UnitTraining,
     civilisation::{
-        CivilisationRules, GatherSource, ImportedResearch, ImportedUnit, NativeStatChange,
-        NativeUnitEffect, NativeUnitStat, ResearchBaseline, ResearchPrerequisites, TrainingSite,
+        CivilisationRules, ImportedResearch, ImportedUnit, NativeStatChange, NativeUnitEffect,
+        NativeUnitStat, ResearchBaseline, ResearchPrerequisites, TrainingSite,
     },
 };
 
-use super::{eco, gathers, hunts, play_fresh, researches, trains, with_age};
-use crate::tests::fake::{FakeWorld, Recorder, animal, base, building, node, unit_of};
+use super::{eco, play_fresh, researches, trains, with_age};
+use crate::tests::fake::{FakeWorld, Recorder, base, building, unit_of};
 
 fn boost_hit_points(rules: &mut CivilisationRules, kind: U) {
     rules.set_stock_unit_effects(
@@ -319,23 +319,4 @@ fn researches_a_unique_technology_and_skips_an_unavailable_one() {
         .researched
         .push(Tech::Wheelbarrow);
     assert!(researches(&play_fresh(&world).1).contains(&(600, Tech::Imported000)));
-}
-
-#[test]
-fn a_hunting_bonus_changes_the_dark_age_food_opening() {
-    let mut world = town(Age::Dark, &[], &[]);
-    world.units = base(1).0;
-    world
-        .animals
-        .push(animal(800, (53, 56), aoe_sdk::AnimalKind::Deer, 100));
-    world
-        .nodes
-        .push(node(801, aoe_sdk::ResourceKind::Food, (53, 55)));
-    let ordinary = play_fresh(&world).1;
-    assert_eq!(gathers(&ordinary), [(1, 801)]);
-    assert!(hunts(&ordinary).is_empty());
-    let mut rules = CivilisationRules::new(1);
-    rules.set_gather_source_multiplier(GatherSource::Hunt, 14_000);
-    set_civ(&mut world, &rules);
-    assert_eq!(hunts(&play_fresh(&world).1), [800]);
 }

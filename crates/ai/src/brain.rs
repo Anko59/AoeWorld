@@ -149,10 +149,7 @@ fn run_managers(ctx: &mut Context<'_>) {
     run(ctx, 2, military::rally);
     run(ctx, 2, |c| ScoutManager::default().step(c));
     run(ctx, 1, constructor::fund_market);
-    run(ctx, 1, economy::wood_dropoff);
     run(ctx, 8, |c| ManagementManager::default().step(c));
-    run(ctx, 5, economy::produce);
-    run(ctx, 2, constructor::houses);
     run(ctx, 1, |c| FortificationManager::default().step(c));
     if buildorder::unpaid_age_up_barracks(ctx)
         || (ctx.feudal() && !ctx.castle() && buildorder::castle_requirement_kinds(ctx) < 2)

@@ -25,8 +25,8 @@ pub use watchdog::STEWARD_STALL_SECONDS;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Home {
-    pub(super) id: EntityId,
-    pub(super) player: PlayerId,
+    pub(crate) id: EntityId,
+    pub(crate) player: PlayerId,
     /// Other active town_centers of the same player whose circles can overlap.
     pub(super) rivals: Vec<(EntityId, WorldPosition)>,
     pub(crate) town_center: Option<EntityId>,
@@ -67,10 +67,17 @@ pub(crate) struct Home {
     pub(crate) stalls: BTreeMap<EntityId, watchdog::Stall>,
     pub(super) status: StewardStatus,
     pub(crate) settings: StewardSettings,
+    /// An AI realm's free economic office (`office/realm.rs`): no villager cap. Derived from
+    /// the seat list on every seating, so not saved.
+    pub(crate) realm_office: bool,
 }
 impl Home {
-    /// The owner's villager cap for this Steward, never above the storage bound.
-    pub(super) fn cap(&self) -> usize {
+    /// The owner's villager cap for this Steward, never above the storage bound; an AI realm's
+    /// office has none.
+    pub(crate) fn cap(&self) -> usize {
+        if self.realm_office {
+            return usize::MAX;
+        }
         usize::from(self.settings.cap).min(STEWARD_RULES.max_villagers)
     }
     /// The zone changed: the unit and building sweeps start again from the
@@ -166,6 +173,7 @@ impl GameWorld {
                 stalls: BTreeMap::new(),
                 status: StewardStatus::default(),
                 settings: StewardSettings::default(),
+                realm_office: false,
             },
         );
     }

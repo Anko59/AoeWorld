@@ -7,12 +7,12 @@ mod logic;
 mod recovery;
 mod upkeep;
 
-use aoe_sdk::{Age, AnimalKind, AnimalTask, BuildingKind, Event, Order, Tech, UnitKind};
+use aoe_sdk::{Age, BuildingKind, Event, Order, Tech, UnitKind};
 
 use super::fake::{FakeWorld, Recorder, economy};
 use crate::brain::Brain;
 use crate::config::Config;
-use crate::view::{Animal, Economy, Tile};
+use crate::view::{Economy, Tile};
 
 /// `test_logic.play`: one decision of `brain` against `world`.
 pub fn play(world: &FakeWorld, brain: &mut Brain, events: &[Event]) -> Recorder {
@@ -45,19 +45,6 @@ pub fn with_age(economy: Economy, age: Age, researched: &[Tech]) -> Economy {
         age,
         researched: researched.to_vec(),
         ..economy
-    }
-}
-
-pub fn animal(id: u32, tile: Tile, kind: AnimalKind) -> Animal {
-    Animal {
-        id,
-        kind,
-        x: tile.0,
-        y: tile.1,
-        hp: 7,
-        task: AnimalTask::Idle,
-        food_remaining: 100,
-        owner: None,
     }
 }
 
@@ -96,39 +83,6 @@ pub fn builds(seat: &Recorder) -> Vec<(BuildingKind, Tile)> {
 
 pub fn built_kinds(seat: &Recorder) -> Vec<BuildingKind> {
     builds(seat).into_iter().map(|(kind, _)| kind).collect()
-}
-
-/// `(unit, resource)` of every `Gather` order.
-pub fn gathers(seat: &Recorder) -> Vec<(u32, u64)> {
-    seat.orders
-        .iter()
-        .filter_map(|o| match o {
-            Order::Gather { unit, resource } => Some((unit.0, *resource)),
-            _ => None,
-        })
-        .collect()
-}
-
-/// `(farmer, farm)` of every `Farm` order.
-pub fn farms(seat: &Recorder) -> Vec<(u32, u32)> {
-    seat.orders
-        .iter()
-        .filter_map(|o| match o {
-            Order::Farm { unit, farm } => Some((unit.0, farm.0)),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The quarry of every `Hunt` order.
-pub fn hunts(seat: &Recorder) -> Vec<u32> {
-    seat.orders
-        .iter()
-        .filter_map(|o| match o {
-            Order::Hunt { animal, .. } => Some(animal.0),
-            _ => None,
-        })
-        .collect()
 }
 
 /// The 1-based sequence the recorder gave the first order matching `pick`.

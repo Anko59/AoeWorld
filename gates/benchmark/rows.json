@@ -29,6 +29,7 @@
   {"path": "size.units_produced", "label": "units produced", "kind": "effect", "better": "neither"},
   {"path": "size.buildings_produced", "label": "buildings produced", "kind": "effect", "better": "neither"},
   {"path": "size.technologies_researched", "label": "technologies researched", "kind": "effect", "better": "neither"},
+  {"path": "size.ages_advanced", "label": "ages reached (Feudal, Castle, Imperial)", "kind": "effect", "better": "neither"},
   {"path": "size.works_defences_repaired", "label": "defences repaired by Works", "kind": "effect", "better": "neither"},
   {"path": "size.navy_passengers_landed", "label": "passengers landed by Navy ferries", "kind": "effect", "better": "neither"},
   {"path": "size.units_in_detail", "label": "units simulated in detail (in a province a person watches)", "kind": "effect", "better": "neither"},

@@ -133,6 +133,7 @@ impl GameWorld {
         self.with_order_issuer(crate::OrderIssuer::General, |w| {
             w.apply_army_turns(&mut changed, army_turns)
         });
+        self.seat_realm_offices();
         self.with_order_issuer(crate::OrderIssuer::Steward, |w| {
             w.advance_stewards(&mut changed)
         });

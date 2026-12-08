@@ -10,14 +10,15 @@ async fn replay_reproduces_recorded_orders_from_live_rust_seats() {
     let path = directory.path().join("live-ai.jsonl");
     let state = ai_test_state(7).await;
     let live = state.gameplay.read().await.clone();
-    live.start_recording(&path, 24).await.unwrap();
+    live.start_recording(&path, 120).await.unwrap();
     assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 2);
     assert_eq!(play_ai_seats(&state, crate::AiRuntime::Rust).await, 0);
     // Let the first order reach intake before running the remaining ticks as
     // fast as possible. The recorded tick of each order is authoritative.
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            if live.inspect_scale_world(|world| world.tick().0).await >= 12 {
+            // The first orders are the offices' settings, once the server seats them.
+            if live.inspect_scale_world(|world| world.tick().0).await >= 100 {
                 panic!("no live AI order entered the recording");
             }
             live.tick().await;
@@ -29,7 +30,7 @@ async fn replay_reproduces_recorded_orders_from_live_rust_seats() {
     })
     .await
     .unwrap();
-    while live.inspect_scale_world(|world| world.tick().0).await < 24 {
+    while live.inspect_scale_world(|world| world.tick().0).await < 120 {
         live.tick().await;
     }
     let recording = super::Recording::read(&path).unwrap();
