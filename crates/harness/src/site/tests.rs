@@ -1,0 +1,214 @@
+use super::{backfill, game, guard, store};
+use serde_json::{Value, json};
+use std::fs;
+
+fn row(value: Value) -> store::Row {
+    value.as_object().cloned().unwrap()
+}
+
+fn temp() -> tempfile::TempDir {
+    tempfile::tempdir().unwrap()
+}
+
+#[test]
+fn a_new_row_replaces_the_stored_row_with_its_key_and_rows_stay_in_time_order() {
+    let dir = temp();
+    let source = store::source("ci_runs").unwrap();
+    let first = vec![
+        row(json!({"run": 2, "when": "2026-12-04T00:00:00Z", "result": "failure"})),
+        row(json!({"run": 1, "when": "2026-12-03T00:00:00Z", "result": "success"})),
+    ];
+    assert_eq!(store::append(dir.path(), source, first).unwrap(), 2);
+    let again = vec![
+        row(json!({"run": 2, "when": "2026-12-04T00:00:00Z", "result": "success"})),
+        row(json!({"run": 1, "when": "2026-12-03T00:00:00Z", "result": "success"})),
+        row(json!({"when": "no key"})),
+    ];
+    assert_eq!(store::append(dir.path(), source, again).unwrap(), 1);
+    let rows = store::read(dir.path(), source).unwrap();
+    let runs: Vec<_> = rows
+        .iter()
+        .map(|r| (r["run"].clone(), r["result"].clone()))
+        .collect();
+    assert_eq!(
+        runs,
+        vec![(json!(1), json!("success")), (json!(2), json!("success"))]
+    );
+    let text = fs::read_to_string(store::path(dir.path(), source)).unwrap();
+    assert_eq!(text.lines().count(), 2);
+}
+
+#[test]
+fn a_line_that_is_not_an_object_fails_the_read_with_its_place() {
+    let dir = temp();
+    let source = store::source("pulls").unwrap();
+    fs::create_dir_all(dir.path().join("data")).unwrap();
+    fs::write(store::path(dir.path(), source), "{\"number\":1}\n[1]\n").unwrap();
+    let error = store::read(dir.path(), source).unwrap_err();
+    assert!(error.contains("pulls.jsonl:2"), "{error}");
+}
+
+#[test]
+fn backfill_rows_get_a_key_from_their_fields_and_lose_the_derived_list() {
+    let text = r#"{"rows":[{"day":"2026-12-03","job":"browser","median_minutes":8.4,"list":1}],"meta":[]}"#;
+    let rows = backfill::rows(text, Some(&["day", "job"])).unwrap();
+    assert_eq!(rows[0]["id"], json!("2026-12-03|browser"));
+    assert!(!rows[0].contains_key("list"));
+    assert!(backfill::rows(r#"{"rows":[{"day":"x"}]}"#, Some(&["day", "job"])).is_err());
+    assert!(backfill::rows("{}", None).is_err());
+}
+
+#[test]
+fn the_guard_passes_pages_and_history_only() {
+    let dir = temp();
+    let out = dir.path();
+    fs::create_dir_all(out.join("data")).unwrap();
+    fs::write(out.join("index.html"), "<p>ok</p>").unwrap();
+    fs::write(out.join(".nojekyll"), "").unwrap();
+    fs::write(out.join("data/stage_rows.jsonl"), "{\"id\":\"a\"}\n").unwrap();
+    assert_eq!(guard::check(out), Vec::<String>::new());
+    fs::write(out.join("data/extra.json"), "{}").unwrap();
+    fs::create_dir_all(out.join("pages/084f3d5c")).unwrap();
+    fs::write(out.join("pages/084f3d5c/manifest.json"), "{}").unwrap();
+    let problems = guard::check(out);
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(problems.iter().all(|p| p.contains("not on the allow-list")));
+}
+
+#[test]
+fn the_guard_refuses_a_stage_list_or_a_map_package_inside_an_allowed_file() {
+    let dir = temp();
+    let out = dir.path();
+    fs::create_dir_all(out.join("data")).unwrap();
+    let list = json!({"version": 1, "tick": 216000, "players": [], "buildings": [],
+        "units": [{"player": 1, "kind": "villager", "position": [1, 2]}]});
+    fs::write(out.join("data/stage_rows.jsonl"), format!("{list}\n")).unwrap();
+    fs::write(out.join("ci.html"), "{ \"package_hash\": \"084f\" }").unwrap();
+    let problems = guard::check(out);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("data/stage_rows.jsonl") && p.contains("\"units\":[{")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("ci.html") && p.contains("package_hash")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn rows_are_grouped_as_the_ci_comment_groups_them() {
+    assert_eq!(
+        game::group_of("cost.counted.per_tick", Some("cost")),
+        "Instructions (counted, early stage only)"
+    );
+    assert_eq!(
+        game::group_of("formations_parked_permille", None),
+        "Groups nobody watches"
+    );
+    assert_eq!(
+        game::group_of("cost.tick_ms", Some("timing")),
+        "Runner timings"
+    );
+    assert_eq!(game::group_of("costly", None), "Other");
+}
+
+fn stage(when: &str, sha: &str, map: &str, value: f64) -> store::Row {
+    row(
+        json!({"when": when, "sha": sha, "stage": "late", "map": map, "place": "", "size.units": value}),
+    )
+}
+
+#[test]
+fn like_for_like_multiplies_the_change_inside_each_place() {
+    let mut rows = vec![
+        stage("2026-12-03T01:00:00Z", "a", "m1", 100.0),
+        stage("2026-12-03T02:00:00Z", "b", "m1", 110.0),
+        stage("2026-12-04T01:00:00Z", "c", "m2", 1000.0),
+        stage("2026-12-04T02:00:00Z", "d", "m2", 900.0),
+    ];
+    let order = game::number_stretches(&mut rows);
+    assert_eq!(order, ["m1", "m2"]);
+    let change = game::change(&rows, "late", "size.units").unwrap();
+    // +10% on the first place, then -10%: 1.1 * 0.9 = 0.99.
+    assert_eq!(change.change, Some(-1.0));
+    assert_eq!(
+        (change.latest, change.points, change.latest_sha.as_str()),
+        (900.0, 4, "d")
+    );
+    assert_eq!(game::tone(change.change, Some("lower")), "good");
+    assert_eq!(game::tone(change.change, Some("higher")), "bad");
+    assert_eq!(game::tone(Some(0.01), Some("higher")), "flat");
+    let names = game::places(r#"{"places":[{"id":"po-valley","package_hash":"m2xxxxxxyy"}]}"#);
+    let stretches = game::stretches(&rows, &order, &names);
+    assert_eq!(stretches[1].commits, 2);
+    assert_eq!(stretches[1].units[2], Some(950));
+}
+
+#[test]
+fn a_place_starting_under_twenty_or_at_zero_gives_no_change() {
+    let mut rows = vec![
+        stage("2026-12-03T01:00:00Z", "a", "m1", 10.0),
+        stage("2026-12-03T02:00:00Z", "b", "m1", 12.0),
+    ];
+    game::number_stretches(&mut rows);
+    assert_eq!(
+        game::change(&rows, "late", "size.units").unwrap().change,
+        None
+    );
+    assert_eq!(game::chain(&[(1, 0.0), (1, 5.0)]), vec![Some(100.0), None]);
+}
+
+#[test]
+fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
+    let dir = temp();
+    let data = dir.path().join("data-branch");
+    let out = dir.path().join("site");
+    let source = store::source("stage_rows").unwrap();
+    store::append(
+        &data,
+        source,
+        vec![{
+            let mut r = stage("2026-12-03T01:00:00Z", "a", "m1", 4000.0);
+            r.insert("id".into(), json!("a|late"));
+            r
+        }],
+    )
+    .unwrap();
+    let tracked = game::tracked(
+        r#"{"rows":[{"path":"size.units","label":"units","better":"neither","key":true}]}"#,
+    )
+    .unwrap();
+    let mut stage_rows = store::read(&data, source).unwrap();
+    let order = game::number_stretches(&mut stage_rows);
+    let site = super::Site {
+        generated_at: "2026-12-08T00:00:00Z".into(),
+        tracked,
+        stretches: game::stretches(&stage_rows, &order, &Default::default()),
+        stage_rows,
+        ci_runs: vec![],
+        ci_jobs: vec![],
+        client: vec![],
+        daily: vec![],
+        pulls: vec![],
+    };
+    super::write(&site, &data, &out).unwrap();
+    for (page, _) in super::pages::layout::NAV {
+        let html = fs::read_to_string(out.join(page)).unwrap();
+        assert!(html.contains("<nav class=\"site\""), "{page}");
+    }
+    let index = fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(
+        index.contains("<b>4,000</b> units at its late stage"),
+        "{index}"
+    );
+    assert!(out.join("data/stage_rows.jsonl").is_file());
+    fs::create_dir_all(dir.path().join(".git")).unwrap();
+    assert!(
+        super::write(&site, &data, dir.path()).is_err(),
+        "a checkout is never an output"
+    );
+}

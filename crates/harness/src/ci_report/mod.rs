@@ -10,12 +10,12 @@
 //! Raw comments and job lists are cached under `.cache/ci-report/`, so a
 //! second run fetches only what is new.
 mod actions;
-mod calendar;
-mod chart;
+pub(crate) mod calendar;
+pub(crate) mod chart;
 mod charts;
 mod comments;
 mod fetch;
-mod format;
+pub(crate) mod format;
 mod history;
 mod page;
 mod series;

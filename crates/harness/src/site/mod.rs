@@ -1,0 +1,160 @@
+//! `make site`: the public pages of AoeWorld's numbers (docs/site.md).
+//!
+//! The history lives on the `site-data` branch as JSON lines ([`store`]);
+//! `site build` turns it into static pages, with the charts of `make
+//! ci-report`, and checks that nothing private would be published
+//! ([`guard`]). `site backfill` seeds the history from the files behind the
+//! owner's first metrics page.
+mod backfill;
+pub(crate) mod game;
+mod guard;
+mod pages;
+pub(crate) mod store;
+#[cfg(test)]
+mod tests;
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use store::Row;
+
+/// Where the history and the pages go by default.
+const DATA: &str = ".cache/site-data";
+const OUT: &str = "reports/site";
+
+/// What the pages are drawn from.
+pub(crate) struct Site {
+    pub(crate) generated_at: String,
+    pub(crate) tracked: Vec<game::Tracked>,
+    /// In time order, each with its stretch number (`list`).
+    pub(crate) stage_rows: Vec<Row>,
+    pub(crate) stretches: Vec<game::Stretch>,
+    pub(crate) ci_runs: Vec<Row>,
+    pub(crate) ci_jobs: Vec<Row>,
+    pub(crate) client: Vec<Row>,
+    pub(crate) daily: Vec<Row>,
+    pub(crate) pulls: Vec<Row>,
+}
+
+#[derive(clap::Subcommand)]
+pub(crate) enum Command {
+    /// Render the pages of the history in DATA into OUT, then check OUT.
+    Build {
+        #[arg(long)]
+        data: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Add the rows of the first metrics page's files in FROM to the history in DATA.
+    Backfill {
+        #[arg(long)]
+        from: Option<PathBuf>,
+        #[arg(long)]
+        data: Option<PathBuf>,
+    },
+}
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// An argument, else its variable (`make site` passes them through the
+/// environment, never shell text; an empty variable counts as unset), else a default.
+fn pick(arg: Option<PathBuf>, variable: &str, default: Option<&str>) -> Result<PathBuf> {
+    arg.or_else(|| {
+        std::env::var_os(variable)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    })
+    .or_else(|| default.map(PathBuf::from))
+    .ok_or_else(|| format!("set {variable}").into())
+}
+
+pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
+    match command {
+        Command::Build { data, out } => {
+            let data = root.join(pick(data, "SITE_DATA", Some(DATA))?);
+            build(root, &data, &root.join(pick(out, "SITE_OUT", Some(OUT))?))
+        }
+        Command::Backfill { from, data } => Ok(backfill::run(
+            &root.join(pick(from, "SITE_FROM", None)?),
+            &root.join(pick(data, "SITE_DATA", Some(DATA))?),
+        )?),
+    }
+}
+
+fn read(data: &Path, name: &str) -> Result<Vec<Row>> {
+    let source = store::source(name).ok_or(format!("unknown source {name}"))?;
+    Ok(store::read(data, source)?)
+}
+
+/// The site's inputs: the history in `data`, the tracked rows and the pool of `root`.
+pub(crate) fn load(root: &Path, data: &Path, now: String) -> Result<Site> {
+    let tracked = game::tracked(&fs::read_to_string(root.join("gates/benchmark/rows.json"))?)?;
+    let names = game::places(
+        &fs::read_to_string(root.join("gates/benchmark/pool.json")).unwrap_or_default(),
+    );
+    let mut stage_rows = read(data, "stage_rows")?;
+    let order = game::number_stretches(&mut stage_rows);
+    let stretches = game::stretches(&stage_rows, &order, &names);
+    Ok(Site {
+        generated_at: now,
+        tracked,
+        stretches,
+        stage_rows,
+        ci_runs: read(data, "ci_runs")?,
+        ci_jobs: read(data, "ci_jobs")?,
+        client: read(data, "client_rows")?,
+        daily: read(data, "daily_counts")?,
+        pulls: read(data, "pulls")?,
+    })
+}
+
+/// Writes the pages and the allowed data files into `out`, replacing it, and
+/// fails when the guard finds anything that may not be published.
+pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
+    if out.join(".git").exists() || out.join("Cargo.toml").exists() {
+        return Err(format!("site: {} is not an output directory", out.display()).into());
+    }
+    if out.exists() {
+        fs::remove_dir_all(out)?;
+    }
+    fs::create_dir_all(out.join("data"))?;
+    fs::write(out.join(".nojekyll"), "")?;
+    for (file, html) in pages::render(site) {
+        fs::write(out.join(file), html)?;
+    }
+    for source in store::SOURCES {
+        let from = store::path(data, source);
+        if from.is_file() {
+            fs::copy(&from, store::path(out, source))?;
+        }
+    }
+    let problems = guard::check(out);
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "site: {} file(s) may not be published, nothing to deploy:\n  {}",
+        problems.len(),
+        problems.join("\n  ")
+    )
+    .into())
+}
+
+fn build(root: &Path, data: &Path, out: &Path) -> Result<()> {
+    let now = crate::ci_report::calendar::iso(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs() as i64,
+    );
+    let site = load(root, data, now)?;
+    write(&site, data, out)?;
+    println!(
+        "site: {} stage rows, {} CI runs, {} pull requests -> {}",
+        site.stage_rows.len(),
+        site.ci_runs.len(),
+        site.pulls.len(),
+        out.join("index.html").display()
+    );
+    Ok(())
+}

@@ -3,6 +3,7 @@ help:
 	@echo '  make bootstrap       Build the pinned Rust tools image and install hooks'
 	@echo '  make timeline        Report PR delivery stages (last 7 days)'
 	@echo '  make ci-report       Build reports/ci/index.html: CI counts, times and reliability over time'
+	@echo '  make site            Build reports/site: the public pages of the site-data history (docs/site.md)'
 	@echo '  make doctor          Check toolchain availability'
 	@echo '  make recover         Stop harness containers a host suspend left running'
 	@echo '  make fmt-check       Check Rust formatting without changing files'
