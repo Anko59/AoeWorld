@@ -52,6 +52,7 @@ impl Home {
             stalls: Default::default(),
             status: self.status,
             settings: self.settings,
+            realm_office: self.realm_office,
         }
     }
 }

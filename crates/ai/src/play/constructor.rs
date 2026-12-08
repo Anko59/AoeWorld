@@ -178,9 +178,8 @@ fn finish_foundations(ctx: &mut Context<'_>) -> Done {
         .collect();
     let alive: BTreeSet<u32> = foundations.iter().map(|f| f.0).collect();
     let mut occupied = None;
-    let governed = crate::play::economy::stewards_govern(ctx);
     for (id, progress, center, kind, footprint) in foundations {
-        if governed && crate::play::economy::steward_builds(kind) {
+        if crate::play::economy::steward_builds(kind) {
             continue; // the Steward staffs its own houses, farms and camps
         }
         let tick = ctx.tick;
@@ -228,53 +227,14 @@ fn finish_foundations(ctx: &mut Context<'_>) -> Done {
     Ok(())
 }
 
-/// Raise a house before the population cap is reached.
-pub fn houses(ctx: &mut Context<'_>) -> Done {
-    let Some(home) = ctx.home else {
-        return Ok(());
-    };
-    // Stewards build houses at the population cap from their own villagers.
-    if ctx.economy.is_none() || crate::play::economy::stewards_govern(ctx) {
-        return Ok(());
-    }
-    let cfg = ctx.config;
-    let production =
-        ctx.count(BuildingKind::Barracks, false) + ctx.count(BuildingKind::ArcheryRange, false);
-    let centers = ctx.count(BuildingKind::TownCenter, true) as i64;
-    let margin = i64::from(cfg.house_margin) + 2 * production as i64 + 3 * (centers - 1).max(0);
-    let houses = pending(ctx, BuildingKind::House) as i64;
-    if ctx.free_population() + 5 * houses > margin {
-        return Ok(());
-    }
-    if houses >= i64::from(cfg.house_pending) + (centers - 1) {
-        return Ok(());
-    }
-    let near = ctx.centers.last().copied().unwrap_or(home);
-    if let Some(builder) = builder_near(ctx, near)
-        && place(
-            ctx,
-            BuildingKind::House,
-            near,
-            &[builder.id],
-            None,
-            cfg.building_gap,
-        )?
-    {
-        ctx.board.bump("houses");
-    }
-    Ok(())
-}
-
-/// Mill and Lumber Camp early: drop-offs the economy needs and the buildings
-/// Feudal Age asks for.
+/// Mill and Lumber Camp in the Dark Age: the buildings Feudal Age asks for,
+/// in case the offices have not raised them yet.
 fn age_requirements(ctx: &mut Context<'_>) -> Done {
     let Some(home) = ctx.home else {
         return Ok(());
     };
-    if ctx.villagers.len() < 8
-        || ctx.board.cooling("age-buildings", ctx.tick)
-        || crate::play::economy::stewards_govern(ctx)
-    {
+    // Only what Feudal Age asks for: past it, the offices build their own drop-offs.
+    if ctx.feudal() || ctx.villagers.len() < 8 || ctx.board.cooling("age-buildings", ctx.tick) {
         return Ok(());
     }
     for kind in [BuildingKind::LumberCamp, BuildingKind::Mill] {

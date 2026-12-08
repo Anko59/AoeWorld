@@ -51,7 +51,7 @@ fn military_and_scouting_defaults_match_python() {
     assert!(c.fortifications);
     assert_eq!(c.fort_lane_distances, [12, 18, 24]);
     assert_eq!(c.general_mix, [35, 30, 20, 10, 5]);
-    assert!(c.general_train && c.defer_to_steward && c.save_for_management);
+    assert!(c.general_train && c.save_for_management);
 }
 
 #[test]

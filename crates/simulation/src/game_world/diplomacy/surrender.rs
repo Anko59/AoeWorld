@@ -6,7 +6,7 @@ const SURRENDER_ARMY_THRESHOLD: u32 = 5;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Conquests {
-    ai_seats: BTreeSet<PlayerId>,
+    pub(crate) ai_seats: BTreeSet<PlayerId>,
     // Last seat to destroy a Town Center while the defender has no other one.
     candidates: BTreeMap<PlayerId, PlayerId>,
     surrendered: BTreeMap<PlayerId, PlayerId>,

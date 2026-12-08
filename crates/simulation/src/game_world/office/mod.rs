@@ -18,6 +18,7 @@ pub use intelligence::{
 mod tests;
 pub(crate) use income::OfficeIncome;
 mod province;
+mod realm;
 mod roster;
 pub(crate) mod worker;
 pub(crate) use province::Provinces;

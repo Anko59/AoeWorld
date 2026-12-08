@@ -95,29 +95,6 @@ fn test_the_last_town_center_is_rebuilt_with_a_small_surviving_workforce() {
 }
 
 #[test]
-fn test_default_management_uses_a_steward_and_builds_a_castle() {
-    let mut realm = kingdom(40, 1);
-    let tape = realm.tape();
-    let mut ctx = realm.ctx();
-    ManagementManager::default()
-        .step(&mut ctx)
-        .expect("the order budget holds");
-    let orders = tape.orders();
-    assert!(
-        orders
-            .trains()
-            .iter()
-            .any(|(_, kind)| *kind == UnitKind::Steward)
-    );
-    assert!(
-        orders
-            .builds()
-            .iter()
-            .any(|(kind, _)| *kind == BuildingKind::Castle)
-    );
-}
-
-#[test]
 fn test_a_seated_steward_gets_its_training_switch_turned_on_without_order_spam() {
     let mut realm = kingdom(40, 1);
     realm.world.buildings[0].garrison = vec![(900, UnitKind::Steward, 50, 50)];

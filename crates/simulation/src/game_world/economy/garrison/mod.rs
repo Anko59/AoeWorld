@@ -72,7 +72,7 @@ impl GameWorld {
         }
     }
 
-    pub(super) fn steward_reserved(&self, b: &GameBuilding, except: Option<EntityId>) -> bool {
+    pub(crate) fn steward_reserved(&self, b: &GameBuilding, except: Option<EntityId>) -> bool {
         b.queued_units().any(|kind| kind == UnitKind::Steward)
             || b.garrison.iter().any(|g| g.unit.kind == UnitKind::Steward)
             || self

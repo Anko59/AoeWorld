@@ -1,15 +1,12 @@
 //! The economy cases of `ai/tests/test_logic.py`: villagers, buildings,
 //! research and training, decided by `Brain::decide`.
-use std::collections::BTreeSet;
-
-use aoe_sdk::{Age, AnimalKind, BuildingKind, CommandResult, Event, Order, ResourceKind, Tech};
+use aoe_sdk::{Age, BuildingKind, CommandResult, Event, Order, Tech};
 use aoe_sdk::{UnitKind, UnitTask};
 
 use super::{
-    animal, builds, built_kinds, eco, farms, gathers, hunts, play, play_fresh, researches,
-    sequence_of, trains, with_age,
+    builds, built_kinds, eco, play, play_fresh, researches, sequence_of, trains, with_age,
 };
-use crate::tests::fake::{FakeWorld, base, building, node, order_result, unit, unit_of};
+use crate::tests::fake::{FakeWorld, base, building, order_result, unit_of};
 use crate::view::{Building, Economy};
 
 fn world_with(base: (Vec<crate::view::Unit>, Vec<Building>), economy: Economy) -> FakeWorld {
@@ -24,96 +21,6 @@ fn queued(tc: &Building) -> Building {
         idle: false,
         ..tc.clone()
     }
-}
-
-#[test]
-fn test_the_town_center_queue_is_kept_full_while_food_lasts() {
-    let world = world_with(base(5), eco(500, 200, 100, 6, 15));
-    let (_, seat) = play_fresh(&world);
-    assert_eq!(
-        trains(&seat),
-        vec![(500, UnitKind::Villager), (500, UnitKind::Villager)]
-    );
-}
-
-#[test]
-fn test_idle_villagers_follow_the_wood_and_food_shares() {
-    let mut world = world_with(base(6), eco(200, 200, 100, 7, 20));
-    world.nodes = vec![
-        node(1, ResourceKind::Wood, (56, 52)),
-        node(2, ResourceKind::Food, (44, 52)),
-    ];
-    let (_, seat) = play_fresh(&world);
-    let gathered: BTreeSet<u64> = gathers(&seat).into_iter().map(|(_, n)| n).collect();
-    assert_eq!(gathered, BTreeSet::from([1, 2]), "{:?}", seat.orders);
-}
-
-#[test]
-fn test_hunting_comes_before_foraging() {
-    let mut world = world_with(base(4), eco(200, 200, 100, 5, 20));
-    world.nodes = vec![node(2, ResourceKind::Food, (44, 52))];
-    world.animals = vec![animal(900, (60, 55), AnimalKind::Sheep)];
-    let (_, seat) = play_fresh(&world);
-    assert_eq!(hunts(&seat).first(), Some(&900));
-}
-
-#[test]
-fn test_far_wood_gets_a_lumber_camp_beside_it() {
-    let mut world = world_with(base(4), eco(200, 200, 100, 5, 20));
-    world.nodes = vec![node(1, ResourceKind::Wood, (80, 50))];
-    let (_, seat) = play_fresh(&world);
-    assert!(built_kinds(&seat).contains(&BuildingKind::LumberCamp));
-    assert!(
-        world
-            .sites
-            .borrow()
-            .iter()
-            .any(|(kind, at)| *kind == BuildingKind::LumberCamp && (at.0 - 80).abs() <= 8)
-    );
-}
-
-#[test]
-fn test_farms_start_with_a_mill_when_nothing_else_feeds_us() {
-    let (units, mut buildings) = base(4);
-    let rich = eco(200, 300, 100, 5, 20);
-    let (mut brain, seat) = play_fresh(&world_with(
-        (units.clone(), buildings.clone()),
-        rich.clone(),
-    ));
-    assert!(built_kinds(&seat).contains(&BuildingKind::Mill));
-    // With a mill standing, the next idle villager builds a farm, then works it.
-    buildings.push(building(600, BuildingKind::Mill, (54, 50)));
-    brain.board.plans.clear();
-    brain.board.builders.clear();
-    let mut world = world_with((units.clone(), buildings.clone()), rich.clone());
-    world.tick = 400;
-    let seat = play(&world, &mut brain, &[]);
-    assert!(built_kinds(&seat).contains(&BuildingKind::Farm));
-    buildings.push(building(700, BuildingKind::Farm, (56, 50)));
-    brain.board.plans.clear();
-    let mut world = world_with((units, buildings), rich);
-    world.tick = 700;
-    let seat = play(&world, &mut brain, &[]);
-    assert_eq!(farms(&seat).first().map(|f| f.1), Some(700));
-}
-
-#[test]
-fn test_a_refused_resource_is_never_tried_again() {
-    let mut world = world_with(base(3), eco(200, 200, 100, 4, 20));
-    world.nodes = vec![
-        node(1, ResourceKind::Wood, (56, 52)),
-        node(3, ResourceKind::Wood, (58, 52)),
-    ];
-    let (mut brain, seat) = play_fresh(&world);
-    let first = gathers(&seat)[0].1;
-    let sequence = sequence_of(
-        &seat,
-        |o| matches!(o, Order::Gather { resource, .. } if *resource == first),
-    );
-    let refusal = order_result(sequence, CommandResult::RejectedInvalidResource);
-    let seat = play(&world, &mut brain, &[refusal]);
-    assert!(brain.board.bad_resources.contains(&first));
-    assert!(gathers(&seat).iter().all(|(_, n)| *n != first));
 }
 
 #[test]
@@ -259,40 +166,6 @@ fn test_feudal_age_adds_a_range_then_a_blacksmith_and_economy_upgrades() {
 }
 
 #[test]
-fn test_sheep_come_before_berries_and_a_villager_that_stays_idle_is_not_spammed() {
-    let mut world = world_with(base(3), eco(200, 200, 100, 4, 20));
-    world.nodes = vec![node(2, ResourceKind::Food, (44, 52))];
-    world.animals = vec![animal(900, (46, 50), AnimalKind::Sheep)];
-    let (mut brain, seat) = play_fresh(&world);
-    assert_eq!(hunts(&seat).first(), Some(&900));
-    // The same idle villagers at the next decision (one second later) get no new order.
-    world.tick += 20;
-    let seat = play(&world, &mut brain, &[]);
-    assert!(hunts(&seat).is_empty() && gathers(&seat).is_empty());
-}
-
-#[test]
-fn test_idle_hunters_take_one_quarry_each_and_never_write_off_a_fresh_herd() {
-    let mut world = world_with(base(8), eco(200, 200, 100, 9, 30));
-    world.animals = vec![
-        animal(900, (46, 50), AnimalKind::Sheep),
-        animal(901, (45, 51), AnimalKind::Sheep),
-    ];
-    let (mut brain, seat) = play_fresh(&world);
-    let mut targets = hunts(&seat);
-    targets.sort_unstable();
-    assert_eq!(targets, vec![900, 901]);
-    let mut last = Vec::new();
-    for _ in 0..8 {
-        world.tick += u64::from(world.tick_hz);
-        last = hunts(&play(&world, &mut brain, &[]));
-        assert!(!brain.board.bad_resources.contains(&900));
-        assert!(!brain.board.bad_resources.contains(&901));
-    }
-    assert!(!last.is_empty(), "the herd is still worth hunting");
-}
-
-#[test]
 fn test_a_world_limit_refusal_keeps_the_site_and_pauses_building() {
     let world = world_with(base(20), eco(900, 900, 500, 20, 25));
     let (mut brain, seat) = play_fresh(&world);
@@ -307,74 +180,4 @@ fn test_a_world_limit_refusal_keeps_the_site_and_pauses_building() {
             .contains(&(format!("{:?}", site.0), site.1.0, site.1.1))
     );
     assert!(builds(&seat).is_empty());
-}
-
-#[test]
-fn test_a_villager_that_cannot_reach_its_node_is_sent_to_another() {
-    // One villager and two wood nodes; the near one cannot be reached: the
-    // villager is idle again a few seconds after the order.
-    let units = vec![unit(1, (50, 56))];
-    let buildings = vec![
-        building(500, BuildingKind::TownCenter, (50, 50)),
-        building(501, BuildingKind::LumberCamp, (60, 60)),
-    ];
-    let nodes = vec![
-        node(700, ResourceKind::Wood, (58, 58)),
-        node(701, ResourceKind::Wood, (64, 64)),
-    ];
-    let economy = Economy {
-        food: 0,
-        wood: 0,
-        gold: 0,
-        stone: 0,
-        population: 1,
-        population_cap: 10,
-        ..crate::tests::fake::economy()
-    };
-    let mut brain = crate::brain::Brain::new(Default::default());
-    let mut targets = Vec::new();
-    for tick in [100, 200, 300] {
-        let mut world = FakeWorld::new(units.clone(), buildings.clone());
-        world.economy = Some(economy.clone());
-        world.nodes = nodes.clone();
-        world.tick = tick;
-        let seat = play(&world, &mut brain, &[]);
-        targets.extend(gathers(&seat).into_iter().filter(|g| g.0 == 1).map(|g| g.1));
-    }
-    assert_eq!(targets.first(), Some(&700), "{targets:?}");
-    assert!(
-        targets.len() > 1 && targets[1..].iter().all(|t| *t == 701),
-        "{targets:?}"
-    );
-}
-
-#[test]
-fn test_town_center_rallies_to_food_then_wood_and_keeps_the_same_target() {
-    let (units, mut buildings) = base(5);
-    let food = node(2, ResourceKind::Food, (44, 52));
-    let wood = node(1, ResourceKind::Wood, (56, 52));
-    for (nodes, expected) in [(vec![food.clone(), wood.clone()], 2u64), (vec![wood], 1)] {
-        let mut world = FakeWorld::new(units.clone(), buildings.clone());
-        world.economy = Some(eco(500, 200, 100, 6, 15));
-        world.nodes = nodes;
-        let (_, seat) = play_fresh(&world);
-        let rallies: Vec<_> = seat
-            .orders
-            .iter()
-            .filter(|o| matches!(o, Order::SetRally { .. }))
-            .collect();
-        assert_eq!(rallies.len(), 1, "{:?}", seat.orders);
-        assert!(matches!(rallies[0], Order::SetRally { building, target }
-            if building.0 == 500 && *target == aoe_sdk::RallyTarget::Resource(expected)));
-        buildings[0].rally_resource = Some(expected);
-        world.buildings = buildings.clone();
-        let (_, accepted) = play_fresh(&world);
-        assert!(
-            accepted
-                .orders
-                .iter()
-                .all(|o| !matches!(o, Order::SetRally { .. }))
-        );
-        buildings[0].rally_resource = None;
-    }
 }

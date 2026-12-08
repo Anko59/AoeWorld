@@ -57,7 +57,6 @@ impl Tape {
 pub trait Sent {
     fn builds(&self) -> Vec<(BuildingKind, Tile)>;
     fn trains(&self) -> Vec<(u32, UnitKind)>;
-    fn garrisons(&self) -> Vec<(u32, u32)>;
     fn general_trains(&self) -> Vec<(u32, bool)>;
     fn general_mixes(&self) -> Vec<u32>;
     /// (unit, weights, cap, training)
@@ -89,14 +88,6 @@ impl Sent for [Order] {
         self.iter()
             .filter_map(|o| match o {
                 Order::Train { building, kind } => Some((building.0, *kind)),
-                _ => None,
-            })
-            .collect()
-    }
-    fn garrisons(&self) -> Vec<(u32, u32)> {
-        self.iter()
-            .filter_map(|o| match o {
-                Order::Garrison { unit, building } => Some((unit.0, building.0)),
                 _ => None,
             })
             .collect()

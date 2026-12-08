@@ -23,6 +23,9 @@ pub(in crate::game_score) struct Size {
     pub buildings_produced: u64,
     /// Technologies completed during the window, including age advances.
     pub technologies_researched: u64,
+    /// Age advances completed during the window (Feudal, Castle, Imperial), every seat.
+    #[serde(default)]
+    pub ages_advanced: u64,
     /// Defences brought to full health by a Works crew.
     pub works_defences_repaired: u64,
     /// Soldiers and commanders landed by a Navy office ferry.

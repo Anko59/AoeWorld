@@ -153,7 +153,13 @@ async fn rust_ai_shelters_workers_and_counter_attacks_through_ordinary_orders() 
         tower_fired |= hits
             .iter()
             .any(|hit| hit.attacker == tower && raiders.contains(&hit.target));
-        let occupied = !world.building(own_center).unwrap().garrison.is_empty();
+        // The Town Center's own office (a Steward, #1524 W3) always sits inside: workers shelter.
+        let occupied = world
+            .building(own_center)
+            .unwrap()
+            .garrison
+            .iter()
+            .any(|g| g.unit.kind != UnitKind::Steward);
         sheltered |= occupied;
         if sheltered && !occupied {
             released.get_or_insert(world.tick().0);

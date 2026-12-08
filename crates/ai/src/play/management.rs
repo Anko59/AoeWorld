@@ -2,14 +2,15 @@
 //! (`ai/aoe_ai/play/management.py`).
 //!
 //! * Castles (stone) host Vassals (defence, towers, walls, roads) and Generals.
-//! * A Steward garrisoned in a Town Center manages the villagers of a 100-tile
-//!   domain and builds Houses; one per Town Center.
+//! * Every Town Center holds a free economic office (a Steward the server
+//!   seats for AI realms from the Dark Age on): it runs the economy of its
+//!   100-tile domain; the AI sets its resource mix and villager training.
 //! * A General leads up to 100 soldiers; with his Train button pressed he buys
 //!   them himself from the production buildings in his 50-tile sphere.
-//! * More Town Centers train more villagers and widen the Steward domains.
+//! * More Town Centers widen the domains.
 //!
-//! Prices are saved ahead of army spending (`save_for_management`): a Steward
-//! costs 1,000 food and 1,000 gold, a General 800 and 800.
+//! Prices are saved ahead of army spending (`save_for_management`): a General
+//! costs 800 food and 800 gold.
 //!
 //! The manager is split by concern: `building` (Town Centers and Castles),
 //! `units` (Stewards and Vassals) and `general` (Generals and their orders).
@@ -43,16 +44,6 @@ fn available_vassals(ctx: &Context<'_>) -> usize {
             .count()
 }
 
-fn ready_for_stewards(ctx: &Context<'_>) -> bool {
-    let cfg = ctx.config;
-    let workers = ctx.villagers.len();
-    cfg.stewards > 0
-        && (workers >= cfg.steward_min_villagers as usize
-            || (workers >= cfg.expand_villagers as usize
-                && ctx.army.len() + ctx.led.len() >= cfg.imperial_army_min as usize
-                && ctx.count(BuildingKind::Market, true) > 0))
-}
-
 /// Protect the first available manager of each enabled kind from science.
 pub fn funding_reserve(ctx: &Context<'_>) -> [u32; 4] {
     let cfg = ctx.config;
@@ -67,11 +58,6 @@ pub fn funding_reserve(ctx: &Context<'_>) -> [u32; 4] {
             .filter(|b| b.kind == BuildingKind::Castle)
             .any(|b| threatened(ctx, b.center()));
     let kinds = [
-        (
-            ready_for_stewards(ctx),
-            UnitKind::Steward,
-            BuildingKind::TownCenter,
-        ),
         (vassals, UnitKind::Vassal, BuildingKind::Castle),
         (cfg.generals > 0, UnitKind::General, BuildingKind::Castle),
     ];
@@ -116,21 +102,16 @@ impl ManagementManager {
         if ctx.home.is_none() || ctx.economy.is_none() {
             return Ok(());
         }
-        if cfg.castles == 0
-            && cfg.stewards == 0
-            && cfg.vassals == 0
-            && cfg.generals == 0
-            && cfg.town_centers <= 1
-        {
+        // The Town Centers' offices take their intents whatever else is managed.
+        self.settings(ctx)?;
+        if cfg.castles == 0 && cfg.vassals == 0 && cfg.generals == 0 && cfg.town_centers <= 1 {
             return Ok(());
         }
         self.expand(ctx)?;
         self.castles(ctx)?;
-        self.seat(ctx, UnitKind::Steward, BuildingKind::TownCenter)?;
         self.seat(ctx, UnitKind::Vassal, BuildingKind::Castle)?;
         self.recruit(ctx)?;
         self.generals(ctx)?;
-        self.settings(ctx)?;
         self.defenders(ctx)
     }
 }
