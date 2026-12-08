@@ -12,11 +12,27 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
     crate::ship::git::git(dir, args).map_err(|e| e.to_string())
 }
 
-/// Checks out `site-data` from `origin` into `data`, or starts it empty
-/// (orphan) when `origin` has no such branch yet.
-pub(crate) fn checkout(root: &Path, data: &Path) -> Result<()> {
-    let refspec = format!("+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}");
-    let fetched = git(root, &["fetch", "--quiet", "origin", &refspec]).is_ok();
+/// Whether `origin` has the branch: an answer from `origin`, never a guess. A
+/// failed read is an error, so a network fault cannot pass for an absent
+/// branch and start an empty history or deploy an empty site.
+fn on_origin(root: &Path) -> Result<bool> {
+    let refs = git(root, &["ls-remote", "--heads", "origin", BRANCH])?;
+    Ok(!refs.trim().is_empty())
+}
+
+/// Checks out `site-data` from `origin` into `data`. When `origin` answers
+/// that it has no such branch, the collector (`new_allowed`) starts it empty
+/// (orphan); the Pages job refuses, so it never deploys an empty site.
+pub(crate) fn checkout(root: &Path, data: &Path, new_allowed: bool) -> Result<()> {
+    let fetched = on_origin(root)?;
+    if fetched {
+        let refspec = format!("+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}");
+        git(root, &["fetch", "--quiet", "origin", &refspec])?;
+    } else if !new_allowed {
+        return Err(format!(
+            "origin has no {BRANCH} branch yet; nothing to build"
+        ));
+    }
     let target = data.to_string_lossy().into_owned();
     let _ = git(root, &["worktree", "remove", "--force", &target]);
     let _ = std::fs::remove_dir_all(data);

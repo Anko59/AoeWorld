@@ -356,3 +356,69 @@ fn dev_commits_take_their_time_in_utc_from_unix_seconds() {
         "2025-12-03T02:12:43Z"
     );
 }
+
+fn run_git(dir: &std::path::Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.com")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.com")
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+#[test]
+fn only_an_absent_branch_that_origin_confirms_starts_empty_and_only_for_the_collector() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = dir.path().join("origin.git");
+    let root = dir.path().join("checkout");
+    std::fs::create_dir_all(&root).unwrap();
+    run_git(dir.path(), &["init", "--quiet", "--bare", "origin.git"]);
+    run_git(&root, &["init", "--quiet", "-b", "dev"]);
+    run_git(
+        &root,
+        &[
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--no-gpg-sign",
+            "-m",
+            "dev",
+        ],
+    );
+    run_git(
+        &root,
+        &["remote", "add", "origin", origin.to_str().unwrap()],
+    );
+    let data = root.join(".cache/site-data");
+    // Absent on origin: the Pages job refuses, the collector starts empty.
+    let error = super::branch::checkout(&root, &data, false).unwrap_err();
+    assert!(error.contains("no site-data"), "{error}");
+    super::branch::checkout(&root, &data, true).unwrap();
+    assert!(!data.join("data").exists());
+    // Present: its files are checked out.
+    std::fs::create_dir_all(data.join("data")).unwrap();
+    std::fs::write(data.join("data/pulls.jsonl"), "{\"number\":1}\n").unwrap();
+    run_git(&data, &["add", "data"]);
+    run_git(&data, &["commit", "--quiet", "--no-gpg-sign", "-m", "data"]);
+    run_git(
+        &data,
+        &["push", "--quiet", "origin", "HEAD:refs/heads/site-data"],
+    );
+    super::branch::checkout(&root, &data, false).unwrap();
+    assert!(data.join("data/pulls.jsonl").is_file());
+    // Unreachable origin: an error, never an empty history.
+    run_git(
+        &root,
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            dir.path().join("gone.git").to_str().unwrap(),
+        ],
+    );
+    assert!(super::branch::checkout(&root, &data, true).is_err());
+}

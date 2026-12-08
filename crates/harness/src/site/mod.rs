@@ -88,7 +88,7 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
         } => {
             let data = root.join(pick(data, "SITE_DATA", Some(DATA))?);
             if checkout {
-                collect::branch::checkout(root, &data)?;
+                collect::branch::checkout(root, &data, false)?;
             }
             build(root, &data, &root.join(pick(out, "SITE_OUT", Some(OUT))?))
         }
@@ -191,7 +191,7 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
 /// (the collector job of `site.yml`), commits and pushes the branch. A run
 /// anywhere else leaves the result in `data` for `make site`.
 fn collect_command(root: &Path, data: &Path) -> Result<()> {
-    collect::branch::checkout(root, data)?;
+    collect::branch::checkout(root, data, true)?;
     let reader = collect::reader(root)?;
     let collected = collect::run(root, data, &reader);
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
