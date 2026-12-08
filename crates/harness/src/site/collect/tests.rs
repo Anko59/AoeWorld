@@ -286,3 +286,18 @@ fn only_a_draft_seed_release_is_used_and_a_seeded_history_is_never_seeded_again(
         "never read again"
     );
 }
+
+#[test]
+fn dev_commits_take_their_time_in_utc_from_unix_seconds() {
+    let answers = HashMap::new();
+    let git = HashMap::from([(
+        "log --format=%H %ct origin/dev".to_owned(),
+        "b4475ea3787c253b71309e4abd595a61e790d5e1 1764727963\nbad line\n".to_owned(),
+    )]);
+    let commits = super::dev_commits(&reader(&answers, &git)).unwrap();
+    assert_eq!(commits.len(), 1);
+    assert_eq!(
+        commits["b4475ea3787c253b71309e4abd595a61e790d5e1"],
+        "2025-12-03T02:12:43Z"
+    );
+}

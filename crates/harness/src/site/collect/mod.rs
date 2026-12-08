@@ -81,12 +81,13 @@ pub(crate) fn unzip(bytes: &[u8], suffix: &str) -> Option<String> {
 
 /// Commit (full id) to its UTC time, for every commit of `origin/dev`.
 pub(crate) fn dev_commits(reader: &Reader) -> Result<std::collections::HashMap<String, String>> {
-    let log = (reader.git)(&["log", "--format=%H %cI", "origin/dev"])?;
+    // Unix seconds: `%cI` carries the committer's offset, which the ISO reader refuses.
+    let log = (reader.git)(&["log", "--format=%H %ct", "origin/dev"])?;
     Ok(log
         .lines()
         .filter_map(|line| {
             let (sha, when) = line.split_once(' ')?;
-            let seconds = crate::perf_comment::epoch_seconds(when)?;
+            let seconds = when.trim().parse::<i64>().ok()?;
             Some((sha.to_owned(), crate::ci_report::calendar::iso(seconds)))
         })
         .collect())
