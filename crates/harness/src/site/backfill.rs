@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::{fs, path::Path};
 
 /// Backfill file, the source it feeds, and the key it lacks (built from fields).
-const FILES: [(&str, &str, Option<&[&str]>); 5] = [
+pub(crate) const FILES: [(&str, &str, Option<&[&str]>); 5] = [
     ("stage_rows.json", "stage_rows", None),
     ("ci_runs.json", "ci_runs", None),
     ("ci_jobs.json", "ci_jobs", Some(&["day", "job"])),

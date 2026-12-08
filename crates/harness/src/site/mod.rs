@@ -6,6 +6,7 @@
 //! ([`guard`]). `site backfill` seeds the history from the files behind the
 //! owner's first metrics page.
 mod backfill;
+mod collect;
 pub(crate) mod game;
 mod guard;
 mod pages;
@@ -46,6 +47,12 @@ pub(crate) enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Add what GitHub knows now to the history (DATA, a worktree of the
+    /// `site-data` branch); in GitHub Actions only, commit and push that branch.
+    Collect {
+        #[arg(long)]
+        data: Option<PathBuf>,
+    },
     /// Add the rows of the first metrics page's files in FROM to the history in DATA.
     Backfill {
         #[arg(long)]
@@ -74,6 +81,9 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
         Command::Build { data, out } => {
             let data = root.join(pick(data, "SITE_DATA", Some(DATA))?);
             build(root, &data, &root.join(pick(out, "SITE_OUT", Some(OUT))?))
+        }
+        Command::Collect { data } => {
+            collect_command(root, &root.join(pick(data, "SITE_DATA", Some(DATA))?))
         }
         Command::Backfill { from, data } => Ok(backfill::run(
             &root.join(pick(from, "SITE_FROM", None)?),
@@ -165,6 +175,36 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
         problems.join("\n  ")
     )
     .into())
+}
+
+/// Checks out `site-data` into `data`, collects, and, only in GitHub Actions
+/// (the collector job of `site.yml`), commits and pushes the branch. A run
+/// anywhere else leaves the result in `data` for `make site`.
+fn collect_command(root: &Path, data: &Path) -> Result<()> {
+    collect::branch::checkout(root, data)?;
+    let reader = collect::reader(root)?;
+    let collected = collect::run(root, data, &reader);
+    if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+        let message = format!(
+            "site data: run {}",
+            std::env::var("GITHUB_RUN_ID").unwrap_or_else(|_| "local".into())
+        );
+        let pushed = collect::branch::publish(data, &message)?;
+        println!(
+            "site collect: {}",
+            if pushed {
+                "site-data pushed"
+            } else {
+                "nothing new"
+            }
+        );
+    } else {
+        println!(
+            "site collect: outside GitHub Actions, {} is left as it is",
+            data.display()
+        );
+    }
+    Ok(collected?)
 }
 
 fn build(root: &Path, data: &Path, out: &Path) -> Result<()> {

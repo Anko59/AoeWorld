@@ -1,0 +1,45 @@
+name: AoeWorld site
+
+# The public site (docs/site.md). One collector job adds what GitHub knows now to the history on the
+# orphan branch `site-data`, after a run of ci.yml on dev ends, after the nightly, and once a day. The
+# pages built from that history (`make site`) are deployed by a later job. The workflow file and the harness
+# come from `dev` (`workflow_run` and `schedule` run the default branch's file); nothing of a pull
+# request runs here, and no pull request event starts it.
+on:
+  workflow_run:
+    workflows: [AoeWorld validation, AoeWorld nightly validation]
+    types: [completed]
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, never cancelled halfway: each run reads what GitHub keeps and merges it into the
+# branch, so a run that waits loses nothing.
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.event != 'pull_request') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      # Pushes the `site-data` branch only; reads runs, artifacts, comments, pull requests and releases.
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: dev
+          fetch-depth: 0
+      - uses: ./.github/actions/docker-setup
+      - run: make tools
+      - run: make site-collect
+        env:
+          GH_TOKEN: ${{ github.token }}

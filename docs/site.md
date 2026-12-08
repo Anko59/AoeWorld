@@ -45,6 +45,33 @@ from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
 The history starts with the data behind the owner's first metrics page,
 collected from 3 December 2026 (`make site-backfill`).
 
+## The collector
+
+`make site-collect` (`site collect`) checks out `site-data` into `SITE_DATA`
+(default `.cache/site-data`, an orphan branch when `origin` has none), adds
+what GitHub knows now, and, in GitHub Actions only, commits and pushes the
+branch; anywhere else it leaves the result for `make site`. It runs in the
+`collect` job of `.github/workflows/site.yml`: after a run of `ci.yml` or the
+nightly on `dev` ends (never a pull request's run), once a day, and by hand;
+one run at a time, never cancelled halfway. The job checks out `dev` and its
+token can write contents (to push `site-data`) and read the rest.
+
+| Source | Read from | Bound |
+|---|---|---|
+| `ci_runs` | runs of `ci.yml` on `dev` since a day before the newest stored run, and their jobs | runs stored with a final result are not read again |
+| `ci_jobs` | the stored runs' jobs: median minutes per job and day on pushes | a day computed from runs with jobs replaces the backfill's row of that day |
+| `stage_rows` | the `game-score-*` artifacts (`entry.json`) of new runs on pushes | 30-day artifact retention; the later report of a commit wins |
+| `daily_counts` | the `game-stage-<stage>` artifacts (`outcome.json`) of new scheduled runs | 7-day retention |
+| `client_rows` | CI's performance comments edited since two days before the newest row | `dev`'s commit must be on `origin/dev` |
+| `pulls` | pull requests into `dev` merged since a day before the newest row; their merge commit's lines and trailers from `git`; the delivery line of their trusted review-marker comment | one comments call per new pull request |
+
+An empty history is seeded once from the assets of the draft release
+`site-backfill` (the first metrics page's files); a published release of that
+name is refused, and without it the history starts from what GitHub still
+keeps. A failed read fails its source, which stores nothing, so the next
+collection reads it again; new runs are stored only once their artifacts were
+read. The other sources are still written, and the job then fails.
+
 ## What may be published
 
 The build writes only the pages and the history files above, then reads every

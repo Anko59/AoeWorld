@@ -215,9 +215,14 @@ ci-report: job-bootstrap
 # (default .cache/site-data) into SITE_OUT (default reports/site). Paths reach
 # the harness through the environment, never shell text.
 export SITE_DATA SITE_OUT SITE_FROM
-.PHONY: site site-backfill
+.PHONY: site site-collect site-backfill
 site: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site build
+
+# Adds what GitHub knows now to the history (a worktree of site-data in SITE_DATA); only the
+# collector job of site.yml commits and pushes it.
+site-collect: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site collect
 
 # Adds the first metrics page's files in SITE_FROM to the history in SITE_DATA.
 site-backfill: job-bootstrap
