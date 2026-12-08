@@ -309,6 +309,7 @@ impl GameWorld {
             }
         }
         if !parked {
+            task.office_spot = None;
             task.work_position = self
                 .movement_order(id)
                 .map(|o| o.destination)

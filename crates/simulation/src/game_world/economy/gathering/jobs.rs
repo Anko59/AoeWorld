@@ -52,6 +52,7 @@ impl GatherTask {
             sleep: None,
             remote: None,
             walk_started: None,
+            office_spot: None,
         }
     }
 }
@@ -62,6 +63,7 @@ pub(crate) struct Gatherers {
     members: HashMap<u64, u64, BuildHasherDefault<CellHasher>>,
     targets: HashMap<WorkTarget, usize, BuildHasherDefault<CellHasher>>,
     pub(super) dozes: super::dozing::Dozes,
+    pub(super) parked: super::remote::ParkedSpots,
 }
 
 impl Gatherers {
@@ -124,7 +126,10 @@ impl Gatherers {
 
     pub(crate) fn insert(&mut self, id: EntityId, task: GatherTask) -> Option<GatherTask> {
         let target = task.target();
+        let spot = task.office_spot;
         let old = self.tasks.insert(id, task);
+        self.parked
+            .replace(old.as_ref().and_then(|t| t.office_spot), spot);
         self.on_insert(id, old.as_ref());
         let previous = old.as_ref().map(GatherTask::target);
         // Progress and phase writes keep the same reservation and membership.
@@ -154,6 +159,7 @@ impl Gatherers {
 
     pub(crate) fn remove(&mut self, id: &EntityId) -> Option<GatherTask> {
         let task = self.tasks.remove(id)?;
+        self.parked.replace(task.office_spot, None);
         self.on_remove(*id, &task);
         let word = u64::from(id.0) >> 6;
         if let Some(bits) = self.members.get_mut(&word) {
