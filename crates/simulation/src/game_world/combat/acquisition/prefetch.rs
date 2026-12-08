@@ -55,7 +55,7 @@ impl GameWorld {
         }
         let world = &*self;
         let looks = crate::game_world::parallel::par_map_each(ids, |&id| {
-            let mut scratch = Look::default();
+            let mut scratch = Look::in_place();
             let looked = world.look_ahead(&mut scratch, id, idle_period);
             (looked, scratch)
         });

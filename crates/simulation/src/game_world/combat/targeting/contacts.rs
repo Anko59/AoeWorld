@@ -76,9 +76,22 @@ type BuildingCells = Arc<Vec<(PlayerId, u16)>>;
 /// keeps their chunks for the step's later looks, in the order given.
 #[derive(Default)]
 pub(crate) struct Look {
+    /// A look on a worker: it reads a chunk the step's contacts lack in
+    /// place instead of copying it, so side-by-side looks never hold copies
+    /// of the same chunks.
+    in_place: bool,
     scanned: u32,
     chunks: Vec<(ChunkCoord, Arc<ChunkContacts>)>,
     buildings: Vec<(ChunkCoord, BuildingCells)>,
+}
+
+impl Look {
+    pub(crate) fn in_place() -> Self {
+        Self {
+            in_place: true,
+            ..Self::default()
+        }
+    }
 }
 
 /// Buckets this small are read in place at each look: building and keeping
@@ -118,7 +131,9 @@ impl GameWorld {
         if len == 0 || mask == 0 {
             return;
         }
-        if len <= SMALL_BUCKET {
+        if len <= SMALL_BUCKET
+            || (look.in_place && !self.combat.contacts.chunks.contains_key(&chunk))
+        {
             look.scanned += len as u32;
             let world = self;
             for &id in world.chunks.get(&chunk).into_iter().flatten() {
@@ -191,7 +206,7 @@ impl GameWorld {
         bounds: TileRect,
         player: PlayerId,
     ) -> bool {
-        if !self.combat.contacts.live {
+        if !self.combat.contacts.live || look.in_place {
             return self.enemy_buildings_near(bounds, player);
         }
         let size = SPATIAL_CHUNK_TILES;
