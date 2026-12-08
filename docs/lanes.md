@@ -22,7 +22,7 @@ test keeps every path of the registry's `everything` suite a harness path.
 | `experiment` | an `exp/` branch; never merged |
 | `revert` | a `revert/N` branch that `make ship` checks is exactly the inverse of pull request N while `dev` is red because of it ([below](#revert)) |
 | `bot-bump` | a pull request by a bot of `bot_authors` that changes only manifests and lock files (`manifest_names`); merged by the hourly sweep ([below](#bot-bump)) |
-| `quarantine` | only the quarantine list of flaky tests (`gates/flaky.json`) |
+| `quarantine` | only the quarantine list of flaky tests (`gates/flaky.json`); a rule check answers the review ([below](#quarantine)) |
 | `plan` | exactly one Markdown file directly under `docs/plans/` |
 | `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the plans and the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the roadmap rules, the ADRs) |
 | `agent-bump` | only manifests and lock files, by anyone else |
@@ -85,13 +85,29 @@ statuses (`harness/review`). GitHub starts no workflow for events made with a
 workflow's own token, so the merge of a bump may start no `push` run of
 `ci.yml` on `dev`; the daily full run covers it.
 
+## Quarantine
+
+A change to the quarantine list of flaky tests (`gates/flaky.json`) alone is
+the `quarantine` lane. `make ship` checks, with no model (`lanes/quarantine.rs`):
+
+- the list at the head is one the quarantine gate accepts (a known gate, a
+  reason, an issue, at most 14 days old, no duplicate);
+- every entry it adds names an open issue labelled `area:e2e`, the label of
+  the flaky-test reports.
+
+Ending a quarantine (removing entries) always holds. When the rule holds it
+answers the review as the revert lane's does (a report never stored, its
+summary on `harness/review`); otherwise the change gets the normal review. A
+quarantine never skips a test: it lets a known flaky test be retried, and the
+test still runs every night.
+
 ## What a lane changes
 
-Apart from the revert and bot-bump lanes, nothing yet: every lane keeps the review floors of `gates/review.json` and
-the CI selection of [CI selection](ci-selection.md). The other lane that
-checks a rule in place of a model review (quarantine) and the
-lighter reviews of follow-ups and small fixes come with their own pull
-requests, each at the high review tier. Two rules will hold for all of them:
+Apart from the revert, bot-bump and quarantine lanes, nothing yet: every lane
+keeps the review floors of `gates/review.json` and the CI selection of
+[CI selection](ci-selection.md). The lighter reviews of follow-ups and small
+fixes key on issue facts that the planning on GitHub of #1544 (step 3)
+creates, and come with it, at the high review tier. Two rules will hold for all of them:
 size never lowers review below what the touched paths need, and every lane
 still ends with the `required` and `harness/review` checks that branch
 protection requires.

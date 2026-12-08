@@ -361,17 +361,13 @@ pub(crate) fn ship_with(
     } else {
         push_tip
     };
-    // The revert lane's rule check answers the review in place of the models.
+    // A rule lane's check (revert, quarantine) answers the review in place of the models.
     let rule =
         |root: &Path, tier, _: crate::agents::Runtime, task: &str, _: &crate::review::Plan| {
-            let checked = lane.revert.as_deref().ok_or("no revert rule check holds")?;
+            let checked = lane.rule.as_deref().ok_or("no rule check holds")?;
             crate::lanes::revert::report(root, &evidence, tier, task, checked).map_err(Into::into)
         };
-    let reviewer: &review_gate::Reviewer<'_> = if lane.revert.is_some() {
-        &rule
-    } else {
-        reviewer
-    };
+    let reviewer: &review_gate::Reviewer<'_> = if lane.rule.is_some() { &rule } else { reviewer };
     let reviewed = if options.no_review {
         Ok(None)
     } else {

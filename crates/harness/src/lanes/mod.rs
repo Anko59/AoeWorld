@@ -11,6 +11,7 @@ use serde::Deserialize;
 use std::path::Path;
 
 pub(crate) mod bump;
+pub(crate) mod quarantine;
 pub(crate) mod revert;
 pub(crate) mod start;
 #[cfg(test)]
@@ -160,6 +161,12 @@ impl Decision {
                 self.reason
             );
         }
+        if self.lane == Lane::Quarantine {
+            return format!(
+                "lane: quarantine ({}); a rule check answers the review when it holds",
+                self.reason
+            );
+        }
         format!(
             "lane: {} ({}); review keeps the path floors of gates/review.json",
             self.lane.name(),
@@ -271,11 +278,12 @@ pub(crate) fn of_commit(
 }
 
 /// The lane `make ship` takes after the gates: the revert lane's rule check
-/// when the branch is `revert/N` and it holds, else the lane of the diff. The
-/// contributor carries it into the merge commit's `Lane` trailer.
+/// when the branch is `revert/N` and it holds, else the lane of the diff, whose
+/// quarantine rule check runs when the diff is the quarantine list alone. The
+/// contributor carries the lane into the merge commit's `Lane` trailer.
 pub(crate) struct ShipLane {
-    /// What the revert rule check verified, when it holds.
-    pub(crate) revert: Option<String>,
+    /// The summary of the rule check that answers the review, when one holds.
+    pub(crate) rule: Option<String>,
     pub(crate) contributor: Option<crate::ship::Contributor>,
 }
 
@@ -284,9 +292,9 @@ pub(crate) fn for_ship(
     evidence: &crate::ship::evidence::Evidence,
     contributor: Option<&crate::ship::Contributor>,
 ) -> ShipLane {
+    let api = start::api(root);
     let of_diff = || of_commit(root, &evidence.branch, &evidence.merge_base, &evidence.head);
     let checked = revert::number(&evidence.branch).map(|_| {
-        let api = start::api(root);
         let repository = crate::ship::git::origin_repository(root).map_err(|e| e.to_string())?;
         revert::check(
             root,
@@ -297,13 +305,15 @@ pub(crate) fn for_ship(
             &evidence.head,
         )
     });
-    let (lane, revert) = match checked {
+    let (lane, mut rule) = match checked {
         Some(Ok(checked)) => (
             Ok(Decision {
                 lane: Lane::Revert,
                 reason: checked.clone(),
             }),
-            Some(checked),
+            Some(format!(
+                "Revert lane rule check, no model review: {checked}"
+            )),
         ),
         Some(Err(reason)) => {
             eprintln!("ship: not the revert lane: {reason}; the change gets the normal review");
@@ -311,12 +321,24 @@ pub(crate) fn for_ship(
         }
         None => (of_diff(), None),
     };
+    if matches!(&lane, Ok(d) if d.lane == Lane::Quarantine) {
+        match quarantine::check(root, &api, &evidence.merge_base) {
+            Ok(checked) => {
+                rule = Some(format!(
+                    "Quarantine lane rule check, no model review: {checked}"
+                ))
+            }
+            Err(reason) => eprintln!(
+                "ship: the quarantine rule does not hold: {reason}; the change gets the normal review"
+            ),
+        }
+    }
     match &lane {
         Ok(decision) => eprintln!("ship: {}", decision.line()),
         Err(error) => eprintln!("ship: lane not decided ({error}); the trailer says standard"),
     }
     ShipLane {
-        revert,
+        rule,
         contributor: with_lane(contributor, &lane),
     }
 }
