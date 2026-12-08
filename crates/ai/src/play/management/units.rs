@@ -81,12 +81,12 @@ impl ManagementManager {
         if !ctx.castle() || (ctx.hold_town_center && ctx.saving_castle) {
             return Ok(());
         }
-        // Stewards: one per Town Center, from enough villagers.
+        // Stewards follow the Town Centers: every one gets a domain, so
+        // every villager has a Steward to adopt it (#1524 W3).
         if ready_for_stewards(ctx) {
             let have =
                 Self::fielded(ctx, UnitKind::Steward) + Self::in_production(ctx, UnitKind::Steward);
-            let wanted = (cfg.stewards as usize).max(ctx.villagers.len().div_ceil(80));
-            if have < wanted.min(ctx.count(BuildingKind::TownCenter, true)) {
+            if have < ctx.count(BuildingKind::TownCenter, true) {
                 self.train(ctx, BuildingKind::TownCenter, UnitKind::Steward, |_, b| {
                     !garrisoned(b, UnitKind::Steward)
                 })?;
@@ -331,8 +331,13 @@ impl ManagementManager {
 
     /// Apply ordinary management settings once per change.
     pub fn settings(&mut self, ctx: &mut Context<'_>) -> Done {
-        let weights = shares(ctx).map(|share| (share * 100.0).round_ties_even() as u8);
-        let training = !(ctx.hold_town_center || ctx.board.hold_villagers_tick == ctx.tick as i64);
+        let weights = shares(ctx).map(steward_weight);
+        // Saving holds villager training for a while, not for one decision:
+        // a flag that flips every decision resends every Steward's settings.
+        let held = ctx.tick as i64 - ctx.board.hold_villagers_tick
+            < (STEWARD_HOLD_SECONDS * ctx.hz()) as i64;
+        let training = !(ctx.hold_town_center || held);
+        let cap = ctx.config.steward_cap;
         let mut seated: Vec<(u32, UnitKind, bool)> = Vec::new();
         for b in &ctx.buildings {
             for entry in &b.garrison {
@@ -342,12 +347,13 @@ impl ManagementManager {
         }
         for (unit, kind, enabled) in seated {
             if kind == UnitKind::Steward {
-                let desired = (weights, 100, training);
-                if ctx.board.manager_settings.get(&unit) != Some(&desired) {
+                let desired = (weights, cap, training);
+                let sent = ctx.board.manager_settings.get(&unit).copied();
+                if sent.is_none_or(|sent| steward_settings_moved(sent, desired)) {
                     let order = Order::StewardSettings {
                         unit: EntityId(unit),
                         weights,
-                        cap: 100,
+                        cap,
                         training,
                     };
                     ctx.order_or_stop("steward_settings", order)?;
@@ -373,4 +379,28 @@ impl ManagementManager {
         }
         Ok(())
     }
+}
+
+/// Seconds villager training stays off after the AI last held it to save.
+const STEWARD_HOLD_SECONDS: u64 = 30;
+/// Weights move in steps of this many points.
+const STEWARD_WEIGHT_STEP: f64 = 5.0;
+/// A new mix is sent only when some weight moved this far.
+const STEWARD_WEIGHT_RESEND: u8 = 10;
+
+/// A resource share as a Steward weight, in steps of five points.
+fn steward_weight(share: f64) -> u8 {
+    ((share * 100.0 / STEWARD_WEIGHT_STEP).round_ties_even() * STEWARD_WEIGHT_STEP) as u8
+}
+
+/// Whether the settings to send differ enough from the ones sent: the cap or
+/// training changed, or a weight moved by a full resend step.
+fn steward_settings_moved(sent: ([u8; 4], u8, bool), desired: ([u8; 4], u8, bool)) -> bool {
+    sent.1 != desired.1
+        || sent.2 != desired.2
+        || sent
+            .0
+            .iter()
+            .zip(desired.0)
+            .any(|(a, b)| a.abs_diff(b) >= STEWARD_WEIGHT_RESEND)
 }

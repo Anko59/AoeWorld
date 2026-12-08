@@ -33,7 +33,11 @@ pub fn train_villagers(ctx: &mut Context<'_>) -> Result<(), OrderBudgetExhausted
     ctx.board.production_cursor = (start + 1) % centers.len();
     let reach = i64::from(ctx.config.max_gather_distance).pow(2);
     for center in centers[start..].iter().chain(&centers[..start]) {
-        if center.researching.is_some() || ctx.draining.contains(&center.id) {
+        // A Steward with training on fills its own Town Center's queue.
+        if center.researching.is_some()
+            || ctx.draining.contains(&center.id)
+            || (ctx.config.defer_to_steward && center.steward.is_some_and(|s| s.training))
+        {
             continue;
         }
         // Each domain gets its own nearby rally. Managed domains choose jobs

@@ -178,7 +178,11 @@ fn finish_foundations(ctx: &mut Context<'_>) -> Done {
         .collect();
     let alive: BTreeSet<u32> = foundations.iter().map(|f| f.0).collect();
     let mut occupied = None;
+    let governed = crate::play::economy::stewards_govern(ctx);
     for (id, progress, center, kind, footprint) in foundations {
+        if governed && crate::play::economy::steward_builds(kind) {
+            continue; // the Steward staffs its own houses, farms and camps
+        }
         let tick = ctx.tick;
         match ctx.board.progress.get(&id) {
             Some(last) if progress <= last.0 => {
@@ -229,7 +233,8 @@ pub fn houses(ctx: &mut Context<'_>) -> Done {
     let Some(home) = ctx.home else {
         return Ok(());
     };
-    if ctx.economy.is_none() {
+    // Stewards build houses at the population cap from their own villagers.
+    if ctx.economy.is_none() || crate::play::economy::stewards_govern(ctx) {
         return Ok(());
     }
     let cfg = ctx.config;
@@ -266,7 +271,10 @@ fn age_requirements(ctx: &mut Context<'_>) -> Done {
     let Some(home) = ctx.home else {
         return Ok(());
     };
-    if ctx.villagers.len() < 8 || ctx.board.cooling("age-buildings", ctx.tick) {
+    if ctx.villagers.len() < 8
+        || ctx.board.cooling("age-buildings", ctx.tick)
+        || crate::play::economy::stewards_govern(ctx)
+    {
         return Ok(());
     }
     for kind in [BuildingKind::LumberCamp, BuildingKind::Mill] {

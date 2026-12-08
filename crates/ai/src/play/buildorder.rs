@@ -258,8 +258,15 @@ pub fn imperial_prerequisite_wood(ctx: &Context<'_>) -> u32 {
 
 pub fn wanted_centers(ctx: &Context<'_>) -> usize {
     let cfg = ctx.config;
+    // Stewards that report full domains ask for another Town Center.
+    let offices = if crate::play::economy::domains_full(ctx) {
+        ctx.count(BuildingKind::TownCenter, true) + 1
+    } else {
+        0
+    };
     (cfg.town_centers as usize)
         .max(1 + ctx.villagers.len() / cfg.expand_workers_per_center as usize)
+        .max(offices)
 }
 
 pub fn villager_target(ctx: &Context<'_>) -> usize {

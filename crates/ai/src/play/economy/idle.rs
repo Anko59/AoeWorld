@@ -1,53 +1,59 @@
 //! Giving work to idle villagers, and what to do when nothing is known to work.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use aoe_sdk::{EntityId, Order, TileCoord};
 
+use super::offices::{self, Care};
 use super::{
     ASSIGN_PAUSE_SECONDS, Done, MAX_ASSIGN_PER_DECISION, counts, nearest_center, send, shares,
     since, unemployed,
 };
 use crate::context::Context;
 use crate::geometry::{clamp_tile, ring_points};
-use crate::view::Unit;
+use crate::view::{Tile, Unit};
 
 /// Put every idle villager to work, a bounded number per decision, the least
 /// served resource first.
 pub fn assign_idle(ctx: &mut Context<'_>) -> Done {
     let mut idle: Vec<(u32, Unit)> = Vec::new();
     let mut builders: Vec<(u32, Unit)> = Vec::new();
-    let mut steward_idle: BTreeMap<u32, (u32, u64)> = BTreeMap::new();
-    let timeout = ctx.config.steward_idle_timeout_seconds * ctx.hz();
-    for v in &ctx.villagers {
-        if ctx.reserved_workers.contains(&v.id) || ctx.busy.contains(&v.id) || !unemployed(v) {
+    let mut walks: Vec<(Unit, Tile)> = Vec::new();
+    let mut domains = offices::domains(ctx);
+    let candidates: Vec<Unit> = ctx
+        .villagers
+        .iter()
+        .filter(|v| {
+            !ctx.reserved_workers.contains(&v.id) && !ctx.busy.contains(&v.id) && unemployed(v)
+        })
+        .cloned()
+        .collect();
+    let waiting: BTreeSet<u32> = candidates.iter().map(|v| v.id).collect();
+    ctx.board.steward_idle.retain(|id, _| waiting.contains(id));
+    for v in candidates {
+        let was_builder = ctx.board.builders.remove(&v.id).is_some();
+        // A Steward's villager, idle or not, is the Steward's to employ.
+        if v.managed_by.is_some() && ctx.config.defer_to_steward {
+            ctx.board.steward_idle.remove(&v.id);
             continue;
         }
-        let was_builder = ctx.board.builders.remove(&v.id).is_some();
-        if let (Some(steward), true) = (v.managed_by, ctx.config.defer_to_steward) {
-            let (previous, since_tick) = ctx
-                .board
-                .steward_idle
-                .get(&v.id)
-                .copied()
-                .unwrap_or((steward, ctx.tick));
-            let first = if previous == steward {
-                since_tick
-            } else {
-                ctx.tick
-            };
-            steward_idle.insert(v.id, (steward, first));
-            if ctx.tick.saturating_sub(first) < timeout {
+        match offices::care(ctx, &mut domains, &v) {
+            Care::Wait => continue,
+            Care::Walk(door) => {
+                walks.push((v, door));
                 continue;
             }
+            Care::Ai => {}
         }
         if was_builder {
-            builders.push((v.id, v.clone()));
+            builders.push((v.id, v));
         } else {
-            idle.push((v.id, v.clone()));
+            idle.push((v.id, v));
         }
     }
+    for (villager, door) in walks {
+        offices::walk_home(ctx, &villager, door)?;
+    }
     idle.extend(builders);
-    ctx.board.steward_idle = steward_idle;
     if idle.is_empty() {
         return Ok(());
     }

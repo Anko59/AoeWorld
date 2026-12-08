@@ -5,7 +5,8 @@ pub use aoe_protocol::{
     Age, AnimalKind, AnimalState as Animal, AnimalTask, BuildingKind, CarriedResource,
     CommandResult, ConstructionState, GameplayBuildingState, GameplayPlayerState,
     GameplayUnitState, GarrisonUnitState, MarketPrices, ProjectileState as Projectile, RallyPoint,
-    RallyTarget, ResourceKind, Stockpile, Tech, TradeResource, UnitKind, UnitTask,
+    RallyTarget, ResourceKind, StewardReport, StewardWait, Stockpile, Tech, TradeResource,
+    UnitKind, UnitTask,
 };
 
 /// A unit the slot can currently see (its own, or a visible foreign one).

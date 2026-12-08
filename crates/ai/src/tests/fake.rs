@@ -135,6 +135,7 @@ pub fn building(id: u32, kind: BuildingKind, tile: Tile) -> Building {
         researching: None,
         queued_technologies: Vec::new(),
         idle: true,
+        steward: None,
     }
 }
 
