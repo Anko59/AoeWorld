@@ -149,9 +149,7 @@ impl GameWorld {
         } else if group.breach.is_some() {
             Err(Refusal::Breach)
         } else {
-            // On the last stretch of its final leg an unwatched group arrives
-            // by placement (B3): steering a stretched file there stranded the
-            // rear of an army in a one-tile forest pass. Another leg steers.
+            // A final leg's last stretch ends by placement (B3); others steer.
             let near_end =
                 group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width);
             let done = self.units[carrier].order.is_none();
@@ -161,9 +159,7 @@ impl GameWorld {
                 } else {
                     near_end && group.path.points.last() == Some(&group.destination)
                 };
-            // A finished route whose members still settle arrives the same
-            // way when its anchor stands at the destination: about 2k members
-            // a tick on the asia-10 replay. One stopped short is refused.
+            // A finished route arrives so too, unless it stopped short.
             if done && !arrive {
                 return Err(Refusal::RouteDone);
             }
@@ -208,11 +204,8 @@ impl GameWorld {
         }
     }
 
-    /// Sets every member of each due riding group on its slot, and drops a
-    /// group a slot refuses from `riding`: it then steers. Each group's
-    /// placement only reads the world, so it is decided on workers against
-    /// the census before any of this tick's placements, then written in
-    /// leader order (10.9 ms a tick on the tick thread before, #978).
+    /// Sets each due riding group on its slots; a refused group leaves
+    /// `riding`. Decided on workers, written in leader order.
     pub(crate) fn place_riding_groups(
         &mut self,
         riding: &mut Vec<EntityId>,
@@ -243,9 +236,8 @@ impl GameWorld {
         riding.retain(|leader| refused.binary_search(leader).is_err());
     }
 
-    /// An attack-mover's landing checked against the census as this tick's
-    /// earlier placements left it: the plan saw it before any of them, and an
-    /// enemy group placed since may stand in its range (review of #1523).
+    /// An attack-mover's landing against the census this tick's earlier
+    /// placements left: an enemy placed since may stand in its range.
     fn landing_meets_enemy(&self, leader: EntityId, moves: &[RideMove]) -> bool {
         let Some(group) = self.formations.get(&leader) else {
             return false;
@@ -392,8 +384,7 @@ impl GameWorld {
         }
     }
 
-    /// Sets every member of `leader`'s group not yet arrived on its final
-    /// slot, arrived and idle; the group then ends as on any arrival. False,
+    /// Sets each unarrived member on its final slot, arrived and idle. False,
     /// with nothing moved, when a slot is refused: the group then steers.
     fn place_arrived_group(&mut self, leader: EntityId, changed: &mut Vec<EntityId>) -> bool {
         let Some(group) = self.formations.get(&leader) else {
@@ -428,9 +419,7 @@ impl GameWorld {
             }
             moves.push((at, index, goal));
         }
-        // The verdict looked round the members where they stand; the final
-        // slots can lie by an enemy the march has not yet met. A group never
-        // lands among enemies: it steers there and fights (review of #1523).
+        // Never land among enemies at the final slots: steer there and fight.
         let player = self.units[self.lookup[&leader]].state.player;
         if self.enemies_near_ride(ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES), player) {
             self.ride_refusals[Refusal::Enemy as usize] += 1;
