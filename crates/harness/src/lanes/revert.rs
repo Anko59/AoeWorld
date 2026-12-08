@@ -145,10 +145,11 @@ pub(crate) fn check(
     ))
 }
 
-/// The report a passing rule check stores in place of a review: grade 10, no
+/// The report a passing rule check gives in place of a review: grade 10, no
 /// reviewer, no round, its summary saying what was checked. Every later step
 /// of `make ship` (description, status, marker, auto-merge) reads it as it
-/// reads a review.
+/// reads a review. It is never stored, so no later ship reuses it: each ship
+/// checks the rule again, and a `dev` turned green meanwhile means a review.
 pub(crate) fn report(
     root: &Path,
     evidence: &crate::ship::evidence::Evidence,
@@ -198,6 +199,5 @@ pub(crate) fn report(
         base_branch: evidence.base_branch.clone(),
         increment: None,
     };
-    report.store(root)?;
     Ok(report)
 }

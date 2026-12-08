@@ -51,6 +51,22 @@ pub(crate) fn run(root: &Path) -> Result<()> {
         }
     };
     let branch = format!("revert/{number}");
+    if git::git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .is_ok()
+    {
+        return Err(format!(
+            "make revert: {branch} exists already; ship it, or delete it and run again"
+        ));
+    }
+    let previous = git::git(root, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     git::git(
         root,
         &[
@@ -61,7 +77,16 @@ pub(crate) fn run(root: &Path) -> Result<()> {
             "refs/remotes/origin/dev",
         ],
     )?;
-    git::git(root, &["revert", "--no-edit", &sha])?;
+    if let Err(error) = git::git(root, &["revert", "--no-edit", &sha]) {
+        // A conflict: undo everything, so the checkout is as it was and a
+        // later run starts clean. A conflicting revert is no exact inverse.
+        let _ = git::git(root, &["revert", "--abort"]);
+        let _ = git::git(root, &["switch", "--quiet", &previous]);
+        let _ = git::git(root, &["branch", "--delete", "--force", &branch]);
+        return Err(format!(
+            "make revert: #{number} does not revert cleanly on dev ({error}); nothing was left behind. Write the fix by hand: it gets the normal review"
+        ));
+    }
     let directory = root.join(".cache/revert");
     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let message_file = directory.join(format!("{number}.message"));

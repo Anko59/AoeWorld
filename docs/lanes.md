@@ -38,7 +38,8 @@ make ship SHIP_TITLE='Revert #1363' SHIP_BODY=.cache/revert/1363.md
 
 `make revert` writes the revert of the merge commit of pull request N on a
 new branch `revert/N`, its message ending with `Reverts: #N`, and the
-description `make ship` takes; it publishes nothing. `make ship` then checks,
+description `make ship` takes; it publishes nothing. A revert that conflicts
+is undone whole (branch deleted, checkout as before): it is no exact inverse. `make ship` then checks,
 with no model, that the change is the revert lane's (`lanes/revert.rs`):
 
 - the branch is `revert/N` and N is a pull request merged into `dev`;
@@ -48,8 +49,9 @@ with no model, that the change is the revert lane's (`lanes/revert.rs`):
   run) failed, and N's merge commit landed after the last green run. The state
   comes from the Actions API, never from issue #1141, which any session can edit.
 
-When all hold, the rule check answers the review: it is stored as a report
-with grade 10, no reviewer and no round, whose summary says what was checked;
+When all hold, the rule check answers the review: a report with grade 10,
+no reviewer and no round, whose summary says what was checked. It is never
+stored, so no later ship reuses it: every ship checks the rule again;
 `harness/review` carries that summary and auto-merge is armed as after a
 review. When any fails, `make ship` says which and the change gets the normal
 review, never a refusal. The owner's word cannot be checked (sessions act as
@@ -59,8 +61,8 @@ review.
 ## What a lane changes
 
 Apart from the revert lane, nothing yet: every lane keeps the review floors of `gates/review.json` and
-the CI selection of [CI selection](ci-selection.md). The lanes that check a
-rule in place of a model review (revert, bot bump, quarantine) and the
+the CI selection of [CI selection](ci-selection.md). The other lanes that
+check a rule in place of a model review (bot bump, quarantine) and the
 lighter reviews of follow-ups and small fixes come with their own pull
 requests, each at the high review tier. Two rules will hold for all of them:
 size never lowers review below what the touched paths need, and every lane
@@ -69,7 +71,7 @@ protection requires.
 
 ## Limits
 
-- A lane is picked from paths only; the issue a change closes (follow-up,
-  small fix, planned story) is not read yet.
+- Apart from the revert lane, a lane is picked from paths only; the issue a
+  change closes (follow-up, small fix, planned story) is not read yet.
 - `manifest_names` matches file names: a crate's `Cargo.toml` that changes
   features rather than versions is still an `agent-bump` by its paths.

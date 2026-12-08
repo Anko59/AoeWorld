@@ -168,3 +168,44 @@ fn the_revert_commit_and_description_name_the_pull_request() {
     assert!(body.starts_with("<!-- level: high -->\n## Why\n"));
     assert!(body.contains("## What\n") && body.contains("## For AI\n"));
 }
+
+#[test]
+fn the_whole_rule_holds_only_for_an_exact_revert_branch_of_a_red_dev() {
+    let repo = repo();
+    let root = repo.dir.path();
+    git(root, &["switch", "--quiet", "-c", "revert/7", &repo.later]);
+    git(root, &["revert", "--no-edit", &repo.pr]);
+    let head = git(root, &["rev-parse", "HEAD"]);
+    let (pr, later, green) = (repo.pr.clone(), repo.later.clone(), repo.green.clone());
+    let api = move |args: &[&str]| -> revert::Result<Value> {
+        Ok(if args[0] == "pr" {
+            assert_eq!(args[2], "7");
+            json!({"state": "MERGED", "baseRefName": "dev", "title": "T", "mergeCommit": {"oid": pr}})
+        } else {
+            runs(&[
+                ("push", "failure", later.as_str()),
+                ("push", "success", green.as_str()),
+            ])
+        })
+    };
+    let checked = revert::check(root, &api, "o/r", "revert/7", &repo.later, &head).unwrap();
+    assert!(checked.starts_with("exact revert of #7 ("), "{checked}");
+    assert!(checked.contains("dev is red"), "{checked}");
+    // Another branch name, or another number, is not this rule.
+    assert!(revert::check(root, &api, "o/r", "fix/7", &repo.later, &head).is_err());
+    // A green dev: no rule, whatever the diff.
+    let pr = repo.pr.clone();
+    let later = repo.later.clone();
+    let green_now = move |args: &[&str]| -> revert::Result<Value> {
+        Ok(if args[0] == "pr" {
+            json!({"state": "MERGED", "baseRefName": "dev", "title": "T", "mergeCommit": {"oid": pr}})
+        } else {
+            runs(&[("push", "success", later.as_str())])
+        })
+    };
+    assert!(
+        revert::check(root, &green_now, "o/r", "revert/7", &repo.later, &head)
+            .unwrap_err()
+            .contains("not red")
+    );
+}
