@@ -52,6 +52,38 @@ under a story In progress first, then Priority (P0 first; the `priority:`
 labels stand in until an issue has the field, unprioritised work between P2 and
 P3), then the oldest.
 
+## Filing
+
+`make issue` (docs/issues.md) takes two more optional header lines after the
+title: `type: Goal|Story|Task|Bug` and `parent: #N`. Before anything is opened
+it checks, in one query, that the type exists and that the parent exists and
+fits the tree: a Task or Bug (or an issue with no type) hangs under a Story or
+a Goal, a Story under a Goal, a Goal under nothing. Once the issue is open it
+sets the type and makes it a sub-issue of the parent. Running the same
+document again finds the open issue, comments on it and places it again, so a
+placement that failed after the issue opened is redone.
+
+```sh
+printf 'Breach rule for blocking buildings\nlabels: area:combat\ntype: Task\nparent: #1600\n\nWhat and why.\n' | make issue
+```
+
+## Take
+
+`make take ISSUE=N` (main session) starts task N: it assigns the issue to the account `gh`
+uses, sets its status In progress and prints the branch to work on,
+`task/N-<a few words of the title>`. It refuses, and changes nothing, when the
+issue is a Goal or Story, is blocked by an open issue, is assigned, or is
+already In progress, In review or Done. Two sessions taking it at the same
+moment both assign; each reads the assignees again, and one that is not alone
+undoes its assignment and refuses before the status moves.
+
+## Ship
+
+`make ship SHIP_ISSUE=N` ends the description with `Closes #N`, so GitHub
+closes the issue when the pull request merges and moves its status, and puts
+`Issue: #N` in the merge commit's trailers. A game change without an issue is
+not refused yet; that waits for the roadmap's move onto the tree.
+
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.

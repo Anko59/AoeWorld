@@ -254,3 +254,11 @@ export PLANNING_APPLY
 .PHONY: planning-setup
 planning-setup: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' planning-setup
+
+# Start a task of the planning tree: make take ISSUE=<n> assigns it to the caller, sets it In
+# progress and prints its branch (docs/planning.md#take). ISSUE reaches the harness as TAKE_ISSUE.
+override TAKE_ISSUE := $(or $(ISSUE),$(TAKE_ISSUE))
+export TAKE_ISSUE
+.PHONY: take
+take: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take

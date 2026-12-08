@@ -426,6 +426,7 @@ pub(crate) fn ship_with(
             let mut options = options.clone();
             if let (Some(report), Some(body_text)) = (&review, body_text.as_deref()) {
                 let path = github::description(root, &evidence, &options, report, body_text)?;
+                postpush::delivery::close_issue(&path, contributor.as_ref())?;
                 options.body_file = Some(path);
             }
             let url = github::pull_request(root, &evidence, &options)?;
@@ -469,3 +470,5 @@ pub(crate) fn ship_with(
 pub(crate) use github::account::gh as gh_command;
 pub(crate) use github::gh;
 pub(crate) use postpush::delivery::Contributor;
+#[cfg(test)]
+pub(crate) use postpush::delivery::close_issue;

@@ -271,3 +271,22 @@ impl Delivery {
             .and_then(|json| serde_json::from_str(json).ok())
     }
 }
+
+/// The line that links the pull request to the issue it is for
+/// (`SHIP_ISSUE`), so GitHub closes the issue when the pull request merges and
+/// moves its status (docs/planning.md#ship).
+pub(crate) fn closing_line(contributor: Option<&Contributor>) -> Option<String> {
+    contributor?.issue.map(|n| format!("Closes #{n}"))
+}
+
+/// Appends [`closing_line`] to the rendered description at `path`, once.
+pub(crate) fn close_issue(path: &Path, contributor: Option<&Contributor>) -> std::io::Result<()> {
+    let Some(line) = closing_line(contributor) else {
+        return Ok(());
+    };
+    let text = std::fs::read_to_string(path)?;
+    if text.lines().any(|l| l.trim() == line) {
+        return Ok(());
+    }
+    std::fs::write(path, format!("{}\n\n{line}\n", text.trim_end()))
+}

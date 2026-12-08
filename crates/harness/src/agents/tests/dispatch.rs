@@ -110,6 +110,7 @@ fn level_floor_is_read_only_for_every_role_and_level_stats_is_main_only() {
         "make revert PR=1363",
         "make bump-sweep",
         "make planning-setup",
+        "make take ISSUE=1601",
     ] {
         allowed(&fixture, Role::Main, target);
         for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
