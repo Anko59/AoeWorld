@@ -20,6 +20,7 @@ impl GameWorld {
         if building.kind == BuildingKind::Dock {
             self.forget_navy_holder(id);
         }
+        self.trip_dropoffs_changed(building.player, building.kind);
         self.combat.records.retire(
             (id, building.player),
             building.hp == 0,

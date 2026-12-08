@@ -166,6 +166,7 @@ impl GameWorld {
         let bucket = self.economy.dropoffs.entry((player, kind)).or_default();
         let at = bucket.binary_search(&id).unwrap_or_else(|at| at);
         bucket.insert(at, id);
+        self.trip_dropoffs_changed(player, kind);
         self.refresh_population_cap(player);
         self.index_new_building(id, player, footprint);
         self.steward_building_added(id, player, kind, footprint);

@@ -267,6 +267,8 @@ impl crate::GameWorld {
         let bucket = self.economy.dropoffs.entry((player, to)).or_default();
         bucket.extend(ids);
         bucket.sort_unstable();
+        self.trip_dropoffs_changed(player, from);
+        self.trip_dropoffs_changed(player, to);
     }
 
     pub(super) fn refresh_building_hp(&mut self, player: aoe_core::PlayerId) {

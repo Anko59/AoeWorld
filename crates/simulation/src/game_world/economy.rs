@@ -11,6 +11,7 @@ pub use construction::ConstructionWork;
 mod demo;
 pub use demo::{BehaviourScene, LateGameSeat, LateGameSeeded};
 mod dropoff;
+pub(crate) use dropoff::TripSite;
 mod farm;
 pub(crate) use farm::FarmProgress;
 #[path = "economy/fishing/mod.rs"]

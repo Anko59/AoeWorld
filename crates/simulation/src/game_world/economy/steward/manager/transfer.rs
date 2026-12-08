@@ -130,6 +130,16 @@ impl GameWorld {
             }
             self.economy.stewards.office_transfers.remove(&id);
             let Some(index) = index.filter(|_| !gone) else {
+                // Let go with no order and no transfer: it stands idle, not
+                // walking (#1525 review).
+                if let Some(i) = index
+                    && self.units[i].state.hp > 0
+                    && self.units[i].order.is_none()
+                    && self.units[i].state.task == crate::UnitTask::Moving
+                {
+                    self.units[i].state.task = crate::UnitTask::Idle;
+                    changed.push(id);
+                }
                 continue;
             };
             if seen || !self.office_set_down(index, to) {

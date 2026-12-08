@@ -120,6 +120,8 @@ pub(crate) struct Economy {
     /// Unwatched gatherers walk their trips instead of banking them
     /// (`gathering::remote`): the replay oracle's switch, off by default.
     pub(crate) no_trips: bool,
+    /// Trip drop-offs proved per work site (`dropoff::TripDropoffs`).
+    pub(crate) trip_dropoffs: super::dropoff::TripDropoffs,
     /// How much longer than the straight line gatherers' walks take in this
     /// game (`gathering::remote::WalkPace`): office mode times trips by it.
     pub(crate) walk_pace: super::gathering::WalkPace,

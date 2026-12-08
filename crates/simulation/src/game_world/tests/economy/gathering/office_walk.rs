@@ -210,3 +210,38 @@ fn watched_walks_time_the_pace_of_unwatched_trips() {
         "pace {pace} thousandths"
     );
 }
+
+/// A work site's trip drop-off is proved once and kept (issue 1524 W2,
+/// rule 3) until the player's drop-offs change: a Lumber Camp built by the
+/// forest makes it ask again, and the new answer is the camp.
+#[test]
+fn a_sites_trip_dropoff_is_kept_until_a_dropoff_is_built() {
+    use crate::game_world::economy::TripSite;
+    let (mut w, ids) = camp_world(16, false);
+    advance(&mut w, 50);
+    let player = PlayerId(0);
+    let site = TripSite::Land((w.gather_tile(ids[0]).unwrap(), ResourceKind::Wood, false));
+    let town = w
+        .buildings()
+        .find(|b| b.kind == BuildingKind::TownCenter)
+        .unwrap()
+        .id;
+    assert_eq!(w.economy.trip_dropoffs.get(player, site), Some(Some(town)));
+    let camp = w
+        .insert_building(
+            player,
+            BuildingKind::LumberCamp,
+            aoe_core::TileRect::from_xywh(TOWN.x + 15, TOWN.y - 14, 2, 2),
+            true,
+        )
+        .unwrap();
+    assert_eq!(w.economy.trip_dropoffs.get(player, site), None);
+    // A villager sent to the same tree asks again and is answered the camp.
+    w.issue_stop(player, ids[0]).unwrap();
+    let tree = w.gather_target(ids[1]).unwrap();
+    advance(&mut w, 2);
+    let _ = w.issue_gather(player, ids[0], tree);
+    advance(&mut w, 2);
+    let site = TripSite::Land((w.gather_tile(ids[0]).unwrap(), ResourceKind::Wood, false));
+    assert_eq!(w.economy.trip_dropoffs.get(player, site), Some(Some(camp)));
+}
