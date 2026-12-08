@@ -186,3 +186,28 @@ fn a_bump_already_mergeable_is_merged_at_once_still_pinned_to_its_head() {
     let refuse = |_: &[&str]| -> crate::lanes::bump::Result<Value> { Err("HTTP 403".into()) };
     assert!(crate::lanes::bump::run_call(&refuse, &call).is_err());
 }
+
+#[test]
+fn the_sweep_reads_at_most_forty_pull_requests_under_githubs_node_limit() {
+    // Each pull request may hold 100 commits of 100 authors: GitHub refuses a
+    // query that could reach more than 500,000 nodes (run 48147066424 asked 100).
+    let limit: u64 = crate::lanes::bump::LIMIT.parse().unwrap();
+    assert!(limit * 100 * 100 <= 500_000);
+    let seen = std::cell::RefCell::new(Vec::new());
+    let gh = |args: &[&str]| -> crate::lanes::bump::Result<Value> {
+        seen.borrow_mut().push(args.join(" "));
+        Ok(json!([pull("patch", &["Cargo.lock"])]))
+    };
+    crate::lanes::bump::sweep(&rules(), "o/r", &gh).unwrap();
+    let seen = seen.into_inner();
+    assert!(
+        seen[0].starts_with("pr list") && seen[0].contains("--limit 40"),
+        "{}",
+        seen[0]
+    );
+    assert_eq!(
+        seen.len(),
+        3,
+        "the list, the status and the merge: {seen:?}"
+    );
+}
