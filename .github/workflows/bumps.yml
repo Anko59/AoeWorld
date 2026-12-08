@@ -1,0 +1,39 @@
+name: AoeWorld bumps
+
+# The bot-bump lane (docs/lanes.md#bot-bump). Once an hour `make bump-sweep` checks every open
+# Dependabot pull request into dev with a fixed rule (manifests and lock files only, patch or minor
+# updates, every commit the bot's) and posts `harness/review` and arms auto-merge pinned to the checked
+# commit; CI's `required` check still gates the merge. The workflow file and the harness come from
+# `dev` (`schedule` runs the default branch's file); no pull request event starts it and no code of a
+# pull request runs: the sweep reads pull requests through the API only.
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bumps
+  cancel-in-progress: false
+
+jobs:
+  bumps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      # Auto-merge needs contents and pull requests; harness/review is a commit status.
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: ./.github/actions/docker-setup
+      - run: make tools
+      - run: make bump-sweep
+        env:
+          GH_TOKEN: ${{ github.token }}

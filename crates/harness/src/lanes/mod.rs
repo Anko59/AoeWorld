@@ -10,6 +10,7 @@
 use serde::Deserialize;
 use std::path::Path;
 
+pub(crate) mod bump;
 pub(crate) mod revert;
 pub(crate) mod start;
 #[cfg(test)]
@@ -318,4 +319,17 @@ pub(crate) fn for_ship(
         revert,
         contributor: with_lane(contributor, &lane),
     }
+}
+
+/// `make bump-sweep` (docs/lanes.md#bot-bump): the rules of `origin/dev` and
+/// `gh` with the selected account.
+pub(crate) fn sweep(root: &Path) -> Result<(), String> {
+    let rules = Rules::load(root)?;
+    let repository = crate::ship::git::origin_repository(root).map_err(|e| e.to_string())?;
+    let gh = |args: &[&str]| -> Result<serde_json::Value, String> {
+        let text = crate::ship::gh(root, args).map_err(|e| e.to_string())?;
+        // `pr comment` and `pr merge` print text, not JSON.
+        Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null))
+    };
+    bump::sweep(&rules, &repository, &gh)
 }

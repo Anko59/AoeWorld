@@ -106,6 +106,8 @@ enum Command {
     CiReport,
     /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
     Revert,
+    /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).
+    BumpSweep,
     /// The public site: `build` its pages from the `site-data` history, `backfill` that history (docs/site.md).
     Site {
         #[command(subcommand)]
