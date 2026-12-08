@@ -293,6 +293,24 @@ fn the_collector_runs_devs_code_one_run_at_a_time_and_never_for_a_pull_request()
     ] {
         assert!(!workflow.contains(forbidden), "{forbidden}");
     }
+    // Both jobs build dev's code; Pages rights belong to the job that only reads contents.
+    assert_eq!(workflow.matches("ref: dev").count(), 2);
+    let pages = workflow.split("\n  pages:").nth(1).unwrap();
+    assert!(pages.contains("pages: write") && pages.contains("contents: read"));
+    assert!(
+        !workflow
+            .split("\n  pages:")
+            .next()
+            .unwrap()
+            .contains("pages: write")
+    );
+    for line in workflow.lines().filter(|l| l.contains("uses: actions/")) {
+        let pin = line.rsplit('@').next().unwrap_or("");
+        assert!(
+            pin.len() == 40 && pin.chars().all(|c| c.is_ascii_hexdigit()),
+            "{line}"
+        );
+    }
 }
 
 #[test]
