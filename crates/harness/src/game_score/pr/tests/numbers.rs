@@ -77,6 +77,10 @@ fn exposed() -> Vec<String> {
         .group_ride_refusals()
         .map(|(reason, count)| (reason.to_owned(), count))
         .collect();
+    service.ai_commands = crate::game_score::windows::commands::KINDS
+        .iter()
+        .map(|kind| ((*kind).to_owned(), 0))
+        .collect();
     service
         .planning
         .failed_search_work_by_caller

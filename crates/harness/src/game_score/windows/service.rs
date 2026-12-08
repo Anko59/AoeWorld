@@ -237,6 +237,9 @@ pub(in crate::game_score) struct Service {
     pub held_group_clashes: u64,
     #[serde(default)]
     pub group_ride_refusals: BTreeMap<String, u64>,
+    /// The Rust AI's applied commands by kind (`commands::KINDS`), from the order log.
+    #[serde(default)]
+    pub ai_commands: BTreeMap<String, u64>,
     pub management: Management,
     pub fights: Fights,
     pub diplomacy_messages: u64,
@@ -387,6 +390,7 @@ pub(in crate::game_score) fn service(
         bytes_per_tick: row.viewer_bytes / (rows.len() as u64).max(1),
     });
     Ok(Service {
+        ai_commands: BTreeMap::new(),
         necks: neck_numbers(rows, last),
         viewer,
         choke,

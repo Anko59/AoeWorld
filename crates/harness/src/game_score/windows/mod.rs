@@ -1,5 +1,6 @@
 //! From what the observer kept to the numbers of a scenario: one report per
 //! window the scenario names, and one per game minute (`series`).
+pub(super) mod commands;
 mod cost;
 mod service;
 mod size;
