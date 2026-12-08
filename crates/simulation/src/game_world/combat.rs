@@ -169,6 +169,9 @@ pub(crate) struct Combat {
     /// Prefetched searches the attacker loop used since the world began.
     #[cfg(test)]
     pub(crate) prefetch_used: u64,
+    /// Move orders attackers issued to reach their targets since the world began.
+    #[cfg(test)]
+    pub(crate) repaths: u64,
 }
 
 impl Combat {

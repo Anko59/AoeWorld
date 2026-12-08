@@ -173,6 +173,19 @@ fn a_large_melee_takes_most_position_searches_from_the_prefetch() {
         used * 100 >= searches * 55,
         "{used} of {searches} searches came from the prefetch"
     );
+    // Spare spots answer a taken spot without more move orders: with them,
+    // without them and without the in-reach prefetch this melee issued
+    // 7,457, 7,387 and 7,515 approach orders for 409, 410 and 407 deaths.
+    let dead = sides
+        .iter()
+        .flatten()
+        .filter(|&&id| world.unit(id).is_none_or(|u| u.hp == 0))
+        .count() as u64;
+    assert!(
+        world.combat.repaths <= dead * 20,
+        "{} approach orders for {dead} deaths",
+        world.combat.repaths
+    );
 }
 
 /// A closed pocket round an archer, too small for a target outside to be
