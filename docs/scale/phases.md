@@ -54,10 +54,10 @@ offices 0.07M.
 
 ## Where it runs
 
-Not on every pull request: a build with line tables misses the compile cache,
-and Valgrind replays a stage for about 6 (early), 13 (middle) and over 56 (late,
-133k units, 12-07) minutes per side. A stage is counted by phase when it is asked for (#1109
-step 12b):
+Every pull request counts instructions on all three stages (#1109 step 12c); the
+phases need a build with line tables, which misses the compile cache, so a stage
+is counted by phase only when it is asked for (#1109 step 12b). Valgrind replays a
+stage in about 6 (early), 13 (middle) and 35 (late, 137k units, 12-08) minutes per side:
 
 - **On a pull request**, by one line of its description, for instance
   `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
