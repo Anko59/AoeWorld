@@ -25,7 +25,7 @@ nothing from the network, follow the light or dark theme and read at 400 px.
 | Browser | the client bundle and the browser counters on `dev` |
 | CI health | how pushes to `dev` ended, minutes per run and per job |
 | Delivery | pull requests merged per day, hours from opening to merge, by lane, review grades, rounds and reships |
-| Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts |
+| Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts; the share of merges whose trailer says `Agent-Model: unknown` |
 
 "Like for like" is the change inside each stretch of one place, multiplied
 over the stretches: a new place is a different game, so a change across a

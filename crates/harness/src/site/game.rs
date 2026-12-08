@@ -82,10 +82,24 @@ pub(crate) fn places(pool: &str) -> BTreeMap<String, String> {
             let name = PLACE_NAMES
                 .iter()
                 .find(|(known, _)| *known == id)
-                .map_or(id, |(_, name)| name);
-            Some((hash.get(..8)?.to_owned(), name.to_owned()))
+                .map_or_else(|| display(id), |(_, name)| (*name).to_owned());
+            Some((hash.get(..8)?.to_owned(), name))
         })
         .collect()
+}
+
+/// A place's name for people: `meseta` is `Meseta`, `po-valley` is `Po Valley`.
+pub(crate) fn display(id: &str) -> String {
+    id.split('-')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(crate) fn group_of(path: &str, kind: Option<&str>) -> &'static str {
@@ -173,12 +187,16 @@ pub(crate) fn stretches(
                 )
                 .map(|v| v as u64)
             });
-            let place = mine
-                .iter()
-                .map(|r| text(r, "place"))
-                .find(|p| !p.is_empty() && *p != map)
-                .map(str::to_owned)
-                .or_else(|| names.get(map).cloned())
+            // The pool's name first; a stored id (`meseta`) is shown capitalised.
+            let place = names
+                .get(map)
+                .cloned()
+                .or_else(|| {
+                    mine.iter()
+                        .map(|r| text(r, "place"))
+                        .find(|p| !p.is_empty() && *p != map)
+                        .map(display)
+                })
                 .unwrap_or_else(|| map.clone());
             Stretch {
                 list: index + 1,

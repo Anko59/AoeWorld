@@ -60,7 +60,15 @@ impl Contributor {
         Ok(Self {
             session: clean(&session),
             runtime: clean(&runtime),
-            model: clean(&get("SHIP_MODEL").unwrap_or_else(|| "unknown".into())),
+            model: clean(
+                &get("SHIP_MODEL")
+                    .or_else(|| {
+                        let projects = get("AOE_CLAUDE_PROJECTS")?;
+                        (runtime == "claude").then_some(())?;
+                        model_from_transcript(Path::new(&projects), &session)
+                    })
+                    .unwrap_or_else(|| "unknown".into()),
+            ),
             issue,
             lane: "standard".into(),
         })
@@ -79,6 +87,40 @@ impl Contributor {
         }
         out
     }
+}
+
+/// The model of a Claude Code session, from its own transcript: the newest
+/// `<projects>/<folder>/<session>.jsonl` (`colima.sh` names the folder of the
+/// Mac's transcripts in `AOE_CLAUDE_PROJECTS`), whose last entry naming a model
+/// says which one answered last. Only the last 1 MiB is read.
+pub(crate) fn model_from_transcript(projects: &Path, session: &str) -> Option<String> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    if session.is_empty() || !session.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return None;
+    }
+    let newest = std::fs::read_dir(projects)
+        .ok()?
+        .flatten()
+        .map(|folder| folder.path().join(format!("{session}.jsonl")))
+        .filter_map(|file| Some((std::fs::metadata(&file).ok()?.modified().ok()?, file)))
+        .max()?
+        .1;
+    let mut handle = std::fs::File::open(newest).ok()?;
+    let length = handle.metadata().ok()?.len();
+    handle
+        .seek(SeekFrom::Start(length.saturating_sub(1 << 20)))
+        .ok()?;
+    let mut tail = Vec::new();
+    handle.read_to_end(&mut tail).ok()?;
+    let text = String::from_utf8_lossy(&tail);
+    let at = text.rfind("\"model\":\"")? + "\"model\":\"".len();
+    let model: String = text[at..].chars().take_while(|c| *c != '"').collect();
+    let plain = !model.is_empty()
+        && model.len() <= 100
+        && model
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-._[]".contains(c));
+    plain.then_some(model)
 }
 
 /// A trailer value: one line of at most 100 printable characters.

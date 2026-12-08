@@ -46,8 +46,10 @@ messages as GitHub writes them (one commit: its body; several: `* ` items), then
 the trailers `Agent-Session`, `Agent-Runtime`, `Agent-Model`, `Lane` and, with
 `SHIP_ISSUE=N`, `Issue: #N`. The runtime and session come from the runtime's own
 markers: `CLAUDECODE` with `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, and
-`PI_CODING_AGENT` (pi names no session). No runtime names its model, so
-`SHIP_MODEL` gives it; `SHIP_AGENT` and `SHIP_SESSION` override the others (a
+`PI_CODING_AGENT` (pi names no session). No runtime puts its model in the environment: `SHIP_MODEL` gives it, and when it is unset a Claude Code
+session's model is read from its own transcript (the newest `<session>.jsonl` under the Mac's
+`~/.claude/projects`, which `colima.sh` names in `AOE_CLAUDE_PROJECTS`; only the last 1 MiB is read);
+a model still unknown makes `make ship` print a warning; `SHIP_AGENT` and `SHIP_SESSION` override the others (a
 human ships with `SHIP_AGENT=human`). A missing value reads `unknown`. `Lane` is
 `standard` until the lane classifier exists. A bad `SHIP_ISSUE` stops the ship
 before anything runs.

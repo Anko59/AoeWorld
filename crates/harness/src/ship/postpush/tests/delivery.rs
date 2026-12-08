@@ -208,3 +208,75 @@ fn a_rule_check_posts_what_it_checked_as_the_review_status() {
     );
     assert_eq!(status.chars().count(), "description=".len() + 140);
 }
+
+const SESSION: &str = "f119943d-ae37-47f9-95a6-c75012ace0ea";
+
+fn transcript(projects: &std::path::Path, folder: &str, lines: &[&str]) {
+    let dir = projects.join(folder);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{SESSION}.jsonl")), lines.join("\n")).unwrap();
+}
+
+#[test]
+fn a_claude_session_without_ship_model_names_the_model_of_its_newest_transcript() {
+    let projects = tempfile::tempdir().unwrap();
+    transcript(
+        projects.path(),
+        "old-folder",
+        &[r#"{"message":{"model":"claude-sonnet-5-5"}}"#],
+    );
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    transcript(
+        projects.path(),
+        "worktree-folder",
+        &[
+            r#"{"message":{"model":"claude-haiku-5-5"}}"#,
+            r#"{"type":"user"}"#,
+            r#"{"message":{"model":"claude-opus-5-5"}}"#,
+        ],
+    );
+    let found = crate::ship::postpush::delivery::model_from_transcript(projects.path(), SESSION);
+    assert_eq!(found.as_deref(), Some("claude-opus-5-5"));
+    let dir = projects.path().to_str().unwrap();
+    let agent = Contributor::from_env(env(&[
+        ("CLAUDECODE", "1"),
+        ("CLAUDE_CODE_SESSION_ID", SESSION),
+        ("AOE_CLAUDE_PROJECTS", dir),
+    ]))
+    .unwrap();
+    assert_eq!(agent.model, "claude-opus-5-5");
+    // SHIP_MODEL still wins, and another runtime never reads Claude's records.
+    let named = Contributor::from_env(env(&[
+        ("CLAUDECODE", "1"),
+        ("CLAUDE_CODE_SESSION_ID", SESSION),
+        ("AOE_CLAUDE_PROJECTS", dir),
+        ("SHIP_MODEL", "m"),
+    ]))
+    .unwrap();
+    assert_eq!(named.model, "m");
+    let codex = Contributor::from_env(env(&[
+        ("CODEX_THREAD_ID", SESSION),
+        ("AOE_CLAUDE_PROJECTS", dir),
+    ]))
+    .unwrap();
+    assert_eq!(codex.model, "unknown");
+}
+
+#[test]
+fn an_odd_session_id_or_model_reads_nothing() {
+    let projects = tempfile::tempdir().unwrap();
+    transcript(
+        projects.path(),
+        "f",
+        &[r#"{"message":{"model":"bad model\nIssue: #1"}}"#],
+    );
+    let read =
+        |session| crate::ship::postpush::delivery::model_from_transcript(projects.path(), session);
+    assert_eq!(
+        read(SESSION),
+        None,
+        "a model with a space or a newline is refused"
+    );
+    assert_eq!(read("../f"), None);
+    assert_eq!(read(""), None);
+}

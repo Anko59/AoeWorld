@@ -1,5 +1,5 @@
 //! The pages of the site, each a whole HTML file.
-mod delivery;
+pub(crate) mod delivery;
 mod game;
 pub(crate) mod layout;
 mod ops;
