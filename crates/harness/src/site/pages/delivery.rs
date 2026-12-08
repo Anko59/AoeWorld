@@ -1,7 +1,7 @@
 //! Delivery (pull requests merged into dev) and contributors (who merged them).
 //! A pull request row holds what GitHub says of it and what `make ship`
 //! recorded: the delivery line of its review marker and the trailers of its
-//! merge commit (docs/post-push.md#delivery-data).
+//! merge commit (docs/post-push.md, written by #1545).
 use super::layout::{Point, chart, section, show, table};
 use crate::ci_report::{chart::Axis, format::escape};
 use crate::site::{
@@ -14,6 +14,11 @@ use std::collections::BTreeMap;
 fn hours(row: &Row) -> Option<f64> {
     let at = |field| crate::perf_comment::epoch_seconds(text(row, field));
     Some((at("merged_at")? - at("created_at")?) as f64 / 3600.0)
+}
+
+/// The mean of the values present; `None` when no pull request recorded any.
+fn mean(values: &[f64]) -> Option<f64> {
+    (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
 }
 
 fn median(mut values: Vec<f64>) -> Option<f64> {
@@ -91,7 +96,9 @@ pub(crate) fn delivery(site: &Site) -> String {
             vec![("hours".into(), time)],
         ),
     );
-    let mut lanes: BTreeMap<String, (u32, Vec<f64>, f64, f64)> = BTreeMap::new();
+    // Merged, hours to merge, and the rounds and reships of those with delivery data.
+    type Lane = (u32, Vec<f64>, Vec<f64>, Vec<f64>);
+    let mut lanes: BTreeMap<String, Lane> = BTreeMap::new();
     for row in pulls {
         let lane = match text(row, "lane") {
             "" => "not recorded".to_owned(),
@@ -100,8 +107,8 @@ pub(crate) fn delivery(site: &Site) -> String {
         let entry = lanes.entry(lane).or_default();
         entry.0 += 1;
         entry.1.extend(hours(row));
-        entry.2 += number(row, "rounds").unwrap_or(0.0);
-        entry.3 += number(row, "reships").unwrap_or(0.0);
+        entry.2.extend(number(row, "rounds"));
+        entry.3.extend(number(row, "reships"));
     }
     let lane_rows: Vec<Vec<String>> = lanes
         .into_iter()
@@ -110,8 +117,8 @@ pub(crate) fn delivery(site: &Site) -> String {
                 escape(&lane),
                 count.to_string(),
                 median(h).map_or("—".into(), |h| format!("{h:.1}")),
-                format!("{:.1}", rounds / f64::from(count)),
-                format!("{:.2}", reships / f64::from(count)),
+                mean(&rounds).map_or("—".into(), |m| format!("{m:.1}")),
+                mean(&reships).map_or("—".into(), |m| format!("{m:.2}")),
             ]
         })
         .collect();
@@ -213,7 +220,7 @@ pub(crate) fn contributors(site: &Site) -> String {
             )
         })
         .collect();
-    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.sort_by_key(|row| std::cmp::Reverse(row.0));
     format!(
         r#"<p class="note">Each agent session, by runtime and model, from the trailers make ship writes into every merge commit since step 0 of #1544; the two humans by their GitHub account. Pull requests merged before the trailers existed are counted under their GitHub author.</p>{}"#,
         table(

@@ -203,6 +203,12 @@ pub(crate) fn stretches(
         .collect()
 }
 
+/// How many times the game moved to another map, rows in time order.
+pub(crate) fn moves(rows: &[Row]) -> usize {
+    let lists: Vec<Option<f64>> = rows.iter().map(|r| number(r, "list")).collect();
+    lists.windows(2).filter(|pair| pair[0] != pair[1]).count()
+}
+
 /// The latest value and like-for-like change of one metric on one stage.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Change {
@@ -267,11 +273,8 @@ pub(crate) fn change(rows: &[Row], stage: &str, path: &str) -> Option<Change> {
         .copied()
         .unwrap_or(100.0);
     Some(Change {
-        latest: if share {
-            (last.1).round() / 10.0
-        } else {
-            last.1
-        },
+        // The raw value: `show` prints a per-mille row as a percent.
+        latest: last.1,
         latest_sha: last.2.to_owned(),
         points: points.len(),
         change: sound.then(|| ((final_index - 100.0) * 10.0).round() / 10.0),

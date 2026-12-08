@@ -72,7 +72,7 @@ pub(crate) fn cost(site: &Site) -> String {
         let inner = format!(
             "{}{}",
             chart(
-                &format!("cost-{stage}"),
+                &format!("cost-chart-{stage}"),
                 "all parts",
                 Axis::Count,
                 vec![("millions of instructions per tick".into(), all)]

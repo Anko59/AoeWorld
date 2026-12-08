@@ -22,18 +22,23 @@ fn lede(site: &Site) -> String {
     shas.dedup();
     let late = rows
         .iter()
-        .filter(|r| text(r, "stage") == "late" && number(r, "size.units").is_some())
-        .next_back();
+        .rfind(|r| text(r, "stage") == "late" && number(r, "size.units").is_some());
     let units = late.and_then(|r| number(r, "size.units"));
     let unwatched = late
         .and_then(|r| Some(number(r, "size.units_as_groups")? / units? * 100.0))
         .map_or("—".to_owned(), |p| format!("{p:.0}"));
-    let place = site.stretches.last().map_or("—", |s| s.place.as_str());
+    // The place of the newest game: a return to an earlier map is a move too.
+    let place = site
+        .stage_rows
+        .last()
+        .and_then(|r| number(r, "list"))
+        .and_then(|list| site.stretches.get((list as usize).checked_sub(1)?))
+        .map_or("—", |s| s.place.as_str());
     format!(
         r#"<p class="lede">Since <b>{}</b>, CI has measured <b>{}</b> commits of <code>dev</code>, each on three stages of a real nightly game. The game moved to a new place <b>{}</b> times; the latest is <b>{}</b>, with <b>{}</b> units at its late stage, <b>{unwatched}</b>% of them on land nobody watches.</p>"#,
         day(game::text(first, "when")),
         shas.len(),
-        site.stretches.len().saturating_sub(1),
+        game::moves(&site.stage_rows),
         escape(place),
         show(units, "size.units"),
     )
@@ -73,7 +78,7 @@ fn scoreboard(site: &Site) -> String {
             let mut cells = vec![escape(&t.label)];
             for stage in STAGES {
                 let c = game::change(&site.stage_rows, stage, &t.path);
-                cells.push(show(c.as_ref().map(|c| c.latest), ""));
+                cells.push(show(c.as_ref().map(|c| c.latest), &t.path));
                 let change = c.and_then(|c| c.change);
                 cells.push(change_cell(change, game::tone(change, t.better.as_deref())));
             }
@@ -178,10 +183,17 @@ pub(crate) fn stage(site: &Site, index: usize) -> (String, String) {
             }
             let c = game::change(&site.stage_rows, stage, &t.path);
             let change = c.as_ref().and_then(|c| c.change);
-            let axis = if t.path.ends_with("_permille") {
-                Axis::Count
+            // A per-mille row is drawn in percent, as its heading and tips show it.
+            let points = if t.path.ends_with("_permille") {
+                points
+                    .into_iter()
+                    .map(|p| Point {
+                        value: p.value / 10.0,
+                        ..p
+                    })
+                    .collect()
             } else {
-                Axis::Count
+                points
             };
             let _ = write!(
                 cards,
@@ -192,7 +204,7 @@ pub(crate) fn stage(site: &Site, index: usize) -> (String, String) {
                 chart(
                     &format!("{stage}-{}", t.path.replace('.', "-")),
                     &t.label,
-                    axis,
+                    Axis::Count,
                     vec![(t.label.clone(), points)]
                 )
             );

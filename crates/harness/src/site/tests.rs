@@ -206,9 +206,47 @@ fn the_build_writes_every_page_and_the_history_and_passes_its_own_guard() {
         "{index}"
     );
     assert!(out.join("data/stage_rows.jsonl").is_file());
-    fs::create_dir_all(dir.path().join(".git")).unwrap();
-    assert!(
-        super::write(&site, &data, dir.path()).is_err(),
-        "a checkout is never an output"
+    // An earlier output is replaced; anything else is never deleted.
+    super::write(&site, &data, &out).unwrap();
+    let docs = dir.path().join("docs");
+    fs::create_dir_all(&docs).unwrap();
+    fs::write(docs.join("keep.md"), "kept").unwrap();
+    let error = super::write(&site, &data, &docs).unwrap_err().to_string();
+    assert!(error.contains("did not write"), "{error}");
+    assert!(docs.join("keep.md").is_file());
+    let error = super::write(&site, &data, dir.path())
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("overlap"), "{error}");
+    let error = super::write(&site, &data, &data.join("pages"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("overlap"), "{error}");
+    assert!(data.join("data/stage_rows.jsonl").is_file());
+}
+
+#[test]
+fn a_per_mille_row_keeps_its_raw_value_and_reads_as_a_percent() {
+    let mut rows = vec![row(
+        json!({"when": "2026-12-03T01:00:00Z", "sha": "a", "stage": "late", "map": "m1",
+        "arrival.arrived_permille": 950.0}),
+    )];
+    game::number_stretches(&mut rows);
+    let change = game::change(&rows, "late", "arrival.arrived_permille").unwrap();
+    assert_eq!(change.latest, 950.0);
+    assert_eq!(
+        super::pages::layout::show(Some(change.latest), "arrival.arrived_permille"),
+        "95.0%"
     );
+}
+
+#[test]
+fn a_return_to_an_earlier_place_counts_as_a_move() {
+    let mut rows = vec![
+        stage("2026-12-03T01:00:00Z", "a", "m1", 100.0),
+        stage("2026-12-04T01:00:00Z", "b", "m2", 100.0),
+        stage("2026-12-05T01:00:00Z", "c", "m1", 100.0),
+    ];
+    game::number_stretches(&mut rows);
+    assert_eq!(game::moves(&rows), 2);
 }

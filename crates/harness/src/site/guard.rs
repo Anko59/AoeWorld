@@ -6,6 +6,9 @@
 //! stage list, before anything is deployed.
 use std::{fs, path::Path};
 
+/// The empty file that marks a directory as the build's own output.
+pub(crate) const MARK: &str = ".aoe-site";
+
 /// Data files published beside the pages: the history, rows already public
 /// as numbers on the pages.
 pub(crate) fn allowed(relative: &str) -> bool {
@@ -13,6 +16,7 @@ pub(crate) fn allowed(relative: &str) -> bool {
         .iter()
         .any(|(page, _)| *page == relative)
         || relative == ".nojekyll"
+        || relative == MARK
     {
         return true;
     }

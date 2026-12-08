@@ -109,17 +109,43 @@ pub(crate) fn load(root: &Path, data: &Path, now: String) -> Result<Site> {
     })
 }
 
+/// The build replaces `out` whole, so it must be missing, empty, or an earlier
+/// output of the build (it holds [`guard::MARK`]), and apart from the history.
+fn replaceable(data: &Path, out: &Path) -> Result<()> {
+    let absolute = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let (data, out_path) = (absolute(data), absolute(out));
+    if data.starts_with(&out_path) || out_path.starts_with(&data) {
+        return Err(format!(
+            "site: the output {} and the history {} overlap",
+            out.display(),
+            data.display()
+        )
+        .into());
+    }
+    let empty = match fs::read_dir(out) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(_) => true,
+    };
+    if empty || out.join(guard::MARK).is_file() {
+        return Ok(());
+    }
+    Err(format!(
+        "site: {} holds files the build did not write; give SITE_OUT a new or empty directory",
+        out.display()
+    )
+    .into())
+}
+
 /// Writes the pages and the allowed data files into `out`, replacing it, and
 /// fails when the guard finds anything that may not be published.
 pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
-    if out.join(".git").exists() || out.join("Cargo.toml").exists() {
-        return Err(format!("site: {} is not an output directory", out.display()).into());
-    }
+    replaceable(data, out)?;
     if out.exists() {
         fs::remove_dir_all(out)?;
     }
     fs::create_dir_all(out.join("data"))?;
     fs::write(out.join(".nojekyll"), "")?;
+    fs::write(out.join(guard::MARK), "")?;
     for (file, html) in pages::render(site) {
         fs::write(out.join(file), html)?;
     }
