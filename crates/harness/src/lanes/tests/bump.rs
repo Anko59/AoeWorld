@@ -101,9 +101,14 @@ fn a_checked_bump_gets_the_status_and_auto_merge_pinned_to_its_head() {
         &calls[1][calls[1].len() - 2..],
         ["--match-head-commit", HEAD]
     );
-    // Already checked at this head: nothing more.
+    // Checked at this head but not armed (an arming failed): only the merge again.
     let mut value = pull("patch", &["Cargo.lock"]);
     value["statusCheckRollup"] = json!([{"context": "harness/review", "state": "SUCCESS"}]);
+    let calls = plan(&rules(), "o/r", &Pull { value: &value }).1;
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0][..2], ["pr", "merge"]);
+    // Checked and armed: nothing more.
+    value["autoMergeRequest"] = json!({"mergeMethod": "SQUASH"});
     assert!(plan(&rules(), "o/r", &Pull { value: &value }).1.is_empty());
     // Not the lane: nothing at all.
     let value = pull("major", &["Cargo.lock"]);
@@ -143,4 +148,41 @@ fn the_sweep_runs_devs_code_hourly_and_never_for_a_pull_request() {
         );
     }
     assert!(!workflow.contains("actions: write") && !workflow.contains("issues: write"));
+}
+
+#[test]
+fn a_bump_already_mergeable_is_merged_at_once_still_pinned_to_its_head() {
+    let seen = std::cell::RefCell::new(Vec::new());
+    let gh = |args: &[&str]| -> crate::lanes::bump::Result<Value> {
+        seen.borrow_mut().push(args.join(" "));
+        if args.contains(&"--auto") {
+            Err("GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)".into())
+        } else {
+            Ok(Value::Null)
+        }
+    };
+    let call: Vec<String> = [
+        "pr",
+        "merge",
+        "1351",
+        "--repo",
+        "o/r",
+        "--auto",
+        "--squash",
+        "--match-head-commit",
+        HEAD,
+    ]
+    .iter()
+    .map(|a| (*a).to_owned())
+    .collect();
+    crate::lanes::bump::run_call(&gh, &call).unwrap();
+    let seen = seen.into_inner();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(
+        seen[1],
+        format!("pr merge 1351 --repo o/r --squash --match-head-commit {HEAD}")
+    );
+    // Any other refusal stays an error.
+    let refuse = |_: &[&str]| -> crate::lanes::bump::Result<Value> { Err("HTTP 403".into()) };
+    assert!(crate::lanes::bump::run_call(&refuse, &call).is_err());
 }
