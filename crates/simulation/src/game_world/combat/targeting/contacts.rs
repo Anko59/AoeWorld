@@ -50,7 +50,7 @@ pub(crate) struct ContactCache {
     live: bool,
     chunks: BTreeMap<ChunkCoord, Arc<ChunkContacts>>,
     /// Per chunk, the cells holding each owner's building tiles.
-    buildings: BTreeMap<ChunkCoord, Arc<Vec<(PlayerId, u16)>>>,
+    buildings: BTreeMap<ChunkCoord, BuildingCells>,
 }
 
 impl ContactCache {
@@ -67,6 +67,9 @@ impl ContactCache {
     }
 }
 
+/// Which 8-tile cells each owner's building tiles occupy in one chunk.
+type BuildingCells = Arc<Vec<(PlayerId, u16)>>;
+
 /// What one look read: the chunks it had to read that the step's shared
 /// contacts did not hold yet, and how many bucket entries it scanned. A look
 /// only reads the world, so many can run side by side; `absorb_look` then
@@ -75,7 +78,7 @@ impl ContactCache {
 pub(crate) struct Look {
     scanned: u32,
     chunks: Vec<(ChunkCoord, Arc<ChunkContacts>)>,
-    buildings: Vec<(ChunkCoord, Arc<Vec<(PlayerId, u16)>>)>,
+    buildings: Vec<(ChunkCoord, BuildingCells)>,
 }
 
 /// Buckets this small are read in place at each look: building and keeping
