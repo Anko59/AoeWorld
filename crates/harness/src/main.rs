@@ -32,6 +32,7 @@ mod perf_scale;
 mod perf_size;
 mod perf_soak;
 mod perf_stress;
+mod planning;
 mod policy;
 mod process;
 mod qa;

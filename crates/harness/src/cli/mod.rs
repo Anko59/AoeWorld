@@ -104,6 +104,8 @@ enum Command {
     CiSelect,
     /// Build `reports/ci/index.html` and `data.json`: the CI numbers over time, from the CI performance comments and the Actions API.
     CiReport,
+    /// Create the issue types and fields the planning tree uses when missing; PLANNING_APPLY=1 creates (docs/planning.md).
+    PlanningSetup,
     /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
     Revert,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).

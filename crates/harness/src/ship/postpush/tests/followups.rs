@@ -121,10 +121,7 @@ fn next_cli_pins_every_lookup_to_origin_despite_gh_host() {
     let head = world.head();
     world.answer("pulls.json", &serde_json::json!([{"number":5,"title":"Needs review","head":{"sha":head},"auto_merge":{}}]).to_string());
     world.answer("comments-5.json", "[]");
-    world.answer(
-        "issues.json",
-        "[{\"number\":1,\"title\":\"Ready task\",\"labels\":[]}]",
-    );
+    world.answer("tree.json", &super::stub::tree(&[(1, "Ready task", &[])]));
     let output = world.cli("next");
     assert!(output.status.success(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).contains("#1 Ready task"));

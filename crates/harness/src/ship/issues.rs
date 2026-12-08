@@ -30,7 +30,6 @@ struct Issue {
     title: String,
     fingerprint_marker: Option<String>,
     labels: Vec<Label>,
-    created_at: String,
     url: String,
 }
 
@@ -42,8 +41,6 @@ struct IssueResponse {
     body: Option<String>,
     #[serde(default)]
     labels: Vec<Label>,
-    #[serde(default, rename = "created_at")]
-    created_at: String,
     #[serde(default, rename = "html_url")]
     url: String,
     #[serde(default, rename = "pull_request")]
@@ -220,7 +217,6 @@ fn parse_issue_pages<R: Read>(reader: R) -> Result<Vec<Issue>> {
                 title: response.title,
                 fingerprint_marker,
                 labels: response.labels,
-                created_at: response.created_at,
                 url: response.url,
             });
         }
@@ -235,27 +231,6 @@ fn duplicate_index(issues: &[Issue], title: &str) -> Option<usize> {
             && issue.fingerprint_marker.as_deref() == Some(digest.as_str())
             && issue.has_label(AGENT_LABEL)
     })
-}
-
-fn rank(issues: &[Issue]) -> Vec<&Issue> {
-    let priority = |issue: &Issue| {
-        ["priority:critical", "priority:high", "priority:medium"]
-            .iter()
-            .position(|wanted| issue.has_label(wanted))
-            .unwrap_or(if issue.has_label("priority:low") {
-                4
-            } else {
-                3
-            })
-    };
-    let mut ready: Vec<_> = issues
-        .iter()
-        .filter(|issue| !issue.has_label("blocked"))
-        .collect();
-    ready.sort_by(|a, b| {
-        (priority(a), &a.created_at, a.number).cmp(&(priority(b), &b.created_at, b.number))
-    });
-    ready
 }
 
 fn repository(root: &Path) -> Result<(String, String)> {
@@ -386,11 +361,13 @@ pub(super) fn next(root: &Path) -> Result<()> {
             "make next is available only to the main session, testers and implementers".into(),
         );
     }
-    let (host, repository) = git::origin_host_repository(root)?;
+    let (_, repository) = git::origin_host_repository(root)?;
     super::postpush::reship::print(root, &repository)?;
-    let issues = open_issues(root, &host, &repository)?;
-    match rank(&issues).first() {
-        Some(issue) => println!("#{} {}\n{}", issue.number, issue.title, issue.url),
+    // The planning tree (docs/planning.md#next): one cached query.
+    // Fresh: a cached tree could name an issue just closed, taken or blocked.
+    let issues = crate::planning::tree::load(root, true)?;
+    match crate::planning::next::rank(&issues).first() {
+        Some(issue) => println!("{}", crate::planning::next::describe(issue, &issues)),
         None => println!("no open issue is ready"),
     }
     Ok(())

@@ -89,6 +89,7 @@ pub(super) fn run(
         Command::Impact { base, paths } => gates::impact(base.as_deref(), paths)?,
         Command::CiSelect => gates::ci_select()?,
         Command::CiReport => crate::ci_report::run(Path::new("."))?,
+        Command::PlanningSetup => crate::planning::setup_command(Path::new("."))?,
         Command::Revert => crate::lanes::start::run(Path::new("."))?,
         Command::BumpSweep => crate::lanes::sweep(Path::new("."))?,
         Command::Site { command } => crate::site::run(Path::new("."), command)?,

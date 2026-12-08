@@ -24,9 +24,8 @@ fn next_cli_prioritizes_only_current_head_latest_carry_refusals() {
         {"number":10,"title":"Patch edited","head":{"sha":head},"auto_merge":{}}
     ]).to_string());
     world.answer(
-        "issues.json",
-        &json!([{"number":1,"title":"Critical task","labels":[{"name":"priority:critical"}]}])
-            .to_string(),
+        "tree.json",
+        &super::stub::tree(&[(1, "Critical task", &["priority:critical"])]),
     );
     world.answer(
         "comments-5.json",
