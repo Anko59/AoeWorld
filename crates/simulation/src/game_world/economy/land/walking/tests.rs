@@ -249,6 +249,39 @@ fn a_repaired_walking_field_matches_a_fresh_one_as_walls_rise_and_fall() {
 }
 
 #[test]
+fn an_office_keeps_one_field_after_its_walls_change() {
+    use crate::BuildingKind;
+
+    let mut world = build("river").world;
+    let player = PlayerId(0);
+    let origin = TileRect::from_xywh(20, 35, 4, 4);
+    let first = install(&mut world, player, &[(EntityId(1), origin)]);
+    let before = Arc::downgrade(&first.fields[0].active.field);
+    let one_field = first.fields[0].active.field.grid_bytes();
+    assert!(one_field > 0);
+    drop(first);
+    let wall = world
+        .insert_building(
+            player,
+            BuildingKind::StoneWall,
+            TileRect::from_xywh(30, 36, 1, 1),
+            true,
+        )
+        .unwrap();
+    let walled = refresh(&mut world, player).unwrap();
+    assert!(before.upgrade().is_none(), "the replaced field is released");
+    let after = Arc::downgrade(&walled.fields[0].active.field);
+    drop(walled);
+    world.remove_building(wall);
+    let open = refresh(&mut world, player).unwrap();
+    assert!(
+        after.upgrade().is_none(),
+        "no alternate keeps the old grids"
+    );
+    assert_eq!(open.fields[0].active.field.grid_bytes(), one_field);
+}
+
+#[test]
 fn a_box_scan_of_ownership_matches_asking_tile_by_tile() {
     let mut world = build("general-forest").world;
     let player = PlayerId(0);

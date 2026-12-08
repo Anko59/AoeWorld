@@ -170,12 +170,16 @@ impl<'a> PatchBlocks<'a> {
                 }
             }
         }
-        best.into_iter()
+        let mut claims = best
+            .into_iter()
             .map(|(index, cost)| Claim {
                 patch: self.catalog.patches[index].clone(),
                 cost,
             })
-            .collect()
+            .collect::<Vec<_>>();
+        // By patch key, so a zone finds one field's claim on a patch quickly.
+        claims.sort_unstable_by_key(|claim| claim.patch.key);
+        claims.into()
     }
 
     pub(super) fn available(&self) -> bool {
@@ -270,7 +274,50 @@ pub(super) struct PatchOwners {
     tiles: BTreeMap<Key, Arc<[Option<EntityId>; CELLS]>>,
 }
 
+impl Claim {
+    pub(super) fn key(&self) -> TileCoord {
+        self.patch.key
+    }
+}
+
 impl PatchOwners {
+    /// The owners after only some offices' claims changed: just the patches
+    /// in `dirty` (named by a changed office's old or new claims) are decided
+    /// again, against every office's claim on them. `claims` lists every
+    /// office's current claims, sorted by patch key.
+    pub(super) fn updated(
+        claims: &[(EntityId, &[Claim])],
+        previous: &Self,
+        dirty: &BTreeSet<TileCoord>,
+        affected: &mut BTreeSet<EntityId>,
+    ) -> Self {
+        let mut winners = previous.winners.clone();
+        for &key in dirty {
+            let mut best: Option<Winner> = None;
+            for &(owner, claims) in claims {
+                let Ok(at) = claims.binary_search_by_key(&key, Claim::key) else {
+                    continue;
+                };
+                let claim = &claims[at];
+                if best
+                    .as_ref()
+                    .is_none_or(|win| (claim.cost, owner) < (win.cost, win.owner))
+                {
+                    best = Some(Winner {
+                        owner,
+                        cost: claim.cost,
+                        patch: claim.patch.clone(),
+                    });
+                }
+            }
+            match best {
+                Some(win) => winners.insert(key, win),
+                None => winners.remove(&key),
+            };
+        }
+        Self::settle(winners, Some(previous), true, dirty, affected)
+    }
+
     pub(super) fn new<'a>(
         claims: impl Iterator<Item = (EntityId, &'a [Claim])>,
         previous: Option<&Self>,
@@ -292,14 +339,33 @@ impl PatchOwners {
             }
         }
 
+        let keys = winners
+            .keys()
+            .chain(previous.iter().flat_map(|old| old.winners.keys()))
+            .copied()
+            .collect::<BTreeSet<_>>();
+        Self::settle(winners, previous, same_geography, &keys, affected)
+    }
+
+    /// The owned-tile blocks for `winners`, rewritten only at `keys`.
+    fn settle(
+        winners: BTreeMap<TileCoord, Winner>,
+        previous: Option<&Self>,
+        same_geography: bool,
+        keys: &BTreeSet<TileCoord>,
+        affected: &mut BTreeSet<EntityId>,
+    ) -> Self {
         let mut tiles = previous.map_or_else(BTreeMap::new, |old| old.tiles.clone());
         let same = |prior: &Winner, next: &Winner| {
             prior.owner == next.owner
                 && (same_geography || prior.patch.data.tiles == next.patch.data.tiles)
         };
         if let Some(previous) = previous {
-            for (key, prior) in &previous.winners {
-                if winners.get(key).is_none_or(|next| !same(prior, next)) {
+            for &key in keys {
+                let Some(prior) = previous.winners.get(&key) else {
+                    continue;
+                };
+                if winners.get(&key).is_none_or(|next| !same(prior, next)) {
                     affected.insert(prior.owner);
                     for &tile in &*prior.patch.data.tiles {
                         let key = page(tile, BLOCK_TILES);
@@ -314,9 +380,12 @@ impl PatchOwners {
                 }
             }
         }
-        for (key, next) in &winners {
+        for &key in keys {
+            let Some(next) = winners.get(&key) else {
+                continue;
+            };
             if previous
-                .and_then(|prior| prior.winners.get(key))
+                .and_then(|prior| prior.winners.get(&key))
                 .is_none_or(|prior| !same(prior, next))
             {
                 affected.insert(next.owner);
