@@ -44,7 +44,8 @@ option missing from an existing field is printed for the owner to add.
 ## Next
 
 `make next` prints the reship reminders, then the best ready issue and the
-chain of its parents. Ready means an open Task or Bug (or an issue with no type
+chain of its parents. Its reads are pinned to `origin`'s host, whatever
+`GH_HOST` or `GH_REPO` say. Ready means an open Task or Bug (or an issue with no type
 yet) that no open issue blocks, without the `blocked` label, and that nobody
 has taken (no assignee, status not In progress, In review or Done). Order: work
 under a story In progress first, then Priority (P0 first; the `priority:`
@@ -54,5 +55,8 @@ P3), then the oldest.
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.
-- Statuses and repository issue fields are GitHub previews; if they change,
-  the labels still rank the work.
+- Statuses and repository issue fields are GitHub previews. An issue with no
+  Priority field is ranked by its `priority:` labels, but a change in how GitHub
+  answers the tree query stops `make next` with the error GitHub gives.
+- `make next` reads the tree fresh each time (one query); other commands may
+  use the ten-minute cache.

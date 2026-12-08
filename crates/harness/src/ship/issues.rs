@@ -364,7 +364,8 @@ pub(super) fn next(root: &Path) -> Result<()> {
     let (_, repository) = git::origin_host_repository(root)?;
     super::postpush::reship::print(root, &repository)?;
     // The planning tree (docs/planning.md#next): one cached query.
-    let issues = crate::planning::tree::load(root, false)?;
+    // Fresh: a cached tree could name an issue just closed, taken or blocked.
+    let issues = crate::planning::tree::load(root, true)?;
     match crate::planning::next::rank(&issues).first() {
         Some(issue) => println!("{}", crate::planning::next::describe(issue, &issues)),
         None => println!("no open issue is ready"),

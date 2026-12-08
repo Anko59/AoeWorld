@@ -182,13 +182,18 @@ pub(crate) fn load(root: &Path, fresh: bool) -> Result<Vec<Issue>> {
     {
         return Ok(cached.issues);
     }
-    let repository = crate::ship::git::origin_repository(root).map_err(|e| e.to_string())?;
+    // Pinned to origin's host, whatever GH_HOST or GH_REPO say, as every
+    // issue command is (`ship/issues.rs`).
+    let (host, repository) =
+        crate::ship::git::origin_host_repository(root).map_err(|e| e.to_string())?;
     let (owner, name) = repository
         .split_once('/')
         .ok_or("origin names no owner/repository")?;
     let graphql = |variables: &Value| -> Result<Value> {
         let mut args = vec![
             "api".to_owned(),
+            "--hostname".to_owned(),
+            host.clone(),
             "graphql".to_owned(),
             "-f".to_owned(),
             format!("query={QUERY}"),
@@ -198,9 +203,20 @@ pub(crate) fn load(root: &Path, fresh: bool) -> Result<Vec<Issue>> {
                 args.extend(["-f".to_owned(), format!("{key}={text}")]);
             }
         }
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let out = crate::ship::gh(root, &args).map_err(|e| e.to_string())?;
-        serde_json::from_str(&out).map_err(|e| e.to_string())
+        let output = crate::ship::gh_command()?
+            .current_dir(root)
+            .args(&args)
+            .env_remove("GH_HOST")
+            .env_remove("GH_REPO")
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(format!(
+                "gh api graphql: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
     };
     let issues = read(&graphql, owner, name)?;
     if let Some(parent) = cache.parent() {

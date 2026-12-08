@@ -26,6 +26,7 @@ fi
 [ "$1" = api ] || exit 0
 all="$*"
 case "$all" in
+  *issueFieldValues*) cat "$GH_DIR/tree.json" ;;
   *"--method POST"*|*"--method PATCH"*)
     case "$4" in
       */dispatches*) [ -f "$GH_DIR/dispatch-fails" ] && { echo "dispatch denied" >&2; exit 1; } ;;
@@ -278,4 +279,27 @@ pub(super) fn pull_json(state: &str, base: &str, head: &str) -> String {
 
 pub(super) fn comment(id: u64, association: &str, body: &str) -> serde_json::Value {
     serde_json::json!({"id": id, "author_association": association, "body": body})
+}
+
+/// The planning tree's answer (one GraphQL page) holding open issues as
+/// (number, title, labels), for `make next` (docs/planning.md#next).
+pub(super) fn tree(issues: &[(u64, &str, &[&str])]) -> String {
+    let nodes: Vec<serde_json::Value> = issues
+        .iter()
+        .map(|(number, title, labels)| {
+            serde_json::json!({
+                "number": number, "title": title, "url": format!("https://github.com/project/checkout/issues/{number}"),
+                "createdAt": "2026-01-01T00:00:00Z", "issueType": null, "parent": null, "status": null,
+                "assignees": {"nodes": []},
+                "labels": {"nodes": labels.iter().map(|l| serde_json::json!({"name": l})).collect::<Vec<_>>()},
+                "blockedBy": {"nodes": []}, "subIssuesSummary": {"total": 0, "completed": 0},
+                "issueFieldValues": {"nodes": []}
+            })
+        })
+        .collect();
+    serde_json::json!({"data": {"repository": {"issues": {
+        "pageInfo": {"hasNextPage": false, "endCursor": null},
+        "nodes": nodes
+    }}}})
+    .to_string()
 }
