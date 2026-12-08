@@ -133,15 +133,36 @@ impl Walking {
         });
         let patch_owners = unchanged.map_or_else(
             || {
-                Arc::new(PatchOwners::new(
-                    sources
-                        .iter()
-                        .zip(&fields)
-                        .map(|(&(id, _), field)| (id, field.active.claims.as_ref())),
-                    previous.map(|old| old.patch_owners.as_ref()),
-                    same_geography,
-                    &mut affected,
-                ))
+                let claims = sources
+                    .iter()
+                    .zip(&fields)
+                    .map(|(&(id, _), field)| (id, field.active.claims.as_ref()))
+                    .collect::<Vec<_>>();
+                // Same offices over the same patches: only the patches that a
+                // changed field claimed, or claimed before, are decided again.
+                let dirty = previous
+                    .filter(|old| same_geography && old.sources == sources)
+                    .map(|old| {
+                        let mut dirty = BTreeSet::new();
+                        for (field, prior) in fields.iter().zip(&old.fields) {
+                            if !Arc::ptr_eq(&field.active.claims, &prior.active.claims) {
+                                dirty.extend(field.active.claims.iter().map(Claim::key));
+                                dirty.extend(prior.active.claims.iter().map(Claim::key));
+                            }
+                        }
+                        (old, dirty)
+                    });
+                Arc::new(match dirty {
+                    Some((old, dirty)) => {
+                        PatchOwners::updated(&claims, &old.patch_owners, &dirty, &mut affected)
+                    }
+                    None => PatchOwners::new(
+                        claims.iter().copied(),
+                        previous.map(|old| old.patch_owners.as_ref()),
+                        same_geography,
+                        &mut affected,
+                    ),
+                })
             },
             |old| old.patch_owners.clone(),
         );

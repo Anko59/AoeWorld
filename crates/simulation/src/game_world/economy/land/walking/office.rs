@@ -1,5 +1,6 @@
-//! Retain the last two exact inputs for an office. Automatic gates can toggle
-//! while units pass, or change twice before this office's next service phase.
+//! Retain the current exact input for an office. A gate toggle or a new wall
+//! is repaired from it in place (`Field::repaired`), so no second copy of the
+//! terrain and cost grids is kept to switch back to.
 use super::{Claim, Field, GameWorld, PatchBlocks, PlayerId, TileRect, field::TerrainKey};
 use std::sync::Arc;
 
@@ -9,7 +10,6 @@ pub(super) struct OfficeField {
     /// The owner's newest exploration inside the field's box.
     explored: u64,
     pub(super) active: Variant,
-    alternate: Option<Variant>,
 }
 
 #[derive(Debug, Clone)]
@@ -43,11 +43,9 @@ impl OfficeField {
         } else {
             let terrain =
                 TerrainKey::new(world, player, origin, bounds).within_explored(world, player);
-            reused = previous.and_then(|old| {
-                std::iter::once(&old.active)
-                    .chain(&old.alternate)
-                    .find(|v| v.field.terrain == terrain)
-            });
+            reused = previous
+                .map(|old| &old.active)
+                .filter(|v| v.field.terrain == terrain);
             if let Some(reused) = reused {
                 reused.field.clone()
             } else if let Some(old) = previous {
@@ -66,13 +64,6 @@ impl OfficeField {
                 },
                 |v| v.claims.clone(),
             );
-        let alternate = previous.and_then(|old| {
-            if Arc::ptr_eq(&old.active.field, &field) {
-                old.alternate.clone()
-            } else {
-                Some(old.active.clone())
-            }
-        });
         Some(Self {
             revision,
             explored,
@@ -81,7 +72,6 @@ impl OfficeField {
                 claims,
                 patch_revision: cache.patch_revision,
             },
-            alternate,
         })
     }
 

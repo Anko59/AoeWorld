@@ -390,6 +390,18 @@ impl Field {
         }))
     }
 
+    /// Heap bytes of the ground and cost grids this field holds.
+    #[cfg(test)]
+    pub(super) fn grid_bytes(&self) -> usize {
+        self.ground
+            .as_ref()
+            .map_or(0, |g| g.len() * size_of::<Option<u8>>())
+            + self
+                .costs
+                .as_ref()
+                .map_or(0, |c| c.len() * size_of::<u16>())
+    }
+
     pub(super) fn approach_cost(&self, tile: TileCoord) -> Option<u16> {
         self.cost(tile)
             .or_else(|| neighbors(tile).filter_map(|t| self.cost(t)).min())
