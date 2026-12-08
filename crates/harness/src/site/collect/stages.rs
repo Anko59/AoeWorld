@@ -7,25 +7,32 @@ use crate::site::{game::Tracked, store::Row};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 
-fn artifacts(reader: &Reader, run: u64, prefix: &str) -> Vec<(u64, String)> {
+/// The unexpired artifacts of `run` whose name starts with `prefix`. A failed
+/// listing is an error: the run must be read again, never skipped.
+fn artifacts(reader: &Reader, run: u64, prefix: &str) -> Result<Vec<(u64, String)>> {
     let path = format!("repos/{}/actions/runs/{run}/artifacts", reader.repository);
-    reader
-        .pages(&path, "artifacts", 1)
-        .unwrap_or_default()
+    Ok(reader
+        .pages(&path, "artifacts", 1)?
         .iter()
         .filter(|a| !a.get("expired").and_then(Value::as_bool).unwrap_or(false))
         .filter_map(|a| Some((a.get("id")?.as_u64()?, a.get("name")?.as_str()?.to_owned())))
         .filter(|(_, name)| name.starts_with(prefix))
-        .collect()
+        .collect())
 }
 
-fn file(reader: &Reader, id: u64, suffix: &str) -> Option<String> {
+/// The JSON file of an artifact whose name ends with `suffix`. A failed
+/// download is an error; an archive without that file, or a file that is not
+/// JSON, holds nothing to collect (`None`), and is said on standard error.
+fn file(reader: &Reader, id: u64, suffix: &str) -> Result<Option<Value>> {
     let bytes = (reader.bytes)(&format!(
         "repos/{}/actions/artifacts/{id}/zip",
         reader.repository
-    ))
-    .ok()?;
-    unzip(&bytes, suffix)
+    ))?;
+    let parsed = unzip(&bytes, suffix).and_then(|text| serde_json::from_str(&text).ok());
+    if parsed.is_none() {
+        eprintln!("site collect: artifact {id} holds no readable {suffix}; skipped");
+    }
+    Ok(parsed)
 }
 
 /// A number at a dotted path; booleans and other values are not numbers.
@@ -111,11 +118,8 @@ pub(crate) fn rows(
 ) -> Result<Vec<Row>> {
     let mut best: BTreeMap<String, Row> = BTreeMap::new();
     for run in runs.iter().filter(|r| r.event == "push" && r.finished()) {
-        for (id, _) in artifacts(reader, run.id, "game-score-") {
-            let Some(text) = file(reader, id, "entry.json") else {
-                continue;
-            };
-            let Ok(entry) = serde_json::from_str::<Value>(&text) else {
+        for (id, _) in artifacts(reader, run.id, "game-score-")? {
+            let Some(entry) = file(reader, id, "entry.json")? else {
                 continue;
             };
             for row in entry_rows(&entry, commits, tracked, names) {
@@ -224,12 +228,9 @@ pub(crate) fn daily(
         .filter(|r| r.event == "schedule" && r.finished())
     {
         let day = run.created.get(..10).unwrap_or("");
-        for (id, name) in artifacts(reader, run.id, "game-stage-") {
+        for (id, name) in artifacts(reader, run.id, "game-stage-")? {
             let stage = &name["game-stage-".len()..];
-            let Some(text) = file(reader, id, "outcome.json") else {
-                continue;
-            };
-            let Ok(outcome) = serde_json::from_str::<Value>(&text) else {
+            let Some(outcome) = file(reader, id, "outcome.json")? else {
                 continue;
             };
             rows.extend(daily_rows(day, stage, &outcome, names));

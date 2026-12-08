@@ -44,6 +44,18 @@ impl Reader<'_> {
         field: &str,
         pages: usize,
     ) -> Result<Vec<serde_json::Value>> {
+        self.pages_until(path, field, pages, |_| false)
+    }
+
+    /// [`Self::pages`], stopping after the page that holds an item for which
+    /// `stop` is true (a list sorted newest first, read down to a cursor).
+    pub(crate) fn pages_until(
+        &self,
+        path: &str,
+        field: &str,
+        pages: usize,
+        stop: impl Fn(&serde_json::Value) -> bool,
+    ) -> Result<Vec<serde_json::Value>> {
         let mut out = Vec::new();
         for page in 1..=pages {
             let sep = if path.contains('?') { '&' } else { '?' };
@@ -54,7 +66,7 @@ impl Reader<'_> {
                 value.get(field).cloned().unwrap_or_default()
             };
             let batch = batch.as_array().cloned().unwrap_or_default();
-            let done = batch.len() < 100;
+            let done = batch.len() < 100 || batch.iter().any(&stop);
             out.extend(batch);
             if done {
                 break;
@@ -128,15 +140,30 @@ pub(crate) fn run(root: &Path, data: &Path, reader: &Reader) -> Result<()> {
             failed.push(source.name);
         }
     };
+    // A run is stored only once its artifacts were read: a stored run with a
+    // final result is never read again, so a failed read holds every new run
+    // back for the next collection.
     let stored_runs = store::read(data, store::CI_RUNS)?;
-    let new_runs = runs::fetch(reader, &stored_runs);
-    save(store::CI_RUNS, new_runs.clone().map(|r| runs::rows(&r)));
-    if let Ok(new_runs) = &new_runs {
-        let all_runs = store::merge(store::CI_RUNS, stored_runs, runs::rows(new_runs));
-        save(store::CI_JOBS, Ok(runs::job_days(&all_runs)));
-        let stage_rows = stages::rows(reader, new_runs, &commits, &tracked, &names);
-        save(store::STAGE_ROWS, stage_rows);
-        save(store::DAILY_COUNTS, stages::daily(reader, new_runs, &names));
+    let artifacts = runs::fetch(reader, &stored_runs).and_then(|new_runs| {
+        let stage_rows = stages::rows(reader, &new_runs, &commits, &tracked, &names)?;
+        let daily = stages::daily(reader, &new_runs, &names)?;
+        Ok((new_runs, stage_rows, daily))
+    });
+    match artifacts {
+        Ok((new_runs, stage_rows, daily)) => {
+            save(store::STAGE_ROWS, Ok(stage_rows));
+            save(store::DAILY_COUNTS, Ok(daily));
+            let rows = runs::rows(&new_runs);
+            let all_runs = store::merge(store::CI_RUNS, stored_runs, rows.clone());
+            save(store::CI_RUNS, Ok(rows));
+            save(store::CI_JOBS, Ok(runs::job_days(&all_runs)));
+        }
+        Err(error) => save(
+            store::CI_RUNS,
+            Err(format!(
+                "{error}; no run is stored, the next collection reads them again"
+            )),
+        ),
     }
     let client = store::read(data, store::CLIENT_ROWS)?;
     save(

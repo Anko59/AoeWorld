@@ -1,8 +1,8 @@
 name: AoeWorld site
 
 # The public site (docs/site.md). One collector job adds what GitHub knows now to the history on the
-# orphan branch `site-data`, after a run of ci.yml on dev ends, after the nightly, and once a day; then
-# the pages are built from that history and deployed to GitHub Pages. The workflow file and the harness
+# orphan branch `site-data`, after a run of ci.yml on dev ends, after the nightly, and once a day. The
+# pages built from that history (`make site`) are deployed by a later job. The workflow file and the harness
 # come from `dev` (`workflow_run` and `schedule` run the default branch's file); nothing of a pull
 # request runs here, and no pull request event starts it.
 on:

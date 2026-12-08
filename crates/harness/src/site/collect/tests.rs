@@ -210,11 +210,13 @@ fn merged_pull_requests_since_the_cursor_take_trusted_delivery_only() {
     answers.insert(
         "repos/o/r/issues/9/comments".to_owned(),
         json!([
-            {"author_association": "OWNER", "body": "<!-- aoe-delivery {\"grade\":8} -->"},
-            {"author_association": "NONE", "body": "<!-- aoe-delivery {\"grade\":10} -->"},
+            {"author_association": "OWNER", "body": "<!-- aoe-harness:review-marker -->\n<!-- {} -->\n<!-- aoe-delivery {\"grade\":8} -->"},
+            {"author_association": "OWNER", "body": "quoted: <!-- aoe-delivery {\"grade\":3} -->\n<!-- aoe-delivery {\"grade\":3} -->"},
+            {"author_association": "NONE", "body": "<!-- aoe-harness:review-marker -->\n<!-- aoe-delivery {\"grade\":10} -->"},
         ]),
     );
-    let git = HashMap::from([
+    let mut git = HashMap::from([
+        ("cat-file -e c0ffee^{commit}".to_owned(), String::new()),
         (
             "show --numstat --format= c0ffee".to_owned(),
             "10\t2\ta.rs\n-\t-\timg.png\n".to_owned(),
@@ -235,6 +237,41 @@ fn merged_pull_requests_since_the_cursor_take_trusted_delivery_only() {
         (row["grade"].clone(), row["runtime"].clone()),
         (json!(8), json!("codex"))
     );
+    // A failed read fails the source; a merge commit not fetched yet waits.
+    git.remove("show --numstat --format= c0ffee");
+    assert!(pulls::rows(&reader(&answers, &git), &[]).is_err());
+    git.remove("cat-file -e c0ffee^{commit}");
+    assert!(
+        pulls::rows(&reader(&answers, &git), &[])
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_failed_artifact_read_fails_the_stage_source_instead_of_skipping_the_run() {
+    let answers = HashMap::new();
+    let git = HashMap::new();
+    let mut failing = reader(&answers, &git);
+    failing.json = Box::new(|path| Err(format!("HTTP 502 on {path}")));
+    let run = runs::Run {
+        id: 7,
+        event: "push".into(),
+        created: "2026-12-03T01:59:00Z".into(),
+        sha: "a".into(),
+        status: "completed".into(),
+        conclusion: "success".into(),
+        title: "t".into(),
+        jobs: vec![],
+    };
+    let rows = stages::rows(
+        &failing,
+        &[run],
+        &HashMap::new(),
+        &tracked(),
+        &BTreeMap::new(),
+    );
+    assert!(rows.unwrap_err().contains("502"));
 }
 
 #[test]

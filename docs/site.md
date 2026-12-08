@@ -68,8 +68,9 @@ token can write contents (to push `site-data`) and read the rest.
 An empty history is seeded once from the assets of the draft release
 `site-backfill` (the first metrics page's files); a published release of that
 name is refused, and without it the history starts from what GitHub still
-keeps. A source that fails is reported and the others are still written; the
-job then fails.
+keeps. A failed read fails its source, which stores nothing, so the next
+collection reads it again; new runs are stored only once their artifacts were
+read. The other sources are still written, and the job then fails.
 
 ## What may be published
 

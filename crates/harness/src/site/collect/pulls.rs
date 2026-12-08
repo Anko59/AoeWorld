@@ -41,7 +41,7 @@ pub(crate) fn trailers(message: &str) -> Map<String, Value> {
     out
 }
 
-/// The delivery data in a comment body, from a trusted author only.
+/// The delivery data in a review-marker comment body.
 pub(crate) fn delivery(body: &str) -> Option<Map<String, Value>> {
     let json = body
         .lines()
@@ -66,28 +66,32 @@ pub(crate) fn delivery(body: &str) -> Option<Map<String, Value>> {
 }
 
 /// Lines added and removed by a commit, from `git show --numstat`.
-fn lines(reader: &Reader, sha: &str) -> (u64, u64) {
-    let Ok(stat) = (reader.git)(&["show", "--numstat", "--format=", sha]) else {
-        return (0, 0);
-    };
-    stat.lines().fold((0, 0), |(a, d), line| {
+fn lines(reader: &Reader, sha: &str) -> Result<(u64, u64)> {
+    let stat = (reader.git)(&["show", "--numstat", "--format=", sha])?;
+    Ok(stat.lines().fold((0, 0), |(a, d), line| {
         let mut cells = line.split('\t');
         let n = |c: Option<&str>| c.and_then(|c| c.parse::<u64>().ok()).unwrap_or(0);
         (a + n(cells.next()), d + n(cells.next()))
-    })
+    }))
 }
 
-/// Rows of pull requests merged into dev since the cursor.
+/// The review-marker comment `make ship` keeps on a pull request.
+const MARKER: &str = "<!-- aoe-harness:review-marker -->";
+
+/// Rows of pull requests merged into dev since the cursor. Any failed read
+/// fails the source, so nothing past it is stored and the next collection
+/// reads it again. A merge commit not yet in the local `dev` (merged after the
+/// checkout) is left for the next collection, which reads a day back.
 pub(crate) fn rows(reader: &Reader, stored: &[Row]) -> Result<Vec<Row>> {
-    let source = store::PULLS;
-    let since = super::since(stored, source, 1, "2026-11-24");
+    let since = super::since(stored, store::PULLS, 1, "2026-11-24");
     let path = format!(
         "repos/{}/pulls?state=closed&base=dev&sort=updated&direction=desc",
         reader.repository
     );
+    let older = |pull: &Value| text(pull, "updated_at").as_str() < since.as_str();
     let mut rows = Vec::new();
-    for pull in reader.pages(&path, "", 10)? {
-        if text(&pull, "updated_at").as_str() < since.as_str() {
+    for pull in reader.pages_until(&path, "", 10, older)? {
+        if older(&pull) {
             break;
         }
         let merged = text(&pull, "merged_at");
@@ -98,7 +102,13 @@ pub(crate) fn rows(reader: &Reader, stored: &[Row]) -> Result<Vec<Row>> {
             continue;
         };
         let sha = text(&pull, "merge_commit_sha");
-        let (added, removed) = lines(reader, &sha);
+        if (reader.git)(&["cat-file", "-e", &format!("{sha}^{{commit}}")]).is_err() {
+            eprintln!(
+                "site collect: #{number}: merge commit {sha} not in this checkout yet; next collection"
+            );
+            continue;
+        }
+        let (added, removed) = lines(reader, &sha)?;
         let mut row = json!({
             "number": number,
             "title": text(&pull, "title"),
@@ -112,21 +122,28 @@ pub(crate) fn rows(reader: &Reader, stored: &[Row]) -> Result<Vec<Row>> {
         .as_object()
         .cloned()
         .unwrap_or_default();
-        if let Ok(message) = (reader.git)(&["log", "-1", "--format=%B", &sha]) {
-            row.extend(trailers(&message));
-        }
+        row.extend(trailers(&(reader.git)(&[
+            "log",
+            "-1",
+            "--format=%B",
+            &sha,
+        ])?));
         let comments = format!("repos/{}/issues/{number}/comments", reader.repository);
-        let trusted = |c: &&Value| {
+        // Only the review marker of someone with write access counts, as for
+        // carrying a review (docs/post-push.md).
+        let marker = |c: &&Value| {
             matches!(
                 c.get("author_association").and_then(Value::as_str),
                 Some("OWNER" | "MEMBER" | "COLLABORATOR")
-            )
+            ) && c
+                .get("body")
+                .and_then(Value::as_str)
+                .is_some_and(|b| b.starts_with(MARKER))
         };
         if let Some(found) = reader
-            .pages(&comments, "", 3)
-            .unwrap_or_default()
+            .pages(&comments, "", 3)?
             .iter()
-            .filter(trusted)
+            .filter(marker)
             .filter_map(|c| delivery(c.get("body").and_then(Value::as_str).unwrap_or("")))
             .next_back()
         {
