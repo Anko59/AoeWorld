@@ -137,7 +137,12 @@ fn the_sweep_runs_devs_code_hourly_and_never_for_a_pull_request() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/bumps.yml");
     let workflow = std::fs::read_to_string(path).unwrap();
-    assert!(!workflow.contains("pull_request") && !workflow.contains("workflow_run"));
+    // Started after ci.yml on dev, never for a pull request (a Dependabot-started
+    // workflow_run gets a read-only token), and still by the hour.
+    assert!(!workflow.contains("pull_request:") && !workflow.contains("pull_request_target"));
+    assert!(workflow.contains("workflows: [AoeWorld validation]"));
+    assert!(workflow.contains("github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.event != 'pull_request'"));
+    assert!(workflow.contains("cron: '41 * * * *'"));
     assert!(workflow.contains("ref: dev") && workflow.contains("persist-credentials: false"));
     assert!(workflow.contains("group: bumps") && workflow.contains("cancel-in-progress: false"));
     for line in workflow.lines().filter(|l| l.contains("uses: actions/")) {
