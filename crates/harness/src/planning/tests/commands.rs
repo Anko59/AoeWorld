@@ -180,12 +180,14 @@ fn taking_assigns_the_caller_and_sets_in_progress_and_refusing_changes_nothing()
     let branch = take::take(&graphql, &[task(7)], ("o", "r"), 7).unwrap();
     assert_eq!(branch, "task/7-breach-rule-for-blocking-buildings");
     let calls = calls.into_inner();
-    assert_eq!(calls.len(), 3);
+    // Ids, the assignment, the re-read of the assignees, then the status.
+    assert_eq!(calls.len(), 4);
     assert_eq!(
         calls[1].1,
         json!({"assignableId": "I_7", "assigneeIds": ["U_ME"]})
     );
-    assert_eq!(calls[2].1, json!({"issueId": "I_7", "statusId": "S_DOING"}));
+    assert_eq!(calls[2].0, take::ASSIGNEES);
+    assert_eq!(calls[3].1, json!({"issueId": "I_7", "statusId": "S_DOING"}));
     let never = |_: &str, _: &Value| -> take::Result<Value> { Err("no call".into()) };
     let mut taken = task(8);
     taken.assignees = vec!["other".into()];
@@ -222,5 +224,52 @@ fn ship_issue_closes_the_issue_once() {
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "## Why\nx\n\nCloses #1601\n"
+    );
+}
+
+#[test]
+fn two_sessions_taking_at_once_leave_one_holder_and_the_other_undoes_its_assignment() {
+    let calls = RefCell::new(Vec::<String>::new());
+    let graphql = |query: &str, _: &Value| -> take::Result<Value> {
+        calls.borrow_mut().push(query.to_owned());
+        Ok(json!({"data": {
+            "viewer": {"id": "U_ME", "login": "Anko59"},
+            "repository": {
+                "planningStatuses": {"nodes": [{"id": "S_DOING", "name": "In progress"}]},
+                "issue": {"id": "I_7", "assignees": {"nodes": [{"login": "Anko59"}, {"login": "Smirkey"}]}}
+            }
+        }}))
+    };
+    let error = take::take(&graphql, &[task(7)], ("o", "r"), 7).unwrap_err();
+    assert!(
+        error.contains("taken at the same moment by Smirkey"),
+        "{error}"
+    );
+    let calls = calls.into_inner();
+    assert_eq!(calls.last().map(String::as_str), Some(take::UNASSIGN));
+    assert!(
+        !calls.iter().any(|q| q.contains("setIssueStatus")),
+        "the status never moved"
+    );
+}
+
+#[test]
+fn a_type_without_a_parent_asks_for_the_types_alone() {
+    let seen = RefCell::new(Vec::<(String, Value)>::new());
+    let graphql = |query: &str, variables: &Value| -> link::Result<Value> {
+        seen.borrow_mut()
+            .push((query.to_owned(), variables.clone()));
+        Ok(json!({"data": {"repository": {"issueTypes": {"nodes": [{"name": "Task"}]}}}}))
+    };
+    let task_only = link::Placement {
+        kind: Some("Task".into()),
+        parent: None,
+    };
+    link::precheck(&graphql, ("o", "r"), &task_only).unwrap();
+    let seen = seen.into_inner();
+    assert_eq!(seen[0].0, link::CHECK_TYPES);
+    assert!(
+        seen[0].1.get("parent").is_none(),
+        "no stand-in issue is looked up"
     );
 }

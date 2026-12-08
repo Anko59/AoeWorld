@@ -365,8 +365,13 @@ fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
         "Duplicate request filed; keeping this issue as the shared task.",
     )?;
     println!("issue: {outcome}");
-    if let Some(number) = outcome
+    // Placed when opened, and again when the same document finds its open
+    // duplicate: a placement that failed after the issue opened is redone by
+    // running `make issue` again.
+    let url = outcome
         .strip_prefix("opened ")
+        .or_else(|| outcome.strip_prefix("already open, commented on "));
+    if let Some(number) = url
         .and_then(crate::planning::link::number_of)
         .filter(|_| !placement.is_empty())
     {

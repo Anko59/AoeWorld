@@ -32,6 +32,8 @@ const PERSON_TARGETS: &[&str] = &[
     "bump-sweep",
     // It creates issue types and fields on the owner's account: the main session only.
     "planning-setup",
+    // It assigns an issue and moves its status: the main session only.
+    "take",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.

@@ -104,18 +104,50 @@ pub(crate) fn take(
         IDS,
         &json!({"owner": owner, "name": name, "number": number}),
     )?;
-    for (mutation, variables) in mutations(&ids)? {
-        graphql(&mutation, &variables)?;
+    let calls = mutations(&ids)?;
+    let (assign, status) = (&calls[0], &calls[1]);
+    graphql(&assign.0, &assign.1)?;
+    // Two sessions may assign at once: one that is not alone undoes its
+    // assignment and refuses, before the status moves.
+    let viewer = ids
+        .pointer("/data/viewer/login")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let now = graphql(
+        ASSIGNEES,
+        &json!({"owner": owner, "name": name, "number": number}),
+    )?;
+    let others: Vec<&str> = now
+        .pointer("/data/repository/issue/assignees/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.get("login")?.as_str())
+        .filter(|login| *login != viewer)
+        .collect();
+    if !others.is_empty() {
+        graphql(UNASSIGN, &assign.1)?;
+        return Err(format!(
+            "make take: #{number} was taken at the same moment by {}; your assignment was undone",
+            others.join(", ")
+        ));
     }
+    graphql(&status.0, &status.1)?;
     Ok(branch(number, &issue.title))
 }
 
+/// Who holds issue `number` right after the assignment.
+pub(crate) const ASSIGNEES: &str = "query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { assignees(first: 10) { nodes { login } } } }
+}";
+
+/// Undoes the caller's assignment (same variables as the assignment).
+pub(crate) const UNASSIGN: &str = "mutation($assignableId: ID!, $assigneeIds: [ID!]!) { removeAssigneesFromAssignable(input: {assignableId: $assignableId, assigneeIds: $assigneeIds}) { clientMutationId } }";
+
 /// `make take N` (`TAKE` in the environment, from `make take N` or `ISSUE=N`).
 pub(crate) fn command(root: &std::path::Path) -> Result<()> {
-    if !crate::agents::issue_commands_allowed() {
-        return Err(
-            "make take is available only to the main session, testers and implementers".into(),
-        );
+    if !crate::agents::main_session() {
+        return Err("make take is the main session's: it assigns and moves issues".into());
     }
     let number = std::env::var("TAKE_ISSUE")
         .ok()

@@ -110,7 +110,7 @@ pub(crate) fn mutations(ids: &Value, placement: &Placement) -> Result<Vec<(Strin
             .and_then(Value::as_str)
             .ok_or("the parent has no id")?;
         calls.push((
-            "mutation($issueId: ID!, $subIssueId: ID!) { addSubIssue(input: {issueId: $issueId, subIssueId: $subIssueId}) { issue { number } } }".to_owned(),
+            "mutation($issueId: ID!, $subIssueId: ID!) { addSubIssue(input: {issueId: $issueId, subIssueId: $subIssueId, replaceParent: true}) { issue { number } } }".to_owned(),
             json!({"issueId": parent_id, "subIssueId": issue}),
         ));
     }
@@ -139,12 +139,16 @@ pub(crate) fn allowed_under(kind: Option<&str>, parent_kind: &str) -> Result<()>
     ))
 }
 
-/// What is checked before the issue is opened, in one query.
+/// What is checked before the issue is opened, in one query: the types, and
+/// the parent when there is one (no stand-in number is ever looked up).
 pub(crate) const CHECK: &str = "query($owner: String!, $name: String!, $parent: Int!) {
   repository(owner: $owner, name: $name) {
     issueTypes(first: 25) { nodes { name } }
     parent: issue(number: $parent) { issueType { name } }
   }
+}";
+pub(crate) const CHECK_TYPES: &str = "query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { issueTypes(first: 25) { nodes { name } } }
 }";
 
 /// Refuses a placement before anything is opened: an unknown type, a parent
@@ -157,10 +161,13 @@ pub(crate) fn precheck(
     if placement.is_empty() {
         return Ok(());
     }
-    let found = graphql(
-        CHECK,
-        &json!({"owner": owner, "name": name, "parent": placement.parent.unwrap_or(1)}),
-    )?;
+    let found = match placement.parent {
+        Some(parent) => graphql(
+            CHECK,
+            &json!({"owner": owner, "name": name, "parent": parent}),
+        )?,
+        None => graphql(CHECK_TYPES, &json!({"owner": owner, "name": name}))?,
+    };
     if let Some(kind) = &placement.kind {
         let known = found
             .pointer("/data/repository/issueTypes/nodes")
