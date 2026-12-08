@@ -5,6 +5,7 @@ help:
 	@echo '  make ci-report       Build reports/ci/index.html: CI counts, times and reliability over time'
 	@echo '  make site            Build reports/site: the public pages of the site-data history (docs/site.md)'
 	@echo '  make site-backfill   Add the first metrics page files in SITE_FROM to the site history'
+	@echo '  make revert PR=<n>   Write the revert of merged pull request n on revert/n (docs/lanes.md#revert)'
 	@echo '  make site-collect    Add what GitHub knows now to the site history (CI pushes site-data)'
 	@echo '  make doctor          Check toolchain availability'
 	@echo '  make recover         Stop harness containers a host suspend left running'

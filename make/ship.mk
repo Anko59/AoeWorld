@@ -10,6 +10,9 @@
 # PR= on the command line wins over a REVIEW_PR already in the environment;
 # it reaches the harness through the exported variable, never shell text.
 override REVIEW_PR := $(or $(PR),$(REVIEW_PR))
+# make revert PR=N: the same public argument, as REVERT_PR in the environment.
+override REVERT_PR := $(or $(PR),$(REVERT_PR))
+export REVERT_PR
 # Video paths are data, including literal Make/shell metacharacters.
 override SHIP_VIDEO := $(value SHIP_VIDEO)
 export DUEL_TASK DUEL_RUNTIME DUEL_MODEL DUEL_EFFORT DUEL_ROUNDS DUEL_CHECK DUEL_BUDGET_MINUTES DUEL_QUALIFY DUEL_QUALIFY_MINUTES DUEL_QUALIFY_ATTEMPTS
@@ -231,3 +234,9 @@ site-backfill: job-bootstrap
 # The Pages job of site.yml: the pages of site-data as it is on origin, into SITE_OUT.
 site-pages: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site build --checkout
+
+# The revert of merged pull request PR on a revert/N branch; make ship then decides the lane
+# (docs/lanes.md#revert). Main session only: it reads pull requests and the runs of dev through gh.
+.PHONY: revert
+revert: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' revert

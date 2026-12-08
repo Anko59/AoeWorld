@@ -10,6 +10,8 @@
 use serde::Deserialize;
 use std::path::Path;
 
+pub(crate) mod revert;
+pub(crate) mod start;
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +19,8 @@ mod tests;
 pub(crate) enum Lane {
     /// `exp/` branches: never merged.
     Experiment,
+    /// The exact inverse of a merged pull request while dev is red ([`revert`]).
+    Revert,
     /// A dependency bump opened by a bot, manifests and lock files only.
     BotBump,
     /// Only the quarantine list of flaky tests.
@@ -36,6 +40,7 @@ impl Lane {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Experiment => "experiment",
+            Self::Revert => "revert",
             Self::BotBump => "bot-bump",
             Self::Quarantine => "quarantine",
             Self::Plan => "plan",
@@ -148,6 +153,12 @@ pub(crate) struct Decision {
 impl Decision {
     /// The line `make ship` and `make ci-explain` print.
     pub(crate) fn line(&self) -> String {
+        if self.lane == Lane::Revert {
+            return format!(
+                "lane: revert ({}); a rule check answers the review",
+                self.reason
+            );
+        }
         format!(
             "lane: {} ({}); review keeps the path floors of gates/review.json",
             self.lane.name(),
@@ -256,4 +267,55 @@ pub(crate) fn of_commit(
             paths: &paths,
         },
     ))
+}
+
+/// The lane `make ship` takes after the gates: the revert lane's rule check
+/// when the branch is `revert/N` and it holds, else the lane of the diff. The
+/// contributor carries it into the merge commit's `Lane` trailer.
+pub(crate) struct ShipLane {
+    /// What the revert rule check verified, when it holds.
+    pub(crate) revert: Option<String>,
+    pub(crate) contributor: Option<crate::ship::Contributor>,
+}
+
+pub(crate) fn for_ship(
+    root: &Path,
+    evidence: &crate::ship::evidence::Evidence,
+    contributor: Option<&crate::ship::Contributor>,
+) -> ShipLane {
+    let of_diff = || of_commit(root, &evidence.branch, &evidence.merge_base, &evidence.head);
+    let checked = revert::number(&evidence.branch).map(|_| {
+        let api = start::api(root);
+        let repository = crate::ship::git::origin_repository(root).map_err(|e| e.to_string())?;
+        revert::check(
+            root,
+            &api,
+            &repository,
+            &evidence.branch,
+            &evidence.merge_base,
+            &evidence.head,
+        )
+    });
+    let (lane, revert) = match checked {
+        Some(Ok(checked)) => (
+            Ok(Decision {
+                lane: Lane::Revert,
+                reason: checked.clone(),
+            }),
+            Some(checked),
+        ),
+        Some(Err(reason)) => {
+            eprintln!("ship: not the revert lane: {reason}; the change gets the normal review");
+            (of_diff(), None)
+        }
+        None => (of_diff(), None),
+    };
+    match &lane {
+        Ok(decision) => eprintln!("ship: {}", decision.line()),
+        Err(error) => eprintln!("ship: lane not decided ({error}); the trailer says standard"),
+    }
+    ShipLane {
+        revert,
+        contributor: with_lane(contributor, &lane),
+    }
 }

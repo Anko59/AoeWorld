@@ -26,6 +26,8 @@ const PERSON_TARGETS: &[&str] = &[
     "review-pr",
     // It lists merged pull requests through gh: the main session only.
     "level-stats",
+    // It reads pull requests and dev's runs through gh and makes a branch: the main session only.
+    "revert",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.

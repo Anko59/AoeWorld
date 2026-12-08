@@ -232,7 +232,10 @@ pub(in crate::ship) fn publish_calls_with(
     if !report.passes() {
         return Err(format!("a {}/10 review publishes nothing", report.grade).into());
     }
-    let description = if let Some(source) = &report.reused_from {
+    let description = if report.model == crate::lanes::revert::RULE_MODEL {
+        // A status description holds 140 characters.
+        report.summary.chars().take(140).collect()
+    } else if let Some(source) = &report.reused_from {
         format!(
             "review of {} reused (same patch){}",
             short(source),
