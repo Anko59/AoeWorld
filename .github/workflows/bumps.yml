@@ -1,12 +1,17 @@
 name: AoeWorld bumps
 
-# The bot-bump lane (docs/lanes.md#bot-bump). Once an hour `make bump-sweep` checks every open
-# Dependabot pull request into dev with a fixed rule (manifests and lock files only, patch or minor
-# updates, every commit the bot's) and posts `harness/review` and arms auto-merge pinned to the checked
-# commit; CI's `required` check still gates the merge. The workflow file and the harness come from
-# `dev` (`schedule` runs the default branch's file); no pull request event starts it and no code of a
-# pull request runs: the sweep reads pull requests through the API only.
+# The bot-bump lane (docs/lanes.md#bot-bump). `make bump-sweep` checks every open Dependabot pull
+# request into dev with a fixed rule (manifests and lock files only, patch or minor updates, every commit
+# the bot's) and posts `harness/review` and arms auto-merge pinned to the checked commit; CI's `required`
+# check still gates the merge. It runs after every run of ci.yml on dev ends (this repository's
+# schedules start hours late), once an hour as a fallback, and by hand. Not after a Dependabot run:
+# GitHub gives a workflow_run that Dependabot started a read-only token. The workflow file and the
+# harness come from `dev`; no pull request event starts it and no code of a pull request runs: the
+# sweep reads pull requests through the API only.
 on:
+  workflow_run:
+    workflows: [AoeWorld validation]
+    types: [completed]
   schedule:
     - cron: '41 * * * *'
   workflow_dispatch:
@@ -20,6 +25,8 @@ concurrency:
 
 jobs:
   bumps:
+    # A run of ci.yml on dev (a push or the daily run), never a pull request's run.
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.head_branch == 'dev' && github.event.workflow_run.event != 'pull_request') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -60,7 +60,9 @@ review.
 
 ## Bot bump
 
-Once an hour, and by hand, the `bumps` job of `.github/workflows/bumps.yml`
+After every run of `ci.yml` on `dev` ends (pushes and the daily run; this
+repository's schedules start hours late), once an hour as a fallback, and by
+hand, the `bumps` job of `.github/workflows/bumps.yml`
 runs `make bump-sweep` from `dev`'s own code (no pull request's code runs;
 the sweep reads pull requests through the API only). For every open
 Dependabot pull request into `dev` it checks a fixed rule (`lanes/bump.rs`):
