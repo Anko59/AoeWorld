@@ -86,7 +86,7 @@ fn assigned(w: &GameWorld, steward: EntityId, workers: &[EntityId], kind: Resour
         .count()
 }
 
-fn wood_realm(count: usize) -> (GameWorld, EntityId, Vec<EntityId>, ResourceNode) {
+pub(super) fn wood_realm(count: usize) -> (GameWorld, EntityId, Vec<EntityId>, ResourceNode) {
     let (mut w, node, _, steward) = super::resources::wood_domain(1);
     w.set_fog_disabled(true);
     let wolves: Vec<_> = w

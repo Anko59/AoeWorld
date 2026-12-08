@@ -1,4 +1,5 @@
 mod adoption;
+mod bulk;
 mod census;
 mod farming;
 mod kingdom;

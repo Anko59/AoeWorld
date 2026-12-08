@@ -13,7 +13,7 @@ pub(super) struct Search {
     after: usize,
     /// Queue order is authoritative: offered nodes rotate to the back, and
     /// new discoveries evict the oldest entry when this small queue is full.
-    candidates: [Vec<ResourceNode>; 4],
+    pub(super) candidates: [Vec<ResourceNode>; 4],
     dropoff_after: [Option<EntityId>; 4],
     /// At most 100 worker contexts, including prospective idle jobs. A failed
     /// admission never consumes a managed slot; eviction protects managed jobs.
@@ -158,7 +158,7 @@ impl GameWorld {
         })
     }
 
-    fn steward_node_known(&self, n: ResourceNode, s: &Snapshot) -> bool {
+    pub(super) fn steward_node_known(&self, n: ResourceNode, s: &Snapshot) -> bool {
         // Fish belong to boats and Docks; a walking fisher earns a fraction of
         // a Farmer and would stand in for Farms while Food runs dry.
         !matches!(n.object, ObjectKind::DeepFish | ObjectKind::ShoreFish)

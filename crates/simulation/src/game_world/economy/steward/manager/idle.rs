@@ -109,6 +109,10 @@ impl GameWorld {
             .chain(&s.units[..split])
             .map(|u| u.id)
             .collect();
+        // Office mode: after one full search, the domain's known offers
+        // (`bulk.rs`).
+        let bulk = self.steward_domain_unwatched(s);
+        let mut searched = false;
         for worker in ids {
             if !self.steward_worker_idle(worker, id) {
                 continue;
@@ -131,7 +135,15 @@ impl GameWorld {
             }
             s.avoid = self.economy.steward_homes[&id].stalls.get(&worker).copied();
             let span = self.steward_span("steward_job");
-            let job = self.steward_job(worker, s, budget, work);
+            let job = if bulk && searched {
+                match self.steward_bulk_job(worker, s, budget, work) {
+                    Some(None) => self.steward_job(worker, s, budget, work),
+                    found => found.flatten(),
+                }
+            } else {
+                searched = true;
+                self.steward_job(worker, s, budget, work)
+            };
             drop(span);
             s.avoid = None;
             if let Some(kind) = job {
