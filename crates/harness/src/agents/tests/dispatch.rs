@@ -105,7 +105,7 @@ fn level_floor_is_read_only_for_every_role_and_level_stats_is_main_only() {
     ] {
         allowed(&fixture, role, "make level-floor");
     }
-    for target in ["make level-stats", "make revert PR=1363"] {
+    for target in ["make level-stats", "make revert PR=1363", "make bump-sweep"] {
         allowed(&fixture, Role::Main, target);
         for role in [Role::Tester, Role::Implementer, Role::Reviewer, Role::Other] {
             denied(&fixture, role, target);
