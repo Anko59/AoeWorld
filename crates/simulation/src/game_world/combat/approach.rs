@@ -345,7 +345,15 @@ impl GameWorld {
                 ..AttackSearch::to(destination, false)
             });
         }
-        Ok(AttackSearch::none())
+        // The whole reachable ground round the attacker was searched and no
+        // tile of it is in range: a proof, unlike a capped search (#1524
+        // rule 3). It read the same things a sealed far answer reads, so it
+        // is kept the same way until one of them changes.
+        Ok(AttackSearch {
+            sealed: (!met_range && !unit.kind.is_naval())
+                .then(|| self.combat.ground.seal(origin, range, area)),
+            ..AttackSearch::none()
+        })
     }
 
     /// Firing tile for a target: the nearest eligible tile
