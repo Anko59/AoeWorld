@@ -30,6 +30,8 @@ const PERSON_TARGETS: &[&str] = &[
     "revert",
     // It posts statuses, comments and arms auto-merge on Dependabot pull requests: CI and the main session.
     "bump-sweep",
+    // It creates issue types and fields on the owner's account: the main session only.
+    "planning-setup",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.

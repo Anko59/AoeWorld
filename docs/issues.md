@@ -34,10 +34,12 @@ whose latest carry comment on their current head refuses
 `harness/review`, with `reship: <reason>`. An older head's refusal,
 or a later successful carry, does not appear. This command only reads GitHub.
 
-It then orders unblocked open issues by `priority:critical`, `priority:high`,
-`priority:medium`, unlabelled, then `priority:low`; within each priority it
-chooses the oldest issue first. An issue labelled `blocked` waits on its
-blocking issue to be resolved, never on a person.
+It then prints the best ready issue of the planning tree and its parents
+([planning](planning.md#next)): no open blocker, no `blocked` label, nobody on
+it; work under a story in progress first, then the Priority field (or the
+`priority:` labels: critical, high, medium, unlabelled, low), then the oldest.
+An issue labelled `blocked` waits on its blocking issue to be resolved, never
+on a person.
 
 ## Review follow-ups and nightly triage
 

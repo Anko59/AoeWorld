@@ -3,7 +3,7 @@ use std::{fs, os::unix::fs::PermissionsExt, process::Command, sync::Mutex};
 
 pub(in crate::ship) static ENVIRONMENT: Mutex<()> = Mutex::new(());
 
-fn item(number: u64, title: &str, labels: &[&str], created_at: &str) -> Issue {
+fn item(number: u64, title: &str, labels: &[&str]) -> Issue {
     Issue {
         number,
         title: title.into(),
@@ -14,7 +14,6 @@ fn item(number: u64, title: &str, labels: &[&str], created_at: &str) -> Issue {
                 name: (*name).into(),
             })
             .collect(),
-        created_at: created_at.into(),
         url: format!("https://github.com/o/r/issues/{number}"),
     }
 }
@@ -82,7 +81,7 @@ fn issue_labels_are_limited_to_priorities_blocked_and_area_labels() {
 #[test]
 fn only_matching_title_fingerprint_marker_and_agent_label_deduplicates() {
     let title = "Repair queue ordering";
-    let mut decoy = item(9, "A different task", &[AGENT_LABEL], "2026-01-01");
+    let mut decoy = item(9, "A different task", &[AGENT_LABEL]);
     assert_eq!(duplicate_index(&[decoy.clone()], title), None);
     decoy.title = title.into();
     assert_eq!(duplicate_index(&[decoy.clone()], title), None);
@@ -90,29 +89,6 @@ fn only_matching_title_fingerprint_marker_and_agent_label_deduplicates() {
     assert_eq!(duplicate_index(&[decoy.clone()], title), Some(0));
     decoy.labels.clear();
     assert_eq!(duplicate_index(&[decoy], title), None);
-}
-
-#[test]
-fn next_ranks_priority_then_oldest_and_skips_blocked() {
-    let issues = [
-        item(1, "new critical", &["priority:critical"], "2026-01-02"),
-        item(2, "old critical", &["priority:critical"], "2026-01-01"),
-        item(3, "high", &["priority:high"], "2025-01-01"),
-        item(4, "medium", &["priority:medium"], "2025-01-01"),
-        item(5, "plain", &[], "2020-01-01"),
-        item(
-            6,
-            "blocked critical",
-            &["priority:critical", "blocked"],
-            "2010-01-01",
-        ),
-        item(7, "low", &["priority:low"], "2010-01-01"),
-    ];
-    let ranked = rank(&issues);
-    assert_eq!(
-        ranked.iter().map(|issue| issue.number).collect::<Vec<_>>(),
-        [2, 1, 3, 4, 5, 7]
-    );
 }
 
 #[test]
@@ -199,16 +175,6 @@ fn null_and_missing_issue_bodies_parse_as_empty() {
             .iter()
             .all(|issue| issue.fingerprint_marker.is_none())
     );
-}
-
-#[test]
-fn api_created_at_orders_by_age_even_when_issue_numbers_disagree() {
-    let page = serde_json::json!([
-        {"number": 15, "title": "Older", "created_at": "2020-01-01T00:00:00Z", "labels": [{"name": "priority:high"}]},
-        {"number": 8, "title": "Newer", "created_at": "2021-01-01T00:00:00Z", "labels": [{"name": "priority:high"}]}
-    ]);
-    let parsed = parse_issue_pages(page.to_string().as_bytes()).unwrap();
-    assert_eq!(rank(&parsed).first().unwrap().number, 15);
 }
 
 #[test]
@@ -368,7 +334,7 @@ fn pagination_keeps_all_issues_and_fails_above_the_safety_cap() {
         .collect();
     let parsed = parse_issue_pages(serde_json::json!(many).to_string().as_bytes()).unwrap();
     assert_eq!(parsed.len(), 501);
-    assert_eq!(rank(&parsed).first().unwrap().number, 1);
+    assert_eq!(parsed[0].number, 1);
     let over_cap: Vec<_> = (0..=ISSUE_CAP)
         .map(|number| {
             serde_json::json!({

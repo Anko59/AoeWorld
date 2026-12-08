@@ -247,3 +247,10 @@ revert: job-bootstrap
 .PHONY: bump-sweep
 bump-sweep: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' bump-sweep
+
+# The issue types and fields of the planning tree (docs/planning.md#setup): prints what is missing;
+# PLANNING_APPLY=1 creates it on the owner's account. Main session only, on the owner's word.
+export PLANNING_APPLY
+.PHONY: planning-setup
+planning-setup: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' planning-setup
