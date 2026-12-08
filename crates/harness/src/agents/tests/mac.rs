@@ -37,7 +37,7 @@ const MAKE: &str = r#"for argument; do case $argument in AGENT_HOOK_OUTPUT=*) ou
 echo "$*" >>"$HOME/make"
 mkdir -p "$(dirname "$output")" && cp "$HOME/judge" "$output""#;
 
-struct Mac {
+pub(super) struct Mac {
     _temp: tempfile::TempDir,
     home: PathBuf,
     root: PathBuf,
@@ -50,7 +50,7 @@ fn script(path: &Path, text: &str) {
 
 impl Mac {
     /// A home with a Colima VM and a checkout whose `origin/dev` is HEAD.
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
         let home = temp.path().canonicalize().unwrap();
         let root = home.join("repo");
@@ -142,7 +142,7 @@ impl Mac {
         format!("{}:/usr/bin:/bin", self.home.join("bin").display())
     }
 
-    fn launch(&self, arguments: &[&str]) -> Command {
+    pub(super) fn launch(&self, arguments: &[&str]) -> Command {
         let launcher = self.root.join(".agents/hooks/harness.sh");
         let mut command = self.command(launcher.to_str().unwrap(), arguments);
         command.env("AOE_NATIVE_SHIP", "1");
@@ -153,7 +153,7 @@ impl Mac {
         self.launch(arguments).output().unwrap()
     }
 
-    fn read(&self, file: &str) -> String {
+    pub(super) fn read(&self, file: &str) -> String {
         fs::read_to_string(self.home.join(file)).unwrap_or_default()
     }
 

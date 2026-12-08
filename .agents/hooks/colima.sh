@@ -54,12 +54,14 @@ quote() {
   printf "'%s' " "$quoted"
 }
 
-# The harness's own variables, Git's hook context and the committer identity.
+# The harness's own variables, Git's hook context, the committer identity and the
+# runtime's own markers (its name and session id, for the merge commit's trailers).
 # Never the Mac's paths (HOME, PATH, TMPDIR, GIT_EXEC_PATH), and never a token:
 # the command line is visible to `ps`, so the VM holds its own `gh auth login`.
 names=$(awk 'BEGIN {
   for (name in ENVIRON)
     if (name ~ /^(AOE|HARNESS|SHIP|REVIEW|PERF|SHOWCASE|NEXTEST|CARGO_PROFILE)_[A-Za-z0-9_]*$/ ||
+        name ~ /^(CLAUDECODE|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|CODEX_CI|PI_CODING_AGENT)$/ ||
         name ~ /^(CLAUDE_PROJECT_DIR|SESSION|DEV_PORT|GAME_SCORE_PR_ARGS|RUNTIME|CARGO_INCREMENTAL|CARGO_BUILD_JOBS|RUST_TEST_THREADS)$/ ||
         name ~ /^GIT_(INDEX_FILE|DIR|WORK_TREE|PREFIX|REFLOG_ACTION|(AUTHOR|COMMITTER)_(NAME|EMAIL|DATE))$/)
       print name
