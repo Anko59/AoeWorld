@@ -210,3 +210,15 @@ timeline: job-bootstrap
 .PHONY: ci-report
 ci-report: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' ci-report
+
+# The public site (docs/site.md): pages of the site-data history in SITE_DATA
+# (default .cache/site-data) into SITE_OUT (default reports/site). Paths reach
+# the harness through the environment, never shell text.
+export SITE_DATA SITE_OUT SITE_FROM
+.PHONY: site site-backfill
+site: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site build
+
+# Adds the first metrics page's files in SITE_FROM to the history in SITE_DATA.
+site-backfill: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' site backfill

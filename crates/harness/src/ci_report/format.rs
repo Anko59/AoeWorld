@@ -1,7 +1,7 @@
 //! Number and text formats shared by the page and the event descriptions.
 
 /// `9.70G`, `97.0M`, `970k`, `970`: three significant digits.
-pub(super) fn si(value: f64) -> String {
+pub(crate) fn si(value: f64) -> String {
     let (scaled, unit) = [(1e9, "G"), (1e6, "M"), (1e3, "k")]
         .into_iter()
         .find(|(size, _)| value.abs() >= *size)
@@ -15,7 +15,7 @@ pub(super) fn si(value: f64) -> String {
 }
 
 /// `1,045,308`.
-pub(super) fn grouped(value: u64) -> String {
+pub(crate) fn grouped(value: u64) -> String {
     let digits = value.to_string();
     let mut out = String::new();
     for (index, digit) in digits.chars().enumerate() {
@@ -28,7 +28,7 @@ pub(super) fn grouped(value: u64) -> String {
 }
 
 /// `+1.2%`, `−3.4%` (a true minus sign), `0.0%`.
-pub(super) fn signed(percent: f64) -> String {
+pub(crate) fn signed(percent: f64) -> String {
     let rounded = (percent * 10.0).round() / 10.0;
     match rounded {
         v if v > 0.0 => format!("+{v:.1}%"),
@@ -38,7 +38,7 @@ pub(super) fn signed(percent: f64) -> String {
 }
 
 /// A row's name for people: `simulation::late_game_x4` becomes `late game 4×`.
-pub(super) fn label(row: &str) -> String {
+pub(crate) fn label(row: &str) -> String {
     let name = row.rsplit("::").next().unwrap_or(row);
     match name {
         "wasm_gzip" => return "client bundle, gzip".to_owned(),
@@ -55,7 +55,7 @@ pub(super) fn label(row: &str) -> String {
 }
 
 /// `25 Nov` from a `2026-11-25…` timestamp.
-pub(super) fn short_date(at: &str) -> String {
+pub(crate) fn short_date(at: &str) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
@@ -71,14 +71,14 @@ pub(super) fn short_date(at: &str) -> String {
 }
 
 /// `25 Nov 12:32` from a `2026-11-25T12:32…` timestamp.
-pub(super) fn stamp(at: &str) -> String {
+pub(crate) fn stamp(at: &str) -> String {
     format!("{} {}", short_date(at), at.get(11..16).unwrap_or(""))
         .trim_end()
         .to_owned()
 }
 
 /// The first sentence of `text`, cut at 160 characters.
-pub(super) fn first_sentence(text: &str) -> String {
+pub(crate) fn first_sentence(text: &str) -> String {
     let sentence = text.find(". ").map_or(text, |end| &text[..=end]);
     if sentence.chars().count() > 160 {
         let cut: String = sentence.chars().take(160).collect();
@@ -89,7 +89,7 @@ pub(super) fn first_sentence(text: &str) -> String {
 }
 
 /// Text safe inside HTML, attribute values included.
-pub(super) fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

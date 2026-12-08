@@ -7,42 +7,42 @@ use super::format::{escape, short_date, si};
 use std::fmt::Write;
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Axis {
+pub(crate) enum Axis {
     Count,
     Percent,
     Minutes,
 }
 
 /// One line: segments of (seconds since 1970, value), drawn apart.
-pub(super) struct Line {
-    pub(super) label: String,
-    pub(super) segments: Vec<Vec<(f64, f64)>>,
+pub(crate) struct Line {
+    pub(crate) label: String,
+    pub(crate) segments: Vec<Vec<(f64, f64)>>,
 }
 
 /// A vertical marker with a letter (an event on that commit).
-pub(super) struct Mark {
-    pub(super) at: f64,
-    pub(super) label: String,
-    pub(super) dashed: bool,
+pub(crate) struct Mark {
+    pub(crate) at: f64,
+    pub(crate) label: String,
+    pub(crate) dashed: bool,
 }
 
 /// A horizontal reference line.
-pub(super) struct Guide {
-    pub(super) value: f64,
-    pub(super) label: String,
+pub(crate) struct Guide {
+    pub(crate) value: f64,
+    pub(crate) label: String,
 }
 
-pub(super) struct Chart {
-    pub(super) id: String,
-    pub(super) about: String,
-    pub(super) axis: Axis,
+pub(crate) struct Chart {
+    pub(crate) id: String,
+    pub(crate) about: String,
+    pub(crate) axis: Axis,
     /// A value holds until the next measurement (commits) rather than sloping to it (days).
-    pub(super) step: bool,
-    pub(super) lines: Vec<Line>,
-    pub(super) marks: Vec<Mark>,
-    pub(super) guides: Vec<Guide>,
+    pub(crate) step: bool,
+    pub(crate) lines: Vec<Line>,
+    pub(crate) marks: Vec<Mark>,
+    pub(crate) guides: Vec<Guide>,
     /// What to say at each x: (seconds, text with `\n` between lines).
-    pub(super) tips: Vec<(f64, String)>,
+    pub(crate) tips: Vec<(f64, String)>,
 }
 
 const DAY: f64 = 86_400.0;
@@ -52,7 +52,7 @@ const RIGHT: f64 = 10.0;
 
 /// Round tick values around `lo..hi`, about `target` of them, stepping by 1, 2
 /// or 5 times a power of ten, the first at or below `lo`, the last at or above `hi`.
-pub(super) fn nice_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
+pub(crate) fn nice_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
     let hi = if hi > lo {
         hi
     } else {
@@ -263,7 +263,7 @@ fn drawing(chart: &Chart, frame: &Frame, ticks: &[f64], x_count: usize, class: &
 }
 
 /// The figure: legend, wide and narrow drawings, tooltip and the tips as JSON.
-pub(super) fn render(chart: &Chart) -> String {
+pub(crate) fn render(chart: &Chart) -> String {
     let points = || chart.lines.iter().flat_map(|l| l.segments.iter().flatten());
     if points().next().is_none() {
         return r#"<p class="empty">No measurement in this period yet.</p>"#.to_owned();

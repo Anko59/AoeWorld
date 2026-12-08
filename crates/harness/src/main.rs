@@ -48,6 +48,7 @@ mod roadmap;
 mod save_upgrade;
 mod sdk_python;
 mod ship;
+mod site;
 mod timeline;
 mod wasm_test;
 use std::time::Duration;

@@ -1,0 +1,60 @@
+# The site
+
+Owner, 2026-12-08: a public site on GitHub Pages that shows everything CI
+tracks, always up ([#1544](https://github.com/Anko59/AoeWorld/issues/1544)).
+It is served at `anko59.github.io/AoeWorld`. Maps and stage lists stay
+private: they are never part of it.
+
+```sh
+make site                                         # pages of .cache/site-data into reports/site
+make site SITE_DATA=<dir> SITE_OUT=<dir>          # another history or output
+make site-backfill SITE_FROM=<dir>                # add the first metrics page's files to the history
+```
+
+The logic is the `site` module of `aoe-harness`; the charts, styles and
+pointer script are those of [`make ci-report`](ci-report.md). The pages load
+nothing from the network, follow the light or dark theme and read at 400 px.
+
+## Pages
+
+| Page | Shows |
+|---|---|
+| Today | what CI measured since 3 December, the places of the nightly game, and the key rows on the three stages with their latest value and like-for-like change |
+| Early, Middle, Late stage | one chart per row of `gates/benchmark/rows.json`, grouped as the CI comment groups them, broken where the game moved to another place; rows with no history on that stage |
+| Cost by part | instructions per tick by part of the tick, from the daily run, per stage |
+| Browser | the client bundle and the browser counters on `dev` |
+| CI health | how pushes to `dev` ended, minutes per run and per job |
+| Delivery | pull requests merged per day, hours from opening to merge, by lane, review grades, rounds and reships |
+| Contributors | per agent runtime and model, and per human: merged pull requests, sessions, lines, grades, reverts |
+
+"Like for like" is the change inside each stretch of one place, multiplied
+over the stretches: a new place is a different game, so a change across a
+place change means nothing. It is left out when a stretch starts at zero or,
+for counts, under 20.
+
+## The history
+
+The `site-data` branch holds one JSON-lines file per source under `data/`,
+one row per line, each with a key: `stage_rows` (`id`: commit and stage),
+`ci_runs` (`run`), `ci_jobs` (`id`: day and job), `client_rows` (`id`: commit
+and metric), `daily_counts` (`id`: day, stage and part) and `pulls`
+(`number`). A new row replaces the stored row with the same key; rows are
+kept in time order. The tracked rows and the places are derived at build time
+from `gates/benchmark/rows.json` and `gates/benchmark/pool.json`.
+
+The history starts with the data behind the owner's first metrics page,
+collected from 3 December 2026 (`make site-backfill`).
+
+## What may be published
+
+The build writes only the pages and the history files above, then reads every
+file it wrote and fails, with nothing to deploy, on any other file, a link, or
+content shaped like a stage list (the fields of `StageList`) or a map package
+(`package_hash`, `pages/`). Map hashes appear only as their first 8 digits,
+which `gates/benchmark/pool.json` already shows. The site is public, as the
+repository and its issues are: only numbers and titles go out.
+
+## Limits
+
+- Charts use time on the x axis, not commit order.
+- The like-for-like index is shown as a number per chart, not as a second line.

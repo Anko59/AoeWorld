@@ -20,6 +20,7 @@
 - [Local gates](local-gates.md): what an agent's Mac runs, what CI runs, and how a CI failure reaches the agent
 - [Performance](performance.md)
 - [CI report page](ci-report.md): `make ci-report`
+- [The site](site.md): `make site`, the public pages on GitHub Pages
 - [CI caches and their budget](ci-cache.md)
 - [What a CI job prepares](ci-jobs.md)
 - [Assets](assets.md)
