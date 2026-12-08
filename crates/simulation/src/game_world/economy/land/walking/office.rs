@@ -30,7 +30,14 @@ impl OfficeField {
         let cache = &world.economy.walking;
         let bounds = Field::bounds(world, origin);
         let revision = cache.latest(bounds);
-        let explored = world.explored_revision(player, bounds);
+        // An AI realm's domain does not follow explored ground: its villagers walk where the old
+        // AI sent them, and a Steward claims what its villagers can reach (`realm_knows_map`).
+        let knows_map = world.realm_knows_map(player);
+        let explored = if knows_map {
+            0
+        } else {
+            world.explored_revision(player, bounds)
+        };
         let mut reused = previous
             .filter(|old| {
                 old.revision == revision
@@ -41,8 +48,12 @@ impl OfficeField {
         let field = if let Some(reused) = reused {
             reused.field.clone()
         } else {
-            let terrain =
-                TerrainKey::new(world, player, origin, bounds).within_explored(world, player);
+            let terrain = TerrainKey::new(world, player, origin, bounds);
+            let terrain = if knows_map {
+                terrain
+            } else {
+                terrain.within_explored(world, player)
+            };
             reused = previous
                 .map(|old| &old.active)
                 .filter(|v| v.field.terrain == terrain);
@@ -78,6 +89,11 @@ impl OfficeField {
     pub(super) fn current(&self, world: &GameWorld, player: PlayerId) -> bool {
         let bounds = self.active.field.terrain.bounds;
         self.revision == world.economy.walking.latest(bounds)
-            && self.explored == world.explored_revision(player, bounds)
+            && self.explored
+                == if world.realm_knows_map(player) {
+                    0
+                } else {
+                    world.explored_revision(player, bounds)
+                }
     }
 }
