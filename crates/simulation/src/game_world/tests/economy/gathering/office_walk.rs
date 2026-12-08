@@ -247,7 +247,7 @@ fn a_sites_trip_dropoff_is_kept_until_a_dropoff_is_built() {
 }
 
 /// Gold banked over 4,000 ticks and villagers working it parked at the end, with 16
-/// villagers sent to one gold tile 20 tiles from their Town Center: walking,
+/// villagers sent to one gold tile 24 tiles from their Town Center: walking,
 /// each stands on the tile's edge only while it mines.
 fn far_mine(watched: bool) -> (u32, usize) {
     let mut w = crate::game_world::tests::far_orders::wide_world();

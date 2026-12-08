@@ -374,8 +374,10 @@ impl GameWorld {
             return false;
         };
         self.park_for_trips(index);
-        // Its spot is held for the share of each trip it works there.
-        task.work_position = None;
+        // Its site spot is held for the share of each trip it works there
+        // (`office_spot`); where it parks is its own work position, so the
+        // spacing pass leaves it standing there (a nudge would end its trip).
+        task.work_position = Some(self.units[index].state.position);
         task.office_spot = (duty > 0).then_some((spot, duty));
         task.walk_started = None;
         true
