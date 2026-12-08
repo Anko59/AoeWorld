@@ -117,7 +117,7 @@ pub(super) fn execute(root: &Path) -> Result<()> {
         .into());
     }
     let url = format!("https://github.com/{repository}/pull/{number}");
-    review_gate::publish(root, &url, &report, &metadata.base_name)?;
+    review_gate::publish(root, &url, &report, &metadata.base_name, None)?;
     super::github::publish_call(root, &comment_call(&repository, &url, &report))?;
     Ok(())
 }

@@ -18,7 +18,9 @@ AOE_NATIVE_TEST_FILTER='test(navy::)'` or `make test-harness-focused
 HARNESS_TEST_FILTER=agents::`), and `make lint` or `make perf-wasm-cap` when you want the answer
 before CI's. `make ship-watch` (in the background) reports the first failed CI job as soon as it
 fails ([local gates](docs/local-gates.md)). Full suites, e2e and performance benchmarks run in CI.
-Publish only with `make ship` ([shipping](docs/shipping.md)). Never bypass hooks or reduce a gate/baseline to obtain
+Publish only with `make ship` ([shipping](docs/shipping.md)), with
+`SHIP_MODEL=<your model id>` (no runtime tells the harness its model) and
+`SHIP_ISSUE=N` when the change is for issue N: they become trailers of the merge commit. Never bypass hooks or reduce a gate/baseline to obtain
 a pass. Human-authored text files must stay within 500 lines, and a directory
 may directly contain at most 14 code/config files. Place substantive command
 logic in Rust, not Make, shell, or workflow YAML.

@@ -9,6 +9,7 @@ use std::path::Path;
 pub(super) mod carry;
 pub(super) mod ci;
 pub(super) mod cleanup;
+pub(crate) mod delivery;
 pub(super) mod draft;
 pub(super) mod marker;
 pub(super) mod reship;

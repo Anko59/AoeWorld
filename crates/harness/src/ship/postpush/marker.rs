@@ -81,12 +81,24 @@ pub(super) fn latest(comments: &[Comment]) -> Option<Marker> {
         .next_back()
 }
 
-/// Writes the marker of `report` on the pull request at `url`: edits the
-/// newest trusted marker comment, else adds one.
-pub(crate) fn record(root: &Path, url: &str, report: &Report) -> Result<()> {
+/// Writes the marker of `report` on the pull request at `url`, with the
+/// delivery line the site reads ([`super::delivery`]): edits the newest
+/// trusted marker comment, else adds one.
+pub(crate) fn record(
+    root: &Path,
+    url: &str,
+    report: &Report,
+    contributor: Option<&super::delivery::Contributor>,
+) -> Result<()> {
     let repository = git::origin_repository(root)?;
     let number = pull_number(url)?;
-    let body = Marker::of(root, report)?.render();
+    let history = crate::review::history(root, &report.branch).unwrap_or_default();
+    let delivery = super::delivery::Delivery::of(report, &history, contributor);
+    let body = format!(
+        "{}\n{}",
+        Marker::of(root, report)?.render(),
+        delivery.render()
+    );
     let existing = comments(root, &repository, number)?
         .into_iter()
         .rfind(|comment| comment.trusted() && comment.body.starts_with(TAG));
