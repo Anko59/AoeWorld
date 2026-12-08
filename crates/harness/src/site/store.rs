@@ -51,6 +51,14 @@ pub(crate) const SOURCES: [Source; 6] = [
     },
 ];
 
+/// Each source by name, for the code that writes it.
+pub(crate) const STAGE_ROWS: Source = SOURCES[0];
+pub(crate) const CI_RUNS: Source = SOURCES[1];
+pub(crate) const CI_JOBS: Source = SOURCES[2];
+pub(crate) const CLIENT_ROWS: Source = SOURCES[3];
+pub(crate) const DAILY_COUNTS: Source = SOURCES[4];
+pub(crate) const PULLS: Source = SOURCES[5];
+
 pub(crate) fn source(name: &str) -> Option<Source> {
     SOURCES.iter().copied().find(|s| s.name == name)
 }

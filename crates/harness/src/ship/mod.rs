@@ -450,4 +450,5 @@ pub(crate) fn ship_with(
     }
 }
 
+pub(crate) use github::account::gh as gh_command;
 pub(crate) use github::gh;
