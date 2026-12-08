@@ -187,3 +187,24 @@ fn a_value_holding_the_comment_end_stays_inside_the_hidden_line() {
     let parsed = Delivery::parse(&line).unwrap();
     assert_eq!(parsed.contributor.unwrap().model, "x --> y");
 }
+
+#[test]
+fn a_rule_check_posts_what_it_checked_as_the_review_status() {
+    let world = World::new();
+    let mut report = graded(&world.root, Tier::High, 10);
+    report.model = crate::lanes::revert::RULE_MODEL.into();
+    report.summary = format!(
+        "Revert lane rule check, no model review: exact revert of #7{}",
+        "x".repeat(200)
+    );
+    let calls = publish_calls_with("o/r", "u", &report, "dev", None).unwrap();
+    let status = calls[0]
+        .iter()
+        .find(|a| a.starts_with("description="))
+        .unwrap();
+    assert!(
+        status
+            .starts_with("description=Revert lane rule check, no model review: exact revert of #7")
+    );
+    assert_eq!(status.chars().count(), "description=".len() + 140);
+}

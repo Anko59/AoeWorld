@@ -334,15 +334,9 @@ pub(crate) fn ship_with(
             );
         }
     }
-    // The lane (docs/lanes.md) is the harness's, from the diff and dev's rules;
-    // it reaches the merge commit's `Lane` trailer.
-    let lane =
-        crate::lanes::of_commit(root, &evidence.branch, &evidence.merge_base, &evidence.head);
-    match &lane {
-        Ok(decision) => eprintln!("ship: {}", decision.line()),
-        Err(error) => eprintln!("ship: lane not decided ({error}); the trailer says standard"),
-    }
-    let contributor = crate::lanes::with_lane(options.contributor.as_deref(), &lane);
+    // The lane (docs/lanes.md) is the harness's, from the diff and dev's rules.
+    let lane = crate::lanes::for_ship(root, &evidence, options.contributor.as_deref());
+    let contributor = lane.contributor;
     let early_draft =
         !options.no_pr && !options.no_review && !options.review_ahead && options.base == "dev";
     if early_draft {
@@ -366,6 +360,17 @@ pub(crate) fn ship_with(
         Some(evidence.head.clone())
     } else {
         push_tip
+    };
+    // The revert lane's rule check answers the review in place of the models.
+    let rule =
+        |root: &Path, tier, _: crate::agents::Runtime, task: &str, _: &crate::review::Plan| {
+            let checked = lane.revert.as_deref().ok_or("no revert rule check holds")?;
+            crate::lanes::revert::report(root, &evidence, tier, task, checked).map_err(Into::into)
+        };
+    let reviewer: &review_gate::Reviewer<'_> = if lane.revert.is_some() {
+        &rule
+    } else {
+        reviewer
     };
     let reviewed = if options.no_review {
         Ok(None)

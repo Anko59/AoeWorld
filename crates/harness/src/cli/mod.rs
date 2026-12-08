@@ -104,6 +104,8 @@ enum Command {
     CiSelect,
     /// Build `reports/ci/index.html` and `data.json`: the CI numbers over time, from the CI performance comments and the Actions API.
     CiReport,
+    /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
+    Revert,
     /// The public site: `build` its pages from the `site-data` history, `backfill` that history (docs/site.md).
     Site {
         #[command(subcommand)]

@@ -1,3 +1,5 @@
+mod revert;
+
 use super::{Change, Lane, Rules, classify};
 
 fn rules() -> Rules {

@@ -215,6 +215,12 @@ pub(crate) fn change_fingerprint_from(
     Ok((merge_base, fingerprint))
 }
 
+/// The patch identity of `from..to` itself, no merge base computed: the
+/// revert lane compares a branch with the inverse of a merge commit.
+pub(crate) fn patch_identity(root: &Path, from: &str, to: &str) -> Result<Vec<u8>> {
+    patch::identity(root, from, to)
+}
+
 /// Canonical patch identity: context and offsets are ignored, changed bytes
 /// are exact. Paths may contain arbitrary bytes and must never be decoded.
 pub(crate) fn change_identity(root: &Path, base: &str, commit: &str) -> Result<(String, Vec<u8>)> {
