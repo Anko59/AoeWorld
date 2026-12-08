@@ -115,27 +115,97 @@ fn bumps_are_bot_or_agent_by_author_and_manifests_only() {
 }
 
 #[test]
-fn an_experiment_branch_is_the_experiment_lane_whatever_it_touches() {
+fn an_experiment_branch_never_outranks_a_harness_path() {
+    assert_eq!(
+        lane("exp/x", None, &["crates/simulation/src/lib.rs"]),
+        Lane::Experiment
+    );
     assert_eq!(
         lane("exp/x", None, &["crates/harness/src/main.rs"]),
-        Lane::Experiment
+        Lane::Harness
     );
     assert_eq!(lane("experiment", None, &["docs/site.md"]), Lane::Docs);
 }
 
 #[test]
-fn the_line_names_the_lane_its_reason_and_that_review_is_unchanged() {
-    let paths = vec!["docs/site.md".to_owned()];
-    let decision = classify(
-        &rules(),
-        &Change {
-            branch: "b",
-            author: None,
-            paths: &paths,
-        },
+fn data_under_docs_and_manifests_under_harness_paths_take_no_narrow_lane() {
+    assert_eq!(
+        lane("d", None, &["docs/geodata/sources.json"]),
+        Lane::Standard
     );
     assert_eq!(
-        decision.line(),
-        "lane: docs (only docs/, outside the instruction files and the plans); review keeps the path floors of gates/review.json"
+        lane("b", None, &["crates/harness/Cargo.toml"]),
+        Lane::Harness
     );
+    assert_eq!(
+        lane(
+            "dependabot/x",
+            Some("dependabot[bot]"),
+            &["crates/harness/Cargo.toml"]
+        ),
+        Lane::Harness
+    );
+    for path in [
+        ".codex/config.toml",
+        ".dsh/hooks.json",
+        ".pi/settings.json",
+        "docs/exact-review.md",
+    ] {
+        assert_eq!(lane("b", None, &[path]), Lane::Harness, "{path}");
+    }
+}
+
+#[test]
+fn every_path_the_registry_reviews_as_everything_is_a_harness_path() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gates/registry.json");
+    let registry: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let everything = registry["suites"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "everything")
+        .unwrap();
+    for glob in everything["paths"].as_array().unwrap() {
+        let glob = glob.as_str().unwrap();
+        // A file that would sit under or at the glob.
+        let example = glob.replace("**/", "x/").replace("**", "x.rs");
+        assert_eq!(
+            lane("b", None, &[example.as_str()]),
+            Lane::Harness,
+            "{glob} as {example}"
+        );
+    }
+}
+
+#[test]
+fn the_line_names_the_lane_its_reason_and_that_review_is_unchanged() {
+    let paths = vec!["docs/site.md".to_owned()];
+    assert_eq!(
+        super::line(Ok(rules()), "b", &paths),
+        "lane: docs (only Markdown under docs/, outside the instruction files and the plans); review keeps the path floors of gates/review.json"
+    );
+    assert_eq!(
+        super::line(Err("no file".into()), "b", &paths),
+        "lane: not decided (no file)"
+    );
+}
+
+#[test]
+fn the_shipped_contributor_carries_the_harness_lane_or_keeps_standard() {
+    let agent = crate::ship::Contributor {
+        lane: "standard".into(),
+        ..Default::default()
+    };
+    let docs = Ok(super::Decision {
+        lane: Lane::Docs,
+        reason: String::new(),
+    });
+    assert_eq!(super::with_lane(Some(&agent), &docs).unwrap().lane, "docs");
+    let undecided = Err("bad rules".to_owned());
+    assert_eq!(
+        super::with_lane(Some(&agent), &undecided).unwrap().lane,
+        "standard"
+    );
+    assert!(super::with_lane(None, &docs).is_none());
 }

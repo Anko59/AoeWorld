@@ -56,6 +56,9 @@ pub(crate) struct Rules {
     pub(crate) quarantine_files: Vec<String>,
     pub(crate) plan_prefix: String,
     pub(crate) docs_prefix: String,
+    /// Only files with this ending are documentation; data files under `docs/`
+    /// that code reads are not.
+    pub(crate) docs_suffix: String,
     /// Files and folders (ending with `/`) under `docs/` that are rules agents follow.
     pub(crate) instruction_files: Vec<String>,
     /// File names that are agent instructions wherever they are.
@@ -119,6 +122,7 @@ impl Rules {
 
     fn docs(&self, path: &str) -> bool {
         path.starts_with(self.docs_prefix.as_str())
+            && path.ends_with(self.docs_suffix.as_str())
             && !path.starts_with(self.plan_prefix.as_str())
             && !self.instruction(path)
     }
@@ -160,10 +164,21 @@ fn decide(lane: Lane, reason: &str) -> Decision {
 }
 
 /// The lane of a change. The first rule that holds wins, narrowest first, so a
-/// change with one file outside a narrow lane falls to a wider one.
+/// change with one file outside a narrow lane falls to a wider one. A harness,
+/// gate, workflow or instruction path outranks every lane but the quarantine
+/// list, whatever the branch or the author.
 pub(crate) fn classify(rules: &Rules, change: &Change) -> Decision {
     let paths = change.paths;
     let all = |test: &dyn Fn(&str) -> bool| !paths.is_empty() && paths.iter().all(|p| test(p));
+    if all(&|p| Rules::matches(&rules.quarantine_files, p)) {
+        return decide(Lane::Quarantine, "only the quarantine list of flaky tests");
+    }
+    if let Some(path) = paths.iter().find(|p| rules.harness(p)) {
+        return Decision {
+            lane: Lane::Harness,
+            reason: format!("touches {path}, a harness, gate, workflow or instruction path"),
+        };
+    }
     if change.branch.starts_with(rules.experiment_prefix.as_str()) {
         return decide(Lane::Experiment, "an experiment branch, never merged");
     }
@@ -176,28 +191,50 @@ pub(crate) fn classify(rules: &Rules, change: &Change) -> Decision {
             "a bot's bump of manifests and lock files only",
         );
     }
-    if all(&|p| Rules::matches(&rules.quarantine_files, p)) {
-        return decide(Lane::Quarantine, "only the quarantine list of flaky tests");
-    }
     if paths.len() == 1 && rules.plan(&paths[0]) {
         return decide(Lane::Plan, "one plan file under docs/plans/");
     }
     if all(&|p| rules.docs(p)) {
         return decide(
             Lane::Docs,
-            "only docs/, outside the instruction files and the plans",
+            "only Markdown under docs/, outside the instruction files and the plans",
         );
     }
     if all(&|p| rules.manifest(p)) {
         return decide(Lane::AgentBump, "manifests and lock files only");
     }
-    if let Some(path) = paths.iter().find(|p| rules.harness(p)) {
-        return Decision {
-            lane: Lane::Harness,
-            reason: format!("touches {path}, a harness, gate, workflow or instruction path"),
-        };
-    }
     decide(Lane::Standard, "no narrower lane holds")
+}
+
+/// The line `make ci-explain` prints: the lane of `paths`, or why none was decided.
+pub(crate) fn line(rules: Result<Rules, String>, branch: &str, paths: &[String]) -> String {
+    match rules {
+        Ok(rules) => classify(
+            &rules,
+            &Change {
+                branch,
+                author: None,
+                paths,
+            },
+        )
+        .line(),
+        Err(error) => format!("lane: not decided ({error})"),
+    }
+}
+
+/// The contributor `make ship` records, with the harness's lane; a lane that
+/// could not be decided leaves the contributor's (`standard`).
+pub(crate) fn with_lane(
+    contributor: Option<&crate::ship::Contributor>,
+    lane: &Result<Decision, String>,
+) -> Option<crate::ship::Contributor> {
+    contributor.map(|c| {
+        let mut c = c.clone();
+        if let Ok(decision) = lane {
+            decision.lane.name().clone_into(&mut c.lane);
+        }
+        c
+    })
 }
 
 /// The lane of the commits from `merge_base` to `head` on `branch`, with the

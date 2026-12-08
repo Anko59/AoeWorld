@@ -342,13 +342,7 @@ pub(crate) fn ship_with(
         Ok(decision) => eprintln!("ship: {}", decision.line()),
         Err(error) => eprintln!("ship: lane not decided ({error}); the trailer says standard"),
     }
-    let contributor = options.contributor.as_deref().map(|c| {
-        let mut c = c.clone();
-        if let Ok(decision) = &lane {
-            decision.lane.name().clone_into(&mut c.lane);
-        }
-        c
-    });
+    let contributor = crate::lanes::with_lane(options.contributor.as_deref(), &lane);
     let early_draft =
         !options.no_pr && !options.no_review && !options.review_ahead && options.base == "dev";
     if early_draft {
@@ -467,3 +461,4 @@ pub(crate) fn ship_with(
 
 pub(crate) use github::account::gh as gh_command;
 pub(crate) use github::gh;
+pub(crate) use postpush::delivery::Contributor;

@@ -13,7 +13,9 @@ its `Lane` trailer ([delivery data](post-push.md#delivery-data)).
 ## The lanes today
 
 The first rule that holds wins, narrowest first: a change with one file
-outside a narrow lane falls to a wider one.
+outside a narrow lane falls to a wider one. A harness path outranks every
+lane but the quarantine list, whatever the branch name or the author, and a
+test keeps every path of the registry's `everything` suite a harness path.
 
 | Lane | Recognised by |
 |---|---|
@@ -21,9 +23,9 @@ outside a narrow lane falls to a wider one.
 | `bot-bump` | a pull request by a bot of `bot_authors` that changes only manifests and lock files (`manifest_names`) |
 | `quarantine` | only the quarantine list of flaky tests (`gates/flaky.json`) |
 | `plan` | exactly one Markdown file directly under `docs/plans/` |
-| `docs` | only `docs/`, outside the plans and the instruction files (`instruction_files`: the shipping, review, issue and engineering rules, the ADRs) |
+| `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the plans and the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the roadmap rules, the ADRs) |
 | `agent-bump` | only manifests and lock files, by anyone else |
-| `harness` | any path under `harness_prefixes` (workflows, gates, Make, the harness, skills, agent configuration, Docker) or any `AGENTS.md`, `CLAUDE.md` or instruction file |
+| `harness` | any path under `harness_prefixes` (workflows, gates, Make, the harness, skills, the agent configuration of every runtime, Docker) or any `AGENTS.md`, `CLAUDE.md` or instruction file |
 | `standard` | everything else |
 
 ## What a lane changes

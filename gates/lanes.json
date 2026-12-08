@@ -2,7 +2,9 @@
   "doc": "Lanes (docs/lanes.md): the path a change takes to dev, picked by the harness from the diff. Read from origin/dev, so a branch cannot widen its own lane.",
   "version": 1,
   "experiment_prefix": "exp/",
-  "quarantine_files": ["gates/flaky.json"],
+  "quarantine_files": [
+    "gates/flaky.json"
+  ],
   "plan_prefix": "docs/plans/",
   "docs_prefix": "docs/",
   "instruction_files": [
@@ -10,17 +12,23 @@
     "docs/agent-runtimes.md",
     "docs/shipping.md",
     "docs/review.md",
+    "docs/exact-review.md",
     "docs/issues.md",
     "docs/lanes.md",
-    "docs/rules.md",
     "docs/roadmap/rules.md",
     "docs/adr/"
   ],
-  "instruction_names": ["AGENTS.md", "CLAUDE.md"],
+  "instruction_names": [
+    "AGENTS.md",
+    "CLAUDE.md"
+  ],
   "harness_prefixes": [
     ".github/",
     ".claude/",
     ".agents/",
+    ".pi/",
+    ".dsh/",
+    ".codex/",
     ".config/",
     "gates/",
     "make/",
@@ -29,6 +37,16 @@
     "crates/harness/",
     "Makefile"
   ],
-  "manifest_names": ["Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "pyproject.toml", "rust-toolchain.toml"],
-  "bot_authors": ["dependabot[bot]"]
+  "manifest_names": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "package.json",
+    "package-lock.json",
+    "pyproject.toml",
+    "rust-toolchain.toml"
+  ],
+  "bot_authors": [
+    "dependabot[bot]"
+  ],
+  "docs_suffix": ".md"
 }
