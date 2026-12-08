@@ -28,15 +28,14 @@ pub(super) type SittingGroups = (
 
 impl GameWorld {
     /// Removes the movers that sit out this tick, or ride (`ride.rs`), and
-    /// returns them; riders moved this tick go to `changed`.
+    /// puts them to sleep until their next turn; riders moved go to `changed`.
     pub(crate) fn park_unseen_movers(
         &mut self,
         movers: &mut Vec<EntityId>,
         changed: &mut Vec<EntityId>,
-    ) -> Vec<EntityId> {
-        let mut parked = Vec::new();
+    ) {
         if self.vision.human_seats.is_empty() {
-            return parked;
+            return;
         }
         let mut chased = std::mem::take(&mut self.combat.chased);
         chased.clear();
@@ -51,11 +50,28 @@ impl GameWorld {
             });
             let park = rides || self.park_unseen(id, false);
             if park {
-                parked.push(id);
+                let wake = self.rides.wake_of(id);
+                let wake = wake.unwrap_or_else(|| self.sit_out_until_turn(id));
+                self.rides.sleep(id, wake);
             }
             !park
         });
-        parked
+    }
+
+    /// The tick of a sitting-out mover's next turn; the walk of the ticks
+    /// before it, which it would sit out one by one, is banked now.
+    fn sit_out_until_turn(&mut self, id: EntityId) -> u64 {
+        let tick = self.tick.0;
+        let Some(&index) = self.lookup.get(&id) else {
+            return tick + 1;
+        };
+        let phase = self.units[index].formation.unwrap_or(id);
+        let stride = self.config.ticks(self.stride_of(phase)).max(1);
+        let left = stride - (tick + u64::from(phase.0)) % stride;
+        for _ in 1..left {
+            self.bank_rest(index, id, false);
+        }
+        tick + left
     }
 
     /// On a human client's screen at unit zoom, or near it (`views.rs`).

@@ -404,7 +404,7 @@ impl GameWorld {
     }
 
     pub fn active_mover_count(&self) -> usize {
-        self.active_movers.len() + self.formations.waiting.len()
+        self.active_movers.len() + self.formations.waiting.len() + self.rides.sleeping()
     }
 
     pub fn units(&self) -> impl Iterator<Item = GameUnit> + '_ {
