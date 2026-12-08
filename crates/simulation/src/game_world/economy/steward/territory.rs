@@ -125,7 +125,14 @@ impl Home {
 impl GameWorld {
     pub(super) fn refresh_steward_walk(&mut self) {
         let period = self.config.tick_hz;
-        let due = self.economy.walking.stewards.due(self.tick.0, period);
+        let seats = &self.vision.human_seats;
+        // No seats (tests, benches, all-AI hosts): everyone is watched.
+        let watched = |player| seats.is_empty() || seats.contains(&player);
+        let due = self
+            .economy
+            .walking
+            .stewards
+            .due(self.tick.0, period, watched);
         // Each zone is a flood that only reads the world: the due ones are
         // built side by side, then published in key order.
         let cache = &self.economy.walking;
