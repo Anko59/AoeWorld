@@ -11,6 +11,7 @@ fn lane(paths: &[&str], kind: &str, source: &str, lines: Option<u64>) -> Lane {
     let facts = Facts {
         kind: kind.into(),
         source: source.into(),
+        ..Facts::default()
     };
     classify(
         &rules(),
@@ -134,7 +135,8 @@ fn the_facts_come_from_one_query_and_a_missing_issue_is_an_error() {
         facts,
         Facts {
             kind: "Bug".into(),
-            source: "review-finding".into()
+            source: "review-finding".into(),
+            children: (0, 0),
         }
     );
     assert_eq!(*calls.borrow(), 1);

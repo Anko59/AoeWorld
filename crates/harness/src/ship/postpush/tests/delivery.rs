@@ -3,7 +3,7 @@ use crate::{
     review::Tier,
     ship::{
         postpush::{
-            delivery::{Contributor, Delivery, squash_body},
+            delivery::{Contributor, Delivery, closing_line, squash_body},
             marker::{Marker, record},
         },
         review_gate::{graded, publish_calls_with},
@@ -279,4 +279,21 @@ fn an_odd_session_id_or_model_reads_nothing() {
     );
     assert_eq!(read("../f"), None);
     assert_eq!(read(""), None);
+}
+
+#[test]
+fn the_description_closes_a_finished_issue_and_only_refers_to_a_tracking_one() {
+    let agent = Contributor {
+        issue: Some(1544),
+        ..Default::default()
+    };
+    assert_eq!(
+        closing_line(Some(&agent), true).as_deref(),
+        Some("Closes #1544")
+    );
+    assert_eq!(
+        closing_line(Some(&agent), false).as_deref(),
+        Some("Refs #1544")
+    );
+    assert_eq!(closing_line(Some(&Contributor::default()), true), None);
 }

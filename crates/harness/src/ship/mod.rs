@@ -332,7 +332,8 @@ pub(crate) fn ship_with(
         eprintln!("ship: lock released for the gates and the review");
     }
     let _anchor = crate::review::base::scope_at(&options.base, &base);
-    let notes = crate::planning::duel::ship_notes(root, options, &branch)?;
+    let mut notes = crate::planning::ship_issue::notes(root, options, &branch)?;
+    notes.extend(crate::planning::duel::ship_notes(root, options, &branch)?);
     let options = &Options {
         no_fetch: true,
         notes,
@@ -450,7 +451,8 @@ pub(crate) fn ship_with(
             let mut options = options.clone();
             if let (Some(report), Some(body_text)) = (&review, body_text.as_deref()) {
                 let path = github::description(root, &evidence, &options, report, body_text)?;
-                postpush::delivery::close_issue(&path, contributor.as_ref())?;
+                let closes = crate::planning::ship_issue::closes(root, contributor.as_ref());
+                postpush::delivery::close_issue(&path, contributor.as_ref(), closes)?;
                 options.body_file = Some(path);
             }
             let url = github::pull_request(root, &evidence, &options)?;

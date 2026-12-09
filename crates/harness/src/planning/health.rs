@@ -3,7 +3,8 @@
 //! health", in place with what needs a person: stories that stalled, stories
 //! whose branch merged and wait for a check, tasks and bugs outside the tree,
 //! goals without a metric, taken work that went quiet, and the open work per
-//! goal by status. It creates the issue once, as a Task with no parent.
+//! goal by status. It creates the issue once, as a Task with no parent. Its one other write: a
+//! Story whose sub-issues are all closed is set Done and closed ([`finish`]).
 use super::tree::Issue;
 use crate::perf_comment::epoch_seconds;
 use serde_json::{Value, json};
@@ -198,16 +199,104 @@ pub(crate) fn publish(
     Ok(format!("created #{number}"))
 }
 
-/// `make roadmap-health`: one read of the tree, one edit.
+/// Open Stories with sub-issues that are all closed: the last merged child finished them.
+pub(crate) fn finished(issues: &[Issue]) -> Vec<&Issue> {
+    issues
+        .iter()
+        .filter(|i| i.kind == "Story" && i.children.0 > 0 && i.children.0 == i.children.1)
+        .collect()
+}
+
+const FINISH_READ: &str = "query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    planningStatuses(first: 20) { nodes { id name } }
+    issue(number: $number) { id state subIssues(first: 100) { nodes { number title state } } }
+  }
+}";
+const DONE: &str = "mutation($issueId: ID!, $statusId: ID!) { setIssueStatus(input: {issueId: $issueId, statusId: $statusId}) { clientMutationId } }";
+const CLOSE: &str = "mutation($issueId: ID!) { closeIssue(input: {issueId: $issueId, stateReason: COMPLETED}) { clientMutationId } }";
+const COMMENT: &str = "mutation($subjectId: ID!, $body: String!) { addComment(input: {subjectId: $subjectId, body: $body}) { clientMutationId } }";
+
+/// Moves `story` to Done, closes it as completed and lists its children in a comment. It reads
+/// the Story again and does nothing unless it is open with every child closed, so a rerun after a
+/// partial failure repeats nothing that happened. Returns whether it closed.
+pub(crate) fn finish(
+    graphql: &dyn Fn(&str, &Value) -> Result<Value>,
+    (owner, name): (&str, &str),
+    story: &Issue,
+) -> Result<bool> {
+    let read = graphql(
+        FINISH_READ,
+        &json!({"owner": owner, "name": name, "number": story.number}),
+    )?;
+    let node = read
+        .pointer("/data/repository/issue")
+        .ok_or("the Story was not found")?;
+    let children: Vec<&Value> = node
+        .pointer("/subIssues/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .collect();
+    let closed = |c: &&Value| c.get("state").and_then(Value::as_str) == Some("CLOSED");
+    if node.get("state").and_then(Value::as_str) != Some("OPEN")
+        || children.is_empty()
+        || !children.iter().all(closed)
+    {
+        return Ok(false);
+    }
+    let id = node
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or("no issue id")?;
+    let done = read
+        .pointer("/data/repository/planningStatuses/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|s| s.get("name").and_then(Value::as_str) == Some("Done"))
+        .and_then(|s| s.get("id")?.as_str())
+        .ok_or("the repository has no Done status")?;
+    graphql(DONE, &json!({"issueId": id, "statusId": done}))?;
+    graphql(CLOSE, &json!({"issueId": id}))?;
+    let listed: Vec<String> = children
+        .iter()
+        .map(|c| {
+            let title = c.get("title").and_then(Value::as_str).unwrap_or("");
+            let number = c.get("number").and_then(Value::as_u64).unwrap_or(0);
+            format!("- #{number} {}", title.replace('@', "@\u{200b}"))
+        })
+        .collect();
+    let body = format!(
+        "Every sub-issue is closed, so the roadmap-health gardener moved this Story to Done and closed it as completed (docs/planning.md#health). Reopen it if its ask is not met.\n\n{}",
+        listed.join("\n")
+    );
+    graphql(COMMENT, &json!({"subjectId": id, "body": body}))?;
+    Ok(true)
+}
+
+/// `make roadmap-health`: one read of the tree, [`finish`] for each finished Story, one edit.
 pub(crate) fn command(root: &std::path::Path) -> Result<()> {
-    let issues = super::tree::load_health(root)?;
+    let mut issues = super::tree::load_health(root)?;
+    let (owner, name) = super::repository(root)?;
+    let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
+    let mut closed = Vec::new();
+    for story in finished(&issues) {
+        match finish(&graphql, (&owner, &name), story) {
+            Ok(true) => closed.push(story.number),
+            Ok(false) => {}
+            Err(error) => eprintln!(
+                "roadmap-health: Story #{} not closed ({error})",
+                story.number
+            ),
+        }
+    }
+    issues.retain(|i| !closed.contains(&i.number));
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
     let body = render(&issues, now);
-    let (owner, name) = super::repository(root)?;
-    let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
     let done = publish(&graphql, &issues, (&owner, &name), &body)?;
-    println!("roadmap-health: {done}");
+    println!("roadmap-health: {done}; closed finished Stories {closed:?}");
     Ok(())
 }

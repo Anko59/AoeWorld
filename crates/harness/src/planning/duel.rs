@@ -143,6 +143,10 @@ pub(crate) fn prepare(root: &Path) -> Result<String> {
     if let Some(why) = refusal(issue, &issues) {
         return Err(format!("make duel: {why}"));
     }
+    // A taken issue passed the check at `make take`.
+    if issue.assignees.is_empty() && issue.status != "In progress" {
+        super::stale::command_guard(root, &issues, number, "duel")?;
+    }
     let (owner, name) = super::repository(root)?;
     let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
     let read = |n: u64| story::read(&graphql, (&owner, &name), n);

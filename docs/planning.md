@@ -105,7 +105,10 @@ parent; found by its exact title). It lists:
   or closing pull request activity for 7 days;
 - per Goal, the open Stories, Tasks and Bugs under it by status.
 
-It never comments, never closes and never moves an issue.
+Its one write besides its own issue: a Story with at least one sub-issue, all of them
+closed, is moved to Done and closed as completed, with a comment listing the children
+(the merge that closed the last child cannot, GitHub closes no parent). It re-reads the Story
+first and writes nothing for one already closed, so a rerun repeats nothing.
 
 ## Take
 
@@ -115,7 +118,13 @@ uses, sets its status In progress and prints the branch to work on,
 issue is a Goal or Story, is blocked by an open issue, is assigned, or is
 already In progress, In review or Done. Two sessions taking it at the same
 moment both assign; each reads the assignees again, and one that is not alone
-undoes its assignment and refuses before the status moves. `make next` and
+undoes its assignment and refuses before the status moves. First it checks that the issue is not
+done already (one request, no model; `make duel` runs it too, for an issue not yet taken): merged
+pull requests since the issue was created, that reference it or its parent Story (cross-reference
+or connection) or whose title shares two significant words with it (lowercase, four letters or
+more, no stopword), or a body saying `merged in #N: check`, make it refuse and list them. Close
+the issue if it is done, or rerun with `STILL_NEEDED='<what is left>'`: the text is posted on the
+issue as a comment and the command goes on. `make next` and
 `make take` print the duel command for the issue.
 
 ## Duel
@@ -129,10 +138,14 @@ with Tasks.
 
 ## Ship
 
-`make ship SHIP_ISSUE=N` ends the description with `Closes #N`, so GitHub
-closes the issue when the pull request merges and moves its status, and puts
-`Issue: #N` in the merge commit's trailers. A game change without an issue is
-not refused yet.
+`make ship SHIP_ISSUE=N` puts `Issue: #N` in the merge commit's trailers and ends the
+description with `Closes #N`, so GitHub closes the issue when the pull request merges and
+moves its status, for a Task, a Bug or a Story with no open sub-issue (one read of N). For a
+Goal, an untyped tracking issue or a Story with open children it writes `Refs #N`, so the
+merge never closes a tree it only advances. A change on a product lane (`standard`,
+`small-fix`, `follow-up`) without `SHIP_ISSUE` is refused: `SHIP_ISSUE=N`, or
+`SHIP_ISSUE=none:<reason>`, whose reason goes in the For AI section. Harness, docs and bump
+lanes need none.
 
 ## Roadmap
 
