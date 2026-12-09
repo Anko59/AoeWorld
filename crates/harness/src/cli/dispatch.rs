@@ -94,6 +94,7 @@ pub(super) fn run(
         Command::RoadmapMigrate => crate::planning::migrate::command(Path::new("."))?,
         Command::Plan => crate::planning::plan::create_command(Path::new("."))?,
         Command::PlanReview => crate::planning::plan::review::command(Path::new("."))?,
+        Command::PlanCheck => crate::planning::plan::success_command(Path::new("."))?,
         Command::Revert => crate::lanes::start::run(Path::new("."))?,
         Command::BumpSweep => crate::lanes::sweep(Path::new("."))?,
         Command::Site { command } => crate::site::run(Path::new("."), command)?,

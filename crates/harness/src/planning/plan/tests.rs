@@ -1,4 +1,4 @@
-use super::{check, create, hold, review, story, template};
+use super::{check, conform, create, hold, review, story, template};
 use crate::planning::tree::Issue;
 use crate::review::plans::{LENSES, Lens, Verdict};
 use serde_json::{Value, json};
@@ -348,5 +348,91 @@ fn a_review_starts_only_for_a_ready_plan_of_a_live_story() {
             true
         )
         .is_err()
+    );
+}
+
+fn story_done(number: u64, total: u64, completed: u64, labels: &[&str]) -> Issue {
+    Issue {
+        number,
+        kind: "Story".into(),
+        children: (total, completed),
+        labels: labels.iter().map(|l| (*l).to_owned()).collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_task_finds_its_story_and_a_story_is_due_when_every_task_is_done() {
+    let issues = vec![
+        story_done(10, 3, 3, &[]),
+        story_done(11, 3, 2, &[]),
+        story_done(12, 2, 2, &["success-check"]),
+        story_done(13, 0, 0, &[]),
+        Issue {
+            number: 20,
+            kind: "Task".into(),
+            parent: Some(10),
+            ..Default::default()
+        },
+        Issue {
+            number: 21,
+            kind: "Task".into(),
+            parent: Some(99),
+            ..Default::default()
+        },
+    ];
+    assert_eq!(conform::story_of(&issues, 20), Some(10));
+    assert_eq!(conform::story_of(&issues, 21), None);
+    assert_eq!(conform::story_of(&issues, 7), None);
+    let due: Vec<u64> = conform::due(&issues).iter().map(|i| i.number).collect();
+    assert_eq!(due, [10]);
+}
+
+#[test]
+fn the_success_measure_is_restated_once_and_marked() {
+    let issues = vec![story_done(10, 3, 3, &[]), story_done(14, 1, 1, &[])];
+    let plan =
+        "## Success measure\n<!-- hint -->\nRow `late_game` at 1.5 ticks/s.\n\n## Design\nx\n";
+    let plan_of = |n: u64| (n == 10).then(|| ("docs/plans/10-x.md".to_owned(), plan.to_owned()));
+    let calls = RefCell::new(Vec::<Vec<String>>::new());
+    let bodies = RefCell::new(Vec::<String>::new());
+    let gh = |args: &[&str], input: Option<&str>| {
+        calls
+            .borrow_mut()
+            .push(args.iter().map(|a| (*a).to_owned()).collect());
+        if let Some(i) = input {
+            bodies.borrow_mut().push(i.to_owned());
+        }
+        Ok(String::new())
+    };
+    assert_eq!(conform::sweep(&issues, &plan_of, &gh), [10]);
+    let body = bodies.borrow()[0].clone();
+    assert!(
+        body.contains("All 3 Tasks of #10")
+            && body.contains("> Row `late_game` at 1.5 ticks/s.")
+            && !body.contains("hint"),
+        "{body}"
+    );
+    assert_eq!(
+        calls.borrow().last().unwrap()[..],
+        ["issue", "edit", "10", "--add-label", "success-check"]
+    );
+    // A failing comment leaves the Story unmarked and unreported.
+    let fail = |_: &[&str], _: Option<&str>| Err("boom".to_owned());
+    assert!(conform::sweep(&issues, &plan_of, &fail).is_empty());
+}
+
+#[test]
+fn the_plan_joins_the_reviewers_task() {
+    let c = conform::Conformance {
+        story: 10,
+        path: "docs/plans/10-x.md".into(),
+        text: "# Plan\n".into(),
+    };
+    let s = c.section();
+    assert!(
+        s.contains("## The plan this change implements")
+            && s.contains("Story #10, `docs/plans/10-x.md`"),
+        "{s}"
     );
 }

@@ -200,10 +200,11 @@ fn review_with_branch(
     };
     let mut filter =
         increment::Filter::new(view.as_ref().map(|(_, diff)| increment::Lines::of(diff)));
+    let task_text = Report::effective_task(root, &head, task)?;
     let subject = prompt::Subject {
         head: head.clone(),
         merge_base: merge_base.clone(),
-        task: Report::effective_task(root, &head, task)?,
+        task: task_text.clone(),
         stat: match &view {
             Some((files, _)) => increment::stat(root, &facts_from, files)?,
             None => git::git(root, &["diff", "--stat", &merge_base, "HEAD"])?,
@@ -220,7 +221,18 @@ fn review_with_branch(
     let closing = plan.closing_style();
     let tier_config = config.tiers[&tier].clone();
     let model = policy.model.clone();
-    let personas = tier_config.personas.clone();
+    let mut personas = tier_config.personas.clone();
+    // A Task of a planned Story is also checked against the plan
+    // (docs/plans/README.md): one more reviewer, whose task text holds the plan.
+    let mut subject = subject;
+    let conformance = match plan {
+        Plan::Closing { .. } => None,
+        _ => crate::planning::plan::conform::for_ship(root),
+    };
+    if let Some(conformance) = &conformance {
+        personas.push("plan-conformance".to_owned());
+        subject.task.push_str(&conformance.section());
+    }
     let started = now();
     let mut findings: Vec<Finding> = Vec::new();
     let mut failures = Vec::new();
@@ -413,7 +425,7 @@ fn review_with_branch(
         policy_fingerprint: Some(policy_fingerprint),
         reused_from: None,
         // What the reviewers saw: the commit log stands in for an empty task.
-        task_fingerprint: Some(Report::task_fingerprint(&subject.task)),
+        task_fingerprint: Some(Report::task_fingerprint(&task_text)),
         note: None,
         decision: reuse::take_announced(),
         base_branch: base::current(),
