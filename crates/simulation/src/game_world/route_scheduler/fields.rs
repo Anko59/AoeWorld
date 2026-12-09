@@ -1,8 +1,11 @@
 //! Route guides (#978 slice 6e): a land unit waiting for a route to a chunk
 //! another order of its player asked for in the last minute walks down one
 //! shared guide towards that chunk, with no search slot, then its planner
-//! finds the last leg to its own tile inside the chunk. A guide holds walking
-//! costs over the destination chunk and the eight around it, with the
+//! finds the last leg to its own tile inside the chunk. A unit that already
+//! holds a search is answered too: its frontier is dropped, so a group sent
+//! to one place is answered once, not searched once per carrier (a restored
+//! save re-plans thousands of carriers in its first tick). A guide holds
+//! walking costs over the destination chunk and the chunks around it, with the
 //! player's walls and gates and every building as barriers; each step of a
 //! descent is checked on the live ground, and a dead end falls back to a
 //! search, so a guide stays valid as trees fall and buildings rise. Its
@@ -15,9 +18,11 @@ use aoe_core::{EntityId, PlayerId, TileCoord, TileRect, WorldPosition};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
-/// Side of a destination chunk, in tiles; a field covers it and the eight
-/// around it, where most requests to it start.
+/// Side of a destination chunk, in tiles.
 pub(crate) const FIELD_CHUNK: i32 = 32;
+/// Chunks a field reaches past its destination chunk on every side: a near
+/// route (up to `NEAR_ROUTE_TILES`) starts inside it.
+const FIELD_REACH: i32 = 2;
 /// Reference ticks a destination is remembered and an unused field kept.
 const FIELD_TICKS: u64 = 600;
 
@@ -26,7 +31,9 @@ type Key = (PlayerId, (i32, i32));
 #[derive(Debug, Default)]
 pub(crate) struct RouteGuides {
     guides: BTreeMap<Key, (Arc<RouteGuide>, u64)>,
-    asked: BTreeMap<Key, u64>,
+    /// When a destination was last asked for, and by whom first: one unit
+    /// asking again is not a second asker.
+    asked: BTreeMap<Key, (u64, EntityId)>,
 }
 
 impl GameWorld {
@@ -47,7 +54,7 @@ impl GameWorld {
             .retain(|_, (_, used)| now.saturating_sub(*used) < keep);
         self.route_guides
             .asked
-            .retain(|_, asked| now.saturating_sub(*asked) < keep);
+            .retain(|_, (asked, _)| now.saturating_sub(*asked) < keep);
         let mut built = self.prebuild_guides(waiting);
         let players: Vec<_> = waiting.keys().copied().collect();
         for player in players {
@@ -62,7 +69,7 @@ impl GameWorld {
     }
 
     /// The guide `id`'s route would walk down, or `None` when it keeps its
-    /// own search: naval, attacking, mid-search, between waypoints or
+    /// own search: naval, attacking, between waypoints or
     /// already in its destination chunk.
     fn field_key(&self, player: PlayerId, id: EntityId) -> Option<Key> {
         let unit = &self.units[*self.lookup.get(&id)?];
@@ -72,23 +79,22 @@ impl GameWorld {
         let chunk = |t: TileCoord| (t.x.div_euclid(FIELD_CHUNK), t.y.div_euclid(FIELD_CHUNK));
         let own_search = unit.state.kind.is_naval()
             || self.combat.attackers.contains_key(&id)
-            || unit.planner.is_some()
             || order.waypoint.tile_floor() != from
             || chunk(from) == chunk(target);
         (!own_search).then_some((player, chunk(target)))
     }
 
-    /// The tiles a guide to `key` covers: its chunk and the eight around it.
+    /// The tiles a guide to `key` covers: its chunk and `FIELD_REACH` around it.
     fn guide_area(&self, key: Key) -> TileRect {
         let (cx, cy) = key.1;
         TileRect::new(
             TileCoord::new(
-                ((cx - 1) * FIELD_CHUNK).max(0),
-                ((cy - 1) * FIELD_CHUNK).max(0),
+                ((cx - FIELD_REACH) * FIELD_CHUNK).max(0),
+                ((cy - FIELD_REACH) * FIELD_CHUNK).max(0),
             ),
             TileCoord::new(
-                ((cx + 2) * FIELD_CHUNK).min(self.config.width_tiles),
-                ((cy + 2) * FIELD_CHUNK).min(self.config.height_tiles),
+                ((cx + FIELD_REACH + 1) * FIELD_CHUNK).min(self.config.width_tiles),
+                ((cy + FIELD_REACH + 1) * FIELD_CHUNK).min(self.config.height_tiles),
             ),
         )
     }
@@ -104,11 +110,18 @@ impl GameWorld {
         let guides = &self.route_guides;
         let (mut marked, mut builds) = (BTreeSet::new(), Vec::new());
         for (&player, ids) in waiting {
-            for key in ids.iter().filter_map(|&id| self.field_key(player, id)) {
+            for (id, key) in ids
+                .iter()
+                .filter_map(|&id| Some((id, self.field_key(player, id)?)))
+            {
                 let known =
                     guides.guides.contains_key(&key) || builds.iter().any(|(k, _)| *k == key);
                 // The first request only marks the destination.
-                if known || (!guides.asked.contains_key(&key) && marked.insert(key)) {
+                let first = match guides.asked.get(&key) {
+                    Some(&(_, asker)) => asker == id,
+                    None => marked.insert(key),
+                };
+                if known || first {
                     continue;
                 }
                 builds.push((key, None));
@@ -144,7 +157,9 @@ impl GameWorld {
             }
             None => {
                 // The first request only marks the destination.
-                if self.route_guides.asked.insert(key, now).is_none() {
+                let asker = self.route_guides.asked.get(&key).map_or(id, |&(_, a)| a);
+                self.route_guides.asked.insert(key, (now, asker));
+                if asker == id {
                     return false;
                 }
                 let area = self.guide_area(key);
@@ -183,9 +198,11 @@ impl GameWorld {
         self.units[index].route = route;
         self.units[index].fast_route_tried = false;
         self.wake_parked_formation(id);
-        if end != target {
-            self.store_planner(index, Some(super::leg_planner(end, target)));
-        }
+        // The search it held is answered; the last leg is a new one.
+        self.store_planner(
+            index,
+            (end != target).then(|| super::leg_planner(end, target)),
+        );
         changed.push(id);
         true
     }
