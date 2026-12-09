@@ -265,16 +265,57 @@ async fn a_rust_seat_gets_an_observation_each_period_and_no_frames() {
         .find(|slot| !slot.human)
         .unwrap();
     let mut seat = Seat::connect(&game, slot, true).await.unwrap();
+    let (sender, _held) = mpsc::channel(8);
+    let (other, welcome) = game.join_slot(slot.token, sender).await.unwrap();
+    game.disconnect(other).await;
     let period = crate::gameplay::observation_period(game.tick_hz().await);
     let mut seen = Vec::new();
-    for _ in 0..60 {
+    let mut built = false;
+    for step in 0..90_u64 {
         game.tick().await;
-        if let Some(observation) = game.ai_seats.take(seat.session) {
+        if !built && step == 25 {
+            // A new building the seat has to hear of through the changes
+            // kept for it, though it reads only every third observation.
+            let mut world = game.world.write().await;
+            let footprint = world
+                .buildings()
+                .find(|b| b.player == slot.player)
+                .unwrap()
+                .footprint;
+            built = (-60..60).step_by(4).any(|dy| {
+                (-60..60).step_by(4).any(|dx| {
+                    let at = TileCoord::new(footprint.min.x + dx, footprint.min.y + dy);
+                    at.x > 0 && at.y > 0 && world.place_town_center(slot.player, at).is_ok()
+                })
+            });
+            assert!(built, "room for a building");
+        }
+        // The seat reads every few observations: the ones between are held
+        // and absorbed into the next.
+        if step % 25 == 24
+            && let Some(observation) = game.ai_seats.take(seat.session)
+        {
             seen.push(observation.tick.0);
             seat.feed(Vec::new(), Some(observation));
         }
     }
-    assert!(seen.len() >= 5, "observations at {seen:?}");
+    // Hear of the building through changes alone, as a whole look would say.
+    let mut whole = Mirror::new(&welcome).unwrap();
+    let last = loop {
+        game.tick().await;
+        if let Some(observation) = game.ai_seats.take(seat.session) {
+            seat.feed(Vec::new(), Some(observation));
+            break game.inspect_scale_world(|world| world.tick().0).await;
+        }
+    };
+    whole.observe(game.observe_seat(seat.session).await.unwrap());
+    assert_eq!(
+        format!("{:?}", aoe_ai::View::my_buildings(seat.mirror.world())),
+        format!("{:?}", aoe_ai::View::my_buildings(whole.world())),
+        "at tick {last}"
+    );
+    assert!(aoe_ai::View::my_buildings(seat.mirror.world()).len() >= 2);
+    assert!(seen.len() >= 3, "observations at {seen:?}");
     for tick in &seen {
         assert!((tick + seat.session).is_multiple_of(period), "{tick}");
     }

@@ -23,8 +23,12 @@ pub struct Observation {
     pub tick: Tick,
     /// Own units and the units the realm sees, by id.
     pub units: Vec<GameplayUnitState>,
-    /// Own and remembered buildings, by id.
+    /// Own and remembered buildings, by id: all of them when `buildings_full`,
+    /// else only those changed since the seat's last observation.
     pub buildings: Vec<GameplayBuildingState>,
+    pub buildings_full: bool,
+    /// Buildings forgotten since then (only when not `buildings_full`).
+    pub building_removals: Vec<EntityId>,
     pub players: Vec<GameplayPlayerState>,
     pub move_queues: Vec<MoveQueue>,
     pub animals: Vec<AnimalState>,
@@ -35,6 +39,33 @@ pub struct Observation {
     pub fog: Option<FogState>,
     /// Every resource amount the realm knows.
     pub resources: Option<Vec<ResourceAmount>>,
+}
+
+impl Observation {
+    /// Takes the building changes of `older`, an observation the seat never
+    /// read, so that reading only this one still brings its mirror up to date.
+    pub fn absorb(&mut self, older: Observation) {
+        if self.buildings_full {
+            return;
+        }
+        let mut merged: std::collections::BTreeMap<EntityId, GameplayBuildingState> =
+            older.buildings.into_iter().map(|b| (b.id, b)).collect();
+        let mut removed: BTreeSet<EntityId> = older.building_removals.into_iter().collect();
+        for building in std::mem::take(&mut self.buildings) {
+            removed.remove(&building.id);
+            merged.insert(building.id, building);
+        }
+        for id in std::mem::take(&mut self.building_removals) {
+            merged.remove(&id);
+            removed.insert(id);
+        }
+        if older.buildings_full {
+            self.buildings_full = true;
+            removed.clear();
+        }
+        self.buildings = merged.into_values().collect();
+        self.building_removals = removed.into_iter().collect();
+    }
 }
 
 impl Mirror {
@@ -128,12 +159,16 @@ fn tick_message(world: &World, revision: u64, tick: Tick, observation: &Observat
         .cloned()
         .collect();
     let known: BTreeSet<EntityId> = observation.buildings.iter().map(|b| b.id).collect();
-    let building_removals = world
-        .buildings
-        .keys()
-        .filter(|id| !known.contains(id))
-        .copied()
-        .collect();
+    let building_removals = if observation.buildings_full {
+        world
+            .buildings
+            .keys()
+            .filter(|id| !known.contains(id))
+            .copied()
+            .collect()
+    } else {
+        observation.building_removals.clone()
+    };
     let changed_players = observation
         .players
         .iter()

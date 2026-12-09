@@ -11,8 +11,7 @@ use aoe_simulation::GameWorld;
 use std::collections::BTreeMap;
 
 /// The observation of `build`'s viewer, or `None` when its view was over the
-/// entity limit or the viewer's buildings were built as changes: an
-/// observation needs the complete list.
+/// entity limit.
 pub(in crate::gameplay) fn from_build(
     world: &GameWorld,
     slots: &[Slot],
@@ -21,9 +20,6 @@ pub(in crate::gameplay) fn from_build(
     region: TileRect,
 ) -> Option<Observation> {
     let viewer = built.viewers.get(&build.viewer)?;
-    let Buildings::Full(known, private) = &viewer.buildings else {
-        return None;
-    };
     let units = build
         .units
         .as_ref()?
@@ -35,12 +31,30 @@ pub(in crate::gameplay) fn from_build(
         !built.fog_disabled
             || crate::gameplay::economy::building_in_camera(state, build.viewer, region)
     };
-    let mut buildings: Vec<_> = private
-        .values()
-        .chain(known.values())
-        .filter(|state| in_view(state))
-        .cloned()
-        .collect();
+    let (mut buildings, building_removals, buildings_full) = match &viewer.buildings {
+        Buildings::Full(known, private) => (
+            private
+                .values()
+                .chain(known.values())
+                .filter(|state| in_view(state))
+                .cloned()
+                .collect::<Vec<_>>(),
+            Vec::new(),
+            true,
+        ),
+        Buildings::Changes(changes) => (
+            changes
+                .iter()
+                .filter_map(|(_, state)| state.clone())
+                .collect(),
+            changes
+                .iter()
+                .filter(|(_, state)| state.is_none())
+                .map(|(id, _)| *id)
+                .collect(),
+            false,
+        ),
+    };
     buildings.sort_unstable_by_key(|state| state.id);
     let diplomacy =
         crate::gameplay::diplomacy::view(world, slots, build.viewer, build.revision, true, None);
@@ -48,6 +62,8 @@ pub(in crate::gameplay) fn from_build(
         tick: built.tick,
         units,
         buildings,
+        buildings_full,
+        building_removals,
         players: viewer.players.values().cloned().collect(),
         move_queues: build.move_queues.clone(),
         animals: build.animals.clone(),

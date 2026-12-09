@@ -71,19 +71,64 @@ pub(crate) struct AiSeats {
     /// The latest observation built for each seat, by session, until the
     /// seat's next decision takes it.
     observations: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_sdk::Observation>>,
+    /// Buildings whose remembered state changed since each seat's last
+    /// observation, by session.
+    buildings: std::sync::Mutex<std::collections::BTreeMap<u64, BTreeSet<aoe_core::EntityId>>>,
+    /// Whether the fog was off when the tick last looked.
+    fog_off: AtomicBool,
 }
 
 impl AiSeats {
     /// Keeps the observations the tick built; a seat that has not yet taken
     /// its last one loses it to the newer.
     pub(crate) fn offer(&self, built: Vec<(u64, aoe_sdk::Observation)>) {
-        self.observations
+        let mut held = self
+            .observations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        for (session, mut seen) in built {
+            // The newer view replaces the older, but not the building changes
+            // the older carried and the seat never took.
+            if let Some(older) = held.remove(&session) {
+                seen.absorb(older);
+            }
+            held.insert(session, seen);
+        }
+    }
+
+    /// Notes buildings whose state the seat has not yet been told.
+    pub(crate) fn note_buildings(&self, session: u64, ids: &BTreeSet<aoe_core::EntityId>) {
+        self.buildings
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .extend(built);
+            .entry(session)
+            .or_default()
+            .extend(ids);
+    }
+
+    /// The buildings noted since the last take, now told.
+    pub(crate) fn take_buildings(&self, session: u64) -> BTreeSet<aoe_core::EntityId> {
+        self.buildings
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(&session)
+            .unwrap_or_default()
+    }
+
+    /// Whether the fog went on or off since the last call.
+    pub(crate) fn fog_toggled(&self, off: bool) -> bool {
+        self.fog_off.swap(off, Ordering::Relaxed) != off
     }
 
     /// The seat's latest observation, if the tick built one since its last.
+    pub(crate) fn forget(&self, session: u64) {
+        self.buildings
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(&session);
+        drop(self.take(session));
+    }
+
     pub(crate) fn take(&self, session: u64) -> Option<aoe_sdk::Observation> {
         self.observations
             .lock()
