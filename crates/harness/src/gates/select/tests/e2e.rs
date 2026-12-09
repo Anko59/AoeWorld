@@ -200,12 +200,7 @@ fn a_spec_the_pull_request_adds_or_changes_runs_whatever_its_tier() {
 fn everything_selected_runs_every_spec_on_four_shards() {
     let full = tiers().shards.full;
     assert_eq!(full, 4);
-    for items in [
-        &["crates/harness/src/ship/mod.rs"][..],
-        &["Makefile"],
-        &["gates/e2e-tiers.json"],
-        &[],
-    ] {
+    for items in [&["Makefile"][..], &["gates/e2e-tiers.json"], &[]] {
         let (tier, count, specs) = e2e(items);
         assert_eq!(
             (tier, count, specs.len()),

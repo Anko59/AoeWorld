@@ -67,7 +67,7 @@
     { "effect": "reads", "globs": ["gates/movement-caps.json"] },
     { "effect": "reads", "globs": ["gates/benchmark/**"], "jobs": ["game-score"] },
     { "effect": "reads", "globs": ["gates/e2e-tiers.json"], "jobs": ["e2e"] },
-    { "effect": "reads", "globs": ["gates/lanes.json", "make/ship.mk", "make/help.mk"] },
+    { "effect": "reads", "globs": ["gates/lanes.json", "gates/issues.json", "make/ship.mk", "make/help.mk"] },
     {
       "effect": "everything",
       "globs": [
@@ -88,53 +88,65 @@
   ],
   "harness_modules": [
     {
-      "globs": ["crates/harness/src/e2e.rs", "crates/harness/src/e2e/**"],
+      "globs": [
+        "crates/harness/src/gates/select/**", "crates/harness/src/gates/registry/**",
+        "crates/harness/src/jobs/guard.rs", "crates/harness/src/jobs/lock.rs",
+        "crates/harness/src/native/affected.rs", "crates/harness/src/process/mod.rs",
+        "crates/harness/src/process/capture.rs", "crates/harness/src/process/capture/observation.rs",
+        "crates/harness/src/process/excerpt.rs", "crates/harness/src/process/load.rs",
+        "crates/harness/src/resources/lock.rs", "crates/harness/src/resources/mod.rs",
+        "crates/harness/src/resources/policy.rs", "crates/harness/src/review/base.rs",
+        "crates/harness/src/timeline/journal.rs", "crates/harness/src/ship/git.rs",
+        "crates/harness/src/ship/git/alias.rs", "crates/harness/src/ship/git/patch.rs",
+        "crates/harness/src/ship/git/remote.rs", "crates/harness/src/ship/github/account.rs",
+        "crates/harness/src/ship/lock.rs", "crates/harness/src/ship/lock/handoff.rs"
+      ],
+      "jobs": ["browser", "e2e", "target-performance", "fuzz-smoke", "game-score"]
+    },
+    {
+      "globs": [
+        "crates/harness/src/e2e.rs", "crates/harness/src/e2e/**", "crates/harness/src/jobs/mod.rs",
+        "crates/harness/src/process/suspend/containers.rs", "crates/harness/src/resources/cpu.rs",
+        "crates/harness/src/ship/duel/output.rs", "crates/harness/src/ship/run.rs"
+      ],
       "jobs": ["e2e"]
     },
-    { "globs": ["crates/harness/src/browser_ports/**"], "jobs": ["browser", "e2e"] },
+    {
+      "globs": [
+        "crates/harness/src/browser_ports/**", "crates/harness/src/gates/flaky/mod.rs",
+        "crates/harness/src/process/suspend.rs"
+      ],
+      "jobs": ["browser", "e2e"]
+    },
     { "globs": ["crates/harness/src/wasm_test/**"], "jobs": ["browser"] },
     {
       "globs": ["crates/harness/src/perf_comment/**"],
       "jobs": ["target-performance", "game-score"]
     },
     {
+      "globs": [
+        "crates/harness/src/perf.rs", "crates/harness/src/perf/late_game.rs",
+        "crates/harness/src/perf/late_game/**", "crates/harness/src/perf/network.rs",
+        "crates/harness/src/perf_size.rs", "crates/harness/src/perf_scale/stats.rs"
+      ],
+      "jobs": ["target-performance", "game-score"]
+    },
+    {
       "globs": ["crates/harness/src/perf*.rs", "crates/harness/src/perf*/**"],
       "jobs": ["target-performance"]
     },
-    { "globs": ["crates/harness/src/game_score/**"], "jobs": ["game-score"] },
-    {
-      "globs": ["crates/harness/src/fuzz/**", "crates/harness/src/sdk_python/**"],
-      "jobs": ["fuzz-smoke"]
-    },
     {
       "globs": [
-        "crates/harness/src/agents/**", "crates/harness/src/ci_report/**",
-        "crates/harness/src/site/**",
-        "crates/harness/src/review/**",
-        "crates/harness/src/ledger/**",
-        "crates/harness/src/planning/**", "crates/harness/src/lanes/**",
-        "crates/harness/src/ship/duel/authored/**", "crates/harness/src/ship/duel/authored.rs",
-        "crates/harness/src/ship/duel/baseline.rs", "crates/harness/src/ship/duel/browser.rs",
-        "crates/harness/src/ship/duel/config.rs", "crates/harness/src/ship/duel/focus/**",
-        "crates/harness/src/ship/duel/focus.rs", "crates/harness/src/ship/duel/folds/**",
-        "crates/harness/src/ship/duel/green.rs", "crates/harness/src/ship/duel/mod.rs",
-        "crates/harness/src/ship/duel/placement/**", "crates/harness/src/ship/duel/qualify/**",
-        "crates/harness/src/ship/duel/runner.rs", "crates/harness/src/ship/duel/scope.rs",
-        "crates/harness/src/ship/duel/specs.rs", "crates/harness/src/ship/duel/stages.rs",
-        "crates/harness/src/ship/duel/tests/**", "crates/harness/src/ship/duel/tests.rs",
-        "crates/harness/src/ship/duel/tree/**", "crates/harness/src/ship/duel/tree.rs",
-        "crates/harness/src/ship/duel/trim/**", "crates/harness/src/ship/duel/wasm/**",
-        "crates/harness/src/cli/**", "crates/harness/src/main.rs",
-        "crates/harness/src/timeline/**", "crates/harness/src/input_json/**",
-        "crates/harness/src/architecture.rs", "crates/harness/src/architecture/**",
-        "crates/harness/src/policy.rs", "crates/harness/src/repo_policy.rs",
-        "crates/harness/src/coverage/**", "crates/harness/src/release*.rs",
-        "crates/harness/src/release*/**", "crates/harness/src/qa*.rs",
-        "crates/harness/src/qa*/**", "crates/harness/src/quality_metrics/**",
-        "crates/harness/src/fixtures/**", "crates/harness/tests/**",
-        "crates/harness/examples/**"
+        "crates/harness/src/game_score/**", "crates/harness/src/game_map/mod.rs",
+        "crates/harness/src/hooks/mod.rs"
       ],
-      "jobs": []
-    }
+      "jobs": ["game-score"]
+    },
+    { "globs": ["crates/harness/src/fuzz/**"], "jobs": ["fuzz-smoke"] },
+    {
+      "globs": ["crates/harness/src/sdk_python/**"],
+      "jobs": ["fuzz-smoke", "target-performance"]
+    },
+    { "globs": ["crates/harness/**"], "jobs": [] }
   ]
 }

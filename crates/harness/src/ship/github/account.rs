@@ -3,7 +3,7 @@
 //! comes from `gh auth token` at each call; it is never written down or put on
 //! a command line. An OrbStack machine's `gh` picks the account by itself, so
 //! Linux is left alone.
-use std::process::Command;
+use std::{path::Path, process::Command};
 
 const ACCOUNT: &str = "AOE_GH_ACCOUNT";
 
@@ -79,6 +79,19 @@ fn git_as(command: &mut Command, account: Option<&str>, configured: usize) {
         command.env(format!("GIT_CONFIG_KEY_{index}"), HELPER_KEY);
         command.env(format!("GIT_CONFIG_VALUE_{index}"), helper);
     }
+}
+
+pub(crate) fn run(root: &Path, args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
+    let output = gh()?.current_dir(root).args(args).output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "gh {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 #[cfg(test)]

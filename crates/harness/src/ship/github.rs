@@ -3,6 +3,7 @@
 //! showcase video probe.
 use super::{Evidence, Options, Result, describe, git, levels::Levels};
 pub(super) mod account;
+pub(crate) use account::run as gh;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -358,19 +359,6 @@ pub(crate) fn direct_merge(call: &[String], error: &str) -> Option<Vec<String>> 
         && call.iter().any(|a| a == "--match-head-commit");
     (merge && error.contains("clean status"))
         .then(|| call.iter().filter(|a| *a != "--auto").cloned().collect())
-}
-
-pub(crate) fn gh(root: &Path, args: &[&str]) -> Result<String> {
-    let output = account::gh()?.current_dir(root).args(args).output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "gh {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 /// Duration and sound of a video, read by ffmpeg in the pinned browser image.

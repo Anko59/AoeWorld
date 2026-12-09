@@ -31,12 +31,16 @@ The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push t
 4. **A file some test reads runs that crate's tests.** A crate whose sources name the file (or the directory that
    holds it, alone or with a dynamic name) runs its unit tests, and nothing else: a golden under `browser/tests/wire`
    that a protocol test includes runs the protocol's tests and their dependents.
-5. **Harness changes.** A module of `crates/harness/src` listed in the rules selects the jobs whose plumbing it holds
-   (`perf*` selects `target-performance`, `e2e` selects `e2e`, `wasm_test` selects `browser`, `fuzz` and `sdk_python`
-   select `fuzz-smoke`, and `review`, `agents`, `planning`, the duel driver (`ship/duel` except `output.rs`, whose JSON writer the e2e job uses), `lanes`, the CLI wiring (`cli`, `main.rs`) and the like
-   select no job: they are agent commands no job runs, and the unit leg compiles and tests them). `ship` is not narrowed: its git,
-   gh and JSON helpers serve `e2e`, `perf_comment` and the unit leg itself. Every other harness
-   file selects everything, because the harness is the plumbing of every job.
+5. **Harness changes.** A file of `crates/harness` selects the jobs whose code uses it (`harness_modules` in the
+   rules, first match wins): `perf*` selects `target-performance`, `e2e` selects `e2e`, `wasm_test` selects `browser`,
+   `game_score` selects `game-score`, `fuzz` and `sdk_python` select `fuzz-smoke`, and a helper a job module calls
+   (`ship/run.rs` for e2e, `perf_comment` for both performance jobs) selects that job too. The selector itself
+   (`gates/select`, `gates/registry`), the job runner every job goes through (`process`, `jobs/guard.rs`, `resources`,
+   the git and lock helpers of `ship`) and the files they use list every job. Every other
+   file (agent commands, `ship`, planning, review, the CLI wiring, `devserver`, `disk`, ...) selects no job: the static
+   checks and the harness unit tests cover it. The test `harness_reach` reads the `use` graph of the sources and fails
+   when a file that a job's code uses selects less than its user, so the list stays true as code moves; a file nothing
+   names defaults to the narrowed rule, so a new job module needs a rule of its own.
 6. **A path no rule covers selects everything.** A test checks every tracked path against the rules, so a new
    top-level path fails it until someone writes its rule.
 
