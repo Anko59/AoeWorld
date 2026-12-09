@@ -110,7 +110,7 @@
         "crates/harness/src/agents/**", "crates/harness/src/ci_report/**",
         "crates/harness/src/site/**",
         "crates/harness/src/review/**",
-        "crates/harness/src/ledger/**", "crates/harness/src/roadmap/**",
+        "crates/harness/src/ledger/**",
         "crates/harness/src/timeline/**", "crates/harness/src/input_json/**",
         "crates/harness/src/architecture.rs", "crates/harness/src/architecture/**",
         "crates/harness/src/policy.rs", "crates/harness/src/repo_policy.rs",

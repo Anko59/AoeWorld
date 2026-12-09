@@ -5,7 +5,7 @@ the whole match, from the starting economy through the latest battle. Ship
 units killed, army value, land held, units killed per enemy, units lost,
 villager count and per-villager productivity together. Add fight and
 individual-unit detail after the kingdom totals agree with the simulation.
-[UI roadmap](../roadmap/ui.md)
+[interface goal](../planning.md)
 
 ## What CaptureAge shows
 

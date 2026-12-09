@@ -82,23 +82,25 @@ undoes its assignment and refuses before the status moves.
 `make ship SHIP_ISSUE=N` ends the description with `Closes #N`, so GitHub
 closes the issue when the pull request merges and moves its status, and puts
 `Issue: #N` in the merge commit's trailers. A game change without an issue is
-not refused yet; that waits for the roadmap's move onto the tree.
+not refused yet.
 
-## Migration
+## Roadmap
 
 ```sh
-make roadmap-migrate    # dry run: writes .cache/planning/migration.md, creates nothing
+make roadmap    # goals by priority, each with its measure, story counts and open stories
 ```
 
-It reads `docs/roadmap/*.md` (but `rules.md`) and `docs/roadmap.md` and lists
-what the move onto the tree would open: candidate goals, one per area file
-(the owner names and merges them), and one story per open row or playtest item
-(PLANNED to Backlog, PARTIAL to Todo, IN FLIGHT to In progress with its
-branch), with its area, source (playtest or owner-ask), playtest milestone and
-the owner's words and evidence. Items no goal fits are listed for the
-orchestrator to place. It says what it leaves out (done and dropped rows, the
-standing rules, the merge journals) and what becomes of each label of today's
-open issues. Applying it comes later, on the owner's word.
+The roadmap is the tree; no roadmap file is kept in git. `make roadmap`
+prints each Goal with its Metric and the count of its stories per status,
+then its open stories, most advanced first (In progress, In review, Todo,
+Backlog), with Area and done/total children. It reads the tree once (the
+ten-minute cache) and ends with the number of open issues outside any goal.
+A change to what is planned is a change to the issues: `make issue`,
+`make take`, `make ship SHIP_ISSUE=N`.
+
+The move from `docs/roadmap*` was applied on 2026-12-09 (#1544): 8 Goals,
+103 Stories and their Tasks. The files are kept at the tag `roadmap-final`;
+the standing rules that lived beside them are now [rules](rules.md).
 
 ## Plans
 

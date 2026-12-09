@@ -6,9 +6,9 @@
 //! issue` places a new issue in the tree ([`link`]); `make take` starts one
 //! ([`take`]); `make plan` opens the plan of a Story ([`plan`]).
 pub(crate) mod link;
-pub(crate) mod migrate;
 pub(crate) mod next;
 pub(crate) mod plan;
+pub(crate) mod roadmap;
 pub(crate) mod setup;
 pub(crate) mod take;
 #[cfg(test)]
