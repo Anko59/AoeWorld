@@ -84,7 +84,7 @@ pub(in crate::game_score) struct Sample {
     #[serde(default)]
     pub held_group_clashes: u64,
     /// Terrain answers composed from the map generator since the start
-    /// (`Terrain::compositions`): zero growth once a prepared package is warm.
+    /// (`Terrain::compositions`): what the package snapshot does not hold.
     #[serde(default)]
     pub terrain_compositions: u64,
     #[serde(default)]

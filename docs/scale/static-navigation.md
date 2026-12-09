@@ -61,8 +61,9 @@ runs of the physical water kind and the chunk-local 4-connected component of
 navigable water. Installation joins the components across chunk borders once
 into water bodies (a union over border labels, no tile flood). With a
 snapshot installed, every water-kind read and every ship reach test between two
-different bodies is a lookup; no hydrology or water page is read inside the
-tick. Overlays (docks, bridges, blocked shore tiles) only remove wet tiles, so
+different bodies is a lookup, with no water or hydrology page read for them.
+Land terrain points and base tiles outside the snapshot (placement, elevation)
+still compose from the pages; the counter below shows how many remain. Overlays (docks, bridges, blocked shore tiles) only remove wet tiles, so
 only tiles of one body still reach the dynamic water regions. Headless matches
 and save replays bake a missing file before their first tick. The game score's
 `terrain_compositions` row counts terrain answers composed from the generator.

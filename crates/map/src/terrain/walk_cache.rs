@@ -195,8 +195,8 @@ pub(super) enum Lookup {
 impl MapChunkGenerator {
     /// Answers this generator composed from its sources since it was built:
     /// walk chunks, terrain points, base tiles and water kinds that neither
-    /// the package snapshot nor a memo held. A counter, not a clock: a game
-    /// on a prepared package should leave it still once it is warm.
+    /// the package snapshot nor a memo held. A counter, not a clock. On a
+    /// prepared package water never composes; land points and base tiles may.
     pub fn terrain_compositions(&self) -> u64 {
         self.derived
             .compositions
