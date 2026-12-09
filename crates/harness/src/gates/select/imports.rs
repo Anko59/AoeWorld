@@ -68,10 +68,10 @@ fn relative_specifiers(text: &str) -> Vec<String> {
     for quote in ['"', '\''] {
         for (at, _) in text.match_indices(quote) {
             let rest = &text[at + 1..];
-            if rest.starts_with("./") || rest.starts_with("../") {
-                if let Some(end) = rest.find(quote) {
-                    found.push(rest[..end].to_owned());
-                }
+            if (rest.starts_with("./") || rest.starts_with("../"))
+                && let Some(end) = rest.find(quote)
+            {
+                found.push(rest[..end].to_owned());
             }
         }
     }
