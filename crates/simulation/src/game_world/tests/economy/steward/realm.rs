@@ -61,3 +61,13 @@ fn an_ai_realms_office_has_no_villager_cap() {
     assert!(home.realm_office);
     assert!(home.cap() > crate::STEWARD_RULES.max_villagers);
 }
+
+#[test]
+fn an_ai_realms_domain_ignores_fog_and_a_persons_does_not() {
+    let (mut w, _) = dark_age_town();
+    w.set_diplomacy_ai_seats(&[PlayerId(0)]);
+    assert!(w.realm_knows_map(PlayerId(0)));
+    assert!(!w.realm_knows_map(PlayerId(1)));
+    w.set_diplomacy_ai_seats(&[]);
+    assert!(!w.realm_knows_map(PlayerId(0)));
+}

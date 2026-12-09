@@ -45,6 +45,12 @@ impl GameWorld {
         }
     }
 
+    /// An AI realm's economy is not held back by fog: the AI's villagers went where they chose,
+    /// and its Stewards own the land they can walk to, explored or not.
+    pub(crate) fn realm_knows_map(&self, player: PlayerId) -> bool {
+        self.diplomacy.conquests.ai_seats.contains(&player)
+    }
+
     /// A living Steward of the realm on the map, seated nowhere and walking nowhere.
     fn idle_realm_steward(&self, player: PlayerId) -> Option<EntityId> {
         let walking: Vec<EntityId> = self.economy.garrison_stewards.values().copied().collect();

@@ -163,7 +163,8 @@ impl GameWorld {
         // a Farmer and would stand in for Farms while Food runs dry.
         !matches!(n.object, ObjectKind::DeepFish | ObjectKind::ShoreFish)
             && WorldPosition::from_tile_center(n.tile).is_ok_and(|at| s.home.owns(at))
-            && self.visibility(s.player, n.tile) != TileVisibility::Unexplored
+            && (self.realm_knows_map(s.player)
+                || self.visibility(s.player, n.tile) != TileVisibility::Unexplored)
             && self
                 .resource_remaining(n.id)
                 .is_some_and(|amount| amount > 0)
