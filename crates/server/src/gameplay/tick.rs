@@ -217,6 +217,7 @@ impl GameplayService {
         // Views are read once the previous delivery has settled each
         // session's baselines (it holds the lock until then).
         let started = std::time::Instant::now();
+        let mut held = BTreeMap::<u64, Option<(u64, u64)>>::new();
         let views = {
             let sessions = self.sessions.lock().await;
             sessions
@@ -231,7 +232,18 @@ impl GameplayService {
                         || session.resident_fog.as_ref().map(|fog| fog.disabled)
                             != Some(world.fog_disabled())
                 })
-                .filter_map(|(id, session)| view(*id, session))
+                .filter_map(|(id, session)| {
+                    let seen = view(*id, session)?;
+                    if session.rust_ai {
+                        held.insert(
+                            *id,
+                            session
+                                .resource_revision
+                                .zip(session.resource_vision_revision),
+                        );
+                    }
+                    Some(seen)
+                })
                 .map(|mut view| {
                     if view.watch_towns {
                         // Changes since the last observation, or all of them.
@@ -252,10 +264,16 @@ impl GameplayService {
         let fanout_started = std::time::Instant::now();
         let last = self.fanout_probe.take_last_frame();
         let slots = self.slots.clone();
-        let seats: BTreeMap<u64, aoe_core::TileRect> = views
+        let seats: BTreeMap<u64, fanout::observation::Seat> = views
             .iter()
             .filter(|view| view.watch_towns)
-            .map(|view| (view.session_id, view.subscription.region))
+            .map(|view| {
+                let seat = fanout::observation::Seat {
+                    region: view.subscription.region,
+                    resources: held.get(&view.session_id).copied().flatten(),
+                };
+                (view.session_id, seat)
+            })
             .collect();
         let seat_ids: std::collections::BTreeSet<u64> = seats.keys().copied().collect();
         let built = tokio::task::spawn_blocking(move || {
@@ -280,8 +298,17 @@ impl GameplayService {
         };
         self.probe.phase("fanout_wait", fanout_started.elapsed());
         let observed_ids: std::collections::BTreeSet<u64> =
-            observed.iter().map(|(id, _)| *id).collect();
-        self.ai_seats.offer(observed);
+            observed.iter().map(|taken| taken.session).collect();
+        let marks: BTreeMap<u64, (u64, Option<(u64, u64)>)> = observed
+            .iter()
+            .map(|taken| (taken.session, (taken.vision, taken.resources)))
+            .collect();
+        self.ai_seats.offer(
+            observed
+                .into_iter()
+                .map(|taken| (taken.session, taken.observation))
+                .collect(),
+        );
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
         self.fanout_probe.keep_frame(built.frame.clone());
@@ -289,6 +316,15 @@ impl GameplayService {
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
             // Built whole above, or kept as changes from now on; a toggle of
             // the fog makes every seat's next observation whole.
+            if let Some((vision, resources)) = marks.get(id) {
+                session.vision_revision = Some(*vision);
+                session.resource_vision_revision = resources.map(|(_, vision)| vision);
+                session.resource_revision = resources.map(|(revision, _)| revision);
+            }
+            if toggled {
+                session.vision_revision = None;
+                session.resource_revision = None;
+            }
             session.rebuild_buildings = toggled
                 || if seat_ids.contains(id) {
                     !observed_ids.contains(id)
@@ -371,7 +407,7 @@ pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
     session.subscription.map(|subscription| View {
         session_id,
         subscription,
-        vision: (!seat).then_some(session.vision_revision).flatten(),
+        vision: session.vision_revision,
         fog_disabled: session
             .resident_fog
             .as_ref()

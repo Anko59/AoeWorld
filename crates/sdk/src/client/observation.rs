@@ -45,6 +45,14 @@ impl Observation {
     /// Takes the building changes of `older`, an observation the seat never
     /// read, so that reading only this one still brings its mirror up to date.
     pub fn absorb(&mut self, older: Observation) {
+        // What the newer left out because the seat held it is what the older
+        // carried, and the seat never read the older.
+        if self.fog.is_none() {
+            self.fog = older.fog;
+        }
+        if self.resources.is_none() {
+            self.resources = older.resources;
+        }
         if self.buildings_full {
             return;
         }

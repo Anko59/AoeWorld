@@ -203,7 +203,10 @@ fn build_session(
     let mode_changed = view.fog_disabled != Some(world.fog_disabled());
     let fog = (mode_changed
         || (view.vision != Some(vision)
-            && (view.vision.is_none() || !view.ai || tick.0.is_multiple_of(AI_FOG_TICKS))
+            && (view.vision.is_none()
+                || !view.ai
+                || view.watch_towns
+                || tick.0.is_multiple_of(AI_FOG_TICKS))
             && view
                 .vision
                 .is_none_or(|held| world.fog_changed_since(view.viewer, region, held))))

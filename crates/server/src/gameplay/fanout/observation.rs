@@ -18,6 +18,7 @@ pub(in crate::gameplay) fn from_build(
     built: &Built,
     build: &SessionBuild,
     region: TileRect,
+    held: Option<(u64, u64)>,
 ) -> Option<Observation> {
     let viewer = built.viewers.get(&build.viewer)?;
     let units = build
@@ -71,35 +72,64 @@ pub(in crate::gameplay) fn from_build(
         relics: build.relics.clone(),
         diplomacy,
         fog: build.fog.as_ref().map(|(fog, _)| fog.clone()),
-        resources: world.resource_revision().map(|_| {
-            world
-                .known_resource_amounts(build.viewer)
-                .into_iter()
-                .map(|(id, remaining)| ResourceAmount { id, remaining })
-                .collect()
-        }),
+        // The amounts the realm knows change with its vision or a depletion.
+        resources: resource_marks(world, viewer.vision)
+            .filter(|marks| Some(*marks) != held)
+            .map(|_| {
+                world
+                    .known_resource_amounts(build.viewer)
+                    .into_iter()
+                    .map(|(id, remaining)| ResourceAmount { id, remaining })
+                    .collect()
+            }),
     })
 }
 
+/// The resource revision and the viewer's vision revision an amounts list is of.
+fn resource_marks(world: &GameWorld, vision: u64) -> Option<(u64, u64)> {
+    world.resource_revision().map(|revision| (revision, vision))
+}
+
+/// What the tick keeps of one Rust seat's observation besides its content.
+pub(in crate::gameplay) struct Taken {
+    pub session: u64,
+    pub observation: Observation,
+    /// The vision revision the observation's fog is of.
+    pub vision: u64,
+    /// The resource and vision revisions its amounts are of.
+    pub resources: Option<(u64, u64)>,
+}
+
+/// What a Rust seat holds already: its region and the marks of its amounts.
+pub(in crate::gameplay) struct Seat {
+    pub region: TileRect,
+    pub resources: Option<(u64, u64)>,
+}
+
 /// Takes the Rust seats' builds out of `built`, so they are not delivered as
-/// frames, and turns each into its observation. `regions` names the seats'
-/// sessions and the regions they view.
+/// frames, and turns each into its observation.
 pub(in crate::gameplay) fn take_observations(
     world: &GameWorld,
     slots: &[Slot],
     built: &mut Built,
-    regions: &BTreeMap<u64, TileRect>,
-) -> Vec<(u64, Observation)> {
+    seats: &BTreeMap<u64, Seat>,
+) -> Vec<Taken> {
     use rayon::prelude::*;
-    let (seats, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut built.sessions)
+    let (own, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut built.sessions)
         .into_iter()
-        .partition(|build| regions.contains_key(&build.session_id));
+        .partition(|build| seats.contains_key(&build.session_id));
     built.sessions = rest;
-    seats
-        .par_iter()
+    own.par_iter()
         .filter_map(|build| {
-            let region = regions[&build.session_id];
-            from_build(world, slots, built, build, region).map(|seen| (build.session_id, seen))
+            let seat = &seats[&build.session_id];
+            let observation = from_build(world, slots, built, build, seat.region, seat.resources)?;
+            let vision = built.viewers.get(&build.viewer)?.vision;
+            Some(Taken {
+                session: build.session_id,
+                observation,
+                vision,
+                resources: resource_marks(world, vision),
+            })
         })
         .collect()
 }
@@ -126,7 +156,7 @@ impl GameplayService {
         tokio::task::spawn_blocking(move || {
             let built = super::build(&world, &slots, &[view], &BTreeMap::new(), (None, 0))?;
             let build = built.sessions.first()?;
-            from_build(&world, &slots, &built, build, region)
+            from_build(&world, &slots, &built, build, region, None)
         })
         .await
         .ok()
