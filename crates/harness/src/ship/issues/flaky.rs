@@ -3,8 +3,9 @@
 //!
 //! The record is `reports/e2e/*.flaky.jsonl` of each CI e2e shard, uploaded as the artifact
 //! `e2e-flaky-<shard>` (kept 14 days) only when a shard saw a flake.
-use super::{Result, Target, triage::run_link};
+use super::{AGENT_LABEL, Config, FLAKY_MARKER, Result, Target, triage::run_link};
 use crate::gates::flaky::date;
+use crate::planning::link::Placement;
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -153,8 +154,28 @@ fn plain(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).collect()
 }
 
+/// The key that finds the open issue of a test whatever the project, the run or the night:
+/// the spec file and the test title, as recorded.
+fn key(repeat: &Repeat) -> String {
+    plain(&repeat.test).replace("-->", "--")
+}
+
+/// The planning-tree placement of a flaky-test report (docs/planning.md#filing): a Bug under
+/// the Goal of area `ci` (`gates/issues.json`), Area ci, Source `agent`, Priority P2.
+fn placement(goal: u64) -> Placement {
+    Placement {
+        kind: Some("Bug".to_owned()),
+        parent: Some(goal),
+        fields: [("Area", "ci"), ("Source", "agent"), ("Priority", "P2")]
+            .map(|(field, value)| (field.to_owned(), value.to_owned()))
+            .to_vec(),
+        status: Some("Backlog".to_owned()),
+    }
+}
+
 /// The issue title (stable, so a later night comments instead of opening another), its
-/// body, and the note a later night adds.
+/// body (ending in the `<!-- flaky: key -->` marker the next night finds it by), and the note
+/// a later night adds.
 fn text(repeat: &Repeat, repo: &str, flagged: usize) -> (String, String, String) {
     let title = format!(
         "Flaky e2e test: {} [{}]",
@@ -173,13 +194,15 @@ fn text(repeat: &Repeat, repo: &str, flagged: usize) -> (String, String, String)
         errors.push_str(&format!("- `{}`\n", plain(error).replace('`', "'")));
     }
     let facts = format!(
-        "Flagged flaky {flagged} times in the last {WINDOW_DAYS} days: it failed, then passed on \
-         its one immediate retry, so the runs below did not fail.\n\nRuns:\n{runs}\nFirst errors:\n{errors}"
+        "Project: {}.\n\nFlagged flaky {flagged} times in the last {WINDOW_DAYS} days: it failed, then passed on \
+         its one immediate retry, so the runs below did not fail.\n\nRuns:\n{runs}\nFirst errors:\n{errors}",
+        repeat.project
     );
     let body = format!(
         "{facts}\nFind the cause from a failed run's trace, fix the test or the product, and \
          prove it with the `e2e-repeat` workflow (docs/flaky-tests.md): 30 passes in a row on \
-         the project."
+         the project.\n\n{FLAKY_MARKER}{} -->",
+        key(repeat)
     );
     (title, body, format!("Flagged again.\n\n{facts}"))
 }
@@ -226,6 +249,7 @@ fn list(root: &Path, target: &Target, path: &str, today: i64) -> Result<Vec<Arti
 /// Opens or comments on one issue per test flagged in three runs within seven days.
 pub(super) fn report(root: &Path) -> Result<()> {
     let target = Target::load(root)?;
+    let goal = Config::load(root)?.goal("ci")?;
     let path = target
         .repo
         .split_once('/')
@@ -248,8 +272,13 @@ pub(super) fn report(root: &Path) -> Result<()> {
             .collect::<BTreeSet<_>>()
             .len();
         let (title, body, note) = text(&repeat, &target.repo, flagged);
-        let labels = ["priority:medium".to_owned(), "area:e2e".to_owned()];
-        let outcome = target.file(root, &title, &labels, &body, &note)?;
+        let labels = [AGENT_LABEL.to_owned()];
+        let (outcome, _) = target.file_in_tree(
+            root,
+            (&title, &labels, &body, &note),
+            &placement(goal),
+            Some(&key(&repeat)),
+        )?;
         println!("flaky: {title}: {outcome}");
     }
     println!(

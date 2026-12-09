@@ -2,5 +2,19 @@
   "game_review": 575,
   "other_review": 576,
   "nightly": 574,
-  "dev_ci": 1141
+  "dev_ci": 1141,
+  "goals": {
+    "ai": 1582,
+    "harness": 1583,
+    "ci": 1583,
+    "interface": 1584,
+    "rendering": 1584,
+    "simulation": 1585,
+    "combat": 1585,
+    "economy": 1585,
+    "movement": 1586,
+    "scale": 1587,
+    "map": 1588,
+    "hierarchy": 1589
+  }
 }

@@ -64,7 +64,7 @@ document again finds the open issue, comments on it and places it again, so a
 placement that failed after the issue opened is redone.
 
 ```sh
-printf 'Breach rule for blocking buildings\nlabels: area:combat\ntype: Task\nparent: #1600\n\nWhat and why.\n' | make issue
+printf 'Breach rule for blocking buildings\narea: combat\ntype: Task\nparent: #1600\n\nWhat and why.\n' | make issue
 ```
 
 ## Story

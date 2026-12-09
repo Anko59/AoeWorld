@@ -22,6 +22,8 @@ pub(super) mod dev_ci;
 mod flaky;
 pub(super) mod followups;
 mod routing;
+use crate::planning::link::Placement;
+use routing::{Config, existing, in_tree};
 pub(super) mod triage;
 
 #[derive(Clone, Debug)]
@@ -29,6 +31,8 @@ struct Issue {
     number: u64,
     title: String,
     fingerprint_marker: Option<String>,
+    /// The key of a `<!-- flaky: KEY -->` marker (the flaky-test report's own dedupe).
+    flaky: Option<String>,
     labels: Vec<Label>,
     url: String,
 }
@@ -76,6 +80,18 @@ fn fingerprint_marker(body: &str) -> Option<String> {
         .then(|| marker.to_owned())
 }
 
+const FLAKY_MARKER: &str = "<!-- flaky: ";
+
+fn flaky_marker(body: &str) -> Option<String> {
+    Some(
+        body.rsplit_once(FLAKY_MARKER)?
+            .1
+            .split_once(" -->")?
+            .0
+            .to_owned(),
+    )
+}
+
 fn contains_marker_prefix(value: &str) -> bool {
     let normalized = value
         .chars()
@@ -99,17 +115,8 @@ fn validate_text(field: &str, value: &str, limit: usize) -> Result<()> {
 }
 
 fn allowed_label(label: &str) -> bool {
-    matches!(
-        label,
-        "priority:critical" | "priority:high" | "priority:medium" | "priority:low" | "blocked"
-    ) || label.strip_prefix("area:").is_some_and(area_label)
-}
-
-fn area_label(area: &str) -> bool {
-    !area.is_empty()
-        && area
-            .split('-')
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_lowercase()))
+    // Priority and area are the planning tree's fields (`priority:`, `area:` header lines).
+    label == "blocked"
 }
 
 fn labels_from(value: &str) -> Result<Vec<String>> {
@@ -203,6 +210,7 @@ fn parse_issue_pages<R: Read>(reader: R) -> Result<Vec<Issue>> {
     for page in serde_json::Deserializer::from_reader(reader).into_iter::<Vec<IssueResponse>>() {
         for response in page? {
             let fingerprint_marker = response.body.as_deref().and_then(fingerprint_marker);
+            let flaky = response.body.as_deref().and_then(flaky_marker);
             if response.pull_request.is_some() {
                 continue;
             }
@@ -216,6 +224,7 @@ fn parse_issue_pages<R: Read>(reader: R) -> Result<Vec<Issue>> {
                 number: response.number,
                 title: response.title,
                 fingerprint_marker,
+                flaky,
                 labels: response.labels,
                 url: response.url,
             });
@@ -271,8 +280,10 @@ impl Target {
         gh_call(root, &self.host, &full, input)
     }
 
-    /// Comment `note` on the agent-found duplicate of `title`, or open a new
-    /// issue with `labels` and `body` (marked here, sent on standard input).
+    /// Comment `note` on the agent-found duplicate of `title` (or, with a
+    /// `key`, on the open issue whose `<!-- flaky: key -->` marker matches),
+    /// or open a new issue with `labels` and `body` (marked here, sent on
+    /// standard input).
     fn file(
         &self,
         root: &Path,
@@ -280,9 +291,10 @@ impl Target {
         labels: &[String],
         body: &str,
         note: &str,
+        key: Option<&str>,
     ) -> Result<String> {
         marked_body(body, title)?;
-        if let Some(index) = duplicate_index(&self.issues, title) {
+        if let Some(index) = existing(&self.issues, title, key) {
             let number = self.issues[index].number.to_string();
             self.gh(
                 root,
@@ -295,6 +307,58 @@ impl Target {
             ));
         }
         self.create(root, title, labels, body)
+    }
+
+    /// The one path every issue writer files through: the placement is checked
+    /// before anything opens, the issue is filed (or its duplicate commented
+    /// on), then it gets its type, fields, status and parent. Returns what was
+    /// done and, when it was placed, a line saying so.
+    fn file_in_tree(
+        &self,
+        root: &Path,
+        (title, labels, body, note): (&str, &[String], &str, &str),
+        placement: &crate::planning::link::Placement,
+        key: Option<&str>,
+    ) -> Result<(String, Option<String>)> {
+        let placed = || -> Result<_> {
+            let (owner, name) = crate::planning::repository(root)?;
+            let graphql = move |query: &str, variables: &serde_json::Value| {
+                crate::planning::graphql(root, query, variables)
+            };
+            Ok((owner, name, graphql))
+        };
+        if !placement.is_empty() {
+            let (owner, name, graphql) = placed()?;
+            crate::planning::link::precheck(&graphql, (&owner, &name), placement)?;
+        }
+        let outcome = self.file(root, title, labels, body, note, key)?;
+        // Placed when opened, and again when the same document finds its open
+        // duplicate: a placement that failed after the issue opened is redone
+        // by filing again.
+        let url = outcome
+            .strip_prefix("opened ")
+            .or_else(|| outcome.strip_prefix("already open, commented on "));
+        let mut line = None;
+        if let Some(number) = url
+            .and_then(crate::planning::link::number_of)
+            .filter(|_| !placement.is_empty())
+        {
+            let (owner, name, graphql) = placed()?;
+            crate::planning::link::place(&graphql, (&owner, &name), number, placement)?;
+            line = Some(format!(
+                "#{number} placed{}{}",
+                placement
+                    .kind
+                    .as_deref()
+                    .map(|k| format!(", type {k}"))
+                    .unwrap_or_default(),
+                placement
+                    .parent
+                    .map(|p| format!(", under #{p}"))
+                    .unwrap_or_default()
+            ));
+        }
+        Ok((outcome, line))
     }
 
     /// Open an issue whose body is marked with the title's fingerprint.
@@ -346,49 +410,21 @@ pub(super) fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
     }
     // Refuse an oversized body before any GitHub call.
     marked_body(&body, &title)?;
-    let placed = || -> Result<_> {
-        let (owner, name) = crate::planning::repository(root)?;
-        let graphql = move |query: &str, variables: &serde_json::Value| {
-            crate::planning::graphql(root, query, variables)
-        };
-        Ok((owner, name, graphql))
-    };
-    if !placement.is_empty() {
-        let (owner, name, graphql) = placed()?;
-        crate::planning::link::precheck(&graphql, (&owner, &name), &placement)?;
-    }
-    let outcome = Target::load(root)?.file(
+    let placement = in_tree(&Config::load(root)?, placement)?;
+    let (outcome, placed) = Target::load(root)?.file_in_tree(
         root,
-        &title,
-        &labels,
-        &body,
-        "Duplicate request filed; keeping this issue as the shared task.",
+        (
+            &title,
+            &labels,
+            &body,
+            "Duplicate request filed; keeping this issue as the shared task.",
+        ),
+        &placement,
+        None,
     )?;
     println!("issue: {outcome}");
-    // Placed when opened, and again when the same document finds its open
-    // duplicate: a placement that failed after the issue opened is redone by
-    // running `make issue` again.
-    let url = outcome
-        .strip_prefix("opened ")
-        .or_else(|| outcome.strip_prefix("already open, commented on "));
-    if let Some(number) = url
-        .and_then(crate::planning::link::number_of)
-        .filter(|_| !placement.is_empty())
-    {
-        let (owner, name, graphql) = placed()?;
-        crate::planning::link::place(&graphql, (&owner, &name), number, &placement)?;
-        println!(
-            "issue: #{number} placed{}{}",
-            placement
-                .kind
-                .as_deref()
-                .map(|k| format!(", type {k}"))
-                .unwrap_or_default(),
-            placement
-                .parent
-                .map(|p| format!(", under #{p}"))
-                .unwrap_or_default()
-        );
+    if let Some(placed) = placed {
+        println!("issue: {placed}");
     }
     Ok(())
 }
