@@ -93,7 +93,7 @@ pub(super) fn existing(issues: &[Issue], title: &str, key: Option<&str>) -> Opti
             .or_else(|| {
                 issues
                     .iter()
-                    .position(|i| i.flaky.is_none() && i.title == title)
+                    .position(|i| i.flaky.is_none() && i.title == title && i.has_label(AGENT_LABEL))
             }),
         None => duplicate_index(issues, title),
     }
