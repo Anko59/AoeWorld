@@ -5,7 +5,10 @@
 //! spec when no area covers a changed path). A push to `dev` and the daily run select everything,
 //! so they run every spec. The data names spec files only; nothing edits a spec. See
 //! `docs/ci-selection.md`.
-use super::rules::any;
+use super::{
+    imports::{self, Importers},
+    rules::any,
+};
 use crate::gates::registry::helpers::valid_pattern;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -69,6 +72,9 @@ pub(crate) struct Tiers {
     /// The weight in seconds of each spec file's tests in the shard plan, from `browser/`.
     #[serde(skip)]
     pub(crate) seconds: BTreeMap<String, u64>,
+    /// Which helper under `browser/tests` is imported by which file, from `browser/`.
+    #[serde(skip)]
+    pub(crate) importers: Importers,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +130,7 @@ impl Tiers {
         let mut tiers = Self::parse(&fs::read(root.join("gates/e2e-tiers.json"))?)?;
         tiers.on_disk = spec_files(&root.join("browser"))?;
         tiers.seconds = spec_seconds(include_str!("../../e2e/shard/durations.json"))?;
+        tiers.importers = imports::load(&root.join("browser"))?;
         Ok(tiers)
     }
 
@@ -191,12 +198,20 @@ impl Tiers {
                     changed.insert(spec);
                 }
             } else if any(&self.client_paths, path) {
-                let Some(area) = self.areas.iter().find(|area| any(&area.paths, path)) else {
+                if let Some(area) = self.areas.iter().find(|area| any(&area.paths, path)) {
+                    mapped.extend(self.on_disk.iter().filter(|s| any(&area.specs, s)).cloned());
+                    continue;
+                }
+                let importing = path
+                    .strip_prefix("browser/")
+                    .map(|helper| imports::specs_reaching(&self.importers, helper))
+                    .unwrap_or_default();
+                if importing.is_empty() {
                     return all(&format!(
-                        "{path} is in no area of gates/e2e-tiers.json, so the specs it touches are unknown"
+                        "{path} is in no area of gates/e2e-tiers.json and no spec imports it, so the specs it touches are unknown"
                     ));
-                };
-                mapped.extend(self.on_disk.iter().filter(|s| any(&area.specs, s)).cloned());
+                }
+                mapped.extend(importing);
             }
         }
         specs.extend(changed.iter().chain(&mapped).cloned());
