@@ -108,9 +108,9 @@ enum Command {
     PlanningSetup,
     /// Start issue TAKE_ISSUE: assign it to the caller, set it In progress, print its branch (docs/planning.md#take).
     Take,
-    /// Open docs/plans/<STORY>-<slug>.md for Story PLAN_STORY from the template (docs/plans/README.md).
+    /// Write the plan of Story PLAN_STORY into its issue body from the template (docs/plans/README.md).
     Plan,
-    /// Review the plan PLAN_FILE with three lenses and post the verdict on its Story (docs/plans/README.md).
+    /// Review the plan in the body of Story PLAN_STORY with three lenses and post the verdict on it (docs/plans/README.md).
     PlanReview,
     /// Restate the success measure on planned Stories whose Tasks are all done (docs/plans/README.md).
     PlanCheck,

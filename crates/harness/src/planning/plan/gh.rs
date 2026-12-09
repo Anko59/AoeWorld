@@ -63,3 +63,12 @@ pub(crate) fn comment(gh: Gh<'_>, number: u64, body: &str) -> Result<()> {
     )?;
     Ok(())
 }
+
+/// Replaces the body of issue `number`.
+pub(crate) fn edit_body(gh: Gh<'_>, number: u64, body: &str) -> Result<()> {
+    gh(
+        &["issue", "edit", &number.to_string(), "--body-file", "-"],
+        Some(body),
+    )?;
+    Ok(())
+}

@@ -1,8 +1,8 @@
-//! `make plan-review PLAN=docs/plans/<file>.md` (docs/plans/README.md): the
-//! three-lens review of a plan, its verdict posted on the Story, and on a pass
+//! `make plan-review STORY=N` (docs/plans/README.md): the three-lens review
+//! of the plan in a Story's body, its verdict posted on the Story, and on a pass
 //! the label `plan-passed` that makes the Story's Tasks ready.
 use super::{
-    check,
+    body, check,
     gh::{self, Gh},
     hold, story,
 };
@@ -12,23 +12,10 @@ use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
-/// Everything before the reviewers run: the file is a plan of an open Story
-/// that is not vetoed. Returns the Story number.
-pub(crate) fn prepare(path: &str, text: &str, story: &story::Story) -> Result<u64> {
-    let number = check::story_of(path)
-        .ok_or(format!("{path}: the name must be <story number>-<slug>.md"))?;
-    if !path.starts_with("docs/plans/")
-        || path.contains("..")
-        || path["docs/plans/".len()..].contains('/')
-    {
-        return Err(format!("{path}: a plan is a file directly in docs/plans/"));
-    }
-    if story.issue.number != number {
-        return Err(format!(
-            "{path} is the plan of #{number}, not #{}",
-            story.issue.number
-        ));
-    }
+/// Everything before the reviewers run: the Story is open, not vetoed, and
+/// its body holds a plan that passes the check. Returns the plan text.
+pub(crate) fn prepare(story: &story::Story) -> Result<String> {
+    let number = story.issue.number;
     if let Some(why) = story.refusal() {
         return Err(why);
     }
@@ -38,32 +25,29 @@ pub(crate) fn prepare(path: &str, text: &str, story: &story::Story) -> Result<u6
             hold::VETOED
         ));
     }
-    let problems = check::check(text);
+    let text = body::extract(&story.body)
+        .ok_or(format!("#{number} has no plan: make plan STORY={number}"))?;
+    let problems = check::check(&text);
     if !problems.is_empty() {
         return Err(format!(
-            "{path} is not ready for review:\n- {}",
+            "the plan of #{number} is not ready for review:\n- {}",
             problems.join("\n- ")
         ));
     }
-    Ok(number)
+    Ok(text)
 }
 
 /// Posts the verdict on the Story and moves its label.
 pub(crate) fn publish(
     gh: Gh<'_>,
     number: u64,
-    path: &str,
     text: &str,
     verdict: &Verdict,
     has_label: bool,
 ) -> Result<()> {
     let pass = verdict.passes();
-    let fingerprint = &blake3::hash(text.as_bytes()).to_hex()[..16];
-    let mut body = verdict.markdown(path);
-    body.push_str(&format!(
-        "\n<!-- aoe-plan-review: {fingerprint} {} -->\n",
-        if pass { "pass" } else { "fail" }
-    ));
+    let mut body = verdict.markdown(&format!("the plan of #{number}"));
+    body.push_str(&format!("\n{}\n", hold::marker(&body::hash(text), pass)));
     if pass {
         body.push_str("\nThe Tasks of this Story are ready for `make next`. The owner can veto with the label `plan-vetoed`.\n");
     }
@@ -89,24 +73,22 @@ pub(crate) fn publish(
     Ok(())
 }
 
-/// `make plan-review PLAN=<file>` (`PLAN_FILE` in the environment).
+/// `make plan-review STORY=N` (`PLAN_STORY` in the environment).
 pub(crate) fn command(root: &Path) -> Result<()> {
     if !crate::agents::main_session() {
         return Err(
             "make plan-review is the main session's: it comments on a Story and labels it".into(),
         );
     }
-    let path = std::env::var("PLAN_FILE")
+    let number = std::env::var("PLAN_STORY")
         .ok()
-        .filter(|p| !p.is_empty())
-        .ok_or("make plan-review PLAN=docs/plans/<file>.md")?;
-    let text = std::fs::read_to_string(root.join(&path)).map_err(|e| format!("{path}: {e}"))?;
+        .and_then(|n| n.trim().trim_start_matches('#').parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .ok_or("make plan-review STORY=<number>")?;
     let (owner, name) = super::super::repository(root)?;
     let graphql = |query: &str, variables: &Value| super::super::graphql(root, query, variables);
-    let number = check::story_of(&path)
-        .ok_or(format!("{path}: the name must be <story number>-<slug>.md"))?;
     let story = story::read(&graphql, (&owner, &name), number)?;
-    prepare(&path, &text, &story)?;
+    let text = prepare(&story)?;
     let runtime = match std::env::var("REVIEW_RUNTIME")
         .ok()
         .filter(|v| !v.is_empty())
@@ -115,17 +97,22 @@ pub(crate) fn command(root: &Path) -> Result<()> {
             .map_err(|_| format!("REVIEW_RUNTIME={name}: use claude, codex, dsh or pi"))?,
         None => crate::agents::Runtime::Claude,
     };
+    let label = format!("the plan of #{number}");
     let subject = Subject {
-        path: path.clone(),
+        path: label.clone(),
         plan: text.clone(),
-        story: format!("#{number} {}\n\n{}", story.issue.title, story.body),
+        story: format!(
+            "#{number} {}\n\n{}",
+            story.issue.title,
+            body::without(&story.body)
+        ),
     };
     let verdict =
         crate::review::plans::review(root, runtime, &subject).map_err(|e| e.to_string())?;
-    println!("{}", verdict.markdown(&path));
+    println!("{}", verdict.markdown(&label));
     let gh = gh::real(root)?;
     let labelled = story.issue.labels.iter().any(|l| l == hold::PASSED);
-    publish(&gh, number, &path, &text, &verdict, labelled)?;
+    publish(&gh, number, &text, &verdict, labelled)?;
     if verdict.passes() {
         println!("make plan-review: passed; #{number}'s Tasks are ready");
         Ok(())

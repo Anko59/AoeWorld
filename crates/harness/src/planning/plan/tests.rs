@@ -1,4 +1,4 @@
-use super::{check, conform, create, hold, review, story, template};
+use super::{body, check, conform, create, hold, review, story};
 use crate::planning::tree::Issue;
 use crate::review::plans::{LENSES, Lens, Verdict};
 use serde_json::{Value, json};
@@ -22,30 +22,53 @@ fn story_issue(kind: &str) -> story::Story {
     }
 }
 
+fn template() -> &'static str {
+    include_str!("../../../../../docs/plans/TEMPLATE.md")
+}
+
 #[test]
-fn the_template_is_filled_with_the_storys_words() {
-    let template = include_str!("../../../../../docs/plans/TEMPLATE.md");
-    let (file, text) = create(&story_issue("Story"), template, "2026-12-09").unwrap();
-    assert_eq!(file, "1601-armies-cross-rivers-without-queueing.md");
-    assert!(text.starts_with("# Plan: Armies cross rivers without queueing!\n"));
-    assert!(text.contains("Story: [#1601](https://github.com/o/r/issues/1601)"));
-    assert!(text.contains("Goal: [#1600](https://github.com/o/r/issues/1600) Movement at scale"));
-    assert!(text.contains("Size: L · Drafted 2026-12-09"));
-    assert!(text.contains("> Armies should\n> flow over bridges."));
-    assert!(!text.contains("{{"), "{text}");
+fn the_plan_is_written_into_the_body_and_never_over_another() {
+    let new = create(&story_issue("Story"), None, template(), "2026-12-09", false).unwrap();
+    assert!(new.starts_with(
+        "Armies should\nflow over bridges.\n\n## Plan\n\n<!-- plan:start -->\nStory: [#1601]"
+    ));
+    assert!(new.ends_with("<!-- plan:end -->\n"), "{new}");
+    assert!(new.contains("Goal: [#1600](https://github.com/o/r/issues/1600) Movement at scale"));
+    assert!(new.contains("Size: L · Drafted 2026-12-09"));
+    assert!(new.contains("> Armies should\n> flow over bridges."));
+    assert!(!new.contains("{{"), "{new}");
+    let mut planned = story_issue("Story");
+    planned.body = new;
+    let err = create(&planned, None, template(), "d", false).unwrap_err();
+    assert!(err.contains("already has a plan"), "{err}");
+    // PLAN_REPLACE needs the replacement text.
+    assert!(create(&planned, None, template(), "d", true).is_err());
+    let again = create(&planned, Some("# mine"), template(), "d", true).unwrap();
+    assert_eq!(body::extract(&again).as_deref(), Some("# mine"));
+    assert_eq!(body::without(&again), "Armies should\nflow over bridges.");
+    assert_eq!(again.matches("## Plan").count(), 1);
+    // An agent's text goes in a Story that has none.
+    let text = create(&story_issue("Story"), Some("plan text"), "x", "d", false).unwrap();
+    assert_eq!(body::extract(&text).as_deref(), Some("plan text"));
+}
+
+#[test]
+fn a_plan_hash_follows_its_text_only() {
+    assert_eq!(body::hash("a\n"), body::hash("a"));
+    assert_ne!(body::hash("a"), body::hash("b"));
+    assert_eq!(body::extract("no plan here"), None);
 }
 
 #[test]
 fn only_an_open_story_has_a_plan() {
-    let template = "x";
-    let err = create(&story_issue("Task"), template, "d").unwrap_err();
+    let err = create(&story_issue("Task"), None, "x", "d", false).unwrap_err();
     assert!(err.contains("#1601 is Task, not a Story"), "{err}");
-    let err = create(&story_issue(""), template, "d").unwrap_err();
+    let err = create(&story_issue(""), None, "x", "d", false).unwrap_err();
     assert!(err.contains("an issue with no type"), "{err}");
     let mut closed = story_issue("Story");
     closed.open = false;
     assert!(
-        create(&closed, template, "d")
+        create(&closed, None, "x", "d", false)
             .unwrap_err()
             .contains("closed")
     );
@@ -77,19 +100,9 @@ fn a_story_is_read_in_one_query() {
     );
 }
 
-#[test]
-fn a_file_name_is_a_few_words() {
-    assert_eq!(template::slug("!!!"), "plan");
-    assert_eq!(
-        template::slug("One two three four five six seven"),
-        "one-two-three-four-five-six"
-    );
-}
 fn filled() -> String {
-    let template = include_str!("../../../../../docs/plans/TEMPLATE.md");
-    create(&story_issue("Story"), template, "2026-12-09")
+    body::extract(&create(&story_issue("Story"), None, template(), "2026-12-09", false).unwrap())
         .unwrap()
-        .1
 }
 
 #[test]
@@ -124,17 +137,6 @@ fn a_decision_section_is_dated_and_named() {
     assert!(
         !problems.iter().any(|p| p.contains("One agenda")),
         "{problems:?}"
-    );
-}
-
-#[test]
-fn the_story_comes_from_the_file_name() {
-    assert_eq!(check::story_of("docs/plans/1601-armies.md"), Some(1601));
-    assert_eq!(check::story_of("docs/plans/README.md"), None);
-    assert_eq!(template::slug("!!!"), "plan");
-    assert_eq!(
-        check::section("## A\nx\n<!-- no -->\n## B\ny\n", "A").as_deref(),
-        Some("x")
     );
 }
 
@@ -175,7 +177,6 @@ fn tasks_wait_for_a_big_storys_plan_and_never_pass_a_veto() {
             .unwrap()
             .contains("vetoed")
     );
-    // A Task under a Goal, or an orphan, is not held.
     let goal = vec![
         issue(10, "Goal", &["plan-vetoed"], "L", None),
         issue(11, "Task", &[], "", Some(10)),
@@ -212,15 +213,7 @@ fn a_pass_comments_then_labels_and_a_fail_only_comments() {
         ));
         Ok(String::new())
     };
-    review::publish(
-        &gh,
-        7,
-        "docs/plans/7-x.md",
-        "plan",
-        &verdict([9, 9, 8], &[]),
-        false,
-    )
-    .unwrap();
+    review::publish(&gh, 7, "plan", &verdict([9, 9, 8], &[]), false).unwrap();
     let seen = calls.borrow().clone();
     assert_eq!(seen[0].0[..3], ["issue", "comment", "7"]);
     let body = seen[0].1.clone().unwrap();
@@ -236,15 +229,7 @@ fn a_pass_comments_then_labels_and_a_fail_only_comments() {
         ["issue", "edit", "7", "--add-label", "plan-passed"]
     );
     calls.borrow_mut().clear();
-    review::publish(
-        &gh,
-        7,
-        "docs/plans/7-x.md",
-        "plan",
-        &verdict([9, 7, 9], &[]),
-        true,
-    )
-    .unwrap();
+    review::publish(&gh, 7, "plan", &verdict([9, 7, 9], &[]), true).unwrap();
     let seen = calls.borrow().clone();
     assert!(seen[0].1.clone().unwrap().contains("FAIL"));
     assert_eq!(
@@ -271,64 +256,43 @@ fn story(number: u64, kind: &str, labels: &[&str]) -> super::story::Story {
 
 #[test]
 fn a_review_starts_only_for_a_ready_plan_of_a_live_story() {
-    let ok = "# Plan: x\n\n## The owner's words\n> w\n\n## What the owner will notice\nA.\n\n## Success measure\nB.\n\n## Design\nC.\n\n## Alternatives rejected\nD.\n\n## Risks\nE.\n\n## Tasks\n- [ ] one (S)\n\n## Out of scope\nF.\n";
+    let ok = "## The owner's words\n> w\n\n## What the owner will notice\nA.\n\n## Success measure\nB.\n\n## Design\nC.\n\n## Alternatives rejected\nD.\n\n## Risks\nE.\n\n## Tasks\n- [ ] one (S)\n\n## Out of scope\nF.\n";
+    let with = |kind: &str, labels: &[&str], plan: &str| {
+        let mut s = story(7, kind, labels);
+        s.body = body::embed("Words.", plan);
+        s
+    };
     assert_eq!(
-        review::prepare("docs/plans/7-x.md", ok, &story(7, "Story", &[])).unwrap(),
-        7
+        review::prepare(&with("Story", &[], ok)).unwrap().trim(),
+        ok.trim()
     );
     assert!(
-        review::prepare("docs/plans/8-x.md", ok, &story(7, "Story", &[]))
-            .unwrap_err()
-            .contains("not #7")
-    );
-    assert!(
-        review::prepare("docs/plans/7-x.md", ok, &story(7, "Task", &[]))
+        review::prepare(&with("Task", &[], ok))
             .unwrap_err()
             .contains("not a Story")
     );
     assert!(
-        review::prepare(
-            "docs/plans/7-x.md",
-            ok,
-            &story(7, "Story", &["plan-vetoed"])
-        )
-        .unwrap_err()
-        .contains("vetoed")
+        review::prepare(&with("Story", &["plan-vetoed"], ok))
+            .unwrap_err()
+            .contains("vetoed")
     );
     assert!(
-        review::prepare("docs/plans/7-x.md", "# x", &story(7, "Story", &[]))
+        review::prepare(&with("Story", &[], "# x"))
             .unwrap_err()
             .contains("not ready")
     );
-    assert!(review::prepare("README.md", ok, &story(7, "Story", &[])).is_err());
-    for bad in [
-        "/tmp/7-x.md",
-        "docs/plans/../7-x.md",
-        "docs/plans/a/7-x.md",
-        "docs/7-x.md",
-    ] {
-        assert!(
-            review::prepare(bad, ok, &story(7, "Story", &[]))
-                .unwrap_err()
-                .contains("directly in docs/plans"),
-            "{bad}"
-        );
-    }
+    assert!(
+        review::prepare(&story(7, "Story", &[]))
+            .unwrap_err()
+            .contains("has no plan")
+    );
     // A failing re-review of a Story with no label has nothing to remove.
     let calls = RefCell::new(0);
     let gh = |_: &[&str], _: Option<&str>| {
         *calls.borrow_mut() += 1;
         Ok(String::new())
     };
-    review::publish(
-        &gh,
-        7,
-        "docs/plans/7-x.md",
-        "p",
-        &verdict([9, 7, 9], &[]),
-        false,
-    )
-    .unwrap();
+    review::publish(&gh, 7, "p", &verdict([9, 7, 9], &[]), false).unwrap();
     assert_eq!(*calls.borrow(), 1);
     // A failed removal is an error: the Tasks must not stay ready unnoticed.
     let fail = |a: &[&str], _: Option<&str>| {
@@ -338,17 +302,7 @@ fn a_review_starts_only_for_a_ready_plan_of_a_live_story() {
             Ok(String::new())
         }
     };
-    assert!(
-        review::publish(
-            &fail,
-            7,
-            "docs/plans/7-x.md",
-            "p",
-            &verdict([9, 7, 9], &[]),
-            true
-        )
-        .is_err()
-    );
+    assert!(review::publish(&fail, 7, "p", &verdict([9, 7, 9], &[]), true).is_err());
 }
 
 fn story_done(number: u64, total: u64, completed: u64, labels: &[&str]) -> Issue {
@@ -393,7 +347,7 @@ fn the_success_measure_is_restated_once_and_marked() {
     let issues = vec![story_done(10, 3, 3, &[]), story_done(14, 1, 1, &[])];
     let plan =
         "## Success measure\n<!-- hint -->\nRow `late_game` at 1.5 ticks/s.\n\n## Design\nx\n";
-    let plan_of = |n: u64| (n == 10).then(|| ("docs/plans/10-x.md".to_owned(), plan.to_owned()));
+    let plan_of = |n: u64| (n == 10).then(|| plan.to_owned());
     let calls = RefCell::new(Vec::<Vec<String>>::new());
     let bodies = RefCell::new(Vec::<String>::new());
     let gh = |args: &[&str], input: Option<&str>| {
@@ -436,7 +390,7 @@ fn the_success_measure_is_restated_once_and_marked() {
     );
     // Fewer sub-issues than the plan lists Tasks: not done yet.
     let long = "## Tasks\n- [ ] a (S)\n- [ ] b (S)\n- [ ] c (S)\n- [ ] d (S)\n\n## Success measure\nRow.\n";
-    let early = |_: u64| Some(("docs/plans/10-x.md".to_owned(), long.to_owned()));
+    let early = |_: u64| Some(long.to_owned());
     assert!(conform::sweep(&issues, &early, &gh).is_empty());
 }
 
@@ -444,13 +398,12 @@ fn the_success_measure_is_restated_once_and_marked() {
 fn the_plan_joins_the_reviewers_task() {
     let c = conform::Conformance {
         story: 10,
-        path: "docs/plans/10-x.md".into(),
         text: "# Plan\n".into(),
     };
     let s = c.section();
     assert!(
         s.contains("## The plan this change implements")
-            && s.contains("Story #10, `docs/plans/10-x.md`"),
+            && s.contains("Story #10 (its issue body)"),
         "{s}"
     );
 }
@@ -459,7 +412,6 @@ fn the_plan_joins_the_reviewers_task() {
 fn the_plan_reviewer_joins_a_code_review_and_never_a_closing_one() {
     let c = conform::Conformance {
         story: 10,
-        path: "docs/plans/10-x.md".into(),
         text: "# Plan\n".into(),
     };
     let (mut personas, mut task) = (vec!["correctness".to_owned()], "description".to_owned());
@@ -469,4 +421,50 @@ fn the_plan_reviewer_joins_a_code_review_and_never_a_closing_one() {
     let (mut personas, mut task) = (vec!["correctness".to_owned()], "d".to_owned());
     conform::apply(None, &mut personas, &mut task);
     assert_eq!((personas.len(), task.as_str()), (1, "d"));
+}
+
+#[test]
+fn plan_passed_counts_only_for_the_plan_the_verdict_reviewed() {
+    let plan = "the plan";
+    let verdict = |text: &str, pass: bool| {
+        format!(
+            "**Plan review**\n{}\n",
+            hold::marker(&body::hash(text), pass)
+        )
+    };
+    let run = |body_text: &str, comments: &[String]| {
+        let mut issues = vec![
+            issue(10, "Story", &["plan-passed"], "M", None),
+            issue(11, "Story", &[], "M", None),
+        ];
+        let answer = json!({"data": {"repository": {"issue": {
+            "body": body_text,
+            "comments": {"nodes": comments.iter().map(|c| json!({"body": c})).collect::<Vec<_>>()}
+        }}}});
+        let seen = std::cell::Cell::new(0);
+        let graphql = |_: &str, v: &Value| {
+            seen.set(seen.get() + 1);
+            assert_eq!(v["number"], 10);
+            Ok(answer.clone())
+        };
+        hold::verify(&mut issues, &graphql, ("o", "r")).unwrap();
+        assert_eq!(seen.get(), 1, "only the labelled Story is read");
+        issues[0].labels.clone()
+    };
+    let stored = body::embed("x", plan);
+    let pass = [verdict(plan, true)];
+    assert_eq!(run(&stored, &pass), ["plan-passed"]);
+    // Edited after the pass: the label no longer counts.
+    assert!(run(&body::embed("x", "edited"), &pass).is_empty());
+    // The latest verdict rules: a later failure, or no verdict at all.
+    let failed = [verdict(plan, true), verdict(plan, false)];
+    assert!(run(&stored, &failed).is_empty());
+    let repassed = [
+        verdict(plan, false),
+        verdict("old", true),
+        verdict(plan, true),
+    ];
+    assert_eq!(run(&stored, &repassed), ["plan-passed"]);
+    assert!(run(&stored, &["chat".to_owned()]).is_empty());
+    assert!(run("no plan block", &pass).is_empty());
 }

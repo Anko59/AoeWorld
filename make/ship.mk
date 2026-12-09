@@ -270,19 +270,18 @@ export TAKE_ISSUE
 take: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take
 
-# The plan file of a Story (docs/plans/README.md): make plan STORY=<n> writes docs/plans/<n>-<slug>.md
-# from the template, filled with the Story's words. STORY reaches the harness as PLAN_STORY.
+# The plan of a Story lives in its issue body (docs/plans/README.md): make plan STORY=<n> writes the
+# template filled with the Story's words there; PLAN_FILE=<path> puts an agent-written plan instead,
+# PLAN_REPLACE=1 over an existing one. STORY reaches the harness as PLAN_STORY.
 override PLAN_STORY := $(or $(STORY),$(PLAN_STORY))
-export PLAN_STORY
+export PLAN_STORY PLAN_FILE PLAN_REPLACE
 .PHONY: plan
 plan: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan
 
-# The three-lens review of a plan (docs/plans/README.md): make plan-review PLAN=docs/plans/<file>.md
-# comments the verdict on the Story and, on a pass, labels it plan-passed. PLAN reaches the harness
-# as PLAN_FILE; REVIEW_RUNTIME picks the runtime as for make review.
-override PLAN_FILE := $(or $(PLAN),$(PLAN_FILE))
-export PLAN_FILE
+# The three-lens review of the plan in a Story's body (docs/plans/README.md): make plan-review
+# STORY=<n> comments the verdict on the Story and, on a pass, labels it plan-passed.
+# REVIEW_RUNTIME picks the runtime as for make review.
 .PHONY: plan-review
 plan-review: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan-review

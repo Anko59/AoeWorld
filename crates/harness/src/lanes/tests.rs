@@ -36,7 +36,7 @@ fn the_committed_rules_parse_and_a_wrong_version_is_refused() {
 }
 
 #[test]
-fn documentation_is_the_docs_lane_unless_it_holds_rules_or_a_plan() {
+fn documentation_is_the_docs_lane_unless_it_holds_rules() {
     assert_eq!(
         lane("docs/x", None, &["docs/scale/game-score.md"]),
         Lane::Docs
@@ -50,23 +50,6 @@ fn documentation_is_the_docs_lane_unless_it_holds_rules_or_a_plan() {
     assert_eq!(
         lane("docs/x", None, &["docs/scale/AGENTS.md"]),
         Lane::Harness
-    );
-    assert_eq!(
-        lane("docs/x", None, &["docs/plans/1600-cramped.md"]),
-        Lane::Plan
-    );
-    // A plan beside anything else is not the plan lane.
-    assert_eq!(
-        lane(
-            "docs/x",
-            None,
-            &["docs/plans/1600-cramped.md", "docs/site.md"]
-        ),
-        Lane::Standard
-    );
-    assert_eq!(
-        lane("docs/x", None, &["docs/plans/sub/1600.md"]),
-        Lane::Standard
     );
 }
 
@@ -189,7 +172,7 @@ fn the_line_names_the_lane_its_reason_and_that_review_is_unchanged() {
     let paths = vec!["docs/site.md".to_owned()];
     assert_eq!(
         super::line(Ok(rules()), "b", &paths),
-        "lane: docs (only Markdown under docs/, outside the instruction files and the plans); review keeps the path floors of gates/review.json"
+        "lane: docs (only Markdown under docs/, outside the instruction files); review keeps the path floors of gates/review.json"
     );
     assert_eq!(
         super::line(Err("no file".into()), "b", &paths),

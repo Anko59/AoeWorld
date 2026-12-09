@@ -1,26 +1,6 @@
-//! The plan file of a Story (docs/plans/README.md): its name and the template
-//! filled with the Story's words.
+//! The plan of a Story (docs/plans/README.md): the template filled with the
+//! Story's words.
 use super::story::Story;
-
-/// The words of a file name: up to six, lower case, joined by `-`.
-pub(crate) fn slug(title: &str) -> String {
-    let words: Vec<String> = title
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .take(6)
-        .map(str::to_ascii_lowercase)
-        .collect();
-    if words.is_empty() {
-        "plan".to_owned()
-    } else {
-        words.join("-")
-    }
-}
-
-/// `<number>-<slug>.md`.
-pub(crate) fn file_name(number: u64, title: &str) -> String {
-    format!("{number}-{}.md", slug(title))
-}
 
 /// The Story body quoted, cut at 2,000 characters.
 fn words(body: &str) -> String {
@@ -54,7 +34,6 @@ pub(crate) fn render(template: &str, story: &Story, date: &str) -> String {
             .unwrap_or_else(|| empty.to_owned())
     };
     [
-        ("{{title}}", issue.title.clone()),
         ("{{story}}", format!("[#{}]({})", issue.number, issue.url)),
         ("{{goal}}", goal),
         ("{{size}}", field("Size", "not set")),
