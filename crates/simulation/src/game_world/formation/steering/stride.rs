@@ -59,13 +59,10 @@ impl GameWorld {
         });
     }
 
-    /// Movers and groups the movement phase visited since the world began
-    /// (#1524 W1: a unit nothing touches is not visited).
-    pub fn movement_visits(&self) -> (u64, u64) {
-        (
-            self.agenda.visited(Phase::Mover),
-            self.agenda.visited(Phase::Group),
-        )
+    /// Movers the movement phase visited since the world began (#1524 W1:
+    /// a unit nothing touches is not visited).
+    pub fn movement_visits(&self) -> u64 {
+        self.agenda.visited(Phase::Mover)
     }
 
     /// Movers whose sleep ends this tick rejoin the movers (`agenda`). A

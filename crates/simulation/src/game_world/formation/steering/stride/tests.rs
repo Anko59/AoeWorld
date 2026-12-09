@@ -111,29 +111,3 @@ fn an_unseen_group_waiting_for_its_route_steps_every_sixteenth_tick_and_banks_no
         .collect();
     assert_eq!(before, after, "a still anchor banks no slot walk");
 }
-
-#[test]
-fn a_riding_group_with_nobody_near_is_placed_only_on_its_turns() {
-    let (mut w, [_, member]) = march(true);
-    let leader = w.units[w.lookup[&member]].formation.unwrap();
-    let turn = w.config.ticks(super::group_ride::GROUP_RIDE_TICKS);
-    let mut placements = Vec::new();
-    for _ in 0..200 {
-        let before = w.unit(member).unwrap().position;
-        let tick = w.tick.0;
-        w.advance();
-        if w.unit(member).unwrap().position != before {
-            placements.push(tick);
-        }
-    }
-    assert!(placements.len() >= 4, "the group rode: {placements:?}");
-    // Parked between turns (#1524 W1): after the first placement, a member
-    // moves only on its leader's turn, never in between.
-    for &tick in &placements[1..] {
-        assert_eq!(
-            (tick + u64::from(leader.0)) % turn,
-            0,
-            "placed between turns: {placements:?}"
-        );
-    }
-}

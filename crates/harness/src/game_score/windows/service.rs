@@ -234,8 +234,6 @@ pub(in crate::game_score) struct Service {
     #[serde(default)]
     pub movers_visited: u64,
     #[serde(default)]
-    pub groups_visited: u64,
-    #[serde(default)]
     pub held_battles: u64,
     #[serde(default)]
     pub held_group_clashes: u64,
@@ -464,7 +462,6 @@ pub(in crate::game_score) fn service(
         },
         formations_parked: grew(first.formations_parked, last.formations_parked),
         movers_visited: grew(first.movers_visited, last.movers_visited),
-        groups_visited: grew(first.groups_visited, last.groups_visited),
         held_battles: grew(first.held_battles, last.held_battles),
         held_group_clashes: grew(first.held_group_clashes, last.held_group_clashes),
         terrain_compositions: grew(first.terrain_compositions, last.terrain_compositions),

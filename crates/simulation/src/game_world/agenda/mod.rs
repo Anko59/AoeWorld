@@ -26,10 +26,8 @@ const WHEEL: u64 = 256;
 pub(crate) enum Phase {
     /// A lone mover asleep until its next turn: it rejoins the movers.
     Mover,
-    /// A riding group parked until its next placement: it rejoins steering.
-    Group,
 }
-const PHASES: usize = 2;
+const PHASES: usize = 1;
 
 #[derive(Clone, Copy, Debug)]
 struct Entry {

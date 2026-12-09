@@ -18,18 +18,16 @@ fn a_wake_falls_due_once_and_a_reschedule_replaces_it() {
 }
 
 #[test]
-fn a_cancelled_wake_wakes_nobody_and_phases_are_apart() {
+fn a_cancelled_wake_wakes_nobody() {
     let a = EntityId(1);
     let mut agenda = Agenda::default();
     agenda.schedule(Phase::Mover, a, 4);
-    agenda.schedule(Phase::Group, a, 4);
     agenda.cancel(Phase::Mover, a);
     assert_eq!(agenda.due(Phase::Mover, a), None);
-    assert_eq!(agenda.due(Phase::Group, a), Some(4));
+    assert_eq!(agenda.pending(Phase::Mover), 0);
     let mut out = Vec::new();
     assert!(!agenda.drain(Phase::Mover, 4, &mut out));
-    assert!(agenda.drain(Phase::Group, 4, &mut out));
-    assert_eq!(out, [a]);
+    assert!(out.is_empty());
 }
 
 #[test]
@@ -37,20 +35,20 @@ fn far_wakes_wait_in_the_overflow_and_a_late_first_drain_catches_up() {
     let (a, b, c) = (EntityId(1), EntityId(2), EntityId(3));
     let mut agenda = Agenda::default();
     // Scheduled from a restore far into the game: past the ring's reach.
-    agenda.schedule(Phase::Group, a, 127_000);
-    agenda.schedule(Phase::Group, b, 127_100);
-    agenda.schedule(Phase::Group, c, 127_000 + 3 * WHEEL);
+    agenda.schedule(Phase::Mover, a, 127_000);
+    agenda.schedule(Phase::Mover, b, 127_100);
+    agenda.schedule(Phase::Mover, c, 127_000 + 3 * WHEEL);
     let mut out = Vec::new();
-    assert!(agenda.drain(Phase::Group, 127_000, &mut out));
+    assert!(agenda.drain(Phase::Mover, 127_000, &mut out));
     assert_eq!(out, [a]);
     out.clear();
     for tick in 127_001..=127_100 {
-        agenda.drain(Phase::Group, tick, &mut out);
+        agenda.drain(Phase::Mover, tick, &mut out);
     }
     assert_eq!(out, [b]);
     out.clear();
     for tick in 127_101..=127_000 + 3 * WHEEL {
-        agenda.drain(Phase::Group, tick, &mut out);
+        agenda.drain(Phase::Mover, tick, &mut out);
     }
     assert_eq!(out, [c], "an overflow wake reaches the ring in time");
 }

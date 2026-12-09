@@ -332,12 +332,15 @@ fn riding_groups_play_the_same_game_at_any_worker_count() {
                     assert!(!w.group_rides(march, &w.formations[&march]));
                 }
                 let before = w.unit(march).unwrap().position;
+                let ride_turn = (w.tick.0 + u64::from(march.0)).is_multiple_of(w.config.ticks(16));
                 w.advance();
                 if rides && enemy.is_none() {
-                    // Placed on its agenda turns, and on each enemy arrival in
-                    // the chunks it watches (#1524): rows of other players
-                    // march beside it here.
-                    placed |= w.unit(march).unwrap().position != before;
+                    let moved = w.unit(march).unwrap().position != before;
+                    assert!(
+                        !moved || ride_turn,
+                        "a riding member stepped between placements"
+                    );
+                    placed |= moved;
                 }
                 contacted |= enemy.is_some_and(|id| w.units().any(|u| u.attack_target == Some(id)));
                 hashes.push(w.canonical_hash());

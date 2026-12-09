@@ -78,11 +78,9 @@ pub(in crate::game_score) struct Sample {
     pub routes: RouteTotals,
     #[serde(default)]
     pub formations_parked: u64,
-    /// Movers and groups the movement phase visited so far (#1524 W1).
+    /// Movers the movement phase visited so far (#1524 W1).
     #[serde(default)]
     pub movers_visited: u64,
-    #[serde(default)]
-    pub groups_visited: u64,
     /// Held battles folded and army groups held at a clash (`combat/office`).
     #[serde(default)]
     pub held_battles: u64,
@@ -188,8 +186,7 @@ pub(in crate::game_score) fn capture(
             failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
         formations_parked: world.formations_parked_total(),
-        movers_visited: world.movement_visits().0,
-        groups_visited: world.movement_visits().1,
+        movers_visited: world.movement_visits(),
         held_battles: world.held_battle_totals().0,
         held_group_clashes: world.held_battle_totals().1,
         terrain_compositions: world.terrain().compositions(),

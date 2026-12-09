@@ -14,9 +14,6 @@ pub(crate) struct Formations {
     pub(super) parked_total: u64,
 }
 
-/// Where a group taken by `Formations::take` stood.
-pub(crate) struct Place(Option<Option<Watch>>);
-
 #[derive(Debug)]
 struct Inactive {
     group: Group,
@@ -77,25 +74,6 @@ impl Formations {
         }
     }
 
-    /// Takes a group out for a moment; `put` sets it back where it stood,
-    /// parked with the same watch or active. The watch's chunk entries stay.
-    pub(crate) fn take(&mut self, id: &EntityId) -> Option<(Group, Place)> {
-        if let Some(group) = self.active.remove(id) {
-            return Some((group, Place(None)));
-        }
-        let Inactive { group, watch } = self.inactive.remove(id)?;
-        Some((group, Place(Some(watch))))
-    }
-
-    pub(crate) fn put(&mut self, id: EntityId, group: Group, place: Place) {
-        match place.0 {
-            None => self.insert(id, group),
-            Some(watch) => {
-                self.inactive.insert(id, Inactive { group, watch });
-            }
-        }
-    }
-
     pub(crate) fn remove(&mut self, id: &EntityId) -> Option<Group> {
         if let Some(group) = self.active.remove(id) {
             return Some(group);
@@ -138,13 +116,6 @@ impl Formations {
     #[cfg(test)]
     pub(crate) fn keys(&self) -> impl Iterator<Item = &EntityId> {
         self.iter().map(|(id, _)| id)
-    }
-
-    /// `park` for a riding group between its turns: not counted as parked
-    /// (the `formations_parked` row counts groups parked for good reason).
-    pub(super) fn park_riding(&mut self, id: EntityId, watch: Watch) {
-        self.park(id, watch, false);
-        self.parked_total -= 1;
     }
 
     pub(super) fn park(&mut self, id: EntityId, watch: Watch, waiting: bool) {
