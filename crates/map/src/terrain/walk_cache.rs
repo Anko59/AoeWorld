@@ -100,6 +100,8 @@ pub(super) struct DerivedCaches {
     /// Only a navigation or raster worker keeps one: its own few recent
     /// pages, so per-tile reads skip the shared provider's lock and LRU.
     pub(super) pages: std::sync::Mutex<Option<PageMemo>>,
+    /// Answers composed from the generator (`terrain_compositions`).
+    pub(super) compositions: std::sync::atomic::AtomicU64,
 }
 
 impl DerivedCaches {
@@ -120,6 +122,7 @@ impl Default for DerivedCaches {
             walk: Default::default(),
             portals: Default::default(),
             pages: Default::default(),
+            compositions: Default::default(),
         }
     }
 }
@@ -190,6 +193,22 @@ pub(super) enum Lookup {
 }
 
 impl MapChunkGenerator {
+    /// Answers this generator composed from its sources since it was built:
+    /// walk chunks, terrain points, base tiles and water kinds that neither
+    /// the package snapshot nor a memo held. A counter, not a clock: a game
+    /// on a prepared package should leave it still once it is warm.
+    pub fn terrain_compositions(&self) -> u64 {
+        self.derived
+            .compositions
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(super) fn count_composition(&self) {
+        self.derived
+            .compositions
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub(crate) fn static_navigation(
         &self,
     ) -> &std::sync::OnceLock<Arc<crate::navigation::NavigationSnapshot>> {
@@ -254,6 +273,7 @@ impl MapChunkGenerator {
         let measurement = observed
             .then(|| self.measure_navigation(NavigationPhase::Terrain))
             .flatten();
+        self.count_composition();
         let built = match self.build_walk_chunk(chunk, cancelled) {
             Ok(built) => Arc::new(built),
             Err(EnvironmentPageError::Cancelled) => return Err(EnvironmentPageError::Cancelled),

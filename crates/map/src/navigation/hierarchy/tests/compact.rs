@@ -84,6 +84,13 @@ fn chunk(
             .into_iter()
             .map(|(at, node)| PackedNode::new(at, node))
             .collect(),
+        water: vec![super::water::WaterRun {
+            end: grid::CELLS as u16,
+            label: 0,
+            kind: 0,
+        }]
+        .into_boxed_slice(),
+        water_components: 0,
         graph: Arc::new(ChunkPortals {
             portals: Vec::new(),
             costs,

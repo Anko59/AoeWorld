@@ -89,6 +89,16 @@ impl Terrain {
         })
     }
 
+    /// Terrain answers composed from the map generator so far (walk chunks,
+    /// points, base tiles, water kinds that the prepared package and the
+    /// memos did not hold); zero on a uniform world.
+    pub fn compositions(&self) -> u64 {
+        match self {
+            Self::Uniform(_) => 0,
+            Self::Map { generator, .. } => generator.terrain_compositions(),
+        }
+    }
+
     /// Conservative: `true` proves that every tile within `radius` of `tile` is
     /// lake or ocean, from coarse hydrology alone (no chunk composition, a few
     /// microseconds). `false` proves nothing.

@@ -68,6 +68,7 @@
   {"path": "formations_parked", "label": "unseen formations parked", "kind": "effect", "better": "neither"},
   {"path": "held_battles", "label": "unwatched fights held as battles", "kind": "effect", "better": "neither"},
   {"path": "held_group_clashes", "label": "unwatched army groups held at a clash", "kind": "effect", "better": "neither"},
+  {"path": "terrain_compositions", "label": "terrain answers composed from the map generator (0 once a prepared package is warm)", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.no_human", "label": "group ride refused: no human", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.probe_still", "label": "group ride refused: probe still", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.missing_carrier", "label": "group ride refused: missing carrier", "kind": "effect", "better": "neither"},

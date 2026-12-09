@@ -3,6 +3,7 @@ mod preload;
 mod preparation;
 mod reference;
 mod static_data;
+mod water;
 
 use super::{
     ChunkPortals, Ground, HierarchicalOutcome, Portal, PortalCache, entrance_runs,

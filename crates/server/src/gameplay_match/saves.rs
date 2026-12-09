@@ -87,6 +87,14 @@ impl GameplayService {
                     as Arc<dyn EnvironmentPageProvider>,
             )
         };
+        // A replay is measured: bake the package's static navigation and
+        // water now, so no tick runs on lazy terrain beside a background bake.
+        crate::map_store::navigation::prepare_package(
+            &package,
+            Some(packages),
+            &|| false,
+            &|_, _| {},
+        )?;
         resume_service(package, provider, &loaded, &|| false, Some(packages), hz)
             .map_err(|e| e.to_string())
     }

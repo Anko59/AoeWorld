@@ -57,6 +57,7 @@ impl MapChunkGenerator {
         {
             return Ok(base);
         }
+        self.count_composition();
         let base = if self.provider.is_some() {
             provider::sample_base_tile(self, tile, cancelled).map(Some)?
         } else {
@@ -81,6 +82,10 @@ impl MapChunkGenerator {
         if tile.x < 0 || tile.y < 0 || tile.x >= self.width_tiles || tile.y >= self.width_tiles {
             return Ok(None);
         }
+        // A prepared package keeps every tile's water: no page is read.
+        if let Some(kind) = self.static_water(tile) {
+            return Ok(Some(kind));
+        }
         if self.provider.is_some() {
             if let Some(kind) = self
                 .river_queries
@@ -90,6 +95,7 @@ impl MapChunkGenerator {
             {
                 return Ok(Some(kind));
             }
+            self.count_composition();
             let kind = provider::water::water_kind(self, tile, cancelled)?;
             self.river_queries
                 .lock()
@@ -97,6 +103,7 @@ impl MapChunkGenerator {
                 .insert_water(tile, kind);
             Ok(Some(kind))
         } else {
+            self.count_composition();
             Ok(Some(self.dense_water(tile).0))
         }
     }
@@ -183,7 +190,10 @@ impl MapChunkGenerator {
         {
             return Ok(shallow);
         }
-        let shallow = self.water_possible_near(tile, 0, cancelled)?
+        // With a prepared package the water kind is a lookup, so the coarse
+        // reach test (which reads river pages) is skipped.
+        let shallow = (self.has_static_navigation()
+            || self.water_possible_near(tile, 0, cancelled)?)
             && match self.water_at_with_cancel(tile, cancelled)? {
                 Some(WaterKind::Shallow) => true,
                 Some(WaterKind::River) => self
@@ -216,6 +226,7 @@ impl MapChunkGenerator {
             return Ok(point);
         }
         let _span = self.measure_navigation(crate::NavigationPhase::TerrainPoint);
+        self.count_composition();
         let point = self
             .evaluate_default_point::<false, true>(tile, cancelled)?
             .map(|point| {

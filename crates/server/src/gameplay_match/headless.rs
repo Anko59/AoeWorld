@@ -91,6 +91,21 @@ async fn open(directory: &Path, hash: &str) -> Result<(AppState, MapPackage), He
         .get(hash)
         .cloned()
         .ok_or_else(|| HeadlessError(format!("no map package {hash}")))?;
+    // A headless match is measured: bake the package's static navigation and
+    // water before the first tick (once; later opens map the file), instead
+    // of ticking on lazy terrain beside a background bake.
+    let (prepared, directory) = (package.clone(), directory.to_owned());
+    tokio::task::spawn_blocking(move || {
+        crate::map_store::navigation::prepare_package(
+            &prepared,
+            Some(&directory),
+            &|| false,
+            &|_, _| {},
+        )
+    })
+    .await
+    .map_err(|_| HeadlessError("the navigation task failed".to_owned()))?
+    .map_err(HeadlessError)?;
     Ok((state, package))
 }
 

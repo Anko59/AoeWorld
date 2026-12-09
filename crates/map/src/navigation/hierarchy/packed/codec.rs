@@ -21,7 +21,8 @@ pub(crate) fn encode(chunk: &NavigationChunk) -> Result<Vec<u8>> {
         + n * PORTAL
         + n * n * 4
         + labels.len() * 4
-        + graph.links.len() * 4;
+        + graph.links.len() * 4
+        + chunk.water.len() * WATER_RUN;
     if length > MAX_BYTES || graph.costs.get().is_none() {
         return Err(EnvironmentPageError::Invalid);
     }
@@ -35,6 +36,8 @@ pub(crate) fn encode(chunk: &NavigationChunk) -> Result<Vec<u8>> {
         labels.len(),
         graph.links.len(),
         graph.components as usize,
+        chunk.water.len(),
+        usize::from(chunk.water_components),
     ] {
         out.extend(
             u16::try_from(count)
@@ -79,6 +82,11 @@ pub(crate) fn encode(chunk: &NavigationChunk) -> Result<Vec<u8>> {
         out.extend(a.to_le_bytes());
         out.extend(b.to_le_bytes());
     }
+    for run in &chunk.water {
+        out.extend(run.end.to_le_bytes());
+        out.extend(run.label.to_le_bytes());
+        out.extend([run.kind, 0]);
+    }
     Ok(out)
 }
 
@@ -93,6 +101,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<NavigationChunk> {
         key,
         runs: Box::new([]),
         nodes: Box::new([]),
+        water: Box::new([]),
+        water_components: view.water_components(),
         graph: Arc::new(ChunkPortals::from_packed(packed.clone())),
         packed: Some(packed),
     })
