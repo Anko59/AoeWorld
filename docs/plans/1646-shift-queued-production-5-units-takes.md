@@ -21,10 +21,11 @@ game is ticking. Today the tokens appear only when the next tick comes back from
 
 Playtest check, owner-runnable: in a game running at 2 ticks/s or slower (a big save), select a
 Town Center, Shift-click Villager with food for five: five queue tokens show before the next
-tick arrives (under 100 ms after the click, one frame), grey until the server confirms, then
+tick arrives (within 100 ms of the click), dimmed until the server confirms, then
 solid in place. Same for Shift+Q. A cancelled or rejected order leaves no ghost token.
-A browser test pins it: the mock server withholds every tick for 3 s, and the five tokens
-must be on screen within 150 ms of the click (headless SwiftShader, so the bound is loose).
+A browser test pins it: the fixture (a new tick-hold option in `fixture.ts`) withholds
+every tick and ack for 3 s, and the five tokens must be on screen within 150 ms of the click
+(headless SwiftShader, so the bound is loose).
 Story metric: none set; the playtest check above is it.
 
 ## Measured first (2026-12-09, `aoe-server` in-process, 10 Hz world, fresh village, dev 92885812d)
@@ -33,9 +34,9 @@ Story metric: none set; the playtest check above is it.
   server before the tick; the five orders apply in the very next tick, never spread over
   several. Four were accepted and one refused (food was 200): the server applies each order
   against the stockpile as the batch advances, as intended.
-- The `CommandAck` leaves at once with `applied_tick` = the current tick; the changed building
-  with its new queue (`production_queue` length 4) arrives in `Tick 1`, the first tick after
-  the command. A one-tick tick cost 1.5 ms in this small village.
+- An accepted order's `CommandAck` (`applied_tick` 0) and the changed building with its new
+  queue (`production_queue` length 4) both come out of that same first tick, as `Tick 1`; only
+  a rejection is acknowledged at once. That tick cost 1.5 ms in this small village.
 - So the registration latency is exactly: wait for the next tick + that tick's compute +
   delivery. At the default 10 Hz that is 0 to 100 ms plus compute. On the owner's saves the
   live rates were 1.5 to 4 ticks/s (playtests 11-19, 12-07, 12-08), so one tick is 250 to 650 ms
@@ -61,12 +62,21 @@ layer over it, no new protocol and no server change.
   order, the sequence, the building and the price, and drops it once the tick that applied it
   has been observed (`observe`, the same condition `unspent` uses). It gains the unit kind.
 - When the HUD builds the queue values for a producing building (`village/hud.rs`), it appends
-  one entry per still-pending order of that building after the server's entries, marked
-  pending by a reserved id (the sequence with the top bit set). The condition to show one is
-  exactly the condition under which `unspent` still holds its price, so the token and the
-  deducted food appear and disappear together, and on the tick that carries the real entry the
-  ghost is gone in the same frame: no flash of ten tokens.
-- A rejected ack drops the order in `acknowledge`, so its ghost goes with it.
+  one entry per pending order of that building after the server's entries, in one pass over
+  `entries` (not `count` per building), marked pending by a reserved id: the sequence with the
+  top bit set and the order's index in the batch (a batch shares one sequence).
+- Lifetime: a ghost lives while its order is in `entries`, which `observe` empties only on the
+  first tick after `applied` (the tick that carries the real entry) and `acknowledge` empties on
+  a rejection. Accepted acks arrive with that tick, so no frame shows both or neither. Today
+  `unspent` releases the price at the ack, a tick early (the stockpile flickers up); it moves
+  to the same lifetime, so the food and the ghost leave together.
+- The HUD rebuilds only every 250 ms (`playground_game.rs`, `last_hud`). `train()` and the
+  `here.rs` caller set `last_hud` to negative infinity when they record, as
+  `refresh_changed_queue` does, so the ghosts show on the next frame.
+- Every unit trained through `train()` and `here.rs` shows a ghost, managers (Steward, Vassal,
+  General) included, as single orders. A batch the server partly refuses (food gone mid-batch)
+  keeps its ghosts until the tick, when the unaffordable ones vanish with the real tokens;
+  accepted as is, the client prices each order up front and rarely differs.
 - `web/interface/menu/production.js` renders an entry with the pending id as a dimmed token that
   cannot be cancelled (no `data-production`, no click), and the group rows show them too.
   The "waiting for housing" and progress labels keep reading the server head entry only.
@@ -85,20 +95,22 @@ layer over it, no new protocol and no server change.
 ## Risks
 
 - Off-by-one on which tick retires a ghost: a frame with ghost and real token both, or neither.
-  Task 1 tests the three orders (ack first, tick first, rejected) in a Rust client unit test
+  Task 1 tests accepted-with-tick, rejected and partly refused orders in a Rust client unit test
   and the held-tick browser test counts tokens each frame.
 - A building destroyed or captured while orders are pending: its ghosts vanish with the
   building, since the HUD only reads buildings that exist.
 - The 150 ms bound is loose on SwiftShader: if it flakes the Task sets the mock tick hold to
   3 s and compares to the hold, not an absolute number, never raising the bound silently.
-- Cost: a few entries per selected building per HUD update; bounded by
-  `MAX_PENDING_COMMANDS_PER_CONNECTION`. The scale row below shows no change.
+- Cost: one pass over at most `MAX_PENDING_COMMANDS_PER_CONNECTION` (2,048) entries per HUD
+  update, whatever the selection. The Task's test selects 50 producers with a full pending list.
+  The scale row below shows no change.
 
 ## Tasks
 
 - [ ] #1737 Show unconfirmed training as dimmed queue tokens at once (M). Blocks nothing. Rust client
-  (`PendingTraining` kind, HUD queue values), `production.js` render, Rust unit tests, the
-  held-tick browser test in `browser/tests/village/production/queue.play.spec.ts`, and a
+  (`PendingTraining` kind and lifetime, `here.rs`, HUD queue values and refresh), `production.js`
+  render, Rust unit tests (ack-with-tick, rejected, partial batch, 50-producer group), the
+  tick-hold option in `fixture.ts` and the held-tick test in `queue.play.spec.ts`, and a
   showcase video of Shift-click at a throttled tick rate, before and after.
 
 The scale row: this changes presentation only, and the server tick (`cost.counted.per_tick`)
@@ -108,6 +120,12 @@ line from the existing client perf comment instead.
 ## Out of scope
 
 - Measuring or improving the tick rate itself (#978 owns it).
-- Optimistic display for research, upgrades, Steward or Vassal orders, and cancel.
+- Optimistic display for research, upgrades and cancel (unit training only).
 - Protocol or server changes, and rate-limit changes.
 - Cancelling a not-yet-registered token (the click does nothing until it is real).
+
+## Decision 2026-12-09: confirm in the client, never in a second server channel
+A command's effect is shown at once from the client's own record of what it sent
+(`PendingTraining`), and replaced by the server's state when the tick carrying it arrives. The
+server stays the only source of truth and the protocol gains no message. Later optimistic
+displays (research, cancel) extend this record; they do not add another path.
