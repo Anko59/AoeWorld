@@ -1,5 +1,6 @@
 //! Plans before code (docs/plans/README.md, #1544 step 4): `make plan
-//! STORY=N` opens the plan file of a Story from the template.
+//! STORY=N` writes the plan of a Story into its issue body.
+pub(crate) mod body;
 pub(crate) mod check;
 pub(crate) mod conform;
 pub(crate) mod gh;
@@ -15,20 +16,32 @@ use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
-const DIR: &str = "docs/plans";
+const TEMPLATE: &str = "docs/plans/TEMPLATE.md";
 
-/// The name and text of the plan file for `story`, from `template`.
-pub(crate) fn create(story: &story::Story, template: &str, date: &str) -> Result<(String, String)> {
+/// The Story body with its plan: `plan` (an agent's text) or the template
+/// filled in. A Story that has a plan keeps it unless `replace`.
+pub(crate) fn create(
+    story: &story::Story,
+    plan: Option<&str>,
+    template: &str,
+    date: &str,
+    replace: bool,
+) -> Result<String> {
     if let Some(why) = story.refusal() {
         return Err(format!("make plan: {why}"));
     }
-    Ok((
-        template::file_name(story.issue.number, &story.issue.title),
-        template::render(template, story, date),
-    ))
+    let number = story.issue.number;
+    if body::extract(&story.body).is_some() && !(replace && plan.is_some()) {
+        return Err(format!(
+            "make plan: #{number} already has a plan: edit it on GitHub, or replace it with PLAN_REPLACE=1 PLAN_FILE=<path>"
+        ));
+    }
+    let text = plan.map_or_else(|| template::render(template, story, date), str::to_owned);
+    Ok(body::embed(&story.body, &text))
 }
 
-/// `make plan STORY=N` (`PLAN_STORY` in the environment).
+/// `make plan STORY=N` (`PLAN_STORY` in the environment; `PLAN_FILE` is an
+/// agent-written plan, `PLAN_REPLACE=1` lets it replace the old one).
 pub(crate) fn create_command(root: &Path) -> Result<()> {
     if !crate::agents::main_session() {
         return Err("make plan is the main session's: it reads a Story and writes its plan".into());
@@ -41,24 +54,20 @@ pub(crate) fn create_command(root: &Path) -> Result<()> {
     let (owner, name) = super::repository(root)?;
     let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
     let story = story::read(&graphql, (&owner, &name), number)?;
-    let directory = root.join(DIR);
-    let template = std::fs::read_to_string(directory.join("TEMPLATE.md"))
-        .map_err(|e| format!("{DIR}/TEMPLATE.md: {e}"))?;
+    let template =
+        std::fs::read_to_string(root.join(TEMPLATE)).map_err(|e| format!("{TEMPLATE}: {e}"))?;
     let date = crate::ship::compare::server::utc_date(std::time::SystemTime::now());
-    let (file, text) = create(&story, &template, &date)?;
-    let prefix = format!("{number}-");
-    if let Some(existing) = std::fs::read_dir(&directory)
-        .map_err(|e| e.to_string())?
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .find(|n| n.starts_with(&prefix) && n.ends_with(".md"))
-    {
-        return Err(format!(
-            "make plan: {DIR}/{existing} already holds the plan of #{number}"
-        ));
-    }
-    std::fs::write(directory.join(&file), text).map_err(|e| e.to_string())?;
+    let file = std::env::var("PLAN_FILE").ok().filter(|p| !p.is_empty());
+    let plan = file
+        .as_ref()
+        .map(|p| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}")))
+        .transpose()?;
+    let replace = std::env::var("PLAN_REPLACE").as_deref() == Ok("1");
+    let text = create(&story, plan.as_deref(), &template, &date, replace)?;
+    gh::edit_body(&gh::real(root)?, number, &text)?;
     println!(
-        "make plan: {DIR}/{file}\nfill every section, then make plan-review PLAN={DIR}/{file}"
+        "make plan: the plan of #{number} is in its body: {}\nfill every section, then make plan-review STORY={number}",
+        story.issue.url
     );
     Ok(())
 }

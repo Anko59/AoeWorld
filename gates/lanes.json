@@ -5,7 +5,6 @@
   "quarantine_files": [
     "gates/flaky.json"
   ],
-  "plan_prefix": "docs/plans/",
   "docs_prefix": "docs/",
   "instruction_files": [
     "docs/agent-engineering.md",

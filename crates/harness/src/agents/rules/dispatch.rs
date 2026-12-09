@@ -34,7 +34,7 @@ const PERSON_TARGETS: &[&str] = &[
     "planning-setup",
     // It assigns an issue and moves its status: the main session only.
     "take",
-    // It reads a Story through gh and writes its plan file: the main session only.
+    // It reads a Story through gh and writes its plan into the issue body: the main session only.
     "plan",
     // It posts a review on a Story and labels it: the main session only.
     "plan-review",

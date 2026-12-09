@@ -268,7 +268,10 @@ pub(crate) fn load(root: &Path, fresh: bool) -> Result<Vec<Issue>> {
         }
         serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
     };
-    let issues = read(&graphql, owner, name, false)?;
+    let mut issues = read(&graphql, owner, name, false)?;
+    // A Story's `plan-passed` counts only for the plan its verdict reviewed.
+    let plan_graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
+    super::plan::hold::verify(&mut issues, &plan_graphql, (owner, name))?;
     if let Some(parent) = cache.parent() {
         let _ = fs::create_dir_all(parent);
     }

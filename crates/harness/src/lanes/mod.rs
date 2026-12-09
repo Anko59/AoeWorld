@@ -29,9 +29,7 @@ pub(crate) enum Lane {
     BotBump,
     /// Only the quarantine list of flaky tests.
     Quarantine,
-    /// One plan file under `docs/plans/`.
-    Plan,
-    /// Documentation only, outside the instruction files and the plans.
+    /// Documentation only, outside the instruction files.
     Docs,
     /// A dependency bump by an agent: manifests and lock files only.
     AgentBump,
@@ -57,7 +55,6 @@ impl Lane {
             Self::Revert => "revert",
             Self::BotBump => "bot-bump",
             Self::Quarantine => "quarantine",
-            Self::Plan => "plan",
             Self::Docs => "docs",
             Self::AgentBump => "agent-bump",
             Self::SmallFix => "small-fix",
@@ -75,7 +72,6 @@ pub(crate) struct Rules {
     pub(crate) version: u16,
     pub(crate) experiment_prefix: String,
     pub(crate) quarantine_files: Vec<String>,
-    pub(crate) plan_prefix: String,
     pub(crate) docs_prefix: String,
     /// Only files with this ending are documentation; data files under `docs/`
     /// that code reads are not.
@@ -139,15 +135,9 @@ impl Rules {
         self.manifest_names.iter().any(|n| n == Self::name_of(path))
     }
 
-    fn plan(&self, path: &str) -> bool {
-        path.strip_prefix(self.plan_prefix.as_str())
-            .is_some_and(|rest| !rest.contains('/') && rest.ends_with(".md"))
-    }
-
     fn docs(&self, path: &str) -> bool {
         path.starts_with(self.docs_prefix.as_str())
             && path.ends_with(self.docs_suffix.as_str())
-            && !path.starts_with(self.plan_prefix.as_str())
             && !self.instruction(path)
     }
 }
@@ -236,13 +226,10 @@ pub(crate) fn classify(rules: &Rules, change: &Change) -> Decision {
             "a bot's bump of manifests and lock files only",
         );
     }
-    if paths.len() == 1 && rules.plan(&paths[0]) {
-        return decide(Lane::Plan, "one plan file under docs/plans/");
-    }
     if all(&|p| rules.docs(p)) {
         return decide(
             Lane::Docs,
-            "only Markdown under docs/, outside the instruction files and the plans",
+            "only Markdown under docs/, outside the instruction files",
         );
     }
     if all(&|p| rules.manifest(p)) {

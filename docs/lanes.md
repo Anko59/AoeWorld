@@ -23,8 +23,7 @@ test keeps every path of the registry's `everything` suite a harness path.
 | `revert` | a `revert/N` branch that `make ship` checks is exactly the inverse of pull request N while `dev` is red because of it ([below](#revert)) |
 | `bot-bump` | a pull request by a bot of `bot_authors` that changes only manifests and lock files (`manifest_names`); merged by the hourly sweep ([below](#bot-bump)) |
 | `quarantine` | only the quarantine list of flaky tests (`gates/flaky.json`); a rule check answers the review ([below](#quarantine)) |
-| `plan` | exactly one Markdown file directly under `docs/plans/` |
-| `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the plans and the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the standing rules, the ADRs) |
+| `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the standing rules, the ADRs) |
 | `agent-bump` | only manifests and lock files, by anyone else |
 | `small-fix` | outside every lane above, a change that closes a Bug (`SHIP_ISSUE`) and adds at most `small_fix_max_lines` lines ([below](#issue-lanes)) |
 | `follow-up` | outside every lane above, a change that closes an issue whose Source field is `review-finding` ([below](#issue-lanes)) |

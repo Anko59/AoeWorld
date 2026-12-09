@@ -369,8 +369,8 @@ plan ([planning](planning.md#plans)); it is not in any tier's list.
 
 ## Plan review
 
-`make plan-review PLAN=docs/plans/<file>.md` ([plans](plans/README.md)) runs
-the same machinery on a plan instead of a diff: the high tier's model on
+`make plan-review STORY=N` ([plans](plans/README.md)) runs
+the same machinery on a plan (in the Story body) instead of a diff: the high tier's model on
 `REVIEW_RUNTIME`, prompts read from `origin/dev`, the finding shape, votes,
 status and grade caps of the protocol above. Three reviewers, one lens each
 (`gates/review/lenses/`: player experience, maintainability, performance and

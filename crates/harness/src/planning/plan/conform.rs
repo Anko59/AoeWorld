@@ -13,7 +13,6 @@ use std::path::Path;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Conformance {
     pub(crate) story: u64,
-    pub(crate) path: String,
     pub(crate) text: String,
 }
 
@@ -26,29 +25,17 @@ pub(crate) fn story_of(issues: &[Issue], number: u64) -> Option<u64> {
         .map(|s| s.number)
 }
 
-/// The plan of `story` as origin/dev has it: its path and text.
-pub(crate) fn plan_on_dev(root: &Path, story: u64) -> Option<(String, String)> {
-    use crate::ship::git::git;
-    let names = git(
-        root,
-        &[
-            "ls-tree",
-            "--name-only",
-            "refs/remotes/origin/dev:docs/plans",
-        ],
-    )
-    .ok()?;
-    let name = names
-        .lines()
-        .find(|n| n.ends_with(".md") && check::story_of(n) == Some(story))?;
-    let path = format!("docs/plans/{name}");
-    let text = git(root, &["show", &format!("refs/remotes/origin/dev:{path}")]).ok()?;
-    Some((path, text))
+/// The plan in the body of Story `story`, read through `graphql`.
+pub(crate) fn plan_of(root: &Path, story: u64) -> Option<String> {
+    let (owner, name) = crate::planning::repository(root).ok()?;
+    let graphql = |q: &str, v: &serde_json::Value| crate::planning::graphql(root, q, v);
+    let story = super::story::read(&graphql, (&owner, &name), story).ok()?;
+    super::body::extract(&story.body)
 }
 
-/// The plan for the Task `SHIP_ISSUE` names, when its Story has one on dev.
-/// A lookup that fails says so and reviews without it: shipping does not
-/// stop for GitHub being slow.
+/// The plan for the Task `SHIP_ISSUE` names, when its Story has one. A lookup
+/// that fails says so and reviews without it: shipping does not stop for
+/// GitHub being slow.
 pub(crate) fn for_ship(root: &Path) -> Option<Conformance> {
     let issue = std::env::var("SHIP_ISSUE")
         .ok()?
@@ -66,17 +53,16 @@ pub(crate) fn for_ship(root: &Path) -> Option<Conformance> {
         }
     };
     let story = story_of(&issues, issue)?;
-    let (path, text) = plan_on_dev(root, story)?;
-    Some(Conformance { story, path, text })
+    let text = plan_of(root, story)?;
+    Some(Conformance { story, text })
 }
 
 impl Conformance {
     /// What the reviewers' task gets after the pull request's description.
     pub(crate) fn section(&self) -> String {
         format!(
-            "\n\n## The plan this change implements\n\nStory #{}, `{}`:\n\n{}\n",
+            "\n\n## The plan this change implements\n\nStory #{} (its issue body):\n\n{}\n",
             self.story,
-            self.path,
             self.text.trim()
         )
     }
@@ -106,9 +92,9 @@ pub(crate) fn due(issues: &[Issue]) -> Vec<&Issue> {
 }
 
 /// The comment that restates the success measure.
-pub(crate) fn comment(story: &Issue, path: &str, measure: &str) -> String {
+pub(crate) fn comment(story: &Issue, measure: &str) -> String {
     format!(
-        "All {} Tasks of #{} are done. The plan (`{path}`) promised this success measure; verify it before closing the Story:\n\n{}\n\nIf it holds, close the Story. If it does not, open a Task for the gap.\n",
+        "All {} Tasks of #{} are done. The plan in its description promised this success measure; verify it before closing the Story:\n\n{}\n\nIf it holds, close the Story. If it does not, open a Task for the gap.\n",
         story.children.0,
         story.number,
         measure
@@ -120,16 +106,16 @@ pub(crate) fn comment(story: &Issue, path: &str, measure: &str) -> String {
     )
 }
 
-/// Comments the measure on every due Story that has a plan on dev, and marks
+/// Comments the measure on every due Story that has a plan, and marks
 /// it. Returns the Stories commented.
 pub(crate) fn sweep(
     issues: &[Issue],
-    plan_of: &dyn Fn(u64) -> Option<(String, String)>,
+    plan_of: &dyn Fn(u64) -> Option<String>,
     gh: Gh<'_>,
 ) -> Vec<u64> {
     let mut done = Vec::new();
     for story in due(issues) {
-        let Some((path, text)) = plan_of(story.number) else {
+        let Some(text) = plan_of(story.number) else {
             continue;
         };
         // The Tasks are not all filed yet: a Story with fewer sub-issues than
@@ -149,7 +135,7 @@ pub(crate) fn sweep(
         // The label first, so a failed label never means a second comment; a
         // failed comment takes the label back.
         let result = gh::add_label(gh, story.number, CHECKED, "FBCA04").and_then(|()| {
-            gh::comment(gh, story.number, &comment(story, &path, &measure)).inspect_err(|_| {
+            gh::comment(gh, story.number, &comment(story, &measure)).inspect_err(|_| {
                 let _ = gh(
                     &[
                         "issue",
@@ -176,5 +162,5 @@ pub(crate) fn command(root: &Path, issues: &[Issue]) -> Result<Vec<u64>, String>
         return Ok(Vec::new());
     }
     let gh = gh::real(root)?;
-    Ok(sweep(issues, &|story| plan_on_dev(root, story), &gh))
+    Ok(sweep(issues, &|story| plan_of(root, story), &gh))
 }

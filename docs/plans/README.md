@@ -3,21 +3,26 @@
 A plan is the short document an M or L Story (the Size field,
 [planning](../planning.md)) needs before its first Task. It says what the owner
 will notice, how we will know, how it will be built and in which pull requests.
-Owner, 2026-12-08: "Agents, I can veto". Owner, 2026-11-19: a question about
-what we will work on is answered with the plan.
+Owner, 2026-12-09: "in my head plans lived in issues". The plan lives in its
+Story's issue body, not in git: a plan needs no pull request of its own.
 
 ```sh
-make plan STORY=N                          # docs/plans/<N>-<slug>.md from TEMPLATE.md
-make plan-review PLAN=docs/plans/<file>.md # three reviewers; on a pass the Story's Tasks are ready
+make plan STORY=N          # the filled TEMPLATE.md goes below the Story's text, between plan markers
+make plan STORY=N PLAN_FILE=<path> [PLAN_REPLACE=1]  # an agent-written plan instead
+make plan-review STORY=N   # three reviewers; on a pass the Story's Tasks are ready
 ```
 
 ## Rules
 
-- One file per Story, `docs/plans/<story number>-<slug>.md`, from
-  [TEMPLATE.md](TEMPLATE.md), at most 150 lines. Every section is filled; a
-  section that does not apply says why in one line.
+- The plan is the text under `## Plan` in the Story body, between
+  `<!-- plan:start -->` and `<!-- plan:end -->`, from [TEMPLATE.md](TEMPLATE.md),
+  at most 150 lines. Every section is filled; one that does not apply says why.
+  `make plan` refuses a Story that has a plan: edit it on GitHub, or replace it
+  with `PLAN_REPLACE=1` and `PLAN_FILE`.
 - The plan starts when the reviewers pass it (`plan-passed` on the Story). The
-  owner vetoes at any time with the label `plan-vetoed`: `make next` and
+  verdict comment records the plan's hash; the label counts only while the
+  plan text still has that hash, so an edit after a pass needs a new review.
+  The owner vetoes at any time with the label `plan-vetoed`: `make next` and
   `make take` then refuse every Task under that Story until it is removed.
 - The **success measure** is a row of `gates/benchmark/rows.json` with its
   target, or a playtest check the owner can run. When the last Task merges,
@@ -26,12 +31,7 @@ make plan-review PLAN=docs/plans/<file>.md # three reviewers; on a pass the Stor
   reviewer that checks the diff against the plan; a deviation is listed in the
   pull request's For AI section, or it is a finding.
 - Plans are short because they are read: design in a page, no code.
-
-## Decisions (ADR rules)
-
-A plan that makes an architectural decision records it in a `## Decision
-YYYY-MM-DD: <name>` section. Later plans cite it by file and date. An accepted
-plan is never edited: a changed mind is a new plan with a new Decision section
-that says `Supersedes <file> <date>`; the old plan keeps its text and gains
-only a first line `Superseded by <file>`. Decisions that outlive one Story also
-get a short file in [adr](../adr/index.md).
+- A decision that outlives one Story gets a short file in [adr](../adr/index.md).
+  A plan that makes a decision records it in a `## Decision YYYY-MM-DD: <name>`
+  section (dated, named) and later plans cite it; a changed mind is a new
+  Decision that says `Supersedes`.

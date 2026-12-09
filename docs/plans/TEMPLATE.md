@@ -1,5 +1,3 @@
-# Plan: {{title}}
-
 Story: {{story}} · Goal: {{goal}} · Size: {{size}} · Drafted {{date}}
 
 ## The owner's words

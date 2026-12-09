@@ -15,12 +15,6 @@ pub(crate) const SECTIONS: [&str; 8] = [
     "Out of scope",
 ];
 
-/// The Story number a plan file name starts with.
-pub(crate) fn story_of(file: &str) -> Option<u64> {
-    let name = file.rsplit('/').next()?;
-    name.strip_suffix(".md")?.split('-').next()?.parse().ok()
-}
-
 /// `text` without its HTML comments (the template's hints).
 pub(crate) fn without_comments(text: &str) -> String {
     let mut out = String::new();

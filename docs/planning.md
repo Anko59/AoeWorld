@@ -151,32 +151,37 @@ reads the issue's type and Source for it.
 
 ## Plans
 
-An M or L Story gets a plan before its first Task ([docs/plans](plans/README.md)).
-`make plan STORY=N` (main session) reads the Story in one query, refuses an
-issue that is not an open Story, and writes `docs/plans/<N>-<slug>.md` from
-[the template](plans/TEMPLATE.md), filled with the Story's title, link, parent
-Goal, Size, Metric and body. It never overwrites a plan.
+An M or L Story gets a plan before its first Task ([docs/plans](plans/README.md)),
+and the plan lives in the Story's issue body, not in git. `make plan STORY=N`
+(main session) reads the Story in one query, refuses an issue that is not an
+open Story or that has a plan, and writes [the template](plans/TEMPLATE.md),
+filled with the Story's title, link, parent Goal, Size, Metric and body, under
+`## Plan` between `<!-- plan:start -->` and `<!-- plan:end -->`, then prints
+the issue URL. `PLAN_FILE=<path>` puts an agent-written plan there instead
+(`PLAN_REPLACE=1` over an existing one).
 
-`make plan-review PLAN=docs/plans/<file>.md` (main session) checks the plan
-first, without a model: the name `<N>-<slug>.md`, at most 150 lines, every
-section of the template filled, dated Decision headings. It refuses a Story
-with the label `plan-vetoed`. Then three reviewers, one lens each (player
-experience, maintainability, performance and scale), read it blind and grade
-it, and vote on each other's findings ([review](review.md#plan-review)). It
-comments the verdict on the Story. On a pass (every lens 8/10 or more, no
-blocking finding) it adds the label `plan-passed`; a failing re-review removes
-it. The owner's veto is the label `plan-vetoed`. `make next` and `make take`
-treat a Task under a Story with Size M or L and no `plan-passed`, or under any
-Story with `plan-vetoed`, as not ready and say why.
+`make plan-review STORY=N` (main session) checks the plan first, without a
+model: at most 150 lines, every section of the template filled, dated Decision
+headings. It refuses a Story with the label `plan-vetoed`. Then three
+reviewers, one lens each (player experience, maintainability, performance and
+scale), read it blind and grade it, and vote on each other's findings
+([review](review.md#plan-review)). It comments the verdict, with the plan's
+hash, on the Story. On a pass (every lens 8/10 or more, no blocking finding) it
+adds the label `plan-passed`; a failing re-review removes it. The tree load
+(`make next`, `make take`) drops `plan-passed` from a Story whose plan hash is
+not the one in its latest passing verdict, so an edited plan needs a new
+review. The owner's veto is the label `plan-vetoed`. `make next` and `make
+take` treat a Task under a Story with Size M or L and no current
+`plan-passed`, or under any Story with `plan-vetoed`, as not ready and say why.
 
-`make ship SHIP_ISSUE=N` of a Task whose Story has a plan on `origin/dev`
-(`docs/plans/<story>-*.md`) adds a reviewer, `plan-conformance`, to the code
-review (not to closing reviews): the plan joins the task text, and an
-unlisted deviation from it, in the pull request's For AI section, is a
-`major` finding. When the tree cannot be read the review runs without it and
-says so. `make plan-check`, and `make next` in the main session, comment the
-plan's success measure on every open Story whose sub-issues are all closed,
-once (label `success-check`), for someone to verify before closing it.
+`make ship SHIP_ISSUE=N` of a Task whose Story has a plan in its body adds a
+reviewer, `plan-conformance`, to the code review (not to closing reviews): the
+plan joins the task text, and an unlisted deviation from it, in the pull
+request's For AI section, is a `major` finding. When the tree cannot be read
+the review runs without it and says so. `make plan-check`, and `make next` in
+the main session, comment the plan's success measure on every open Story whose
+sub-issues are all closed, once (label `success-check`), for someone to verify
+before closing it. Decisions that outlive one Story still go to [adr](adr/index.md).
 
 ## Limits
 
