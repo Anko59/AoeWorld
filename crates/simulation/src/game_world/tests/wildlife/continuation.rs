@@ -149,3 +149,17 @@ fn a_hunter_waiting_at_an_exhausted_carcass_takes_the_nearby_carcass_with_food()
     assert_eq!(w.deplete_carcass(old), Some(0));
     until_target(&mut w, waiting, next, 20);
 }
+
+/// The owner's other half: with no live deer inside the ten-tile radius, the
+/// hunter delivers what it carries and stops; it is not sent across the map.
+#[test]
+fn a_hunter_does_not_chase_a_deer_beyond_the_replacement_radius() {
+    let (mut w, worker, old) = hunting(AnimalKind::Deer, true);
+    let far = w.spawn_animal(AnimalKind::Deer, at(125, 100)).unwrap();
+    leave_one_unit_of_food(&mut w, worker, old);
+    run(&mut w, 1800);
+    assert!(w.animal(old).is_none());
+    assert_ne!(w.hunting_target(worker), Some(far));
+    assert_eq!(w.player_economy(PlayerId(0)).unwrap().stockpile.food, 1);
+    assert!(w.unit(worker).unwrap().position.tile_floor().x < 115);
+}
