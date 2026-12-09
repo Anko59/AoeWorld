@@ -279,3 +279,9 @@ export PLAN_FILE
 .PHONY: plan-review
 plan-review: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan-review
+
+# Restates the success measure on planned Stories whose Tasks are all done (docs/plans/README.md);
+# make next runs the same sweep.
+.PHONY: plan-check
+plan-check: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan-check

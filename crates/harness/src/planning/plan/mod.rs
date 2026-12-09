@@ -1,6 +1,7 @@
 //! Plans before code (docs/plans/README.md, #1544 step 4): `make plan
 //! STORY=N` opens the plan file of a Story from the template.
 pub(crate) mod check;
+pub(crate) mod conform;
 pub(crate) mod gh;
 pub(crate) mod hold;
 pub(crate) mod review;
@@ -59,5 +60,22 @@ pub(crate) fn create_command(root: &Path) -> Result<()> {
     println!(
         "make plan: {DIR}/{file}\nfill every section, then make plan-review PLAN={DIR}/{file}"
     );
+    Ok(())
+}
+
+/// `make plan-check`: restates the success measure on every planned Story
+/// whose Tasks are all done (the same sweep `make next` runs).
+pub(crate) fn success_command(root: &Path) -> Result<()> {
+    if !crate::agents::main_session() {
+        return Err("make plan-check is the main session's: it comments on Stories".into());
+    }
+    let issues = super::tree::load(root, true)?;
+    let done = conform::command(root, &issues)?;
+    if done.is_empty() {
+        println!("make plan-check: no planned Story has all its Tasks done and unchecked");
+    }
+    for number in done {
+        println!("make plan-check: success measure restated on #{number}");
+    }
     Ok(())
 }

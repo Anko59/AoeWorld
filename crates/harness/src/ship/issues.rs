@@ -408,6 +408,15 @@ pub(super) fn next(root: &Path) -> Result<()> {
         Some(issue) => println!("{}", crate::planning::next::describe(issue, &issues)),
         None => println!("no open issue is ready"),
     }
+    // A planned Story whose Tasks are all done gets its success measure restated.
+    if crate::agents::main_session() {
+        match crate::planning::plan::conform::command(root, &issues) {
+            Ok(done) => done.iter().for_each(|n| {
+                println!("success check: the measure of #{n}'s plan is restated on it")
+            }),
+            Err(error) => eprintln!("success check skipped: {error}"),
+        }
+    }
     Ok(())
 }
 

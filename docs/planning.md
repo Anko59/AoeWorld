@@ -104,6 +104,15 @@ it. The owner's veto is the label `plan-vetoed`. `make next` and `make take`
 treat a Task under a Story with Size M or L and no `plan-passed`, or under any
 Story with `plan-vetoed`, as not ready and say why.
 
+`make ship SHIP_ISSUE=N` of a Task whose Story has a plan on `origin/dev`
+(`docs/plans/<story>-*.md`) adds a reviewer, `plan-conformance`, to the code
+review (not to closing reviews): the plan joins the task text, and an
+unlisted deviation from it, in the pull request's For AI section, is a
+`major` finding. When the tree cannot be read the review runs without it and
+says so. `make plan-check`, and `make next` in the main session, comment the
+plan's success measure on every open Story whose sub-issues are all closed,
+once (label `success-check`), for someone to verify before closing it.
+
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.
