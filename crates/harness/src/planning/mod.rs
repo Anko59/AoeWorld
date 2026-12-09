@@ -8,8 +8,8 @@
 //! roadmap-health` is the nightly gardener ([`health`]).
 pub(crate) mod health;
 pub(crate) mod link;
-pub(crate) mod migrate;
 pub(crate) mod next;
+pub(crate) mod roadmap;
 pub(crate) mod setup;
 pub(crate) mod story;
 pub(crate) mod take;
