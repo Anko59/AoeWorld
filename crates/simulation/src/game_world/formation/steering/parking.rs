@@ -107,12 +107,8 @@ impl GameWorld {
     }
 
     pub(crate) fn wake_parked_formation(&mut self, leader: EntityId) {
-        // A riding group woken before its turn takes its carrier with it.
+        // The carrier keeps its own stride sleep: its walk is banked to it.
         self.agenda.cancel(Phase::Group, leader);
-        if self.agenda.due(Phase::Mover, leader).is_some() {
-            self.agenda.cancel(Phase::Mover, leader);
-            self.active_movers.insert(leader);
-        }
         if self.formations.wake(leader) {
             self.active_movers.insert(leader);
         }
@@ -142,8 +138,11 @@ impl GameWorld {
                 TileRect::from_xywh(at.x - CONTACT_MARGIN, at.y - CONTACT_MARGIN, side, side);
             chunks.extend(look_chunks(area, SPATIAL_CHUNK_TILES));
         }
-        let wake = self.tick.0 + self.config.ticks(group_ride::GROUP_RIDE_TICKS);
-        self.formations.park(leader, Watch { owner, chunks }, false);
+        // Staggered by leader, as the turns were before: an army ordered on
+        // one tick does not wake all on one tick.
+        let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS).max(1);
+        let wake = self.tick.0 + turn - (self.tick.0 + u64::from(leader.0)) % turn;
+        self.formations.park_riding(leader, Watch { owner, chunks });
         self.agenda.schedule(Phase::Group, leader, wake);
     }
 

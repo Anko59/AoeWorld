@@ -140,6 +140,13 @@ impl Formations {
         self.iter().map(|(id, _)| id)
     }
 
+    /// `park` for a riding group between its turns: not counted as parked
+    /// (the `formations_parked` row counts groups parked for good reason).
+    pub(super) fn park_riding(&mut self, id: EntityId, watch: Watch) {
+        self.park(id, watch, false);
+        self.parked_total -= 1;
+    }
+
     pub(super) fn park(&mut self, id: EntityId, watch: Watch, waiting: bool) {
         let Some(group) = self.active.remove(&id) else {
             return;
