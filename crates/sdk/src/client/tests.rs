@@ -91,3 +91,41 @@ fn a_remote_scout_or_dead_soldier_does_not_drag_the_economy_view_away() {
         "home is outside {region:?}"
     );
 }
+
+fn amounts(list: &[(u64, u16)]) -> Option<Vec<aoe_protocol::ResourceAmount>> {
+    Some(
+        list.iter()
+            .map(|&(id, remaining)| aoe_protocol::ResourceAmount { id, remaining })
+            .collect(),
+    )
+}
+
+#[test]
+fn absorbing_an_older_delta_into_a_newer_one_keeps_the_amounts_partial() {
+    use crate::mirror::Observation;
+    let mut newer = Observation {
+        resources: amounts(&[(2, 5)]),
+        ..Default::default()
+    };
+    let older = Observation {
+        resources: amounts(&[(1, 9), (2, 8)]),
+        ..Default::default()
+    };
+    newer.absorb(older);
+    assert!(!newer.resources_full);
+    assert_eq!(newer.resources, amounts(&[(1, 9), (2, 5)]));
+
+    // An older full list still makes the merge a full one.
+    let mut newer = Observation {
+        resources: amounts(&[(2, 5)]),
+        ..Default::default()
+    };
+    let older = Observation {
+        resources: amounts(&[(1, 9), (2, 8)]),
+        resources_full: true,
+        ..Default::default()
+    };
+    newer.absorb(older);
+    assert!(newer.resources_full);
+    assert_eq!(newer.resources, amounts(&[(1, 9), (2, 5)]));
+}

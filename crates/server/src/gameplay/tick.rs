@@ -335,8 +335,10 @@ impl GameplayService {
             // Built whole above, or kept as changes from now on; a toggle of
             // the fog makes every seat's next observation whole.
             if let Some((vision, resources, fog, known)) = marks.remove(id) {
-                session.vision_revision = Some(vision);
                 if fog.is_some() {
+                    // Held only as far as fog was sent, or the next due send
+                    // would see no change.
+                    session.vision_revision = Some(vision);
                     session.resident_fog = fog;
                 }
                 if let Some(known) = known {

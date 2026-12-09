@@ -60,7 +60,8 @@ impl Observation {
                     older_amounts.into_iter().map(|a| (a.id, a)).collect();
                 merged.extend(newer.into_iter().flatten().map(|a| (a.id, a)));
                 self.resources = Some(merged.into_values().collect());
-                self.resources_full |= older.resources_full;
+                // Only a non-full newer reaches here: it is as full as the older.
+                self.resources_full = older.resources_full;
             }
         }
         if self.buildings_full {
