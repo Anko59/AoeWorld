@@ -67,6 +67,46 @@ placement that failed after the issue opened is redone.
 printf 'Breach rule for blocking buildings\nlabels: area:combat\ntype: Task\nparent: #1600\n\nWhat and why.\n' | make issue
 ```
 
+## Story
+
+`make story` files a Story under a Goal. The document is `make issue`'s: the
+title, then header lines, a blank line and the body (the owner's words and the
+evidence). `parent: #N` (a Goal), `area:` and `source:` are required,
+`priority:` is optional; the values are the names of the Area, Source and
+Priority options. The command sets the type Story, the fields and the status
+Backlog, and refuses before anything is opened when the parent is not a Goal or
+an option does not exist. Filing is `make issue`'s: running the same document
+again finds the open issue and places it again (a status the issue already has
+is kept).
+
+```sh
+printf 'Farms refill on their own\nparent: #1585\narea: economy\nsource: playtest\npriority: P1\n\nThe owner'"'"'s words.\n' | make story
+```
+
+A Source of `review-finding` or `nightly` is refused in the document: it picks
+the follow-up lane, so the owner's session sets it on GitHub.
+
+`make issue` takes the same `area:`, `source:`, `priority:` and `status:
+Backlog|Todo` lines for any type.
+
+## Health
+
+`make roadmap-health` is the nightly gardener (the `roadmap-health` job of
+`nightly.yml`, with the workflow token). It reads the tree in one query, with
+the bodies and the branch and pull request activity of each issue, and edits
+one issue titled `Roadmap health` in place (created once, type Task, no
+parent; found by its exact title). It lists:
+
+- Stories In progress with no open child and no change for 7 days;
+- Stories whose body says `merged in #N: check` (check the ask, then close);
+- Tasks and Bugs with no parent;
+- Goals without a Metric;
+- assigned or In progress Tasks and Bugs with no change, linked branch commit
+  or closing pull request activity for 7 days;
+- per Goal, the open Stories, Tasks and Bugs under it by status.
+
+It never comments, never closes and never moves an issue.
+
 ## Take
 
 `make take ISSUE=N` (main session) starts task N: it assigns the issue to the account `gh`
@@ -101,6 +141,13 @@ A change to what is planned is a change to the issues: `make issue`,
 The move from `docs/roadmap*` was applied on 2026-12-09 (#1544): 8 Goals,
 103 Stories and their Tasks. The files are kept at the tag `roadmap-final`;
 the standing rules that lived beside them are now [rules](rules.md).
+
+## Lanes
+
+A change that closes a Bug and adds at most 60 lines is the `small-fix` lane,
+and one that closes an issue whose Source is `review-finding` is the
+`follow-up` lane ([lanes](lanes.md#issue-lanes)): `make ship SHIP_ISSUE=N`
+reads the issue's type and Source for it.
 
 ## Plans
 

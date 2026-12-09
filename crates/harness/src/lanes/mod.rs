@@ -4,13 +4,15 @@
 //! branch cannot widen its own lane. `make ci-explain` and `make ship` print
 //! the lane; the merge commit carries it in its `Lane` trailer.
 //!
-//! The lane does not lower any review yet: every lane keeps the path floors of
-//! `gates/review.json`. Lanes that check a rule instead of a model review,
-//! revert and bump among them, come with their own pull requests (#1544 step 2).
+//! Every lane keeps the path floors of `gates/review.json`. Lanes that check a
+//! rule instead of a model review (revert, bump, quarantine) answer the review
+//! themselves; the small-fix and follow-up lanes read the issue the change
+//! closes ([`issue`]) and review at the path floor, never above it.
 use serde::Deserialize;
 use std::path::Path;
 
 pub(crate) mod bump;
+pub(crate) mod issue;
 pub(crate) mod quarantine;
 pub(crate) mod revert;
 pub(crate) mod start;
@@ -33,12 +35,22 @@ pub(crate) enum Lane {
     Docs,
     /// A dependency bump by an agent: manifests and lock files only.
     AgentBump,
+    /// A small change closing a Bug ([`issue`]); reviewed at the path floor.
+    SmallFix,
+    /// A change closing an issue whose Source is `review-finding`; reviewed at the path floor.
+    FollowUp,
     /// The harness, gates, workflows, Make, agent instructions or skills.
     Harness,
     Standard,
 }
 
 impl Lane {
+    /// Whether the review runs at the path floor and no higher, whatever
+    /// `SHIP_TIER` asked above it (docs/lanes.md#issue-lanes).
+    pub(crate) fn floor_review(self) -> bool {
+        matches!(self, Self::SmallFix | Self::FollowUp)
+    }
+
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Experiment => "experiment",
@@ -48,6 +60,8 @@ impl Lane {
             Self::Plan => "plan",
             Self::Docs => "docs",
             Self::AgentBump => "agent-bump",
+            Self::SmallFix => "small-fix",
+            Self::FollowUp => "follow-up",
             Self::Harness => "harness",
             Self::Standard => "standard",
         }
@@ -73,6 +87,9 @@ pub(crate) struct Rules {
     pub(crate) harness_prefixes: Vec<String>,
     pub(crate) manifest_names: Vec<String>,
     pub(crate) bot_authors: Vec<String>,
+    /// The most lines a Bug fix adds and is still a `small-fix`: the pull
+    /// request levels' own limit of the lowest level (`gates/levels.json`).
+    pub(crate) small_fix_max_lines: u64,
 }
 
 impl Rules {
@@ -143,6 +160,10 @@ pub(crate) struct Change<'a> {
     pub(crate) author: Option<&'a str>,
     /// Every path the change adds, edits or deletes against its merge base.
     pub(crate) paths: &'a [String],
+    /// The issue the change closes, when `make ship` knows it ([`issue`]).
+    pub(crate) issue: Option<&'a issue::Facts>,
+    /// The lines the change adds, when counted.
+    pub(crate) lines: Option<u64>,
 }
 
 /// The lane and the rule that picked it, in words.
@@ -168,9 +189,14 @@ impl Decision {
             );
         }
         format!(
-            "lane: {} ({}); review keeps the path floors of gates/review.json",
+            "lane: {} ({}); review keeps the path floors of gates/review.json{}",
             self.lane.name(),
-            self.reason
+            self.reason,
+            if self.lane.floor_review() {
+                " and runs at the floor, never above"
+            } else {
+                ""
+            }
         )
     }
 }
@@ -222,6 +248,23 @@ pub(crate) fn classify(rules: &Rules, change: &Change) -> Decision {
     if all(&|p| rules.manifest(p)) {
         return decide(Lane::AgentBump, "manifests and lock files only");
     }
+    if let Some(facts) = change.issue {
+        if facts.kind == "Bug" && change.lines.is_some_and(|l| l <= rules.small_fix_max_lines) {
+            return decide(
+                Lane::SmallFix,
+                &format!(
+                    "closes a Bug and adds at most {} lines",
+                    rules.small_fix_max_lines
+                ),
+            );
+        }
+        if facts.source == "review-finding" {
+            return decide(
+                Lane::FollowUp,
+                "closes an issue whose Source is review-finding",
+            );
+        }
+    }
     decide(Lane::Standard, "no narrower lane holds")
 }
 
@@ -232,8 +275,8 @@ pub(crate) fn line(rules: Result<Rules, String>, branch: &str, paths: &[String])
             &rules,
             &Change {
                 branch,
-                author: None,
                 paths,
+                ..Change::default()
             },
         )
         .line(),
@@ -257,24 +300,39 @@ pub(crate) fn with_lane(
 }
 
 /// The lane of the commits from `merge_base` to `head` on `branch`, with the
-/// rules of `origin/dev`.
+/// rules of `origin/dev`. When the paths give no narrower lane than `standard`
+/// and the change closes `issue`, the issue's facts are read once (GitHub; a
+/// failure is said and leaves `standard`) and the small-fix and follow-up
+/// rules apply.
 pub(crate) fn of_commit(
     root: &Path,
     branch: &str,
     merge_base: &str,
     head: &str,
+    issue: Option<u64>,
 ) -> Result<Decision, String> {
     let rules = Rules::load(root)?;
     let paths =
         crate::ship::git::changed_between(root, merge_base, head).map_err(|e| e.to_string())?;
-    Ok(classify(
-        &rules,
-        &Change {
-            branch,
-            author: None,
-            paths: &paths,
-        },
-    ))
+    let mut change = Change {
+        branch,
+        paths: &paths,
+        ..Change::default()
+    };
+    let decision = classify(&rules, &change);
+    let Some(number) = issue.filter(|_| decision.lane == Lane::Standard) else {
+        return Ok(decision);
+    };
+    let facts = match issue::of_issue(root, number) {
+        Ok(facts) => facts,
+        Err(error) => {
+            eprintln!("ship: the issue facts of #{number} are unknown ({error}); lane standard");
+            return Ok(decision);
+        }
+    };
+    change.issue = Some(&facts);
+    change.lines = issue::added_lines(root, merge_base, head).ok();
+    Ok(classify(&rules, &change))
 }
 
 /// The lane `make ship` takes after the gates: the revert lane's rule check
@@ -284,6 +342,8 @@ pub(crate) fn of_commit(
 pub(crate) struct ShipLane {
     /// The summary of the rule check that answers the review, when one holds.
     pub(crate) rule: Option<String>,
+    /// The lane reviews at the path floor, never above ([`Lane::floor_review`]).
+    pub(crate) floor_review: bool,
     pub(crate) contributor: Option<crate::ship::Contributor>,
 }
 
@@ -293,7 +353,16 @@ pub(crate) fn for_ship(
     contributor: Option<&crate::ship::Contributor>,
 ) -> ShipLane {
     let api = start::api(root);
-    let of_diff = || of_commit(root, &evidence.branch, &evidence.merge_base, &evidence.head);
+    let closes = contributor.and_then(|c| c.issue);
+    let of_diff = || {
+        of_commit(
+            root,
+            &evidence.branch,
+            &evidence.merge_base,
+            &evidence.head,
+            closes,
+        )
+    };
     let checked = revert::number(&evidence.branch).map(|_| {
         let repository = crate::ship::git::origin_repository(root).map_err(|e| e.to_string())?;
         revert::check(
@@ -339,6 +408,7 @@ pub(crate) fn for_ship(
     }
     ShipLane {
         rule,
+        floor_review: matches!(&lane, Ok(d) if d.lane.floor_review()),
         contributor: with_lane(contributor, &lane),
     }
 }

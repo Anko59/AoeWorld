@@ -323,7 +323,7 @@ pub(super) fn issue(root: &Path) -> Result<()> {
     issue_with_input(root, std::io::stdin().lock())
 }
 
-fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
+pub(super) fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
     if !crate::agents::issue_commands_allowed() {
         return Err(
             "make issue is available only to the main session, testers and implementers".into(),

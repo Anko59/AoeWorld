@@ -34,6 +34,8 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
   review-pr \
   issue \
   next \
+  story \
+  roadmap-health \
   nightly-triage \
   dev-ci-status \
   ledger \
@@ -88,6 +90,14 @@ review-pr:
 # File out-of-scope work; title, optional labels and body arrive on standard input.
 issue:
 	@.agents/hooks/harness.sh exec issue
+
+# File a Story under a Goal (docs/planning.md#story); the document arrives on standard input.
+story:
+	@.agents/hooks/harness.sh exec story
+
+# The nightly gardener (docs/planning.md#health): rewrites the "Roadmap health" issue in place.
+roadmap-health:
+	@.agents/hooks/harness.sh exec roadmap-health
 
 # Print the next open, unblocked issue by priority and age.
 next:

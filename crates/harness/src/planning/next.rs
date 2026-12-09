@@ -32,7 +32,9 @@ pub(crate) fn priority(issue: &Issue) -> u8 {
 
 /// Whether `issue` is work someone can start now.
 pub(crate) fn ready(issue: &Issue) -> bool {
+    // The gardener's report is no work (`health::TITLE`).
     matches!(issue.kind.as_str(), "" | "Task" | "Bug")
+        && issue.title != super::health::TITLE
         && issue.blocked_by.is_empty()
         && !issue.labels.iter().any(|l| l == "blocked")
         && !matches!(issue.status.as_str(), "In progress" | "In review" | "Done")

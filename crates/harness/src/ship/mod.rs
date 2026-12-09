@@ -13,6 +13,11 @@ pub(crate) mod evidence;
 pub(crate) mod git;
 mod github;
 mod issues;
+
+/// Files a `make issue` document (the planning commands build their own).
+pub(crate) fn file_issue(root: &Path, document: &str) -> Result<()> {
+    issues::issue_with_input(root, document.as_bytes())
+}
 mod levels;
 pub(crate) mod lock;
 mod metrics;
@@ -57,6 +62,10 @@ pub(crate) enum Commands {
     Issue,
     /// Print the highest-priority unblocked open issue.
     Next,
+    /// File a Story under a Goal from a document on standard input (docs/planning.md#story).
+    Story,
+    /// Rewrite the "Roadmap health" issue from the planning tree (docs/planning.md#health).
+    RoadmapHealth,
     /// Check a pull request description (SHIP_BODY, SHIP_TITLE, SHIP_VIDEO) without shipping.
     DescribeCheck,
     /// Print the lowest pull request level the change allows, and why.
@@ -143,6 +152,9 @@ pub(crate) struct Options {
     /// trailers (SHIP_SESSION, SHIP_AGENT, SHIP_MODEL, SHIP_ISSUE).
     #[arg(skip)]
     pub(crate) contributor: Option<Box<postpush::delivery::Contributor>>,
+    /// The lane reviews at the path floor, never above (docs/lanes.md#issue-lanes).
+    #[arg(skip)]
+    pub(crate) floor_review: bool,
 }
 
 impl Default for Options {
@@ -164,6 +176,7 @@ impl Default for Options {
             slots: Box::default(),
             lock: lock::Handoff::default(),
             contributor: None,
+            floor_review: false,
         }
     }
 }
@@ -238,6 +251,8 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
         Commands::ReviewPr => review_pr::execute(&root),
         Commands::Issue => issues::issue(&root),
         Commands::Next => issues::next(&root),
+        Commands::Story => crate::planning::story::command(&root),
+        Commands::RoadmapHealth => Ok(crate::planning::health::command(&root)?),
         Commands::DescribeCheck => check::command(&root),
         Commands::LevelFloor => levels::print_floor(&root),
         Commands::LevelStats => levels::print_stats(&root),
@@ -343,6 +358,10 @@ pub(crate) fn ship_with(
     // The lane (docs/lanes.md) is the harness's, from the diff and dev's rules.
     let lane = crate::lanes::for_ship(root, &evidence, options.contributor.as_deref());
     let contributor = lane.contributor;
+    let options = &Options {
+        floor_review: lane.floor_review,
+        ..options.clone()
+    };
     let early_draft =
         !options.no_pr && !options.no_review && !options.review_ahead && options.base == "dev";
     if early_draft {

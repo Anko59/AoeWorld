@@ -1,4 +1,5 @@
 mod bump;
+mod issue;
 mod quarantine;
 mod revert;
 
@@ -17,6 +18,7 @@ fn lane(branch: &str, author: Option<&str>, paths: &[&str]) -> Lane {
             branch,
             author,
             paths: &paths,
+            ..Change::default()
         },
     )
     .lane

@@ -123,6 +123,7 @@ pub(crate) fn check(rules: &Rules, pull: &Pull) -> Result<String> {
             branch: pull.text("/headRefName"),
             author: Some("dependabot[bot]"),
             paths: &paths,
+            ..Change::default()
         },
     );
     if decision.lane != Lane::BotBump {

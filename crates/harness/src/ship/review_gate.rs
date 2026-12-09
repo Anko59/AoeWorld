@@ -41,6 +41,8 @@ pub(super) fn tier(root: &Path, options: &Options) -> Result<Tier> {
             tier.name()
         )
         .into()),
+        // The small-fix and follow-up lanes review at the floor, never above.
+        Some(_) if options.floor_review => Ok(floor),
         Some(tier) => Ok(tier),
         None => Ok(floor),
     }

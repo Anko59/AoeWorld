@@ -26,6 +26,8 @@ test keeps every path of the registry's `everything` suite a harness path.
 | `plan` | exactly one Markdown file directly under `docs/plans/` |
 | `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the plans and the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the standing rules, the ADRs) |
 | `agent-bump` | only manifests and lock files, by anyone else |
+| `small-fix` | outside every lane above, a change that closes a Bug (`SHIP_ISSUE`) and adds at most `small_fix_max_lines` lines ([below](#issue-lanes)) |
+| `follow-up` | outside every lane above, a change that closes an issue whose Source field is `review-finding` ([below](#issue-lanes)) |
 | `harness` | any path under `harness_prefixes` (workflows, gates, Make, the harness, skills, the agent configuration of every runtime, Docker) or any `AGENTS.md`, `CLAUDE.md` or instruction file |
 | `standard` | everything else |
 
@@ -103,20 +105,37 @@ summary on `harness/review`); otherwise the change gets the normal review. A
 quarantine never skips a test: it lets a known flaky test be retried, and the
 test still runs every night.
 
+## Issue lanes
+
+The `small-fix` and `follow-up` lanes key on the issue a change closes
+(`SHIP_ISSUE`, [planning](planning.md#ship)). When the paths give no narrower
+lane than `standard` and an issue is named, `make ship` reads the issue's type
+and its Source field in one GraphQL query (never from the agent's word) and
+counts the lines the change adds as the pull request levels do. A Bug and at
+most `small_fix_max_lines` lines (`gates/lanes.json`, one under the 61 lines at
+which `gates/levels.json` stops allowing the low level) is `small-fix`; a Source
+of `review-finding` (set on GitHub by the owner's session; `make issue` and `make story` refuse it) is `follow-up`, at any size; a small Bug with that Source is
+`small-fix`. Unreadable facts, no issue, or a path of a narrower lane (a harness path,
+documentation, a bump) leave the lane the paths give.
+
+The lighter review: both lanes review at the path floor of `gates/review.json`
+and never above it, so a `SHIP_TIER` above the floor is lowered to the floor
+(one below it is still refused). Size never lowers review below what the
+touched paths need, and the CI selection is unchanged.
+
 ## What a lane changes
 
-Apart from the revert, bot-bump and quarantine lanes, nothing yet: every lane
-keeps the review floors of `gates/review.json` and the CI selection of
-[CI selection](ci-selection.md). The lighter reviews of follow-ups and small
-fixes key on issue facts that the planning on GitHub of #1544 (step 3)
-creates, and come with it, at the high review tier. Two rules will hold for all of them:
-size never lowers review below what the touched paths need, and every lane
-still ends with the `required` and `harness/review` checks that branch
-protection requires.
+Apart from the revert, bot-bump and quarantine lanes (a rule check instead of a
+review) and the issue lanes (the floor tier), nothing: every lane keeps the
+review floors of `gates/review.json` and the CI selection of
+[CI selection](ci-selection.md), and every lane still ends with the `required`
+and `harness/review` checks that branch protection requires.
 
 ## Limits
 
-- Apart from the revert lane, a lane is picked from paths only; the issue a
-  change closes (follow-up, small fix, planned story) is not read yet.
+- Apart from the revert lane and the issue lanes, a lane is picked from paths
+  only; a planned story is not read.
+- A harness path outranks the issue lanes: a small Bug fix in the harness is
+  the `harness` lane, at the harness's `high` floor.
 - `manifest_names` matches file names: a crate's `Cargo.toml` that changes
   features rather than versions is still an `agent-bump` by its paths.
