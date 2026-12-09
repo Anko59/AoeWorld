@@ -91,7 +91,6 @@ pub(super) fn run(
         Command::CiReport => crate::ci_report::run(Path::new("."))?,
         Command::PlanningSetup => crate::planning::setup_command(Path::new("."))?,
         Command::Take => crate::planning::take::command(Path::new("."))?,
-        Command::RoadmapMigrate => crate::planning::migrate::command(Path::new("."))?,
         Command::Plan => crate::planning::plan::create_command(Path::new("."))?,
         Command::PlanReview => crate::planning::plan::review::command(Path::new("."))?,
         Command::Revert => crate::lanes::start::run(Path::new("."))?,
@@ -155,8 +154,7 @@ pub(super) fn run(
         Command::SaveReplay(options) => perf_scale::save_replay::run(options)?,
         #[cfg(any(test, feature = "save-upgrade"))]
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
-        Command::Roadmap => crate::roadmap::print()?,
-        Command::RoadmapCheck => crate::roadmap::check()?,
+        Command::Roadmap => crate::planning::roadmap::command(Path::new("."))?,
         Command::QualityMetrics(options) => crate::quality_metrics::run(options)?,
         Command::MatchBench(options) => perf_scale::match_bench::run(options)?,
         Command::GameScore(options) => game_score::run(options)?,

@@ -7,7 +7,7 @@ change this file in the same pull request when a decision changes. Mechanics not
 for the owner; do not invent them.
 
 Why: the game targets 2M units on real country-size maps with up to 99 AI realms on one 12-core, 14 GB machine
-([scale roadmap](../roadmap/scale.md)). No manager can look at every unit every tick, and no CPU can simulate every
+(the scale goal of the [issue tree](../planning.md)). No manager can look at every unit every tick, and no CPU can simulate every
 unit nobody watches. The hierarchy solves both: a strict chain of offices where each office commands only the level
 below it and thinks at its own pace, and where a territory nobody watches is played by its office instead of by its
 units.
