@@ -34,6 +34,8 @@ const PERSON_TARGETS: &[&str] = &[
     "planning-setup",
     // It assigns an issue and moves its status: the main session only.
     "take",
+    // It reads a Story through gh and writes its plan file: the main session only.
+    "plan",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.
