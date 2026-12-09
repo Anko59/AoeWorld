@@ -266,6 +266,7 @@ pub(super) fn report(root: &Path) -> Result<()> {
     }
     // One issue per test: a test flaky in two projects is reported once (the key has no project).
     let mut filed = BTreeSet::new();
+    let mut failures = Vec::new();
     for repeat in repeated(&found) {
         if !filed.insert(key(&repeat)) {
             continue;
@@ -278,12 +279,20 @@ pub(super) fn report(root: &Path) -> Result<()> {
             .len();
         let (title, body, note) = text(&repeat, &target.repo, flagged);
         let labels = [AGENT_LABEL.to_owned()];
-        let (outcome, _) = target.file_in_tree(
+        // One test's failure does not stop the night's other reports.
+        let outcome = match target.file_in_tree(
             root,
             (&title, &labels, &body, &note),
             &placement(goal),
             Some(&key(&repeat)),
-        )?;
+        ) {
+            Ok((outcome, _)) => outcome,
+            Err(error) => {
+                eprintln!("flaky: {title}: {error}");
+                failures.push(title);
+                continue;
+            }
+        };
         println!("flaky: {title}: {outcome}");
     }
     println!(
@@ -291,7 +300,16 @@ pub(super) fn report(root: &Path) -> Result<()> {
         found.len(),
         repeated(&found).len()
     );
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} flaky report(s) failed: {}",
+            failures.len(),
+            failures.join("; ")
+        )
+        .into())
+    }
 }
 
 #[cfg(test)]

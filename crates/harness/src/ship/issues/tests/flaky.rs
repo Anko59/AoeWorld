@@ -151,7 +151,7 @@ fn a_flaky_test_has_one_open_issue_whatever_its_project_title_or_night() {
             {"number": 1, "title": "other", "body": "x", "labels": [{"name": "agent-found"}]},
             {"number": 2, "title": "Flaky e2e test: old title [webgl]", "body": body,
              "labels": [{"name": "agent-found"}]},
-            {"number": 3, "title": "decoy", "body": body, "labels": []},
+            {"number": 3, "title": "no marker", "body": "x", "labels": []},
         ])
         .to_string()
         .as_bytes(),

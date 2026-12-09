@@ -1,5 +1,5 @@
 //! Numbered workstream destinations and comment filing.
-use super::{AGENT_LABEL, Issue, Placement, Result, Target, duplicate_index};
+use super::{Issue, Placement, Result, Target, duplicate_index};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -86,9 +86,7 @@ impl Config {
 /// else the one with the same title fingerprint.
 pub(super) fn existing(issues: &[Issue], title: &str, key: Option<&str>) -> Option<usize> {
     match key {
-        Some(key) => issues
-            .iter()
-            .position(|i| i.flaky.as_deref() == Some(key) && i.has_label(AGENT_LABEL)),
+        Some(key) => issues.iter().position(|i| i.flaky.as_deref() == Some(key)),
         None => duplicate_index(issues, title),
     }
 }
