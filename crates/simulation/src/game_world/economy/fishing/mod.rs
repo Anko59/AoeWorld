@@ -37,9 +37,15 @@ impl GameWorld {
             return;
         }
         let key = (unit.player, task.node, reach_area(from));
-        if self.naval_route_disconnected(from, to) {
-            self.economy.fish_out_of_reach.insert(key, to);
+        if !self.naval_route_disconnected(from, to) {
+            return;
         }
+        // Drop what water changes have since disproved (each answered from
+        // the water regions' kept proofs), then keep the new one.
+        let mut memory = std::mem::take(&mut self.economy.fish_out_of_reach);
+        memory.retain(|_, &mut (start, target)| self.naval_route_disconnected(start, target));
+        memory.insert(key, (from, to));
+        self.economy.fish_out_of_reach = memory;
     }
 
     /// Whether `player`'s ships starting at `at` remember `fish` as out of
@@ -51,7 +57,7 @@ impl GameWorld {
         self.economy
             .fish_out_of_reach
             .get(&(player, fish, reach_area(at)))
-            .is_some_and(|&to| self.naval_route_disconnected(at, to))
+            .is_some_and(|&(_, to)| self.naval_route_disconnected(at, to))
     }
 }
 

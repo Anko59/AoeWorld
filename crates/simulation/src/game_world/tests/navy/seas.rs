@@ -160,11 +160,11 @@ fn a_fish_in_another_body_of_water_stays_refused_while_the_regions_prove_it() {
     world
         .economy
         .fish_out_of_reach
-        .insert((player, 7, area), lake);
+        .insert((player, 7, area), (sea, lake));
     world
         .economy
         .fish_out_of_reach
-        .insert((player, 8, area), sea);
+        .insert((player, 8, area), (sea, sea));
     assert!(world.fish_out_of_reach(player, 7, sea));
     assert!(!world.fish_out_of_reach(player, 8, sea), "joined water");
     assert!(!world.fish_out_of_reach(player, 7, lake), "another area");

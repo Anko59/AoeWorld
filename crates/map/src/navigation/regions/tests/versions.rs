@@ -102,6 +102,25 @@ fn a_gate_change_lapses_answers_that_read_the_gate_only() {
 }
 
 #[test]
+fn a_straight_answer_through_a_gate_is_not_kept() {
+    let mut grid = walled_base();
+    let mut regions = Regions::new(120, 110, LandBucket::Small);
+    let (outside, inside) = (TileCoord::new(50, 80), TileCoord::new(50, 45));
+    // Another player's flood loads both endpoint chunks.
+    assert!(!regions.reachable(&grid, 2, outside, inside));
+    let kept = regions.stats().proofs_kept;
+    assert!(regions.reachable(&grid, 1, outside, inside), "its own gate");
+    assert_eq!(
+        regions.stats().proofs_kept,
+        kept,
+        "the ray crosses the gate"
+    );
+    grid.locked_gates.insert(7);
+    regions.gate_changed(7, &grid);
+    assert!(!regions.reachable(&grid, 1, outside, inside), "locked");
+}
+
+#[test]
 fn an_edit_voids_only_the_witnesses_that_read_its_chunk() {
     let mut stamps = Stamps::new(20, 20);
     let mut near = stamps.witness(vec![0, 1, 21]);

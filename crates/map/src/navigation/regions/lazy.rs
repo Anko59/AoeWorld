@@ -211,8 +211,10 @@ impl Regions {
         }
         // Keep the cheap witness for endpoints whose chunks are still cold.
         if self.clear_ray(ground, player, from, to) {
-            if let Some(query) = known {
-                let witness = self.proofs.stamps.witness(self.ray_chunks(from, to));
+            if let Some(query) = known
+                && let Some(chunks) = self.ray_chunks(ground, from, to)
+            {
+                let witness = self.proofs.stamps.witness(chunks);
                 self.proofs.insert(query, true, u32::MAX, witness);
             }
             return true;

@@ -59,22 +59,32 @@ impl Regions {
     }
 
     /// The chunks `clear_ray` reads between `from` and `to`: the witness of
-    /// the straight answer it gives.
-    pub(super) fn ray_chunks(&self, from: TileCoord, to: TileCoord) -> Vec<u32> {
+    /// the straight answer it gives. `None` when the ray crosses a gate: a
+    /// gate's access changes without a ground edit, and `gate_changed` stamps
+    /// only the chunks the gate was labelled in, which a ray need not load.
+    pub(super) fn ray_chunks(
+        &self,
+        ground: &dyn RegionGround,
+        from: TileCoord,
+        to: TileCoord,
+    ) -> Option<Vec<u32>> {
         let (dx, dy) = (
             i64::from(to.x) - i64::from(from.x),
             i64::from(to.y) - i64::from(from.y),
         );
         let length = dx.abs().max(dy.abs()).max(1);
-        let mut chunks: Vec<u32> = (0..=length)
-            .filter_map(|step| {
-                self.chunk_of(TileCoord::new(
-                    (i64::from(from.x) + dx * step / length) as i32,
-                    (i64::from(from.y) + dy * step / length) as i32,
-                ))
-            })
-            .collect();
+        let mut chunks = Vec::new();
+        for step in 0..=length {
+            let tile = TileCoord::new(
+                (i64::from(from.x) + dx * step / length) as i32,
+                (i64::from(from.y) + dy * step / length) as i32,
+            );
+            if matches!(ground.tile(tile), RegionTile::Gate(_)) {
+                return None;
+            }
+            chunks.extend(self.chunk_of(tile));
+        }
         chunks.dedup();
-        chunks
+        Some(chunks)
     }
 }

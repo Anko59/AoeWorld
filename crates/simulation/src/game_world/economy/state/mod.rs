@@ -33,6 +33,9 @@ pub(crate) struct TickWork {
     pub(crate) training_reads: usize,
 }
 
+/// Player, fish and the 32-tile area its ships start from.
+pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
+
 #[derive(Debug, Default)]
 pub(crate) struct Economy {
     /// Physical tile/edge answers shared across movers, separately for land
@@ -114,10 +117,10 @@ pub(crate) struct Economy {
     /// Replay oracle switch: every gatherer steps every tick (sleep off).
     pub(crate) no_sleep: bool,
     /// Fish a player's ships from one area were proved unable to reach, with
-    /// the water tile their route went to; each holds while the water regions
-    /// still prove it (`fishing::note_ship_search_limit`). Not saved, like
-    /// gather progress.
-    pub(crate) fish_out_of_reach: BTreeMap<(PlayerId, u64, (i32, i32)), TileCoord>,
+    /// the start and water tile of the route that failed; each holds while
+    /// the water regions still prove it (`fishing::note_ship_search_limit`).
+    /// Not saved, like gather progress.
+    pub(crate) fish_out_of_reach: BTreeMap<FishReachKey, (TileCoord, TileCoord)>,
     /// Unwatched gatherers walk their trips instead of banking them
     /// (`gathering::remote`): the replay oracle's switch, off by default.
     pub(crate) no_trips: bool,
