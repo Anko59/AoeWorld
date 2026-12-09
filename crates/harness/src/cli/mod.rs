@@ -110,6 +110,8 @@ enum Command {
     Take,
     /// Open docs/plans/<STORY>-<slug>.md for Story PLAN_STORY from the template (docs/plans/README.md).
     Plan,
+    /// Review the plan PLAN_FILE with three lenses and post the verdict on its Story (docs/plans/README.md).
+    PlanReview,
     /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
     Revert,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).
