@@ -82,6 +82,18 @@ impl Conformance {
     }
 }
 
+/// Adds the plan reviewer and the plan text to a review's personas and task.
+pub(crate) fn apply(
+    conformance: Option<&Conformance>,
+    personas: &mut Vec<String>,
+    task: &mut String,
+) {
+    if let Some(conformance) = conformance {
+        personas.push("plan-conformance".to_owned());
+        task.push_str(&conformance.section());
+    }
+}
+
 pub(crate) const CHECKED: &str = "success-check";
 
 /// Open Stories whose every sub-issue is done and that were not checked yet.
@@ -120,12 +132,36 @@ pub(crate) fn sweep(
         let Some((path, text)) = plan_of(story.number) else {
             continue;
         };
+        // The Tasks are not all filed yet: a Story with fewer sub-issues than
+        // the plan lists Tasks is not done.
+        let planned = check::section(&text, "Tasks").map_or(0, |t| {
+            t.lines()
+                .filter(|l| l.trim_start().starts_with("- ["))
+                .count()
+        });
+        if usize::try_from(story.children.0).unwrap_or(usize::MAX) < planned {
+            continue;
+        }
         let Some(measure) = check::section(&text, "Success measure").filter(|m| !m.is_empty())
         else {
             continue;
         };
-        let result = gh::comment(gh, story.number, &comment(story, &path, &measure))
-            .and_then(|()| gh::add_label(gh, story.number, CHECKED, "FBCA04"));
+        // The label first, so a failed label never means a second comment; a
+        // failed comment takes the label back.
+        let result = gh::add_label(gh, story.number, CHECKED, "FBCA04").and_then(|()| {
+            gh::comment(gh, story.number, &comment(story, &path, &measure)).inspect_err(|_| {
+                let _ = gh(
+                    &[
+                        "issue",
+                        "edit",
+                        &story.number.to_string(),
+                        "--remove-label",
+                        CHECKED,
+                    ],
+                    None,
+                );
+            })
+        });
         match result {
             Ok(()) => done.push(story.number),
             Err(error) => eprintln!("success check of #{}: {error}", story.number),

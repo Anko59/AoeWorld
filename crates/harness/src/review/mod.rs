@@ -225,14 +225,12 @@ fn review_with_branch(
     // A Task of a planned Story is also checked against the plan
     // (docs/plans/README.md): one more reviewer, whose task text holds the plan.
     let mut subject = subject;
-    let conformance = match plan {
-        Plan::Closing { .. } => None,
-        _ => crate::planning::plan::conform::for_ship(root),
+    let conformance = if closing {
+        None
+    } else {
+        crate::planning::plan::conform::for_ship(root)
     };
-    if let Some(conformance) = &conformance {
-        personas.push("plan-conformance".to_owned());
-        subject.task.push_str(&conformance.section());
-    }
+    crate::planning::plan::conform::apply(conformance.as_ref(), &mut personas, &mut subject.task);
     let started = now();
     let mut findings: Vec<Finding> = Vec::new();
     let mut failures = Vec::new();

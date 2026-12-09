@@ -413,13 +413,31 @@ fn the_success_measure_is_restated_once_and_marked() {
             && !body.contains("hint"),
         "{body}"
     );
+    // The label comes first, so a failed label never means a second comment.
     assert_eq!(
-        calls.borrow().last().unwrap()[..],
+        calls.borrow()[1][..],
         ["issue", "edit", "10", "--add-label", "success-check"]
     );
-    // A failing comment leaves the Story unmarked and unreported.
-    let fail = |_: &[&str], _: Option<&str>| Err("boom".to_owned());
+    assert_eq!(calls.borrow()[2][..3], ["issue", "comment", "10"]);
+    // A failing comment takes the label back and reports nothing.
+    let seen = RefCell::new(Vec::<String>::new());
+    let fail = |a: &[&str], _: Option<&str>| {
+        seen.borrow_mut().push(a.join(" "));
+        if a[1] == "comment" {
+            Err("boom".to_owned())
+        } else {
+            Ok(String::new())
+        }
+    };
     assert!(conform::sweep(&issues, &plan_of, &fail).is_empty());
+    assert_eq!(
+        seen.borrow().last().unwrap(),
+        "issue edit 10 --remove-label success-check"
+    );
+    // Fewer sub-issues than the plan lists Tasks: not done yet.
+    let long = "## Tasks\n- [ ] a (S)\n- [ ] b (S)\n- [ ] c (S)\n- [ ] d (S)\n\n## Success measure\nRow.\n";
+    let early = |_: u64| Some(("docs/plans/10-x.md".to_owned(), long.to_owned()));
+    assert!(conform::sweep(&issues, &early, &gh).is_empty());
 }
 
 #[test]
@@ -435,4 +453,20 @@ fn the_plan_joins_the_reviewers_task() {
             && s.contains("Story #10, `docs/plans/10-x.md`"),
         "{s}"
     );
+}
+
+#[test]
+fn the_plan_reviewer_joins_a_code_review_and_never_a_closing_one() {
+    let c = conform::Conformance {
+        story: 10,
+        path: "docs/plans/10-x.md".into(),
+        text: "# Plan\n".into(),
+    };
+    let (mut personas, mut task) = (vec!["correctness".to_owned()], "description".to_owned());
+    conform::apply(Some(&c), &mut personas, &mut task);
+    assert_eq!(personas, ["correctness", "plan-conformance"]);
+    assert!(task.starts_with("description\n\n## The plan this change implements"));
+    let (mut personas, mut task) = (vec!["correctness".to_owned()], "d".to_owned());
+    conform::apply(None, &mut personas, &mut task);
+    assert_eq!((personas.len(), task.as_str()), (1, "d"));
 }
