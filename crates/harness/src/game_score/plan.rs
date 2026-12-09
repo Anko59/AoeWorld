@@ -51,6 +51,11 @@ pub(super) struct Plan {
     pub record_orders: bool,
     /// Ticks counted by Callgrind from the start of each window (`counted`); 0: none.
     pub count_slice: u64,
+    /// A native child writes the world at each counted window's first tick beside its report
+    /// (`counted`): the counted play then starts from it instead of replaying the lead-in.
+    pub snapshot_out: bool,
+    /// A counted child starts from this snapshot (`--snapshot-out` wrote it).
+    pub snapshot_in: Option<PathBuf>,
     /// The directory of the nightly game's stage lists, for a `stage-…` scenario.
     pub stage_directory: PathBuf,
     /// The probe row played (`Unwatched`).
@@ -93,6 +98,12 @@ impl Plan {
         }
         if self.count_slice > 0 {
             args.extend(["--count-slice".to_owned(), self.count_slice.to_string()]);
+        }
+        if self.snapshot_out {
+            args.push("--snapshot-out".to_owned());
+        }
+        if let Some(path) = &self.snapshot_in {
+            args.extend(["--snapshot-in".to_owned(), path.display().to_string()]);
         }
         if let Some(row) = clap::ValueEnum::to_possible_value(&self.unwatched)
             .filter(|_| self.unwatched != Unwatched::AsPlayed)

@@ -115,6 +115,12 @@ pub struct Options {
     /// Count every slice twice, in two separate plays, to show that a count repeats.
     #[arg(long)]
     count_twice: bool,
+    /// Internal: write the world at each counted window's first tick beside the child's report.
+    #[arg(long, hide = true)]
+    snapshot_out: bool,
+    /// Internal: start from the snapshot in this file (`--snapshot-out`) instead of the scenario's start.
+    #[arg(long, hide = true)]
+    snapshot_in: Option<PathBuf>,
     /// A probe row (#1370 B0): `all-watched` watches the whole map (row 2),
     /// `still` keeps the units no person watches in place (row 3),
     /// `no-economy` stops the economy of unwatched land too (row 4). Never a real game.
@@ -144,6 +150,8 @@ impl Options {
             sample_every: self.sample_every.unwrap_or(scenario.sample_every),
             record_orders: !self.no_orders,
             count_slice: 0,
+            snapshot_out: false,
+            snapshot_in: None,
             stage_directory: self.stage_directory.clone(),
             unwatched: self.unwatched,
         }
@@ -286,6 +294,11 @@ fn jobs(
                 scenario: scenario_index,
                 plan: Plan {
                     workers,
+                    // Only the first one-worker run writes the snapshot the counted play starts from.
+                    snapshot_out: options.count_slice > 0
+                        && workers == 1
+                        && index == 0
+                        && matches!(scenario.start, scenarios::Start::Stage(_)),
                     ..plan.clone()
                 },
                 out: directory.join(format!(
@@ -403,6 +416,8 @@ pub fn run(mut options: Options) -> Result<(), BoxError> {
         let hash = resolve_hash(&options.package_directory(), options.map_hash.as_deref())?;
         let plan = Plan {
             count_slice: options.count_slice,
+            snapshot_out: options.snapshot_out,
+            snapshot_in: options.snapshot_in.clone(),
             ..options.plan(scenarios::find(id)?, &hash, workers)
         };
         return play::run(&plan, out);

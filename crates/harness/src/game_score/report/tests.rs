@@ -21,6 +21,8 @@ fn plan(scenario: &Scenario) -> Plan {
         sample_every: scenario.sample_every,
         record_orders: true,
         count_slice: 0,
+        snapshot_out: false,
+        snapshot_in: None,
         stage_directory: std::path::PathBuf::new(),
         unwatched: Default::default(),
     }

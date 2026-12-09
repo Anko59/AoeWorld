@@ -89,6 +89,11 @@ impl Game {
             // Seat 0 is the scripted person: what a browser costs the server is measured.
             human: true,
         };
+        if let (Start::Stage(_), Some(path)) = (scenario.start, &plan.snapshot_in) {
+            let game = HeadlessMatch::from_snapshot(&headless, &fs::read(path)?).await?;
+            eprintln!("game score: restored the snapshot {}", path.display());
+            return Ok(Self::Match(Box::new(game)));
+        }
         if let Start::Stage(stage) = scenario.start {
             let stored = read_stage(plan, stage)?;
             let (game, applied) = HeadlessMatch::from_stage(&headless, &stored.list).await?;
@@ -222,11 +227,27 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     .await;
     let mut tick_time = Duration::ZERO;
     // Every window of the scenario: a counted play stops after its last slice.
-    let mut slices = super::counted::Slices::new(
-        scenario.spans_for(u64::MAX).iter().map(|span| span.from),
-        plan.count_slice,
-        plan.ticks,
-    );
+    // From a snapshot, the one slice follows the re-settle that ends it.
+    let from_ticks: Vec<u64> = if plan.snapshot_in.is_some() {
+        vec![plan.ticks.saturating_sub(plan.count_slice)]
+    } else {
+        scenario
+            .spans_for(u64::MAX)
+            .iter()
+            .map(|span| span.from)
+            .collect()
+    };
+    let mut slices = super::counted::Slices::new(from_ticks, plan.count_slice, plan.ticks);
+    let snapshot_ticks = if plan.snapshot_out {
+        super::counted::counted_starts(
+            scenario
+                .spans_for(plan.ticks)
+                .iter()
+                .map(|span| (span.id, span.from)),
+        )
+    } else {
+        Default::default()
+    };
     for n in 1..=plan.ticks {
         if slices.opens(n) {
             let units = game.look(|world| world.unit_count() as u64).await;
@@ -237,6 +258,13 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
         let hits = game.tick().await;
         let spent = begun.elapsed();
         slices.after(n);
+        if snapshot_ticks.contains(&n)
+            && let Game::Match(game) = &game
+        {
+            let path = super::counted::snapshot_file(out, n);
+            fs::write(&path, game.snapshot_bytes().await?)?;
+            eprintln!("game score: wrote the snapshot {}", path.display());
+        }
         tick_time += spent;
         recorder.blows(hits);
         let hash = n % hash_every == 0 || n == plan.ticks;

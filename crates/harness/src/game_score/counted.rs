@@ -103,6 +103,19 @@ impl Slices {
     }
 }
 
+/// Ticks a counted play lets the AIs think again after a restore, before its slice: they start
+/// from what their players own, and what they thought is not saved.
+pub(super) const RESETTLE: u64 = 200;
+
+/// Where the native child that wrote `out` put the snapshot at tick `from`.
+pub(super) fn snapshot_file(out: &Path, from: u64) -> std::path::PathBuf {
+    let stem = out
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("child");
+    out.with_file_name(format!("{stem}-w{from}.snapshot"))
+}
+
 /// The file beside a counted child's report where it notes the units alive when its slice began.
 pub(super) fn units_file(child_out: &Path) -> std::path::PathBuf {
     child_out.with_extension("units")
@@ -193,10 +206,20 @@ pub(super) fn run(
         }
         let name = format!("{prefix}w{from}-callgrind.out");
         let out = directory.join(format!("{prefix}w{from}-counted.json"));
+        // A window with a snapshot of its first tick (the first one-worker native play wrote it)
+        // is counted from the restored game: replaying the lead-in under Valgrind took over half
+        // an hour on the late stage.
+        let native = directory.join(format!("{}-run-0-workers-1.json", plan.scenario));
+        let snapshot = Some(snapshot_file(&native, from)).filter(|path| path.exists());
         let plan = Plan {
             workers: 1,
             count_slice: slice,
-            ticks: stop,
+            ticks: if snapshot.is_some() {
+                RESETTLE + slice
+            } else {
+                stop
+            },
+            snapshot_in: snapshot,
             ..plan.clone()
         };
         // Instrumentation is global: on only during the counted ticks. Collection is on in
@@ -263,6 +286,15 @@ pub(super) fn count(
         } else {
             None
         };
+        for entry in fs::read_dir(directory)? {
+            let path = entry?.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == "snapshot")
+            {
+                fs::remove_file(path)?;
+            }
+        }
         let Some(first) = one.runs.first_mut() else {
             continue;
         };
@@ -310,6 +342,20 @@ mod tests {
         add(&mut slice, "stage-early-w0-callgrind.out-12", text);
         assert_eq!(slice.all, 3 * 123_456);
         assert_eq!(slice.main, 123_456, "only thread 1 is the loop's");
+    }
+
+    #[test]
+    fn a_counted_play_from_a_snapshot_counts_the_slice_after_the_re_settle() {
+        let path = snapshot_file(Path::new("/c/stage-late-run-0-workers-1.json"), 1200);
+        assert_eq!(
+            path,
+            Path::new("/c/stage-late-run-0-workers-1-w1200.snapshot")
+        );
+        let stop = RESETTLE + 20;
+        assert_eq!(
+            Slices::new([stop - 20], 20, stop).starts,
+            BTreeSet::from([RESETTLE])
+        );
     }
 
     #[test]
