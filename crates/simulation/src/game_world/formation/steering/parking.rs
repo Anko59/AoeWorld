@@ -2,6 +2,7 @@
 //! turns. Outstanding searches still get their ordinary scheduler budget.
 use super::super::combat::look_chunks;
 use super::*;
+use crate::game_world::agenda::Phase;
 use std::collections::BTreeSet;
 
 mod index;
@@ -106,8 +107,53 @@ impl GameWorld {
     }
 
     pub(crate) fn wake_parked_formation(&mut self, leader: EntityId) {
+        // A riding group woken before its turn takes its carrier with it.
+        self.agenda.cancel(Phase::Group, leader);
+        if self.agenda.due(Phase::Mover, leader).is_some() {
+            self.agenda.cancel(Phase::Mover, leader);
+            self.active_movers.insert(leader);
+        }
         if self.formations.wake(leader) {
             self.active_movers.insert(leader);
+        }
+    }
+
+    /// A riding group just set on its slots leaves steering until its next
+    /// turn (#1524 W1): parked with a contact watch round its members, woken
+    /// by the agenda, or earlier by an enemy, a view or an order. Its carrier
+    /// keeps marching the anchor on its stride. Before this, every riding
+    /// group was judged again every tick.
+    pub(super) fn park_riding_group(&mut self, leader: EntityId) {
+        let Some(group) = self.formations.active.get(&leader) else {
+            return;
+        };
+        let Some(&carrier) = self.lookup.get(&leader) else {
+            return;
+        };
+        let owner = self.units[carrier].state.player;
+        let mut chunks = BTreeSet::new();
+        for member in &group.members {
+            let Some(&index) = self.lookup.get(&member.id) else {
+                return;
+            };
+            let at = self.units[index].state.position.tile_floor();
+            let side = 2 * CONTACT_MARGIN + 1;
+            let area =
+                TileRect::from_xywh(at.x - CONTACT_MARGIN, at.y - CONTACT_MARGIN, side, side);
+            chunks.extend(look_chunks(area, SPATIAL_CHUNK_TILES));
+        }
+        let wake = self.tick.0 + self.config.ticks(group_ride::GROUP_RIDE_TICKS);
+        self.formations.park(leader, Watch { owner, chunks }, false);
+        self.agenda.schedule(Phase::Group, leader, wake);
+    }
+
+    /// Riding groups whose turn falls due rejoin steering (`agenda`).
+    pub(super) fn wake_due_groups(&mut self) {
+        let mut due = Vec::new();
+        if self.agenda.drain(Phase::Group, self.tick.0, &mut due) {
+            for leader in due {
+                self.wake_parked_formation(leader);
+            }
         }
     }
 

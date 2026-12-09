@@ -49,7 +49,8 @@ impl GameWorld {
         paces: &[(EntityId, AnchorPace)],
     ) -> bool {
         let leader = self.units[index].state.id;
-        let Some(mut group) = self.formations.remove(&leader) else {
+        // A riding group stays parked while its carrier marches the anchor.
+        let Some((mut group, place)) = self.formations.take(&leader) else {
             return false;
         };
         let decided = paces
@@ -138,7 +139,8 @@ impl GameWorld {
                     self.clear_planner(index);
                     self.units[index].order = None;
                     self.units[index].state.planning = false;
-                    self.formations.insert(leader, group);
+                    self.formations.put(leader, group, place);
+                    self.wake_parked_formation(leader);
                     return true;
                 }
                 let next = self.units[index]
@@ -161,7 +163,8 @@ impl GameWorld {
                         break;
                     }
                     SegmentAdvance::Stopped(error) => {
-                        self.formations.insert(leader, group);
+                        self.formations.put(leader, group, place);
+                        self.wake_parked_formation(leader);
                         if error.is_some() {
                             let reason = route_failure_reason(error);
                             self.group_route_failed(index, error, reason, None, &mut Vec::new());
@@ -198,7 +201,7 @@ impl GameWorld {
             self.units[index].order = Some(order);
             still_moving.push(leader);
         }
-        self.formations.insert(leader, group);
+        self.formations.put(leader, group, place);
         true
     }
 }

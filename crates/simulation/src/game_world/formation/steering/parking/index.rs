@@ -14,6 +14,9 @@ pub(crate) struct Formations {
     pub(super) parked_total: u64,
 }
 
+/// Where a group taken by `Formations::take` stood.
+pub(crate) struct Place(Option<Option<Watch>>);
+
 #[derive(Debug)]
 struct Inactive {
     group: Group,
@@ -71,6 +74,25 @@ impl Formations {
             self.inactive.insert(id, Inactive { group, watch: None });
         } else {
             self.active.insert(id, group);
+        }
+    }
+
+    /// Takes a group out for a moment; `put` sets it back where it stood,
+    /// parked with the same watch or active. The watch's chunk entries stay.
+    pub(crate) fn take(&mut self, id: &EntityId) -> Option<(Group, Place)> {
+        if let Some(group) = self.active.remove(id) {
+            return Some((group, Place(None)));
+        }
+        let Inactive { group, watch } = self.inactive.remove(id)?;
+        Some((group, Place(Some(watch))))
+    }
+
+    pub(crate) fn put(&mut self, id: EntityId, group: Group, place: Place) {
+        match place.0 {
+            None => self.insert(id, group),
+            Some(watch) => {
+                self.inactive.insert(id, Inactive { group, watch });
+            }
         }
     }
 
