@@ -245,11 +245,8 @@ const ROWS: &[Row] = &[
         perf_smoke: true,
     },
     Row {
-        change: "harness ship helper only the e2e job calls (JSON output, ANSI stripping)",
-        paths: &[
-            "crates/harness/src/ship/duel/output.rs",
-            "crates/harness/src/ship/run.rs",
-        ],
+        change: "harness ship helper only the e2e job calls (JSON output)",
+        paths: &["crates/harness/src/ship/duel/output.rs"],
         jobs: &["e2e"],
         unit: Some(&["aoe-harness"]),
         parts: &["checks", "unit"],

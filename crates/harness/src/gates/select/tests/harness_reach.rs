@@ -211,6 +211,10 @@ fn a_file_a_job_uses_selects_that_job() {
     let rules = rules();
     let mut problems = Vec::new();
     for (user, paths) in &visited {
+        // The command files of `gates` and `timeline` hold subcommands no job runs.
+        if ["gates.rs", "timeline/mod.rs"].contains(user) {
+            continue;
+        }
         let wants = selects(&rules, user);
         if wants.is_empty() {
             continue;
@@ -219,9 +223,13 @@ fn a_file_a_job_uses_selects_that_job() {
             let Some(used) = graph.resolve(user, path) else {
                 continue;
             };
-            let ancestor = module(&used).len() < module(user).len()
-                && module(user).starts_with(&module(&used));
-            if used == *user || ancestor || used == "main.rs" || used.starts_with("cli/") {
+            // The command enum and dispatch of `ship` and the crate root hold every subcommand, not
+            // the items their children share.
+            let hub = used == "main.rs" || used == "ship/mod.rs";
+            // A job's own module reads the items its parent module shares (a type, a constant);
+            // the files every job runs through are held to the parents too.
+            let parent = module(user).starts_with(&module(&used)) && wants.len() < 5;
+            if used == *user || hub || parent || used.starts_with("cli/") {
                 continue;
             }
             let has = selects(&rules, &used);

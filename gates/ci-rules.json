@@ -90,12 +90,10 @@
     {
       "globs": [
         "crates/harness/src/gates/select/**", "crates/harness/src/gates/registry/**",
-        "crates/harness/src/jobs/guard.rs", "crates/harness/src/jobs/lock.rs",
-        "crates/harness/src/native/affected.rs", "crates/harness/src/process/mod.rs",
-        "crates/harness/src/process/capture.rs", "crates/harness/src/process/capture/observation.rs",
-        "crates/harness/src/process/excerpt.rs", "crates/harness/src/process/load.rs",
-        "crates/harness/src/resources/lock.rs", "crates/harness/src/resources/mod.rs",
-        "crates/harness/src/resources/policy.rs", "crates/harness/src/review/base.rs",
+        "crates/harness/src/jobs/**", "crates/harness/src/gates.rs", "crates/harness/src/gates/trigger.rs",
+        "crates/harness/src/gates/paths.rs", "crates/harness/src/hooks/mod.rs", "crates/harness/src/timeline/mod.rs",
+        "crates/harness/src/native/affected.rs", "crates/harness/src/process/**",
+        "crates/harness/src/resources/**", "crates/harness/src/ship/run.rs", "crates/harness/src/review/base.rs",
         "crates/harness/src/timeline/journal.rs", "crates/harness/src/ship/git.rs",
         "crates/harness/src/ship/git/alias.rs", "crates/harness/src/ship/git/patch.rs",
         "crates/harness/src/ship/git/remote.rs", "crates/harness/src/ship/github/account.rs",
@@ -105,16 +103,13 @@
     },
     {
       "globs": [
-        "crates/harness/src/e2e.rs", "crates/harness/src/e2e/**", "crates/harness/src/jobs/mod.rs",
-        "crates/harness/src/process/suspend/containers.rs", "crates/harness/src/resources/cpu.rs",
-        "crates/harness/src/ship/duel/output.rs", "crates/harness/src/ship/run.rs"
+        "crates/harness/src/e2e.rs", "crates/harness/src/e2e/**", "crates/harness/src/ship/duel/output.rs"
       ],
       "jobs": ["e2e"]
     },
     {
       "globs": [
-        "crates/harness/src/browser_ports/**", "crates/harness/src/gates/flaky/mod.rs",
-        "crates/harness/src/process/suspend.rs"
+        "crates/harness/src/browser_ports/**", "crates/harness/src/gates/flaky/mod.rs"
       ],
       "jobs": ["browser", "e2e"]
     },
@@ -127,7 +122,8 @@
       "globs": [
         "crates/harness/src/perf.rs", "crates/harness/src/perf/late_game.rs",
         "crates/harness/src/perf/late_game/**", "crates/harness/src/perf/network.rs",
-        "crates/harness/src/perf_size.rs", "crates/harness/src/perf_scale/stats.rs"
+        "crates/harness/src/perf_size.rs",
+        "crates/harness/src/perf_scale/stats.rs"
       ],
       "jobs": ["target-performance", "game-score"]
     },
@@ -137,8 +133,7 @@
     },
     {
       "globs": [
-        "crates/harness/src/game_score/**", "crates/harness/src/game_map/mod.rs",
-        "crates/harness/src/hooks/mod.rs"
+        "crates/harness/src/game_score/**", "crates/harness/src/game_map/mod.rs"
       ],
       "jobs": ["game-score"]
     },
