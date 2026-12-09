@@ -113,7 +113,7 @@ fn the_reason_names_the_glob_that_matched_not_the_first_glob_of_its_rule() {
     for (path, glob) in [
         ("Makefile", "Makefile"),
         (".config/nextest.toml", ".config/**"),
-        ("make/ship.mk", "make/**"),
+        ("make/jobs.mk", "make/**"),
         ("gates/registry.json", "gates/**"),
         (".github/workflows/ci.yml", ".github/**"),
         (".dockerignore", ".dockerignore"),

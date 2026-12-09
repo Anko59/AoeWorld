@@ -67,6 +67,7 @@
     { "effect": "reads", "globs": ["gates/movement-caps.json"] },
     { "effect": "reads", "globs": ["gates/benchmark/**"], "jobs": ["game-score"] },
     { "effect": "reads", "globs": ["gates/e2e-tiers.json"], "jobs": ["e2e"] },
+    { "effect": "reads", "globs": ["gates/lanes.json", "make/ship.mk", "make/help.mk"] },
     {
       "effect": "everything",
       "globs": [
@@ -111,6 +112,8 @@
         "crates/harness/src/site/**",
         "crates/harness/src/review/**",
         "crates/harness/src/ledger/**",
+        "crates/harness/src/planning/**", "crates/harness/src/lanes/**",
+        "crates/harness/src/cli/**", "crates/harness/src/main.rs",
         "crates/harness/src/timeline/**", "crates/harness/src/input_json/**",
         "crates/harness/src/architecture.rs", "crates/harness/src/architecture/**",
         "crates/harness/src/policy.rs", "crates/harness/src/repo_policy.rs",
