@@ -8,7 +8,8 @@
 - [Credentials (keyring)](credentials.md)
 - [Issues](issues.md)
 - [Model ledger and usage](models.md)
-- [Roadmap](roadmap.md): status-tracked open items, `make roadmap`
+- [Planning](planning.md): the roadmap as a GitHub issue tree, `make roadmap`, `make next`
+- [Standing rules](rules.md): the owner's rules in force
 - [Showcase videos](showcase.md)
 - [Shared dev server](dev-server.md)
 - [Architecture](architecture.md)

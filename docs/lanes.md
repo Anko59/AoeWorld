@@ -24,7 +24,7 @@ test keeps every path of the registry's `everything` suite a harness path.
 | `bot-bump` | a pull request by a bot of `bot_authors` that changes only manifests and lock files (`manifest_names`); merged by the hourly sweep ([below](#bot-bump)) |
 | `quarantine` | only the quarantine list of flaky tests (`gates/flaky.json`); a rule check answers the review ([below](#quarantine)) |
 | `plan` | exactly one Markdown file directly under `docs/plans/` |
-| `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the plans and the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the roadmap rules, the ADRs) |
+| `docs` | only Markdown under `docs/` (data files that code reads are not documentation), outside the plans and the instruction files (`instruction_files`: the shipping, review, exact-review, issue, lane and engineering rules, the standing rules, the ADRs) |
 | `agent-bump` | only manifests and lock files, by anyone else |
 | `harness` | any path under `harness_prefixes` (workflows, gates, Make, the harness, skills, the agent configuration of every runtime, Docker) or any `AGENTS.md`, `CLAUDE.md` or instruction file |
 | `standard` | everything else |

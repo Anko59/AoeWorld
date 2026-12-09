@@ -15,7 +15,7 @@
     "docs/exact-review.md",
     "docs/issues.md",
     "docs/lanes.md",
-    "docs/roadmap/rules.md",
+    "docs/rules.md",
     "docs/adr/"
   ],
   "instruction_names": [
