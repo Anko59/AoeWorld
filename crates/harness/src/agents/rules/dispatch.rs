@@ -36,6 +36,8 @@ const PERSON_TARGETS: &[&str] = &[
     "take",
     // It reads a Story through gh and writes its plan file: the main session only.
     "plan",
+    // It posts a review on a Story and labels it: the main session only.
+    "plan-review",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.

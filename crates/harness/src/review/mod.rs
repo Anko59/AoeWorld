@@ -10,6 +10,7 @@ mod cluster;
 pub(crate) mod config;
 mod entry;
 pub(crate) mod increment;
+pub(crate) mod plans;
 mod prompt;
 pub(crate) mod protocol;
 mod report;

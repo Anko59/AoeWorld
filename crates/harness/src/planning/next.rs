@@ -4,6 +4,7 @@
 //! taken (status In progress or In review, or an assignee). Order: work under
 //! a story in progress first, then the Priority field (P0 to P3; the
 //! `priority:` labels stand in until an issue has the field), then the oldest.
+//! A Task under a Story waits for its plan (`plan::hold`).
 use super::tree::Issue;
 use std::collections::BTreeMap;
 
@@ -52,7 +53,10 @@ pub(crate) fn rank(issues: &[Issue]) -> Vec<&Issue> {
             .and_then(|p| status.get(&p))
             .is_some_and(|s| *s == "In progress")
     };
-    let mut ready: Vec<&Issue> = issues.iter().filter(|i| ready(i)).collect();
+    let mut ready: Vec<&Issue> = issues
+        .iter()
+        .filter(|i| ready(i) && super::plan::hold::hold(i, issues).is_none())
+        .collect();
     ready.sort_by(|a, b| {
         (!in_flight(a), priority(a), a.created.as_str(), a.number).cmp(&(
             !in_flight(b),
