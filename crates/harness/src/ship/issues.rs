@@ -335,9 +335,13 @@ impl Target {
         // Placed when opened, and again when the same document finds its open
         // duplicate: a placement that failed after the issue opened is redone
         // by filing again.
-        let url = outcome
-            .strip_prefix("opened ")
-            .or_else(|| outcome.strip_prefix("already open, commented on "));
+        // A keyed (automated) filing only places what it opened: a later night comments and
+        // leaves the parent and fields a person set alone.
+        let url = outcome.strip_prefix("opened ").or_else(|| {
+            key.is_none()
+                .then(|| outcome.strip_prefix("already open, commented on "))
+                .flatten()
+        });
         let mut line = None;
         if let Some(number) = url
             .and_then(crate::planning::link::number_of)

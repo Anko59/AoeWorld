@@ -264,7 +264,12 @@ pub(super) fn report(root: &Path) -> Result<()> {
         )?;
         found.extend(flags(&artifact, &zip)?);
     }
+    // One issue per test: a test flaky in two projects is reported once (the key has no project).
+    let mut filed = BTreeSet::new();
     for repeat in repeated(&found) {
+        if !filed.insert(key(&repeat)) {
+            continue;
+        }
         let flagged = found
             .iter()
             .filter(|flag| flag.test == repeat.test && flag.project == repeat.project)
