@@ -362,3 +362,16 @@ Why this policy, and not the alternatives:
 - Reviewers can be slow: a high-tier review can require multiple sessions.
 - Prompts are passed as one command-line argument, so each is kept under
   120 KB: the diff is cut first (reviewers read the rest with `git diff`).
+
+## Plan review
+
+`make plan-review PLAN=docs/plans/<file>.md` ([plans](plans/README.md)) runs
+the same machinery on a plan instead of a diff: the high tier's model on
+`REVIEW_RUNTIME`, prompts read from `origin/dev`, the finding shape, votes,
+status and grade caps of the protocol above. Three reviewers, one lens each
+(`gates/review/lenses/`: player experience, maintainability, performance and
+scale) with the shared `gates/review/plan.md`. Round 1 is blind and each lens
+writes its grade; round 2 votes on the other lenses' findings (no new
+findings, no arbiter, so a split vote counts one severity lower). A lens grade
+is its written grade capped by the findings it reported. The plan passes when
+every session answered, every lens is at least 8/10 and no finding blocks.

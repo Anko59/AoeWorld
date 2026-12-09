@@ -110,6 +110,18 @@ issue that is not an open Story, and writes `docs/plans/<N>-<slug>.md` from
 [the template](plans/TEMPLATE.md), filled with the Story's title, link, parent
 Goal, Size, Metric and body. It never overwrites a plan.
 
+`make plan-review PLAN=docs/plans/<file>.md` (main session) checks the plan
+first, without a model: the name `<N>-<slug>.md`, at most 150 lines, every
+section of the template filled, dated Decision headings. It refuses a Story
+with the label `plan-vetoed`. Then three reviewers, one lens each (player
+experience, maintainability, performance and scale), read it blind and grade
+it, and vote on each other's findings ([review](review.md#plan-review)). It
+comments the verdict on the Story. On a pass (every lens 8/10 or more, no
+blocking finding) it adds the label `plan-passed`; a failing re-review removes
+it. The owner's veto is the label `plan-vetoed`. `make next` and `make take`
+treat a Task under a Story with Size M or L and no `plan-passed`, or under any
+Story with `plan-vetoed`, as not ready and say why.
+
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.

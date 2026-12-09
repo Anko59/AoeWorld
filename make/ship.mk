@@ -268,3 +268,12 @@ export PLAN_STORY
 plan: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan
 
+# The three-lens review of a plan (docs/plans/README.md): make plan-review PLAN=docs/plans/<file>.md
+# comments the verdict on the Story and, on a pass, labels it plan-passed. PLAN reaches the harness
+# as PLAN_FILE; REVIEW_RUNTIME picks the runtime as for make review.
+override PLAN_FILE := $(or $(PLAN),$(PLAN_FILE))
+export PLAN_FILE
+.PHONY: plan-review
+plan-review: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan-review
+

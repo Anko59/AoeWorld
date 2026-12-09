@@ -97,7 +97,7 @@ pub(crate) fn take(
         .iter()
         .find(|i| i.number == number)
         .ok_or(format!("#{number} is not an open issue"))?;
-    if let Some(why) = refusal(issue) {
+    if let Some(why) = refusal(issue).or_else(|| super::plan::hold::hold(issue, issues)) {
         return Err(format!("make take: {why}; nothing was changed"));
     }
     let ids = graphql(

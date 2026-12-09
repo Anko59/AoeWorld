@@ -8,6 +8,7 @@ help:
 	@echo '  make take ISSUE=<n>  Start task n of the planning tree: assigned, In progress, branch name printed'
 	@echo '  make planning-setup  Print (PLANNING_APPLY=1: create) the issue types and fields of the planning tree'
 	@echo '  make plan STORY=<n>  Open docs/plans/<n>-<slug>.md for an M or L Story from the template'
+	@echo '  make plan-review PLAN=<file>  Three-lens review of a plan; a pass labels its Story plan-passed'
 	@echo '  make bump-sweep      Check open Dependabot bumps; arm the bot-bump lane (CI does it hourly)'
 	@echo '  make revert PR=<n>   Write the revert of merged pull request n on revert/n (docs/lanes.md#revert)'
 	@echo '  make site-collect    Add what GitHub knows now to the site history (CI pushes site-data)'
