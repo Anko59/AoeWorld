@@ -146,3 +146,13 @@ fn a_missing_issue_is_created_once_as_a_task_without_a_parent() {
         json!({"repositoryId": "R", "title": "Roadmap health", "body": "BODY", "issueTypeId": "T_TASK"})
     );
 }
+
+#[test]
+fn the_report_issue_is_never_ready_work() {
+    let issues = tree();
+    let ready: Vec<u64> = crate::planning::next::rank(&issues)
+        .iter()
+        .map(|i| i.number)
+        .collect();
+    assert!(!ready.contains(&99) && ready.contains(&21), "{ready:?}");
+}

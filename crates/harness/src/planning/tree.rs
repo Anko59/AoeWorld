@@ -91,7 +91,9 @@ fn names(value: &Value, pointer: &str, field: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether a body carries the migration's note `merged in #N: check …`.
+/// Whether a body carries the note `merged in #N: check …` that the owner's
+/// migration of the roadmap wrote into stories whose branch had merged, and
+/// that a session may write by hand.
 pub(crate) fn merged_note(body: &str) -> bool {
     body.match_indices("merged in #").any(|(at, found)| {
         let rest = &body[at + found.len()..];

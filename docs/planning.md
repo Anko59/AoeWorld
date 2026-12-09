@@ -83,6 +83,9 @@ is kept).
 printf 'Farms refill on their own\nparent: #1585\narea: economy\nsource: playtest\npriority: P1\n\nThe owner'"'"'s words.\n' | make story
 ```
 
+A Source of `review-finding` or `nightly` is refused in the document: it picks
+the follow-up lane, so the owner's session sets it on GitHub.
+
 `make issue` takes the same `area:`, `source:`, `priority:` and `status:
 Backlog|Todo` lines for any type.
 

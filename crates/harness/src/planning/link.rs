@@ -72,6 +72,14 @@ pub(crate) fn split(input: &str) -> Result<(String, Placement)> {
             && let Some((prefix, field)) = FIELD_LINES.iter().find(|(p, _)| line.starts_with(p))
         {
             let value = line[prefix.len()..].trim();
+            // A Source of review-finding or nightly is what the harness and the
+            // owner's sessions set on GitHub, never an agent's own word: it
+            // picks the follow-up lane.
+            if *field == "Source" && ["review-finding", "nightly"].contains(&value) {
+                return Err(format!(
+                    "source: {value} is set on GitHub by the owner's session, not by the document"
+                ));
+            }
             if value.is_empty() || placement.fields.iter().any(|(f, _)| f == field) {
                 return Err(format!("the header has an empty or repeated {field} line"));
             }

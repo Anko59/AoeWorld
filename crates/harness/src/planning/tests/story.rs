@@ -122,3 +122,12 @@ fn a_parent_that_is_not_a_goal_or_an_unknown_option_is_refused_before_anything_o
     );
     assert!(link::precheck(&graphql, ("o", "r"), &placement()).is_ok());
 }
+
+#[test]
+fn an_agent_cannot_set_the_sources_that_pick_the_follow_up_lane() {
+    for source in ["review-finding", "nightly"] {
+        let error = link::split(&format!("T\nsource: {source}\n\nB")).unwrap_err();
+        assert!(error.contains("not by the document"), "{error}");
+    }
+    assert!(link::split("T\nsource: agent\n\nB").is_ok());
+}
