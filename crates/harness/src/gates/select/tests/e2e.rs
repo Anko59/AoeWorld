@@ -295,14 +295,14 @@ fn the_fingerprint_changes_with_the_tiers() {
 }
 
 #[test]
-fn a_helper_or_fixture_under_browser_tests_runs_every_spec_because_other_directories_import_it() {
+fn a_helper_that_most_specs_import_runs_most_of_the_suite_on_every_shard() {
     for path in [
         "browser/tests/village/fixtures/resources.ts",
-        "browser/tests/rendering/fixtures/owners.ts",
-        "browser/tests/synthetic-map.ts",
+        "browser/tests/game-assets.ts",
     ] {
         let (tier, count, specs) = e2e(&[path]);
-        assert_eq!((tier, count, specs.len()), (E2eTier::Full, 4, 0), "{path}");
+        assert_eq!((tier, count), (E2eTier::PullRequest, 4), "{path}");
+        assert!(specs.len() > 40, "{path}: {}", specs.len());
     }
     // The wire goldens are read by Rust protocol tests, not by a spec.
     let (tier, _, specs) = e2e(&["browser/tests/wire/combat.ts"]);
@@ -341,4 +341,73 @@ fn a_change_of_the_benchmark_rows_runs_the_game_job_and_the_harness_tests_only()
         "{:?}",
         selection.reasons
     );
+}
+
+#[test]
+fn a_helper_runs_the_specs_that_import_it_and_an_orphan_helper_runs_every_spec() {
+    let (tier, _, specs) = e2e(&["browser/tests/camera/alerts/battle.ts"]);
+    assert_eq!(tier, E2eTier::PullRequest);
+    assert!(specs.iter().any(|s| s.starts_with("tests/camera/alerts/")));
+    assert!(
+        !specs
+            .iter()
+            .any(|s| s.starts_with("tests/village/fishing/"))
+    );
+    // browser/tests/landscape/contact-proof.ts is imported by no spec.
+    let (tier, count, specs) = e2e(&["browser/tests/landscape/contact-proof.ts"]);
+    assert_eq!((tier, count, specs.len()), (E2eTier::Full, 4, 0));
+}
+
+#[test]
+fn the_import_graph_follows_relative_specifiers_through_helpers() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let tests = dir.path().join("tests/a");
+    std::fs::create_dir_all(&tests).expect("dirs");
+    for (name, text) in [
+        ("tests/a/one.spec.ts", "import { x } from './helper.js';\n"),
+        (
+            "tests/a/helper.ts",
+            "import type { Y } from \"../shared\";\n",
+        ),
+        ("tests/shared.ts", "export const y = 1;\n"),
+        ("tests/other.spec.ts", "import { z } from '../server.js';\n"),
+    ] {
+        std::fs::write(dir.path().join(name), text).expect("write");
+    }
+    let importers = crate::gates::select::imports::load(dir.path()).expect("graph");
+    let reached = crate::gates::select::imports::specs_reaching(&importers, "tests/shared.ts");
+    assert_eq!(reached, ["tests/a/one.spec.ts".to_owned()].into());
+}
+
+#[test]
+fn a_map_scene_module_runs_its_rendering_specs_and_not_the_village_ones() {
+    let (tier, count, specs) = e2e(&["crates/client/src/playground_map/cache.rs"]);
+    assert_eq!(tier, E2eTier::PullRequest);
+    assert!(count < 4, "{count}");
+    assert!(specs.iter().any(|s| s.starts_with("tests/landscape/")));
+    assert!(
+        !specs
+            .iter()
+            .any(|s| s.starts_with("tests/village/fishing/"))
+    );
+    let (tier, _, specs) = e2e(&["crates/client/src/playground_map/scene/units.rs"]);
+    assert_eq!(tier, E2eTier::PullRequest);
+    assert!(
+        specs
+            .iter()
+            .any(|s| s.starts_with("tests/village/military/"))
+    );
+    assert!(
+        !specs
+            .iter()
+            .any(|s| s.starts_with("tests/village/fishing/"))
+    );
+    // The shared status helper and the crate root stay in the whole suite.
+    for path in [
+        "crates/client/src/lib.rs",
+        "crates/client/src/playground_map/ui.rs",
+        "web/index.html",
+    ] {
+        assert_eq!(e2e(&[path]).0, E2eTier::Full, "{path}");
+    }
 }

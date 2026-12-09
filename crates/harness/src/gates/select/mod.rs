@@ -7,6 +7,7 @@ mod decide;
 mod e2e;
 mod explain;
 mod graph;
+mod imports;
 mod inputs;
 mod rules;
 pub(crate) use decide::{Decision, Scopes, UnitScope, decide, eligible};
