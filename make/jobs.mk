@@ -1,7 +1,7 @@
 # Jobs run on the host before any workload container. Only long jobs lock.
 JOB_BINARY := $(HARNESS_TARGET_CACHE)/debug/aoe-harness
 JOB_TARGET := $(subst :,\:,$(JOB_BINARY))
-JOB_SOURCES := $(shell rg --files crates -g '*.rs' -g Cargo.toml) Cargo.toml Cargo.lock
+JOB_SOURCES := $(shell find crates -name target -prune -o \( -name '*.rs' -o -name Cargo.toml \) -print) Cargo.toml Cargo.lock
 JOB_RUN = env $(call MOUNT_QUOTE,HARNESS_CARGO_CACHE=$(HARNESS_CARGO_CACHE)) $(call MOUNT_QUOTE,HARNESS_TARGET_CACHE=$(HARNESS_TARGET_CACHE)) '$(JOB_BINARY)' job
 JOB_CARGO_ENV = $(if $(CARGO_BUILD_JOBS),env $(call MOUNT_QUOTE,CARGO_BUILD_JOBS=$(CARGO_BUILD_JOBS)))
 .PHONY: job-bootstrap perf-wasm-cap
