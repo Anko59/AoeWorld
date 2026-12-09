@@ -69,6 +69,7 @@ impl GameRenderer {
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         });
         for (layer, pixels) in [(0, Some(colour)), (1, mask)] {

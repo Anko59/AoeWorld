@@ -98,6 +98,7 @@ async fn gpu_pixel(renderer: &Renderer, count: usize) -> [u8; 4] {
         format: renderer.config.format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let output = renderer.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("grid readback"),

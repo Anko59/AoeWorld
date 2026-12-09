@@ -339,6 +339,7 @@ pub(super) async fn read_pixels_with_clear<const N: usize>(
         format: renderer.config.format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let output = renderer.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("splat pixel readback"),
