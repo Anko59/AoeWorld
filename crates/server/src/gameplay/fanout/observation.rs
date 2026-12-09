@@ -28,7 +28,7 @@ pub(in crate::gameplay) fn from_build(
         .units
         .as_ref()?
         .iter()
-        .map(|slot| *built.frame.state(*slot))
+        .map(|slot| built.frame.state(*slot).for_viewer(build.viewer))
         .collect();
     // An AI sees the buildings it remembers; with fog off, those in its view.
     let in_view = |state: &aoe_protocol::GameplayBuildingState| {

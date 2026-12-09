@@ -223,6 +223,15 @@ async fn an_observation_answers_every_query_as_the_frames_do() {
             assert_eq!(frame, seen, "answer {index} at tick {tick}");
         }
         compared += 1;
+        // Answers that are empty on both sides prove nothing: the scene must
+        // give the seat resources, animals and a visible foe to compare.
+        assert!(!aoe_ai::View::resources(observer.world(), aoe_sdk::ResourceKind::Wood).is_empty());
+        assert!(
+            aoe_ai::View::visible_enemies(observer.world())
+                .iter()
+                .all(|unit| unit.managed_by.is_none() && unit.home_castle.is_none()),
+            "a foreign unit's hierarchy is not shown"
+        );
         seen += aoe_ai::View::visible_enemies(observer.world()).len();
     }
     assert!(compared >= 2, "compared {compared} times");
