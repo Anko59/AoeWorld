@@ -45,12 +45,19 @@ async fn rust_ai_observes_visible_contacts_at_home_while_its_camera_is_away() {
             service.mark_rust_ai(session, true).await;
         }
         service.subscribe(session, 1, region, false).await;
-        let snapshot = std::iter::from_fn(|| receiver.try_recv().ok())
-            .find_map(|message| match message {
-                GameplayServerMessage::Snapshot { units, .. } => Some(units),
-                _ => None,
-            })
-            .expect("client receives an initial view");
+        let units = if rust_ai {
+            // A Rust seat reads an observation, not a frame.
+            assert!(receiver.try_recv().is_err(), "no frame is queued");
+            service.observe_seat(session).await.unwrap().units
+        } else {
+            std::iter::from_fn(|| receiver.try_recv().ok())
+                .find_map(|message| match message {
+                    GameplayServerMessage::Snapshot { units, .. } => Some(units),
+                    _ => None,
+                })
+                .expect("client receives an initial view")
+        };
+        let snapshot = units;
         assert!(snapshot.iter().any(|unit| unit.id == witness));
         assert!(
             snapshot
@@ -72,15 +79,19 @@ async fn rust_ai_observes_visible_contacts_at_home_while_its_camera_is_away() {
             .await
             .spawn_kind(enemy, UnitKind::Militia, at(70, 71))
             .unwrap();
-        service.tick().await;
-        service.tick().await;
+        let mut seen = false;
+        for _ in 0..12 {
+            service.tick().await;
+            seen |= service.ai_seats.take(session).is_some_and(|observation| {
+                observation
+                    .units
+                    .iter()
+                    .any(|unit| unit.id == reinforcement)
+            });
+        }
         assert!(
-            std::iter::from_fn(|| receiver.try_recv().ok()).any(|message| matches!(
-                message,
-                GameplayServerMessage::Tick { changed_units, .. }
-                    if changed_units.iter().any(|unit| unit.id == reinforcement)
-            )),
-            "the away camera keeps receiving newly visible town contacts"
+            seen,
+            "the away camera keeps observing newly visible town contacts"
         );
     }
 }

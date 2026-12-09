@@ -68,9 +68,29 @@ pub(crate) struct AiSeats {
     /// Keep the log when the headless driver requests it.
     record_orders: AtomicBool,
     stats: Arc<Stats>,
+    /// The latest observation built for each seat, by session, until the
+    /// seat's next decision takes it.
+    observations: std::sync::Mutex<std::collections::BTreeMap<u64, aoe_sdk::Observation>>,
 }
 
 impl AiSeats {
+    /// Keeps the observations the tick built; a seat that has not yet taken
+    /// its last one loses it to the newer.
+    pub(crate) fn offer(&self, built: Vec<(u64, aoe_sdk::Observation)>) {
+        self.observations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .extend(built);
+    }
+
+    /// The seat's latest observation, if the tick built one since its last.
+    pub(crate) fn take(&self, session: u64) -> Option<aoe_sdk::Observation> {
+        self.observations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(&session)
+    }
+
     /// The applied-order log, kept only in test builds and in a headless
     /// match that asked for it: a live match would serialize every AI order on
     /// the tick path for nobody to read.

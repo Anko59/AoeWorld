@@ -9,7 +9,7 @@ use aoe_ai::{Brain, Config as AiConfig, Seat as OrderSeat};
 use aoe_core::{PlayerId, TileCoord};
 use aoe_protocol::{GameplayClientMessage, GameplayServerMessage};
 use aoe_sdk::rules::Civilisation;
-use aoe_sdk::{Event, Mirror, Order, TerrainObservation, ViewPolicy};
+use aoe_sdk::{Event, Mirror, Observation, Order, TerrainObservation, ViewPolicy};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 use tokio::{
@@ -107,14 +107,19 @@ impl Seat {
         })
     }
 
-    fn feed(&mut self, loaded: Vec<Loaded>) {
-        // Take the delivery available when the worker starts. Each delta
-        // depends on its predecessor, so fold them in order up to that point.
+    fn feed(&mut self, loaded: Vec<Loaded>, observation: Option<Observation>) {
+        // Take the delivery available when the worker starts: acknowledgements
+        // (the tick sends a Rust seat no frames). Each depends on its
+        // predecessor, so fold them in order up to that point.
         for _ in 0..self.receiver.len() {
             let Ok(message) = self.receiver.try_recv() else {
                 break;
             };
             self.events.extend(self.mirror.apply(message));
+        }
+        // The realm as the last decision tick saw it, whole.
+        if let Some(observation) = observation {
+            self.events.extend(self.mirror.observe(observation));
         }
         for (chunk, result) in loaded {
             self.mirror.insert_observation(chunk, result);
@@ -177,9 +182,10 @@ impl Seat {
     pub(super) fn think(
         &mut self,
         loaded: Vec<Loaded>,
+        observation: Option<Observation>,
         think: impl FnOnce(&mut Self) -> Messages,
     ) -> Round {
-        self.feed(loaded);
+        self.feed(loaded, observation);
         let world = self.mirror.world();
         let tick = world.tick();
         let messages = if world.ready() && self.last_decision != Some(tick) {
@@ -295,7 +301,15 @@ async fn run(
         if seat.receiver.is_closed() {
             break;
         }
-        if seat.receiver.is_empty() && !seat.chunks.iter().any(|(_, job)| job.is_finished()) {
+        // Wake for a new observation, an acknowledgement or a loaded chunk.
+        let observation = match live.game().await {
+            Some(game) => game.ai_seats.take(seat.session),
+            None => break,
+        };
+        if observation.is_none()
+            && seat.receiver.is_empty()
+            && !seat.chunks.iter().any(|(_, job)| job.is_finished())
+        {
             continue;
         }
         let loaded = seat.loaded_chunks(false).await;
@@ -307,7 +321,7 @@ async fn run(
             if seat.receiver.is_closed() {
                 return;
             }
-            let round = seat.think(loaded, |seat| think(seat, &stats));
+            let round = seat.think(loaded, observation, |seat| think(seat, &stats));
             let _ = send.send((seat, think, round));
         });
         let Ok((returned, callback, round)) = ready.await else {

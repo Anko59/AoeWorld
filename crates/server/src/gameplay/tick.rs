@@ -185,12 +185,17 @@ impl GameplayService {
         // Views are read once the previous delivery has settled each
         // session's baselines (it holds the lock until then).
         let started = std::time::Instant::now();
+        let period = observation_period(world.config().tick_hz);
         let views = {
             let sessions = self.sessions.lock().await;
             sessions
                 .iter()
                 // A fog toggle still reaches every session on the next tick.
-                .filter(|(_, session)| {
+                .filter(|(id, session)| {
+                    if session.rust_ai {
+                        return world.tick().0 != barrier
+                            && observation_due(world.tick().0, **id, period);
+                    }
                     ai_due
                         || !session.ai
                         || session.resident_fog.as_ref().map(|fog| fog.disabled)
@@ -203,14 +208,23 @@ impl GameplayService {
         let fanout_started = std::time::Instant::now();
         let last = self.fanout_probe.take_last_frame();
         let slots = self.slots.clone();
+        let seats: BTreeMap<u64, aoe_core::TileRect> = views
+            .iter()
+            .filter(|view| view.watch_towns)
+            .map(|view| (view.session_id, view.subscription.region))
+            .collect();
         let built = tokio::task::spawn_blocking(move || {
             let built = fanout::build(&world, &slots, &views, &changes, last);
-            built.map(|built| (world, built))
+            built.map(|mut built| {
+                let seen =
+                    fanout::observation::take_observations(&world, &slots, &mut built, &seats);
+                (world, built, seen)
+            })
         })
         .await
         .ok()
         .flatten();
-        let Some((world, built)) = built else {
+        let Some((world, built, observed)) = built else {
             tracing::error!("gameplay fan-out worker failed");
             // The tick's building changes were taken and are lost: every
             // session rebuilds its building baseline.
@@ -220,6 +234,7 @@ impl GameplayService {
             return;
         };
         self.probe.phase("fanout_wait", fanout_started.elapsed());
+        self.ai_seats.offer(observed);
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
         self.fanout_probe.keep_frame(built.frame.clone());
@@ -294,17 +309,35 @@ impl GameplayService {
 }
 
 pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
+    // A Rust seat holds no baseline: its view is built whole each time.
+    let seat = session.rust_ai;
     session.subscription.map(|subscription| View {
         session_id,
         subscription,
-        vision: session.vision_revision,
-        fog_disabled: session.resident_fog.as_ref().map(|fog| fog.disabled),
+        vision: (!seat).then_some(session.vision_revision).flatten(),
+        fog_disabled: session
+            .resident_fog
+            .as_ref()
+            .map(|fog| fog.disabled)
+            .filter(|_| !seat),
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
-        watch_towns: session.rust_ai,
-        rebuild: session.rebuild_buildings,
+        watch_towns: seat,
+        rebuild: seat || session.rebuild_buildings,
     })
+}
+
+/// Ticks between two decisions of a Rust seat, and so between its observations.
+pub(crate) fn observation_period(tick_hz: u32) -> u64 {
+    static HZ: std::sync::LazyLock<f64> =
+        std::sync::LazyLock::new(|| aoe_ai::Config::default().decision_hz.max(0.05));
+    ((f64::from(tick_hz) / *HZ).round() as u64).max(1)
+}
+
+/// Whether a Rust seat's session decides on world tick `tick`.
+pub(crate) fn observation_due(tick: u64, session: u64, period: u64) -> bool {
+    (tick + session).is_multiple_of(period)
 }
 
 #[path = "tick/tests/dirty.rs"]

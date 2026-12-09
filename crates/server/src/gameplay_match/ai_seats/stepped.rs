@@ -1,7 +1,7 @@
 //! The headless game score and arena control the AI inputs to the match. It advances the same seat and dispatch code explicitly by game
 //! tick, so separate benchmark runs can compare worker counts. All waiting
 //! happens in this caller, before it invokes the gameplay tick.
-use super::driver::{Messages, Seat, decision_hz, dispatch};
+use super::driver::{Messages, Seat, dispatch};
 use crate::{AppState, GameplayService, maps::SeatTerrain};
 use rayon::prelude::*;
 
@@ -16,8 +16,7 @@ pub(crate) struct SteppedSeats {
 
 impl SteppedSeats {
     pub(crate) async fn new(state: &AppState, game: &GameplayService) -> Self {
-        let hz = f64::from(game.tick_hz().await);
-        let period = ((hz / decision_hz()).round() as u64).max(1);
+        let period = crate::gameplay::observation_period(game.tick_hz().await);
         let mut seats = Vec::new();
         for info in game
             .slot_infos()
@@ -60,7 +59,8 @@ impl SteppedSeats {
             if (tick + self.seats[index].session).is_multiple_of(period) {
                 let mut seat = self.seats.swap_remove(index);
                 let loaded = seat.loaded_chunks(true).await;
-                due.push((seat, loaded));
+                let observation = game.ai_seats.take(seat.session);
+                due.push((seat, loaded, observation));
             } else {
                 index += 1;
             }
@@ -71,8 +71,8 @@ impl SteppedSeats {
         let stats = game.ai_seats.stats.clone();
         let Ok(decided) = tokio::task::spawn_blocking(move || {
             due.into_par_iter()
-                .map(|(mut seat, loaded)| {
-                    let round = seat.think(loaded, |seat| seat.decide(&stats));
+                .map(|(mut seat, loaded, observation)| {
+                    let round = seat.think(loaded, observation, |seat| seat.decide(&stats));
                     (seat, round)
                 })
                 .collect::<Vec<_>>()

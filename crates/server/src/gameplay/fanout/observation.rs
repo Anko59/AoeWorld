@@ -65,6 +65,29 @@ pub(in crate::gameplay) fn from_build(
     })
 }
 
+/// Takes the Rust seats' builds out of `built`, so they are not delivered as
+/// frames, and turns each into its observation. `regions` names the seats'
+/// sessions and the regions they view.
+pub(in crate::gameplay) fn take_observations(
+    world: &GameWorld,
+    slots: &[Slot],
+    built: &mut Built,
+    regions: &BTreeMap<u64, TileRect>,
+) -> Vec<(u64, Observation)> {
+    use rayon::prelude::*;
+    let (seats, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut built.sessions)
+        .into_iter()
+        .partition(|build| regions.contains_key(&build.session_id));
+    built.sessions = rest;
+    seats
+        .par_iter()
+        .filter_map(|build| {
+            let region = regions[&build.session_id];
+            from_build(world, slots, built, build, region).map(|seen| (build.session_id, seen))
+        })
+        .collect()
+}
+
 impl GameplayService {
     /// The observation of one session's realm at the current tick, built from
     /// the session's own subscription. It builds the whole unit frame, so it

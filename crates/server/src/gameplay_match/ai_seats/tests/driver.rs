@@ -71,10 +71,20 @@ async fn a_blocked_brain_does_not_hold_the_tick_and_its_late_order_is_applied() 
         })
         .await;
     assert_eq!(seated, 2);
-    let view_tick = tokio::time::timeout(Duration::from_secs(10), ready)
-        .await
-        .expect("the brain starts")
-        .unwrap();
+    // The seat's first observation is built at its first decision tick.
+    let mut ready = ready;
+    let view_tick = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            game.tick().await;
+            if let Ok(tick) = ready.try_recv() {
+                break tick;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the brain starts");
+    let started_at = game.inspect_scale_world(|world| world.tick().0).await;
 
     tokio::time::timeout(Duration::from_secs(10), async {
         // Even a seat with an unchanged view gets a heartbeat by tick 10.
@@ -85,7 +95,8 @@ async fn a_blocked_brain_does_not_hold_the_tick_and_its_late_order_is_applied() 
     .await
     .expect("the ticks finish while the brain is blocked");
     let later_tick = game.inspect_scale_world(|world| world.tick().0).await;
-    assert_eq!(later_tick, view_tick + 10);
+    assert_eq!(later_tick, started_at + 10);
+    assert!(started_at >= view_tick);
     assert!(game.ai_order_log().is_empty());
     resume.send(()).unwrap();
 
@@ -109,8 +120,8 @@ async fn a_blocked_brain_does_not_hold_the_tick_and_its_late_order_is_applied() 
         .expect("the brain can decide again")
         .unwrap();
     assert!(
-        next_view >= later_tick,
-        "the next job reads the latest view"
+        next_view > view_tick,
+        "the next job reads a newer view than the blocked one"
     );
 }
 
@@ -168,10 +179,12 @@ async fn an_observation_answers_every_query_as_the_frames_do() {
         .into_iter()
         .find(|slot| !slot.human)
         .unwrap();
-    let mut seat = Seat::connect(&game, slot, true).await.unwrap();
-    let (sender, _held) = mpsc::channel(8);
-    let (other, welcome) = game.join_slot(slot.token, sender).await.unwrap();
-    game.disconnect(other).await;
+    // The frames side: an ordinary AI session, which still gets frames.
+    let (sender, mut frames) = mpsc::channel(SEAT_QUEUE);
+    let (session, welcome) = game.join_slot(slot.token, sender).await.unwrap();
+    let mut mirror = Mirror::new(&welcome).unwrap();
+    game.dispatch_client_message(session, mirror.first_subscribe())
+        .await;
     let mut observer = Mirror::new(&welcome).unwrap();
     if let Some(rules) = game
         .world
@@ -189,10 +202,12 @@ async fn an_observation_answers_every_query_as_the_frames_do() {
     let mut compared = 0;
     for step in 0..120_u64 {
         game.tick().await;
-        seat.feed(Vec::new());
+        while let Ok(message) = frames.try_recv() {
+            mirror.apply(message);
+        }
         // Follow the view as the brain would, so regions are not the start's.
-        if let Some(subscribe) = seat.mirror.take_subscribe() {
-            game.dispatch_client_message(seat.session, subscribe).await;
+        if let Some(subscribe) = mirror.take_subscribe() {
+            game.dispatch_client_message(session, subscribe).await;
         }
         let tick = game.inspect_scale_world(|world| world.tick().0).await;
         if tick % 20 == 18 {
@@ -213,11 +228,11 @@ async fn an_observation_answers_every_query_as_the_frames_do() {
         if step < 40 || !tick.is_multiple_of(20) {
             continue;
         }
-        let Some(observation) = game.observe_seat(seat.session).await else {
+        let Some(observation) = game.observe_seat(session).await else {
             continue;
         };
         observer.observe(observation);
-        let (frames, observed) = (answers(seat.mirror.world()), answers(observer.world()));
+        let (frames, observed) = (answers(mirror.world()), answers(observer.world()));
         assert_eq!(frames.len(), observed.len());
         for (index, (frame, seen)) in frames.iter().zip(&observed).enumerate() {
             assert_eq!(frame, seen, "answer {index} at tick {tick}");
@@ -236,5 +251,37 @@ async fn an_observation_answers_every_query_as_the_frames_do() {
     }
     assert!(compared >= 2, "compared {compared} times");
     assert!(seen > 0, "a foreign unit is seen in {compared} comparisons");
+    game.disconnect(session).await;
+}
+
+#[tokio::test]
+async fn a_rust_seat_gets_an_observation_each_period_and_no_frames() {
+    let state = ai_test_state(7).await;
+    let game = state.gameplay.read().await.clone();
+    let slot = game
+        .slot_infos()
+        .await
+        .into_iter()
+        .find(|slot| !slot.human)
+        .unwrap();
+    let mut seat = Seat::connect(&game, slot, true).await.unwrap();
+    let period = crate::gameplay::observation_period(game.tick_hz().await);
+    let mut seen = Vec::new();
+    for _ in 0..60 {
+        game.tick().await;
+        if let Some(observation) = game.ai_seats.take(seat.session) {
+            seen.push(observation.tick.0);
+            seat.feed(Vec::new(), Some(observation));
+        }
+    }
+    assert!(seen.len() >= 5, "observations at {seen:?}");
+    for tick in &seen {
+        assert!((tick + seat.session).is_multiple_of(period), "{tick}");
+    }
+    assert!(seat.mirror.world().ready());
+    assert!(
+        seat.receiver.try_recv().is_err(),
+        "no snapshot or tick frame is queued for a Rust seat"
+    );
     game.disconnect(seat.session).await;
 }
