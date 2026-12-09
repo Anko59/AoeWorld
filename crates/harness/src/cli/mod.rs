@@ -112,6 +112,8 @@ enum Command {
     Plan,
     /// Review the plan PLAN_FILE with three lenses and post the verdict on its Story (docs/plans/README.md).
     PlanReview,
+    /// Restate the success measure on planned Stories whose Tasks are all done (docs/plans/README.md).
+    PlanCheck,
     /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
     Revert,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).

@@ -363,6 +363,10 @@ Why this policy, and not the alternatives:
 - Prompts are passed as one command-line argument, so each is kept under
   120 KB: the diff is cut first (reviewers read the rest with `git diff`).
 
+A Task of a planned Story gets a fourth (or higher) reviewer, `plan-conformance`
+(`gates/review/personas/plan-conformance.md`), who checks the diff against the
+plan ([planning](planning.md#plans)); it is not in any tier's list.
+
 ## Plan review
 
 `make plan-review PLAN=docs/plans/<file>.md` ([plans](plans/README.md)) runs

@@ -38,6 +38,8 @@ const PERSON_TARGETS: &[&str] = &[
     "plan",
     // It posts a review on a Story and labels it: the main session only.
     "plan-review",
+    // It comments on Stories that are done: the main session only.
+    "plan-check",
     // It comments on the nightly workstream issue: CI and the main session.
     "nightly-triage",
     // It rewrites the tracking issue of CI on dev, the same way: CI and the main session.
