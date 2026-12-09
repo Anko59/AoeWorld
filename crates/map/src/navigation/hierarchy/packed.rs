@@ -1,5 +1,6 @@
 //! Fixed-width, endian-stable navigation views. Validation happens once at
 //! installation; queries read records directly, without decoding or caching.
+use super::water::{self, WaterRun};
 use super::*;
 use std::ops::Range;
 mod codec;
@@ -19,10 +20,11 @@ impl NavigationStorage for Vec<u8> {
     }
 }
 
-const HEADER: usize = 20;
+const HEADER: usize = 24;
 const RUN: usize = 6;
 const NODE: usize = 16;
 const PORTAL: usize = 8;
+const WATER_RUN: usize = 6;
 const MAX_BYTES: usize = 4 << 20;
 
 #[derive(Clone, Debug)]
@@ -40,6 +42,7 @@ pub(super) struct View<'a> {
     costs: usize,
     labels: usize,
     links: usize,
+    water: usize,
     end: usize,
 }
 
@@ -65,7 +68,8 @@ impl<'a> View<'a> {
         let costs = portals + n * PORTAL;
         let labels = costs + n * n * 4;
         let links = labels + usize::from(u16_at(bytes, 14)) * 4;
-        let end = links + usize::from(u16_at(bytes, 16)) * 4;
+        let water = links + usize::from(u16_at(bytes, 16)) * 4;
+        let end = water + usize::from(u16_at(bytes, 20)) * WATER_RUN;
         Self {
             bytes,
             runs,
@@ -74,6 +78,7 @@ impl<'a> View<'a> {
             costs,
             labels,
             links,
+            water,
             end,
         }
     }
@@ -113,8 +118,32 @@ impl<'a> View<'a> {
         u16_at(self.bytes, at + 2)
     }
 
+    pub(super) fn water_components(self) -> u16 {
+        u16_at(self.bytes, 22)
+    }
+
+    fn water_run(self, at: usize) -> WaterRun {
+        WaterRun {
+            end: u16_at(self.bytes, at),
+            label: u16_at(self.bytes, at + 2),
+            kind: self.bytes[at + 4],
+        }
+    }
+
+    /// The water run holding tile `tile` (chunk-local index).
+    pub(super) fn water(self, tile: usize) -> WaterRun {
+        let count = usize::from(u16_at(self.bytes, 20));
+        self.water_run(self.run_at(self.water, WATER_RUN, count, tile))
+    }
+
+    pub(super) fn water_runs(self) -> impl Iterator<Item = WaterRun> + 'a {
+        (self.water..self.end)
+            .step_by(WATER_RUN)
+            .map(move |at| self.water_run(at))
+    }
+
     pub(super) fn links(self) -> impl Iterator<Item = (u16, u16)> + 'a {
-        (self.links..self.end)
+        (self.links..self.water)
             .step_by(4)
             .map(move |at| (u16_at(self.bytes, at), u16_at(self.bytes, at + 2)))
     }
@@ -300,6 +329,26 @@ impl<'a> View<'a> {
         if view
             .links()
             .any(|(a, b)| a == 0 || b == 0 || a > view.components() || b > view.components())
+        {
+            return Err(invalid);
+        }
+        let mut last = 0;
+        for run in view.water_runs() {
+            if run.end <= last
+                || usize::from(run.end) > grid::CELLS
+                || run.kind >= water::KIND_COUNT
+                || (run.kind == 0) != (run.label == 0)
+                || run.label > view.water_components()
+            {
+                return Err(invalid);
+            }
+            last = run.end;
+        }
+        if usize::from(last) != grid::CELLS
+            || usize::from(view.water_components()) > grid::CELLS
+            || bytes[view.water..view.end]
+                .chunks(WATER_RUN)
+                .any(|run| run[5] != 0)
         {
             return Err(invalid);
         }

@@ -1,4 +1,5 @@
 use super::packed::{NavigationStorage, PackedChunk, View};
+use super::water::{Bodies, WaterRun};
 use super::*;
 use std::ops::Range;
 
@@ -18,6 +19,8 @@ pub struct NavigationSnapshot {
     bytes: usize,
     /// Packed chunks decoded once they are read often.
     decoded: super::decoded::Decoded,
+    /// Water components joined across chunks, once at installation.
+    bodies: Bodies,
 }
 impl NavigationSnapshot {
     pub fn retained_bytes(&self) -> usize {
@@ -32,6 +35,7 @@ impl NavigationSnapshot {
                 }
             }
             + self.decoded.heap_bytes()
+            + self.bodies.heap_bytes()
     }
     pub fn chunk_count(&self) -> usize {
         match &self.chunks {
@@ -67,14 +71,24 @@ impl NavigationSnapshot {
                 return Err(EnvironmentPageError::Invalid);
             }
         }
+        let bodies = Bodies::build(
+            side as usize,
+            |at| {
+                let view = View::new(&storage.bytes()[records[at].clone()]);
+                (view.water_components(), view.water_runs())
+            },
+            cancelled,
+        )?;
         let bytes = size_of::<Self>()
             + storage.bytes().len().max(storage.heap_bytes())
-            + records.capacity() * size_of::<Range<usize>>();
+            + records.capacity() * size_of::<Range<usize>>()
+            + bodies.heap_bytes();
         Ok(Self {
             side,
             decoded: super::decoded::Decoded::new(records.len()),
             chunks: Chunks::Packed { storage, records },
             bytes,
+            bodies,
         })
     }
     fn index(&self, key: Key) -> Option<usize> {
@@ -101,6 +115,22 @@ impl NavigationSnapshot {
                 View::new(&storage.bytes()[records[at].clone()]).cells()
             }
         })
+    }
+
+    pub(super) fn water(&self, tile: TileCoord) -> Option<WaterRun> {
+        let at = self.index(chunk_of(tile))?;
+        match &self.chunks {
+            Chunks::Owned(chunks) => chunks[at].water(grid::index(tile)),
+            Chunks::Packed { storage, records } => {
+                Some(View::new(&storage.bytes()[records[at].clone()]).water(grid::index(tile)))
+            }
+        }
+    }
+
+    pub(super) fn water_body(&self, tile: TileCoord) -> Option<Option<u32>> {
+        let at = self.index(chunk_of(tile))?;
+        let run = self.water(tile)?;
+        Some(self.bodies.body(at, run.label))
     }
 
     fn graph(&self, key: Key) -> Option<Arc<ChunkPortals>> {
@@ -173,16 +203,26 @@ impl MapChunkGenerator {
         {
             return Err(EnvironmentPageError::Invalid);
         }
+        let bodies = Bodies::build(
+            side as usize,
+            |at| {
+                let chunk = &chunks[at];
+                (chunk.water_components(), chunk.water_runs().into_iter())
+            },
+            &|| false,
+        )?;
         let bytes = size_of::<NavigationSnapshot>()
             + chunks
                 .iter()
                 .map(NavigationChunk::retained_bytes)
-                .sum::<usize>();
+                .sum::<usize>()
+            + bodies.heap_bytes();
         self.install_navigation_snapshot(Arc::new(NavigationSnapshot {
             side,
             chunks: Chunks::Owned(chunks),
             bytes,
             decoded: super::decoded::Decoded::new(0),
+            bodies,
         }))
     }
 }

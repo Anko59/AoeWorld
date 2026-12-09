@@ -83,6 +83,10 @@ pub(in crate::game_score) struct Sample {
     pub held_battles: u64,
     #[serde(default)]
     pub held_group_clashes: u64,
+    /// Terrain answers composed from the map generator since the start
+    /// (`Terrain::compositions`): what the package snapshot does not hold.
+    #[serde(default)]
+    pub terrain_compositions: u64,
     #[serde(default)]
     pub group_ride_refusals: std::collections::BTreeMap<String, u64>,
     /// The search work of failed routes so far, by the call site that asked and the reason its
@@ -181,6 +185,7 @@ pub(in crate::game_score) fn capture(
         formations_parked: world.formations_parked_total(),
         held_battles: world.held_battle_totals().0,
         held_group_clashes: world.held_battle_totals().1,
+        terrain_compositions: world.terrain().compositions(),
         group_ride_refusals: world
             .group_ride_refusals()
             .map(|(reason, count)| (reason.to_owned(), count))

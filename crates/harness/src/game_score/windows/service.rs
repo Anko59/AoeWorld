@@ -235,6 +235,9 @@ pub(in crate::game_score) struct Service {
     pub held_battles: u64,
     #[serde(default)]
     pub held_group_clashes: u64,
+    /// Terrain answers composed from the map generator during the window.
+    #[serde(default)]
+    pub terrain_compositions: u64,
     #[serde(default)]
     pub group_ride_refusals: BTreeMap<String, u64>,
     /// The Rust AI's applied commands by kind (`commands::KINDS`), from the order log.
@@ -458,6 +461,7 @@ pub(in crate::game_score) fn service(
         formations_parked: grew(first.formations_parked, last.formations_parked),
         held_battles: grew(first.held_battles, last.held_battles),
         held_group_clashes: grew(first.held_group_clashes, last.held_group_clashes),
+        terrain_compositions: grew(first.terrain_compositions, last.terrain_compositions),
         group_ride_refusals: group_activity::refusals_between(first, last),
         management: Management {
             steward,

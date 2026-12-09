@@ -7,7 +7,10 @@
 //! cache and never hashed. Water barely changes (docks and blocked shore
 //! tiles), so its reach sets are learned in full once and kept: two seas
 //! too large for any bounded proof still cost one flood each, not a failed
-//! search per order (Eurasia 11-30: a third of all route work).
+//! search per order (Eurasia 11-30: a third of all route work). A prepared
+//! package answers first: its water bodies (joined once at installation)
+//! prove two seas apart without any flood; only tiles of one body, which
+//! docks or bridges may still cut apart, reach the regions.
 use crate::{GameWorld, Terrain, UnitKind};
 use aoe_core::TileCoord;
 use aoe_map::{LandBucket, RegionGround, RegionTile, Regions};
@@ -69,6 +72,15 @@ impl GameWorld {
         };
         if !water.wet(from) || !water.wet(to) {
             return false;
+        }
+        if let Terrain::Map { generator, .. } = &self.terrain
+            && let (Some(Some(start)), Some(Some(goal))) = (
+                generator.static_water_body(from),
+                generator.static_water_body(to),
+            )
+            && start != goal
+        {
+            return true;
         }
         let mut cache = self
             .regions

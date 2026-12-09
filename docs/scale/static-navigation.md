@@ -44,7 +44,7 @@ Shared scheduling makes elapsed timings informational.
 
 ## Storage and preparation
 
-The current navigation format is 2; there is no old reader. Files retain the
+The current navigation format is 5; there is no old reader. Files retain the
 package hash, versioned filename and native package lock. Each index record
 contains an offset, length and BLAKE3 checksum. Installation verifies identity,
 dimensions, complete coverage, non-overlapping payloads, checksums and chunk
@@ -55,6 +55,18 @@ resource nodes with implied tile coordinates, eight-byte portals with local
 coordinates, component-label runs and flat u32 portal costs. The maximum u32
 marks unreachable pairs. Costs retain their exact range; there is no u16 cost
 quantization. Every resource ID, amount, kind, object and variant is preserved.
+
+Since format 5 (#1524 W4 item 3) each chunk also keeps its static water: six-byte
+runs of the physical water kind and the chunk-local 4-connected component of
+navigable water. Installation joins the components across chunk borders once
+into water bodies (a union over border labels, no tile flood). With a
+snapshot installed, every water-kind read and every ship reach test between two
+different bodies is a lookup, with no water or hydrology page read for them.
+Land terrain points and base tiles outside the snapshot (placement, elevation)
+still compose from the pages; the counter below shows how many remain. Overlays (docks, bridges, blocked shore tiles) only remove wet tiles, so
+only tiles of one body still reach the dynamic water regions. Headless matches
+and save replays bake a missing file before their first tick. The game score's
+`terrain_compositions` row counts terrain answers composed from the generator.
 
 The architecture gate forbids first-party unchecked mapping and production
 `expect` calls. The server therefore uses memmap2 0.9.12's safe `map_if_safe`

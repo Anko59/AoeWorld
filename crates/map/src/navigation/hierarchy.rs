@@ -20,6 +20,7 @@ mod decoded;
 mod grid;
 mod snapshot;
 mod static_data;
+mod water;
 pub use snapshot::NavigationSnapshot;
 mod packed;
 pub use packed::NavigationStorage;
