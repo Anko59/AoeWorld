@@ -1,4 +1,5 @@
 mod commands;
+mod duel;
 mod health;
 mod roadmap;
 mod story;

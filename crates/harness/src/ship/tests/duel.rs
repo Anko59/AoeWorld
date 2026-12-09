@@ -49,6 +49,13 @@ pub(super) fn setup(root: &Path, mode: &str) -> (Env, Options) {
     .unwrap();
     fs::write(root.join("crates/x/src/lib.rs"), "old\n").unwrap();
     fs::write(
+        root.join("crates/x/src/mod.rs"),
+        "#[cfg(test)]\nmod tests;\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("browser/tests")).unwrap();
+    fs::write(root.join("browser/tests/seed.spec.ts"), "// seed\n").unwrap();
+    fs::write(
         root.join("Cargo.toml"),
         "[workspace]\nmembers=['crates/x']\n",
     )
@@ -149,6 +156,7 @@ echo "$AOE_AGENT_ROLE report"
         qualify: None,
         qualify_budget: Duration::from_secs(5),
         qualify_attempts: 2,
+        no_trim: true,
     };
     (env, options)
 }

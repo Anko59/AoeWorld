@@ -158,6 +158,9 @@ pub(crate) fn command(root: &std::path::Path) -> Result<()> {
     let (owner, name) = super::repository(root)?;
     let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
     let branch = take(&graphql, &issues, (&owner, &name), number)?;
-    println!("make take: #{number} is yours, In progress.\nbranch: {branch}");
+    println!(
+        "make take: #{number} is yours, In progress.\nbranch: {branch}\nduel: {}",
+        super::duel::hint(number)
+    );
     Ok(())
 }

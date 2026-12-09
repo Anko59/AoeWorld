@@ -136,19 +136,53 @@ pub(crate) fn protected(relative: &str) -> Option<Class> {
 }
 
 /// Test files by this repository's conventions: `tests.rs`, `tests/` modules,
-/// `*_tests.rs`, browser specs, fuzz targets and fixtures.
+/// `*_tests.rs`, browser specs, fuzz targets, fixtures and shared test support
+/// (`test_support`, `test_helpers`, `test_utils` modules).
 pub(crate) fn is_test(relative: &str) -> bool {
     let mut parts: Vec<&str> = relative.split('/').collect();
     let Some(file) = parts.pop() else {
         return false;
     };
-    parts
-        .iter()
-        .any(|dir| matches!(*dir, "tests" | "testdata" | "fixtures" | "fuzz_targets"))
+    let stem = file.strip_suffix(".rs").unwrap_or(file);
+    // Shared test support the tester extends instead of writing its own.
+    let support = matches!(
+        stem,
+        "test_support" | "test_helpers" | "test_helper" | "test_utils" | "test_util"
+    ) || stem.ends_with("_test_support")
+        || stem.ends_with("_test_helpers");
+    support
+        || parts.iter().any(|dir| {
+            matches!(
+                *dir,
+                "tests" | "testdata" | "fixtures" | "fuzz_targets" | "test_support"
+            )
+        })
         || relative.starts_with("fuzz/")
         || matches!(file, "tests" | "tests.rs")
         || file.ends_with("_tests.rs")
         || file.ends_with("_test.rs")
         || file.ends_with(".spec.ts")
         || file.ends_with(".test.ts")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_test;
+
+    #[test]
+    fn shared_test_support_is_test_code_and_production_helpers_are_not() {
+        for path in [
+            "crates/x/src/test_support.rs",
+            "crates/x/src/world/test_support/mod.rs",
+            "crates/x/src/world/test_helpers.rs",
+            "crates/x/src/world/combat_test_support.rs",
+            "crates/x/src/world/tests/fixture.rs",
+            "browser/tests/rendering/fixtures/scene.ts",
+        ] {
+            assert!(is_test(path), "{path}");
+        }
+        for path in ["crates/x/src/helpers.rs", "crates/x/src/world/builders.rs"] {
+            assert!(!is_test(path), "{path}");
+        }
+    }
 }

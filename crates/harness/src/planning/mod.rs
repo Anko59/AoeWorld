@@ -7,6 +7,7 @@
 //! ([`take`]); `make story` files a story under a goal ([`story`]); `make
 //! roadmap-health` is the nightly gardener ([`health`]); `make plan` opens
 //! the plan of a Story ([`plan`]).
+pub(crate) mod duel;
 pub(crate) mod health;
 pub(crate) mod link;
 pub(crate) mod next;

@@ -119,7 +119,7 @@ fn an_unfilled_plan_fails_the_check_and_a_filled_one_passes() {
         problems.iter().any(|p| p.contains("template's example")),
         "{problems:?}"
     );
-    let plan = "# Plan: x\n\n## The owner's words\n> w\n\n## What the owner will notice\nA.\n\n## Success measure\nB.\n\n## Design\nC.\n\n## Alternatives rejected\nD.\n\n## Risks\nE.\n\n## Tasks\n- [ ] one (S)\n\n## Out of scope\nF.\n";
+    let plan = "# Plan: x\n\n## The owner's words\n> w\n\n## What the owner will notice\nA.\n\n## Success measure\nB.\n\n## Design\nC.\n\n## Alternatives rejected\nD.\n\n## Risks\nE.\n\n## Tasks\n- [ ] one (S) · Test: one_test fails now\n\n## Out of scope\nF.\n";
     assert!(check::check(plan).is_empty(), "{:?}", check::check(plan));
     let long = format!("{plan}{}", "line\n".repeat(150));
     assert!(check::check(&long)[0].contains("at most 150"));
@@ -257,7 +257,7 @@ fn story(number: u64, kind: &str, labels: &[&str]) -> super::story::Story {
 
 #[test]
 fn a_review_starts_only_for_a_ready_plan_of_a_live_story() {
-    let ok = "## The owner's words\n> w\n\n## What the owner will notice\nA.\n\n## Success measure\nB.\n\n## Design\nC.\n\n## Alternatives rejected\nD.\n\n## Risks\nE.\n\n## Tasks\n- [ ] one (S)\n\n## Out of scope\nF.\n";
+    let ok = "## The owner's words\n> w\n\n## What the owner will notice\nA.\n\n## Success measure\nB.\n\n## Design\nC.\n\n## Alternatives rejected\nD.\n\n## Risks\nE.\n\n## Tasks\n- [ ] one (S) · Test: one_test fails now\n\n## Out of scope\nF.\n";
     let with = |kind: &str, labels: &[&str], plan: &str| {
         let mut s = story(7, kind, labels);
         s.body = body::embed("Words.", plan);

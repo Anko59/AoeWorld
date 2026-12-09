@@ -27,9 +27,9 @@ Story metric: {{metric}} -->
 
 ## Tasks
 
-<!-- One pull request each, in order, with its size (S, M, L) and what blocks it. -->
+<!-- One pull request each, in order, with its size (S, M, L), what blocks it and the failing test that proves it (`make duel` writes that test first). -->
 
-- [ ] Task title (S)
+- [ ] Task title (S) · Test: the failing test that proves this Task
 
 ## Out of scope
 
