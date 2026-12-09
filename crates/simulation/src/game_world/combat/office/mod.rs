@@ -20,6 +20,7 @@ use crate::GameWorld;
 use aoe_core::{EntityId, TileCoord, TileRect};
 use std::collections::BTreeMap;
 
+mod clash;
 mod members;
 mod round;
 use members::plain_weapon;
@@ -58,6 +59,10 @@ pub(crate) struct Held {
     pub(crate) blows: u64,
     /// Groups held through `hold_group_clash`; diagnostics only.
     pub(crate) group_clashes: u64,
+    /// Refused groups' clash searches that ran; diagnostics only.
+    pub(crate) clash_searches: u64,
+    /// Groups whose clash search found nothing, with what it read.
+    no_clash: BTreeMap<EntityId, clash::NoClash>,
 }
 
 impl Held {
@@ -233,63 +238,6 @@ impl GameWorld {
             }
         }
         true
-    }
-
-    /// An unwatched attack-moving group that has met an enemy: its members
-    /// and the hostile units within `CLASH_TILES` of them fight as a held
-    /// battle (called where a group's ride is refused for an enemy). False,
-    /// changing nothing, when no enemy is that close or the clash cannot be
-    /// held; the group then steers and fights unit by unit.
-    pub(crate) fn hold_group_clash(&mut self, members: &[EntityId]) -> bool {
-        let tiles: Vec<_> = members
-            .iter()
-            .filter_map(|&id| self.unit(id))
-            .map(|u| (u.player, u.position.tile_floor()))
-            .collect();
-        let Some(&(player, at)) = tiles.first() else {
-            return false;
-        };
-        let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
-        for &(_, tile) in &tiles {
-            bounds = union(bounds, TileRect::from_xywh(tile.x, tile.y, 1, 1));
-        }
-        // One query over the group's box, clipped to the map; then only the
-        // enemies within `CLASH_TILES` of some member. A query per member on
-        // every refused group doubled the late stage's group step (#1522).
-        let (width, height) = (self.config.width_tiles, self.config.height_tiles);
-        let near = TileRect::new(
-            TileCoord::new(
-                (bounds.min.x - CLASH_TILES).max(0),
-                (bounds.min.y - CLASH_TILES).max(0),
-            ),
-            TileCoord::new(
-                (bounds.max.x + CLASH_TILES).min(width),
-                (bounds.max.y + CLASH_TILES).min(height),
-            ),
-        );
-        let enemies: Vec<EntityId> = self
-            .query(near)
-            .0
-            .into_iter()
-            .filter(|u| u.hp > 0 && self.is_enemy(player, u.player))
-            .filter(|u| {
-                let e = u.position.tile_floor();
-                tiles.iter().any(|&(_, m)| {
-                    (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES
-                })
-            })
-            .map(|u| u.id)
-            .collect();
-        let held = !enemies.is_empty() && self.hold_clash(members, &enemies);
-        self.combat.held.group_clashes += u64::from(held);
-        held
-    }
-
-    /// Whether `leader`'s group tries a clash this tick: one tick in
-    /// `CLASH_TICKS` reference ticks, phased by leader. A refused ride is
-    /// re-decided every tick; the clash need not be.
-    pub(crate) fn clash_turn(&self, leader: EntityId) -> bool {
-        (self.tick.0 + u64::from(leader.0)).is_multiple_of(self.config.ticks(CLASH_TICKS))
     }
 
     /// Held battles folded and groups held through `hold_group_clash` since

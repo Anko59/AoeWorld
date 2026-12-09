@@ -375,3 +375,34 @@ fn an_unwatched_siege_razes_a_building_in_about_the_watched_time() {
         "razed in {held} ticks held against {watched} watched"
     );
 }
+
+#[test]
+fn a_group_whose_neighbourhood_did_not_change_does_not_search_again() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(5)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    look(&mut world, false);
+    let group = [at(100, 100), at(101, 100)].map(|p| {
+        world
+            .spawn_kind(PlayerId(0), UnitKind::ManAtArms, p)
+            .unwrap()
+    });
+    // Near enough for the census, too far to clash.
+    world
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(100, 125))
+        .unwrap();
+    let leader = group[0];
+    let first = world
+        .search_clash(group.to_vec(), Some(leader))
+        .expect("first look searches");
+    world.apply_clash_looks(vec![first]);
+    assert_eq!(world.combat.held.clash_searches, 1);
+    assert!(
+        world.search_clash(group.to_vec(), Some(leader)).is_none(),
+        "a no is asked twice"
+    );
+    // An enemy arriving in the neighbourhood changes what it read.
+    world
+        .spawn_kind(PlayerId(1), UnitKind::Militia, at(100, 105))
+        .unwrap();
+    assert!(world.search_clash(group.to_vec(), Some(leader)).is_some());
+}

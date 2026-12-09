@@ -108,6 +108,28 @@ impl ChunkPresence {
         })
     }
 
+    /// A summary of who but `player` is present in the chunks from `first` to
+    /// `last`: equal while no other player's count there changes.
+    pub(crate) fn others_signature(
+        &self,
+        (first, last): (ChunkCoord, ChunkCoord),
+        player: PlayerId,
+    ) -> u64 {
+        let mut sum = 0u64;
+        for y in first.y..=last.y {
+            for x in first.x..=last.x {
+                let at = key(ChunkCoord { x, y });
+                for &(p, count) in self.chunks.get(&at).into_iter().flatten() {
+                    if p != player {
+                        let part = at ^ (u64::from(p.0) << 48) ^ (u64::from(count) << 20);
+                        sum = sum.wrapping_add(part.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                    }
+                }
+            }
+        }
+        sum
+    }
+
     /// Whether any player but `player` is present in `chunk`.
     pub(crate) fn others(&self, chunk: ChunkCoord, player: PlayerId) -> bool {
         self.chunks
