@@ -10,8 +10,9 @@ pub(crate) type Result<T> = std::result::Result<T, String>;
 
 const FILE: &str = "gates/flaky.json";
 
-/// The label every flaky-test report carries (`make ship`'s flaky filing).
-pub(crate) const FLAKY_LABEL: &str = "area:e2e";
+/// A flaky-test report is a Bug in the planning tree with this marker in its body
+/// (`ship/issues/flaky.rs`).
+const FLAKY_MARKER: &str = "<!-- flaky: ";
 
 /// The entries of a quarantine list, each as written.
 pub(crate) fn entries(text: &str) -> Result<Vec<Value>> {
@@ -49,23 +50,21 @@ pub(crate) fn check(root: &Path, api: &Api, merge_base: &str) -> Result<String> 
     for entry in &added {
         let (test, issue) = (field(entry, "test"), field(entry, "issue"));
         let number = issue.trim_start_matches('#');
-        let found = api(&["issue", "view", number, "--json", "state,labels"])?;
+        let found = api(&["issue", "view", number, "--json", "state,body"])?;
         let open = found.get("state").and_then(Value::as_str) == Some("OPEN");
         let flaky = found
-            .get("labels")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .any(|l| l.get("name").and_then(Value::as_str) == Some(FLAKY_LABEL));
+            .get("body")
+            .and_then(Value::as_str)
+            .is_some_and(|body| body.contains(FLAKY_MARKER));
         if !open || !flaky {
             return Err(format!(
-                "{test} names {issue}, which is not an open {FLAKY_LABEL} issue"
+                "{test} names {issue}, which is not an open flaky-test report"
             ));
         }
     }
     let removed = before.iter().filter(|entry| !now.contains(entry)).count();
     Ok(format!(
-        "quarantine list valid; {} added or changed, each naming an open {FLAKY_LABEL} issue; {removed} removed or changed",
+        "quarantine list valid; {} added or changed, each naming an open flaky-test report; {removed} removed or changed",
         added.len()
     ))
 }

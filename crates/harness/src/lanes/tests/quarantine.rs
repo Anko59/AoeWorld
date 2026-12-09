@@ -45,13 +45,10 @@ fn repo(before: &Value, after: &Value) -> (tempfile::TempDir, String) {
     (dir, base)
 }
 
-fn issue(
-    state: &'static str,
-    label: &'static str,
-) -> impl Fn(&[&str]) -> quarantine::Result<Value> {
+fn issue(state: &'static str, body: &'static str) -> impl Fn(&[&str]) -> quarantine::Result<Value> {
     move |args: &[&str]| {
         assert_eq!(&args[..2], ["issue", "view"]);
-        Ok(json!({"state": state, "labels": [{"name": label}]}))
+        Ok(json!({"state": state, "body": body}))
     }
 }
 
@@ -83,8 +80,11 @@ fn a_re_pointed_entry_needs_an_open_flaky_issue_too() {
         &json!([entry("tests/e2e/a.spec.ts:12", "#1200", &today())]),
         &json!([entry("tests/e2e/a.spec.ts:12", "#5", &today())]),
     );
-    assert!(quarantine::check(dir.path(), &issue("CLOSED", "area:e2e"), &base).is_err());
-    let checked = quarantine::check(dir.path(), &issue("OPEN", "area:e2e"), &base).unwrap();
+    assert!(
+        quarantine::check(dir.path(), &issue("CLOSED", "<!-- flaky: a > t -->"), &base).is_err()
+    );
+    let checked =
+        quarantine::check(dir.path(), &issue("OPEN", "<!-- flaky: a > t -->"), &base).unwrap();
     assert!(checked.contains("1 added or changed"), "{checked}");
 }
 
@@ -94,7 +94,8 @@ fn a_new_quarantine_naming_an_open_flaky_issue_holds() {
         &json!([]),
         &json!([entry("tests/e2e/a.spec.ts:12", "#1200", &today())]),
     );
-    let checked = quarantine::check(dir.path(), &issue("OPEN", "area:e2e"), &base).unwrap();
+    let checked =
+        quarantine::check(dir.path(), &issue("OPEN", "<!-- flaky: a > t -->"), &base).unwrap();
     assert!(checked.contains("1 added or changed"), "{checked}");
 }
 
@@ -104,14 +105,17 @@ fn a_closed_or_unlabelled_issue_or_an_invalid_list_does_not_hold() {
         &json!([]),
         &json!([entry("tests/e2e/a.spec.ts:12", "#1200", &today())]),
     );
-    assert!(quarantine::check(dir.path(), &issue("CLOSED", "area:e2e"), &base).is_err());
+    assert!(
+        quarantine::check(dir.path(), &issue("CLOSED", "<!-- flaky: a > t -->"), &base).is_err()
+    );
     assert!(quarantine::check(dir.path(), &issue("OPEN", "area:simulation"), &base).is_err());
     // Older than 14 days: the quarantine gate refuses it, so the rule does too.
     let (dir, base) = repo(
         &json!([]),
         &json!([entry("tests/e2e/a.spec.ts:12", "#1200", "2026-01-01")]),
     );
-    let error = quarantine::check(dir.path(), &issue("OPEN", "area:e2e"), &base).unwrap_err();
+    let error =
+        quarantine::check(dir.path(), &issue("OPEN", "<!-- flaky: a > t -->"), &base).unwrap_err();
     assert!(error.contains("not a valid quarantine"), "{error}");
 }
 
@@ -127,4 +131,18 @@ fn ending_a_quarantine_holds_without_reading_any_issue() {
         checked.contains("0 added") && checked.contains("1 removed"),
         "{checked}"
     );
+}
+
+#[test]
+fn a_report_marked_flaky_in_its_body_counts_by_the_marker_alone() {
+    let (dir, base) = repo(
+        &json!([]),
+        &json!([entry("tests/e2e/a.spec.ts:12", "#1200", &today())]),
+    );
+    let marked = |args: &[&str]| {
+        assert_eq!(&args[..2], ["issue", "view"]);
+        Ok(json!({"state": "OPEN", "body": "x\n\n<!-- flaky: a.spec > t -->"}))
+    };
+    assert!(quarantine::check(dir.path(), &marked, &base).is_ok());
+    assert!(quarantine::check(dir.path(), &issue("OPEN", "no marker"), &base).is_err());
 }

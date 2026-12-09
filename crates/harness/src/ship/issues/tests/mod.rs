@@ -8,6 +8,7 @@ fn item(number: u64, title: &str, labels: &[&str]) -> Issue {
         number,
         title: title.into(),
         fingerprint_marker: None,
+        flaky: None,
         labels: labels
             .iter()
             .map(|name| Label {
@@ -32,45 +33,25 @@ fn issue_text_limits_count_characters_and_allow_only_newline_and_tab_controls() 
 }
 
 #[test]
-fn issue_labels_are_limited_to_priorities_blocked_and_area_labels() {
+fn issue_labels_are_limited_to_blocked_because_priority_and_area_are_fields() {
+    assert!(allowed_label("blocked"));
     for label in [
-        "priority:critical",
         "priority:high",
         "priority:medium",
-        "priority:low",
-        "blocked",
         "area:harness",
-        "area:game-core",
-    ] {
-        assert!(allowed_label(label), "{label}");
-    }
-    for label in [
         "bug",
         "review-follow-up",
         "area:",
-        "area:\t",
-        "area:Upper",
-        "area:area2",
-        "area:two--parts",
-        "area:review/testing",
-        "priority:urgent",
     ] {
         assert!(!allowed_label(label), "{label}");
     }
+    assert_eq!(labels_from("blocked").unwrap(), ["agent-found", "blocked"]);
+    assert!(labels_from("priority:high").is_err());
     assert_eq!(
-        labels_from("priority:high,area:harness,blocked").unwrap(),
-        ["agent-found", "priority:high", "area:harness", "blocked"]
-    );
-    assert!(labels_from("bug").is_err());
-    assert_eq!(
-        parse_issue_input("Task title\nlabels: priority:high, area:harness\n\nDetails").unwrap(),
+        parse_issue_input("Task title\nlabels: blocked\n\nDetails").unwrap(),
         (
             "Task title".to_owned(),
-            vec![
-                "agent-found".to_owned(),
-                "priority:high".to_owned(),
-                "area:harness".to_owned()
-            ],
+            vec!["agent-found".to_owned(), "blocked".to_owned()],
             "Details".to_owned()
         )
     );
@@ -184,6 +165,27 @@ fn issue_and_next_hook_routes_select_the_issue_module_probe() {
     assert!(launcher.contains("issue|next) probe=crates/harness/src/ship/issues.rs"));
 }
 
+/// What the stubbed GraphQL answers: the types, the Area field, and a Goal as parent.
+const GRAPHQL: &str = r#"{"data":{"repository":{"id":"R","issueTypes":{"nodes":[{"id":"T","name":"Task"},{"id":"B","name":"Bug"}]},"issueFields":{"nodes":[{"id":"F","name":"Area","options":[{"id":"O","name":"harness"}]}]},"planningStatuses":{"nodes":[{"id":"S","name":"Backlog"}]},"issue":{"id":"I","status":null},"parent":{"id":"P","issueType":{"name":"Goal"}}}}}"#;
+
+#[test]
+fn an_issue_without_a_parent_or_a_known_area_goal_is_refused_and_a_goal_needs_none() {
+    let config: Config = serde_json::from_str(
+        r#"{"game_review":1,"other_review":2,"nightly":3,"dev_ci":4,"goals":{"harness":5}}"#,
+    )
+    .unwrap();
+    let placed = |text: &str| in_tree(&config, crate::planning::link::split(text).unwrap().1);
+    let task = placed("t\narea: harness\n\nb").unwrap();
+    assert_eq!((task.kind.as_deref(), task.parent), (Some("Task"), Some(5)));
+    assert_eq!(
+        placed("t\ntype: Bug\nparent: #9\n\nb").unwrap().parent,
+        Some(9)
+    );
+    assert_eq!(placed("t\ntype: Goal\n\nb").unwrap().parent, None);
+    assert!(placed("t\n\nb").is_err());
+    assert!(placed("t\narea: combat\n\nb").is_err());
+}
+
 #[test]
 fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy() {
     let _guard = ENVIRONMENT.lock().unwrap();
@@ -209,7 +211,7 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
     fs::create_dir(&bin).unwrap();
     let log = temp.path().join("gh-args.log");
     let gh = bin.join("gh");
-    fs::write(&gh, "#!/bin/sh\nprintf 'GH_HOST=<%s> GH_REPO=<%s>\\n' \"${GH_HOST-unset}\" \"${GH_REPO-unset}\" >> \"$GH_LOG\"\nprintf '<%s>\\n' \"$@\" >> \"$GH_LOG\"\ncase \"$1\" in\n  api) printf '%s' \"$GH_LIST_JSON\" ;;\n  issue) if [ \"$2\" = create ]; then cat > \"$GH_BODY_LOG\"; printf 'https://github.com/project/checkout/issues/12\\n'; else cat >/dev/null; fi ;;\nesac\n").unwrap();
+    fs::write(&gh, "#!/bin/sh\nprintf 'GH_HOST=<%s> GH_REPO=<%s>\\n' \"${GH_HOST-unset}\" \"${GH_REPO-unset}\" >> \"$GH_LOG\"\nprintf '<%s>\\n' \"$@\" >> \"$GH_LOG\"\ncase \"$1\" in\n  api) case \"$*\" in *graphql*) cat >/dev/null; printf '%s' \"$GH_GRAPHQL_JSON\" ;; *) printf '%s' \"$GH_LIST_JSON\" ;; esac ;;\n  issue) if [ \"$2\" = create ]; then cat > \"$GH_BODY_LOG\"; printf 'https://github.com/project/checkout/issues/12\\n'; else cat >/dev/null; fi ;;\nesac\n").unwrap();
     fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
     let old_path = std::env::var_os("PATH").unwrap_or_default();
     let old_list = std::env::var_os("GH_LIST_JSON");
@@ -219,6 +221,12 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
     let old_host = std::env::var_os("GH_HOST");
     let old_repo_env = std::env::var_os("GH_REPO");
     let old_role = std::env::var_os("AOE_AGENT_ROLE");
+    fs::create_dir_all(root.join("gates")).unwrap();
+    fs::write(
+        root.join("gates/issues.json"),
+        r#"{"game_review":1,"other_review":2,"nightly":3,"dev_ci":4,"goals":{"harness":5}}"#,
+    )
+    .unwrap();
     let title = "Do useful work";
     let print = fingerprint(title);
     let decoy_json = serde_json::json!([{
@@ -238,6 +246,7 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
         std::env::set_var("GH_LOG", &log);
         std::env::set_var("GH_BODY_LOG", temp.path().join("body.log"));
         std::env::set_var("GH_LIST_JSON", decoy_json.to_string());
+        std::env::set_var("GH_GRAPHQL_JSON", GRAPHQL);
         std::env::set_var("GITHUB_REPOSITORY", "wrong/override");
         std::env::set_var("GH_HOST", "enterprise.example");
         std::env::set_var("GH_REPO", "wrong/override");
@@ -245,7 +254,9 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
     }
     let result = issue_with_input(
         &root,
-        std::io::Cursor::new(b"Do useful work\nlabels: priority:medium\n\nBody text from stdin"),
+        std::io::Cursor::new(
+            b"Do useful work\nlabels: blocked\narea: harness\n\nBody text from stdin",
+        ),
     );
     result.unwrap();
     let args = fs::read_to_string(&log).unwrap();
@@ -256,7 +267,11 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
     let submitted = fs::read_to_string(temp.path().join("body.log")).unwrap();
     assert!(submitted.contains("Body text from stdin"));
     assert!(args.contains("<agent-found>"));
-    assert!(args.contains("<priority:medium>"));
+    assert!(args.contains("<blocked>"));
+    assert!(
+        args.contains("<graphql>"),
+        "placed through the planning path: {args}"
+    );
     assert!(
         args.contains("<create>"),
         "marker on a different title is not a duplicate"
@@ -273,7 +288,11 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
     }]);
     fs::write(&log, "").unwrap();
     unsafe { std::env::set_var("GH_LIST_JSON", matching.to_string()) };
-    issue_with_input(&root, std::io::Cursor::new(b"Do useful work\n\nBody text")).unwrap();
+    issue_with_input(
+        &root,
+        std::io::Cursor::new(b"Do useful work\narea: harness\n\nBody text"),
+    )
+    .unwrap();
     let duplicate_args = fs::read_to_string(&log).unwrap();
     assert!(duplicate_args.contains("<comment>"));
     assert!(!duplicate_args.contains("<create>"));
@@ -304,7 +323,11 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
         );
     }
     fs::write(&log, "").unwrap();
-    issue_with_input(&root, std::io::Cursor::new(b"Do useful work\n\nBody text")).unwrap();
+    issue_with_input(
+        &root,
+        std::io::Cursor::new(b"Do useful work\narea: harness\n\nBody text"),
+    )
+    .unwrap();
     let paged_args = fs::read_to_string(&log).unwrap();
     assert!(paged_args.contains("<--paginate>"));
     assert!(!paged_args.contains("<--slurp>"));
@@ -314,6 +337,7 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
 
     restore("PATH", Some(old_path));
     restore("GH_LIST_JSON", old_list);
+    unsafe { std::env::remove_var("GH_GRAPHQL_JSON") };
     restore("GH_LOG", old_log);
     restore("GH_BODY_LOG", old_body_log);
     restore("GITHUB_REPOSITORY", old_repo);

@@ -1,4 +1,5 @@
 use super::*;
+use crate::ship::issues::{existing, parse_issue_pages};
 use std::io::Write;
 
 fn artifact(id: u64, name: &str, created: &str, expired: bool) -> Artifact {
@@ -127,4 +128,54 @@ fn the_issue_title_is_stable_so_a_later_night_comments_instead_of_opening_anothe
     assert!(body.contains("e2e-repeat"), "{body}");
     assert!(!body.contains('\u{1b}'), "control characters are dropped");
     assert!(note.starts_with("Flagged again."));
+    assert!(
+        body.ends_with("<!-- flaky: far-build far construction -->"),
+        "{body}"
+    );
+}
+
+#[test]
+fn a_flaky_test_has_one_open_issue_whatever_its_project_title_or_night() {
+    let repeat = |project: &str| Repeat {
+        test: "camera/hooks.pan --> without history".into(),
+        project: project.into(),
+        runs: vec![],
+        errors: vec![],
+    };
+    let key = super::key(&repeat("webgpu"));
+    assert_eq!(key, super::key(&repeat("webgl")));
+    assert!(!key.contains("-->"), "{key}");
+    let body = text(&repeat("webgpu"), "github.com/o/r", 3).1;
+    let open = parse_issue_pages(
+        serde_json::json!([
+            {"number": 1, "title": "other", "body": "x", "labels": [{"name": "agent-found"}]},
+            {"number": 2, "title": "Flaky e2e test: old title [webgl]", "body": body,
+             "labels": [{"name": "agent-found"}]},
+            {"number": 3, "title": "no marker", "body": "x", "labels": []},
+        ])
+        .to_string()
+        .as_bytes(),
+    )
+    .unwrap();
+    let found = existing(&open, "Flaky e2e test: new title [webgpu]", Some(&key));
+    assert_eq!(found.map(|i| open[i].number), Some(2));
+    assert_eq!(
+        existing(&open, "Flaky e2e test: x", Some("other::test")),
+        None
+    );
+    // No marker, no match: a title alone finds nothing.
+    assert_eq!(existing(&open, "other", Some("other::test")), None);
+}
+
+#[test]
+fn a_flaky_report_is_a_p2_bug_under_the_goal_with_area_source_and_backlog() {
+    let placement = placement(1583);
+    assert_eq!(placement.kind.as_deref(), Some("Bug"));
+    assert_eq!(placement.parent, Some(1583));
+    assert_eq!(placement.status.as_deref(), Some("Backlog"));
+    for field in [("Area", "ci"), ("Source", "agent"), ("Priority", "P2")] {
+        assert!(placement.fields.contains(&(field.0.into(), field.1.into())));
+    }
+    let config = Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+    assert_eq!(config.goal("ci").unwrap(), 1583);
 }

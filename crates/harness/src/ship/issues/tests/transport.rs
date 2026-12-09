@@ -13,7 +13,7 @@ fn the_issue_command_with_a_large_request_streams_its_canned_duplicate_note() {
     }]);
     let stub = Stub::new(&listing);
     let body = "🦀".repeat(50_000);
-    let document = format!("{title}\n\n{body}");
+    let document = format!("{title}\narea: harness\n\n{body}");
     let binary = std::env::current_exe()
         .unwrap()
         .parent()
@@ -66,7 +66,7 @@ fn a_large_multibyte_comment_uses_the_real_shared_comment_process_path() {
     let note = "🦀".repeat(50_000);
     let outcome = Target::load(&stub.root)
         .unwrap()
-        .file(&stub.root, title, &[], "body", &note)
+        .file(&stub.root, title, &[], "body", &note, None)
         .unwrap();
     assert!(outcome.contains("commented"));
     assert!(stub.calls().contains("<--body-file>\n<->"));

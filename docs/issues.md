@@ -7,20 +7,22 @@ The main session, testers and implementers may use these commands; reviewers'
 findings are filed later by `make ship` (#174).
 
 ```sh
-printf 'Flaky perf-smoke timeout\nlabels: priority:medium, area:harness\n\nThe timeout reproduces under load; investigate the worker queue.\n' |
+printf 'Flaky perf-smoke timeout\ntype: Bug\narea: harness\npriority: P2\n\nThe timeout reproduces under load; investigate the worker queue.\n' |
   make issue
 make next
 ```
 
 The entire issue document is read from standard input; `make issue` takes no
 Make variables. Line 1 is the title (up to 256 characters). An optional second
-line has the form `labels: a, b`, followed by a blank line and the body. Bodies
+line has the form `labels: a, b` (only `blocked`), followed by header lines and a blank line and the body. Bodies
 are limited to 60,000 characters including the harness fingerprint marker.
 Newlines and tabs are allowed; other control characters are refused. After the labels line, `type:` and `parent: #N` lines place the issue in the
-planning tree ([planning](planning.md#filing)); `area:`, `source:`, `priority:` and `status:` lines set its fields and status, and `make story` files a Story under a Goal ([planning](planning.md#story)). Optional labels are
-limited to `priority:critical`, `priority:high`, `priority:medium`,
-`priority:low`, `blocked`, and `area:<lowercase-dashed-name>`. The harness
-adds `agent-found`.
+planning tree ([planning](planning.md#filing)); `area:`, `source:`, `priority:` and `status:` lines set its fields and status, and `make story` files a Story under a Goal ([planning](planning.md#story)). Every issue is
+filed in the tree: its type is Task unless `type:` says otherwise, and it
+hangs under `parent: #N` or, when none is given, under the Goal of its `area:`
+(`goals` in `gates/issues.json`); without either the command refuses. Priority
+and area are fields, not labels; the only optional label is `blocked`. The
+harness adds `agent-found`.
 Issue commands always target the GitHub repository named by the checkout's
 `origin` remote.
 
@@ -28,7 +30,11 @@ Filing computes a fingerprint from the title, ignoring case, punctuation and
 repeated whitespace. An open issue is a duplicate only when its title's
 recomputed fingerprint matches, its body contains the matching marker, and it
 has the `agent-found` label. In that case the harness comments on it instead
-of opening another issue.
+of opening another issue. The nightly flaky-test report files through the same
+path as a Bug under the Goal of area `ci` (Area ci, Source agent, Priority P2,
+Backlog), and finds its open issue by the marker `<!-- flaky: spec and test
+title -->` in the body (the project is not part of it), so one test never
+gets two issues.
 
 `make next` first lists open pull requests into `dev` with auto-merge armed
 whose latest carry comment on their current head refuses

@@ -31,6 +31,8 @@ case "$1" in
       esac ;;
     *'/actions/runs/'*'/jobs'*) printf '%s' "${GH_JOBS_JSON-}" ;;
     *'/actions/jobs/'*'/logs'*) printf '%s' "${GH_JOB_LOG-}" ;;
+    *graphql*) cat > /dev/null
+      printf '%s' '{"data":{"repository":{"id":"R","issueTypes":{"nodes":[{"id":"T","name":"Task"},{"id":"B","name":"Bug"}]},"issueFields":{"nodes":[{"id":"F","name":"Area","options":[{"id":"O","name":"harness"}]}]},"planningStatuses":{"nodes":[{"id":"S","name":"Backlog"}]},"issue":{"id":"I","status":null},"parent":{"id":"P","issueType":{"name":"Goal"}}}}}' ;;
     *) printf '%s' "$GH_LIST_JSON" ;;
   esac ;;
   issue) case "$2" in
