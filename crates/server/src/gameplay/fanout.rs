@@ -89,6 +89,11 @@ fn viewer_states(
         *rebuild.entry(view.viewer).or_default() |=
             view.rebuild || view.fog_disabled != Some(world.fog_disabled());
     }
+    // A viewer only Rust seats look through is never sent a land report.
+    let mut seats = BTreeMap::<PlayerId, bool>::new();
+    for view in views {
+        *seats.entry(view.viewer).or_insert(true) &= view.watch_towns;
+    }
     let mut private: BTreeMap<PlayerId, BuildingMap> = BTreeMap::new();
     let public = (!rebuild.is_empty() && world.fog_disabled()).then(|| {
         let mut public = BuildingMap::new();
@@ -121,7 +126,7 @@ fn viewer_states(
                 changes,
                 public.as_ref(),
                 private.get(&viewer),
-                land_tick(viewer),
+                !seats.get(&viewer).copied().unwrap_or(false) && (land_tick(viewer) || rebuild),
             );
             (viewer, state)
         })
@@ -145,7 +150,7 @@ fn viewer_state(
     changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
     public: Option<&Arc<BuildingMap>>,
     private: Option<&BuildingMap>,
-    land_tick: bool,
+    land_due: bool,
 ) -> ViewerState {
     let players = economy::player(world, viewer)
         .map(|state| (state.player, state))
@@ -173,7 +178,7 @@ fn viewer_state(
     };
     ViewerState {
         players,
-        land: (land_tick || rebuild).then(|| world.land_control(viewer)),
+        land: land_due.then(|| world.land_control(viewer)),
         buildings,
         vision: world.player_vision_revision(viewer),
     }
