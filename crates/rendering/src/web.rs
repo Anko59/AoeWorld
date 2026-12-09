@@ -222,6 +222,7 @@ impl Renderer {
             format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let mut pixels = [0_u8; ATLAS_BYTES];
         for y in 0..ATLAS_SIDE {
@@ -480,5 +481,6 @@ fn create_depth_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu:
         format: wgpu::TextureFormat::Depth24Plus,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }
