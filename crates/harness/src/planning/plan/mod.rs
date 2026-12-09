@@ -17,6 +17,8 @@ use std::path::Path;
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
 const TEMPLATE: &str = "docs/plans/TEMPLATE.md";
+/// The template of an Experiment's plan.
+const EXPERIMENT_TEMPLATE: &str = "docs/plans/EXPERIMENT.md";
 
 /// The Story body with its plan: `plan` (an agent's text) or the template
 /// filled in. A Story that has a plan keeps it unless `replace`.
@@ -44,7 +46,10 @@ pub(crate) fn create(
 /// agent-written plan, `PLAN_REPLACE=1` lets it replace the old one).
 pub(crate) fn create_command(root: &Path) -> Result<()> {
     if !crate::agents::main_session() {
-        return Err("make plan is the main session's: it reads a Story and writes its plan".into());
+        return Err(
+            "make plan is the main session's: it reads a Story or Experiment and writes its plan"
+                .into(),
+        );
     }
     let number = std::env::var("PLAN_STORY")
         .ok()
@@ -54,8 +59,12 @@ pub(crate) fn create_command(root: &Path) -> Result<()> {
     let (owner, name) = super::repository(root)?;
     let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
     let story = story::read(&graphql, (&owner, &name), number)?;
-    let template =
-        std::fs::read_to_string(root.join(TEMPLATE)).map_err(|e| format!("{TEMPLATE}: {e}"))?;
+    let path = if story.issue.kind == "Experiment" {
+        EXPERIMENT_TEMPLATE
+    } else {
+        TEMPLATE
+    };
+    let template = std::fs::read_to_string(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
     let date = crate::ship::compare::server::utc_date(std::time::SystemTime::now());
     let file = std::env::var("PLAN_FILE").ok().filter(|p| !p.is_empty());
     let plan = file

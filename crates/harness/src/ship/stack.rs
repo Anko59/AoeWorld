@@ -30,8 +30,9 @@ pub(crate) struct Parent {
 
 /// Refuse a base that is not `dev` and cannot be a parent branch, before
 /// anything runs: another protected branch, the branch itself or a name Git
-/// or `gh` could read as something else.
+/// or `gh` could read as something else; and an experiment branch, which never ships.
 pub(crate) fn refuse_base(base: &str, branch: &str) -> std::result::Result<(), String> {
+    crate::planning::experiment::guard::refuse_ship(branch)?;
     if base == DEV {
         return Ok(());
     }

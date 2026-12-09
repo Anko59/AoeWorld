@@ -11,7 +11,7 @@ pub(crate) type Result<T> = std::result::Result<T, String>;
 pub(crate) type Plan = (Vec<(String, Value)>, Vec<String>);
 
 /// An issue type the tree needs: name, colour, description.
-pub(crate) const TYPES: [(&str, &str, &str); 4] = [
+pub(crate) const TYPES: [(&str, &str, &str); 5] = [
     (
         "Goal",
         "PURPLE",
@@ -24,6 +24,11 @@ pub(crate) const TYPES: [(&str, &str, &str); 4] = [
     ),
     ("Task", "YELLOW", "One pull request"),
     ("Bug", "RED", "A defect with a way to reproduce it"),
+    (
+        "Experiment",
+        "BLUE",
+        "A timeboxed question answered by code that may never merge; ends in a report and a decision",
+    ),
 ];
 
 /// A field: name, description, and its options (none: a text field).

@@ -20,6 +20,7 @@ pub(crate) const QUERY: &str = "query($owner: String!, $name: String!, $after: S
         body @include(if: $health)
         linkedBranches(first: 3) @include(if: $health) { nodes { ref { target { ... on Commit { committedDate } } } } }
         closedByPullRequestsReferences(first: 3, includeClosedPrs: true) @include(if: $health) { nodes { updatedAt } }
+        assigned: timelineItems(last: 3, itemTypes: [ASSIGNED_EVENT]) @include(if: $health) { nodes { ... on AssignedEvent { createdAt } } }
         issueType { name }
         parent { number }
         status { name }
@@ -60,6 +61,12 @@ pub(crate) struct Issue {
     pub(crate) activity: String,
     /// The body says a branch merged and the ask needs a check (gardener only).
     pub(crate) merged_check: bool,
+    /// When the issue was last assigned (gardener only).
+    pub(crate) taken_at: String,
+    /// The hours of an Experiment's `## Timebox` (gardener only).
+    pub(crate) timebox_hours: Option<u64>,
+    /// The experiment a body names as its `Source: experiment #N` (gardener only).
+    pub(crate) from_experiment: Option<u64>,
     /// `Goal`, `Story`, `Task`, `Bug`, … or empty when the issue has no type.
     pub(crate) kind: String,
     pub(crate) parent: Option<u64>,
@@ -143,11 +150,18 @@ pub(crate) fn issue(node: &Value) -> Issue {
         .chain([updated.clone()])
         .max()
         .unwrap_or_default();
+    let body = text(node, "/body");
     Issue {
         id: text(node, "/id"),
+        taken_at: dates("/assigned/nodes", "/createdAt")
+            .into_iter()
+            .max()
+            .unwrap_or_default(),
+        timebox_hours: super::experiment::timebox_hours(&body),
+        from_experiment: super::experiment::source_of(&body),
         updated,
         activity,
-        merged_check: merged_note(&text(node, "/body")),
+        merged_check: merged_note(&body),
         number: node.get("number").and_then(Value::as_u64).unwrap_or(0),
         title: text(node, "/title"),
         url: text(node, "/url"),

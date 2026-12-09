@@ -1,7 +1,7 @@
 //! The prompts of a plan review: the shared preamble, one lens each, the
 //! Story and the plan. The answer goes between the AOE-REVIEW markers as JSON,
 //! in the same finding shape as a code review.
-use super::{LENSES, Subject};
+use super::{Subject, lenses};
 use crate::review::{
     prompt::{PROMPT_LIMIT, cut},
     protocol::{BEGIN, END, Finding},
@@ -21,8 +21,8 @@ fn subject_text(subject: &Subject) -> String {
     )
 }
 
-fn lens_text(root: &Path, lens: &str) -> Result<(String, String), String> {
-    if !LENSES.contains(&lens) {
+fn lens_text(root: &Path, lens: &str, experiment: bool) -> Result<(String, String), String> {
+    if !lenses(experiment).contains(&lens) {
         return Err(format!("{lens} is not a plan lens"));
     }
     Ok((
@@ -43,7 +43,7 @@ fn fit(prompt: String) -> Result<String, String> {
 
 /// Round 1: the lens reads the plan blind and grades it.
 pub(super) fn first(root: &Path, lens: &str, subject: &Subject) -> Result<String, String> {
-    let (preamble, angle) = lens_text(root, lens)?;
+    let (preamble, angle) = lens_text(root, lens, subject.experiment)?;
     fit(format!(
         "{preamble}\n\n{angle}\n\n{}\n## Your answer\n\nInvestigate, then end your reply with exactly one JSON object between the markers, nothing else after it:\n\n{BEGIN}\n{SCHEMA}\n{END}\n\nAn empty findings list is a good answer.\n",
         subject_text(subject)
@@ -57,7 +57,7 @@ pub(super) fn cross(
     subject: &Subject,
     findings: &[&Finding],
 ) -> Result<String, String> {
-    let (preamble, angle) = lens_text(root, lens)?;
+    let (preamble, angle) = lens_text(root, lens, subject.experiment)?;
     let limit = (30_000 / findings.len().max(1)).min(1_500);
     let mut listing = String::new();
     for finding in findings {
