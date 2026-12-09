@@ -2,7 +2,7 @@
 //! `status` column; the item is the first column, `evidence` and `next step` are found by name.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Status {
+pub(crate) enum Status {
     Done,
     Partial,
     InFlight,
@@ -14,7 +14,7 @@ pub(super) enum Status {
 }
 
 impl Status {
-    pub(super) const ALL: [Status; 7] = [
+    pub(crate) const ALL: [Status; 7] = [
         Status::Done,
         Status::Partial,
         Status::InFlight,
@@ -34,7 +34,7 @@ impl Status {
         Status::Unknown
     }
 
-    pub(super) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Status::Done => "DONE",
             Status::Partial => "PARTIAL",
@@ -47,18 +47,18 @@ impl Status {
         }
     }
 
-    pub(super) fn is_open(self) -> bool {
+    pub(crate) fn is_open(self) -> bool {
         !matches!(self, Status::Done | Status::Dropped | Status::Superseded)
     }
 }
 
-pub(super) struct Row {
-    pub(super) area: String,
-    pub(super) line: usize,
-    pub(super) item: String,
-    pub(super) status: Status,
-    pub(super) evidence: String,
-    pub(super) next: String,
+pub(crate) struct Row {
+    pub(crate) area: String,
+    pub(crate) line: usize,
+    pub(crate) item: String,
+    pub(crate) status: Status,
+    pub(crate) evidence: String,
+    pub(crate) next: String,
 }
 
 fn cells(line: &str) -> Vec<String> {
@@ -69,7 +69,7 @@ fn cells(line: &str) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn parse(area: &str, text: &str) -> Vec<Row> {
+pub(crate) fn parse(area: &str, text: &str) -> Vec<Row> {
     let mut rows = Vec::new();
     // Column positions of the table being read, `None` outside a roadmap table.
     let mut columns: Option<(usize, Option<usize>, Option<usize>)> = None;
@@ -119,7 +119,7 @@ pub(super) fn parse(area: &str, text: &str) -> Vec<Row> {
 }
 
 /// Numbers written as `#123` in a cell, in order, without duplicates.
-pub(super) fn pull_requests(text: &str) -> Vec<u64> {
+pub(crate) fn pull_requests(text: &str) -> Vec<u64> {
     let mut numbers = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find('#') {

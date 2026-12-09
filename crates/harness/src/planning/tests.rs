@@ -1,4 +1,5 @@
 mod commands;
+mod migrate;
 
 use super::{next, setup, tree};
 use serde_json::{Value, json};

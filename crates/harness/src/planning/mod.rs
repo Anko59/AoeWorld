@@ -6,6 +6,7 @@
 //! issue` places a new issue in the tree ([`link`]); `make take` starts one
 //! ([`take`]).
 pub(crate) mod link;
+pub(crate) mod migrate;
 pub(crate) mod next;
 pub(crate) mod setup;
 pub(crate) mod take;
