@@ -390,10 +390,23 @@ fn a_map_scene_module_runs_its_rendering_specs_and_not_the_village_ones() {
             .iter()
             .any(|s| s.starts_with("tests/village/fishing/"))
     );
+    let (tier, _, specs) = e2e(&["crates/client/src/playground_map/scene/units.rs"]);
+    assert_eq!(tier, E2eTier::PullRequest);
+    assert!(
+        specs
+            .iter()
+            .any(|s| s.starts_with("tests/village/military/"))
+    );
+    assert!(
+        !specs
+            .iter()
+            .any(|s| s.starts_with("tests/village/fishing/"))
+    );
     // The shared status helper and the crate root stay in the whole suite.
     for path in [
         "crates/client/src/lib.rs",
         "crates/client/src/playground_map/ui.rs",
+        "web/index.html",
     ] {
         assert_eq!(e2e(&[path]).0, E2eTier::Full, "{path}");
     }

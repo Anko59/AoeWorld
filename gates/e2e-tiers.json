@@ -23,7 +23,7 @@
     { "paths": ["crates/client/src/game_assets/**", "crates/client/src/png_page/**"], "specs": ["tests/game-assets.spec.ts", "tests/memory/native-sprites.spec.ts", "tests/start/**", "tests/village/interface/**", "tests/proofs/**"] },
     { "paths": ["web/minimap.js", "web/locator/**", "web/navigation.js", "web/navigation/**"], "specs": ["tests/camera/**"] },
     { "paths": ["web/map-jobs.js"], "specs": ["tests/map-jobs.play.spec.ts", "tests/camera/land/**"] },
-    { "paths": ["web/start/**", "web/art/**", "web/index.html"], "specs": ["tests/start/**", "tests/village/interface/**"] },
+    { "paths": ["web/start/**", "web/art/**"], "specs": ["tests/start/**", "tests/village/interface/**"] },
     { "paths": ["web/health/**", "crates/client/src/playground_game/recovery.*", "crates/server/src/gameplay_transport/client_stop.rs"], "specs": ["tests/rendering/recovery/**", "tests/memory/error-banner.spec.ts", "tests/start/entry-requests.play.spec.ts"] },
     { "paths": ["web/dev/**", "browser/bench/**"], "specs": ["tests/rendering/performance/**", "tests/tooling/**"] },
     { "paths": ["crates/client/src/playground_map/scene.rs", "crates/client/src/playground_map/scene/**"], "specs": ["tests/rendering/**", "tests/landscape/**", "tests/camera/**", "tests/memory/**", "tests/memory.shared-surfaces.spec.ts", "tests/proofs/**", "tests/country/**", "tests/village/military/**", "tests/village/castle/**", "tests/village/buildings.play.spec.ts", "tests/village/construction-input.play.spec.ts"] },
