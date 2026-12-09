@@ -38,7 +38,6 @@ export MAKE BROWSER_IMAGE SHIP_TOOLS_IMAGE
   dev-ci-status \
   ledger \
   roadmap \
-  roadmap-check \
   usage \
   carry-review \
   metrics \
@@ -108,11 +107,9 @@ dev-ci-status:
 ledger:
 	@.agents/hooks/harness.sh exec ledger
 
-# Open roadmap items by priority (docs/roadmap.md); roadmap-check needs gh and fails on a dishonest DONE row.
+# The roadmap read from the GitHub issue tree (docs/planning.md#roadmap).
 roadmap:
 	@.agents/hooks/harness.sh exec roadmap
-roadmap-check:
-	@.agents/hooks/harness.sh exec roadmap-check
 
 # What is left of each provider's allowance, then the last 7 days of the ledger.
 usage:
@@ -263,12 +260,6 @@ export TAKE_ISSUE
 take: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take
 
-# Dry run of the roadmap's move onto the issue tree (docs/planning.md#migration): writes
-# .cache/planning/migration.md and creates nothing.
-.PHONY: roadmap-migrate
-roadmap-migrate: job-bootstrap
-	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' roadmap-migrate
-
 # The plan file of a Story (docs/plans/README.md): make plan STORY=<n> writes docs/plans/<n>-<slug>.md
 # from the template, filled with the Story's words. STORY reaches the harness as PLAN_STORY.
 override PLAN_STORY := $(or $(STORY),$(PLAN_STORY))
@@ -276,3 +267,4 @@ export PLAN_STORY
 .PHONY: plan
 plan: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan
+

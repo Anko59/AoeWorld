@@ -125,7 +125,6 @@ pub fn docs_check(root: &Path) -> Result<(), Box<dyn Error>> {
     flaky::Policy::load(root)?;
     let registry = Registry::load(root)?;
     Rules::load(root, &registry)?;
-    crate::roadmap::check_format(root)?;
     let expected = table(&registry);
     let actual = fs::read_to_string(root.join("docs/gates.md"))?;
     if actual != expected {
