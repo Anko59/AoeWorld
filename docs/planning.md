@@ -84,6 +84,14 @@ closes the issue when the pull request merges and moves its status, and puts
 `Issue: #N` in the merge commit's trailers. A game change without an issue is
 not refused yet; that waits for the roadmap's move onto the tree.
 
+## Plans
+
+An M or L Story gets a plan before its first Task ([docs/plans](plans/README.md)).
+`make plan STORY=N` (main session) reads the Story in one query, refuses an
+issue that is not an open Story, and writes `docs/plans/<N>-<slug>.md` from
+[the template](plans/TEMPLATE.md), filled with the Story's title, link, parent
+Goal, Size, Metric and body. It never overwrites a plan.
+
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.
