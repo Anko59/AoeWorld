@@ -227,7 +227,10 @@ const ROWS: &[Row] = &[
     },
     Row {
         change: "harness ship (git, gh and JSON helpers that e2e, perf_comment and the unit leg use)",
-        paths: &["crates/harness/src/ship/git.rs"],
+        paths: &[
+            "crates/harness/src/ship/git.rs",
+            "crates/harness/src/ship/duel/output.rs",
+        ],
         jobs: ALL_NARROWED,
         unit: None,
         parts: &["checks", "unit"],

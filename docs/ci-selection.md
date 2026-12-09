@@ -33,7 +33,7 @@ The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push t
    that a protocol test includes runs the protocol's tests and their dependents.
 5. **Harness changes.** A module of `crates/harness/src` listed in the rules selects the jobs whose plumbing it holds
    (`perf*` selects `target-performance`, `e2e` selects `e2e`, `wasm_test` selects `browser`, `fuzz` and `sdk_python`
-   select `fuzz-smoke`, and `review`, `agents`, `planning`, the duel driver (`ship/duel`), `lanes`, the CLI wiring (`cli`, `main.rs`) and the like
+   select `fuzz-smoke`, and `review`, `agents`, `planning`, the duel driver (`ship/duel` except `output.rs`, whose JSON writer the e2e job uses), `lanes`, the CLI wiring (`cli`, `main.rs`) and the like
    select no job: they are agent commands no job runs, and the unit leg compiles and tests them). `ship` is not narrowed: its git,
    gh and JSON helpers serve `e2e`, `perf_comment` and the unit leg itself. Every other harness
    file selects everything, because the harness is the plumbing of every job.
