@@ -262,3 +262,9 @@ export TAKE_ISSUE
 .PHONY: take
 take: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take
+
+# Dry run of the roadmap's move onto the issue tree (docs/planning.md#migration): writes
+# .cache/planning/migration.md and creates nothing.
+.PHONY: roadmap-migrate
+roadmap-migrate: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' roadmap-migrate

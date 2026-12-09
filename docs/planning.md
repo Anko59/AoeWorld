@@ -84,6 +84,22 @@ closes the issue when the pull request merges and moves its status, and puts
 `Issue: #N` in the merge commit's trailers. A game change without an issue is
 not refused yet; that waits for the roadmap's move onto the tree.
 
+## Migration
+
+```sh
+make roadmap-migrate    # dry run: writes .cache/planning/migration.md, creates nothing
+```
+
+It reads `docs/roadmap/*.md` (but `rules.md`) and `docs/roadmap.md` and lists
+what the move onto the tree would open: candidate goals, one per area file
+(the owner names and merges them), and one story per open row or playtest item
+(PLANNED to Backlog, PARTIAL to Todo, IN FLIGHT to In progress with its
+branch), with its area, source (playtest or owner-ask), playtest milestone and
+the owner's words and evidence. Items no goal fits are listed for the
+orchestrator to place. It says what it leaves out (done and dropped rows, the
+standing rules, the merge journals) and what becomes of each label of today's
+open issues. Applying it comes later, on the owner's word.
+
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.

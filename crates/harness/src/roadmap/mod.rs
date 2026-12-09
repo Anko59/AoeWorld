@@ -2,7 +2,7 @@
 //! `docs/roadmap/*.md`. The first prints the open items in file order (the owner's priority order)
 //! with counts per status; the second fails when a DONE row names no pull request or names one
 //! that is not merged.
-mod table;
+pub(crate) mod table;
 
 #[cfg(test)]
 mod tests;
