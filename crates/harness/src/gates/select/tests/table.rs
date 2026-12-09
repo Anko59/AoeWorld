@@ -196,6 +196,27 @@ const ROWS: &[Row] = &[
         perf_smoke: false,
     },
     Row {
+        change: "harness planning, lanes and the CLI wiring (agent commands, no job runs them)",
+        paths: &[
+            "crates/harness/src/planning/roadmap.rs",
+            "crates/harness/src/lanes/mod.rs",
+            "crates/harness/src/cli/dispatch.rs",
+            "crates/harness/src/main.rs",
+        ],
+        jobs: &[],
+        unit: Some(&["aoe-harness"]),
+        parts: &["checks", "unit"],
+        perf_smoke: false,
+    },
+    Row {
+        change: "agent make targets and the lane rules",
+        paths: &["make/ship.mk", "make/help.mk", "gates/lanes.json"],
+        jobs: &[],
+        unit: Some(&["aoe-harness"]),
+        parts: &["light", "unit"],
+        perf_smoke: false,
+    },
+    Row {
         change: "harness review",
         paths: &["crates/harness/src/review/trusted.rs"],
         jobs: &[],

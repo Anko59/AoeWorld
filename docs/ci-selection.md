@@ -25,14 +25,16 @@ The daily full run (04:13 UTC, `schedule` in `ci.yml`) runs everything; a push t
    `baselines/**` runs `target-performance`; `ai/**` runs the static checks only; `qa/**` and `reports/**` are
    inputs some tests read; instruction files and skills are inputs of the harness tests; `.github/**`, `.config/**` (how nextest runs every test), `make/**`,
    `gates/**` (except `gates/movement-caps.json`, which only the architecture lint and its tests read, so it runs the
-   harness tests), `docker/**` (but the tool images), the Makefile and `.dockerignore` select everything; `deny.toml` runs the static checks that
+   harness tests, and `gates/lanes.json`, `make/ship.mk` and `make/help.mk`, the agents' lane rules and commands, which
+   run the harness tests too), `docker/**` (but the tool images), the Makefile and `.dockerignore` select everything; `deny.toml` runs the static checks that
    compile. Documentation, dependency files and inert workflows take a [track](#tracks).
 4. **A file some test reads runs that crate's tests.** A crate whose sources name the file (or the directory that
    holds it, alone or with a dynamic name) runs its unit tests, and nothing else: a golden under `browser/tests/wire`
    that a protocol test includes runs the protocol's tests and their dependents.
 5. **Harness changes.** A module of `crates/harness/src` listed in the rules selects the jobs whose plumbing it holds
    (`perf*` selects `target-performance`, `e2e` selects `e2e`, `wasm_test` selects `browser`, `fuzz` and `sdk_python`
-   select `fuzz-smoke`, and `review`, `agents`, `roadmap` and the like select no job). `ship` is not narrowed: its git,
+   select `fuzz-smoke`, and `review`, `agents`, `planning`, `lanes`, the CLI wiring (`cli`, `main.rs`) and the like
+   select no job: they are agent commands no job runs, and the unit leg compiles and tests them). `ship` is not narrowed: its git,
    gh and JSON helpers serve `e2e`, `perf_comment` and the unit leg itself. Every other harness
    file selects everything, because the harness is the plumbing of every job.
 6. **A path no rule covers selects everything.** A test checks every tracked path against the rules, so a new
