@@ -1,5 +1,9 @@
 //! Plans before code (docs/plans/README.md, #1544 step 4): `make plan
 //! STORY=N` opens the plan file of a Story from the template.
+pub(crate) mod check;
+pub(crate) mod gh;
+pub(crate) mod hold;
+pub(crate) mod review;
 pub(crate) mod story;
 pub(crate) mod template;
 #[cfg(test)]
