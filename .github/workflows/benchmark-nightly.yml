@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: dev, persist-credentials: false }
-      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .cache/benchmark/stages
@@ -61,7 +61,7 @@ jobs:
       - uses: ./.github/actions/docker-setup
       - { id: plan, run: make benchmark-nightly-plan }
       - id: stored
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           # The same paths as the save of `summary`: a cache entry is found only by its own paths.
           path: |
@@ -106,7 +106,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
-      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .cache/benchmark/stages
           key: benchmark-chain-${{ github.run_id }}-4
@@ -117,7 +117,7 @@ jobs:
         run: make benchmark-nightly-fetch BENCHMARK_NIGHTLY_FETCH_ARGS="--place ${{ needs.plan.outputs.place }} --package-hash ${{ needs.plan.outputs.package_hash }}"
         env: { GH_TOKEN: "${{ github.token }}" }
       - if: hashFiles('.cache/benchmark/stages/checkpoint.json') == ''
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .cache/benchmark/stages
@@ -137,7 +137,7 @@ jobs:
       - uses: ./.github/actions/docker-setup
       # The summary saves the entry only for a finished game: a night that ended on a checkpoint has none.
       - id: restore
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .cache/benchmark/stages
@@ -146,7 +146,7 @@ jobs:
       - if: steps.restore.outputs.cache-hit == 'true'
         run: make benchmark-spread
       - if: steps.restore.outputs.cache-hit == 'true'
-        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .cache/benchmark/stages
@@ -164,7 +164,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { ref: "${{ needs.plan.outputs.sha }}", persist-credentials: false }
       - uses: ./.github/actions/docker-setup
-      - uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             .cache/benchmark/stages
