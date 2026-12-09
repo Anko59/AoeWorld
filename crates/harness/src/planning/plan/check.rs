@@ -48,8 +48,18 @@ pub(crate) fn section(text: &str, name: &str) -> Option<String> {
     found.then(|| body.join("\n").trim().to_owned())
 }
 
-/// What is wrong with a plan before any reviewer reads it.
-pub(crate) fn check(text: &str) -> Vec<String> {
+/// The sections of an Experiment's plan (docs/plans/EXPERIMENT.md), in order.
+pub(crate) const EXPERIMENT_SECTIONS: [&str; 6] = [
+    "Question",
+    "Hypothesis and expected size",
+    "Method",
+    "Timebox",
+    "Stop rule",
+    "Decisions possible",
+];
+
+/// The checks every plan meets: length, placeholders, `sections` filled, dated Decisions.
+fn common(text: &str, sections: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
     let lines = text.lines().count();
     if lines > MAX_LINES {
@@ -58,7 +68,7 @@ pub(crate) fn check(text: &str) -> Vec<String> {
     if text.contains("{{") {
         problems.push("an unfilled {{placeholder}} is left".to_owned());
     }
-    for name in SECTIONS {
+    for name in sections {
         match section(text, name) {
             None => problems.push(format!("the section `## {name}` is missing")),
             Some(body) if body.is_empty() => {
@@ -67,6 +77,37 @@ pub(crate) fn check(text: &str) -> Vec<String> {
             Some(_) => {}
         }
     }
+    for line in without_comments(text).lines() {
+        if let Some(rest) = line
+            .strip_prefix("## Decision")
+            .filter(|r| r.is_empty() || r.starts_with(char::is_whitespace))
+        {
+            let dated = rest
+                .trim_start()
+                .split_once(": ")
+                .is_some_and(|(date, name)| !name.trim().is_empty() && is_date(date));
+            if !dated {
+                problems.push(format!("`{line}` is not `## Decision YYYY-MM-DD: <name>`"));
+            }
+        }
+    }
+    problems
+}
+
+/// What is wrong with an Experiment's plan: its sections, and a Timebox in hours.
+pub(crate) fn check_experiment(text: &str) -> Vec<String> {
+    let mut problems = common(text, &EXPERIMENT_SECTIONS);
+    if section(text, "Timebox")
+        .is_some_and(|t| !t.is_empty() && crate::planning::experiment::hours_in(&t).is_none())
+    {
+        problems.push("the Timebox names no number of hours".to_owned());
+    }
+    problems
+}
+
+/// What is wrong with a plan before any reviewer reads it.
+pub(crate) fn check(text: &str) -> Vec<String> {
+    let mut problems = common(text, &SECTIONS);
     if section(text, "Tasks").is_some_and(|t| t.contains("Task title (S)")) {
         problems.push("the Tasks still hold the template's example".to_owned());
     }
@@ -76,17 +117,6 @@ pub(crate) fn check(text: &str) -> Vec<String> {
             problems.push(format!(
                 "the Task `{title}` names no failing test: add `Test: <name and what it asserts>`"
             ));
-        }
-    }
-    for line in without_comments(text).lines() {
-        if let Some(rest) = line.strip_prefix("## Decision") {
-            let dated = rest
-                .trim_start()
-                .split_once(": ")
-                .is_some_and(|(date, name)| !name.trim().is_empty() && is_date(date));
-            if !dated {
-                problems.push(format!("`{line}` is not `## Decision YYYY-MM-DD: <name>`"));
-            }
         }
     }
     problems

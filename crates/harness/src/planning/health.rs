@@ -61,6 +61,45 @@ fn goal<'a>(issue: &'a Issue, by_number: &'a BTreeMap<u64, &'a Issue>) -> Option
     None
 }
 
+/// Experiments In progress for longer than their Timebox: the report is overdue.
+fn overdue_experiments(issues: &[Issue], now: i64) -> Vec<String> {
+    issues
+        .iter()
+        .filter(|i| i.kind == "Experiment" && i.status == "In progress")
+        .filter_map(|i| {
+            let hours = i.timebox_hours?;
+            let spent = (now - epoch_seconds(&i.taken_at)?).div_euclid(3_600);
+            (spent > i64::try_from(hours).unwrap_or(i64::MAX)).then(|| {
+                line(i, &format!(" (Timebox {hours} h, taken {spent} h ago, no report: make report ISSUE={})", i.number))
+            })
+        })
+        .collect()
+}
+
+/// Adopted experiments whose Story or Task is still Todo or Backlog after [`QUIET_DAYS`] days.
+fn idle_adoptions(issues: &[Issue], now: i64) -> Vec<String> {
+    issues
+        .iter()
+        .filter(|i| matches!(i.kind.as_str(), "Story" | "Task"))
+        .filter(|i| matches!(i.status.as_str(), "Todo" | "Backlog" | ""))
+        .filter_map(|i| {
+            let n = i.from_experiment?;
+            let days = quiet(&i.created, now)?;
+            Some(line(
+                i,
+                &format!(
+                    " ({}, adopted from experiment #{n}, filed {days} days ago)",
+                    if i.status.is_empty() {
+                        "no status"
+                    } else {
+                        &i.status
+                    }
+                ),
+            ))
+        })
+        .collect()
+}
+
 /// The body of the health issue for `issues`, read at `now` (Unix seconds).
 pub(crate) fn render(issues: &[Issue], now: i64) -> String {
     let by_number: BTreeMap<u64, &Issue> = issues.iter().map(|i| (i.number, i)).collect();
@@ -111,6 +150,8 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
             ))
         })
         .collect();
+    let overdue = overdue_experiments(issues, now);
+    let adopted = idle_adoptions(issues, now);
     let mut counts: BTreeMap<u64, [u64; 5]> = BTreeMap::new();
     for issue in issues.iter().filter(ours).filter(|i| i.kind != "Goal") {
         if let Some(goal) = goal(issue, &by_number) {
@@ -152,6 +193,11 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
         list(
             &format!("Taken or In progress work with no branch or pull request activity in {QUIET_DAYS} days"),
             taken,
+        ),
+        list("Experiments In progress past their Timebox, with no report", overdue),
+        list(
+            &format!("Adopted experiments whose Story or Task is still Todo or Backlog after {QUIET_DAYS} days"),
+            adopted,
         ),
         table,
     ]

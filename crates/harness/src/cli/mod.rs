@@ -108,6 +108,10 @@ enum Command {
     PlanningSetup,
     /// Start issue TAKE_ISSUE: assign it to the caller, set it In progress, print its branch (docs/planning.md#take).
     Take,
+    /// Start Experiment EXPERIMENT_ISSUE: assign it, set it In progress, switch to its `exp/N-slug` branch (docs/planning.md#experiments).
+    Experiment,
+    /// Report Experiment EXPERIMENT_ISSUE from REPORT with DECISION: tag `exp/N`, comment, close, file the follow-up (docs/planning.md#experiments).
+    Report,
     /// Write the plan of Story PLAN_STORY into its issue body from the template (docs/plans/README.md).
     Plan,
     /// Review the plan in the body of Story PLAN_STORY with three lenses and post the verdict on it (docs/plans/README.md).

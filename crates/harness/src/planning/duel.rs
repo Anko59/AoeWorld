@@ -28,6 +28,11 @@ pub(crate) fn refusal(issue: &Issue, issues: &[Issue]) -> Option<String> {
     let number = issue.number;
     match issue.kind.as_str() {
         "Goal" => return Some(format!("#{number} is a Goal: duel one of its Tasks")),
+        "Experiment" => {
+            return Some(format!(
+                "#{number} is an Experiment: it has no duel, make experiment ISSUE={number}"
+            ));
+        }
         "Story" if issue.children.0 > 0 => {
             return Some(format!("#{number} is a Story with Tasks: duel one of them"));
         }
@@ -224,6 +229,23 @@ pub(crate) fn ship_notes(
     options: &crate::ship::Options,
     branch: &str,
 ) -> Result<Vec<String>> {
+    // An adopted experiment ships without a duel when its branch brings a test file.
+    let adopted = std::env::var("SHIP_NO_DUEL")
+        .ok()
+        .and_then(|reason| super::experiment::guard::named(&reason));
+    if let Some(n) = adopted {
+        let (_, merge_base) = crate::ship::git::base(root, &options.base, false)?;
+        let paths = crate::ship::git::git(
+            root,
+            &["diff", "--name-only", &format!("{merge_base}..HEAD")],
+        )?;
+        let paths: Vec<String> = paths.lines().map(str::to_owned).collect();
+        let tests = super::experiment::guard::require_test(n, &paths)?;
+        return Ok(vec![format!(
+            "No duel (SHIP_NO_DUEL): adopted from experiment #{n}; test files: {}",
+            tests.join(", ")
+        )]);
+    }
     match options.contributor.as_ref().and_then(|c| c.issue) {
         Some(issue) => ship_check(root, (issue, branch), &options.base),
         None => Ok(Vec::new()),

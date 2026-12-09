@@ -388,10 +388,15 @@ impl Target {
 }
 
 pub(super) fn issue(root: &Path) -> Result<()> {
-    issue_with_input(root, std::io::stdin().lock())
+    issue_numbered(root, std::io::stdin().lock()).map(|_| ())
 }
 
+#[cfg(test)]
 pub(super) fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
+    issue_numbered(root, input).map(|_| ())
+}
+
+pub(super) fn issue_numbered<R: Read>(root: &Path, input: R) -> Result<Option<u64>> {
     if !crate::agents::issue_commands_allowed() {
         return Err(
             "make issue is available only to the main session, testers and implementers".into(),
@@ -430,7 +435,10 @@ pub(super) fn issue_with_input<R: Read>(root: &Path, input: R) -> Result<()> {
     if let Some(placed) = placed {
         println!("issue: {placed}");
     }
-    Ok(())
+    let url = outcome.strip_prefix("opened ");
+    Ok(url
+        .or_else(|| outcome.strip_prefix("already open, commented on "))
+        .and_then(crate::planning::link::number_of))
 }
 
 pub(super) fn next(root: &Path) -> Result<()> {
@@ -448,7 +456,7 @@ pub(super) fn next(root: &Path) -> Result<()> {
         Some(issue) => println!(
             "{}\nduel: {}",
             crate::planning::next::describe(issue, &issues),
-            crate::planning::duel::hint(issue.number)
+            crate::planning::next::hint(issue)
         ),
         None => println!("no open issue is ready"),
     }

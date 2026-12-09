@@ -14,9 +14,9 @@ pub(crate) mod git;
 mod github;
 mod issues;
 
-/// Files a `make issue` document (the planning commands build their own).
-pub(crate) fn file_issue(root: &Path, document: &str) -> Result<()> {
-    issues::issue_with_input(root, document.as_bytes())
+/// Files a `make issue` document (the planning commands build their own); the number of the issue opened or found.
+pub(crate) fn file_issue(root: &Path, document: &str) -> Result<Option<u64>> {
+    issues::issue_numbered(root, document.as_bytes())
 }
 mod levels;
 pub(crate) mod lock;

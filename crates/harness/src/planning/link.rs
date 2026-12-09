@@ -1,5 +1,5 @@
 //! Placing an issue in the planning tree (docs/planning.md#filing): `make
-//! issue` takes two more optional header lines, `type: Task|Bug|Story|Goal`
+//! issue` takes two more optional header lines, `type: Task|Bug|Story|Goal|Experiment`
 //! and `parent: #N`, and after the issue is opened sets its type and makes it
 //! a sub-issue of N, with one query for the ids and one mutation each.
 use serde_json::{Value, json};
@@ -34,7 +34,7 @@ const FIELD_LINES: [(&str, &str); 3] = [
 ];
 
 /// The types an agent may give an issue.
-pub(crate) const KINDS: [&str; 4] = ["Goal", "Story", "Task", "Bug"];
+pub(crate) const KINDS: [&str; 5] = ["Goal", "Story", "Task", "Bug", "Experiment"];
 
 /// Takes the `type:` and `parent:` lines out of the header of a `make issue`
 /// document (before its blank line) and returns the rest unchanged.
@@ -242,8 +242,8 @@ pub(crate) fn status_id(ids: &Value, name: &str) -> Result<Value> {
         .ok_or(format!("the repository has no status {name}"))
 }
 
-/// A Task or Bug (or an issue with no type) may hang under a Story or Goal, a
-/// Story only under a Goal, a Goal under nothing: the tree keeps its shape.
+/// A Task, Bug or Experiment (or an issue with no type) may hang under a Story
+/// or Goal, a Story only under a Goal, a Goal under nothing: the tree keeps its shape.
 pub(crate) fn allowed_under(kind: Option<&str>, parent_kind: &str) -> Result<()> {
     let allowed: &[&str] = match kind {
         Some("Goal") => &[],

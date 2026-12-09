@@ -20,6 +20,18 @@ use std::path::Path;
 
 /// The lenses, in report order; each is `gates/review/lenses/<name>.md`.
 pub(crate) const LENSES: [&str; 3] = ["player-experience", "maintainability", "performance-scale"];
+/// The one lens of an Experiment's plan (docs/planning.md#experiments): performance and method.
+pub(crate) const EXPERIMENT_LENSES: [&str; 1] = ["performance-method"];
+
+/// The lenses that read a plan: three for a Story's, one for an Experiment's.
+pub(crate) fn lenses(experiment: bool) -> &'static [&'static str] {
+    if experiment {
+        &EXPERIMENT_LENSES
+    } else {
+        &LENSES
+    }
+}
+
 /// The grade every lens must reach: higher than a code review's 7.
 pub(crate) const PASS_GRADE: u8 = 8;
 
@@ -29,6 +41,8 @@ pub(crate) struct Subject {
     pub(crate) plan: String,
     /// The Story's title and body.
     pub(crate) story: String,
+    /// The plan is an Experiment's: one lens reads it.
+    pub(crate) experiment: bool,
 }
 
 /// One lens's grade: as written, and as capped by its own findings.
@@ -48,12 +62,14 @@ pub(crate) struct Verdict {
     pub(crate) failures: Vec<String>,
     pub(crate) runtime: String,
     pub(crate) model: String,
+    /// The plan was an Experiment's (one lens).
+    pub(crate) experiment: bool,
 }
 
 impl Verdict {
     pub(crate) fn passes(&self) -> bool {
         self.failures.is_empty()
-            && self.lenses.len() == LENSES.len()
+            && self.lenses.len() == lenses(self.experiment).len()
             && self.lenses.iter().all(|l| l.grade >= PASS_GRADE)
             && !self.findings.iter().any(protocol::blocking)
     }
@@ -98,7 +114,7 @@ impl Verdict {
                     "- **{}** `{:?}` ({}) {} — {}\n  - trigger: {}\n  - expected vs actual: {}\n  - votes: {}\n",
                     f.id,
                     r.severity,
-                    LENSES.get(f.reporter).copied().unwrap_or("?"),
+                    lenses(self.experiment).get(f.reporter).copied().unwrap_or("?"),
                     r.file,
                     r.claim,
                     r.trigger,
@@ -142,9 +158,13 @@ fn readable(text: &str) -> std::result::Result<(), String> {
 
 /// Round 1 (blind), then round 2 (votes), then the grades, through `ask`.
 pub(crate) fn run(root: &Path, subject: &Subject, ask: &dyn Ask) -> Result<Verdict> {
-    let mut verdict = Verdict::default();
-    let mut written: Vec<Option<(u8, String)>> = vec![None; LENSES.len()];
-    let prompts = LENSES
+    let names = lenses(subject.experiment);
+    let mut verdict = Verdict {
+        experiment: subject.experiment,
+        ..Verdict::default()
+    };
+    let mut written: Vec<Option<(u8, String)>> = vec![None; names.len()];
+    let prompts = names
         .iter()
         .map(|lens| prompt::first(root, lens, subject))
         .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -156,14 +176,14 @@ pub(crate) fn run(root: &Path, subject: &Subject, ask: &dyn Ask) -> Result<Verdi
             }
             Err(error) => verdict
                 .failures
-                .push(format!("round 1, {}: {error}", LENSES[i])),
+                .push(format!("round 1, {}: {error}", names[i])),
         }
     }
     cluster::merge(&mut verdict.findings);
     for finding in &mut verdict.findings {
-        finding.status = protocol::status(finding, LENSES.len());
+        finding.status = protocol::status(finding, names.len());
     }
-    let asked: Vec<usize> = (0..LENSES.len())
+    let asked: Vec<usize> = (0..names.len())
         .filter(|i| written[*i].is_some() && crate::review::prompt::has_work(&verdict.findings, *i))
         .collect();
     if !asked.is_empty() {
@@ -175,7 +195,7 @@ pub(crate) fn run(root: &Path, subject: &Subject, ask: &dyn Ask) -> Result<Verdi
                 .iter()
                 .filter(|f| !f.reported_by(i))
                 .collect();
-            prompts.push(prompt::cross(root, LENSES[i], subject, &others)?);
+            prompts.push(prompt::cross(root, names[i], subject, &others)?);
             shown.push(others.iter().map(|f| f.id.clone()).collect::<Vec<_>>());
         }
         for ((i, ids), answer) in
@@ -195,7 +215,7 @@ pub(crate) fn run(root: &Path, subject: &Subject, ask: &dyn Ask) -> Result<Verdi
                     if !missing.is_empty() {
                         verdict.failures.push(format!(
                             "round 2, {}: no vote on {}",
-                            LENSES[i],
+                            names[i],
                             missing.join(", ")
                         ));
                     }
@@ -216,14 +236,14 @@ pub(crate) fn run(root: &Path, subject: &Subject, ask: &dyn Ask) -> Result<Verdi
                 }
                 Err(error) => verdict
                     .failures
-                    .push(format!("round 2, {}: {error}", LENSES[i])),
+                    .push(format!("round 2, {}: {error}", names[i])),
             }
         }
         for finding in &mut verdict.findings {
-            finding.status = protocol::status(finding, LENSES.len());
+            finding.status = protocol::status(finding, names.len());
         }
     }
-    for (i, name) in LENSES.iter().enumerate() {
+    for (i, name) in names.iter().enumerate() {
         let (grade, summary) = written[i]
             .clone()
             .unwrap_or((1, "No usable answer; the review is incomplete.".to_owned()));

@@ -270,6 +270,16 @@ export TAKE_ISSUE
 take: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take
 
+# Start an Experiment (docs/planning.md#experiments): make experiment ISSUE=<n> assigns it, sets it In progress
+# and switches to exp/<n>-<slug>, a branch that never ships. make report ISSUE=<n> REPORT=<file>
+# DECISION=adopt|reject|inconclusive [DECISION_TYPE=Story|Task] tags exp/<n>, comments the report, closes the
+# Experiment and files what the decision asks. ISSUE reaches the harness as EXPERIMENT_ISSUE.
+override EXPERIMENT_ISSUE := $(or $(ISSUE),$(EXPERIMENT_ISSUE))
+export EXPERIMENT_ISSUE REPORT DECISION DECISION_TYPE
+.PHONY: experiment report
+experiment report: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' $@
+
 # The plan of a Story lives in its issue body (docs/plans/README.md): make plan STORY=<n> writes the
 # template filled with the Story's words there; PLAN_FILE=<path> puts an agent-written plan instead,
 # PLAN_REPLACE=1 over an existing one. STORY reaches the harness as PLAN_STORY.

@@ -1,7 +1,8 @@
 //! `make roadmap` (docs/planning.md#roadmap): the roadmap read from the issue
 //! tree, not from git. One line per Goal with its measure and story counts by
-//! status, then its open stories, most advanced first. It reads the tree once
-//! (the ten-minute cache) and writes nothing.
+//! status, then its open stories, most advanced first, and its Experiments
+//! marked `[experiment]`. It reads the tree once (the ten-minute cache) and
+//! writes nothing.
 use super::next::priority;
 use super::tree::{self, Issue};
 use std::{collections::BTreeMap, fmt::Write, path::Path};
@@ -22,6 +23,19 @@ fn status(issue: &Issue) -> &str {
     } else {
         &issue.status
     }
+}
+
+/// The Goal an issue hangs under, directly or through a Story.
+fn under(issue: &Issue, goal: u64, issues: &[Issue]) -> bool {
+    let mut at = issue.parent;
+    for _ in 0..4 {
+        match at {
+            Some(n) if n == goal => return true,
+            Some(n) => at = issues.iter().find(|i| i.number == n).and_then(|i| i.parent),
+            None => return false,
+        }
+    }
+    false
 }
 
 /// The report: goals by priority then number, their open stories, then a
@@ -74,6 +88,20 @@ pub(crate) fn report(issues: &[Issue]) -> String {
                     format!(" ({area})")
                 },
                 children
+            );
+        }
+        let mut experiments: Vec<&Issue> = issues
+            .iter()
+            .filter(|i| i.kind == "Experiment" && under(i, goal.number, issues))
+            .collect();
+        experiments.sort_by_key(|e| (order(&e.status), priority(e), e.number));
+        for experiment in experiments {
+            let _ = writeln!(
+                out,
+                "   #{} {:<11} [experiment] {}",
+                experiment.number,
+                status(experiment),
+                experiment.title
             );
         }
         out.push('\n');

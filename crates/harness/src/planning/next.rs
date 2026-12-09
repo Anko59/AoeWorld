@@ -1,5 +1,5 @@
 //! `make next` on the planning tree (docs/planning.md#next): the ready work,
-//! best first. Ready is an open Task or Bug (or an issue with no type yet)
+//! best first. Ready is an open Task, Bug or Experiment (or an issue with no type yet)
 //! that no open issue blocks, that has no `blocked` label and that nobody has
 //! taken (status In progress or In review, or an assignee). Order: work under
 //! a story in progress first, then the Priority field (P0 to P3; the
@@ -33,12 +33,21 @@ pub(crate) fn priority(issue: &Issue) -> u8 {
 /// Whether `issue` is work someone can start now.
 pub(crate) fn ready(issue: &Issue) -> bool {
     // The gardener's report is no work (`health::TITLE`).
-    matches!(issue.kind.as_str(), "" | "Task" | "Bug")
+    matches!(issue.kind.as_str(), "" | "Task" | "Bug" | "Experiment")
         && issue.title != super::health::TITLE
         && issue.blocked_by.is_empty()
         && !issue.labels.iter().any(|l| l == "blocked")
         && !matches!(issue.status.as_str(), "In progress" | "In review" | "Done")
         && issue.assignees.is_empty()
+}
+
+/// The command that starts `issue`: the duel of a Task, `make experiment` for an Experiment.
+pub(crate) fn hint(issue: &Issue) -> String {
+    if issue.kind == "Experiment" {
+        format!("make experiment ISSUE={}", issue.number)
+    } else {
+        super::duel::hint(issue.number)
+    }
 }
 
 /// The ready issues, best first.

@@ -1,6 +1,7 @@
 mod commands;
 mod drift;
 mod duel;
+mod experiment;
 mod health;
 mod roadmap;
 mod story;
@@ -126,8 +127,8 @@ fn existing() -> Value {
 #[test]
 fn setup_creates_only_what_is_missing_and_reports_missing_options() {
     let (calls, said) = setup::plan(&existing()).unwrap();
-    // Goal and Story, then Priority, Area, Source and Metric; Size exists.
-    assert_eq!(calls.len(), 6);
+    // Goal, Story and Experiment, then Priority, Area, Source and Metric; Size exists.
+    assert_eq!(calls.len(), 7);
     assert!(calls[0].0.contains("createIssueType") && calls[0].1["name"] == "Goal");
     assert_eq!(calls[0].1["ownerId"], "OWNER");
     let metric = calls.iter().find(|c| c.1["name"] == "Metric").unwrap();
@@ -161,7 +162,7 @@ fn setup_without_apply_changes_nothing_and_with_apply_runs_each_creation_once() 
     setup::run(&graphql, "o", "r", false).unwrap();
     assert_eq!(*calls.borrow(), 0);
     setup::run(&graphql, "o", "r", true).unwrap();
-    assert_eq!(*calls.borrow(), 6);
+    assert_eq!(*calls.borrow(), 7);
     let no_owner = |_: &str, _: &Value| -> setup::Result<Value> { Ok(json!({"data": {}})) };
     assert!(setup::run(&no_owner, "o", "r", false).is_err());
 }

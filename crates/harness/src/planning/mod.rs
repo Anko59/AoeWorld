@@ -6,8 +6,10 @@
 //! issue` places a new issue in the tree ([`link`]); `make take` starts one
 //! ([`take`]); `make story` files a story under a goal ([`story`]); `make
 //! roadmap-health` is the nightly gardener ([`health`]); `make plan` opens
-//! the plan of a Story ([`plan`]).
+//! the plan of a Story ([`plan`]); `make experiment` and `make report` run
+//! Experiments ([`experiment`]).
 pub(crate) mod duel;
+pub(crate) mod experiment;
 pub(crate) mod health;
 pub(crate) mod link;
 pub(crate) mod next;
