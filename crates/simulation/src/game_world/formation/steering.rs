@@ -4,6 +4,7 @@ use super::packing::block_heading;
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
+mod doze;
 mod group_ride;
 mod parking;
 mod ride;
@@ -23,9 +24,14 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
         scratch: &mut crate::game_world::movement_step::Scratch,
     ) {
+        self.wake_due_groups();
         if self.formations.active.is_empty() {
             return;
         }
+        self.agenda.visit(
+            crate::game_world::agenda::Phase::Group,
+            self.formations.active.len(),
+        );
         let mut movers = Vec::new();
         let leaders;
         {
@@ -34,14 +40,17 @@ impl GameWorld {
                 .as_ref()
                 .and_then(|p| p.movement_span("group_prepare"));
             // Parked groups leave the active map before any group or member
-            // movement work. Riders are placed only on their next due turn.
+            // movement work. Riders are placed only on their due turn, and
+            // doze until the next; so do the groups that sit out (`doze.rs`).
             let mut riding = self.groups_that_ride(changed);
+            self.place_riding_groups(&mut riding, changed);
+            self.doze_riders(&riding);
+            let (resting, steering) = self.groups_that_sit_out();
+            self.doze_resting(&resting);
             if self.formations.active.is_empty() {
                 return;
             }
-            self.place_riding_groups(&mut riding, changed);
             leaders = self.formations.active.keys().copied().collect::<Vec<_>>();
-            let (resting, indices, steering) = self.groups_that_sit_out(&riding);
             let mut groups = std::mem::take(&mut self.formations.active);
             let mut steering = steering.into_iter().peekable();
             let mut jobs = groups
@@ -63,7 +72,6 @@ impl GameWorld {
                 );
             }
             self.formations.active = groups;
-            self.bank_resting_groups(resting, &indices);
         }
         self.park_unseen_members(&mut movers);
         scratch.group_phase = true;

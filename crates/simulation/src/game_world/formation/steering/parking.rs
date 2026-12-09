@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 mod index;
 pub(crate) use index::Formations;
-pub(super) use index::Watch;
+pub(super) use index::{Doze, Watch};
 
 /// The same contact margin the ride eligibility uses. Subscribe around every
 /// member because a long file can reach well beyond the carrier's chunk.
@@ -106,8 +106,12 @@ impl GameWorld {
     }
 
     pub(crate) fn wake_parked_formation(&mut self, leader: EntityId) {
+        let doze = self.formations.dozing(&leader);
         if self.formations.wake(leader) {
             self.active_movers.insert(leader);
+        }
+        if let Some(doze) = doze {
+            self.end_doze(leader, doze);
         }
     }
 

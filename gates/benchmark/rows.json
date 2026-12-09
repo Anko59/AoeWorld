@@ -67,6 +67,7 @@
   {"path": "planning.failed_search_work_by_kind.ship", "label": "search nodes on failed routes: ships", "kind": "effect", "better": "neither"},
   {"path": "formations_parked", "label": "unseen formations parked", "kind": "effect", "better": "neither"},
   {"path": "movers_visited", "label": "movers the movement phase visited", "kind": "effect", "better": "neither"},
+  {"path": "groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"},
   {"path": "held_battles", "label": "unwatched fights held as battles", "kind": "effect", "better": "neither"},
   {"path": "held_group_clashes", "label": "unwatched army groups held at a clash", "kind": "effect", "better": "neither"},
   {"path": "terrain_compositions", "label": "terrain answers composed from the map generator (land points and base tiles the snapshot does not hold)", "kind": "effect", "better": "neither"},

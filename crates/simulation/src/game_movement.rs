@@ -69,7 +69,7 @@ impl GameWorld {
             let _span = probe.as_ref().and_then(|p| p.movement_span("propose"));
             self.propose_steps_into(&movers, start, &mut scratch);
         }
-        self.prepare_anchor_paces(&mut scratch.paces);
+        self.prepare_anchor_paces(&movers, &mut scratch.paces);
         let probe = self.planning_probe.clone();
         let apply_span = probe.as_ref().and_then(|p| p.movement_span("apply_loop"));
         for turn in 0..mover_count {
