@@ -163,8 +163,8 @@ fn a_flaky_test_has_one_open_issue_whatever_its_project_title_or_night() {
         existing(&open, "Flaky e2e test: x", Some("other::test")),
         None
     );
-    // A report opened before the marker existed is found by its exact title.
-    assert_eq!(existing(&open, "other", Some("other::test")), Some(0));
+    // No marker, no match: a title alone finds nothing.
+    assert_eq!(existing(&open, "other", Some("other::test")), None);
 }
 
 #[test]

@@ -96,7 +96,7 @@ the `quarantine` lane. `make ship` checks, with no model (`lanes/quarantine.rs`)
 - the list at the head is one the quarantine gate accepts (a known gate, a
   reason, an issue, at most 14 days old, no duplicate);
 - every entry it adds or changes (any field: date, issue, reason) names an open flaky-test report: an issue whose body has
-  the `<!-- flaky: ... -->` marker (or the older label `area:e2e`).
+  the `<!-- flaky: ... -->` marker.
 
 Ending a quarantine (removing entries) always holds. When the rule holds it
 answers the review as the revert lane's does (a report never stored, its

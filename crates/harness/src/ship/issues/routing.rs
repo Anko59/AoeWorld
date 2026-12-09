@@ -86,15 +86,9 @@ impl Config {
 /// else the one with the same title fingerprint.
 pub(super) fn existing(issues: &[Issue], title: &str, key: Option<&str>) -> Option<usize> {
     match key {
-        // An older report has no marker: its exact title finds it.
         Some(key) => issues
             .iter()
-            .position(|i| i.flaky.as_deref() == Some(key) && i.has_label(AGENT_LABEL))
-            .or_else(|| {
-                issues
-                    .iter()
-                    .position(|i| i.flaky.is_none() && i.title == title && i.has_label(AGENT_LABEL))
-            }),
+            .position(|i| i.flaky.as_deref() == Some(key) && i.has_label(AGENT_LABEL)),
         None => duplicate_index(issues, title),
     }
 }
