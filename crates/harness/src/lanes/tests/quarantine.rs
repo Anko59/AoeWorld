@@ -128,3 +128,17 @@ fn ending_a_quarantine_holds_without_reading_any_issue() {
         "{checked}"
     );
 }
+
+#[test]
+fn a_report_marked_flaky_in_its_body_counts_without_the_old_label() {
+    let (dir, base) = repo(
+        &json!([]),
+        &json!([entry("tests/e2e/a.spec.ts:12", "#1200", &today())]),
+    );
+    let marked = |args: &[&str]| {
+        assert_eq!(&args[..2], ["issue", "view"]);
+        Ok(json!({"state": "OPEN", "labels": [], "body": "x\n\n<!-- flaky: a.spec > t -->"}))
+    };
+    assert!(quarantine::check(dir.path(), &marked, &base).is_ok());
+    assert!(quarantine::check(dir.path(), &issue("OPEN", "bug"), &base).is_err());
+}

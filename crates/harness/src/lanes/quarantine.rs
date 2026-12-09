@@ -10,8 +10,10 @@ pub(crate) type Result<T> = std::result::Result<T, String>;
 
 const FILE: &str = "gates/flaky.json";
 
-/// The label every flaky-test report carries (`make ship`'s flaky filing).
+/// The label the older flaky-test reports carry; a report now opens as a Bug in the planning
+/// tree with the marker `<!-- flaky: ... -->` in its body (`ship/issues/flaky.rs`).
 pub(crate) const FLAKY_LABEL: &str = "area:e2e";
+const FLAKY_MARKER: &str = "<!-- flaky: ";
 
 /// The entries of a quarantine list, each as written.
 pub(crate) fn entries(text: &str) -> Result<Vec<Value>> {
@@ -49,14 +51,19 @@ pub(crate) fn check(root: &Path, api: &Api, merge_base: &str) -> Result<String> 
     for entry in &added {
         let (test, issue) = (field(entry, "test"), field(entry, "issue"));
         let number = issue.trim_start_matches('#');
-        let found = api(&["issue", "view", number, "--json", "state,labels"])?;
+        let found = api(&["issue", "view", number, "--json", "state,labels,body"])?;
         let open = found.get("state").and_then(Value::as_str) == Some("OPEN");
-        let flaky = found
-            .get("labels")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .any(|l| l.get("name").and_then(Value::as_str) == Some(FLAKY_LABEL));
+        let marked = found
+            .get("body")
+            .and_then(Value::as_str)
+            .is_some_and(|body| body.contains(FLAKY_MARKER));
+        let flaky = marked
+            || found
+                .get("labels")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .any(|l| l.get("name").and_then(Value::as_str) == Some(FLAKY_LABEL));
         if !open || !flaky {
             return Err(format!(
                 "{test} names {issue}, which is not an open {FLAKY_LABEL} issue"
