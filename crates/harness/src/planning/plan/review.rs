@@ -17,6 +17,12 @@ pub(crate) type Result<T> = std::result::Result<T, String>;
 pub(crate) fn prepare(path: &str, text: &str, story: &story::Story) -> Result<u64> {
     let number = check::story_of(path)
         .ok_or(format!("{path}: the name must be <story number>-<slug>.md"))?;
+    if !path.starts_with("docs/plans/")
+        || path.contains("..")
+        || path["docs/plans/".len()..].contains('/')
+    {
+        return Err(format!("{path}: a plan is a file directly in docs/plans/"));
+    }
     if story.issue.number != number {
         return Err(format!(
             "{path} is the plan of #{number}, not #{}",
@@ -49,6 +55,7 @@ pub(crate) fn publish(
     path: &str,
     text: &str,
     verdict: &Verdict,
+    has_label: bool,
 ) -> Result<()> {
     let pass = verdict.passes();
     let fingerprint = &blake3::hash(text.as_bytes()).to_hex()[..16];
@@ -64,17 +71,20 @@ pub(crate) fn publish(
     if pass {
         gh::add_label(gh, number, hold::PASSED, "0E8A16")?;
     } else {
-        // A plan edited into a failing one no longer stands.
-        let _ = gh(
-            &[
-                "issue",
-                "edit",
-                &number.to_string(),
-                "--remove-label",
-                hold::PASSED,
-            ],
-            None,
-        );
+        // A plan edited into a failing one no longer stands. A failed call is
+        // an error: the Tasks must not stay ready unnoticed.
+        if has_label {
+            gh(
+                &[
+                    "issue",
+                    "edit",
+                    &number.to_string(),
+                    "--remove-label",
+                    hold::PASSED,
+                ],
+                None,
+            )?;
+        }
     }
     Ok(())
 }
@@ -114,7 +124,8 @@ pub(crate) fn command(root: &Path) -> Result<()> {
         crate::review::plans::review(root, runtime, &subject).map_err(|e| e.to_string())?;
     println!("{}", verdict.markdown(&path));
     let gh = gh::real(root)?;
-    publish(&gh, number, &path, &text, &verdict)?;
+    let labelled = story.issue.labels.iter().any(|l| l == hold::PASSED);
+    publish(&gh, number, &path, &text, &verdict, labelled)?;
     if verdict.passes() {
         println!("make plan-review: passed; #{number}'s Tasks are ready");
         Ok(())

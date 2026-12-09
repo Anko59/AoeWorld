@@ -218,6 +218,7 @@ fn a_pass_comments_then_labels_and_a_fail_only_comments() {
         "docs/plans/7-x.md",
         "plan",
         &verdict([9, 9, 8], &[]),
+        false,
     )
     .unwrap();
     let seen = calls.borrow().clone();
@@ -241,6 +242,7 @@ fn a_pass_comments_then_labels_and_a_fail_only_comments() {
         "docs/plans/7-x.md",
         "plan",
         &verdict([9, 7, 9], &[]),
+        true,
     )
     .unwrap();
     let seen = calls.borrow().clone();
@@ -299,4 +301,52 @@ fn a_review_starts_only_for_a_ready_plan_of_a_live_story() {
             .contains("not ready")
     );
     assert!(review::prepare("README.md", ok, &story(7, "Story", &[])).is_err());
+    for bad in [
+        "/tmp/7-x.md",
+        "docs/plans/../7-x.md",
+        "docs/plans/a/7-x.md",
+        "docs/7-x.md",
+    ] {
+        assert!(
+            review::prepare(bad, ok, &story(7, "Story", &[]))
+                .unwrap_err()
+                .contains("directly in docs/plans"),
+            "{bad}"
+        );
+    }
+    // A failing re-review of a Story with no label has nothing to remove.
+    let calls = RefCell::new(0);
+    let gh = |_: &[&str], _: Option<&str>| {
+        *calls.borrow_mut() += 1;
+        Ok(String::new())
+    };
+    review::publish(
+        &gh,
+        7,
+        "docs/plans/7-x.md",
+        "p",
+        &verdict([9, 7, 9], &[]),
+        false,
+    )
+    .unwrap();
+    assert_eq!(*calls.borrow(), 1);
+    // A failed removal is an error: the Tasks must not stay ready unnoticed.
+    let fail = |a: &[&str], _: Option<&str>| {
+        if a.contains(&"--remove-label") {
+            Err("boom".to_owned())
+        } else {
+            Ok(String::new())
+        }
+    };
+    assert!(
+        review::publish(
+            &fail,
+            7,
+            "docs/plans/7-x.md",
+            "p",
+            &verdict([9, 7, 9], &[]),
+            true
+        )
+        .is_err()
+    );
 }
