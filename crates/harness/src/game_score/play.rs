@@ -229,7 +229,7 @@ async fn play(
     game.look(|world| {
         start_tick = world.tick().0;
         recorder.start(world);
-        digests.push(measure::digest(world, hash_every == 1));
+        digests.push(replay_digest(world, hash_every, plan.ticks));
     })
     .await;
     let mut tick_time = Duration::ZERO;
@@ -283,7 +283,7 @@ async fn play(
                 if sample {
                     recorder.sample(world, counter_attacks);
                 }
-                hash.then(|| measure::digest(world, hash_every == 1))
+                hash.then(|| replay_digest(world, hash_every, plan.ticks - n))
             })
             .await;
         digests.extend(digest);
@@ -349,6 +349,17 @@ async fn play(
         order_log_hash,
         order_log_file,
     }))
+}
+
+fn replay_digest(world: &GameWorld, hash_every: u64, ticks_left: u64) -> measure::Digest {
+    let mut digest = measure::digest(world, hash_every == 1);
+    // At the normal ten-tick sample spacing, this covers the whole gap
+    // preceding the suspect tick while bounding the diagnostic output.
+    if hash_every == 1 && ticks_left <= 16 {
+        digest.unit_checkpoints = world.unit_hash_checkpoints();
+        digest.route_details = world.unit_route_diagnostics();
+    }
+    digest
 }
 
 /// The position of the longest tick, counting from 1; 0 for no tick.

@@ -13,6 +13,8 @@ pub(super) fn digest(tick: u64, hash: &str, units: u64) -> Digest {
         units,
         buildings: 5,
         checkpoints: Vec::new(),
+        unit_checkpoints: Vec::new(),
+        route_details: Vec::new(),
     }
 }
 
@@ -115,6 +117,56 @@ fn the_world_hash_diagnosis_names_the_first_changed_subsystem() {
     let difference = judge::first_difference(&base, &other).unwrap();
     assert_eq!(difference.tick, 10);
     assert!(difference.what.contains("first changed section: combat"));
+}
+
+#[test]
+fn the_world_hash_diagnosis_names_the_first_changed_unit_and_field() {
+    let parse = |hash, planner| {
+        serde_json::from_value::<Digest>(serde_json::json!({
+            "tick": 10,
+            "hash": hash,
+            "units": 40,
+            "buildings": 60,
+            "checkpoints": [["unit block 1", hash]],
+            "unit_checkpoints": [[17, [1, 2, 3, 4, planner, 6], [123, 42]]]
+        }))
+        .unwrap()
+    };
+    let base = [parse("a", 9)];
+    let other = [parse("b", 8)];
+    let difference = judge::first_difference(&base, &other).unwrap();
+    assert!(difference.what.contains("unit 17: retained route planner"));
+    assert!(difference.what.contains("123 work, 42 expansions"));
+    assert!(difference.base.unwrap().unit_checkpoints.is_empty());
+}
+
+#[test]
+fn route_diagnosis_reports_work_before_and_after_the_first_changed_hash() {
+    let parse = |tick, hash, planner, route| {
+        serde_json::from_value::<Digest>(serde_json::json!({
+            "tick": tick,
+            "hash": hash,
+            "units": 40,
+            "buildings": 60,
+            "checkpoints": [["unit block 1", hash]],
+            "unit_checkpoints": [[17, [1, 2, 3, 4, planner, 6], [123, 42]]],
+            "route_details": [[17, route]]
+        }))
+        .unwrap()
+    };
+    let base = [
+        parse(9, "a", 9, "before one"),
+        parse(10, "b", 9, "after one"),
+    ];
+    let other = [
+        parse(9, "a", 9, "before four"),
+        parse(10, "c", 8, "after four"),
+    ];
+    let difference = judge::first_difference(&base, &other).unwrap();
+    assert_eq!(difference.tick, 10);
+    for detail in ["before one", "before four", "after one", "after four"] {
+        assert!(difference.what.contains(detail), "{}", difference.what);
+    }
 }
 
 #[test]
