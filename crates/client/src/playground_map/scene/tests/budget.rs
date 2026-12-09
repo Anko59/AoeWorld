@@ -49,23 +49,33 @@ fn bounded(
 }
 
 #[wasm_bindgen_test]
-fn review_f2_wide_coarse_scene_budgets_all_ninety_six_skirt_triangles() {
-    let mesh = bounded(
-        &ridge(128, 96, 63),
-        SceneCamera {
-            center: [64.0, 48.0],
-            zoom: 0.25,
-            viewport: [4096.0, 2160.0],
-            focus_elevation_meters: 4.0,
-        },
-        6_620,
-    );
-    assert_eq!(mesh.iter().filter(|t| t.skirt).count(), 96);
-    assert!(
-        mesh.iter()
-            .filter(|t| t.skirt)
-            .any(|t| t.points.iter().any(|p| p.world[2] == 8.0))
-    );
+fn wide_and_tall_coarse_scenes_keep_all_skirt_triangles_in_budget() {
+    for (width, height, boundary, viewport_width, focus, capacity) in [
+        (128, 96, 63, 4096.0, 4.0, 6_620),
+        (96, 128, 48, 3840.0, 2.0, 6_526),
+    ] {
+        let mesh = bounded(
+            &ridge(width, height, boundary),
+            SceneCamera {
+                center: [f64::from(width) / 2.0, f64::from(height) / 2.0],
+                zoom: 0.25,
+                viewport: [viewport_width, 2160.0],
+                focus_elevation_meters: focus,
+            },
+            capacity,
+        );
+        assert_eq!(
+            mesh.iter().filter(|t| t.skirt).count(),
+            height as usize,
+            "{width} by {height} ridge"
+        );
+        assert!(
+            mesh.iter()
+                .filter(|t| t.skirt)
+                .any(|t| t.points.iter().any(|p| p.world[2] == 8.0)),
+            "{width} by {height} ridge loses its upper edge"
+        );
+    }
 }
 
 #[wasm_bindgen_test]
@@ -98,26 +108,6 @@ fn review_f3_generated_mountain_rectangle_keeps_its_coarse_cliff_inside_budget()
             && t.tile == [128, 600]
             && t.points.iter().any(|p| p.world[2] == 184.0)),
         "generated ledge boundary must stay drawn"
-    );
-}
-
-#[wasm_bindgen_test]
-fn review_f4_tall_coarse_scene_budgets_all_one_hundred_twenty_eight_skirt_triangles() {
-    let mesh = bounded(
-        &ridge(96, 128, 48),
-        SceneCamera {
-            center: [48.0, 64.0],
-            zoom: 0.25,
-            viewport: [3840.0, 2160.0],
-            focus_elevation_meters: 2.0,
-        },
-        6_526,
-    );
-    assert_eq!(mesh.iter().filter(|t| t.skirt).count(), 128);
-    assert!(
-        mesh.iter()
-            .filter(|t| t.skirt)
-            .any(|t| t.points.iter().any(|p| p.world[2] == 8.0))
     );
 }
 

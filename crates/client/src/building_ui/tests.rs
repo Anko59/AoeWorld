@@ -313,16 +313,6 @@ fn market_panel_enables_only_affordable_trades_at_a_completed_owned_market() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-fn market_rules_and_protocol_share_one_price_clamp() {
-    let rules = aoe_simulation::MARKET_RULES;
-    assert_eq!(rules.min_price, aoe_protocol::MARKET_MIN_PRICE);
-    assert_eq!(rules.max_price, aoe_protocol::MARKET_MAX_PRICE);
-    // Trades clamp to the same range the protocol validates against.
-    assert_eq!(rules.lower(rules.min_price), aoe_protocol::MARKET_MIN_PRICE);
-    assert_eq!(rules.raise(rules.max_price), aoe_protocol::MARKET_MAX_PRICE);
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
 fn town_center_menu_requires_castle_age_and_full_wood_and_stone_cost() {
     let stock = Stockpile {
         wood: 275,

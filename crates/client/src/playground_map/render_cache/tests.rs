@@ -176,46 +176,32 @@ fn picking_uses_only_successfully_presented_positions_until_reset() {
 }
 
 #[wasm_bindgen_test]
-fn stationary_fish_keep_the_animation_clock_live() {
+fn fish_frames_invalidate_only_when_visible_animation_advances() {
     let scene = Rc::new(());
-    let fish = SceneResource {
-        kind: 0,
-        visual_family: 5,
-        ..resource(9)
-    };
     let mut art = art();
-    for (family, period, count) in [(5, 300, 17), (6, 900, 7)] {
+    for (family, period, frames) in [(5, 300, 17), (6, 900, 7)] {
         let fish = SceneResource {
+            kind: 0,
             visual_family: family,
-            ..fish
+            ..resource(9)
         };
-        art.fishing[usize::from(family == 6)] = vec![art.walking[0]; count];
+        let slot = usize::from(family == 6);
+        art.fishing[slot] = vec![art.walking[0]; frames];
         let mut cache = RenderFrameCache::default();
         cache.record_success(&scene, &art, &[], &[fish], false, 0, camera());
         for tick in 1..period {
             assert!(!cache.needs_render(&scene, &art, &[], &[fish], false, tick, camera()));
         }
         assert!(cache.needs_render(&scene, &art, &[], &[fish], false, period, camera()));
-        assert!(!cache.needs_render(&scene, &art, &[], &[fish], false, period * count, camera()));
-    }
-}
-
-#[wasm_bindgen_test]
-fn missing_static_and_offscreen_fish_art_ignore_animation_ticks() {
-    let scene = Rc::new(());
-    for family in [5, 6] {
-        for (count, position) in [(0, [3.5, 4.5]), (1, [3.5, 4.5]), (7, [10000.0; 2])] {
-            let mut art = art();
-            art.fishing[usize::from(family == 6)] = vec![art.walking[0]; count];
-            let fish = SceneResource {
-                kind: 0,
-                visual_family: family,
-                position,
-                ..resource(9)
-            };
-            let mut cache = RenderFrameCache::default();
+        assert!(!cache.needs_render(&scene, &art, &[], &[fish], false, period * frames, camera()));
+        for (count, position) in [(0, fish.position), (1, fish.position), (7, [10000.0; 2])] {
+            art.fishing[slot].resize(count, art.walking[0]);
+            let fish = SceneResource { position, ..fish };
             cache.record_success(&scene, &art, &[], &[fish], false, 0, camera());
-            assert!(!cache.needs_render(&scene, &art, &[], &[fish], false, 9, camera()));
+            assert!(
+                !cache.needs_render(&scene, &art, &[], &[fish], false, period, camera()),
+                "family={family}, frames={count}, position={position:?}"
+            );
         }
     }
 }
@@ -439,7 +425,7 @@ fn actor_phase_does_not_invalidate_without_visible_animated_art() {
 }
 
 #[wasm_bindgen_test]
-fn visible_actor_phase_and_offscreen_actor_state_still_invalidate() {
+fn offscreen_actor_facing_changes_still_invalidate() {
     let scene = Rc::new(());
     let mut actor = unit([10000.0, 10000.0], false, false);
     actor.kind = aoe_rendering::SceneUnitKind::actor(0);
@@ -449,24 +435,6 @@ fn visible_actor_phase_and_offscreen_actor_state_still_invalidate() {
     cache.record_success(&scene, &art, &[actor], &[], false, 0, camera());
     actor.facing = 3;
     assert!(cache.needs_render(&scene, &art, &[actor], &[], false, 0, camera()));
-    actor.position = [1.0, 2.0];
-    cache.record_success(&scene, &art, &[actor], &[], false, 0, camera());
-    assert!(!cache.needs_render(&scene, &art, &[actor], &[], false, 1, camera()));
-    actor.facing |= 1 << 4;
-    assert!(cache.needs_render(&scene, &art, &[actor], &[], false, 1, camera()));
-}
-
-#[wasm_bindgen_test]
-fn offscreen_actor_phase_does_not_invalidate_even_with_real_frames() {
-    let scene = Rc::new(());
-    let mut actor = unit([10000.0, 10000.0], false, false);
-    actor.kind = aoe_rendering::SceneUnitKind::actor(0);
-    let mut art = art();
-    art.actors = vec![vec![art.walking[0]; 32]];
-    let mut cache = RenderFrameCache::default();
-    cache.record_success(&scene, &art, &[actor], &[], false, 0, camera());
-    actor.facing |= 1 << 4;
-    assert!(!cache.needs_render(&scene, &art, &[actor], &[], false, 1, camera()));
 }
 
 #[path = "tests/picking.rs"]

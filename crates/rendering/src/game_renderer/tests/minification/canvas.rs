@@ -25,11 +25,11 @@ fn camera() -> SceneCamera {
     }
 }
 
-fn rendered(placed: &Placed) -> Vec<u8> {
+fn rendered<const N: usize>(placed: [&Placed; N]) -> Vec<u8> {
     let (canvas, canvas_context) = target().expect("actual Canvas target");
     let mut presentation =
         CanvasPresentation::new(fixture::VIEWPORT[0] as u32, fixture::VIEWPORT[1] as u32);
-    let layers = [WorldLayer::Sprite(placed.sprite, placed.frame, 0.0, 1)];
+    let layers = placed.map(|sprite| WorldLayer::Sprite(sprite.sprite, sprite.frame, 0.0, 1));
     render_canvas_world(
         &canvas,
         &canvas_context,
@@ -44,14 +44,30 @@ fn rendered(placed: &Placed) -> Vec<u8> {
 }
 
 #[wasm_bindgen_test]
-fn canvas_quarter_size_checker_averages_without_single_pixel_extremes() {
-    let placed = fixture::placed(
+fn canvas_draws_minified_and_native_pixels_without_atlas_leaks() {
+    let checker = fixture::placed(
         fixture::CHECKER,
         [32.0, 32.0],
         [4.0; 2],
         false,
         fixture::PHASE,
     );
+    let halo = fixture::placed(
+        fixture::HALO,
+        [40.0, 32.0],
+        [8.0; 2],
+        false,
+        fixture::HALO_PHASE,
+    );
+    let native = fixture::placed(
+        fixture::CHECKER,
+        [64.0, 32.0],
+        [16.0; 2],
+        false,
+        fixture::PHASE,
+    );
+    let image = rendered([&checker, &halo, &native]);
+
     // Every output pixel's four clamped taps land on the same checker parity
     // classes: two green and two black texels.
     let expected = fixture::box_average([
@@ -62,18 +78,13 @@ fn canvas_quarter_size_checker_averages_without_single_pixel_extremes() {
     ])
     .unwrap();
     assert_eq!(expected, [0, 128, 0, 255]);
-    let image = rendered(&placed);
-    let [left, top] = placed.left_top.map(|value| value as u32);
-    let mut values = Vec::new();
+    let [left, top] = checker.left_top.map(|value| value as u32);
     for y in top..top + 4 {
         for x in left..left + 4 {
             let pixel = fixture::pixel(&image, x, y);
-            values.push(pixel);
             assert_eq!(pixel, expected, "minified pixel {x},{y}");
         }
     }
-    // Bounded local contrast: no isolated single-pixel extremes remain.
-    assert_eq!(values.iter().max().unwrap(), values.iter().min().unwrap());
     // The quad covers only its own rectangle: the floor/ceil bounds pixel
     // beyond the right/bottom edge stays background instead of sampling the
     // red neighbour entry.
@@ -89,20 +100,8 @@ fn canvas_quarter_size_checker_averages_without_single_pixel_extremes() {
             "outside pixel {x},{y}"
         );
     }
-}
 
-#[wasm_bindgen_test]
-fn canvas_minified_edge_takes_no_colour_from_hidden_or_adjacent_texels() {
-    let placed = fixture::placed(
-        fixture::HALO,
-        [40.0, 32.0],
-        [8.0; 2],
-        false,
-        fixture::HALO_PHASE,
-    );
-    let image = rendered(&placed);
-    let left = placed.left_top[0] as u32;
-    let top = placed.left_top[1] as u32;
+    let [left, top] = halo.left_top.map(|value| value as u32);
     // Column tap pairs (frame-local x), two texels per pixel, phase 3/8:
     // {0,0} clamped, {1,2}, {3,4}, {5,6} opaque green, {7,8} mixed, {9,10},
     // {11,12}, {13,14} fully transparent.
@@ -135,20 +134,8 @@ fn canvas_minified_edge_takes_no_colour_from_hidden_or_adjacent_texels() {
             fixture::BACKGROUND
         );
     }
-}
 
-#[wasm_bindgen_test]
-fn canvas_native_size_checker_stays_pixel_exact() {
-    let placed = fixture::placed(
-        fixture::CHECKER,
-        [32.0, 32.0],
-        [16.0; 2],
-        false,
-        fixture::PHASE,
-    );
-    let image = rendered(&placed);
-    let left = placed.left_top[0] as u32;
-    let top = placed.left_top[1] as u32;
+    let [left, top] = native.left_top.map(|value| value as u32);
     for y in 0..16_u32 {
         for x in 0..16_u32 {
             assert_eq!(
@@ -172,7 +159,7 @@ fn canvas_flipped_minified_sprite_mirrors_within_its_own_rectangle() {
         true,
         fixture::HALO_PHASE,
     );
-    let image = rendered(&placed);
+    let image = rendered([&placed]);
     let left = placed.left_top[0] as u32;
     let top = placed.left_top[1] as u32;
     // Mirrored span: screen-left columns tap the transparent half ({15,15}
