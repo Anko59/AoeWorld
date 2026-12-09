@@ -6,6 +6,7 @@
 //! block, and its targets are prepared, on one tick in four; in sixteen once
 //! its leader waits for a route or has none left (`stride_of`).
 use super::*;
+use crate::game_world::agenda::Phase;
 
 /// Reference ticks between two steps of an unseen mover (`WorldConfig::ticks`).
 pub(crate) const STRIDE: u64 = 4;
@@ -52,10 +53,31 @@ impl GameWorld {
             if park {
                 let wake = self.rides.wake_of(id);
                 let wake = wake.unwrap_or_else(|| self.sit_out_until_turn(id));
-                self.rides.sleep(id, wake);
+                self.agenda.schedule(Phase::Mover, id, wake);
             }
             !park
         });
+    }
+
+    /// Movers and groups the movement phase visited since the world began
+    /// (#1524 W1: a unit nothing touches is not visited).
+    pub fn movement_visits(&self) -> (u64, u64) {
+        (
+            self.agenda.visited(Phase::Mover),
+            self.agenda.visited(Phase::Group),
+        )
+    }
+
+    /// Movers whose sleep ends this tick rejoin the movers (`agenda`). A
+    /// sleeper an order woke early moves now, and its wake is dropped.
+    pub(crate) fn wake_due_movers(&mut self, movers: &mut Vec<EntityId>) {
+        for &id in movers.iter() {
+            self.agenda.cancel(Phase::Mover, id);
+        }
+        if self.agenda.drain(Phase::Mover, self.tick.0, movers) {
+            movers.sort_unstable();
+            movers.dedup();
+        }
     }
 
     /// The tick of a sitting-out mover's next turn; the walk of the ticks

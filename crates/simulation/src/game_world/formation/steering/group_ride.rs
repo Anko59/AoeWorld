@@ -5,6 +5,7 @@
 //! placement on the final slots, as an aggregate nobody watches would. A
 //! contact, or a slot that terrain or a building refuses, ends the ride.
 use super::*;
+use crate::game_world::agenda::Phase;
 use crate::game_world::formation::layout::Rotation;
 
 /// Reference ticks between two placements of a riding group.
@@ -83,6 +84,7 @@ impl GameWorld {
         // Each group's verdict only reads the world: decided on workers, then
         // counted and applied in carrier order.
         let groups: Vec<_> = self.formations.active.iter().collect();
+        let visited = groups.len();
         let verdicts = crate::game_world::parallel::par_map_each(&groups, |&(&leader, group)| {
             self.can_group_ride(leader, group).map_err(|reason| {
                 let waiting = matches!(reason, Refusal::RouteWait);
@@ -115,6 +117,7 @@ impl GameWorld {
         for (total, count) in self.ride_refusals.iter_mut().zip(refusals) {
             *total += count;
         }
+        self.agenda.visit(Phase::Group, visited);
         for (leader, watch, waiting) in parked {
             self.park_formation(leader, watch, waiting, changed);
         }
@@ -209,12 +212,7 @@ impl GameWorld {
         riding: &mut Vec<EntityId>,
         changed: &mut Vec<EntityId>,
     ) {
-        let turn = self.config.ticks(GROUP_RIDE_TICKS);
-        let due = riding
-            .iter()
-            .copied()
-            .filter(|&leader| (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn))
-            .collect::<Vec<_>>();
+        let due = riding.clone(); // woken for its turn, or just qualified
         let plans =
             crate::game_world::parallel::par_map_each(&due, |&leader| self.riding_moves(leader));
         let mut refused = Vec::new();
@@ -224,7 +222,10 @@ impl GameWorld {
                     self.ride_refusals[Refusal::Enemy as usize] += 1;
                     refused.push(leader);
                 }
-                Ok(moves) => self.apply_riding_moves(leader, moves, changed),
+                Ok(moves) => {
+                    self.apply_riding_moves(leader, moves, changed);
+                    self.park_riding_group(leader);
+                }
                 Err(reason) => {
                     self.ride_refusals[reason as usize] += 1;
                     refused.push(leader);

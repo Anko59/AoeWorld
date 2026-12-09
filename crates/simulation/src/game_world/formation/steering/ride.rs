@@ -13,14 +13,9 @@ use crate::game_world::{facing_for, interpolate};
 /// Reference ticks between two moves of a rider.
 pub(crate) const RIDE_TICKS: u64 = 16;
 
-/// The movers riding, by unit, and the parked movers asleep until a tick.
-/// Derived, never hashed or saved: a restore reissues every order.
+/// The movers riding, by unit. Derived, never hashed or saved.
 #[derive(Debug, Default)]
-pub(crate) struct Rides(
-    std::collections::BTreeMap<EntityId, Ride>,
-    std::collections::BTreeMap<u64, Vec<EntityId>>,
-    crate::game_world::IdSet,
-);
+pub(crate) struct Rides(std::collections::BTreeMap<EntityId, Ride>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ride {
@@ -40,39 +35,9 @@ impl Rides {
         self.0.remove(&id);
     }
 
-    /// A parked mover leaves the movers until `wake` (#1524 W1): the pass
-    /// that re-parked every mover every tick cost about 11 ms at 180k units.
-    pub(crate) fn sleep(&mut self, id: EntityId, wake: u64) {
-        self.1.entry(wake).or_default().push(id);
-        self.2.insert(id);
-    }
-
-    /// Appends the movers due by `tick`; true when there were any.
-    pub(crate) fn wake_due(&mut self, tick: u64, movers: &mut Vec<EntityId>) -> bool {
-        // A sleeper an order woke early moves now: its entries are stale.
-        for &id in movers.iter() {
-            self.2.remove(id);
-        }
-        let later = self.1.split_off(&(tick + 1));
-        let due = std::mem::replace(&mut self.1, later);
-        let mut woke = false;
-        for id in due.into_values().flatten() {
-            if self.2.remove(id) {
-                movers.push(id);
-                woke = true;
-            }
-        }
-        woke
-    }
-
     /// The tick a riding mover is next moved.
     pub(crate) fn wake_of(&self, id: EntityId) -> Option<u64> {
         self.0.get(&id).map(|ride| ride.wake)
-    }
-
-    /// Parked movers asleep, who are still on their way, each counted once.
-    pub(crate) fn sleeping(&self) -> usize {
-        self.2.len()
     }
 
     #[cfg(test)]

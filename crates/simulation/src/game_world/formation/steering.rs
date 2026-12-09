@@ -23,6 +23,7 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
         scratch: &mut crate::game_world::movement_step::Scratch,
     ) {
+        self.wake_due_groups();
         if self.formations.active.is_empty() {
             return;
         }
