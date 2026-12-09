@@ -100,6 +100,14 @@ orchestrator to place. It says what it leaves out (done and dropped rows, the
 standing rules, the merge journals) and what becomes of each label of today's
 open issues. Applying it comes later, on the owner's word.
 
+## Plans
+
+An M or L Story gets a plan before its first Task ([docs/plans](plans/README.md)).
+`make plan STORY=N` (main session) reads the Story in one query, refuses an
+issue that is not an open Story, and writes `docs/plans/<N>-<slug>.md` from
+[the template](plans/TEMPLATE.md), filled with the Story's title, link, parent
+Goal, Size, Metric and body. It never overwrites a plan.
+
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.

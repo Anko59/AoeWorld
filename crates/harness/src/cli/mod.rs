@@ -110,6 +110,8 @@ enum Command {
     Take,
     /// Dry run of moving docs/roadmap* onto the issue tree: writes .cache/planning/migration.md, creates nothing.
     RoadmapMigrate,
+    /// Open docs/plans/<STORY>-<slug>.md for Story PLAN_STORY from the template (docs/plans/README.md).
+    Plan,
     /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
     Revert,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).
