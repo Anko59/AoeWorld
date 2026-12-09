@@ -24,8 +24,9 @@ pub(super) fn run(plan: &Plan, out: &Path) -> Result<(), BoxError> {
         .enable_all()
         .build()?;
     let scenario = scenarios::find(&plan.scenario)?;
-    let measurement = runtime.block_on(play(plan, scenario, out))?;
-    fs::write(out, serde_json::to_string_pretty(&measurement)? + "\n")?;
+    if let Some(measurement) = runtime.block_on(play(plan, scenario, out))? {
+        fs::write(out, serde_json::to_string_pretty(&measurement)? + "\n")?;
+    }
     Ok(())
 }
 
@@ -194,7 +195,13 @@ impl Game {
     }
 }
 
-async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measurement, BoxError> {
+/// What a play measured; none for a counted play from a snapshot, whose ticks start at the
+/// snapshot's and whose only product is Callgrind's count.
+async fn play(
+    plan: &Plan,
+    scenario: &Scenario,
+    out: &Path,
+) -> Result<Option<Measurement>, BoxError> {
     let started = Instant::now();
     let mut game = Game::start(plan, scenario).await?;
     game.probe(plan.unwatched).await;
@@ -296,6 +303,9 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
     if let Game::Match(game) = &game {
         print_phases(&game.take_phase_totals(), plan.ticks);
     }
+    if plan.snapshot_in.is_some() {
+        return Ok(None);
+    }
     let record = Record {
         rows: &recorder.rows,
         samples: &recorder.samples,
@@ -321,7 +331,7 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
         .iter()
         .map(|row| row.nanos as f64 / 1e6)
         .collect();
-    Ok(Measurement {
+    Ok(Some(Measurement {
         scenario: scenario.id.to_owned(),
         workers: plan.workers,
         ticks: plan.ticks,
@@ -338,7 +348,7 @@ async fn play(plan: &Plan, scenario: &Scenario, out: &Path) -> Result<Measuremen
         order_count,
         order_log_hash,
         order_log_file,
-    })
+    }))
 }
 
 /// The position of the longest tick, counting from 1; 0 for no tick.
