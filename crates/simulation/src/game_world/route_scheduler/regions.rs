@@ -414,6 +414,18 @@ impl GameWorld {
             total.global_rebuilds += stats.global_rebuilds;
             total.searched += stats.searched;
             total.frontier_cells += stats.frontier_cells;
+            total.proof_hits += stats.proof_hits;
+            total.proof_stale += stats.proof_stale;
+            total.proofs_kept += stats.proofs_kept;
+            total.proof_floods += stats.proof_floods;
+            total.refusal_asked += stats.refusal_asked;
+            total.refusal_hits += stats.refusal_hits;
+            total.refusal_stale += stats.refusal_stale;
+            total.refusals_kept += stats.refusals_kept;
+            total.proof_survived += stats.proof_survived;
+            total.refusal_survived += stats.refusal_survived;
+            total.edits += stats.edits;
+            total.edited_chunks += stats.edited_chunks;
         }
         total
     }

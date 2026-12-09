@@ -1,186 +1,61 @@
 //! Exact directed answers shared by walkers and contacts on the same regions.
-use super::{CHUNK, RegionGround, RegionReachability, Regions, label, sparse::ReachableChunks};
+use super::flood::{Flood, Node};
+pub(super) use super::witness::{Proofs, Query, Reuse};
+use super::{CHUNK, RegionGround, RegionReachability, Regions, label};
 use aoe_core::TileCoord;
-use std::collections::{BTreeSet, HashMap};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::Arc;
 
-pub(super) type Node = (u32, u16);
-const SLOTS: usize = 2048;
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(super) struct Query(pub(super) u32, pub(super) Node, pub(super) Node);
-
-impl Query {
-    fn slot(self) -> usize {
-        let mut hash = DefaultHasher::new();
-        self.hash(&mut hash);
-        hash.finish() as usize % SLOTS
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Proof {
-    query: Query,
-    generation: u64,
-    reachable: bool,
-    /// Flood steps the answer took (`u32::MAX`: not a flood's): a bounded
-    /// lookup may reuse it only within its own allowance.
-    steps: u32,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct RouteRefusal {
-    query: Query,
-    generation: u64,
-    disconnected: bool,
-}
-
-#[derive(Debug)]
-struct SparseProof {
-    key: (u32, Node),
-    chunks: Arc<ReachableChunks>,
-    frontier: Option<(TileCoord, TileCoord)>,
-}
-
-/// Which kept verdict a flood may take instead of running.
-#[derive(Clone, Copy)]
-pub(super) enum Reuse {
-    /// Any: only the verdict is wanted.
-    Any,
-    /// One the flood finished within this many steps: a bounded lookup's
-    /// verdict never depends on what is warm.
-    Within(u32),
-    /// Only "reachable": a frontier walk learns its start's reach from a flood
-    /// that ran dry, so an unreachable verdict must still be walked.
-    Reachable,
-}
-
-#[derive(Debug, Default)]
-pub(super) struct Proofs {
-    generation: u64,
-    slots: Box<[Option<Proof>]>,
-    /// Disconnections checked after an actual route refusal. Separate slots
-    /// keep successful movement queries from evicting route refusals.
-    refusals: Box<[Option<RouteRefusal>]>,
-    /// A start's whole reach per player, as a frontier walk learned it: the
-    /// next walk from it reads its own chunks only (#1179). Cleared with the
-    /// proofs, so a ground edit cannot leave a stale reach.
-    reaches: HashMap<(u32, Node), Arc<BTreeSet<Node>>>,
-    sparse: Vec<SparseProof>,
-}
-
-impl Proofs {
-    pub(super) fn invalidate(&mut self) {
-        // An edit anywhere on the connecting path (or between failed
-        // frontiers) can change its answer. Leave old slots to be replaced.
-        self.generation += 1;
-        self.reaches.clear();
-        self.sparse.clear();
-    }
-
-    pub(super) fn sparse_reach(&self, player: u32, start: Node) -> Option<Arc<ReachableChunks>> {
-        self.sparse
-            .iter()
-            .find(|proof| proof.key == (player, start))
-            .map(|proof| proof.chunks.clone())
-    }
-
-    pub(super) fn keep_sparse_reach(
-        &mut self,
-        player: u32,
-        start: Node,
-        reached: Arc<ReachableChunks>,
-    ) {
-        const SLOTS: usize = 8;
-        if self.sparse.len() == SLOTS {
-            self.sparse.remove(0);
-        }
-        self.sparse.push(SparseProof {
-            key: (player, start),
-            chunks: reached,
-            frontier: None,
-        });
-    }
-
-    pub(super) fn sparse_frontier(
-        &self,
-        player: u32,
-        start: Node,
-        goal: TileCoord,
-    ) -> Option<TileCoord> {
-        let (target, frontier) = self
-            .sparse
-            .iter()
-            .find(|proof| proof.key == (player, start))?
-            .frontier?;
-        (target == goal).then_some(frontier)
-    }
-
-    pub(super) fn keep_sparse_frontier(
-        &mut self,
-        player: u32,
-        start: Node,
-        goal: TileCoord,
-        frontier: TileCoord,
-    ) {
-        if let Some(proof) = self
-            .sparse
-            .iter_mut()
-            .find(|proof| proof.key == (player, start))
-        {
-            proof.frontier = Some((goal, frontier));
-        }
-    }
-
-    pub(super) fn reach(&self, player: u32, start: Node) -> Option<Arc<BTreeSet<Node>>> {
-        self.reaches.get(&(player, start)).cloned()
-    }
-
-    pub(super) fn keep_reach(&mut self, player: u32, start: Node, all: Arc<BTreeSet<Node>>) {
-        self.reaches.insert((player, start), all);
-    }
-
-    pub(super) fn get(&self, query: Query) -> Option<bool> {
-        self.get_steps(query).map(|(reachable, _)| reachable)
-    }
-
-    fn get_steps(&self, query: Query) -> Option<(bool, u32)> {
-        let proof = self.slots.get(query.slot())?.as_ref()?;
-        (proof.generation == self.generation && proof.query == query)
-            .then_some((proof.reachable, proof.steps))
-    }
-
-    fn refusal(&self, query: Query) -> Option<bool> {
-        let entry = self.refusals.get(query.slot())?.as_ref()?;
-        (entry.generation == self.generation && entry.query == query).then_some(entry.disconnected)
-    }
-
-    fn keep_refusal(&mut self, query: Query, refused: bool) {
-        if self.refusals.is_empty() {
-            self.refusals = vec![None; SLOTS].into_boxed_slice();
-        }
-        self.refusals[query.slot()] = Some(RouteRefusal {
-            query,
-            generation: self.generation,
-            disconnected: refused,
-        });
-    }
-
-    pub(super) fn insert(&mut self, query: Query, reachable: bool, steps: u32) {
-        if self.slots.is_empty() {
-            self.slots = vec![None; SLOTS].into_boxed_slice();
-        }
-        self.slots[query.slot()] = Some(Proof {
-            query,
-            generation: self.generation,
-            reachable,
-            steps,
-        });
-    }
+/// Work counters; `relabels` counts chunks whose classes changed.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RegionStats {
+    /// Kept answers (proofs, reaches, sparse closures) asked and still current.
+    pub proof_hits: u64,
+    /// Kept answers asked after an edit to a chunk their witness read.
+    pub proof_stale: u64,
+    /// Answers kept with their witness.
+    pub proofs_kept: u64,
+    /// Region floods run because no current answer was kept.
+    pub proof_floods: u64,
+    /// Route refusal verdicts asked; of them current, stale; and kept.
+    pub refusal_asked: u64,
+    pub refusal_hits: u64,
+    pub refusal_stale: u64,
+    pub refusals_kept: u64,
+    /// Hits on kept answers (proofs; refusals) that an edit elsewhere since
+    /// they were last asked would have dropped under one global generation.
+    pub proof_survived: u64,
+    pub refusal_survived: u64,
+    /// Ground or gate edits, and the chunks they stamped.
+    pub edits: u64,
+    pub edited_chunks: u64,
+    pub builds: u64,
+    pub relabels: u64,
+    pub unchanged: u64,
+    pub super_rebuilds: u64,
+    pub global_rebuilds: u64,
+    /// Region nodes a connectivity search expanded.
+    pub searched: u64,
+    /// Tiles a lazy frontier search examined as candidates.
+    pub frontier_cells: u64,
 }
 
 impl Regions {
+    pub fn stats(&self) -> RegionStats {
+        let counts = self.proofs.counts;
+        RegionStats {
+            proof_hits: counts.hits,
+            proof_stale: counts.stale,
+            proofs_kept: counts.kept,
+            proof_floods: counts.floods,
+            refusal_asked: counts.refusal_asked,
+            refusal_hits: counts.refusal_hits,
+            refusal_stale: counts.refusal_stale,
+            refusals_kept: counts.refusals_kept,
+            proof_survived: counts.survived,
+            refusal_survived: counts.refusal_survived,
+            ..self.stats
+        }
+    }
+
     fn current_lazy_node(&self, tile: TileCoord) -> Option<Node> {
         let chunk = self.chunk_of(tile)?;
         if self.pending_dirty.contains(&chunk) {
@@ -213,7 +88,7 @@ impl Regions {
         ground: &dyn super::RegionGround,
         query: Query,
         reuse: Reuse,
-        flood: impl FnOnce(&mut Self) -> (Option<bool>, u32),
+        flood: impl FnOnce(&mut Self) -> Flood,
     ) -> Option<bool> {
         let kept = match reuse {
             Reuse::Any => self.known_reach(query).map(Some),
@@ -232,29 +107,26 @@ impl Regions {
         if let Some(answer) = kept {
             return answer;
         }
-        let (answer, steps) = flood(self);
-        if let Some(reachable) = answer
+        self.proofs.counts.floods += 1;
+        let flood = flood(self);
+        if let Some(reachable) = flood.answer
             && ground.available()
         {
-            self.proofs.insert(query, reachable, steps);
+            let witness = self.proofs.stamps.witness(flood.read);
+            self.proofs.insert(query, reachable, flood.steps, witness);
         }
-        answer
+        flood.answer
     }
 
-    pub(super) fn known_reach(&self, query: Query) -> Option<bool> {
+    pub(super) fn known_reach(&mut self, query: Query) -> Option<bool> {
         let Query(player, from, to) = query;
         if from == to {
             let gate = self.pending[&from.0].gates[usize::from(from.1) - 1];
             return Some(!self.locked(gate));
         }
-        if let Some(proof) = self
-            .proofs
-            .sparse
-            .iter()
-            .find(|proof| proof.key == (player, from))
-        {
+        if let Some(at) = self.proofs.current_sparse(player, from) {
             return Some(
-                proof
+                self.proofs.sparse[at]
                     .chunks
                     .get(&to.0)
                     .is_some_and(|labels| labels.contains(&to.1)),
@@ -301,9 +173,11 @@ impl Regions {
         }
     }
 
-    /// Retain a failed route only when today's directed graph confirms the
-    /// disconnection. A route may also fail at a refined endpoint or after
-    /// exhausting its work allowance; neither establishes disconnection.
+    /// Retain a failed route's region verdict only when today's directed
+    /// graph proves it, either way, with the chunks the proof read. A route
+    /// may also fail at a refined endpoint or after exhausting its work
+    /// allowance; neither establishes disconnection, and a bounded check that
+    /// ran out is not kept at all.
     pub fn remember_failed_route(
         &mut self,
         ground: &dyn RegionGround,
@@ -319,12 +193,12 @@ impl Regions {
             return;
         };
         let query = Query(player, start, goal);
-        if self.proofs.refusal(query).is_none() {
-            let refused =
-                self.lazy_reachable_bounded(ground, player, from, to, limit) == Some(false);
-            if ground.available() {
-                self.proofs.keep_refusal(query, refused);
-            }
+        if self.proofs.refusal(query).is_none()
+            && let Some(reachable) = self.lazy_reachable_bounded(ground, player, from, to, limit)
+            && ground.available()
+            && let Some(witness) = self.proofs.witness_of(query)
+        {
+            self.proofs.keep_refusal(query, !reachable, witness);
         }
     }
 
@@ -356,7 +230,10 @@ impl Regions {
         {
             return false;
         }
-        self.proofs.keep_refusal(Query(player, start, goal), true);
+        // The atlas proved it on map-wide components: any edit voids it.
+        let witness = self.proofs.stamps.whole();
+        self.proofs
+            .keep_refusal(Query(player, start, goal), true, witness);
         true
     }
 

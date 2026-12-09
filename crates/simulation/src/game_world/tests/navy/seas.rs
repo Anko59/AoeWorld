@@ -150,3 +150,26 @@ fn seas_meeting_only_at_a_corner_are_two_bodies_of_water() {
     assert!(world.issue_task_move(boat, at(south_east)).is_err());
     assert_eq!(searches(&world), before, "the region layer answers alone");
 }
+
+#[test]
+fn a_fish_in_another_body_of_water_stays_refused_while_the_regions_prove_it() {
+    let (mut world, sea, lake) = sea_and_lake();
+    let player = PlayerId(0);
+    let area = (sea.x.div_euclid(32), sea.y.div_euclid(32));
+    // What `note_ship_search_limit` keeps once the water regions prove it.
+    world
+        .economy
+        .fish_out_of_reach
+        .insert((player, 7, area), (sea, lake));
+    world
+        .economy
+        .fish_out_of_reach
+        .insert((player, 8, area), (sea, sea));
+    assert!(world.fish_out_of_reach(player, 7, sea));
+    assert!(!world.fish_out_of_reach(player, 8, sea), "joined water");
+    assert!(!world.fish_out_of_reach(player, 7, lake), "another area");
+    // No timeout: game time alone changes nothing.
+    let ticks = 121 * world.config().tick_hz;
+    advance(&mut world, ticks);
+    assert!(world.fish_out_of_reach(player, 7, sea));
+}

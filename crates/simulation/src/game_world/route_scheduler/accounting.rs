@@ -32,6 +32,8 @@ pub struct RouteSchedulerStats {
     pub oldest_waiting: Option<String>,
     /// Cumulative route demand and throughput counters.
     pub metrics: super::RouteMetrics,
+    /// Cumulative region-layer counters: kept answers hit, stale, kept; edits.
+    pub regions: aoe_map::RegionStats,
 }
 
 impl GameWorld {
@@ -109,6 +111,7 @@ impl GameWorld {
             planners: self.active_planner_count,
             searches: self.active_route_searches,
             metrics,
+            regions: self.region_stats(),
             ..RouteSchedulerStats::default()
         };
         for id in self.active_movers.union(&self.formations.waiting) {

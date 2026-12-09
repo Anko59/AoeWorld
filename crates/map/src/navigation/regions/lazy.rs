@@ -1,39 +1,12 @@
 //! Demand-built chunk labels. Connectivity walks the shared region graph from
 //! both ends: a small sealed goal is rejected without labelling its continent.
+use super::flood::{Reach, squared};
 use super::proofs::{Query, Reuse};
 use super::{CHUNK, RegionGround, Regions, label};
 use aoe_core::TileCoord;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) type Node = (u32, u16);
-
-/// What one frontier search has learned about where its start can go. A
-/// node that reaches an unreachable goal is unreachable too (one-way gates
-/// included: otherwise the goal would be reachable through it), and a start
-/// side that ran dry is the start's whole reach (#978: an unreachable target
-/// had every candidate re-explore the same landmass).
-#[derive(Default)]
-struct Reach {
-    known: BTreeMap<Node, bool>,
-    all: Option<BTreeSet<Node>>,
-}
-
-impl Reach {
-    fn answer(&self, node: Node) -> Option<bool> {
-        self.known
-            .get(&node)
-            .copied()
-            .or_else(|| self.all.as_ref().map(|all| all.contains(&node)))
-    }
-}
-
-fn squared(a: TileCoord, b: TileCoord) -> i64 {
-    let (dx, dy) = (
-        i64::from(a.x) - i64::from(b.x),
-        i64::from(a.y) - i64::from(b.y),
-    );
-    dx * dx + dy * dy
-}
+pub(super) use super::flood::Node;
 
 /// Border cells of one chunk in ascending cell order.
 pub(super) fn border_cells() -> impl Iterator<Item = usize> {
@@ -65,7 +38,7 @@ impl Regions {
             }
             self.stats.relabels += 1;
         }
-        let done = self.labelled(ground, input);
+        let done = self.labelled(ground, chunk, input);
         self.pending.insert(chunk, done);
         self.forget_adjacency(chunk);
     }
@@ -197,94 +170,6 @@ impl Regions {
         out
     }
 
-    /// `connected`, answered from and adding to what `reach` already knows.
-    fn connected_learning(
-        &mut self,
-        ground: &dyn RegionGround,
-        player: u32,
-        (start, goal): (Node, Node),
-        reach: &mut Reach,
-    ) -> bool {
-        if let Some(answer) = reach.answer(goal) {
-            return answer;
-        }
-        let answer = self
-            .proved(
-                ground,
-                Query(player, start, goal),
-                Reuse::Reachable,
-                |regions| {
-                    regions.connected_bounded(ground, player, start, goal, None, Some(&mut *reach))
-                },
-            )
-            .unwrap_or(false);
-        reach.known.insert(goal, answer);
-        answer
-    }
-
-    fn connected_bounded(
-        &mut self,
-        ground: &dyn RegionGround,
-        player: u32,
-        start: Node,
-        goal: Node,
-        mut remaining: Option<u32>,
-        reach: Option<&mut Reach>,
-    ) -> (Option<bool>, u32) {
-        if !self.allowed_node(player, start, start) {
-            return (Some(false), 0);
-        }
-        if start == goal {
-            return (Some(true), 0);
-        }
-        if !self.allowed_node(player, goal, start) {
-            return (Some(false), 0);
-        }
-        let mut seen = [BTreeSet::from([start]), BTreeSet::from([goal])];
-        let mut queues = [BTreeSet::from([(0, start)]), BTreeSet::from([(0, goal)])];
-        let ends = [
-            label::origin(self.key(goal.0)),
-            label::origin(self.key(start.0)),
-        ];
-        let mut turn = 0_u32;
-        while ground.available() && !queues[0].is_empty() && !queues[1].is_empty() {
-            if let Some(left) = &mut remaining {
-                if *left == 0 {
-                    return (None, turn);
-                }
-                *left -= 1;
-            }
-            let side = (turn % 2) as usize;
-            turn += 1;
-            let Some((_, node)) = queues[side].pop_first() else {
-                break;
-            };
-            self.stats.searched += 1;
-            for next in self.adjacent(ground, player, node, start, side == 1) {
-                if seen[1 - side].contains(&next) {
-                    return (Some(true), turn);
-                }
-                if seen[side].insert(next) {
-                    let near = label::origin(self.key(next.0));
-                    queues[side].insert((squared(near, ends[side]), next));
-                }
-            }
-        }
-        // Only a side that ran dry proves anything; unavailable ground does not.
-        if let Some(reach) = reach
-            && (queues[0].is_empty() || queues[1].is_empty())
-        {
-            let [forward, backward] = seen;
-            reach
-                .known
-                .extend(backward.into_iter().map(|node| (node, false)));
-            if queues[0].is_empty() {
-                reach.all = Some(forward);
-            }
-        }
-        (Some(false), turn)
-    }
-
     pub(super) fn lazy_reachable_bounded(
         &mut self,
         ground: &dyn RegionGround,
@@ -326,8 +211,11 @@ impl Regions {
         }
         // Keep the cheap witness for endpoints whose chunks are still cold.
         if self.clear_ray(ground, player, from, to) {
-            if let Some(query) = known {
-                self.proofs.insert(query, true, u32::MAX);
+            if let Some(query) = known
+                && let Some(chunks) = self.ray_chunks(ground, from, to)
+            {
+                let witness = self.proofs.stamps.witness(chunks);
+                self.proofs.insert(query, true, u32::MAX, witness);
             }
             return true;
         }
