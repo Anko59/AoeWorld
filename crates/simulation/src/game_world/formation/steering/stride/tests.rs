@@ -111,30 +111,3 @@ fn an_unseen_group_waiting_for_its_route_steps_every_sixteenth_tick_and_banks_no
         .collect();
     assert_eq!(before, after, "a still anchor banks no slot walk");
 }
-
-#[test]
-fn a_sleeping_mover_is_counted_and_woken_once() {
-    let (a, b) = (EntityId(1), EntityId(2));
-    let mut rides = Rides::default();
-    // Parked twice before its first wake: one sleeper, one wake.
-    rides.sleep(a, 5);
-    rides.sleep(a, 9);
-    assert_eq!(rides.sleeping(), 1);
-    let mut movers = Vec::new();
-    assert!(rides.wake_due(5, &mut movers));
-    assert_eq!(movers, [a]);
-    assert_eq!(rides.sleeping(), 0);
-    movers.clear();
-    assert!(
-        !rides.wake_due(9, &mut movers),
-        "a stale entry wakes nobody"
-    );
-    assert!(movers.is_empty());
-    // An order woke `b` early: it moves now and its entry is stale.
-    rides.sleep(b, 12);
-    let mut movers = vec![b];
-    rides.wake_due(10, &mut movers);
-    assert_eq!(rides.sleeping(), 0);
-    movers.clear();
-    assert!(!rides.wake_due(12, &mut movers));
-}

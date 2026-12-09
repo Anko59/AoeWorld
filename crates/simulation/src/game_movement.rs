@@ -38,10 +38,9 @@ impl GameWorld {
         movers.clear();
         let holding = self.hold_transforming_movers(&mut changed);
         self.active_movers.extend_into(&mut movers);
-        if self.rides.wake_due(self.tick.0, &mut movers) {
-            movers.sort_unstable();
-            movers.dedup();
-        }
+        self.wake_due_movers(&mut movers);
+        self.agenda
+            .visit(crate::game_world::agenda::Phase::Mover, movers.len());
         self.active_movers.clear();
         self.clear_formation_route_wakes();
         self.park_unseen_movers(&mut movers, &mut changed);

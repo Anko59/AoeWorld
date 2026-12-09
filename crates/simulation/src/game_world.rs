@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 mod unit_access;
 /// One chunk's shared candidate resource nodes.
 pub(crate) type ChunkNodes = Arc<Vec<ResourceNode>>;
+pub(crate) mod agenda;
 #[path = "game_world/changes/mod.rs"]
 mod changes;
 pub mod civilisation;
@@ -198,6 +199,7 @@ pub struct GameWorld {
     pub(crate) movement_scratch: movement_step::Scratch,
     pub(crate) yields: movement_step::Yields,
     pub(crate) rides: formation::Rides, // off-screen rides (`steering/ride.rs`)
+    pub(crate) agenda: agenda::Agenda,  // wakes of sleeping movers (`agenda/`)
     pub(crate) ride_refusals: formation::RideRefusals,
     pub(crate) route_guides: route_scheduler::RouteGuides, // `route_scheduler/fields.rs`
     pub(crate) collisions: movement_step::CollisionIndex,
@@ -266,6 +268,7 @@ impl GameWorld {
             movement_scratch: Default::default(),
             yields: Default::default(),
             rides: Default::default(),
+            agenda: Default::default(),
             ride_refusals: Default::default(),
             route_guides: Default::default(),
             work_approach_clearance: None,
@@ -404,7 +407,9 @@ impl GameWorld {
     }
 
     pub fn active_mover_count(&self) -> usize {
-        self.active_movers.len() + self.formations.waiting.len() + self.rides.sleeping()
+        self.active_movers.len()
+            + self.formations.waiting.len()
+            + self.agenda.pending(agenda::Phase::Mover)
     }
 
     pub fn units(&self) -> impl Iterator<Item = GameUnit> + '_ {
