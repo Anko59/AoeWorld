@@ -113,10 +113,11 @@ pub(crate) struct Economy {
     pub(crate) work_positions: gathering::WorkPositions,
     /// Replay oracle switch: every gatherer steps every tick (sleep off).
     pub(crate) no_sleep: bool,
-    /// Fish a player's ships from one area could not reach within a search,
-    /// until their tick (`fishing::note_ship_search_limit`). Not saved, like
+    /// Fish a player's ships from one area were proved unable to reach, with
+    /// the water tile their route went to; each holds while the water regions
+    /// still prove it (`fishing::note_ship_search_limit`). Not saved, like
     /// gather progress.
-    pub(crate) fish_out_of_reach: BTreeMap<(PlayerId, u64, (i32, i32)), u64>,
+    pub(crate) fish_out_of_reach: BTreeMap<(PlayerId, u64, (i32, i32)), TileCoord>,
     /// Unwatched gatherers walk their trips instead of banking them
     /// (`gathering::remote`): the replay oracle's switch, off by default.
     pub(crate) no_trips: bool,

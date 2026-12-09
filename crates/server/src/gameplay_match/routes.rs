@@ -161,6 +161,28 @@ pub fn scheduler_json(stats: &RouteSchedulerStats, tick: u64) -> Value {
             .map(|(name, n)| ((*name).to_owned(), json!(n)))
             .collect::<serde_json::Map<String, Value>>(),
         "attribution": attribution_json(&m.attribution),
+        "regions": regions_json(&stats.regions),
+    })
+}
+
+/// Kept region answers (#1524 W4 item 1): how often an asked answer was
+/// still current, and how many edits stamped how many chunks. Cumulative.
+fn regions_json(r: &aoe_map::RegionStats) -> Value {
+    // A flood runs whenever no current answer was kept (stale or absent).
+    let asked = r.proof_hits + r.proof_floods;
+    json!({
+        "proof_hits": r.proof_hits, "proof_stale": r.proof_stale, "proofs_kept": r.proofs_kept,
+        "proof_floods": r.proof_floods,
+        "proof_hit_share": r.proof_hits as f64 / asked.max(1) as f64,
+        "refusal_asked": r.refusal_asked, "refusal_hits": r.refusal_hits,
+        "refusal_stale": r.refusal_stale, "refusals_kept": r.refusals_kept,
+        "refusal_hit_share": r.refusal_hits as f64 / r.refusal_asked.max(1) as f64,
+        // Hits an edit elsewhere would have dropped under one global
+        // generation: the shares above without them are the old ones.
+        "proof_survived": r.proof_survived, "refusal_survived": r.refusal_survived,
+        "global_generation_proof_hit_share":
+            (r.proof_hits - r.proof_survived) as f64 / asked.max(1) as f64,
+        "edits": r.edits, "edited_chunks": r.edited_chunks, "searched": r.searched,
     })
 }
 

@@ -353,7 +353,7 @@ impl GameWorld {
         }
         self.route_metrics.failed(planner.work());
         if search_limit && kind.is_naval() {
-            self.note_ship_search_limit(id, from);
+            self.note_ship_search_limit(id, from, to);
         }
         let unit = &self.units[index];
         self.route_metrics.attribution.failed(

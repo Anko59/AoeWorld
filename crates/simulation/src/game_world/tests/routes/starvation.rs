@@ -312,7 +312,7 @@ fn route_refusal_is_shared_by_the_region_pair_until_terrain_changes() {
     assert_eq!(world.region_stats().frontier_cells, first.frontier_cells);
     assert_eq!(world.route_metrics.searches_started, 0);
 
-    // An edit outside both endpoints still expires the directed proof.
+    // An edit far from everything the proof read keeps it (#1524 W4 item 1).
     let isolated = TileCoord::new(15, 15);
     world.economy.blocked_tiles.insert(isolated);
     world.collision_closed(aoe_core::TileRect::from_xywh(15, 15, 1, 1));
@@ -320,7 +320,8 @@ fn route_refusal_is_shared_by_the_region_pair_until_terrain_changes() {
         issue(&mut world, CX + 5, CX + 5),
         Err(GameWorldError::Unreachable)
     );
-    assert!(world.region_stats().searched > first.searched);
+    assert_eq!(world.region_stats().searched, first.searched);
+    assert!(world.region_stats().refusal_survived + world.region_stats().proof_survived > 0);
 
     let entrance = TileCoord::new(CX + 6, CY - RADIUS);
     world.economy.blocked_tiles.remove(&entrance);

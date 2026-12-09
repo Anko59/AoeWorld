@@ -20,18 +20,21 @@ use std::hash::BuildHasherDefault;
 
 mod batch;
 mod bucket;
+mod flood;
 mod frontier;
 use bucket::BucketEdges;
 pub use bucket::LandBucket;
 mod label;
 mod lazy;
 mod proofs;
+pub use proofs::RegionStats;
 mod ray;
 mod sparse;
 mod terrain;
 pub use label::Input as RegionChunk;
 pub use terrain::MapRegionGround;
 mod union;
+mod witness;
 pub use union::clipped_region_labels;
 use union::{Global, SuperRegions};
 
@@ -91,20 +94,6 @@ pub trait RegionGround {
 
 /// Geometry queries admit every unlocked gate. Unit planning supplies its player.
 pub const ANY_PLAYER: u32 = u32::MAX;
-
-/// Work counters; `relabels` counts chunks whose classes changed.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct RegionStats {
-    pub builds: u64,
-    pub relabels: u64,
-    pub unchanged: u64,
-    pub super_rebuilds: u64,
-    pub global_rebuilds: u64,
-    /// Region nodes a connectivity search expanded.
-    pub searched: u64,
-    /// Tiles a lazy frontier search examined as candidates.
-    pub frontier_cells: u64,
-}
 
 #[derive(Clone, Debug)]
 enum Cells<T> {
@@ -181,6 +170,9 @@ pub struct Regions {
     /// Per chunk: its nodes' neighbours before the per-player gate filter,
     /// as `lazy::adjacent` found them. Dropped with the chunk or a neighbour.
     adjacency: std::collections::HashMap<u32, Vec<CachedAdjacency>>,
+    /// The chunks each gate's tiles were labelled in: a gate's change stamps
+    /// only them (a stale entry stamps one chunk too many, never too few).
+    gate_chunks: BTreeMap<u32, BTreeSet<u32>>,
     proofs: proofs::Proofs,
     stats: RegionStats,
 }
@@ -204,22 +196,28 @@ impl Regions {
             gate_access: BTreeMap::new(),
             closures: BTreeMap::new(),
             adjacency: Default::default(),
-            proofs: Default::default(),
+            gate_chunks: BTreeMap::new(),
+            proofs: proofs::Proofs::new(chunks_x, chunks_y),
             stats: RegionStats::default(),
         }
     }
 
-    pub fn stats(&self) -> RegionStats {
-        self.stats
-    }
-
     /// Ground in `area` may have changed (tile-exclusive maximum).
     pub fn invalidate(&mut self, min: TileCoord, max: TileCoord) {
-        self.proofs.invalidate();
         let x0 = (min.x - 1).max(0).div_euclid(CHUNK);
         let y0 = (min.y - 1).max(0).div_euclid(CHUNK);
         let x1 = (max.x).min(self.size.0 - 1).div_euclid(CHUNK);
         let y1 = (max.y).min(self.size.1 - 1).div_euclid(CHUNK);
+        // Only answers that read these chunks lapse (`witness.rs`).
+        let chunks_x = self.chunks_x;
+        let edited: Vec<u32> = (y0..=y1.min(self.chunks_y - 1))
+            .flat_map(|cy| (x0..=x1.min(chunks_x - 1)).map(move |cx| (cy * chunks_x + cx) as u32))
+            .collect();
+        if !edited.is_empty() {
+            self.stats.edits += 1;
+            self.stats.edited_chunks += edited.len() as u64;
+            self.proofs.edit(edited);
+        }
         for cy in y0..=y1.min(self.chunks_y - 1) {
             for cx in x0..=x1.min(self.chunks_x - 1) {
                 let chunk = (cy * self.chunks_x + cx) as u32;
@@ -236,7 +234,8 @@ impl Regions {
 
     /// Everything may have changed.
     pub fn invalidate_all(&mut self) {
-        self.proofs.invalidate();
+        self.stats.edits += 1;
+        self.proofs.edit_all();
         self.adjacency.clear();
         self.pending_dirty.extend(self.pending.keys().copied());
         self.dirty.extend(self.pending.keys().copied());
@@ -283,7 +282,7 @@ impl Regions {
                 continue;
             }
             self.stats.relabels += 1;
-            self.chunks[chunk as usize] = self.labelled(ground, input);
+            self.chunks[chunk as usize] = self.labelled(ground, chunk, input);
             relabelled.insert(chunk);
         }
         if relabelled.is_empty() {
@@ -340,9 +339,17 @@ impl Regions {
         }
     }
 
-    fn labelled(&mut self, ground: &dyn RegionGround, input: label::Input) -> ChunkRegions {
+    fn labelled(
+        &mut self,
+        ground: &dyn RegionGround,
+        chunk: u32,
+        input: label::Input,
+    ) -> ChunkRegions {
         let done = label::label(&input, self.bucket);
         self.refresh_gate_access(ground, &input.classes);
+        for &gate in done.gates.iter().flatten() {
+            self.gate_chunks.entry(gate).or_default().insert(chunk);
+        }
         ChunkRegions {
             signature: input.signature,
             labels: done.labels,
@@ -369,7 +376,7 @@ impl Regions {
                 done
             } else {
                 let input = label::input(ground, self.key(chunk), self.size);
-                self.labelled(ground, input)
+                self.labelled(ground, chunk, input)
             };
             chunks.push(done);
         }

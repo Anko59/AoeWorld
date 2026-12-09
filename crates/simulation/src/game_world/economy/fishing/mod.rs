@@ -4,9 +4,6 @@ use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_map::{EnvironmentPageError, ObjectKind, WaterKind};
 pub(super) mod navigation;
 
-/// Game seconds a fish its player's ship could not reach stays out of that
-/// player's ship choices from the same area (#1378).
-const OUT_OF_REACH_SECONDS: u64 = 120;
 /// Ships starting within one such square share what one of them learned:
 /// whether a fish is reachable depends on where the ship starts.
 const OUT_OF_REACH_AREA_TILES: i32 = 32;
@@ -19,15 +16,20 @@ fn reach_area(at: TileCoord) -> (i32, i32) {
 }
 
 impl GameWorld {
-    /// The route search of ship `id`, started at `from`, ran out of work.
-    /// If it was going to a fish, the fish is near by air and far by sea: on
-    /// the owner's Asia game six ships tried such fish twice each, at about
+    /// The route search of ship `id` from `from` to `to` ran out of work.
+    /// If it was going to a fish and the water regions prove `to` cut off
+    /// from `from`, the fish is near by air and unreachable by sea: on the
+    /// owner's Asia game six ships tried such fish twice each, at about
     /// 4.75M search nodes a try, 57M of 283M route work in 200 ticks (#1378).
-    /// The player's ships starting in the same area stop choosing it for a
-    /// while; changed ground gets its chance when the memory ends. Only a
-    /// search that reached its limit counts, not a route that waited too long
-    /// in the queue.
-    pub(crate) fn note_ship_search_limit(&mut self, id: aoe_core::EntityId, from: TileCoord) {
+    /// The player's ships starting in the same area stop choosing it. A
+    /// search that only ran out of work proves nothing and is not kept
+    /// (#1524 rule 3), nor is a route that waited too long in the queue.
+    pub(crate) fn note_ship_search_limit(
+        &mut self,
+        id: aoe_core::EntityId,
+        from: TileCoord,
+        to: TileCoord,
+    ) {
         let (Some(unit), Some(task)) = (self.unit(id), self.economy.gatherers.get(&id)) else {
             return;
         };
@@ -35,20 +37,21 @@ impl GameWorld {
             return;
         }
         let key = (unit.player, task.node, reach_area(from));
-        let now = self.tick.0;
-        let until = now + OUT_OF_REACH_SECONDS * u64::from(self.config.tick_hz);
-        let memory = &mut self.economy.fish_out_of_reach;
-        memory.retain(|_, &mut end| end > now);
-        memory.insert(key, until);
+        if self.naval_route_disconnected(from, to) {
+            self.economy.fish_out_of_reach.insert(key, to);
+        }
     }
 
-    /// Whether `player`'s ships starting at `at` still remember `fish` as out
-    /// of reach.
+    /// Whether `player`'s ships starting at `at` remember `fish` as out of
+    /// reach. The memory holds while the water regions still prove it: the
+    /// proof is kept with the chunks it read (its witness), so it lapses
+    /// when water there changes, not after a timeout, and is answered from
+    /// memory until then.
     pub(crate) fn fish_out_of_reach(&self, player: PlayerId, fish: u64, at: TileCoord) -> bool {
         self.economy
             .fish_out_of_reach
             .get(&(player, fish, reach_area(at)))
-            .is_some_and(|&end| end > self.tick.0)
+            .is_some_and(|&to| self.naval_route_disconnected(at, to))
     }
 }
 

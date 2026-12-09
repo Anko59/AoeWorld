@@ -423,6 +423,8 @@ mod buckets;
 
 #[path = "tests/lazy.rs"]
 mod lazy;
+#[path = "tests/versions.rs"]
+mod versions;
 
 #[test]
 fn locked_gates_block_owner_and_open_enemies_for_rays_and_cached_regions() {

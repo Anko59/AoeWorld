@@ -234,7 +234,15 @@ impl Regions {
         if access != known {
             self.gate_access.insert(gate, access);
             self.closures.clear();
-            self.proofs.invalidate();
+            // Answers that crossed or met the gate read its chunks.
+            let chunks: Vec<u32> = self
+                .gate_chunks
+                .get(&gate)
+                .map(|chunks| chunks.iter().copied().collect())
+                .unwrap_or_default();
+            self.stats.edits += 1;
+            self.stats.edited_chunks += chunks.len() as u64;
+            self.proofs.edit(chunks);
         }
     }
 
