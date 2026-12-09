@@ -34,7 +34,7 @@ The harness enforces these rules on every call:
   instructions). Extending an existing test (a case, input or assertion in its
   body or table) is welcome and preferred when it already sets up your scenario;
   never delete or loosen an assertion, tolerance or expected value of an
-  existing test (the driver compares them).
+  existing test (the driver compares them). A Task that deliberately changes a pinned expected value: report the test, the main session updates it.
 - No commit, push, branch change or GitHub write; the duel driver commits each step; the main session reviews and ships.
 - Compile and run only through Dockerized Make targets (`make test-native-focused`,
   `make test-harness-focused`, `make test-wasm-focused`…). No host `cargo`, no interpreters.

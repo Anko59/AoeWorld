@@ -37,7 +37,7 @@ pub(super) fn assertions(body: &str) -> BTreeSet<String> {
             None
         };
         let Some(open) = end else {
-            at += 1;
+            at += rest.chars().next().map_or(1, char::len_utf8);
             continue;
         };
         let (mut depth, mut stop) = (0usize, rest.len());

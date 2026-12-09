@@ -104,3 +104,29 @@ fn the_fold_trailer_reaches_the_commit_message_between_the_phase_and_the_author(
             .contains("Harness-Phase: test-trim\nDuel-Fold: a::x -> a::y\nCo-Authored-By: codex")
     );
 }
+
+#[test]
+fn a_trim_cannot_gut_a_test_the_duel_added() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("crates/x/src/tests")).unwrap();
+    let file = root.join("crates/x/src/tests/mod.rs");
+    fs::write(
+        &file,
+        "#[test]\nfn base_one() {\n    assert_eq!(a(), 1);\n}\n",
+    )
+    .unwrap();
+    run(root, &["init", "-q", "-b", "task"]);
+    run(root, &["add", "--all"]);
+    run(root, &["commit", "-q", "-m", "base"]);
+    fs::write(&file, "#[test]\nfn base_one() {\n    assert_eq!(a(), 1);\n}\n#[test]\nfn refill_keeps_food() {\n    assert_eq!(food(), 10);\n}\n").unwrap();
+    run(root, &["add", "--all"]);
+    run(root, &["commit", "-q", "-m", "duel"]);
+    let paths = vec!["crates/x/src/tests/mod.rs".to_owned()];
+    fs::write(&file, "#[test]\nfn base_one() {\n    assert_eq!(a(), 1);\n}\n#[test]\nfn refill_keeps_food() {\n    assert!(true);\n}\n").unwrap();
+    let error = folds::check(root, "HEAD", &paths, true).unwrap_err();
+    assert!(
+        error.contains("refill_keeps_food lost or changed"),
+        "{error}"
+    );
+}

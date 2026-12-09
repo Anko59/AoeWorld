@@ -129,7 +129,7 @@ pub(super) fn guide(root: &Path, task: &str) -> String {
             out.push_str(&format!("  - {helper}\n"));
         }
     }
-    out.push_str("- Add tests to those existing modules and build worlds with those helpers. Add a helper only when none fits, and then in the existing helper module. A new test file goes in an existing `tests/` directory (declared in its `mod.rs`) or an existing browser spec directory; never a new top-level test directory.\n");
+    out.push_str("- Add tests to those existing modules and build worlds with those helpers. Add a helper only when none fits, and then in the existing helper module. If the module has no test module, say so in your report and use the nearest existing one. A new test file goes in an existing `tests/` directory (declared in its `mod.rs`) or an existing browser spec directory; never a new top-level test directory.\n");
     out
 }
 
@@ -138,14 +138,17 @@ fn declares(root: &Path, file: &Path, name: &str) -> bool {
     let Ok(text) = fs::read_to_string(root.join(file)) else {
         return false;
     };
-    text.lines().map(str::trim).any(|line| {
-        let after = line.split_once("mod ").map(|(_, rest)| rest);
-        after.is_some_and(|rest| {
-            rest.trim_start_matches(|c: char| c == ' ')
-                .strip_prefix(name)
-                .is_some_and(|tail| tail.starts_with([';', ' ', '{']))
-        }) || line.contains(&format!("/{name}.rs\""))
-    })
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with("//"))
+        .any(|line| {
+            let after = line.split_once("mod ").map(|(_, rest)| rest);
+            after.is_some_and(|rest| {
+                rest.trim_start_matches(|c: char| c == ' ')
+                    .strip_prefix(name)
+                    .is_some_and(|tail| tail.starts_with([';', ' ', '{']))
+            }) || line.contains(&format!("/{name}.rs\""))
+        })
 }
 
 fn expected(path: &Path) -> String {

@@ -115,6 +115,11 @@ pub(super) fn run(
         summary.push_str("Trim changed nothing.\n");
         return Ok(());
     }
+    // Everything the green change had is kept: dedup and folds, never a lost assertion.
+    let paths = tree::changed(root)?;
+    if let Err(error) = folds::check(root, &head, &paths, true) {
+        return discard(&format!("it lost assertions: {error}"), summary);
+    }
     let (after, lines_after) = added(root, base)?;
     let removed_named: Vec<_> = protected.iter().filter(|n| !after.contains(n)).collect();
     if after.is_empty() || !removed_named.is_empty() {
@@ -131,8 +136,10 @@ pub(super) fn run(
         Err(error) => return discard(&format!("the check could not run: {error}"), summary),
     }
     tree::validate_trim(root, &head, branch, base)?;
-    let paths = tree::changed(root)?;
-    let folded = folds::check(root, base, &paths, true).unwrap_or_default();
+    let mut folded = folds::check(root, base, &paths, true).unwrap_or_default();
+    folded.extend(folds::check(root, &head, &paths, true).unwrap_or_default());
+    folded.sort();
+    folded.dedup();
     let trailers: Vec<String> = folded.iter().map(|f| format!("Duel-Fold: {f}")).collect();
     let commit = tree::commit_with(
         root,

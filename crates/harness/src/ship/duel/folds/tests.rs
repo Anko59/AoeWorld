@@ -31,6 +31,9 @@ fn assertions_are_compared_without_whitespace_and_a_changed_value_is_another_ass
     assert_eq!(a.len(), 3);
     assert!(!assertions("assert_eq!(w.food(), 11);").is_subset(&a));
     assert!(assertions("let v = r.expect(\"x\");").is_empty());
+    // Non-ASCII text outside an assertion is skipped, not sliced.
+    let wide = assertions("let s = \"a \u{2014} b\"; assert_eq!(s, \"\u{e9}\");");
+    assert_eq!(wide.len(), 1, "{wide:?}");
 }
 
 #[test]

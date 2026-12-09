@@ -102,6 +102,14 @@ fn a_new_test_file_must_sit_in_a_declared_existing_test_module() {
         why.contains("no module declares it") && why.contains("crates/x/src/world/tests"),
         "{why}"
     );
+    // A commented-out declaration does not count.
+    write(
+        root,
+        "crates/x/src/world/tests/mod.rs",
+        "mod fixture;\nmod farms;\n// mod ghost;\n",
+    );
+    write(root, "crates/x/src/world/tests/ghost.rs", "");
+    assert!(ok("crates/x/src/world/tests/ghost.rs").is_some());
     // A cargo integration test is discovered, not declared.
     assert_eq!(ok("crates/x/tests/more.rs"), None);
     // A new top-level test directory in a crate without one.
