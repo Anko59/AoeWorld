@@ -1,5 +1,7 @@
 mod commands;
+mod health;
 mod migrate;
+mod story;
 
 use super::{next, setup, tree};
 use serde_json::{Value, json};
@@ -102,11 +104,11 @@ fn the_tree_is_read_page_by_page_with_the_cursor() {
             "nodes": [node(if first { 1 } else { 2 })]
         }}}}))
     };
-    let issues = tree::read(&graphql, "o", "r").unwrap();
+    let issues = tree::read(&graphql, "o", "r", false).unwrap();
     assert_eq!(issues.iter().map(|i| i.number).collect::<Vec<_>>(), [1, 2]);
     assert_eq!(calls.into_inner(), [Value::Null, json!("c1")]);
     let broken = |_: &Value| -> tree::Result<Value> { Ok(json!({"errors": ["x"]})) };
-    assert!(tree::read(&broken, "o", "r").is_err());
+    assert!(tree::read(&broken, "o", "r", false).is_err());
 }
 
 fn existing() -> Value {

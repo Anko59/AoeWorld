@@ -17,7 +17,7 @@ Make variables. Line 1 is the title (up to 256 characters). An optional second
 line has the form `labels: a, b`, followed by a blank line and the body. Bodies
 are limited to 60,000 characters including the harness fingerprint marker.
 Newlines and tabs are allowed; other control characters are refused. After the labels line, `type:` and `parent: #N` lines place the issue in the
-planning tree ([planning](planning.md#filing)). Optional labels are
+planning tree ([planning](planning.md#filing)); `area:`, `source:`, `priority:` and `status:` lines set its fields and status, and `make story` files a Story under a Goal ([planning](planning.md#story)). Optional labels are
 limited to `priority:critical`, `priority:high`, `priority:medium`,
 `priority:low`, `blocked`, and `area:<lowercase-dashed-name>`. The harness
 adds `agent-found`.

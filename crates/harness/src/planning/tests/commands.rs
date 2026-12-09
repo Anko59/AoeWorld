@@ -11,7 +11,8 @@ fn type_and_parent_lines_leave_the_header_make_issue_already_reads() {
         placement,
         link::Placement {
             kind: Some("Bug".into()),
-            parent: Some(1600)
+            parent: Some(1600),
+            ..Default::default()
         }
     );
     let (rest, placement) = link::split("Title\n\nBody").unwrap();
@@ -53,6 +54,7 @@ fn placing_sets_the_type_then_hangs_the_issue_under_its_parent() {
     let placement = link::Placement {
         kind: Some("Bug".into()),
         parent: Some(7),
+        ..Default::default()
     };
     let calls = link::mutations(&ids("Story"), &placement).unwrap();
     assert_eq!(calls.len(), 2);
@@ -70,6 +72,7 @@ fn placing_sets_the_type_then_hangs_the_issue_under_its_parent() {
     let unknown = link::Placement {
         kind: Some("Goal".into()),
         parent: None,
+        ..Default::default()
     };
     assert!(
         link::mutations(&ids("Story"), &unknown)
@@ -94,6 +97,7 @@ fn a_refused_placement_is_caught_before_anything_is_opened() {
     let task_under_story = link::Placement {
         kind: Some("Task".into()),
         parent: Some(3),
+        ..Default::default()
     };
     assert!(
         link::precheck(
@@ -119,6 +123,7 @@ fn a_refused_placement_is_caught_before_anything_is_opened() {
     let goal = link::Placement {
         kind: Some("Goal".into()),
         parent: None,
+        ..Default::default()
     };
     assert!(
         link::precheck(&answer(Value::Null), ("o", "r"), &goal)
@@ -264,6 +269,7 @@ fn a_type_without_a_parent_asks_for_the_types_alone() {
     let task_only = link::Placement {
         kind: Some("Task".into()),
         parent: None,
+        ..Default::default()
     };
     link::precheck(&graphql, ("o", "r"), &task_only).unwrap();
     let seen = seen.into_inner();

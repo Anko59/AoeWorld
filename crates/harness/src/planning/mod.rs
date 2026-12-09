@@ -4,11 +4,14 @@
 //! ([`tree`]); `make planning-setup` creates the types and fields it uses
 //! ([`setup`]); `make next` ranks the ready work on it ([`next`]); `make
 //! issue` places a new issue in the tree ([`link`]); `make take` starts one
-//! ([`take`]).
+//! ([`take`]); `make story` files a story under a goal ([`story`]); `make
+//! roadmap-health` is the nightly gardener ([`health`]).
+pub(crate) mod health;
 pub(crate) mod link;
 pub(crate) mod migrate;
 pub(crate) mod next;
 pub(crate) mod setup;
+pub(crate) mod story;
 pub(crate) mod take;
 #[cfg(test)]
 mod tests;

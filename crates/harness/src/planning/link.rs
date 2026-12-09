@@ -11,13 +11,27 @@ pub(crate) type Result<T> = std::result::Result<T, String>;
 pub(crate) struct Placement {
     pub(crate) kind: Option<String>,
     pub(crate) parent: Option<u64>,
+    /// Field name (`Area`, `Source`, `Priority`) and the option's name.
+    pub(crate) fields: Vec<(String, String)>,
+    /// The status a new issue starts in (`Backlog`, `Todo`).
+    pub(crate) status: Option<String>,
 }
 
 impl Placement {
     pub(crate) fn is_empty(&self) -> bool {
-        self.kind.is_none() && self.parent.is_none()
+        self.kind.is_none()
+            && self.parent.is_none()
+            && self.fields.is_empty()
+            && self.status.is_none()
     }
 }
+
+/// The header lines that set a field: line prefix and field name.
+const FIELD_LINES: [(&str, &str); 3] = [
+    ("area: ", "Area"),
+    ("source: ", "Source"),
+    ("priority: ", "Priority"),
+];
 
 /// The types an agent may give an issue.
 pub(crate) const KINDS: [&str; 4] = ["Goal", "Story", "Task", "Bug"];
@@ -54,6 +68,26 @@ pub(crate) fn split(input: &str) -> Result<(String, Placement)> {
             if placement.parent.replace(number).is_some() {
                 return Err("the header has two parent lines".into());
             }
+        } else if index > 0
+            && let Some((prefix, field)) = FIELD_LINES.iter().find(|(p, _)| line.starts_with(p))
+        {
+            let value = line[prefix.len()..].trim();
+            if value.is_empty() || placement.fields.iter().any(|(f, _)| f == field) {
+                return Err(format!("the header has an empty or repeated {field} line"));
+            }
+            placement
+                .fields
+                .push(((*field).to_owned(), value.to_owned()));
+        } else if index > 0
+            && let Some(status) = line.strip_prefix("status: ")
+        {
+            let status = status.trim();
+            if !["Backlog", "Todo"].contains(&status) || placement.status.is_some() {
+                return Err(format!(
+                    "status: {status} is not Backlog or Todo, or repeated"
+                ));
+            }
+            placement.status = Some(status.to_owned());
         } else {
             kept.push(line);
         }
@@ -61,15 +95,30 @@ pub(crate) fn split(input: &str) -> Result<(String, Placement)> {
     Ok((format!("{}\n\n{body}", kept.join("\n")), placement))
 }
 
+/// The field and status ids, and the types, every placement query reads.
+macro_rules! lookups {
+    () => {
+        "issueTypes(first: 25) { nodes { id name } }
+    issueFields(first: 25) { nodes {
+      ... on IssueFieldSingleSelect { id name options { id name } }
+      ... on IssueFieldText { id name }
+    } }
+    planningStatuses(first: 20) { nodes { id name } }"
+    };
+}
+
 /// The ids the mutations need, in one query.
-pub(crate) const IDS: &str =
+pub(crate) const IDS: &str = concat!(
     "query($owner: String!, $name: String!, $number: Int!, $parent: Int!) {
   repository(owner: $owner, name: $name) {
-    issueTypes(first: 25) { nodes { id name } }
-    issue(number: $number) { id }
+    ",
+    lookups!(),
+    "
+    issue(number: $number) { id status { name } }
     parent: issue(number: $parent) { id issueType { name } }
   }
-}";
+}"
+);
 
 /// The mutations that place issue `number` as `placement` says, from the
 /// answer to [`IDS`], under the rules of [`allowed_under`].
@@ -95,6 +144,26 @@ pub(crate) fn mutations(ids: &Value, placement: &Placement) -> Result<Vec<(Strin
             json!({"issueId": issue, "issueTypeId": type_id}),
         ));
     }
+    let inputs = field_inputs(ids, &placement.fields)?;
+    if !inputs.is_empty() {
+        calls.push((
+            "mutation($issueId: ID!, $issueFields: [IssueFieldCreateOrUpdateInput!]!) { setIssueFieldValue(input: {issueId: $issueId, issueFields: $issueFields}) { clientMutationId } }".to_owned(),
+            json!({"issueId": issue, "issueFields": inputs}),
+        ));
+    }
+    if let Some(status) = &placement.status {
+        let current = ids
+            .pointer("/data/repository/issue/status/name")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        // A status the issue already has is the board's, not this document's.
+        if current.is_empty() {
+            calls.push((
+                "mutation($issueId: ID!, $statusId: ID!) { setIssueStatus(input: {issueId: $issueId, statusId: $statusId}) { clientMutationId } }".to_owned(),
+                json!({"issueId": issue, "statusId": status_id(ids, status)?}),
+            ));
+        }
+    }
     if placement.parent.is_some() {
         let parent = ids
             .pointer("/data/repository/parent")
@@ -115,6 +184,54 @@ pub(crate) fn mutations(ids: &Value, placement: &Placement) -> Result<Vec<(Strin
         ));
     }
     Ok(calls)
+}
+
+/// The ids of the fields and options a placement sets, from the answer to
+/// [`IDS`] or [`CHECK`]; an unknown field or option is an error.
+pub(crate) fn field_inputs(ids: &Value, fields: &[(String, String)]) -> Result<Vec<Value>> {
+    let nodes = ids
+        .pointer("/data/repository/issueFields/nodes")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut inputs = Vec::new();
+    for (name, value) in fields {
+        let field = nodes
+            .iter()
+            .find(|f| f.get("name").and_then(Value::as_str) == Some(name))
+            .ok_or(format!(
+                "the repository has no field {name}: run make planning-setup"
+            ))?;
+        let field_id = field.get("id").cloned().unwrap_or(Value::Null);
+        let Some(options) = field.get("options").and_then(Value::as_array) else {
+            inputs.push(json!({"fieldId": field_id, "textValue": value}));
+            continue;
+        };
+        let option = options
+            .iter()
+            .find(|o| o.get("name").and_then(Value::as_str) == Some(value))
+            .and_then(|o| o.get("id"))
+            .ok_or_else(|| {
+                let names: Vec<&str> = options
+                    .iter()
+                    .filter_map(|o| o.get("name")?.as_str())
+                    .collect();
+                format!("{name}: {value} is not one of {}", names.join(", "))
+            })?;
+        inputs.push(json!({"fieldId": field_id, "singleSelectOptionId": option}));
+    }
+    Ok(inputs)
+}
+
+/// The id of the status called `name`.
+pub(crate) fn status_id(ids: &Value, name: &str) -> Result<Value> {
+    ids.pointer("/data/repository/planningStatuses/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|s| s.get("name").and_then(Value::as_str) == Some(name))
+        .and_then(|s| s.get("id").cloned())
+        .ok_or(format!("the repository has no status {name}"))
 }
 
 /// A Task or Bug (or an issue with no type) may hang under a Story or Goal, a
@@ -141,15 +258,25 @@ pub(crate) fn allowed_under(kind: Option<&str>, parent_kind: &str) -> Result<()>
 
 /// What is checked before the issue is opened, in one query: the types, and
 /// the parent when there is one (no stand-in number is ever looked up).
-pub(crate) const CHECK: &str = "query($owner: String!, $name: String!, $parent: Int!) {
+pub(crate) const CHECK: &str = concat!(
+    "query($owner: String!, $name: String!, $parent: Int!) {
   repository(owner: $owner, name: $name) {
-    issueTypes(first: 25) { nodes { name } }
+    ",
+    lookups!(),
+    "
     parent: issue(number: $parent) { issueType { name } }
   }
-}";
-pub(crate) const CHECK_TYPES: &str = "query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) { issueTypes(first: 25) { nodes { name } } }
-}";
+}"
+);
+pub(crate) const CHECK_TYPES: &str = concat!(
+    "query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    ",
+    lookups!(),
+    "
+  }
+}"
+);
 
 /// Refuses a placement before anything is opened: an unknown type, a parent
 /// that does not exist, or one the tree's shape forbids.
@@ -180,6 +307,10 @@ pub(crate) fn precheck(
                 "the repository has no issue type {kind}: run make planning-setup"
             ));
         }
+    }
+    field_inputs(&found, &placement.fields)?;
+    if let Some(status) = &placement.status {
+        status_id(&found, status)?;
     }
     if placement.parent.is_some() {
         let parent = found

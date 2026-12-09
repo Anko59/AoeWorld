@@ -8,13 +8,18 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
-/// The query; `$after` pages through the open issues, oldest first.
-pub(crate) const QUERY: &str = "query($owner: String!, $name: String!, $after: String) {
+/// The query; `$after` pages through the open issues, oldest first. `$health`
+/// adds what the nightly gardener reads (bodies, branch and pull request
+/// activity); it stays off for every other command.
+pub(crate) const QUERY: &str = "query($owner: String!, $name: String!, $after: String, $health: Boolean = false) {
   repository(owner: $owner, name: $name) {
     issues(states: OPEN, first: 100, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title url createdAt
+        id number title url createdAt updatedAt
+        body @include(if: $health)
+        linkedBranches(first: 3) @include(if: $health) { nodes { ref { target { ... on Commit { committedDate } } } } }
+        closedByPullRequestsReferences(first: 3, includeClosedPrs: true) @include(if: $health) { nodes { updatedAt } }
         issueType { name }
         parent { number }
         status { name }
@@ -40,11 +45,21 @@ const CACHE: &str = ".cache/planning/tree.json";
 
 /// One open issue as the planning commands see it.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(default)]
 pub(crate) struct Issue {
+    /// The GraphQL node id, for mutations.
+    pub(crate) id: String,
     pub(crate) number: u64,
     pub(crate) title: String,
     pub(crate) url: String,
     pub(crate) created: String,
+    /// When GitHub last changed the issue.
+    pub(crate) updated: String,
+    /// The latest of `updated` and the commits and pull requests linked to it
+    /// (read only for the gardener).
+    pub(crate) activity: String,
+    /// The body says a branch merged and the ask needs a check (gardener only).
+    pub(crate) merged_check: bool,
     /// `Goal`, `Story`, `Task`, `Bug`, … or empty when the issue has no type.
     pub(crate) kind: String,
     pub(crate) parent: Option<u64>,
@@ -76,6 +91,15 @@ fn names(value: &Value, pointer: &str, field: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a body carries the migration's note `merged in #N: check …`.
+pub(crate) fn merged_note(body: &str) -> bool {
+    body.match_indices("merged in #").any(|(at, found)| {
+        let rest = &body[at + found.len()..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(": check")
+    })
+}
+
 /// One issue node of the query.
 pub(crate) fn issue(node: &Value) -> Issue {
     let fields = node
@@ -101,7 +125,27 @@ pub(crate) fn issue(node: &Value) -> Issue {
         .filter(|b| b.get("state").and_then(Value::as_str) == Some("OPEN"))
         .filter_map(|b| b.get("number")?.as_u64())
         .collect();
+    let updated = text(node, "/updatedAt");
+    let dates = |pointer: &str, field: &str| -> Vec<String> {
+        node.pointer(pointer)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|n| n.pointer(field)?.as_str().map(str::to_owned))
+            .collect()
+    };
+    // ISO timestamps sort as text.
+    let activity = dates("/linkedBranches/nodes", "/ref/target/committedDate")
+        .into_iter()
+        .chain(dates("/closedByPullRequestsReferences/nodes", "/updatedAt"))
+        .chain([updated.clone()])
+        .max()
+        .unwrap_or_default();
     Issue {
+        id: text(node, "/id"),
+        updated,
+        activity,
+        merged_check: merged_note(&text(node, "/body")),
         number: node.get("number").and_then(Value::as_u64).unwrap_or(0),
         title: text(node, "/title"),
         url: text(node, "/url"),
@@ -129,11 +173,13 @@ pub(crate) fn read(
     graphql: &dyn Fn(&Value) -> Result<Value>,
     owner: &str,
     name: &str,
+    health: bool,
 ) -> Result<Vec<Issue>> {
     let mut issues = Vec::new();
     let mut after = Value::Null;
     for _ in 0..PAGES {
-        let answer = graphql(&json!({"owner": owner, "name": name, "after": after}))?;
+        let answer =
+            graphql(&json!({"owner": owner, "name": name, "after": after, "health": health}))?;
         let page = answer
             .pointer("/data/repository/issues")
             .ok_or_else(|| format!("the planning query answered no issues: {answer}"))?;
@@ -201,6 +247,8 @@ pub(crate) fn load(root: &Path, fresh: bool) -> Result<Vec<Issue>> {
         for (key, value) in variables.as_object().into_iter().flatten() {
             if let Some(text) = value.as_str() {
                 args.extend(["-f".to_owned(), format!("{key}={text}")]);
+            } else if let Some(flag) = value.as_bool() {
+                args.extend(["-F".to_owned(), format!("{key}={flag}")]);
             }
         }
         let output = crate::ship::gh_command()?
@@ -218,7 +266,7 @@ pub(crate) fn load(root: &Path, fresh: bool) -> Result<Vec<Issue>> {
         }
         serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
     };
-    let issues = read(&graphql, owner, name)?;
+    let issues = read(&graphql, owner, name, false)?;
     if let Some(parent) = cache.parent() {
         let _ = fs::create_dir_all(parent);
     }
@@ -231,4 +279,12 @@ pub(crate) fn load(root: &Path, fresh: bool) -> Result<Vec<Issue>> {
         .unwrap_or_default(),
     );
     Ok(issues)
+}
+
+/// The tree for the nightly gardener (docs/planning.md#health): always from
+/// GitHub, with bodies and branch and pull request activity, never cached.
+pub(crate) fn load_health(root: &Path) -> Result<Vec<Issue>> {
+    let (owner, name) = super::repository(root)?;
+    let graphql = |variables: &Value| super::graphql(root, QUERY, variables);
+    read(&graphql, &owner, &name, true)
 }
