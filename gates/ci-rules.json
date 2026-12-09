@@ -113,6 +113,7 @@
         "crates/harness/src/review/**",
         "crates/harness/src/ledger/**",
         "crates/harness/src/planning/**", "crates/harness/src/lanes/**",
+        "crates/harness/src/ship/duel/**",
         "crates/harness/src/cli/**", "crates/harness/src/main.rs",
         "crates/harness/src/timeline/**", "crates/harness/src/input_json/**",
         "crates/harness/src/architecture.rs", "crates/harness/src/architecture/**",

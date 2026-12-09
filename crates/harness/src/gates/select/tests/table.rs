@@ -196,9 +196,10 @@ const ROWS: &[Row] = &[
         perf_smoke: false,
     },
     Row {
-        change: "harness planning, lanes and the CLI wiring (agent commands, no job runs them)",
+        change: "harness planning, the duel driver, lanes and the CLI wiring (agent commands, no job runs them)",
         paths: &[
             "crates/harness/src/planning/roadmap.rs",
+            "crates/harness/src/ship/duel/trim/mod.rs",
             "crates/harness/src/lanes/mod.rs",
             "crates/harness/src/cli/dispatch.rs",
             "crates/harness/src/main.rs",

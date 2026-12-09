@@ -29,11 +29,11 @@ pub(super) fn test_modules(root: &Path, path: &str) -> Vec<String> {
     if root.join(p).is_dir() {
         dirs.push(p.to_path_buf());
     } else if let Some(parent) = p.parent() {
-        if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
-            if !matches!(stem, "mod" | "lib" | "main") {
-                dirs.push(parent.join(stem));
-                names.push(parent.join(format!("{stem}_tests.rs")));
-            }
+        if let Some(stem) = p.file_stem().and_then(|s| s.to_str())
+            && !matches!(stem, "mod" | "lib" | "main")
+        {
+            dirs.push(parent.join(stem));
+            names.push(parent.join(format!("{stem}_tests.rs")));
         }
         dirs.push(parent.to_path_buf());
     }
@@ -144,7 +144,7 @@ fn declares(root: &Path, file: &Path, name: &str) -> bool {
         .any(|line| {
             let after = line.split_once("mod ").map(|(_, rest)| rest);
             after.is_some_and(|rest| {
-                rest.trim_start_matches(|c: char| c == ' ')
+                rest.trim_start_matches(' ')
                     .strip_prefix(name)
                     .is_some_and(|tail| tail.starts_with([';', ' ', '{']))
             }) || line.contains(&format!("/{name}.rs\""))

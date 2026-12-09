@@ -51,7 +51,7 @@ pub(crate) enum Commands {
     /// Finish the focused check, running only selected browser specs when present.
     DuelBrowserCheck,
     /// Run the preflight gates at HEAD, record evidence, push and open or update the PR.
-    Ship(Options),
+    Ship(Box<Options>),
     /// Print the evidence recorded for HEAD, if any.
     ShipStatus,
     /// Poll CI of HEAD until a job fails (exit 1, naming the job, step and log tail) or all pass.
@@ -191,7 +191,7 @@ pub(crate) fn execute(command: Commands, slots: &crate::jobs::JobEnv) -> Result<
         Commands::DuelCheck => duel::stages::native(&root).map_err(Into::into),
         Commands::DuelBrowserCheck => duel::stages::browser(&root).map_err(Into::into),
         Commands::Ship(mut options) => {
-            options.slots = Box::new(slots.clone());
+            *options.slots = slots.clone();
             // `make ship` passes these through the environment, never through shell text.
             let env = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
             options.title = options.title.or_else(|| env("SHIP_TITLE"));

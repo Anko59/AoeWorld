@@ -88,13 +88,6 @@ fn a_fold_needs_every_assertion_to_survive_and_only_the_trim_may_fold() {
         root,
         "#[test]\nfn grows() {\n    assert!(w.alive());\n    assert_eq!(w.food(), 10);\n}\n#[test]\nfn other() {\n    assert_eq!(w.gold(), 1);\n}\n",
     );
-    fs::write(
-        root.join(PATH),
-        fs::read_to_string(root.join(PATH))
-            .unwrap()
-            .replace("assert_eq!(w.food(), 10);", "assert_eq!(w.food(), 10);"),
-    )
-    .unwrap();
     let (temp, base) = repo(
         "#[test]\nfn lone() {\n    assert_eq!(w.gold(), 3);\n}\n#[test]\nfn keep() {\n    assert!(true);\n}\n",
     );
