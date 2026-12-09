@@ -169,6 +169,8 @@ fn play(pin: &Pin, row: &Row) -> Result<Value, BoxError> {
         child: None,
         count_slice: 20,
         count_twice: false,
+        snapshot_out: false,
+        snapshot_in: None,
         unwatched: row.unwatched,
     })?;
     Ok(serde_json::from_slice(&fs::read(out)?)?)

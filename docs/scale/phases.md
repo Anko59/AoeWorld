@@ -59,6 +59,13 @@ phases need a build with line tables, which misses the compile cache, so a stage
 is counted by phase only when it is asked for (#1109 step 12b). Valgrind replays a
 stage in about 6 (early), 13 (middle) and 35 (late, 137k units, 12-08) minutes per side:
 
+From a snapshot (#1109 step 12d): replaying the 1,200 ticks of lead-in under Valgrind
+took 35 minutes a side on the late stage, so the first one-worker native play writes the
+world at the window's first tick (`--snapshot-out`) and the counted play restores it
+(`--snapshot-in`, `HeadlessMatch::from_snapshot`), lets the AIs think again for
+`counted::RESETTLE` ticks (200), then counts the slice. That is a different number from the
+replayed window's; a window with no snapshot is still counted by replay.
+
 - **On a pull request**, by one line of its description, for instance
   `game-score-count: middle late` (any of `early`, `middle`, `late`). Its own
   prefix: a `game-score:` line explains a move. Those stage jobs build the

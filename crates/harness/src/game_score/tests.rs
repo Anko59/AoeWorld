@@ -230,6 +230,8 @@ fn plan(scenario: &str) -> Plan {
         sample_every: 5,
         record_orders: false,
         count_slice: 0,
+        snapshot_out: false,
+        snapshot_in: None,
         stage_directory: PathBuf::from("stages"),
         unwatched: super::Unwatched::Still,
     }
