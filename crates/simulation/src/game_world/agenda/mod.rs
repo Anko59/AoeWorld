@@ -50,8 +50,6 @@ struct Wheel {
     /// By key: the tick its live entry is due, `u64::MAX` when none.
     due: Vec<u64>,
     pending: usize,
-    /// Keys woken since the world began.
-    woken: u64,
     /// Keys the phase visited since the world began, woken or active.
     visited: u64,
 }
@@ -115,6 +113,7 @@ impl Agenda {
     }
 
     /// The tick `key` wakes in `phase`, if it is asleep there.
+    #[cfg(test)]
     pub(crate) fn due(&self, phase: Phase, key: EntityId) -> Option<u64> {
         let wheel = &self.wheels[phase as usize];
         wheel
@@ -165,18 +164,12 @@ impl Agenda {
             }
         }
         out[start..].sort_unstable();
-        wheel.woken += (out.len() - start) as u64;
         out.len() > start
     }
 
     /// Keys asleep in `phase`.
     pub(crate) fn pending(&self, phase: Phase) -> usize {
         self.wheels[phase as usize].pending
-    }
-
-    /// Keys woken in `phase` since the world began.
-    pub(crate) fn woken(&self, phase: Phase) -> u64 {
-        self.wheels[phase as usize].woken
     }
 
     /// Counts `count` keys the phase visited this tick: what a unit nothing

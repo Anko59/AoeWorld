@@ -15,7 +15,6 @@ fn a_wake_falls_due_once_and_a_reschedule_replaces_it() {
     assert!(agenda.drain(Phase::Mover, 9, &mut out));
     assert_eq!(out, [a]);
     assert_eq!(agenda.pending(Phase::Mover), 0);
-    assert_eq!(agenda.woken(Phase::Mover), 2);
 }
 
 #[test]
