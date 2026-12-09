@@ -24,6 +24,7 @@
 - [The site](site.md): `make site`, the public pages on GitHub Pages
 - [Lanes](lanes.md): the path a change takes to `dev`, printed by `make ship`
 - [Planning on GitHub](planning.md): the issue tree, `make next`, `make planning-setup`
+- [Plans](plans/README.md): the short plan an M or L Story needs, `make plan`
 - [CI caches and their budget](ci-cache.md)
 - [What a CI job prepares](ci-jobs.md)
 - [Assets](assets.md)

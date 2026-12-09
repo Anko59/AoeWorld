@@ -260,3 +260,11 @@ export TAKE_ISSUE
 take: job-bootstrap
 	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' take
 
+# The plan file of a Story (docs/plans/README.md): make plan STORY=<n> writes docs/plans/<n>-<slug>.md
+# from the template, filled with the Story's words. STORY reaches the harness as PLAN_STORY.
+override PLAN_STORY := $(or $(STORY),$(PLAN_STORY))
+export PLAN_STORY
+.PHONY: plan
+plan: job-bootstrap
+	@'$(HARNESS_TARGET_CACHE)/debug/aoe-harness' plan
+

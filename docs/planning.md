@@ -102,6 +102,14 @@ The move from `docs/roadmap*` was applied on 2026-12-09 (#1544): 8 Goals,
 103 Stories and their Tasks. The files are kept at the tag `roadmap-final`;
 the standing rules that lived beside them are now [rules](rules.md).
 
+## Plans
+
+An M or L Story gets a plan before its first Task ([docs/plans](plans/README.md)).
+`make plan STORY=N` (main session) reads the Story in one query, refuses an
+issue that is not an open Story, and writes `docs/plans/<N>-<slug>.md` from
+[the template](plans/TEMPLATE.md), filled with the Story's title, link, parent
+Goal, Size, Metric and body. It never overwrites a plan.
+
 ## Limits
 
 - The tree reads at most 1,000 open issues and stops with an error above that.
