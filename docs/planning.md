@@ -141,8 +141,8 @@ with Tasks.
 `make ship SHIP_ISSUE=N` puts `Issue: #N` in the merge commit's trailers and ends the
 description with `Closes #N`, so GitHub closes the issue when the pull request merges and
 moves its status, for a Task, a Bug or a Story with no open sub-issue (one read of N). For a
-Goal, an untyped tracking issue or a Story with open children it writes `Refs #N`, so the
-merge never closes a tree it only advances. A change on a product lane (`standard`,
+Goal, an untyped issue or a Story with open children it writes `Refs #N`, so the
+merge never closes a tree it only advances (give an untyped issue a type for the merge to close it). A change on a product lane (`standard`,
 `small-fix`, `follow-up`) without `SHIP_ISSUE` is refused: `SHIP_ISSUE=N`, or
 `SHIP_ISSUE=none:<reason>`, whose reason goes in the For AI section. Harness, docs and bump
 lanes need none.

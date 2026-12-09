@@ -121,9 +121,8 @@ fn answer(refs: &[(u64, &str, Option<&str>)], hits: &[(u64, &str)], body: &str) 
         .map(|(n, t)| json!({"number": n, "title": t, "mergedAt": "2026-12-05T00:00:00Z"}))
         .collect();
     json!({"data": {"repository": {
-        "i0": {"body": body, "timelineItems": {"nodes": timeline}},
-        "s0": {"nodes": search}
-    }}})
+        "i0": {"body": body, "timelineItems": {"nodes": timeline}}
+    }, "s0": {"nodes": search}}})
 }
 
 fn run(reply: Value, still: Option<&str>) -> (Result<(), String>, Vec<(String, Value)>) {
@@ -162,6 +161,15 @@ fn merged_work_that_mentions_or_resembles_the_issue_stops_a_take() {
     assert!(error.contains("STILL_NEEDED='<what is left>'"));
     assert_eq!(calls.len(), 1, "one request");
     assert!(calls[0].1["q0"].as_str().unwrap().contains("is:merged"));
+    // `search` is a root field, never inside `repository`.
+    let q = &calls[0].0;
+    assert!(q.find("s0: search").unwrap() > q.find("i0: issue").unwrap());
+    assert!(q[q.find("s0: search").unwrap()..].matches('}').count() >= 2);
+    assert!(q.contains("last: 100"));
+    let depth = q[..q.find("s0: search").unwrap()]
+        .chars()
+        .fold(0i32, |d, c| d + i32::from(c == '{') - i32::from(c == '}'));
+    assert_eq!(depth, 1, "only the query's own brace is open at the search");
 }
 
 #[test]
@@ -210,4 +218,27 @@ fn a_task_is_checked_with_its_parent_story_in_the_same_request() {
         "{error}"
     );
     assert!(seen.borrow().contains("i1: issue") && seen.borrow().contains("s1: search"));
+}
+
+#[test]
+fn the_ship_issue_rule_exempts_reverts_and_refuses_an_unknown_lane() {
+    use ship_issue::require;
+    let std = || Ok(Lane::Standard);
+    assert!(
+        require(true, std(), None, None).unwrap().is_empty(),
+        "revert branch"
+    );
+    assert!(require(false, std(), None, None).is_err());
+    assert!(
+        require(false, Ok(Lane::Docs), None, None)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        require(false, Err("git".into()), None, None)
+            .unwrap_err()
+            .contains("lane is unknown")
+    );
+    assert_eq!(require(false, std(), None, Some("x")).unwrap().len(), 1);
+    assert!(require(false, std(), Some(3), None).unwrap().is_empty());
 }

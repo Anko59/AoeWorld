@@ -56,7 +56,7 @@ fn search_for(repository: (&str, &str), title: &str, created: &str) -> Option<St
 }
 
 const TIMELINE: &str =
-    "timelineItems(first: 100, itemTypes: [CROSS_REFERENCED_EVENT, CONNECTED_EVENT]) { nodes {
+    "timelineItems(last: 100, itemTypes: [CROSS_REFERENCED_EVENT, CONNECTED_EVENT]) { nodes {
   ... on CrossReferencedEvent { source { ... on PullRequest { number title mergedAt } } }
   ... on ConnectedEvent { subject { ... on PullRequest { number title mergedAt } } }
 } }";
@@ -67,6 +67,7 @@ const HITS: &str = "nodes { ... on PullRequest { number title mergedAt } }";
 fn query(repository: (&str, &str), subjects: &[(u64, &str, &str)]) -> (String, Value) {
     let mut declared = String::from("$owner: String!, $name: String!");
     let mut body = String::new();
+    let mut searches = String::new();
     let mut variables = json!({"owner": repository.0, "name": repository.1});
     for (at, (number, title, created)) in subjects.iter().enumerate() {
         declared.push_str(&format!(", $n{at}: Int!"));
@@ -77,14 +78,14 @@ fn query(repository: (&str, &str), subjects: &[(u64, &str, &str)]) -> (String, V
         if let Some(search) = search_for(repository, title, created) {
             declared.push_str(&format!(", $q{at}: String!"));
             variables[format!("q{at}")] = json!(search);
-            body.push_str(&format!(
+            searches.push_str(&format!(
                 "  s{at}: search(query: $q{at}, type: ISSUE, first: 40) {{ {HITS} }}\n"
             ));
         }
     }
     (
         format!(
-            "query({declared}) {{\n  repository(owner: $owner, name: $name) {{\n{body}  }}\n}}"
+            "query({declared}) {{\n  repository(owner: $owner, name: $name) {{\n{body}  }}\n{searches}}}"
         ),
         variables,
     )
@@ -112,13 +113,20 @@ pub(crate) fn found(answer: &Value, subjects: &[(u64, &str, &str)]) -> (Vec<Merg
                 .cloned()
                 .unwrap_or_default()
         };
+        let search = |pointer: String| -> Vec<Value> {
+            answer
+                .pointer(&format!("/data{pointer}"))
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        };
         let mut hits: Vec<(u64, String, String)> = nodes(format!("/i{at}/timelineItems/nodes"))
             .iter()
             .filter_map(|n| merged(n.get("source").or_else(|| n.get("subject"))?))
             .collect();
         let mine = words(title);
         hits.extend(
-            nodes(format!("/s{at}/nodes"))
+            search(format!("/s{at}/nodes"))
                 .iter()
                 .filter_map(merged)
                 .filter(|(_, t, _)| words(t).intersection(&mine).count() >= 2),

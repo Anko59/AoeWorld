@@ -1,7 +1,8 @@
 //! What `make ship` asks of the issue a change delivers (docs/planning.md#ship): the pull
 //! request description says `Closes #N` only when merging finishes the issue (a Task, a Bug, a
 //! Story with no open sub-issue) and `Refs #N` for a Goal, an untyped tracking issue or a Story
-//! with open children; a product change must name its issue or say why it has none.
+//! with open children (an untyped issue is only referenced: give it a type for the merge to close
+//! it); a product change must name its issue or say why it has none.
 use crate::lanes::{Lane, issue::Facts};
 
 /// Whether merging the pull request finishes an issue with these facts.
@@ -52,6 +53,25 @@ pub(crate) fn judge(
     Ok(None)
 }
 
+/// The note for an issue-less or issue-naming change: a revert branch needs none, a lane that
+/// cannot be decided refuses (it would not ship anyway), the rest is [`judge`].
+pub(crate) fn require(
+    revert: bool,
+    lane: Result<Lane, String>,
+    issue: Option<u64>,
+    none: Option<&str>,
+) -> Result<Vec<String>, String> {
+    if issue.is_some() || none.is_some() {
+        return Ok(judge(Lane::Standard, issue, none)?.into_iter().collect());
+    }
+    if revert {
+        return Ok(Vec::new());
+    }
+    let lane = lane
+        .map_err(|e| format!("ship: the lane is unknown ({e}), so SHIP_ISSUE cannot be waived"))?;
+    Ok(judge(lane, None, None)?.into_iter().collect())
+}
+
 /// The note for the pull request, or the refusal, before any gate runs.
 pub(crate) fn notes(
     root: &std::path::Path,
@@ -61,25 +81,20 @@ pub(crate) fn notes(
     let Some(contributor) = options.contributor.as_deref().filter(|_| !options.no_pr) else {
         return Ok(Vec::new());
     };
-    let none = contributor.no_issue.as_deref();
-    if contributor.issue.is_none()
-        && none.is_none()
-        && crate::lanes::revert::number(branch).is_none()
-    {
-        let decided = crate::ship::git::base(root, &options.base, false)
-            .map_err(|e| e.to_string())
-            .and_then(|(_, merge_base)| {
-                crate::lanes::of_commit(root, branch, &merge_base, "HEAD", None)
-            });
-        return match decided {
-            Ok(decision) => judge(decision.lane, None, None).map(|n| n.into_iter().collect()),
-            Err(error) => {
-                eprintln!("ship: the issue check skipped, the lane is unknown ({error})");
-                Ok(Vec::new())
-            }
-        };
-    }
-    Ok(judge(Lane::Standard, contributor.issue, none)?
-        .into_iter()
-        .collect())
+    let lane = || {
+        let (_, merge_base) =
+            crate::ship::git::base(root, &options.base, false).map_err(|e| e.to_string())?;
+        crate::lanes::of_commit(root, branch, &merge_base, "HEAD", None).map(|d| d.lane)
+    };
+    let needs_lane = contributor.issue.is_none() && contributor.no_issue.is_none();
+    require(
+        crate::lanes::revert::number(branch).is_some(),
+        if needs_lane {
+            lane()
+        } else {
+            Ok(Lane::Standard)
+        },
+        contributor.issue,
+        contributor.no_issue.as_deref(),
+    )
 }

@@ -296,7 +296,7 @@ impl Delivery {
 /// The line that links the pull request to the issue it is for
 /// (`SHIP_ISSUE`): `Closes #N` when `closes` (GitHub then closes the issue
 /// when the pull request merges and moves its status), `Refs #N` otherwise,
-/// for a Goal, an untyped tracking issue or a Story with open sub-issues
+/// for a Goal, an untyped issue or a Story with open sub-issues
 /// (docs/planning.md#ship).
 pub(crate) fn closing_line(contributor: Option<&Contributor>, closes: bool) -> Option<String> {
     let keyword = if closes { "Closes" } else { "Refs" };
