@@ -92,6 +92,7 @@ esac
         .args(["ship", "--title", "Ship: parent diagnostic", "--body-file"])
         .arg(body)
         .env("SHIP_BASE", "parent")
+        .env("SHIP_ISSUE", "none:test")
         .env(
             "PATH",
             format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
