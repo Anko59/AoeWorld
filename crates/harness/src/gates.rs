@@ -292,17 +292,6 @@ fn current_selection(base: Option<&str>, trigger: Trigger) -> Result<Selection, 
     Ok(manifest)
 }
 
-/// The tracked paths whose content decides the result of the job `name` (a job rule of
-/// `gates/ci-rules.json` with `inputs`): the game score's results cache hashes them.
-pub fn job_inputs(name: &str) -> Result<select::JobInputs, Box<dyn Error>> {
-    let root = repository_root()?;
-    let registry = Registry::load(&root)?;
-    let rules = Rules::load(&root, &registry)?;
-    let graph = Graph::load(&root, &rules, false)?;
-    select::job_inputs(&rules, &graph, name)
-        .ok_or_else(|| format!("gates/ci-rules.json has no job {name}").into())
-}
-
 // A dispatcher chooses a ref, never the comparison that determines its gates:
 // a dispatch compares with its merge base with dev, which stays the same when
 // dev advances between the selection and the final check.

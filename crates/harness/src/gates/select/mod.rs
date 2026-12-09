@@ -14,6 +14,8 @@ pub(crate) use decide::{Decision, Scopes, UnitScope, decide, eligible};
 pub(crate) use e2e::{E2eScope, E2eTier};
 pub(crate) use explain::{markdown, text};
 pub(crate) use graph::Graph;
+pub(crate) use inputs::job_inputs_at;
+#[cfg(test)]
 pub(crate) use inputs::{JobInputs, job_inputs};
 pub(crate) use rules::Rules;
 

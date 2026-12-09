@@ -494,7 +494,7 @@ pub(crate) fn ship_with(
 }
 
 pub(crate) use github::account::gh as gh_command;
-pub(crate) use github::gh;
+pub(crate) use github::account::run as gh;
 pub(crate) use postpush::delivery::Contributor;
 #[cfg(test)]
 pub(crate) use postpush::delivery::close_issue;

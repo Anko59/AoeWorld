@@ -157,7 +157,7 @@ pub(super) struct Request<'a> {
 /// Decides from the repository what to play and the keys of both sides. Nothing is played when
 /// the map is not there.
 pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError> {
-    let inputs = crate::gates::job_inputs(JOB)?;
+    let inputs = crate::gates::select::job_inputs_at(root, JOB)?;
     let home = home::directory(root)?;
     // Absolute: the merge base's games run in the scratch worktree, another current directory.
     let package_directory = root.join(
@@ -211,7 +211,7 @@ pub(super) fn plan(root: &Path, request: &Request<'_>) -> Result<Plan, BoxError>
 /// The key of the game code at `rev` on the map `map_hash`: what the numbers of a game are a
 /// function of (`key.rs`). The nightly benchmark game skips a night when it is unchanged.
 pub(crate) fn game_key(root: &Path, rev: &str, map_hash: &str) -> Result<String, BoxError> {
-    let inputs = crate::gates::job_inputs(JOB)?;
+    let inputs = crate::gates::select::job_inputs_at(root, JOB)?;
     let ignored = |path: &str| inputs.ignores(path);
     Ok(key::Inputs::read(root, rev, map_hash, &inputs.paths, &ignored)?.key())
 }

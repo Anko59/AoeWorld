@@ -7,7 +7,8 @@ use super::{
     graph::Graph,
     rules::{JobRule, Rules, any},
 };
-use std::collections::BTreeSet;
+use crate::gates::registry::Registry;
+use std::{collections::BTreeSet, error::Error, path::Path};
 
 /// What the result of a job is a function of, as tracked paths.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +46,16 @@ fn under(path: &str, input: &str) -> bool {
         || path
             .strip_prefix(input)
             .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The tracked paths whose content decides the result of the job `name` (a job rule of
+/// `gates/ci-rules.json` with `inputs`): the game score's results cache hashes them.
+pub(crate) fn job_inputs_at(root: &Path, name: &str) -> Result<JobInputs, Box<dyn Error>> {
+    let registry = Registry::load(root)?;
+    let rules = Rules::load(root, &registry)?;
+    let graph = Graph::load(root, &rules, false)?;
+    job_inputs(&rules, &graph, name)
+        .ok_or_else(|| format!("gates/ci-rules.json has no job {name}").into())
 }
 
 /// The inputs of `job`, or `None` when the rules do not name it.
