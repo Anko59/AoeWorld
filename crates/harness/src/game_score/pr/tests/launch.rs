@@ -144,24 +144,6 @@ fn the_fault_text_says_each_error_once_and_never_more_than_a_comment_line() {
 }
 
 #[test]
-fn only_the_early_stage_counts_instructions_in_its_job() {
-    // Valgrind replays the late stage for about half an hour: it would not fit the job (#1304).
-    use crate::game_score::pr::{ci::staged::Staged, real, tests::run_for};
-    let mut run = run_for(Path::new("/h"));
-    assert!(real::counts(&run), "a run without a stage counts");
-    for (stage, counted) in [("early", true), ("middle", false), ("late", false)] {
-        run.stage = Some(Staged {
-            scenario: format!("stage-{stage}"),
-            directory: std::path::PathBuf::from("/stages"),
-            map_hash: run.map_hash.clone(),
-            list_hash: "list".to_owned(),
-            asked: false,
-        });
-        assert_eq!(real::counts(&run), counted, "{stage}");
-    }
-}
-
-#[test]
 fn a_stage_is_counted_by_phase_when_the_description_or_the_daily_run_asks() {
     use crate::game_score::pr::ci::staged::asked;
     let text = "Fixes a jam.\n\ngame-score-count: middle late\n";

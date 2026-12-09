@@ -117,18 +117,11 @@ fn counted(report: &serde_json::Value) -> Vec<&serde_json::Value> {
 }
 
 /// One line on the instruction rows: the slice they count, and whether a count repeats (a push to
-/// `dev` counts twice, so the merge base says it). A stage whose job does not count
-/// (`real::COUNTED_STAGES`) says so.
+/// `dev` counts twice, so the merge base says it).
 pub(super) fn counted_note(
-    run: &super::Run,
     base: Option<&serde_json::Value>,
     branch: Option<&serde_json::Value>,
 ) -> String {
-    if !super::real::counts(run) {
-        return "instructions: not counted on this stage: Callgrind fits only the early stage's \
-                job (docs/scale/benchmark-stages.md)"
-            .to_owned();
-    }
     let Some(branch) = branch else {
         return "instructions: not counted (this branch left no report)".to_owned();
     };

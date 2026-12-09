@@ -401,7 +401,7 @@ fn execute(run: &Run, runner: &dyn Runner, spread: &spread::Spread) -> Result<Ou
         Some(branch) => compare::compare(base.as_ref(), branch),
         None => Vec::new(),
     };
-    notes.push(rows::counted_note(run, base.as_ref(), branch.as_ref()));
+    notes.push(rows::counted_note(base.as_ref(), branch.as_ref()));
     let (declarations, unreadable) = declare::parse(&run.description);
     let verdicts = verdict::verdicts(&verdict::Facts {
         branch: branch.as_ref(),
