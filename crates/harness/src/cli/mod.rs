@@ -108,8 +108,6 @@ enum Command {
     PlanningSetup,
     /// Start issue TAKE_ISSUE: assign it to the caller, set it In progress, print its branch (docs/planning.md#take).
     Take,
-    /// Dry run of moving docs/roadmap* onto the issue tree: writes .cache/planning/migration.md, creates nothing.
-    RoadmapMigrate,
     /// Write the revert of merged pull request REVERT_PR on a `revert/N` branch (docs/lanes.md#revert).
     Revert,
     /// Check every open Dependabot pull request into dev and arm the bot-bump lane's (docs/lanes.md#bot-bump).
@@ -199,10 +197,8 @@ enum Command {
     #[cfg(any(test, feature = "save-upgrade"))]
     /// Convert a save from envelope 47 to the current game format.
     SaveUpgrade(crate::save_upgrade::Options),
-    /// Open roadmap items by priority with status counts (docs/roadmap.md).
+    /// The roadmap from the GitHub issue tree: goals, their open stories and status counts (docs/planning.md#roadmap).
     Roadmap,
-    /// Fail when a DONE roadmap row names no merged pull request.
-    RoadmapCheck,
     /// Seeded gameplay quality metrics and revision-keyed history.
     QualityMetrics(crate::quality_metrics::Options),
     /// Closed-loop in-process late-game match with Rust bots: ticks/s, hashes per worker count, Callgrind stages.
