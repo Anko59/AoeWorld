@@ -64,14 +64,14 @@
 {"day":"2026-12-08","id":"2026-12-08|static (checks)","job":"static (checks)","jobs":22,"median_minutes":6.3}
 {"day":"2026-12-08","id":"2026-12-08|static (unit)","job":"static (unit)","jobs":22,"median_minutes":24.2}
 {"day":"2026-12-08","id":"2026-12-08|target-performance","job":"target-performance","jobs":22,"median_minutes":13.2}
-{"day":"2026-12-09","id":"2026-12-09|browser","job":"browser","jobs":7,"median_minutes":8.6}
-{"day":"2026-12-09","id":"2026-12-09|e2e","job":"e2e","jobs":28,"median_minutes":22.4}
-{"day":"2026-12-09","id":"2026-12-09|e2e-evidence","job":"e2e-evidence","jobs":7,"median_minutes":2.9}
-{"day":"2026-12-09","id":"2026-12-09|fuzz-smoke","job":"fuzz-smoke","jobs":7,"median_minutes":7.5}
-{"day":"2026-12-09","id":"2026-12-09|game-score","job":"game-score","jobs":7,"median_minutes":3.0}
-{"day":"2026-12-09","id":"2026-12-09|game-stage (early)","job":"game-stage (early)","jobs":7,"median_minutes":11.7}
-{"day":"2026-12-09","id":"2026-12-09|game-stage (late)","job":"game-stage (late)","jobs":7,"median_minutes":55.7}
-{"day":"2026-12-09","id":"2026-12-09|game-stage (middle)","job":"game-stage (middle)","jobs":7,"median_minutes":14.1}
-{"day":"2026-12-09","id":"2026-12-09|static (checks)","job":"static (checks)","jobs":7,"median_minutes":6.3}
-{"day":"2026-12-09","id":"2026-12-09|static (unit)","job":"static (unit)","jobs":7,"median_minutes":24.7}
-{"day":"2026-12-09","id":"2026-12-09|target-performance","job":"target-performance","jobs":7,"median_minutes":12.7}
+{"day":"2026-12-09","id":"2026-12-09|browser","job":"browser","jobs":8,"median_minutes":8.6}
+{"day":"2026-12-09","id":"2026-12-09|e2e","job":"e2e","jobs":32,"median_minutes":22.6}
+{"day":"2026-12-09","id":"2026-12-09|e2e-evidence","job":"e2e-evidence","jobs":8,"median_minutes":3.0}
+{"day":"2026-12-09","id":"2026-12-09|fuzz-smoke","job":"fuzz-smoke","jobs":8,"median_minutes":7.5}
+{"day":"2026-12-09","id":"2026-12-09|game-score","job":"game-score","jobs":8,"median_minutes":3.1}
+{"day":"2026-12-09","id":"2026-12-09|game-stage (early)","job":"game-stage (early)","jobs":8,"median_minutes":11.8}
+{"day":"2026-12-09","id":"2026-12-09|game-stage (late)","job":"game-stage (late)","jobs":8,"median_minutes":56.4}
+{"day":"2026-12-09","id":"2026-12-09|game-stage (middle)","job":"game-stage (middle)","jobs":8,"median_minutes":13.8}
+{"day":"2026-12-09","id":"2026-12-09|static (checks)","job":"static (checks)","jobs":8,"median_minutes":6.1}
+{"day":"2026-12-09","id":"2026-12-09|static (unit)","job":"static (unit)","jobs":8,"median_minutes":24.8}
+{"day":"2026-12-09","id":"2026-12-09|target-performance","job":"target-performance","jobs":8,"median_minutes":12.8}
