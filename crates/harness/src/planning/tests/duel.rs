@@ -1,0 +1,222 @@
+use crate::planning::{
+    duel,
+    plan::{body, check, story::Story},
+    tree::Issue,
+};
+
+fn issue(
+    number: u64,
+    kind: &str,
+    title: &str,
+    parent: Option<u64>,
+    labels: &[&str],
+    size: &str,
+) -> Issue {
+    let mut i = Issue {
+        number,
+        kind: kind.into(),
+        title: title.into(),
+        parent,
+        labels: labels.iter().map(|l| (*l).to_owned()).collect(),
+        ..Default::default()
+    };
+    if !size.is_empty() {
+        i.fields.insert("Size".into(), size.into());
+    }
+    i
+}
+
+fn read(issue: Issue, body: &str) -> Story {
+    Story {
+        issue,
+        body: body.into(),
+        open: true,
+        goal: None,
+    }
+}
+
+const PLAN: &str = "## Success measure\nFarms stay full for ten minutes.\n\n## Tasks\n- [ ] Refill (S) · Test: refill_keeps_food asserts food stays\n";
+
+#[test]
+fn the_task_text_has_the_title_the_body_and_the_reviewed_plan() {
+    let story = read(
+        issue(
+            10,
+            "Story",
+            "Farms refill on their own",
+            Some(1),
+            &["plan-passed"],
+            "M",
+        ),
+        &body::embed("The owner's words.", PLAN),
+    );
+    let task = read(
+        issue(11, "Task", "Refill a farm", Some(10), &[], "S"),
+        "Do the refill.",
+    );
+    let text = duel::compose(&task, Some(&story)).unwrap();
+    assert!(
+        text.starts_with("Refill a farm\n\nDo the refill.\n"),
+        "{text}"
+    );
+    assert!(text.contains("## Story #10: Farms refill on their own"));
+    assert!(text.contains("### Success measure\n\nFarms stay full for ten minutes."));
+    assert!(text.contains("### Reviewed plan\n\n## Success measure"));
+    assert!(text.contains("Test: refill_keeps_food"));
+    let long = read(issue(12, "Task", &"word ".repeat(30), None, &[], ""), "b");
+    let first = duel::compose(&long, None)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap()
+        .to_owned();
+    assert!(
+        first.chars().count() <= 72 && first.ends_with('…'),
+        "{first}"
+    );
+    // A big Story whose body lost its plan cannot feed a duel.
+    let bare = read(
+        issue(10, "Story", "S", Some(1), &["plan-passed"], "L"),
+        "words",
+    );
+    assert!(
+        duel::compose(&task, Some(&bare))
+            .unwrap_err()
+            .contains("holds no plan")
+    );
+    // A small Story has no plan: its body stands in.
+    let small = read(
+        issue(10, "Story", "Small", Some(1), &[], "S"),
+        "Small words.",
+    );
+    assert!(
+        duel::compose(&task, Some(&small))
+            .unwrap()
+            .contains("Small words.")
+    );
+}
+
+#[test]
+fn a_duel_waits_for_the_plan_and_never_runs_on_a_goal_or_a_story_with_tasks() {
+    let tree = |labels: &[&str], size: &str| {
+        vec![
+            issue(10, "Story", "S", Some(1), labels, size),
+            issue(11, "Task", "T", Some(10), &[], "S"),
+        ]
+    };
+    let ok = tree(&["plan-passed"], "M");
+    assert_eq!(duel::refusal(&ok[1], &ok), None);
+    let unplanned = tree(&[], "M");
+    assert!(
+        duel::refusal(&unplanned[1], &unplanned)
+            .unwrap()
+            .contains("plan has not passed")
+    );
+    let vetoed = tree(&["plan-passed", "plan-vetoed"], "M");
+    assert!(
+        duel::refusal(&vetoed[1], &vetoed)
+            .unwrap()
+            .contains("vetoed")
+    );
+    let small = tree(&[], "S");
+    assert_eq!(duel::refusal(&small[1], &small), None);
+    let goal = issue(1, "Goal", "G", None, &[], "");
+    assert!(duel::refusal(&goal, &[]).unwrap().contains("Goal"));
+    let mut with_tasks = issue(10, "Story", "S", Some(1), &[], "S");
+    with_tasks.children = (2, 0);
+    assert!(
+        duel::refusal(&with_tasks, &[])
+            .unwrap()
+            .contains("Story with Tasks")
+    );
+    let lone = issue(20, "Story", "Lone", Some(1), &[], "S");
+    assert_eq!(duel::refusal(&lone, &[]), None);
+    let big = issue(21, "Story", "Big", Some(1), &[], "L");
+    assert!(
+        duel::refusal(&big, &[])
+            .unwrap()
+            .contains("make plan STORY=21")
+    );
+}
+
+#[test]
+fn ship_wants_the_duel_commits_or_a_reason_that_reaches_the_description() {
+    let phases = |p: &[&str]| p.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let both = phases(&["tests", "implementation"]);
+    assert_eq!(
+        duel::judge(11, 10, &both, None).unwrap(),
+        Vec::<String>::new()
+    );
+    let trimmed = phases(&["tests", "implementation", "test-trim"]);
+    let notes = duel::judge(11, 10, &trimmed, None).unwrap();
+    assert!(notes[0].contains("trimmed"), "{notes:?}");
+    let error = duel::judge(11, 10, &phases(&["tests"]), None).unwrap_err();
+    assert!(error.contains("Harness-Phase: implementation"), "{error}");
+    assert!(
+        error.contains("make duel DUEL_ISSUE=11 DUEL_RUNTIME="),
+        "{error}"
+    );
+    assert!(error.contains("SHIP_NO_DUEL=<reason>"), "{error}");
+    let both_missing = duel::judge(11, 10, &[], None).unwrap_err();
+    assert!(both_missing.contains("Harness-Phase: tests` and `Harness-Phase: implementation"));
+    let notes = duel::judge(11, 10, &[], Some("a one-line config fix")).unwrap();
+    assert_eq!(
+        notes,
+        vec!["No duel (SHIP_NO_DUEL): a one-line config fix".to_owned()]
+    );
+}
+
+#[test]
+fn every_task_of_a_plan_names_its_failing_test() {
+    let plan = |tasks: &str| {
+        format!(
+            "## The owner's words\n> w\n\n## What the owner will notice\nA.\n\n## Success measure\nB.\n\n## Design\nC.\n\n## Alternatives rejected\nD.\n\n## Risks\nE.\n\n## Tasks\n{tasks}\n\n## Out of scope\nF.\n"
+        )
+    };
+    assert!(
+        check::check(&plan(
+            "- [ ] one (S) · Test: a_test fails now\n- [ ] two (M)\n  Test: another_test asserts x"
+        ))
+        .is_empty()
+    );
+    let problems = check::check(&plan(
+        "- [ ] one (S) · Test: a_test\n- [ ] Refill the farm (S)\n- [ ] three (S) · Test:",
+    ));
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems[0].contains("Refill the farm") && problems[0].contains("Test:"),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn commit_trailers_are_read_by_key() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let run = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .current_dir(root)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    run(&["init", "-q", "-b", "task"]);
+    run(&["commit", "-q", "--allow-empty", "-m", "base"]);
+    run(&[
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "t\n\nHarness-Phase: test-trim\nDuel-Fold: a::x -> a::y\nCo-Authored-By: x <x@y>",
+    ]);
+    assert_eq!(
+        duel::trailers(root, "HEAD~1", "HEAD", "Harness-Phase").unwrap(),
+        vec!["test-trim".to_owned()]
+    );
+    assert_eq!(
+        duel::trailers(root, "HEAD~1", "HEAD", "Duel-Fold").unwrap(),
+        vec!["a::x -> a::y".to_owned()]
+    );
+}

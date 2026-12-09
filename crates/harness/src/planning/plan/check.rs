@@ -70,6 +70,14 @@ pub(crate) fn check(text: &str) -> Vec<String> {
     if section(text, "Tasks").is_some_and(|t| t.contains("Task title (S)")) {
         problems.push("the Tasks still hold the template's example".to_owned());
     }
+    if let Some(tasks) = section(text, "Tasks") {
+        for item in task_items(&tasks).iter().filter(|i| !has_test(i)) {
+            let title: String = item.lines().next().unwrap_or("").chars().take(60).collect();
+            problems.push(format!(
+                "the Task `{title}` names no failing test: add `Test: <name and what it asserts>`"
+            ));
+        }
+    }
     for line in without_comments(text).lines() {
         if let Some(rest) = line.strip_prefix("## Decision") {
             let dated = rest
@@ -82,6 +90,29 @@ pub(crate) fn check(text: &str) -> Vec<String> {
         }
     }
     problems
+}
+
+/// The bullets of the Tasks section, each with its continuation lines.
+fn task_items(tasks: &str) -> Vec<String> {
+    let mut items: Vec<String> = Vec::new();
+    for line in tasks.lines() {
+        let bullet = line.starts_with("- ") || line.starts_with("* ");
+        match items.last_mut() {
+            Some(last) if !bullet && !line.trim().is_empty() => {
+                last.push('\n');
+                last.push_str(line);
+            }
+            _ if bullet => items.push(line.to_owned()),
+            _ => {}
+        }
+    }
+    items
+}
+
+/// Whether a Task names its proving test: `Test:` followed by words.
+fn has_test(item: &str) -> bool {
+    item.split_once("Test:")
+        .is_some_and(|(_, rest)| rest.trim().chars().any(char::is_alphanumeric))
 }
 
 fn is_date(text: &str) -> bool {

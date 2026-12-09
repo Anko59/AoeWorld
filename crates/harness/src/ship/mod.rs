@@ -8,7 +8,7 @@ mod check;
 pub(crate) mod compare;
 mod describe;
 mod duel;
-pub(crate) use duel::output::JsonOutput;
+pub(crate) use duel::{detect_runtime, output::JsonOutput};
 pub(crate) mod evidence;
 pub(crate) mod git;
 mod github;
@@ -155,6 +155,8 @@ pub(crate) struct Options {
     /// The lane reviews at the path floor, never above (docs/lanes.md#issue-lanes).
     #[arg(skip)]
     pub(crate) floor_review: bool,
+    #[arg(skip)]
+    pub(crate) notes: Vec<String>,
 }
 
 impl Default for Options {
@@ -177,6 +179,7 @@ impl Default for Options {
             lock: lock::Handoff::default(),
             contributor: None,
             floor_review: false,
+            notes: Vec::new(),
         }
     }
 }
@@ -329,8 +332,10 @@ pub(crate) fn ship_with(
         eprintln!("ship: lock released for the gates and the review");
     }
     let _anchor = crate::review::base::scope_at(&options.base, &base);
+    let notes = crate::planning::duel::ship_notes(root, options, &branch)?;
     let options = &Options {
         no_fetch: true,
+        notes,
         ..options.clone()
     };
     if !options.no_review {

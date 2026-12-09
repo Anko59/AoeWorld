@@ -115,7 +115,17 @@ uses, sets its status In progress and prints the branch to work on,
 issue is a Goal or Story, is blocked by an open issue, is assigned, or is
 already In progress, In review or Done. Two sessions taking it at the same
 moment both assign; each reads the assignees again, and one that is not alone
-undoes its assignment and refuses before the status moves.
+undoes its assignment and refuses before the status moves. `make next` and
+`make take` print the duel command for the issue.
+
+## Duel
+
+Story, plan, plan review, then `make duel DUEL_ISSUE=<task>` per Task, then read the diff or
+film it, then `make ship SHIP_ISSUE=<task>` ([shipping](shipping.md#tester-and-implementer-make-duel)).
+The driver composes the task text: the issue title, the Task body, then the Story's title,
+success measure and reviewed plan. It refuses a Story that needs a plan without a current
+`plan-passed` (the hash check of [Plans](#plans)), a `plan-vetoed` Story, a Goal and a Story
+with Tasks.
 
 ## Ship
 
@@ -174,6 +184,8 @@ review. The owner's veto is the label `plan-vetoed`. `make next` and `make
 take` treat a Task under a Story with Size M or L and no current
 `plan-passed`, or under any Story with `plan-vetoed`, as not ready and say why.
 
+Each Task line of a plan names its proving test (`Test: <name and what it asserts>`); the
+plan check refuses a Task without one, and the duel's tester writes that test first.
 `make ship SHIP_ISSUE=N` of a Task whose Story has a plan in its body adds a
 reviewer, `plan-conformance`, to the code review (not to closing reviews): the
 plan joins the task text, and an unlisted deviation from it, in the pull

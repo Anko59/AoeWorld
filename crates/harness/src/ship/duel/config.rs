@@ -15,18 +15,29 @@ pub(crate) struct Options {
     pub(crate) qualify_budget: Duration,
     /// Implementer fixes DUEL_QUALIFY_ATTEMPTS allows before the duel ends FAIL.
     pub(crate) qualify_attempts: u32,
+    /// DUEL_TRIM=0 leaves out the test-trim step after the last green.
+    pub(crate) no_trim: bool,
+}
+
+/// The calling runtime named by the markers its process sets, when exactly one is present.
+pub(crate) fn detect_runtime(get: &impl Fn(&str) -> Option<String>) -> Option<String> {
+    let mut detected: Vec<_> = [
+        ("CLAUDECODE", "claude"),
+        ("CODEX_THREAD_ID", "codex"),
+        ("CODEX_CI", "codex"),
+        ("PI_CODING_AGENT", "pi"),
+    ]
+    .into_iter()
+    .filter_map(|(key, runtime)| get(key).map(|_| runtime))
+    .collect();
+    detected.sort_unstable();
+    detected.dedup();
+    (detected.len() == 1).then(|| detected[0].to_owned())
 }
 
 impl Options {
     pub(crate) fn from_env(get: impl Fn(&str) -> Option<String>) -> git::Result<Self> {
-        let runtime = get("DUEL_RUNTIME").or_else(|| {
-            let mut detected: Vec<_> = [("CLAUDECODE", "claude"), ("CODEX_THREAD_ID", "codex"),
-                ("CODEX_CI", "codex"), ("PI_CODING_AGENT", "pi")]
-                .into_iter().filter_map(|(key, runtime)| get(key).map(|_| runtime)).collect();
-            detected.sort_unstable();
-            detected.dedup();
-            (detected.len() == 1).then(|| detected[0].to_owned())
-        }).ok_or("DUEL_RUNTIME is required when the calling runtime is unknown or ambiguous (claude, codex or pi)")?;
+        let runtime = get("DUEL_RUNTIME").or_else(|| detect_runtime(&get)).ok_or("DUEL_RUNTIME is required when the calling runtime is unknown or ambiguous (claude, codex or pi)")?;
         let runtime = clap::ValueEnum::from_str(&runtime, true)
             .map_err(|_| "DUEL_RUNTIME: use claude, codex or pi")?;
         if runtime == Runtime::Dsh {
@@ -38,7 +49,11 @@ impl Options {
                     .map_err(|_| format!("{key}: expected a positive integer"))
             })
         };
-        let rounds = number("DUEL_ROUNDS", 2)?;
+        // A planned Task passed adversarial plan review: its duel is one round unless asked.
+        let rounds = number(
+            "DUEL_ROUNDS",
+            if get("DUEL_ISSUE").is_some() { 1 } else { 2 },
+        )?;
         let minutes = number("DUEL_BUDGET_MINUTES", 60)?;
         if !(1..=4).contains(&rounds) {
             return Err("DUEL_ROUNDS must be between 1 and 4".into());
@@ -64,6 +79,7 @@ impl Options {
             qualify: get("DUEL_QUALIFY"),
             qualify_budget: Duration::from_secs(u64::from(qualify_minutes) * 60),
             qualify_attempts,
+            no_trim: get("DUEL_TRIM").as_deref() == Some("0"),
         })
     }
 }

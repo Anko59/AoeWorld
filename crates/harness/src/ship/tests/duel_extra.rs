@@ -83,7 +83,22 @@ fn red_matches_integration_binaries_and_unit_module_paths_in_changed_files() {
         .unwrap();
         let escaped_failure = failing.replace('$', "$$");
         fs::write(root.join("Makefile"), format!("hooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check:\n\t@echo '{{\"passed\":false,\"tests\":[\"{escaped_failure}\"],\"failed\":[\"{escaped_failure}\"],\"untouched\":[]}}' > .cache/duel/check.json\n\t@exit 1\n")).unwrap();
-        run(&root, &["add", "Makefile", "crates/x/Cargo.toml"]);
+        // The production modules declare their test modules, as the driver requires.
+        fs::create_dir_all(root.join("crates/x/src/foo")).unwrap();
+        fs::write(
+            root.join("crates/x/src/foo/mod.rs"),
+            "#[cfg(test)]\nmod tests;\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("crates/x/src/mod.rs"),
+            "#[cfg(test)]\nmod tests;\n#[cfg(test)]\nmod foo_tests;\n",
+        )
+        .unwrap();
+        run(
+            &root,
+            &["add", "Makefile", "crates/x/Cargo.toml", "crates/x/src"],
+        );
         run(&root, &["commit", "-qm", "identified check"]);
         let runtime = root.join(".cache/bin/codex");
         let script = fs::read_to_string(&runtime).unwrap().replace(

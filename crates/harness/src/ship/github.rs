@@ -462,7 +462,8 @@ pub(super) fn description(
     body: &str,
 ) -> Result<PathBuf> {
     let levels = Levels::load(root)?;
-    let template = describe::Template::parse(body, &levels)?;
+    let mut template = describe::Template::parse(body, &levels)?;
+    template.for_ai += &crate::planning::duel::notes_text(&options.notes);
     let video = options
         .video
         .as_ref()

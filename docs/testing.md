@@ -388,8 +388,8 @@ the log path: the last line of console output is often not the cause.
 
 ## Rust test placement
 
-Tests live in `tests.rs`, `tests/`, or `*_tests.rs` (the agent role's test-file
-conventions). Use `#[cfg(test)] mod tests;` to load a separate file.
+Tests live in `tests.rs`, `tests/` or `*_tests.rs` (`#[cfg(test)] mod tests;`), next to the module's existing tests
+and shared builders; a new file goes in an existing `tests/` directory declared by its `mod.rs` (`make duel` enforces this). Extending or folding existing tests is welcome; losing an assertion never is.
 
 ## CI image builds
 
@@ -436,7 +436,7 @@ request is tested before its parent merges; protected branch publication is unch
 `make pre-commit` now checks an exported index tree, not unstaged working bytes.
 Formatting (including fuzz), structure, test placement, architecture and docs
 checks always run. Native workspace/all-target Clippy and wasm test compilation
-also run, with the [test-first exception](shipping.md#test-first). A nonempty
+also run, with the [test-first exception](shipping.md#tester-and-implementer-make-duel). A nonempty
 Index change containing only Markdown paths classified as docs/static by the
 gate registry skips compiler checks only for additions and content edits. Deletions, renames,
 type or mode changes, instructions, unknown paths, data and

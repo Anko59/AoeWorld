@@ -2,9 +2,11 @@
 
 Read [shipping](../../docs/shipping.md) and [review](../../docs/review.md).
 
-Product work starts with `make duel DUEL_TASK=<file> DUEL_RUNTIME=<runtime>`
-(or the same tests-first order). The driver commits each red-test and green-code
-step; read its summary and diff, then film the change before shipping.
+Product work: Story, plan, plan review, then `make duel DUEL_ISSUE=<task>
+DUEL_RUNTIME=<runtime>` per Task (`make next` prints it; `DUEL_TASK=<file>` for ad hoc
+work). The driver commits each red-test, green-code and test-trim step; read its summary
+and diff, film the change, then ship. `make ship SHIP_ISSUE=<task>` of a planned Task
+wants those commits, or `SHIP_NO_DUEL=<reason>`.
 For a rendering or map change, `make compare` (bookmarked cameras, before and
 after, one montage each; [Compare](../../docs/showcase.md#compare)) checks it on
 the real maps first.

@@ -313,20 +313,37 @@ pass. No agent runs a merge command.
 
 ## Tester and implementer: make duel
 
-Product work starts with the main session's driver on a clean feature branch:
+Product work is Story, plan, plan review, then one duel per Task, then read the
+diff or film it, then ship ([planning](planning.md#plans)):
 
 ```sh
-make duel DUEL_TASK=.cache/task.md DUEL_RUNTIME=codex
+make duel DUEL_ISSUE=<task> DUEL_RUNTIME=codex   # a Task, or an S Story with no Tasks
+make duel DUEL_TASK=.cache/task.md DUEL_RUNTIME=codex   # ad hoc
 ```
+
+`make next` and `make take` print the command for the issue they pick. With
+`DUEL_ISSUE` the driver writes `.cache/duel/issue-N.md`: the issue title, the Task body,
+then the Story's title, success measure and reviewed plan. It refuses an M or L Story without
+a current `plan-passed`, or with `plan-vetoed`. On the default branch or a detached HEAD it
+takes the issue (assigned, In progress) and switches to `task/N-<slug>`. `DUEL_ROUNDS`
+defaults to 1 there (the plan passed adversarial review).
 
 The task is a regular UTF-8 file at most 64 KiB; its first line titles the
 commits (at most 72 characters, shortened at a word boundary with “…”). The full
-task stays in both commit bodies. Keep it outside tracked changes (for example under `.cache/`).
+task stays in both commit bodies, so keep a hand-written one outside tracked changes
+(for example under `.cache/`).
 `DUEL_RUNTIME` supports `claude`, `codex` and `pi`; dsh is not supported yet.
 When present, `CLAUDECODE`, `CODEX_THREAD_ID`/`CODEX_CI` or `PI_CODING_AGENT`
 identify the calling runtime; absent or ambiguous markers require an explicit choice. `DUEL_MODEL`
 and `DUEL_EFFORT` select a model and reasoning effort; absent values use the
 runtime's configured defaults. pi accepts `provider/model`.
+
+The tester's prompt lists, from the paths the task names, the existing test module beside
+each (`tests.rs`, `tests/`, `*_tests.rs`) and the fixtures, builders and helpers those tests
+already import; it may extend shared test support (`test_support`, `test_helpers`, fixtures).
+A test file it adds must sit in such a module (declared by its `mod.rs` or parent, or in an
+existing browser spec directory); a new top-level test directory or an undeclared file is
+refused and discarded with the expected location.
 
 The driver launches a tester with the project hooks and `AOE_AGENT_ROLE=tester`,
 checks every changed path is a test outside protected classes and refuses
@@ -340,10 +357,8 @@ turn the check green. The driver commits that implementation with
 name the runtime/model in a `Co-Authored-By` trailer, with `noreply@anthropic.com`
 for Claude, `noreply@openai.com` for Codex and neutral `noreply@example.com` for pi. Before staging a commit,
 the driver runs `make hooks-check`; failure stops with `run make hooks-install`.
-Each duel commit runs the
-Git pre-commit hook (`make pre-commit`, which compiles nothing); `make ship` runs its light
-registry preflight cadence. Standalone `make preflight` also compiles and runs native tests and a
-smoke benchmark and is not required per commit; both roles use focused checks.
+Each duel commit runs the pre-commit hook (`make pre-commit`, which compiles nothing, so red
+tests naming code not yet written can be committed); both roles use focused checks.
 
 A package compile error reported by Cargo is red because a test may name
 production APIs not written yet. A missing nextest command, invalid arguments,
@@ -361,19 +376,14 @@ as a syntax error in a test), the implementer stops and reports
 `DUEL_TEST_BUILD_ERROR: <reason>` on its own line. The driver ends the duel with
 that message immediately, keeping the tests commit and working changes.
 
-`DUEL_ROUNDS` defaults to 2 and accepts 1–4 total rounds. Later tester runs
+`DUEL_ROUNDS` defaults to 2 (1 with `DUEL_ISSUE`) and accepts 1–4 total rounds. Later tester runs
 attack the implementation; no new test or a passing attack ends successfully
 and passing attack edits are discarded. A default check with only unrelated failing
 tests is treated like passing tests, and the summary names those failures.
-Round one's empty or passing tests fail. Role violations restore to the last
-driver commit and name offending paths. Implementers may change production lines
+Round one's empty or passing tests fail; role violations restore to the last driver commit. Implementers may change production lines
 in a file containing inline tests, but cannot change any line in an item under
 a `cfg` mentioning `test` outside `not(...)`, or any part of a `#[test]`-style function, including
-its attributes and body. Malformed product token streams skip inline validation;
-the focused compiler check reports the failure and the implementer can retry. Testers
-still edit test files only. Exhausted green attempts keep the tests
-commit and working changes for the main session to finish. A launch timeout is
-a failure, never red evidence.
+its attributes and body. Malformed product token streams skip inline validation. Exhausted green attempts keep the work for the main session; a launch timeout is a failure.
 
 The default command is `make duel-check HARNESS_DUEL_BASE=<round-start commit>`.
 It runs through Docker and selects only Cargo packages owning tester-changed
@@ -410,13 +420,10 @@ For an explicit override, a normal nonzero exit is red and exit zero is green;
 the red-test execution requirement does not apply. Named failures are reported when available but are not required, including
 for fuzz runtime crashes. The main session chooses this check and its scope.
 Both role prompts name the exact check and forbid preflight or whole-suite runs;
-the driver and `make ship` own wider gates. Browser dependencies are prepared on
-the first browser check and reused for subsequent checks and baseline exports
-during that duel. Each check retains nextest and Playwright JSON in a fresh
+the driver and `make ship` own wider gates. Each check retains nextest and Playwright JSON in a fresh
 random directory under `.cache/duel/run-*`, with exclusive file creation that
 refuses existing files and symlinks. The check prints the retained paths.
-Retained nextest and Playwright JSON are limited to 16 MiB
-total and 1 MiB per line; exceeding either makes the check unavailable.
+Retained nextest and Playwright JSON are limited to 16 MiB total and 1 MiB per line.
 Each agent and check gets `DUEL_BUDGET_MINUTES` (default 60); the process group
 is killed on expiry.
 
@@ -441,6 +448,14 @@ focused check must still pass). The fix is committed as its own commit
 that reports `DUEL_QUALIFY_BLOCKED: <reason>` (the failure is in a test it may not
 change) stops the duel with that reason. Without `DUEL_QUALIFY` nothing changes.
 
+After the last green (and `DUEL_QUALIFY`), a trim step relaunches the tester with the tests this
+duel added and the plan's `Test:` lines to merge duplicates or fold a test into another covering
+the same scenario. Extending existing tests is always allowed; an existing test may go only if
+every normalized `assert*`/`expect(` of it survives elsewhere, and a test that stays may not lose
+or change one. Folds are `Duel-Fold:` trailers, listed in the summary and the pull request's For
+AI section; tests a `Test:` line names stay. Green: `Harness-Phase: test-trim`; else discarded.
+`DUEL_TRIM=0` skips it.
+
 The summary includes the full task, runtime/model, each round's red/green results
 with the failing test names (a green line shows a count such as `266 passed`, never
 a list of passing tests; with a `DUEL_CHECK` override the names come from the
@@ -452,17 +467,13 @@ reads the diff, films the change with `make showcase` and runs `make ship`. `dev
 can move during a duel: read the change with the three-dot diff
 `git diff origin/dev...HEAD` (a plain `git diff origin/dev` also shows what landed on
 `dev` meanwhile), or rebase first.
-`duel` and all `DUEL_*` variables are main-session only. Protected harness work
-follows the same tests-first order in the main session because these roles
-cannot edit the harness itself. This is local workflow evidence, not a sealed
-CI proof that a particular assertion failed for the task's intended reason.
-Coverage is measured by `make coverage`; runtime launches in harness tests are
-stubs, so use a real task separately to verify a live runtime.
+`duel` and all `DUEL_*` variables are main-session only; protected harness work follows the
+same tests-first order by hand. This is local evidence, not a sealed CI proof.
 
-## Test-first
-
-The pre-commit hook compiles nothing, so red tests that name code not written yet
-can be committed first; CI's `static (checks)` leg compiles every target.
+`make ship SHIP_ISSUE=N` of a Task whose Story has a plan needs commits on the branch with
+`Harness-Phase: tests` and `Harness-Phase: implementation` (a `test-trim` commit is also
+accepted and noted), or `SHIP_NO_DUEL=<reason>`, which goes into the pull request's For AI
+section. Harness, docs and dependency-bump [lanes](lanes.md) are exempt.
 
 See [delivery timeline](timeline.md) for `make timeline`, stage journals and historical limits.
 

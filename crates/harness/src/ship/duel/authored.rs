@@ -349,6 +349,12 @@ pub(super) fn added_functions(source: &str, old: Option<&str>) -> git::Result<Ve
         .collect())
 }
 
+/// The test functions of a Rust file with their source text.
+pub(super) fn function_bodies(source: &str) -> Option<Vec<(String, String)>> {
+    let parsed = syn::parse_file(source).ok()?;
+    Some(bodies(source, &test_fns(&parsed.items)))
+}
+
 fn bodies(source: &str, tests: &[TestFn]) -> Vec<(String, String)> {
     let lines: Vec<_> = source.lines().collect();
     tests

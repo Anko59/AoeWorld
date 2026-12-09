@@ -87,6 +87,26 @@ pub(crate) fn validate_keeping(
     branch: &str,
     keep: bool,
 ) -> git::Result<Vec<String>> {
+    validate_from(root, (tester, keep), (head, branch), None)
+}
+
+/// The trim step's validation: a tester may delete the tests THIS duel added (absent from
+/// `base`), never one that existed before it.
+pub(crate) fn validate_trim(
+    root: &Path,
+    head: &str,
+    branch: &str,
+    base: &str,
+) -> git::Result<Vec<String>> {
+    validate_from(root, (true, false), (head, branch), Some(base))
+}
+
+fn validate_from(
+    root: &Path,
+    (tester, keep): (bool, bool),
+    (head, branch): (&str, &str),
+    trim_base: Option<&str>,
+) -> git::Result<Vec<String>> {
     let discard = |root: &Path, head: &str| -> git::Result<&'static str> {
         if keep {
             Ok("kept")
@@ -126,11 +146,21 @@ pub(crate) fn validate_keeping(
             bad.join(", ")
         ));
     }
-    if tester && let Err(error) = validate_test_names(root, head, &paths) {
+    if tester
+        && let Err(error) =
+            validate_test_names(root, trim_base.unwrap_or(head), &paths, trim_base.is_some())
+    {
         let outcome = discard(root, head)?;
         return Err(format!(
-            "tester removed test functions ({outcome}): {error}"
+            "tester removed test functions or lost assertions ({outcome}): {error}"
         ));
+    }
+    if tester
+        && trim_base.is_none()
+        && let Err(error) = super::placement::validate(root, head, &paths)
+    {
+        let outcome = discard(root, head)?;
+        return Err(format!("tester placed tests wrongly ({outcome}): {error}"));
     }
     if !tester && let Err(error) = validate_inline(root, head, &paths) {
         let outcome = discard(root, head)?;
@@ -141,7 +171,7 @@ pub(crate) fn validate_keeping(
     Ok(paths)
 }
 
-fn source(root: &Path, object: &str) -> git::Result<String> {
+pub(super) fn source(root: &Path, object: &str) -> git::Result<String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -156,48 +186,20 @@ fn source(root: &Path, object: &str) -> git::Result<String> {
 }
 
 /// Test names of a Rust file or Playwright spec; `None` when a spec cannot be read.
-fn test_names(path: &str, source: &str) -> git::Result<Option<Vec<String>>> {
+pub(super) fn test_names(path: &str, source: &str) -> git::Result<Option<Vec<String>>> {
     if path.ends_with(".rs") {
         return authored::functions(source).map(Some);
     }
     Ok(specs::definitions(source).map(|d| d.into_iter().map(|(title, _)| title).collect()))
 }
 
-fn validate_test_names(root: &Path, head: &str, paths: &[String]) -> git::Result<()> {
-    let mut removed = BTreeSet::new();
-    for path in paths
-        .iter()
-        .filter(|p| p.ends_with(".rs") || p.ends_with(".spec.ts") || p.ends_with(".test.ts"))
-    {
-        let Some(before) = test_names(path, &source(root, &format!("{head}:{path}"))?)? else {
-            continue;
-        };
-        if before.is_empty() {
-            continue;
-        }
-        let working = if root.join(path).exists() {
-            std::fs::read_to_string(root.join(path)).map_err(|e| e.to_string())?
-        } else {
-            String::new()
-        };
-        for after in [working, source(root, &format!(":{path}"))?] {
-            let Some(names) = test_names(path, &after)? else {
-                continue;
-            };
-            for name in &before {
-                // Titles may repeat: every occurrence must remain.
-                let count = |names: &[String]| names.iter().filter(|n| *n == name).count();
-                if count(&names) < count(&before) {
-                    removed.insert(format!("{path}::{name}"));
-                }
-            }
-        }
-    }
-    if removed.is_empty() {
-        Ok(())
-    } else {
-        Err(removed.into_iter().collect::<Vec<_>>().join(", "))
-    }
+fn validate_test_names(
+    root: &Path,
+    before_ref: &str,
+    paths: &[String],
+    allow_folds: bool,
+) -> git::Result<()> {
+    super::folds::check(root, before_ref, paths, allow_folds).map(|_| ())
 }
 
 fn validate_inline(root: &Path, head: &str, paths: &[String]) -> git::Result<()> {
@@ -284,6 +286,18 @@ pub(crate) fn commit(
     runtime: &str,
     model: Option<&str>,
 ) -> git::Result<String> {
+    commit_with(root, task, phase, runtime, model, &[])
+}
+
+/// `commit` with extra trailer lines (the trim step's `Duel-Fold: a -> b`).
+pub(crate) fn commit_with(
+    root: &Path,
+    task: &str,
+    phase: &str,
+    runtime: &str,
+    model: Option<&str>,
+    trailers: &[String],
+) -> git::Result<String> {
     let paths = changed(root)?;
     if paths.is_empty() {
         return Err(format!("{phase}: no change to commit"));
@@ -305,7 +319,11 @@ pub(crate) fn commit(
     let mut args = vec!["add", "--all", "--"];
     args.extend(paths.iter().map(String::as_str));
     git::git(root, &args)?;
-    let message = message(task, phase, runtime, model);
+    let mut message = message(task, phase, runtime, model);
+    if !trailers.is_empty() {
+        let at = message.rfind("\nCo-Authored-By").unwrap_or(message.len());
+        message.insert_str(at, &format!("\n{}", trailers.join("\n")));
+    }
     git::git(root, &["commit", "--cleanup=verbatim", "-m", &message])?;
     git::git(root, &["rev-parse", "HEAD"])
 }
@@ -314,6 +332,8 @@ pub(crate) fn message(task: &str, phase: &str, runtime: &str, model: Option<&str
     let title = task.lines().next().unwrap_or("Task").trim();
     let title = if phase == "tests" {
         format!("Tests: {title}")
+    } else if phase == "test-trim" {
+        format!("Trim tests: {title}")
     } else {
         title.to_owned()
     };
@@ -323,7 +343,14 @@ pub(crate) fn message(task: &str, phase: &str, runtime: &str, model: Option<&str
         let prefix: String = title.chars().take(71).collect();
         let end = prefix.rfind(char::is_whitespace).unwrap_or(0);
         let prefix = prefix[..end].trim_end();
-        format!("{prefix}{}…", if prefix == "Tests:" { " " } else { "" })
+        format!(
+            "{prefix}{}…",
+            if prefix == "Tests:" || prefix == "Trim tests:" {
+                " "
+            } else {
+                ""
+            }
+        )
     };
     let address = match runtime {
         "Claude Code" | "claude" => "noreply@anthropic.com",

@@ -405,7 +405,11 @@ pub(super) fn next(root: &Path) -> Result<()> {
     // Fresh: a cached tree could name an issue just closed, taken or blocked.
     let issues = crate::planning::tree::load(root, true)?;
     match crate::planning::next::rank(&issues).first() {
-        Some(issue) => println!("{}", crate::planning::next::describe(issue, &issues)),
+        Some(issue) => println!(
+            "{}\nduel: {}",
+            crate::planning::next::describe(issue, &issues),
+            crate::planning::duel::hint(issue.number)
+        ),
         None => println!("no open issue is ready"),
     }
     // A planned Story whose Tasks are all done gets its success measure restated.

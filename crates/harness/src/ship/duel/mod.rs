@@ -13,11 +13,13 @@ pub(crate) mod focus;
 #[cfg(test)]
 #[path = "tests/focus.rs"]
 mod focus_tests;
+mod folds;
 pub(in crate::ship) mod green;
 pub(crate) mod output;
 #[cfg(test)]
 #[path = "tests/panics.rs"]
 mod panics_tests;
+mod placement;
 mod qualify;
 pub(in crate::ship) mod runner;
 mod scope;
@@ -26,13 +28,14 @@ pub(crate) mod stages;
 #[cfg(test)]
 mod tests;
 mod tree;
+mod trim;
 pub(in crate::ship) mod wasm;
 #[cfg(test)]
 #[path = "tests/wasm.rs"]
 mod wasm_tests;
 
 use crate::{process::CaptureExit, ship::git};
-pub(crate) use config::{Options, read_task};
+pub(crate) use config::{Options, detect_runtime, read_task};
 use std::{fs, path::Path};
 
 const CONTRACT: &str = "Read AGENTS.md, docs/agent-engineering.md and the scoped AGENTS.md. Use Dockerized Make targets only. Never touch protected classes, weaken existing tests, commit, push, change branches or run make duel. The duel driver commits each step. Run only the focused check named below. Do not run make preflight or the whole suite: the driver and make ship own the wider gates. End with a short report of paths, commands and results.";
@@ -43,7 +46,11 @@ pub(crate) fn execute(root: &Path) -> git::Result<()> {
     }
     let get = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
     let options = Options::from_env(get)?;
-    let task = get("DUEL_TASK").ok_or("DUEL_TASK is required: name the task file")?;
+    let task = match get("DUEL_ISSUE") {
+        Some(_) => crate::planning::duel::prepare(root)?,
+        None => get("DUEL_TASK")
+            .ok_or("DUEL_TASK is required: name the task file, or DUEL_ISSUE=<n>")?,
+    };
     let task = read_task(&root.join(task))?;
     let _lock = super::lock::acquire(root, "make duel").map_err(|e| e.to_string())?;
     run(root, &task, &options).map(|_| ())
@@ -80,7 +87,8 @@ pub(crate) fn run(root: &Path, task: &str, options: &Options) -> git::Result<Str
         (resume, &mut kept),
         &mut summary,
     )
-    .and_then(|()| qualify::run(&root, task, options, (&subject.branch, &base), &mut summary));
+    .and_then(|()| qualify::run(&root, task, options, (&subject.branch, &base), &mut summary))
+    .and_then(|()| trim::run(&root, task, options, (&subject.branch, &base), &mut summary));
     let record = if kept {
         tree::kept::write(&root, &subject.branch)
     } else {
@@ -174,6 +182,7 @@ fn rounds(
     summary: &mut String,
 ) -> git::Result<()> {
     let pre_duel = git::git(root, &["rev-parse", "HEAD"])?;
+    let placement = placement::guide(root, task);
     for round in 1..=options.rounds {
         summary.push_str(&format!("\n## Round {round}\n"));
         let head = git::git(root, &["rev-parse", "HEAD"])?;
@@ -181,7 +190,7 @@ fn rounds(
         let command = options.check.as_deref().unwrap_or(&default_command);
         let history = runner::bounded(summary);
         let prompt = format!(
-            "Task:\n{task}\n\n{} Write the smallest failing tests, test files only, no production code.\n{CONTRACT}\nFocused check: `{command}`. Run this exact command after writing the tests.\nHistory:\n{history}",
+            "Task:\n{task}\n\n{} Write the smallest failing tests, test files only, no production code. Extending an existing test (a case, an input or an assertion in its body or table) is welcome, and preferred when it already sets up the same scenario; never delete or loosen an assertion, tolerance or expected value of an existing test.\n{CONTRACT}\n{placement}Focused check: `{command}`. Run this exact command after writing the tests.\nHistory:\n{history}",
             if round == 1 {
                 "Tester:"
             } else {

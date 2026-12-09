@@ -214,3 +214,24 @@ fn an_excerpt_drops_passing_test_lines_and_stays_bounded() {
     assert!(!excerpt.contains("PASS") && !excerpt.contains("... ok"));
     assert!(excerpt.ends_with("line 49"));
 }
+
+#[test]
+fn a_planned_task_duels_one_round_unless_asked_for_more() {
+    let config = |values: &[(&str, &str)]| {
+        let map: BTreeMap<_, _> = values.iter().copied().collect();
+        Options::from_env(|k| map.get(k).map(|s| s.to_string())).unwrap()
+    };
+    assert_eq!(config(&[("DUEL_RUNTIME", "pi")]).rounds, 2);
+    assert_eq!(
+        config(&[("DUEL_RUNTIME", "pi"), ("DUEL_ISSUE", "7")]).rounds,
+        1
+    );
+    let more = config(&[
+        ("DUEL_RUNTIME", "pi"),
+        ("DUEL_ISSUE", "7"),
+        ("DUEL_ROUNDS", "3"),
+    ]);
+    assert_eq!(more.rounds, 3);
+    assert!(!more.no_trim);
+    assert!(config(&[("DUEL_RUNTIME", "pi"), ("DUEL_TRIM", "0")]).no_trim);
+}
