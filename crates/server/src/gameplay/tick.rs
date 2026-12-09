@@ -4,6 +4,7 @@ use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::OrderIssuer;
+use fanout::observation::{Marks, observation_due, observation_period};
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
 
@@ -217,7 +218,8 @@ impl GameplayService {
         // Views are read once the previous delivery has settled each
         // session's baselines (it holds the lock until then).
         let started = std::time::Instant::now();
-        let mut held = BTreeMap::<u64, Option<(u64, u64)>>::new();
+        let mut held =
+            BTreeMap::<u64, (Option<(u64, u64)>, Vec<aoe_protocol::ResourceAmount>)>::new();
         let views = {
             let sessions = self.sessions.lock().await;
             sessions
@@ -233,14 +235,22 @@ impl GameplayService {
                             != Some(world.fog_disabled())
                 })
                 .filter_map(|(id, session)| {
-                    let seen = view(*id, session)?;
+                    let mut seen = view(*id, session)?;
                     if session.rust_ai {
-                        held.insert(
-                            *id,
-                            session
-                                .resource_revision
-                                .zip(session.resource_vision_revision),
-                        );
+                        let marks = session
+                            .resource_revision
+                            .zip(session.resource_vision_revision);
+                        let resident = if marks.is_some() {
+                            session.resident_resources.clone()
+                        } else {
+                            Vec::new()
+                        };
+                        held.insert(*id, (marks, resident));
+                        // Fog is told at most once in AI_FOG_TICKS, as for frames.
+                        let told = session.resident_fog.as_ref().map(|fog| fog.tick.0);
+                        if told.is_some_and(|at| world.tick().0 < at + fanout::AI_FOG_TICKS) {
+                            seen.vision = Some(world.player_vision_revision(seen.viewer));
+                        }
                     }
                     Some(seen)
                 })
@@ -268,9 +278,11 @@ impl GameplayService {
             .iter()
             .filter(|view| view.watch_towns)
             .map(|view| {
+                let (resources, resident) = held.remove(&view.session_id).unwrap_or_default();
                 let seat = fanout::observation::Seat {
                     region: view.subscription.region,
-                    resources: held.get(&view.session_id).copied().flatten(),
+                    resources,
+                    resident,
                 };
                 (view.session_id, seat)
             })
@@ -287,7 +299,7 @@ impl GameplayService {
         .await
         .ok()
         .flatten();
-        let Some((world, built, observed)) = built else {
+        let Some((world, built, mut observed)) = built else {
             tracing::error!("gameplay fan-out worker failed");
             // The tick's building changes were taken and are lost: every
             // session rebuilds its building baseline.
@@ -299,9 +311,15 @@ impl GameplayService {
         self.probe.phase("fanout_wait", fanout_started.elapsed());
         let observed_ids: std::collections::BTreeSet<u64> =
             observed.iter().map(|taken| taken.session).collect();
-        let marks: BTreeMap<u64, (u64, Option<(u64, u64)>)> = observed
-            .iter()
-            .map(|taken| (taken.session, (taken.vision, taken.resources)))
+        let mut marks: BTreeMap<u64, Marks> = observed
+            .iter_mut()
+            .map(|taken| {
+                let fog = taken.observation.fog.clone();
+                (
+                    taken.session,
+                    (taken.vision, taken.resources, fog, taken.known.take()),
+                )
+            })
             .collect();
         self.ai_seats.offer(
             observed
@@ -316,14 +334,21 @@ impl GameplayService {
         for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
             // Built whole above, or kept as changes from now on; a toggle of
             // the fog makes every seat's next observation whole.
-            if let Some((vision, resources)) = marks.get(id) {
-                session.vision_revision = Some(*vision);
+            if let Some((vision, resources, fog, known)) = marks.remove(id) {
+                session.vision_revision = Some(vision);
+                if fog.is_some() {
+                    session.resident_fog = fog;
+                }
+                if let Some(known) = known {
+                    session.resident_resources = known;
+                }
                 session.resource_vision_revision = resources.map(|(_, vision)| vision);
                 session.resource_revision = resources.map(|(revision, _)| revision);
             }
             if toggled {
                 session.vision_revision = None;
                 session.resource_revision = None;
+                session.resident_fog = None;
             }
             session.rebuild_buildings = toggled
                 || if seat_ids.contains(id) {
@@ -419,18 +444,6 @@ pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
         watch_towns: seat,
         rebuild: session.rebuild_buildings,
     })
-}
-
-/// Ticks between two decisions of a Rust seat, and so between its observations.
-pub(crate) fn observation_period(tick_hz: u32) -> u64 {
-    static HZ: std::sync::LazyLock<f64> =
-        std::sync::LazyLock::new(|| aoe_ai::Config::default().decision_hz.max(0.05));
-    ((f64::from(tick_hz) / *HZ).round() as u64).max(1)
-}
-
-/// Whether a Rust seat's session decides on world tick `tick`.
-pub(crate) fn observation_due(tick: u64, session: u64, period: u64) -> bool {
-    (tick + session).is_multiple_of(period)
 }
 
 #[path = "tick/tests/dirty.rs"]

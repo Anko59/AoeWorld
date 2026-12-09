@@ -73,6 +73,7 @@ pub(in crate::gameplay) fn from_build(
         diplomacy,
         fog: build.fog.as_ref().map(|(fog, _)| fog.clone()),
         // The amounts the realm knows change with its vision or a depletion.
+        resources_full: true,
         resources: resource_marks(world, viewer.vision)
             .filter(|marks| Some(*marks) != held)
             .map(|_| {
@@ -98,12 +99,16 @@ pub(in crate::gameplay) struct Taken {
     pub vision: u64,
     /// The resource and vision revisions its amounts are of.
     pub resources: Option<(u64, u64)>,
+    /// Every amount the realm knows, when this observation looked at them.
+    pub known: Option<Vec<ResourceAmount>>,
 }
 
 /// What a Rust seat holds already: its region and the marks of its amounts.
 pub(in crate::gameplay) struct Seat {
     pub region: TileRect,
     pub resources: Option<(u64, u64)>,
+    /// The amounts it holds, by id, when `resources` is set.
+    pub resident: Vec<ResourceAmount>,
 }
 
 /// Takes the Rust seats' builds out of `built`, so they are not delivered as
@@ -122,13 +127,34 @@ pub(in crate::gameplay) fn take_observations(
     own.par_iter()
         .filter_map(|build| {
             let seat = &seats[&build.session_id];
-            let observation = from_build(world, slots, built, build, seat.region, seat.resources)?;
+            let mut observation =
+                from_build(world, slots, built, build, seat.region, seat.resources)?;
             let vision = built.viewers.get(&build.viewer)?.vision;
+            // A seat that holds amounts is told only those that changed.
+            let known = observation.resources.take();
+            if let Some(known) = &known {
+                if seat.resources.is_some() {
+                    let changes = known
+                        .iter()
+                        .filter(|amount| {
+                            seat.resident
+                                .binary_search_by_key(&amount.id, |held| held.id)
+                                .map_or(true, |at| seat.resident[at] != **amount)
+                        })
+                        .copied()
+                        .collect();
+                    observation.resources = Some(changes);
+                    observation.resources_full = false;
+                } else {
+                    observation.resources = Some(known.clone());
+                }
+            }
             Some(Taken {
                 session: build.session_id,
                 observation,
                 vision,
                 resources: resource_marks(world, vision),
+                known,
             })
         })
         .collect()
@@ -162,4 +188,25 @@ impl GameplayService {
         .ok()
         .flatten()
     }
+}
+
+/// A built seat's marks: its fog's vision, its amounts' revisions, the fog
+/// and the amounts it was told.
+pub(in crate::gameplay) type Marks = (
+    u64,
+    Option<(u64, u64)>,
+    Option<aoe_protocol::FogState>,
+    Option<Vec<aoe_protocol::ResourceAmount>>,
+);
+
+/// Ticks between two decisions of a Rust seat, and so between its observations.
+pub(crate) fn observation_period(tick_hz: u32) -> u64 {
+    static HZ: std::sync::LazyLock<f64> =
+        std::sync::LazyLock::new(|| aoe_ai::Config::default().decision_hz.max(0.05));
+    ((f64::from(tick_hz) / *HZ).round() as u64).max(1)
+}
+
+/// Whether a Rust seat's session decides on world tick `tick`.
+pub(crate) fn observation_due(tick: u64, session: u64, period: u64) -> bool {
+    (tick + session).is_multiple_of(period)
 }

@@ -37,8 +37,10 @@ pub struct Observation {
     /// The stances worth telling; `None` when the realm has none.
     pub diplomacy: Option<DiplomacyView>,
     pub fog: Option<FogState>,
-    /// Every resource amount the realm knows.
+    /// Resource amounts: every one the realm knows when `resources_full`,
+    /// else those changed since the seat's last observation.
     pub resources: Option<Vec<ResourceAmount>>,
+    pub resources_full: bool,
 }
 
 impl Observation {
@@ -50,8 +52,16 @@ impl Observation {
         if self.fog.is_none() {
             self.fog = older.fog;
         }
-        if self.resources.is_none() {
-            self.resources = older.resources;
+        match (self.resources.take(), older.resources) {
+            (Some(newer), _) if self.resources_full => self.resources = Some(newer),
+            (newer, None) => self.resources = newer,
+            (newer, Some(older_amounts)) => {
+                let mut merged: std::collections::BTreeMap<u64, ResourceAmount> =
+                    older_amounts.into_iter().map(|a| (a.id, a)).collect();
+                merged.extend(newer.into_iter().flatten().map(|a| (a.id, a)));
+                self.resources = Some(merged.into_values().collect());
+                self.resources_full |= older.resources_full;
+            }
         }
         if self.buildings_full {
             return;
@@ -79,7 +89,7 @@ impl Observation {
 impl Mirror {
     /// Takes `observation` as the current state and reports what changed
     /// since the last one, as the same frames would have.
-    pub fn observe(&mut self, observation: Observation) -> Vec<Event> {
+    pub fn observe(&mut self, mut observation: Observation) -> Vec<Event> {
         let world = &mut self.world;
         let revision = world.subscription;
         let tick = observation.tick;
@@ -132,10 +142,10 @@ impl Mirror {
             tick,
             projectiles: observation.projectiles,
         }));
-        if let Some(changes) = observation.resources {
+        if let Some(changes) = observation.resources.take() {
             events.extend(world.apply(M::ResourceState(ResourceState {
                 subscription_revision: revision,
-                from_revision: None,
+                from_revision: (!observation.resources_full).then_some(0),
                 revision: tick.0,
                 changes,
                 snapshot_page: None,

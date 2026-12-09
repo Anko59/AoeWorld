@@ -38,9 +38,9 @@ mod scenarios;
 mod slots;
 #[path = "gameplay/tick.rs"]
 mod tick;
+pub(crate) use fanout::observation::observation_period;
 pub(crate) use slots::{Access, Slot};
 pub use slots::{SlotInfo, SlotSetup};
-pub(crate) use tick::observation_period;
 #[path = "gameplay/relics/mod.rs"]
 mod relics;
 #[path = "gameplay/wildlife.rs"]
