@@ -156,6 +156,7 @@ pub(crate) fn command(root: &std::path::Path) -> Result<()> {
         .ok_or("make take ISSUE=<number>")?;
     let issues = super::tree::load(root, true)?;
     let (owner, name) = super::repository(root)?;
+    super::stale::command_guard(root, &issues, number, "take")?;
     let graphql = |query: &str, variables: &Value| super::graphql(root, query, variables);
     let branch = take(&graphql, &issues, (&owner, &name), number)?;
     println!(

@@ -13,12 +13,15 @@ pub(crate) struct Facts {
     pub(crate) kind: String,
     /// The Source field (`review-finding`, `playtest`, …) or empty.
     pub(crate) source: String,
+    /// Sub-issues: all, and the closed ones.
+    pub(crate) children: (u64, u64),
 }
 
 const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
       issueType { name }
+      subIssuesSummary { total completed }
       issueFieldValues(first: 10) { nodes {
         __typename
         ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } }
@@ -37,6 +40,7 @@ pub(crate) fn parse(answer: &Value) -> Option<Facts> {
     Some(Facts {
         kind: read.kind,
         source: read.fields.get("Source").cloned().unwrap_or_default(),
+        children: read.children,
     })
 }
 

@@ -18,6 +18,9 @@ pub(crate) struct Contributor {
     pub(crate) model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) issue: Option<u64>,
+    /// `SHIP_ISSUE=none:<reason>`: why the change delivers no issue (For AI section).
+    #[serde(skip)]
+    pub(crate) no_issue: Option<String>,
     pub(crate) lane: String,
 }
 
@@ -47,7 +50,14 @@ impl Contributor {
         let session = get("SHIP_SESSION")
             .or_else(|| detected.and_then(|entry| entry.2).and_then(&get))
             .unwrap_or_else(|| "unknown".into());
-        let issue = match get("SHIP_ISSUE") {
+        let none = get("SHIP_ISSUE")
+            .as_deref()
+            .and_then(|t| t.strip_prefix("none:"))
+            .map(clean_reason);
+        if none.as_ref().is_some_and(String::is_empty) {
+            return Err("SHIP_ISSUE=none:<reason>: say why no issue is delivered".into());
+        }
+        let issue = match get("SHIP_ISSUE").filter(|_| none.is_none()) {
             None => None,
             Some(text) => Some(
                 text.trim_start_matches('#')
@@ -70,6 +80,7 @@ impl Contributor {
                     .unwrap_or_else(|| "unknown".into()),
             ),
             issue,
+            no_issue: none,
             lane: "standard".into(),
         })
     }
@@ -121,6 +132,16 @@ pub(crate) fn model_from_transcript(projects: &Path, session: &str) -> Option<St
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "-._[]".contains(c));
     plain.then_some(model)
+}
+
+/// A reason on one line, at most 300 printable characters.
+fn clean_reason(value: &str) -> String {
+    let line: String = value
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(300)
+        .collect();
+    line.trim().to_owned()
 }
 
 /// A trailer value: one line of at most 100 printable characters.
@@ -273,15 +294,22 @@ impl Delivery {
 }
 
 /// The line that links the pull request to the issue it is for
-/// (`SHIP_ISSUE`), so GitHub closes the issue when the pull request merges and
-/// moves its status (docs/planning.md#ship).
-pub(crate) fn closing_line(contributor: Option<&Contributor>) -> Option<String> {
-    contributor?.issue.map(|n| format!("Closes #{n}"))
+/// (`SHIP_ISSUE`): `Closes #N` when `closes` (GitHub then closes the issue
+/// when the pull request merges and moves its status), `Refs #N` otherwise,
+/// for a Goal, an untyped issue or a Story with open sub-issues
+/// (docs/planning.md#ship).
+pub(crate) fn closing_line(contributor: Option<&Contributor>, closes: bool) -> Option<String> {
+    let keyword = if closes { "Closes" } else { "Refs" };
+    contributor?.issue.map(|n| format!("{keyword} #{n}"))
 }
 
 /// Appends [`closing_line`] to the rendered description at `path`, once.
-pub(crate) fn close_issue(path: &Path, contributor: Option<&Contributor>) -> std::io::Result<()> {
-    let Some(line) = closing_line(contributor) else {
+pub(crate) fn close_issue(
+    path: &Path,
+    contributor: Option<&Contributor>,
+    closes: bool,
+) -> std::io::Result<()> {
+    let Some(line) = closing_line(contributor, closes) else {
         return Ok(());
     };
     let text = std::fs::read_to_string(path)?;

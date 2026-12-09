@@ -241,6 +241,7 @@ printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
             options.body_file.as_ref().unwrap().to_str().unwrap(),
         );
         world.set("SHIP_TITLE", options.title.as_ref().unwrap());
+        world.set("SHIP_ISSUE", "none:test");
         world.set("CI_REVIEW_GRADE", &grade.to_string());
         let output = world.cli("ship");
         let text = format!(
@@ -445,6 +446,7 @@ printf 'AOE-REVIEW-BEGIN\n%s\nAOE-REVIEW-END\n' "$answer"
             options.body_file.as_ref().unwrap().to_str().unwrap(),
         );
         world.set("SHIP_TITLE", options.title.as_ref().unwrap());
+        world.set("SHIP_ISSUE", "none:test");
         world.set("SHIP_FORCE", force);
         let output = world.cli("ship");
         let text = format!(

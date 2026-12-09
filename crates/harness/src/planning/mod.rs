@@ -14,6 +14,8 @@ pub(crate) mod next;
 pub(crate) mod plan;
 pub(crate) mod roadmap;
 pub(crate) mod setup;
+pub(crate) mod ship_issue;
+pub(crate) mod stale;
 pub(crate) mod story;
 pub(crate) mod take;
 #[cfg(test)]

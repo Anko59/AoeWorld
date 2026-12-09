@@ -217,15 +217,15 @@ fn ship_issue_closes_the_issue_once() {
         issue: Some(1601),
         ..Default::default()
     };
-    crate::ship::close_issue(&path, Some(&agent)).unwrap();
-    crate::ship::close_issue(&path, Some(&agent)).unwrap();
+    crate::ship::close_issue(&path, Some(&agent), true).unwrap();
+    crate::ship::close_issue(&path, Some(&agent), true).unwrap();
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "## Why\nx\n\nCloses #1601\n"
     );
     let none = crate::ship::Contributor::default();
-    crate::ship::close_issue(&path, Some(&none)).unwrap();
-    crate::ship::close_issue(&path, None).unwrap();
+    crate::ship::close_issue(&path, Some(&none), true).unwrap();
+    crate::ship::close_issue(&path, None, true).unwrap();
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "## Why\nx\n\nCloses #1601\n"
