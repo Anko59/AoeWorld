@@ -55,6 +55,7 @@ fn the_plan_is_written_into_the_body_and_never_over_another() {
 #[test]
 fn a_plan_hash_follows_its_text_only() {
     assert_eq!(body::hash("a\n"), body::hash("a"));
+    assert_eq!(body::hash("a\r\nb"), body::hash("a\nb"));
     assert_ne!(body::hash("a"), body::hash("b"));
     assert_eq!(body::extract("no plan here"), None);
 }

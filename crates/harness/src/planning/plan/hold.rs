@@ -56,7 +56,7 @@ fn passed_hash<'a>(comments: impl DoubleEndedIterator<Item = &'a str>) -> Option
 
 const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { issue(number: $number) {
-    body comments(last: 50) { nodes { body } }
+    body comments(last: 100) { nodes { body } }
   } }
 }";
 

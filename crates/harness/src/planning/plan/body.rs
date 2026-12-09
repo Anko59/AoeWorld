@@ -31,5 +31,5 @@ pub(crate) fn embed(body: &str, plan: &str) -> String {
 
 /// The content hash a verdict records and `plan-passed` is checked against.
 pub(crate) fn hash(plan: &str) -> String {
-    blake3::hash(plan.trim().as_bytes()).to_hex()[..16].to_owned()
+    blake3::hash(plan.replace("\r\n", "\n").trim().as_bytes()).to_hex()[..16].to_owned()
 }
