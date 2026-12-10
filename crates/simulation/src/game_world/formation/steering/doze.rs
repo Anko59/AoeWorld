@@ -25,6 +25,18 @@ impl GameWorld {
         self.agenda.visited(Phase::Group)
     }
 
+    /// Why the group `leader` would never be visited again, for the wake
+    /// oracle: a dozing group needs a live wake that is not in the past.
+    #[allow(dead_code)] // called by the wake oracle only
+    pub(crate) fn group_wake_fault(&self, leader: EntityId) -> Option<&'static str> {
+        self.formations.dozing(&leader)?;
+        match self.agenda.due(Phase::Group, leader) {
+            None => Some("its group dozes with no wake"),
+            Some(due) if due < self.tick.0 => Some("its group's wake is in the past"),
+            Some(_) => None,
+        }
+    }
+
     /// Groups whose doze ends this tick rejoin the active groups.
     pub(super) fn wake_due_groups(&mut self) {
         let mut due = Vec::new();
