@@ -133,14 +133,15 @@ fn an_unseen_group_dozes_between_its_turns_while_its_carrier_marches() {
 }
 
 #[test]
-fn a_view_wakes_a_dozing_group_at_once() {
+fn a_view_wakes_a_dozing_rider_at_once() {
     let (mut w, [_, member]) = march(true);
     let leader = w.units[w.lookup[&member]].formation.unwrap();
     let dozed = (0..80).any(|_| {
         w.advance();
-        w.formations.dozing(&leader).is_some()
+        // A rider: a sitting-out group waits for its stride turn instead.
+        w.formations.dozing(&leader).is_some_and(|doze| !doze.bank)
     });
-    assert!(dozed, "the unseen group never dozed");
+    assert!(dozed, "the unseen group never dozed as a rider");
     let at = w.unit(member).unwrap().position.tile_floor();
     w.set_human_views(&[crate::HumanView {
         player: PlayerId(0),

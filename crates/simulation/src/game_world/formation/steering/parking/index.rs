@@ -11,7 +11,12 @@ pub(crate) struct Formations {
     by_chunk: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
     pub(crate) waiting: IdSet,
     pub(super) woken_waiters: Vec<EntityId>,
+    /// Groups that steer this tick only because it is their turn
+    /// (`groups_that_sit_out`): they doze after it (`doze_after_turn`).
+    pub(in crate::game_world::formation::steering) on_turn: Vec<EntityId>,
     pub(super) parked_total: u64,
+    /// Groups dozing (`Doze`), with or without a watch.
+    dozing: usize,
 }
 
 #[derive(Debug)]
@@ -26,6 +31,7 @@ struct Inactive {
 /// sleeps (a sitting-out group does; a rider is placed, a waiter stands).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Doze {
+    pub(crate) owner: PlayerId,
     pub(crate) since: u64,
     pub(crate) bank: bool,
 }
@@ -99,7 +105,8 @@ impl Formations {
         if let Some(group) = self.active.remove(id) {
             return Some(group);
         }
-        let Inactive { group, watch, .. } = self.inactive.remove(id)?;
+        let Inactive { group, watch, doze } = self.inactive.remove(id)?;
+        self.dozing -= usize::from(doze.is_some());
         if let Some(Watch { owner, chunks }) = watch {
             self.waiting.remove(*id);
             for chunk in chunks {
@@ -160,7 +167,7 @@ impl Formations {
     }
 
     pub(super) fn park(&mut self, id: EntityId, watch: Watch, waiting: bool) {
-        if self.subscribe(id, watch, None) && waiting {
+        if self.subscribe(id, Some(watch), None) && waiting {
             self.waiting.insert(id);
         }
         self.parked_total += 1;
@@ -168,13 +175,16 @@ impl Formations {
 
     /// Parks an active group until its next turn (`doze`), not counted as
     /// parked: the `formations_parked` row counts groups parked for good.
+    /// Without a watch only its id wakes it early (an order, a fight).
     pub(in crate::game_world::formation::steering) fn doze(
         &mut self,
         id: EntityId,
-        watch: Watch,
+        watch: Option<Watch>,
         doze: Doze,
     ) {
-        self.subscribe(id, watch, Some(doze));
+        if self.subscribe(id, watch, Some(doze)) {
+            self.dozing += 1;
+        }
     }
 
     /// The doze of the group `id`, if it dozes.
@@ -182,29 +192,26 @@ impl Formations {
         self.inactive.get(id).and_then(|g| g.doze)
     }
 
-    fn subscribe(&mut self, id: EntityId, watch: Watch, doze: Option<Doze>) -> bool {
+    fn subscribe(&mut self, id: EntityId, watch: Option<Watch>, doze: Option<Doze>) -> bool {
         let Some(group) = self.active.remove(&id) else {
             return false;
         };
-        for &chunk in &watch.chunks {
-            self.by_chunk
-                .entry(chunk)
-                .or_default()
-                .insert((watch.owner, id));
+        if let Some(watch) = &watch {
+            for &chunk in &watch.chunks {
+                self.by_chunk
+                    .entry(chunk)
+                    .or_default()
+                    .insert((watch.owner, id));
+            }
         }
-        self.inactive.insert(
-            id,
-            Inactive {
-                group,
-                watch: Some(watch),
-                doze,
-            },
-        );
+        self.inactive.insert(id, Inactive { group, watch, doze });
         true
     }
 
     pub(in crate::game_world::formation) fn is_parked(&self, id: &EntityId) -> bool {
-        self.inactive.get(id).is_some_and(|g| g.watch.is_some())
+        self.inactive
+            .get(id)
+            .is_some_and(|g| g.watch.is_some() || g.doze.is_some())
     }
 
     /// True if waking also puts a route back in the mover rotation.
@@ -231,13 +238,14 @@ impl Formations {
     }
 
     pub(super) fn parked(&self) -> impl Iterator<Item = (PlayerId, EntityId)> + '_ {
-        self.inactive
-            .iter()
-            .filter_map(|(&id, g)| Some((g.watch.as_ref()?.owner, id)))
+        self.inactive.iter().filter_map(|(&id, g)| {
+            let owner = g.watch.as_ref().map(|w| w.owner);
+            Some((owner.or(g.doze.map(|d| d.owner))?, id))
+        })
     }
 
     pub(super) fn has_parked(&self) -> bool {
-        !self.by_chunk.is_empty()
+        !self.by_chunk.is_empty() || self.dozing > 0
     }
 }
 

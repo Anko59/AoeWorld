@@ -368,6 +368,7 @@ impl GameWorld {
             self.flush_vision_batch();
         }
         self.engage_formations(&mut changed);
+        self.doze_after_turn();
         self.plan_routes_ahead(&movers, start, lookahead_budget);
         scratch.movers = movers;
         self.movement_scratch = scratch;

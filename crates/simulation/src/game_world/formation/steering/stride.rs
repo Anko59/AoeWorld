@@ -18,6 +18,17 @@ pub(crate) const STRIDE: u64 = 4;
 /// waiting groups skip banking: their slots do not move at all.
 pub(crate) const WAITING_STRIDE: u64 = 16;
 
+/// What a group does this tick (`group_turn`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    /// Off its turn, nothing seen or fighting: it sits out.
+    SitsOut,
+    /// Unseen and not fighting, it steers because it is its turn.
+    OnTurn,
+    /// A member is seen or fighting: it steers every tick.
+    Steers,
+}
+
 impl GameWorld {
     /// Removes the movers that sit out this tick, or ride (`ride.rs`), and
     /// puts them to sleep until their next turn; riders moved go to `changed`.
@@ -143,9 +154,16 @@ impl GameWorld {
     }
 
     /// Whether every steered member sits out this tick.
+    #[cfg(test)]
     pub(super) fn group_sits_out(&self, leader: EntityId, group: &Group) -> bool {
+        self.group_turn(leader, group) == Turn::SitsOut
+    }
+
+    /// What the group led by `leader` does this tick: it sits out when it is
+    /// not its stride turn and no member is seen or fighting.
+    fn group_turn(&self, leader: EntityId, group: &Group) -> Turn {
         if self.vision.human_seats.is_empty() {
-            return false;
+            return Turn::Steers;
         }
         let carrier = self.lookup.get(&leader).copied();
         let waiting = carrier.is_some_and(|index| self.waiting_for_route(index));
@@ -154,20 +172,25 @@ impl GameWorld {
         } else {
             STRIDE
         };
-        (carrier.is_some_and(|index| self.unwatched_still_unit(index))
-            || !(self.tick.0 + u64::from(leader.0)).is_multiple_of(self.config.ticks(stride)))
-            && group.members.iter().filter(|m| !m.detached).all(|m| {
-                // A member on this leader's phase has just passed its stride
-                // test above: only its own sight is left to ask (the repeated
-                // test was half of group preparation at 250k units, #978).
-                self.lookup.get(&m.id).is_some_and(|&index| {
-                    if self.units[index].formation == Some(leader) {
-                        self.unseen_bystander(index)
-                    } else {
-                        self.sits_out(index)
-                    }
-                })
+        let off_turn = carrier.is_some_and(|index| self.unwatched_still_unit(index))
+            || !(self.tick.0 + u64::from(leader.0)).is_multiple_of(self.config.ticks(stride));
+        let unseen = group.members.iter().filter(|m| !m.detached).all(|m| {
+            // A member on this leader's phase passes its stride test with
+            // the group: only its own sight is left to ask (the repeated
+            // test was half of group preparation at 250k units, #978).
+            self.lookup.get(&m.id).is_some_and(|&index| {
+                if self.units[index].formation == Some(leader) {
+                    self.unseen_bystander(index)
+                } else {
+                    self.sits_out(index)
+                }
             })
+        });
+        match (unseen, off_turn) {
+            (true, true) => Turn::SitsOut,
+            (true, false) => Turn::OnTurn,
+            (false, _) => Turn::Steers,
+        }
     }
 
     /// True when `id` sits out this tick (see `sits_out`). Its skipped
@@ -184,10 +207,11 @@ impl GameWorld {
     }
 
     /// Splits the unsettled active groups into those whose every steered
-    /// member sits out and those that steer, in leader order. Each verdict
+    /// member sits out and those that steer, in leader order, and names the
+    /// steering groups that only steer because it is their turn. Each verdict
     /// only reads the world: decided on workers (a serial pass at 7 ms a
     /// tick, #978).
-    pub(super) fn groups_that_sit_out(&self) -> (Vec<EntityId>, Vec<EntityId>) {
+    pub(super) fn groups_that_sit_out(&mut self) -> (Vec<EntityId>, Vec<EntityId>) {
         let candidates = self
             .formations
             .active
@@ -196,16 +220,20 @@ impl GameWorld {
             .collect::<Vec<_>>();
         let verdicts =
             crate::game_world::parallel::par_map_each(&candidates, |&(&leader, group)| {
-                self.group_sits_out(leader, group)
+                self.group_turn(leader, group)
             });
-        let (mut resting, mut steering) = (Vec::new(), Vec::new());
-        for (&(&leader, _), sits) in candidates.iter().zip(verdicts) {
-            if sits {
-                resting.push(leader);
-            } else {
-                steering.push(leader);
+        let (mut resting, mut steering, mut on_turn) = (Vec::new(), Vec::new(), Vec::new());
+        for (&(&leader, _), turn) in candidates.iter().zip(verdicts) {
+            match turn {
+                Turn::SitsOut => resting.push(leader),
+                Turn::OnTurn => {
+                    on_turn.push(leader);
+                    steering.push(leader);
+                }
+                Turn::Steers => steering.push(leader),
             }
         }
+        self.formations.on_turn = on_turn;
         (resting, steering)
     }
 
