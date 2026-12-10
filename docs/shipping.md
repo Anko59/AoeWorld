@@ -120,8 +120,7 @@ never existed) is gone, and the game score is a CI job ([game score](scale/game-
 
 ## One ship at a time
 
-`make ship` and `make duel` try a nonblocking kernel lock on
-`<git common dir>/aoe-ship/ship.lock`, shared by every worktree. A second run
+`make ship` tries a nonblocking kernel lock on `<git common dir>/aoe-ship/ship.lock`, shared by every worktree (`make duel` locks only its own worktree). A second run
 immediately reports `busy: slot 0: <command, branch, worktree, started>; slot 1: …, retry later` once every long-job slot is held
 (harness exit 75; Make reports recipe failure). There is no waiting queue.
 `make ship-status` shows the current holder; `make load-status` shows every long-job
@@ -328,7 +327,7 @@ a current `plan-passed`, or with `plan-vetoed`. On the default branch or a detac
 takes the issue (assigned, In progress) and switches to `task/N-<slug>`. `DUEL_ROUNDS`
 defaults to 1 there (the plan passed adversarial review).
 
-The task is a regular UTF-8 file at most 64 KiB; its first line titles the
+A rerun on a branch ending in its clean tests commit resumes at the implementer, who may promote a test-only item by deleting only its `#[cfg(test)]` line. The task is a regular UTF-8 file at most 64 KiB; its first line titles the
 commits (at most 72 characters, shortened at a word boundary with “…”). The full
 task stays in both commit bodies, so keep a hand-written one outside tracked changes
 (for example under `.cache/`).

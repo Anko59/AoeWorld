@@ -52,7 +52,10 @@ pub(crate) fn execute(root: &Path) -> git::Result<()> {
             .ok_or("DUEL_TASK is required: name the task file, or DUEL_ISSUE=<n>")?,
     };
     let task = read_task(&root.join(task))?;
-    let _lock = super::lock::acquire(root, "make duel").map_err(|e| e.to_string())?;
+    // Not the ship lock: a duel commits only on its own branch, and its builds and checks go
+    // through resource admission and the long-job slots. Duels in other worktrees and every
+    // ship run beside it; only a second duel in this worktree waits.
+    let _lock = super::lock::acquire_worktree(root, "make duel").map_err(|e| e.to_string())?;
     run(root, &task, &options).map(|_| ())
 }
 
@@ -78,7 +81,12 @@ pub(crate) fn run(root: &Path, task: &str, options: &Options) -> git::Result<Str
     );
     summary.push_str(&format!("\nTask:\n{task}\n"));
     let mut kept = false;
-    let base = git::git(&root, &["rev-parse", "HEAD"])?;
+    // A resumed tests commit belongs to this duel: qualify and trim start at its parent.
+    let base = if !resume && tree::pending_tests(&root)? {
+        git::git(&root, &["rev-parse", "HEAD^"])?
+    } else {
+        git::git(&root, &["rev-parse", "HEAD"])?
+    };
     let result = rounds(
         &root,
         task,
@@ -111,7 +119,7 @@ pub(crate) fn run(root: &Path, task: &str, options: &Options) -> git::Result<Str
     match &result {
         Ok(()) if options.qualify.is_some() => summary.push_str("\nResult: PASS, qualified. Main session: read the diff (git diff origin/dev...HEAD), film the change with make showcase, then make ship.\n"),
         Ok(()) => summary.push_str("\nResult: PASS. Main session: read the diff, film the change with make showcase, then make ship.\n"),
-        Err(error) => summary.push_str(&format!("\nResult: FAIL: {error}\nMain session: inspect git diff and the last commit, finish the failing implementation with the same tests, rerun the check, then commit before filming and make ship.\n")),
+        Err(error) => summary.push_str(&format!("\nResult: FAIL: {error}\nMain session: inspect git diff and the last commit. When the branch ends in the tests commit, drop the implementer's working changes (`git checkout -- . && git clean -fd`) and rerun `make duel`: it resumes at the implementer with the same tests.\n")),
     }
     let path = root
         .join(".cache/duel")
@@ -181,12 +189,26 @@ fn rounds(
     (resume, kept): (bool, &mut bool),
     summary: &mut String,
 ) -> git::Result<()> {
-    let pre_duel = git::git(root, &["rev-parse", "HEAD"])?;
+    // Before this duel: a resumed tests commit's parent.
+    let pre_duel = if !resume && tree::pending_tests(root)? {
+        git::git(root, &["rev-parse", "HEAD^"])?
+    } else {
+        git::git(root, &["rev-parse", "HEAD"])?
+    };
     let placement = placement::guide(root, task);
     for round in 1..=options.rounds {
         summary.push_str(&format!("\n## Round {round}\n"));
         let head = git::git(root, &["rev-parse", "HEAD"])?;
-        let default_command = runner::default_check(&head);
+        // A rerun on a branch that ends in this duel's tests commit, with nothing after it,
+        // resumes at the implementer: the tests were judged red when they were committed, and
+        // the round starts at their parent.
+        let pending = round == 1 && !resume && tree::pending_tests(root)?;
+        let start = if pending {
+            git::git(root, &["rev-parse", "HEAD^"])?
+        } else {
+            head.clone()
+        };
+        let default_command = runner::default_check(&start);
         let command = options.check.as_deref().unwrap_or(&default_command);
         let history = runner::bounded(summary);
         let prompt = format!(
@@ -199,92 +221,115 @@ fn rounds(
         );
         // A resumed round's tests were not written by this round's agent: never discard them.
         let resumed = resume && round == 1;
-        let (exit, tester) = if resumed {
-            (
-                CaptureExit::Success,
-                "Resumed from the tester's uncommitted test changes; the tester was skipped."
-                    .to_owned(),
-            )
-        } else {
-            runner::agent(root, options, "tester", &prompt)?
-        };
-        summary.push_str(&format!("\nTester last report:\n{tester}\n"));
-        let paths = tree::validate_keeping(root, true, &head, branch, resumed)?;
-        if !matches!(exit, CaptureExit::Success) {
-            tree::restore(root, &head)?;
-            return Err(format!("tester did not finish: {exit:?} (restored)"));
-        }
-        if paths.is_empty() {
-            if round == 1 {
-                return Err("the tester wrote no test".into());
-            }
-            summary.push_str("Attack wrote no new test; duel complete.\n");
-            return Ok(());
-        }
-        if options.check.is_none()
-            && let Err(error) = focus::Scope::from_paths(root, &paths)
-        {
-            let outcome = discard(root, &head, resumed)?;
-            return Err(format!("{error} ({outcome})"));
-        }
-        let red = runner::check(root, options, command, options.check.is_none());
-        tree::validate_keeping(root, true, &head, branch, resumed)?;
-        let (red_report, tail) = match red {
-            Ok(result) => result,
-            Err(error) => {
-                // The check could not run, which says nothing about the tests: keep them.
-                *kept = true;
+        let (head, tests, paths, red_report, tail, tester) = if pending {
+            let tests = head.clone();
+            let head = start;
+            let listed = git::git(root, &["diff", "--name-only", &head, &tests])?;
+            let paths: Vec<String> = listed.lines().map(str::to_owned).collect();
+            let (red_report, tail) =
+                runner::check(root, options, command, options.check.is_none())?;
+            if red_report.passed {
                 return Err(format!(
-                    "{error}\nthe tester's test changes are kept, uncommitted, in the working tree; fix the check and rerun `make duel` to continue from them, or choose the check with DUEL_CHECK='<command>' (currently `{command}`)"
+                    "the branch ends in tests commit {tests}, and its check already passes: nothing for the implementer to do"
                 ));
             }
-        };
-        summary.push_str(&format!(
-            "Check: `{command}`; red: {}; tests: {}\n\n{tail}\n",
-            if red_report.passed { "PASS" } else { "FAIL" },
-            runner::names(&red_report)
-        ));
-        let authored_red = if options.check.is_some() || red_report.build_failed {
-            true
-        } else {
-            let (authored, notes) = authored::evidence(root, &paths, &red_report)?;
-            for note in notes {
-                summary.push_str(&format!("{note}\n"));
-            }
-            authored
-        };
-        if let Some(what) = panic_only_refusal(round, &red_report, authored_red) {
-            *kept = true;
-            return Err(format!(
-                "check could not complete: no tester-authored failing test: {what}\n{tail}\nthe tester's test changes are kept, uncommitted, in the working tree; fix the check and rerun `make duel` to continue from them, or choose the check with DUEL_CHECK='<command>' (currently `{command}`)"
-            ));
-        }
-        if red_report.passed || !authored_red {
-            let outcome = discard(root, &head, resumed)?;
-            let unrelated = if red_report.passed {
-                String::new()
-            } else {
-                format!(
-                    "; no tester-authored failing test; unrelated failures: {}",
-                    runner::names(&red_report)
-                )
-            };
-            if round == 1 {
-                return Err(format!("tests already pass at red{unrelated} ({outcome})"));
-            }
+            let tester = format!(
+                "Resumed at the implementer: the branch ends in tests commit {tests}; the tester was skipped."
+            );
             summary.push_str(&format!(
-                "attack tests already pass{unrelated}; attack dropped.\n"
+                "\n{tester}\nCheck: `{command}`; red: FAIL; tests: {}\n\n{tail}\n",
+                runner::names(&red_report)
             ));
-            return Ok(());
-        }
-        let tests = tree::commit(
-            root,
-            task,
-            "tests",
-            options.runtime.label(),
-            options.model.as_deref(),
-        )?;
-        summary.push_str(&format!("Tests commit: {tests}\n"));
+            (head, tests, paths, red_report, tail, tester)
+        } else {
+            let (exit, tester) = if resumed {
+                (
+                    CaptureExit::Success,
+                    "Resumed from the tester's uncommitted test changes; the tester was skipped."
+                        .to_owned(),
+                )
+            } else {
+                runner::agent(root, options, "tester", &prompt)?
+            };
+            summary.push_str(&format!("\nTester last report:\n{tester}\n"));
+            let paths = tree::validate_keeping(root, true, &head, branch, resumed)?;
+            if !matches!(exit, CaptureExit::Success) {
+                tree::restore(root, &head)?;
+                return Err(format!("tester did not finish: {exit:?} (restored)"));
+            }
+            if paths.is_empty() {
+                if round == 1 {
+                    return Err("the tester wrote no test".into());
+                }
+                summary.push_str("Attack wrote no new test; duel complete.\n");
+                return Ok(());
+            }
+            if options.check.is_none()
+                && let Err(error) = focus::Scope::from_paths(root, &paths)
+            {
+                let outcome = discard(root, &head, resumed)?;
+                return Err(format!("{error} ({outcome})"));
+            }
+            let red = runner::check(root, options, command, options.check.is_none());
+            tree::validate_keeping(root, true, &head, branch, resumed)?;
+            let (red_report, tail) = match red {
+                Ok(result) => result,
+                Err(error) => {
+                    // The check could not run, which says nothing about the tests: keep them.
+                    *kept = true;
+                    return Err(format!(
+                        "{error}\nthe tester's test changes are kept, uncommitted, in the working tree; fix the check and rerun `make duel` to continue from them, or choose the check with DUEL_CHECK='<command>' (currently `{command}`)"
+                    ));
+                }
+            };
+            summary.push_str(&format!(
+                "Check: `{command}`; red: {}; tests: {}\n\n{tail}\n",
+                if red_report.passed { "PASS" } else { "FAIL" },
+                runner::names(&red_report)
+            ));
+            let authored_red = if options.check.is_some() || red_report.build_failed {
+                true
+            } else {
+                let (authored, notes) = authored::evidence(root, &paths, &red_report)?;
+                for note in notes {
+                    summary.push_str(&format!("{note}\n"));
+                }
+                authored
+            };
+            if let Some(what) = panic_only_refusal(round, &red_report, authored_red) {
+                *kept = true;
+                return Err(format!(
+                    "check could not complete: no tester-authored failing test: {what}\n{tail}\nthe tester's test changes are kept, uncommitted, in the working tree; fix the check and rerun `make duel` to continue from them, or choose the check with DUEL_CHECK='<command>' (currently `{command}`)"
+                ));
+            }
+            if red_report.passed || !authored_red {
+                let outcome = discard(root, &head, resumed)?;
+                let unrelated = if red_report.passed {
+                    String::new()
+                } else {
+                    format!(
+                        "; no tester-authored failing test; unrelated failures: {}",
+                        runner::names(&red_report)
+                    )
+                };
+                if round == 1 {
+                    return Err(format!("tests already pass at red{unrelated} ({outcome})"));
+                }
+                summary.push_str(&format!(
+                    "attack tests already pass{unrelated}; attack dropped.\n"
+                ));
+                return Ok(());
+            }
+            let tests = tree::commit(
+                root,
+                task,
+                "tests",
+                options.runtime.label(),
+                options.model.as_deref(),
+            )?;
+            summary.push_str(&format!("Tests commit: {tests}\n"));
+            (head, tests, paths, red_report, tail, tester)
+        };
         let mut failing = tail;
         let mut green = false;
         for attempt in 1..=3 {

@@ -55,3 +55,9 @@ fn test_attributes_cover_whole_items_and_preceding_attributes() {
     let text = "#[allow(dead_code)]\n#[tokio::test]\nasync fn check() {\n    let x = \"}\";\n}\nfn product() {}\n";
     assert_eq!(inline::test_attributes(text), [(1, 5)]);
 }
+
+#[test]
+fn promotions_are_cfg_test_lines_of_items_that_are_not_modules_or_tests() {
+    let text = "#[cfg(test)]\nfn helper() {}\n#[cfg(test)]\nmod tests {}\n#[cfg(test)]\n#[test]\nfn t() {}\n#[cfg(test)]\nimpl A { fn due(&self) {} }\n";
+    assert_eq!(inline::promotions(text), vec![1, 8]);
+}
