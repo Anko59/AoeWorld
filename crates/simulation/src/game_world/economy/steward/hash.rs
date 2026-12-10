@@ -26,7 +26,7 @@ impl Economy {
             h.update(&id.0.to_le_bytes());
         }
         h.update(&(m.transfers.len() as u64).to_le_bytes());
-        for (worker, destination) in &m.transfers {
+        for (worker, destination) in m.transfers.iter() {
             h.update(&worker.0.to_le_bytes());
             h.update(&destination.0.to_le_bytes());
         }

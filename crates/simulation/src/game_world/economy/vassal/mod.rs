@@ -105,6 +105,8 @@ struct Recall {
     solo: bool,
     called: WorldPosition,
 }
+/// Census domains by the grid cell of their box, in domain ID order.
+type Cells = BTreeMap<(i32, i32), Vec<EntityId>>;
 #[derive(Debug, Default)]
 pub(crate) struct Manager {
     domains: BTreeMap<EntityId, Domain>,
@@ -116,6 +118,9 @@ pub(crate) struct Manager {
     planning: BTreeSet<EntityId>,
     /// The domains each tracked unit stands in.
     member_of: BTreeMap<EntityId, Vec<EntityId>>,
+    /// The census domains by grid cell (`office/members.rs`), rebuilt after a
+    /// domain appears, goes or changes its census, not every tick.
+    cells: Option<Cells>,
 }
 impl GameWorld {
     pub(crate) fn activate_vassal(&mut self, id: EntityId, castle: EntityId) {
@@ -189,6 +194,7 @@ impl GameWorld {
     pub(crate) fn deactivate_vassal(&mut self, id: EntityId) {
         self.economy.vassals.planning.remove(&id);
         self.economy.office_income.sites.remove(&id);
+        self.economy.vassals.cells = None;
         if let Some(d) = self.economy.vassals.domains.remove(&id) {
             if let Some(seat) = self
                 .economy
@@ -307,6 +313,7 @@ impl GameWorld {
                 }
                 if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
                     d.census = true;
+                    self.economy.vassals.cells = None;
                 }
             }
             let mut units = Vec::new();
@@ -415,6 +422,7 @@ impl GameWorld {
                 if let Some(domain) = self.economy.vassals.domains.get_mut(&id) {
                     if domain.walking.is_none() || walking.zone_changed(id) {
                         domain.census = false;
+                        self.economy.vassals.cells = None;
                     }
                     domain.walking = Some(walking.clone());
                 }

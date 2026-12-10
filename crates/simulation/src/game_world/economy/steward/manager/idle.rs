@@ -8,20 +8,26 @@ impl GameWorld {
         self.steward_visit_wanted(office, id)
     }
 
-    /// Destinations with a transfer to settle: its villager stopped or died.
-    /// Their turn is a visit, which claims the arrival or frees the slot.
-    pub(super) fn steward_settled_transfers(&self) -> std::collections::BTreeSet<EntityId> {
-        self.economy
-            .stewards
-            .transfers
-            .iter()
-            .filter(|(worker, _)| {
-                self.unit(**worker).is_none_or(|u| {
-                    u.hp == 0 || (!u.moving && !u.planning && !self.office_transfer_held(u.id))
-                })
+    /// Whether a villager walking to `dest` stopped or died: its turn is a
+    /// visit, which claims the arrival or frees the slot.
+    pub(super) fn steward_transfer_settled(&self, dest: EntityId) -> bool {
+        self.economy.stewards.transfers.to(dest).any(|worker| {
+            self.unit(worker).is_none_or(|u| {
+                u.hp == 0 || (!u.moving && !u.planning && !self.office_transfer_held(u.id))
             })
-            .map(|(_, dest)| *dest)
-            .collect()
+        })
+    }
+
+    /// A transfer to a visited `dest` that ended: its villager died, or stopped
+    /// outside the domain.
+    pub(super) fn steward_transfer_over(&self, worker: EntityId, dest: EntityId) -> bool {
+        self.unit(worker).is_none_or(|u| {
+            u.hp == 0
+                || (!u.moving
+                    && !u.planning
+                    && !self.office_transfer_held(u.id)
+                    && !self.economy.steward_homes[&dest].owns(u.position))
+        })
     }
 
     /// A due domain is visited when its full visit is due, its zone or census
