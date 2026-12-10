@@ -8,10 +8,17 @@ pub(super) struct PlayerMap<'a> {
     pub(super) generator: &'a MapChunkGenerator,
     pub(super) world: &'a crate::GameWorld,
     pub(super) player: aoe_core::PlayerId,
+    /// Reuses and keeps portal routes; false for a probe, which must not
+    /// change what later searches find.
+    pub(super) shared: bool,
 }
 impl RouteTerrain for PlayerMap<'_> {
     fn route_generator(&self) -> Option<&MapChunkGenerator> {
         Some(self.generator)
+    }
+    fn shared_portal_answers(&self) -> Option<(&aoe_map::PortalAnswers, u64)> {
+        self.shared
+            .then_some((&self.world.portal_answers, self.world.tick.0))
     }
     fn route_neighbor_known(
         &self,

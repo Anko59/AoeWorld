@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 /// Reference ticks over which a restore's waiting routes are asked: in one
 /// tick, asia14's ~5,850 restored carriers cost 150-190 G instructions.
 const RESTORED_ROUTE_SPREAD_TICKS: u64 = 60;
+/// Reference ticks a shared portal route is kept for later orders.
+const PORTAL_ANSWER_TICKS: u64 = 300;
 
 mod accounting;
 mod attribution;
@@ -183,6 +185,8 @@ impl GameWorld {
         let mut expired = Vec::new();
         let now = self.tick.0;
         self.restored_routes.retain(|_, due| *due > now);
+        let keep = self.config.ticks(PORTAL_ANSWER_TICKS);
+        self.portal_answers.forget_before(now.saturating_sub(keep));
         for id in self.active_movers.union(&self.formations.waiting) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;

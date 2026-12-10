@@ -203,6 +203,7 @@ impl GameWorld {
                 generator,
                 world: self,
                 player,
+                shared: true,
             };
             aoe_map::route_neighbor_clear(&terrain, overlay, from, offset, &|| false)
                 .unwrap_or(false)
@@ -229,6 +230,7 @@ impl GameWorld {
                     generator,
                     world: self,
                     player,
+                    shared: true,
                 },
                 overlay,
                 origin,
@@ -270,6 +272,7 @@ impl GameWorld {
                     generator,
                     world: self,
                     player,
+                    shared: true,
                 },
                 overlay,
                 budget,
@@ -311,6 +314,7 @@ impl GameWorld {
                     generator,
                     world: self,
                     player,
+                    shared: true,
                 },
                 overlay,
                 budget,
@@ -345,6 +349,7 @@ impl GameWorld {
                     generator,
                     world: self,
                     player,
+                    shared: false,
                 },
                 overlay,
                 budget,

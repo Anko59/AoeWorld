@@ -64,7 +64,7 @@ fn a_portal_search_pins_the_same_ground_before_or_after_another_search_refreshes
     let run = || {
         let mut search = incremental::Search::new(origin, goal, 64);
         let mut remaining = 20_000;
-        let outcome = search.poll_overlay(&generator, &ground, &mut remaining, &|| false);
+        let outcome = search.poll_overlay(&generator, &ground, &mut remaining, None, &|| false);
         let mut hash = blake3::Hasher::new();
         search.update_hash(&mut hash);
         (outcome, hash.finalize(), remaining)
@@ -84,7 +84,7 @@ fn a_suspended_portal_search_uses_its_pinned_ground_for_endpoint_attachments() {
     let goal = TileCoord::new(96, 31);
     let mut search = incremental::Search::new(origin, goal, 64);
     assert_eq!(
-        search.poll_overlay(&generator, &ground, &mut 1, &|| false),
+        search.poll_overlay(&generator, &ground, &mut 1, None, &|| false),
         Ok(None)
     );
     let mut changed = ground.clone();
@@ -96,7 +96,7 @@ fn a_suspended_portal_search_uses_its_pinned_ground_for_endpoint_attachments() {
     let result = (0..8)
         .find_map(|_| {
             search
-                .poll_overlay(&generator, &changed, &mut 65_536, &|| false)
+                .poll_overlay(&generator, &changed, &mut 65_536, None, &|| false)
                 .unwrap()
         })
         .expect("the small route finishes");

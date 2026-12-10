@@ -1,3 +1,4 @@
+mod answers;
 mod budget;
 mod preload;
 mod preparation;
@@ -211,6 +212,7 @@ fn incremental_guidance_is_budgeted_and_independent_of_cache_warmth() {
                     &generator,
                     &crate::ResourceOverlay::default(),
                     &mut remaining,
+                    None,
                     &|| false,
                 )
                 .unwrap();
@@ -238,6 +240,7 @@ fn incremental_guidance_cancels_without_spending_its_budget() {
             &generator,
             &crate::ResourceOverlay::default(),
             &mut budget,
+            None,
             &|| true
         ),
         Err(crate::EnvironmentPageError::Cancelled)
@@ -291,6 +294,7 @@ fn a_warm_abstract_search_charges_graph_work_instead_of_tile_floods() {
             &generator,
             &crate::ResourceOverlay::default(),
             &mut remaining,
+            None,
             &|| false,
         )
         .unwrap();
@@ -395,7 +399,7 @@ fn opening_ground_during_an_abstract_search_keeps_its_portal_snapshot_valid() {
     let mut budget = (32 * 32 * 9 + 32 * 8) * 2;
     assert_eq!(
         search
-            .poll_overlay(&generator, &overlay, &mut budget, &|| false)
+            .poll_overlay(&generator, &overlay, &mut budget, None, &|| false)
             .unwrap(),
         None
     );
@@ -406,7 +410,7 @@ fn opening_ground_during_an_abstract_search_keeps_its_portal_snapshot_valid() {
     generator.prepare_navigation(&overlay, &|| false).unwrap();
     let mut budget = 32_768;
     let outcome = search
-        .poll_overlay(&generator, &overlay, &mut budget, &|| false)
+        .poll_overlay(&generator, &overlay, &mut budget, None, &|| false)
         .unwrap();
     assert!(
         matches!(outcome, Some(HierarchicalOutcome::Path { .. })),

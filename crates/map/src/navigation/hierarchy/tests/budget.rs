@@ -39,6 +39,7 @@ fn exhausted_endpoint_budget_does_not_prepare_a_portal_chunk() {
                 &generator,
                 &crate::ResourceOverlay::default(),
                 &mut remaining,
+                None,
                 &|| false
             )
             .unwrap(),

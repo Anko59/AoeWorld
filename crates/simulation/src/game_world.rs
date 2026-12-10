@@ -202,6 +202,7 @@ pub struct GameWorld {
     pub(crate) agenda: agenda::Agenda,  // wakes of sleeping movers (`agenda/`)
     pub(crate) ride_refusals: formation::RideRefusals,
     pub(crate) route_guides: route_scheduler::RouteGuides, // `route_scheduler/fields.rs`
+    pub(crate) portal_answers: aoe_map::PortalAnswers,     // `aoe_map` `hierarchy/answers.rs`
     pub(crate) restored_routes: BTreeMap<EntityId, u64>,   // due ticks (`route_scheduler.rs`)
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
@@ -271,6 +272,7 @@ impl GameWorld {
             agenda: Default::default(),
             ride_refusals: Default::default(),
             route_guides: Default::default(),
+            portal_answers: Default::default(),
             restored_routes: BTreeMap::new(),
             work_approach_clearance: None,
             melee_traffic_clearance: None,

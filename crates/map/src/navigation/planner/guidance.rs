@@ -154,7 +154,8 @@ impl RoutePlanner {
             let local = hierarchy_local;
             let mut proof = remaining - local;
             let before = proof;
-            let outcome = hierarchy.poll_overlay(generator, overlay, &mut proof, cancelled);
+            let shared = terrain.shared_portal_answers();
+            let outcome = hierarchy.poll_overlay(generator, overlay, &mut proof, shared, cancelled);
             self.work = self.work.saturating_add(before - proof);
             self.update_peak_retained_entries();
             remaining = local + proof;

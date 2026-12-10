@@ -61,6 +61,10 @@ impl RouteTerrain for MemoTerrain<'_> {
         self.inner.route_generator()
     }
 
+    fn shared_portal_answers(&self) -> Option<(&crate::PortalAnswers, u64)> {
+        self.inner.shared_portal_answers()
+    }
+
     fn route_neighbor_known(
         &self,
         overlay: &ResourceOverlay,

@@ -17,6 +17,12 @@ pub trait RouteTerrain {
         None
     }
 
+    /// Portal routes of earlier ticks this search may reuse, and the tick it
+    /// runs in (`hierarchy/answers.rs`); `None` searches alone.
+    fn shared_portal_answers(&self) -> Option<(&crate::PortalAnswers, u64)> {
+        None
+    }
+
     fn route_walkable(
         &self,
         overlay: &ResourceOverlay,

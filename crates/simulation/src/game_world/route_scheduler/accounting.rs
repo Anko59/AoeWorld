@@ -34,6 +34,8 @@ pub struct RouteSchedulerStats {
     pub metrics: super::RouteMetrics,
     /// Cumulative region-layer counters: kept answers hit, stale, kept; edits.
     pub regions: aoe_map::RegionStats,
+    /// Portal searches answered by a shared route, and routes shared.
+    pub portal_answers: (u64, u64),
 }
 
 impl GameWorld {
@@ -112,6 +114,7 @@ impl GameWorld {
             searches: self.active_route_searches,
             metrics,
             regions: self.region_stats(),
+            portal_answers: self.portal_answers.counts(),
             ..RouteSchedulerStats::default()
         };
         for id in self.active_movers.union(&self.formations.waiting) {

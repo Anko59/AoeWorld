@@ -46,6 +46,9 @@ type Key = (i32, i32);
 
 mod cache;
 pub(crate) use cache::PortalCache;
+mod answers;
+pub use answers::PortalAnswers;
+use answers::Shared;
 
 /// An entrance seen from one chunk: `tile` is inside it, `cross` is the open
 /// tile on the other side of the border.
@@ -393,6 +396,13 @@ impl Ground<'_> {
         Ok(built)
     }
 
+    /// The local land component of `tile`; `None` on closed ground.
+    fn component(&self, tile: TileCoord) -> Result<Option<answers::Component>> {
+        let key = chunk_of(tile);
+        let label = self.portals(key)?.label(grid::index(tile));
+        Ok((label != 0).then_some((key, label)))
+    }
+
     fn ensure_costs(&self, key: Key, chunk: &ChunkPortals) -> Result<()> {
         if chunk.packed.is_some() {
             return Ok(());
@@ -475,7 +485,9 @@ pub fn hierarchical_route_with_overlay(
 ) -> Result<HierarchicalOutcome> {
     let mut search = incremental::Search::new(origin, destination, max_expansions);
     loop {
-        if let Some(outcome) = search.poll_overlay(generator, overlay, &mut 65_536, &|| false)? {
+        if let Some(outcome) =
+            search.poll_overlay(generator, overlay, &mut 65_536, None, &|| false)?
+        {
             return Ok(outcome);
         }
     }
