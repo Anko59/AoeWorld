@@ -130,7 +130,7 @@ already In progress, In review or Done. Two sessions taking it at the same
 moment both assign; each reads the assignees again, and one that is not alone
 undoes its assignment and refuses before the status moves. First it checks that the issue is not
 done already (one request, no model; `make duel` runs it too, for an issue not yet taken): merged
-pull requests since the issue was created that were shipped for it or its parent Story (linked,
+pull requests since the issue was created that were shipped for it (linked,
 and a description line `Closes #N`, `Refs #N`, `Fixes #N` or `Resolves #N`, which `SHIP_ISSUE=N`
 writes; a shared title word is not a match), or a body saying `merged in #N: check`, make it
 refuse and list them. Close

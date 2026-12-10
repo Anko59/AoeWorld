@@ -118,7 +118,7 @@ pub(crate) fn hand_out(
     let (owner, name) = super::repository(root)?;
     let graphql =
         |query: &str, variables: &serde_json::Value| super::graphql(root, query, variables);
-    let mut handed = false;
+    let (mut handed, mut skipped) = (false, 0);
     for issue in rank(issues)
         .into_iter()
         .filter(|i| i.number != tracking)
@@ -127,6 +127,7 @@ pub(crate) fn hand_out(
         match super::stale::findings(&graphql, issues, (&owner, &name), issue.number) {
             Ok(Some(done)) => {
                 println!("skipped:\n{done}\n");
+                skipped += 1;
                 continue;
             }
             Ok(None) => {}
@@ -136,8 +137,13 @@ pub(crate) fn hand_out(
         handed = true;
         break;
     }
-    if !handed {
+    if !handed && skipped == 0 {
         println!("no open issue is ready");
+    } else if !handed {
+        println!(
+            "no open issue to hand out: the best ready ones above have shipped work; close them \
+             or take one with STILL_NEEDED='<what is left>'"
+        );
     }
     Ok(())
 }

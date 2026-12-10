@@ -219,7 +219,7 @@ fn still_needed_posts_its_text_and_proceeds_and_a_clean_issue_makes_no_comment()
 }
 
 #[test]
-fn a_task_is_checked_with_its_parent_story_in_the_same_request() {
+fn a_task_is_not_stale_for_work_shipped_for_its_story_or_a_sibling() {
     let mut task = issue(9, "Task", "Delete the roadmap files");
     task.parent = Some(4);
     let tree = [
@@ -230,16 +230,15 @@ fn a_task_is_checked_with_its_parent_story_in_the_same_request() {
     let graphql = |query: &str, _: &Value| -> stale::Result<Value> {
         *seen.borrow_mut() = query.to_owned();
         Ok(json!({"data": {"repository": {
-            "i1": {"body": "", "timelineItems": {"nodes": [
-                {"source": {"number": 50, "title": "x", "mergedAt": "2026-12-06T00:00:00Z", "body": "Closes #4"}}]}}
+            "i0": {"body": "", "timelineItems": {"nodes": [
+                {"source": {"number": 50, "title": "x", "mergedAt": "2026-12-06T00:00:00Z", "body": "Closes #8\nRefs #4"}}]}}
         }}}))
     };
-    let error = stale::guard(&graphql, &tree, ("o", "r"), (9, "duel"), None).unwrap_err();
+    assert!(stale::guard(&graphql, &tree, ("o", "r"), (9, "duel"), None).is_ok());
     assert!(
-        error.contains("#50") && error.contains("about #4"),
-        "{error}"
+        !seen.borrow().contains("i1: issue"),
+        "the Story is not read"
     );
-    assert!(seen.borrow().contains("i1: issue") && !seen.borrow().contains("search"));
 }
 
 #[test]

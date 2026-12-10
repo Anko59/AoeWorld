@@ -1,6 +1,6 @@
 //! The staleness check of `make take` and `make duel` (docs/planning.md#take): before work on
-//! issue N starts, one GraphQL request reads the merged pull requests linked to N (and to its
-//! parent Story when N is a Task) and keeps those that were shipped for it: their description
+//! issue N starts, one GraphQL request reads the merged pull requests linked to N and keeps
+//! those that were shipped for it: their description
 //! names it on a `Closes #N`, `Refs #N` or `Fixes #N` line, which `make ship SHIP_ISSUE=N`
 //! writes. Any found means N may be done already: the command refuses and says how to go on.
 //! A title that merely shares words is not a match (two false alarms in three on 12-10).
@@ -131,20 +131,13 @@ pub(crate) fn refusal(number: u64, command: &str, hits: &[Merged], noted: &[u64]
     out
 }
 
-/// The subjects of a check: N, and its parent Story when N is a Task.
-fn subjects(issues: &[Issue], issue: &Issue) -> Vec<(u64, String, String)> {
-    let mut subjects = vec![(issue.number, issue.title.clone(), issue.created.clone())];
-    let story = issue
-        .parent
-        .filter(|_| issue.kind == "Task")
-        .and_then(|p| issues.iter().find(|i| i.number == p && i.kind == "Story"));
-    if let Some(story) = story {
-        subjects.push((story.number, story.title.clone(), story.created.clone()));
-    }
-    subjects
+/// The subject of a check: N only. Its parent Story is not checked: a sibling Task's PR names the
+/// Story on its `Refs` line, which would mark every Task of the Story done.
+fn subjects(issue: &Issue) -> Vec<(u64, String, String)> {
+    vec![(issue.number, issue.title.clone(), issue.created.clone())]
 }
 
-/// The merged work shipped for issue `number` (and its Story), as `make next` reports it before
+/// The merged work shipped for issue `number`, as `make next` reports it before
 /// handing the issue out: `None` when nothing was shipped for it.
 pub(crate) fn findings(
     graphql: &dyn Fn(&str, &Value) -> Result<Value>,
@@ -155,7 +148,7 @@ pub(crate) fn findings(
     let Some(issue) = issues.iter().find(|i| i.number == number) else {
         return Ok(None);
     };
-    let owned = subjects(issues, issue);
+    let owned = subjects(issue);
     let subjects: Vec<(u64, &str, &str)> = owned
         .iter()
         .map(|(n, t, c)| (*n, t.as_str(), c.as_str()))
@@ -179,7 +172,7 @@ pub(crate) fn guard(
     let Some(issue) = issues.iter().find(|i| i.number == number) else {
         return Ok(());
     };
-    let owned = subjects(issues, issue);
+    let owned = subjects(issue);
     let subjects: Vec<(u64, &str, &str)> = owned
         .iter()
         .map(|(n, t, c)| (*n, t.as_str(), c.as_str()))
