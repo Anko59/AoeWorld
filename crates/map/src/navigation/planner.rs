@@ -22,6 +22,8 @@ mod reconstruction;
 mod records;
 #[path = "planner/search.rs"]
 mod search;
+#[path = "planner/shared.rs"]
+mod shared;
 use reconstruction::{ReconstructionPhase, ReconstructionState};
 use search::SearchState;
 #[path = "planner/edges.rs"]
@@ -93,6 +95,8 @@ pub struct RoutePlanner {
     route_position: TileCoord,
     peak_retained_entries: usize,
     terminal: Option<Terminal>,
+    /// The leg being searched, while it may be kept for later orders.
+    leg_share: Option<Box<shared::LegShare>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,6 +166,7 @@ impl RoutePlanner {
             route_position: origin,
             peak_retained_entries: 0,
             terminal: None,
+            leg_share: None,
         }
     }
 
@@ -344,6 +349,7 @@ impl RoutePlanner {
         self.reconstruction = None;
         self.leg_work = 0;
         self.leg_best = None;
+        self.leg_share = None;
     }
 
     pub fn has_route_continuation(&self) -> bool {
@@ -449,6 +455,7 @@ impl RoutePlanner {
         self.search = None;
         self.reconstruction = None;
         self.leg_best = None;
+        self.leg_share = None;
         if !self.has_route_continuation() {
             self.route_directions = None;
             self.route_costs.clear();
