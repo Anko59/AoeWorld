@@ -1,11 +1,12 @@
 use super::*;
 
-pub(super) fn refusals_between(first: &Sample, last: &Sample) -> BTreeMap<String, u64> {
-    last.group_ride_refusals
+/// The growth of every engine counter between two samples (a counter new at the end grew from 0).
+pub(super) fn counters_between(first: &Sample, last: &Sample) -> BTreeMap<String, u64> {
+    last.counters
         .iter()
-        .map(|(reason, &total)| {
-            let before = first.group_ride_refusals.get(reason).copied().unwrap_or(0);
-            (reason.clone(), grew(before, total))
+        .map(|(name, &total)| {
+            let before = first.counters.get(name).copied().unwrap_or(0);
+            (name.clone(), grew(before, total))
         })
         .collect()
 }

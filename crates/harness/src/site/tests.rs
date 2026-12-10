@@ -106,8 +106,8 @@ fn rows_are_grouped_as_the_ci_comment_groups_them() {
         "Instructions (counted, early stage only)"
     );
     assert_eq!(
-        game::group_of("formations_parked_permille", None),
-        "Groups nobody watches"
+        game::group_of("counters.ride_refused_route_wait", None),
+        "Engine counters"
     );
     assert_eq!(
         game::group_of("cost.tick_ms", Some("timing")),

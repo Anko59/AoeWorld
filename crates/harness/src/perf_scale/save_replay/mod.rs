@@ -79,6 +79,7 @@ fn once(
         let mut census = [0u64; 8];
         let kills = |w: &aoe_simulation::GameWorld| w.players().map(|p| w.player_combat_totals(p.player)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
         let first_kills = service.inspect_scale_world(|w| kills(w)).await;
+        let first_counters = service.inspect_scale_world(|w| w.counters()).await;
         let mut fight = [0u64; 17];
         let mut timing_commands = BTreeMap::<String, (u64, u64)>::new();
         let mut queue_series = Vec::new();
@@ -166,18 +167,21 @@ fn once(
             })
             .await;
         let last_kills = service.inspect_scale_world(|w| kills(w)).await;
-        // Movement visits since the load (#1524 W1), and why unwatched
-        // groups did not ride (counted per active group and tick).
-        let visits = service
-            .inspect_scale_world(|w| {
-                let refusals: BTreeMap<_, _> = w.group_ride_refusals().collect();
-                json!({"movers": w.movement_visits(), "groups": w.group_visits(), "ride_refusals": refusals})
+        // Every engine counter's growth over the replay (`GameWorld::counters`): a counter
+        // added to the game reaches this report with no harness edit.
+        let counters: BTreeMap<String, u64> = service
+            .inspect_scale_world(|w| w.counters())
+            .await
+            .into_iter()
+            .map(|(name, total)| {
+                let before = first_counters.get(&name).copied().unwrap_or(0);
+                (name, total.saturating_sub(before))
             })
-            .await;
+            .collect();
         let combat_quality = json!({"attacker_ticks": fight[0], "hits": fight[1], "attack_searches": fight[2], "first_hits": fight[3], "acquisition_turns": fight[5], "acquisition_looks": fight[6], "attackers_waiting": fight[7], "turns_idle": fight[8], "turns_march_awake": fight[9], "turns_march_slept": fight[10], "turns_busy": fight[11], "roaming_rehomed": fight[12], "roaming_woken_alarm": fight[13], "roaming_woken_sight": fight[14], "roaming_woken_event": fight[15], "combat_visits": fight[16], "first_hit_wait_ticks_mean": fight[4] as f64 / fight[3].max(1) as f64, "kills_in_window": last_kills.0 - first_kills.0, "losses_in_window": last_kills.1 - first_kills.1});
         Ok(json!({ "combat_quality": combat_quality, "parallel_phase_instructions_mean": parallel_phase_mean, "parallel_sites": parallel_sites, "order_attribution": attribution, "refused_commands": refused, "initial_hash": hex(&initial), "total_cpu_ms_per_tick": cpu.summary(), "total_wall_ms_per_tick": wall.summary(), "phases_cpu_ms": phases_cpu_summary, "total_instructions_per_tick": counts::summary(&total), "phases_instructions": phase_summary,
             "first_divergence_tick": divergence, "final_hash": hashes.last().ok_or("empty replay")?["hash"],
-            "movement_progress": progress.summary(last.tick + extended.len() as u64 + 1), "movement_visits": visits,
+            "movement_progress": progress.summary(last.tick + extended.len() as u64 + 1), "counters": counters,
             "navigation_calls": navigation_calls, "routes": routes, "queue_series": queue_series,
             "hashes": hashes, "raw": raw, "commands": commands, "restore": format!("{restored:?}") }))
     })

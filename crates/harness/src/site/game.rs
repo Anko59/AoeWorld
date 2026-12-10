@@ -18,7 +18,7 @@ const PLACE_NAMES: [(&str, &str); 4] = [
     ("england", "England"),
 ];
 
-const GROUPS: [(&str, &str); 19] = [
+const GROUPS: [(&str, &str); 18] = [
     ("cost.counted", "Instructions (counted, early stage only)"),
     (
         "efficiency",
@@ -28,8 +28,7 @@ const GROUPS: [(&str, &str); 19] = [
     ("size", "Size and growth"),
     ("arrival", "Orders and arrivals"),
     ("planning", "Routes"),
-    ("formations_parked", "Groups nobody watches"),
-    ("group_ride_refusals", "Groups nobody watches"),
+    ("counters", "Engine counters"),
     ("management", "Management"),
     ("fights", "Fights"),
     ("economy", "Economy"),

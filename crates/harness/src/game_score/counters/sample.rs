@@ -76,25 +76,14 @@ pub(in crate::game_score) struct Sample {
     pub wait_p95_ticks: u64,
     pub oldest_wait_ticks: u64,
     pub routes: RouteTotals,
+    /// The engine's named cumulative counters (`GameWorld::counters`), copied whole: a new
+    /// counter reaches the windows with no harness edit.
     #[serde(default)]
-    pub formations_parked: u64,
-    /// Movers the movement phase visited so far (#1524 W1).
-    #[serde(default)]
-    pub movers_visited: u64,
-    /// Groups the movement phase visited so far (#1524 W1).
-    #[serde(default)]
-    pub groups_visited: u64,
-    /// Held battles folded and army groups held at a clash (`combat/office`).
-    #[serde(default)]
-    pub held_battles: u64,
-    #[serde(default)]
-    pub held_group_clashes: u64,
+    pub counters: std::collections::BTreeMap<String, u64>,
     /// Terrain answers composed from the map generator since the start
     /// (`Terrain::compositions`): what the package snapshot does not hold.
     #[serde(default)]
     pub terrain_compositions: u64,
-    #[serde(default)]
-    pub group_ride_refusals: std::collections::BTreeMap<String, u64>,
     /// The search work of failed routes so far, by the call site that asked and the reason its
     /// searches failed (`file:line reason`; only those with failed work).
     #[serde(default)]
@@ -188,16 +177,8 @@ pub(in crate::game_score) fn capture(
             failed: failed_by_kind(&metrics.attribution, |class| class.failed),
             failed_work: failed_by_kind(&metrics.attribution, |class| class.failed_work),
         },
-        formations_parked: world.formations_parked_total(),
-        movers_visited: world.movement_visits(),
-        groups_visited: world.group_visits(),
-        held_battles: world.held_battle_totals().0,
-        held_group_clashes: world.held_battle_totals().1,
+        counters: world.counters(),
         terrain_compositions: world.terrain().compositions(),
-        group_ride_refusals: world
-            .group_ride_refusals()
-            .map(|(reason, count)| (reason.to_owned(), count))
-            .collect(),
         // `file:line reason`: which call site, and why its searches failed.
         failed_work_by_caller: metrics
             .attribution

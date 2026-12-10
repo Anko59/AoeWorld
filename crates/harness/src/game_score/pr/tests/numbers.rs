@@ -73,10 +73,7 @@ fn exposed() -> Vec<String> {
         aoe_core::WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap(),
     )
     .unwrap();
-    service.group_ride_refusals = world
-        .group_ride_refusals()
-        .map(|(reason, count)| (reason.to_owned(), count))
-        .collect();
+    service.counters = world.counters();
     service.ai_commands = crate::game_score::windows::commands::KINDS
         .iter()
         .map(|kind| ((*kind).to_owned(), 0))
