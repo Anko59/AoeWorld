@@ -155,6 +155,7 @@ pub(super) fn run(
         Command::PerfStageCounters(options) => perf_scale::stages::run(options)?,
         Command::ScaleMatch(options) => perf_scale::scale_match::run(options)?,
         Command::SaveReplay(options) => perf_scale::save_replay::run(options)?,
+        Command::Measure => perf_scale::measure::run()?,
         #[cfg(any(test, feature = "save-upgrade"))]
         Command::SaveUpgrade(options) => crate::save_upgrade::run(options)?,
         Command::Roadmap => crate::planning::roadmap::command(Path::new("."))?,

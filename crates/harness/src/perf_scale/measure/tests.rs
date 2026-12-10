@@ -1,0 +1,68 @@
+use super::table::{self, Reports};
+use serde_json::{Value, json};
+
+fn report(median: f64, hash: &str, counters: Value) -> Value {
+    json!({"runs": [{
+        "total_instructions_per_tick": {"p50": median, "mean": median * 1.5},
+        "phases_instructions": {"movement": {"p50": median / 2.0, "mean": median}, "combat": {"p50": 1e8, "mean": 2e8}},
+        "combat_quality": {"hits": 100, "kills_in_window": 40},
+        "movement_progress": {"arrived_units": 900},
+        "counters": counters,
+        "final_hash": hash,
+    }]})
+}
+
+#[test]
+fn the_table_compares_base_and_head_and_checks_determinism() {
+    let base = report(2.46e9, "aaaaaaaaaaaaaaaa", json!({}));
+    let head = report(1.23e9, "bbbbbbbbbbbbbbbb", json!({"groups_visited": 7}));
+    let six = report(1.3e9, "bbbbbbbbbbbbbbbb", json!({}));
+    let text = table::render(
+        1797,
+        ("af1309464af9", "745d7bb8a123"),
+        &Reports {
+            base: &base,
+            head: &head,
+            head_six: &six,
+        },
+        &["groups_visited".to_owned()],
+    );
+    assert!(
+        text.contains("| instructions per tick, median | 2,460 M | 1,230 M | -50.0% |"),
+        "{text}"
+    );
+    assert!(
+        text.contains("| guard: kills | 40 | 40 | 0 |")
+            || text.contains("| guard: kills | 40 | 40 | +0.0% |"),
+        "{text}"
+    );
+    assert!(
+        text.contains("| counters.groups_visited | — | 7 | — |"),
+        "{text}"
+    );
+    assert!(
+        text.contains("`bbbbbbbbbbbb` at 6 workers: deterministic"),
+        "{text}"
+    );
+    let other = report(1.3e9, "cccccccccccccccc", json!({}));
+    let text = table::render(
+        1,
+        ("a", "b"),
+        &Reports {
+            base: &base,
+            head: &head,
+            head_six: &other,
+        },
+        &[],
+    );
+    assert!(text.contains("not deterministic"), "{text}");
+}
+
+#[test]
+fn a_plan_names_its_counters_once_in_order() {
+    let body = "Guard `counters.held_battles` and counters.ride_refused_route_wait; counters.held_battles again. counters. alone";
+    assert_eq!(
+        table::named_counters(body),
+        ["held_battles", "ride_refused_route_wait"]
+    );
+}
