@@ -10,10 +10,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod battle;
+mod fights;
 mod group_activity;
 use group_activity::{issuer_between, routes_between};
 mod quantiles;
-pub(in crate::game_score) use self::{battle::Battle, quantiles::Quantiles};
+pub(in crate::game_score) use self::{battle::Battle, fights::Fights, quantiles::Quantiles};
 
 /// Everything a run recorded, to read windows from.
 #[derive(Clone, Copy)]
@@ -120,23 +121,6 @@ pub(in crate::game_score) struct Management {
     /// Orders by who issued them (the Vassal keeps no per-tick work counter:
     /// its orders are its work).
     pub orders_by_issuer: BTreeMap<String, IssuerTotals>,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-pub(in crate::game_score) struct Fights {
-    pub hits: u64,
-    pub attacker_ticks: u64,
-    pub attack_searches: u64,
-    /// First blows after contact, and the ticks they waited in all.
-    pub first_blows: u64,
-    pub first_blow_wait_ticks: u64,
-    pub kills: u64,
-    /// Units and buildings lost.
-    pub losses: u64,
-    /// Resources credited by death refunds and razing rewards in the window.
-    pub combat_rewards: u64,
-    /// Retaliation orders issued by Rust AI seats in the window.
-    pub counter_attacks: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -351,6 +335,7 @@ pub(in crate::game_score) fn service(
         row.hits += tick.hits;
         row.attackers += tick.attackers;
         row.attack_searches += tick.attack_searches;
+        row.combat_visits += tick.combat_visits;
         row.first_blows += tick.first_blows;
         row.first_blow_wait_ticks += tick.first_blow_wait_ticks;
         row.units_born += tick.units_born;
@@ -483,6 +468,7 @@ pub(in crate::game_score) fn service(
             hits: row.hits,
             attacker_ticks: row.attackers,
             attack_searches: row.attack_searches,
+            combat_visits: row.combat_visits,
             first_blows: row.first_blows,
             first_blow_wait_ticks: row.first_blow_wait_ticks,
             kills: grew(first.kills, last.kills),

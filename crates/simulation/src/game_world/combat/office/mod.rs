@@ -116,17 +116,21 @@ impl GameWorld {
         for battle in watched {
             self.dissolve_battle(battle, changed);
         }
+        let checks = std::cell::Cell::new(0u32);
         let engaged: Vec<_> = self
             .combat
             .attackers
             .iter()
             .filter(|&(id, a)| {
                 let held = &self.combat.held.members;
-                (held.get(id).is_none() || held.get(id) != held.get(&a.target))
-                    && self.in_contact(*id, a.target)
+                (held.get(id).is_none() || held.get(id) != held.get(&a.target)) && {
+                    checks.set(checks.get() + 1);
+                    self.in_contact(*id, a.target)
+                }
             })
             .map(|(&id, a)| (id, a.target))
             .collect();
+        self.combat.stats.contact_checks += checks.get();
         for (id, target) in engaged {
             self.hold_clash(&[id], &[target]);
         }

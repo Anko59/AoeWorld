@@ -109,6 +109,8 @@
   {"path": "management.orders_by_issuer.vassal.orders", "label": "Vassal orders", "kind": "effect", "better": "neither"},
   {"path": "management.orders_by_issuer.automation.orders", "label": "automation orders", "kind": "effect", "better": "neither"},
   {"path": "fights.hits", "label": "hits landed", "kind": "effect", "better": "neither", "headline": true, "key": true},
+  {"path": "fights.combat_visits", "label": "combat visits (attacker steps, contact checks, round members)", "kind": "effect", "better": "neither"},
+  {"path": "fights.attack_searches", "label": "firing-position searches", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blows", "label": "first blows after contact", "kind": "effect", "better": "neither"},
   {"path": "fights.first_blow_wait_ticks", "label": "ticks the first blows waited", "kind": "effect", "better": "neither"},
   {"path": "fights.kills", "label": "kills", "kind": "effect", "better": "neither", "key": true},
@@ -167,7 +169,6 @@
   {"path": "management.general.*", "why": "work detail of the General; its orders and unit visits are shown"},
   {"path": "management.orders_by_issuer.*", "why": "work detail per issuer; the orders of the three issuers are shown"},
   {"path": "fights.attacker_ticks", "why": "detail of combat, not shown yet"},
-  {"path": "fights.attack_searches", "why": "detail of combat, not shown yet"},
   {"path": "economy.income_faults", "why": "always 0 unless the bookkeeping is wrong"},
   {"path": "viewer.messages", "why": "the bytes per tick are shown; messages are their count"},
   {"path": "viewer.bytes", "why": "the bytes per tick are shown; this is their sum over the window"}

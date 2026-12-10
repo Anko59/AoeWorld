@@ -81,6 +81,8 @@ pub(in crate::game_score) struct TickRow {
     /// Units that attacked, summed: attacker-ticks.
     pub attackers: u64,
     pub attack_searches: u64,
+    /// Attacker steps, held-battle contact checks and round members.
+    pub combat_visits: u64,
     /// First blows struck after a target came into reach, and the ticks they
     /// had waited since contact.
     pub first_blows: u64,
