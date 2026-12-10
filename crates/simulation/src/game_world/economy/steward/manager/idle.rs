@@ -38,6 +38,18 @@ impl GameWorld {
         let Some(home) = self.economy.steward_homes.get(&id) else {
             return true;
         };
+        // A restored domain waits for its zone: visited before it, the Steward
+        // would claim by distance alone and stop what the zone then takes away.
+        if self.economy.walking.staggering(now)
+            && home.walking.is_none()
+            && self
+                .economy
+                .walking
+                .stewards
+                .awaiting_first_look(home.player)
+        {
+            return false;
+        }
         if now >= home.visit_by || home.walk_recheck || !home.census_done {
             return true;
         }

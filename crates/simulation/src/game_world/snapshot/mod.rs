@@ -292,6 +292,7 @@ impl GameWorld {
             .extend(snapshot.alliance_offers.iter().copied());
         self.diplomacy.last_hostile_ticks = snapshot.last_hostile_ticks.iter().copied().collect();
         self.tick = aoe_core::Tick(snapshot.tick);
+        self.stagger_steward_looks(snapshot.tick);
         self.economy
             .market_recovery
             .restore(snapshot.tick, &snapshot.market_recovery);

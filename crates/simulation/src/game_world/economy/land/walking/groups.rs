@@ -19,6 +19,10 @@ const REFRESH_SECONDS: u64 = 8;
 /// of newly explored ground into a zone nobody sees (asia-10: every stale
 /// look of a full replay was an exploration stamp, never a wall or a gate).
 const UNWATCHED_REFRESH_SECONDS: u64 = 32;
+/// After a restore no group has a zone yet. Each player's first look waits for
+/// its own second of this many, so a loaded save builds one eighth of its
+/// zones a second instead of all of them in the first.
+pub(super) const FIRST_LOOK_SECONDS: u64 = 8;
 
 #[derive(Debug, Default)]
 pub(crate) struct Groups(BTreeMap<Key, Group>);
@@ -123,6 +127,7 @@ impl Groups {
         &mut self,
         tick: u64,
         tick_hz: u32,
+        stagger_first: bool,
         watched: impl Fn(PlayerId) -> bool,
     ) -> Vec<Key> {
         let hz = u64::from(tick_hz);
@@ -135,6 +140,14 @@ impl Groups {
         self.0
             .range_mut((first, PlayerId(0))..(bucket(phase + 1), PlayerId(0)))
             .filter_map(|(&key, group)| {
+                // Not its second yet: every flag stays set for the look.
+                if stagger_first
+                    && tick != 1
+                    && group.walking.is_none()
+                    && u64::from(key.1.0) % FIRST_LOOK_SECONDS != second % FIRST_LOOK_SECONDS
+                {
+                    return None;
+                }
                 let bridge = std::mem::take(&mut group.ground_changed);
                 (tick == 1 || bridge || group.membership_changed || {
                     let period = if watched(key.1) {
@@ -147,6 +160,13 @@ impl Groups {
                 .then_some(key)
             })
             .collect()
+    }
+
+    /// Whether the player's zones have not been built yet.
+    pub(in super::super::super) fn awaiting_first_look(&self, player: PlayerId) -> bool {
+        self.0
+            .get(&Self::key(player))
+            .is_some_and(|group| group.walking.is_none())
     }
 
     pub(in super::super::super) fn refresh(
