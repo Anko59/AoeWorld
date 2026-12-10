@@ -5,6 +5,27 @@ use super::super::*;
 use crate::navigation::long_routes_tests::flat_terrain_with_water_wall;
 use crate::{ResourceKind, ResourceNode};
 
+fn outcome(
+    generator: &MapChunkGenerator,
+    overlay: &ResourceOverlay,
+    shared: (&PortalAnswers, u64),
+    from: TileCoord,
+    to: TileCoord,
+    expansions: u32,
+) -> HierarchicalOutcome {
+    generator.prepare_navigation(overlay, &|| false).unwrap();
+    let mut search = Search::new(from, to, expansions);
+    loop {
+        let mut budget = 1 << 20;
+        if let Some(outcome) = search
+            .poll_overlay(generator, overlay, &mut budget, Some(shared), &|| false)
+            .unwrap()
+        {
+            return outcome;
+        }
+    }
+}
+
 fn waypoints(
     generator: &MapChunkGenerator,
     overlay: &ResourceOverlay,
@@ -13,19 +34,17 @@ fn waypoints(
     from: TileCoord,
     to: TileCoord,
 ) -> Vec<TileCoord> {
-    generator.prepare_navigation(overlay, &|| false).unwrap();
-    let mut search = Search::new(from, to, DEFAULT_HIERARCHY_EXPANSIONS);
-    loop {
-        let mut budget = 1 << 20;
-        let shared = Some((answers, tick));
-        match search
-            .poll_overlay(generator, overlay, &mut budget, shared, &|| false)
-            .unwrap()
-        {
-            Some(HierarchicalOutcome::Path { waypoints, .. }) => return waypoints,
-            Some(other) => panic!("{other:?}"),
-            None => {}
-        }
+    let shared = (answers, tick);
+    match outcome(
+        generator,
+        overlay,
+        shared,
+        from,
+        to,
+        DEFAULT_HIERARCHY_EXPANSIONS,
+    ) {
+        HierarchicalOutcome::Path { waypoints, .. } => waypoints,
+        other => panic!("{other:?}"),
     }
 }
 
@@ -72,4 +91,30 @@ fn a_changed_chunk_on_the_route_is_searched_again() {
     // Forgotten answers answer nothing.
     answers.forget_before(3);
     assert!(answers.is_empty());
+}
+
+#[test]
+fn a_search_out_of_expansions_is_answered_while_the_chunks_it_read_stay() {
+    let generator = flat_terrain_with_water_wall(512, -1, -1);
+    let mut overlay = ResourceOverlay::default();
+    let answers = PortalAnswers::default();
+    let (from, to) = (TileCoord::new(10, 20), TileCoord::new(480, 20));
+    let bounded = |overlay: &ResourceOverlay, tick, expansions| {
+        outcome(&generator, overlay, (&answers, tick), from, to, expansions)
+    };
+    assert_eq!(bounded(&overlay, 1, 4), HierarchicalOutcome::Bounded);
+    assert_eq!(bounded(&overlay, 1, 4), HierarchicalOutcome::Bounded);
+    assert_eq!(answers.counts(), (0, 2));
+    assert_eq!(bounded(&overlay, 2, 4), HierarchicalOutcome::Bounded);
+    assert_eq!(answers.counts(), (1, 2));
+    // Another bound is another search.
+    assert!(matches!(
+        bounded(&overlay, 2, DEFAULT_HIERARCHY_EXPANSIONS),
+        HierarchicalOutcome::Path { .. }
+    ));
+    // A change in a chunk it read: searched again.
+    let tree = ResourceNode::starting(TileCoord::new(12, 24), ResourceKind::Wood).unwrap();
+    overlay.insert_starting_resource(&generator, tree).unwrap();
+    assert_eq!(bounded(&overlay, 3, 4), HierarchicalOutcome::Bounded);
+    assert_eq!(answers.counts().0, 1);
 }

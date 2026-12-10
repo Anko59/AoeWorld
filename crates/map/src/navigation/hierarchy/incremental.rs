@@ -191,6 +191,11 @@ impl Search {
                 return Ok(Some(HierarchicalOutcome::Invalid));
             }
             if let Some((answers, tick)) = shared
+                && let Some(refused) = answers.refused(self.endpoints(), tick, ground.overlay)
+            {
+                return Ok(Some(refused));
+            }
+            if let Some((answers, tick)) = shared
                 && start_key != goal_key
                 && let (Some(origin), Some(goal)) = (
                     ground.component(self.origin)?,
@@ -218,6 +223,7 @@ impl Search {
             return Ok(None);
         }
         let Some((_, inverse_cost, node)) = self.heap.pop_first() else {
+            self.refuse(ground, shared, false);
             return Ok(Some(HierarchicalOutcome::Unreachable));
         };
         let cost = u64::MAX - inverse_cost;
@@ -241,6 +247,7 @@ impl Search {
         }
         self.expansions += 1;
         if self.expansions > self.max_expansions || self.retained_entries() > 65_536 {
+            self.refuse(ground, shared, true);
             return Ok(Some(HierarchicalOutcome::Bounded));
         }
         let mut edges = Vec::new();
@@ -357,6 +364,24 @@ impl Search {
 }
 
 impl Search {
+    /// Keeps an ended search with the chunks it read: its own and its goal's.
+    fn refuse(&self, ground: &Ground<'_>, shared: Shared<'_>, bounded: bool) {
+        let Some((answers, tick)) = shared else {
+            return;
+        };
+        let mut read = self.chunks.clone();
+        read.extend([chunk_of(self.origin), chunk_of(self.destination)]);
+        let chunks = read
+            .into_iter()
+            .map(|key| (key, answers::witness(ground.overlay, key)))
+            .collect();
+        answers.refuse(tick, self.endpoints(), bounded, chunks);
+    }
+
+    fn endpoints(&self) -> (TileCoord, TileCoord, u32) {
+        (self.origin, self.destination, self.max_expansions)
+    }
+
     /// Keeps a found route for later orders to the same destination.
     fn share(
         &self,

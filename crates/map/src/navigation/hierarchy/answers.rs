@@ -9,6 +9,12 @@
 //! elsewhere may be shorter, which only makes this one a guide, as the
 //! weighted search already is.
 //!
+//! A search that ends without a route (unreachable, or out of expansions)
+//! is kept per exact origin and destination with every chunk it read: while
+//! they all read the same, the same search would end the same way, so it is
+//! answered without running again (one asia14 order ran its 8,193-expansion
+//! search 295 times in 12 ticks).
+//!
 //! Determinism: an answer found in tick `t` answers only from tick `t + 1`,
 //! and the answers kept per destination are the newest by a total order on
 //! their content, so which worker found what first never changes a result.
@@ -37,11 +43,22 @@ struct Answer {
     cost: u64,
 }
 
-/// The portal routes of recent ticks, by destination component. Not part of
-/// the game state: what it answers is a pure function of earlier ticks.
+/// A search that found no route, and the chunks it read.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Refusal {
+    newest: Reverse<u64>,
+    bounded: bool,
+    chunks: Vec<(Key, [u8; 32])>,
+}
+
+/// The portal routes of recent ticks, by destination component, and the
+/// refusals by exact endpoints. Not part of the game state: what it answers
+/// is a pure function of earlier ticks.
 #[derive(Debug, Default)]
 pub struct PortalAnswers {
     answers: Mutex<BTreeMap<Component, Vec<Answer>>>,
+    /// By origin, destination and expansion bound.
+    refusals: Mutex<BTreeMap<(TileCoord, TileCoord, u32), Vec<Refusal>>>,
     /// Searches answered by a kept route, and routes kept (a report only).
     answered: AtomicU64,
     kept: AtomicU64,
@@ -69,13 +86,72 @@ impl PortalAnswers {
                 !kept.is_empty()
             });
         }
+        if let Ok(mut refusals) = self.refusals.lock() {
+            refusals.retain(|_, kept| {
+                kept.retain(|refusal| refusal.newest.0 >= tick);
+                kept.truncate(1);
+                !kept.is_empty()
+            });
+        }
     }
 
-    /// Answers kept, over all destinations.
+    /// How a search between `endpoints` ended before `tick`,
+    /// when every chunk it read still reads the same on `overlay`.
+    pub(super) fn refused(
+        &self,
+        endpoints: (TileCoord, TileCoord, u32),
+        tick: u64,
+        overlay: &ResourceOverlay,
+    ) -> Option<HierarchicalOutcome> {
+        let refusals = self.refusals.lock().ok()?;
+        let refusal = refusals.get(&endpoints)?.iter().find(|r| {
+            r.newest.0 < tick
+                && r.chunks
+                    .iter()
+                    .all(|&(key, stamp)| witness(overlay, key) == stamp)
+        })?;
+        self.answered.fetch_add(1, Ordering::Relaxed);
+        Some(if refusal.bounded {
+            HierarchicalOutcome::Bounded
+        } else {
+            HierarchicalOutcome::Unreachable
+        })
+    }
+
+    /// Keeps a search between `endpoints` (and with their expansion bound)
+    /// that ended without a route in `tick`, having read `chunks`.
+    pub(super) fn refuse(
+        &self,
+        tick: u64,
+        endpoints: (TileCoord, TileCoord, u32),
+        bounded: bool,
+        chunks: Vec<(Key, [u8; 32])>,
+    ) {
+        let refusal = Refusal {
+            newest: Reverse(tick),
+            bounded,
+            chunks,
+        };
+        self.kept.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut refusals) = self.refusals.lock() {
+            let kept = refusals.entry(endpoints).or_default();
+            if let Err(at) = kept.binary_search(&refusal) {
+                kept.insert(at, refusal);
+            }
+        }
+    }
+
+    /// Answers and refusals kept, over all destinations.
     pub fn len(&self) -> usize {
-        self.answers
+        let answers = self
+            .answers
             .lock()
-            .map_or(0, |answers| answers.values().map(Vec::len).sum())
+            .map_or(0, |answers| answers.values().map(Vec::len).sum());
+        let refusals = self
+            .refusals
+            .lock()
+            .map_or(0, |refusals| refusals.values().map(Vec::len).sum());
+        answers + refusals
     }
 
     pub fn is_empty(&self) -> bool {
