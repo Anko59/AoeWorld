@@ -27,8 +27,8 @@ pub(crate) fn hours_in(text: &str) -> Option<u64> {
     match unit.as_str() {
         "m" | "min" | "mins" | "minute" | "minutes" => Some(amount.div_ceil(60)),
         "h" | "hr" | "hrs" | "hour" | "hours" => Some(amount),
-        "d" | "day" | "days" => Some(amount * 24),
-        "w" | "week" | "weeks" => Some(amount * 24 * 7),
+        "d" | "day" | "days" => amount.checked_mul(24),
+        "w" | "week" | "weeks" => amount.checked_mul(24 * 7),
         _ => None,
     }
 }

@@ -291,7 +291,7 @@ pub(crate) fn command(root: &Path) -> Result<()> {
     ]) {
         Ok(at) if at != head => {
             return Err(format!(
-                "make report: the tag {tag} is at {at}, not at HEAD {head}"
+                "make report: the tag {tag} is at {at}, not at HEAD {head}. If that report was never published (the issue is still open), remove the local tag with `git tag -d {tag}` and run make report again; a published tag is not moved"
             ));
         }
         Ok(_) => {}

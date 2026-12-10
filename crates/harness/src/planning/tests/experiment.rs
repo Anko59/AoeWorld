@@ -41,6 +41,16 @@ fn the_body_gives_the_timebox_and_the_source_experiment() {
     assert_eq!(experiment::hours_in("1 week"), Some(168));
     assert_eq!(experiment::hours_in("6"), None, "no unit");
     assert_eq!(experiment::hours_in("3 fortnights"), None);
+    assert_eq!(
+        experiment::hours_in("99999999999999999999 weeks"),
+        None,
+        "too big to parse"
+    );
+    assert_eq!(
+        experiment::hours_in("18446744073709551615 days"),
+        None,
+        "overflow"
+    );
     let body = "## Question\n\nq\n\n## Timebox\n\n<!-- hours -->\n8h\n\n## Stop rule\n\nx";
     assert_eq!(experiment::timebox_hours(body), Some(8));
     assert_eq!(experiment::timebox_hours("no sections"), None);
@@ -145,7 +155,8 @@ fn the_gardener_lists_overdue_experiments_and_idle_adoptions() {
     let mut fine = issue(8, "Experiment", Some(1), "In progress");
     (fine.timebox_hours, fine.taken_at) = (Some(48), "2026-12-08T10:00:00Z".into());
     let mut unboxed = issue(9, "Experiment", Some(1), "In progress");
-    unboxed.taken_at = "2026-11-01T10:00:00Z".into();
+    (unboxed.taken_at, unboxed.activity) =
+        ("2026-11-01T10:00:00Z".into(), "2026-11-01T10:00:00Z".into());
     let mut idle = issue(10, "Task", Some(1), "Todo");
     (idle.from_experiment, idle.created) = (Some(7), "2026-11-20T00:00:00Z".into());
     let mut recent = issue(11, "Task", Some(1), "Todo");
@@ -164,6 +175,11 @@ fn the_gardener_lists_overdue_experiments_and_idle_adoptions() {
             .filter(|s| !s.starts_with("Experiments In progress"))
             .all(|s| !s.contains("#7 ")),
         "an overdue Experiment is listed once: {body}"
+    );
+    let taken = section("Taken or In progress work");
+    assert!(
+        taken.contains("#9 "),
+        "no Timebox: judged by quiet days\n{taken}"
     );
     let overdue = section("Experiments In progress past their Timebox");
     assert!(
@@ -401,4 +417,14 @@ fn an_adopted_story_hangs_under_a_goal_and_the_rest_beside_the_experiment() {
     );
     assert!(parent_of(Adopt, "Task", None, &tree).is_err());
     assert!(parent_of(Adopt, "Story", Some(99), &tree).is_err());
+}
+
+#[test]
+fn every_experiment_lens_has_its_prompt_file() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for name in EXPERIMENT_LENSES {
+        let path = root.join(format!("gates/review/lenses/{name}.md"));
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+        assert!(text.trim().len() > 100, "{name}: an empty lens");
+    }
 }

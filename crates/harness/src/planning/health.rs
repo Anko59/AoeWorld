@@ -130,10 +130,11 @@ pub(crate) fn render(issues: &[Issue], now: i64) -> String {
         .filter(|i| i.kind == "Goal" && i.fields.get("Metric").is_none_or(|m| m.trim().is_empty()))
         .map(|i| line(i, ""))
         .collect();
-    // An Experiment In progress is judged by its Timebox (overdue_experiments), not by quiet days.
+    // An Experiment with a Timebox is judged by it (overdue_experiments), not by quiet days.
     let taken = issues
         .iter()
-        .filter(|i| !matches!(i.kind.as_str(), "Goal" | "Story" | "Experiment"))
+        .filter(|i| !matches!(i.kind.as_str(), "Goal" | "Story"))
+        .filter(|i| i.kind != "Experiment" || i.timebox_hours.is_none())
         .filter(ours)
         .filter(|i| !i.assignees.is_empty() || i.status == "In progress")
         .filter_map(|i| {
