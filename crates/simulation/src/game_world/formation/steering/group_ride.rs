@@ -22,6 +22,7 @@ enum Refusal {
     RouteWait,
     RouteDone,
     Breach,
+    #[allow(dead_code)]
     NearEnd,
     Enemy,
     EnemyBuilding,
@@ -165,9 +166,9 @@ impl GameWorld {
             if done && !arrive {
                 return Err(Refusal::RouteDone);
             }
-            if near_end && !arrive {
-                return Err(Refusal::NearEnd);
-            }
+            // A leg joint or a queued leg's last stretch rides on: members are
+            // set along the path up to its end, and the carrier's next piece
+            // or leg continues it (`NearEnd` stays only as a reported name).
             let at = self.units[carrier].state.position.tile_floor();
             let player = self.units[carrier].state.player;
             let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
