@@ -151,18 +151,19 @@ impl Context {
         // Another worktree of this repository (the `AoeWorld-<name>` folders work is done in) is
         // judged exactly as this checkout would be with that worktree as its root: its records,
         // protected classes and recursive removals included.
-        if self.agent() && paths::relative_to(landing, &self.root).is_none() {
-            if let Some(worktree) = self.worktree_of(landing) {
-                let sibling = Context {
-                    root: worktree,
-                    common: self.common.clone(),
-                    role: self.role,
-                    home: self.home.clone(),
-                    temp: self.temp.clone(),
-                    coordinated: self.coordinated,
-                };
-                return sibling.landing(landing, access);
-            }
+        if self.agent()
+            && paths::relative_to(landing, &self.root).is_none()
+            && let Some(worktree) = self.worktree_of(landing)
+        {
+            let sibling = Context {
+                root: worktree,
+                common: self.common.clone(),
+                role: self.role,
+                home: self.home.clone(),
+                temp: self.temp.clone(),
+                coordinated: self.coordinated,
+            };
+            return sibling.landing(landing, access);
         }
         self.never(landing, access)?;
         if !self.agent() {
