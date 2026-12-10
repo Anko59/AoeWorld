@@ -119,6 +119,8 @@ impl GameplayService {
         let applied = tokio::task::spawn_blocking(move || {
             let mut acknowledgements = BTreeMap::<u64, Vec<GameplayServerMessage>>::new();
             world.set_human_views(&views);
+            let orders = pending.iter().map(|o| (o.player, &o.command.action));
+            let mut prepared = super::commands::prepare_batch(&world, orders);
             for IntakeOrder {
                 session_id,
                 player,
@@ -126,12 +128,13 @@ impl GameplayService {
                 command,
             } in pending
             {
+                let prepared = prepared.next().flatten();
                 let sequence = command.sequence;
                 let order = (issuer == OrderIssuer::RustAi && seat_log.is_some())
                     .then(|| serde_json::to_string(&command.action).unwrap_or_default());
                 let result = world.with_order_issuer(issuer, |w| {
                     w.record_order_decisions(command.action.decision_count());
-                    super::commands::apply(w, player, command.action)
+                    super::commands::apply_prepared(w, player, command.action, prepared)
                 });
                 let tick = world.tick();
                 if let (Some(order), Some(log)) = (order, &seat_log) {

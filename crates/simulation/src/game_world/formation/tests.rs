@@ -1,5 +1,6 @@
 use super::*;
 mod parking;
+mod prepared;
 
 #[test]
 fn a_detached_member_rejoining_without_displacement_wakes_acquisition() {

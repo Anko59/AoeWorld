@@ -57,6 +57,17 @@ pub const ISSUER_SPANS: [&str; 7] = [
     "issuer_automation",
 ];
 
+/// Replay-only spans inside one group move order, in the order they run.
+pub const ORDER_SPANS: [&str; 7] = [
+    "order_prepare",
+    "order_apply",
+    "order_head",
+    "order_route",
+    "order_leave",
+    "order_units",
+    "order_general",
+];
+
 type Site = (&'static str, u32);
 type Source = (usize, Option<Site>, Site, usize);
 
@@ -95,6 +106,13 @@ impl GameWorld {
         drop(span);
         self.order_diagnostics.issuer = previous;
         result
+    }
+
+    /// A span of one order's own work; absent unless a replay probe asks.
+    pub fn order_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        self.planning_probe
+            .as_ref()
+            .and_then(|probe| probe.movement_span(name))
     }
 
     pub fn record_order_decisions(&mut self, count: u64) {

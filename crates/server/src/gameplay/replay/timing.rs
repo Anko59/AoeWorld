@@ -88,6 +88,7 @@ fn names() -> impl Iterator<Item = &'static str> {
         .iter()
         .copied()
         .chain(aoe_simulation::ISSUER_SPANS)
+        .chain(aoe_simulation::ORDER_SPANS)
         .chain(aoe_simulation::STEWARD_SPANS)
         .chain(aoe_simulation::COMBAT_SPANS)
 }

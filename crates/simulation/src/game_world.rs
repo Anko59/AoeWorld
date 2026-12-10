@@ -48,7 +48,7 @@ pub use office::{
     OfficeRank, OfficeReport, OfficeThreat, Territory, WorksGoal,
 };
 mod orders;
-pub use orders::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
+pub use orders::{ISSUER_SPANS, ORDER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
 pub mod parallel;
 #[path = "game_world/relics/mod.rs"]
 pub(crate) mod relics;
@@ -80,7 +80,7 @@ pub use economy::{
 };
 pub use facing::Facing;
 pub(crate) use facing::facing_for;
-pub use formation::GroupProbe;
+pub use formation::{FormationMoveRequest, GroupProbe, PreparedFormationMove};
 pub use research::*;
 pub use resources::PreparedResourceDepletion;
 pub use route_scheduler::{

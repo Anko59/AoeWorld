@@ -2,7 +2,7 @@
 use super::*;
 pub(crate) mod diagnostics;
 mod patrol;
-pub use diagnostics::{ISSUER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
+pub use diagnostics::{ISSUER_SPANS, ORDER_SPANS, OrderDemand, OrderIssuer, OrderRedundancy};
 
 /// Area commands tolerate a tile; interaction contacts need the exact point.
 #[derive(Clone, Copy)]

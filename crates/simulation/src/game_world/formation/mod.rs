@@ -14,6 +14,10 @@ mod detour;
 mod hash;
 pub(super) mod layout;
 mod orders;
+#[path = "orders/prepare.rs"]
+mod prepare;
+pub use prepare::{FormationMoveRequest, PreparedFormationMove};
+use prepare::{Leg, Prepared};
 mod packing;
 mod path;
 mod resume;

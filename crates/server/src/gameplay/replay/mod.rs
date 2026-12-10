@@ -264,7 +264,22 @@ impl GameplayService {
         let mut raw = Vec::with_capacity(tick.commands.len());
         let wall = std::time::Instant::now();
         let started = probe.sample()?;
+        {
+            let counter = probe.clone();
+            aoe_simulation::parallel_meter::install(move || counter.read().unwrap_or(0));
+        }
+        let _ = aoe_simulation::parallel_meter::drain();
+        let parallel_before = aoe_simulation::parallel_meter::inside_total();
+        let prepare_started = probe.sample()?;
+        let mut prepared = commands::prepare_batch(
+            &world,
+            tick.commands
+                .iter()
+                .map(|command| (command.player, &command.action)),
+        );
+        probe.record("order_prepare", probe.sample()? - prepare_started);
         for command in &tick.commands {
+            let prepared = prepared.next().flatten();
             let issuer = if self
                 .slots
                 .iter()
@@ -277,18 +292,14 @@ impl GameplayService {
             let before = probe.read()?;
             let result = world.with_order_issuer(issuer, |w| {
                 w.record_order_decisions(command.action.decision_count());
-                commands::apply(w, command.player, command.action.clone())
+                commands::apply_prepared(w, command.player, command.action.clone(), prepared)
             });
             raw.push((issuer, result, probe.read()?.saturating_sub(before)));
         }
         probe.record("orders", probe.sample()? - started);
         let mut last = probe.sample()?;
         let mut last_parallel = aoe_simulation::parallel_meter::inside_total();
-        {
-            let counter = probe.clone();
-            aoe_simulation::parallel_meter::install(move || counter.read().unwrap_or(0));
-        }
-        let _ = aoe_simulation::parallel_meter::drain();
+        probe.record_parallel("orders", last_parallel - parallel_before);
         world.advance_with_probe(
             &mut |_| true,
             &mut |phase: TickPhase| match probe.sample() {
