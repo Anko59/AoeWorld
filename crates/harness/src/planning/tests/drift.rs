@@ -1,5 +1,5 @@
 use crate::{
-    lanes::{Lane, issue::Facts},
+    lanes::issue::Facts,
     planning::{health, ship_issue, stale, tree::Issue},
     ship::Contributor,
 };
@@ -34,24 +34,35 @@ fn only_finished_issues_are_closed_by_the_merge() {
 }
 
 #[test]
-fn a_product_change_names_its_issue_or_says_why_not() {
-    let refused = ship_issue::judge(Lane::Standard, None, None).unwrap_err();
+fn game_code_names_its_issue_and_only_other_changes_may_waive_it() {
+    let game = Some("crates/simulation/src/game_movement.rs");
+    let refused = ship_issue::judge(false, game, None, None).unwrap_err();
     assert!(
-        refused.contains("SHIP_ISSUE=N (or SHIP_ISSUE=none:<reason>)"),
+        refused.contains("game_movement.rs") && refused.contains("SHIP_ISSUE=N"),
         "{refused}"
     );
+    let waived = ship_issue::judge(false, game, None, Some("perf experiment")).unwrap_err();
+    assert!(waived.contains("SHIP_ISSUE=none is refused"), "{waived}");
     assert!(
-        ship_issue::judge(Lane::Standard, Some(7), None)
+        ship_issue::judge(false, game, Some(7), None)
             .unwrap()
-            .is_none()
+            .is_empty()
+    );
+    assert!(
+        ship_issue::judge(true, game, None, None)
+            .unwrap()
+            .is_empty(),
+        "revert"
+    );
+    assert!(
+        ship_issue::judge(false, None, None, None)
+            .unwrap()
+            .is_empty()
     );
     assert_eq!(
-        ship_issue::judge(Lane::Standard, None, Some("tooling")).unwrap(),
-        Some("No issue (SHIP_ISSUE=none): tooling".to_owned())
+        ship_issue::judge(false, None, None, Some("tooling")).unwrap(),
+        vec!["No issue (SHIP_ISSUE=none): tooling".to_owned()]
     );
-    for lane in [Lane::Harness, Lane::Docs, Lane::AgentBump, Lane::BotBump] {
-        assert!(ship_issue::judge(lane, None, None).unwrap().is_none());
-    }
     let env = |text: &'static str| move |k: &str| (k == "SHIP_ISSUE").then(|| text.to_owned());
     let c = Contributor::from_env(env("none:  a\nreason ")).unwrap();
     assert_eq!((c.issue, c.no_issue.as_deref()), (None, Some("a reason")));
@@ -218,27 +229,4 @@ fn a_task_is_checked_with_its_parent_story_in_the_same_request() {
         "{error}"
     );
     assert!(seen.borrow().contains("i1: issue") && seen.borrow().contains("s1: search"));
-}
-
-#[test]
-fn the_ship_issue_rule_exempts_reverts_and_refuses_an_unknown_lane() {
-    use ship_issue::require;
-    let std = || Ok(Lane::Standard);
-    assert!(
-        require(true, std(), None, None).unwrap().is_empty(),
-        "revert branch"
-    );
-    assert!(require(false, std(), None, None).is_err());
-    assert!(
-        require(false, Ok(Lane::Docs), None, None)
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        require(false, Err("git".into()), None, None)
-            .unwrap_err()
-            .contains("lane is unknown")
-    );
-    assert_eq!(require(false, std(), None, Some("x")).unwrap().len(), 1);
-    assert!(require(false, std(), Some(3), None).unwrap().is_empty());
 }

@@ -142,10 +142,9 @@ with Tasks.
 description with `Closes #N`, so GitHub closes the issue when the pull request merges and
 moves its status, for a Task, a Bug or a Story with no open sub-issue (one read of N). For a
 Goal, an untyped issue or a Story with open children it writes `Refs #N`, so the
-merge never closes a tree it only advances (give an untyped issue a type for the merge to close it). A change on a product lane (`standard`,
-`small-fix`, `follow-up`) without `SHIP_ISSUE` is refused: `SHIP_ISSUE=N`, or
-`SHIP_ISSUE=none:<reason>`, whose reason goes in the For AI section. Harness, docs and bump
-lanes need none.
+merge never closes a tree it only advances (give an untyped issue a type for the merge to close it). A change that edits game code, whatever its lane,
+is refused without `SHIP_ISSUE=N`; `SHIP_ISSUE=none:<reason>` is accepted only for a change
+without game code (harness, docs, a bump), and its reason goes in the For AI section.
 
 ## Roadmap
 

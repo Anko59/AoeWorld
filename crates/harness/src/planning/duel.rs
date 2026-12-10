@@ -165,33 +165,52 @@ pub(crate) fn prepare(root: &Path) -> Result<String> {
 
 /// What `make ship` says of the duel for a change closing a Task of a planned Story: the notes
 /// for the pull request's For AI section, or the refusal. `phases` are the `Harness-Phase`
-/// trailers of the branch's commits; `no_duel` is SHIP_NO_DUEL.
-pub(crate) fn judge(
-    issue: u64,
-    story: u64,
-    phases: &[String],
-    no_duel: Option<&str>,
-) -> Result<Vec<String>> {
+/// trailers of the branch's commits. There is no waiver: game code is dueled.
+pub(crate) fn judge(issue: u64, story: u64, phases: &[String]) -> Result<Vec<String>> {
     let has = |p: &str| phases.iter().any(|x| x == p);
-    let mut notes = Vec::new();
-    if has("test-trim") {
-        notes.push("Duel: the tests were trimmed (`Harness-Phase: test-trim`).".to_owned());
-    }
     let missing: Vec<&str> = PHASES.iter().copied().filter(|p| !has(p)).collect();
-    if missing.is_empty() {
-        return Ok(notes);
-    }
-    match no_duel {
-        Some(reason) => {
-            notes.push(format!("No duel (SHIP_NO_DUEL): {reason}"));
-            Ok(notes)
-        }
-        None => Err(format!(
-            "ship: #{issue} is under the planned Story #{story}, and the branch has no commit with `Harness-Phase: {}`. Run `{}` on a clean branch (the tester and the implementer commit them), read the diff, then ship again. To ship without the duel, say why: SHIP_NO_DUEL=<reason> (the reason goes in the pull request's For AI section). Harness, docs and dependency-bump lanes are exempt.",
+    if !missing.is_empty() {
+        return Err(format!(
+            "ship: #{issue} is under the planned Story #{story}, and the branch has no commit with `Harness-Phase: {}`. Run `{}` on a clean branch (the tester and the implementer commit them), read the diff, then ship again. Changes without game code are exempt.",
             missing.join("` and `Harness-Phase: "),
             hint(issue)
-        )),
+        ));
     }
+    Ok(if has("test-trim") {
+        vec!["Duel: the tests were trimmed (`Harness-Phase: test-trim`).".to_owned()]
+    } else {
+        Vec::new()
+    })
+}
+
+/// Where game code may ship from: a Bug, or a Task (or Story) under a Story whose plan was
+/// written. `kind` and `story` are the issue's type and Story in the tree; `planned` says
+/// whether that Story has a plan. `Ok(None)` is a Bug, `Ok(Some(story))` wants the duel.
+pub(crate) fn placement(
+    (issue, kind): (u64, &str),
+    story: Option<u64>,
+    planned: bool,
+    path: &str,
+) -> Result<Option<u64>> {
+    if kind == "Bug" {
+        return Ok(None);
+    }
+    let Some(story) = story else {
+        return Err(format!(
+            "ship: the change edits {path}, game code, but #{issue} ({}) is not a Task of a Story. Game code ships for a Task of a planned Story (`make story`, `make plan STORY=N`, `make plan-review`, then `make duel DUEL_ISSUE=<task>`) or for a Bug.",
+            if kind.is_empty() {
+                "untyped or outside the roadmap tree"
+            } else {
+                kind
+            }
+        ));
+    };
+    if !planned {
+        return Err(format!(
+            "ship: #{issue}'s Story #{story} has no plan (or GitHub could not be read): `make plan STORY={story}`, `make plan-review`, then `make duel DUEL_ISSUE={issue}`."
+        ));
+    }
+    Ok(Some(story))
 }
 
 /// The values of the trailer `key` on the commits in `merge_base..head`.
@@ -219,30 +238,23 @@ pub(crate) fn notes_text(notes: &[String]) -> String {
 }
 
 /// [`ship_check`] for the issue the shipping agent closes, if any.
-pub(crate) fn ship_notes(
-    root: &Path,
-    options: &crate::ship::Options,
-    branch: &str,
-) -> Result<Vec<String>> {
+pub(crate) fn ship_notes(root: &Path, options: &crate::ship::Options) -> Result<Vec<String>> {
     match options.contributor.as_ref().and_then(|c| c.issue) {
-        Some(issue) => ship_check(root, (issue, branch), &options.base),
+        Some(issue) => ship_check(root, issue, &options.base),
         None => Ok(Vec::new()),
     }
 }
 
-/// The `make ship` check: nothing to do unless the change closes a Task whose Story has a plan
-/// and its lane is not exempt. A tree that cannot be read says so and lets the ship go on.
-pub(crate) fn ship_check(
-    root: &Path,
-    (issue, branch): (u64, &str),
-    base: &str,
-) -> Result<Vec<String>> {
-    use crate::lanes::Lane;
-    let no_duel = std::env::var("SHIP_NO_DUEL")
-        .ok()
-        .filter(|v| !v.trim().is_empty());
+/// The `make ship` check: nothing to do unless the change edits game code
+/// ([`crate::lanes::product_path`], whatever its lane); then the issue must be a Bug or a Task
+/// of a planned Story with the duel's commits. A tree that cannot be read says so and lets the
+/// ship go on.
+pub(crate) fn ship_check(root: &Path, issue: u64, base: &str) -> Result<Vec<String>> {
     let (_, merge_base) = crate::ship::git::base(root, base, false)?;
     let (merge_base, head) = (merge_base.as_str(), "HEAD");
+    let Some(path) = crate::lanes::product_path(root, merge_base, head)? else {
+        return Ok(Vec::new());
+    };
     let issues = match tree::load(root, false) {
         Ok(issues) => issues,
         Err(error) => {
@@ -250,18 +262,17 @@ pub(crate) fn ship_check(
             return Ok(Vec::new());
         }
     };
-    let Some(story) = conform::story_of(&issues, issue) else {
+    let kind = issues
+        .iter()
+        .find(|i| i.number == issue)
+        .map_or("", |i| i.kind.as_str());
+    let story = conform::story_of(&issues, issue);
+    let planned = story.is_some_and(|s| conform::plan_of(root, s).is_some());
+    let Some(story) = placement((issue, kind), story, planned, &path)? else {
         return Ok(Vec::new());
     };
-    if conform::plan_of(root, story).is_none() {
-        return Ok(Vec::new());
-    }
-    let lane = crate::lanes::of_commit(root, branch, merge_base, head, Some(issue))?;
-    if !matches!(lane.lane, Lane::Standard | Lane::SmallFix | Lane::FollowUp) {
-        return Ok(Vec::new());
-    }
     let phases = trailers(root, merge_base, head, "Harness-Phase")?;
-    let mut notes = judge(issue, story, &phases, no_duel.as_deref())?;
+    let mut notes = judge(issue, story, &phases)?;
     for fold in trailers(root, merge_base, head, "Duel-Fold")? {
         notes.push(format!("Test fold (assertions kept): {fold}"));
     }

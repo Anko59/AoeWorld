@@ -333,7 +333,7 @@ pub(crate) fn ship_with(
     }
     let _anchor = crate::review::base::scope_at(&options.base, &base);
     let mut notes = crate::planning::ship_issue::notes(root, options, &branch)?;
-    notes.extend(crate::planning::duel::ship_notes(root, options, &branch)?);
+    notes.extend(crate::planning::duel::ship_notes(root, options)?);
     let options = &Options {
         no_fetch: true,
         notes,

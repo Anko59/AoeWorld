@@ -3,7 +3,7 @@
 //! Story with no open sub-issue) and `Refs #N` for a Goal, an untyped tracking issue or a Story
 //! with open children (an untyped issue is only referenced: give it a type for the merge to close
 //! it); a product change must name its issue or say why it has none.
-use crate::lanes::{Lane, issue::Facts};
+use crate::lanes::issue::Facts;
 
 /// Whether merging the pull request finishes an issue with these facts.
 pub(crate) fn finishes(facts: &Facts) -> bool {
@@ -32,44 +32,35 @@ pub(crate) fn closes(
     }
 }
 
-/// The For AI note of a change with no issue, or the refusal: only the lanes that deliver product
-/// (`standard`, which also covers small-fix and follow-up) need `SHIP_ISSUE`.
+/// The For AI note of a change with no issue, or the refusal. `product` is the first game-code
+/// path of the change ([`crate::lanes::product_path`]): game code ships for an issue of the
+/// roadmap, never on a free-text waiver; a change with none (harness, docs, a bump) may say
+/// `SHIP_ISSUE=none:<reason>` or nothing. A revert branch needs no issue.
 pub(crate) fn judge(
-    lane: Lane,
-    issue: Option<u64>,
-    none: Option<&str>,
-) -> Result<Option<String>, String> {
-    if issue.is_some() {
-        return Ok(None);
-    }
-    if let Some(reason) = none {
-        return Ok(Some(format!("No issue (SHIP_ISSUE=none): {reason}")));
-    }
-    if matches!(lane, Lane::Standard | Lane::SmallFix | Lane::FollowUp) {
-        return Err(
-            "ship: name the issue this delivers: SHIP_ISSUE=N (or SHIP_ISSUE=none:<reason>)".into(),
-        );
-    }
-    Ok(None)
-}
-
-/// The note for an issue-less or issue-naming change: a revert branch needs none, a lane that
-/// cannot be decided refuses (it would not ship anyway), the rest is [`judge`].
-pub(crate) fn require(
     revert: bool,
-    lane: Result<Lane, String>,
+    product: Option<&str>,
     issue: Option<u64>,
     none: Option<&str>,
 ) -> Result<Vec<String>, String> {
-    if issue.is_some() || none.is_some() {
-        return Ok(judge(Lane::Standard, issue, none)?.into_iter().collect());
-    }
-    if revert {
+    if issue.is_some() || revert {
         return Ok(Vec::new());
     }
-    let lane = lane
-        .map_err(|e| format!("ship: the lane is unknown ({e}), so SHIP_ISSUE cannot be waived"))?;
-    Ok(judge(lane, None, None)?.into_iter().collect())
+    if let Some(path) = product {
+        return Err(format!(
+            "ship: the change edits {path}, game code, which ships for an issue of the roadmap{}: \
+             a Task of a planned Story (`make story`, `make plan`, `make plan-review`, `make duel`) \
+             or a Bug (`make issue` with `type: Bug`), then SHIP_ISSUE=N",
+            if none.is_some() {
+                ", so SHIP_ISSUE=none is refused"
+            } else {
+                ""
+            }
+        ));
+    }
+    Ok(none
+        .map(|reason| format!("No issue (SHIP_ISSUE=none): {reason}"))
+        .into_iter()
+        .collect())
 }
 
 /// The note for the pull request, or the refusal, before any gate runs.
@@ -81,19 +72,13 @@ pub(crate) fn notes(
     let Some(contributor) = options.contributor.as_deref().filter(|_| !options.no_pr) else {
         return Ok(Vec::new());
     };
-    let lane = || {
-        let (_, merge_base) =
-            crate::ship::git::base(root, &options.base, false).map_err(|e| e.to_string())?;
-        crate::lanes::of_commit(root, branch, &merge_base, "HEAD", None).map(|d| d.lane)
-    };
-    let needs_lane = contributor.issue.is_none() && contributor.no_issue.is_none();
-    require(
+    let (_, merge_base) =
+        crate::ship::git::base(root, &options.base, false).map_err(|e| e.to_string())?;
+    let product = crate::lanes::product_path(root, &merge_base, "HEAD")
+        .map_err(|e| format!("ship: the change's game-code paths are unknown ({e})"))?;
+    judge(
         crate::lanes::revert::number(branch).is_some(),
-        if needs_lane {
-            lane()
-        } else {
-            Ok(Lane::Standard)
-        },
+        product.as_deref(),
         contributor.issue,
         contributor.no_issue.as_deref(),
     )

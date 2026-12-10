@@ -140,6 +140,27 @@ impl Rules {
             && path.ends_with(self.docs_suffix.as_str())
             && !self.instruction(path)
     }
+
+    /// Game code: a path that no harness, docs, manifest or quarantine rule covers.
+    pub(crate) fn product(&self, path: &str) -> bool {
+        !self.harness(path)
+            && !self.docs(path)
+            && !self.manifest(path)
+            && !Self::matches(&self.quarantine_files, path)
+    }
+}
+
+/// The first path of `merge_base..head` that is game code ([`Rules::product`]), whatever the
+/// lane: a game change that also touches a gate is still a game change.
+pub(crate) fn product_path(
+    root: &Path,
+    merge_base: &str,
+    head: &str,
+) -> Result<Option<String>, String> {
+    let rules = Rules::load(root)?;
+    let paths =
+        crate::ship::git::changed_between(root, merge_base, head).map_err(|e| e.to_string())?;
+    Ok(paths.into_iter().find(|p| rules.product(p)))
 }
 
 /// What the lane is picked from.
