@@ -81,6 +81,10 @@ pub(crate) struct Rules {
     /// File names that are agent instructions wherever they are.
     pub(crate) instruction_names: Vec<String>,
     pub(crate) harness_prefixes: Vec<String>,
+    /// Folders of game code: what ships only for a Bug or a dueled Task of a planned Story
+    /// (docs/planning.md). A harness path or a manifest inside them is not game code.
+    #[serde(default)]
+    pub(crate) game_prefixes: Vec<String>,
     pub(crate) manifest_names: Vec<String>,
     pub(crate) bot_authors: Vec<String>,
     /// The most lines a Bug fix adds and is still a `small-fix`: the pull
@@ -140,6 +144,28 @@ impl Rules {
             && path.ends_with(self.docs_suffix.as_str())
             && !self.instruction(path)
     }
+
+    /// Game code: a path under `game_prefixes` that is no harness path, manifest or Markdown
+    /// (a README or a scoreboard beside the code is not code).
+    pub(crate) fn product(&self, path: &str) -> bool {
+        Self::matches(&self.game_prefixes, path)
+            && !self.harness(path)
+            && !self.manifest(path)
+            && !path.ends_with(self.docs_suffix.as_str())
+    }
+}
+
+/// The first path of `merge_base..head` that is game code ([`Rules::product`]), whatever the
+/// lane: a game change that also touches a gate is still a game change.
+pub(crate) fn product_path(
+    root: &Path,
+    merge_base: &str,
+    head: &str,
+) -> Result<Option<String>, String> {
+    let rules = Rules::load(root)?;
+    let paths =
+        crate::ship::git::changed_between(root, merge_base, head).map_err(|e| e.to_string())?;
+    Ok(paths.into_iter().find(|p| rules.product(p)))
 }
 
 /// What the lane is picked from.

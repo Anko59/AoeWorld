@@ -198,3 +198,27 @@ fn the_shipped_contributor_carries_the_harness_lane_or_keeps_standard() {
     );
     assert!(super::with_lane(None, &docs).is_none());
 }
+
+#[test]
+fn game_code_is_under_the_game_folders_outside_harness_paths_and_manifests() {
+    let rules = rules();
+    for path in [
+        "crates/simulation/src/game_movement.rs",
+        "crates/client/src/lib.rs",
+        "web/src/main.ts",
+    ] {
+        assert!(rules.product(path), "{path}");
+    }
+    for path in [
+        "crates/harness/src/lanes/mod.rs",
+        "gates/benchmark/rows.json",
+        "docs/planning.md",
+        "Cargo.lock",
+        "crates/simulation/Cargo.toml",
+        "AGENTS.md",
+        "README.md",
+        "web/start/README.md",
+    ] {
+        assert!(!rules.product(path), "{path}");
+    }
+}

@@ -59,6 +59,7 @@ pub(super) fn fixture(gate: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for file in [
         "gates/issues.json",
+        "gates/lanes.json",
         "gates/review/preamble.md",
         "gates/review/grader.md",
         "gates/review/arbiter.md",

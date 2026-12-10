@@ -470,10 +470,10 @@ can move during a duel: read the change with the three-dot diff
 `duel` and all `DUEL_*` variables are main-session only; protected harness work follows the
 same tests-first order by hand. This is local evidence, not a sealed CI proof.
 
-`make ship SHIP_ISSUE=N` of a Task whose Story has a plan needs commits on the branch with
-`Harness-Phase: tests` and `Harness-Phase: implementation` (a `test-trim` commit is also
-accepted and noted), or `SHIP_NO_DUEL=<reason>`, which goes into the pull request's For AI
-section. Harness, docs and dependency-bump [lanes](lanes.md) are exempt.
+A change that edits game code (`game_prefixes` of `gates/lanes.json`, outside harness paths,
+manifests and Markdown), whatever its lane, ships for a Bug, or for an issue `make duel` accepts
+with its `Harness-Phase: tests` and `Harness-Phase: implementation` commits (`test-trim` is
+noted). No waiver, and an unreadable issue tree refuses rather than skips.
 
 See [delivery timeline](timeline.md) for `make timeline`, stage journals and historical limits.
 

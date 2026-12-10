@@ -113,7 +113,7 @@ and its Source field in one GraphQL query (never from the agent's word) and
 counts the lines the change adds as the pull request levels do. A Bug and at
 most `small_fix_max_lines` lines (`gates/lanes.json`, one under the 61 lines at
 which `gates/levels.json` stops allowing the low level) is `small-fix`; a Source
-of `review-finding` (set on GitHub by the owner's session; `make issue` and `make story` refuse it) is `follow-up`, at any size; a small Bug with that Source is
+of `review-finding` (set on GitHub by the owner's session; `make issue` and `make story` refuse it) is `follow-up`, at any size (game code in it still needs the duel's commits, as everywhere but a Bug: [shipping](shipping.md)); a small Bug with that Source is
 `small-fix`. Unreadable facts, no issue, or a path of a narrower lane (a harness path,
 documentation, a bump) leave the lane the paths give.
 

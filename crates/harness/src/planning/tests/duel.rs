@@ -140,30 +140,48 @@ fn a_duel_waits_for_the_plan_and_never_runs_on_a_goal_or_a_story_with_tasks() {
 }
 
 #[test]
-fn ship_wants_the_duel_commits_or_a_reason_that_reaches_the_description() {
+fn game_code_ships_for_a_bug_or_what_make_duel_accepts_with_its_commits() {
     let phases = |p: &[&str]| p.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     let both = phases(&["tests", "implementation"]);
-    assert_eq!(
-        duel::judge(11, 10, &both, None).unwrap(),
-        Vec::<String>::new()
-    );
+    assert_eq!(duel::judge(11, &both).unwrap(), Vec::<String>::new());
     let trimmed = phases(&["tests", "implementation", "test-trim"]);
-    let notes = duel::judge(11, 10, &trimmed, None).unwrap();
-    assert!(notes[0].contains("trimmed"), "{notes:?}");
-    let error = duel::judge(11, 10, &phases(&["tests"]), None).unwrap_err();
+    assert!(duel::judge(11, &trimmed).unwrap()[0].contains("trimmed"));
+    let error = duel::judge(11, &phases(&["tests"])).unwrap_err();
     assert!(error.contains("Harness-Phase: implementation"), "{error}");
     assert!(
         error.contains("make duel DUEL_ISSUE=11 DUEL_RUNTIME="),
         "{error}"
     );
-    assert!(error.contains("SHIP_NO_DUEL=<reason>"), "{error}");
-    let both_missing = duel::judge(11, 10, &[], None).unwrap_err();
+    assert!(!error.contains("SHIP_NO_DUEL"), "no waiver: {error}");
+    let both_missing = duel::judge(11, &[]).unwrap_err();
     assert!(both_missing.contains("Harness-Phase: tests` and `Harness-Phase: implementation"));
-    let notes = duel::judge(11, 10, &[], Some("a one-line config fix")).unwrap();
+    let bug = issue(5, "Bug", "B", Some(1), &[], "");
+    let small_story = issue(20, "Story", "Lone", Some(1), &[], "S");
+    let small_task = issue(21, "Task", "T", Some(20), &[], "");
+    let loose_task = issue(22, "Task", "Finding", Some(1), &[], "");
+    let big = issue(23, "Story", "Big", Some(1), &[], "L");
+    let tree = [
+        bug.clone(),
+        small_story.clone(),
+        small_task.clone(),
+        loose_task.clone(),
+        big.clone(),
+    ];
     assert_eq!(
-        notes,
-        vec!["No duel (SHIP_NO_DUEL): a one-line config fix".to_owned()]
+        duel::placement(Some(&bug), &tree, 5),
+        Ok(false),
+        "a Bug skips the duel"
     );
+    for dueled in [&small_story, &small_task, &loose_task] {
+        assert_eq!(
+            duel::placement(Some(dueled), &tree, dueled.number),
+            Ok(true)
+        );
+    }
+    let unplanned = duel::placement(Some(&big), &tree, 23).unwrap_err();
+    assert!(unplanned.contains("make plan STORY=23"), "{unplanned}");
+    let missing = duel::placement(None, &tree, 99).unwrap_err();
+    assert!(missing.contains("#99 is not an open issue"), "{missing}");
 }
 
 #[test]

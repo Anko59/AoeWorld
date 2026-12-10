@@ -36,6 +36,13 @@
     "crates/harness/",
     "Makefile"
   ],
+  "game_prefixes": [
+    "crates/",
+    "web/",
+    "ai/",
+    "browser/",
+    "fuzz/"
+  ],
   "manifest_names": [
     "Cargo.toml",
     "Cargo.lock",
