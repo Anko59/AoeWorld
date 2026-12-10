@@ -44,6 +44,20 @@ fn the_table_compares_base_and_head_and_checks_determinism() {
         text.contains("`bbbbbbbbbbbb` at 6 workers: deterministic"),
         "{text}"
     );
+    let none = json!({"runs": [{"final_hash": "x"}], "instructions_counted": false});
+    let text = table::render(
+        1,
+        ("a", "b"),
+        &Reports {
+            base: &none,
+            head: &none,
+            head_six: &none,
+        },
+        &["held_battles".to_owned()],
+    );
+    assert!(text.contains("not counted on this host"), "{text}");
+    assert!(text.contains("(held_battles): neither revision"), "{text}");
+    assert!(!text.contains("| counters.held_battles"), "{text}");
     let other = report(1.3e9, "cccccccccccccccc", json!({}));
     let text = table::render(
         1,

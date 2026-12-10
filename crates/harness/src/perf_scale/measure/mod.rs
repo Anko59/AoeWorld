@@ -61,8 +61,46 @@ fn inputs() -> Result<Inputs> {
     })
 }
 
+/// The inputs as `tree`'s replay container sees them: the read-only mount when its Makefile has
+/// it, else hard links in `tree/.cache/measure/inputs` (a merge base older than `make measure`).
+fn visible(tree: &Path, inputs: &Inputs) -> Result<Inputs> {
+    let make = fs::read_to_string(tree.join("make/profiling.mk")).unwrap_or_default();
+    if make.contains("AOE_MEASURE_INPUTS") {
+        return Ok(Inputs {
+            dir: inputs.dir.clone(),
+            save: inputs.save.clone(),
+            package: inputs.package.clone(),
+            recording: inputs.recording.clone(),
+        });
+    }
+    let copy = tree.join(".cache/measure/inputs");
+    if !copy.exists() {
+        let status = Command::new("cp")
+            .args(["-al"])
+            .arg(&inputs.dir)
+            .arg(&copy)
+            .status()
+            .map_err(|e| format!("cp -al: {e}"))?;
+        if !status.success() {
+            return Err(format!(
+                "cp -al {} {}: failed (another filesystem?)",
+                inputs.dir.display(),
+                copy.display()
+            ));
+        }
+    }
+    let moved = |path: &Path| copy.join(path.strip_prefix(&inputs.dir).unwrap_or(path));
+    Ok(Inputs {
+        save: moved(&inputs.save),
+        package: moved(&inputs.package),
+        recording: moved(&inputs.recording),
+        dir: copy.clone(),
+    })
+}
+
 /// One replay in `tree` with `workers`, retried while another long job runs; its report.
 fn replay(tree: &Path, inputs: &Inputs, workers: u32, label: &str) -> Result<Value> {
+    let inputs = &visible(tree, inputs)?;
     let out = format!(".cache/measure/{label}.json");
     let log = tree.join(format!(".cache/measure/{label}.log"));
     fs::create_dir_all(tree.join(".cache/measure")).map_err(|e| e.to_string())?;

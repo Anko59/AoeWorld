@@ -105,14 +105,25 @@ pub(crate) fn render(
             false,
         ),
     ];
+    // A revision whose replay reports no `counters` (before #1811) gets a note, not empty rows.
+    let reported = |r: &Value| run(r).and_then(|r| r.get("counters")).is_some();
+    let counted = reported(reports.base) || reported(reports.head);
     let pointers: Vec<String> = counters.iter().map(|c| format!("/counters/{c}")).collect();
-    for (name, pointer) in counters.iter().zip(&pointers) {
-        rows.push((format!("counters.{name}"), pointer.as_str(), false));
+    if counted {
+        for (name, pointer) in counters.iter().zip(&pointers) {
+            rows.push((format!("counters.{name}"), pointer.as_str(), false));
+        }
     }
-    let mut out = format!(
+    let measured =
+        |r: &Value| r.get("instructions_counted").and_then(Value::as_bool) != Some(false);
+    let mut out = String::new();
+    if !measured(reports.base) || !measured(reports.head) {
+        out.push_str("**Warning: instructions were not counted on this host (no PMU access); the instruction rows are not measurements.**\n\n");
+    }
+    out.push_str(&format!(
         "## `make measure` for #{issue}\n\nSave replay, base `{}` → head `{}`, one worker (instructions per tick, ticks of the recording).\n\n| | base | head | change |\n|---|---:|---:|---:|\n",
         revisions.0, revisions.1
-    );
+    ));
     for (label, pointer, millions) in rows {
         let (b, h) = (number(reports.base, pointer), number(reports.head, pointer));
         out.push_str(&format!(
@@ -120,6 +131,12 @@ pub(crate) fn render(
             show(b, millions),
             show(h, millions),
             change(b, h)
+        ));
+    }
+    if !counted && !counters.is_empty() {
+        out.push_str(&format!(
+            "\nCounters the plan names ({}): neither revision's replay reports `counters`.\n",
+            counters.join(", ")
         ));
     }
     let (one, six) = (hash(reports.head), hash(reports.head_six));
