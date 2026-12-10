@@ -100,7 +100,8 @@ impl GameplayService {
                 .0
                 .is_multiple_of(super::super::tick::AI_VIEW_TICKS);
             for (id, session) in sessions.iter_mut() {
-                if session.ai && !ai_due {
+                // A Rust seat's observation carries the amounts it knows.
+                if session.rust_ai || (session.ai && !ai_due) {
                     continue;
                 }
                 if session

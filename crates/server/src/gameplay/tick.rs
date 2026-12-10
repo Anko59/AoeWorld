@@ -4,6 +4,7 @@ use super::{GameplayService, PendingCommand, Session};
 use aoe_core::PlayerId;
 use aoe_protocol::GameplayServerMessage;
 use aoe_simulation::OrderIssuer;
+use fanout::observation::{Marks, observation_due, observation_period};
 use std::collections::BTreeMap;
 use tokio::sync::{OwnedMutexGuard, oneshot};
 
@@ -83,6 +84,15 @@ impl GameplayService {
         };
         self.probe.phase("sessions", started.elapsed());
         let started = std::time::Instant::now();
+        // The Rust seats whose buildings the tick keeps changes for.
+        let rust_seats: Vec<(u64, PlayerId)> = self
+            .sessions
+            .lock()
+            .await
+            .iter()
+            .filter(|(_, session)| session.rust_ai && session.subscription.is_some())
+            .map(|(id, session)| (*id, session.viewer))
+            .collect();
         let mut world = self.world.clone().write_owned().await;
         self.probe.phase("world_lock", started.elapsed());
         let started = std::time::Instant::now();
@@ -173,11 +183,34 @@ impl GameplayService {
         // their building changes until then.
         let ai_due = world.tick().0 != barrier
             && (world.relic_winner().is_some() || world.tick().0.is_multiple_of(AI_VIEW_TICKS));
-        let changes = if ai_due {
+        let period = observation_period(world.config().tick_hz);
+        let due_seats: std::collections::BTreeSet<u64> = rust_seats
+            .iter()
+            .filter(|(id, _)| {
+                world.tick().0 != barrier && observation_due(world.tick().0, *id, period)
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        let due_viewers: std::collections::BTreeSet<PlayerId> = rust_seats
+            .iter()
+            .filter(|(id, _)| due_seats.contains(id))
+            .map(|(_, viewer)| *viewer)
+            .collect();
+        let mut changes = if ai_due {
             world.take_remembered_building_changes()
         } else {
-            world.take_remembered_building_changes_of(|player| human_players.contains(&player))
+            world.take_remembered_building_changes_of(|player| {
+                human_players.contains(&player) || due_viewers.contains(&player)
+            })
         };
+        // A Rust seat's mirror learns its buildings from changes kept since
+        // its last observation, however few ticks it skipped.
+        for (id, viewer) in &rust_seats {
+            if let Some(ids) = changes.get(viewer) {
+                self.ai_seats.note_buildings(*id, ids);
+            }
+        }
+        let toggled = self.ai_seats.fog_toggled(world.fog_disabled());
         // The simulation has stepped: from here the world is only read, so
         // commands and map work may queue for the write lock while the views
         // are built on worker threads.
@@ -185,32 +218,88 @@ impl GameplayService {
         // Views are read once the previous delivery has settled each
         // session's baselines (it holds the lock until then).
         let started = std::time::Instant::now();
+        let mut held =
+            BTreeMap::<u64, (Option<(u64, u64)>, Vec<aoe_protocol::ResourceAmount>)>::new();
         let views = {
             let sessions = self.sessions.lock().await;
             sessions
                 .iter()
                 // A fog toggle still reaches every session on the next tick.
-                .filter(|(_, session)| {
+                .filter(|(id, session)| {
+                    if session.rust_ai {
+                        return due_seats.contains(*id);
+                    }
                     ai_due
                         || !session.ai
                         || session.resident_fog.as_ref().map(|fog| fog.disabled)
                             != Some(world.fog_disabled())
                 })
-                .filter_map(|(id, session)| view(*id, session))
+                .filter_map(|(id, session)| {
+                    let mut seen = view(*id, session)?;
+                    if session.rust_ai {
+                        let marks = session
+                            .resource_revision
+                            .zip(session.resource_vision_revision);
+                        let resident = if marks.is_some() {
+                            session.resident_resources.clone()
+                        } else {
+                            Vec::new()
+                        };
+                        held.insert(*id, (marks, resident));
+                        // Fog is told at most once in AI_FOG_TICKS, as for frames.
+                        let told = session.resident_fog.as_ref().map(|fog| fog.tick.0);
+                        if told.is_some_and(|at| world.tick().0 < at + fanout::AI_FOG_TICKS) {
+                            seen.vision = Some(world.player_vision_revision(seen.viewer));
+                        }
+                    }
+                    Some(seen)
+                })
+                .map(|mut view| {
+                    if view.watch_towns {
+                        // Changes since the last observation, or all of them.
+                        view.fog_disabled = Some(world.fog_disabled());
+                        view.rebuild |= toggled || world.fog_disabled();
+                        if view.rebuild {
+                            self.ai_seats.take_buildings(view.session_id);
+                        } else {
+                            changes
+                                .insert(view.viewer, self.ai_seats.take_buildings(view.session_id));
+                        }
+                    }
+                    view
+                })
                 .collect::<Vec<_>>()
         };
         self.probe.phase("sessions", started.elapsed());
         let fanout_started = std::time::Instant::now();
         let last = self.fanout_probe.take_last_frame();
         let slots = self.slots.clone();
+        let seats: BTreeMap<u64, fanout::observation::Seat> = views
+            .iter()
+            .filter(|view| view.watch_towns)
+            .map(|view| {
+                let (resources, resident) = held.remove(&view.session_id).unwrap_or_default();
+                let seat = fanout::observation::Seat {
+                    region: view.subscription.region,
+                    resources,
+                    resident,
+                };
+                (view.session_id, seat)
+            })
+            .collect();
+        let seat_ids: std::collections::BTreeSet<u64> = seats.keys().copied().collect();
         let built = tokio::task::spawn_blocking(move || {
             let built = fanout::build(&world, &slots, &views, &changes, last);
-            built.map(|built| (world, built))
+            built.map(|mut built| {
+                let seen =
+                    fanout::observation::take_observations(&world, &slots, &mut built, &seats);
+                (world, built, seen)
+            })
         })
         .await
         .ok()
         .flatten();
-        let Some((world, built)) = built else {
+        let Some((world, built, mut observed)) = built else {
             tracing::error!("gameplay fan-out worker failed");
             // The tick's building changes were taken and are lost: every
             // session rebuilds its building baseline.
@@ -220,10 +309,56 @@ impl GameplayService {
             return;
         };
         self.probe.phase("fanout_wait", fanout_started.elapsed());
+        let observed_ids: std::collections::BTreeSet<u64> =
+            observed.iter().map(|taken| taken.session).collect();
+        let mut marks: BTreeMap<u64, Marks> = observed
+            .iter_mut()
+            .map(|taken| {
+                let fog = taken.observation.fog.clone();
+                (
+                    taken.session,
+                    (taken.vision, taken.resources, fog, taken.known.take()),
+                )
+            })
+            .collect();
+        self.ai_seats.offer(
+            observed
+                .into_iter()
+                .map(|taken| (taken.session, taken.observation))
+                .collect(),
+        );
         self.fanout_probe
             .record_unit_frame(built.frame.visited(), built.frame.work());
         self.fanout_probe.keep_frame(built.frame.clone());
         let mut sessions = self.sessions.clone().lock_owned().await;
+        for (id, session) in sessions.iter_mut().filter(|(_, s)| s.rust_ai) {
+            // Built whole above, or kept as changes from now on; a toggle of
+            // the fog makes every seat's next observation whole.
+            if let Some((vision, resources, fog, known)) = marks.remove(id) {
+                if fog.is_some() {
+                    // Held only as far as fog was sent, or the next due send
+                    // would see no change.
+                    session.vision_revision = Some(vision);
+                    session.resident_fog = fog;
+                }
+                if let Some(known) = known {
+                    session.resident_resources = known;
+                }
+                session.resource_vision_revision = resources.map(|(_, vision)| vision);
+                session.resource_revision = resources.map(|(revision, _)| revision);
+            }
+            if toggled {
+                session.vision_revision = None;
+                session.resource_revision = None;
+                session.resident_fog = None;
+            }
+            session.rebuild_buildings = toggled
+                || if seat_ids.contains(id) {
+                    !observed_ids.contains(id)
+                } else {
+                    session.rebuild_buildings
+                };
+        }
         if overlap {
             // Resources read the world this tick stepped to, so they are
             // built before the next tick may take the world, and sent after
@@ -294,15 +429,21 @@ impl GameplayService {
 }
 
 pub(super) fn view(session_id: u64, session: &Session) -> Option<View> {
+    // A Rust seat holds no baseline: its view is built whole each time.
+    let seat = session.rust_ai;
     session.subscription.map(|subscription| View {
         session_id,
         subscription,
         vision: session.vision_revision,
-        fog_disabled: session.resident_fog.as_ref().map(|fog| fog.disabled),
+        fog_disabled: session
+            .resident_fog
+            .as_ref()
+            .map(|fog| fog.disabled)
+            .filter(|_| !seat),
         viewer: session.viewer,
         primary: session.primary_unit_id,
         ai: session.ai,
-        watch_towns: session.rust_ai,
+        watch_towns: seat,
         rebuild: session.rebuild_buildings,
     })
 }

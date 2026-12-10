@@ -38,6 +38,7 @@ impl GameplayService {
 
     pub async fn disconnect(&self, session_id: u64) {
         self.sessions.lock().await.remove(&session_id);
+        self.ai_seats.forget(session_id);
         self.human_views
             .lock()
             .unwrap_or_else(|error| error.into_inner())

@@ -449,6 +449,7 @@ pub(super) fn deliver_on(
     // An AI session the view cadence left out lost nothing (its changes wait).
     for (id, session) in sessions.iter_mut() {
         if !applied.contains(id)
+            && !session.rust_ai
             && (built.frame.ai_due() || !session.ai)
             && session
                 .subscription_tick

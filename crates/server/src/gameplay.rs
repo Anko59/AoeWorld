@@ -38,6 +38,7 @@ mod scenarios;
 mod slots;
 #[path = "gameplay/tick.rs"]
 mod tick;
+pub(crate) use fanout::observation::observation_period;
 pub(crate) use slots::{Access, Slot};
 pub use slots::{SlotInfo, SlotSetup};
 #[path = "gameplay/relics/mod.rs"]
@@ -212,6 +213,18 @@ impl GameplayService {
         }
         // Admission bounds view construction to ten updates per second.
         (!stepped).then(|| session.subscription_times.push_back(now));
+        if session.rust_ai {
+            // A Rust seat reads observations built at its decision cadence:
+            // no snapshot is built or queued for it, only the region kept.
+            session.subscription = Some(Subscription {
+                revision,
+                region,
+                unit_zoom,
+            });
+            session.subscription_tick = Some(world.tick());
+            session.resource_revision = None;
+            return;
+        }
         let player = session.viewer;
         let mut units = economy::query_units(&world, region, session.primary_unit_id, player);
         let Some(remaining) = MAX_SUBSCRIBED_UNITS.checked_sub(units.len()) else {

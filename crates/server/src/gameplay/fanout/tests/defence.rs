@@ -45,12 +45,19 @@ async fn rust_ai_observes_visible_contacts_at_home_while_its_camera_is_away() {
             service.mark_rust_ai(session, true).await;
         }
         service.subscribe(session, 1, region, false).await;
-        let snapshot = std::iter::from_fn(|| receiver.try_recv().ok())
-            .find_map(|message| match message {
-                GameplayServerMessage::Snapshot { units, .. } => Some(units),
-                _ => None,
-            })
-            .expect("client receives an initial view");
+        let units = if rust_ai {
+            // A Rust seat reads an observation, not a frame.
+            assert!(receiver.try_recv().is_err(), "no frame is queued");
+            service.observe_seat(session).await.unwrap().units
+        } else {
+            std::iter::from_fn(|| receiver.try_recv().ok())
+                .find_map(|message| match message {
+                    GameplayServerMessage::Snapshot { units, .. } => Some(units),
+                    _ => None,
+                })
+                .expect("client receives an initial view")
+        };
+        let snapshot = units;
         assert!(snapshot.iter().any(|unit| unit.id == witness));
         assert!(
             snapshot
@@ -72,15 +79,77 @@ async fn rust_ai_observes_visible_contacts_at_home_while_its_camera_is_away() {
             .await
             .spawn_kind(enemy, UnitKind::Militia, at(70, 71))
             .unwrap();
-        service.tick().await;
-        service.tick().await;
+        let mut seen = false;
+        for _ in 0..12 {
+            service.tick().await;
+            seen |= service.ai_seats.take(session).is_some_and(|observation| {
+                observation
+                    .units
+                    .iter()
+                    .any(|unit| unit.id == reinforcement)
+            });
+        }
         assert!(
-            std::iter::from_fn(|| receiver.try_recv().ok()).any(|message| matches!(
-                message,
-                GameplayServerMessage::Tick { changed_units, .. }
-                    if changed_units.iter().any(|unit| unit.id == reinforcement)
-            )),
-            "the away camera keeps receiving newly visible town contacts"
+            seen,
+            "the away camera keeps observing newly visible town contacts"
         );
     }
+}
+
+#[tokio::test]
+async fn a_rust_seat_holds_its_vision_revision_until_fog_is_sent() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap();
+    let viewer = PlayerId(0);
+    world
+        .place_town_center(viewer, TileCoord::new(64, 64))
+        .unwrap();
+    let witness = world
+        .spawn_kind(viewer, UnitKind::Villager, at(70, 70))
+        .unwrap();
+    world.advance();
+    let service = GameplayService::from_scale_world(world, witness);
+    let (sender, _receiver) = tokio::sync::mpsc::channel(64);
+    let (session, _) = service.register(None, sender).await;
+    service.mark_rust_ai(session, true).await;
+    service
+        .subscribe(session, 1, TileRect::from_xywh(50, 50, 40, 40), false)
+        .await;
+    service.observe_seat(session).await.unwrap();
+    let mut held = None;
+    for _ in 0..30 {
+        service.tick().await;
+        service.ai_seats.take(session);
+        held = service.sessions.lock().await[&session].vision_revision;
+        if held.is_some() {
+            break;
+        }
+    }
+    assert!(held.is_some(), "the seat was observed once");
+
+    // Vision moves inside the window since fog was last told.
+    let scout = service
+        .world
+        .write()
+        .await
+        .spawn_kind(viewer, UnitKind::Scout, at(120, 70))
+        .unwrap();
+    service.tick().await;
+    let moved = service.world.read().await.player_vision_revision(viewer);
+    assert_ne!(Some(moved), held, "the scout {scout:?} changed vision");
+    assert_eq!(
+        service.sessions.lock().await[&session].vision_revision,
+        held,
+        "no fog was sent, so the held revision stays"
+    );
+
+    let mut told = false;
+    for _ in 0..crate::gameplay::fanout::AI_FOG_TICKS {
+        service.tick().await;
+        told |= service
+            .ai_seats
+            .take(session)
+            .is_some_and(|observation| observation.fog.is_some());
+    }
+    assert!(told, "fog arrives once a send is due");
 }
