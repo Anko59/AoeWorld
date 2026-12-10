@@ -1,8 +1,8 @@
 //! A tick's waiting searches: chosen and charged in order, polled on workers
-//! against the same world, then finished in order. While the batch polls, no
-//! poll prepares a cold chunk; one that wants to is polled again alone after
-//! the others, so every result is a function of the world as the batch began
-//! and of the batch order, never of the thread count.
+//! against the same world, then finished in order. A poll builds the cold
+//! chunks it reaches (a chunk's portals depend only on it), so every result is
+//! a function of the world as the batch began and of the batch order, never
+//! of the thread count.
 use super::{attribution, far_planner};
 use crate::game_movement::FAST_ROUTE_WORK;
 use crate::game_world::{MovementOrder, parallel::par_each_mut};
@@ -10,8 +10,6 @@ use crate::{GameWorld, GameWorldError, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 use aoe_map::{MovementOutcome, RoutePlanner, RoutePlannerPoll};
 use std::collections::VecDeque;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 /// One prepared search: its planner, taken out of the unit, and the work it
 /// may spend, already charged.
@@ -29,9 +27,6 @@ pub(super) struct Search {
     planner: RoutePlanner,
     fresh: bool,
     work_before: u32,
-    denied: AtomicBool,
-    /// The chunks a refused poll wanted (`LimitedMap`).
-    wanted: Mutex<std::collections::BTreeSet<(i32, i32)>>,
     result: Option<RoutePlannerPoll>,
 }
 
@@ -66,53 +61,11 @@ impl GameWorld {
         changed: &mut Vec<EntityId>,
     ) -> Vec<(EntityId, bool, u32, u32)> {
         // (id, far, fair work charged, fair work spent) per search, in order.
-        let none = Mutex::new(0);
         {
             let world = &*self;
             par_each_mut(&mut searches, |search| {
-                search.result = Some(world.poll_search(search, &none));
+                search.result = Some(world.poll_search(search));
             });
-        }
-        // The chunks the refused polls wanted, built on workers; the serial
-        // polls below then find them cached and only take their allowance.
-        let wanted: std::collections::BTreeSet<(i32, i32)> = searches
-            .iter()
-            .filter(|search| search.denied.load(Ordering::Relaxed))
-            .flat_map(|search| {
-                let chunks = search
-                    .wanted
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                chunks.iter().copied().collect::<Vec<_>>()
-            })
-            .collect();
-        self.prebuild_navigation_chunks(&wanted);
-        // A denied poll stopped at a step that takes allowance. Once one of
-        // these polls is denied again, the tick's allowance is spent (it only
-        // falls here), so every later one would stop at that same step: they
-        // are left as they are.
-        let mut spent = false;
-        let rest_until = self.tick.0 + self.config.ticks(super::ROUTE_BACKOFF_TICKS);
-        for search in &mut searches {
-            // A denied chunk only asks for more allowance: a poll that still
-            // ended (a path found locally) keeps its result.
-            let denied = search.denied.swap(false, Ordering::Relaxed);
-            if denied && matches!(search.result, Some(RoutePlannerPoll::Pending)) && !spent {
-                // It wanted a cold chunk: alone now, from the tick's budget.
-                let budget = &self.navigation_preparation_budget;
-                search.result = Some(self.poll_search(search, budget));
-                spent = search.denied.swap(false, Ordering::Relaxed);
-            }
-            // Refused for allowance with no work at all, local or not: it
-            // would be refused again next tick. It rests a few ticks
-            // (`RoutePlanner::rest`) instead of being taken and stored for
-            // nothing; a new order brings a new planner, which does not rest.
-            if denied
-                && matches!(search.result, Some(RoutePlannerPoll::Pending))
-                && search.planner.work() == search.work_before
-            {
-                search.planner.rest(rest_until);
-            }
         }
         self.release(reserved);
         searches
@@ -195,14 +148,12 @@ impl GameWorld {
             work_before: planner.work(),
             planner,
             fresh,
-            denied: AtomicBool::new(false),
-            wanted: Mutex::default(),
             result: None,
         })
     }
 
     /// The poll alone: reads the world, writes only the search.
-    fn poll_search(&self, search: &mut Search, preparations: &Mutex<u32>) -> RoutePlannerPoll {
+    fn poll_search(&self, search: &mut Search) -> RoutePlannerPoll {
         let spent = search.planner.work().saturating_sub(search.work_before);
         let budget = match search.fast {
             Some((0, _)) => return RoutePlannerPoll::Pending,
@@ -218,23 +169,16 @@ impl GameWorld {
         loop {
             let step = left.min(super::REGION_PROOF_STEP);
             let before = search.planner.work();
-            let poll = self.poll_route_planner_limited(
+            let poll = self.poll_world_route_planner(
                 &mut search.planner,
                 step,
                 &|| false,
                 search.kind,
                 search.player,
-                preparations,
-                Some(&search.denied),
-                Some(&search.wanted),
             );
             let spent = search.planner.work().saturating_sub(before);
             left -= spent.min(left);
-            if !matches!(poll, RoutePlannerPoll::Pending)
-                || spent < step
-                || left == 0
-                || search.denied.load(Ordering::Relaxed)
-            {
+            if !matches!(poll, RoutePlannerPoll::Pending) || spent < step || left == 0 {
                 return poll;
             }
             self.reuse_region_endpoint_proof(&mut search.planner, search.kind, search.player);

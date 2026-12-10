@@ -1,44 +1,24 @@
-//! One deterministic preparation allowance shared by every planner in a tick.
+//! The live map as one player's route search reads it. A chunk a search
+//! needs is built when it is reached, on whichever worker polls it: a chunk's
+//! portals depend only on it, so no route depends on who built it first.
 use aoe_core::TileCoord;
 use aoe_map::{EnvironmentPageError, MapChunkGenerator, ResourceOverlay, RouteTerrain};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-pub(super) struct LimitedMap<'a> {
+pub(super) struct PlayerMap<'a> {
     pub(super) generator: &'a MapChunkGenerator,
-    pub(super) allowance: &'a Mutex<u32>,
-    /// Set when a chunk preparation was refused for want of allowance.
-    pub(super) denied: Option<&'a AtomicBool>,
-    /// The chunks refused, when the search said which (`route_scheduler::batch`
-    /// builds them on workers before polling the search again).
-    pub(super) wanted: Option<&'a Mutex<std::collections::BTreeSet<(i32, i32)>>>,
     pub(super) world: &'a crate::GameWorld,
     pub(super) player: aoe_core::PlayerId,
+    /// Reuses and keeps portal routes; false for a probe, which must not
+    /// change what later searches find.
+    pub(super) shared: bool,
 }
-impl RouteTerrain for LimitedMap<'_> {
+impl RouteTerrain for PlayerMap<'_> {
     fn route_generator(&self) -> Option<&MapChunkGenerator> {
         Some(self.generator)
     }
-    fn prepare_navigation_chunk(&self, chunk: Option<(i32, i32)>) -> bool {
-        let mut left = self
-            .allowance
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if *left == 0 {
-            if let Some(denied) = self.denied {
-                denied.store(true, Ordering::Relaxed);
-            }
-            if let (Some(wanted), Some(chunk)) = (self.wanted, chunk) {
-                wanted
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .insert(chunk);
-            }
-            false
-        } else {
-            *left -= 1;
-            true
-        }
+    fn shared_portal_answers(&self) -> Option<(&aoe_map::PortalAnswers, u64)> {
+        self.shared
+            .then_some((&self.world.portal_answers, self.world.tick.0))
     }
     fn route_neighbor_known(
         &self,

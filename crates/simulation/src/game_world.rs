@@ -202,6 +202,8 @@ pub struct GameWorld {
     pub(crate) agenda: agenda::Agenda,  // wakes of sleeping movers (`agenda/`)
     pub(crate) ride_refusals: formation::RideRefusals,
     pub(crate) route_guides: route_scheduler::RouteGuides, // `route_scheduler/fields.rs`
+    pub(crate) portal_answers: aoe_map::PortalAnswers,     // `aoe_map` `hierarchy/answers.rs`
+    pub(crate) restored_routes: BTreeMap<EntityId, u64>,   // due ticks (`route_scheduler.rs`)
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
@@ -218,7 +220,6 @@ pub struct GameWorld {
     /// No route budget in play (#978): each search takes its own slice. A
     /// test may hold the next fair pass to this much work.
     pub(crate) planning_budget: Option<u32>,
-    pub(crate) navigation_preparation_budget: Mutex<u32>,
     /// As `planning_budget`, for this tick's fast attempts (`Some(0)` skips).
     pub(crate) fast_route_budget: Option<u32>,
     pub(crate) navigation_cache: NavigationCache,
@@ -271,6 +272,8 @@ impl GameWorld {
             agenda: Default::default(),
             ride_refusals: Default::default(),
             route_guides: Default::default(),
+            portal_answers: Default::default(),
+            restored_routes: BTreeMap::new(),
             work_approach_clearance: None,
             melee_traffic_clearance: None,
             collisions: Default::default(),
@@ -280,7 +283,6 @@ impl GameWorld {
             formations: Default::default(),
             destinations: spacing::Destinations::default(),
             planning_budget: None,
-            navigation_preparation_budget: Mutex::new(crate::MAX_NAV_PREPARATIONS_PER_TICK),
             fast_route_budget: None,
             navigation_cache: NavigationCache::default(),
             regions: Mutex::new(std::array::from_fn(|_| None)),

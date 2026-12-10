@@ -14,8 +14,8 @@ pub use field::{WalkingField, walking_field};
 pub use ground_cache::RouteGroundCache;
 pub(crate) use hierarchy::PortalCache;
 pub use hierarchy::{
-    DEFAULT_HIERARCHY_EXPANSIONS, HierarchicalOutcome, hierarchical_route,
-    hierarchical_route_with_overlay, prepare_chunk_portals,
+    DEFAULT_HIERARCHY_EXPANSIONS, HierarchicalOutcome, PortalAnswers, hierarchical_route,
+    hierarchical_route_with_overlay,
 };
 pub use hierarchy::{NAVIGATION_FORMAT_VERSION, NavigationChunk, navigation_checksum};
 pub use hierarchy::{NavigationSnapshot, NavigationStorage};

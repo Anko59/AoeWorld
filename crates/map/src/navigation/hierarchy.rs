@@ -46,6 +46,9 @@ type Key = (i32, i32);
 
 mod cache;
 pub(crate) use cache::PortalCache;
+mod answers;
+pub use answers::PortalAnswers;
+use answers::Shared;
 
 /// An entrance seen from one chunk: `tile` is inside it, `cross` is the open
 /// tile on the other side of the border.
@@ -145,6 +148,9 @@ struct Ground<'a> {
     cancelled: &'a dyn Fn() -> bool,
     overlay: &'a ResourceOverlay,
     walk: RefCell<HashMap<TileCoord, Option<WalkCell>>>,
+    /// The chunks this view has looked up: a search reads a chunk at every
+    /// expansion, and its collision fingerprint is a hash.
+    portals: RefCell<HashMap<Key, Arc<ChunkPortals>>>,
 }
 
 impl<'a> Ground<'a> {
@@ -158,6 +164,7 @@ impl<'a> Ground<'a> {
             cancelled,
             overlay,
             walk: RefCell::default(),
+            portals: RefCell::default(),
         }
     }
 }
@@ -360,12 +367,21 @@ impl Ground<'_> {
     }
 
     fn portals(&self, key: Key) -> Result<Arc<ChunkPortals>> {
-        let stamp = self.overlay.navigation_key(key);
-        if stamp == ResourceOverlay::empty().navigation_key(key)
+        if let Some(found) = self.portals.borrow().get(&key) {
+            return Ok(Arc::clone(found));
+        }
+        let found = self.lookup_portals(key)?;
+        self.portals.borrow_mut().insert(key, Arc::clone(&found));
+        Ok(found)
+    }
+
+    fn lookup_portals(&self, key: Key) -> Result<Arc<ChunkPortals>> {
+        if self.overlay.navigation_unchanged(key)
             && let Some(graph) = self.generator.static_navigation_graph(key)
         {
             return Ok(graph);
         }
+        let stamp = self.overlay.navigation_key(key);
         if let Ok(mut cache) = self.generator.portal_cache().lock()
             && let Some(found) = cache.chunk(key, stamp)
         {
@@ -378,6 +394,13 @@ impl Ground<'_> {
             cache.grid = grid.map(|grid| (key, stamp, Box::new(grid)));
         }
         Ok(built)
+    }
+
+    /// The local land component of `tile`; `None` on closed ground.
+    fn component(&self, tile: TileCoord) -> Result<Option<answers::Component>> {
+        let key = chunk_of(tile);
+        let label = self.portals(key)?.label(grid::index(tile));
+        Ok((label != 0).then_some((key, label)))
     }
 
     fn ensure_costs(&self, key: Key, chunk: &ChunkPortals) -> Result<()> {
@@ -437,19 +460,6 @@ enum Node {
 }
 
 /// Plans `origin` to `destination` over chunk portals.
-/// Builds the portals of chunk `key` into the generator's portal cache, as a
-/// search preparing the chunk would. Pure in the chunk and its overlay stamp,
-/// so several chunks may be built on workers at once.
-pub fn prepare_chunk_portals(
-    generator: &MapChunkGenerator,
-    overlay: &ResourceOverlay,
-    key: (i32, i32),
-) -> Result<()> {
-    Ground::new(generator, overlay, &|| false)
-        .portals(key)
-        .map(drop)
-}
-
 pub fn hierarchical_route(
     generator: &MapChunkGenerator,
     origin: TileCoord,
@@ -475,7 +485,9 @@ pub fn hierarchical_route_with_overlay(
 ) -> Result<HierarchicalOutcome> {
     let mut search = incremental::Search::new(origin, destination, max_expansions);
     loop {
-        if let Some(outcome) = search.poll_overlay(generator, overlay, &mut 65_536, &|| false)? {
+        if let Some(outcome) =
+            search.poll_overlay(generator, overlay, &mut 65_536, None, &|| false)?
+        {
             return Ok(outcome);
         }
     }

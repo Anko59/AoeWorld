@@ -321,8 +321,22 @@ impl ResourceOverlay {
 
     pub(crate) fn navigation_key(&self, key: Key) -> [u8; 32] {
         let mut hash = blake3::Hasher::new();
-        // Portals read both sides of each border.
-        for (dx, dy) in [
+        for stamp in self.navigation_stamps(key) {
+            hash.update(&stamp);
+        }
+        *hash.finalize().as_bytes()
+    }
+
+    /// Whether `key` and its neighbours read as the empty overlay's: the
+    /// static graph answers it, with no `navigation_key` hash to compare.
+    pub(crate) fn navigation_unchanged(&self, key: Key) -> bool {
+        self.navigation_stamps(key).all(|stamp| stamp == [0; 32])
+    }
+
+    /// The stamps of `key` and its eight neighbours: portals read both
+    /// sides of each border.
+    fn navigation_stamps(&self, key: Key) -> impl Iterator<Item = [u8; 32]> + '_ {
+        [
             (0, 0),
             (0, -1),
             (-1, 0),
@@ -332,16 +346,14 @@ impl ResourceOverlay {
             (-1, 1),
             (1, -1),
             (1, 1),
-        ] {
-            hash.update(
-                &self
-                    .navigation_state
-                    .snapshot
-                    .chunk((key.0 + dx, key.1 + dy))
-                    .map_or([0; 32], |chunk| chunk.stamp),
-            );
-        }
-        *hash.finalize().as_bytes()
+        ]
+        .into_iter()
+        .map(move |(dx, dy)| {
+            self.navigation_state
+                .snapshot
+                .chunk((key.0 + dx, key.1 + dy))
+                .map_or([0; 32], |chunk| chunk.stamp)
+        })
     }
 
     pub(crate) fn rebuild_navigation(&mut self) {

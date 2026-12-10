@@ -11,9 +11,11 @@ use aoe_core::{EntityId, PlayerId};
 use aoe_map::RoutePlanner;
 use std::collections::BTreeMap;
 
-/// Reference ticks a search refused for chunk allowance, with no work done,
-/// rests before it is polled again (`batch.rs`).
-const ROUTE_BACKOFF_TICKS: u64 = 8;
+/// Reference ticks over which a restore's waiting routes are asked: in one
+/// tick, asia14's ~5,850 restored carriers cost 150-190 G instructions.
+const RESTORED_ROUTE_SPREAD_TICKS: u64 = 60;
+/// Reference ticks a shared portal route is kept for later orders.
+const PORTAL_ANSWER_TICKS: u64 = 300;
 
 mod accounting;
 mod attribution;
@@ -154,6 +156,22 @@ impl GameWorld {
         }
     }
 
+    /// Spreads the routes a restore asked for over the next
+    /// `RESTORED_ROUTE_SPREAD_TICKS`, each unit on its own phase, as offices
+    /// keep a cadence: a loaded save costs no storm of searches. The units
+    /// wait where they stand; one due this tick is served at once.
+    pub(crate) fn stagger_restored_routes(&mut self) {
+        let spread = self.config.ticks(RESTORED_ROUTE_SPREAD_TICKS).max(1);
+        let now = self.tick.0;
+        self.restored_routes = self
+            .units
+            .iter()
+            .filter(|unit| unit.order.is_some() && unit.state.planning && unit.route.is_empty())
+            .map(|unit| (unit.state.id, now + u64::from(unit.state.id.0) % spread))
+            .filter(|&(_, due)| due > now)
+            .collect();
+    }
+
     /// Spends `budget` on the units that wait for a route, before anything
     /// moves this tick: a route found here is walked in the same tick.
     /// Returns the budget left over.
@@ -165,16 +183,19 @@ impl GameWorld {
         // sustained near demand must never consume another player's far share.
         let mut waiting = BTreeMap::<PlayerId, Vec<EntityId>>::new();
         let mut expired = Vec::new();
-        // A resting search sits out (`RoutePlanner::rest`), except each
-        // player's longest waiter: waiting units are served longest wait
-        // first, and a rest must not take that turn from it.
-        let mut oldest_resting = BTreeMap::<PlayerId, (u64, EntityId)>::new();
+        let now = self.tick.0;
+        self.restored_routes.retain(|_, due| *due > now);
+        let keep = self.config.ticks(PORTAL_ANSWER_TICKS);
+        self.portal_answers.forget_before(now.saturating_sub(keep));
         for id in self.active_movers.union(&self.formations.waiting) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
             let unit = &self.units[index];
-            if unit.order.is_none() || self.villager_route_stops(index) {
+            if unit.order.is_none()
+                || self.villager_route_stops(index)
+                || self.restored_routes.contains_key(&id)
+            {
                 continue;
             }
             if unit.state.planning
@@ -186,28 +207,9 @@ impl GameWorld {
             {
                 if self.route_wait_expired(index) {
                     expired.push(id);
-                } else if unit
-                    .planner
-                    .as_deref()
-                    .is_some_and(|planner| planner.rests_at(self.tick.0))
-                {
-                    let key = (unit.planning_since, id);
-                    let oldest = oldest_resting.entry(unit.state.player).or_insert(key);
-                    *oldest = (*oldest).min(key);
                 } else {
                     waiting.entry(unit.state.player).or_default().push(id);
                 }
-            }
-        }
-        for (player, (since, id)) in oldest_resting {
-            let ids = waiting.entry(player).or_default();
-            let older_waits = ids.iter().any(|other| {
-                self.lookup
-                    .get(other)
-                    .is_some_and(|&index| self.units[index].planning_since <= since)
-            });
-            if !older_waits {
-                ids.push(id);
             }
         }
         self.expire_route_waits(&expired, changed);

@@ -162,6 +162,7 @@ pub fn scheduler_json(stats: &RouteSchedulerStats, tick: u64) -> Value {
             .collect::<serde_json::Map<String, Value>>(),
         "attribution": attribution_json(&m.attribution),
         "regions": regions_json(&stats.regions),
+        "portal_answers": {"answered": stats.portal_answers.0, "shared": stats.portal_answers.1},
     })
 }
 

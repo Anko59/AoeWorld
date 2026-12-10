@@ -260,16 +260,13 @@ impl GameWorld {
         checkpoint("movement scheduling", &hash);
         hash.update(&(self.active_planner_count as u64).to_le_bytes());
         hash.update(&(self.active_route_searches as u64).to_le_bytes());
+        for (id, due) in &self.restored_routes {
+            hash.update(&id.0.to_le_bytes());
+            hash.update(&due.to_le_bytes());
+        }
         hash.update(&self.planning_budget.unwrap_or(u32::MAX).to_le_bytes());
         hash.update(&self.local_refinement_left.to_le_bytes());
         checkpoint("route scheduling", &hash);
-        hash.update(
-            &self
-                .navigation_preparation_budget
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .to_le_bytes(),
-        );
         hash.update(&self.fast_route_budget.unwrap_or(u32::MAX).to_le_bytes());
         checkpoint("navigation allowance", &hash);
         self.terrain.update_mutable_state_hash(&mut hash);

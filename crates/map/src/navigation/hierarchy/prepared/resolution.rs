@@ -157,17 +157,6 @@ impl Resolution {
         limits: Option<(u32, usize)>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<ResolutionOutcome>> {
-        self.poll_budgeted(generator, remaining, limits, cancelled, &|_| true)
-    }
-
-    pub(crate) fn poll_budgeted(
-        &mut self,
-        generator: &MapChunkGenerator,
-        remaining: &mut u32,
-        limits: Option<(u32, usize)>,
-        cancelled: &dyn Fn() -> bool,
-        prepare: &dyn Fn(Option<(i32, i32)>) -> bool,
-    ) -> Result<Option<ResolutionOutcome>> {
         let _span = generator.measure_navigation(crate::NavigationPhase::Components);
         loop {
             if cancelled() {
@@ -203,10 +192,6 @@ impl Resolution {
             self.work += u64::from(take);
             *remaining -= take;
             if self.credit < self.stage_work {
-                return Ok(None);
-            }
-            let next = self.next_key();
-            if next.is_some_and(|key| !self.chunks.contains(&key)) && !prepare(next) {
                 return Ok(None);
             }
             self.credit = 0;

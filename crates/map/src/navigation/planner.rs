@@ -93,9 +93,6 @@ pub struct RoutePlanner {
     route_position: TileCoord,
     peak_retained_entries: usize,
     terminal: Option<Terminal>,
-    /// The tick before which the caller does not poll this search again
-    /// (`rest`): it was refused chunk allowance and did no work.
-    rest_until: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -165,7 +162,6 @@ impl RoutePlanner {
             route_position: origin,
             peak_retained_entries: 0,
             terminal: None,
-            rest_until: 0,
         }
     }
 
@@ -348,16 +344,6 @@ impl RoutePlanner {
         self.reconstruction = None;
         self.leg_work = 0;
         self.leg_best = None;
-    }
-
-    /// The caller leaves this search alone until `tick`.
-    pub fn rest(&mut self, tick: u64) {
-        self.rest_until = tick;
-    }
-
-    /// Whether the search rests at `tick` (`rest`).
-    pub fn rests_at(&self, tick: u64) -> bool {
-        self.rest_until > tick
     }
 
     pub fn has_route_continuation(&self) -> bool {

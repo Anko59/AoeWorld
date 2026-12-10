@@ -116,18 +116,8 @@ impl Search {
         generator: &MapChunkGenerator,
         overlay: &ResourceOverlay,
         remaining: &mut u32,
+        shared: Shared<'_>,
         cancelled: &dyn Fn() -> bool,
-    ) -> Result<Option<HierarchicalOutcome>> {
-        self.poll_budgeted(generator, overlay, remaining, cancelled, &|_| true)
-    }
-
-    pub(crate) fn poll_budgeted(
-        &mut self,
-        generator: &MapChunkGenerator,
-        overlay: &ResourceOverlay,
-        remaining: &mut u32,
-        cancelled: &dyn Fn() -> bool,
-        prepare: &dyn Fn(Option<(i32, i32)>) -> bool,
     ) -> Result<Option<HierarchicalOutcome>> {
         let _span = generator.measure_navigation(crate::NavigationPhase::Hierarchy);
         if !self.atlas_checked {
@@ -175,11 +165,6 @@ impl Search {
             if self.credit < self.stage_work {
                 return Ok(None);
             }
-            // Reserve when executing, so credits completed on earlier ticks
-            // cannot all turn into cold chunk builds on the same tick.
-            if (self.preparing.is_some() || self.phase < 2) && !prepare(self.preparing) {
-                return Ok(None);
-            }
             self.credit = 0;
             if let Some(key) = self.preparing.take() {
                 ground.portals(key)?;
@@ -187,7 +172,7 @@ impl Search {
                 self.peak_entries = self.retained_entries();
                 continue;
             }
-            let outcome = self.step(&ground)?;
+            let outcome = self.step(&ground, shared)?;
             self.peak_entries = self.retained_entries();
             if outcome.is_some() {
                 return Ok(outcome);
@@ -195,11 +180,30 @@ impl Search {
         }
     }
 
-    fn step(&mut self, ground: &Ground<'_>) -> Result<Option<HierarchicalOutcome>> {
+    fn step(
+        &mut self,
+        ground: &Ground<'_>,
+        shared: Shared<'_>,
+    ) -> Result<Option<HierarchicalOutcome>> {
         let (start_key, goal_key) = (chunk_of(self.origin), chunk_of(self.destination));
         if self.phase == 0 {
             if !ground.is_open(self.origin)? || !ground.is_open(self.destination)? {
                 return Ok(Some(HierarchicalOutcome::Invalid));
+            }
+            if let Some((answers, tick)) = shared
+                && let Some(refused) = answers.refused(self.endpoints(), tick, ground.overlay)
+            {
+                return Ok(Some(refused));
+            }
+            if let Some((answers, tick)) = shared
+                && start_key != goal_key
+                && let (Some(origin), Some(goal)) = (
+                    ground.component(self.origin)?,
+                    ground.component(self.destination)?,
+                )
+                && let Some((waypoints, cost)) = answers.find(origin, goal, tick, ground.overlay)
+            {
+                return Ok(Some(HierarchicalOutcome::Path { waypoints, cost }));
             }
             self.start_costs = ground.local_costs(start_key, self.origin)?;
             self.phase = 1;
@@ -219,6 +223,7 @@ impl Search {
             return Ok(None);
         }
         let Some((_, inverse_cost, node)) = self.heap.pop_first() else {
+            self.refuse(ground, shared, false);
             return Ok(Some(HierarchicalOutcome::Unreachable));
         };
         let cost = u64::MAX - inverse_cost;
@@ -235,10 +240,14 @@ impl Search {
                 at = before;
             }
             waypoints.reverse();
+            if let Some((answers, tick)) = shared {
+                self.share(ground, answers, tick, &waypoints, cost)?;
+            }
             return Ok(Some(HierarchicalOutcome::Path { waypoints, cost }));
         }
         self.expansions += 1;
         if self.expansions > self.max_expansions || self.retained_entries() > 65_536 {
+            self.refuse(ground, shared, true);
             return Ok(Some(HierarchicalOutcome::Bounded));
         }
         let mut edges = Vec::new();
@@ -351,6 +360,67 @@ impl Search {
             hash.update(&inverse.to_le_bytes());
             hash_node(hash, *node);
         }
+    }
+}
+
+impl Search {
+    /// Keeps an ended search with the chunks it read: its own and its goal's.
+    fn refuse(&self, ground: &Ground<'_>, shared: Shared<'_>, bounded: bool) {
+        let Some((answers, tick)) = shared else {
+            return;
+        };
+        let mut read = self.chunks.clone();
+        read.extend([chunk_of(self.origin), chunk_of(self.destination)]);
+        let chunks = read
+            .into_iter()
+            .map(|key| (key, answers::witness(ground.overlay, key)))
+            .collect();
+        answers.refuse(tick, self.endpoints(), bounded, chunks);
+    }
+
+    fn endpoints(&self) -> (TileCoord, TileCoord, u32) {
+        (self.origin, self.destination, self.max_expansions)
+    }
+
+    /// Keeps a found route for later orders to the same destination.
+    fn share(
+        &self,
+        ground: &Ground<'_>,
+        answers: &PortalAnswers,
+        tick: u64,
+        waypoints: &[TileCoord],
+        cost: u64,
+    ) -> Result<()> {
+        let (Some(origin), Some(goal)) = (
+            ground.component(self.origin)?,
+            ground.component(self.destination)?,
+        ) else {
+            return Ok(());
+        };
+        let mut components = Vec::with_capacity(waypoints.len());
+        let mut chunks: Vec<(Key, [u8; 32])> = Vec::new();
+        for &tile in waypoints {
+            let Some(component) = ground.component(tile)? else {
+                return Ok(());
+            };
+            components.push(component);
+            if chunks.last().is_none_or(|(key, _)| *key != component.0) {
+                chunks.push((component.0, answers::witness(ground.overlay, component.0)));
+            }
+        }
+        if chunks.is_empty() {
+            return Ok(());
+        }
+        answers.remember(
+            tick,
+            origin,
+            goal,
+            waypoints.to_vec(),
+            components,
+            chunks,
+            cost,
+        );
+        Ok(())
     }
 }
 

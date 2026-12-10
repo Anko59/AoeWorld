@@ -198,15 +198,12 @@ impl GameWorld {
         let Terrain::Map { generator, overlay } = &self.terrain else {
             return None;
         };
-        let allowance = std::sync::Mutex::new(0);
         Some(move |from: TileCoord, offset: (i32, i32)| {
-            let terrain = preparation::LimitedMap {
+            let terrain = preparation::PlayerMap {
                 generator,
-                allowance: &allowance,
-                denied: None,
-                wanted: None,
                 world: self,
                 player,
+                shared: true,
             };
             aoe_map::route_neighbor_clear(&terrain, overlay, from, offset, &|| false)
                 .unwrap_or(false)
@@ -229,13 +226,11 @@ impl GameWorld {
         }
         match &self.terrain {
             Terrain::Map { generator, overlay } => aoe_map::RouteOriginPocket::build(
-                &preparation::LimitedMap {
+                &preparation::PlayerMap {
                     generator,
-                    allowance: &self.navigation_preparation_budget,
-                    denied: None,
-                    wanted: None,
                     world: self,
                     player,
+                    shared: true,
                 },
                 overlay,
                 origin,
@@ -263,49 +258,6 @@ impl GameWorld {
         player: aoe_core::PlayerId,
     ) -> RoutePlannerPoll {
         let _measurement = self.measure_planning();
-        self.poll_route_planner_limited(
-            planner,
-            budget,
-            cancelled,
-            kind,
-            player,
-            &self.navigation_preparation_budget,
-            None,
-            None,
-        )
-    }
-
-    /// Builds the portals of `chunks` on workers (`aoe_map::prepare_chunk_portals`),
-    /// so a later poll that prepares one finds it cached. A chunk's portals
-    /// depend only on it: the order of building changes no route.
-    pub(crate) fn prebuild_navigation_chunks(
-        &self,
-        chunks: &std::collections::BTreeSet<(i32, i32)>,
-    ) {
-        let Terrain::Map { generator, overlay } = &self.terrain else {
-            return;
-        };
-        let mut keys: Vec<_> = chunks.iter().copied().collect();
-        crate::game_world::parallel::par_each_mut(&mut keys, |key| {
-            let _ = aoe_map::prepare_chunk_portals(generator, overlay, *key);
-        });
-    }
-
-    /// A poll that prepares cold chunks only from `preparations`, and marks
-    /// `denied` when it wanted one more: a batch of polls on workers gives
-    /// each one its own, so no poll sees another's preparation.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn poll_route_planner_limited(
-        &self,
-        planner: &mut RoutePlanner,
-        budget: u32,
-        cancelled: &dyn Fn() -> bool,
-        kind: crate::UnitKind,
-        player: aoe_core::PlayerId,
-        preparations: &std::sync::Mutex<u32>,
-        denied: Option<&std::sync::atomic::AtomicBool>,
-        wanted: Option<&std::sync::Mutex<std::collections::BTreeSet<(i32, i32)>>>,
-    ) -> RoutePlannerPoll {
         if kind.is_naval() {
             return planner.poll(
                 &super::fishing::navigation::NavalNavigation::new(self),
@@ -316,13 +268,11 @@ impl GameWorld {
         }
         match &self.terrain {
             Terrain::Map { generator, overlay } => planner.poll(
-                &preparation::LimitedMap {
+                &preparation::PlayerMap {
                     generator,
-                    allowance: preparations,
-                    denied,
-                    wanted,
                     world: self,
                     player,
+                    shared: true,
                 },
                 overlay,
                 budget,
@@ -341,41 +291,34 @@ impl GameWorld {
         }
     }
 
-    /// Planning ahead that prepares cold chunks only from `preparations`, as
-    /// `poll_route_planner_limited` polls.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn plan_world_route_ahead_limited(
+    /// Plans the leg after the one being walked with `budget` work.
+    pub(crate) fn plan_world_route_ahead(
         &self,
         planner: &mut RoutePlanner,
         budget: u32,
-        cancelled: &dyn Fn() -> bool,
         kind: crate::UnitKind,
         player: aoe_core::PlayerId,
-        preparations: &std::sync::Mutex<u32>,
-        denied: Option<&std::sync::atomic::AtomicBool>,
     ) {
         if kind.is_naval() {
             planner.plan_ahead(
                 &super::fishing::navigation::NavalNavigation::new(self),
                 ResourceOverlay::empty(),
                 budget,
-                cancelled,
+                &|| false,
             );
             return;
         }
         match &self.terrain {
             Terrain::Map { generator, overlay } => planner.plan_ahead(
-                &preparation::LimitedMap {
+                &preparation::PlayerMap {
                     generator,
-                    allowance: preparations,
-                    denied,
-                    wanted: None,
                     world: self,
                     player,
+                    shared: true,
                 },
                 overlay,
                 budget,
-                cancelled,
+                &|| false,
             ),
             Terrain::Uniform(_) => planner.plan_ahead(
                 &UniformNavigation {
@@ -385,12 +328,12 @@ impl GameWorld {
                 },
                 ResourceOverlay::empty(),
                 budget,
-                cancelled,
+                &|| false,
             ),
         }
     }
-    /// Polls `planner` with `budget` work. Spends no tick budget, preparation
-    /// allowance or counter, so a probe never changes the simulation.
+    /// Polls `planner` with `budget` work. Spends no tick budget or counter,
+    /// so a probe never changes the simulation.
     pub fn probe_route_poll(
         &self,
         planner: &mut RoutePlanner,
@@ -401,15 +344,12 @@ impl GameWorld {
         if let Terrain::Map { generator, overlay } = &self.terrain
             && !kind.is_naval()
         {
-            let allowance = std::sync::Mutex::new(u32::MAX);
             planner.poll(
-                &preparation::LimitedMap {
+                &preparation::PlayerMap {
                     generator,
-                    allowance: &allowance,
-                    denied: None,
-                    wanted: None,
                     world: self,
                     player,
+                    shared: false,
                 },
                 overlay,
                 budget,

@@ -64,13 +64,10 @@ fn a_portal_search_pins_the_same_ground_before_or_after_another_search_refreshes
     let run = || {
         let mut search = incremental::Search::new(origin, goal, 64);
         let mut remaining = 20_000;
-        assert_eq!(
-            search.poll_budgeted(&generator, &ground, &mut remaining, &|| false, &|_| false),
-            Ok(None)
-        );
+        let outcome = search.poll_overlay(&generator, &ground, &mut remaining, None, &|| false);
         let mut hash = blake3::Hasher::new();
         search.update_hash(&mut hash);
-        (hash.finalize(), remaining)
+        (outcome, hash.finalize(), remaining)
     };
 
     let first = run();
@@ -87,7 +84,7 @@ fn a_suspended_portal_search_uses_its_pinned_ground_for_endpoint_attachments() {
     let goal = TileCoord::new(96, 31);
     let mut search = incremental::Search::new(origin, goal, 64);
     assert_eq!(
-        search.poll_overlay(&generator, &ground, &mut 1, &|| false),
+        search.poll_overlay(&generator, &ground, &mut 1, None, &|| false),
         Ok(None)
     );
     let mut changed = ground.clone();
@@ -99,7 +96,7 @@ fn a_suspended_portal_search_uses_its_pinned_ground_for_endpoint_attachments() {
     let result = (0..8)
         .find_map(|_| {
             search
-                .poll_overlay(&generator, &changed, &mut 65_536, &|| false)
+                .poll_overlay(&generator, &changed, &mut 65_536, None, &|| false)
                 .unwrap()
         })
         .expect("the small route finishes");
@@ -262,27 +259,4 @@ fn portal_costs_reuse_the_built_grid_only_for_the_same_snapshot() {
     ground.ensure_costs(key, &built).unwrap();
     assert!(!slot(&generator), "the matching cost matrix consumed it");
     assert_eq!(built.costs.get(), fresh.costs.get());
-}
-
-#[test]
-fn a_chunk_built_ahead_is_the_one_a_search_would_build() {
-    let mut overlay = ResourceOverlay::default();
-    // A changed chunk: the static graph does not answer it, the cache does.
-    overlay
-        .add_footprint(aoe_core::TileRect::from_xywh(104, 102, 2, 16))
-        .unwrap();
-    let key = (3, 3);
-    let generator = flat_terrain_with_water_wall(256, -1, -1);
-    prepare_chunk_portals(&generator, &overlay, key).unwrap();
-    let ahead = generator
-        .portal_cache()
-        .lock()
-        .unwrap()
-        .chunk(key, overlay.navigation_key(key))
-        .expect("the chunk is cached");
-    let fresh = flat_terrain_with_water_wall(256, -1, -1);
-    let built = Ground::new(&fresh, &overlay, &|| false)
-        .portals(key)
-        .unwrap();
-    assert_eq!(ahead.portals, built.portals);
 }
