@@ -110,3 +110,102 @@ fn a_final_slot_in_a_wood_is_taken_beside_it() {
         "a final slot in the wood refused arrival"
     );
 }
+
+#[test]
+fn a_member_beyond_a_turns_reach_lands_partway_and_the_group_rides_on() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    let mut ids = (0..12)
+        .map(|n| {
+            w.spawn_kind(
+                PlayerId(0),
+                UnitKind::Militia,
+                center(30 + n % 4, 50 + n / 4),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    // One member starts far off its file: no turn's walk reaches its slot.
+    let far = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, center(32, 80))
+        .unwrap();
+    ids.push(far);
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(200, 52),
+        false,
+        false,
+    )
+    .unwrap();
+    let start = w.unit(far).unwrap().position;
+    let moving = |w: &GameWorld| ids.iter().filter(|&&id| w.unit(id).unwrap().moving).count();
+    for tick in 0..5000 {
+        w.advance_movement();
+        w.refill_route_budgets();
+        if tick > 100 && moving(&w) == 0 {
+            break;
+        }
+    }
+    assert_eq!(moving(&w), 0, "the march did not end");
+    assert_eq!(
+        refused(&w),
+        0,
+        "a placement beyond a turn's reach was refused"
+    );
+    let end = w.unit(far).unwrap().position;
+    assert!(
+        (end.y - center(0, 52).y).abs() < 6 * 1024 && end.x > start.x + 100 * 1024,
+        "the far member did not join its group: {start:?} -> {end:?}"
+    );
+}
+
+#[test]
+fn a_rider_walled_off_from_its_slot_re_forms_with_its_group() {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    let mut ids = (0..12)
+        .map(|n| {
+            w.spawn_kind(
+                PlayerId(0),
+                UnitKind::Militia,
+                center(40 + n % 4, 50 + n / 4),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    // A wall of wood between one member and the march: no straight walk
+    // leaves where it stands, a way round its end does.
+    let walled = w
+        .spawn_kind(PlayerId(0), UnitKind::Militia, center(33, 52))
+        .unwrap();
+    ids.push(walled);
+    wood(&mut w, 35..37, 40..66);
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        center(220, 52),
+        false,
+        false,
+    )
+    .unwrap();
+    // While the group is still on its way, the walled member must have left
+    // its side of the wall.
+    for _ in 0..5000 {
+        w.advance_movement();
+        w.refill_route_budgets();
+        let front = ids.iter().map(|&id| w.unit(id).unwrap().position.x).max();
+        if front.unwrap() > center(160, 0).x {
+            break;
+        }
+    }
+    let at = w.unit(walled).unwrap().position;
+    assert!(
+        at.x > center(37, 0).x,
+        "the walled member waited behind the wall: {at:?}"
+    );
+}
