@@ -7,6 +7,7 @@ use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 mod contact;
 mod doze;
 mod group_ride;
+mod landing;
 mod parking;
 mod ride;
 mod speed;

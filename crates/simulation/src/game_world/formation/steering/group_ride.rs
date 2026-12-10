@@ -148,8 +148,6 @@ impl GameWorld {
             Err(Refusal::ProbeStill)
         } else if self.units[carrier].state.planning {
             Err(Refusal::RouteWait)
-        } else if group.breach.is_some() {
-            Err(Refusal::Breach)
         } else if self.tick.0 < group.rides_from {
             Err(Refusal::Refused)
         } else {
@@ -163,6 +161,11 @@ impl GameWorld {
                 } else {
                     near_end && group.path.points.last() == Some(&group.destination)
                 };
+            // A march to a breach rides like any other; its last stretch
+            // steers, so its members meet the wall awake.
+            if group.breach.is_some() && (near_end || done) {
+                return Err(Refusal::Breach);
+            }
             // A finished route arrives so too, unless it stopped short.
             if done && !arrive {
                 return Err(Refusal::RouteDone);
@@ -302,7 +305,7 @@ impl GameWorld {
             // A member whose slot lies in a wood or across one waits where it
             // stands and catches up on the next turn (`reach`); one left
             // further behind ends the ride, and the group steers round.
-            let (to, progress, cursor) = match self.ride_landing(unit, slot) {
+            let (to, progress, cursor) = match self.ride_landing(unit, slot, reach) {
                 Ok(()) => (slot, progress, cursor),
                 Err(_) if group.progress + i64::from(offset.y) - member.progress <= reach => {
                     (unit.position, member.progress, member.cursor)
@@ -317,15 +320,20 @@ impl GameWorld {
         Ok(moves)
     }
 
-    /// Whether a member at `unit` may be set on `to`: its body fits there,
-    /// and nothing but open ground lies between.
-    fn ride_landing(&self, unit: crate::GameUnit, to: WorldPosition) -> Result<(), Refusal> {
-        if !self.body_position_clear(unit.kind, to) {
+    /// Whether a member at `unit` may be set on `to`: no further than it
+    /// can walk in a turn (`reach`), its body fits there, and nothing but
+    /// open ground lies between.
+    fn ride_landing(
+        &self,
+        unit: crate::GameUnit,
+        to: WorldPosition,
+        reach: i64,
+    ) -> Result<(), Refusal> {
+        if path::distance(unit.position, to) > reach {
+            Err(Refusal::Segment)
+        } else if !self.body_position_clear(unit.kind, to) {
             Err(Refusal::Terrain)
-        } else if !matches!(
-            self.unit_position_step_clear(unit.kind, unit.position, to),
-            Ok(true)
-        ) {
+        } else if !self.ride_segment_clear(unit.kind, unit.position, to) {
             Err(Refusal::Segment)
         } else if !self.building_step_clear(unit.position.tile_floor(), to.tile_floor()) {
             Err(Refusal::Building)
@@ -391,9 +399,7 @@ impl GameWorld {
                 return false;
             };
             let kind = self.units[index].state.kind;
-            let goal = member.goal;
-            include_tile(&mut landing, self.units[index].state.position.tile_floor());
-            include_tile(&mut landing, goal.tile_floor());
+            let mut goal = member.goal;
             let reason = if self.near_deck(goal) {
                 Some(Refusal::Deck)
             } else if !self.body_position_clear(kind, goal) {
@@ -403,10 +409,24 @@ impl GameWorld {
             } else {
                 None
             };
-            if let Some(reason) = reason {
-                self.ride_refusals[reason as usize] += 1;
-                return false;
+            // A final slot in a wood or a building: the member stands beside
+            // it (`landing`), as steering would leave it after a long stall.
+            let taken = moves.iter().map(|&(_, _, to)| to);
+            match reason {
+                Some(Refusal::Terrain | Refusal::Building)
+                    if let Some(beside) =
+                        self.beside_final_slot(kind, goal, group.destination, taken.clone()) =>
+                {
+                    goal = beside;
+                }
+                Some(reason) => {
+                    self.ride_refusals[reason as usize] += 1;
+                    return false;
+                }
+                None => {}
             }
+            include_tile(&mut landing, self.units[index].state.position.tile_floor());
+            include_tile(&mut landing, goal.tile_floor());
             moves.push((at, index, goal));
         }
         // Never land among enemies at the final slots: steer there and fight.
