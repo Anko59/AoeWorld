@@ -86,6 +86,33 @@ pub(crate) fn test_attributes(text: &str) -> Vec<(usize, usize)> {
     source_regions(text, false)
 }
 
+/// Lines holding only a `#[cfg(test)]` attribute as the first attribute of an item that is
+/// neither a module nor a test: deleting such a line makes test-only code production code,
+/// which is the implementer's change to make.
+pub(crate) fn promotions(text: &str) -> Vec<usize> {
+    let lines: Vec<&str> = text.lines().collect();
+    let attributes = test_attributes(text);
+    test_regions(text)
+        .into_iter()
+        .filter_map(|(start, end)| {
+            let line = lines.get(start.checked_sub(1)?)?;
+            if line.replace(' ', "") != "#[cfg(test)]" {
+                return None;
+            }
+            if attributes.iter().any(|(a, b)| *a <= end && *b >= start) {
+                return None;
+            }
+            let item = lines
+                .get(start..end)?
+                .iter()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty() && !l.starts_with("#[") && !l.starts_with("//"))?;
+            let module = item.split_whitespace().take(3).any(|word| word == "mod");
+            (!module).then_some(start)
+        })
+        .collect()
+}
+
 /// Changed non-blank lines of one file in a `-U0` patch, by side.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {

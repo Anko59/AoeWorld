@@ -265,12 +265,52 @@ fn validate_inline(root: &Path, head: &str, paths: &[String]) -> git::Result<()>
                     .iter()
                     .any(|line| regions.iter().any(|(a, b)| (a..=b).contains(&line)))
             };
-            if touches(&changes.old, &before) || touches(&changes.new, after) {
+            // Deleting the `#[cfg(test)]` line of a non-test item, and nothing else of it,
+            // promotes it to production code.
+            let promoted = inline::promotions(&before);
+            let outer = {
+                let mut regions = inline::test_regions(&before);
+                regions.extend(inline::test_attributes(&before));
+                regions
+            };
+            let old: Vec<usize> = changes
+                .old
+                .iter()
+                .copied()
+                .filter(|line| {
+                    !promoted.contains(line)
+                        || outer
+                            .iter()
+                            .any(|(a, b)| a != line && (a..=b).contains(&line))
+                })
+                .collect();
+            if touches(&old, &before) || touches(&changes.new, after) {
                 return Err(path.clone());
             }
         }
     }
     Ok(())
+}
+
+/// Whether the branch ends in a duel's tests commit (trailer `Harness-Phase: tests`) with a
+/// clean working tree: the rerun resumes at the implementer.
+pub(crate) fn pending_tests(root: &Path) -> git::Result<bool> {
+    let phase = git::git(
+        root,
+        &[
+            "log",
+            "-1",
+            "--format=%(trailers:key=Harness-Phase,valueonly)",
+        ],
+    )?;
+    if phase.trim() != "tests" {
+        return Ok(false);
+    }
+    Ok(
+        git::git(root, &["status", "--porcelain", "--untracked-files=normal"])?
+            .trim()
+            .is_empty(),
+    )
 }
 
 pub(crate) fn restore(root: &Path, head: &str) -> git::Result<()> {

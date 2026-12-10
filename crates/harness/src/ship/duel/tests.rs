@@ -235,3 +235,35 @@ fn a_planned_task_duels_one_round_unless_asked_for_more() {
     assert!(!more.no_trim);
     assert!(config(&[("DUEL_RUNTIME", "pi"), ("DUEL_TRIM", "0")]).no_trim);
 }
+
+#[test]
+fn a_branch_ending_in_a_clean_tests_commit_resumes_at_the_implementer() {
+    use crate::ship::tests::{fixture, run};
+    let (_temp, root) = fixture("true");
+    assert!(!tree::pending_tests(&root).unwrap(), "no tests commit yet");
+    std::fs::create_dir_all(root.join("crates/x/tests")).unwrap();
+    std::fs::write(root.join("crates/x/tests/t.rs"), "#[test]\nfn t() {}\n").unwrap();
+    run(&root, &["add", "-A"]);
+    run(
+        &root,
+        &["commit", "-qm", "duel: tests\n\nHarness-Phase: tests"],
+    );
+    assert!(tree::pending_tests(&root).unwrap());
+    std::fs::write(root.join("crates/x/tests/t.rs"), "changed\n").unwrap();
+    assert!(
+        !tree::pending_tests(&root).unwrap(),
+        "uncommitted changes are a kept round's business, not a resume"
+    );
+    run(&root, &["checkout", "--", "crates/x/tests/t.rs"]);
+    std::fs::write(root.join("crates/x/src.rs"), "pub fn f() {}\n").unwrap();
+    run(&root, &["add", "-A"]);
+    run(
+        &root,
+        &[
+            "commit",
+            "-qm",
+            "duel: impl\n\nHarness-Phase: implementation",
+        ],
+    );
+    assert!(!tree::pending_tests(&root).unwrap(), "implemented already");
+}

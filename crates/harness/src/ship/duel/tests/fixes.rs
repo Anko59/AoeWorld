@@ -442,3 +442,40 @@ fn a_successful_run_keeps_the_reports_own_parse_error() {
     let read = focus::browser_results(&path).unwrap_err();
     assert_eq!(focus::missing_report(&path, Ok(()), read.clone()), read);
 }
+
+#[test]
+fn implementer_may_promote_a_test_only_item_by_deleting_its_cfg_test_line_only() {
+    use super::tree;
+    use crate::ship::{
+        git,
+        tests::{fixture, run},
+    };
+    let original = "pub fn f() {}\n#[cfg(test)]\npub(crate) fn due() -> u8 {\n    1\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n";
+    for (after, allowed) in [
+        (
+            original.replacen("#[cfg(test)]\npub(crate)", "pub(crate)", 1),
+            true,
+        ),
+        (
+            original
+                .replacen("#[cfg(test)]\npub(crate)", "pub(crate)", 1)
+                .replace("    1\n", "    2\n"),
+            false,
+        ),
+        (
+            original.replace("#[cfg(test)]\nmod tests", "mod tests"),
+            false,
+        ),
+    ] {
+        let (_temp, root) = fixture("true");
+        fs::create_dir_all(root.join("crates/x/src")).unwrap();
+        let path = root.join("crates/x/src/lib.rs");
+        fs::write(&path, original).unwrap();
+        run(&root, &["add", "crates/x/src/lib.rs"]);
+        run(&root, &["commit", "-qm", "promotion fixture"]);
+        let head = git::git(&root, &["rev-parse", "HEAD"]).unwrap();
+        fs::write(&path, &after).unwrap();
+        let result = tree::validate(&root, false, &head, "feature");
+        assert_eq!(result.is_ok(), allowed, "{after}: {result:?}");
+    }
+}
