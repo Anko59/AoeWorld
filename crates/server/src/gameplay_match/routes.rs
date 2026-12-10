@@ -163,6 +163,7 @@ pub fn scheduler_json(stats: &RouteSchedulerStats, tick: u64) -> Value {
         "attribution": attribution_json(&m.attribution),
         "regions": regions_json(&stats.regions),
         "portal_answers": {"answered": stats.portal_answers.0, "shared": stats.portal_answers.1},
+        "shared_legs": {"answered": stats.shared_legs.0, "kept": stats.shared_legs.1},
     })
 }
 

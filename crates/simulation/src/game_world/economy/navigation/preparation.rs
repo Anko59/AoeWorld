@@ -20,6 +20,13 @@ impl RouteTerrain for PlayerMap<'_> {
         self.shared
             .then_some((&self.world.portal_answers, self.world.tick.0))
     }
+    fn shared_legs(&self) -> Option<(&aoe_map::PortalAnswers, u64, u32)> {
+        self.shared.then_some((
+            &self.world.portal_answers,
+            self.world.tick.0,
+            u32::from(self.player.0),
+        ))
+    }
     fn route_neighbor_known(
         &self,
         overlay: &ResourceOverlay,

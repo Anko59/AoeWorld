@@ -144,13 +144,14 @@ impl RoutePlanner {
     }
 
     /// Joins the finished leg to the planned route and drops its frontier.
-    fn complete_reconstruction(&mut self, map_guidance: bool) -> Result<(), Terminal> {
+    pub(super) fn complete_reconstruction(&mut self, map_guidance: bool) -> Result<(), Terminal> {
         let Some(reconstruction) = self.reconstruction.take() else {
             return Err(Terminal::Unreachable);
         };
         let Some(leg_end) = reconstruction.reverse_tiles.first().copied() else {
             return Err(Terminal::Unreachable);
         };
+        self.found_shared_leg(leg_end, &reconstruction);
         let mut directions = self.route_directions.take().unwrap_or_default();
         let emitted = self.route_cursor.min(directions.len());
         directions.drain(..emitted);

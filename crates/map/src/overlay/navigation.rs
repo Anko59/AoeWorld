@@ -327,6 +327,15 @@ impl ResourceOverlay {
         *hash.finalize().as_bytes()
     }
 
+    /// The collision fingerprint of `key` alone: zero while it reads as the
+    /// empty overlay's.
+    pub(crate) fn navigation_chunk_stamp(&self, key: Key) -> [u8; 32] {
+        self.navigation_state
+            .snapshot
+            .chunk(key)
+            .map_or([0; 32], |chunk| chunk.stamp)
+    }
+
     /// Whether `key` and its neighbours read as the empty overlay's: the
     /// static graph answers it, with no `navigation_key` hash to compare.
     pub(crate) fn navigation_unchanged(&self, key: Key) -> bool {

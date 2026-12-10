@@ -65,6 +65,10 @@ impl RouteTerrain for MemoTerrain<'_> {
         self.inner.shared_portal_answers()
     }
 
+    fn shared_legs(&self) -> Option<(&crate::PortalAnswers, u64, u32)> {
+        self.inner.shared_legs()
+    }
+
     fn route_neighbor_known(
         &self,
         overlay: &ResourceOverlay,

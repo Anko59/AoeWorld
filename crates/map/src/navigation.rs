@@ -397,3 +397,7 @@ mod pocket_tests;
 #[cfg(test)]
 #[path = "navigation/tests/origin_pocket.rs"]
 mod origin_pocket_tests;
+
+#[cfg(test)]
+#[path = "navigation/tests/shared_legs.rs"]
+mod shared_legs_tests;

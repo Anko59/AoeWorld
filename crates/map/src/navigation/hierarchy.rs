@@ -48,7 +48,7 @@ mod cache;
 pub(crate) use cache::PortalCache;
 mod answers;
 pub use answers::PortalAnswers;
-use answers::Shared;
+pub(crate) use answers::{LegKey, Shared, SharedLeg};
 
 /// An entrance seen from one chunk: `tile` is inside it, `cross` is the open
 /// tile on the other side of the border.

@@ -15,6 +15,9 @@
 //! answered without running again (one asia14 order ran its 8,193-expansion
 //! search 295 times in 12 ticks).
 //!
+//! A tile leg searched for one order (`legs.rs`) answers the same leg of
+//! later orders the same way.
+//!
 //! Determinism: an answer found in tick `t` answers only from tick `t + 1`,
 //! and the answers kept per destination are the newest by a total order on
 //! their content, so which worker found what first never changes a result.
@@ -23,8 +26,12 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "answers/legs.rs"]
+mod legs;
+pub(crate) use legs::{LegKey, SharedLeg};
+
 /// Shared answers and the tick a search runs in.
-pub(super) type Shared<'a> = Option<(&'a PortalAnswers, u64)>;
+pub(crate) type Shared<'a> = Option<(&'a PortalAnswers, u64)>;
 /// A chunk-local land component: a chunk and a label of its grid.
 pub(super) type Component = (Key, u16);
 /// Answers kept per destination component.
@@ -62,6 +69,10 @@ pub struct PortalAnswers {
     /// Searches answered by a kept route, and routes kept (a report only).
     answered: AtomicU64,
     kept: AtomicU64,
+    /// Tile legs by view, start, target and proof mode (`legs.rs`).
+    legs: Mutex<BTreeMap<LegKey, Vec<SharedLeg>>>,
+    legs_answered: AtomicU64,
+    legs_kept: AtomicU64,
 }
 
 /// The fingerprint of `key` an answer is checked against: zero for a chunk
@@ -93,6 +104,7 @@ impl PortalAnswers {
                 !kept.is_empty()
             });
         }
+        self.forget_legs_before(tick);
     }
 
     /// How a search between `endpoints` ended before `tick`,
@@ -151,7 +163,11 @@ impl PortalAnswers {
             .refusals
             .lock()
             .map_or(0, |refusals| refusals.values().map(Vec::len).sum());
-        answers + refusals
+        let legs = self
+            .legs
+            .lock()
+            .map_or(0, |legs| legs.values().map(Vec::len).sum());
+        answers + refusals + legs
     }
 
     pub fn is_empty(&self) -> bool {

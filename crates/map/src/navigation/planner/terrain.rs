@@ -23,6 +23,13 @@ pub trait RouteTerrain {
         None
     }
 
+    /// Tile legs of earlier ticks this search may reuse, the tick it runs
+    /// in and the view of the ground it reads (a player's gate admission,
+    /// `hierarchy/answers/legs.rs`); `None` searches alone.
+    fn shared_legs(&self) -> Option<(&crate::PortalAnswers, u64, u32)> {
+        None
+    }
+
     fn route_walkable(
         &self,
         overlay: &ResourceOverlay,

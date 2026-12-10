@@ -160,6 +160,7 @@ impl RoutePlanner {
                     remaining -= 1;
                 }
                 if self.reconstruction.is_none() {
+                    self.keep_shared_leg(terrain, overlay);
                     return Ok(());
                 }
                 continue;
@@ -208,6 +209,9 @@ impl RoutePlanner {
                     remaining = self.guide(terrain, overlay, remaining, cancelled)?;
                 }
                 continue;
+            }
+            if self.search.is_none() && self.answer_shared_leg(terrain, overlay)? {
+                return Ok(());
             }
             let mut search = self
                 .search
@@ -266,6 +270,7 @@ impl RoutePlanner {
             }
             self.include_bounds(current.tile);
             if let Some(target) = self.leg_end(current.tile) {
+                self.note_shared_leg_end(terrain);
                 self.begin_reconstruction(target)?;
                 continue;
             }

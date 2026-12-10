@@ -36,6 +36,8 @@ pub struct RouteSchedulerStats {
     pub regions: aoe_map::RegionStats,
     /// Portal searches answered by a shared route, and routes shared.
     pub portal_answers: (u64, u64),
+    /// Tile legs answered by a kept leg, and legs kept.
+    pub shared_legs: (u64, u64),
 }
 
 impl GameWorld {
@@ -115,6 +117,7 @@ impl GameWorld {
             metrics,
             regions: self.region_stats(),
             portal_answers: self.portal_answers.counts(),
+            shared_legs: self.portal_answers.leg_counts(),
             ..RouteSchedulerStats::default()
         };
         for id in self.active_movers.union(&self.formations.waiting) {
