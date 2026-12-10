@@ -27,11 +27,6 @@ impl GameWorld {
         let config = self.config;
         self.planning_budget.take();
         self.local_refinement_left = config.scaled_budget(4);
-        *self
-            .navigation_preparation_budget
-            .get_mut()
-            .unwrap_or_else(|error| error.into_inner()) =
-            config.scaled_budget(crate::MAX_NAV_PREPARATIONS_PER_TICK);
         self.fast_route_budget.take();
     }
 

@@ -29,13 +29,12 @@ impl RoutePlanner {
         generator: &crate::MapChunkGenerator,
         remaining: &mut u32,
         cancelled: &dyn Fn() -> bool,
-        prepare: &dyn Fn(Option<(i32, i32)>) -> bool,
     ) -> Result<bool, Terminal> {
         let Some(resolution) = self.resolution.as_mut() else {
             return Ok(true);
         };
         let before = *remaining;
-        let outcome = resolution.poll_budgeted(
+        let outcome = resolution.poll(
             generator,
             remaining,
             Some((
@@ -43,7 +42,6 @@ impl RoutePlanner {
                 super::super::MAX_ROUTE_PLANNER_NODES,
             )),
             cancelled,
-            prepare,
         );
         self.work = self.work.saturating_add(before - *remaining);
         self.update_peak_retained_entries();

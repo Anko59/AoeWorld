@@ -218,7 +218,6 @@ pub struct GameWorld {
     /// No route budget in play (#978): each search takes its own slice. A
     /// test may hold the next fair pass to this much work.
     pub(crate) planning_budget: Option<u32>,
-    pub(crate) navigation_preparation_budget: Mutex<u32>,
     /// As `planning_budget`, for this tick's fast attempts (`Some(0)` skips).
     pub(crate) fast_route_budget: Option<u32>,
     pub(crate) navigation_cache: NavigationCache,
@@ -280,7 +279,6 @@ impl GameWorld {
             formations: Default::default(),
             destinations: spacing::Destinations::default(),
             planning_budget: None,
-            navigation_preparation_budget: Mutex::new(crate::MAX_NAV_PREPARATIONS_PER_TICK),
             fast_route_budget: None,
             navigation_cache: NavigationCache::default(),
             regions: Mutex::new(std::array::from_fn(|_| None)),

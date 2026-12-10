@@ -57,9 +57,6 @@ fn remember<K: Eq + Hash, V>(table: &RefCell<Map<K, V>>, capacity: usize, key: K
 }
 
 impl RouteTerrain for MemoTerrain<'_> {
-    fn prepare_navigation_chunk(&self, chunk: Option<(i32, i32)>) -> bool {
-        self.inner.prepare_navigation_chunk(chunk)
-    }
     fn route_generator(&self) -> Option<&crate::MapChunkGenerator> {
         self.inner.route_generator()
     }

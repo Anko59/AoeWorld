@@ -11,10 +11,6 @@ use aoe_core::{EntityId, PlayerId};
 use aoe_map::RoutePlanner;
 use std::collections::BTreeMap;
 
-/// Reference ticks a search refused for chunk allowance, with no work done,
-/// rests before it is polled again (`batch.rs`).
-const ROUTE_BACKOFF_TICKS: u64 = 8;
-
 mod accounting;
 mod attribution;
 mod batch;
@@ -165,10 +161,6 @@ impl GameWorld {
         // sustained near demand must never consume another player's far share.
         let mut waiting = BTreeMap::<PlayerId, Vec<EntityId>>::new();
         let mut expired = Vec::new();
-        // A resting search sits out (`RoutePlanner::rest`), except each
-        // player's longest waiter: waiting units are served longest wait
-        // first, and a rest must not take that turn from it.
-        let mut oldest_resting = BTreeMap::<PlayerId, (u64, EntityId)>::new();
         for id in self.active_movers.union(&self.formations.waiting) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
@@ -186,28 +178,9 @@ impl GameWorld {
             {
                 if self.route_wait_expired(index) {
                     expired.push(id);
-                } else if unit
-                    .planner
-                    .as_deref()
-                    .is_some_and(|planner| planner.rests_at(self.tick.0))
-                {
-                    let key = (unit.planning_since, id);
-                    let oldest = oldest_resting.entry(unit.state.player).or_insert(key);
-                    *oldest = (*oldest).min(key);
                 } else {
                     waiting.entry(unit.state.player).or_default().push(id);
                 }
-            }
-        }
-        for (player, (since, id)) in oldest_resting {
-            let ids = waiting.entry(player).or_default();
-            let older_waits = ids.iter().any(|other| {
-                self.lookup
-                    .get(other)
-                    .is_some_and(|&index| self.units[index].planning_since <= since)
-            });
-            if !older_waits {
-                ids.push(id);
             }
         }
         self.expire_route_waits(&expired, changed);

@@ -115,10 +115,6 @@ impl RoutePlanner {
             hash.update(&tile.y.to_le_bytes());
         }
         hash.update(&[self.validation_step, u8::from(self.pocket_checked)]);
-        if self.rest_until != 0 {
-            hash.update(b"rest-until");
-            hash.update(&self.rest_until.to_le_bytes());
-        }
         if let Some((from, to, at)) = self.region_asked {
             hash.update(b"region-asked");
             for tile in [from, to] {

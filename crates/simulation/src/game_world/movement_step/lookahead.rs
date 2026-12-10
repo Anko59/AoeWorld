@@ -4,8 +4,6 @@ use crate::game_world::route_scheduler::{REGION_PROOF_STEP, ROUTE_SLICE_WORK};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 use aoe_map::RoutePlanner;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 /// One walking unit's planning ahead, polled on a worker.
 struct Ahead {
@@ -14,8 +12,6 @@ struct Ahead {
     kind: UnitKind,
     player: PlayerId,
     share: u32,
-    /// It wanted a cold chunk the worker could not prepare.
-    denied: AtomicBool,
 }
 
 impl GameWorld {
@@ -24,8 +20,7 @@ impl GameWorld {
     /// pause between legs. A search that fails here is reported when the unit
     /// has used the segments already planned. Each unit's share is fixed
     /// before the searches run on workers (#978: serial, they were 432M of
-    /// 2,375M main-thread instructions a tick on the 5x save); a search that
-    /// wants a cold chunk finishes alone afterwards, in unit order.
+    /// 2,375M main-thread instructions a tick on the 5x save).
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn plan_routes_ahead(&mut self, movers: &[EntityId], start: usize, budget: u32) {
         let wanting = (0..movers.len())
@@ -54,7 +49,6 @@ impl GameWorld {
                     player: self.units[index].state.player,
                     planner,
                     share,
-                    denied: AtomicBool::new(false),
                 });
             }
         }
@@ -66,16 +60,7 @@ impl GameWorld {
         let span = probe.as_ref().and_then(|p| p.movement_span("plan_ahead"));
         {
             let world = &*self;
-            let none = Mutex::new(0);
-            par_each_mut(&mut searches, |search| {
-                world.plan_ahead_steps(search, &none)
-            });
-        }
-        for search in &mut searches {
-            if search.denied.swap(false, Ordering::Relaxed) {
-                let budget = &self.navigation_preparation_budget;
-                self.plan_ahead_steps(search, budget);
-            }
+            par_each_mut(&mut searches, |search| world.plan_ahead_steps(search));
         }
         drop(span);
         for (search, (work_before, certified_before)) in searches.into_iter().zip(before) {
@@ -102,25 +87,17 @@ impl GameWorld {
 
     /// Spends what is left of `search`'s share, answering region proofs
     /// between steps of `REGION_PROOF_STEP`.
-    fn plan_ahead_steps(&self, search: &mut Ahead, preparations: &Mutex<u32>) {
+    fn plan_ahead_steps(&self, search: &mut Ahead) {
         let (kind, player) = (search.kind, search.player);
         loop {
             self.reuse_region_endpoint_proof(&mut search.planner, kind, player);
             let step = search.share.min(REGION_PROOF_STEP);
             let before = search.planner.work();
-            self.plan_world_route_ahead_limited(
-                &mut search.planner,
-                step,
-                &|| false,
-                kind,
-                player,
-                preparations,
-                Some(&search.denied),
-            );
+            self.plan_world_route_ahead(&mut search.planner, step, kind, player);
             let spent = search.planner.work().saturating_sub(before);
             search.share -= spent.min(search.share);
             // Short of its step, the planner stopped by itself.
-            if spent < step || search.share == 0 || search.denied.load(Ordering::Relaxed) {
+            if spent < step || search.share == 0 {
                 break;
             }
         }

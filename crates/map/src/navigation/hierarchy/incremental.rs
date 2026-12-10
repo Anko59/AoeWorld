@@ -118,17 +118,6 @@ impl Search {
         remaining: &mut u32,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<HierarchicalOutcome>> {
-        self.poll_budgeted(generator, overlay, remaining, cancelled, &|_| true)
-    }
-
-    pub(crate) fn poll_budgeted(
-        &mut self,
-        generator: &MapChunkGenerator,
-        overlay: &ResourceOverlay,
-        remaining: &mut u32,
-        cancelled: &dyn Fn() -> bool,
-        prepare: &dyn Fn(Option<(i32, i32)>) -> bool,
-    ) -> Result<Option<HierarchicalOutcome>> {
         let _span = generator.measure_navigation(crate::NavigationPhase::Hierarchy);
         if !self.atlas_checked {
             self.atlas = generator.refresh_navigation_atlas(overlay, cancelled)?;
@@ -173,11 +162,6 @@ impl Search {
             self.credit += take;
             *remaining -= take;
             if self.credit < self.stage_work {
-                return Ok(None);
-            }
-            // Reserve when executing, so credits completed on earlier ticks
-            // cannot all turn into cold chunk builds on the same tick.
-            if (self.preparing.is_some() || self.phase < 2) && !prepare(self.preparing) {
                 return Ok(None);
             }
             self.credit = 0;
