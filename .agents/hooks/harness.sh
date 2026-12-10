@@ -47,7 +47,8 @@ case ${1:-} in
       metrics) probe=crates/harness/src/ship/metrics/snapshot.rs ;;
       ledger|usage) probe=crates/harness/src/ledger/mod.rs ;;
       roadmap) probe=crates/harness/src/planning/roadmap.rs ;;
-      *) echo "harness.sh exec: duel, ship, ship-status, ship-watch, describe-check, review, review-floor, level-floor, level-stats, review-pr, issue, next, story, roadmap-health, ledger, usage, roadmap, compare, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status, carry-review or metrics only" >&2; exit 2 ;;
+      measure) probe=crates/harness/src/perf_scale/measure/mod.rs ;;
+      *) echo "harness.sh exec: duel, ship, ship-status, ship-watch, describe-check, review, review-floor, level-floor, level-stats, review-pr, issue, next, story, roadmap-health, ledger, usage, roadmap, measure, compare, dev-server, dev-server-status, dev-server-stop, showcase, showcase-check, showcase-narrate, showcase-session, nightly-triage, dev-ci-status, carry-review or metrics only" >&2; exit 2 ;;
     esac
     runtime=claude event=exec ;;
   *) echo "usage: harness.sh <claude|codex|dsh|pi> <event> | exec ship | build" >&2; exit 2 ;;

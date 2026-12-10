@@ -204,6 +204,8 @@ enum Command {
     ScaleMatch(perf_scale::scale_match::Options),
     /// Replay recorded owner-save commands without AIs, measuring instructions and thread CPU time.
     SaveReplay(perf_scale::save_replay::Options),
+    /// The save replay at the merge base and the head, one table posted on the issue (`make measure ISSUE=N`).
+    Measure,
     #[cfg(any(test, feature = "save-upgrade"))]
     /// Convert a save from envelope 47 to the current game format.
     SaveUpgrade(crate::save_upgrade::Options),

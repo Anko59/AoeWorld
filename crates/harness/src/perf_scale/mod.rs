@@ -5,6 +5,7 @@ mod driver;
 pub(crate) mod groups;
 mod groups_workload;
 pub(crate) mod match_bench;
+pub(crate) mod measure;
 mod movement;
 pub(crate) mod save_replay;
 pub(crate) mod scale_match;
