@@ -52,7 +52,10 @@ pub(crate) fn execute(root: &Path) -> git::Result<()> {
             .ok_or("DUEL_TASK is required: name the task file, or DUEL_ISSUE=<n>")?,
     };
     let task = read_task(&root.join(task))?;
-    let _lock = super::lock::acquire(root, "make duel").map_err(|e| e.to_string())?;
+    // Not the ship lock: a duel commits only on its own branch, and its builds and checks go
+    // through resource admission and the long-job slots. Duels in other worktrees and every
+    // ship run beside it; only a second duel in this worktree waits.
+    let _lock = super::lock::acquire_worktree(root, "make duel").map_err(|e| e.to_string())?;
     run(root, &task, &options).map(|_| ())
 }
 

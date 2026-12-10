@@ -176,7 +176,7 @@ fn worktrees_share_one_ship_lock() {
 }
 
 #[test]
-fn only_ship_and_duel_ask_for_the_lock() {
+fn only_ship_asks_for_the_ship_lock_and_a_duel_locks_its_worktree() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut users = Vec::new();
     let mut stack = vec![src.clone()];
@@ -205,7 +205,24 @@ fn only_ship_and_duel_ask_for_the_lock() {
     users.sort();
     assert_eq!(
         users,
-        ["ship/check/mod.rs", "ship/duel/mod.rs"],
-        "only ship and duel acquire the ship lock"
+        ["ship/check/mod.rs"],
+        "only ship acquires the ship lock"
     );
+}
+
+#[test]
+fn duels_lock_only_their_worktree_and_leave_the_ship_lock_free() {
+    let temp = tempfile::tempdir().unwrap();
+    let main = temp.path().join("main");
+    let linked = temp.path().join("linked");
+    std::fs::create_dir(&main).unwrap();
+    run(&main, &["init", "-q"]);
+    run(&main, &["commit", "--allow-empty", "-qm", "base"]);
+    run(&main, &["worktree", "add", "-q", linked.to_str().unwrap()]);
+    let here = lock::acquire_worktree(&main, "make duel").unwrap();
+    let there = lock::acquire_worktree(&linked, "make duel").expect("a duel in another worktree");
+    let ship = lock::acquire(&linked, "make ship").expect("a ship beside two duels");
+    let again = lock::acquire_worktree(&main, "make duel");
+    assert!(again.is_err(), "a second duel in the same worktree waits");
+    drop((here, there, ship));
 }

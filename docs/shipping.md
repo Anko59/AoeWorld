@@ -120,8 +120,7 @@ never existed) is gone, and the game score is a CI job ([game score](scale/game-
 
 ## One ship at a time
 
-`make ship` and `make duel` try a nonblocking kernel lock on
-`<git common dir>/aoe-ship/ship.lock`, shared by every worktree. A second run
+`make ship` tries a nonblocking kernel lock on `<git common dir>/aoe-ship/ship.lock`, shared by every worktree (`make duel` locks only its own worktree). A second run
 immediately reports `busy: slot 0: <command, branch, worktree, started>; slot 1: …, retry later` once every long-job slot is held
 (harness exit 75; Make reports recipe failure). There is no waiting queue.
 `make ship-status` shows the current holder; `make load-status` shows every long-job
