@@ -85,7 +85,6 @@
   {"path": "group_ride_refusals.landing_watched", "label": "group ride refused: landing watched", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.deck", "label": "group ride refused: deck", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.terrain", "label": "group ride refused: terrain", "kind": "effect", "better": "neither"},
-  {"path": "group_ride_refusals.segment", "label": "group ride refused: segment", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.building", "label": "group ride refused: building", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.enemy_building", "label": "group ride refused: enemy building", "kind": "effect", "better": "neither"},
   {"path": "group_ride_refusals.refused", "label": "group ride refused: placement refused", "kind": "effect", "better": "neither"},
