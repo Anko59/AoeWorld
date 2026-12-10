@@ -168,8 +168,6 @@ impl GameWorld {
                 if !(tick + u64::from(id.0)).is_multiple_of(idle_period) {
                     continue;
                 }
-            } else {
-                self.combat.quiet.awake.activate(id);
             }
             let u = self.units[index].state;
             self.combat.stats.acquisition_checks += 1;
@@ -236,6 +234,8 @@ impl GameWorld {
                 self.combat.quiet.awake.idle(id);
                 continue;
             }
+            // It acts or looks: back to the quick turns.
+            self.combat.quiet.awake.activate(id);
             // Stagger searches for defenders while troops attack a building.
             if building_attack.is_some()
                 && !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4))
