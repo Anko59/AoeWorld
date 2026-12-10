@@ -25,6 +25,10 @@ pub(crate) struct Roam {
 pub(crate) struct Roaming {
     homes: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
     pub(super) verify: Vec<(EntityId, Roam)>,
+    /// Re-homed since the last combat tick (a statistic).
+    pub(crate) rehomed: u32,
+    /// Roaming sleepers woken by a hostile arrival, a new sight, an event.
+    pub(crate) woken: [u32; 3],
 }
 
 impl Roaming {
@@ -45,11 +49,15 @@ impl Roaming {
     }
 
     /// The roaming sleepers whose proof reads `chunk` (their home is one of
-    /// the chunks round it), but for those of `arrival`.
-    pub(super) fn near(&self, chunk: ChunkCoord, arrival: Option<PlayerId>) -> Vec<EntityId> {
-        let mut out = Vec::new();
+    /// the chunks round it), but for those of `arrival`, with their owners.
+    pub(super) fn near(
+        &self,
+        chunk: ChunkCoord,
+        arrival: Option<PlayerId>,
+        out: &mut Vec<(PlayerId, EntityId)>,
+    ) {
         if self.homes.is_empty() {
-            return out;
+            return;
         }
         for y in chunk.y - 1..=chunk.y + 1 {
             for x in chunk.x - 1..=chunk.x + 1 {
@@ -60,10 +68,9 @@ impl Roaming {
                 if arrival.is_some() && alone(home.first()) && alone(home.last()) {
                     continue;
                 }
-                out.extend(home.iter().filter(|e| Some(e.0) != arrival).map(|e| e.1));
+                out.extend(home.iter().filter(|e| Some(e.0) != arrival));
             }
         }
-        out
     }
 }
 
@@ -131,6 +138,60 @@ impl GameWorld {
             && !self.embarked(u.id)
             && !self.combat.attackers.contains_key(&u.id)
             && ChunkCoord::from_position(u.position) == roam.home
+    }
+
+    /// Wakes the sleepers near `chunk` that an arrival of `arrival` is a
+    /// threat to: their proofs read enemies only, so an ally or a neutral
+    /// passing by ends none.
+    pub(crate) fn wake_chunk_for(&mut self, chunk: ChunkCoord, arrival: PlayerId) {
+        let near = self.combat.quiet.sleepers_near(chunk, arrival);
+        let mut last = None;
+        for (player, id) in near {
+            let hostile = match last {
+                Some((p, hostile)) if p == player => hostile,
+                _ => self.is_enemy(player, arrival),
+            };
+            last = Some((player, hostile));
+            if hostile {
+                self.combat.quiet.alarm(id);
+            }
+        }
+    }
+
+    /// A unit entering a chunk wakes itself, unless it sleeps on a roaming
+    /// proof that holds there too, and the other players' sleepers near it.
+    /// Leaving a chunk cannot end a proof.
+    pub(crate) fn quiet_arrival(&mut self, index: usize, bucket: ChunkCoord) {
+        let arrived = self.units[index].state;
+        if !self.rehome_roaming(index, bucket) {
+            self.combat.quiet.wake_now(arrived.id);
+        }
+        self.wake_chunk_for(bucket, arrived.player);
+    }
+
+    /// A sleeping marcher stepped into `bucket`: its proof is the region round
+    /// the new chunk, which the chunk summaries answer without a turn. It is
+    /// filed there when no other player is in reach, else it wakes to look.
+    /// Returns whether it stayed asleep.
+    fn rehome_roaming(&mut self, index: usize, bucket: ChunkCoord) -> bool {
+        let u = self.units[index].state;
+        let Some(old) = self.combat.quiet.roam_of(u.id) else {
+            return false;
+        };
+        let roam = Roam {
+            home: bucket,
+            ..old
+        };
+        let kept = self.unit_observer(&u).map(|o| o.2) == Some(old.los)
+            && self.roam_holds(&u, roam)
+            && self
+                .acquisition_area(&u)
+                .and_then(|area| self.roaming_bounds(&u, &area))
+                .is_some_and(|bounds| self.quiet_region(u.player, bounds));
+        if kept {
+            self.combat.quiet.refile_roaming(u.id, old, roam);
+        }
+        kept
     }
 
     /// Wakes the roaming sleepers an event about themselves made stale.

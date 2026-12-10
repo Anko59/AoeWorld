@@ -122,7 +122,7 @@ impl GameWorld {
             self.combat.quiet.join(id);
         }
         let bucket = ChunkCoord::from_position(position);
-        self.combat.quiet.wake_chunk_for(bucket, state.player);
+        self.wake_chunk_for(bucket, state.player);
         let owner = state.death_tick.is_none().then_some(state.player);
         if let Some(player) = owner {
             self.wake_formations_by_arrival(bucket, player);

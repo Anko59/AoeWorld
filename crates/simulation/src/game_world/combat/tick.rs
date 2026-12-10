@@ -45,6 +45,9 @@ impl Goal {
 impl GameWorld {
     pub(crate) fn advance_combat(&mut self, changed: &mut Vec<EntityId>) {
         self.combat.stats = Default::default();
+        let (rehomed, woken) = self.combat.quiet.take_rehomed();
+        self.combat.stats.roaming_rehomed = rehomed;
+        self.combat.stats.roaming_woken = woken;
         self.combat.contacts.open();
         self.advance_projectiles(changed);
         let now = self.tick.0;

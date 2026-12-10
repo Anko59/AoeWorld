@@ -84,6 +84,14 @@ impl Quiet {
         self.wake_now(id);
     }
 
+    /// Marchers re-homed since the last call.
+    pub(crate) fn take_rehomed(&mut self) -> (u32, [u32; 3]) {
+        (
+            std::mem::take(&mut self.roaming.rehomed),
+            std::mem::take(&mut self.roaming.woken),
+        )
+    }
+
     pub(super) fn roam_of(&self, id: EntityId) -> Option<super::roam::Roam> {
         if self.jobs.is_empty() {
             return None;
@@ -92,12 +100,15 @@ impl Quiet {
     }
 
     #[inline]
-    pub(super) fn wake_now(&mut self, id: EntityId) {
+    pub(crate) fn wake_now(&mut self, id: EntityId) {
         if !self.awake.stirred.contains(id) {
             return;
         }
         // Every event that wakes a seeker also ends its idle cadence: back in
         // the rotation first (as idle), then active.
+        if self.roam_of(id).is_some() {
+            self.roaming.woken[2] += 1;
+        }
         self.rouse(id);
         self.awake.activate(id);
         // Now active or no seeker at all: neither asleep, parked nor idle.
@@ -155,6 +166,9 @@ impl Quiet {
         if los.is_some() && self.roam_of(id).map(|roam| roam.los) == los {
             return;
         }
+        if self.roam_of(id).is_some() {
+            self.roaming.woken[1] += 1;
+        }
         self.rouse(id);
     }
 
@@ -162,14 +176,19 @@ impl Quiet {
     /// stands idle, so it looks on its next idle turn, within a second, like
     /// any idle soldier: a passing army does not make every sleeper near it
     /// look on the same tick.
-    fn alarm(&mut self, id: EntityId) {
+    pub(super) fn alarm(&mut self, id: EntityId) {
         if self.jobs.contains_key(&id) {
+            if self.roam_of(id).is_some() {
+                self.roaming.woken[0] += 1;
+            }
             self.rouse(id);
         }
     }
 
     pub(crate) fn wake_chunk(&mut self, chunk: ChunkCoord) {
-        for id in self.roaming.near(chunk, None) {
+        let mut near = Vec::new();
+        self.roaming.near(chunk, None, &mut near);
+        for (_, id) in near {
             self.alarm(id);
         }
         let Some(ids) = self.chunks.get(&chunk).cloned() else {
@@ -180,30 +199,36 @@ impl Quiet {
         }
     }
 
-    /// `unit` enters `chunk`: it wakes itself, and the chunk's sleepers of
-    /// every other player. Leaving a chunk cannot end a proof.
-    pub(crate) fn arrive(&mut self, chunk: ChunkCoord, unit: &GameUnit) {
-        self.wake_now(unit.id);
-        self.wake_chunk_for(chunk, unit.player);
-    }
-
-    /// Wakes the chunk's sleepers that `arrival` is a threat to: those of
-    /// every other player.
-    pub(crate) fn wake_chunk_for(&mut self, chunk: ChunkCoord, arrival: PlayerId) {
-        for id in self.roaming.near(chunk, Some(arrival)) {
-            self.alarm(id);
-        }
-        let Some(ids) = self.chunks.get(&chunk) else {
+    /// A roaming sleeper's proof moves to its new home chunk.
+    pub(super) fn refile_roaming(
+        &mut self,
+        id: EntityId,
+        old: super::roam::Roam,
+        new: super::roam::Roam,
+    ) {
+        let Some(job) = self.jobs.get_mut(&id) else {
             return;
         };
-        let alone = |p: Option<&(PlayerId, EntityId)>| p.map(|e| e.0) == Some(arrival);
-        if alone(ids.first()) && alone(ids.last()) {
-            return;
+        let player = job.player;
+        job.roaming = Some(new);
+        self.roaming.leave(id, old, player);
+        self.roaming.join(id, new, player);
+        self.roaming.rehomed += 1;
+    }
+
+    /// The sleepers of every other player near `chunk`: those `arrival`
+    /// may be a threat to.
+    pub(crate) fn sleepers_near(
+        &self,
+        chunk: ChunkCoord,
+        arrival: PlayerId,
+    ) -> Vec<(PlayerId, EntityId)> {
+        let mut near = Vec::new();
+        self.roaming.near(chunk, Some(arrival), &mut near);
+        if let Some(ids) = self.chunks.get(&chunk) {
+            near.extend(ids.iter().filter(|e| e.0 != arrival));
         }
-        let woken: Vec<_> = ids.iter().filter(|e| e.0 != arrival).map(|e| e.1).collect();
-        for id in woken {
-            self.alarm(id);
-        }
+        near
     }
 
     pub(crate) fn wake_area(&mut self, area: TileRect) {
