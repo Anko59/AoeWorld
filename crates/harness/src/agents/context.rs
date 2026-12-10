@@ -148,6 +148,23 @@ impl Context {
         if landing.starts_with("/dev/fd") || landing == Path::new("/dev/null") {
             return Ok(());
         }
+        // Another worktree of this repository (the `AoeWorld-<name>` folders work is done in) is
+        // judged exactly as this checkout would be with that worktree as its root: its records,
+        // protected classes and recursive removals included.
+        if self.agent()
+            && paths::relative_to(landing, &self.root).is_none()
+            && let Some(worktree) = self.worktree_of(landing)
+        {
+            let sibling = Context {
+                root: worktree,
+                common: self.common.clone(),
+                role: self.role,
+                home: self.home.clone(),
+                temp: self.temp.clone(),
+                coordinated: self.coordinated,
+            };
+            return sibling.landing(landing, access);
+        }
         self.never(landing, access)?;
         if !self.agent() {
             return Ok(());
@@ -158,7 +175,7 @@ impl Context {
                 Ok(())
             } else {
                 Err(format!(
-                    "agents write inside the checkout or a temp directory only, not `{}`",
+                    "agents write inside the checkout, one of its worktrees or a temp directory only, not `{}`",
                     landing.display()
                 ))
             };
@@ -181,6 +198,27 @@ impl Context {
             return self.walk(landing, &mut seen);
         }
         Ok(())
+    }
+
+    /// The root of the worktree of this repository that holds `landing`: the nearest folder above
+    /// it whose `.git` file points into this repository's Git directory.
+    fn worktree_of(&self, landing: &Path) -> Option<PathBuf> {
+        for folder in landing.ancestors().skip(1) {
+            let marker = folder.join(".git");
+            if marker.is_dir() {
+                // The main checkout of the repository, seen from one of its worktrees.
+                let main = fs::canonicalize(&marker).ok()?;
+                return (main == self.common).then(|| folder.to_path_buf());
+            }
+            let Ok(text) = fs::read_to_string(&marker) else {
+                continue;
+            };
+            let gitdir = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
+            let gitdir = fs::canonicalize(folder.join(gitdir)).ok()?;
+            return paths::within(&gitdir, &self.common.join("worktrees"))
+                .then(|| folder.to_path_buf());
+        }
+        None
     }
 
     /// Denied to every role, the main session included.
