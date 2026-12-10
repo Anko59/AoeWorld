@@ -24,7 +24,7 @@ enum Turn {
     /// Off its turn, nothing seen or fighting: it sits out.
     SitsOut,
     /// Unseen and not fighting, it steers because it is its turn.
-    OnTurn,
+    Due,
     /// A member is seen or fighting: it steers every tick.
     Steers,
 }
@@ -188,7 +188,7 @@ impl GameWorld {
         });
         match (unseen, off_turn) {
             (true, true) => Turn::SitsOut,
-            (true, false) => Turn::OnTurn,
+            (true, false) => Turn::Due,
             (false, _) => Turn::Steers,
         }
     }
@@ -226,7 +226,7 @@ impl GameWorld {
         for (&(&leader, _), turn) in candidates.iter().zip(verdicts) {
             match turn {
                 Turn::SitsOut => resting.push(leader),
-                Turn::OnTurn => {
+                Turn::Due => {
                     on_turn.push(leader);
                     steering.push(leader);
                 }
@@ -239,15 +239,21 @@ impl GameWorld {
 
     /// Removes the group members that sit out this tick and banks their
     /// walk. Banking writes carries only, never what `sits_out` reads, so
-    /// every verdict is decided on workers first.
+    /// every verdict is decided on workers first. A member of a group on its
+    /// turn (`Formations::on_turn`, in leader order) steps: it is on its
+    /// leader's phase and was found unseen, so it is not asked again.
     pub(super) fn park_unseen_members(&mut self, movers: &mut Vec<EntityId>) {
         if self.vision.human_seats.is_empty() {
             return;
         }
+        let on_turn = &self.formations.on_turn;
         let sits = crate::game_world::parallel::par_map_each(movers, |id| {
-            self.lookup
-                .get(id)
-                .is_some_and(|&index| self.sits_out(index))
+            self.lookup.get(id).is_some_and(|&index| {
+                self.units[index]
+                    .formation
+                    .is_none_or(|leader| on_turn.binary_search(&leader).is_err())
+                    && self.sits_out(index)
+            })
         });
         let mut sits = sits.into_iter();
         movers.retain(|&id| {
