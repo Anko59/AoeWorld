@@ -1,9 +1,10 @@
 //! Where an unwatched member may land (#1524 W1). A refused placement makes
 //! its whole group steer every member for a ride turn, and it was refused
-//! again on the next: 80% of the steering members on the asia14 replay. Two
-//! causes are removed here: the open-ground test judged neighbouring tiles
-//! only (`ride_segment_clear`), and a final slot in a wood refused arrival
-//! for good (`beside_final_slot`).
+//! again on the next: 80% of the steering members on the asia14 replay. The
+//! open-ground test judges each tile crossed (`ride_segment_clear`), a final
+//! slot in a wood is taken beside it (`beside_final_slot`), a member that
+//! cannot reach its slot this turn walks part of the way (`partway_landing`)
+//! while its group rides on, and one walled in re-forms (`rejoin_landing`).
 use super::*;
 
 /// Bodies closer than this to another member's landing are refused (half a
@@ -73,6 +74,111 @@ impl GameWorld {
             previous = at;
             clear
         })
+    }
+
+    /// Whether a member at `unit` may be set on `to`: no further than it
+    /// can walk in a turn (`reach`), its body fits there, and nothing but
+    /// open ground lies between.
+    pub(super) fn slot_landing_clear(
+        &self,
+        unit: crate::GameUnit,
+        to: WorldPosition,
+        reach: i64,
+    ) -> bool {
+        path::distance(unit.position, to) <= reach
+            && self.body_position_clear(unit.kind, to)
+            && self.ride_segment_clear(unit.kind, unit.position, to)
+            && self.building_step_clear(unit.position.tile_floor(), to.tile_floor())
+    }
+
+    /// Where a member that cannot land on its `slot` this turn goes: part
+    /// of the way towards it, or towards the path `point` when its slot side
+    /// is sealed, with its progress (the share of the way to `progress`)
+    /// and cursor along the path. None when it cannot leave where it stands.
+    pub(super) fn short_landing(
+        &self,
+        group: &Group,
+        member: &Member,
+        (slot, point, progress): (WorldPosition, WorldPosition, i64),
+        reach: i64,
+        taken: impl Iterator<Item = WorldPosition> + Clone,
+    ) -> Option<(WorldPosition, i64, usize)> {
+        let unit = self.units[self.lookup[&member.id]].state;
+        let (to, share) = self
+            .partway_landing(unit.kind, (unit.position, slot), reach, taken.clone())
+            .or_else(|| self.partway_landing(unit.kind, (unit.position, point), reach, taken))?;
+        let progress = member.progress + (progress - member.progress) * share / 1024;
+        let mut cursor = member.cursor;
+        group.path.point(progress, &mut cursor);
+        Some((to, progress, cursor))
+    }
+
+    /// Where a walled-in member re-forms with its group: on its `slot`, or
+    /// beside it on the side of the path `point`.
+    pub(super) fn rejoin_landing(
+        &self,
+        kind: crate::UnitKind,
+        slot: WorldPosition,
+        point: WorldPosition,
+        taken: impl Iterator<Item = WorldPosition> + Clone,
+    ) -> Option<WorldPosition> {
+        let open = self.body_position_clear(kind, slot)
+            && self.building_step_clear(slot.tile_floor(), slot.tile_floor())
+            && self.ride_segment_clear(kind, point, slot);
+        if open && apart(slot, taken.clone()) {
+            Some(slot)
+        } else {
+            self.beside_final_slot(kind, slot, point, taken)
+        }
+    }
+
+    /// The furthest point a member at `from` walks straight towards `to`
+    /// within `reach`: each tile it crosses a clear step, its body clear
+    /// where it stops and apart from the landings `taken`. With the share of
+    /// the way to `to` it covered, in 1/1024ths. None when it cannot leave
+    /// where it stands.
+    pub(super) fn partway_landing(
+        &self,
+        kind: crate::UnitKind,
+        (from, to): (WorldPosition, WorldPosition),
+        reach: i64,
+        taken: impl Iterator<Item = WorldPosition> + Clone,
+    ) -> Option<(WorldPosition, i64)> {
+        let total = path::distance(from, to);
+        if total == 0 || reach <= 0 {
+            return None;
+        }
+        let go = reach.min(total);
+        let dx = i64::from(to.x - from.x) * go / total;
+        let dy = i64::from(to.y - from.y) * go / total;
+        let end = WorldPosition::new(from.x + dx as i32, from.y + dy as i32);
+        let (a, b) = (from.tile_floor(), end.tile_floor());
+        // One more step than tiles spanned: no step crosses two tiles.
+        let steps = i64::from((b.x - a.x).abs().max((b.y - a.y).abs())) + 1;
+        let mut previous = a;
+        let point = |k: i64| {
+            WorldPosition::new(
+                from.x + (dx * k / steps) as i32,
+                from.y + (dy * k / steps) as i32,
+            )
+        };
+        let mut best = None;
+        for k in 1..=steps {
+            let at = point(k);
+            let tile = at.tile_floor();
+            if tile != previous
+                && !(matches!(self.unit_step_clear(kind, previous, tile), Ok(true))
+                    && self.building_step_clear(previous, tile))
+            {
+                break;
+            }
+            previous = tile;
+            if !self.near_deck(at) && self.body_position_clear(kind, at) && apart(at, taken.clone())
+            {
+                best = Some(k);
+            }
+        }
+        best.map(|k| (point(k), go * k / steps * 1024 / total))
     }
 }
 

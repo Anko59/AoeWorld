@@ -3,7 +3,7 @@
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
-const DETACH_AFTER: u16 = 120;
+pub(super) const DETACH_AFTER: u16 = 120;
 /// A stalled member this close to its slot has arrived beside it, as a single unit
 /// does beside an occupied goal. A detour cannot do better.
 const BESIDE_SLOT: i64 = 2 * 1024;
