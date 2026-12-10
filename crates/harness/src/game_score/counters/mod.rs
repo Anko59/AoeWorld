@@ -123,6 +123,7 @@ impl Recorder {
         row.hits = u64::from(combat.hits);
         row.attackers = u64::from(combat.attackers);
         row.attack_searches = u64::from(combat.attack_searches);
+        row.combat_visits = combat.combat_visits();
         row.first_blows = u64::from(combat.first_hits);
         row.first_blow_wait_ticks = combat.first_hit_wait_ticks;
         row.steward = world.steward_work().into();

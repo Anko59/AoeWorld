@@ -1,0 +1,22 @@
+//! What fought in a window: blows, visits, kills and losses.
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub(in crate::game_score) struct Fights {
+    pub hits: u64,
+    pub attacker_ticks: u64,
+    pub attack_searches: u64,
+    /// Attacker steps, held-battle contact checks and round members: one
+    /// visit whatever its kind (#1742).
+    pub combat_visits: u64,
+    /// First blows after contact, and the ticks they waited in all.
+    pub first_blows: u64,
+    pub first_blow_wait_ticks: u64,
+    pub kills: u64,
+    /// Units and buildings lost.
+    pub losses: u64,
+    /// Resources credited by death refunds and razing rewards in the window.
+    pub combat_rewards: u64,
+    /// Retaliation orders issued by Rust AI seats in the window.
+    pub counter_attacks: u64,
+}

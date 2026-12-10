@@ -27,7 +27,7 @@ pub(crate) fn service() -> Value {
             "income_faults": 0
         },
         "fights": {
-            "attack_searches": 9, "attacker_ticks": 614, "first_blow_wait_ticks": 0,
+            "attack_searches": 9, "attacker_ticks": 614, "combat_visits": 640, "first_blow_wait_ticks": 0,
             "first_blows": 6, "hits": 25, "kills": 1, "losses": 2
         },
         "management": {
