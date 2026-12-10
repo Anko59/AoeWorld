@@ -148,7 +148,9 @@ is refused without `SHIP_ISSUE=N`; `SHIP_ISSUE=none:<reason>` is accepted only f
 without game code (harness, docs, a bump), and its reason goes in the For AI section.
 The issue leads the code: ship refuses a branch with a commit written before its Task was
 filed (a Bug may be fixed from code found before it was filed). Code written first was a prototype; record it as an Experiment and duel the Task on a
-fresh branch.
+fresh branch. Only the branch's own commits count: those no other Task branch (`task/*`) on origin holds,
+so a child stacked on an open parent is not judged by the parent's commits; a pushed prototype
+branch does not hide them.
 
 ## Roadmap
 
