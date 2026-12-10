@@ -25,7 +25,9 @@ struct Sleep {
 #[derive(Debug, Default)]
 pub(crate) struct Quiet {
     jobs: BTreeMap<EntityId, Sleep>,
-    chunks: BTreeMap<ChunkCoord, BTreeSet<EntityId>>,
+    /// The exact sleepers of each chunk, ordered by owner so that an arrival
+    /// of the only owner there reads two entries.
+    chunks: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
     parked: BTreeSet<EntityId>,
     pub(super) roaming: super::roam::Roaming,
     /// Seekers neither asleep nor parked: the acquisition rotation.
@@ -136,7 +138,7 @@ impl Quiet {
         }
         for chunk in job.chunks {
             if let Some(ids) = self.chunks.get_mut(&chunk) {
-                ids.remove(&id);
+                ids.remove(&(job.player, id));
                 if ids.is_empty() {
                     self.chunks.remove(&chunk);
                 }
@@ -173,7 +175,7 @@ impl Quiet {
         let Some(ids) = self.chunks.get(&chunk).cloned() else {
             return;
         };
-        for id in ids {
+        for (_, id) in ids {
             self.alarm(id);
         }
     }
@@ -194,11 +196,11 @@ impl Quiet {
         let Some(ids) = self.chunks.get(&chunk) else {
             return;
         };
-        let woken: Vec<_> = ids
-            .iter()
-            .copied()
-            .filter(|id| self.jobs.get(id).is_some_and(|job| job.player != arrival))
-            .collect();
+        let alone = |p: Option<&(PlayerId, EntityId)>| p.map(|e| e.0) == Some(arrival);
+        if alone(ids.first()) && alone(ids.last()) {
+            return;
+        }
+        let woken: Vec<_> = ids.iter().filter(|e| e.0 != arrival).map(|e| e.1).collect();
         for id in woken {
             self.alarm(id);
         }
@@ -268,7 +270,7 @@ impl GameWorld {
                 .chunks
                 .entry(*chunk)
                 .or_default()
-                .insert(u.id);
+                .insert((u.player, u.id));
         }
         self.combat.quiet.jobs.insert(
             u.id,

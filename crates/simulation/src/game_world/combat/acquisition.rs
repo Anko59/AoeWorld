@@ -152,6 +152,7 @@ impl GameWorld {
         let tick = self.tick.0;
         let ids = self.combat.quiet.awake.turn(tick, period);
         let idle_period = period * IDLE_TURNS;
+        self.combat.stats.acquisition_turns = ids.len() as u32;
         let mut prefetched = self.prefetch_acquisition(&ids, idle_period);
         for id in ids {
             let looked = prefetched.remove(&id);
@@ -162,12 +163,11 @@ impl GameWorld {
             // turn: a mass spawn or a passing army does not make every
             // soldier near it look on the same tick.
             if self.stands_idle(&self.units[index].state) {
+                self.combat.stats.turns_idle += 1;
                 self.combat.quiet.awake.idle(id);
                 if !(tick + u64::from(id.0)).is_multiple_of(idle_period) {
                     continue;
                 }
-            } else {
-                self.combat.quiet.awake.activate(id);
             }
             let u = self.units[index].state;
             self.combat.stats.acquisition_checks += 1;
@@ -197,7 +197,14 @@ impl GameWorld {
             {
                 // Nothing within reach of its look from anywhere in its
                 // chunk either: asleep until it leaves the chunk (`roam`).
-                self.sleep_roaming_acquisition(&u);
+                if self.sleep_roaming_acquisition(&u) {
+                    self.combat.stats.turns_march_slept += 1;
+                } else {
+                    // Nothing to see for now: it looks once a second like an
+                    // idle soldier, until an event or a look says otherwise.
+                    self.combat.stats.turns_march_awake += 1;
+                    self.combat.quiet.awake.idle(id);
+                }
                 continue;
             }
             let building_attack = self
@@ -221,8 +228,14 @@ impl GameWorld {
                 || ((u.moving || u.planning) && building_attack.is_none() && !marching)
                 || (!matches!(u.task, UnitTask::Idle) && building_attack.is_none() && !marching)
             {
+                // Marching or fighting acquires nothing: it is read once a
+                // second until it stands idle, and any event rouses it.
+                self.combat.stats.turns_busy += 1;
+                self.combat.quiet.awake.idle(id);
                 continue;
             }
+            // It acts or looks: back to the quick turns.
+            self.combat.quiet.awake.activate(id);
             // Stagger searches for defenders while troops attack a building.
             if building_attack.is_some()
                 && !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4))
@@ -254,7 +267,10 @@ impl GameWorld {
                     }
                     probe
                 }
-                None => self.acquire_target(&area, buildings),
+                None => {
+                    self.combat.stats.acquisition_looks += 1;
+                    self.acquire_target(&area, buildings)
+                }
             };
             let target = probe.target.filter(|&t| {
                 let Some((attack, _)) = building_attack else {
