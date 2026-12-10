@@ -50,39 +50,7 @@ pub(crate) fn bounded(text: &str) -> String {
 }
 
 pub(crate) fn report(runtime: Runtime, output: &str) -> String {
-    let values: Vec<serde_json::Value> = output
-        .lines()
-        .filter_map(|s| serde_json::from_str(s).ok())
-        .collect();
-    for value in values.iter().rev() {
-        let text = match runtime {
-            Runtime::Claude => value
-                .get("result")
-                .and_then(|v| v.as_str())
-                .map(str::to_owned),
-            Runtime::Codex => value
-                .get("item")
-                .filter(|v| v["type"] == "agent_message")
-                .and_then(|v| v["text"].as_str())
-                .map(str::to_owned),
-            Runtime::Pi => value
-                .get("message")
-                .filter(|v| v["role"] == "assistant")
-                .and_then(|v| v["content"].as_array())
-                .map(|parts| {
-                    parts
-                        .iter()
-                        .filter_map(|v| v["text"].as_str())
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                }),
-            Runtime::Dsh => None,
-        };
-        if let Some(text) = text {
-            return bounded(&text);
-        }
-    }
-    bounded(output)
+    bounded(&launch::final_message(runtime, output).unwrap_or_else(|| output.to_owned()))
 }
 
 pub(crate) fn agent(

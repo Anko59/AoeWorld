@@ -14,6 +14,8 @@ const PERSON_TARGETS: &[&str] = &[
     "bootstrap",
     "agent-hook-build",
     "agent-smoke",
+    // It launches a delegated agent: the main session only.
+    "agent",
     "release-publish",
     "release-build",
     "repo-policy-check",

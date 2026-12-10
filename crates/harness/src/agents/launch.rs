@@ -128,6 +128,7 @@ pub(crate) fn work(
             }
             Runtime::Pi => {
                 if let Some((provider, model)) = model.split_once('/') {
+                    provider_key(&mut c, provider);
                     c.args(["--provider", provider, "--model", model]);
                 } else {
                     c.args(["--model", model]);
@@ -160,6 +161,60 @@ pub(crate) fn work(
         }
     }
     Ok(c)
+}
+
+/// The agent's last message in a runtime's JSON output, if it printed one.
+pub(crate) fn final_message(runtime: Runtime, output: &str) -> Option<String> {
+    let values: Vec<Value> = output
+        .lines()
+        .filter_map(|s| serde_json::from_str(s).ok())
+        .collect();
+    values.iter().rev().find_map(|value| match runtime {
+        Runtime::Claude => value
+            .get("result")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        Runtime::Codex => value
+            .get("item")
+            .filter(|v| v["type"] == "agent_message")
+            .and_then(|v| v["text"].as_str())
+            .map(str::to_owned),
+        Runtime::Pi => value
+            .get("message")
+            .filter(|v| v["role"] == "assistant")
+            .and_then(|v| v["content"].as_array())
+            .map(|parts| {
+                parts
+                    .iter()
+                    .filter_map(|v| v["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }),
+        Runtime::Dsh => None,
+    })
+}
+
+/// The model key a pi provider reads, filled from the keyring when the launching shell has
+/// none (docs/credentials.md): agents never ask for it and it never reaches the repository.
+fn provider_key(c: &mut Command, provider: &str) {
+    let name = match provider {
+        "openrouter" => "OPENROUTER_API_KEY",
+        "litellm" => "LITELLM_MASTER_KEY",
+        _ => return,
+    };
+    if std::env::var_os(name).is_some() {
+        return;
+    }
+    let found = Command::new("secret-tool")
+        .args(["lookup", "service", "codex-api", "name", name])
+        .output();
+    if let Ok(output) = found
+        && output.status.success()
+        && let Ok(key) = String::from_utf8(output.stdout)
+        && !key.trim().is_empty()
+    {
+        c.env(name, key.trim());
+    }
 }
 
 /// The dsh patch that mounts the Claude hooks bridge, without a model.
