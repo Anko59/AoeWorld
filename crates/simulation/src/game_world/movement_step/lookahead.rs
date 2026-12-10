@@ -81,7 +81,14 @@ impl GameWorld {
             self.route_metrics
                 .attribution
                 .work(kind, from, to, 2, spent);
+            let found = planner.has_route_continuation();
             self.store_planner(index, Some(planner));
+            // A carrier still waiting whose leg was found ahead (a kept leg
+            // answers at once) walks it now: a parked group wakes, as it
+            // does when a served search finds its route.
+            if found && self.waiting_for_route(index) {
+                self.wake_parked_formation(self.units[index].state.id);
+            }
         }
     }
 

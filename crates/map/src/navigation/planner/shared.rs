@@ -43,7 +43,10 @@ impl RoutePlanner {
             self.leg_target(),
             self.provisional_map_leg(terrain),
         );
-        let Some(leg) = answers.leg(&key, tick, overlay) else {
+        let Some(leg) = answers
+            .leg(&key, tick, overlay)
+            .filter(|leg| !leg.directions.is_empty())
+        else {
             self.leg_share = Some(Box::new(LegShare {
                 key,
                 work: self.work,
@@ -80,7 +83,11 @@ impl RoutePlanner {
         let Some(search) = self.search.as_ref() else {
             return;
         };
-        if !plain || share.key.2 != target || share.key.3 != provisional {
+        if !plain
+            || share.key.1 != self.leg_origin
+            || share.key.2 != target
+            || share.key.3 != provisional
+        {
             self.leg_share = None;
             return;
         }
@@ -102,9 +109,11 @@ impl RoutePlanner {
         end: TileCoord,
         reconstruction: &ReconstructionState,
     ) {
-        let work = self.work;
+        let (work, origin) = (self.work, self.leg_origin);
         if let Some(share) = self.leg_share.as_deref_mut()
             && let Some(bounds) = share.bounds
+            && share.key.1 == origin
+            && end != origin
         {
             share.leg = Some(SharedLeg::new(
                 end,
