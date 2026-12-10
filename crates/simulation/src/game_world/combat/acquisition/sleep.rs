@@ -176,7 +176,7 @@ impl Quiet {
     /// stands idle, so it looks on its next idle turn, within a second, like
     /// any idle soldier: a passing army does not make every sleeper near it
     /// look on the same tick.
-    fn alarm(&mut self, id: EntityId) {
+    pub(super) fn alarm(&mut self, id: EntityId) {
         if self.jobs.contains_key(&id) {
             if self.roam_of(id).is_some() {
                 self.roaming.woken[0] += 1;
@@ -186,7 +186,9 @@ impl Quiet {
     }
 
     pub(crate) fn wake_chunk(&mut self, chunk: ChunkCoord) {
-        for id in self.roaming.near(chunk, None) {
+        let mut near = Vec::new();
+        self.roaming.near(chunk, None, &mut near);
+        for (_, id) in near {
             self.alarm(id);
         }
         let Some(ids) = self.chunks.get(&chunk).cloned() else {
@@ -214,23 +216,19 @@ impl Quiet {
         self.roaming.rehomed += 1;
     }
 
-    /// Wakes the chunk's sleepers that `arrival` is a threat to: those of
-    /// every other player.
-    pub(crate) fn wake_chunk_for(&mut self, chunk: ChunkCoord, arrival: PlayerId) {
-        for id in self.roaming.near(chunk, Some(arrival)) {
-            self.alarm(id);
+    /// The sleepers of every other player near `chunk`: those `arrival`
+    /// may be a threat to.
+    pub(crate) fn sleepers_near(
+        &self,
+        chunk: ChunkCoord,
+        arrival: PlayerId,
+    ) -> Vec<(PlayerId, EntityId)> {
+        let mut near = Vec::new();
+        self.roaming.near(chunk, Some(arrival), &mut near);
+        if let Some(ids) = self.chunks.get(&chunk) {
+            near.extend(ids.iter().filter(|e| e.0 != arrival));
         }
-        let Some(ids) = self.chunks.get(&chunk) else {
-            return;
-        };
-        let alone = |p: Option<&(PlayerId, EntityId)>| p.map(|e| e.0) == Some(arrival);
-        if alone(ids.first()) && alone(ids.last()) {
-            return;
-        }
-        let woken: Vec<_> = ids.iter().filter(|e| e.0 != arrival).map(|e| e.1).collect();
-        for id in woken {
-            self.alarm(id);
-        }
+        near
     }
 
     pub(crate) fn wake_area(&mut self, area: TileRect) {

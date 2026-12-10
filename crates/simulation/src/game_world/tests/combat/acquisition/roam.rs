@@ -85,3 +85,23 @@ fn a_sleeping_marcher_crossing_toward_an_enemy_wakes() {
     }
     assert!(!w.combat.quiet.resting(id) && w.combat_stats().roaming_rehomed == 0);
 }
+
+#[test]
+fn an_ally_arriving_near_a_sleeping_marcher_does_not_wake_it() {
+    let mut w = world();
+    for (player, x) in [(PlayerId(0), 200), (PlayerId(1), 220)] {
+        w.insert_building(
+            player,
+            crate::BuildingKind::TownCenter,
+            aoe_core::TileRect::from_xywh(x, 200, 4, 4),
+            true,
+        )
+        .unwrap();
+    }
+    let id = marcher(&mut w);
+    w.set_diplomatic_stance(PlayerId(0), PlayerId(1), DiplomaticStance::Ally)
+        .unwrap();
+    assert!(sleeps_marching(&mut w, id));
+    w.spawn_villager(PlayerId(1), at(70, 40)).unwrap();
+    assert!(w.combat.quiet.resting(id));
+}

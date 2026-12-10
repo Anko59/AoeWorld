@@ -49,11 +49,15 @@ impl Roaming {
     }
 
     /// The roaming sleepers whose proof reads `chunk` (their home is one of
-    /// the chunks round it), but for those of `arrival`.
-    pub(super) fn near(&self, chunk: ChunkCoord, arrival: Option<PlayerId>) -> Vec<EntityId> {
-        let mut out = Vec::new();
+    /// the chunks round it), but for those of `arrival`, with their owners.
+    pub(super) fn near(
+        &self,
+        chunk: ChunkCoord,
+        arrival: Option<PlayerId>,
+        out: &mut Vec<(PlayerId, EntityId)>,
+    ) {
         if self.homes.is_empty() {
-            return out;
+            return;
         }
         for y in chunk.y - 1..=chunk.y + 1 {
             for x in chunk.x - 1..=chunk.x + 1 {
@@ -64,10 +68,9 @@ impl Roaming {
                 if arrival.is_some() && alone(home.first()) && alone(home.last()) {
                     continue;
                 }
-                out.extend(home.iter().filter(|e| Some(e.0) != arrival).map(|e| e.1));
+                out.extend(home.iter().filter(|e| Some(e.0) != arrival));
             }
         }
-        out
     }
 }
 
@@ -137,6 +140,24 @@ impl GameWorld {
             && ChunkCoord::from_position(u.position) == roam.home
     }
 
+    /// Wakes the sleepers near `chunk` that an arrival of `arrival` is a
+    /// threat to: their proofs read enemies only, so an ally or a neutral
+    /// passing by ends none.
+    pub(crate) fn wake_chunk_for(&mut self, chunk: ChunkCoord, arrival: PlayerId) {
+        let near = self.combat.quiet.sleepers_near(chunk, arrival);
+        let mut last = None;
+        for (player, id) in near {
+            let hostile = match last {
+                Some((p, hostile)) if p == player => hostile,
+                _ => self.is_enemy(player, arrival),
+            };
+            last = Some((player, hostile));
+            if hostile {
+                self.combat.quiet.alarm(id);
+            }
+        }
+    }
+
     /// A unit entering a chunk wakes itself, unless it sleeps on a roaming
     /// proof that holds there too, and the other players' sleepers near it.
     /// Leaving a chunk cannot end a proof.
@@ -145,7 +166,7 @@ impl GameWorld {
         if !self.rehome_roaming(index, bucket) {
             self.combat.quiet.wake_now(arrived.id);
         }
-        self.combat.quiet.wake_chunk_for(bucket, arrived.player);
+        self.wake_chunk_for(bucket, arrived.player);
     }
 
     /// A sleeping marcher stepped into `bucket`: its proof is the region round
