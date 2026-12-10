@@ -74,6 +74,7 @@
   {"path": "terrain_compositions", "label": "terrain answers composed from the map generator (land points and base tiles the snapshot does not hold)", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_no_human", "label": "group ride refused: no human", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_probe_still", "label": "group ride refused: probe still", "kind": "effect", "better": "neither"},
+  {"path": "counters.ride_refused_enemy_plain_move", "label": "group ride refused: plain-move contact", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_missing_carrier", "label": "group ride refused: missing carrier", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_route_wait", "label": "group ride refused: route wait", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_route_done", "label": "group ride refused: route done", "kind": "effect", "better": "neither"},
