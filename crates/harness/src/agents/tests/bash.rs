@@ -368,6 +368,16 @@ fn agents_write_in_a_sibling_worktree_by_the_same_rules_but_not_in_another_repos
         let harness = sibling.join("crates/harness/src/main.rs");
         let refused = context.landing(&harness, Access::Put).unwrap_err();
         assert!(refused.contains("protected"), "{role:?}: {refused}");
+        let records = sibling.join(".cache/agent-hook/state.json");
+        assert!(
+            context.landing(&records, Access::Put).is_err(),
+            "{role:?} wrote a sibling's harness records"
+        );
+        let crates = sibling.join("crates");
+        assert!(
+            context.landing(&crates, Access::Remove).is_err(),
+            "{role:?} removed a sibling tree holding the protected harness"
+        );
         let other = std::fs::canonicalize(&stranger)
             .unwrap()
             .join("crates/map/src/tests.rs");

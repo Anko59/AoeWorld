@@ -146,8 +146,8 @@ Goal, an untyped issue or a Story with open children it writes `Refs #N`, so the
 merge never closes a tree it only advances (give an untyped issue a type for the merge to close it). A change that edits game code, whatever its lane,
 is refused without `SHIP_ISSUE=N`; `SHIP_ISSUE=none:<reason>` is accepted only for a change
 without game code (harness, docs, a bump), and its reason goes in the For AI section.
-The issue leads the code: ship refuses a branch with a commit written before its Task or Bug
-was filed. Code written first was a prototype; record it as an Experiment and duel the Task on a
+The issue leads the code: ship refuses a branch with a commit written before its Task was
+filed (a Bug may be fixed from code found before it was filed). Code written first was a prototype; record it as an Experiment and duel the Task on a
 fresh branch.
 
 ## Roadmap

@@ -148,30 +148,38 @@ impl Context {
         if landing.starts_with("/dev/fd") || landing == Path::new("/dev/null") {
             return Ok(());
         }
+        // Another worktree of this repository (the `AoeWorld-<name>` folders work is done in) is
+        // judged exactly as this checkout would be with that worktree as its root: its records,
+        // protected classes and recursive removals included.
+        if self.agent() && paths::relative_to(landing, &self.root).is_none() {
+            if let Some(worktree) = self.worktree_of(landing) {
+                let sibling = Context {
+                    root: worktree,
+                    common: self.common.clone(),
+                    role: self.role,
+                    home: self.home.clone(),
+                    temp: self.temp.clone(),
+                    coordinated: self.coordinated,
+                };
+                return sibling.landing(landing, access);
+            }
+        }
         self.never(landing, access)?;
         if !self.agent() {
             return Ok(());
         }
-        // The checkout's own rules win even when it lives under a temp directory. Another worktree
-        // of the same repository (the `AoeWorld-<name>` folders work is done in) is judged by the
-        // same rules, relative to its own root.
-        let root = match paths::relative_to(landing, &self.root) {
-            Some(_) => self.root.clone(),
-            None => match self.worktree_of(landing) {
-                Some(worktree) => worktree,
-                None if self.temp.iter().any(|t| paths::within(landing, t)) => return Ok(()),
-                None => {
-                    return Err(format!(
-                        "agents write inside the checkout, one of its worktrees or a temp directory only, not `{}`",
-                        landing.display()
-                    ));
-                }
-            },
+        // The checkout's own rules win even when it lives under a temp directory.
+        let Some(relative) = paths::relative_to(landing, &self.root) else {
+            return if self.temp.iter().any(|t| paths::within(landing, t)) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "agents write inside the checkout, one of its worktrees or a temp directory only, not `{}`",
+                    landing.display()
+                ))
+            };
         };
-        let Some(relative) = paths::relative_to(landing, &root) else {
-            return Err(format!("`{}` is outside its worktree", landing.display()));
-        };
-        if paths::within(landing, &root.join(".cache/tmp")) {
+        if paths::within(landing, &self.root.join(".cache/tmp")) {
             return Ok(());
         }
         if !relative.is_ascii() {
