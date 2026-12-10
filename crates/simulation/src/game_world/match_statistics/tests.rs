@@ -2,6 +2,24 @@ use super::*;
 use aoe_core::{Seed, WorldPosition};
 
 #[test]
+fn fresh_world_engine_counters_are_named_and_zeroed() {
+    let (world, _) = GameWorld::default_with_village(Seed(24));
+    let counters = world.counters();
+
+    assert!(counters.contains_key("movers_visited"));
+    assert!(
+        counters
+            .keys()
+            .any(|name| name.starts_with("ride_refused_"))
+    );
+    assert!(counters.keys().all(|name| {
+        name.bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+    }));
+    assert!(counters.values().all(|&value| value == 0));
+}
+
+#[test]
 fn weighted_villager_time_survives_a_checkpoint_and_census_changes() {
     let (mut world, _) = GameWorld::default_with_village(Seed(24));
     let player = PlayerId(0);

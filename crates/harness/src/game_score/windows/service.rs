@@ -213,21 +213,13 @@ pub(in crate::game_score) struct Service {
     pub size: Size,
     pub arrival: Arrival,
     pub planning: Planning,
+    /// Growth of every engine counter in the window (`GameWorld::counters`); rows name them
+    /// `counters.<name>`.
     #[serde(default)]
-    pub formations_parked: u64,
-    #[serde(default)]
-    pub movers_visited: u64,
-    #[serde(default)]
-    pub groups_visited: u64,
-    #[serde(default)]
-    pub held_battles: u64,
-    #[serde(default)]
-    pub held_group_clashes: u64,
+    pub counters: BTreeMap<String, u64>,
     /// Terrain answers composed from the map generator during the window.
     #[serde(default)]
     pub terrain_compositions: u64,
-    #[serde(default)]
-    pub group_ride_refusals: BTreeMap<String, u64>,
     /// The Rust AI's applied commands by kind (`commands::KINDS`), from the order log.
     #[serde(default)]
     pub ai_commands: BTreeMap<String, u64>,
@@ -447,13 +439,8 @@ pub(in crate::game_score) fn service(
             ),
             failed_route_samples: last.failed_route_samples.clone(),
         },
-        formations_parked: grew(first.formations_parked, last.formations_parked),
-        movers_visited: grew(first.movers_visited, last.movers_visited),
-        groups_visited: grew(first.groups_visited, last.groups_visited),
-        held_battles: grew(first.held_battles, last.held_battles),
-        held_group_clashes: grew(first.held_group_clashes, last.held_group_clashes),
+        counters: group_activity::counters_between(first, last),
         terrain_compositions: grew(first.terrain_compositions, last.terrain_compositions),
-        group_ride_refusals: group_activity::refusals_between(first, last),
         management: Management {
             steward,
             general,

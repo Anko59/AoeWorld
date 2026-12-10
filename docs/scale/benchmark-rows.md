@@ -15,19 +15,22 @@ when the move is beyond the row's usual spread
 
 ## Add a row
 
-1. **One counter in the game.** Add a field to the window report:
-   `Service` and its parts in `crates/harness/src/game_score/windows/service.rs`
-   for what the game did, `Cost` in `windows/cost.rs` for what it spent. Fill
-   it from the engine counters the recorder keeps
-   (`crates/harness/src/game_score/counters/`).
+1. **One counter in the game.** Add one line to `GameWorld::counters`
+   (`crates/simulation/src/game_world/match_statistics/counters.rs`): a
+   lowercase name and the cumulative value. The game-score windows (their
+   growth, `service.counters.<name>`) and the save replay (`counters`) copy
+   every entry: no harness edit. A number that is not a cumulative count (a
+   peak, a percentile, a cost) still goes in `Service` in
+   `crates/harness/src/game_score/windows/service.rs` or `Cost` in
+   `windows/cost.rs`.
 2. **One line in the file.** Add a row under `rows`:
 
    ```json
-   {"path": "fights.kills", "label": "units killed", "kind": "effect", "better": "neither"}
+   {"path": "counters.groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"}
    ```
 
    - `path`: the field's path in a window, without `service.` (`cost.*` and
-     `efficiency.*` keep their prefix).
+     `efficiency.*` keep their prefix); an engine counter is `counters.<name>`.
    - `kind`: `cost`, `effect` or `timing`, in that order in the file. A
      timing is wall time or memory on a shared runner.
    - `better`: `higher`, `lower` or `neither`.

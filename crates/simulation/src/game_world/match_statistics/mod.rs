@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 
 mod army;
 mod battles;
+mod counters;
 mod recent;
 mod records;
 mod score;
