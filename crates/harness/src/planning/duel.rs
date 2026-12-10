@@ -28,6 +28,11 @@ pub(crate) fn refusal(issue: &Issue, issues: &[Issue]) -> Option<String> {
     let number = issue.number;
     match issue.kind.as_str() {
         "Goal" => return Some(format!("#{number} is a Goal: duel one of its Tasks")),
+        "Experiment" => {
+            return Some(format!(
+                "#{number} is an Experiment: it has no duel, make experiment ISSUE={number}"
+            ));
+        }
         "Story" if issue.children.0 > 0 => {
             return Some(format!("#{number} is a Story with Tasks: duel one of them"));
         }

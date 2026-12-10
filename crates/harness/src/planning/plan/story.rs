@@ -66,13 +66,13 @@ impl Story {
     /// Why this issue cannot have a plan, if it cannot.
     pub(crate) fn refusal(&self) -> Option<String> {
         let number = self.issue.number;
-        if self.issue.kind != "Story" {
+        if !matches!(self.issue.kind.as_str(), "Story" | "Experiment") {
             let kind = if self.issue.kind.is_empty() {
                 "an issue with no type"
             } else {
                 &self.issue.kind
             };
-            return Some(format!("#{number} is {kind}, not a Story"));
+            return Some(format!("#{number} is {kind}, not a Story or an Experiment"));
         }
         (!self.open).then(|| format!("#{number} is closed"))
     }

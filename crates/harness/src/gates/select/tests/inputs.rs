@@ -95,11 +95,11 @@ fn the_game_score_itself_and_the_comment_it_writes_run_it_and_the_rest_of_the_ha
 }
 
 #[test]
-fn the_workflow_the_makefile_and_a_bump_with_a_source_file_run_it() {
+fn a_bump_with_a_source_file_runs_it_and_the_workflow_waits_for_the_push() {
+    assert!(!runs(&[".github/workflows/ci.yml"]).0);
+    assert!(!runs(&["Makefile"]).0);
     for items in [
-        &[".github/workflows/ci.yml"][..],
-        &["Makefile"],
-        &["Cargo.lock", "crates/ai/src/lib.rs"],
+        &["Cargo.lock", "crates/ai/src/lib.rs"][..],
         &["rust-toolchain.toml", "crates/ai/src/lib.rs"],
     ] {
         assert!(runs(items).0, "{items:?}");

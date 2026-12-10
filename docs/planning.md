@@ -13,6 +13,7 @@ commands (`crates/harness/src/planning/`).
 | Story | something the owner will notice when it is done, or a problem he raised, with his words | the session that files it, with a parent goal |
 | Task | one pull request | from a plan, or directly under a small story |
 | Bug | a defect with a way to reproduce it, under the story or goal it hurts | anyone |
+| Experiment | a timeboxed question answered by code that may never merge ([Experiments](#experiments)) | anyone, under a Goal or Story |
 
 Sub-issues make the tree; "blocked by" links order the work. Fields (on the
 owner's account, visible to all): **Priority** (P0 to P3, the owner's
@@ -37,7 +38,7 @@ make planning-setup PLANNING_APPLY=1    # creates it: main session, on the owner
 ```
 
 It reads the repository's issue types and fields in one query and creates only
-the missing ones: the types Goal, Story, Task and Bug and the five fields
+the missing ones: the types Goal, Story, Task, Bug and Experiment and the five fields
 above. It never renames, edits or deletes a type, a field or an option; an
 option missing from an existing field is printed for the owner to add.
 
@@ -206,6 +207,30 @@ the review runs without it and says so. `make plan-check`, and `make next` in
 the main session, comment the plan's success measure on every open Story whose
 sub-issues are all closed, once (label `success-check`), for someone to verify
 before closing it. Decisions that outlive one Story still go to [adr](adr/index.md).
+
+## Experiments
+
+Owner, 2026-12-09: "trying code that won't necessarily merge, whose outputs can be decisions or reports".
+An Experiment sits under a Goal or Story (`make story` takes `type: Experiment`; body from
+[EXPERIMENT.md](plans/EXPERIMENT.md): Question, Hypothesis and expected size, Method, Timebox in hours,
+Stop rule, Decisions possible). An M or L one needs a plan: `make plan` and `make plan-review` take it, with
+one lens (performance and method) and the same `plan-passed` hash rule.
+
+`make experiment ISSUE=N` takes it as `make take` does (staleness check included, no duel) and switches to
+`exp/N-<slug>`; `make ship` refuses an `exp/` branch (`make review` does not). It measures locally
+(`make save-replay-counter-check`: instructions per tick on the recorded save, before and after); the
+branch is not pushed while it runs.
+
+`make report ISSUE=N REPORT=<file> DECISION=adopt|reject|inconclusive [DECISION_TYPE=Story|Task]` checks the
+sections Question, Result (numbers), Commit (the branch head), Evidence (path or URL) and Decision (begins
+with the decision); refuses a dirty tree or a branch holding recordings, saves, files over 1 MiB or binaries
+over 64 KiB anywhere in its history (the tag publishes every commit); pushes the tag `exp/N` through the
+harness (the pre-push hook still runs); comments the report, decision first; closes the issue. Adopt files a
+Task (default) under the same parent, or a Story under the Goal, with `Source: experiment #N`; it ships
+like any game code, through a duel that may start from the tagged code. Inconclusive files a linked
+follow-up Experiment. A decision that changes direction also gets an [ADR](adr/index.md). `make roadmap`
+marks Experiments, `make next` ranks them like Tasks, `make roadmap-health` lists those past their Timebox
+and adopted ones still Todo or Backlog after 7 days.
 
 ## Limits
 

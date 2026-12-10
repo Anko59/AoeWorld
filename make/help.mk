@@ -6,6 +6,8 @@ help:
 	@echo '  make site            Build reports/site: the public pages of the site-data history (docs/site.md)'
 	@echo '  make site-backfill   Add the first metrics page files in SITE_FROM to the site history'
 	@echo '  make take ISSUE=<n>  Start task n of the planning tree: assigned, In progress, branch name printed'
+	@echo '  make experiment ISSUE=<n>  Start Experiment n on exp/<n>-<slug> (never shipped; docs/planning.md#experiments)'
+	@echo '  make report ISSUE=<n> REPORT=<file> DECISION=adopt|reject|inconclusive  Tag exp/<n>, post the report, close, file the follow-up'
 	@echo '  make story           File a Story under a Goal from stdin: parent, area, source (docs/planning.md#story)'
 	@echo '  make roadmap-health  Rewrite the "Roadmap health" issue from the planning tree (CI runs it nightly)'
 	@echo '  make planning-setup  Print (PLANNING_APPLY=1: create) the issue types and fields of the planning tree'

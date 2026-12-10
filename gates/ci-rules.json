@@ -67,9 +67,9 @@
     { "effect": "reads", "globs": ["gates/movement-caps.json"] },
     { "effect": "reads", "globs": ["gates/benchmark/**"], "jobs": ["game-score"] },
     { "effect": "reads", "globs": ["gates/e2e-tiers.json"], "jobs": ["e2e"] },
-    { "effect": "reads", "globs": ["gates/lanes.json", "gates/issues.json", "make/ship.mk", "make/help.mk"] },
+    { "effect": "reads", "globs": ["gates/lanes.json", "gates/issues.json", "gates/review/**", "gates/review.json", "gates/levels.json", "make/ship.mk", "make/help.mk"] },
     {
-      "effect": "everything",
+      "effect": "reads",
       "globs": [
         ".github/**", ".config/**", "make/**", "gates/**", "Makefile", "GNUmakefile", "docker/**", ".dockerignore"
       ]
@@ -99,7 +99,7 @@
         "crates/harness/src/ship/git/remote.rs", "crates/harness/src/ship/github/account.rs",
         "crates/harness/src/ship/lock.rs", "crates/harness/src/ship/lock/handoff.rs"
       ],
-      "jobs": ["browser", "e2e", "target-performance", "fuzz-smoke", "game-score"]
+      "jobs": []
     },
     {
       "globs": [

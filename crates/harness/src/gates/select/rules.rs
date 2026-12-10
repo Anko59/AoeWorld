@@ -83,7 +83,10 @@ pub(crate) struct PathRule {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ModuleRule {
     pub(crate) globs: Vec<String>,
-    /// The jobs whose plumbing lives in these modules.
+    /// The jobs whose runner lives in these modules. Modules listed with no job are the plumbing
+    /// every job runs through (selector, processes, resources, locks, git): the unit tests prove
+    /// a change in the pull request and every job on the push to dev (the owner's rule: a
+    /// harness pull request never runs every job).
     pub(crate) jobs: Vec<String>,
 }
 

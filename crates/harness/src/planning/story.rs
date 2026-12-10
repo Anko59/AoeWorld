@@ -3,7 +3,8 @@
 //! with `parent: #N` (a Goal), `area:` and `source:` lines required and
 //! `priority:` optional; the type is Story and the status Backlog. Filing is
 //! `make issue`'s, so running the same document again finds the open issue and
-//! places it again, and a parent that is not a Goal is refused before anything
+//! places it again (`type: Experiment` files an Experiment the same way, under a
+//! Goal or a Story, docs/planning.md#experiments), and a parent that is not a Goal is refused before anything
 //! is opened.
 use super::link::{self, Placement};
 use std::io::Read;
@@ -28,8 +29,14 @@ pub(crate) fn document(input: &str) -> Result<String> {
 }
 
 fn check(placement: &Placement) -> Result<()> {
-    if placement.kind.as_deref().is_some_and(|k| k != "Story") {
-        return Err("make story files a Story: drop the type line".into());
+    if placement
+        .kind
+        .as_deref()
+        .is_some_and(|k| !matches!(k, "Story" | "Experiment"))
+    {
+        return Err(
+            "make story files a Story (or `type: Experiment`): drop or change the type line".into(),
+        );
     }
     if placement.parent.is_none() {
         return Err("a story hangs under a goal: add `parent: #N` (a Goal)".into());
@@ -52,5 +59,6 @@ pub(crate) fn command(
     let mut input = String::new();
     std::io::stdin().lock().read_to_string(&mut input)?;
     let document = document(&input)?;
-    crate::ship::file_issue(root, &document)
+    crate::ship::file_issue(root, &document)?;
+    Ok(())
 }

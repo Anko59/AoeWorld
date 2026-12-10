@@ -374,7 +374,7 @@ the same machinery on a plan (in the Story body) instead of a diff: the high tie
 `REVIEW_RUNTIME`, prompts read from `origin/dev`, the finding shape, votes,
 status and grade caps of the protocol above. Three reviewers, one lens each
 (`gates/review/lenses/`: player experience, maintainability, performance and
-scale) with the shared `gates/review/plan.md`. Round 1 is blind and each lens
+scale) with the shared `gates/review/plan.md`; an Experiment's plan has one reviewer, the lens `performance-method`. Round 1 is blind and each lens
 writes its grade; round 2 votes on the other lenses' findings (no new
 findings, no arbiter, so a split vote counts one severity lower). A lens grade
 is its written grade capped by the findings it reported. The plan passes when

@@ -91,6 +91,8 @@ pub(super) fn run(
         Command::CiReport => crate::ci_report::run(Path::new("."))?,
         Command::PlanningSetup => crate::planning::setup_command(Path::new("."))?,
         Command::Take => crate::planning::take::command(Path::new("."))?,
+        Command::Experiment => crate::planning::experiment::command(Path::new("."))?,
+        Command::Report => crate::planning::experiment::report::command(Path::new("."))?,
         Command::Plan => crate::planning::plan::create_command(Path::new("."))?,
         Command::PlanReview => crate::planning::plan::review::command(Path::new("."))?,
         Command::PlanCheck => crate::planning::plan::success_command(Path::new("."))?,

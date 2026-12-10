@@ -23,6 +23,20 @@ pub(crate) fn needs_plan(story: &Issue) -> bool {
 
 /// Why `issue` may not start because of its Story's plan, if it may not.
 pub(crate) fn hold(issue: &Issue, issues: &[Issue]) -> Option<String> {
+    // An Experiment's own plan (one reviewer) holds it when it is M or L.
+    if issue.kind == "Experiment" {
+        let number = issue.number;
+        if has(issue, VETOED) {
+            return Some(format!(
+                "the owner vetoed the plan of #{number} (label {VETOED})"
+            ));
+        }
+        if needs_plan(issue) && !has(issue, PASSED) {
+            return Some(format!(
+                "#{number} is a big Experiment and its plan has not passed (or was edited after its pass): make plan STORY={number} if it has none, then make plan-review STORY={number}"
+            ));
+        }
+    }
     let story = issues
         .iter()
         .find(|i| Some(i.number) == issue.parent && i.kind == "Story")?;
@@ -69,7 +83,7 @@ pub(crate) fn verify(
 ) -> Result<(), String> {
     for story in issues
         .iter_mut()
-        .filter(|i| i.kind == "Story" && has(i, PASSED))
+        .filter(|i| matches!(i.kind.as_str(), "Story" | "Experiment") && has(i, PASSED))
     {
         let answer = graphql(
             QUERY,

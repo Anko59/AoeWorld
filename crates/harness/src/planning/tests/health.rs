@@ -93,7 +93,7 @@ fn the_report_names_each_kind_of_rot_and_counts_work_per_goal() {
 #[test]
 fn a_clean_tree_says_none() {
     let body = health::render(&[], NOW);
-    assert_eq!(body.matches("\nnone\n").count(), 5, "{body}");
+    assert_eq!(body.matches("\nnone\n").count(), 7, "{body}");
 }
 
 #[test]

@@ -12,6 +12,7 @@ use std::{
 
 mod e2e;
 mod harness_reach;
+mod harness_surface;
 mod inputs;
 mod table;
 mod tracks;
@@ -112,14 +113,11 @@ fn a_path_no_rule_covers_selects_everything() {
 #[test]
 fn the_reason_names_the_glob_that_matched_not_the_first_glob_of_its_rule() {
     for (path, glob) in [
-        ("Makefile", "Makefile"),
-        (".config/nextest.toml", ".config/**"),
-        ("make/jobs.mk", "make/**"),
-        ("gates/registry.json", "gates/**"),
-        (".github/workflows/ci.yml", ".github/**"),
-        (".dockerignore", ".dockerignore"),
+        ("Cargo.lock", "Cargo.lock"),
+        ("crates/ai/Cargo.toml", "crates/*/Cargo.toml"),
+        ("rust-toolchain.toml", "rust-toolchain.toml"),
     ] {
-        let reason = &pull_request(&[path]).reasons["e2e"];
+        let reason = &pull_request(&[path, "crates/ai/src/lib.rs"]).reasons["e2e"];
         assert!(
             reason.contains(&format!("{path} (protected path {glob})")),
             "{path}: {reason}"
@@ -128,34 +126,24 @@ fn the_reason_names_the_glob_that_matched_not_the_first_glob_of_its_rule() {
 }
 
 #[test]
-fn only_the_cap_allowlist_is_narrowed_among_the_gates_files() {
-    // `gates/movement-caps.json` changed in 11 commits of two weeks, and `gates/**` made each one a
-    // full run; only the architecture lint and its tests read it (the table pins its row).
-    // The registry, the rules and the container arguments steer every job: they stay protected.
+fn the_files_that_steer_every_job_run_the_unit_tests_and_wait_for_the_push_to_dev() {
+    // Owner's rule: a harness pull request never runs every job. The registry, the rules, the
+    // container arguments, the CI workflow and its actions are proven by the unit tests here and
+    // by every job on the push to dev.
     for path in [
         "gates/registry.json",
         "gates/ci-rules.json",
         "gates/container.args",
-    ] {
-        assert!(
-            matches!(pull_request(&[path]).unit.selection, Selection::All { .. }),
-            "{path}"
-        );
-    }
-}
-
-#[test]
-fn what_runs_in_pull_requests_still_selects_everything() {
-    // The workflow a pull request executes, its actions and any workflow nobody listed as inert.
-    for path in [
         ".github/workflows/ci.yml",
         ".github/actions/docker-setup/action.yml",
-        ".github/workflows/a-new-workflow.yml",
+        "make/jobs.mk",
     ] {
+        let decision = pull_request(&[path]);
         assert!(
-            matches!(pull_request(&[path]).unit.selection, Selection::All { .. }),
+            !matches!(decision.unit.selection, Selection::All { .. }),
             "{path}"
         );
+        assert_eq!(running(&decision), BTreeSet::from(["static"]), "{path}");
     }
 }
 
