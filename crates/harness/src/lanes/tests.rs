@@ -217,6 +217,7 @@ fn game_code_is_under_the_game_folders_outside_harness_paths_and_manifests() {
         "crates/simulation/Cargo.toml",
         "AGENTS.md",
         "README.md",
+        "web/start/README.md",
     ] {
         assert!(!rules.product(path), "{path}");
     }

@@ -145,9 +145,13 @@ impl Rules {
             && !self.instruction(path)
     }
 
-    /// Game code: a path under `game_prefixes` that is no harness path or manifest.
+    /// Game code: a path under `game_prefixes` that is no harness path, manifest or Markdown
+    /// (a README or a scoreboard beside the code is not code).
     pub(crate) fn product(&self, path: &str) -> bool {
-        Self::matches(&self.game_prefixes, path) && !self.harness(path) && !self.manifest(path)
+        Self::matches(&self.game_prefixes, path)
+            && !self.harness(path)
+            && !self.manifest(path)
+            && !path.ends_with(self.docs_suffix.as_str())
     }
 }
 
