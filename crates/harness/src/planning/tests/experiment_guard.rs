@@ -28,35 +28,6 @@ fn recordings_saves_and_large_binaries_stay_out_and_ship_refuses_an_experiment_b
 }
 
 #[test]
-fn an_adopted_task_must_bring_a_test_file() {
-    assert_eq!(guard::named("experiment #7"), Some(7));
-    assert_eq!(guard::named("experiment #7 adopted"), Some(7));
-    assert_eq!(guard::named("a one-line fix"), None);
-    for path in [
-        "crates/a/tests/x.rs",
-        "crates/a/src/tests.rs",
-        "web/a.test.ts",
-        "b/foo_test.rs",
-    ] {
-        assert!(guard::is_test(path), "{path}");
-    }
-    let none = ["crates/a/src/lib.rs".to_owned()];
-    assert!(
-        guard::require_test(7, &none)
-            .unwrap_err()
-            .contains("at least one test file")
-    );
-    let some = [
-        "crates/a/src/lib.rs".to_owned(),
-        "crates/a/src/tests.rs".to_owned(),
-    ];
-    assert_eq!(
-        guard::require_test(7, &some).unwrap(),
-        ["crates/a/src/tests.rs"]
-    );
-}
-
-#[test]
 fn the_branch_diff_lists_added_files_with_their_sizes() {
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {

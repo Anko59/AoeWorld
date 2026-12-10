@@ -1,7 +1,7 @@
 //! What keeps an experiment out of the product (docs/planning.md#experiments): `make ship` refuses
 //! an `exp/` branch, `make report` refuses a branch that carries recordings, saves or large binary
-//! files (the rule of the public repository: game recordings never go to Git), and an adopted Task
-//! ships with `SHIP_NO_DUEL=experiment #N` only when its branch adds or changes a test file.
+//! files anywhere in its history (the rule of the public repository: game recordings never go to
+//! Git). An adopted Task has no exemption: it is dueled like any game code.
 use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
@@ -132,33 +132,4 @@ pub(crate) fn check_history(root: &Path, base: &str) -> Result<()> {
         "the branch carries files that never go to Git (every commit is published, so deleting them later does not help; rewrite the branch):\n- {}\nKeep recordings and saves outside the repository and give their path or URL under Evidence.",
         files.join("\n- ")
     ))
-}
-
-/// The experiment `SHIP_NO_DUEL=experiment #N` names.
-pub(crate) fn named(reason: &str) -> Option<u64> {
-    let rest = reason.trim().strip_prefix("experiment #")?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse().ok()
-}
-
-/// Whether a path is a test file.
-pub(crate) fn is_test(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    path.split('/')
-        .any(|c| c == "tests" || c == "test" || c == "__tests__")
-        || name == "tests.rs"
-        || name.ends_with("_test.rs")
-        || name.contains(".test.")
-        || name.contains(".spec.")
-}
-
-/// The test files among `paths`; `Err` when there are none (the branch adopting experiment `n`).
-pub(crate) fn require_test(n: u64, paths: &[String]) -> Result<Vec<String>> {
-    let tests: Vec<String> = paths.iter().filter(|p| is_test(p)).cloned().collect();
-    if tests.is_empty() {
-        return Err(format!(
-            "ship: SHIP_NO_DUEL=experiment #{n} skips the duel, so the branch must add or change at least one test file (a path under tests/, a tests.rs, *_test.rs, *.test.* or *.spec.*); it has none"
-        ));
-    }
-    Ok(tests)
 }

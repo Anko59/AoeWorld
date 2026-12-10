@@ -1,7 +1,7 @@
 //! Experiments (docs/planning.md#experiments): a timeboxed question answered by code that may never
 //! merge. `make experiment ISSUE=N` takes it on an `exp/N-<slug>` branch (never shipped), `make
-//! report` posts what it found and decides ([`report`]). `make ship` refuses an `exp/` branch, and
-//! an adopted Task ships with `SHIP_NO_DUEL=experiment #N` and a test file ([`guard`]).
+//! report` posts what it found and decides ([`report`]). `make ship` refuses an `exp/` branch
+//! ([`guard`]); an adopted Task is dueled like any game code.
 pub(crate) mod guard;
 pub(crate) mod report;
 
