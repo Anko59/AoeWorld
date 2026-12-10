@@ -12,7 +12,7 @@ use std::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-const AGENT_LABEL: &str = "agent-found";
+pub(super) const AGENT_LABEL: &str = "agent-found";
 const MARKER: &str = "<!-- aoe-fingerprint: ";
 const TITLE_LIMIT: usize = 256;
 const BODY_LIMIT: usize = 60_000;

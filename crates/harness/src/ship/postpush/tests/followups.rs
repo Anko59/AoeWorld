@@ -173,9 +173,8 @@ fn default_ship_keeps_a_safe_fast_forward_after_the_recheck_rebase() {
 }
 
 #[test]
-fn ship_succeeds_when_a_workstream_is_closed_after_publication() {
+fn ship_succeeds_when_filing_findings_in_the_tree_fails_after_publication() {
     let (world, options) = setup();
-    world.answer("closed-issue", "");
     ship_with(&world.root, &options, &|root, tier, _, _, _| {
         use crate::review::protocol::{Finding, Reported, Severity, Status};
         let mut report = graded(root, tier, 9);
@@ -201,9 +200,10 @@ fn ship_succeeds_when_a_workstream_is_closed_after_publication() {
     })
     .unwrap();
     let calls = world.calls();
-    assert!(calls.contains("issue view 575"), "{calls}");
-    assert!(!calls.contains("issue create"), "{calls}");
-    assert!(!calls.contains("issue edit"), "{calls}");
+    // This world has no planning metadata, so filing warns; the ship still succeeds.
+    assert!(calls.contains("graphql"), "{calls}");
+    assert!(!calls.contains("issue comment"), "{calls}");
+    assert!(!calls.contains("issue close"), "{calls}");
 }
 
 #[test]

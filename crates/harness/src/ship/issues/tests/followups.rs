@@ -68,7 +68,7 @@ fn reviewer_text_is_safe_and_findings_keep_severity_and_location() {
 }
 
 #[test]
-fn ship_routes_findings_by_path_and_never_creates() {
+fn ship_files_findings_as_one_task_per_side() {
     let stub = Stub::new(&serde_json::json!([]));
     let finding = |path: &str, status| Finding {
         id: path.into(),
@@ -100,9 +100,15 @@ fn ship_routes_findings_by_path_and_never_creates() {
     )
     .unwrap();
     let calls = stub.calls();
-    assert!(calls.contains("<issue>\n<comment>\n<575>"), "{calls}");
-    assert!(calls.contains("<issue>\n<comment>\n<576>"), "{calls}");
-    assert!(!calls.contains("<create>"));
+    assert!(
+        calls.contains("<Review findings of PR #42 (game code)>"),
+        "{calls}"
+    );
+    assert!(
+        calls.contains("<Review findings of PR #42 (tooling)>"),
+        "{calls}"
+    );
+    assert_eq!(calls.matches("<issue>\n<create>").count(), 2, "{calls}");
     assert!(!calls.contains("<close>"));
     assert!(!calls.contains("<--jq>"));
     assert!(calls.contains("<--repo>\n<github.com/project/checkout>"));
@@ -155,9 +161,9 @@ fn matching_findings_keep_the_highest_severity_and_untrusted_details_are_sanitis
 }
 
 #[test]
-fn comments_are_bounded_and_other_destination_is_attempted_after_failure() {
+fn bodies_are_bounded_and_the_other_side_is_filed_after_a_failure() {
     let mut stub = Stub::new(&serde_json::json!([]));
-    stub.set("GH_FAIL_NUMBER", "575");
+    stub.set("GH_FAIL", "Review findings of PR #42 (game code)");
     let finding = |i: usize, path: &str| Finding {
         id: i.to_string(),
         reporter: 0,
@@ -185,7 +191,10 @@ fn comments_are_bounded_and_other_destination_is_attempted_after_failure() {
     )
     .unwrap();
     let calls = stub.calls();
-    assert!(calls.contains("<comment>\n<576>"), "{calls}");
+    assert!(
+        calls.contains("<Review findings of PR #42 (tooling)>"),
+        "{calls}"
+    );
     assert!(!calls.contains("<edit>"));
     let body = stub.bodies();
     assert!(body.chars().count() <= 50_000);

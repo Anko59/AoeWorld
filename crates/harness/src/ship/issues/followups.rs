@@ -1,4 +1,4 @@
-//! File passing-review findings in the configured workstream issues.
+//! File passing-review findings as Tasks in the planning tree, one per pull request and side.
 use super::{
     Result, fingerprint,
     routing::{self, Config},
@@ -15,12 +15,12 @@ pub(in crate::ship) fn file(root: &Path, url: &str, report: &Report) -> Result<(
     }
     let pr = pr_number(url).ok_or_else(|| format!("no pull request number in {url}"))?;
     let config = Config::load(root)?;
-    for (number, game) in [(config.game_review, true), (config.other_review, false)] {
+    for area in ["simulation", "harness"] {
         let mut findings: Vec<_> = report
             .findings
             .iter()
             .filter(|finding| matches!(finding.status, Status::Confirmed | Status::Disputed))
-            .filter(|finding| (config.review(&finding.reported.file) == config.game_review) == game)
+            .filter(|finding| Config::review_area(&finding.reported.file) == area)
             .collect();
         findings.sort_by_key(|finding| match finding.reported.severity {
             Severity::Critical => 0,
@@ -68,7 +68,13 @@ pub(in crate::ship) fn file(root: &Path, url: &str, report: &Report) -> Result<(
                 body.push_str(line);
                 body.push('\n');
             }
-            routing::comment(root, number, &body);
+            let side = if area == "simulation" {
+                "game code"
+            } else {
+                "tooling"
+            };
+            let title = format!("Review findings of PR #{pr} ({side})");
+            routing::task(root, &config, (area, "review-finding"), &title, &body);
         }
     }
     Ok(())

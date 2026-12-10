@@ -296,7 +296,10 @@ pub(crate) fn command(root: &Path) -> Result<()> {
         }
         Ok(_) => {}
         Err(_) => {
-            git(&["tag", &tag, "HEAD"])?;
+            // An annotated tag with a message: where tag.gpgSign or tag.forceSignAnnotated is
+            // set, a bare `git tag` asks for a message and fails (#1792); this one is signed.
+            let message = format!("Experiment #{number}: {}", decision.word());
+            git(&["tag", "-a", "-m", &message, &tag, "HEAD"])?;
         }
     }
     crate::ship::git::publish::push_tag(root, &tag)
