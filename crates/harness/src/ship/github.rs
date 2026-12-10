@@ -236,8 +236,13 @@ pub(super) fn create_args(
     .to_vec()
 }
 
-/// `gh pr edit`, moving the pull request to `retarget` when given; `None`
-/// when there is nothing to change.
+/// Arguments of `edit_args` before its fields.
+const EDIT_PREFIX: usize = 5;
+
+/// The REST edit of a pull request (`PATCH /repos/{repo}/pulls/{n}`), moving it to `retarget`
+/// when given; only the program and path when there is nothing to change. Not `gh pr edit`: it
+/// reads the pull request's Project items, which needs the `read:project` scope a ship token
+/// may lack ("GraphQL: Something went wrong" on every PR in the roadmap Project).
 pub(super) fn edit_args(
     url: &str,
     repository: &str,
@@ -245,17 +250,26 @@ pub(super) fn edit_args(
     body: Option<&str>,
     retarget: Option<&str>,
 ) -> Vec<String> {
-    let mut args = vec!["pr", "edit", url, "--repo", repository];
-    for (flag, value) in [
-        ("--title", title),
-        ("--body-file", body),
-        ("--base", retarget),
+    let number = url.trim_end_matches('/').rsplit('/').next().unwrap_or(url);
+    let mut args = vec![
+        "api".to_owned(),
+        "--method".to_owned(),
+        "PATCH".to_owned(),
+        format!("repos/{repository}/pulls/{number}"),
+        "--silent".to_owned(),
+    ];
+    for (field, value) in [
+        ("title", title.map(|t| format!("title={t}"))),
+        ("body", body.map(|b| format!("body=@{b}"))),
+        ("base", retarget.map(|b| format!("base={b}"))),
     ] {
         if let Some(value) = value {
-            args.extend([flag, value]);
+            // `-F body=@file` reads the file; `-f` keeps a title or branch a literal string.
+            args.push(if field == "body" { "-F" } else { "-f" }.to_owned());
+            args.push(value);
         }
     }
-    args.into_iter().map(str::to_owned).collect()
+    args
 }
 
 /// `gh pr merge --disable-auto`: take back an armed auto-merge.
@@ -311,7 +325,7 @@ pub(super) fn upsert(
                 body.as_deref(),
                 retarget,
             );
-            if args.len() > 5 {
+            if args.len() > EDIT_PREFIX {
                 gh(root, &args.iter().map(String::as_str).collect::<Vec<_>>())?;
             }
             pr.url
@@ -426,18 +440,8 @@ pub(super) fn attach_video(root: &Path, url: &str, options: &Options) -> Result<
     let submitted_body = fs::read_to_string(&body)?;
     let body_with_video = describe::place_video_in_what(&submitted_body, &remote_body);
     fs::write(&body, body_with_video)?;
-    gh(
-        root,
-        &[
-            "pr",
-            "edit",
-            url,
-            "--repo",
-            &repository,
-            "--body-file",
-            &body,
-        ],
-    )?;
+    let args = edit_args(url, &repository, None, Some(&body), None);
+    gh(root, &args.iter().map(String::as_str).collect::<Vec<_>>())?;
     Ok(())
 }
 
