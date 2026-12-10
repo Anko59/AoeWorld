@@ -11,6 +11,28 @@ fn count(world: &GameWorld, name: &str) -> crate::PassCount {
 }
 
 #[test]
+fn pass_counts_name_the_eight_movement_passes() {
+    let w = busy_world();
+    let names = w
+        .pass_counts()
+        .iter()
+        .map(|(name, _)| *name)
+        .collect::<Vec<_>>();
+    for expected in [
+        "movers_visited",
+        "groups_visited",
+        "members_steered",
+        "route_waiter_scan",
+        "lookahead_scan",
+        "detached_scan",
+        "chased_rebuild",
+        "engage_filter",
+    ] {
+        assert!(names.contains(&expected), "pass_counts lacks {expected}");
+    }
+}
+
+#[test]
 fn collision_closed_accesses_only_subscribed_units() {
     collision_accesses_only_subscribed_units(false);
 }
