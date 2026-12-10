@@ -101,13 +101,53 @@ fn an_unseen_group_waiting_for_its_route_steps_every_sixteenth_tick_and_banks_no
     if (w.tick.0 + u64::from(leader.0)).is_multiple_of(w.config.ticks(WAITING_STRIDE)) {
         w.tick.0 += 1;
     }
-    let mut indices = Vec::new();
-    assert!(w.group_sits_out(leader, &w.formations[&leader], &mut indices));
-    w.bank_resting_groups(vec![(leader, 0..indices.len())], &indices);
+    assert!(w.group_sits_out(leader, &w.formations[&leader]));
+    w.doze_resting(&[leader]);
+    w.tick.0 += 3;
+    w.wake_parked_formation(leader);
     let after: Vec<u64> = w.formations[&leader]
         .members
         .iter()
         .map(|m| m.carry)
         .collect();
     assert_eq!(before, after, "a still anchor banks no slot walk");
+}
+
+#[test]
+fn an_unseen_group_dozes_between_its_turns_while_its_carrier_marches() {
+    let (mut w, [_, member]) = march(true);
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    for _ in 0..40 {
+        w.advance();
+    }
+    let (visits, start) = (w.group_visits(), w.unit(member).unwrap().position);
+    for _ in 0..64 {
+        w.advance();
+    }
+    // Riding, it is visited on its placement turns only: once in sixteen
+    // ticks, though its carrier marches the anchor every fourth tick.
+    let visited = w.group_visits() - visits;
+    assert!(visited <= 6, "visited on {visited} of 64 ticks");
+    assert!(w.unit(member).unwrap().position.x > start.x + 2 * 1024);
+    assert!(w.formations.contains_key(&leader));
+}
+
+#[test]
+fn a_view_wakes_a_dozing_rider_at_once() {
+    let (mut w, [_, member]) = march(true);
+    let leader = w.units[w.lookup[&member]].formation.unwrap();
+    let dozed = (0..80).any(|_| {
+        w.advance();
+        // A rider: a sitting-out group waits for its stride turn instead.
+        w.formations.dozing(&leader).is_some_and(|doze| !doze.bank)
+    });
+    assert!(dozed, "the unseen group never dozed as a rider");
+    let at = w.unit(member).unwrap().position.tile_floor();
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(0),
+        region: aoe_core::TileRect::from_xywh(at.x - 8, at.y - 8, 16, 16),
+        unit_zoom: true,
+    }]);
+    assert!(w.formations.dozing(&leader).is_none());
+    assert!(w.formations.active.contains_key(&leader));
 }

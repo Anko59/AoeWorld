@@ -17,16 +17,20 @@ pub(crate) struct AnchorPace {
 }
 
 impl GameWorld {
-    /// Every active group's `AnchorPace` by leader, decided on workers. Only
-    /// a group without a detached member: its members step in the group
-    /// phase, after the movers' loop, so what these read cannot change
-    /// before its anchor advances; a detached member steps in that loop.
-    /// A group left out is decided in turn (`advance_formation_anchor`).
-    pub(crate) fn prepare_anchor_paces(&self, paces: &mut Vec<(EntityId, AnchorPace)>) {
-        let groups = self
-            .formations
-            .active
+    /// The `AnchorPace` of each group whose carrier is among `movers` (in id
+    /// order), by leader, decided on workers; a carrier asleep this tick is
+    /// not asked. Only a group without a detached member: its members step
+    /// in the group phase, after the movers' loop, so what these read cannot
+    /// change before its anchor advances; a detached member steps in that
+    /// loop. A group left out is decided in turn (`advance_formation_anchor`).
+    pub(crate) fn prepare_anchor_paces(
+        &self,
+        movers: &[EntityId],
+        paces: &mut Vec<(EntityId, AnchorPace)>,
+    ) {
+        let groups = movers
             .iter()
+            .filter_map(|leader| Some((leader, self.formations.get(leader)?)))
             .filter(|(_, group)| group.members.iter().all(|m| !m.detached))
             .collect::<Vec<_>>();
         let decided = crate::game_world::parallel::par_map_each(&groups, |&(&leader, group)| {
@@ -49,7 +53,8 @@ impl GameWorld {
         paces: &[(EntityId, AnchorPace)],
     ) -> bool {
         let leader = self.units[index].state.id;
-        let Some(mut group) = self.formations.remove(&leader) else {
+        // A dozing group stays dozing while its carrier marches the anchor.
+        let Some((mut group, place)) = self.formations.take(&leader) else {
             return false;
         };
         let decided = paces
@@ -138,7 +143,9 @@ impl GameWorld {
                     self.clear_planner(index);
                     self.units[index].order = None;
                     self.units[index].state.planning = false;
-                    self.formations.insert(leader, group);
+                    // Arrived: a dozing group wakes to place its final slots.
+                    self.formations.put(leader, group, place);
+                    self.wake_parked_formation(leader);
                     return true;
                 }
                 let next = self.units[index]
@@ -161,7 +168,8 @@ impl GameWorld {
                         break;
                     }
                     SegmentAdvance::Stopped(error) => {
-                        self.formations.insert(leader, group);
+                        self.formations.put(leader, group, place);
+                        self.wake_parked_formation(leader);
                         if error.is_some() {
                             let reason = route_failure_reason(error);
                             self.group_route_failed(index, error, reason, None, &mut Vec::new());
@@ -198,7 +206,7 @@ impl GameWorld {
             self.units[index].order = Some(order);
             still_moving.push(leader);
         }
-        self.formations.insert(leader, group);
+        self.formations.put(leader, group, place);
         true
     }
 }
