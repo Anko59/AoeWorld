@@ -25,6 +25,8 @@ pub(crate) struct Roam {
 pub(crate) struct Roaming {
     homes: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
     pub(super) verify: Vec<(EntityId, Roam)>,
+    /// Re-homed since the last combat tick (a statistic).
+    pub(crate) rehomed: u32,
 }
 
 impl Roaming {
@@ -131,6 +133,42 @@ impl GameWorld {
             && !self.embarked(u.id)
             && !self.combat.attackers.contains_key(&u.id)
             && ChunkCoord::from_position(u.position) == roam.home
+    }
+
+    /// A unit entering a chunk wakes itself, unless it sleeps on a roaming
+    /// proof that holds there too, and the other players' sleepers near it.
+    /// Leaving a chunk cannot end a proof.
+    pub(crate) fn quiet_arrival(&mut self, index: usize, bucket: ChunkCoord) {
+        let arrived = self.units[index].state;
+        if !self.rehome_roaming(index, bucket) {
+            self.combat.quiet.wake_now(arrived.id);
+        }
+        self.combat.quiet.wake_chunk_for(bucket, arrived.player);
+    }
+
+    /// A sleeping marcher stepped into `bucket`: its proof is the region round
+    /// the new chunk, which the chunk summaries answer without a turn. It is
+    /// filed there when no other player is in reach, else it wakes to look.
+    /// Returns whether it stayed asleep.
+    fn rehome_roaming(&mut self, index: usize, bucket: ChunkCoord) -> bool {
+        let u = self.units[index].state;
+        let Some(old) = self.combat.quiet.roam_of(u.id) else {
+            return false;
+        };
+        let roam = Roam {
+            home: bucket,
+            ..old
+        };
+        let kept = self.unit_observer(&u).map(|o| o.2) == Some(old.los)
+            && self.roam_holds(&u, roam)
+            && self
+                .acquisition_area(&u)
+                .and_then(|area| self.roaming_bounds(&u, &area))
+                .is_some_and(|bounds| self.quiet_region(u.player, bounds));
+        if kept {
+            self.combat.quiet.refile_roaming(u.id, old, roam);
+        }
+        kept
     }
 
     /// Wakes the roaming sleepers an event about themselves made stale.

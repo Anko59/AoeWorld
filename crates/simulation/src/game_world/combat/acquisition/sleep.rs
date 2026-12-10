@@ -84,6 +84,11 @@ impl Quiet {
         self.wake_now(id);
     }
 
+    /// Marchers re-homed since the last call.
+    pub(crate) fn take_rehomed(&mut self) -> u32 {
+        std::mem::take(&mut self.roaming.rehomed)
+    }
+
     pub(super) fn roam_of(&self, id: EntityId) -> Option<super::roam::Roam> {
         if self.jobs.is_empty() {
             return None;
@@ -92,7 +97,7 @@ impl Quiet {
     }
 
     #[inline]
-    pub(super) fn wake_now(&mut self, id: EntityId) {
+    pub(crate) fn wake_now(&mut self, id: EntityId) {
         if !self.awake.stirred.contains(id) {
             return;
         }
@@ -180,11 +185,21 @@ impl Quiet {
         }
     }
 
-    /// `unit` enters `chunk`: it wakes itself, and the chunk's sleepers of
-    /// every other player. Leaving a chunk cannot end a proof.
-    pub(crate) fn arrive(&mut self, chunk: ChunkCoord, unit: &GameUnit) {
-        self.wake_now(unit.id);
-        self.wake_chunk_for(chunk, unit.player);
+    /// A roaming sleeper's proof moves to its new home chunk.
+    pub(super) fn refile_roaming(
+        &mut self,
+        id: EntityId,
+        old: super::roam::Roam,
+        new: super::roam::Roam,
+    ) {
+        let Some(job) = self.jobs.get_mut(&id) else {
+            return;
+        };
+        let player = job.player;
+        job.roaming = Some(new);
+        self.roaming.leave(id, old, player);
+        self.roaming.join(id, new, player);
+        self.roaming.rehomed += 1;
     }
 
     /// Wakes the chunk's sleepers that `arrival` is a threat to: those of

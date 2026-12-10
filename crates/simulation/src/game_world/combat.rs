@@ -91,6 +91,9 @@ pub struct CombatStats {
     pub turns_march_awake: u32,
     pub turns_march_slept: u32,
     pub turns_busy: u32,
+    /// Sleeping marchers that stepped into another chunk and stayed asleep on
+    /// the chunk summaries, without a turn.
+    pub roaming_rehomed: u32,
     /// Attacker visits that only waited: weapon cooling in reach, or a chase
     /// whose repath is not due. Work an agenda entry would not do.
     pub attackers_waiting: u32,
