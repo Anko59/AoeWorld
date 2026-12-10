@@ -73,45 +73,40 @@ impl GameWorld {
                 search.result = Some(world.poll_search(search, &none));
             });
         }
-        // A refused poll wanted a cold chunk. The chunks it wanted are built
-        // on workers (a chunk's portals depend only on it), then the refused
-        // polls go on in the same tick, until none is refused or a round
-        // asks for nothing new: a search crossing cold ground (a restored
-        // save, a new front) used to rest eight ticks per chunk it met.
-        let mut built = std::collections::BTreeSet::new();
-        loop {
-            let wanted: std::collections::BTreeSet<(i32, i32)> = searches
-                .iter()
-                .filter(|search| search.denied.load(Ordering::Relaxed))
-                .flat_map(|search| {
-                    let chunks = search
-                        .wanted
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
-                    chunks.iter().copied().collect::<Vec<_>>()
-                })
-                .filter(|chunk| !built.contains(chunk))
-                .collect();
-            if wanted.is_empty() {
-                break;
-            }
-            self.prebuild_navigation_chunks(&wanted);
-            built.extend(wanted);
-            let world = &*self;
-            par_each_mut(&mut searches, |search| {
-                let refused = search.denied.swap(false, Ordering::Relaxed);
-                if refused && matches!(search.result, Some(RoutePlannerPoll::Pending)) {
-                    search.result = Some(world.poll_search(search, &none));
-                }
-            });
-        }
+        // The chunks the refused polls wanted, built on workers; the serial
+        // polls below then find them cached and only take their allowance.
+        let wanted: std::collections::BTreeSet<(i32, i32)> = searches
+            .iter()
+            .filter(|search| search.denied.load(Ordering::Relaxed))
+            .flat_map(|search| {
+                let chunks = search
+                    .wanted
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                chunks.iter().copied().collect::<Vec<_>>()
+            })
+            .collect();
+        self.prebuild_navigation_chunks(&wanted);
+        // A denied poll stopped at a step that takes allowance. Once one of
+        // these polls is denied again, the tick's allowance is spent (it only
+        // falls here), so every later one would stop at that same step: they
+        // are left as they are.
+        let mut spent = false;
         let rest_until = self.tick.0 + self.config.ticks(super::ROUTE_BACKOFF_TICKS);
         for search in &mut searches {
-            // Still refused: it would be refused again next tick. It rests a
-            // few ticks (`RoutePlanner::rest`) instead of being taken and
-            // stored for nothing; a new order brings a new planner, which
-            // does not rest.
+            // A denied chunk only asks for more allowance: a poll that still
+            // ended (a path found locally) keeps its result.
             let denied = search.denied.swap(false, Ordering::Relaxed);
+            if denied && matches!(search.result, Some(RoutePlannerPoll::Pending)) && !spent {
+                // It wanted a cold chunk: alone now, from the tick's budget.
+                let budget = &self.navigation_preparation_budget;
+                search.result = Some(self.poll_search(search, budget));
+                spent = search.denied.swap(false, Ordering::Relaxed);
+            }
+            // Refused for allowance with no work at all, local or not: it
+            // would be refused again next tick. It rests a few ticks
+            // (`RoutePlanner::rest`) instead of being taken and stored for
+            // nothing; a new order brings a new planner, which does not rest.
             if denied
                 && matches!(search.result, Some(RoutePlannerPoll::Pending))
                 && search.planner.work() == search.work_before
