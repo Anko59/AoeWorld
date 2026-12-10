@@ -3,7 +3,9 @@
 //! slot (`Group::slot_offset`) instead of steering, a trailing member along
 //! the path at the catch-up speed. The last stretch of a final leg ends by
 //! placement on the final slots, as an aggregate nobody watches would. A
-//! contact, or a slot that terrain or a building refuses, ends the ride.
+//! contact (`contact`), or a slot that terrain or a building refuses, ends
+//! the ride.
+use super::contact::Contact;
 use super::*;
 use crate::game_world::formation::layout::Rotation;
 
@@ -11,9 +13,6 @@ use crate::game_world::formation::layout::Rotation;
 pub(crate) const GROUP_RIDE_TICKS: u64 = 16;
 /// Path left before the end that is always stepped, so arrival is unchanged.
 const LAST_STRETCH: i64 = 24 * 1024;
-/// Clear margin around the group's bodies and landing slots, beyond a
-/// soldier's sight. The chunk census can conservatively include more ground.
-pub(super) const ATTACK_RIDE_CLEAR_TILES: i32 = 24;
 
 /// The first failed eligibility or placement check owns the refusal. Only the
 /// movement thread writes these diagnostic counts, outside canonical state.
@@ -28,6 +27,7 @@ enum Refusal {
     Breach,
     NearEnd,
     Enemy,
+    EnemyBuilding,
     Detached,
     MemberMissing,
     WatchedOrFighting,
@@ -36,9 +36,11 @@ enum Refusal {
     Terrain,
     Segment,
     Building,
+    /// Its last placement was refused: it steers for one ride turn.
+    Refused,
 }
 
-const NAMES: [&str; Refusal::Building as usize + 1] = [
+const NAMES: [&str; Refusal::Refused as usize + 1] = [
     "no_human",
     "probe_still",
     "missing_carrier",
@@ -47,6 +49,7 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "breach",
     "near_end",
     "enemy",
+    "enemy_building",
     "detached",
     "member_missing",
     "watched_or_fighting",
@@ -55,6 +58,7 @@ const NAMES: [&str; Refusal::Building as usize + 1] = [
     "terrain",
     "segment",
     "building",
+    "refused",
 ];
 pub(crate) type RideRefusals = [u64; NAMES.len()];
 
@@ -99,7 +103,7 @@ impl GameWorld {
                 Ok(Ride::Path) => riding.push(leader),
                 Ok(Ride::Arrive) => arriving.push(leader),
                 Err((reason, watch)) => {
-                    if matches!(reason, Refusal::Enemy)
+                    if matches!(reason, Refusal::Enemy | Refusal::EnemyBuilding)
                         && group.attack_move
                         && self.clash_turn(leader)
                     {
@@ -146,6 +150,8 @@ impl GameWorld {
             Err(Refusal::RouteWait)
         } else if group.breach.is_some() {
             Err(Refusal::Breach)
+        } else if self.tick.0 < group.rides_from {
+            Err(Refusal::Refused)
         } else {
             // A final leg's last stretch ends by placement (B3); others steer.
             let near_end =
@@ -167,15 +173,6 @@ impl GameWorld {
             let at = self.units[carrier].state.position.tile_floor();
             let player = self.units[carrier].state.player;
             let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
-            let margin = if group.attack_move {
-                ATTACK_RIDE_CLEAR_TILES
-            } else {
-                ATTACK_RIDE_CLEAR_TILES + group.half_width / FIXED_SUBUNITS_PER_TILE
-            };
-            let carrier_chunks = ride_chunks(bounds, margin);
-            if self.enemies_near_ride(carrier_chunks, player) {
-                return Err(Refusal::Enemy);
-            }
             for member in &group.members {
                 if member.detached {
                     return Err(Refusal::Detached);
@@ -188,16 +185,9 @@ impl GameWorld {
                 if !self.unseen_bystander(index) {
                     return Err(Refusal::WatchedOrFighting);
                 }
-                if group.attack_move {
-                    include_tile(&mut bounds, self.units[index].state.position.tile_floor());
-                }
+                include_tile(&mut bounds, self.units[index].state.position.tile_floor());
             }
-            if group.attack_move {
-                let chunks = ride_chunks(bounds, margin);
-                if chunks != carrier_chunks && self.enemies_near_ride(chunks, player) {
-                    return Err(Refusal::Enemy);
-                }
-            }
+            self.clear_of_contact(group, bounds, player)?;
             Ok(if arrive { Ride::Arrive } else { Ride::Path })
         }
     }
@@ -219,11 +209,7 @@ impl GameWorld {
             crate::game_world::parallel::par_map_each(&due, |&leader| self.riding_moves(leader));
         let mut refused = Vec::new();
         for (leader, plan) in due.into_iter().zip(plans) {
-            match plan {
-                Ok(moves) if self.landing_meets_enemy(leader, &moves) => {
-                    self.ride_refusals[Refusal::Enemy as usize] += 1;
-                    refused.push(leader);
-                }
+            match plan.and_then(|moves| self.landing_clear(leader, &moves).map(|()| moves)) {
                 Ok(moves) => self.apply_riding_moves(leader, moves, changed),
                 Err(reason) => {
                     self.ride_refusals[reason as usize] += 1;
@@ -231,18 +217,23 @@ impl GameWorld {
                 }
             }
         }
+        // A refused group steers until its next placement turn: riding
+        // again at once would doze it to a turn that fails the same way.
+        let until = self.tick.0 + turn;
+        for leader in &refused {
+            if let Some(group) = self.formations.get_mut(leader) {
+                group.rides_from = until;
+            }
+        }
         riding.retain(|leader| refused.binary_search(leader).is_err());
     }
 
     /// An attack-mover's landing against the census this tick's earlier
-    /// placements left: an enemy placed since may stand in its range.
-    fn landing_meets_enemy(&self, leader: EntityId, moves: &[RideMove]) -> bool {
-        let Some(group) = self.formations.get(&leader) else {
-            return false;
+    /// placements left: an enemy placed since may stand in contact.
+    fn landing_clear(&self, leader: EntityId, moves: &[RideMove]) -> Result<(), Refusal> {
+        let Some(group) = self.formations.get(&leader).filter(|g| g.attack_move) else {
+            return Ok(());
         };
-        if !group.attack_move {
-            return false;
-        }
         let anchor = group.anchor.tile_floor();
         let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         for &(index, slot, _, _) in moves {
@@ -250,7 +241,7 @@ impl GameWorld {
             include_tile(&mut landing, slot.tile_floor());
         }
         let player = self.units[self.lookup[&leader]].state.player;
-        self.enemies_near_ride(ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES), player)
+        self.clear_of_contact(group, landing, player)
     }
 
     /// One group's placement now, as `place_riding_groups` makes it.
@@ -260,7 +251,10 @@ impl GameWorld {
         leader: EntityId,
         changed: &mut Vec<EntityId>,
     ) -> bool {
-        match self.riding_moves(leader) {
+        match self
+            .riding_moves(leader)
+            .and_then(|moves| self.landing_clear(leader, &moves).map(|()| moves))
+        {
             Ok(moves) => {
                 self.apply_riding_moves(leader, moves, changed);
                 true
@@ -279,8 +273,6 @@ impl GameWorld {
             .formations
             .get(&leader)
             .ok_or(Refusal::MissingCarrier)?;
-        let anchor = group.anchor.tile_floor();
-        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
         // What a member may catch up between two placements: up to 1.5 times
         // the group's pace (`matched_speed`), so a trailing file closes up.
         let ticks = i128::from(self.config.ticks(GROUP_RIDE_TICKS));
@@ -304,42 +296,42 @@ impl GameWorld {
             let mut cursor = member.cursor;
             let (point, heading) = group.path.point(progress, &mut cursor);
             let slot = Rotation::new(heading).oriented(point, WorldPosition::new(offset.x, 0));
-            let (from, to) = (unit.position.tile_floor(), slot.tile_floor());
             if self.near_deck(slot) {
                 return Err(Refusal::Deck);
             }
-            if !self.body_position_clear(unit.kind, slot) {
-                return Err(Refusal::Terrain);
-            }
-            if !matches!(
-                self.unit_position_step_clear(unit.kind, unit.position, slot),
-                Ok(true)
-            ) {
-                return Err(Refusal::Segment);
-            }
-            if !self.building_step_clear(from, to) {
-                return Err(Refusal::Building);
-            }
-            if group.attack_move {
-                if self.watched_tile(to) {
-                    return Err(Refusal::LandingWatched);
+            // A member whose slot lies in a wood or across one waits where it
+            // stands and catches up on the next turn (`reach`); one left
+            // further behind ends the ride, and the group steers round.
+            let (to, progress, cursor) = match self.ride_landing(unit, slot) {
+                Ok(()) => (slot, progress, cursor),
+                Err(_) if group.progress + i64::from(offset.y) - member.progress <= reach => {
+                    (unit.position, member.progress, member.cursor)
                 }
-                include_tile(&mut landing, from);
-                include_tile(&mut landing, to);
+                Err(reason) => return Err(reason),
+            };
+            if group.attack_move && self.watched_tile(to.tile_floor()) {
+                return Err(Refusal::LandingWatched);
             }
-            moves.push((index, slot, progress, cursor));
-        }
-        // Placement uses the current census. An earlier placement can have
-        // crossed a chunk boundary since this phase selected the riders.
-        if group.attack_move
-            && self.enemies_near_ride(
-                ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES),
-                self.units[self.lookup[&leader]].state.player,
-            )
-        {
-            return Err(Refusal::Enemy);
+            moves.push((index, to, progress, cursor));
         }
         Ok(moves)
+    }
+
+    /// Whether a member at `unit` may be set on `to`: its body fits there,
+    /// and nothing but open ground lies between.
+    fn ride_landing(&self, unit: crate::GameUnit, to: WorldPosition) -> Result<(), Refusal> {
+        if !self.body_position_clear(unit.kind, to) {
+            Err(Refusal::Terrain)
+        } else if !matches!(
+            self.unit_position_step_clear(unit.kind, unit.position, to),
+            Ok(true)
+        ) {
+            Err(Refusal::Segment)
+        } else if !self.building_step_clear(unit.position.tile_floor(), to.tile_floor()) {
+            Err(Refusal::Building)
+        } else {
+            Ok(())
+        }
     }
 
     fn apply_riding_moves(
@@ -419,8 +411,8 @@ impl GameWorld {
         }
         // Never land among enemies at the final slots: steer there and fight.
         let player = self.units[self.lookup[&leader]].state.player;
-        if self.enemies_near_ride(ride_chunks(landing, ATTACK_RIDE_CLEAR_TILES), player) {
-            self.ride_refusals[Refusal::Enemy as usize] += 1;
+        if let Err(reason) = self.clear_of_contact(group, landing, player) {
+            self.ride_refusals[reason as usize] += 1;
             return false;
         }
         let Some(group) = self.formations.get_mut(&leader) else {
@@ -463,30 +455,20 @@ impl GameWorld {
         true
     }
 
-    /// Read both parts of the ordered tick's live census for these chunks.
-    fn enemies_near_ride(&self, (first, last): (ChunkCoord, ChunkCoord), player: PlayerId) -> bool {
-        (first.y..=last.y).any(|y| {
-            (first.x..=last.x).any(|x| {
-                let chunk = ChunkCoord { x, y };
-                self.enemies_present(&self.chunks.presence, chunk, player)
-                    || self.vision.building_chunks.others(chunk, player)
-            })
-        })
+    /// No enemy in contact with a group whose members stand or land on
+    /// `bounds` (`contact`).
+    fn clear_of_contact(
+        &self,
+        group: &Group,
+        bounds: TileRect,
+        player: PlayerId,
+    ) -> Result<(), Refusal> {
+        match self.contact_in(self.contact_area(group, bounds), player) {
+            None => Ok(()),
+            Some(Contact::Unit) => Err(Refusal::Enemy),
+            Some(Contact::Building) => Err(Refusal::EnemyBuilding),
+        }
     }
-}
-
-fn ride_chunks(bounds: TileRect, margin: i32) -> (ChunkCoord, ChunkCoord) {
-    let size = aoe_core::SPATIAL_CHUNK_TILES;
-    (
-        ChunkCoord {
-            x: (bounds.min.x - margin).div_euclid(size),
-            y: (bounds.min.y - margin).div_euclid(size),
-        },
-        ChunkCoord {
-            x: (bounds.max.x + margin - 1).div_euclid(size),
-            y: (bounds.max.y + margin - 1).div_euclid(size),
-        },
-    )
 }
 
 fn include_tile(bounds: &mut TileRect, tile: TileCoord) {

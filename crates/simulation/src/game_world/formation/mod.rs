@@ -140,6 +140,9 @@ pub(crate) struct Group {
     taut_end: Option<WorldPosition>,
     progress: i64,
     path_cursor: usize,
+    /// A riding group whose placement was refused steers until this tick
+    /// (`group_ride::place_riding_groups`) instead of riding again at once.
+    rides_from: u64,
 }
 
 impl Group {

@@ -5,7 +5,7 @@
 //! arrivals) reads them, and the agenda wakes them on their next turn. An
 //! order, a fight or the end of its carrier's route wakes one sooner
 //! (`wake_parked_formation`), and a rider also an enemy or a view, through a
-//! contact watch round its members: a sitting-out group's turn comes within a
+//! watch on the chunks of its contact ground (`contact`): a sitting-out group's turn comes within a
 //! stride anyway, and subscribing it on every turn cost more than it saved.
 //!
 //! A dozing group stays dozing while its carrier marches the anchor
@@ -17,10 +17,6 @@ use super::super::combat::look_chunks;
 use super::parking::{Doze, Watch};
 use super::*;
 use crate::game_world::agenda::Phase;
-
-/// The contact margin a rider watches round its members, as its eligibility
-/// does (`group_ride::ATTACK_RIDE_CLEAR_TILES`).
-const RIDE_MARGIN: i32 = group_ride::ATTACK_RIDE_CLEAR_TILES;
 
 impl GameWorld {
     /// Groups the movement phase visited since the world began, woken or
@@ -47,7 +43,7 @@ impl GameWorld {
         let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS).max(1);
         for &leader in riding {
             let wake = self.next_turn(leader, turn);
-            self.doze_group(leader, wake, self.tick.0, false, Some(RIDE_MARGIN));
+            self.doze_group(leader, wake, self.tick.0, false, true);
         }
     }
 
@@ -90,7 +86,7 @@ impl GameWorld {
         let bank = !self.waits_for_route(leader);
         // Its turn comes within a stride: a view or an enemy waits for it,
         // with no watch to subscribe and drop on every turn.
-        self.doze_group(leader, wake, since, bank, None);
+        self.doze_group(leader, wake, since, bank, false);
     }
 
     /// The first tick after this one on `leader`'s phase of `turn`.
@@ -100,17 +96,10 @@ impl GameWorld {
     }
 
     /// Moves the active group `leader` out of the active groups until `wake`,
-    /// banking its slot walk from `since` if `bank`. With a `margin`, it
-    /// watches the chunks round its members (that many tiles beyond them)
-    /// for an enemy or a view.
-    fn doze_group(
-        &mut self,
-        leader: EntityId,
-        wake: u64,
-        since: u64,
-        bank: bool,
-        margin: Option<i32>,
-    ) {
+    /// banking its slot walk from `since` if `bank`. With `watch`, it watches
+    /// the chunks of its contact ground (`contact_area`) for an enemy or a
+    /// view.
+    fn doze_group(&mut self, leader: EntityId, wake: u64, since: u64, bank: bool, watch: bool) {
         let Some(group) = self.formations.active.get(&leader) else {
             return;
         };
@@ -118,30 +107,24 @@ impl GameWorld {
             return;
         };
         let owner = self.units[carrier].state.player;
-        let watch = match margin {
-            Some(margin) => {
-                let at = self.units[carrier].state.position.tile_floor();
-                let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
-                for member in &group.members {
-                    let Some(&index) = self.lookup.get(&member.id) else {
-                        return;
-                    };
-                    let tile = self.units[index].state.position.tile_floor();
-                    bounds.min.x = bounds.min.x.min(tile.x);
-                    bounds.min.y = bounds.min.y.min(tile.y);
-                    bounds.max.x = bounds.max.x.max(tile.x + 1);
-                    bounds.max.y = bounds.max.y.max(tile.y + 1);
-                }
-                let area = TileRect::from_xywh(
-                    bounds.min.x - margin,
-                    bounds.min.y - margin,
-                    bounds.max.x - bounds.min.x + 2 * margin,
-                    bounds.max.y - bounds.min.y + 2 * margin,
-                );
-                let chunks = look_chunks(area, SPATIAL_CHUNK_TILES).collect();
-                Some(Watch { owner, chunks })
+        let watch = if watch {
+            let at = self.units[carrier].state.position.tile_floor();
+            let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
+            for member in &group.members {
+                let Some(&index) = self.lookup.get(&member.id) else {
+                    return;
+                };
+                let tile = self.units[index].state.position.tile_floor();
+                bounds.min.x = bounds.min.x.min(tile.x);
+                bounds.min.y = bounds.min.y.min(tile.y);
+                bounds.max.x = bounds.max.x.max(tile.x + 1);
+                bounds.max.y = bounds.max.y.max(tile.y + 1);
             }
-            None => None,
+            let area = self.contact_area(group, bounds);
+            let chunks = look_chunks(area, SPATIAL_CHUNK_TILES).collect();
+            Some(Watch { owner, chunks })
+        } else {
+            None
         };
         let doze = Doze { owner, since, bank };
         self.formations.doze(leader, watch, doze);

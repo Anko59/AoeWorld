@@ -8,9 +8,10 @@ mod index;
 pub(crate) use index::Formations;
 pub(super) use index::{Doze, Watch};
 
-/// The same contact margin the ride eligibility uses. Subscribe around every
-/// member because a long file can reach well beyond the carrier's chunk.
-const CONTACT_MARGIN: i32 = group_ride::ATTACK_RIDE_CLEAR_TILES;
+/// Clear margin round every parked member, beyond a soldier's sight.
+/// Subscribe around every member because a long file can reach well beyond
+/// the carrier's chunk.
+const CONTACT_MARGIN: i32 = 24;
 
 impl GameWorld {
     pub fn formations_parked_total(&self) -> u64 {
