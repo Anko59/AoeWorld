@@ -186,6 +186,9 @@ impl GameWorld {
             return;
         }
         let ready = self.weapon_ready(index, changed);
+        if !ready {
+            self.combat.stats.attackers_waiting += 1;
+        }
         let mut since = (attacker.target == original_target)
             .then_some(attacker.in_reach_since)
             .flatten()
@@ -332,6 +335,9 @@ impl GameWorld {
             }
         }
         self.mark_attack_approach(index);
+        if now < attacker.repath_tick {
+            self.combat.stats.attackers_waiting += 1;
+        }
         if self.units[index].state != before {
             changed.push(self.units[index].state.id);
         }

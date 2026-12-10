@@ -1,8 +1,9 @@
-//! The awake seekers, split into the active (marching, fighting, attacked:
-//! a look every fourth tick) and the idle (a look once a second), each
+//! The awake seekers, split into the active (attack-moving, attacked, near a
+//! fight: a look every fourth tick) and the idle (a look once a second), each
 //! bucketed by id modulo its turn, so a tick reads only the seekers due on
-//! it. A seeker found idle on its turn moves to the idle buckets; any event
-//! that wakes it (an order, a target, a blow, `Quiet::wake`) moves it back.
+//! it. A seeker found idle, busy (marching, fighting) or with nothing in sight
+//! on its turn moves to the idle buckets; any event that wakes it (an order,
+//! a target, a blow, `Quiet::wake`) moves it back.
 //! Each seeker sits in exactly one bucket, so joining or leaving touches one.
 use aoe_core::EntityId;
 use std::collections::BTreeSet;

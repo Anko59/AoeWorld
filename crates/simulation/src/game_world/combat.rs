@@ -80,6 +80,20 @@ pub struct CombatStats {
     pub healing_candidates: u64,
     /// Military identities visited by the fair acquisition rotation.
     pub acquisition_checks: u32,
+    /// Awake seekers read from their buckets this tick, before any filter.
+    pub acquisition_turns: u32,
+    /// Looks that reached a full target search (`acquire_target`).
+    pub acquisition_looks: u32,
+    /// Turns by outcome: idle soldier; marcher with no enemy near that could
+    /// not sleep; marcher that slept; busy (moving or tasked) and passed;
+    /// the rest (a full look or a refused one).
+    pub turns_idle: u32,
+    pub turns_march_awake: u32,
+    pub turns_march_slept: u32,
+    pub turns_busy: u32,
+    /// Attacker visits that only waited: weapon cooling in reach, or a chase
+    /// whose repath is not due. Work an agenda entry would not do.
+    pub attackers_waiting: u32,
     /// Inactive or empty-region turns replayed without visiting a unit.
     pub acquisition_slept: u32,
     /// Bucket entries inspected by military and defensive buildings together.
