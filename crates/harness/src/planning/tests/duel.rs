@@ -256,3 +256,63 @@ fn code_written_before_its_issue_is_refused() {
         "an unknown filing time"
     );
 }
+
+#[test]
+fn a_stacked_branch_is_judged_by_its_own_commits_not_its_parents() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let git = |args: &[&str], date: &str| {
+        let ok = std::process::Command::new("git")
+            .current_dir(root)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .env("GIT_AUTHOR_DATE", date)
+            .env("GIT_COMMITTER_DATE", date)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    };
+    git(&["init", "-q", "-b", "dev"], "1000000000 +0000");
+    git(
+        &["commit", "-q", "--allow-empty", "-m", "base"],
+        "1000000000 +0000",
+    );
+    git(&["checkout", "-q", "-b", "child"], "1000000000 +0000");
+    git(
+        &["commit", "-q", "--allow-empty", "-m", "parent's"],
+        "1700000000 +0000",
+    );
+    git(
+        &["update-ref", "refs/remotes/origin/parent", "HEAD"],
+        "1700000000 +0000",
+    );
+    git(
+        &["commit", "-q", "--allow-empty", "-m", "own"],
+        "1800000000 +0000",
+    );
+    git(
+        &["update-ref", "refs/remotes/origin/child", "HEAD"],
+        "1800000000 +0000",
+    );
+    let times = duel::own_author_times(root, "dev").unwrap();
+    assert_eq!(
+        times.trim(),
+        "1800000000",
+        "the parent's commit is the parent's"
+    );
+    // A pushed child holds every commit of its parent: then all of them count.
+    git(
+        &["update-ref", "refs/remotes/origin/grandchild", "HEAD"],
+        "1800000000 +0000",
+    );
+    let times = duel::own_author_times(root, "dev").unwrap();
+    assert_eq!(times.lines().count(), 2, "{times}");
+}

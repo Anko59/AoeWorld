@@ -250,6 +250,29 @@ pub(crate) fn notes_text(notes: &[String]) -> String {
     notes.iter().map(|n| format!("\n- {n}")).collect()
 }
 
+/// The author times of this branch's own commits: those above `merge_base` that no other branch
+/// on origin holds. A branch stacked on an open parent without `SHIP_BASE` carries the parent's
+/// commits, written before its own issue; they are judged with the parent. When every commit is
+/// on another branch (a parent whose child is pushed), all of them count.
+pub(crate) fn own_author_times(root: &Path, merge_base: &str) -> Result<String> {
+    let range = format!("{merge_base}..HEAD");
+    let all = crate::ship::git::git(root, &["log", "--format=%at", &range])?;
+    let branch = crate::ship::git::branch(root).unwrap_or_default();
+    let exclude = format!("--exclude=origin/{branch}");
+    let own = crate::ship::git::git(
+        root,
+        &[
+            "log",
+            "--format=%at",
+            &range,
+            "--not",
+            &exclude,
+            "--remotes=origin",
+        ],
+    )?;
+    Ok(if own.trim().is_empty() { all } else { own })
+}
+
 /// [`ship_check`] for the issue the shipping agent closes, if any.
 pub(crate) fn ship_notes(root: &Path, options: &crate::ship::Options) -> Result<Vec<String>> {
     match options.contributor.as_ref().and_then(|c| c.issue) {
@@ -275,10 +298,7 @@ pub(crate) fn ship_check(root: &Path, issue: u64, base: &str) -> Result<Vec<Stri
     if !placement(found, &issues, issue)? {
         return Ok(Vec::new());
     }
-    let authored = crate::ship::git::git(
-        root,
-        &["log", "--format=%at", &format!("{merge_base}..{head}")],
-    )?;
+    let authored = own_author_times(root, merge_base)?;
     let created = found.map_or("", |i| i.created.as_str());
     older_than_issue(issue, created, &authored)?;
     let phases = trailers(root, merge_base, head, "Harness-Phase")?;
