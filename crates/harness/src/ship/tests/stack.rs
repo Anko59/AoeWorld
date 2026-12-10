@@ -148,10 +148,29 @@ fn the_pull_request_targets_the_base_and_retargets_after_a_restack() {
     assert_eq!(&create[..2], ["pr", "create"]);
     assert!(create.windows(2).any(|w| w == ["--head", "feature"]));
 
-    let edit = edit_args("u", "o/r", Some("T"), Some("/b.md"), Some("dev"));
-    assert!(edit.windows(2).any(|w| w == ["--base", "dev"]), "{edit:?}");
-    let edit = edit_args("u", "o/r", None, None, None);
-    assert!(!edit.iter().any(|a| a == "--base"));
+    let edit = edit_args(
+        "https://github.com/o/r/pull/12",
+        "o/r",
+        Some("T"),
+        Some("/b.md"),
+        Some("dev"),
+    );
+    assert_eq!(
+        &edit[..4],
+        ["api", "--method", "PATCH", "repos/o/r/pulls/12"]
+    );
+    assert!(edit.windows(2).any(|w| w == ["-f", "base=dev"]), "{edit:?}");
+    assert!(
+        edit.windows(2).any(|w| w == ["-F", "body=@/b.md"]),
+        "{edit:?}"
+    );
+    assert!(edit.windows(2).any(|w| w == ["-f", "title=T"]), "{edit:?}");
+    assert!(
+        !edit.iter().any(|a| a == "edit"),
+        "never `gh pr edit`: {edit:?}"
+    );
+    let edit = edit_args("https://github.com/o/r/pull/12", "o/r", None, None, None);
+    assert_eq!(edit.len(), 5, "nothing to change: {edit:?}");
 
     assert_eq!(stack::retarget(Some("parent"), "dev"), Some("dev"));
     assert_eq!(stack::retarget(Some("dev"), "dev"), None);

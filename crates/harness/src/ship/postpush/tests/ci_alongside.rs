@@ -58,6 +58,12 @@ if [ "$1" = api ]; then
     *'/actions/runs/123/jobs'*)
       # `jobs-first` answers once, so a watcher sees the run change between two reads.
       if [ -f "$GH_DIR/jobs-first" ]; then cat "$GH_DIR/jobs-first"; rm "$GH_DIR/jobs-first"; else cat "$GH_DIR/jobs"; fi ;;
+    *'--method PATCH'*'/pulls/'*)
+      # The REST pull request edit: `-F body=@file` reads the description file.
+      for arg in "$@"; do
+        case "$arg" in body=@*) cp "${arg#body=@}" "$GH_DIR/submitted-body" ;; esac
+      done
+      echo '{}' ;;
     *'--method POST'*|*'--method PATCH'*) echo '{}' ;;
     *) echo '[]' ;;
   esac
