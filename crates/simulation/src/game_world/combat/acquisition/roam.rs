@@ -27,6 +27,8 @@ pub(crate) struct Roaming {
     pub(super) verify: Vec<(EntityId, Roam)>,
     /// Re-homed since the last combat tick (a statistic).
     pub(crate) rehomed: u32,
+    /// Roaming sleepers woken by a hostile arrival, a new sight, an event.
+    pub(crate) woken: [u32; 3],
 }
 
 impl Roaming {

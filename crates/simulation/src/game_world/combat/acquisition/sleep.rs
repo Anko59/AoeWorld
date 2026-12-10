@@ -85,8 +85,11 @@ impl Quiet {
     }
 
     /// Marchers re-homed since the last call.
-    pub(crate) fn take_rehomed(&mut self) -> u32 {
-        std::mem::take(&mut self.roaming.rehomed)
+    pub(crate) fn take_rehomed(&mut self) -> (u32, [u32; 3]) {
+        (
+            std::mem::take(&mut self.roaming.rehomed),
+            std::mem::take(&mut self.roaming.woken),
+        )
     }
 
     pub(super) fn roam_of(&self, id: EntityId) -> Option<super::roam::Roam> {
@@ -103,6 +106,9 @@ impl Quiet {
         }
         // Every event that wakes a seeker also ends its idle cadence: back in
         // the rotation first (as idle), then active.
+        if self.roam_of(id).is_some() {
+            self.roaming.woken[2] += 1;
+        }
         self.rouse(id);
         self.awake.activate(id);
         // Now active or no seeker at all: neither asleep, parked nor idle.
@@ -160,6 +166,9 @@ impl Quiet {
         if los.is_some() && self.roam_of(id).map(|roam| roam.los) == los {
             return;
         }
+        if self.roam_of(id).is_some() {
+            self.roaming.woken[1] += 1;
+        }
         self.rouse(id);
     }
 
@@ -169,6 +178,9 @@ impl Quiet {
     /// look on the same tick.
     fn alarm(&mut self, id: EntityId) {
         if self.jobs.contains_key(&id) {
+            if self.roam_of(id).is_some() {
+                self.roaming.woken[0] += 1;
+            }
             self.rouse(id);
         }
     }
