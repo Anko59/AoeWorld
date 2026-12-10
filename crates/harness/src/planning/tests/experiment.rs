@@ -1,5 +1,5 @@
 use crate::planning::{
-    experiment::{self, guard, report},
+    experiment::{self, report},
     health, link, next,
     plan::{check, hold, story::Story},
     roadmap, take,
@@ -32,6 +32,15 @@ fn the_body_gives_the_timebox_and_the_source_experiment() {
     assert_eq!(experiment::hours_in("about 2 days"), Some(48));
     assert_eq!(experiment::hours_in("soon"), None);
     assert_eq!(experiment::hours_in("0 hours"), None);
+    assert_eq!(
+        experiment::hours_in("30 minutes"),
+        Some(1),
+        "rounded up, not 30 hours"
+    );
+    assert_eq!(experiment::hours_in("90 min"), Some(2));
+    assert_eq!(experiment::hours_in("1 week"), Some(168));
+    assert_eq!(experiment::hours_in("6"), None, "no unit");
+    assert_eq!(experiment::hours_in("3 fortnights"), None);
     let body = "## Question\n\nq\n\n## Timebox\n\n<!-- hours -->\n8h\n\n## Stop rule\n\nx";
     assert_eq!(experiment::timebox_hours(body), Some(8));
     assert_eq!(experiment::timebox_hours("no sections"), None);
@@ -40,7 +49,12 @@ fn the_body_gives_the_timebox_and_the_source_experiment() {
         Some(1700)
     );
     assert_eq!(experiment::source_of("source experiment 3"), None);
-    assert!(experiment::ci_howto("exp/5-x").contains("gh workflow run ci.yml --ref exp/5-x"));
+    let howto = experiment::ci_howto("exp/5-x");
+    assert!(howto.contains("make save-replay-counter-check"), "{howto}");
+    assert!(
+        !howto.contains("git push") && !howto.contains("gh workflow"),
+        "{howto}"
+    );
 }
 
 #[test]
@@ -145,6 +159,12 @@ fn the_gardener_lists_overdue_experiments_and_idle_adoptions() {
             .unwrap_or_else(|| panic!("{body}"));
         body[start..].split("\n## ").next().unwrap().to_owned()
     };
+    assert!(
+        body.split("\n## ")
+            .filter(|s| !s.starts_with("Experiments In progress"))
+            .all(|s| !s.contains("#7 ")),
+        "an overdue Experiment is listed once: {body}"
+    );
     let overdue = section("Experiments In progress past their Timebox");
     assert!(
         overdue.contains("#7") && overdue.contains("Timebox 6 h"),
@@ -230,6 +250,7 @@ fn run(
         adopt_as,
         head,
         tag_url: "https://github.com/o/r/tree/exp/7",
+        parent: Some(2),
     };
     let calls: Calls = RefCell::new(Vec::new());
     let filed = RefCell::new(Vec::new());
@@ -259,7 +280,7 @@ fn adopting_files_a_task_under_the_same_parent_comments_the_decision_first_and_c
     for needle in [
         "Adopt: Does culling help 7\ntype: Task\nparent: #2\narea: scale\nsource: agent\nstatus: Todo\n",
         "\nSource: experiment #7\n",
-        "SHIP_NO_DUEL=experiment #7",
+        "a duel (`make duel`)",
         "ticks 8.1 -> 9.4",
     ] {
         assert!(doc.contains(needle), "{needle}\n{doc}");
@@ -322,107 +343,6 @@ fn a_second_report_does_not_comment_again() {
 }
 
 #[test]
-fn recordings_saves_and_large_binaries_stay_out_and_ship_refuses_an_experiment_branch() {
-    let entries = [
-        ("src/a.rs".to_owned(), false, 90_000),
-        ("evidence/run.mp4".to_owned(), true, 10),
-        ("saves/asia.save".to_owned(), true, 5),
-        ("data/big.json".to_owned(), false, 2 << 20),
-        ("img/shot.png".to_owned(), true, 200 << 10),
-        ("img/icon.png".to_owned(), true, 2 << 10),
-    ];
-    let said = guard::refused(&entries).join("\n");
-    for hit in ["run.mp4", "asia.save", "big.json", "shot.png"] {
-        assert!(said.contains(hit), "{hit}\n{said}");
-    }
-    assert!(
-        !said.contains("a.rs") && !said.contains("icon.png"),
-        "{said}"
-    );
-    assert!(
-        guard::refuse_ship("exp/7-culling")
-            .unwrap_err()
-            .contains("make report")
-    );
-    assert!(guard::refuse_ship("task/7-x").is_ok());
-}
-
-#[test]
-fn an_adopted_task_must_bring_a_test_file() {
-    assert_eq!(guard::named("experiment #7"), Some(7));
-    assert_eq!(guard::named("experiment #7 adopted"), Some(7));
-    assert_eq!(guard::named("a one-line fix"), None);
-    for path in [
-        "crates/a/tests/x.rs",
-        "crates/a/src/tests.rs",
-        "web/a.test.ts",
-        "b/foo_test.rs",
-    ] {
-        assert!(guard::is_test(path), "{path}");
-    }
-    let none = ["crates/a/src/lib.rs".to_owned()];
-    assert!(
-        guard::require_test(7, &none)
-            .unwrap_err()
-            .contains("at least one test file")
-    );
-    let some = [
-        "crates/a/src/lib.rs".to_owned(),
-        "crates/a/src/tests.rs".to_owned(),
-    ];
-    assert_eq!(
-        guard::require_test(7, &some).unwrap(),
-        ["crates/a/src/tests.rs"]
-    );
-}
-
-#[test]
-fn the_branch_diff_lists_added_files_with_their_sizes() {
-    let dir = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(dir.path())
-            .args([
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "-c",
-                "commit.gpgsign=false",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{args:?} {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_owned()
-    };
-    git(&["init", "-q"]);
-    std::fs::write(dir.path().join("a.txt"), "a").unwrap();
-    git(&["add", "."]);
-    git(&["commit", "-qm", "base"]);
-    let base = git(&["rev-parse", "HEAD"]);
-    std::fs::write(dir.path().join("b.rs"), "fn b() {}\n").unwrap();
-    std::fs::write(dir.path().join("c.bin"), [0u8, 1, 2, 0, 0]).unwrap();
-    std::fs::remove_file(dir.path().join("a.txt")).unwrap();
-    git(&["add", "-A"]);
-    git(&["commit", "-qm", "work"]);
-    let mut found = guard::entries(dir.path(), &base).unwrap();
-    found.sort();
-    assert_eq!(
-        found,
-        [
-            ("b.rs".to_owned(), false, 10),
-            ("c.bin".to_owned(), true, 5)
-        ]
-    );
-}
-
-#[test]
 fn an_experiment_plan_has_its_sections_one_lens_and_its_own_hold() {
     let plan = "Experiment: x\n\n## Question\n\nq\n\n## Hypothesis and expected size\n\n+10%\n\n## Method\n\nm\n\n## Timebox\n\n6 hours\n\n## Stop rule\n\ns\n\n## Decisions possible\n\nd\n";
     assert!(check::check_experiment(plan).is_empty());
@@ -453,4 +373,32 @@ fn an_experiment_plan_has_its_sections_one_lens_and_its_own_hold() {
     big.labels = vec!["plan-vetoed".into()];
     assert!(hold::hold(&big, &[big.clone()]).unwrap().contains("vetoed"));
     assert!(hold::hold(&issue(8, "Experiment", None, ""), &[]).is_none());
+}
+
+#[test]
+fn an_adopted_story_hangs_under_a_goal_and_the_rest_beside_the_experiment() {
+    use report::{Decision::*, parent_of};
+    let goal = issue(1, "Goal", None, "Todo");
+    let story = issue(3, "Story", Some(1), "Todo");
+    let orphan = issue(4, "Story", None, "Todo");
+    let tree = [goal, story, orphan];
+    assert_eq!(parent_of(Adopt, "Task", Some(3), &tree), Ok(Some(3)));
+    assert_eq!(
+        parent_of(Adopt, "Story", Some(3), &tree),
+        Ok(Some(1)),
+        "the Story's Goal"
+    );
+    assert_eq!(parent_of(Adopt, "Story", Some(1), &tree), Ok(Some(1)));
+    assert_eq!(
+        parent_of(Inconclusive, "Story", Some(3), &tree),
+        Ok(Some(3))
+    );
+    assert_eq!(parent_of(Reject, "Task", None, &tree), Ok(None));
+    assert!(
+        parent_of(Adopt, "Story", Some(4), &tree)
+            .unwrap_err()
+            .contains("has none")
+    );
+    assert!(parent_of(Adopt, "Task", None, &tree).is_err());
+    assert!(parent_of(Adopt, "Story", Some(99), &tree).is_err());
 }

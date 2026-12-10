@@ -292,9 +292,9 @@ pub(crate) fn ship_with(
     let branch = git::branch(root)?;
     let push_tip = git::lease::tracking(root, &branch);
     let started_head = git::git(root, &["rev-parse", "HEAD"])?;
-    stack::refuse_base(&options.base, &branch)?;
-    // Suites, the review diff and metrics all measure the change
-    // against the selected base (origin, or an explicitly local parent).
+    crate::planning::experiment::guard::refuse_ship(&branch)
+        .and_then(|()| stack::refuse_base(&options.base, &branch))?;
+    // Suites, review diff and metrics measure against the base (origin or a local parent).
     let _base = crate::review::base::scope(&options.base);
     let preflight = if !options.no_pr {
         github::preflight_pull_request(root, options)?

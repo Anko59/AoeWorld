@@ -93,6 +93,42 @@ pub(crate) struct Input<'a> {
     pub(crate) adopt_as: &'a str,
     pub(crate) head: &'a str,
     pub(crate) tag_url: &'a str,
+    /// Where the filed issue hangs ([`parent_of`]).
+    pub(crate) parent: Option<u64>,
+}
+
+/// Where the issue a decision files hangs: an adopted Task and a follow-up Experiment beside the
+/// Experiment (under its parent), an adopted Story under a Goal (the parent, or the parent's
+/// Goal when the parent is a Story). Known before the tag is pushed, so a wrong place stops
+/// `make report` before anything is published.
+pub(crate) fn parent_of(
+    decision: Decision,
+    adopt_as: &str,
+    parent: Option<u64>,
+    issues: &[crate::planning::tree::Issue],
+) -> Result<Option<u64>> {
+    if decision == Decision::Reject {
+        return Ok(None);
+    }
+    let Some(parent) = parent else {
+        return Err("make report: the Experiment hangs under no Story or Goal".into());
+    };
+    if decision == Decision::Inconclusive || adopt_as == "Task" {
+        return Ok(Some(parent));
+    }
+    let find = |n: u64| issues.iter().find(|i| i.number == n);
+    match find(parent) {
+        Some(p) if p.kind == "Goal" => Ok(Some(parent)),
+        Some(p) if p.kind == "Story" => match p.parent.and_then(find) {
+            Some(goal) if goal.kind == "Goal" => Ok(Some(goal.number)),
+            _ => Err(format!(
+                "make report: an adopted Story hangs under a Goal, and the Story #{parent} has none"
+            )),
+        },
+        _ => Err(format!(
+            "make report: #{parent}, the Experiment's parent, is not an open Story or Goal of the tree"
+        )),
+    }
 }
 
 /// The `make issue` document filed by a decision: the adopted Task or Story, or the follow-up
@@ -107,7 +143,7 @@ pub(crate) fn document(input: &Input<'_>) -> Option<String> {
             input.adopt_as,
             "Todo",
             format!(
-                "Adopted from experiment #{n} ({}), decision adopt; the code is at the tag `exp/{n}` ({}).\n\nShip with `SHIP_NO_DUEL=experiment #{n}`: the branch must add or change at least one test file.\n",
+                "Adopted from experiment #{n} ({}), decision adopt; the code is at the tag `exp/{n}` ({}).\n\nIt ships like any game code: a duel (`make duel`) whose implementation may start from the tagged code, planned first when it is a big Story.\n",
                 issue.url, input.tag_url
             ),
         ),
@@ -122,7 +158,7 @@ pub(crate) fn document(input: &Input<'_>) -> Option<String> {
         ),
     };
     let mut doc = format!("{title}\ntype: {kind}\n");
-    if let Some((parent, _)) = &input.experiment.goal {
+    if let Some(parent) = input.parent {
         doc.push_str(&format!("parent: #{parent}\n"));
     }
     for (line, field) in [("area", "Area"), ("priority", "Priority")] {
@@ -232,19 +268,20 @@ pub(crate) fn command(root: &Path) -> Result<()> {
         ));
     }
     let base = git(&["merge-base", "HEAD", "origin/dev"])?;
-    let files = super::guard::refused(&super::guard::entries(root, &base)?);
-    if !files.is_empty() {
-        return Err(format!(
-            "make report: the branch carries files that never go to Git:\n- {}\nKeep recordings and saves outside the repository and give their path or URL under Evidence.",
-            files.join("\n- ")
-        ));
-    }
+    super::guard::check_history(root, &base).map_err(|e| format!("make report: {e}"))?;
     let (owner, name) = crate::planning::repository(root)?;
     let graphql = |q: &str, v: &Value| crate::planning::graphql(root, q, v);
     let experiment = story::read(&graphql, (&owner, &name), number)?;
     if experiment.issue.kind != "Experiment" || !experiment.open {
         return Err(format!("make report: #{number} is not an open Experiment"));
     }
+    let issues = crate::planning::tree::load(root, false)?;
+    let parent = parent_of(
+        decision,
+        &adopt_as,
+        experiment.goal.as_ref().map(|g| g.0),
+        &issues,
+    )?;
     let tag = format!("exp/{number}");
     match git(&[
         "rev-parse",
@@ -262,15 +299,8 @@ pub(crate) fn command(root: &Path) -> Result<()> {
             git(&["tag", &tag, "HEAD"])?;
         }
     }
-    let status = std::process::Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["push", "origin", &format!("refs/tags/{tag}")])
-        .status()
-        .map_err(|e| e.to_string())?;
-    if !status.success() {
-        return Err(format!("make report: pushing the tag {tag} failed"));
-    }
+    crate::ship::git::publish::push_tag(root, &tag)
+        .map_err(|e| format!("make report: pushing {tag}: {e}"))?;
     let tag_url = format!("https://github.com/{owner}/{name}/tree/{tag}");
     let input = Input {
         experiment: &experiment,
@@ -279,6 +309,7 @@ pub(crate) fn command(root: &Path) -> Result<()> {
         adopt_as: &adopt_as,
         head: &head,
         tag_url: &tag_url,
+        parent,
     };
     let file = |doc: &str| crate::ship::file_issue(root, doc).map_err(|e| e.to_string());
     for line in publish(&gh::real(root)?, &file, &input)? {

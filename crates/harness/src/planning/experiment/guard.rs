@@ -52,28 +52,86 @@ pub(crate) fn refused(entries: &[Entry]) -> Vec<String> {
         .collect()
 }
 
-/// The files `HEAD` adds or changes since `base`, with their sizes.
+/// Every blob that commits of `base..HEAD` add, with its size: a tag or branch push publishes the
+/// whole history, so a file added and later deleted still counts. `binary` is judged only for
+/// blobs between [`MAX_BINARY`] and [`MAX_FILE`], the sizes where it decides.
 pub(crate) fn entries(root: &Path, base: &str) -> Result<Vec<Entry>> {
     let git = |args: &[&str]| crate::ship::git::git(root, args);
     let range = format!("{base}..HEAD");
-    let numstat = git(&["diff", "--numstat", "--no-renames", &range])?;
+    let listed = git(&["rev-list", "--objects", &range])?;
+    let named: String = listed
+        .lines()
+        .filter(|line| line.contains(' '))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let sizes = batch_check(root, &named)?;
     let mut out = Vec::new();
-    for line in numstat.lines() {
-        let mut parts = line.splitn(3, '\t');
-        let (Some(added), Some(_), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+    for line in sizes.lines() {
+        let mut parts = line.splitn(4, ' ');
+        let (Some("blob"), Some(size), Some(sha), Some(path)) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
             continue;
         };
-        // A file the branch deleted has no size to refuse.
-        let Ok(size) = git(&["cat-file", "-s", &format!("HEAD:{path}")]) else {
-            continue;
-        };
-        out.push((
-            path.to_owned(),
-            added == "-",
-            size.parse().map_err(|_| format!("{path}: no size"))?,
-        ));
+        let size: u64 = size.parse().map_err(|_| format!("{path}: no size"))?;
+        let binary = size > MAX_BINARY && size <= MAX_FILE && has_nul(root, sha)?;
+        out.push((path.to_owned(), binary, size));
     }
     Ok(out)
+}
+
+/// `git cat-file --batch-check` over `input` lines of `<sha> <path>`.
+fn batch_check(root: &Path, input: &str) -> Result<String> {
+    use std::io::Write;
+    let mut child = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args([
+            "cat-file",
+            "--batch-check=%(objecttype) %(objectsize) %(objectname) %(rest)",
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("git cat-file: {e}"))?;
+    let mut stdin = child.stdin.take().ok_or("git cat-file: no stdin")?;
+    let text = input.to_owned();
+    let writer = std::thread::spawn(move || stdin.write_all(text.as_bytes()));
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("git cat-file: {e}"))?;
+    let _ = writer.join();
+    if !output.status.success() {
+        return Err(format!(
+            "git cat-file: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Whether the blob's first 8000 bytes hold a NUL, as Git tells a binary file.
+fn has_nul(root: &Path, sha: &str) -> Result<bool> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["cat-file", "blob", sha])
+        .output()
+        .map_err(|e| format!("git cat-file: {e}"))?;
+    Ok(output.stdout.iter().take(8000).any(|b| *b == 0))
+}
+
+/// Refuses a branch whose history carries files that never go to Git.
+pub(crate) fn check_history(root: &Path, base: &str) -> Result<()> {
+    let files = refused(&entries(root, base)?);
+    if files.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "the branch carries files that never go to Git (every commit is published, so deleting them later does not help; rewrite the branch):\n- {}\nKeep recordings and saves outside the repository and give their path or URL under Evidence.",
+        files.join("\n- ")
+    ))
 }
 
 /// The experiment `SHIP_NO_DUEL=experiment #N` names.

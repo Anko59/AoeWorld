@@ -11,19 +11,26 @@ use std::path::Path;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
-/// The hours a Timebox section states: `6 hours`, `6h`, `2 days`, or a bare number.
+/// The hours a Timebox section states: a number and its unit (`90 minutes`, `6 hours`, `6h`,
+/// `2 days`, `1 week`), minutes rounded up to whole hours. A bare number or an unknown unit says
+/// nothing: a timebox read in the wrong unit is worse than none.
 pub(crate) fn hours_in(text: &str) -> Option<u64> {
-    let digits: String = text
+    let text = text.trim_start_matches(|c: char| !c.is_ascii_digit());
+    let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
+    let amount = digits.parse::<u64>().ok().filter(|n| *n > 0)?;
+    let unit: String = text[digits.len()..]
+        .trim_start()
         .chars()
-        .skip_while(|c| !c.is_ascii_digit())
-        .take_while(char::is_ascii_digit)
-        .collect();
-    let hours = digits.parse::<u64>().ok().filter(|h| *h > 0)?;
-    Some(if text.to_ascii_lowercase().contains("day") {
-        hours * 24
-    } else {
-        hours
-    })
+        .take_while(char::is_ascii_alphabetic)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    match unit.as_str() {
+        "m" | "min" | "mins" | "minute" | "minutes" => Some(amount.div_ceil(60)),
+        "h" | "hr" | "hrs" | "hour" | "hours" => Some(amount),
+        "d" | "day" | "days" => Some(amount * 24),
+        "w" | "week" | "weeks" => Some(amount * 24 * 7),
+        _ => None,
+    }
 }
 
 /// The Timebox of an issue body, in hours.
@@ -40,12 +47,12 @@ pub(crate) fn source_of(body: &str) -> Option<u64> {
     })
 }
 
-/// What to do to get CI numbers for `branch` without a pull request.
+/// How an experiment on `branch` measures: locally, never by pushing the branch (the hook refuses
+/// a raw push, and the numbers that decide are the replay's instruction counts).
 pub(crate) fn ci_howto(branch: &str) -> String {
     format!(
-        "numbers without a pull request:\n  git push -u origin {branch}\n  gh workflow run ci.yml --ref {branch}\n  gh run list --workflow ci.yml --branch {branch} --limit 1\n\
-A dispatch of a branch other than dev or main selects its jobs like a pull request into dev: against the merge base of the head with origin/dev, at the pr cadence (docs/post-push.md). \
-No pull request exists, so no performance comment is posted: read the job logs and artifacts (`gh run view <id> --log`, `gh run download <id>`) or measure locally (`make save-replay-counter-check`). \
+        "measure on {branch} locally: make save-replay-counter-check (instructions per tick on the recorded save; docs/scale/), before and after, and focused tests.\n\
+The branch is never pushed while it runs; make report tags its head exp/N and pushes that tag.\n\
 When done: make report ISSUE=<n> REPORT=<file> DECISION=adopt|reject|inconclusive"
     )
 }

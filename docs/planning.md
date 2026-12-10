@@ -217,17 +217,17 @@ Stop rule, Decisions possible). An M or L one needs a plan: `make plan` and `mak
 one lens (performance and method) and the same `plan-passed` hash rule.
 
 `make experiment ISSUE=N` takes it as `make take` does (staleness check included, no duel) and switches to
-`exp/N-<slug>`; `make ship` refuses an `exp/` branch. CI numbers without a pull request: push the branch,
-`gh workflow run ci.yml --ref <branch>`. `select` then compares the head with its merge base with
-`origin/dev` at the `pr` cadence ([post-push](post-push.md)); no performance comment is posted (pull
-requests only), so read the job logs and artifacts, or measure locally.
+`exp/N-<slug>`; `make ship` refuses an `exp/` branch (`make review` does not). It measures locally
+(`make save-replay-counter-check`: instructions per tick on the recorded save, before and after); the
+branch is not pushed while it runs.
 
 `make report ISSUE=N REPORT=<file> DECISION=adopt|reject|inconclusive [DECISION_TYPE=Story|Task]` checks the
 sections Question, Result (numbers), Commit (the branch head), Evidence (path or URL) and Decision (begins
 with the decision); refuses a dirty tree or a branch holding recordings, saves, files over 1 MiB or binaries
-over 64 KiB; pushes the tag `exp/N`; comments the report, decision first; closes the issue. Adopt files a
-Task (default) or Story under the same parent with `Source: experiment #N`; it ships with
-`SHIP_NO_DUEL=experiment #N` if its branch adds or changes a test file. Inconclusive files a linked
+over 64 KiB anywhere in its history (the tag publishes every commit); pushes the tag `exp/N` through the
+harness (the pre-push hook still runs); comments the report, decision first; closes the issue. Adopt files a
+Task (default) under the same parent, or a Story under the Goal, with `Source: experiment #N`; it ships
+like any game code, through a duel that may start from the tagged code. Inconclusive files a linked
 follow-up Experiment. A decision that changes direction also gets an [ADR](adr/index.md). `make roadmap`
 marks Experiments, `make next` ranks them like Tasks, `make roadmap-health` lists those past their Timebox
 and adopted ones still Todo or Backlog after 7 days.

@@ -4,7 +4,7 @@ pub(crate) mod alias;
 pub(super) mod lease;
 mod own_push;
 mod patch;
-pub(super) mod publish;
+pub(crate) mod publish;
 pub(crate) mod remote;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;

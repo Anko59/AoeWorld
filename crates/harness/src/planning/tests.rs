@@ -2,6 +2,7 @@ mod commands;
 mod drift;
 mod duel;
 mod experiment;
+mod experiment_guard;
 mod health;
 mod roadmap;
 mod story;
