@@ -145,6 +145,9 @@ struct Ground<'a> {
     cancelled: &'a dyn Fn() -> bool,
     overlay: &'a ResourceOverlay,
     walk: RefCell<HashMap<TileCoord, Option<WalkCell>>>,
+    /// The chunks this view has looked up: a search reads a chunk at every
+    /// expansion, and its collision fingerprint is a hash.
+    portals: RefCell<HashMap<Key, Arc<ChunkPortals>>>,
 }
 
 impl<'a> Ground<'a> {
@@ -158,6 +161,7 @@ impl<'a> Ground<'a> {
             cancelled,
             overlay,
             walk: RefCell::default(),
+            portals: RefCell::default(),
         }
     }
 }
@@ -360,12 +364,21 @@ impl Ground<'_> {
     }
 
     fn portals(&self, key: Key) -> Result<Arc<ChunkPortals>> {
-        let stamp = self.overlay.navigation_key(key);
-        if stamp == ResourceOverlay::empty().navigation_key(key)
+        if let Some(found) = self.portals.borrow().get(&key) {
+            return Ok(Arc::clone(found));
+        }
+        let found = self.lookup_portals(key)?;
+        self.portals.borrow_mut().insert(key, Arc::clone(&found));
+        Ok(found)
+    }
+
+    fn lookup_portals(&self, key: Key) -> Result<Arc<ChunkPortals>> {
+        if self.overlay.navigation_unchanged(key)
             && let Some(graph) = self.generator.static_navigation_graph(key)
         {
             return Ok(graph);
         }
+        let stamp = self.overlay.navigation_key(key);
         if let Ok(mut cache) = self.generator.portal_cache().lock()
             && let Some(found) = cache.chunk(key, stamp)
         {
