@@ -117,23 +117,31 @@ fn a_story_with_an_open_child_is_left_alone() {
 }
 
 #[test]
-fn significant_words_ignore_short_words_and_stopwords() {
-    let w = stale::words("Make the Roadmap tree: with an ADR");
-    assert_eq!(w.into_iter().collect::<Vec<_>>(), vec!["roadmap", "tree"]);
+fn a_pull_request_is_shipped_for_an_issue_only_on_its_own_closes_or_refs_line() {
+    assert!(stale::shipped_for("text\n\nCloses #9", 9));
+    assert!(stale::shipped_for("Refs #9\n", 9));
+    assert!(stale::shipped_for("fixes #9", 9));
+    assert!(!stale::shipped_for("Closes #97", 9), "another number");
+    assert!(
+        !stale::shipped_for("Story #9 continues the agenda", 9),
+        "a mention"
+    );
+    assert!(
+        !stale::shipped_for("Closes #9 and #10", 9),
+        "prose after it"
+    );
 }
 
-fn answer(refs: &[(u64, &str, Option<&str>)], hits: &[(u64, &str)], body: &str) -> Value {
+fn answer(refs: &[(u64, &str, Option<&str>, &str)], body: &str) -> Value {
     let timeline: Vec<Value> = refs
         .iter()
-        .map(|(n, t, at)| json!({"source": {"number": n, "title": t, "mergedAt": at}}))
-        .collect();
-    let search: Vec<Value> = hits
-        .iter()
-        .map(|(n, t)| json!({"number": n, "title": t, "mergedAt": "2026-12-05T00:00:00Z"}))
+        .map(
+            |(n, t, at, b)| json!({"source": {"number": n, "title": t, "mergedAt": at, "body": b}}),
+        )
         .collect();
     json!({"data": {"repository": {
         "i0": {"body": body, "timelineItems": {"nodes": timeline}}
-    }, "s0": {"nodes": search}}})
+    }}})
 }
 
 fn run(reply: Value, still: Option<&str>) -> (Result<(), String>, Vec<(String, Value)>) {
@@ -150,15 +158,22 @@ fn run(reply: Value, still: Option<&str>) -> (Result<(), String>, Vec<(String, V
 }
 
 #[test]
-fn merged_work_that_mentions_or_resembles_the_issue_stops_a_take() {
+fn merged_work_shipped_for_the_issue_stops_a_take_and_a_mere_mention_does_not() {
     let reply = answer(
         &[
-            (40, "Roadmap goes", Some("2026-12-04T00:00:00Z")),
-            (41, "Open one", None),
-        ],
-        &[
-            (42, "planning: roadmap files leave git"),
-            (43, "unrelated roadmap thing"),
+            (
+                40,
+                "Roadmap goes",
+                Some("2026-12-04T00:00:00Z"),
+                "Why.\n\nCloses #9",
+            ),
+            (41, "Open one", None, "Closes #9"),
+            (
+                42,
+                "Agenda dozing",
+                Some("2026-12-04T00:00:00Z"),
+                "Follows #9's plan.\n\nRefs #1586",
+            ),
         ],
         "",
     );
@@ -168,26 +183,22 @@ fn merged_work_that_mentions_or_resembles_the_issue_stops_a_take() {
         error.contains("#40 Roadmap goes (merged 2026-12-04"),
         "{error}"
     );
-    assert!(error.contains("#42") && !error.contains("#41") && !error.contains("#43"));
+    assert!(!error.contains("#41") && !error.contains("#42"), "{error}");
     assert!(error.contains("STILL_NEEDED='<what is left>'"));
     assert_eq!(calls.len(), 1, "one request");
-    assert!(calls[0].1["q0"].as_str().unwrap().contains("is:merged"));
-    // `search` is a root field, never inside `repository`.
-    let q = &calls[0].0;
-    assert!(q.find("s0: search").unwrap() > q.find("i0: issue").unwrap());
-    assert!(q[q.find("s0: search").unwrap()..].matches('}').count() >= 2);
-    assert!(q.contains("last: 100"));
-    let depth = q[..q.find("s0: search").unwrap()]
-        .chars()
-        .fold(0i32, |d, c| d + i32::from(c == '{') - i32::from(c == '}'));
-    assert_eq!(depth, 1, "only the query's own brace is open at the search");
+    assert!(!calls[0].0.contains("search"), "no title search");
+    assert!(calls[0].0.contains("last: 100") && calls[0].0.contains("body"));
 }
 
 #[test]
 fn still_needed_posts_its_text_and_proceeds_and_a_clean_issue_makes_no_comment() {
     let reply = answer(
-        &[(40, "Roadmap goes", Some("2026-12-04T00:00:00Z"))],
-        &[],
+        &[(
+            40,
+            "Roadmap goes",
+            Some("2026-12-04T00:00:00Z"),
+            "Closes #9",
+        )],
         "",
     );
     let (result, calls) = run(reply, Some("the gate is missing"));
@@ -201,9 +212,9 @@ fn still_needed_posts_its_text_and_proceeds_and_a_clean_issue_makes_no_comment()
             .contains("the gate is missing")
     );
     assert_eq!(calls[1].1["subjectId"], "I_9");
-    let (result, calls) = run(answer(&[], &[], ""), Some("anything"));
+    let (result, calls) = run(answer(&[], ""), Some("anything"));
     assert!(result.is_ok() && calls.len() == 1);
-    let (result, _) = run(answer(&[], &[], "see merged in #12: check the ask"), None);
+    let (result, _) = run(answer(&[], "see merged in #12: check the ask"), None);
     assert!(result.unwrap_err().contains("merged in #N: check"));
 }
 
@@ -220,7 +231,7 @@ fn a_task_is_checked_with_its_parent_story_in_the_same_request() {
         *seen.borrow_mut() = query.to_owned();
         Ok(json!({"data": {"repository": {
             "i1": {"body": "", "timelineItems": {"nodes": [
-                {"source": {"number": 50, "title": "x", "mergedAt": "2026-12-06T00:00:00Z"}}]}}
+                {"source": {"number": 50, "title": "x", "mergedAt": "2026-12-06T00:00:00Z", "body": "Closes #4"}}]}}
         }}}))
     };
     let error = stale::guard(&graphql, &tree, ("o", "r"), (9, "duel"), None).unwrap_err();
@@ -228,5 +239,43 @@ fn a_task_is_checked_with_its_parent_story_in_the_same_request() {
         error.contains("#50") && error.contains("about #4"),
         "{error}"
     );
-    assert!(seen.borrow().contains("i1: issue") && seen.borrow().contains("s1: search"));
+    assert!(seen.borrow().contains("i1: issue") && !seen.borrow().contains("search"));
+}
+
+#[test]
+fn make_next_reports_work_shipped_for_a_candidate_and_passes_a_clean_one() {
+    let tree = [issue(9, "Task", "Delete the roadmap files from git")];
+    let shipped = |_: &str, _: &Value| -> stale::Result<Value> {
+        Ok(answer(
+            &[(
+                40,
+                "Roadmap goes",
+                Some("2026-12-04T00:00:00Z"),
+                "Closes #9",
+            )],
+            "",
+        ))
+    };
+    let found = stale::findings(&shipped, &tree, ("o", "r"), 9).unwrap();
+    assert!(found.is_some_and(|text| text.contains("#40")));
+    let clean = |_: &str, _: &Value| -> stale::Result<Value> { Ok(answer(&[], "")) };
+    assert_eq!(stale::findings(&clean, &tree, ("o", "r"), 9).unwrap(), None);
+}
+
+#[test]
+fn the_planning_guide_lists_every_area_source_and_priority_value() {
+    let guide = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning.md"),
+    )
+    .unwrap();
+    for (name, _, options) in crate::planning::setup::FIELDS {
+        if ["Area", "Source", "Priority"].contains(&name) {
+            for option in options {
+                assert!(
+                    guide.contains(option),
+                    "docs/planning.md omits {name} {option}"
+                );
+            }
+        }
+    }
 }

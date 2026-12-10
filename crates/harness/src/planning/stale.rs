@@ -1,21 +1,13 @@
 //! The staleness check of `make take` and `make duel` (docs/planning.md#take): before work on
-//! issue N starts, one GraphQL request reads the merged pull requests that reference N (and
-//! its parent Story when N is a Task) or whose title shares two significant words with it. Any
-//! found means N may be done already: the command refuses and says how to go on. No model.
+//! issue N starts, one GraphQL request reads the merged pull requests linked to N (and to its
+//! parent Story when N is a Task) and keeps those that were shipped for it: their description
+//! names it on a `Closes #N`, `Refs #N` or `Fixes #N` line, which `make ship SHIP_ISSUE=N`
+//! writes. Any found means N may be done already: the command refuses and says how to go on.
+//! A title that merely shares words is not a match (two false alarms in three on 12-10).
 use super::tree::{self, Issue};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
-
-/// Words a title shares without meaning the same work.
-const STOP: [&str; 24] = [
-    "with", "from", "that", "this", "into", "when", "make", "have", "will", "than", "then", "them",
-    "their", "only", "more", "each", "over", "also", "after", "before", "where", "which", "does",
-    "been",
-];
-/// The most words one search ORs (GitHub allows five operators).
-const WORDS: usize = 5;
 
 /// A merged pull request that may have done the work.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,72 +19,51 @@ pub(crate) struct Merged {
     pub(crate) about: u64,
 }
 
-/// The distinct significant words of a title: lowercase, four letters or more, no stopword.
-pub(crate) fn words(title: &str) -> BTreeSet<String> {
-    title
-        .split(|c: char| !c.is_alphanumeric())
-        .map(str::to_lowercase)
-        .filter(|w| w.chars().count() >= 4 && !STOP.contains(&w.as_str()))
-        .collect()
-}
-
-/// The search for merged pull requests since `created` that share a word with `title`, or none
-/// when the title has fewer than two significant words.
-fn search_for(repository: (&str, &str), title: &str, created: &str) -> Option<String> {
-    let all = words(title);
-    if all.len() < 2 {
-        return None;
-    }
-    let mut by_length: Vec<&String> = all.iter().collect();
-    by_length.sort_by_key(|w| std::cmp::Reverse(w.len()));
-    let picked: Vec<&str> = by_length.iter().take(WORDS).map(|w| w.as_str()).collect();
-    let day = created.get(..10).unwrap_or("2000-01-01");
-    Some(format!(
-        "repo:{}/{} is:pr is:merged in:title merged:>={day} sort:updated-desc {}",
-        repository.0,
-        repository.1,
-        picked.join(" OR ")
-    ))
-}
-
 const TIMELINE: &str =
     "timelineItems(last: 100, itemTypes: [CROSS_REFERENCED_EVENT, CONNECTED_EVENT]) { nodes {
-  ... on CrossReferencedEvent { source { ... on PullRequest { number title mergedAt } } }
-  ... on ConnectedEvent { subject { ... on PullRequest { number title mergedAt } } }
+  ... on CrossReferencedEvent { source { ... on PullRequest { number title mergedAt body } } }
+  ... on ConnectedEvent { subject { ... on PullRequest { number title mergedAt body } } }
 } }";
-const HITS: &str = "nodes { ... on PullRequest { number title mergedAt } }";
+
+/// Whether a pull request description was shipped for issue `number`: a line that is
+/// `Closes #N`, `Refs #N`, `Fixes #N` or `Resolves #N` (any case), with nothing after N.
+pub(crate) fn shipped_for(body: &str, number: u64) -> bool {
+    let wanted = format!("#{number}");
+    body.lines().any(|line| {
+        let mut words = line.split_whitespace();
+        let keyword = words.next().unwrap_or("").to_ascii_lowercase();
+        ["closes", "refs", "fixes", "resolves"].contains(&keyword.as_str())
+            && words.next() == Some(wanted.as_str())
+            && words.next().is_none()
+    })
+}
 
 /// The query for the subjects (`(number, title, created)` of N, then its parent Story) and the
 /// variables it takes.
 fn query(repository: (&str, &str), subjects: &[(u64, &str, &str)]) -> (String, Value) {
     let mut declared = String::from("$owner: String!, $name: String!");
     let mut body = String::new();
-    let mut searches = String::new();
     let mut variables = json!({"owner": repository.0, "name": repository.1});
-    for (at, (number, title, created)) in subjects.iter().enumerate() {
+    for (at, (number, _, _)) in subjects.iter().enumerate() {
         declared.push_str(&format!(", $n{at}: Int!"));
         variables[format!("n{at}")] = json!(number);
         body.push_str(&format!(
             "  i{at}: issue(number: $n{at}) {{ body {TIMELINE} }}\n"
         ));
-        if let Some(search) = search_for(repository, title, created) {
-            declared.push_str(&format!(", $q{at}: String!"));
-            variables[format!("q{at}")] = json!(search);
-            searches.push_str(&format!(
-                "  s{at}: search(query: $q{at}, type: ISSUE, first: 40) {{ {HITS} }}\n"
-            ));
-        }
     }
     (
         format!(
-            "query({declared}) {{\n  repository(owner: $owner, name: $name) {{\n{body}  }}\n{searches}}}"
+            "query({declared}) {{\n  repository(owner: $owner, name: $name) {{\n{body}  }}\n}}"
         ),
         variables,
     )
 }
 
-fn merged(node: &Value) -> Option<(u64, String, String)> {
+fn merged(node: &Value, about: u64) -> Option<(u64, String, String)> {
     let at = node.get("mergedAt")?.as_str()?;
+    if !shipped_for(node.get("body")?.as_str()?, about) {
+        return None;
+    }
     Some((
         node.get("number")?.as_u64()?,
         node.get("title")?.as_str()?.to_owned(),
@@ -100,11 +71,11 @@ fn merged(node: &Value) -> Option<(u64, String, String)> {
     ))
 }
 
-/// What a read answers for the subjects: the merged pull requests that reference or resemble each
-/// of them, and the subjects whose body says `merged in #N: check`.
+/// What a read answers for the subjects: the merged pull requests shipped for each of them, and
+/// the subjects whose body says `merged in #N: check`.
 pub(crate) fn found(answer: &Value, subjects: &[(u64, &str, &str)]) -> (Vec<Merged>, Vec<u64>) {
     let (mut out, mut noted) = (Vec::new(), Vec::new());
-    for (at, (number, title, created)) in subjects.iter().enumerate() {
+    for (at, (number, _, created)) in subjects.iter().enumerate() {
         let repository = answer.pointer("/data/repository");
         let nodes = |pointer: String| -> Vec<Value> {
             repository
@@ -113,24 +84,10 @@ pub(crate) fn found(answer: &Value, subjects: &[(u64, &str, &str)]) -> (Vec<Merg
                 .cloned()
                 .unwrap_or_default()
         };
-        let search = |pointer: String| -> Vec<Value> {
-            answer
-                .pointer(&format!("/data{pointer}"))
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default()
-        };
-        let mut hits: Vec<(u64, String, String)> = nodes(format!("/i{at}/timelineItems/nodes"))
+        let hits: Vec<(u64, String, String)> = nodes(format!("/i{at}/timelineItems/nodes"))
             .iter()
-            .filter_map(|n| merged(n.get("source").or_else(|| n.get("subject"))?))
+            .filter_map(|n| merged(n.get("source").or_else(|| n.get("subject"))?, *number))
             .collect();
-        let mine = words(title);
-        hits.extend(
-            search(format!("/s{at}/nodes"))
-                .iter()
-                .filter_map(merged)
-                .filter(|(_, t, _)| words(t).intersection(&mine).count() >= 2),
-        );
         if repository
             .and_then(|r| r.pointer(&format!("/i{at}/body")))
             .and_then(Value::as_str)
@@ -174,6 +131,40 @@ pub(crate) fn refusal(number: u64, command: &str, hits: &[Merged], noted: &[u64]
     out
 }
 
+/// The subjects of a check: N, and its parent Story when N is a Task.
+fn subjects(issues: &[Issue], issue: &Issue) -> Vec<(u64, String, String)> {
+    let mut subjects = vec![(issue.number, issue.title.clone(), issue.created.clone())];
+    let story = issue
+        .parent
+        .filter(|_| issue.kind == "Task")
+        .and_then(|p| issues.iter().find(|i| i.number == p && i.kind == "Story"));
+    if let Some(story) = story {
+        subjects.push((story.number, story.title.clone(), story.created.clone()));
+    }
+    subjects
+}
+
+/// The merged work shipped for issue `number` (and its Story), as `make next` reports it before
+/// handing the issue out: `None` when nothing was shipped for it.
+pub(crate) fn findings(
+    graphql: &dyn Fn(&str, &Value) -> Result<Value>,
+    issues: &[Issue],
+    repository: (&str, &str),
+    number: u64,
+) -> Result<Option<String>> {
+    let Some(issue) = issues.iter().find(|i| i.number == number) else {
+        return Ok(None);
+    };
+    let owned = subjects(issues, issue);
+    let subjects: Vec<(u64, &str, &str)> = owned
+        .iter()
+        .map(|(n, t, c)| (*n, t.as_str(), c.as_str()))
+        .collect();
+    let (query, variables) = query(repository, &subjects);
+    let (hits, noted) = found(&graphql(&query, &variables)?, &subjects);
+    Ok((!hits.is_empty() || !noted.is_empty()).then(|| refusal(number, "next", &hits, &noted)))
+}
+
 const COMMENT: &str = "mutation($subjectId: ID!, $body: String!) { addComment(input: {subjectId: $subjectId, body: $body}) { clientMutationId } }";
 
 /// The check for issue `number` of `issues` (N, and its parent Story when N is a Task): `Ok` when
@@ -188,14 +179,11 @@ pub(crate) fn guard(
     let Some(issue) = issues.iter().find(|i| i.number == number) else {
         return Ok(());
     };
-    let mut subjects = vec![(number, issue.title.as_str(), issue.created.as_str())];
-    let story = issue
-        .parent
-        .filter(|_| issue.kind == "Task")
-        .and_then(|p| issues.iter().find(|i| i.number == p && i.kind == "Story"));
-    if let Some(story) = story {
-        subjects.push((story.number, story.title.as_str(), story.created.as_str()));
-    }
+    let owned = subjects(issues, issue);
+    let subjects: Vec<(u64, &str, &str)> = owned
+        .iter()
+        .map(|(n, t, c)| (*n, t.as_str(), c.as_str()))
+        .collect();
     let (query, variables) = query(repository, &subjects);
     let (hits, noted) = found(&graphql(&query, &variables)?, &subjects);
     if hits.is_empty() && noted.is_empty() {
