@@ -1,0 +1,27 @@
+//! Named cumulative engine counters, exposed for observation only.
+//! Adding a counter takes one line here and one row in `gates/benchmark/rows.json`.
+use crate::GameWorld;
+use std::collections::BTreeMap;
+
+impl GameWorld {
+    /// Cumulative engine counters since this world was made or loaded.
+    pub fn counters(&self) -> BTreeMap<String, u64> {
+        let mut counters = BTreeMap::new();
+        counters.insert(
+            "formations_parked".to_owned(),
+            self.formations_parked_total(),
+        );
+        counters.insert("movers_visited".to_owned(), self.movement_visits());
+        counters.insert("groups_visited".to_owned(), self.group_visits());
+
+        let (held_battles, held_group_clashes) = self.held_battle_totals();
+        counters.insert("held_battles".to_owned(), held_battles);
+        counters.insert("held_group_clashes".to_owned(), held_group_clashes);
+
+        for (reason, count) in self.group_ride_refusals() {
+            counters.insert(format!("ride_refused_{reason}"), count);
+        }
+
+        counters
+    }
+}
