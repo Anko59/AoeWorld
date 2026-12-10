@@ -121,7 +121,11 @@ fn an_unwatched_players_zone_looks_a_quarter_as_often() {
     let looks = |world: &mut GameWorld, watched: bool| {
         (u64::from(hz)..u64::from(hz) * 65)
             .filter(|&tick| {
-                let due = world.economy.walking.stewards.due(tick, hz, |_| watched);
+                let due = world
+                    .economy
+                    .walking
+                    .stewards
+                    .due(tick, hz, false, |_| watched);
                 !due.is_empty()
             })
             .count()

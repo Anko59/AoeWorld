@@ -347,6 +347,8 @@ pub(crate) struct ZoneCache {
     walls: BTreeSet<TileCoord>,
     ground: std::sync::Mutex<ground::Ground>,
     patches: std::sync::Mutex<patches::PatchCatalog>,
+    /// Until this tick the Stewards' first looks follow `FIRST_LOOK_SECONDS`.
+    first_looks_until: u64,
     pub(in super::super) stewards: Groups,
     pub(in super::super) vassals: Groups,
     /// Units that stepped onto another tile this tick, while any Steward or
@@ -361,6 +363,11 @@ struct GroundRevision {
 }
 
 impl ZoneCache {
+    /// Whether the Steward groups are still staggering their first looks.
+    pub(in crate::game_world) fn staggering(&self, tick: u64) -> bool {
+        tick < self.first_looks_until
+    }
+
     fn latest(&self, rect: TileRect) -> u64 {
         pages(rect, CHUNK_TILES)
             .filter_map(|page| self.changed.get(&page))
@@ -378,7 +385,20 @@ impl ZoneCache {
     }
 }
 
+#[cfg(test)]
 impl GameWorld {
+    pub(crate) fn steward_zone_pending(&self, player: PlayerId) -> bool {
+        self.economy.walking.stewards.awaiting_first_look(player)
+    }
+}
+
+impl GameWorld {
+    /// A restore left every group without a zone: spread their first looks.
+    pub(in crate::game_world) fn stagger_steward_looks(&mut self, tick: u64) {
+        let hz = u64::from(self.config.tick_hz);
+        self.economy.walking.first_looks_until = tick + (groups::FIRST_LOOK_SECONDS + 2) * hz;
+    }
+
     /// Movement's tile change of one unit, kept only while domains exist.
     pub(crate) fn management_tile_changed(&mut self, id: EntityId) {
         if !self.economy.stewards.active.is_empty() || self.vassal_domains_exist() {

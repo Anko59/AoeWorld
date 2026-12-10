@@ -399,15 +399,15 @@ impl GameWorld {
     }
 
     fn refresh_vassal_walk(&mut self) {
-        let due = self
-            .economy
-            .walking
-            .vassals
-            .due(self.tick.0, self.config.tick_hz, |player| {
-                // No seats (tests, benches, all-AI hosts): everyone is watched.
-                let seats = &self.vision.human_seats;
-                seats.is_empty() || seats.contains(&player)
-            });
+        let due =
+            self.economy
+                .walking
+                .vassals
+                .due(self.tick.0, self.config.tick_hz, false, |player| {
+                    // No seats (tests, benches, all-AI hosts): everyone is watched.
+                    let seats = &self.vision.human_seats;
+                    seats.is_empty() || seats.contains(&player)
+                });
         // As the Steward's (`refresh_steward_walk`): floods side by side,
         // published in key order.
         let cache = &self.economy.walking;
