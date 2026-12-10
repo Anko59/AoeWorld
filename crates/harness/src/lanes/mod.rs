@@ -131,7 +131,7 @@ impl Rules {
             || Self::matches(&self.instruction_files, path)
     }
 
-    fn harness(&self, path: &str) -> bool {
+    pub(crate) fn harness(&self, path: &str) -> bool {
         self.instruction(path) || Self::matches(&self.harness_prefixes, path)
     }
 

@@ -130,12 +130,12 @@ pub(super) const TRACK_ROWS: &[Row] = &[
         perf_smoke: false,
     },
     Row {
-        change: "a file of docker/ that is no tool image (nginx.conf)",
+        change: "a file of docker/ that is no tool image (nginx.conf; every job on the push)",
         paths: &["docker/nginx.conf"],
-        jobs: ALL_NARROWED,
-        unit: None,
-        parts: &["checks", "unit"],
-        perf_smoke: true,
+        jobs: &[],
+        unit: Some(&[]),
+        parts: &["light"],
+        perf_smoke: false,
     },
     Row {
         change: "gates/movement-caps.json (only the architecture lint and its tests read it)",

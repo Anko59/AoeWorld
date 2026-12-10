@@ -232,6 +232,15 @@ fn a_file_a_job_uses_selects_that_job() {
             if used == *user || hub || parent || used.starts_with("cli/") {
                 continue;
             }
+            // Plumbing is proven by the unit tests and the push to dev, not by every job.
+            let plumbing = rules
+                .harness_modules
+                .iter()
+                .find(|m| crate::gates::select::rules::any(&m.globs, &format!("{SRC}/{used}")))
+                .is_some_and(|m| m.jobs.is_empty() && m.globs != ["crates/harness/**"]);
+            if plumbing {
+                continue;
+            }
             let has = selects(&rules, &used);
             if !wants.is_subset(&has) {
                 problems.push(format!(
@@ -250,8 +259,8 @@ fn a_file_a_job_uses_selects_that_job() {
 }
 
 #[test]
-fn a_ship_only_file_runs_the_unit_tests_and_a_job_helper_runs_everything() {
+fn ship_files_and_the_plumbing_of_every_job_run_the_unit_tests_only() {
     let rules = rules();
     assert!(selects(&rules, "ship/recheck/mod.rs").is_empty());
-    assert_eq!(selects(&rules, "ship/git.rs").len(), 5);
+    assert!(selects(&rules, "ship/git.rs").is_empty());
 }
