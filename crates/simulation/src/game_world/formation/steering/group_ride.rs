@@ -3,10 +3,11 @@
 //! slot (`Group::slot_offset`) instead of steering, a trailing member along
 //! the path at the catch-up speed. The last stretch of a final leg ends by
 //! placement on the final slots, as an aggregate nobody watches would. A
-//! contact (`contact`), or a slot that terrain or a building refuses, ends
-//! the ride.
+//! contact (`contact`) ends the ride; a slot that terrain or a building
+//! refuses does not: its member lands as near as it can (`landing`).
 use super::contact::Contact;
 use super::*;
+use crate::game_world::formation::detach::DETACH_AFTER;
 use crate::game_world::formation::layout::Rotation;
 
 /// Reference ticks between two placements of a riding group.
@@ -34,7 +35,6 @@ enum Refusal {
     LandingWatched,
     Deck,
     Terrain,
-    Segment,
     Building,
     /// Its last placement was refused: it steers for one ride turn.
     Refused,
@@ -56,14 +56,14 @@ const NAMES: [&str; Refusal::Refused as usize + 1] = [
     "landing_watched",
     "deck",
     "terrain",
-    "segment",
     "building",
     "refused",
 ];
 pub(crate) type RideRefusals = [u64; NAMES.len()];
 
-/// A riding member's landing: its unit index, slot, path progress and cursor.
-type RideMove = (usize, WorldPosition, i64, usize);
+/// A riding member's landing: its unit index, slot, path progress, cursor,
+/// and whether it waits where it stands.
+type RideMove = (usize, WorldPosition, i64, usize, bool);
 
 /// What an unwatched group does this tick instead of steering.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -239,7 +239,7 @@ impl GameWorld {
         };
         let anchor = group.anchor.tile_floor();
         let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
-        for &(index, slot, _, _) in moves {
+        for &(index, slot, ..) in moves {
             include_tile(&mut landing, self.units[index].state.position.tile_floor());
             include_tile(&mut landing, slot.tile_floor());
         }
@@ -276,12 +276,8 @@ impl GameWorld {
             .formations
             .get(&leader)
             .ok_or(Refusal::MissingCarrier)?;
-        // What a member may catch up between two placements: up to 1.5 times
-        // the group's pace (`matched_speed`), so a trailing file closes up.
-        let ticks = i128::from(self.config.ticks(GROUP_RIDE_TICKS));
-        let reach =
-            (ticks * i128::from(group.pace.0) * 3 / (2 * i128::from(group.pace.1.max(1)))) as i64;
-        let mut moves = Vec::with_capacity(group.members.len());
+        let ticks = u128::from(self.config.ticks(GROUP_RIDE_TICKS));
+        let mut moves: Vec<RideMove> = Vec::with_capacity(group.members.len());
         for member in &group.members {
             let index = self
                 .lookup
@@ -289,6 +285,12 @@ impl GameWorld {
                 .copied()
                 .ok_or(Refusal::MemberMissing)?;
             let unit = self.units[index].state;
+            // What it may catch up between two placements, as steering lets
+            // it (`matched_speed`): up to 1.5 times the group's pace, never
+            // faster than it walks. So a trailing file closes up.
+            let own = self.movement_speed(unit.kind, unit.player);
+            let reach =
+                (ticks * u128::from(matched_speed(group.pace, own)) / u128::from(FRACTION)) as i64;
             // The slot steering aims at: a file slot, blended while forming.
             let offset = group.slot_offset(member);
             // A member behind its slot rides along the path towards it, as
@@ -302,44 +304,32 @@ impl GameWorld {
             if self.near_deck(slot) {
                 return Err(Refusal::Deck);
             }
-            // A member whose slot lies in a wood or across one waits where it
-            // stands and catches up on the next turn (`reach`); one left
-            // further behind ends the ride, and the group steers round.
-            let (to, progress, cursor) = match self.ride_landing(unit, slot, reach) {
-                Ok(()) => (slot, progress, cursor),
-                Err(_) if group.progress + i64::from(offset.y) - member.progress <= reach => {
-                    (unit.position, member.progress, member.cursor)
-                }
-                Err(reason) => return Err(reason),
+            // A member that cannot land on its slot this turn lands short of
+            // it (`short_landing`) and the group rides on: a refusal made
+            // every member steer for a turn, and failed again on the next.
+            // One walled in re-forms on the path's side once it waited as
+            // long as steering lets a blocked member try.
+            let taken = moves.iter().map(|&(_, to, ..)| to);
+            let (to, progress, cursor, stuck) = if self.slot_landing_clear(unit, slot, reach) {
+                (slot, progress, cursor, false)
+            } else if let Some((to, progress, cursor)) =
+                self.short_landing(group, member, (slot, point, progress), reach, taken.clone())
+            {
+                (to, progress, cursor, false)
+            } else if let Some(to) = (member.blocked >= DETACH_AFTER)
+                .then(|| self.rejoin_landing(unit.kind, slot, point, taken))
+                .flatten()
+            {
+                (to, progress, cursor, false)
+            } else {
+                (unit.position, member.progress, member.cursor, true)
             };
             if group.attack_move && self.watched_tile(to.tile_floor()) {
                 return Err(Refusal::LandingWatched);
             }
-            moves.push((index, to, progress, cursor));
+            moves.push((index, to, progress, cursor, stuck));
         }
         Ok(moves)
-    }
-
-    /// Whether a member at `unit` may be set on `to`: no further than it
-    /// can walk in a turn (`reach`), its body fits there, and nothing but
-    /// open ground lies between.
-    fn ride_landing(
-        &self,
-        unit: crate::GameUnit,
-        to: WorldPosition,
-        reach: i64,
-    ) -> Result<(), Refusal> {
-        if path::distance(unit.position, to) > reach {
-            Err(Refusal::Segment)
-        } else if !self.body_position_clear(unit.kind, to) {
-            Err(Refusal::Terrain)
-        } else if !self.ride_segment_clear(unit.kind, unit.position, to) {
-            Err(Refusal::Segment)
-        } else if !self.building_step_clear(unit.position.tile_floor(), to.tile_floor()) {
-            Err(Refusal::Building)
-        } else {
-            Ok(())
-        }
     }
 
     fn apply_riding_moves(
@@ -352,17 +342,22 @@ impl GameWorld {
             return;
         };
         let facing = group.facing;
-        for (member, &(_, slot, progress, cursor)) in group.members.iter_mut().zip(&moves) {
+        for (member, &(_, slot, progress, cursor, stuck)) in group.members.iter_mut().zip(&moves) {
             member.progress = progress;
             member.cursor = cursor;
             member.target_progress = progress;
             member.target = slot;
             member.center = slot;
             member.carry = 0;
-            member.blocked = 0;
+            // Reference ticks waited, as steering counts a blocked member's.
+            member.blocked = if stuck {
+                member.blocked.saturating_add(GROUP_RIDE_TICKS as u16)
+            } else {
+                0
+            };
             member.stalled = 0;
         }
-        for (index, slot, _, _) in moves {
+        for (index, slot, ..) in moves {
             let before = self.units[index].state;
             let previous_tile = before.position.tile_floor();
             let stored = &mut self.units[index];
@@ -410,14 +405,19 @@ impl GameWorld {
                 None
             };
             // A final slot in a wood or a building: the member stands beside
-            // it (`landing`), as steering would leave it after a long stall.
+            // it (`landing`), as steering would leave it after a long stall,
+            // or as far towards it as open ground lets it walk.
             let taken = moves.iter().map(|&(_, _, to)| to);
+            let stands = self.units[index].state.position;
             match reason {
-                Some(Refusal::Terrain | Refusal::Building)
-                    if let Some(beside) =
-                        self.beside_final_slot(kind, goal, group.destination, taken.clone()) =>
-                {
-                    goal = beside;
+                Some(Refusal::Terrain | Refusal::Building) => {
+                    goal = self
+                        .beside_final_slot(kind, goal, group.destination, taken.clone())
+                        .or_else(|| {
+                            let walk = self.partway_landing(kind, (stands, goal), i64::MAX, taken);
+                            walk.map(|(to, _)| to)
+                        })
+                        .unwrap_or(stands);
                 }
                 Some(reason) => {
                     self.ride_refusals[reason as usize] += 1;
