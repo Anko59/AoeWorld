@@ -78,7 +78,12 @@ pub(crate) fn run(root: &Path, task: &str, options: &Options) -> git::Result<Str
     );
     summary.push_str(&format!("\nTask:\n{task}\n"));
     let mut kept = false;
-    let base = git::git(&root, &["rev-parse", "HEAD"])?;
+    // A resumed tests commit belongs to this duel: qualify and trim start at its parent.
+    let base = if !resume && tree::pending_tests(&root)? {
+        git::git(&root, &["rev-parse", "HEAD^"])?
+    } else {
+        git::git(&root, &["rev-parse", "HEAD"])?
+    };
     let result = rounds(
         &root,
         task,
@@ -111,7 +116,7 @@ pub(crate) fn run(root: &Path, task: &str, options: &Options) -> git::Result<Str
     match &result {
         Ok(()) if options.qualify.is_some() => summary.push_str("\nResult: PASS, qualified. Main session: read the diff (git diff origin/dev...HEAD), film the change with make showcase, then make ship.\n"),
         Ok(()) => summary.push_str("\nResult: PASS. Main session: read the diff, film the change with make showcase, then make ship.\n"),
-        Err(error) => summary.push_str(&format!("\nResult: FAIL: {error}\nMain session: inspect git diff and the last commit. When the branch ends in the tests commit, reset the implementer's working changes (`git checkout -- .`) and rerun `make duel`: it resumes at the implementer with the same tests.\n")),
+        Err(error) => summary.push_str(&format!("\nResult: FAIL: {error}\nMain session: inspect git diff and the last commit. When the branch ends in the tests commit, drop the implementer's working changes (`git checkout -- . && git clean -fd`) and rerun `make duel`: it resumes at the implementer with the same tests.\n")),
     }
     let path = root
         .join(".cache/duel")
@@ -181,12 +186,26 @@ fn rounds(
     (resume, kept): (bool, &mut bool),
     summary: &mut String,
 ) -> git::Result<()> {
-    let pre_duel = git::git(root, &["rev-parse", "HEAD"])?;
+    // Before this duel: a resumed tests commit's parent.
+    let pre_duel = if !resume && tree::pending_tests(root)? {
+        git::git(root, &["rev-parse", "HEAD^"])?
+    } else {
+        git::git(root, &["rev-parse", "HEAD"])?
+    };
     let placement = placement::guide(root, task);
     for round in 1..=options.rounds {
         summary.push_str(&format!("\n## Round {round}\n"));
         let head = git::git(root, &["rev-parse", "HEAD"])?;
-        let default_command = runner::default_check(&head);
+        // A rerun on a branch that ends in this duel's tests commit, with nothing after it,
+        // resumes at the implementer: the tests were judged red when they were committed, and
+        // the round starts at their parent.
+        let pending = round == 1 && !resume && tree::pending_tests(root)?;
+        let start = if pending {
+            git::git(root, &["rev-parse", "HEAD^"])?
+        } else {
+            head.clone()
+        };
+        let default_command = runner::default_check(&start);
         let command = options.check.as_deref().unwrap_or(&default_command);
         let history = runner::bounded(summary);
         let prompt = format!(
@@ -199,12 +218,9 @@ fn rounds(
         );
         // A resumed round's tests were not written by this round's agent: never discard them.
         let resumed = resume && round == 1;
-        // A rerun on a branch that ends in this duel's tests commit, with nothing after it,
-        // resumes at the implementer: the tests were judged red when they were committed.
-        let pending = round == 1 && !resume && tree::pending_tests(root)?;
         let (head, tests, paths, red_report, tail, tester) = if pending {
             let tests = head.clone();
-            let head = git::git(root, &["rev-parse", "HEAD^"])?;
+            let head = start;
             let listed = git::git(root, &["diff", "--name-only", &head, &tests])?;
             let paths: Vec<String> = listed.lines().map(str::to_owned).collect();
             let (red_report, tail) =
