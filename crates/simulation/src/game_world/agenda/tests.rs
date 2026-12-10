@@ -64,3 +64,27 @@ fn a_wake_in_the_past_falls_due_at_the_next_drain() {
     assert!(agenda.drain(Phase::Mover, 51, &mut out));
     assert_eq!(out, [a]);
 }
+
+#[test]
+fn the_oracle_names_a_mover_with_no_wake_and_a_wake_in_the_past() {
+    use aoe_core::{PlayerId, Seed, WorldConfig, WorldPosition};
+    let mut w = crate::GameWorld::new(WorldConfig::new(256, 256, Seed(1)).unwrap()).unwrap();
+    let at = |x: i32| WorldPosition::new(x * 1024, 30 * 1024);
+    let [awake, lost, late] = [30, 40, 50].map(|x| {
+        let id = w.spawn_militia(PlayerId(0), at(x)).unwrap();
+        w.issue_move(id, at(x + 100)).unwrap();
+        id
+    });
+    assert!(w.wake_oracle().is_empty(), "a fresh order is awake");
+    w.tick = aoe_core::Tick(100);
+    // `lost` has an order, but nothing will ever visit it again.
+    w.active_movers.remove(lost);
+    // `late` sleeps on a wake that fell due 95 ticks ago and was never drained.
+    w.active_movers.remove(late);
+    w.agenda.schedule(Phase::Mover, late, 5);
+    let named: Vec<EntityId> = w.wake_oracle().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(named, [lost, late]);
+    assert!(!named.contains(&awake));
+    let reasons: Vec<&str> = w.wake_oracle().into_iter().map(|(_, why)| why).collect();
+    assert_ne!(reasons[0], reasons[1], "each fault is named for what it is");
+}

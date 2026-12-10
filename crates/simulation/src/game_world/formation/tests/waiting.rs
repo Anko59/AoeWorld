@@ -61,6 +61,39 @@ fn members_keep_their_targets_while_the_carrier_waits_for_a_route() {
 }
 
 #[test]
+fn members_steered_counts_each_proposed_member_once() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
+    let at = |x, y| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, y)).unwrap();
+    let ids = (0..6)
+        .map(|n| {
+            w.spawn_militia(PlayerId(0), at(100 + n % 3, 100 + n / 3))
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        Formation::Line,
+        at(180, 100),
+        false,
+        false,
+    )
+    .unwrap();
+    let leader = w.units[w.lookup[&ids[0]]].formation.unwrap();
+    assert_eq!(w.members_steered(), 0);
+    w.advance_formations(&mut Vec::new(), &mut Default::default());
+    // Preparation walks the members more than once; only a proposal counts.
+    assert_eq!(w.members_steered(), 6);
+    w.formations.get_mut(&leader).unwrap().members[5].detached = true;
+    w.advance_formations(&mut Vec::new(), &mut Default::default());
+    assert_eq!(
+        w.members_steered(),
+        6 + 5,
+        "a detached member is not proposed"
+    );
+}
+
+#[test]
 fn route_failure_issuer_moves_with_a_formation_carrier() {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
     let player = PlayerId(0);
