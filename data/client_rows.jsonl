@@ -1974,6 +1974,8 @@
 {"id":"24892e62|texture uploads over the script","metric":"texture uploads over the script","sha":"24892e62","value":0,"when":"2026-12-10T05:06:18Z"}
 {"id":"9a8f84e7|Optimized WASM gzip (bytes)","metric":"Optimized WASM gzip (bytes)","sha":"9a8f84e7","value":511272,"when":"2026-12-10T06:59:10Z"}
 {"id":"9a8f84e7|Optimized WASM raw (bytes)","metric":"Optimized WASM raw (bytes)","sha":"9a8f84e7","value":1173679,"when":"2026-12-10T06:59:10Z"}
+{"id":"9a8f84e7|Pressure missed offer deadlines","metric":"Pressure missed offer deadlines","sha":"9a8f84e7","value":0,"when":"2026-12-10T06:59:10Z"}
+{"id":"9a8f84e7|Pressure snapshot latency p95 (µs)","metric":"Pressure snapshot latency p95 (µs)","sha":"9a8f84e7","value":9564,"when":"2026-12-10T06:59:10Z"}
 {"id":"9a8f84e7|WebGL draw calls over the script","metric":"WebGL draw calls over the script","sha":"9a8f84e7","value":96,"when":"2026-12-10T06:59:10Z"}
 {"id":"9a8f84e7|WebGL error checks over the script","metric":"WebGL error checks over the script","sha":"9a8f84e7","value":0,"when":"2026-12-10T06:59:10Z"}
 {"id":"9a8f84e7|WebGL instances drawn over the script","metric":"WebGL instances drawn over the script","sha":"9a8f84e7","value":183296,"when":"2026-12-10T06:59:10Z"}
