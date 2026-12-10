@@ -124,10 +124,11 @@ pub(super) fn task(
                 .to_vec(),
             status: Some("Backlog".to_owned()),
         };
-        let note = "Reported again; the details are in this comment.";
-        let (outcome, _) = Target::direct(root)?.file_in_tree(
+        // An open Task of the same title (a pull request shipped again, a rerun night) gets
+        // these findings as a comment.
+        let (outcome, _) = Target::load(root)?.file_in_tree(
             root,
-            (title, &[super::AGENT_LABEL.to_owned()], body, note),
+            (title, &[super::AGENT_LABEL.to_owned()], body, body),
             &placement,
             None,
         )?;

@@ -201,3 +201,49 @@ fn bodies_are_bounded_and_the_other_side_is_filed_after_a_failure() {
     assert!(body.contains("more findings, see https://github.com/project/checkout/pull/42"));
     assert!(!body.contains(&"t".repeat(601)));
 }
+
+#[test]
+fn a_second_ship_of_the_same_pull_request_comments_its_findings_on_the_open_task() {
+    let title = "Review findings of PR #42 (tooling)";
+    let marker = format!(
+        "earlier findings\n\n<!-- aoe-fingerprint: {} -->",
+        fingerprint(title)
+    );
+    let stub = Stub::new(&serde_json::json!([{
+        "number": 7,
+        "title": title,
+        "body": marker,
+        "labels": [{"name": "agent-found"}],
+        "createdAt": "2026-01-01T00:00:00Z",
+        "url": "https://api.github.com/repos/project/checkout/issues/7",
+        "html_url": "https://github.com/project/checkout/issues/7"
+    }]));
+    let finding = Finding {
+        id: "one".into(),
+        reporter: 0,
+        round: 1,
+        reported: Reported {
+            file: "docs/a.md".into(),
+            line: Some(3),
+            severity: Severity::Minor,
+            category: "docs".into(),
+            claim: "second round finding".into(),
+            trigger: String::new(),
+            expected_vs_actual: String::new(),
+            evidence: String::new(),
+        },
+        votes: vec![],
+        status: Status::Confirmed,
+        members: vec![],
+    };
+    file(
+        &stub.root,
+        "https://github.com/project/checkout/pull/42",
+        &report(vec![finding]),
+    )
+    .unwrap();
+    let calls = stub.calls();
+    assert!(calls.contains("<issue>\n<comment>\n<7>"), "{calls}");
+    assert!(!calls.contains("<issue>\n<create>"), "{calls}");
+    assert!(stub.bodies().contains("second round finding"));
+}
