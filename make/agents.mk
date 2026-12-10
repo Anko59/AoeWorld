@@ -47,4 +47,6 @@ export HARNESS_TEST_FILTER
 # (pi: provider/model), AGENT_EFFORT and AGENT_MINUTES (default 60).
 .PHONY: agent
 agent:
-	@.agents/hooks/harness.sh exec agent-run --runtime '$(AGENT_RUNTIME)' --role '$(AGENT_ROLE)' --prompt '$(AGENT_PROMPT)' $(if $(AGENT_MODEL),--model '$(AGENT_MODEL)') $(if $(AGENT_EFFORT),--effort '$(AGENT_EFFORT)') --minutes '$(or $(AGENT_MINUTES),60)'
+	@.agents/hooks/harness.sh exec agent-run
+
+export AGENT_RUNTIME AGENT_ROLE AGENT_PROMPT AGENT_MODEL AGENT_EFFORT AGENT_MINUTES

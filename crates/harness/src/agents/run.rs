@@ -18,6 +18,39 @@ pub(crate) struct Request<'a> {
     pub(crate) minutes: u64,
 }
 
+/// `make agent`'s variables: AGENT_RUNTIME, AGENT_ROLE, AGENT_PROMPT, AGENT_MODEL,
+/// AGENT_EFFORT and AGENT_MINUTES.
+pub(crate) fn from_env(root: &Path) -> Result<(), String> {
+    let get = |key: &str| std::env::var(key).ok().filter(|v| !v.trim().is_empty());
+    let usage = "make agent AGENT_RUNTIME=codex|pi|claude AGENT_ROLE=<role> AGENT_PROMPT=<file> [AGENT_MODEL=…] [AGENT_EFFORT=…] [AGENT_MINUTES=60]";
+    let runtime = match get("AGENT_RUNTIME").as_deref() {
+        Some("codex") => Runtime::Codex,
+        Some("pi") => Runtime::Pi,
+        Some("claude") => Runtime::Claude,
+        _ => return Err(format!("AGENT_RUNTIME is codex, pi or claude: {usage}")),
+    };
+    let role = get("AGENT_ROLE").ok_or(format!("AGENT_ROLE is required: {usage}"))?;
+    let prompt = get("AGENT_PROMPT").ok_or(format!("AGENT_PROMPT is required: {usage}"))?;
+    let minutes = match get("AGENT_MINUTES") {
+        Some(text) => text
+            .parse()
+            .map_err(|_| format!("AGENT_MINUTES is a whole number of minutes, not {text}"))?,
+        None => 60,
+    };
+    let (model, effort) = (get("AGENT_MODEL"), get("AGENT_EFFORT"));
+    execute(
+        root,
+        &Request {
+            runtime,
+            role: &role,
+            prompt: Path::new(&prompt),
+            model: model.as_deref(),
+            effort: effort.as_deref(),
+            minutes,
+        },
+    )
+}
+
 pub(crate) fn execute(root: &Path, request: &Request<'_>) -> Result<(), String> {
     if !super::main_session() {
         return Err("make agent belongs to the main session: agents do not launch agents".into());
