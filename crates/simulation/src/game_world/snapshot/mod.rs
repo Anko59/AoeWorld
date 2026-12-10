@@ -387,6 +387,7 @@ impl GameWorld {
             return Err(SnapshotError::Offices);
         }
         self.order_diagnostics.restoring_jobs = false;
+        self.stagger_restored_routes();
         self.rebind_trade_units();
         self.combat
             .records
