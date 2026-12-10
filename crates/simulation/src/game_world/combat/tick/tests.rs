@@ -45,6 +45,62 @@ fn pursuit_keeps_a_valid_firing_contact_when_the_target_changes_tile() {
     );
 }
 
+/// Two militia of opposing players `gap` tiles apart, each ordered onto the
+/// other, with a human seat that looks at them or far away.
+fn duel(gap: i32, watched: bool) -> GameWorld {
+    let seat = PlayerId(5);
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    w.set_fog_disabled(true);
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 100)).unwrap();
+    let a = w.spawn_militia(PlayerId(0), at(100)).unwrap();
+    let b = w.spawn_militia(PlayerId(1), at(100 + gap)).unwrap();
+    let centre = if watched { 100 } else { 220 };
+    w.set_human_seats(&[seat]);
+    w.set_human_views(&[crate::HumanView {
+        player: seat,
+        region: aoe_core::TileRect::from_xywh(centre - 16, centre - 10, 32, 20),
+        unit_zoom: true,
+    }]);
+    w.issue_attack(PlayerId(0), a, b).unwrap();
+    w.issue_attack(PlayerId(1), b, a).unwrap();
+    w
+}
+
+#[test]
+fn combat_visits_count_steps_checks_and_round_members() {
+    // Watched and apart: both fighters are stepped and both are checked for
+    // contact (found out of it), nobody is in a round.
+    let mut w = duel(10, true);
+    w.advance();
+    let stats = w.combat_stats();
+    assert_eq!((stats.attackers, stats.contact_checks), (2, 2));
+    assert_eq!(stats.round_members, 0);
+    assert_eq!(stats.combat_visits(), 4);
+
+    // Unwatched and touching: the first tick checks both and folds them, so
+    // neither is stepped.
+    let mut w = duel(1, false);
+    w.advance();
+    let stats = w.combat_stats();
+    assert_eq!((stats.attackers, stats.contact_checks), (0, 2));
+    assert_eq!(w.held_battle_totals().0, 1);
+    // A held battle is not scanned again; its round counts both members once.
+    let mut rounds = Vec::new();
+    for _ in 0..60 {
+        w.advance();
+        let stats = w.combat_stats();
+        if stats.round_members > 0 {
+            rounds.push(stats);
+        }
+    }
+    assert!(!rounds.is_empty(), "the held battle resolved no round");
+    for stats in rounds {
+        assert_eq!(stats.round_members, 2);
+        assert_eq!((stats.attackers, stats.contact_checks), (0, 0));
+        assert_eq!(stats.combat_visits(), 2);
+    }
+}
+
 #[test]
 fn an_explicit_melee_attack_strikes_in_reach_while_finishing_its_approach() {
     let own = PlayerId(0);
