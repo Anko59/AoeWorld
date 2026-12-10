@@ -1,9 +1,8 @@
 //! Domain membership: every unit on a domain's ground, kept by movement's
 //! tile changes.
-use super::super::{VASSAL_RADIUS, owns};
+use super::super::{Cells, VASSAL_RADIUS, owns};
 use crate::GameWorld;
 use aoe_core::EntityId;
-use std::collections::BTreeMap;
 
 impl GameWorld {
     pub(in crate::game_world::economy::vassal) fn vassal_set_member(
@@ -42,21 +41,10 @@ impl GameWorld {
         // touches at most four cells, so a moved unit tests only the
         // domains of its own cell, not every domain in the world. Each
         // cell lists its domains in ID order, as the full scan did.
-        let mut cells = BTreeMap::<(i32, i32), Vec<EntityId>>::new();
-        for (&domain, d) in &self.economy.vassals.domains {
-            if !d.census {
-                continue;
-            }
-            let (low, high) = (
-                cell(d.center.x - VASSAL_RADIUS, d.center.y - VASSAL_RADIUS),
-                cell(d.center.x + VASSAL_RADIUS, d.center.y + VASSAL_RADIUS),
-            );
-            for x in low.0..=high.0 {
-                for y in low.1..=high.1 {
-                    cells.entry((x, y)).or_default().push(domain);
-                }
-            }
-        }
+        let cells = match self.economy.vassals.cells.take() {
+            Some(cells) => cells,
+            None => self.vassal_cells(),
+        };
         let moved = std::mem::take(&mut self.economy.walking.moved);
         for &id in &moved {
             let Some(u) = self.unit(id) else {
@@ -95,6 +83,26 @@ impl GameWorld {
             }
         }
         self.economy.walking.moved = moved;
+        self.economy.vassals.cells.get_or_insert(cells);
+    }
+
+    fn vassal_cells(&self) -> Cells {
+        let mut cells = Cells::new();
+        for (&domain, d) in &self.economy.vassals.domains {
+            if !d.census {
+                continue;
+            }
+            let (low, high) = (
+                cell(d.center.x - VASSAL_RADIUS, d.center.y - VASSAL_RADIUS),
+                cell(d.center.x + VASSAL_RADIUS, d.center.y + VASSAL_RADIUS),
+            );
+            for x in low.0..=high.0 {
+                for y in low.1..=high.1 {
+                    cells.entry((x, y)).or_default().push(domain);
+                }
+            }
+        }
+        cells
     }
 }
 

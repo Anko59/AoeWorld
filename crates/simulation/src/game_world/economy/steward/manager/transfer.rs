@@ -112,11 +112,18 @@ impl GameWorld {
             return;
         }
         let now = self.tick.0;
+        // A held walk is looked at when its time is up and once a game second
+        // (staggered by id) for a person's view, an order or a death.
+        let (hz, turn) = (
+            u64::from(self.config.tick_hz),
+            now % u64::from(self.config.tick_hz),
+        );
         let held: Vec<_> = self
             .economy
             .stewards
             .office_transfers
             .iter()
+            .filter(|&(&id, &(due, _))| now >= due || u64::from(id.0) % hz == turn)
             .map(|(&id, &(due, to))| (id, due, to))
             .collect();
         for (id, due, to) in held {

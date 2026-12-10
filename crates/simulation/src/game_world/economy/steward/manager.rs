@@ -1,6 +1,9 @@
 mod bulk;
 mod idle;
 mod transfer;
+mod transfers;
+
+pub(crate) use transfers::Transfers;
 
 use super::{StewardStatus, StewardWait, StewardWork, rules::Budget, snapshot::Snapshot};
 use crate::{BuildingKind, GameWorld, UnitKind, VILLAGE_RULES};
@@ -54,12 +57,11 @@ impl GameWorld {
             .economy
             .offices
             .due(crate::OfficeRank::Prefect, self.tick.0);
-        let settled = self.steward_settled_transfers();
         let seated: Vec<_> = due
             .into_iter()
             .filter_map(|id| Some((id, self.office(id)?.holder?)))
             .filter(|&(office, holder)| {
-                settled.contains(&holder) || self.steward_visit_wanted(office, holder)
+                self.steward_transfer_settled(holder) || self.steward_visit_wanted(office, holder)
             })
             .collect();
         let ids: Vec<_> = seated.iter().map(|(_, holder)| *holder).collect();
@@ -72,32 +74,28 @@ impl GameWorld {
         // its destination's visit: that domain claims or drops it then.
         let span = self.steward_span("steward_transfers");
         let visited: BTreeSet<_> = ids.iter().copied().collect();
-        let finished: Vec<_> = self
+        let world = &*self;
+        let finished: Vec<_> = world
             .economy
             .stewards
             .transfers
-            .iter()
-            .filter(|(worker, dest)| {
-                !self.active_steward(**dest)
-                    || (visited.contains(*dest)
-                        && self.unit(**worker).is_none_or(|u| {
-                            u.hp == 0
-                                || (!u.moving
-                                    && !u.planning
-                                    && !self.office_transfer_held(u.id)
-                                    && !self.economy.steward_homes[dest].owns(u.position))
-                        }))
+            .destinations()
+            .filter(|&dest| !world.active_steward(dest) || visited.contains(&dest))
+            .flat_map(|dest| {
+                let inactive = !world.active_steward(dest);
+                world
+                    .economy
+                    .stewards
+                    .transfers
+                    .to(dest)
+                    .filter(move |&worker| inactive || world.steward_transfer_over(worker, dest))
             })
-            .map(|(worker, _)| *worker)
             .collect();
         for worker in finished {
             self.economy.stewards.transfers.remove(&worker);
         }
         self.steward_arrivals(&visited, changed);
-        let mut incoming = BTreeMap::new();
-        for dest in self.economy.stewards.transfers.values() {
-            *incoming.entry(*dest).or_default() += 1;
-        }
+        let mut incoming = self.economy.stewards.transfers.incoming();
         drop(span);
         let span = self.steward_span("steward_regions");
         self.steward_prepare_regions(&ids);
@@ -272,20 +270,24 @@ impl GameWorld {
     /// the destination then manages it like any villager above its cap and
     /// sends it on to a Steward with room, instead of leaving it unmanaged.
     fn steward_arrivals(&mut self, visited: &BTreeSet<EntityId>, changed: &mut Vec<EntityId>) {
-        let arrived: Vec<_> = self
-            .economy
-            .stewards
-            .transfers
+        let world = &*self;
+        let arrived: Vec<_> = visited
             .iter()
-            .filter(|(worker, dest)| {
-                visited.contains(*dest)
-                    && self.unit(**worker).is_some_and(|u| {
-                        !u.moving
-                            && !u.planning
-                            && self.economy.steward_homes[dest].owns(u.position)
+            .flat_map(|&dest| {
+                world
+                    .economy
+                    .stewards
+                    .transfers
+                    .to(dest)
+                    .filter(move |&worker| {
+                        world.unit(worker).is_some_and(|u| {
+                            !u.moving
+                                && !u.planning
+                                && world.economy.steward_homes[&dest].owns(u.position)
+                        })
                     })
+                    .map(move |worker| (worker, dest))
             })
-            .map(|(worker, dest)| (*worker, *dest))
             .collect();
         for (worker, dest) in arrived {
             self.economy.stewards.manual.remove(&worker);
