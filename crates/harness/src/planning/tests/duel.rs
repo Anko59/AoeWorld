@@ -291,7 +291,7 @@ fn a_stacked_branch_is_judged_by_its_own_commits_not_its_parents() {
         "1700000000 +0000",
     );
     git(
-        &["update-ref", "refs/remotes/origin/parent", "HEAD"],
+        &["update-ref", "refs/remotes/origin/task/1-parent", "HEAD"],
         "1700000000 +0000",
     );
     git(
@@ -308,9 +308,24 @@ fn a_stacked_branch_is_judged_by_its_own_commits_not_its_parents() {
         "1800000000",
         "the parent's commit is the parent's"
     );
+    // A pushed prototype is not a Task branch: code built on it still counts.
+    git(
+        &["update-ref", "-d", "refs/remotes/origin/task/1-parent"],
+        "1700000000 +0000",
+    );
+    git(
+        &["update-ref", "refs/remotes/origin/prototype", "HEAD~1"],
+        "1700000000 +0000",
+    );
+    let times = duel::own_author_times(root, "dev").unwrap();
+    assert_eq!(times.lines().count(), 2, "{times}");
     // A pushed child holds every commit of its parent: then all of them count.
     git(
-        &["update-ref", "refs/remotes/origin/grandchild", "HEAD"],
+        &[
+            "update-ref",
+            "refs/remotes/origin/task/3-grandchild",
+            "HEAD",
+        ],
         "1800000000 +0000",
     );
     let times = duel::own_author_times(root, "dev").unwrap();

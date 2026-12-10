@@ -250,9 +250,10 @@ pub(crate) fn notes_text(notes: &[String]) -> String {
     notes.iter().map(|n| format!("\n- {n}")).collect()
 }
 
-/// The author times of this branch's own commits: those above `merge_base` that no other branch
-/// on origin holds. A branch stacked on an open parent without `SHIP_BASE` carries the parent's
-/// commits, written before its own issue; they are judged with the parent. When every commit is
+/// The author times of this branch's own commits: those above `merge_base` that no other Task
+/// branch on origin (`task/*`, a duel's) holds. A branch stacked on an open parent without
+/// `SHIP_BASE` carries the parent's commits, written before its own issue; they are judged with
+/// the parent. A prototype or Experiment branch is not a Task branch, so code built on it counts. When every commit is
 /// on another branch (a parent whose child is pushed), all of them count.
 pub(crate) fn own_author_times(root: &Path, merge_base: &str) -> Result<String> {
     let range = format!("{merge_base}..HEAD");
@@ -267,7 +268,7 @@ pub(crate) fn own_author_times(root: &Path, merge_base: &str) -> Result<String> 
             &range,
             "--not",
             &exclude,
-            "--remotes=origin",
+            "--remotes=origin/task/*",
         ],
     )?;
     Ok(if own.trim().is_empty() { all } else { own })
