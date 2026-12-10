@@ -238,3 +238,21 @@ fn commit_trailers_are_read_by_key() {
         vec!["a::x -> a::y".to_owned()]
     );
 }
+
+#[test]
+fn code_written_before_its_issue_is_refused() {
+    let filed = "2026-12-10T11:53:00Z";
+    let filed_at = crate::perf_comment::epoch_seconds(filed).unwrap();
+    let after = format!("{}\n{}\n", filed_at + 60, filed_at + 600);
+    assert!(duel::older_than_issue(1779, filed, &after).is_ok());
+    let prototype = format!("{}\n{}\n", filed_at + 60, filed_at - 3_600);
+    let refused = duel::older_than_issue(1779, filed, &prototype).unwrap_err();
+    assert!(
+        refused.contains("60 minutes before #1779") && refused.contains("Experiment"),
+        "{refused}"
+    );
+    assert!(
+        duel::older_than_issue(1779, "", &prototype).is_ok(),
+        "an unknown filing time"
+    );
+}

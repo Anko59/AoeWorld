@@ -152,18 +152,26 @@ impl Context {
         if !self.agent() {
             return Ok(());
         }
-        // The checkout's own rules win even when it lives under a temp directory.
-        let Some(relative) = paths::relative_to(landing, &self.root) else {
-            return if self.temp.iter().any(|t| paths::within(landing, t)) {
-                Ok(())
-            } else {
-                Err(format!(
-                    "agents write inside the checkout or a temp directory only, not `{}`",
-                    landing.display()
-                ))
-            };
+        // The checkout's own rules win even when it lives under a temp directory. Another worktree
+        // of the same repository (the `AoeWorld-<name>` folders work is done in) is judged by the
+        // same rules, relative to its own root.
+        let root = match paths::relative_to(landing, &self.root) {
+            Some(_) => self.root.clone(),
+            None => match self.worktree_of(landing) {
+                Some(worktree) => worktree,
+                None if self.temp.iter().any(|t| paths::within(landing, t)) => return Ok(()),
+                None => {
+                    return Err(format!(
+                        "agents write inside the checkout, one of its worktrees or a temp directory only, not `{}`",
+                        landing.display()
+                    ));
+                }
+            },
         };
-        if paths::within(landing, &self.root.join(".cache/tmp")) {
+        let Some(relative) = paths::relative_to(landing, &root) else {
+            return Err(format!("`{}` is outside its worktree", landing.display()));
+        };
+        if paths::within(landing, &root.join(".cache/tmp")) {
             return Ok(());
         }
         if !relative.is_ascii() {
@@ -181,6 +189,27 @@ impl Context {
             return self.walk(landing, &mut seen);
         }
         Ok(())
+    }
+
+    /// The root of the worktree of this repository that holds `landing`: the nearest folder above
+    /// it whose `.git` file points into this repository's Git directory.
+    fn worktree_of(&self, landing: &Path) -> Option<PathBuf> {
+        for folder in landing.ancestors().skip(1) {
+            let marker = folder.join(".git");
+            if marker.is_dir() {
+                // The main checkout of the repository, seen from one of its worktrees.
+                let main = fs::canonicalize(&marker).ok()?;
+                return (main == self.common).then(|| folder.to_path_buf());
+            }
+            let Ok(text) = fs::read_to_string(&marker) else {
+                continue;
+            };
+            let gitdir = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
+            let gitdir = fs::canonicalize(folder.join(gitdir)).ok()?;
+            return paths::within(&gitdir, &self.common.join("worktrees"))
+                .then(|| folder.to_path_buf());
+        }
+        None
     }
 
     /// Denied to every role, the main session included.

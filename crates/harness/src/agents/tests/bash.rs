@@ -324,3 +324,57 @@ fn the_dev_server_is_for_the_main_session_and_role_less_agents() {
         allowed(&fixture, role, "make dev-server-stop");
     }
 }
+
+#[test]
+fn agents_write_in_a_sibling_worktree_by_the_same_rules_but_not_in_another_repository() {
+    use super::super::context::Access;
+    let fixture = Fixture::new();
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@e"])
+            .args(args)
+            .current_dir(dir)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .status()
+            .expect("git")
+            .success();
+        assert!(ok, "{args:?}");
+    };
+    git(fixture.root(), &["add", "-A"]);
+    git(fixture.root(), &["commit", "-qm", "base"]);
+    let outside = tempfile::tempdir().expect("outside");
+    let sibling = outside.path().join("sibling");
+    git(
+        fixture.root(),
+        &["worktree", "add", "-q", sibling.to_str().unwrap()],
+    );
+    let stranger = outside.path().join("stranger");
+    git(outside.path(), &["init", "-q", stranger.to_str().unwrap()]);
+    for role in [Role::Implementer, Role::Tester] {
+        let mut context = fixture.context(role);
+        // Only the worktree rule can allow these paths, not the temp-directory one.
+        context.temp.clear();
+        let sibling = std::fs::canonicalize(&sibling).unwrap();
+        let own = if role == Role::Tester {
+            "crates/map/src/tests.rs"
+        } else {
+            "crates/map/src/lib.rs"
+        };
+        assert!(
+            context.landing(&sibling.join(own), Access::Put).is_ok(),
+            "{role:?}"
+        );
+        let harness = sibling.join("crates/harness/src/main.rs");
+        let refused = context.landing(&harness, Access::Put).unwrap_err();
+        assert!(refused.contains("protected"), "{role:?}: {refused}");
+        let other = std::fs::canonicalize(&stranger)
+            .unwrap()
+            .join("crates/map/src/tests.rs");
+        let refused = context.landing(&other, Access::Put).unwrap_err();
+        assert!(
+            refused.contains("one of its worktrees"),
+            "{role:?}: {refused}"
+        );
+    }
+}

@@ -205,6 +205,27 @@ pub(crate) fn placement(issue: Option<&Issue>, issues: &[Issue], number: u64) ->
     }
 }
 
+/// Refuses a branch with a commit written before issue `issue` was filed (`created`, GitHub's
+/// time; `authored`, the branch's author times in seconds, one per line): the issue and its plan
+/// lead the code, a Story filed after a prototype does not. Author times survive a rebase or a
+/// cherry-pick; a prototype whose code may not merge is an Experiment.
+pub(crate) fn older_than_issue(issue: u64, created: &str, authored: &str) -> Result<()> {
+    let Some(filed) = crate::perf_comment::epoch_seconds(created) else {
+        return Ok(());
+    };
+    let oldest = authored
+        .lines()
+        .filter_map(|l| l.trim().parse::<i64>().ok())
+        .min();
+    match oldest {
+        Some(at) if at < filed => Err(format!(
+            "ship: the branch has a commit written {} minutes before #{issue} was filed: the issue and its plan come first. Code written before its issue was a prototype: record it as an Experiment (`make experiment`, `make report`), then duel the Task on a fresh branch off dev.",
+            (filed - at) / 60
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// The values of the trailer `key` on the commits in `merge_base..head`.
 pub(crate) fn trailers(
     root: &Path,
@@ -254,6 +275,12 @@ pub(crate) fn ship_check(root: &Path, issue: u64, base: &str) -> Result<Vec<Stri
     if !placement(found, &issues, issue)? {
         return Ok(Vec::new());
     }
+    let authored = crate::ship::git::git(
+        root,
+        &["log", "--format=%at", &format!("{merge_base}..{head}")],
+    )?;
+    let created = found.map_or("", |i| i.created.as_str());
+    older_than_issue(issue, created, &authored)?;
     let phases = trailers(root, merge_base, head, "Harness-Phase")?;
     let mut notes = judge(issue, &phases)?;
     for fold in trailers(root, merge_base, head, "Duel-Fold")? {
