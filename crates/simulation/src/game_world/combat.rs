@@ -73,6 +73,9 @@ pub struct HitRecord {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CombatStats {
     pub attackers: u32,
+    /// Held-battle scan contact checks, and members kept by rounds.
+    pub contact_checks: u32,
+    pub round_members: u32,
     pub hits: u32,
     /// Spatial bucket entries examined to prepare healing candidates this tick.
     pub healing_scanned_units: u64,
@@ -109,6 +112,13 @@ pub struct CombatStats {
     /// ticks each waited since (the delay from contact to the first hit).
     pub first_hits: u32,
     pub first_hit_wait_ticks: u64,
+}
+
+impl CombatStats {
+    /// Steps, contact checks and round members.
+    pub fn combat_visits(&self) -> u64 {
+        u64::from(self.attackers) + u64::from(self.contact_checks) + u64::from(self.round_members)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

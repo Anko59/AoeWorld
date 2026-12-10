@@ -41,6 +41,7 @@ impl GameWorld {
                 None => self.forget_member(battle, id),
             }
         }
+        self.combat.stats.round_members += kept.len() as u32;
         // Weapon time of every fighter alive at the start of the round: a
         // fighter killed during it still lands the blows it had banked.
         let mut strikes = Vec::new();
