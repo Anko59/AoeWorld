@@ -470,8 +470,8 @@ can move during a duel: read the change with the three-dot diff
 `duel` and all `DUEL_*` variables are main-session only; protected harness work follows the
 same tests-first order by hand. This is local evidence, not a sealed CI proof.
 
-A change that edits game code (any path no harness, docs, manifest or quarantine rule of
-[lanes](lanes.md) covers, whatever its lane) ships for a Bug or for a Task of a Story whose
+A change that edits game code (`game_prefixes` of `gates/lanes.json`, outside harness
+paths and manifests; see [lanes](lanes.md)), whatever its lane, ships for a Bug or for a Task of a Story whose
 plan was written, and a Task needs `Harness-Phase: tests` and `Harness-Phase: implementation`
 commits (`test-trim` is noted). No waiver: performance work is a planned Story like any other.
 

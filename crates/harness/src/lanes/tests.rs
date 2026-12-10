@@ -200,7 +200,7 @@ fn the_shipped_contributor_carries_the_harness_lane_or_keeps_standard() {
 }
 
 #[test]
-fn game_code_is_whatever_no_harness_docs_or_manifest_rule_covers() {
+fn game_code_is_under_the_game_folders_outside_harness_paths_and_manifests() {
     let rules = rules();
     for path in [
         "crates/simulation/src/game_movement.rs",
@@ -214,7 +214,9 @@ fn game_code_is_whatever_no_harness_docs_or_manifest_rule_covers() {
         "gates/benchmark/rows.json",
         "docs/planning.md",
         "Cargo.lock",
+        "crates/simulation/Cargo.toml",
         "AGENTS.md",
+        "README.md",
     ] {
         assert!(!rules.product(path), "{path}");
     }
