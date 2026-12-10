@@ -1,4 +1,4 @@
-//! Numbered workstream destinations and comment filing.
+//! Where harness reports land in the planning tree, and filing them there.
 use super::{Issue, Placement, Result, Target, duplicate_index};
 use serde::Deserialize;
 use std::path::Path;
@@ -8,9 +8,6 @@ const CONFIG: &str = "gates/issues.json";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Config {
-    pub(super) game_review: u64,
-    pub(super) other_review: u64,
-    pub(super) nightly: u64,
     /// The tracking issue of CI on dev, edited in place (`dev_ci`).
     pub(super) dev_ci: u64,
     /// The Goal an issue of each Area hangs under when its filer names no parent.
@@ -23,21 +20,11 @@ impl Config {
             .map_err(|error| format!("{CONFIG}: {error}"))?;
         let config: Self =
             serde_json::from_str(&raw).map_err(|error| format!("{CONFIG}: {error}"))?;
-        if [
-            config.game_review,
-            config.other_review,
-            config.nightly,
-            config.dev_ci,
-        ]
-        .contains(&0)
-        {
+        if config.dev_ci == 0 {
             return Err(format!("{CONFIG}: issue numbers must be positive").into());
         }
         if config.goals.values().any(|goal| *goal == 0) {
             return Err(format!("{CONFIG}: goal numbers must be positive").into());
-        }
-        if config.game_review == config.other_review {
-            return Err(format!("{CONFIG}: review destinations must differ").into());
         }
         Ok(config)
     }
@@ -49,7 +36,8 @@ impl Config {
         })
     }
 
-    pub(super) fn review(&self, path: &str) -> u64 {
+    /// The Area a review finding at `path` is filed under: game code or the rest.
+    pub(super) fn review_area(path: &str) -> &'static str {
         let path = path.strip_prefix("./").unwrap_or(path);
         let game = [
             "crates/core/",
@@ -75,9 +63,9 @@ impl Config {
             && !path.starts_with("browser/tests/showcase/")
             && game.iter().any(|prefix| path.starts_with(prefix))
         {
-            self.game_review
+            "simulation"
         } else {
-            self.other_review
+            "harness"
         }
     }
 }
@@ -113,37 +101,42 @@ pub(super) fn in_tree(config: &Config, mut placement: Placement) -> Result<Place
     Ok(placement)
 }
 
-#[derive(Deserialize)]
-struct Snapshot {
-    state: String,
+pub(super) fn warn(what: &str, error: &dyn std::fmt::Display) {
+    eprintln!("warning: could not file {what} ({error}); file it by hand with `make issue`");
 }
 
-pub(super) fn warn(number: u64, error: &dyn std::fmt::Display) {
-    eprintln!("warning: could not file follow-ups in #{number} ({error}); file them by hand");
-}
-
-pub(super) fn comment(root: &Path, number: u64, body: &str) {
-    let result = (|| -> Result<()> {
-        let target = Target::direct(root)?;
-        let number_text = number.to_string();
-        let state: Snapshot = serde_json::from_str(&target.gh(
+/// Files a harness report as a Task in the planning tree: under the Goal of `area`
+/// (`gates/issues.json`), Source `source`, Priority P2, Backlog. A report with the same title
+/// that is still open gets a comment instead of a second issue.
+pub(super) fn task(
+    root: &Path,
+    config: &Config,
+    (area, source): (&str, &str),
+    title: &str,
+    body: &str,
+) {
+    let result = (|| -> Result<String> {
+        let placement = crate::planning::link::Placement {
+            kind: Some("Task".to_owned()),
+            parent: Some(config.goal(area)?),
+            fields: [("Area", area), ("Source", source), ("Priority", "P2")]
+                .map(|(field, value)| (field.to_owned(), value.to_owned()))
+                .to_vec(),
+            status: Some("Backlog".to_owned()),
+        };
+        // An open Task of the same title (a pull request shipped again, a rerun night) gets
+        // these findings as a comment.
+        let (outcome, _) = Target::load(root)?.file_in_tree(
             root,
-            &["issue", "view", &number_text, "--json", "state"],
+            (title, &[super::AGENT_LABEL.to_owned()], body, body),
+            &placement,
             None,
-        )?)?;
-        if state.state != "OPEN" {
-            return Err(format!("{CONFIG}: configured issue #{number} is {}", state.state).into());
-        }
-        target.gh(
-            root,
-            &["issue", "comment", &number_text, "--body-file", "-"],
-            Some(body.as_bytes()),
         )?;
-        Ok(())
+        Ok(outcome)
     })();
     match result {
-        Ok(()) => println!("filed follow-ups in #{number}"),
-        Err(error) => warn(number, &error),
+        Ok(outcome) => println!("filed {title}: {outcome}"),
+        Err(error) => warn(title, &error),
     }
 }
 

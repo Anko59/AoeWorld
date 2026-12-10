@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn game_paths_and_non_game_paths_route_to_the_configured_workstreams() {
+fn game_paths_and_non_game_paths_file_under_their_own_area_and_goal() {
     let config = Config::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     for path in [
         "crates/simulation/src/lib.rs",
@@ -21,7 +21,7 @@ fn game_paths_and_non_game_paths_route_to_the_configured_workstreams() {
         "browser/tests/village/commands.play.spec.ts",
         "web/interface/hud.js",
     ] {
-        assert_eq!(config.review(path), 575, "{path}");
+        assert_eq!(Config::review_area(path), "simulation", "{path}");
     }
     for path in [
         "crates/harness/src/main.rs",
@@ -36,9 +36,14 @@ fn game_paths_and_non_game_paths_route_to_the_configured_workstreams() {
         "browser/tests/tooling/quarantine-reporter.spec.ts",
         "browser/tests/showcase/readiness.spec.ts",
     ] {
-        assert_eq!(config.review(path), 576, "{path}");
+        assert_eq!(Config::review_area(path), "harness", "{path}");
     }
-    assert_eq!(config.nightly, 574);
+    for area in ["simulation", "harness", "ci"] {
+        assert!(
+            config.goal(area).is_ok(),
+            "no Goal for the area {area} reports use"
+        );
+    }
     assert_eq!(config.dev_ci, 1141);
 }
 
@@ -47,11 +52,10 @@ fn invalid_destinations_name_the_config_file() {
     let temp = tempfile::tempdir().unwrap();
     std::fs::create_dir(temp.path().join("gates")).unwrap();
     for config in [
-        r#"{"game_review":0,"other_review":576,"nightly":574,"dev_ci":1141,"goals":{}}"#,
-        r#"{"game_review":575,"other_review":575,"nightly":574,"dev_ci":1141,"goals":{}}"#,
-        r#"{"game_review":575,"other_review":576,"nightly":574,"dev_ci":0,"goals":{}}"#,
-        r#"{"game_review":575,"other_review":576,"nightly":574,"dev_ci":1141,"goals":{},"extra":1}"#,
-        r#"{"game_review":575,"other_review":576,"nightly":574,"dev_ci":1141,"goals":{"ci":0}}"#,
+        r#"{"dev_ci":0,"goals":{}}"#,
+        r#"{"dev_ci":1141,"goals":{},"extra":1}"#,
+        r#"{"dev_ci":1141,"goals":{"ci":0}}"#,
+        r#"{"game_review":575,"dev_ci":1141,"goals":{}}"#,
     ] {
         std::fs::write(temp.path().join("gates/issues.json"), config).unwrap();
         let error = match Config::load(temp.path()) {

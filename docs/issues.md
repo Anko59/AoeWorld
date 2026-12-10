@@ -50,7 +50,7 @@ on a person.
 
 ## Review follow-ups and nightly triage
 
-Ship posts one bounded comment per destination for confirmed or disputed review findings: game paths go to #575 and other paths to #576, as configured in `gates/issues.json`. Nightly triage posts one comment on #574 listing failed jobs, and posts nothing when none failed. For each failed job the comment names the first failed step with a link to that step's log, then quotes up to five failing tests or errors from the log (`FAIL`, `FAILED`, a Playwright failure or an `error:` line); when GitHub cannot describe the run it keeps the plain `failed` line. Filing failures, including closed issues, warn and do not fail ship or nightly; file those follow-ups by hand.
+Ship files confirmed or disputed review findings as Tasks in the planning tree, one per pull request and side: `Review findings of PR #N (game code)` under the Goal of Area simulation, `(tooling)` under the Goal of Area harness (`gates/issues.json`), Source review-finding, Priority P2, Backlog. Nightly triage files one Task `Nightly failures of <run>` under the Goal of Area ci, Source nightly, and files nothing when no job failed. For each failed job it names the first failed step with a link to that step's log, then quotes up to five failing tests or errors from the log (`FAIL`, `FAILED`, a Playwright failure or an `error:` line); when GitHub cannot describe the run it keeps the plain `failed` line. A filing failure warns and does not fail ship or nightly; file it by hand with `make issue`.
 
 ## CI on dev: one tracking issue
 

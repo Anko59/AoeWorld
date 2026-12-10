@@ -170,10 +170,7 @@ const GRAPHQL: &str = r#"{"data":{"repository":{"id":"R","issueTypes":{"nodes":[
 
 #[test]
 fn an_issue_without_a_parent_or_a_known_area_goal_is_refused_and_a_goal_needs_none() {
-    let config: Config = serde_json::from_str(
-        r#"{"game_review":1,"other_review":2,"nightly":3,"dev_ci":4,"goals":{"harness":5}}"#,
-    )
-    .unwrap();
+    let config: Config = serde_json::from_str(r#"{"dev_ci":4,"goals":{"harness":5}}"#).unwrap();
     let placed = |text: &str| in_tree(&config, crate::planning::link::split(text).unwrap().1);
     let task = placed("t\narea: harness\n\nb").unwrap();
     assert_eq!((task.kind.as_deref(), task.parent), (Some("Task"), Some(5)));
@@ -224,7 +221,7 @@ fn make_issue_uses_origin_ignores_repo_override_and_does_not_match_marker_decoy(
     fs::create_dir_all(root.join("gates")).unwrap();
     fs::write(
         root.join("gates/issues.json"),
-        r#"{"game_review":1,"other_review":2,"nightly":3,"dev_ci":4,"goals":{"harness":5}}"#,
+        r#"{"dev_ci":4,"goals":{"harness":5}}"#,
     )
     .unwrap();
     let title = "Do useful work";

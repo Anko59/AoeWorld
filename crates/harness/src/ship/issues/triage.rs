@@ -59,7 +59,7 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
     let target = match Target::direct(root) {
         Ok(target) => target,
         Err(error) => {
-            routing::warn(config.nightly, &error);
+            routing::warn("the nightly failures", &error);
             return Ok(());
         }
     };
@@ -73,7 +73,8 @@ pub(super) fn triage(root: &Path, raw: &str, run_id: Option<&str>) -> Result<()>
             None => body.push_str(&format!("- [ ] `{job}` failed\n")),
         }
     }
-    routing::comment(root, config.nightly, &body);
+    let title = format!("Nightly failures of {run}");
+    routing::task(root, &config, ("ci", "nightly"), &title, &body);
     Ok(())
 }
 

@@ -125,7 +125,7 @@ fn nightly_triage_concurrency_is_shared_across_refs_without_cancellation() {
 }
 
 #[test]
-fn failing_jobs_are_recorded_on_574_without_create_or_close() {
+fn failing_jobs_file_one_task_in_the_tree_without_closing_anything() {
     let stub = Stub::new(&serde_json::json!([]));
     triage(
         &stub.root,
@@ -134,8 +134,8 @@ fn failing_jobs_are_recorded_on_574_without_create_or_close() {
     )
     .unwrap();
     let calls = stub.calls();
-    assert!(calls.contains("<issue>\n<comment>\n<574>"), "{calls}");
-    assert!(!calls.contains("<create>"));
+    assert!(calls.contains("<issue>\n<create>"), "{calls}");
+    assert!(calls.contains("<Nightly failures of "), "{calls}");
     assert!(!calls.contains("<close>"));
     assert!(!calls.contains("<--jq>"));
     assert!(calls.contains("<--repo>\n<github.com/project/checkout>"));
@@ -146,7 +146,7 @@ fn failing_jobs_are_recorded_on_574_without_create_or_close() {
 }
 
 #[test]
-fn nightly_cli_uses_the_configured_issue_without_creating() {
+fn nightly_cli_files_a_task() {
     let stub = Stub::new(&serde_json::json!([]));
     let binary = std::env::current_exe()
         .unwrap()
@@ -169,16 +169,15 @@ fn nightly_cli_uses_the_configured_issue_without_creating() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("filed follow-ups in #574"), "{stdout}");
-    assert!(stub.calls().contains("<issue>\n<comment>\n<574>"));
-    assert!(!stub.calls().contains("<create>"));
+    assert!(stdout.contains("filed Nightly failures of "), "{stdout}");
+    assert!(stub.calls().contains("<issue>\n<create>"));
     println!(
-        "CLI nightly-triage rehearsal (scripted GitHub): {stdout}ASSERT: commented on #574; no issue created"
+        "CLI nightly-triage rehearsal (scripted GitHub): {stdout}ASSERT: one Task filed in the tree"
     );
 }
 
 #[test]
-fn one_comment_lists_all_failures_and_success_posts_nothing() {
+fn one_task_lists_all_failures_and_success_files_nothing() {
     let stub = Stub::new(&serde_json::json!([]));
     triage(
         &stub.root,
@@ -186,10 +185,10 @@ fn one_comment_lists_all_failures_and_success_posts_nothing() {
         None,
     )
     .unwrap();
-    assert_eq!(stub.calls().matches("<comment>").count(), 1);
+    assert_eq!(stub.calls().matches("<issue>\n<create>").count(), 1);
     assert!(stub.bodies().contains("first") && stub.bodies().contains("second"));
     triage(&stub.root, &needs(&[("ok", "success")]), None).unwrap();
-    assert_eq!(stub.calls().matches("<comment>").count(), 1);
+    assert_eq!(stub.calls().matches("<issue>\n<create>").count(), 1);
 }
 
 #[test]
@@ -217,9 +216,9 @@ fn triage_requires_the_main_session_and_results() {
 }
 
 #[test]
-fn closed_nightly_issue_warns_and_cli_succeeds() {
+fn a_failed_filing_warns_and_cli_succeeds() {
     let mut stub = Stub::new(&serde_json::json!([]));
-    stub.set("GH_VIEW_JSON", r#"{"state":"CLOSED"}"#);
+    stub.set("GH_FAIL", "create");
     let binary = std::env::current_exe()
         .unwrap()
         .parent()
@@ -237,12 +236,10 @@ fn closed_nightly_issue_warns_and_cli_succeeds() {
     assert!(output.status.success());
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(
-        error.contains("warning: could not file follow-ups in #574")
-            && error.contains("CLOSED")
-            && error.contains("file them by hand"),
+        error.contains("warning: could not file Nightly failures of ")
+            && error.contains("make issue"),
         "{error}"
     );
-    assert!(!stub.calls().contains("<comment>"));
 }
 
 fn run_jobs() -> String {

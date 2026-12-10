@@ -68,7 +68,7 @@ fn reviewer_text_is_safe_and_findings_keep_severity_and_location() {
 }
 
 #[test]
-fn ship_routes_findings_by_path_and_never_creates() {
+fn ship_files_findings_as_one_task_per_side() {
     let stub = Stub::new(&serde_json::json!([]));
     let finding = |path: &str, status| Finding {
         id: path.into(),
@@ -100,9 +100,15 @@ fn ship_routes_findings_by_path_and_never_creates() {
     )
     .unwrap();
     let calls = stub.calls();
-    assert!(calls.contains("<issue>\n<comment>\n<575>"), "{calls}");
-    assert!(calls.contains("<issue>\n<comment>\n<576>"), "{calls}");
-    assert!(!calls.contains("<create>"));
+    assert!(
+        calls.contains("<Review findings of PR #42 (game code)>"),
+        "{calls}"
+    );
+    assert!(
+        calls.contains("<Review findings of PR #42 (tooling)>"),
+        "{calls}"
+    );
+    assert_eq!(calls.matches("<issue>\n<create>").count(), 2, "{calls}");
     assert!(!calls.contains("<close>"));
     assert!(!calls.contains("<--jq>"));
     assert!(calls.contains("<--repo>\n<github.com/project/checkout>"));
@@ -155,9 +161,9 @@ fn matching_findings_keep_the_highest_severity_and_untrusted_details_are_sanitis
 }
 
 #[test]
-fn comments_are_bounded_and_other_destination_is_attempted_after_failure() {
+fn bodies_are_bounded_and_the_other_side_is_filed_after_a_failure() {
     let mut stub = Stub::new(&serde_json::json!([]));
-    stub.set("GH_FAIL_NUMBER", "575");
+    stub.set("GH_FAIL", "Review findings of PR #42 (game code)");
     let finding = |i: usize, path: &str| Finding {
         id: i.to_string(),
         reporter: 0,
@@ -185,10 +191,59 @@ fn comments_are_bounded_and_other_destination_is_attempted_after_failure() {
     )
     .unwrap();
     let calls = stub.calls();
-    assert!(calls.contains("<comment>\n<576>"), "{calls}");
+    assert!(
+        calls.contains("<Review findings of PR #42 (tooling)>"),
+        "{calls}"
+    );
     assert!(!calls.contains("<edit>"));
     let body = stub.bodies();
     assert!(body.chars().count() <= 50_000);
     assert!(body.contains("more findings, see https://github.com/project/checkout/pull/42"));
     assert!(!body.contains(&"t".repeat(601)));
+}
+
+#[test]
+fn a_second_ship_of_the_same_pull_request_comments_its_findings_on_the_open_task() {
+    let title = "Review findings of PR #42 (tooling)";
+    let marker = format!(
+        "earlier findings\n\n<!-- aoe-fingerprint: {} -->",
+        fingerprint(title)
+    );
+    let stub = Stub::new(&serde_json::json!([{
+        "number": 7,
+        "title": title,
+        "body": marker,
+        "labels": [{"name": "agent-found"}],
+        "createdAt": "2026-01-01T00:00:00Z",
+        "url": "https://api.github.com/repos/project/checkout/issues/7",
+        "html_url": "https://github.com/project/checkout/issues/7"
+    }]));
+    let finding = Finding {
+        id: "one".into(),
+        reporter: 0,
+        round: 1,
+        reported: Reported {
+            file: "docs/a.md".into(),
+            line: Some(3),
+            severity: Severity::Minor,
+            category: "docs".into(),
+            claim: "second round finding".into(),
+            trigger: String::new(),
+            expected_vs_actual: String::new(),
+            evidence: String::new(),
+        },
+        votes: vec![],
+        status: Status::Confirmed,
+        members: vec![],
+    };
+    file(
+        &stub.root,
+        "https://github.com/project/checkout/pull/42",
+        &report(vec![finding]),
+    )
+    .unwrap();
+    let calls = stub.calls();
+    assert!(calls.contains("<issue>\n<comment>\n<7>"), "{calls}");
+    assert!(!calls.contains("<issue>\n<create>"), "{calls}");
+    assert!(stub.bodies().contains("second round finding"));
 }
