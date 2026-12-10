@@ -1,10 +1,6 @@
 //! An unwatched group with nothing to fight rides its path (#978 4.3, B3):
-//! it steps on a longer stride, and on its turn every member is set on its
-//! slot (`Group::slot_offset`) instead of steering, a trailing member along
-//! the path at the catch-up speed. The last stretch of a final leg ends by
-//! placement on the final slots, as an aggregate nobody watches would. A
-//! contact (`contact`) ends the ride; a slot that terrain or a building
-//! refuses does not: its member lands as near as it can (`landing`).
+//! on its turn every member is set on its slot instead of steering. A
+//! contact (`contact`) ends the ride. A refused slot lands as near as it can.
 use super::contact::Contact;
 use super::*;
 use crate::game_world::formation::detach::DETACH_AFTER;
@@ -38,9 +34,11 @@ enum Refusal {
     Building,
     /// Its last placement was refused: it steers for one ride turn.
     Refused,
+    /// A plain-move group's ride refused for an enemy in contact.
+    EnemyPlainMove,
 }
 
-const NAMES: [&str; Refusal::Refused as usize + 1] = [
+const NAMES: [&str; Refusal::EnemyPlainMove as usize + 1] = [
     "no_human",
     "probe_still",
     "missing_carrier",
@@ -58,11 +56,11 @@ const NAMES: [&str; Refusal::Refused as usize + 1] = [
     "terrain",
     "building",
     "refused",
+    "enemy_plain_move",
 ];
 pub(crate) type RideRefusals = [u64; NAMES.len()];
 
-/// A riding member's landing: its unit index, slot, path progress, cursor,
-/// and whether it waits where it stands.
+/// A riding member's landing: index, slot, progress, cursor, waits here.
 type RideMove = (usize, WorldPosition, i64, usize, bool);
 
 /// What an unwatched group does this tick instead of steering.
@@ -485,6 +483,7 @@ impl GameWorld {
     ) -> Result<(), Refusal> {
         match self.contact_in(self.contact_area(group, bounds), player) {
             None => Ok(()),
+            Some(Contact::Unit) if !group.attack_move => Err(Refusal::EnemyPlainMove),
             Some(Contact::Unit) => Err(Refusal::Enemy),
             Some(Contact::Building) => Err(Refusal::EnemyBuilding),
         }

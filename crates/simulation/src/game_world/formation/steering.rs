@@ -41,6 +41,10 @@ impl GameWorld {
             crate::game_world::agenda::Phase::Group,
             self.formations.active.len(),
         );
+        self.passes.record(
+            crate::game_world::Pass::GroupsVisited,
+            self.formations.active.len(),
+        );
         let mut movers = Vec::new();
         let leaders;
         {
@@ -85,6 +89,8 @@ impl GameWorld {
         self.park_unseen_members(&mut movers);
         self.agenda
             .visit(crate::game_world::agenda::Phase::Member, movers.len());
+        self.passes
+            .record(crate::game_world::Pass::MembersSteered, movers.len());
         scratch.group_phase = true;
         {
             let _span = self

@@ -187,7 +187,9 @@ impl GameWorld {
         self.restored_routes.retain(|_, due| *due > now);
         let keep = self.config.ticks(PORTAL_ANSWER_TICKS);
         self.portal_answers.forget_before(now.saturating_sub(keep));
+        let mut route_waiter_scanned = 0usize;
         for id in self.active_movers.union(&self.formations.waiting) {
+            route_waiter_scanned += 1;
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
@@ -212,6 +214,10 @@ impl GameWorld {
                 }
             }
         }
+        self.passes.record(
+            crate::game_world::Pass::RouteWaiterScan,
+            route_waiter_scanned,
+        );
         self.expire_route_waits(&expired, changed);
         let mut budget = budget;
         self.serve_from_fields(&mut waiting, &mut budget, changed);

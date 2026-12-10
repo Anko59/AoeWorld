@@ -34,9 +34,26 @@ pub(crate) enum Pass {
     CollectChanged,
     /// `Tables::refresh` calls; the former all-job scan has zero visits.
     TablesRefresh,
+    /// Movers visited by the movement phase (`Phase::Mover` agenda visits).
+    MoversVisited,
+    /// Active groups visited by formation steering (`Phase::Group`).
+    GroupsVisited,
+    /// Formation members steered (proposed a step, `Phase::Member`).
+    MembersSteered,
+    /// `serve_route_searches`: every active mover and waiting group scanned
+    /// for route waiters.
+    RouteWaiterScan,
+    /// `plan_routes_ahead`: every visited mover filtered for look-ahead.
+    LookaheadScan,
+    /// `rejoin_detached_members`: every active group's members scanned.
+    DetachedScan,
+    /// `park_unseen_movers`: `chased` rebuilt from every attacker.
+    ChasedRebuild,
+    /// `engage_formations`: every active group filtered by its tick modulo.
+    EngageFilter,
 }
 
-pub const PASS_NAMES: [&str; 8] = [
+pub const PASS_NAMES: [&str; 16] = [
     "collision_opened",
     "collision_closed",
     "remember_visible_buildings",
@@ -45,6 +62,14 @@ pub const PASS_NAMES: [&str; 8] = [
     "advance_transports",
     "collect_changed",
     "tables_refresh",
+    "movers_visited",
+    "groups_visited",
+    "members_steered",
+    "route_waiter_scan",
+    "lookahead_scan",
+    "detached_scan",
+    "chased_rebuild",
+    "engage_filter",
 ];
 
 /// What one pass has done since the world was made.

@@ -23,6 +23,8 @@ impl GameWorld {
     /// 2,375M main-thread instructions a tick on the 5x save).
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn plan_routes_ahead(&mut self, movers: &[EntityId], start: usize, budget: u32) {
+        self.passes
+            .record(crate::game_world::Pass::LookaheadScan, movers.len());
         let wanting = (0..movers.len())
             .map(|turn| movers[(start + turn) % movers.len()])
             .filter_map(|id| self.lookup.get(&id).copied())

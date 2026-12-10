@@ -34,6 +34,10 @@ impl GameWorld {
     /// the attack (see `Resume`).
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn engage_formations(&mut self, changed: &mut Vec<EntityId>) {
+        self.passes.record(
+            crate::game_world::Pass::EngageFilter,
+            self.formations.active.len(),
+        );
         let leaders = self
             .formations
             .active
