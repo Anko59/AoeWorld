@@ -267,6 +267,13 @@ fn check_group_ride(attack_move: bool) {
         assert!(changed.is_empty(), "a refused ride must move no member");
         assert_eq!(before, w.canonical_hash(), "a refused ride is atomic");
     } else {
+        // Out of sight and out of reach for a turn: the ride goes on, though
+        // the enemy stands in a chunk the group's ground touches.
+        let far = w
+            .spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 30, at.y))
+            .unwrap();
+        assert!(rides(&w), "an enemy thirty tiles away ended the ride");
+        w.remove_unit(far);
         w.spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 6, at.y))
             .unwrap();
         assert!(!rides(&w), "an enemy six tiles away let the group ride on");

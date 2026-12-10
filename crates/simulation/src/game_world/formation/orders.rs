@@ -234,6 +234,7 @@ impl GameWorld {
             ),
             attack_move,
             continuing_after_building: false,
+            rides_from: 0,
             breach,
             path: path::Path::new(
                 std::iter::once(origin)

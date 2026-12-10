@@ -49,6 +49,7 @@ impl GameWorld {
                 hash.update(&d.to_le_bytes());
             }
             hash.update(&group.progress.to_le_bytes());
+            hash.update(&group.rides_from.to_le_bytes());
             hash.update(&group.gap.to_le_bytes());
             hash.update(&group.narrow_gap.to_le_bytes());
             hash.update(&group.form_start.to_le_bytes());

@@ -4,6 +4,7 @@ use super::packing::block_heading;
 use super::*;
 use crate::game_world::movement_step::settling::GIVE_UP_AFTER_TICKS;
 
+mod contact;
 mod doze;
 mod group_ride;
 mod parking;
