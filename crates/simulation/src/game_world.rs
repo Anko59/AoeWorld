@@ -196,8 +196,7 @@ pub struct GameWorld {
     pub(crate) lookup: UnitIndex,
     /// The all-unit presence index: unit ids per 32-tile chunk.
     pub(crate) chunks: ChunkBuckets,
-    /// Units with an order to walk, in id order: the Gauss-Seidel apply order.
-    pub(crate) active_movers: IdSet,
+    pub(crate) active_movers: IdSet, // in id order for Gauss-Seidel movement
     pub(crate) movement_scratch: movement_step::Scratch,
     pub(crate) yields: movement_step::Yields,
     pub(crate) rides: formation::Rides, // off-screen rides (`steering/ride.rs`)
@@ -206,6 +205,7 @@ pub struct GameWorld {
     pub(crate) route_guides: route_scheduler::RouteGuides, // `route_scheduler/fields.rs`
     pub(crate) portal_answers: aoe_map::PortalAnswers,     // `aoe_map` `hierarchy/answers.rs`
     pub(crate) restored_routes: BTreeMap<EntityId, u64>,   // due ticks (`route_scheduler.rs`)
+    pub(crate) saved_route: Option<snapshot::RestoringRoute>,
     pub(crate) collisions: movement_step::CollisionIndex,
     /// Derived clearance valid only while one sequential mover owns the turn.
     pub(crate) work_approach_clearance: Option<(EntityId, WorldPosition, bool)>,
@@ -276,6 +276,7 @@ impl GameWorld {
             route_guides: Default::default(),
             portal_answers: Default::default(),
             restored_routes: BTreeMap::new(),
+            saved_route: None,
             work_approach_clearance: None,
             melee_traffic_clearance: None,
             collisions: Default::default(),

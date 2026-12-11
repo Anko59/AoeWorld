@@ -104,7 +104,14 @@ impl GameWorld {
         let named = ids.len();
         let (ids, centroid) = self.formation_members(player, ids)?;
         let destination = if self.config.valid_map_position(destination) {
-            let destination = self.config.snap_ground_position(destination);
+            let saved = self
+                .saved_route_for(ids[0], true)
+                .and_then(|route| route.formation_marker);
+            let destination = if saved == Some(destination) {
+                destination
+            } else {
+                self.config.snap_ground_position(destination)
+            };
             self.validate_formation_destination(player, destination, attack_move)
                 .map(|()| destination)
         } else {
@@ -127,15 +134,27 @@ impl GameWorld {
         form: Formation,
         attack_move: bool,
     ) -> Result<Leg, EconomyError> {
-        let origin = self.formation_origin(ids, centroid)?;
-        let (destination, breach) = self.formation_leg(
-            player,
-            origin,
-            requested_destination,
-            form,
-            ids,
-            attack_move,
-        )?;
+        let saved = self
+            .saved_route_for(ids[0], true)
+            .filter(|route| route.formation_marker == Some(requested_destination));
+        let origin = if let Some(route) = saved {
+            route.origin
+        } else {
+            self.formation_origin(ids, centroid)?
+        };
+        let (destination, breach) =
+            if saved.is_some_and(|route| route.destination == requested_destination) {
+                (requested_destination, None)
+            } else {
+                self.formation_leg(
+                    player,
+                    origin,
+                    requested_destination,
+                    form,
+                    ids,
+                    attack_move,
+                )?
+            };
         let heading = WorldPosition::new(destination.x - origin.x, destination.y - origin.y);
         let heading = if heading == WorldPosition::new(0, 0) {
             WorldPosition::new(1024, 0)

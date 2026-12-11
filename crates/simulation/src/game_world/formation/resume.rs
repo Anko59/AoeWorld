@@ -1,6 +1,7 @@
 //! An attack-move member that fought leaves its group. When its last target
 //! is gone and nothing else is in reach, it marches on to its slot again.
 use super::*;
+use crate::game_world::snapshot::{FormationRecord, RoutePoints, SavedFormationRoute, SavedRoute};
 
 /// How many empty looks, four ticks apart, end a fight for good.
 const EMPTY_LOOKS: u8 = 2;
@@ -110,11 +111,10 @@ impl GameWorld {
 impl GameWorld {
     /// Every army group as a save keeps it: posture, members, where it is
     /// going and the waypoints behind that.
-    pub(crate) fn formation_records(&self) -> Vec<crate::game_world::snapshot::FormationRecord> {
+    pub(crate) fn formation_records(&self) -> Vec<FormationRecord> {
         self.formations
             .iter()
-            .map(|(_, group)| group)
-            .map(|group| crate::game_world::snapshot::FormationRecord {
+            .map(|(&leader, group)| FormationRecord {
                 form: group.form,
                 members: group.members.iter().map(|member| member.id).collect(),
                 destination: if group.breach.is_some() {
@@ -125,8 +125,65 @@ impl GameWorld {
                 queue: group.queue.iter().map(|marker| marker.leg()).collect(),
                 attack_move: group.attack_move,
                 pace_limit: group.speed_limit,
+                route: self.saved_formation_route(leader, group),
             })
             .collect()
+    }
+
+    fn saved_formation_route(
+        &self,
+        leader: EntityId,
+        group: &Group,
+    ) -> Option<SavedFormationRoute> {
+        let ahead = SavedRoute::new(&self.units[self.lookup[&leader]], group.anchor)?;
+        // Rear members still need any bends between their cursor and the anchor.
+        let start = group
+            .members
+            .iter()
+            .map(|member| member.cursor)
+            .fold(group.path_cursor, usize::min);
+        let behind = group
+            .path
+            .points
+            .get(start..=group.path_cursor)
+            .and_then(|points| points.split_first())
+            .map(|(&first, rest)| (first, RoutePoints::pack(first, rest.iter().copied())));
+        Some(SavedFormationRoute {
+            ahead,
+            behind,
+            direct: group.direct,
+        })
+    }
+
+    pub(crate) fn restore_formation_corridor(
+        &mut self,
+        leader: EntityId,
+        saved: &SavedFormationRoute,
+    ) {
+        let Some((mut group, place)) = self.formations.take(&leader) else {
+            return;
+        };
+        group.direct = saved.direct;
+        group.taut_end = group.path.points.last().copied();
+        if let Some((first, packed)) = &saved.behind
+            && self.config.valid_map_position(*first)
+            && let Some(prefix) = packed.unpack(self.config, *first)
+        {
+            let mut path = path::Path::new(
+                std::iter::once(*first).chain(prefix),
+                self.group_work.clone(),
+            );
+            path.push(group.anchor);
+            group.progress = path.end();
+            group.form_start = group.progress;
+            group.path_cursor = path.cursor_at(group.progress);
+            for point in group.path.points.into_iter().skip(1) {
+                path.push(point);
+            }
+            group.path = path;
+            self.project_members(&mut group);
+        }
+        self.formations.put(leader, group, place);
     }
 }
 

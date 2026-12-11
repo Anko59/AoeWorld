@@ -42,6 +42,12 @@ impl GameWorld {
             else {
                 continue;
             };
+            let leader = members[0];
+            let supplied = self.use_saved_route(
+                leader,
+                group.route.as_ref().map(|route| &route.ahead),
+                group.route.as_ref().map(|_| group.destination),
+            );
             let moved = self
                 .issue_formation_move(
                     player,
@@ -52,6 +58,11 @@ impl GameWorld {
                     group.attack_move,
                 )
                 .is_ok();
+            if self.finish_saved_route(leader, supplied)
+                && let Some(route) = &group.route
+            {
+                self.restore_formation_corridor(leader, route);
+            }
             if moved && let Some(pace) = group.pace_limit {
                 let _ = self.issue_formation_pace(player, members[0], Some(pace));
             }
@@ -73,6 +84,7 @@ impl GameWorld {
             if record.garrison_in.is_some() || record.embarked_in.is_some() {
                 continue;
             }
+            let supplied = self.use_saved_route(id, record.route.as_ref(), None);
             let result = if let Some(building) = record.garrison_order {
                 let result = self.issue_garrison(player, id, building);
                 if result.is_ok() && record.shelter_intent != Default::default() {
@@ -134,8 +146,10 @@ impl GameWorld {
                 }
                 result
             } else {
+                self.finish_saved_route(id, supplied);
                 continue;
             };
+            self.finish_saved_route(id, supplied);
             match result {
                 Ok(()) => report.jobs_resumed += 1,
                 Err(_) => report.jobs_lost += 1,

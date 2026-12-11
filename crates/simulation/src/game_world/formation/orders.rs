@@ -238,11 +238,7 @@ impl GameWorld {
         group.path = path::Path::new(
             std::iter::once(origin)
                 .chain(std::iter::once(waypoint))
-                .chain(
-                    route
-                        .iter()
-                        .filter_map(|&tile| WorldPosition::from_tile_center(tile).ok()),
-                ),
+                .chain(route.iter().copied()),
             self.group_work.clone(),
         );
         if !laid_out {
@@ -270,7 +266,7 @@ impl GameWorld {
         origin: WorldPosition,
         destination: WorldPosition,
         waypoint: WorldPosition,
-        route: VecDeque<TileCoord>,
+        route: VecDeque<WorldPosition>,
         planner: Option<RoutePlanner>,
         planning: bool,
         fast_tried: bool,
@@ -289,10 +285,7 @@ impl GameWorld {
             travelled: 0,
             speed_carry: 0,
         });
-        self.units[index].route = route
-            .into_iter()
-            .filter_map(|t| WorldPosition::from_tile_center(t).ok())
-            .collect();
+        self.units[index].route = route;
         self.units[index].state.planning = planning;
         self.units[index].planning_since = self.tick.0;
         self.units[index].fast_route_tried = fast_tried;
@@ -409,11 +402,7 @@ impl GameWorld {
                 group.path.continue_from(
                     group.progress,
                     group.anchor,
-                    std::iter::once(waypoint).chain(
-                        route
-                            .iter()
-                            .filter_map(|&tile| WorldPosition::from_tile_center(tile).ok()),
-                    ),
+                    std::iter::once(waypoint).chain(route.iter().copied()),
                 );
                 group.path_cursor = group.path.cursor_at(group.progress);
                 group.taut_end = None;

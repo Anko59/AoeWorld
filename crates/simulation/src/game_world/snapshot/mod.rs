@@ -1,17 +1,11 @@
 //! Save and resume: the part of a running game that people care about, as a
 //! plain value, and the way back into a freshly built world of the same map.
 //!
-//! A snapshot keeps the tick, every player's economy, every building (progress,
-//! production queue, rally point, garrison), every living unit (place,
-//! health, load, stance) with the job it was doing, and the map's resource
-//! changes. Restoring rebuilds the world through the ordinary placement and
-//! order paths, so every derived index is built by the code that owns it and
-//! entity identities (which AI processes hold) are preserved.
+//! Restoring goes through ordinary placement and order paths to rebuild
+//! derived indexes while preserving entity identities.
 //!
-//! Kept beyond that: Steward, General and Vassal settings, army groups and
-//! their waypoints, queued moves, hunts, animals, fog exploration and last sightings.
-//! Route searches, trade runs, carcasses and a General's current decisions are
-//! restarted. `RestoreReport` counts misses.
+//! Army groups, their waypoints and committed movement routes also survive.
+//! Search frontiers are derived. `RestoreReport` counts misses.
 mod civilisation_balances;
 mod general;
 mod harvest;
@@ -20,6 +14,7 @@ mod phase;
 mod production;
 mod rate;
 mod records;
+mod routes;
 mod stage;
 mod unit;
 use super::{BuildingKind, ConstructionState, GameUnit, GameWorld, GameWorldError};
@@ -27,6 +22,7 @@ use aoe_core::{EntityId, REFERENCE_HZ};
 
 pub use phase::RestorePhase;
 pub use records::*;
+pub(crate) use routes::{RestoringRoute, RoutePoints, SavedFormationRoute, SavedRoute};
 pub use stage::{STAGE_VERSION, StageApplied, StageBuilding, StageList, StagePlayer, StageUnit};
 use std::collections::BTreeMap;
 
@@ -82,6 +78,11 @@ impl GameWorld {
                     .flatten()
                     .map(|o| o.destination),
                 queue: self.snapshot_pending_moves(stored.state.id),
+                route: stored
+                    .formation
+                    .is_none()
+                    .then(|| SavedRoute::new(stored, stored.state.position))
+                    .flatten(),
                 hunt: self.hunting_target(stored.state.id),
                 garrison_order: self.economy.garrison_orders.get(&stored.state.id).copied(),
                 shelter_intent: self
@@ -109,6 +110,7 @@ impl GameWorld {
                     build: None,
                     garrison_in: Some(building.id),
                     move_to: None,
+                    route: None,
                     queue: Vec::new(),
                     hunt: None,
                     garrison_order: None,
@@ -376,13 +378,11 @@ impl GameWorld {
         self.restore_resource_memory(&snapshot.resource_memory);
         self.set_fog_disabled(snapshot.fog_disabled);
         probe(RestorePhase::FogAndVision);
-        // Reissuing a saved job reconstructs its route, but the original issuer
-        // is absent from the save.
+        // The original job issuer is absent from the save.
         self.order_diagnostics.restoring_jobs = true;
         self.resume_jobs(&snapshot, &mut report);
         self.resume_relic_orders(&mut report);
-        // Reissued unit orders reconstruct routes and UI controls. The
-        // checkpoint owns the offices' original parent and player intents.
+        // The checkpoint owns the offices' original parent and player intents.
         self.economy.offices = offices;
         if !self.restore_fleet(&snapshot.navy) {
             return Err(SnapshotError::Offices);

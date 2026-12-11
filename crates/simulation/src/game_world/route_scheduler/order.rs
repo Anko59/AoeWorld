@@ -25,7 +25,7 @@ const UNREACHABLE_MEMO_TICKS: u64 = 200;
 /// whether its fast attempt was made in full.
 pub(crate) type OrderRoute = (
     WorldPosition,
-    VecDeque<aoe_core::TileCoord>,
+    VecDeque<WorldPosition>,
     Option<RoutePlanner>,
     bool,
     bool,
@@ -218,10 +218,7 @@ impl GameWorld {
         unit.state.planning = planning;
         unit.planning_since = self.tick.0;
         unit.fast_route_tried = fast_tried;
-        unit.route = route
-            .into_iter()
-            .filter_map(|t| WorldPosition::from_tile_center(t).ok())
-            .collect();
+        unit.route = route;
         unit.order = Some(MovementOrder {
             origin,
             destination,
@@ -315,6 +312,11 @@ impl GameWorld {
         self.route_metrics.caller = caller;
         self.units[index].route_caller = caller;
         self.units[index].route_renewals = 0;
+        if let Some((waypoint, route)) =
+            self.take_saved_waypoints(self.units[index].state.id, origin, destination)
+        {
+            return Ok((waypoint, route, None, false, false));
+        }
         let (kind, player) = (self.units[index].state.kind, self.units[index].state.player);
         let target_tile = destination.tile_floor();
         if breach_approach
