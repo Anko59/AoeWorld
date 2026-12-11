@@ -280,14 +280,22 @@ fn an_enemy_arrival_wakes_a_dozing_attack_move_group_only() {
 #[test]
 fn an_attack_move_group_beside_an_enemy_building_starts_no_clash_search() {
     let (mut w, ids, _) = tower_march_with(true);
+    let mut margin = i32::MIN;
     for _ in 0..4000 {
         w.advance();
+        for (_, group) in w.formations.iter() {
+            margin = margin.max(w.contact_margin(group));
+        }
         if w.unit(ids[0])
             .is_none_or(|u| u.position.tile_floor().x > 160)
         {
             break;
         }
     }
+    assert!(
+        margin >= 8,
+        "the group's contact margin {margin} does not cover the clash box"
+    );
     assert!(
         refusal(&w, "enemy_building") > 0,
         "the tower never refused the attack-move group"
