@@ -65,13 +65,22 @@ pub(crate) enum Commands {
     ReviewFloor,
 }
 
-fn changed_suites(root: &Path) -> Result<(String, String, std::collections::BTreeSet<String>)> {
+fn changed_classification(
+    root: &Path,
+) -> Result<(String, String, crate::gates::registry::Classification)> {
     let (base, merge_base) = git::base(root, &base::current(), false)?;
     let changed = git::changed(root, &merge_base)?;
-    Ok((base, merge_base, suites_of(root, &changed)?))
+    Ok((base, merge_base, classification_of(root, &changed)?))
 }
 
 fn suites_of(root: &Path, changed: &[String]) -> Result<std::collections::BTreeSet<String>> {
+    Ok(classification_of(root, changed)?.suites)
+}
+
+fn classification_of(
+    root: &Path,
+    changed: &[String],
+) -> Result<crate::gates::registry::Classification> {
     let registry = Registry::parse(trusted(root, "gates/registry.json")?.as_bytes())?;
     // A misspelt floor would silently give the low tier.
     let known: std::collections::BTreeSet<&str> =
@@ -83,7 +92,7 @@ fn suites_of(root: &Path, changed: &[String]) -> Result<std::collections::BTreeS
     {
         return Err(format!("gates/review.json: floor for unknown suite `{unknown}`").into());
     }
-    Ok(registry.classify(changed).suites)
+    Ok(registry.classify(changed))
 }
 
 /// The lowest tier that the change to `files` alone allows.
@@ -92,8 +101,16 @@ pub(crate) fn floor_of(root: &Path, files: &[String]) -> Result<Tier> {
 }
 
 pub(crate) fn floor(root: &Path) -> Result<Tier> {
-    let (_, _, suites) = changed_suites(root)?;
-    Ok(Config::load(root)?.floor(&suites))
+    Ok(floor_why(root)?.0)
+}
+
+/// The floor and why: each suite that sets it and what selected that suite,
+/// so a tier that rose with one file (`gates/**` selects `everything`) says so.
+pub(crate) fn floor_why(root: &Path) -> Result<(Tier, String)> {
+    let (_, _, classification) = changed_classification(root)?;
+    let config = Config::load(root)?;
+    let tier = config.floor(&classification.suites);
+    Ok((tier, config.floor_reason(tier, &classification)))
 }
 
 fn now() -> u64 {
@@ -170,13 +187,15 @@ fn review_with_branch(
 ) -> Result<Report> {
     let policy_fingerprint = Report::policy_fingerprint_at(root, &policy.commit, tier.name())?;
     let (config, runtime) = (&policy.config, policy.runtime);
-    let (base, merge_base, suites) = changed_suites(root)?;
+    let (base, merge_base, classification) = changed_classification(root)?;
+    let suites = classification.suites.clone();
     let minimum = config.floor(&suites);
     if tier < minimum {
         return Err(format!(
-            "this change needs at least a {} review, not {}",
+            "this change needs at least a {} review, not {}: {}",
             minimum.name(),
-            tier.name()
+            tier.name(),
+            config.floor_reason(minimum, &classification)
         )
         .into());
     }

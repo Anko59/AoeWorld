@@ -252,6 +252,8 @@ The Tester runs only those that are also `edit` cadence, since its tests fail
 on purpose; the Reviewer runs nothing. Gates run as written in the registry
 (`make fmt-check`, `make lint`…) with their budgets; Docker gates are
 UNAVAILABLE when `docker info` fails, which makes the run INCOMPLETE, never PASS.
+A gate the build pool refuses (`build pool busy:`) is rerun for up to three
+minutes, then UNAVAILABLE too: a busy pool is never a red round.
 
 A fingerprint of HEAD, the merge base, `git diff HEAD --binary` and untracked
 contents caches the result, so stopping again without a change reuses it.

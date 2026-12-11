@@ -13,7 +13,10 @@ target/debug/aoe-harness review --explain   # stored-review decision only, no re
 it first pushes a draft PR so CI runs alongside review; approval marks it ready
 and arms auto-merge ([shipping](shipping.md)).
 
-`make review-floor` prints the lowest tier the change allows. The agent picks the
+`make review-floor` prints the lowest tier the change allows, and on standard error
+the suite that sets it and the files that selected that suite (any `gates/**` file,
+`gates/benchmark/rows.json` included, selects `everything` and so `high`). The
+agent picks the
 tier (never below the floor) and says why in the description. `make ship` refuses
 a `SHIP_TIER` below the floor before any gate runs. A full review passes at
 7/10 or more with no blocking finding: no confirmed major or critical, and no disputed

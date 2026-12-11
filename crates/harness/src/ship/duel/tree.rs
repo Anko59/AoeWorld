@@ -434,18 +434,28 @@ pub(crate) fn commit_with(
     git::git(root, &["rev-parse", "HEAD"])
 }
 
+/// `make target`, rerun while the build pool refuses it; a refusal that outlasts the
+/// wait is reported as one, never as `failure`.
 fn make(root: &Path, target: &str, seconds: u64, failure: &str) -> git::Result<()> {
-    let run = crate::process::capture_in(
-        root,
-        "make",
-        &[target],
-        &[],
-        std::time::Duration::from_secs(seconds),
-        &crate::process::Cancellation::default(),
-    );
+    let wait = std::time::Duration::from_secs(600);
+    let run = super::runner::waiting(wait, || {
+        crate::process::capture_in(
+            root,
+            "make",
+            &[target],
+            &[],
+            std::time::Duration::from_secs(seconds),
+            &crate::process::Cancellation::default(),
+        )
+    });
     if matches!(run.exit, crate::process::CaptureExit::Success) {
         return Ok(());
     }
+    let failure = if super::runner::pool_busy(&run) {
+        format!("make {target}: the build pool stayed busy; rerun the duel")
+    } else {
+        failure.to_owned()
+    };
     Err(format!("{failure}\n{}", super::runner::tail(&run)))
 }
 

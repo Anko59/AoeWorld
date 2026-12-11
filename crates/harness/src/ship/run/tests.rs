@@ -1,4 +1,5 @@
-//! Refusals and overloaded deadlines stop immediately; only suspend cleanup retries.
+//! Admission refusals and overloaded deadlines stop immediately; a build-pool
+//! refusal inside a gate waits, then is unavailable; suspend cleanup retries.
 use super::{GateResult, GateVerdict, Retry, in_ci, run_gates_retrying};
 use crate::{gates::registry::Gate, jobs::JobEnv, process::load::Load};
 use std::{fs, path::Path};
@@ -25,6 +26,8 @@ fn runs(dir: &Path) -> usize {
 fn policy() -> Retry {
     Retry {
         load: Box::new(|| Some(OVERLOADED)),
+        busy_pause: std::time::Duration::ZERO,
+        busy_budget: std::time::Duration::ZERO,
     }
 }
 fn run_one(dir: &Path, command: &str, retry: &Retry) -> GateResult {
@@ -106,4 +109,52 @@ fn timeline_reports_one_gate_attempt_and_no_load_wait() {
     assert_eq!(entries.len(), 2);
     assert!(entries.iter().all(|e| e["stage"] == "gate/slow"));
     assert_eq!(entries[1]["detail"]["timed_out"], true);
+}
+
+const REFUSED: &str = "echo run >> count; echo 'build pool busy: /w already runs 2 build containers, retry later' >&2; exit 75";
+
+#[test]
+fn a_build_pool_refusal_is_unavailable_never_red() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = run_one(dir.path(), REFUSED, &policy());
+    assert_eq!(
+        result.verdict,
+        GateVerdict::Unavailable,
+        "{}",
+        result.summary
+    );
+    assert!(
+        result.summary.contains("build pool stayed busy"),
+        "{}",
+        result.summary
+    );
+    assert_eq!(runs(dir.path()), 1);
+}
+
+#[test]
+fn a_gate_the_pool_refused_reruns_until_admitted() {
+    let dir = tempfile::tempdir().unwrap();
+    let retry = Retry {
+        busy_budget: std::time::Duration::from_millis(30),
+        busy_pause: std::time::Duration::from_millis(10),
+        ..policy()
+    };
+    // Refused on the first run, admitted on the second.
+    let command = format!("if [ -f count ]; then echo run >> count; exit 0; fi; {REFUSED}");
+    let result = run_one(dir.path(), &command, &retry);
+    assert_eq!(result.verdict, GateVerdict::Pass, "{}", result.summary);
+    assert_eq!(runs(dir.path()), 2);
+}
+
+#[test]
+fn a_real_failure_that_mentions_no_pool_is_red_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let retry = Retry {
+        busy_budget: std::time::Duration::from_secs(60),
+        busy_pause: std::time::Duration::from_secs(60),
+        ..policy()
+    };
+    let result = run_one(dir.path(), "echo run >> count; exit 75", &retry);
+    assert_eq!(result.verdict, GateVerdict::Fail);
+    assert_eq!(runs(dir.path()), 1);
 }

@@ -33,10 +33,10 @@ const TIERS: [Tier; 5] = [Tier::Low, Tier::Medium, Tier::High, Tier::Xhigh, Tier
 
 /// The tier to run: the requested one, which may not be below the floor.
 pub(super) fn tier(root: &Path, options: &Options) -> Result<Tier> {
-    let floor = review::floor(root)?;
+    let (floor, why) = review::floor_why(root)?;
     match options.tier {
         Some(tier) if tier < floor => Err(format!(
-            "this change needs at least a {} review (SHIP_TIER={})",
+            "this change needs at least a {} review (SHIP_TIER={}): {why}",
             floor.name(),
             tier.name()
         )

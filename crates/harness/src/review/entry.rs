@@ -179,7 +179,9 @@ pub(crate) fn execute(command: Commands, slots: &JobEnv) -> Result<()> {
             }
         }
         Commands::ReviewFloor => {
-            println!("{}", floor(&root)?.name());
+            let (tier, why) = super::floor_why(&root)?;
+            println!("{}", tier.name());
+            eprintln!("{why}");
             Ok(())
         }
     }

@@ -157,6 +157,45 @@ impl Config {
             .unwrap_or(Tier::Low)
     }
 
+    /// Why `tier` is the floor: each suite whose floor it is, and the first
+    /// few reasons the registry gave for selecting that suite.
+    pub(crate) fn floor_reason(
+        &self,
+        tier: Tier,
+        classification: &crate::gates::registry::Classification,
+    ) -> String {
+        const SHOWN: usize = 3;
+        let parts: Vec<String> = classification
+            .suites
+            .iter()
+            .filter(|suite| self.floors.get(*suite) == Some(&tier))
+            .map(|suite| {
+                let reasons = classification.reasons.get(suite);
+                let mut listed: Vec<&str> = reasons
+                    .into_iter()
+                    .flatten()
+                    .take(SHOWN)
+                    .map(String::as_str)
+                    .collect();
+                let rest = reasons.map_or(0, |r| r.len().saturating_sub(SHOWN));
+                let more = format!("{rest} more");
+                if rest > 0 {
+                    listed.push(&more);
+                }
+                format!("suite `{suite}` ({})", listed.join(", "))
+            })
+            .collect();
+        if parts.is_empty() {
+            format!("{} is the default floor", tier.name())
+        } else {
+            format!(
+                "{} sets the {} floor (gates/review.json)",
+                parts.join("; "),
+                tier.name()
+            )
+        }
+    }
+
     /// The arbiter's model: the runtime's strong one, at its own effort.
     pub(crate) fn arbiter_model(&self, runtime: Runtime) -> Model {
         self.models[runtime_key(runtime)].strong.clone()
