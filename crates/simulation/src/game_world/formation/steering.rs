@@ -21,7 +21,6 @@ const HOLD: i64 = 2 * 1024;
 
 impl GameWorld {
     /// Group members proposed a step since the world began.
-    #[allow(dead_code)] // read by the visit rows of Tasks 2 to 6
     pub(crate) fn members_steered(&self) -> u64 {
         self.agenda
             .visited(crate::game_world::agenda::Phase::Member)

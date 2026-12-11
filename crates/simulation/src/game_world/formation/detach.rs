@@ -312,16 +312,10 @@ impl GameWorld {
         // Count those ticks in `blocked`, unused by a detached member, against
         // its best distance in `remaining`; at the give-up it rejoins.
         let step = self.config.reference_ticks_per_tick();
-        self.passes.record(
-            crate::game_world::Pass::DetachedScan,
-            self.formations
-                .active
-                .values()
-                .map(|group| group.members.len())
-                .sum(),
-        );
         let mut still = Vec::new();
+        let mut scanned = 0;
         for (&leader, group) in &self.formations.active {
+            scanned += group.members.len();
             for (at, member) in group.members.iter().enumerate() {
                 let index = self.lookup[&member.id];
                 if member.detached
@@ -335,6 +329,8 @@ impl GameWorld {
                 }
             }
         }
+        self.passes
+            .record(crate::game_world::Pass::DetachedScan, scanned);
         for (leader, at, left) in still {
             if let Some(member) = self
                 .formations
