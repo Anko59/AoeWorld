@@ -2,9 +2,13 @@
 //! code (`const …VERSION: T = N;`) makes a compat test write `compat/v<new>.*`
 //! and delete `compat/v<old>.*` (the snapshot round-trip test), and asks for
 //! them to be committed. Only those two versions' files, in a `compat/`
-//! directory and never Rust code, are allowed; a layout change at the same
+//! directory of test files, never Rust code, a protected path or a symlink,
+//! are allowed; a layout change at the same
 //! version still fails the test.
-use crate::{agents::is_test_path, ship::git};
+use crate::{
+    agents::{is_test_path, protected_path},
+    ship::git,
+};
 use std::{collections::BTreeSet, path::Path};
 
 /// The pin files among `paths` that the version changes in the diff against
@@ -23,6 +27,15 @@ pub(crate) fn allowed(root: &Path, head: &str, paths: &[String]) -> BTreeSet<Str
     paths
         .iter()
         .filter(|p| pin_version(p).is_some_and(|n| versions.contains(&n)))
+        .filter(|p| {
+            let lower = p.to_ascii_lowercase();
+            is_test_path(&lower)
+                && protected_path(&lower).is_none()
+                && !root
+                    .join(p)
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_symlink())
+        })
         .cloned()
         .collect()
 }
