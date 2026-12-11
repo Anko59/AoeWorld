@@ -65,6 +65,43 @@ impl GameWorld {
         });
     }
 
+    /// Attributes the movers that step this tick, after the parked ones left:
+    /// carriers by whether their group rides, lone steps by who sees them,
+    /// and the `visited` movers that parked. Diagnostics only.
+    pub(crate) fn count_movers_stepped(&self, movers: &[EntityId], visited: usize) {
+        use crate::game_world::Pass;
+        // Carriers riding, carriers otherwise, lone seen, lone unseen.
+        let mut kinds = [0usize; 4];
+        for &id in movers {
+            let Some(&index) = self.lookup.get(&id) else {
+                continue;
+            };
+            let slot = if self.units[index].formation == Some(id) {
+                if self.formations.dozing_ride(&id) {
+                    0
+                } else {
+                    1
+                }
+            } else if self.unseen_bystander(index) {
+                3
+            } else {
+                2
+            };
+            kinds[slot] += 1;
+        }
+        self.passes
+            .record(Pass::ParkVisits, visited.saturating_sub(movers.len()));
+        let passes = [
+            Pass::CarrierStepsRiding,
+            Pass::CarrierStepsOther,
+            Pass::LoneStepsSeen,
+            Pass::LoneStepsUnseen,
+        ];
+        for (pass, count) in passes.into_iter().zip(kinds) {
+            self.passes.record(pass, count);
+        }
+    }
+
     /// Movers the movement phase visited since the world began (#1524 W1:
     /// a unit nothing touches is not visited).
     pub fn movement_visits(&self) -> u64 {

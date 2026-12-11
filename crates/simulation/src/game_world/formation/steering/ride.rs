@@ -100,6 +100,8 @@ impl GameWorld {
     /// the start of its last leg. False when it does not move (another order,
     /// or a blocked tile): it then steps on the ordinary path.
     fn advance_ride(&mut self, index: usize, ride: Ride, changed: &mut Vec<EntityId>) -> bool {
+        self.passes
+            .record(crate::game_world::Pass::LoneRideVisits, 1);
         let stored = &self.units[index];
         let Some(mut order) = stored.order else {
             return false;

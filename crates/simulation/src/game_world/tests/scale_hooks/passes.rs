@@ -1,4 +1,5 @@
 //! The whole-population pass counters: diagnostics that count and change nothing.
+use super::super::far_orders::{center, wide_world};
 use super::*;
 
 mod idle;
@@ -8,6 +9,113 @@ fn count(world: &GameWorld, name: &str) -> crate::PassCount {
         .into_iter()
         .find_map(|(pass, count)| (pass == name).then_some(count))
         .expect("a named pass")
+}
+
+/// The entities a named pass went over, summed over its calls.
+fn visits(world: &GameWorld, name: &str) -> u64 {
+    count(world, name).visited
+}
+
+/// An unwatched twenty-militia march along row 50 under a human seat (player
+/// 1), plain or attack-move.
+fn ridden_march(attack_move: bool) -> GameWorld {
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(1)]);
+    let ids: Vec<_> = (0..20)
+        .map(|n| {
+            w.spawn_militia(PlayerId(0), center(30 + n % 5, 50 + n / 5))
+                .unwrap()
+        })
+        .collect();
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        aoe_core::Formation::Line,
+        center(230, 52),
+        false,
+        attack_move,
+    )
+    .unwrap();
+    w
+}
+
+fn rides(w: &GameWorld) -> bool {
+    w.formations
+        .iter()
+        .any(|(&leader, group)| w.group_rides(leader, group))
+}
+
+/// Movers split by kind: a riding group's carrier steps and its placements
+/// (plain or attack-move, never the other), and lone steps seen or unseen.
+#[test]
+fn pass_counts_split_movers_by_kind() {
+    for attack_move in [false, true] {
+        let mut w = ridden_march(attack_move);
+        assert!(
+            (1..=600).any(|_| {
+                w.advance();
+                rides(&w)
+            }),
+            "the unwatched group never rode"
+        );
+        let kind = if attack_move { "attack" } else { "plain" };
+        let other = if attack_move { "plain" } else { "attack" };
+        let placed = format!("rider_groups_placed_{kind}");
+        let (carriers, groups) = (visits(&w, "carrier_steps_riding"), visits(&w, &placed));
+        for _ in 0..64 {
+            w.advance();
+        }
+        assert!(
+            visits(&w, "carrier_steps_riding") > carriers,
+            "{kind}: no riding carrier stepped in 64 riding ticks"
+        );
+        assert!(
+            visits(&w, &placed) > groups,
+            "{kind}: no riding group was placed in 64 riding ticks"
+        );
+        assert_eq!(
+            visits(&w, &format!("rider_groups_placed_{other}")),
+            0,
+            "{kind}: a {other} group was counted as placed"
+        );
+        assert_eq!(
+            visits(&w, "lone_steps_unseen"),
+            0,
+            "{kind}: a formed march counted a lone unseen step"
+        );
+    }
+
+    let mut w = wide_world();
+    w.set_human_seats(&[PlayerId(0)]);
+    // The person looks at the whole walk.
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(0),
+        region: aoe_core::TileRect::from_xywh(20, 30, 60, 40),
+        unit_zoom: true,
+    }]);
+    let walker = w.spawn_militia(PlayerId(0), center(30, 50)).unwrap();
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_move(walker, center(60, 50)).unwrap();
+    let seen = visits(&w, "lone_steps_seen");
+    let start = w.unit(walker).unwrap().position;
+    // A lone route is searched before the first step: wait until it walks.
+    assert!(
+        (1..=200).any(|_| {
+            w.advance();
+            w.unit(walker).unwrap().position != start
+        }),
+        "the lone mover never walked"
+    );
+    assert!(
+        visits(&w, "lone_steps_seen") > seen,
+        "a lone mover in a person's view took no seen step"
+    );
+    assert_eq!(
+        visits(&w, "lone_steps_unseen"),
+        0,
+        "a lone mover in a person's view counted an unseen step"
+    );
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! Cumulative route-demand counters (diagnostics only: never hashed, never
 //! read by the simulation). The server logs them with the scheduler line so
 //! demand can be compared with throughput in a live match.
+use crate::GameWorld;
 use std::fmt;
 
 /// Work buckets: below 256, 1 Ki, 4 Ki, 16 Ki, 64 Ki, 256 Ki, and above.
@@ -181,7 +182,7 @@ pub trait PlanningProbe: std::fmt::Debug + Send + Sync {
 /// The rest split a real tick's movement: the parallel proposals, the groups,
 /// and the attack searches that run on the tick thread. The index span
 /// measures presence-bucket relocation, not spatial queries.
-pub const PLANNING_SPANS: [&str; 13] = [
+pub const PLANNING_SPANS: [&str; 16] = [
     "plan_serve",
     "plan_fast",
     "plan_fair",
@@ -195,7 +196,19 @@ pub const PLANNING_SPANS: [&str; 13] = [
     "group_apply",
     "attack_position_search",
     "index_chunks",
+    "ride_verdicts",
+    "ride_place",
+    "ride_doze",
 ];
+
+impl GameWorld {
+    /// A planning span of the riding groups' steps in `advance_formations`.
+    pub(crate) fn ride_span(&self, name: &'static str) -> Option<Box<dyn aoe_map::NavigationSpan>> {
+        self.planning_probe
+            .as_ref()
+            .and_then(|p| p.movement_span(name))
+    }
+}
 
 pub(crate) struct PlanningMeasurement<'a>(pub(crate) &'a dyn PlanningProbe);
 impl Drop for PlanningMeasurement<'_> {
