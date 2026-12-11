@@ -98,3 +98,48 @@ fn a_fold_needs_every_assertion_to_survive_and_only_the_trim_may_fold() {
         "{error}"
     );
 }
+
+#[test]
+fn a_task_names_the_tests_it_replaces_and_only_those_may_lose_assertions() {
+    let task = "Task: contact becomes a wake.\n- Replaces: `grows`, `formation::tests::waiting::old_rule`\nTest: `new_rule`.\n";
+    let replaced = replaced(task);
+    assert_eq!(
+        replaced.iter().cloned().collect::<Vec<_>>(),
+        vec![
+            "formation::tests::waiting::old_rule".to_owned(),
+            "grows".to_owned()
+        ]
+    );
+    let waiting = "crates/simulation/src/game_world/formation/tests/waiting.rs";
+    assert!(is_replaced(&replaced, waiting, "old_rule"));
+    assert!(!is_replaced(
+        &replaced,
+        "crates/x/src/tests/other.rs",
+        "old_rule"
+    ));
+    assert!(is_replaced(&replaced, "crates/x/src/anywhere.rs", "grows"));
+    let (temp, base) = repo(OLD);
+    let root = temp.path();
+    let paths = vec![PATH.to_owned()];
+    let named = super::replaced(task);
+    write(
+        root,
+        &OLD.replace(
+            "assert_eq!(w.food(), 10);\n    assert!",
+            "assert_eq!(w.food(), 0);\n    assert!",
+        ),
+    );
+    assert!(check_replacing(root, &base, &paths, false, &named).is_ok());
+    assert!(
+        check(root, &base, &paths, false).is_err(),
+        "unnamed: refused"
+    );
+    write(root, &OLD.replace("10\n    );", "0\n    );"));
+    let error = check_replacing(root, &base, &paths, false, &named).unwrap_err();
+    assert!(error.contains("shrinks"), "{error}");
+    write(root, &OLD[OLD.find("#[test]\nfn shrinks").unwrap()..]);
+    assert!(
+        check_replacing(root, &base, &paths, false, &named).is_ok(),
+        "a replaced test may go"
+    );
+}

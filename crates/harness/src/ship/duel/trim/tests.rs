@@ -81,16 +81,20 @@ fn a_trim_may_delete_tests_this_duel_added_but_never_an_earlier_one() {
     run(root, &["commit", "-q", "-m", "duel"]);
     let head = git::git(root, &["rev-parse", "HEAD"]).unwrap();
     fs::write(&file, "#[test]\nfn before() {}\n#[test]\nfn one() {}\n").unwrap();
-    let paths = tree::validate_trim(root, &head, "task", &base).unwrap();
+    let paths = tree::validate_trim(root, &head, "task", &base, &Default::default()).unwrap();
     assert_eq!(paths, vec!["crates/x/src/tests/mod.rs".to_owned()]);
     // The earlier test goes: the trim is refused and its edit discarded.
     fs::write(&file, "#[test]\nfn one() {}\n#[test]\nfn two() {}\n").unwrap();
-    let error = tree::validate_trim(root, &head, "task", &base).unwrap_err();
+    let error = tree::validate_trim(root, &head, "task", &base, &Default::default()).unwrap_err();
     assert!(
         error.contains("::before") && error.contains("restored"),
         "{error}"
     );
     assert!(fs::read_to_string(&file).unwrap().contains("fn two"));
+    // Unless the Task's `Replaces:` line names it.
+    fs::write(&file, "#[test]\nfn one() {}\n#[test]\nfn two() {}\n").unwrap();
+    let replaced = super::folds::replaced("Replaces: `tests::before`\n");
+    assert!(tree::validate_trim(root, &head, "task", &base, &replaced).is_ok());
 }
 
 #[test]

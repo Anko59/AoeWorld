@@ -78,6 +78,17 @@ pub(crate) fn validate(
     validate_keeping(root, tester, head, branch, false)
 }
 
+/// The tester's validation: `replaced` names the tests the Task's `Replaces:` line lets it
+/// rewrite, because they pin the behaviour the Task replaces.
+pub(crate) fn validate_tester(
+    root: &Path,
+    (head, branch): (&str, &str),
+    keep: bool,
+    replaced: &BTreeSet<String>,
+) -> git::Result<Vec<String>> {
+    validate_from(root, (true, keep), (head, branch), None, replaced)
+}
+
 /// `validate`; with `keep` a violation is reported but the tree is left as it is, because
 /// the work is not this driver's agent's (a resumed round) and is never discarded.
 pub(crate) fn validate_keeping(
@@ -87,18 +98,19 @@ pub(crate) fn validate_keeping(
     branch: &str,
     keep: bool,
 ) -> git::Result<Vec<String>> {
-    validate_from(root, (tester, keep), (head, branch), None)
+    validate_from(root, (tester, keep), (head, branch), None, &BTreeSet::new())
 }
 
 /// The trim step's validation: a tester may delete the tests THIS duel added (absent from
-/// `base`), never one that existed before it.
+/// `base`), never one that existed before it, except a test the Task replaces.
 pub(crate) fn validate_trim(
     root: &Path,
     head: &str,
     branch: &str,
     base: &str,
+    replaced: &BTreeSet<String>,
 ) -> git::Result<Vec<String>> {
-    validate_from(root, (true, false), (head, branch), Some(base))
+    validate_from(root, (true, false), (head, branch), Some(base), replaced)
 }
 
 fn validate_from(
@@ -106,6 +118,7 @@ fn validate_from(
     (tester, keep): (bool, bool),
     (head, branch): (&str, &str),
     trim_base: Option<&str>,
+    replaced: &BTreeSet<String>,
 ) -> git::Result<Vec<String>> {
     let discard = |root: &Path, head: &str| -> git::Result<&'static str> {
         if keep {
@@ -147,8 +160,13 @@ fn validate_from(
         ));
     }
     if tester
-        && let Err(error) =
-            validate_test_names(root, trim_base.unwrap_or(head), &paths, trim_base.is_some())
+        && let Err(error) = super::folds::check_replacing(
+            root,
+            trim_base.unwrap_or(head),
+            &paths,
+            trim_base.is_some(),
+            replaced,
+        )
     {
         let outcome = discard(root, head)?;
         return Err(format!(
@@ -191,15 +209,6 @@ pub(super) fn test_names(path: &str, source: &str) -> git::Result<Option<Vec<Str
         return authored::functions(source).map(Some);
     }
     Ok(specs::definitions(source).map(|d| d.into_iter().map(|(title, _)| title).collect()))
-}
-
-fn validate_test_names(
-    root: &Path,
-    before_ref: &str,
-    paths: &[String],
-    allow_folds: bool,
-) -> git::Result<()> {
-    super::folds::check(root, before_ref, paths, allow_folds).map(|_| ())
 }
 
 fn validate_inline(root: &Path, head: &str, paths: &[String]) -> git::Result<()> {
@@ -284,7 +293,25 @@ fn validate_inline(root: &Path, head: &str, paths: &[String]) -> git::Result<()>
                             .any(|(a, b)| a != line && (a..=b).contains(&line))
                 })
                 .collect();
-            if touches(&old, &before) || touches(&changes.new, after) {
+            // Adding the `#[cfg(test)]` line to such an item, and nothing else of it, demotes it.
+            let demoted = inline::promotions(after);
+            let inner = {
+                let mut regions = inline::test_regions(after);
+                regions.extend(inline::test_attributes(after));
+                regions
+            };
+            let new: Vec<usize> = changes
+                .new
+                .iter()
+                .copied()
+                .filter(|line| {
+                    !demoted.contains(line)
+                        || inner
+                            .iter()
+                            .any(|(a, b)| a != line && (a..=b).contains(&line))
+                })
+                .collect();
+            if touches(&old, &before) || touches(&new, after) {
                 return Err(path.clone());
             }
         }
