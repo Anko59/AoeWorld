@@ -144,7 +144,9 @@ impl GameWorld {
         } else if self.tick.0 < group.rides_from {
             Err(Refusal::Refused)
         } else {
-            // A final leg's last stretch ends by placement (B3); others steer.
+            // A final leg's last stretch ends by placement (B3); a joint's or a
+            // queued leg's rides on along the path. Near the end, a breach
+            // march steers.
             let near_end =
                 group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width);
             let done = self.units[carrier].order.is_none();

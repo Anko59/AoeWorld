@@ -105,7 +105,7 @@ fn a_group_rides_across_a_leg_joint() {
 /// A queued leg's last stretch ends by placement on its slots, as a final
 /// leg's does, and the next leg starts at once.
 #[test]
-fn a_queued_leg_ends_by_placement_and_the_next_starts() {
+fn a_queued_leg_rides_to_its_end_and_the_next_starts() {
     let mut w = wide_world();
     let ids = unseen_army(&mut w);
     let (first, second) = (center(150, 52), center(150, 110));
