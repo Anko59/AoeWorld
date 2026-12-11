@@ -369,3 +369,31 @@ fn implementer_may_merge_split_or_drop_a_test_only_import() {
         assert_eq!(result.is_ok(), allowed, "{after}: {result:?}");
     }
 }
+
+#[test]
+fn implementer_may_re_record_compat_pins_of_a_version_it_bumps_only() {
+    let dir = "crates/x/src/tests/round/compat";
+    let lib = "pub const SNAPSHOT_VERSION: u16 = 68;\n";
+    for (bump, pins, allowed) in [
+        (true, vec!["v69.postcard", "v69.schema"], true),
+        (false, vec!["v68.schema"], false),
+        (true, vec!["v70.schema"], false),
+        (true, vec!["v69.rs"], false),
+    ] {
+        let (_temp, root) = fixture("true");
+        write(&root, "crates/x/src/lib.rs", lib);
+        write(&root, &format!("{dir}/v68.schema"), "old\n");
+        run(&root, &["add", "crates"]);
+        run(&root, &["commit", "-qm", "pin fixture"]);
+        let head = git::git(&root, &["rev-parse", "HEAD"]).unwrap();
+        if bump {
+            write(&root, "crates/x/src/lib.rs", &lib.replace("68", "69"));
+            fs::remove_file(root.join(format!("{dir}/v68.schema"))).unwrap();
+        }
+        for pin in &pins {
+            write(&root, &format!("{dir}/{pin}"), "new\n");
+        }
+        let result = tree::validate(&root, false, &head, "feature");
+        assert_eq!(result.is_ok(), allowed, "{pins:?}: {result:?}");
+    }
+}

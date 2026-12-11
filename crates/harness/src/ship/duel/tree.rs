@@ -8,6 +8,7 @@ use crate::{
 };
 mod inline;
 pub(crate) mod kept;
+pub(crate) mod pins;
 
 use std::{collections::BTreeSet, path::Path, process::Command};
 
@@ -137,8 +138,14 @@ fn validate_from(
             return Err(format!("{error} ({outcome})"));
         }
     };
+    let pins = if tester {
+        BTreeSet::new()
+    } else {
+        pins::allowed(root, head, &paths)
+    };
     let bad: Vec<_> = paths
         .iter()
+        .filter(|p| !pins.contains(*p))
         .filter(|p| {
             let lower = p.to_ascii_lowercase();
             let linked = root.join(p).canonicalize().ok().is_some_and(|target| {
