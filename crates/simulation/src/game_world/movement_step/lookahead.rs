@@ -17,6 +17,9 @@ struct Ahead {
     /// the shadow descents down those guides (counted, never walked).
     covered_work: u32,
     descent_steps: u32,
+    /// The leg start last priced, and whether a guide answers it.
+    priced: Option<aoe_core::TileCoord>,
+    guided: bool,
 }
 
 impl GameWorld {
@@ -59,6 +62,8 @@ impl GameWorld {
                     work: self.units[index].lookahead_work.take(),
                     covered_work: 0,
                     descent_steps: 0,
+                    priced: None,
+                    guided: false,
                 });
             }
         }
@@ -134,18 +139,14 @@ impl GameWorld {
             let before = search.planner.work();
             let leg_before = search.planner.planned_leg();
             // A leg that starts inside a live guide: walk its descent in a
-            // shadow (counted, then discarded) and book the search it would save.
-            let guided =
-                self.route_guides
-                    .covering(player, search.planner.destination(), leg_before.0);
-            if let Some((goal, guide)) = guided {
-                let steps = self.guide_descent(guide, player, leg_before.0, goal);
-                search.descent_steps +=
-                    steps.map_or(0, |tiles| tiles.len().saturating_sub(1) as u32);
+            // shadow (counted, then discarded), once per leg.
+            if search.priced != Some(leg_before.0) {
+                search.priced = Some(leg_before.0);
+                search.guided = self.price_guided_leg(search, leg_before.0);
             }
             self.plan_world_route_ahead(&mut search.planner, step, kind, player);
             let spent = search.planner.work().saturating_sub(before);
-            if guided.is_some() {
+            if search.guided {
                 search.covered_work += spent;
             }
             if spent != 0 {
@@ -167,5 +168,29 @@ impl GameWorld {
             }
         }
         self.reuse_region_endpoint_proof(&mut search.planner, kind, player);
+    }
+
+    /// Walks the shadow descent of a leg starting at `from` under its own
+    /// span and books its steps. True when a guide answers the leg: the
+    /// descent has at least one step.
+    fn price_guided_leg(&self, search: &mut Ahead, from: aoe_core::TileCoord) -> bool {
+        let player = search.player;
+        let Some((goal, guide)) =
+            self.route_guides
+                .covering(player, search.planner.destination(), from)
+        else {
+            return false;
+        };
+        let _span = self
+            .planning_probe
+            .as_ref()
+            .and_then(|p| p.movement_span("ahead_descent"));
+        match self.guide_descent(guide, player, from, goal) {
+            Some(tiles) if tiles.len() > 1 => {
+                search.descent_steps += (tiles.len() - 1) as u32;
+                true
+            }
+            _ => false,
+        }
     }
 }
