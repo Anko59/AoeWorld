@@ -1,7 +1,7 @@
 //! Sparse mutation journals. Immutable access never marks a unit; mutable
 //! access conservatively marks it, including orders between simulation ticks.
 use super::{GameWorld, StoredUnit};
-use aoe_core::EntityId;
+use aoe_core::{EntityId, PlayerId};
 use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::ops::{Deref, Index, IndexMut};
 use std::slice::SliceIndex;
@@ -63,6 +63,10 @@ pub(crate) struct Units {
     #[cfg(test)]
     values: super::unit_access::UnitStore,
     dirty: Journal,
+    /// Each player's slots keyed by unit id, so one player's technology visits
+    /// only that player's units. Kept by `push` and `swap_remove`; a unit
+    /// changes owner only by leaving the store and re-entering it.
+    owned: BTreeMap<PlayerId, BTreeMap<EntityId, usize>>,
 }
 
 impl Deref for Units {
@@ -100,12 +104,19 @@ impl<'a> IntoIterator for &'a mut Units {
     }
 }
 impl Units {
-    /// Slots whose state `keep` accepts, read without reporting any unit:
-    /// write through `IndexMut`, which reports only the slots it touches.
-    /// Iterating `&mut Units` reports every unit in the world, so one player's
-    /// technology made the next frame convert all of them (#1524 W1).
-    pub(crate) fn matching(&self, keep: impl Fn(&crate::GameUnit) -> bool) -> Vec<usize> {
-        (0..self.values.len())
+    /// Slots of `player`'s units whose state `keep` accepts, in id order, read
+    /// without reporting any unit: write through `IndexMut`, which reports only
+    /// the slots it touches. Visits only that player's units, never the world,
+    /// so one technology neither scans nor journals other players (#1524 W1).
+    pub(crate) fn matching(
+        &self,
+        player: PlayerId,
+        keep: impl Fn(&crate::GameUnit) -> bool,
+    ) -> Vec<usize> {
+        self.owned
+            .get(&player)
+            .into_iter()
+            .flat_map(|slots| slots.values().copied())
             .filter(|&at| keep(&self.values[at].state))
             .collect()
     }
@@ -149,13 +160,27 @@ impl Units {
     }
     pub(crate) fn push(&mut self, unit: StoredUnit) {
         self.dirty.insert(unit.state.id);
+        self.owned
+            .entry(unit.state.player)
+            .or_default()
+            .insert(unit.state.id, self.values.len());
         self.values.push(unit);
     }
     pub(crate) fn swap_remove(&mut self, at: usize) -> StoredUnit {
         let removed = self.values.swap_remove(at);
         self.dirty.insert(removed.state.id);
+        if let Some(slots) = self.owned.get_mut(&removed.state.player) {
+            slots.remove(&removed.state.id);
+        }
         if let Some(moved) = self.values.get(at) {
             self.dirty.insert(moved.state.id);
+            if let Some(slot) = self
+                .owned
+                .get_mut(&moved.state.player)
+                .and_then(|slots| slots.get_mut(&moved.state.id))
+            {
+                *slot = at;
+            }
         }
         removed
     }
