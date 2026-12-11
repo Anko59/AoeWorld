@@ -157,11 +157,41 @@ fn clean(value: &str) -> String {
     }
 }
 
+/// GitHub refuses a squash commit message longer than this many characters
+/// ("Commit message is too long"), and auto-merge is then never armed.
+pub(crate) const MESSAGE_LIMIT: usize = 16_383;
+
+/// Room kept for the subject (the pull request title) and the blank line.
+const SUBJECT_ROOM: usize = 512;
+
 /// The squash commit body GitHub would write from the branch's commit
 /// messages (one commit: its body; several: each message as a `* ` item),
-/// with the trailers joined to its last trailer block.
+/// with the trailers joined to its last trailer block. A body that would pass
+/// [`MESSAGE_LIMIT`] lists the commit subjects only, and is cut if even those
+/// do not fit; the trailers are always kept whole.
 pub(crate) fn squash_body(messages: &[String], contributor: &Contributor) -> String {
-    let body = match messages {
+    let trailers = contributor
+        .trailers()
+        .iter()
+        .map(|(key, value)| format!("{key}: {value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let budget = MESSAGE_LIMIT.saturating_sub(SUBJECT_ROOM + trailers.chars().count() + 2);
+    let body = fitted(messages, budget);
+    let last = body.rsplit("\n\n").next().unwrap_or_default();
+    if body.is_empty() {
+        trailers
+    } else if is_trailer_block(last) {
+        format!("{body}\n{trailers}")
+    } else {
+        format!("{body}\n\n{trailers}")
+    }
+}
+
+/// The listed body when it fits `budget` characters; else the subjects with a
+/// note; else those cut to the budget.
+fn fitted(messages: &[String], budget: usize) -> String {
+    let full = match messages {
         [one] => one
             .trim()
             .split_once('\n')
@@ -172,20 +202,26 @@ pub(crate) fn squash_body(messages: &[String], contributor: &Contributor) -> Str
             .collect::<Vec<_>>()
             .join("\n\n"),
     };
-    let trailers = contributor
-        .trailers()
+    if full.chars().count() <= budget {
+        return full;
+    }
+    let note = "Commit bodies omitted: the full messages pass GitHub's limit; \
+                the branch history keeps them.";
+    let subjects = messages
         .iter()
-        .map(|(key, value)| format!("{key}: {value}"))
+        .map(|m| format!("* {}", m.trim().lines().next().unwrap_or_default()))
         .collect::<Vec<_>>()
         .join("\n");
-    let last = body.rsplit("\n\n").next().unwrap_or_default();
-    if body.is_empty() {
-        trailers
-    } else if is_trailer_block(last) {
-        format!("{body}\n{trailers}")
-    } else {
-        format!("{body}\n\n{trailers}")
+    let listed = format!("{subjects}\n\n{note}");
+    if listed.chars().count() <= budget {
+        return listed;
     }
+    let cut = "\n[cut to fit GitHub's limit]";
+    let kept: String = subjects
+        .chars()
+        .take(budget.saturating_sub(cut.chars().count()))
+        .collect();
+    format!("{kept}{cut}")
 }
 
 /// Every line of `paragraph` is a `Key: value` trailer.
@@ -199,19 +235,53 @@ fn is_trailer_block(paragraph: &str) -> bool {
 }
 
 /// The squash commit body of the reviewed head: its own commits since the
-/// review's merge base, oldest first.
+/// review's merge base, oldest first. Commits whose message dev already holds
+/// are left out: a merged stacked parent's commits come back with the
+/// catch-up merge under their old hashes, while dev has them as its squash.
 pub(crate) fn commit_body(root: &Path, report: &Report, contributor: &Contributor) -> String {
     let range = format!("{}..{}", report.merge_base, report.head);
-    let messages = git::git(root, &["log", "--reverse", "--format=%B%x00", &range])
+    let messages = log(root, &["--reverse", &range]);
+    let since = git::git(root, &["log", "--reverse", "--format=%ct", &range])
+        .ok()
+        .and_then(|times| times.lines().next().map(str::to_owned));
+    let landed = since.map_or_else(Vec::new, |time| {
+        let since = format!("--since=@{time}");
+        log(root, &[&since, "--max-count=500", &report.merge_base])
+    });
+    squash_body(&own(messages, &landed), contributor)
+}
+
+/// The full messages `git log` lists with `args`.
+fn log(root: &Path, args: &[&str]) -> Vec<String> {
+    let mut call = vec!["log", "--format=%B%x00"];
+    call.extend_from_slice(args);
+    git::git(root, &call)
         .map(|log| {
             log.split('\0')
                 .map(str::trim)
                 .filter(|m| !m.is_empty())
                 .map(str::to_owned)
-                .collect::<Vec<_>>()
+                .collect()
         })
-        .unwrap_or_default();
-    squash_body(&messages, contributor)
+        .unwrap_or_default()
+}
+
+/// Shorter texts are too common to say a commit has landed.
+const LANDED_MIN: usize = 64;
+
+/// `messages` without those whose text, or whose body after the subject, a
+/// `landed` message already contains (a squash lists each commit as `* `
+/// item, or keeps a single commit's body).
+pub(crate) fn own(messages: Vec<String>, landed: &[String]) -> Vec<String> {
+    let held =
+        |text: &str| text.chars().count() >= LANDED_MIN && landed.iter().any(|l| l.contains(text));
+    messages
+        .into_iter()
+        .filter(|m| {
+            let body = m.split_once('\n').map_or("", |(_, rest)| rest.trim());
+            !held(m.trim()) && !held(body)
+        })
+        .collect()
 }
 
 /// What the reviews of a branch cost, read from its stored reports.
