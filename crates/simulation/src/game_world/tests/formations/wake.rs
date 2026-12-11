@@ -152,7 +152,12 @@ fn an_attack_move_group_is_awake_before_an_enemy_reaches_it() {
 /// A plain-move march past a tower at the side of the road. Returns the world
 /// at the start, the members, and the tower's tile.
 fn tower_march() -> (GameWorld, Vec<EntityId>, TileCoord) {
-    let (mut w, ids) = rider(false);
+    tower_march_with(false)
+}
+
+/// The march past a tower, plain or attack-move.
+fn tower_march_with(attack_move: bool) -> (GameWorld, Vec<EntityId>, TileCoord) {
+    let (mut w, ids) = rider(attack_move);
     let kind = BuildingKind::WatchTower;
     let rules = kind.rules();
     w.insert_building(
@@ -267,4 +272,51 @@ fn an_enemy_arrival_wakes_a_dozing_attack_move_group_only() {
             "attack_move={attack_move}: an enemy arrival woke it or failed to"
         );
     }
+}
+
+/// An attack-move group beside a tower is refused for the building, and that
+/// refusal starts no clash search: a building is not a unit to look for (#1780
+/// Task 8). The contact margin covers the clash box, so no look is needed.
+#[test]
+fn an_attack_move_group_beside_an_enemy_building_starts_no_clash_search() {
+    let (mut w, ids, _) = tower_march_with(true);
+    for _ in 0..4000 {
+        w.advance();
+        if w.unit(ids[0])
+            .is_none_or(|u| u.position.tile_floor().x > 160)
+        {
+            break;
+        }
+    }
+    assert!(
+        refusal(&w, "enemy_building") > 0,
+        "the tower never refused the attack-move group"
+    );
+    assert_eq!(
+        w.combat.held.clash_searches, 0,
+        "a group refused for a building searched for enemy units"
+    );
+}
+
+/// An enemy army six tiles ahead still makes a refused attack-move group look
+/// for clashes: only a building refusal with the clash box covered is skipped.
+#[test]
+fn an_enemy_unit_beside_a_refused_attack_move_group_is_still_searched() {
+    let (mut w, _ids) = rider(true);
+    ride_until_riding(&mut w);
+    let leader = *w.formations.keys().next().unwrap();
+    let at = w.unit(leader).unwrap().position.tile_floor();
+    bystanders(&mut w, at.x + 6, at.y, 9);
+    let mut searched = false;
+    for _ in 0..800 {
+        tick(&mut w);
+        if w.combat.held.clash_searches > 0 {
+            searched = true;
+            break;
+        }
+    }
+    assert!(
+        searched,
+        "an enemy army six tiles away never made the refused group look for a clash"
+    );
 }
