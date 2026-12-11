@@ -146,8 +146,11 @@ fn route_work_is_counted_by_kind() {
     let player = PlayerId(0);
     let mut saved = wide_world();
     let mover = saved.spawn_villager(player, center(40, 30)).unwrap();
+    // The save interrupts the search before it commits a route.
+    saved.fast_route_budget = Some(1);
     assert!(saved.issue_move(mover, center(75, 30)).unwrap());
     assert!(saved.route_metrics.route_work_other > 0);
+    assert!(saved.waiting_for_route(saved.lookup[&mover]));
     let (mut restored, _) = super::super::snapshot_roundtrip::roundtrip(&saved, wide_world());
     for _ in 0..60 {
         if restored.route_metrics.route_work_restored > 0 {
