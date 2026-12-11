@@ -31,6 +31,14 @@ impl GameWorld {
             "route_work_lookahead_unwalked".to_owned(),
             routes.route_work_lookahead_unwalked,
         );
+        counters.insert(
+            "route_work_lookahead_guided".to_owned(),
+            routes.route_work_lookahead_guided,
+        );
+        counters.insert(
+            "route_guide_descent_steps".to_owned(),
+            routes.route_guide_descent_steps,
+        );
 
         let (held_battles, held_group_clashes) = self.held_battle_totals();
         counters.insert("held_battles".to_owned(), held_battles);
