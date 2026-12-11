@@ -107,10 +107,29 @@ pub(crate) fn replaced(task: &str) -> BTreeSet<String> {
         .map(|line| line.trim().trim_start_matches(['-', '*', ' ']))
         .filter_map(|line| line.strip_prefix("Replaces:"))
         .flat_map(|rest| rest.split('`').skip(1).step_by(2))
-        .filter_map(|name| name.rsplit("::").next())
+        .map(str::trim)
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+/// Whether `path::name` is a test `replaced` names: its last segment is `name` and every
+/// module before it is a folder or file of `path`, in order (`formation::tests::waiting::x`
+/// matches `…/formation/tests/waiting.rs`). A bare name matches that test in any file.
+pub(crate) fn is_replaced(replaced: &BTreeSet<String>, path: &str, name: &str) -> bool {
+    let parts: Vec<&str> = path
+        .trim_end_matches(".rs")
+        .trim_end_matches("/mod")
+        .split('/')
+        .collect();
+    replaced.iter().any(|entry| {
+        let mut modules: Vec<&str> = entry.split("::").collect();
+        if modules.pop() != Some(name) {
+            return false;
+        }
+        let mut rest = parts.iter();
+        modules.iter().all(|module| rest.any(|part| part == module))
+    })
 }
 
 /// `check`, except that the tests named in `replaced` may lose assertions or go.
@@ -143,7 +162,7 @@ pub(super) fn check_replacing(
             let before =
                 bodies(path, &read(root, &format!("{before_ref}:{path}"))?).unwrap_or_default();
             for (name, body) in &before {
-                if replaced.contains(name) {
+                if is_replaced(replaced, path, name) {
                     continue;
                 }
                 let wanted = assertions(body);

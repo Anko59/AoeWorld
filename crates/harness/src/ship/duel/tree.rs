@@ -102,20 +102,15 @@ pub(crate) fn validate_keeping(
 }
 
 /// The trim step's validation: a tester may delete the tests THIS duel added (absent from
-/// `base`), never one that existed before it.
+/// `base`), never one that existed before it, except a test the Task replaces.
 pub(crate) fn validate_trim(
     root: &Path,
     head: &str,
     branch: &str,
     base: &str,
+    replaced: &BTreeSet<String>,
 ) -> git::Result<Vec<String>> {
-    validate_from(
-        root,
-        (true, false),
-        (head, branch),
-        Some(base),
-        &BTreeSet::new(),
-    )
+    validate_from(root, (true, false), (head, branch), Some(base), replaced)
 }
 
 fn validate_from(

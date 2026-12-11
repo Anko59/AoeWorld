@@ -89,6 +89,7 @@ pub(super) fn run(
     let default_check = runner::default_check(base);
     let command = options.check.as_deref().unwrap_or(&default_check);
     let protected = named_by_plan(task, &before);
+    let replaced = folds::replaced(task);
     let plan = plan_tests(task);
     let prompt = format!(
         "Task:\n{task}\n\nTester, trim step: the change is green. Merge or delete duplicate and overlapping cases among the tests THIS duel added, listed below. Folding one into an existing test, or an existing test into another that covers the same scenario, is welcome when the scenario is the same: add the cases, inputs and assertions to the surviving test body or table. Removing or renaming an existing test is allowed only when every assertion of it survives in another test (the driver compares normalized `assert*`/`expect(` text and lists each fold). Never delete or loosen an assertion, tolerance or expected value of an existing test, never weaken an assertion that proves a plan `Test:` line, never add a test, never edit production code. If nothing overlaps, change nothing and say so.\n{CONTRACT}\nFocused check: `{command}`. Run this exact command after trimming; it must stay green.\nPlan Test lines:\n{}\nTests added by this duel:\n{}\n",
@@ -107,7 +108,7 @@ pub(super) fn run(
     if !matches!(exit, CaptureExit::Success) {
         return discard(&format!("tester did not finish: {exit:?}"), summary);
     }
-    if let Err(error) = tree::validate_trim(root, &head, branch, base) {
+    if let Err(error) = tree::validate_trim(root, &head, branch, base, &replaced) {
         summary.push_str(&format!("Trim discarded: {error}\n"));
         return Ok(());
     }
@@ -135,7 +136,7 @@ pub(super) fn run(
         Ok((_, tail)) => return discard(&format!("the check failed\n{tail}"), summary),
         Err(error) => return discard(&format!("the check could not run: {error}"), summary),
     }
-    tree::validate_trim(root, &head, branch, base)?;
+    tree::validate_trim(root, &head, branch, base, &replaced)?;
     let mut folded = folds::check(root, base, &paths, true).unwrap_or_default();
     folded.extend(folds::check(root, &head, &paths, true).unwrap_or_default());
     folded.sort();

@@ -104,9 +104,20 @@ fn a_task_names_the_tests_it_replaces_and_only_those_may_lose_assertions() {
     let task = "Task: contact becomes a wake.\n- Replaces: `grows`, `formation::tests::waiting::old_rule`\nTest: `new_rule`.\n";
     let replaced = replaced(task);
     assert_eq!(
-        replaced.into_iter().collect::<Vec<_>>(),
-        vec!["grows".to_owned(), "old_rule".to_owned()]
+        replaced.iter().cloned().collect::<Vec<_>>(),
+        vec![
+            "formation::tests::waiting::old_rule".to_owned(),
+            "grows".to_owned()
+        ]
     );
+    let waiting = "crates/simulation/src/game_world/formation/tests/waiting.rs";
+    assert!(is_replaced(&replaced, waiting, "old_rule"));
+    assert!(!is_replaced(
+        &replaced,
+        "crates/x/src/tests/other.rs",
+        "old_rule"
+    ));
+    assert!(is_replaced(&replaced, "crates/x/src/anywhere.rs", "grows"));
     let (temp, base) = repo(OLD);
     let root = temp.path();
     let paths = vec![PATH.to_owned()];

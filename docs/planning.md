@@ -215,8 +215,9 @@ take` treat a Task under a Story with Size M or L and no current
 Each Task line of a plan names its proving test (`Test: <name and what it asserts>`); the
 plan check refuses a Task without one, and the duel's tester writes that test first.
 A Task that replaces behaviour also names the existing tests pinning the old one
-(`Replaces: \`old_test\`, \`other\``); the duel lets its tester rewrite or delete those, and
-only those, and the code review judges that change.
+(`Replaces: \`formation::tests::waiting::old_test\``, its module path so that only that file's
+test matches; a bare name matches in any file); the duel lets its tester rewrite or delete
+those, and only those, also in the trim step, and the code review judges that change.
 `make ship SHIP_ISSUE=N` of a Task whose Story has a plan in its body adds a
 reviewer, `plan-conformance`, to the code review (not to closing reviews): the
 plan joins the task text, and an unlisted deviation from it, in the pull
