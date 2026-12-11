@@ -86,6 +86,10 @@ pub(crate) struct Look {
 }
 
 impl Look {
+    pub(crate) fn scanned(self) -> u32 {
+        self.scanned
+    }
+
     pub(crate) fn in_place() -> Self {
         Self {
             in_place: true,
@@ -137,7 +141,9 @@ impl GameWorld {
             look.scanned += len as u32;
             let world = self;
             for &id in world.chunks.get(&chunk).into_iter().flatten() {
-                // By reference: most entries are rejected on the owner alone.
+                if world.lookup.bucket_owner(id) == viewer {
+                    continue;
+                }
                 let Some(u) = world.lookup.get(&id).map(|&at| &world.units[at].state) else {
                     continue;
                 };

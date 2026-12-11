@@ -6,6 +6,9 @@ use aoe_core::{EntityId, WorldPosition};
 use aoe_map::{ObjectKind, ResourceKind, ResourceNode};
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod tests;
+
 const CANDIDATES: usize = 8;
 
 #[derive(Clone, Debug, Default)]
@@ -158,16 +161,22 @@ impl GameWorld {
         })
     }
 
-    pub(super) fn steward_node_known(&self, n: ResourceNode, s: &Snapshot) -> bool {
+    fn steward_node_in_domain(&self, n: ResourceNode, s: &Snapshot) -> bool {
         // Fish belong to boats and Docks; a walking fisher earns a fraction of
         // a Farmer and would stand in for Farms while Food runs dry.
         !matches!(n.object, ObjectKind::DeepFish | ObjectKind::ShoreFish)
             && WorldPosition::from_tile_center(n.tile).is_ok_and(|at| s.home.owns(at))
             && (self.realm_knows_map(s.player)
                 || self.visibility(s.player, n.tile) != TileVisibility::Unexplored)
-            && self
-                .resource_remaining(n.id)
-                .is_some_and(|amount| amount > 0)
+    }
+
+    // Queue entries come from resolved map blocks. Only their amount can change.
+    fn steward_node_available(&self, n: ResourceNode) -> bool {
+        matches!(&self.terrain, Terrain::Map { overlay, .. } if overlay.resource_available(n))
+    }
+
+    pub(super) fn steward_node_known(&self, n: ResourceNode, s: &Snapshot) -> bool {
+        self.steward_node_in_domain(n, s) && self.steward_node_available(n)
     }
 
     /// The worker can walk to `tile` without leaving this Steward's territory.
@@ -186,7 +195,17 @@ impl GameWorld {
     }
 
     fn steward_node_eligible(&self, node: ResourceNode, worker: EntityId, s: &Snapshot) -> bool {
-        self.steward_node_known(node, s)
+        self.steward_node_available(node) && self.steward_available_node_eligible(node, worker, s)
+    }
+
+    // Both nearest-resource finders check the overlay before calling us.
+    fn steward_available_node_eligible(
+        &self,
+        node: ResourceNode,
+        worker: EntityId,
+        s: &Snapshot,
+    ) -> bool {
+        self.steward_node_in_domain(node, s)
             && s.avoid.is_none_or(|a| a.avoid_tile != Some(node.tile))
             && self.node_has_work_slot(node.id, worker)
             && self.steward_can_walk_to(worker, node.tile, s)
@@ -235,7 +254,7 @@ impl GameWorld {
             kind,
             10,
             None,
-            |node| self.steward_node_eligible(*node, worker, s),
+            |node| self.steward_available_node_eligible(*node, worker, s),
             &mut counted,
         );
         work.resource_blocks += counted.blocks;
@@ -332,7 +351,7 @@ impl GameWorld {
                 10,
                 None,
                 |node| {
-                    self.steward_node_eligible(*node, worker, s)
+                    self.steward_available_node_eligible(*node, worker, s)
                         && (preference > 0 || !self.tree_is_crowded(node, None))
                         && (preference > 1 || !self.steward_crosses_water(from, node.tile))
                 },
@@ -343,8 +362,6 @@ impl GameWorld {
             let local = nodes[0];
             if local.is_some() {
                 s.offers[kind as usize] = nodes.into_iter().flatten().collect();
-            }
-            if local.is_some() {
                 return self.steward_offer_resource(worker, kind, local, s, budget, work);
             }
         }
@@ -384,8 +401,7 @@ impl GameWorld {
 
     /// Local and camp probes contribute knowledge to the same rotating queue.
     /// Prefer the probe unless this worker actually had that node refused.
-    /// Other workers keep their own useful local/camp preferences. One cache
-    /// pass covers duplicates and alternative eligibility, including FIFO repair.
+    /// Other workers keep their own useful local/camp preferences.
     fn steward_offer_resource(
         &mut self,
         worker: EntityId,
@@ -395,8 +411,7 @@ impl GameWorld {
         budget: &mut Budget,
         work: &mut StewardWork,
     ) -> Option<ResourceNode> {
-        // Inspect the whole small queue so even reused knowledge remains within
-        // the allowance paid for by this pass's eight finder admissions.
+        // Charge the entire pre-eviction queue even if we can answer early.
         if !budget.inspect(work, s.home.resources.candidates[kind as usize].len()) {
             return None;
         }
@@ -406,60 +421,54 @@ impl GameWorld {
             .refused
             .get(&worker)
             .and_then(|nodes| nodes[kind as usize]);
-        let prefer_probe = incoming.is_some_and(|node| Some(node.id) != refused);
         let mut candidates = std::mem::take(&mut s.home.resources.candidates[kind as usize]);
-        let (mut first, mut second) = (None, None);
-        let (mut fallback, mut incoming_index) = (None, None);
-        for (index, node) in candidates.iter().copied().enumerate() {
-            if incoming.is_some_and(|next| next.id == node.id) {
-                incoming_index = Some(index);
-            }
-            if self.steward_node_eligible(node, worker, s) {
-                if Some(node.id) == refused {
-                    fallback = Some((index, node));
-                } else if first.is_none() {
-                    first = Some((index, node));
-                } else if second.is_none() {
-                    second = Some((index, node));
-                }
-            }
-        }
-        if let Some(node) = incoming.filter(|_| incoming_index.is_none()) {
-            if candidates.len() == CANDIDATES {
-                candidates.remove(0);
-                if first.is_some_and(|(index, _)| index == 0) {
-                    first = second;
-                }
-                if let Some((index, _)) = &mut first {
-                    *index -= 1;
-                }
-                fallback = fallback
-                    .and_then(|(index, node)| index.checked_sub(1).map(|index| (index, node)));
-            }
-            let index = candidates.len();
-            candidates.push(node);
-            incoming_index = Some(index);
-        }
-        let probe = incoming_index.zip(incoming);
-        let chosen = if prefer_probe {
-            probe
-        } else {
-            first.or(fallback).or(probe)
-        };
-        let result = chosen.map(|(index, node)| {
-            let offered = candidates.remove(index);
-            candidates.push(offered);
-            node
+        let result = rotate_offer(&mut candidates, incoming, refused, |node| {
+            self.steward_node_eligible(node, worker, s)
         });
         // Rotate even on a later ordinary refusal. Snapshot and live state
         // must agree before another worker or discovery step uses this queue.
         s.home.resources.candidates[kind as usize] = candidates;
         if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
-            home.resources.candidates[kind as usize] =
-                s.home.resources.candidates[kind as usize].clone();
+            home.resources.candidates[kind as usize]
+                .clone_from(&s.home.resources.candidates[kind as usize]);
         }
         result
     }
+}
+
+/// Each incoming node already passed eligibility for this worker. Apply FIFO
+/// eviction before considering alternatives so a discarded node cannot win.
+fn rotate_offer(
+    candidates: &mut Vec<ResourceNode>,
+    incoming: Option<ResourceNode>,
+    refused: Option<u64>,
+    mut eligible: impl FnMut(ResourceNode) -> bool,
+) -> Option<ResourceNode> {
+    let probe = incoming.map(|node| {
+        if let Some(index) = candidates.iter().position(|old| old.id == node.id) {
+            return (index, node);
+        }
+        if candidates.len() == CANDIDATES {
+            candidates.remove(0);
+        }
+        candidates.push(node);
+        (candidates.len() - 1, node)
+    });
+    let (index, node) = probe
+        .filter(|(_, node)| Some(node.id) != refused)
+        .or_else(|| {
+            let mut fallback = None;
+            for (index, node) in candidates.iter().copied().enumerate() {
+                if Some(node.id) == refused {
+                    fallback = Some((index, node));
+                } else if eligible(node) {
+                    return Some((index, node));
+                }
+            }
+            probe.or_else(|| fallback.filter(|&(_, node)| eligible(node)))
+        })?;
+    candidates[index..].rotate_left(1);
+    Some(node)
 }
 
 fn block_offset(index: usize) -> (i32, i32) {

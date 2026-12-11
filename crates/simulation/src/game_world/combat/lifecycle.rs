@@ -338,7 +338,8 @@ impl GameWorld {
         self.update_observer(id, None);
         self.units.swap_remove(index);
         if let Some(moved) = self.units.get(index) {
-            self.lookup.insert(moved.state.id, index);
+            self.lookup
+                .insert(moved.state.id, index, moved.state.player);
             self.collisions.reindex(moved.state.id, index);
         }
     }

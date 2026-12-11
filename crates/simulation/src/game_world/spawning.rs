@@ -128,7 +128,7 @@ impl GameWorld {
             self.wake_formations_by_arrival(bucket, player);
         }
         let bucket_slot = self.chunks.push(bucket, id, owner);
-        self.lookup.insert(id, self.units.len());
+        self.lookup.insert(id, self.units.len(), state.player);
         self.units.push(StoredUnit {
             formation: None,
             state,

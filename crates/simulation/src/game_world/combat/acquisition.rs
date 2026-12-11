@@ -146,16 +146,15 @@ impl GameWorld {
         // Every awake seeker looks on its own turn, however many there are: one tick in four
         // while it marches, fights or is fought, one in twenty (a reference
         // second) while it stands idle, phased by id so a mass spawn does not
-        // look all at once (`awake.rs` keeps each in buckets of its turn).
+        // look all at once (`awake.rs` selects due ids a word at a time).
         // Asleep ones cost nothing until an enemy enters their chunks.
         let period = self.config.ticks(4);
         let tick = self.tick.0;
         let ids = self.combat.quiet.awake.turn(tick, period);
         let idle_period = period * IDLE_TURNS;
         self.combat.stats.acquisition_turns = ids.len() as u32;
-        let mut prefetched = self.prefetch_acquisition(&ids, idle_period);
-        for id in ids {
-            let looked = prefetched.remove(&id);
+        let prefetched = self.prefetch_acquisition(&ids, idle_period);
+        for (id, looked) in ids.into_iter().zip(prefetched) {
             let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
@@ -184,20 +183,22 @@ impl GameWorld {
                 self.combat.quiet.park(id);
                 continue;
             }
+            // Orders earlier in the loop can change a mate's state or formation.
+            // Research, diplomacy, sight bonuses and positions are fixed here.
+            let looked = looked.as_ref().filter(|l| l.state == u);
             // A unit on the move with no enemy unit or building in any chunk
             // its look can reach finds nothing: skip the look and the rest of
             // its setup (S3, 250k units: 20.7k marchers' empty looks a tick).
             if (u.moving || u.planning)
                 && !self.combat.attackers.contains_key(&id)
-                && !looked
-                    .as_ref()
-                    .filter(|l| l.state == u)
-                    .and_then(|l| l.within)
-                    .unwrap_or_else(|| self.enemy_within_look(&u))
+                && !looked.and_then(|l| l.within).unwrap_or_else(|| {
+                    self.acquisition_area(&u)
+                        .is_none_or(|a| self.enemy_within_area(a))
+                })
             {
                 // Nothing within reach of its look from anywhere in its
                 // chunk either: asleep until it leaves the chunk (`roam`).
-                if self.sleep_roaming_acquisition(&u) {
+                if self.sleep_roaming_acquisition(&u, looked.and_then(|l| l.view)) {
                     self.combat.stats.turns_march_slept += 1;
                 } else {
                     // Nothing to see for now: it looks once a second like an
@@ -242,7 +243,10 @@ impl GameWorld {
             {
                 continue;
             }
-            let Some(mut area) = self.acquisition_area(&u) else {
+            let Some(area) = looked.and_then(|l| l.area(marching)).or_else(|| {
+                self.acquisition_area(&u)
+                    .map(|a| self.turn_area(&u, a, marching))
+            }) else {
                 continue;
             };
             if self.civic_scout_stays_clear(&u) {
@@ -251,15 +255,8 @@ impl GameWorld {
                 }
                 continue;
             }
-            if marching {
-                // A close contact can interrupt the march.
-                let range = self
-                    .native_attack_ranges(u.player, &self.unit_state_stats(&u))
-                    .1;
-                area.max = area.max.min(range);
-            }
             let buildings = self.acquisition_buildings(id, index, marching, building_attack);
-            let probe = match looked.and_then(|l| l.fits(self, &u, &area, buildings)) {
+            let probe = match looked.and_then(|l| l.fits(self, &area, buildings)) {
                 Some(probe) => {
                     #[cfg(test)]
                     {
@@ -341,23 +338,13 @@ impl GameWorld {
 
     /// Whether a chunk the unit's widest look reads (its sight, which bounds
     /// both its unit and building looks) holds an enemy unit or building.
-    pub(super) fn enemy_within_look(&self, u: &crate::GameUnit) -> bool {
-        let Some(area) = self.acquisition_area(u) else {
-            return true;
-        };
+    fn enemy_within_area(&self, area: TargetArea) -> bool {
         let bounds = TargetArea {
             max: area.sight,
             ..area
         }
         .bounds(self);
-        let size = aoe_core::SPATIAL_CHUNK_TILES;
-        (bounds.min.y.div_euclid(size)..=(bounds.max.y - 1).div_euclid(size)).any(|y| {
-            (bounds.min.x.div_euclid(size)..=(bounds.max.x - 1).div_euclid(size)).any(|x| {
-                let chunk = aoe_core::ChunkCoord { x, y };
-                self.enemies_present(&self.chunks.presence, chunk, u.player)
-                    || self.enemies_present(&self.vision.building_chunks, chunk, u.player)
-            })
-        })
+        !self.quiet_region(area.player, bounds)
     }
 
     /// Standing idle: no order, no target, not attacking, not attack-moving.

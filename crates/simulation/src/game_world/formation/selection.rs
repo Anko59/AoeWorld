@@ -246,34 +246,49 @@ impl GameWorld {
             .max()
             .unwrap_or(0);
         let distance = path::distance(origin, frontier);
-        // Search the approach band occupied by this layout, in half-tile
-        // increments. If no complete layout fits, ordinary tight packing
-        // still places the block at the frontier.
+        // A retreat translates one rigid layout. Rotate it once and test
+        // the last blocked slot first at the next half-tile step. Preserve
+        // slot order for the reachability query on an open layout.
+        let rotation = layout::Rotation::new(heading);
+        let offsets: Vec<_> = slots
+            .into_iter()
+            .map(|p| rotation.oriented(WorldPosition::new(0, 0), p))
+            .collect();
+        let mut tiles = Vec::with_capacity(offsets.len());
+        let mut blocker = None;
         for retreat in 0..=(extent + i64::from(gap)) / 512 {
             let anchor = path::step(
                 frontier,
                 origin,
                 (retreat * 512).min(distance).min(i64::from(i32::MAX)) as i32,
             );
-            let points: Vec<_> = slots
-                .iter()
-                .map(|&offset| layout::oriented(anchor, offset, heading))
-                .collect();
-            // Open ground first, then every slot's reachability from one
-            // closure of the origin: one closure per slot made a 500-soldier
-            // order take two minutes on a 100k-unit map (#865 ladder).
-            let open = points.iter().all(|&point| {
-                self.config.valid_map_position(point) && self.body_position_clear(largest, point)
-            });
-            if open {
-                let tiles: Vec<_> = points.iter().map(|point| point.tile_floor()).collect();
-                if self
-                    .land_reachable_each(player, bucket, origin.tile_floor(), &tiles)?
-                    .into_iter()
-                    .all(|reached| reached)
+            let point = |p: WorldPosition| {
+                WorldPosition::new(anchor.x.saturating_add(p.x), anchor.y.saturating_add(p.y))
+            };
+            let open =
+                |p| self.config.valid_map_position(p) && self.body_position_clear(largest, p);
+            if blocker.is_none_or(|i: usize| open(point(offsets[i]))) {
+                tiles.clear();
+                let previous = blocker.take();
+                for (i, &offset) in offsets.iter().enumerate() {
+                    let p = point(offset);
+                    if previous != Some(i) && !open(p) {
+                        blocker = Some(i);
+                        break;
+                    }
+                    tiles.push(p.tile_floor());
+                }
+                if blocker.is_none()
+                    && self
+                        .land_reachable_each(player, bucket, origin.tile_floor(), &tiles)?
+                        .into_iter()
+                        .all(|reached| reached)
                 {
                     return Ok(anchor);
                 }
+            }
+            if anchor == origin {
+                break;
             }
         }
         Ok(frontier)

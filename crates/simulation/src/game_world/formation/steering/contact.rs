@@ -84,6 +84,9 @@ impl GameWorld {
                 continue;
             }
             for &id in self.chunks.get(&chunk).into_iter().flatten() {
+                if self.lookup.bucket_owner(id) == player {
+                    continue;
+                }
                 let Some(&index) = self.lookup.get(&id) else {
                     continue;
                 };

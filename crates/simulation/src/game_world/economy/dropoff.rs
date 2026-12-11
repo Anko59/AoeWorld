@@ -4,6 +4,10 @@ use crate::{BuildingKind, GameWorld};
 use aoe_core::{EntityId, PlayerId, TileCoord, TileRect};
 use aoe_map::ResourceKind;
 use std::collections::HashMap;
+use std::sync::OnceLock;
+
+#[cfg(test)]
+mod tests;
 
 /// A trip's drop-off, per work site (issue 1524 W2 item 2, rule 3): what
 /// `trip_dropoff` proved for a site, resource kind and kind of worker is kept
@@ -18,6 +22,9 @@ pub(crate) struct TripDropoffs {
     land: HashMap<PlayerId, HashMap<SiteKey, Option<EntityId>>>,
     /// Fishing ships': (site, resource) to the Dock, by player.
     water: HashMap<PlayerId, HashMap<SiteKey, Option<EntityId>>>,
+    /// Built on the first query of each resource after a drop-off change.
+    /// Readers may run on different workers. No map iteration sets the order.
+    sites: HashMap<PlayerId, [OnceLock<DropoffSites>; 4]>,
 }
 
 impl TripDropoffs {
@@ -50,10 +57,62 @@ impl TripDropoffs {
     fn player_changed(&mut self, player: PlayerId) {
         self.land.remove(&player);
         self.water.remove(&player);
+        self.sites.insert(player, Default::default());
     }
 
     fn water_changed(&mut self) {
         self.water.clear();
+    }
+}
+
+/// Completed footprints are immutable until the next player change. Keep
+/// unfinished sites separate so only those need a projected building read.
+#[derive(Debug, Default)]
+struct DropoffSites {
+    ordinary: Vec<(TileRect, EntityId)>,
+    docks: Vec<(TileRect, EntityId)>,
+    unfinished: Vec<EntityId>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Scope {
+    All,
+    NoDocks,
+    OnlyDocks,
+}
+
+impl DropoffSites {
+    fn scores<'a>(
+        &'a self,
+        world: &'a GameWorld,
+        from: TileCoord,
+        scope: Scope,
+    ) -> impl Iterator<Item = (u64, EntityId)> + 'a {
+        let ordinary = if scope == Scope::OnlyDocks {
+            &[][..]
+        } else {
+            self.ordinary.as_slice()
+        };
+        let docks = if scope == Scope::NoDocks {
+            &[][..]
+        } else {
+            self.docks.as_slice()
+        };
+        let completed = self.unfinished.iter().filter_map(move |&id| {
+            let b = world.building(id)?;
+            let allowed = match scope {
+                Scope::All => true,
+                Scope::NoDocks => b.kind != BuildingKind::Dock,
+                Scope::OnlyDocks => b.kind == BuildingKind::Dock,
+            };
+            (allowed && b.is_complete()).then_some((b.footprint, id))
+        });
+        ordinary
+            .iter()
+            .chain(docks)
+            .copied()
+            .chain(completed)
+            .map(move |(rect, id)| (ring_distance(rect, from), id))
     }
 }
 
@@ -113,7 +172,27 @@ impl GameWorld {
         from: TileCoord,
         kind: ResourceKind,
     ) -> Option<EntityId> {
-        self.dropoff_order(player, from, kind).first().copied()
+        self.nearest_land_dropoff(player, from, kind, true)
+    }
+
+    /// A villager only takes fish to a Dock. The general nearest query
+    /// permits every accepting building, including Docks.
+    pub(super) fn nearest_land_dropoff(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        kind: ResourceKind,
+        allow_docks: bool,
+    ) -> Option<EntityId> {
+        let scope = if allow_docks {
+            Scope::All
+        } else {
+            Scope::NoDocks
+        };
+        self.dropoff_sites(player, kind)?
+            .scores(self, from, scope)
+            .min()
+            .map(|(_, id)| id)
     }
 
     /// Every completed building of `player` that accepts `kind`, nearest first
@@ -127,6 +206,42 @@ impl GameWorld {
         from: TileCoord,
         kind: ResourceKind,
     ) -> Vec<EntityId> {
+        self.ordered_dropoffs(player, from, kind, Scope::All)
+    }
+
+    /// Test water reachability in the same nearest-first order as a return.
+    pub(super) fn trip_dock_order(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        kind: ResourceKind,
+    ) -> Vec<EntityId> {
+        self.ordered_dropoffs(player, from, kind, Scope::OnlyDocks)
+    }
+
+    fn ordered_dropoffs(
+        &self,
+        player: PlayerId,
+        from: TileCoord,
+        kind: ResourceKind,
+        scope: Scope,
+    ) -> Vec<EntityId> {
+        let Some(sites) = self.dropoff_sites(player, kind) else {
+            return Vec::new();
+        };
+        let mut found = sites.scores(self, from, scope).collect::<Vec<_>>();
+        found.sort_unstable();
+        found.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn dropoff_sites(&self, player: PlayerId, kind: ResourceKind) -> Option<&DropoffSites> {
+        // Even a player's first accepting foundation creates these slots.
+        // During bulk restore no list is materialized until a query needs it.
+        let slots = self.economy.trip_dropoffs.sites.get(&player)?;
+        Some(slots[kind as usize].get_or_init(|| self.index_dropoffs(player, kind)))
+    }
+
+    fn index_dropoffs(&self, player: PlayerId, kind: ResourceKind) -> DropoffSites {
         let built_in = BUILDING_RULES
             .iter()
             .map(|rules| rules.kind)
@@ -136,22 +251,21 @@ impl GameWorld {
             .into_iter()
             .flat_map(|rules| rules.imported_buildings())
             .filter_map(|(building, row)| row.accepts[kind as usize].then_some(building));
-        let mut found = built_in
+        let candidates = built_in
             .chain(imported)
             .filter_map(|candidate| self.economy.dropoffs.get(&(player, candidate)))
             .flatten()
-            // The stored building, not its projection: footprint and kind never
-            // change, and only one stored as unfinished can have completed
-            // since (#978: projecting every drop-off of the player for each
-            // return was most of gathering on the 5x save).
-            .filter_map(|&id| self.economy.buildings.get(&id))
-            .filter(|building| {
-                building.is_complete()
-                    || self.building(building.id).is_some_and(|b| b.is_complete())
-            })
-            .map(|building| (ring_distance(building.footprint, from), building.id))
-            .collect::<Vec<_>>();
-        found.sort_unstable();
-        found.into_iter().map(|(_, id)| id).collect()
+            .filter_map(|id| self.economy.buildings.get(id));
+        let mut sites = DropoffSites::default();
+        for b in candidates {
+            if !b.is_complete() {
+                sites.unfinished.push(b.id);
+            } else if b.kind == BuildingKind::Dock {
+                sites.docks.push((b.footprint, b.id));
+            } else {
+                sites.ordinary.push((b.footprint, b.id));
+            }
+        }
+        sites
     }
 }

@@ -275,6 +275,9 @@ impl GameWorld {
             return out;
         };
         for &id in ids {
+            if self.lookup.bucket_owner(id) == player {
+                continue;
+            }
             let unit = self.units[self.lookup[&id]].state;
             if unit.hp > 0
                 && self.is_enemy(player, unit.player)

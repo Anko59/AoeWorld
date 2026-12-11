@@ -256,6 +256,9 @@ impl Planner {
     /// Takes up to `operations` steps of the plan: the result once it is done.
     pub(super) fn poll(&mut self, w: &GameWorld, operations: usize) -> Option<Vec<Site>> {
         let mut view = View::new(w, &mut self.net, self.reads.take().unwrap_or_default());
+        if let Some(search) = &mut self.search {
+            search.begin_poll();
+        }
         if !std::mem::replace(&mut self.seeded, true) {
             view.seed_network();
         }

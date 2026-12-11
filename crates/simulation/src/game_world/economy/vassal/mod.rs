@@ -105,8 +105,21 @@ struct Recall {
     solo: bool,
     called: WorldPosition,
 }
-/// Census domains by the grid cell of their box, in domain ID order.
-type Cells = BTreeMap<(i32, i32), Vec<EntityId>>;
+/// Only used for point lookups. Cell lists index zones in domain ID order.
+#[derive(Debug, Default)]
+struct Cells {
+    by_cell: road_cache::Lookup<(i32, i32), Vec<usize>>,
+    zones: Vec<Zone>,
+}
+
+#[derive(Debug)]
+struct Zone {
+    id: EntityId,
+    center: TileCoord,
+    /// Two bits per tile, allocated only on the first walking query.
+    answers: Box<[u64]>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Manager {
     domains: BTreeMap<EntityId, Domain>,
@@ -117,7 +130,7 @@ pub(crate) struct Manager {
     returns: BTreeMap<EntityId, WorldPosition>,
     planning: BTreeSet<EntityId>,
     /// The domains each tracked unit stands in.
-    member_of: BTreeMap<EntityId, Vec<EntityId>>,
+    member_of: road_cache::Lookup<EntityId, Vec<EntityId>>,
     /// The census domains by grid cell (`office/members.rs`), rebuilt after a
     /// domain appears, goes or changes its census, not every tick.
     cells: Option<Cells>,
@@ -140,6 +153,7 @@ impl GameWorld {
             .walking
             .vassals
             .set(player, id, Some(footprint));
+        self.economy.vassals.cells = None;
         self.economy.vassals.domains.insert(
             id,
             Domain {
@@ -423,6 +437,8 @@ impl GameWorld {
                     if domain.walking.is_none() || walking.zone_changed(id) {
                         domain.census = false;
                         self.economy.vassals.cells = None;
+                    } else if let Some(cells) = &mut self.economy.vassals.cells {
+                        cells.forget(id);
                     }
                     domain.walking = Some(walking.clone());
                 }

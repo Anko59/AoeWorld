@@ -428,12 +428,27 @@ impl PatchOwners {
         })
     }
 
-    /// The owners of the block holding `tile`, for scans that walk a box.
-    pub(super) fn block(&self, tile: TileCoord) -> Option<&[Option<EntityId>; CELLS]> {
-        self.tiles.get(&page(tile, BLOCK_TILES)).map(AsRef::as_ref)
+    /// Read only populated blocks. The key is (x, y), so each column of
+    /// the box is a contiguous range in the patch map.
+    pub(super) fn blocks(
+        &self,
+        bounds: TileRect,
+    ) -> impl Iterator<Item = (TileRect, &[Option<EntityId>; CELLS])> {
+        let last = TileCoord::new(bounds.max.x - 1, bounds.max.y - 1);
+        let (x0, y0) = page(bounds.min, BLOCK_TILES);
+        let (x1, y1) = page(last, BLOCK_TILES);
+        (x0..=x1).flat_map(move |x| {
+            self.tiles
+                .range((x, y0)..=(x, y1))
+                .map(|(&(x, y), owners)| {
+                    let side = BLOCK_TILES;
+                    let area = TileRect::from_xywh(x * side, y * side, side, side);
+                    (area, owners.as_ref())
+                })
+        })
     }
 }
 
-pub(super) fn slot(tile: TileCoord) -> usize {
+fn slot(tile: TileCoord) -> usize {
     (tile.y.rem_euclid(BLOCK_TILES) * BLOCK_TILES + tile.x.rem_euclid(BLOCK_TILES)) as usize
 }

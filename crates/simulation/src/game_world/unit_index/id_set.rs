@@ -83,6 +83,16 @@ impl IdSet {
 
     /// The ids in either set, in ascending order, without visiting overlap twice.
     pub(crate) fn union<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = EntityId> + 'a {
+        self.union_masked(other, |_, a, b| a | b)
+    }
+
+    /// Merge two sets in id order, choosing bits per occupied word. The
+    /// callback sees the first id in the word and both sets' bits.
+    pub(crate) fn union_masked<'a>(
+        &'a self,
+        other: &'a Self,
+        select: impl Fn(usize, u64, u64) -> u64 + 'a,
+    ) -> impl Iterator<Item = EntityId> + 'a {
         (0..self.summary.len().max(other.summary.len()))
             .flat_map(move |block| {
                 let a = self.summary.get(block).copied().unwrap_or(0);
@@ -92,7 +102,7 @@ impl IdSet {
             .flat_map(move |word| {
                 let a = self.words.get(word).copied().unwrap_or(0);
                 let b = other.words.get(word).copied().unwrap_or(0);
-                bits(a | b).map(move |bit| EntityId((word * 64 + bit) as u32))
+                bits(select(word * 64, a, b)).map(move |bit| EntityId((word * 64 + bit) as u32))
             })
     }
 

@@ -189,23 +189,21 @@ impl GameWorld {
         (from, kind, fish): (TileCoord, ResourceKind, bool),
     ) -> Option<crate::GameBuilding> {
         // From the work site: a parked gatherer may stand elsewhere.
-        let ship = unit.kind == UnitKind::FishingShip;
-        self.dropoff_order(unit.player, from, kind)
+        if unit.kind != UnitKind::FishingShip {
+            let id = self.nearest_land_dropoff(unit.player, from, kind, fish)?;
+            return self.building(id).map(|b| b.into_owned());
+        }
+        self.trip_dock_order(unit.player, from, kind)
             .into_iter()
             .filter_map(|id| self.building(id))
             .find(|b| {
-                let dock = b.kind == crate::BuildingKind::Dock;
-                if ship {
-                    dock && crate::game_world::economy::placement::perimeter(b.footprint)
-                        .into_iter()
-                        .any(|tile| {
-                            self.unit_tile_passable(unit.kind, tile, &|| false)
-                                .unwrap_or(false)
-                                && !self.naval_route_disconnected(from, tile)
-                        })
-                } else {
-                    !dock || fish
-                }
+                crate::game_world::economy::placement::perimeter(b.footprint)
+                    .into_iter()
+                    .any(|tile| {
+                        self.unit_tile_passable(unit.kind, tile, &|| false)
+                            .unwrap_or(false)
+                            && !self.naval_route_disconnected(from, tile)
+                    })
             })
             .map(|b| b.into_owned())
     }

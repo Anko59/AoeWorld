@@ -1,8 +1,71 @@
 //! Domain membership: every unit on a domain's ground, kept by movement's
 //! tile changes.
-use super::super::{Cells, VASSAL_RADIUS, owns};
+use super::super::{Cells, Domain, VASSAL_RADIUS, Zone, within};
 use crate::GameWorld;
-use aoe_core::EntityId;
+use aoe_core::{EntityId, TileCoord, WorldPosition};
+use std::collections::BTreeMap;
+
+impl Cells {
+    /// Keep a memo for no longer than the walking field it reads. A field
+    /// replacement that forces a census already discards the entire index.
+    pub(in super::super) fn forget(&mut self, id: EntityId) {
+        if let Ok(i) = self.zones.binary_search_by_key(&id, |zone| zone.id) {
+            self.zones[i].answers = Box::default();
+        }
+    }
+
+    fn at(
+        &mut self,
+        domains: &BTreeMap<EntityId, Domain>,
+        position: WorldPosition,
+        inside: &mut Vec<EntityId>,
+    ) {
+        inside.clear();
+        let tile = position.tile_floor();
+        if let Some(indices) = self.by_cell.get(&cell(tile.x, tile.y)) {
+            for &i in indices {
+                let zone = &mut self.zones[i];
+                if zone.contains(domains, tile, position) {
+                    inside.push(zone.id);
+                }
+            }
+        }
+    }
+}
+
+impl Zone {
+    fn contains(
+        &mut self,
+        domains: &BTreeMap<EntityId, Domain>,
+        tile: TileCoord,
+        position: WorldPosition,
+    ) -> bool {
+        const SIDE: usize = (2 * VASSAL_RADIUS + 1) as usize;
+        let x = (tile.x - self.center.x + VASSAL_RADIUS) as usize;
+        let y = (tile.y - self.center.y + VASSAL_RADIUS) as usize;
+        if x >= SIDE || y >= SIDE {
+            return false;
+        }
+        let slot = y * SIDE + x;
+        let (word, shift) = (slot / 32, (slot % 32) * 2);
+        if !self.answers.is_empty() {
+            let code = (self.answers[word] >> shift) & 3;
+            if code != 0 {
+                return code == 2;
+            }
+        }
+        let Some(walking) = &domains[&self.id].walking else {
+            // Until the field exists the circle test depends on sub-tile position.
+            return within(self.center, position, VASSAL_RADIUS);
+        };
+        let owns = walking.owns(self.id, tile);
+        if self.answers.is_empty() {
+            self.answers = vec![0; (SIDE * SIDE).div_ceil(32)].into_boxed_slice();
+        }
+        self.answers[word] |= (1 + u64::from(owns)) << shift;
+        owns
+    }
+}
 
 impl GameWorld {
     pub(in crate::game_world::economy::vassal) fn vassal_set_member(
@@ -37,33 +100,23 @@ impl GameWorld {
         if self.economy.vassals.domains.is_empty() {
             return;
         }
-        // Domains by the cell of a grid as wide as a domain's box: a box
-        // touches at most four cells, so a moved unit tests only the
-        // domains of its own cell, not every domain in the world. Each
-        // cell lists its domains in ID order, as the full scan did.
-        let cells = match self.economy.vassals.cells.take() {
+        // Keep all foreign visitors too. Different realms' domains can
+        // overlap, and each eligible one gets the unit.
+        let mut cells = match self.economy.vassals.cells.take() {
             Some(cells) => cells,
             None => self.vassal_cells(),
         };
         let moved = std::mem::take(&mut self.economy.walking.moved);
+        let mut inside = Vec::new();
         for &id in &moved {
-            let Some(u) = self.unit(id) else {
+            let Some(&index) = self.lookup.get(&id) else {
                 continue;
             };
-            let tile = u.position.tile_floor();
-            let domains = &self.economy.vassals.domains;
-            let inside: Vec<_> = cells
-                .get(&cell(tile.x, tile.y))
-                .map_or(&[][..], Vec::as_slice)
-                .iter()
-                .copied()
-                .filter(|domain| {
-                    let d = &domains[domain];
-                    (tile.x - d.center.x).abs() <= VASSAL_RADIUS
-                        && (tile.y - d.center.y).abs() <= VASSAL_RADIUS
-                        && owns(d.walking.as_deref(), *domain, d.center, u.position)
-                })
-                .collect();
+            cells.at(
+                &self.economy.vassals.domains,
+                self.units[index].state.position,
+                &mut inside,
+            );
             let before = self
                 .economy
                 .vassals
@@ -78,7 +131,7 @@ impl GameWorld {
             for domain in before.iter().filter(|d| !inside.contains(d)) {
                 self.vassal_set_member(id, *domain, false);
             }
-            for domain in inside {
+            for &domain in inside.iter().filter(|d| !before.contains(d)) {
                 self.vassal_set_member(id, domain, true);
             }
         }
@@ -87,18 +140,24 @@ impl GameWorld {
     }
 
     fn vassal_cells(&self) -> Cells {
-        let mut cells = Cells::new();
+        let mut cells = Cells::default();
         for (&domain, d) in &self.economy.vassals.domains {
             if !d.census {
                 continue;
             }
+            let index = cells.zones.len();
+            cells.zones.push(Zone {
+                id: domain,
+                center: d.center,
+                answers: Box::default(),
+            });
             let (low, high) = (
                 cell(d.center.x - VASSAL_RADIUS, d.center.y - VASSAL_RADIUS),
                 cell(d.center.x + VASSAL_RADIUS, d.center.y + VASSAL_RADIUS),
             );
             for x in low.0..=high.0 {
                 for y in low.1..=high.1 {
-                    cells.entry((x, y)).or_default().push(domain);
+                    cells.by_cell.entry((x, y)).or_default().push(index);
                 }
             }
         }
@@ -106,8 +165,13 @@ impl GameWorld {
     }
 }
 
-/// The grid cell of a tile for `vassal_track_members`: one domain box wide.
+/// A spatial chunk keeps the number of nearby candidate domains close to
+/// the actual overlaps of their boxes.
 fn cell(x: i32, y: i32) -> (i32, i32) {
-    const SIDE: i32 = 2 * VASSAL_RADIUS + 1;
+    const SIDE: i32 = aoe_core::SPATIAL_CHUNK_TILES;
     (x.div_euclid(SIDE), y.div_euclid(SIDE))
 }
+
+#[cfg(test)]
+#[path = "../../../tests/economy/vassal/members.rs"]
+mod tests;
