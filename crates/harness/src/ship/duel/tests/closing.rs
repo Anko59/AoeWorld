@@ -304,3 +304,38 @@ fn a_duel_commit_formats_the_agent_code_first() {
         "nothing left behind"
     );
 }
+
+#[test]
+fn implementer_may_demote_a_production_item_by_adding_its_cfg_test_line_only() {
+    let original =
+        "pub fn f() {}\npub(super) use apply::apply;\npub(crate) fn due() -> u8 {\n    1\n}\n";
+    for (after, allowed) in [
+        (
+            original.replace("pub(super) use", "#[cfg(test)]\npub(super) use"),
+            true,
+        ),
+        (
+            original.replace("pub(crate) fn due", "#[cfg(test)]\npub(crate) fn due"),
+            true,
+        ),
+        (
+            original
+                .replace("pub(crate) fn due", "#[cfg(test)]\npub(crate) fn due")
+                .replace("    1\n", "    2\n"),
+            false,
+        ),
+        (
+            format!("{original}#[cfg(test)]\nfn helper() -> u8 {{\n    3\n}}\n"),
+            false,
+        ),
+    ] {
+        let (_temp, root) = fixture("true");
+        write(&root, "crates/x/src/lib.rs", original);
+        run(&root, &["add", "crates/x/src/lib.rs"]);
+        run(&root, &["commit", "-qm", "demotion fixture"]);
+        let head = git::git(&root, &["rev-parse", "HEAD"]).unwrap();
+        write(&root, "crates/x/src/lib.rs", &after);
+        let result = tree::validate(&root, false, &head, "feature");
+        assert_eq!(result.is_ok(), allowed, "{after}: {result:?}");
+    }
+}

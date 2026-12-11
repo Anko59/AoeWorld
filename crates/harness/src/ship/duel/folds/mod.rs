@@ -2,6 +2,8 @@
 //! can sometimes be the best way forward"): extend them freely, and in the trim step fold one into
 //! another, but never lose an assertion. A removed test is allowed only when every normalized
 //! assertion of its body survives in another test; a test that stays keeps all of its own.
+//! A Task that replaces behaviour names the tests pinning the old one on a `Replaces:` line;
+//! those the tester may rewrite or delete, and the review judges it.
 use super::{authored, specs, tree};
 use crate::ship::git;
 use std::{collections::BTreeSet, path::Path};
@@ -95,6 +97,30 @@ pub(super) fn check(
     paths: &[String],
     allow_folds: bool,
 ) -> Result<Vec<String>, String> {
+    check_replacing(root, before_ref, paths, allow_folds, &BTreeSet::new())
+}
+
+/// The test names on the Task's `Replaces:` lines (backquoted, a path's last segment): tests
+/// that pin the behaviour the Task replaces, which the tester may rewrite or delete.
+pub(crate) fn replaced(task: &str) -> BTreeSet<String> {
+    task.lines()
+        .map(|line| line.trim().trim_start_matches(['-', '*', ' ']))
+        .filter_map(|line| line.strip_prefix("Replaces:"))
+        .flat_map(|rest| rest.split('`').skip(1).step_by(2))
+        .filter_map(|name| name.rsplit("::").next())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `check`, except that the tests named in `replaced` may lose assertions or go.
+pub(super) fn check_replacing(
+    root: &Path,
+    before_ref: &str,
+    paths: &[String],
+    allow_folds: bool,
+    replaced: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
     let tests =
         |p: &&String| p.ends_with(".rs") || p.ends_with(".spec.ts") || p.ends_with(".test.ts");
     let mut folds = Vec::new();
@@ -117,6 +143,9 @@ pub(super) fn check(
             let before =
                 bodies(path, &read(root, &format!("{before_ref}:{path}"))?).unwrap_or_default();
             for (name, body) in &before {
+                if replaced.contains(name) {
+                    continue;
+                }
                 let wanted = assertions(body);
                 let same = |a: &&(String, String, BTreeSet<String>)| a.0 == *path && a.1 == *name;
                 let times =

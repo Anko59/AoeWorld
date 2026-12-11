@@ -196,6 +196,15 @@ fn rounds(
         git::git(root, &["rev-parse", "HEAD"])?
     };
     let placement = placement::guide(root, task);
+    let replaced = folds::replaced(task);
+    let rewrite = if replaced.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " The Task replaces the behaviour these existing tests pin; rewrite their assertions to the new behaviour or delete them: {}.",
+            replaced.iter().cloned().collect::<Vec<_>>().join(", ")
+        )
+    };
     for round in 1..=options.rounds {
         summary.push_str(&format!("\n## Round {round}\n"));
         let head = git::git(root, &["rev-parse", "HEAD"])?;
@@ -212,7 +221,7 @@ fn rounds(
         let command = options.check.as_deref().unwrap_or(&default_command);
         let history = runner::bounded(summary);
         let prompt = format!(
-            "Task:\n{task}\n\n{} Write the smallest failing tests, test files only, no production code. Extending an existing test (a case, an input or an assertion in its body or table) is welcome, and preferred when it already sets up the same scenario; never delete or loosen an assertion, tolerance or expected value of an existing test.\n{CONTRACT}\n{placement}Focused check: `{command}`. Run this exact command after writing the tests.\nHistory:\n{history}",
+            "Task:\n{task}\n\n{} Write the smallest failing tests, test files only, no production code. Extending an existing test (a case, an input or an assertion in its body or table) is welcome, and preferred when it already sets up the same scenario; never delete or loosen an assertion, tolerance or expected value of an existing test.{rewrite}\n{CONTRACT}\n{placement}Focused check: `{command}`. Run this exact command after writing the tests.\nHistory:\n{history}",
             if round == 1 {
                 "Tester:"
             } else {
@@ -252,7 +261,7 @@ fn rounds(
                 runner::agent(root, options, "tester", &prompt)?
             };
             summary.push_str(&format!("\nTester last report:\n{tester}\n"));
-            let paths = tree::validate_keeping(root, true, &head, branch, resumed)?;
+            let paths = tree::validate_tester(root, (&head, branch), resumed, &replaced)?;
             if !matches!(exit, CaptureExit::Success) {
                 tree::restore(root, &head)?;
                 return Err(format!("tester did not finish: {exit:?} (restored)"));
@@ -271,7 +280,7 @@ fn rounds(
                 return Err(format!("{error} ({outcome})"));
             }
             let red = runner::check(root, options, command, options.check.is_none());
-            tree::validate_keeping(root, true, &head, branch, resumed)?;
+            tree::validate_tester(root, (&head, branch), resumed, &replaced)?;
             let (red_report, tail) = match red {
                 Ok(result) => result,
                 Err(error) => {

@@ -327,7 +327,7 @@ a current `plan-passed`, or with `plan-vetoed`. On the default branch or a detac
 takes the issue (assigned, In progress) and switches to `task/N-<slug>`. `DUEL_ROUNDS`
 defaults to 1 there (the plan passed adversarial review).
 
-A rerun on a branch ending in its clean tests commit resumes at the implementer, who may promote a test-only item by deleting only its `#[cfg(test)]` line. The task is a regular UTF-8 file at most 64 KiB; its first line titles the
+A rerun on a branch ending in its clean tests commit resumes at the implementer, who may promote a test-only item by deleting only its `#[cfg(test)]` line, or demote one by adding only that line. The task is a regular UTF-8 file at most 64 KiB; its first line titles the
 commits (at most 72 characters, shortened at a word boundary with “…”). The full
 task stays in both commit bodies, so keep a hand-written one outside tracked changes
 (for example under `.cache/`).
