@@ -78,7 +78,6 @@
   {"path": "counters.ride_refused_route_wait", "label": "group ride refused: route wait", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_route_done", "label": "group ride refused: route done", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_breach", "label": "group ride refused: breach", "kind": "effect", "better": "neither"},
-  {"path": "counters.ride_refused_near_end", "label": "group ride refused: near end", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_enemy", "label": "group ride refused: enemy", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_detached", "label": "group ride refused: detached", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_member_missing", "label": "group ride refused: member missing", "kind": "effect", "better": "neither"},

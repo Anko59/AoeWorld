@@ -22,7 +22,6 @@ enum Refusal {
     RouteWait,
     RouteDone,
     Breach,
-    NearEnd,
     Enemy,
     EnemyBuilding,
     Detached,
@@ -43,7 +42,6 @@ const NAMES: [&str; Refusal::Refused as usize + 1] = [
     "route_wait",
     "route_done",
     "breach",
-    "near_end",
     "enemy",
     "enemy_building",
     "detached",
@@ -146,7 +144,9 @@ impl GameWorld {
         } else if self.tick.0 < group.rides_from {
             Err(Refusal::Refused)
         } else {
-            // A final leg's last stretch ends by placement (B3); others steer.
+            // A final leg's last stretch ends by placement (B3); a joint's or a
+            // queued leg's rides on along the path. Near the end, a breach
+            // march steers.
             let near_end =
                 group.path.end() - group.progress <= LAST_STRETCH + i64::from(group.half_width);
             let done = self.units[carrier].order.is_none();
@@ -165,9 +165,9 @@ impl GameWorld {
             if done && !arrive {
                 return Err(Refusal::RouteDone);
             }
-            if near_end && !arrive {
-                return Err(Refusal::NearEnd);
-            }
+            // A leg joint or a queued leg's last stretch rides on: members are
+            // set along the path up to its end, and the carrier's next piece
+            // or leg continues it.
             let at = self.units[carrier].state.position.tile_floor();
             let player = self.units[carrier].state.player;
             let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
