@@ -24,7 +24,9 @@ pub(super) fn run(
     let mut head = git::git(root, &["rev-parse", "HEAD"])?;
     for attempt in 0..=options.qualify_attempts {
         let started = Instant::now();
-        let captured = runner::shell(root, command, options.qualify_budget);
+        let captured = runner::waiting(options.qualify_budget, || {
+            runner::shell(root, command, options.qualify_budget)
+        });
         let took = human(started.elapsed());
         match captured.exit {
             CaptureExit::Success => {
