@@ -11,6 +11,7 @@
 //! view wakes it, so it watches only the chunks its members stand in.
 use super::super::combat::look_chunks;
 use super::*;
+use crate::game_world::combat::office::CLASH_TILES;
 use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
 
 /// The sight assumed for a member whose own sight is unknown.
@@ -28,7 +29,24 @@ impl GameWorld {
     /// on) that must hold no enemy for the group to ride: its widest sight
     /// plus `CLOSING_TILES`.
     pub(super) fn contact_area(&self, group: &Group, bounds: TileRect) -> TileRect {
-        let margin = if group.attack_move {
+        let margin = self.contact_margin(group);
+        TileRect::from_xywh(
+            bounds.min.x - margin,
+            bounds.min.y - margin,
+            bounds.width() + 2 * margin,
+            bounds.height() + 2 * margin,
+        )
+    }
+
+    /// Whether the contact area reaches past the clash box, so a refusal for
+    /// a building means no enemy unit stands within a clash search's reach.
+    pub(super) fn contact_covers_clash(&self, group: &Group) -> bool {
+        self.contact_margin(group) >= CLASH_TILES
+    }
+
+    /// Tiles the contact area extends beyond the group's bounds.
+    pub(crate) fn contact_margin(&self, group: &Group) -> i32 {
+        if group.attack_move {
             // An enemy may reach it before its next look: both paces over one
             // ride turn, plus two tiles of margin (a wake, not a refusal).
             let ticks = u128::from(self.config.ticks(super::group_ride::GROUP_RIDE_TICKS));
@@ -43,13 +61,7 @@ impl GameWorld {
             // A plain move reads no enemy; its members' own chunks carry the
             // view wake.
             0
-        };
-        TileRect::from_xywh(
-            bounds.min.x - margin,
-            bounds.min.y - margin,
-            bounds.width() + 2 * margin,
-            bounds.height() + 2 * margin,
-        )
+        }
     }
 
     /// The widest sight among `group`'s members, in tiles.
