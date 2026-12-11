@@ -15,6 +15,17 @@ pub(crate) type Result<T> = std::result::Result<T, String>;
 
 const PHASES: [&str; 2] = ["tests", "implementation"];
 
+/// The label the owner puts on a Story or Task whose game code ships without the duel's commits
+/// or a plan hold (owner, 2026-12-11: the strongest model "should be able to choose its
+/// direction" and not duel tasks planned by a weaker one). The review, CI, the required
+/// checks and [`older_than_issue`] still apply.
+pub(crate) const FREE_LANE: &str = "free-lane";
+
+/// Whether `issue` is an open Story or Task the owner put in the free lane ([`FREE_LANE`]).
+pub(crate) fn free_lane(issue: &Issue) -> bool {
+    matches!(issue.kind.as_str(), "Story" | "Task") && issue.labels.iter().any(|l| l == FREE_LANE)
+}
+
 /// The command that duels issue `number`, with the calling runtime when it is known.
 pub(crate) fn hint(number: u64) -> String {
     let runtime = crate::ship::detect_runtime(&|key| std::env::var(key).ok())
@@ -170,7 +181,7 @@ pub(crate) fn prepare(root: &Path) -> Result<String> {
 
 /// What `make ship` says of the duel for a change of game code: the notes for the pull
 /// request's For AI section, or the refusal. `phases` are the `Harness-Phase` trailers of the
-/// branch's commits. There is no waiver.
+/// branch's commits. Only the owner's [`FREE_LANE`] label skips it.
 pub(crate) fn judge(issue: u64, phases: &[String]) -> Result<Vec<String>> {
     let has = |p: &str| phases.iter().any(|x| x == p);
     let missing: Vec<&str> = PHASES.iter().copied().filter(|p| !has(p)).collect();
@@ -284,8 +295,8 @@ pub(crate) fn ship_notes(root: &Path, options: &crate::ship::Options) -> Result<
 
 /// The `make ship` check: nothing to do unless the change edits game code
 /// ([`crate::lanes::product_path`], whatever its lane); then the issue must be a Bug, or one
-/// `make duel` accepts with the duel's commits on the branch. An unreadable tree refuses: the
-/// rule has no waiver, so it does not fail open.
+/// `make duel` accepts with the duel's commits on the branch, or a Story or Task in the
+/// [`FREE_LANE`]. An unreadable tree refuses: the rule does not fail open.
 pub(crate) fn ship_check(root: &Path, issue: u64, base: &str) -> Result<Vec<String>> {
     let (_, merge_base) = crate::ship::git::base(root, base, false)?;
     let (merge_base, head) = (merge_base.as_str(), "HEAD");
@@ -296,12 +307,18 @@ pub(crate) fn ship_check(root: &Path, issue: u64, base: &str) -> Result<Vec<Stri
         format!("ship: the change edits {path}, game code, and the issue tree could not be read ({error}); ship again when GitHub answers")
     })?;
     let found = issues.iter().find(|i| i.number == issue);
-    if !placement(found, &issues, issue)? {
+    let free = found.is_some_and(free_lane);
+    if !free && !placement(found, &issues, issue)? {
         return Ok(Vec::new());
     }
     let authored = own_author_times(root, merge_base)?;
     let created = found.map_or("", |i| i.created.as_str());
     older_than_issue(issue, created, &authored)?;
+    if free {
+        return Ok(vec![format!(
+            "Free lane: #{issue} carries `{FREE_LANE}`, so its game code ships without the duel's commits or a plan hold."
+        )]);
+    }
     let phases = trailers(root, merge_base, head, "Harness-Phase")?;
     let mut notes = judge(issue, &phases)?;
     for fold in trailers(root, merge_base, head, "Duel-Fold")? {

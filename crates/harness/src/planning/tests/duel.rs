@@ -331,3 +331,30 @@ fn a_stacked_branch_is_judged_by_its_own_commits_not_its_parents() {
     let times = duel::own_author_times(root, "dev").unwrap();
     assert_eq!(times.lines().count(), 2, "{times}");
 }
+
+#[test]
+fn only_a_story_or_task_with_the_owners_label_is_in_the_free_lane() {
+    let labelled = |kind: &str, labels: &[&str]| {
+        let mut item = issue(30, kind, "Free", Some(1), &[], "L");
+        item.labels = labels.iter().map(|l| (*l).to_owned()).collect();
+        item
+    };
+    assert!(duel::free_lane(&labelled("Story", &[duel::FREE_LANE])));
+    assert!(duel::free_lane(&labelled("Task", &["x", duel::FREE_LANE])));
+    // A big unplanned Story that the duel refuses is still free with the label.
+    let big = labelled("Story", &[duel::FREE_LANE]);
+    assert!(duel::placement(Some(&big), std::slice::from_ref(&big), 30).is_err());
+    assert!(duel::free_lane(&big));
+    for (kind, labels) in [
+        ("Story", &[][..]),
+        ("Task", &["free"][..]),
+        ("Goal", &[duel::FREE_LANE][..]),
+        ("Experiment", &[duel::FREE_LANE][..]),
+        ("Bug", &[duel::FREE_LANE][..]),
+    ] {
+        assert!(
+            !duel::free_lane(&labelled(kind, labels)),
+            "{kind} {labels:?}"
+        );
+    }
+}
