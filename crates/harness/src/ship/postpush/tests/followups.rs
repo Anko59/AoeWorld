@@ -130,7 +130,11 @@ fn next_cli_pins_every_lookup_to_origin_despite_gh_host() {
         .split("---\n")
         .filter(|c| c.starts_with("<api>\n"))
         .collect();
-    assert_eq!(requests.len(), 3, "PR, comments, issues: {calls}");
+    assert_eq!(
+        requests.len(),
+        4,
+        "PR, comments, issues, staleness of the pick: {calls}"
+    );
     for request in requests {
         assert!(
             request.contains("<--hostname>\n<github.com>"),
