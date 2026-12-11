@@ -75,6 +75,8 @@ fn visible(tree: &Path, inputs: &Inputs) -> Result<Inputs> {
     }
     let copy = tree.join(".cache/measure/inputs");
     if !copy.exists() {
+        let parent = copy.parent().unwrap_or(tree);
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         let status = Command::new("cp")
             .args(["-al"])
             .arg(&inputs.dir)
