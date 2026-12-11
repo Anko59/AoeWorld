@@ -56,6 +56,11 @@ pub struct RouteMetrics {
     pub route_work_lookahead: u64,
     pub route_work_other: u64,
     pub route_work_lookahead_unwalked: u64,
+    /// Look-ahead work spent on a leg that starts inside a live route guide of
+    /// its player and destination chunk, and the steps of the shadow descent
+    /// that would have answered it (measured, never walked).
+    pub route_work_lookahead_guided: u64,
+    pub route_guide_descent_steps: u64,
     pub(crate) issuing_trip: bool,
     /// Searches that found their first leg, by the work it took.
     pub found: [u64; WORK_BUCKETS],
@@ -176,11 +181,12 @@ pub trait PlanningProbe: std::fmt::Debug + Send + Sync {
 /// The rest split a real tick's movement: the parallel proposals, the groups,
 /// and the attack searches that run on the tick thread. The index span
 /// measures presence-bucket relocation, not spatial queries.
-pub const PLANNING_SPANS: [&str; 12] = [
+pub const PLANNING_SPANS: [&str; 13] = [
     "plan_serve",
     "plan_fast",
     "plan_fair",
     "plan_ahead",
+    "ahead_descent",
     "propose",
     "apply_loop",
     "vision_flush",
