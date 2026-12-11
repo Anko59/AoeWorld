@@ -338,24 +338,18 @@ pub(crate) fn commit_with(
     model: Option<&str>,
     trailers: &[String],
 ) -> git::Result<String> {
-    let paths = changed(root)?;
-    if paths.is_empty() {
+    if changed(root)?.is_empty() {
         return Err(format!("{phase}: no change to commit"));
     }
-    let hooks = crate::process::capture_in(
+    make(
         root,
-        "make",
-        &["hooks-check"],
-        &[],
-        std::time::Duration::from_secs(60),
-        &crate::process::Cancellation::default(),
-    );
-    if !matches!(hooks.exit, crate::process::CaptureExit::Success) {
-        return Err(format!(
-            "hooks-check failed; run make hooks-install\n{}",
-            super::runner::tail(&hooks)
-        ));
-    }
+        "hooks-check",
+        60,
+        "hooks-check failed; run make hooks-install",
+    )?;
+    // The agents do not format; the pre-commit hook refuses unformatted code.
+    make(root, "fmt", 600, "make fmt failed")?;
+    let paths = changed(root)?;
     let mut args = vec!["add", "--all", "--"];
     args.extend(paths.iter().map(String::as_str));
     git::git(root, &args)?;
@@ -366,6 +360,21 @@ pub(crate) fn commit_with(
     }
     git::git(root, &["commit", "--cleanup=verbatim", "-m", &message])?;
     git::git(root, &["rev-parse", "HEAD"])
+}
+
+fn make(root: &Path, target: &str, seconds: u64, failure: &str) -> git::Result<()> {
+    let run = crate::process::capture_in(
+        root,
+        "make",
+        &[target],
+        &[],
+        std::time::Duration::from_secs(seconds),
+        &crate::process::Cancellation::default(),
+    );
+    if matches!(run.exit, crate::process::CaptureExit::Success) {
+        return Ok(());
+    }
+    Err(format!("{failure}\n{}", super::runner::tail(&run)))
 }
 
 pub(crate) fn message(task: &str, phase: &str, runtime: &str, model: Option<&str>) -> String {

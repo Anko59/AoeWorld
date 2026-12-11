@@ -25,7 +25,7 @@ fn unrelated_red_failures_are_refused_without_launching_the_implementer() {
         let (_env, mut options) = setup(&root, "happy");
         options.rounds = 1;
         fs::write(root.join(".cache/checks"), "fixture\n").unwrap();
-        fs::write(root.join("Makefile"), "hooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check:\n\t@echo '{\"passed\":false,\"tests\":[\"aoe-x::other$$existing\"],\"failed\":[\"aoe-x::other$$existing\"],\"untouched\":[]}' > .cache/duel/check.json\n\t@exit 1\n").unwrap();
+        fs::write(root.join("Makefile"), "fmt:\n\t@true\nhooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check:\n\t@echo '{\"passed\":false,\"tests\":[\"aoe-x::other$$existing\"],\"failed\":[\"aoe-x::other$$existing\"],\"untouched\":[]}' > .cache/duel/check.json\n\t@exit 1\n").unwrap();
         run(&root, &["add", "Makefile"]);
         run(&root, &["commit", "-qm", "unrelated check"]);
         let before = git::git(&root, &["rev-parse", "HEAD"]).unwrap();
@@ -82,7 +82,7 @@ fn red_matches_integration_binaries_and_unit_module_paths_in_changed_files() {
         )
         .unwrap();
         let escaped_failure = failing.replace('$', "$$");
-        fs::write(root.join("Makefile"), format!("hooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check:\n\t@echo '{{\"passed\":false,\"tests\":[\"{escaped_failure}\"],\"failed\":[\"{escaped_failure}\"],\"untouched\":[]}}' > .cache/duel/check.json\n\t@exit 1\n")).unwrap();
+        fs::write(root.join("Makefile"), format!("fmt:\n\t@true\nhooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check:\n\t@echo '{{\"passed\":false,\"tests\":[\"{escaped_failure}\"],\"failed\":[\"{escaped_failure}\"],\"untouched\":[]}}' > .cache/duel/check.json\n\t@exit 1\n")).unwrap();
         // The production modules declare their test modules, as the driver requires.
         fs::create_dir_all(root.join("crates/x/src/foo")).unwrap();
         fs::write(
@@ -133,7 +133,7 @@ fn test_compile_defect_report_stops_after_one_implementer_and_keeps_tests() {
     let (_env, mut options) = setup(&root, "happy");
     options.rounds = 1;
     fs::write(root.join(".cache/checks"), "fixture\n").unwrap();
-    fs::write(root.join("Makefile"), "hooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check:\n\t@echo '{\"passed\":false,\"build_failed\":true,\"tests\":[],\"failed\":[],\"untouched\":[]}' > .cache/duel/check.json\n\t@echo syntax-error\n\t@exit 1\n").unwrap();
+    fs::write(root.join("Makefile"), "fmt:\n\t@true\nhooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check:\n\t@echo '{\"passed\":false,\"build_failed\":true,\"tests\":[],\"failed\":[],\"untouched\":[]}' > .cache/duel/check.json\n\t@echo syntax-error\n\t@exit 1\n").unwrap();
     run(&root, &["add", "Makefile"]);
     run(&root, &["commit", "-qm", "build check"]);
     let runtime = root.join(".cache/bin/codex");
@@ -307,6 +307,8 @@ fn pre_existing_green_failures_stop_retries_only_when_untouched_and_reproduced()
         options.rounds = 1;
         let make = format!(
             r#"export HARNESS_DUEL_REVISION
+fmt:
+	@true
 hooks-check:
 	@test -x .git/hooks/pre-commit
 duel-check:

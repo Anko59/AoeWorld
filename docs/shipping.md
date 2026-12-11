@@ -355,7 +355,7 @@ turn the check green. The driver commits that implementation with
 `Harness-Phase: implementation`. Commits use the configured Git identity and
 name the runtime/model in a `Co-Authored-By` trailer, with `noreply@anthropic.com`
 for Claude, `noreply@openai.com` for Codex and neutral `noreply@example.com` for pi. Before staging a commit,
-the driver runs `make hooks-check`; failure stops with `run make hooks-install`.
+the driver runs `make hooks-check` (failure stops with `run make hooks-install`) and then `make fmt`, since the agents do not format.
 Each duel commit runs the pre-commit hook (`make pre-commit`, which compiles nothing, so red
 tests naming code not yet written can be committed); both roles use focused checks.
 
