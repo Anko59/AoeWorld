@@ -80,7 +80,7 @@ fn a_plain_move_group_rides_past_an_enemy_army() {
     let at = w.unit(leader).unwrap().position.tile_floor();
     // Seven tiles off the line, well inside the old contact ground.
     bystanders(&mut w, at.x + 20, at.y + 7, 9);
-    let before = refusal(&w, "enemy_plain_move");
+    let before = refusal(&w, "enemy");
     assert!(
         rides(&w),
         "an enemy army beside the path ended a plain move's ride"
@@ -98,7 +98,7 @@ fn a_plain_move_group_rides_past_an_enemy_army() {
         "the group never passed the enemy army"
     );
     assert_eq!(
-        refusal(&w, "enemy_plain_move"),
+        refusal(&w, "enemy"),
         before,
         "a plain move was refused a ride for an enemy"
     );

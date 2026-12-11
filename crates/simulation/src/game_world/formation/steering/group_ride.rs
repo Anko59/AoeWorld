@@ -34,11 +34,9 @@ enum Refusal {
     Building,
     /// Its last placement was refused: it steers for one ride turn.
     Refused,
-    #[allow(dead_code)] // always 0: a plain move is not refused for contact
-    EnemyPlainMove,
 }
 
-const NAMES: [&str; Refusal::EnemyPlainMove as usize + 1] = [
+const NAMES: [&str; Refusal::Refused as usize + 1] = [
     "no_human",
     "probe_still",
     "missing_carrier",
@@ -56,7 +54,6 @@ const NAMES: [&str; Refusal::EnemyPlainMove as usize + 1] = [
     "terrain",
     "building",
     "refused",
-    "enemy_plain_move",
 ];
 pub(crate) type RideRefusals = [u64; NAMES.len()];
 

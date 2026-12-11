@@ -37,7 +37,11 @@ impl GameWorld {
             // ride turn, plus two tiles of margin (a wake, not a refusal).
             let ticks = u128::from(self.config.ticks(super::group_ride::GROUP_RIDE_TICKS));
             let (num, den) = group.pace;
-            let closing = (ticks * u128::from(num) * 3 / u128::from(den.max(1)) / 1024) as i32;
+            // Closing speed: the group's own pace plus an enemy's, taken as up
+            // to twice the group's (cavalry against marching infantry).
+            const CLOSING_PACES: u128 = 3;
+            let closing =
+                (ticks * u128::from(num) * CLOSING_PACES / u128::from(den.max(1)) / 1024) as i32;
             self.group_sight(group) + closing + 2
         } else {
             self.group_sight(group) + CLOSING_TILES

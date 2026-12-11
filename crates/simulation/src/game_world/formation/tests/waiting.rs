@@ -47,11 +47,11 @@ fn a_plain_move_group_in_contact_is_not_refused_a_ride() {
             .find(|(n, _)| *n == name)
             .map_or(0, |(_, n)| n)
     };
-    let before = refusals(&w, "enemy_plain_move");
+    let before = refusals(&w, "enemy");
     w.advance_formations(&mut Vec::new(), &mut Default::default());
     // Task 3 of #1780: contact is a wake, not a ride refusal, for a plain move.
     assert_eq!(
-        refusals(&w, "enemy_plain_move"),
+        refusals(&w, "enemy"),
         before,
         "a plain-move group was refused a ride for contact"
     );
