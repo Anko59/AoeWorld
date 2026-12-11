@@ -113,6 +113,32 @@ pub(crate) fn promotions(text: &str) -> Vec<usize> {
         .collect()
 }
 
+/// One-based inclusive ranges of `#[cfg(test)]` `use` items: an import cannot weaken a test
+/// (a test that loses one stops compiling), so the implementer may merge one into a
+/// production import, split one out, or drop it.
+pub(crate) fn test_imports(text: &str) -> Vec<(usize, usize)> {
+    let lines: Vec<&str> = text.lines().collect();
+    test_regions(text)
+        .into_iter()
+        .filter(|&(start, end)| {
+            let attribute = lines.get(start.wrapping_sub(1)).map(|l| l.replace(' ', ""));
+            let item = lines
+                .get(start..end)
+                .into_iter()
+                .flatten()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty() && !l.starts_with("#[") && !l.starts_with("//"));
+            attribute.as_deref() == Some("#[cfg(test)]")
+                && item.is_some_and(|item| {
+                    let words: Vec<&str> = item.split_whitespace().take(2).collect();
+                    words.first() == Some(&"use")
+                        || (words.first().is_some_and(|w| w.starts_with("pub"))
+                            && words.get(1) == Some(&"use"))
+                })
+        })
+        .collect()
+}
+
 /// Changed non-blank lines of one file in a `-U0` patch, by side.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {

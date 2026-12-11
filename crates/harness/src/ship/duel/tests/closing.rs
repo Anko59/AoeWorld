@@ -339,3 +339,33 @@ fn implementer_may_demote_a_production_item_by_adding_its_cfg_test_line_only() {
         assert_eq!(result.is_ok(), allowed, "{after}: {result:?}");
     }
 }
+
+#[test]
+fn implementer_may_merge_split_or_drop_a_test_only_import() {
+    let original = "#[cfg(test)]\nuse std::collections::BTreeSet;\nuse std::collections::{BTreeMap, VecDeque};\npub fn f() {}\n#[cfg(test)]\nfn helper() -> u8 {\n    1\n}\n";
+    let merged = original.replace(
+        "#[cfg(test)]\nuse std::collections::BTreeSet;\nuse std::collections::{BTreeMap, VecDeque};",
+        "use std::collections::{BTreeMap, BTreeSet, VecDeque};",
+    );
+    for (after, allowed) in [
+        (merged.clone(), true),
+        (
+            original.replace("#[cfg(test)]\nuse std::collections::BTreeSet;\n", ""),
+            true,
+        ),
+        (
+            original.replace("pub fn f", "#[cfg(test)]\nuse std::fmt::Write;\npub fn f"),
+            true,
+        ),
+        (merged.replace("    1\n", "    2\n"), false),
+    ] {
+        let (_temp, root) = fixture("true");
+        write(&root, "crates/x/src/lib.rs", original);
+        run(&root, &["add", "crates/x/src/lib.rs"]);
+        run(&root, &["commit", "-qm", "import fixture"]);
+        let head = git::git(&root, &["rev-parse", "HEAD"]).unwrap();
+        write(&root, "crates/x/src/lib.rs", &after);
+        let result = tree::validate(&root, false, &head, "feature");
+        assert_eq!(result.is_ok(), allowed, "{after}: {result:?}");
+    }
+}
