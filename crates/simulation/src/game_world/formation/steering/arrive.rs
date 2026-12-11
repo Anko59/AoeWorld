@@ -1,0 +1,107 @@
+//! Placing an arrived group on its final slots (split from `group_ride`).
+use super::group_ride::{Refusal, include_tile};
+use super::*;
+
+impl GameWorld {
+    /// Sets each unarrived member on its final slot, arrived and idle. False,
+    /// with nothing moved, when a slot is refused: the group then steers.
+    pub(super) fn place_arrived_group(
+        &mut self,
+        leader: EntityId,
+        changed: &mut Vec<EntityId>,
+    ) -> bool {
+        let Some(group) = self.formations.get(&leader) else {
+            return false;
+        };
+        let anchor = group.anchor.tile_floor();
+        let mut landing = TileRect::from_xywh(anchor.x, anchor.y, 1, 1);
+        let mut moves = Vec::with_capacity(group.members.len());
+        for (at, member) in group.members.iter().enumerate() {
+            if member.arrived {
+                continue;
+            }
+            let Some(&index) = self.lookup.get(&member.id) else {
+                return false;
+            };
+            let kind = self.units[index].state.kind;
+            let mut goal = member.goal;
+            let reason = if self.near_deck(goal) {
+                Some(Refusal::Deck)
+            } else if !self.body_position_clear(kind, goal) {
+                Some(Refusal::Terrain)
+            } else if !self.building_step_clear(goal.tile_floor(), goal.tile_floor()) {
+                Some(Refusal::Building)
+            } else {
+                None
+            };
+            // A final slot in a wood or a building: the member stands beside
+            // it (`landing`), as steering would leave it after a long stall,
+            // or as far towards it as open ground lets it walk.
+            let taken = moves.iter().map(|&(_, _, to)| to);
+            let stands = self.units[index].state.position;
+            match reason {
+                Some(Refusal::Terrain | Refusal::Building) => {
+                    goal = self
+                        .beside_final_slot(kind, goal, group.destination, taken.clone())
+                        .or_else(|| {
+                            let walk = self.partway_landing(kind, (stands, goal), i64::MAX, taken);
+                            walk.map(|(to, _)| to)
+                        })
+                        .unwrap_or(stands);
+                }
+                Some(reason) => {
+                    self.ride_refusals[reason as usize] += 1;
+                    return false;
+                }
+                None => {}
+            }
+            include_tile(&mut landing, self.units[index].state.position.tile_floor());
+            include_tile(&mut landing, goal.tile_floor());
+            moves.push((at, index, goal));
+        }
+        // Never land among enemies at the final slots: steer there and fight.
+        let player = self.units[self.lookup[&leader]].state.player;
+        if let Err(reason) = self.clear_of_contact(group, landing, player) {
+            self.ride_refusals[reason as usize] += 1;
+            return false;
+        }
+        let Some(group) = self.formations.get_mut(&leader) else {
+            return false;
+        };
+        let facing = group.facing;
+        let end = group.path.end();
+        for &(at, _, goal) in &moves {
+            let member = &mut group.members[at];
+            member.arrived = true;
+            member.progress = end;
+            member.target_progress = end;
+            member.target = goal;
+            member.center = goal;
+            member.ideal = goal;
+            member.carry = 0;
+            member.blocked = 0;
+            member.stalled = 0;
+        }
+        for (_, index, goal) in moves {
+            let before = self.units[index].state;
+            let previous_tile = before.position.tile_floor();
+            let stored = &mut self.units[index];
+            stored.state.previous_position = before.position;
+            stored.state.position = goal;
+            stored.state.facing = facing;
+            stored.state.moving = false;
+            stored.state.task = UnitTask::Idle;
+            let after = stored.state;
+            self.track_unit_step(after.id, previous_tile, &after);
+            let bucket = ChunkCoord::from_position(goal);
+            if self.units[index].bucket != bucket {
+                self.move_bucket(index, bucket);
+            }
+            if previous_tile != goal.tile_floor() {
+                self.update_unit_vision(after.id);
+            }
+            changed.push(after.id);
+        }
+        true
+    }
+}

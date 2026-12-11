@@ -51,9 +51,12 @@ pub(crate) enum Pass {
     ChasedRebuild,
     /// `engage_formations`: every active group filtered by its tick modulo.
     EngageFilter,
+    /// A refused attack-move group whose contact area covers the clash box
+    /// and so starts no clash search (`group_ride.rs`).
+    ClashLooksSkipped,
 }
 
-pub const PASS_NAMES: [&str; 16] = [
+pub const PASS_NAMES: [&str; 17] = [
     "collision_opened",
     "collision_closed",
     "remember_visible_buildings",
@@ -70,6 +73,7 @@ pub const PASS_NAMES: [&str; 16] = [
     "detached_scan",
     "chased_rebuild",
     "engage_filter",
+    "clash_looks_skipped",
 ];
 
 /// What one pass has done since the world was made.
@@ -88,6 +92,10 @@ pub(crate) struct Passes {
 }
 
 impl Passes {
+    pub(crate) fn visited(&self, pass: Pass) -> u64 {
+        self.visited[pass as usize].load(Relaxed)
+    }
+
     pub(crate) fn record(&self, pass: Pass, visited: usize) {
         self.calls[pass as usize].fetch_add(1, Relaxed);
         self.visited[pass as usize].fetch_add(visited as u64, Relaxed);

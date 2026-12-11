@@ -14,6 +14,11 @@ impl GameWorld {
         counters.insert("movers_visited".to_owned(), self.movement_visits());
         counters.insert("groups_visited".to_owned(), self.group_visits());
         counters.insert("members_steered".to_owned(), self.members_steered());
+        let skipped = self
+            .passes
+            .visited(crate::game_world::Pass::ClashLooksSkipped);
+        counters.insert("clash_looks_skipped".to_owned(), skipped);
+        counters.insert("clash_searches".to_owned(), self.combat.held.clash_searches);
         let routes = &self.route_metrics;
         counters.insert("route_work_restored".to_owned(), routes.route_work_restored);
         counters.insert("route_work_trip".to_owned(), routes.route_work_trip);

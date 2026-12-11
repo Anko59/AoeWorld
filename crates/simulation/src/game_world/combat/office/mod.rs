@@ -37,7 +37,7 @@ const CONTACT_TILES: i32 = 2;
 const CLASH_TICKS: u64 = 4;
 
 /// Tiles around a group within which an enemy is met (`hold_group_clash`).
-const CLASH_TILES: i32 = 8;
+pub(crate) const CLASH_TILES: i32 = 8;
 
 /// Reference ticks between two rounds of a held battle: one reference second.
 pub(crate) const ROUND_TICKS: u64 = 20;
