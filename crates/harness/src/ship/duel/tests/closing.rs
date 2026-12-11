@@ -406,3 +406,32 @@ fn implementer_may_re_record_compat_pins_of_a_version_it_bumps_only() {
         }
     }
 }
+
+#[test]
+fn implementer_may_move_or_repeat_cfg_test_statements_never_drop_one() {
+    let original = "fn build() {\n    #[cfg(test)]\n    let seen = Mutex::new(Vec::new());\n    one();\n    #[cfg(test)]\n    frame.check(world);\n}\n";
+    let split = "fn build() {\n    pass_a();\n    pass_b();\n}\nfn pass_a() {\n    #[cfg(test)]\n    let seen = Mutex::new(Vec::new());\n    one();\n}\nfn pass_b() {\n    #[cfg(test)]\n    let seen = Mutex::new(Vec::new());\n    #[cfg(test)]\n    frame.check(world);\n}\n";
+    let dropped = original.replace("    #[cfg(test)]\n    frame.check(world);\n", "");
+    for (after, allowed) in [(split.to_owned(), true), (dropped, false)] {
+        let (_temp, root) = fixture("true");
+        write(&root, "crates/x/src/lib.rs", original);
+        run(&root, &["add", "crates/x/src/lib.rs"]);
+        run(&root, &["commit", "-qm", "statement fixture"]);
+        let head = git::git(&root, &["rev-parse", "HEAD"]).unwrap();
+        write(&root, "crates/x/src/lib.rs", &after);
+        write(&root, "crates/x/src/new.rs", "pub fn added() {}\n");
+        let result = tree::validate(&root, false, &head, "feature");
+        assert_eq!(result.is_ok(), allowed, "{after}: {result:?}");
+        if let Err(error) = result {
+            let path = error
+                .split("its diff is in ")
+                .nth(1)
+                .and_then(|rest| rest.split(')').next())
+                .unwrap_or_else(|| panic!("{error}"));
+            let patch = fs::read_to_string(path).unwrap();
+            assert!(patch.contains("-    frame.check(world);"), "{patch}");
+            assert!(patch.contains("+pub fn added() {}"), "{patch}");
+            assert!(!root.join("crates/x/src/new.rs").exists());
+        }
+    }
+}

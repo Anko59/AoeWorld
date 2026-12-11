@@ -132,7 +132,7 @@ fn standalone_test_function_body_is_protected_and_restored() {
                 fs::write(&path, &original).unwrap();
             }
             let error = super::tree::validate(&root, false, &head, "feature").unwrap_err();
-            assert!(error.contains("inline test code (restored)"), "{error}");
+            assert!(error.contains("inline test code (restored"), "{error}");
             assert_eq!(fs::read_to_string(&path).unwrap(), original);
             assert!(git::subject(&root).is_ok());
         }

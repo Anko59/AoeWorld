@@ -61,3 +61,31 @@ fn promotions_are_cfg_test_lines_of_items_that_are_not_modules_or_tests() {
     let text = "#[cfg(test)]\nfn helper() {}\n#[cfg(test)]\nmod tests {}\n#[cfg(test)]\n#[test]\nfn t() {}\n#[cfg(test)]\nimpl A { fn due(&self) {} }\n";
     assert_eq!(inline::promotions(text), vec![1, 8]);
 }
+
+#[test]
+fn cfg_test_statements_and_fields_are_not_test_items() {
+    let text = "struct S {\n    a: u8,\n    #[cfg(test)]\n    seen: Vec<u8>,\n    b: u8,\n}\nfn f() {\n    #[cfg(test)]\n    let seen = Mutex::new(Vec::new());\n    work();\n    #[cfg(test)]\n    frame.assert_matches(world);\n    more();\n}\n#[cfg(test)]\nfn helper() {}\n";
+    assert_eq!(inline::test_regions(text), [(15, 16)]);
+    assert_eq!(
+        inline::test_statements(text),
+        [
+            "#[cfg(test)]seen:Vec<u8>",
+            "#[cfg(test)]letseen=Mutex::new(Vec::new());",
+            "#[cfg(test)]frame.assert_matches(world);",
+        ]
+    );
+}
+
+#[test]
+fn a_cfg_test_statement_spans_its_block_generics_and_closure_only() {
+    let text = "struct S {\n    #[cfg(test)]\n    seen: HashMap<K, V>,\n    b: u8,\n}\nfn f() {\n    #[cfg(test)]\n    if cached.is_some() { used += 1; }\n    let search = find();\n    #[cfg(test)]\n    let add = |a, b| a + b;\n    match x {\n        #[cfg(test)]\n        Some(1) => one(),\n        _ => {}\n    }\n}\n";
+    assert_eq!(
+        inline::test_statements(text),
+        [
+            "#[cfg(test)]seen:HashMap<K,V>",
+            "#[cfg(test)]ifcached.is_some(){used+=1;}",
+            "#[cfg(test)]letadd=|a,b|a+b;",
+            "#[cfg(test)]Some(1)=>one(),",
+        ]
+    );
+}
