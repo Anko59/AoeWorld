@@ -50,9 +50,25 @@ pub(super) struct FanoutProbe {
     /// and the numbering of frames.
     last_frame: std::sync::Mutex<Option<std::sync::Arc<super::frame::UnitFrame>>>,
     generations: AtomicU64,
+    /// The sessions pass runs as three passes, one per kind of session.
+    split_kinds: std::sync::atomic::AtomicBool,
+}
+
+impl GameplayService {
+    /// Builds the sessions as sequential passes (Rust seats, humans, ordinary
+    /// AIs), each timed; off by default, for the game score's reading.
+    pub fn set_split_fanout_kinds(&self, split: bool) {
+        self.fanout_probe
+            .split_kinds
+            .store(split, Ordering::Relaxed);
+    }
 }
 
 impl FanoutProbe {
+    pub(super) fn split_kinds(&self) -> bool {
+        self.split_kinds.load(Ordering::Relaxed)
+    }
+
     /// Records the phases in order: per-viewer state, the shared unit frame,
     /// the per-session views, and delivery under the session lock.
     pub(super) fn record(&self, phases: [Duration; 4]) {

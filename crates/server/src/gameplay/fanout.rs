@@ -75,8 +75,13 @@ pub(super) struct Built {
     pub frame: Arc<UnitFrame>,
     pub viewers: BTreeMap<PlayerId, ViewerState>,
     pub sessions: Vec<SessionBuild>,
-    /// Time spent on viewers and the frame (side by side), then the sessions.
-    pub phases: [std::time::Duration; 3],
+    /// Wall stages: viewers, frame and nearby (the join's branches), then the
+    /// sessions pass, then the seats' observations.
+    pub phases: [std::time::Duration; 5],
+    /// The sessions pass as Rust seats, humans, ordinary AIs: the sessions
+    /// built of each kind, and (in a split run only) the time of each pass.
+    pub kind_counts: [usize; 3],
+    pub kind_phases: [std::time::Duration; 3],
 }
 
 fn viewer_states(
@@ -316,12 +321,26 @@ pub(super) fn build(
     changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
     (previous, generation): (Option<Arc<UnitFrame>>, u64),
 ) -> Option<Built> {
+    build_passes(world, slots, views, changes, (previous, generation), false)
+}
+
+/// `build`, with the sessions pass optionally run as three sequential passes
+/// (Rust seats, humans, ordinary AIs), each timed. The sessions come out in
+/// view order either way.
+pub(super) fn build_passes(
+    world: &GameWorld,
+    slots: &[super::Slot],
+    views: &[View],
+    changes: &BTreeMap<PlayerId, BTreeSet<EntityId>>,
+    (previous, generation): (Option<Arc<UnitFrame>>, u64),
+    split: bool,
+) -> Option<Built> {
     let started = std::time::Instant::now();
     let threads = rayon::current_num_threads().min(8);
     let previous = previous.and_then(|frame| Arc::try_unwrap(frame).ok());
     // Viewer states, the unit frame and the wildlife buckets each only read
     // the world, so they are built side by side.
-    let ((viewers, viewers_took), ((frame, frame_took), nearby)) = rayon::join(
+    let ((viewers, viewers_took), ((frame, frame_took), (nearby, nearby_took))) = rayon::join(
         || {
             let started = std::time::Instant::now();
             (viewer_states(world, views, changes), started.elapsed())
@@ -333,7 +352,10 @@ pub(super) fn build(
                     let frame = UnitFrame::build(world, threads, generation, previous);
                     (frame, started.elapsed())
                 },
-                || Nearby::new(world),
+                || {
+                    let started = std::time::Instant::now();
+                    (Nearby::new(world), started.elapsed())
+                },
             )
         },
     );
@@ -370,28 +392,56 @@ pub(super) fn build(
     };
     // Sessions differ widely in cost (a crowded camera against an idle AI),
     // so they are stolen a few at a time rather than split into fixed parts.
-    let sessions = if threads <= 1 || views.len() < 2 * SESSIONS_PER_TASK {
-        let mut scratch = scratch();
-        views
-            .iter()
-            .filter_map(|view| one(&mut scratch, view))
-            .collect()
-    } else {
-        views
-            .par_iter()
-            .with_min_len(SESSIONS_PER_TASK)
-            .map_init(scratch, |scratch, view| {
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(scratch, view)))
-                    .ok()
-                    .flatten()
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .flatten()
-            .collect()
+    let pass = |part: &[(usize, &View)]| -> Vec<(usize, SessionBuild)> {
+        if threads <= 1 || part.len() < 2 * SESSIONS_PER_TASK {
+            let mut scratch = scratch();
+            part.iter()
+                .filter_map(|&(at, view)| one(&mut scratch, view).map(|built| (at, built)))
+                .collect()
+        } else {
+            part.par_iter()
+                .with_min_len(SESSIONS_PER_TASK)
+                .map_init(&scratch, |scratch, &(at, view)| {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| one(scratch, view)))
+                        .ok()
+                        .flatten()
+                        .map(|built| (at, built))
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .flatten()
+                .collect()
+        }
     };
+    let mut kinds: [Vec<(usize, &View)>; 3] = Default::default();
+    for (at, view) in views.iter().enumerate() {
+        let kind = if view.watch_towns {
+            0
+        } else if view.ai {
+            2
+        } else {
+            1
+        };
+        kinds[kind].push((at, view));
+    }
+    let kind_counts = kinds.each_ref().map(Vec::len);
+    let mut kind_phases = [std::time::Duration::ZERO; 3];
+    let sessions: Vec<(usize, SessionBuild)> = if split {
+        let mut sessions = Vec::new();
+        for (part, took) in kinds.iter().zip(&mut kind_phases) {
+            let started = std::time::Instant::now();
+            sessions.extend(pass(part));
+            *took = started.elapsed();
+        }
+        sessions.sort_by_key(|(at, _)| *at);
+        sessions
+    } else {
+        let all: Vec<(usize, &View)> = views.iter().enumerate().collect();
+        pass(&all)
+    };
+    let sessions = sessions.into_iter().map(|(_, built)| built).collect();
     let done = started.elapsed();
-    Some(Built {
+    let built = Built {
         #[cfg(test)]
         workers: workers.into_inner().unwrap(),
         tick: world.tick(),
@@ -399,8 +449,22 @@ pub(super) fn build(
         frame: Arc::new(frame),
         viewers,
         sessions,
-        phases: [viewers_took, frame_took, done - frame_done],
-    })
+        phases: [
+            viewers_took,
+            frame_took,
+            nearby_took,
+            done - frame_done,
+            std::time::Duration::ZERO,
+        ],
+        kind_counts,
+        kind_phases,
+    };
+    tracing::trace!(
+        slowest = built.slowest_join_branch(),
+        kinds = ?built.kind_counts,
+        "fan-out join"
+    );
+    Some(built)
 }
 
 #[path = "fanout/defence.rs"]
@@ -410,6 +474,8 @@ pub(super) mod defence;
 mod nearby;
 #[path = "fanout/observation.rs"]
 pub(super) mod observation;
+#[path = "fanout/stages.rs"]
+mod stages;
 #[path = "fanout/subscription.rs"]
 pub(super) mod subscription;
 #[path = "fanout/tests.rs"]
