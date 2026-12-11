@@ -54,9 +54,25 @@ pub(crate) enum Pass {
     /// A refused attack-move group whose contact area covers the clash box
     /// and so starts no clash search (`group_ride.rs`).
     ClashLooksSkipped,
+    /// A riding group's carrier that steps while its group dozes as a rider.
+    CarrierStepsRiding,
+    /// A group's carrier that steps while its group steers or walks.
+    CarrierStepsOther,
+    /// A lone mover that steps, seen by a person or fighting.
+    LoneStepsSeen,
+    /// A lone mover that steps, unseen.
+    LoneStepsUnseen,
+    /// Movers the movement phase visited that parked instead of stepping.
+    ParkVisits,
+    /// A lone mover visited while it rides its legs (`advance_ride`).
+    LoneRideVisits,
+    /// A plain-move riding group placed on its slots on its turn.
+    RiderGroupsPlacedPlain,
+    /// An attack-move riding group placed on its slots on its turn.
+    RiderGroupsPlacedAttack,
 }
 
-pub const PASS_NAMES: [&str; 17] = [
+pub const PASS_NAMES: [&str; 25] = [
     "collision_opened",
     "collision_closed",
     "remember_visible_buildings",
@@ -74,6 +90,14 @@ pub const PASS_NAMES: [&str; 17] = [
     "chased_rebuild",
     "engage_filter",
     "clash_looks_skipped",
+    "carrier_steps_riding",
+    "carrier_steps_other",
+    "lone_steps_seen",
+    "lone_steps_unseen",
+    "park_visits",
+    "lone_ride_visits",
+    "rider_groups_placed_plain",
+    "rider_groups_placed_attack",
 ];
 
 /// What one pass has done since the world was made.

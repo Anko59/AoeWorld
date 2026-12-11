@@ -3,6 +3,18 @@
 use crate::GameWorld;
 use std::collections::BTreeMap;
 
+/// The mover and ride passes exposed as `pass_<name>` (`route_scheduler/passes.rs`).
+const MOVER_PASSES: [&str; 8] = [
+    "carrier_steps_riding",
+    "carrier_steps_other",
+    "lone_steps_seen",
+    "lone_steps_unseen",
+    "park_visits",
+    "lone_ride_visits",
+    "rider_groups_placed_plain",
+    "rider_groups_placed_attack",
+];
+
 impl GameWorld {
     /// Cumulative engine counters since this world was made or loaded.
     pub fn counters(&self) -> BTreeMap<String, u64> {
@@ -38,6 +50,13 @@ impl GameWorld {
 
         for (reason, count) in self.group_ride_refusals() {
             counters.insert(format!("ride_refused_{reason}"), count);
+        }
+
+        let passes = self.pass_counts();
+        for name in MOVER_PASSES {
+            if let Some((_, count)) = passes.iter().find(|(pass, _)| *pass == name) {
+                counters.insert(format!("pass_{name}"), count.visited);
+            }
         }
 
         counters

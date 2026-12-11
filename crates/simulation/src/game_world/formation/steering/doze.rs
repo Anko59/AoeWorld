@@ -54,6 +54,16 @@ impl GameWorld {
     pub(super) fn doze_riders(&mut self, riding: &[EntityId]) {
         let turn = self.config.ticks(group_ride::GROUP_RIDE_TICKS).max(1);
         for &leader in riding {
+            // Placed this tick: a rider on its due turn (`place_riding_groups`).
+            if (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn) {
+                let attack = self.formations.get(&leader).is_some_and(|g| g.attack_move);
+                let pass = if attack {
+                    crate::game_world::Pass::RiderGroupsPlacedAttack
+                } else {
+                    crate::game_world::Pass::RiderGroupsPlacedPlain
+                };
+                self.passes.record(pass, 1);
+            }
             let wake = self.next_turn(leader, turn);
             self.doze_group(leader, wake, self.tick.0, false, true);
         }

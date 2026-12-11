@@ -55,9 +55,18 @@ impl GameWorld {
             // Parked groups leave the active map before any group or member
             // movement work. Riders are placed only on their due turn, and
             // doze until the next; so do the groups that sit out (`doze.rs`).
-            let mut riding = self.groups_that_ride(changed);
-            self.place_riding_groups(&mut riding, changed);
-            self.doze_riders(&riding);
+            let mut riding = {
+                let _span = self.ride_span("ride_verdicts");
+                self.groups_that_ride(changed)
+            };
+            {
+                let _span = self.ride_span("ride_place");
+                self.place_riding_groups(&mut riding, changed);
+            }
+            {
+                let _span = self.ride_span("ride_doze");
+                self.doze_riders(&riding);
+            }
             let (resting, steering) = self.groups_that_sit_out();
             self.doze_resting(&resting);
             if self.formations.active.is_empty() {

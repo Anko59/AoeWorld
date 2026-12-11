@@ -192,6 +192,13 @@ impl Formations {
         self.inactive.get(id).and_then(|g| g.doze)
     }
 
+    /// Whether the group `id` dozes as a rider: a doze with a watch.
+    pub(in crate::game_world::formation) fn dozing_ride(&self, id: &EntityId) -> bool {
+        self.inactive
+            .get(id)
+            .is_some_and(|g| g.doze.is_some() && g.watch.is_some())
+    }
+
     fn subscribe(&mut self, id: EntityId, watch: Option<Watch>, doze: Option<Doze>) -> bool {
         let Some(group) = self.active.remove(&id) else {
             return false;

@@ -45,7 +45,9 @@ impl GameWorld {
             .record(crate::game_world::Pass::MoversVisited, movers.len());
         self.active_movers.clear();
         self.clear_formation_route_wakes();
+        let visited = movers.len();
         self.park_unseen_movers(&mut movers, &mut changed);
+        self.count_movers_stepped(&movers, visited);
         let mut parked = holding;
         let mover_count = movers.len();
         let start = if mover_count == 0 {
