@@ -472,7 +472,8 @@ same tests-first order by hand. This is local evidence, not a sealed CI proof.
 A change that edits game code (`game_prefixes` of `gates/lanes.json`, outside harness paths,
 manifests and Markdown), whatever its lane, ships for a Bug, or for an issue `make duel` accepts
 with its `Harness-Phase: tests` and `Harness-Phase: implementation` commits (`test-trim` is
-noted). No waiver, and an unreadable issue tree refuses rather than skips.
+noted), or for an open Story or Task labelled `free-lane` by the owner (no duel, no plan hold;
+review, CI and issue-before-code stay). No other waiver; an unreadable tree refuses.
 
 See [delivery timeline](timeline.md) for `make timeline`, stage journals and historical limits.
 
