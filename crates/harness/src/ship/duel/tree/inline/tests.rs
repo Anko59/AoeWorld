@@ -61,3 +61,17 @@ fn promotions_are_cfg_test_lines_of_items_that_are_not_modules_or_tests() {
     let text = "#[cfg(test)]\nfn helper() {}\n#[cfg(test)]\nmod tests {}\n#[cfg(test)]\n#[test]\nfn t() {}\n#[cfg(test)]\nimpl A { fn due(&self) {} }\n";
     assert_eq!(inline::promotions(text), vec![1, 8]);
 }
+
+#[test]
+fn cfg_test_statements_and_fields_are_not_test_items() {
+    let text = "struct S {\n    a: u8,\n    #[cfg(test)]\n    seen: Vec<u8>,\n    b: u8,\n}\nfn f() {\n    #[cfg(test)]\n    let seen = Mutex::new(Vec::new());\n    work();\n    #[cfg(test)]\n    frame.assert_matches(world);\n    more();\n}\n#[cfg(test)]\nfn helper() {}\n";
+    assert_eq!(inline::test_regions(text), [(15, 16)]);
+    assert_eq!(
+        inline::test_statements(text),
+        [
+            "#[cfg(test)]seen:Vec<u8>",
+            "#[cfg(test)]letseen=Mutex::new(Vec::new())",
+            "#[cfg(test)]frame.assert_matches(world)",
+        ]
+    );
+}

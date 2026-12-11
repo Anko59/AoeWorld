@@ -125,7 +125,9 @@ fn validate_from(
         if keep {
             Ok("kept")
         } else {
-            restore(root, head).map(|()| "restored")
+            keep_rejected(root, head)?;
+            restore(root, head)
+                .map(|()| "restored; `git rev-parse --git-path duel-rejected.patch` holds the diff")
         }
     };
     if git::git(root, &["rev-parse", "HEAD"])? != head || git::branch(root)? != branch {
@@ -329,6 +331,15 @@ fn validate_inline(root: &Path, head: &str, paths: &[String]) -> git::Result<()>
             if touches(&old, &before) || touches(&new, after) {
                 return Err(path.clone());
             }
+            let kept = inline::test_statements(after);
+            if let Some(lost) = inline::test_statements(&before)
+                .into_iter()
+                .find(|statement| !kept.contains(statement))
+            {
+                return Err(format!(
+                    "{path}: a #[cfg(test)] statement or field was dropped or changed: {lost}"
+                ));
+            }
         }
     }
     Ok(())
@@ -353,6 +364,20 @@ pub(crate) fn pending_tests(root: &Path) -> git::Result<bool> {
             .trim()
             .is_empty(),
     )
+}
+
+/// Save the working tree's whole diff against `head`, new files included, before a rejected
+/// change is restored, so the main session can read it and apply it by hand. It goes in the
+/// Git directory (`git rev-parse --git-path duel-rejected.patch`), never the working tree,
+/// so it is not itself a change.
+pub(crate) fn keep_rejected(root: &Path, head: &str) -> git::Result<()> {
+    git::git(root, &["add", "-A"])?;
+    let patch = git::git_raw(root, &["diff", "--cached", "--binary", head])?;
+    let path = root.join(git::git(
+        root,
+        &["rev-parse", "--git-path", "duel-rejected.patch"],
+    )?);
+    std::fs::write(&path, patch).map_err(|e| e.to_string())
 }
 
 pub(crate) fn restore(root: &Path, head: &str) -> git::Result<()> {

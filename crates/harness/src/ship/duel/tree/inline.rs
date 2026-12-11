@@ -20,7 +20,15 @@ fn mentions_test(tokens: TokenStream) -> bool {
     syn::parse2(tokens).is_ok_and(positive)
 }
 
-fn regions(tokens: TokenStream, cfg: bool, found: &mut Vec<(usize, usize)>) {
+/// What [`regions`] finds: whole items, and the text of `#[cfg(test)]` statements, fields and
+/// match arms (not items), which belong to the production code around them.
+#[derive(Default)]
+struct Found {
+    items: Vec<(usize, usize)>,
+    statements: Vec<String>,
+}
+
+fn regions(tokens: TokenStream, cfg: bool, found: &mut Found) {
     let tokens: Vec<_> = tokens.into_iter().collect();
     for (i, token) in tokens.iter().enumerate() {
         if let TokenTree::Group(group) = token {
@@ -55,30 +63,53 @@ fn regions(tokens: TokenStream, cfg: bool, found: &mut Vec<(usize, usize)>) {
                 let _: TokenStream = input.parse()?;
                 Ok(item)
             };
-            let end = parser
-                .parse2(rest)
-                .map(|item| item.span().end().line)
-                .unwrap_or_else(|_| {
-                    tokens
-                        .last()
-                        .map_or(token.span().end().line, |last| last.span().end().line)
-                });
-            found.push((tokens[start].span().start().line, end));
+            let end = match parser.parse2(rest) {
+                Ok(item) => item.span().end().line,
+                Err(_) if cfg => {
+                    let text: String = tokens[start..]
+                        .iter()
+                        .take_while(|t| !matches!(t, TokenTree::Punct(p) if matches!(p.as_char(), ';' | ',')))
+                        .map(ToString::to_string)
+                        .collect::<String>()
+                        .split_whitespace()
+                        .collect();
+                    found.statements.push(text);
+                    continue;
+                }
+                Err(_) => tokens
+                    .last()
+                    .map_or(token.span().end().line, |last| last.span().end().line),
+            };
+            found.items.push((tokens[start].span().start().line, end));
         }
     }
 }
 
-fn source_regions(text: &str, cfg: bool) -> Vec<(usize, usize)> {
-    let mut found = Vec::new();
+fn found(text: &str, cfg: bool) -> Found {
+    let mut found = Found::default();
     if let Ok(tokens) = text.parse::<TokenStream>() {
         regions(tokens, cfg, &mut found);
     }
     found
 }
 
-/// One-based inclusive ranges under a `cfg` mentioning `test` outside `not(...)`.
+fn source_regions(text: &str, cfg: bool) -> Vec<(usize, usize)> {
+    found(text, cfg).items
+}
+
+/// One-based inclusive ranges of items under a `cfg` mentioning `test` outside `not(...)`.
+/// A `#[cfg(test)]` statement, field or match arm is not one: it is part of the production
+/// code around it, which the implementer may restructure (see [`test_statements`]).
 pub(crate) fn test_regions(text: &str) -> Vec<(usize, usize)> {
     source_regions(text, true)
+}
+
+/// The `#[cfg(test)]` statements, fields and match arms of `text`, whitespace removed: the
+/// implementer may move or repeat them while restructuring production code, never drop or
+/// change one, because an oracle such as `#[cfg(test)] frame.assert_matches_world(..)` is a
+/// check.
+pub(crate) fn test_statements(text: &str) -> Vec<String> {
+    found(text, true).statements
 }
 
 /// One-based inclusive ranges of whole `#[test]`-style items, including qualified paths.
