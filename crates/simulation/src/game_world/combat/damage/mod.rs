@@ -226,6 +226,8 @@ impl GameWorld {
             tick: Tick(self.tick.0),
         };
         self.combat.stats.hits += 1;
+        // A hit is contact: a dozing rider that is hit wakes next tick.
+        self.wake_formation_of(target);
         if let Some(&victim_index) = self.lookup.get(&target) {
             let victim = &self.units[victim_index].state;
             let allied = self.allied_seats(attacker_player, victim.player);

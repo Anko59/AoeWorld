@@ -24,7 +24,7 @@ fn ride_refusal_counts_the_carrier_waiting_for_a_route() {
 }
 
 #[test]
-fn enemy_plain_move_counts_a_plain_move_group_refused_for_contact() {
+fn a_plain_move_group_in_contact_is_not_refused_a_ride() {
     let mut w = GameWorld::new(WorldConfig::new(256, 256, aoe_core::Seed(1)).unwrap()).unwrap();
     let at = |x, y| WorldPosition::from_tile_center(aoe_core::TileCoord::new(x, y)).unwrap();
     let ids = [70, 71, 72, 73].map(|x| w.spawn_militia(PlayerId(0), at(x, 70)).unwrap());
@@ -42,17 +42,15 @@ fn enemy_plain_move_counts_a_plain_move_group_refused_for_contact() {
     w.units[w.lookup[&leader]].state.planning = false;
     // An enemy inside the group's contact ground, ahead of its members.
     w.spawn_militia(PlayerId(2), at(85, 70)).unwrap();
-    let refusals = |w: &GameWorld, name: &str| {
-        w.group_ride_refusals()
-            .find(|(n, _)| *n == name)
-            .map_or(0, |(_, n)| n)
-    };
-    let before = refusals(&w, "enemy_plain_move");
+    let all = |w: &GameWorld| w.group_ride_refusals().map(|(_, n)| n).sum::<u64>();
+    let before = all(&w);
     w.advance_formations(&mut Vec::new(), &mut Default::default());
+    // Task 3 of #1780: contact is a wake, not a ride refusal, for a plain
+    // move. The old rule counted this group under `enemy_plain_move`.
     assert_eq!(
-        refusals(&w, "enemy_plain_move"),
-        before + 1,
-        "a plain-move group refused a ride for contact counts once"
+        all(&w),
+        before,
+        "a plain-move group was refused a ride for contact"
     );
 }
 

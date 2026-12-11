@@ -144,7 +144,16 @@ impl GameWorld {
         let leaders = self
             .formations
             .watched_in(chunk)
-            .filter_map(|(owner, id)| self.is_enemy(owner, arrival).then_some(id))
+            // A plain move reads no enemy (Task 3 of #1780): only attack moves
+            // wake on an arrival.
+            .filter_map(|(owner, id)| {
+                (self.is_enemy(owner, arrival)
+                    && self
+                        .formations
+                        .get(&id)
+                        .is_none_or(|group| group.attack_move))
+                .then_some(id)
+            })
             .collect::<Vec<_>>();
         for leader in leaders {
             self.wake_parked_formation(leader);
