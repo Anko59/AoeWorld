@@ -157,6 +157,65 @@ async fn recorded_applied_commands_reproduce_every_tick_without_sessions() {
 }
 
 #[tokio::test]
+async fn replay_prepares_group_moves_and_applies_them_around_a_delete_in_order() {
+    use aoe_core::{Formation, PlayerId, TileCoord};
+    use aoe_simulation::UnitKind;
+
+    let service = GameplayService::new(Seed(41));
+    let player = PlayerId(0);
+    let at = |x| WorldPosition::from_tile_center(TileCoord::new(x, 20)).unwrap();
+    let (tick, ids) = {
+        let mut world = service.world.write().await;
+        let ids = (20..22)
+            .map(|x| world.spawn_kind(player, UnitKind::Militia, at(x)).unwrap())
+            .collect::<Vec<_>>();
+        (world.tick().0, ids)
+    };
+    let march = super::PendingAction::Formation {
+        unit_ids: ids.clone(),
+        formation: Formation::Line,
+        destination: Some(at(60)),
+        queued: false,
+        attack_move: false,
+    };
+    let tick = super::RecordedTick {
+        tick,
+        commands: [
+            march.clone(),
+            super::PendingAction::Delete { entity_ids: ids },
+            march,
+        ]
+        .into_iter()
+        .map(|action| super::RecordedCommand { player, action })
+        .collect(),
+        views: Vec::new(),
+        hash: [0; 32],
+    };
+    let mut timing = None;
+    service
+        .replay_step_using(&tick, &mut |t| timing = Some(t), || {
+            Ok(super::timing::Probe::fixture())
+        })
+        .await
+        .unwrap();
+    let timing = timing.unwrap();
+    assert_eq!(timing.commands["player:Formation:Accepted"].0, 1);
+    assert_eq!(timing.commands["player:Delete:Accepted"].0, 1);
+    assert_eq!(timing.refused.len(), 1);
+    assert_eq!(
+        timing.refused[0].2,
+        "player:Formation:RejectedUnknownEntity"
+    );
+    assert!(
+        timing
+            .phases_instructions
+            .get("order_prepare")
+            .is_some_and(|&instructions| instructions > 0),
+        "group move preparation should be measured before serial application"
+    );
+}
+
+#[tokio::test]
 async fn incomplete_recording_and_overwrite_are_rejected() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("commands.jsonl");

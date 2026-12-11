@@ -83,11 +83,29 @@ struct State {
 }
 #[derive(Clone, Debug)]
 pub(super) struct Probe(Arc<State>);
+
+pub(super) struct ParallelMeter;
+
+impl ParallelMeter {
+    pub(super) fn install(probe: Arc<Probe>) -> Self {
+        aoe_simulation::parallel_meter::install(move || probe.read().unwrap_or(0));
+        let _ = aoe_simulation::parallel_meter::drain();
+        Self
+    }
+}
+
+impl Drop for ParallelMeter {
+    fn drop(&mut self) {
+        aoe_simulation::parallel_meter::uninstall();
+    }
+}
+
 fn names() -> impl Iterator<Item = &'static str> {
     crate::gameplay_match::TickProbe::phase_names()
         .iter()
         .copied()
         .chain(aoe_simulation::ISSUER_SPANS)
+        .chain(["order_prepare"])
         .chain(aoe_simulation::STEWARD_SPANS)
         .chain(aoe_simulation::COMBAT_SPANS)
 }

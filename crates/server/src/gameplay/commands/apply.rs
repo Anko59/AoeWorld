@@ -36,6 +36,16 @@ pub(in crate::gameplay) fn apply(
     player: aoe_core::PlayerId,
     action: PendingAction,
 ) -> CommandResult {
+    apply_prepared(world, player, action, None)
+}
+
+/// `apply`, with the read-only half of a group move already decided.
+pub(in crate::gameplay) fn apply_prepared(
+    world: &mut aoe_simulation::GameWorld,
+    player: aoe_core::PlayerId,
+    action: PendingAction,
+    prepared: Option<aoe_simulation::PreparedFormationMove>,
+) -> CommandResult {
     if world.relic_winner().is_some() {
         return CommandResult::RejectedInvalidTarget;
     }
@@ -158,13 +168,14 @@ pub(in crate::gameplay) fn apply(
             queued,
             attack_move,
         } => match destination {
-            Some(destination) => world.issue_player_formation_move(
+            Some(destination) => world.issue_prepared_formation_move(
                 player,
                 &unit_ids,
                 formation,
                 destination,
                 queued,
                 attack_move,
+                prepared,
             ),
             None => world.issue_formation(player, &unit_ids, formation),
         },

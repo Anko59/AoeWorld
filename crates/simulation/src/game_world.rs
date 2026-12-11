@@ -80,7 +80,7 @@ pub use economy::{
 };
 pub use facing::Facing;
 pub(crate) use facing::facing_for;
-pub use formation::GroupProbe;
+pub use formation::{FormationMoveRequest, GroupProbe, PreparedFormationMove};
 pub use research::*;
 pub use resources::PreparedResourceDepletion;
 pub use route_scheduler::{

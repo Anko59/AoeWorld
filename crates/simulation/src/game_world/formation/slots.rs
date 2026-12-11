@@ -135,7 +135,24 @@ impl GameWorld {
             })
     }
 
+    /// Each member's place along the group's path, from where it stands.
+    /// `start_offset.y` is its distance along the heading from the anchor.
+    pub(super) fn project_members(&self, group: &mut Group) {
+        for member in &mut group.members {
+            let position = self.units[self.lookup[&member.id]].state.position;
+            let along = i64::from(member.start_offset.y);
+            member.cursor = group.path.cursor_at(group.progress + along);
+            member.progress = group.path.project(position, &mut member.cursor);
+            member.detour_progress = member.progress;
+        }
+    }
+
     pub(super) fn assign_group_slots(&self, group: &mut Group) {
+        self.layout_group_slots(group);
+        self.project_members(group);
+    }
+
+    pub(super) fn layout_group_slots(&self, group: &mut Group) {
         group.long_files = false;
         let count = group.members.len();
         let mut slots = layout::slots(group.form, count)
@@ -323,9 +340,6 @@ impl GameWorld {
                     / span) as i32,
                 along as i32,
             );
-            member.cursor = group.path.cursor_at(group.progress + along);
-            member.progress = group.path.project(position, &mut member.cursor);
-            member.detour_progress = member.progress;
             member.carry = 0;
             member.arrived = false;
             member.detached = false;
