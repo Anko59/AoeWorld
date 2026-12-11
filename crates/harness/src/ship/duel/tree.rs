@@ -121,13 +121,16 @@ fn validate_from(
     trim_base: Option<&str>,
     replaced: &BTreeSet<String>,
 ) -> git::Result<Vec<String>> {
-    let discard = |root: &Path, head: &str| -> git::Result<&'static str> {
+    let discard = |root: &Path, head: &str| -> git::Result<String> {
         if keep {
-            Ok("kept")
+            Ok("kept".to_owned())
         } else {
-            keep_rejected(root, head)?;
-            restore(root, head)
-                .map(|()| "restored; `git rev-parse --git-path duel-rejected.patch` holds the diff")
+            // Best effort: a patch that cannot be saved must not stop the restore.
+            let saved = keep_rejected(root, head).map_or_else(
+                |e| format!("; its diff could not be saved: {e}"),
+                |path| format!("; its diff is in {path}"),
+            );
+            restore(root, head).map(|()| format!("restored{saved}"))
         }
     };
     if git::git(root, &["rev-parse", "HEAD"])? != head || git::branch(root)? != branch {
@@ -368,16 +371,18 @@ pub(crate) fn pending_tests(root: &Path) -> git::Result<bool> {
 
 /// Save the working tree's whole diff against `head`, new files included, before a rejected
 /// change is restored, so the main session can read it and apply it by hand. It goes in the
-/// Git directory (`git rev-parse --git-path duel-rejected.patch`), never the working tree,
-/// so it is not itself a change.
-pub(crate) fn keep_rejected(root: &Path, head: &str) -> git::Result<()> {
+/// Git directory, never the working tree (so it is not itself a change), one file per
+/// rejection: `duel-rejected-<unix nanoseconds>.patch`. Returns its path.
+pub(crate) fn keep_rejected(root: &Path, head: &str) -> git::Result<String> {
     git::git(root, &["add", "-A"])?;
     let patch = git::git_raw(root, &["diff", "--cached", "--binary", head])?;
-    let path = root.join(git::git(
-        root,
-        &["rev-parse", "--git-path", "duel-rejected.patch"],
-    )?);
-    std::fs::write(&path, patch).map_err(|e| e.to_string())
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let name = format!("duel-rejected-{seconds}.patch");
+    let path = root.join(git::git(root, &["rev-parse", "--git-path", &name])?);
+    std::fs::write(&path, patch).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
 }
 
 pub(crate) fn restore(root: &Path, head: &str) -> git::Result<()> {

@@ -422,10 +422,13 @@ fn implementer_may_move_or_repeat_cfg_test_statements_never_drop_one() {
         write(&root, "crates/x/src/new.rs", "pub fn added() {}\n");
         let result = tree::validate(&root, false, &head, "feature");
         assert_eq!(result.is_ok(), allowed, "{after}: {result:?}");
-        if !allowed {
-            let path =
-                git::git(&root, &["rev-parse", "--git-path", "duel-rejected.patch"]).unwrap();
-            let patch = fs::read_to_string(root.join(path)).unwrap();
+        if let Err(error) = result {
+            let path = error
+                .split("its diff is in ")
+                .nth(1)
+                .and_then(|rest| rest.split(')').next())
+                .unwrap_or_else(|| panic!("{error}"));
+            let patch = fs::read_to_string(path).unwrap();
             assert!(patch.contains("-    frame.check(world);"), "{patch}");
             assert!(patch.contains("+pub fn added() {}"), "{patch}");
             assert!(!root.join("crates/x/src/new.rs").exists());

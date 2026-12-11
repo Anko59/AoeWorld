@@ -70,8 +70,22 @@ fn cfg_test_statements_and_fields_are_not_test_items() {
         inline::test_statements(text),
         [
             "#[cfg(test)]seen:Vec<u8>",
-            "#[cfg(test)]letseen=Mutex::new(Vec::new())",
-            "#[cfg(test)]frame.assert_matches(world)",
+            "#[cfg(test)]letseen=Mutex::new(Vec::new());",
+            "#[cfg(test)]frame.assert_matches(world);",
+        ]
+    );
+}
+
+#[test]
+fn a_cfg_test_statement_spans_its_block_generics_and_closure_only() {
+    let text = "struct S {\n    #[cfg(test)]\n    seen: HashMap<K, V>,\n    b: u8,\n}\nfn f() {\n    #[cfg(test)]\n    if cached.is_some() { used += 1; }\n    let search = find();\n    #[cfg(test)]\n    let add = |a, b| a + b;\n    match x {\n        #[cfg(test)]\n        Some(1) => one(),\n        _ => {}\n    }\n}\n";
+    assert_eq!(
+        inline::test_statements(text),
+        [
+            "#[cfg(test)]seen:HashMap<K,V>",
+            "#[cfg(test)]ifcached.is_some(){used+=1;}",
+            "#[cfg(test)]letadd=|a,b|a+b;",
+            "#[cfg(test)]Some(1)=>one(),",
         ]
     );
 }

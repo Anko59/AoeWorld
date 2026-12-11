@@ -66,9 +66,8 @@ fn regions(tokens: TokenStream, cfg: bool, found: &mut Found) {
             let end = match parser.parse2(rest) {
                 Ok(item) => item.span().end().line,
                 Err(_) if cfg => {
-                    let text: String = tokens[start..]
+                    let text: String = tokens[start..start + statement_len(&tokens[start..])]
                         .iter()
-                        .take_while(|t| !matches!(t, TokenTree::Punct(p) if matches!(p.as_char(), ';' | ',')))
                         .map(ToString::to_string)
                         .collect::<String>()
                         .split_whitespace()
@@ -83,6 +82,41 @@ fn regions(tokens: TokenStream, cfg: bool, found: &mut Found) {
             found.items.push((tokens[start].span().start().line, end));
         }
     }
+}
+
+/// How many of `tokens` (attributes first) one match arm, named field or statement spans,
+/// parsed by syn so a block (`if .. {}`), generics or a closure cannot end it early; else up to
+/// the first `;` or `,`.
+fn statement_len(tokens: &[TokenTree]) -> usize {
+    let stream: TokenStream = tokens.iter().cloned().collect();
+    let left = |rest: syn::Result<TokenStream>| rest.ok().map(|r| r.into_iter().count());
+    let rest = |input: syn::parse::ParseStream<'_>| input.parse::<TokenStream>();
+    let arm = |input: syn::parse::ParseStream<'_>| {
+        input.parse::<syn::Arm>()?;
+        rest(input)
+    };
+    let field = |input: syn::parse::ParseStream<'_>| {
+        syn::Field::parse_named(input)?;
+        rest(input)
+    };
+    let stmt = |input: syn::parse::ParseStream<'_>| {
+        input.parse::<syn::Stmt>()?;
+        rest(input)
+    };
+    left(arm.parse2(stream.clone()))
+        .or_else(|| left(field.parse2(stream.clone())))
+        .or_else(|| left(stmt.parse2(stream)))
+        .map_or_else(
+            || {
+                tokens
+                    .iter()
+                    .take_while(
+                        |t| !matches!(t, TokenTree::Punct(p) if matches!(p.as_char(), ';' | ',')),
+                    )
+                    .count()
+            },
+            |left| tokens.len() - left,
+        )
 }
 
 fn found(text: &str, cfg: bool) -> Found {
