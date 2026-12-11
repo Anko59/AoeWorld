@@ -277,6 +277,21 @@ fn red_pass_no_tests_timeout_and_failed_runtime_are_not_success() {
 }
 
 #[test]
+fn a_tests_commit_without_its_trailer_is_named_when_the_tester_writes_nothing() {
+    let _lock = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (_temp, root) = fixture("true");
+    let (_env, options) = setup(&root, "none");
+    fs::write(root.join("browser/tests/seed.spec.ts"), "// by hand\n").unwrap();
+    fs::write(root.join(".cache/checks"), "fixture\n").unwrap();
+    run(&root, &["commit", "-qam", "tests by hand"]);
+    let error = duel(&root, "Task", &options).unwrap_err();
+    assert!(error.contains("the tester wrote no test"), "{error}");
+    assert!(error.contains("Harness-Phase: tests"), "{error}");
+}
+
+#[test]
 fn green_has_three_attempts_and_keeps_red_commit_and_work_on_exhaustion() {
     let _lock = ENV_LOCK
         .lock()

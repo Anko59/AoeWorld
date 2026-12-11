@@ -10,6 +10,9 @@ use std::{path::Path, process::Command, time::Duration};
 
 const TAIL_LINES: usize = 40;
 
+/// What the resource launcher prints when it refuses a build container (exit 75).
+pub(crate) const POOL_BUSY: &str = "build pool busy:";
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum GateVerdict {
@@ -59,14 +62,21 @@ impl Attempt {
     }
 }
 
-/// Deadline load observations; resource refusals and overloaded timeouts never retry.
+/// Deadline load observations; overloaded timeouts never retry. A gate the build pool
+/// refused waits a bounded time and is then unavailable, never red: it proved nothing.
 pub(crate) struct Retry {
     load: Box<load::Reader<'static>>,
+    /// The first pause before rerunning a gate the build pool refused; it doubles.
+    busy_pause: Duration,
+    /// The most a gate waits for the build pool before it is reported unavailable.
+    busy_budget: Duration,
 }
 impl Retry {
     pub(crate) fn here() -> Self {
         Self {
             load: Box::new(load::read),
+            busy_pause: Duration::from_secs(15),
+            busy_budget: Duration::from_secs(180),
         }
     }
     pub(crate) fn never() -> Self {
@@ -216,10 +226,30 @@ fn run_one(
 ) -> GateResult {
     let mut suspend_retried = false;
     let mut attempts = Vec::new();
+    let (mut pause, mut waited) = (retry.busy_pause, Duration::ZERO);
     loop {
         let run = run_once(root, gate, job, select, &retry.load, observe);
         attempts.push(run.attempt);
         let mut result = run.result;
+        if result.verdict == GateVerdict::Fail && result.tail.contains(POOL_BUSY) {
+            if waited < retry.busy_budget {
+                eprintln!(
+                    "{}: the build pool is busy; rerunning in {} s",
+                    gate.id,
+                    pause.as_secs()
+                );
+                std::thread::sleep(pause);
+                waited += pause;
+                pause = (pause * 2).min(retry.busy_budget);
+                continue;
+            }
+            result.verdict = GateVerdict::Unavailable;
+            result.summary = format!(
+                "the build pool stayed busy for {} s; nothing was checked: {}",
+                waited.as_secs(),
+                result.summary
+            );
+        }
         if let Some(at) = run.suspended.filter(|_| !suspend_retried) {
             if let Err(error) = crate::process::suspend::containers::stop_interrupted() {
                 result.verdict = GateVerdict::Unavailable;

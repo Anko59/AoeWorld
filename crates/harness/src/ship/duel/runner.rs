@@ -138,7 +138,7 @@ pub(crate) fn check(
 }
 
 /// What the build pool prints when it refuses a build because every slot is held.
-const POOL_BUSY: &str = "build pool busy:";
+use crate::ship::run::POOL_BUSY;
 
 /// The pause before the first rerun of a check the build pool refused; it doubles up to
 /// [`BUSY_PAUSE_MAX`].

@@ -268,7 +268,7 @@ fn rounds(
             }
             if paths.is_empty() {
                 if round == 1 {
-                    return Err("the tester wrote no test".into());
+                    return Err(format!("the tester wrote no test{}", untagged_tests(root)));
                 }
                 summary.push_str("Attack wrote no new test; duel complete.\n");
                 return Ok(());
@@ -427,4 +427,23 @@ fn rounds(
         git::subject(root)?;
     }
     Ok(())
+}
+
+/// A hint when the last commit changes tests but lacks the `Harness-Phase: tests` trailer, so
+/// the duel did not resume at the implementer and the tester found nothing left to write.
+fn untagged_tests(root: &Path) -> String {
+    let last = |format: &str| git::git(root, &["log", "-1", format]).unwrap_or_default();
+    let phase = last("--format=%(trailers:key=Harness-Phase,valueonly)");
+    let files = git::git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap_or_default();
+    let tests = files
+        .lines()
+        .any(|path| crate::agents::is_test_path(&path.to_ascii_lowercase()));
+    if phase.trim().is_empty() && tests {
+        format!(
+            "; the last commit {} changes tests without a `Harness-Phase: tests` trailer: add that trailer (git commit --amend) and rerun to resume at the implementer",
+            last("--format=%h")
+        )
+    } else {
+        String::new()
+    }
 }

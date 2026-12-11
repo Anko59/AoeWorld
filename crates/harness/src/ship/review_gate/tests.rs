@@ -151,6 +151,9 @@ fn the_tier_defaults_to_the_floor_and_never_goes_below_it() {
     .unwrap_err()
     .to_string();
     assert!(error.contains("needs at least a high review"), "{error}");
+    // It names the file that raised the floor, so the gap is not a surprise.
+    assert!(error.contains("gates/x/rule.txt"), "{error}");
+    assert!(error.contains("suite `everything`"), "{error}");
 }
 
 #[test]
