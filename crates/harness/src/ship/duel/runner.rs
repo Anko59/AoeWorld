@@ -104,7 +104,7 @@ pub(crate) fn check(
     if report_path.exists() {
         fs::remove_file(&report_path).map_err(|e| e.to_string())?;
     }
-    let captured = shell(root, command, options.budget);
+    let captured = waiting(options.budget, || shell(root, command, options.budget));
     let tail = tail(&captured);
     let passed = matches!(captured.exit, CaptureExit::Success);
     let stored = fs::read(&report_path)
@@ -134,6 +134,49 @@ pub(crate) fn check(
     match captured.exit {
         CaptureExit::Success | CaptureExit::Failed(Some(_)) => Ok((report, tail)),
         other => Err(format!("check could not complete: {other:?}\n{tail}")),
+    }
+}
+
+/// What the build pool prints when it refuses a build because every slot is held.
+const POOL_BUSY: &str = "build pool busy:";
+
+/// The pause before the first rerun of a check the build pool refused; it doubles up to
+/// [`BUSY_PAUSE_MAX`].
+const BUSY_PAUSE: Duration = Duration::from_secs(30);
+const BUSY_PAUSE_MAX: Duration = Duration::from_secs(240);
+
+/// Whether `captured` is the build pool's refusal, which says nothing about the code.
+pub(crate) fn pool_busy(captured: &Captured) -> bool {
+    [&captured.stdout, &captured.stderr]
+        .iter()
+        .any(|out| String::from_utf8_lossy(out).contains(POOL_BUSY))
+}
+
+/// Run `run` until the build pool admits it, pausing longer each time, for at most `budget`
+/// of waiting; a busy pool is never a red or unreadable result.
+pub(crate) fn waiting(budget: Duration, mut run: impl FnMut() -> Captured) -> Captured {
+    waiting_with(budget, BUSY_PAUSE, &mut run, std::thread::sleep)
+}
+
+pub(crate) fn waiting_with(
+    budget: Duration,
+    first: Duration,
+    run: &mut dyn FnMut() -> Captured,
+    sleep: impl Fn(Duration),
+) -> Captured {
+    let (mut pause, mut waited) = (first, Duration::ZERO);
+    loop {
+        let captured = run();
+        if !pool_busy(&captured) || waited >= budget {
+            return captured;
+        }
+        eprintln!(
+            "duel: the build pool is busy; rerunning the check in {}s",
+            pause.as_secs()
+        );
+        sleep(pause);
+        waited += pause;
+        pause = (pause * 2).min(BUSY_PAUSE_MAX);
     }
 }
 

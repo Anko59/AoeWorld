@@ -153,3 +153,43 @@ fn an_attack_round_drops_a_panic_only_red_where_round_one_refuses_it() {
     assert!(panic_only_refusal(3, &aborted, false).is_none());
     assert!(runner::names(&report).contains("panicked at"));
 }
+
+#[test]
+fn a_busy_build_pool_is_rerun_with_longer_pauses_never_judged() {
+    use crate::process::{CaptureExit, Captured};
+    use std::{cell::RefCell, time::Duration};
+    let captured = |err: &str, code| Captured {
+        exit: CaptureExit::Failed(Some(code)),
+        stdout: Vec::new(),
+        stderr: err.as_bytes().to_vec(),
+        truncated: false,
+        duration: Duration::ZERO,
+    };
+    let busy = "build pool busy: 4 of 4 build slots are in use";
+    let pauses = RefCell::new(Vec::new());
+    let mut runs = 0;
+    let mut run = || {
+        runs += 1;
+        if runs < 4 {
+            captured(busy, 2)
+        } else {
+            captured("FAIL x", 100)
+        }
+    };
+    let first = Duration::from_secs(30);
+    let last = super::runner::waiting_with(Duration::from_secs(3600), first, &mut run, |p| {
+        pauses.borrow_mut().push(p.as_secs())
+    });
+    assert!(!super::runner::pool_busy(&last));
+    assert_eq!(*pauses.borrow(), vec![30, 60, 120]);
+    let mut always = || captured(busy, 2);
+    let pauses = RefCell::new(0);
+    let last = super::runner::waiting_with(Duration::from_secs(100), first, &mut always, |_| {
+        *pauses.borrow_mut() += 1
+    });
+    assert!(
+        super::runner::pool_busy(&last),
+        "past its budget the refusal is returned"
+    );
+    assert_eq!(*pauses.borrow(), 3);
+}
