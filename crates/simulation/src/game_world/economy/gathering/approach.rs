@@ -308,7 +308,7 @@ impl GameWorld {
         points
             .into_iter()
             .take(8)
-            .any(|at| self.issue_task_move(id, at).is_ok())
+            .any(|at| self.issue_trip_move(id, at).is_ok())
     }
 
     /// Traffic is temporary. Retry a valid fishing job at most once a second,
@@ -370,7 +370,7 @@ impl GameWorld {
                 {
                     continue;
                 }
-                match self.issue_task_move(id, at) {
+                match self.issue_trip_move(id, at) {
                     Ok(_) => return Ok(()),
                     Err(error) => {
                         failure = error;

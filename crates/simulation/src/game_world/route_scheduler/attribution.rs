@@ -3,10 +3,33 @@
 //! fair budget is saturated; these split work and outcomes by unit category
 //! and straight distance, name the call sites whose searches fail, and count
 //! formation orders ended by the wait bound apart from single units.
+mod lookahead;
+pub(crate) use lookahead::LookaheadWork;
+
+use super::RouteMetrics;
 use crate::{GameWorld, OrderIssuer, UnitKind};
 use aoe_core::TileCoord;
 use std::collections::BTreeMap;
 use std::panic::Location;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) enum RouteWorkKind {
+    Restored,
+    Trip,
+    #[default]
+    Other,
+}
+
+impl RouteMetrics {
+    pub(crate) fn count_order_work(&mut self, kind: RouteWorkKind, work: u32) {
+        let counter = match kind {
+            RouteWorkKind::Restored => &mut self.route_work_restored,
+            RouteWorkKind::Trip => &mut self.route_work_trip,
+            RouteWorkKind::Other => &mut self.route_work_other,
+        };
+        *counter += u64::from(work);
+    }
+}
 
 /// Unit categories of a route: villager, soldier, siege, ship.
 pub const ROUTE_CATEGORIES: [&str; 4] = ["villager", "soldier", "siege", "ship"];
@@ -60,10 +83,12 @@ pub struct RouteClass {
     pub expired: u64,
 }
 
-/// Failed searches of one call site (`file:line` of the order's origin).
+/// Search outcomes of one call site (`file:line` of the order's origin).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RouteCaller {
     pub orders: u64,
+    pub found: u64,
+    pub found_work: u64,
     pub failed: u64,
     pub failed_1_4ki: u64,
     pub failed_work: u64,
@@ -82,6 +107,8 @@ pub struct RouteAttribution {
     /// `[category][distance]`.
     pub classes: [[RouteClass; 4]; 4],
     pub callers: BTreeMap<String, RouteCaller>,
+    /// Poll work keyed by the requested destination's navigation chunk.
+    pub destination_work: BTreeMap<(i32, i32), u64>,
     failures_by_issuer: [u64; 9],
     /// Formation orders (the carrier's wait) ended by the wait bound, and the
     /// members they took with them; single units ended by it.
@@ -159,6 +186,16 @@ impl GameWorld {
         })
     }
 
+    pub(crate) fn current_route_work_kind(&self) -> RouteWorkKind {
+        if self.order_diagnostics.restoring_jobs {
+            RouteWorkKind::Restored
+        } else if self.route_metrics.issuing_trip {
+            RouteWorkKind::Trip
+        } else {
+            RouteWorkKind::Other
+        }
+    }
+
     pub(crate) fn current_route_issuer(&self) -> Option<OrderIssuer> {
         (!self.order_diagnostics.restoring_jobs).then_some(self.order_diagnostics.issuer)
     }
@@ -182,8 +219,13 @@ impl RouteAttribution {
         fair: u8,
         w: u32,
     ) {
-        let class = self.class(kind, from, to);
         let work = u64::from(w);
+        if work != 0 {
+            let side = aoe_map::CHUNK_TILES;
+            let chunk = (to.x.div_euclid(side), to.y.div_euclid(side));
+            *self.destination_work.entry(chunk).or_default() += work;
+        }
+        let class = self.class(kind, from, to);
         match fair {
             0 => class.issue_work += work,
             1 => class.fair_work += work,
@@ -193,6 +235,12 @@ impl RouteAttribution {
 
     pub(crate) fn found(&mut self, kind: UnitKind, from: TileCoord, to: TileCoord) {
         self.class(kind, from, to).found += 1;
+    }
+
+    pub(crate) fn caller_found(&mut self, at: Caller, work: u32) {
+        let caller = self.callers.entry(caller_key(at)).or_default();
+        caller.found += 1;
+        caller.found_work += u64::from(work);
     }
 
     pub(crate) fn cached_failure(&mut self, at: Caller) {

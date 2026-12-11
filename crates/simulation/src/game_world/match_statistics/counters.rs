@@ -14,6 +14,18 @@ impl GameWorld {
         counters.insert("movers_visited".to_owned(), self.movement_visits());
         counters.insert("groups_visited".to_owned(), self.group_visits());
         counters.insert("members_steered".to_owned(), self.members_steered());
+        let routes = &self.route_metrics;
+        counters.insert("route_work_restored".to_owned(), routes.route_work_restored);
+        counters.insert("route_work_trip".to_owned(), routes.route_work_trip);
+        counters.insert(
+            "route_work_lookahead".to_owned(),
+            routes.route_work_lookahead,
+        );
+        counters.insert("route_work_other".to_owned(), routes.route_work_other);
+        counters.insert(
+            "route_work_lookahead_unwalked".to_owned(),
+            routes.route_work_lookahead_unwalked,
+        );
 
         let (held_battles, held_group_clashes) = self.held_battle_totals();
         counters.insert("held_battles".to_owned(), held_battles);

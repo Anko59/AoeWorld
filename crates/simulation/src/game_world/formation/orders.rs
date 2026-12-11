@@ -179,11 +179,13 @@ impl GameWorld {
         } = leg;
         let index = self.lookup[&leader];
         let previous = self.take_planner(index);
+        let previous_caller = self.units[index].route_caller;
         self.route_metrics.attribution.group_orders += 1;
         let planned = self.order_route(index, origin, destination, breach.is_some(), None);
         let (waypoint, route, planner, planning, fast_tried) = match planned {
             Ok(plan) => plan,
             Err(error) => {
+                self.units[index].route_caller = previous_caller;
                 self.store_planner(index, previous);
                 return Err(error.into());
             }
@@ -198,7 +200,11 @@ impl GameWorld {
         for &id in &ids {
             self.demand_accepted(id);
         }
+        let caller = self.units[index].route_caller;
+        self.units[index].route_caller = previous_caller;
+        self.invalidate_route_planner(index);
         self.leave_groups(&ids);
+        self.units[index].route_caller = caller;
         for &id in &ids {
             let i = self.lookup[&id];
             self.stop_movement(i);
@@ -271,7 +277,9 @@ impl GameWorld {
     ) {
         let dx = i64::from(waypoint.x) - i64::from(origin.x);
         let dy = i64::from(waypoint.y) - i64::from(origin.y);
+        self.discard_route_lookahead(index);
         self.units[index].route_issuer = self.current_route_issuer();
+        self.units[index].route_work_kind = self.current_route_work_kind();
         self.units[index].order = Some(MovementOrder {
             origin,
             destination,

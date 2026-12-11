@@ -254,9 +254,11 @@ impl GameWorld {
         let origin = self.units[index].state.position;
         let fast_left = self.fast_route_allowance() > 0;
         let previous = self.take_planner(index);
+        let previous_caller = self.units[index].route_caller;
         let Ok((waypoint, route, planner, planning, fast_tried)) =
             self.order_route(index, origin, goal, false, None)
         else {
+            self.units[index].route_caller = previous_caller;
             self.store_planner(index, previous);
             return;
         };
@@ -265,6 +267,7 @@ impl GameWorld {
         // 8,288 such detours expired and stopped their members. It keeps
         // following its group instead and may detach again later.
         if planning && planner.is_none() {
+            self.units[index].route_caller = previous_caller;
             self.store_planner(index, previous);
             let attribution = &mut self.route_metrics.attribution;
             attribution.detours_declined += 1;

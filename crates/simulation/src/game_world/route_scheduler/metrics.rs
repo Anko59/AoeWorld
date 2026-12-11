@@ -51,6 +51,12 @@ pub struct RouteMetrics {
     pub issue_work: u64,
     pub fair_work: u64,
     pub lookahead_work: u64,
+    pub route_work_restored: u64,
+    pub route_work_trip: u64,
+    pub route_work_lookahead: u64,
+    pub route_work_other: u64,
+    pub route_work_lookahead_unwalked: u64,
+    pub(crate) issuing_trip: bool,
     /// Searches that found their first leg, by the work it took.
     pub found: [u64; WORK_BUCKETS],
     /// Searches that ended without a route, by the work they spent.

@@ -144,13 +144,17 @@ impl GameWorld {
             .copied()
             .unwrap_or(order.waypoint)
             .tile_floor();
-        for _ in 0..pops {
-            self.units[index].route.pop_front();
+        let unit = &mut self.units[index];
+        if !retains_waypoint && let Some(ahead) = &mut unit.lookahead_work {
+            let replaced =
+                std::iter::once(order.waypoint).chain(unit.route.iter().take(pops).copied());
+            ahead.rejoin(replaced, path.back().copied().unwrap_or(waypoint));
         }
+        unit.route.drain(..pops);
         if retains_waypoint {
             path.push_back(order.waypoint);
         }
-        path.append(&mut self.units[index].route);
+        path.append(&mut unit.route);
         // A free local endpoint can bypass the last occupied waypoint. The
         // retained planner still emits its next segment from that old tile;
         // consuming it from the detour would falsely end a reachable order

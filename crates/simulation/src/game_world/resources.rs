@@ -191,7 +191,7 @@ impl GameWorld {
             .unwrap_or_else(|error| error.into_inner())
             .clear();
         for index in 0..self.units.len() {
-            self.clear_planner(index);
+            self.invalidate_route_planner(index);
             self.set_movement_error(index, None);
         }
     }
@@ -280,7 +280,7 @@ impl GameWorld {
         }
         cleared.sort_unstable();
         for index in cleared {
-            self.clear_planner(index);
+            self.invalidate_route_planner(index);
         }
         visited
     }

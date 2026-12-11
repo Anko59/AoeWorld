@@ -140,3 +140,85 @@ fn a_sealed_forest_destination_is_approached_to_the_nearest_reachable_tile() {
     );
     assert_eq!(world.route_scheduler_stats().waiting_units, 0);
 }
+
+#[test]
+fn route_work_is_counted_by_kind() {
+    let player = PlayerId(0);
+    let mut saved = wide_world();
+    let mover = saved.spawn_villager(player, center(40, 30)).unwrap();
+    assert!(saved.issue_move(mover, center(75, 30)).unwrap());
+    assert!(saved.route_metrics.route_work_other > 0);
+    let (mut restored, _) = super::super::snapshot_roundtrip::roundtrip(&saved, wide_world());
+    for _ in 0..60 {
+        if restored.route_metrics.route_work_restored > 0 {
+            break;
+        }
+        restored.advance();
+    }
+    assert!(restored.route_metrics.route_work_restored > 0);
+
+    let mut gathering = wide_world();
+    let tree = TileCoord::new(41, 30);
+    forest(&mut gathering, std::iter::once(tree));
+    let node = ResourceNode::starting(tree, ResourceKind::Wood).unwrap();
+    gathering
+        .place_town_center(player, TileCoord::new(80, 32))
+        .unwrap();
+    let worker = gathering.spawn_villager(player, center(40, 30)).unwrap();
+    gathering.issue_gather(player, worker, node.id).unwrap();
+    for _ in 0..120 {
+        gathering.advance();
+        if gathering.unit(worker).unwrap().task == crate::UnitTask::Gathering {
+            break;
+        }
+    }
+    assert_eq!(
+        gathering.unit(worker).unwrap().task,
+        crate::UnitTask::Gathering
+    );
+    // Start the return on the next work tick without waiting to harvest the load.
+    let index = gathering.lookup[&worker];
+    gathering.units[index].state.carried = Some(crate::CarriedResource {
+        kind: ResourceKind::Wood,
+        amount: 10,
+    });
+    let trip_before = gathering.route_metrics.route_work_trip;
+    for _ in 0..60 {
+        gathering.advance();
+        if gathering.route_metrics.route_work_trip > trip_before {
+            break;
+        }
+    }
+    assert_eq!(
+        gathering.unit(worker).unwrap().task,
+        crate::UnitTask::Returning
+    );
+    assert!(gathering.route_metrics.route_work_trip > trip_before);
+
+    let mut march = wide_world();
+    let origin = center(40, 30);
+    let destination = center(400, 30);
+    let marcher = march.spawn_villager(player, origin).unwrap();
+    assert!(march.issue_move(marcher, destination).unwrap());
+    for _ in 0..60 {
+        march.advance();
+        if march.route_metrics.route_work_lookahead > 0 {
+            break;
+        }
+    }
+    assert_ne!(march.unit(marcher).unwrap().position, origin);
+    assert_eq!(
+        march.movement_order(marcher).unwrap().destination,
+        destination
+    );
+    let ahead = march.route_metrics.route_work_lookahead;
+    assert!(ahead > 0);
+    assert_eq!(march.route_metrics.route_work_lookahead_unwalked, 0);
+
+    assert!(march.issue_move(marcher, center(40, 100)).unwrap());
+    let discarded = march.route_metrics.route_work_lookahead_unwalked;
+    assert!(
+        discarded > 0 && discarded <= ahead,
+        "discarded {discarded} of {ahead}"
+    );
+}

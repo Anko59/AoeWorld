@@ -415,6 +415,12 @@ impl GameWorld {
             return false;
         }
         self.census_apply(index, step.state.position);
+        if step.member.is_none() {
+            self.observe_route_lookahead_step(index, step.state.position);
+            if step.order.is_none() {
+                self.discard_route_lookahead(index);
+            }
+        }
         // Reported only when its state changes: order and route are not seen.
         let stored = self.units.unreported(index);
         let from = stored.state.position;

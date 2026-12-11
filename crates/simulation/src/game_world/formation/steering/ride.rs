@@ -158,6 +158,20 @@ impl GameWorld {
             return false;
         }
         let stored = &mut self.units[index];
+        if let Some(ahead) = &mut stored.lookahead_work {
+            let walked = stored
+                .order
+                .iter()
+                .map(|order| order.waypoint)
+                .chain(stored.route.iter().copied())
+                .take(popped);
+            for waypoint in walked {
+                ahead.walk(waypoint.tile_floor());
+            }
+            if position == order.waypoint {
+                ahead.walk(position.tile_floor());
+            }
+        }
         stored.route.drain(..popped);
         stored.order = Some(order);
         stored.state.previous_position = unit.position;

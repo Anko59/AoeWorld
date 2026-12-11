@@ -64,6 +64,8 @@ pub struct RoutePlanner {
     /// Where the planned route ends and the next leg search starts.
     leg_origin: TileCoord,
     leg_work: u32,
+    /// Cumulative work through the most recently proven leg.
+    committed_work: u32,
     /// Closed tile nearest the destination in this leg, with its heuristic.
     leg_best: Option<(TileCoord, u64)>,
     /// Set when the search closed every tile it could reach: the one nearest
@@ -143,6 +145,7 @@ impl RoutePlanner {
             work: 0,
             leg_origin: origin,
             leg_work: 0,
+            committed_work: 0,
             leg_best: None,
             nearest_reached: None,
             pocket_checked: false,
@@ -174,6 +177,11 @@ impl RoutePlanner {
     /// reporting. `work()` also includes stale queue pops and transition probes.
     pub fn expansions(&self) -> u32 {
         self.expansions
+    }
+
+    /// The end and cumulative search work of the last proven leg.
+    pub fn planned_leg(&self) -> (TileCoord, u32) {
+        (self.leg_origin, self.committed_work)
     }
 
     pub fn origin(&self) -> TileCoord {
