@@ -31,6 +31,23 @@ killed if it exceeds `DUEL_BUDGET_MINUTES` (default 60). Codex work launches use
 `danger-full-access` so Dockerized Make targets can reach Docker; the inline
 project hooks remain active and enforce the role.
 
+## Delegating
+
+A coordinating session hands work outside a duel to one headless agent with
+`make agent`. Codex or pi agents started any other way carry no role and are
+judged as the main session.
+
+```sh
+make agent AGENT_RUNTIME=codex AGENT_ROLE=implementer AGENT_PROMPT=.cache/brief.md AGENT_MODEL=gpt-6-luna
+make agent AGENT_RUNTIME=pi AGENT_ROLE=reviewer AGENT_PROMPT=.cache/brief.md AGENT_MODEL=openrouter/meta/muse-ember-1.1:free
+```
+
+`AGENT_ROLE` is `tester`, `implementer`, `reviewer` or `other`, never the main
+session. `AGENT_MINUTES` bounds the run (default 60). The final message is
+printed and the whole log kept under `.cache/agents/`. For pi, `AGENT_MODEL` and
+`DUEL_MODEL` are `provider/model`. An `openrouter` or `litellm` key missing
+from the shell is read from the keyring ([credentials](credentials.md)).
+
 ## Setting up each runtime
 
 - **Claude Code:** nothing to do; `.claude/settings.json` is committed.
@@ -65,7 +82,8 @@ stop rule judges the agent's whole working tree.
 | Claude Code | PASS | Both refusals in `permission_denials`; allowed write done |
 | Codex 0.159.0 | PASS | Hook denials quoted; protected write absent; allowed write done |
 | dsh 0.2.0-rc.2 | Bridge verified; tool-call run needs credentials | `SessionStart` reached the hook with the expected payload. Headless runs need a model credential in the launching shell (`AOE_DSH_PROVIDER`/`AOE_DSH_MODEL` select an authenticated provider) |
-| pi 0.85.1 | Not yet run live | No model login on the verification machine; adapter covered by unit tests |
+| Codex 0.174.0 | PASS, live duel 12-10 | gpt-6-luna: tester red, implementer green, attack round, commits and roles held |
+| pi 0.85.1 | PASS, live duel and `make agent` 12-10 | openrouter/meta/muse-ember-1.1:free: full duel; an implementer's write to `gates/` refused, `.cache/tmp/` allowed |
 
 ## The judge
 

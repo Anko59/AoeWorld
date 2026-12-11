@@ -41,3 +41,12 @@ endif
 override HARNESS_TEST_FILTER := $(value HARNESS_TEST_FILTER)
 export HARNESS_TEST_FILTER
 .PHONY: test-harness-focused
+
+# One delegated headless agent (docs/agent-runtimes.md#delegating): AGENT_RUNTIME=codex|pi|claude,
+# AGENT_ROLE=tester|implementer|reviewer|other, AGENT_PROMPT=<file>, optional AGENT_MODEL
+# (pi: provider/model), AGENT_EFFORT and AGENT_MINUTES (default 60).
+.PHONY: agent
+agent:
+	@.agents/hooks/harness.sh exec agent-run
+
+export AGENT_RUNTIME AGENT_ROLE AGENT_PROMPT AGENT_MODEL AGENT_EFFORT AGENT_MINUTES

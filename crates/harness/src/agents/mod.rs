@@ -21,6 +21,7 @@ mod paths;
 mod prune;
 mod role;
 mod rules;
+mod run;
 mod runtime;
 mod session;
 mod shell;
@@ -129,6 +130,8 @@ pub(crate) enum Commands {
         #[arg(long, value_enum)]
         runtime: Runtime,
     },
+    /// One delegated headless agent with a role, a model and the project hooks (`AGENT_*`).
+    AgentRun,
 }
 
 pub(crate) fn execute(command: Commands, slots: &JobEnv) -> Result<(), Box<dyn std::error::Error>> {
@@ -139,6 +142,7 @@ pub(crate) fn execute(command: Commands, slots: &JobEnv) -> Result<(), Box<dyn s
             Ok(())
         }
         Commands::AgentSmoke { runtime } => smoke::check(runtime, Path::new(".")),
+        Commands::AgentRun => run::from_env(Path::new(".")).map_err(Into::into),
     }
 }
 

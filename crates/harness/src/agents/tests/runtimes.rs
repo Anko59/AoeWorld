@@ -442,3 +442,26 @@ fn runtime_path_rewrites_and_hidden_working_directories_are_closed() {
         write
     )));
 }
+
+#[test]
+fn a_delegated_agent_is_never_the_main_session_and_needs_its_prompt() {
+    let request = |role| super::super::run::Request {
+        runtime: crate::agents::Runtime::Pi,
+        role,
+        prompt: std::path::Path::new("/nonexistent/prompt.md"),
+        model: Some("openrouter/meta/muse-ember-1.1:free"),
+        effort: None,
+        minutes: 1,
+    };
+    for role in ["main", "", "owner"] {
+        let refused =
+            super::super::run::execute(std::path::Path::new("."), &request(role)).unwrap_err();
+        assert!(
+            refused.contains("never the main session"),
+            "{role}: {refused}"
+        );
+    }
+    let refused =
+        super::super::run::execute(std::path::Path::new("."), &request("implementer")).unwrap_err();
+    assert!(refused.contains("AGENT_PROMPT"), "{refused}");
+}
