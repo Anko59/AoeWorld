@@ -34,7 +34,7 @@ enum Refusal {
     Building,
     /// Its last placement was refused: it steers for one ride turn.
     Refused,
-    /// A plain-move group's ride refused for an enemy in contact.
+    #[allow(dead_code)] // always 0: a plain move is not refused for contact
     EnemyPlainMove,
 }
 
@@ -73,7 +73,7 @@ enum Ride {
 }
 
 impl GameWorld {
-    /// Cumulative counts sampled at the ends of the game-score windows.
+    /// Cumulative refusal counts.
     pub fn group_ride_refusals(&self) -> impl Iterator<Item = (&'static str, u64)> {
         NAMES.into_iter().zip(self.ride_refusals)
     }
@@ -473,17 +473,19 @@ impl GameWorld {
         true
     }
 
-    /// No enemy in contact with a group whose members stand or land on
-    /// `bounds` (`contact`).
+    /// No enemy in contact with members on `bounds` (`contact`).
     fn clear_of_contact(
         &self,
         group: &Group,
         bounds: TileRect,
         player: PlayerId,
     ) -> Result<(), Refusal> {
+        // A plain move reads no enemy: a hit or an order wakes it.
+        if !group.attack_move {
+            return Ok(());
+        }
         match self.contact_in(self.contact_area(group, bounds), player) {
             None => Ok(()),
-            Some(Contact::Unit) if !group.attack_move => Err(Refusal::EnemyPlainMove),
             Some(Contact::Unit) => Err(Refusal::Enemy),
             Some(Contact::Building) => Err(Refusal::EnemyBuilding),
         }

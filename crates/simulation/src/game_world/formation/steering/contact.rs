@@ -32,7 +32,16 @@ impl GameWorld {
     /// on) that must hold no enemy for the group to ride: its widest sight
     /// plus `CLOSING_TILES`.
     pub(super) fn contact_area(&self, group: &Group, bounds: TileRect) -> TileRect {
-        let margin = self.group_sight(group) + CLOSING_TILES;
+        let margin = if group.attack_move {
+            // An enemy may reach it before its next look: both paces over one
+            // ride turn, plus two tiles of margin (a wake, not a refusal).
+            let ticks = u128::from(self.config.ticks(super::group_ride::GROUP_RIDE_TICKS));
+            let (num, den) = group.pace;
+            let closing = (ticks * u128::from(num) * 3 / u128::from(den.max(1)) / 1024) as i32;
+            self.group_sight(group) + closing + 2
+        } else {
+            self.group_sight(group) + CLOSING_TILES
+        };
         TileRect::from_xywh(
             bounds.min.x - margin,
             bounds.min.y - margin,
