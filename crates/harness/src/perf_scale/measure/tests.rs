@@ -80,3 +80,25 @@ fn a_plan_names_its_counters_once_in_order() {
         ["held_battles", "ride_refused_route_wait"]
     );
 }
+
+#[test]
+fn an_old_base_gets_hard_linked_inputs_in_a_fresh_tree() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("inputs");
+    std::fs::create_dir_all(dir.join("pkg/saves")).unwrap();
+    std::fs::write(dir.join("pkg/saves/a.save"), "save").unwrap();
+    std::fs::write(dir.join("rec.jsonl"), "rec").unwrap();
+    let tree = temp.path().join("base");
+    std::fs::create_dir_all(&tree).unwrap();
+    let inputs = super::Inputs {
+        save: dir.join("pkg/saves/a.save"),
+        package: dir.join("pkg"),
+        recording: dir.join("rec.jsonl"),
+        dir,
+    };
+    let seen = super::visible(&tree, &inputs).unwrap();
+    assert_eq!(seen.dir, tree.join(".cache/measure/inputs"));
+    assert_eq!(std::fs::read_to_string(&seen.save).unwrap(), "save");
+    assert_eq!(std::fs::read_to_string(&seen.recording).unwrap(), "rec");
+    assert!(seen.package.is_dir());
+}
