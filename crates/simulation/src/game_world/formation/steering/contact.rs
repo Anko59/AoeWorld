@@ -18,6 +18,13 @@ use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
 /// The sight assumed for a member whose own sight is unknown.
 const DEFAULT_SIGHT: i32 = 8;
 
+/// Tiles past contact a steering group must be before it rides again.
+const RELEASE_TILES: i32 = 10;
+
+/// How far an enemy building can hit beyond its footprint (a castle with its
+/// research, a bombard tower): the group wakes before the first arrow.
+pub(super) const BUILDING_REACH_TILES: i32 = 14;
+
 /// What a group ran into.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Contact {
@@ -80,7 +87,10 @@ impl GameWorld {
             const CLOSING_PACES: u128 = 3;
             let closing =
                 (ticks * u128::from(num) * CLOSING_PACES / u128::from(den.max(1)) / 1024) as i32;
-            self.group_sight(group) + closing + 2
+            // A group already steering in contact rides again only ten tiles
+            // further out, so it does not flip between riding and steering.
+            let release = if group.in_contact { RELEASE_TILES } else { 0 };
+            self.group_sight(group) + closing + 2 + release
         } else {
             // A plain move reads no enemy; its members' own chunks carry the
             // view wake.
@@ -133,6 +143,14 @@ impl GameWorld {
                 }
             }
         }
+        // Buildings hit from further than units are met: widen their ground by
+        // their reach.
+        let area = TileRect::from_xywh(
+            area.min.x - BUILDING_REACH_TILES,
+            area.min.y - BUILDING_REACH_TILES,
+            area.width() + 2 * BUILDING_REACH_TILES,
+            area.height() + 2 * BUILDING_REACH_TILES,
+        );
         let buildings = look_chunks(area, SPATIAL_CHUNK_TILES)
             .any(|chunk| self.enemies_present(&self.vision.building_chunks, chunk, player))
             && look_chunks(area, PRESENCE_CELL_TILES).any(|cell| {
