@@ -258,6 +258,10 @@ impl Context {
                 class.name, class.remedy
             ));
         }
+        // The way out of the red-round rule that every agent role may write (see `never`).
+        if relative == BLOCKED.to_ascii_lowercase() && self.agent() {
+            return Ok(());
+        }
         match self.role {
             Role::Reviewer => {
                 Err("reviewers only read: report findings instead of changing files".into())

@@ -242,6 +242,9 @@ Agents that stop together on one tree share a single run: the first holds
 while its gates run, and the others wait up to ten minutes, then read its
 result or run their own if the tree changed meanwhile.
 State lives in `.cache/agent-hook/state.json` under a file lock.
+Every stop report starts with the tree it judged (time, HEAD, tree fingerprint: the same
+fingerprint is the same tree), and each stop appends one line to
+`.cache/agent-hook/stops.log`. Every agent role, the Tester included, may write `BLOCKED.md`.
 
 - **Agents** are blocked with the report for 5 red rounds (counted per
   `session_id/agent_id`), then told to write `.cache/agent-hook/BLOCKED.md`

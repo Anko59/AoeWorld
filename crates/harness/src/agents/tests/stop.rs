@@ -272,3 +272,44 @@ fn a_run_lock_that_stays_held_is_not_waited_for_beyond_the_limit() {
 fn run_named(verdict: Verdict, fingerprint: &str) -> Run {
     run(verdict, fingerprint)
 }
+
+#[test]
+fn each_stop_names_the_tree_it_judged_and_is_logged_in_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    for args in [
+        &["init", "-q", "-b", "task"][..],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "base",
+        ],
+    ] {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(root)
+            .status();
+        assert!(status.unwrap().success());
+    }
+    std::fs::create_dir_all(root.join(".cache/agent-hook")).unwrap();
+    let red = run(Verdict::Fail, "0123456789abcdef");
+    let stamp = super::super::stop_log::stamp(root, &red, 42);
+    assert!(stamp.contains("unix 42"), "{stamp}");
+    assert!(stamp.contains("fingerprint 0123456789ab."), "{stamp}");
+    let block = Decision::Block("red".into());
+    super::super::stop_log::append(root, "s/tester", &red, &block, &stamp);
+    let green = run(Verdict::Pass, "fedcba9876543210");
+    let later = super::super::stop_log::stamp(root, &green, 43);
+    super::super::stop_log::append(root, "s/tester", &green, &Decision::Allow, &later);
+    let log = std::fs::read_to_string(root.join(".cache/agent-hook/stops.log")).unwrap();
+    let lines: Vec<_> = log.lines().collect();
+    assert_eq!(lines.len(), 2, "{log}");
+    assert!(lines[0].contains("0123456789ab") && lines[0].ends_with("FAIL -> block"));
+    assert!(lines[1].contains("fedcba987654") && lines[1].ends_with("PASS -> allow"));
+}

@@ -26,6 +26,7 @@ mod session;
 mod shell;
 mod smoke;
 mod stop;
+mod stop_log;
 #[cfg(test)]
 mod tests;
 

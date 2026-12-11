@@ -202,6 +202,11 @@ fn duties_are_separated_by_file() {
     );
     allowed(&fixture, Role::Tester, "touch browser/tests/new.spec.ts");
     denied(&fixture, Role::Tester, "echo x >> crates/map/src/lib.rs");
+    // Every agent role may record why it is blocked (duel #1800: a tester was refused).
+    for role in [Role::Tester, Role::Implementer] {
+        allowed(&fixture, role, "echo why > .cache/agent-hook/BLOCKED.md");
+        denied(&fixture, role, "echo x > .cache/agent-hook/notes.md");
+    }
     allowed(
         &fixture,
         Role::Implementer,
