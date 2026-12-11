@@ -143,7 +143,9 @@ alias. The content-addressed compiler object cache can still be reused.
 ## Current save format
 
 Save envelope 62 retains the match statistics checkpoint and sealed journal
-cursor. World snapshot 68 stores Farm production progress along with native
+cursor. World snapshot 69 stores each moving unit's committed route and each
+army group's path, so a loaded game continues them instead of searching again.
+It also stores Farm production progress along with native
 research prices, production-time effects, structure durability rules and
 per-seat harvest and combat reward balances. It retains each seat's recent
 chat and the next message ID, Allied Victory choices, relic winners, active

@@ -102,3 +102,87 @@ fn a_restored_mover_keeps_its_route() {
         );
     }
 }
+
+/// A mover saved while it searches its next leg keeps the legs it already
+/// committed; only the search past their end starts again (#1849).
+#[test]
+fn a_restored_searching_mover_keeps_its_committed_legs() {
+    let mut saved = wide_world();
+    let mover = saved.spawn_unit(PlayerId(0), center(40, 20)).unwrap();
+    saved
+        .insert_building(
+            PlayerId(0),
+            crate::BuildingKind::House,
+            TileRect::from_xywh(54, 17, 2, 7),
+            true,
+        )
+        .unwrap();
+    assert!(saved.issue_move(mover, center(75, 20)).unwrap());
+    for _ in 0..12 {
+        saved.advance();
+    }
+    let checkpoint = |world: &GameWorld| {
+        world
+            .movement_checkpoint(mover, 16 * 1024)
+            .map(|(at, _)| at.tile_floor())
+    };
+    let detour = checkpoint(&saved).expect("committed route through the detour");
+    let index = saved.lookup[&mover];
+    assert!(!saved.units[index].route.is_empty());
+    saved.units[index].state.planning = true;
+
+    let (restored, _) = roundtrip(&saved, wide_world());
+    assert_eq!(
+        checkpoint(&restored),
+        Some(detour),
+        "the committed legs survive the load"
+    );
+    assert!(
+        matches!(
+            restored.units[restored.lookup[&mover]].route_work_kind,
+            crate::game_world::route_scheduler::RouteWorkKind::Other
+        ),
+        "the saved legs were used, not searched again"
+    );
+}
+
+/// A group that has arrived is loaded as arrived: its leader gets no order
+/// and no search (14,318 such groups on asia14 searched again on load).
+#[test]
+fn a_restored_arrived_group_does_not_search_again() {
+    let mut saved = wide_world();
+    let player = PlayerId(0);
+    let soldiers = [center(40, 39), center(40, 41)].map(|at| {
+        saved
+            .spawn_kind(player, crate::UnitKind::Militia, at)
+            .unwrap()
+    });
+    saved
+        .issue_formation_move(
+            player,
+            &soldiers,
+            Formation::Line,
+            center(48, 40),
+            false,
+            false,
+        )
+        .unwrap();
+    for _ in 0..200 {
+        saved.advance();
+    }
+    let leader = soldiers[0];
+    assert!(
+        saved.units[saved.lookup[&leader]].order.is_none(),
+        "the group arrived"
+    );
+    let at = soldiers.map(|id| saved.unit(id).unwrap().position);
+
+    let (mut restored, _) = roundtrip(&saved, wide_world());
+    restored.advance();
+    assert!(
+        restored.units[restored.lookup[&leader]].order.is_none(),
+        "an arrived group is loaded without an order"
+    );
+    assert_eq!(restored.route_metrics.route_work_restored, 0);
+    assert_eq!(soldiers.map(|id| restored.unit(id).unwrap().position), at);
+}

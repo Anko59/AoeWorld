@@ -1,11 +1,11 @@
 //! Save and resume: the part of a running game that people care about, as a
 //! plain value, and the way back into a freshly built world of the same map.
 //!
-//! Restoring goes through ordinary placement and order paths to rebuild
-//! derived indexes while preserving entity identities.
-//!
-//! Army groups, their waypoints and committed movement routes also survive.
-//! Search frontiers are derived. `RestoreReport` counts misses.
+//! A snapshot keeps the tick, economies, buildings, living units with their
+//! jobs and committed routes, army groups and waypoints, queued moves, hunts,
+//! animals, office settings, fog and resource changes. Restoring uses the
+//! ordinary placement and order paths (derived indexes rebuilt, identities
+//! kept); search frontiers, trade runs and carcasses restart (`RestoreReport`).
 mod civilisation_balances;
 mod general;
 mod harvest;

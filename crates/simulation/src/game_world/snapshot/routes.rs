@@ -76,7 +76,9 @@ pub(crate) struct SavedRoute {
 impl SavedRoute {
     pub(crate) fn new(unit: &StoredUnit, origin: WorldPosition) -> Option<Self> {
         let order = unit.order?;
-        (!unit.state.planning).then(|| Self {
+        // A unit searching its next leg still walks the legs it committed:
+        // they are saved, and its next search starts at their end (#1849).
+        (!unit.state.planning || !unit.route.is_empty()).then(|| Self {
             origin,
             destination: order.destination,
             points: RoutePoints::pack(
@@ -84,6 +86,15 @@ impl SavedRoute {
                 std::iter::once(order.waypoint).chain(unit.route.iter().copied()),
             ),
         })
+    }
+
+    /// The route of a group standing at its destination: one point, no search.
+    pub(crate) fn arrived(at: WorldPosition) -> Self {
+        Self {
+            origin: at,
+            destination: at,
+            points: RoutePoints::pack(at, std::iter::once(at)),
+        }
     }
 }
 

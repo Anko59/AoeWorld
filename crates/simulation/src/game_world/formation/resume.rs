@@ -135,7 +135,13 @@ impl GameWorld {
         leader: EntityId,
         group: &Group,
     ) -> Option<SavedFormationRoute> {
-        let ahead = SavedRoute::new(&self.units[self.lookup[&leader]], group.anchor)?;
+        let unit = &self.units[self.lookup[&leader]];
+        // An arrived group is saved as arrived, so a load issues it no search.
+        let ahead = if unit.order.is_none() && group.anchor == group.destination {
+            SavedRoute::arrived(group.destination)
+        } else {
+            SavedRoute::new(unit, group.anchor)?
+        };
         // Rear members still need any bends between their cursor and the anchor.
         let start = group
             .members
