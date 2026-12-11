@@ -311,6 +311,14 @@ fn validate_inline(root: &Path, head: &str, paths: &[String]) -> git::Result<()>
                             .any(|(a, b)| a != line && (a..=b).contains(&line))
                 })
                 .collect();
+            let imports = |lines: Vec<usize>, text: &str| -> Vec<usize> {
+                let regions = inline::test_imports(text);
+                lines
+                    .into_iter()
+                    .filter(|line| !regions.iter().any(|(a, b)| (a..=b).contains(&line)))
+                    .collect()
+            };
+            let (old, new) = (imports(old, &before), imports(new, after));
             if touches(&old, &before) || touches(&new, after) {
                 return Err(path.clone());
             }
