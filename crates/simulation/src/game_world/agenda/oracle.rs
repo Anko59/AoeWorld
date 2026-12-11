@@ -1,5 +1,5 @@
 //! The wake oracle (#1524 W1): a read-only check that no unit with a movement
-//! order is lost. Never called by the tick: tests call it, and the tests of
+//! order is lost. Compiled for tests only: tests call it, and the tests of
 //! Tasks 2 to 6 of #1780 call it every 64 ticks.
 use super::Phase;
 use crate::game_world::GameWorld;
@@ -10,7 +10,6 @@ impl GameWorld {
     /// why, in id order. (a) A unit with an order is awake, asleep on a live
     /// wake, riding, or in a group that is active, parked on a watch, or
     /// dozing on a live wake. (b) No live wake is in the past.
-    #[allow(dead_code)] // called by tests only
     pub(crate) fn wake_oracle(&self) -> Vec<(EntityId, &'static str)> {
         let now = self.tick.0;
         let mut faults = Vec::new();

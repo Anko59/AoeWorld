@@ -41,6 +41,8 @@ impl GameWorld {
         self.wake_due_movers(&mut movers);
         self.agenda
             .visit(crate::game_world::agenda::Phase::Mover, movers.len());
+        self.passes
+            .record(crate::game_world::Pass::MoversVisited, movers.len());
         self.active_movers.clear();
         self.clear_formation_route_wakes();
         self.park_unseen_movers(&mut movers, &mut changed);

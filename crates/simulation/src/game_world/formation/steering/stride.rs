@@ -41,6 +41,10 @@ impl GameWorld {
             return;
         }
         let mut chased = std::mem::take(&mut self.combat.chased);
+        self.passes.record(
+            crate::game_world::Pass::ChasedRebuild,
+            self.combat.attackers.len(),
+        );
         chased.clear();
         chased.extend(self.combat.attackers.values().map(|a| a.target));
         chased.sort_unstable();

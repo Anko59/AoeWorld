@@ -21,7 +21,6 @@ const HOLD: i64 = 2 * 1024;
 
 impl GameWorld {
     /// Group members proposed a step since the world began.
-    #[allow(dead_code)] // read by the visit rows of Tasks 2 to 6
     pub(crate) fn members_steered(&self) -> u64 {
         self.agenda
             .visited(crate::game_world::agenda::Phase::Member)
@@ -39,6 +38,10 @@ impl GameWorld {
         }
         self.agenda.visit(
             crate::game_world::agenda::Phase::Group,
+            self.formations.active.len(),
+        );
+        self.passes.record(
+            crate::game_world::Pass::GroupsVisited,
             self.formations.active.len(),
         );
         let mut movers = Vec::new();
@@ -85,6 +88,8 @@ impl GameWorld {
         self.park_unseen_members(&mut movers);
         self.agenda
             .visit(crate::game_world::agenda::Phase::Member, movers.len());
+        self.passes
+            .record(crate::game_world::Pass::MembersSteered, movers.len());
         scratch.group_phase = true;
         {
             let _span = self

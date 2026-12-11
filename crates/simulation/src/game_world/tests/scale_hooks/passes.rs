@@ -11,6 +11,45 @@ fn count(world: &GameWorld, name: &str) -> crate::PassCount {
 }
 
 #[test]
+fn pass_counts_name_the_eight_movement_passes() {
+    let mut w = busy_world();
+    let ids = [90, 92, 94, 96].map(|x| w.spawn_militia(PlayerId(0), at(x, 120)).unwrap());
+    w.prepare_navigation(&|| false).unwrap();
+    w.issue_formation_move(
+        PlayerId(0),
+        &ids,
+        aoe_core::Formation::Line,
+        at(140, 120),
+        false,
+        false,
+    )
+    .unwrap();
+    // With no human seat every group steers its members; with one, parking
+    // (and its chased rebuild) runs too.
+    for seats in [&[][..], &[PlayerId(1)][..]] {
+        w.set_human_seats(seats);
+        for _ in 0..8 {
+            w.advance();
+        }
+    }
+    for expected in [
+        "movers_visited",
+        "groups_visited",
+        "members_steered",
+        "route_waiter_scan",
+        "lookahead_scan",
+        "detached_scan",
+        "chased_rebuild",
+        "engage_filter",
+    ] {
+        assert!(
+            count(&w, expected).calls > 0,
+            "{expected} was never reached"
+        );
+    }
+}
+
+#[test]
 fn collision_closed_accesses_only_subscribed_units() {
     collision_accesses_only_subscribed_units(false);
 }
