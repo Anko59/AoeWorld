@@ -320,7 +320,7 @@ impl GameWorld {
             kind,
             from,
             to,
-            planner.work().saturating_sub(planner.planned_leg().1),
+            planner.work(),
             reason,
             unit.route_caller,
             unit.route_issuer,

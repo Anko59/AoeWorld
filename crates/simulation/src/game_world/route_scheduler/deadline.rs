@@ -188,7 +188,7 @@ impl GameWorld {
             kind,
             from,
             to,
-            work.saturating_sub(sample.planned_leg().1),
+            work,
             0,
             unit.route_caller,
             unit.route_issuer,

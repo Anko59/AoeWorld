@@ -119,9 +119,11 @@ pub(crate) struct RouteSlots {
 }
 
 impl GameWorld {
+    /// Drops the search; the route already emitted stays and is walked, so
+    /// only look-ahead work not yet emitted is booked as unwalked. A new
+    /// order drops the route and books the rest (`discard_route_lookahead`).
     pub(crate) fn clear_planner(&mut self, index: usize) {
-        let _ = self.take_planner(index);
-        self.discard_route_lookahead(index);
+        self.invalidate_route_planner(index);
     }
 
     pub(crate) fn store_planner(&mut self, index: usize, planner: Option<RoutePlanner>) {
