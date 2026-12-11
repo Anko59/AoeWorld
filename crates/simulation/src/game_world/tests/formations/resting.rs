@@ -185,7 +185,7 @@ fn an_unseen_group_is_formed_when_the_camera_returns() {
 /// A moving group nobody sees rides through empty country (issue 1370 B3),
 /// and stops riding once an enemy stands near.
 #[test]
-fn an_unseen_moving_group_rides_until_an_enemy_is_near() {
+fn an_unseen_attack_move_stops_riding_near_an_enemy_and_a_plain_move_rides_on() {
     check_group_ride(false);
     check_group_ride(true);
 }
@@ -267,8 +267,8 @@ fn check_group_ride(attack_move: bool) {
         assert!(changed.is_empty(), "a refused ride must move no member");
         assert_eq!(before, w.canonical_hash(), "a refused ride is atomic");
     } else {
-        // Out of sight and out of reach for a turn: the ride goes on, though
-        // the enemy stands in a chunk the group's ground touches.
+        // A plain move rides past enemies (Task 3 of #1780): being targeted,
+        // an order or a view wakes it, never an enemy's mere presence.
         let far = w
             .spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 30, at.y))
             .unwrap();
@@ -276,7 +276,10 @@ fn check_group_ride(attack_move: bool) {
         w.remove_unit(far);
         w.spawn_kind(PlayerId(2), UnitKind::Militia, center(at.x + 6, at.y))
             .unwrap();
-        assert!(!rides(&w), "an enemy six tiles away let the group ride on");
+        assert!(
+            rides(&w),
+            "an enemy six tiles away ended a plain move's ride"
+        );
     }
 }
 
