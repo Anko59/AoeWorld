@@ -67,7 +67,11 @@ impl GameWorld {
         destination: WorldPosition,
     ) -> Result<bool, GameWorldError> {
         let repeated = self.moving_towards(id, destination);
-        let destination = if repeated {
+        let destination = if repeated
+            || self
+                .saved_route_for(id, false)
+                .is_some_and(|route| route.destination == destination)
+        {
             destination
         } else {
             self.spread_destination(id, destination)?

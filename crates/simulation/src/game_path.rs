@@ -46,7 +46,7 @@ pub(crate) fn route_waypoint(
     tiles: Vec<TileCoord>,
     origin: WorldPosition,
     destination: WorldPosition,
-) -> Result<(WorldPosition, VecDeque<TileCoord>), GameWorldError> {
+) -> Result<(WorldPosition, VecDeque<WorldPosition>), GameWorldError> {
     let mut route = VecDeque::from(tiles);
     if route.pop_front() != Some(origin.tile_floor()) {
         return Err(GameWorldError::InvalidPosition);
@@ -55,5 +55,11 @@ pub(crate) fn route_waypoint(
         .pop_front()
         .and_then(|tile| WorldPosition::from_tile_center(tile).ok())
         .unwrap_or(destination);
-    Ok((waypoint, route))
+    Ok((
+        waypoint,
+        route
+            .into_iter()
+            .filter_map(|tile| WorldPosition::from_tile_center(tile).ok())
+            .collect(),
+    ))
 }

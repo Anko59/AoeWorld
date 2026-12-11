@@ -9,7 +9,9 @@ use aoe_core::{EntityId, Formation, PlayerId, TileRect, WorldPosition};
 use aoe_map::ResourceOverlaySnapshot;
 use serde::{Deserialize, Serialize};
 
-pub const WORLD_SNAPSHOT_VERSION: u16 = 68;
+use super::{SavedFormationRoute, SavedRoute};
+
+pub const WORLD_SNAPSHOT_VERSION: u16 = 69;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSnapshot {
@@ -77,6 +79,7 @@ pub struct FormationRecord {
     pub queue: Vec<(WorldPosition, bool)>,
     pub attack_move: bool,
     pub pace_limit: Option<(u64, u64)>,
+    pub(crate) route: Option<SavedFormationRoute>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -238,6 +241,7 @@ pub struct UnitRecord {
     pub garrison_in: Option<EntityId>,
     /// The scalar movement destination of a unit outside formations.
     pub move_to: Option<WorldPosition>,
+    pub(crate) route: Option<SavedRoute>,
     /// Pending personal waypoints, or the General's pending army waypoints.
     pub queue: Vec<(WorldPosition, bool)>,
     pub hunt: Option<EntityId>,
