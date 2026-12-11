@@ -105,3 +105,45 @@ pub(crate) fn describe(issue: &Issue, issues: &[Issue]) -> String {
     }
     out
 }
+
+/// Print the best ready issue (`make next`), skipping the tracking issue `tracking` and any
+/// candidate the staleness check finds shipped work for (each named; at most five checked).
+pub(crate) fn hand_out(
+    root: &std::path::Path,
+    issues: &[Issue],
+    tracking: u64,
+) -> std::result::Result<(), String> {
+    // Never a tracking issue edited in place (`dev_ci`), and never one the staleness check
+    // finds work already shipped for: those are named and skipped (at most five checked).
+    let (owner, name) = super::repository(root)?;
+    let graphql =
+        |query: &str, variables: &serde_json::Value| super::graphql(root, query, variables);
+    let (mut handed, mut skipped) = (false, 0);
+    for issue in rank(issues)
+        .into_iter()
+        .filter(|i| i.number != tracking)
+        .take(5)
+    {
+        match super::stale::findings(&graphql, issues, (&owner, &name), issue.number) {
+            Ok(Some(done)) => {
+                println!("skipped:\n{done}\n");
+                skipped += 1;
+                continue;
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("staleness check of #{} skipped: {error}", issue.number),
+        }
+        println!("{}\nduel: {}", describe(issue, issues), hint(issue));
+        handed = true;
+        break;
+    }
+    if !handed && skipped == 0 {
+        println!("no open issue is ready");
+    } else if !handed {
+        println!(
+            "no open issue to hand out: the best ready ones above have shipped work; close them \
+             or take one with STILL_NEEDED='<what is left>'"
+        );
+    }
+    Ok(())
+}

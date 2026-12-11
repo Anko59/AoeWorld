@@ -452,14 +452,8 @@ pub(super) fn next(root: &Path) -> Result<()> {
     // The planning tree (docs/planning.md#next): one cached query.
     // Fresh: a cached tree could name an issue just closed, taken or blocked.
     let issues = crate::planning::tree::load(root, true)?;
-    match crate::planning::next::rank(&issues).first() {
-        Some(issue) => println!(
-            "{}\nduel: {}",
-            crate::planning::next::describe(issue, &issues),
-            crate::planning::next::hint(issue)
-        ),
-        None => println!("no open issue is ready"),
-    }
+    let tracking = routing::Config::load(root)?.dev_ci;
+    crate::planning::next::hand_out(root, &issues, tracking)?;
     // A planned Story whose Tasks are all done gets its success measure restated.
     if crate::agents::main_session() {
         match crate::planning::plan::conform::command(root, &issues) {

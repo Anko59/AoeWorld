@@ -45,7 +45,8 @@ option missing from an existing field is printed for the owner to add.
 ## Next
 
 `make next` prints the reship reminders, then the best ready issue and the
-chain of its parents. Its reads are pinned to `origin`'s host, whatever
+chain of its parents. It skips the dev-CI tracking issue and any candidate the staleness check
+(see [Take](#take)) finds shipped work for, naming each skipped one (at most five are checked). Its reads are pinned to `origin`'s host, whatever
 `GH_HOST` or `GH_REPO` say. Ready means an open Task or Bug (or an issue with no type
 yet) that no open issue blocks, without the `blocked` label, and that nobody
 has taken (no assignee, status not In progress, In review or Done). Order: work
@@ -74,7 +75,15 @@ printf 'Breach rule for blocking buildings\narea: combat\ntype: Task\nparent: #1
 title, then header lines, a blank line and the body (the owner's words and the
 evidence). `parent: #N` (a Goal), `area:` and `source:` are required,
 `priority:` is optional; the values are the names of the Area, Source and
-Priority options. The command sets the type Story, the fields and the status
+Priority options:
+
+- `area:` simulation, movement, combat, economy, hierarchy, ai, interface,
+  rendering, map, scale, harness, ci
+- `source:` playtest, owner-ask, agent (review-finding and nightly are set by
+  automation only)
+- `priority:` P0, P1, P2, P3
+
+The command sets the type Story, the fields and the status
 Backlog, and refuses before anything is opened when the parent is not a Goal or
 an option does not exist. Filing is `make issue`'s: running the same document
 again finds the open issue and places it again (a status the issue already has
@@ -121,9 +130,10 @@ already In progress, In review or Done. Two sessions taking it at the same
 moment both assign; each reads the assignees again, and one that is not alone
 undoes its assignment and refuses before the status moves. First it checks that the issue is not
 done already (one request, no model; `make duel` runs it too, for an issue not yet taken): merged
-pull requests since the issue was created, that reference it or its parent Story (cross-reference
-or connection) or whose title shares two significant words with it (lowercase, four letters or
-more, no stopword), or a body saying `merged in #N: check`, make it refuse and list them. Close
+pull requests since the issue was created that were shipped for it (linked,
+and a description line `Closes #N`, `Refs #N`, `Fixes #N` or `Resolves #N`, which `SHIP_ISSUE=N`
+writes; a shared title word is not a match), or a body saying `merged in #N: check`, make it
+refuse and list them. Close
 the issue if it is done, or rerun with `STILL_NEEDED='<what is left>'`: the text is posted on the
 issue as a comment and the command goes on. `make next` and
 `make take` print the duel command for the issue.
