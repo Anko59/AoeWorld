@@ -87,8 +87,6 @@
   {"path": "counters.route_work_lookahead", "label": "route work: look-ahead", "kind": "effect", "better": "neither"},
   {"path": "counters.route_work_other", "label": "route work: other searches", "kind": "effect", "better": "neither"},
   {"path": "counters.route_work_lookahead_unwalked", "label": "route work: look-ahead dropped unwalked", "kind": "effect", "better": "neither"},
-  {"path": "counters.route_work_lookahead_guided", "label": "route work: look-ahead a guide could answer", "kind": "effect", "better": "neither"},
-  {"path": "counters.route_guide_descent_steps", "label": "route guide descent steps (look-ahead shadow)", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_no_human", "label": "group ride refused: no human", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_probe_still", "label": "group ride refused: probe still", "kind": "effect", "better": "neither"},
   {"path": "counters.ride_refused_missing_carrier", "label": "group ride refused: missing carrier", "kind": "effect", "better": "neither"},

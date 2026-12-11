@@ -164,8 +164,6 @@ pub fn scheduler_json(stats: &RouteSchedulerStats, tick: u64) -> Value {
             "restored": m.route_work_restored, "trip": m.route_work_trip,
             "lookahead": m.route_work_lookahead, "other": m.route_work_other,
             "lookahead_unwalked": m.route_work_lookahead_unwalked,
-            "route_work_lookahead_guided": m.route_work_lookahead_guided,
-            "route_guide_descent_steps": m.route_guide_descent_steps,
             "total": total_work, "searches_started": m.searches_started,
             "destination_chunks": chunks.len(), "top_1000_destination_chunks_work": top_work,
             "top_1000_destination_chunks_share":

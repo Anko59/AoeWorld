@@ -36,27 +36,6 @@ pub(crate) struct RouteGuides {
     asked: BTreeMap<Key, (u64, EntityId)>,
 }
 
-impl RouteGuides {
-    /// The live guide of `player` to the chunk of `destination`, with its
-    /// destination rectangle, when the guide covers `from`.
-    pub(crate) fn covering(
-        &self,
-        player: PlayerId,
-        destination: TileCoord,
-        from: TileCoord,
-    ) -> Option<(TileRect, &Arc<RouteGuide>)> {
-        let key = (
-            player,
-            (
-                destination.x.div_euclid(FIELD_CHUNK),
-                destination.y.div_euclid(FIELD_CHUNK),
-            ),
-        );
-        let (guide, _) = self.guides.get(&key)?;
-        guide.cost(from).is_some().then(|| (guide_goal(key), guide))
-    }
-}
-
 impl GameWorld {
     /// Routes the waiting units a field can serve, before any search; they
     /// leave `waiting`. Field builds are charged to `budget`.

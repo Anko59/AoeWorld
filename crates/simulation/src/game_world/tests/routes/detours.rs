@@ -225,3 +225,23 @@ fn route_work_is_counted_by_kind() {
         "discarded {discarded} of {ahead}"
     );
 }
+
+#[test]
+fn lookahead_books_no_guided_work() {
+    let mut march = wide_world();
+    let marcher = march.spawn_villager(PlayerId(0), center(40, 30)).unwrap();
+    assert!(march.issue_move(marcher, center(400, 30)).unwrap());
+    for _ in 0..60 {
+        march.advance();
+        if march.route_metrics.route_work_lookahead > 0 {
+            break;
+        }
+    }
+    // Look-ahead is still counted on a plain march; the guide shadow is gone.
+    assert!(march.route_metrics.route_work_lookahead > 0);
+    let counters = march.counters();
+    assert!(counters.contains_key("route_work_lookahead"));
+    assert!(counters.contains_key("route_work_lookahead_unwalked"));
+    assert!(!counters.contains_key("route_work_lookahead_guided"));
+    assert!(!counters.contains_key("route_guide_descent_steps"));
+}
