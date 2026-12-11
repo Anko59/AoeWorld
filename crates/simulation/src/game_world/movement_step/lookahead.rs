@@ -13,6 +13,10 @@ struct Ahead {
     player: PlayerId,
     share: u32,
     work: Option<Box<LookaheadWork>>,
+    /// Work spent on legs that started inside a live guide, and the steps of
+    /// the shadow descents down those guides (counted, never walked).
+    covered_work: u32,
+    descent_steps: u32,
 }
 
 impl GameWorld {
@@ -53,6 +57,8 @@ impl GameWorld {
                     planner,
                     share,
                     work: self.units[index].lookahead_work.take(),
+                    covered_work: 0,
+                    descent_steps: 0,
                 });
             }
         }
@@ -81,8 +87,12 @@ impl GameWorld {
                 planner,
                 kind,
                 work,
+                covered_work,
+                descent_steps,
                 ..
             } = search;
+            self.route_metrics.route_work_lookahead_guided += u64::from(covered_work);
+            self.route_metrics.route_guide_descent_steps += u64::from(descent_steps);
             if certified_before.is_none() && planner.certified_destination().is_some() {
                 self.route_metrics
                     .sample("certified-nearest", kind, &planner);
@@ -123,8 +133,21 @@ impl GameWorld {
             let step = search.share.min(REGION_PROOF_STEP);
             let before = search.planner.work();
             let leg_before = search.planner.planned_leg();
+            // A leg that starts inside a live guide: walk its descent in a
+            // shadow (counted, then discarded) and book the search it would save.
+            let guided =
+                self.route_guides
+                    .covering(player, search.planner.destination(), leg_before.0);
+            if let Some((goal, guide)) = guided {
+                let steps = self.guide_descent(guide, player, leg_before.0, goal);
+                search.descent_steps +=
+                    steps.map_or(0, |tiles| tiles.len().saturating_sub(1) as u32);
+            }
             self.plan_world_route_ahead(&mut search.planner, step, kind, player);
             let spent = search.planner.work().saturating_sub(before);
+            if guided.is_some() {
+                search.covered_work += spent;
+            }
             if spent != 0 {
                 search
                     .work

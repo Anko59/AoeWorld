@@ -56,6 +56,11 @@ pub struct RouteMetrics {
     pub route_work_lookahead: u64,
     pub route_work_other: u64,
     pub route_work_lookahead_unwalked: u64,
+    /// Look-ahead work spent on a leg that starts inside a live route guide of
+    /// its player and destination chunk, and the steps of the shadow descent
+    /// that would have answered it (measured, never walked).
+    pub route_work_lookahead_guided: u64,
+    pub route_guide_descent_steps: u64,
     pub(crate) issuing_trip: bool,
     /// Searches that found their first leg, by the work it took.
     pub found: [u64; WORK_BUCKETS],
