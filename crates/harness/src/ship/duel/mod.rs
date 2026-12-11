@@ -154,7 +154,7 @@ pub(in crate::ship) fn implementer_prompt(
     failing: &str,
 ) -> String {
     format!(
-        "Task:\n{task}\n\nImplementer: smallest production change, never a test. Tests must stay byte-identical to commit {tests}. If the tests cannot compile for a reason other than missing production code (for example a syntax error in a test), stop and report `DUEL_TEST_BUILD_ERROR: <reason>` on its own line. The driver ends the duel with that message instead of retrying.\n{CONTRACT}\nFocused check: `{command}`. Run this exact command after writing the implementation.\nTester report:\n{tester}\nFailing check `{command}` (attempt {attempt}):\n{failing}"
+        "Task:\n{task}\n\nImplementer: smallest production change, never a test. Tests must stay byte-identical to commit {tests}. One exception: when your change bumps a production `…VERSION` constant, keep the `compat/v<N>.*` files a compat test re-records for the old and new numbers; the driver commits them with your change. If the tests cannot compile for a reason other than missing production code (for example a syntax error in a test), stop and report `DUEL_TEST_BUILD_ERROR: <reason>` on its own line. The driver ends the duel with that message instead of retrying.\n{CONTRACT}\nFocused check: `{command}`. Run this exact command after writing the implementation.\nTester report:\n{tester}\nFailing check `{command}` (attempt {attempt}):\n{failing}"
     )
 }
 

@@ -395,5 +395,14 @@ fn implementer_may_re_record_compat_pins_of_a_version_it_bumps_only() {
         }
         let result = tree::validate(&root, false, &head, "feature");
         assert_eq!(result.is_ok(), allowed, "{pins:?}: {result:?}");
+        if bump && allowed {
+            std::os::unix::fs::symlink(
+                root.join("crates/x/src/lib.rs"),
+                root.join(format!("{dir}/v68.json")),
+            )
+            .unwrap();
+            let linked = tree::validate(&root, false, &head, "feature");
+            assert!(linked.is_err(), "a symlinked pin passed: {linked:?}");
+        }
     }
 }
