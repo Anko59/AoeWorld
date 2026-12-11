@@ -284,3 +284,23 @@ fn duel_green_still_exempts_ignored_and_cfg_gated_tests() {
         assert!(green::validate(root, &[path.into()], None, &red, &green).is_ok());
     }
 }
+
+#[test]
+fn a_duel_commit_formats_the_agent_code_first() {
+    let (_temp, root) = fixture("true");
+    write(
+        &root,
+        "Makefile",
+        "hooks-check:\n\t@true\nfmt:\n\t@sed -i 's/fn  own/fn own/' src/lib.rs\n",
+    );
+    write(&root, "src/lib.rs", "fn  own() {}\n");
+    run(&root, &["config", "user.email", "duel@example.com"]);
+    run(&root, &["config", "user.name", "Duel"]);
+    let commit = tree::commit(&root, "1", "implementation", "codex", None).unwrap();
+    let committed = git::git(&root, &["show", &format!("{commit}:src/lib.rs")]).unwrap();
+    assert_eq!(committed, "fn own() {}");
+    assert!(
+        tree::changed(&root).unwrap().is_empty(),
+        "nothing left behind"
+    );
+}

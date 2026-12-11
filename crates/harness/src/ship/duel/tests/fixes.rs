@@ -148,7 +148,7 @@ fn missing_hooks_refuse_commit_before_staging() {
     let (_temp, root) = fixture("true");
     fs::write(
         root.join("Makefile"),
-        "hooks-check:\n\t@echo hooks-missing\n\t@exit 1\n",
+        "fmt:\n\t@true\nhooks-check:\n\t@echo hooks-missing\n\t@exit 1\n",
     )
     .unwrap();
     run(&root, &["add", "Makefile"]);

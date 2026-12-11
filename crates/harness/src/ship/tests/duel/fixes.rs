@@ -115,7 +115,7 @@ fn unsupported_fuzz_scope_stops_before_implementer_and_override_accepts_build_re
         let (_env, mut options) = setup(&root, "happy");
         options.rounds = 1;
         fs::write(root.join(".cache/checks"), "fixture\n").unwrap();
-        fs::write(root.join("Makefile"), "hooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check fuzz-smoke:\n\t@echo '{\"passed\":false,\"build_failed\":true,\"tests\":[],\"failed\":[],\"untouched\":[]}' > .cache/duel/check.json\n\t@exit 1\n").unwrap();
+        fs::write(root.join("Makefile"), "fmt:\n\t@true\nhooks-check:\n\t@test -x .git/hooks/pre-commit\nduel-check fuzz-smoke:\n\t@echo '{\"passed\":false,\"build_failed\":true,\"tests\":[],\"failed\":[],\"untouched\":[]}' > .cache/duel/check.json\n\t@exit 1\n").unwrap();
         run(&root, &["add", "Makefile"]);
         run(&root, &["commit", "-qm", "fuzz check"]);
         let runtime = root.join(".cache/bin/codex");
@@ -190,7 +190,7 @@ fn explicit_fuzz_check_uses_exit_code_without_test_names_or_duel_report() {
             "// original property\n",
         )
         .unwrap();
-        fs::write(root.join("Makefile"), format!("hooks-check:\n\t@test -x .git/hooks/pre-commit\nfuzz-smoke:\n\t@mkdir -p reports/fuzz\n\t@echo '{{\"result\":\"FAIL\"}}' > reports/fuzz/smoke.json\n\t@echo fuzz-runtime-crash\n\t@{}\n", if green { "grep -q green crates/x/src/lib.rs" } else { "exit 1" })).unwrap();
+        fs::write(root.join("Makefile"), format!("fmt:\n\t@true\nhooks-check:\n\t@test -x .git/hooks/pre-commit\nfuzz-smoke:\n\t@mkdir -p reports/fuzz\n\t@echo '{{\"result\":\"FAIL\"}}' > reports/fuzz/smoke.json\n\t@echo fuzz-runtime-crash\n\t@{}\n", if green { "grep -q green crates/x/src/lib.rs" } else { "exit 1" })).unwrap();
         fs::write(root.join(".gitignore"), ".cache/\nreports/\n").unwrap();
         run(
             &root,

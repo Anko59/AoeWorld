@@ -67,7 +67,9 @@ pub(super) fn setup(root: &Path, mode: &str) -> (Env, Options) {
     .unwrap();
     fs::write(
         root.join("Makefile"),
-        r#"hooks-check:
+        r#"fmt:
+	@true
+hooks-check:
 	@test -x .git/hooks/pre-commit
 duel-check test-unit test-e2e:
 	@echo check-tail
