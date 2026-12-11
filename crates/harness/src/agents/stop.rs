@@ -186,11 +186,15 @@ pub(crate) fn respond(
     if run.verdict == Verdict::Pass && scope == Scope::Full && context.role.is_agent() {
         let _ = fs::remove_file(root.join(BLOCKED));
     }
+    let stamp = super::stop_log::stamp(root, &run, now);
+    super::stop_log::append(root, &actor, &run, &decision, &stamp);
     match decision {
         Decision::Allow => None,
-        Decision::Note(message) => Some(serde_json::json!({ "systemMessage": message })),
+        Decision::Note(message) => {
+            Some(serde_json::json!({ "systemMessage": format!("{stamp}\n{message}") }))
+        }
         Decision::Block(reason) => {
-            Some(serde_json::json!({ "decision": "block", "reason": reason }))
+            Some(serde_json::json!({ "decision": "block", "reason": format!("{stamp}\n{reason}") }))
         }
     }
 }
@@ -289,7 +293,7 @@ fn blocked_since(root: &Path) -> Option<u64> {
     (metadata.len() > 0).then(|| metadata.modified().map(seconds).unwrap_or(0))
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(super) fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
