@@ -71,6 +71,8 @@
   {"path": "counters.members_steered", "label": "group members steered (proposed a step)", "kind": "effect", "better": "neither"},
   {"path": "counters.held_battles", "label": "unwatched fights held as battles", "kind": "effect", "better": "neither"},
   {"path": "counters.held_group_clashes", "label": "unwatched army groups held at a clash", "kind": "effect", "better": "neither"},
+  {"path": "counters.clash_searches", "label": "clash searches of refused army groups", "kind": "effect", "better": "neither"},
+  {"path": "counters.clash_looks_skipped", "label": "clash searches skipped: building contact covers the clash box", "kind": "effect", "better": "neither"},
   {"path": "terrain_compositions", "label": "terrain answers composed from the map generator (land points and base tiles the snapshot does not hold)", "kind": "effect", "better": "neither"},
   {"path": "counters.route_work_restored", "label": "route work: restored routes", "kind": "effect", "better": "neither"},
   {"path": "counters.route_work_trip", "label": "route work: gatherer trips", "kind": "effect", "better": "neither"},
