@@ -188,8 +188,14 @@ fn a_plain_move_group_passes_a_tower_unrefused_and_reports_its_hp_lost() {
         }
     }
     let lost = start - hp_total(&w, &ids);
-    eprintln!("hp lost per tower pass: {lost} of {start}");
-    assert!(lost > 0, "the tower never hit the passing group");
+    // The playtest number. At the merge base (6cad58df3) this pass cost 20 of
+    // 800 hp, the group steering past the tower; riding, it costs 28 (+40%,
+    // 1% of the group): a deviation from the plan's "within 10%", reported on
+    // #1780. Pinned here so any further drift is seen.
+    assert!(
+        (25..=31).contains(&lost),
+        "hp lost per tower pass: {lost} of {start}; 28 at Task 3, 20 before it"
+    );
     assert_eq!(
         refusal(&w, "enemy_building"),
         before,
@@ -235,4 +241,30 @@ fn a_dozing_rider_targeted_wakes_next_tick() {
         slept_in_range > 0,
         "the group never dozed within the tower's reach"
     );
+}
+
+/// A plain move reads no enemy: an enemy arriving in its watched chunks wakes
+/// only an attack-move group (a view or a hit still wakes either).
+#[test]
+fn an_enemy_arrival_wakes_a_dozing_attack_move_group_only() {
+    for attack_move in [false, true] {
+        let (mut w, _) = rider(attack_move);
+        ride_until_riding(&mut w);
+        let leader = *w.formations.keys().next().unwrap();
+        let dozing = |w: &GameWorld| {
+            w.agenda
+                .due(crate::game_world::agenda::Phase::Group, leader)
+                .is_some()
+        };
+        while !dozing(&w) {
+            tick(&mut w);
+        }
+        let chunk = ChunkCoord::from_position(w.unit(leader).unwrap().position);
+        w.wake_formations_by_arrival(chunk, PlayerId(2));
+        assert_eq!(
+            !dozing(&w),
+            attack_move,
+            "attack_move={attack_move}: an enemy arrival woke it or failed to"
+        );
+    }
 }

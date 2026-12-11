@@ -1,22 +1,18 @@
-//! Whether an unwatched group is in contact (#1524 W1): a living enemy unit,
-//! or an enemy building tile, within its members' sight plus what both sides
-//! can close before the group looks again. Only then does it steer instead
-//! of riding. Chunks with no enemy at all are passed on the chunk census;
-//! the units of the others are read, and building tiles by 8-tile cell.
+//! Whether an unwatched attack-move group is in contact (#1524 W1, Task 3 of
+//! #1780): a living enemy unit, or an enemy building tile, within its
+//! members' sight plus what both sides can close before the group looks
+//! again. Only then does it steer instead of riding. Chunks with no enemy at
+//! all are passed on the chunk census; the units of the others are read, and
+//! building tiles by 8-tile cell.
 //!
-//! A riding group looks again on its next placement turn, and on any enemy
-//! entering the chunks it watches (`doze::doze_riders`), which cover the same
-//! ground: an enemy beyond that ground reaches the group's sight only by
-//! crossing into a watched chunk first.
+//! A riding attack-move group looks again on its next placement turn, and on
+//! any enemy entering the chunks it watches (`doze::doze_riders`), which cover
+//! the same ground. A plain-move group reads no enemy: a hit, an order or a
+//! view wakes it, so it watches only the chunks its members stand in.
 use super::super::combat::look_chunks;
 use super::*;
 use crate::game_world::unit_index::presence::PRESENCE_CELL_TILES;
 
-/// Tiles a rider and an enemy can close between two looks of a riding group
-/// (`group_ride::GROUP_RIDE_TICKS`, 0.8 s: under 2 tiles each at cavalry
-/// pace), and room for an army to form up before it meets one: at 6 the
-/// unwatched fight of `parity_3` lost 6% more siege hit points than watched.
-const CLOSING_TILES: i32 = 10;
 /// The sight assumed for a member whose own sight is unknown.
 const DEFAULT_SIGHT: i32 = 8;
 
@@ -44,7 +40,9 @@ impl GameWorld {
                 (ticks * u128::from(num) * CLOSING_PACES / u128::from(den.max(1)) / 1024) as i32;
             self.group_sight(group) + closing + 2
         } else {
-            self.group_sight(group) + CLOSING_TILES
+            // A plain move reads no enemy; its members' own chunks carry the
+            // view wake.
+            0
         };
         TileRect::from_xywh(
             bounds.min.x - margin,

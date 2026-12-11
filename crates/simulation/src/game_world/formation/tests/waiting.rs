@@ -42,16 +42,13 @@ fn a_plain_move_group_in_contact_is_not_refused_a_ride() {
     w.units[w.lookup[&leader]].state.planning = false;
     // An enemy inside the group's contact ground, ahead of its members.
     w.spawn_militia(PlayerId(2), at(85, 70)).unwrap();
-    let refusals = |w: &GameWorld, name: &str| {
-        w.group_ride_refusals()
-            .find(|(n, _)| *n == name)
-            .map_or(0, |(_, n)| n)
-    };
-    let before = refusals(&w, "enemy");
+    let all = |w: &GameWorld| w.group_ride_refusals().map(|(_, n)| n).sum::<u64>();
+    let before = all(&w);
     w.advance_formations(&mut Vec::new(), &mut Default::default());
-    // Task 3 of #1780: contact is a wake, not a ride refusal, for a plain move.
+    // Task 3 of #1780: contact is a wake, not a ride refusal, for a plain
+    // move. The old rule counted this group under `enemy_plain_move`.
     assert_eq!(
-        refusals(&w, "enemy"),
+        all(&w),
         before,
         "a plain-move group was refused a ride for contact"
     );
