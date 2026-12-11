@@ -46,7 +46,12 @@ mod production;
 pub(super) mod queue;
 #[path = "commands/vassal.rs"]
 mod vassal;
+#[cfg(test)]
 pub(super) use apply::apply;
+pub(super) use apply::apply_prepared;
+#[path = "commands/prepare.rs"]
+mod prepare;
+pub(super) use prepare::prepare_batch;
 
 impl GameplayService {
     pub async fn queue_stance(

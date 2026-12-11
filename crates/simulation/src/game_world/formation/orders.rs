@@ -13,12 +13,46 @@ impl GameWorld {
         queued: bool,
         attack_move: bool,
     ) -> Result<(), EconomyError> {
+        self.issue_formation_move_prepared(
+            player,
+            ids,
+            form,
+            destination,
+            queued,
+            attack_move,
+            None,
+        )
+    }
+
+    /// `issue_formation_move` with the read-only half already decided on a
+    /// worker.
+    #[track_caller]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn issue_formation_move_prepared(
+        &mut self,
+        player: PlayerId,
+        ids: &[EntityId],
+        form: Formation,
+        destination: WorldPosition,
+        queued: bool,
+        attack_move: bool,
+        prepared: Option<PreparedFormationMove>,
+    ) -> Result<(), EconomyError> {
         // Every refusal counts: members, destination and the route's issue.
-        self.formation_move(player, ids, form, destination, queued, attack_move)
-            .inspect_err(|_| self.route_metrics.attribution.group_orders_rejected += 1)
+        self.formation_move(
+            player,
+            ids,
+            form,
+            destination,
+            queued,
+            attack_move,
+            prepared,
+        )
+        .inspect_err(|_| self.route_metrics.attribution.group_orders_rejected += 1)
     }
 
     #[track_caller]
+    #[allow(clippy::too_many_arguments)]
     fn formation_move(
         &mut self,
         player: PlayerId,
@@ -27,15 +61,23 @@ impl GameWorld {
         destination: WorldPosition,
         queued: bool,
         attack_move: bool,
+        prepared: Option<PreparedFormationMove>,
     ) -> Result<(), EconomyError> {
-        let named = ids.len();
-        let (ids, centroid) = self.formation_members(player, ids)?;
+        let (selection, leg) = match prepared {
+            Some(prepared) => (prepared.selection, prepared.leg),
+            None => (
+                self.plan_formation_move(player, ids, destination, attack_move),
+                None,
+            ),
+        };
+        let Prepared {
+            named,
+            ids,
+            centroid,
+            destination,
+        } = selection?;
         self.route_metrics.attribution.group_members_left_out += (named - ids.len()) as u64;
-        if !self.config.valid_map_position(destination) {
-            return Err(GameWorldError::InvalidPosition.into());
-        }
-        let destination = self.config.snap_ground_position(destination);
-        self.validate_formation_destination(player, destination, attack_move)?;
+        let destination = destination?;
         for &id in &ids {
             self.demand_attempt(id, destination);
         }
@@ -121,10 +163,20 @@ impl GameWorld {
             self.wake_parked_formation(existing);
             return Ok(());
         }
-        let origin = self.formation_origin(&ids, centroid)?;
-        let requested_destination = destination;
-        let (destination, breach) =
-            self.formation_leg(player, origin, destination, form, &ids, attack_move)?;
+        let laid_out = leg.is_some();
+        let leg = match leg {
+            Some(leg) => leg?,
+            None => {
+                self.plan_formation_leg(player, &ids, centroid, destination, form, attack_move)?
+            }
+        };
+        let Leg {
+            origin,
+            requested_destination,
+            destination,
+            breach,
+            mut group,
+        } = leg;
         let index = self.lookup[&leader];
         let previous = self.take_planner(index);
         self.route_metrics.attribution.group_orders += 1;
@@ -143,7 +195,6 @@ impl GameWorld {
         };
         self.route_metrics.attribution.group_stopped_short +=
             u64::from(destination != requested_destination);
-        // Validation and the shared route preparation precede every task change.
         for &id in &ids {
             self.demand_accepted(id);
         }
@@ -167,93 +218,31 @@ impl GameWorld {
             self.active_movers.remove(id);
             self.refresh_spacing_order(id);
         }
-        let heading = WorldPosition::new(destination.x - origin.x, destination.y - origin.y);
-        let heading = if heading == WorldPosition::new(0, 0) {
-            WorldPosition::new(1024, 0)
-        } else {
-            heading
-        };
-        let facing = facing_for(i64::from(heading.x), i64::from(heading.y), Facing::South);
-        let (gap, narrow_gap) = self.formation_gaps(&ids);
-        let members = ids
-            .iter()
-            .copied()
-            .map(|id| Member {
-                id,
-                offset: WorldPosition::new(0, 0),
-                start_offset: WorldPosition::new(0, 0),
-                goal: destination,
-                target: origin,
-                center: origin,
-                ideal: origin,
-                target_progress: 0,
-                carry: 0,
-                rank: 0,
-                cursor: 0,
-                progress: 0,
-                blocked: 0,
-                detour_progress: 0,
-                arrived: false,
-                detached: false,
-                following_corridor: false,
-                stalled: 0,
-                retries: 0,
-                remaining: i64::MAX,
-            })
-            .collect();
-        let mut group = Group {
-            form,
-            members,
-            anchor: origin,
-            heading,
-            travel_heading: heading,
-            facing,
-            speed: (0, 1),
-            pace: (0, 1),
-            speed_limit: None,
-            settled: false,
-            direct: false,
-            gap,
-            narrow_gap,
-            slots_tight: false,
-            packing_files: ids.len(),
-            long_files: false,
-            form_start: 0,
-            form_distance: 0,
-            half_width: 0,
-            static_area: None,
-            destination,
-            queue: VecDeque::new(),
-            marker: self.shared_waypoint(
-                if breach.is_some() {
-                    requested_destination
-                } else {
-                    destination
-                },
-                attack_move,
-            ),
-            attack_move,
-            continuing_after_building: false,
-            rides_from: 0,
-            breach,
-            path: path::Path::new(
-                std::iter::once(origin)
-                    .chain(std::iter::once(waypoint))
-                    .chain(
-                        route
-                            .iter()
-                            .filter_map(|&tile| WorldPosition::from_tile_center(tile).ok()),
-                    ),
-                self.group_work.clone(),
-            ),
-            taut_end: None,
-            progress: 0,
-            path_cursor: 0,
-        };
+        // A unit packed for the march moves at its marching speed.
         group.speed = self.group_speed(&group).0;
         group.pace = group.speed;
-        self.assign_group_slots(&mut group);
-        group.direct = self.direct_order(origin, destination, &group);
+        group.marker = self.shared_waypoint(
+            if breach.is_some() {
+                requested_destination
+            } else {
+                destination
+            },
+            attack_move,
+        );
+        group.path = path::Path::new(
+            std::iter::once(origin)
+                .chain(std::iter::once(waypoint))
+                .chain(
+                    route
+                        .iter()
+                        .filter_map(|&tile| WorldPosition::from_tile_center(tile).ok()),
+                ),
+            self.group_work.clone(),
+        );
+        if !laid_out {
+            self.layout_formation_leg(&ids, &mut group);
+        }
+        self.project_members(&mut group);
         self.formations.insert(leader, group);
         self.install_formation_route(
             index,

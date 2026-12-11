@@ -1,0 +1,223 @@
+//! The read-only half of a group move order. A worker decides it against the
+//! world as the tick found it; the tick thread applies it in order.
+use super::*;
+
+/// The surviving selection, its centroid and destination validation.
+#[derive(Debug)]
+pub(super) struct Prepared {
+    pub(super) named: usize,
+    pub(super) ids: Vec<EntityId>,
+    pub(super) centroid: WorldPosition,
+    pub(super) destination: Result<WorldPosition, EconomyError>,
+}
+
+/// The first leg of an army: its origin, the stop before any breach, and the
+/// group. Its marker, path and speed wait for the route.
+#[derive(Debug)]
+pub(super) struct Leg {
+    pub(super) origin: WorldPosition,
+    pub(super) requested_destination: WorldPosition,
+    pub(super) destination: WorldPosition,
+    pub(super) breach: Option<EntityId>,
+    pub(super) group: Group,
+}
+
+/// A group move order decided on a worker, or its refusal.
+#[derive(Debug)]
+pub struct PreparedFormationMove {
+    pub(super) selection: Result<Prepared, EconomyError>,
+    /// A queued order may only append to a running group.
+    pub(super) leg: Option<Result<Leg, EconomyError>>,
+}
+
+/// A group move order to decide ahead of the tick's apply loop.
+#[derive(Clone, Copy, Debug)]
+pub struct FormationMoveRequest<'a> {
+    pub player: PlayerId,
+    pub ids: &'a [EntityId],
+    pub form: Formation,
+    pub destination: WorldPosition,
+    pub queued: bool,
+    pub attack_move: bool,
+}
+
+impl GameWorld {
+    /// Decide a tick's group move orders side by side on the workers, each
+    /// against the world as it stands. Slot `n` answers request `n`.
+    pub fn prepare_formation_moves(
+        &self,
+        requests: &[Option<FormationMoveRequest<'_>>],
+    ) -> Vec<Option<PreparedFormationMove>> {
+        crate::game_world::parallel::par_map_each(requests, |request| {
+            self.prepare_formation_move((*request)?)
+        })
+    }
+
+    /// Command rosters and trebuchet packing can change during ordered apply.
+    fn prepare_formation_move(
+        &self,
+        request: FormationMoveRequest<'_>,
+    ) -> Option<PreparedFormationMove> {
+        let FormationMoveRequest {
+            player,
+            ids,
+            form,
+            destination,
+            queued,
+            attack_move,
+        } = request;
+        if ids.iter().any(|id| {
+            self.economy.generals.armies.contains_key(id)
+                || (attack_move && self.general_controller(*id).is_some())
+                || self.unit(*id).is_some_and(|unit| {
+                    matches!(unit.kind, UnitKind::Trebuchet | UnitKind::TrebuchetUnpacked)
+                })
+        }) {
+            return None;
+        }
+        let selection = self.plan_formation_move(player, ids, destination, attack_move);
+        let leg = match &selection {
+            Ok(Prepared {
+                ids,
+                centroid,
+                destination: Ok(destination),
+                ..
+            }) if !queued => Some(
+                self.plan_formation_leg(player, ids, *centroid, *destination, form, attack_move)
+                    .map(|mut leg| {
+                        self.layout_formation_leg(ids, &mut leg.group);
+                        leg
+                    }),
+            ),
+            _ => None,
+        };
+        Some(PreparedFormationMove { selection, leg })
+    }
+
+    pub(super) fn plan_formation_move(
+        &self,
+        player: PlayerId,
+        ids: &[EntityId],
+        destination: WorldPosition,
+        attack_move: bool,
+    ) -> Result<Prepared, EconomyError> {
+        let named = ids.len();
+        let (ids, centroid) = self.formation_members(player, ids)?;
+        let destination = if self.config.valid_map_position(destination) {
+            let destination = self.config.snap_ground_position(destination);
+            self.validate_formation_destination(player, destination, attack_move)
+                .map(|()| destination)
+        } else {
+            Err(GameWorldError::InvalidPosition.into())
+        };
+        Ok(Prepared {
+            named,
+            ids,
+            centroid,
+            destination,
+        })
+    }
+
+    pub(super) fn plan_formation_leg(
+        &self,
+        player: PlayerId,
+        ids: &[EntityId],
+        centroid: WorldPosition,
+        requested_destination: WorldPosition,
+        form: Formation,
+        attack_move: bool,
+    ) -> Result<Leg, EconomyError> {
+        let origin = self.formation_origin(ids, centroid)?;
+        let (destination, breach) = self.formation_leg(
+            player,
+            origin,
+            requested_destination,
+            form,
+            ids,
+            attack_move,
+        )?;
+        let heading = WorldPosition::new(destination.x - origin.x, destination.y - origin.y);
+        let heading = if heading == WorldPosition::new(0, 0) {
+            WorldPosition::new(1024, 0)
+        } else {
+            heading
+        };
+        let facing = facing_for(i64::from(heading.x), i64::from(heading.y), Facing::South);
+        let members = ids
+            .iter()
+            .copied()
+            .map(|id| Member {
+                id,
+                offset: WorldPosition::new(0, 0),
+                start_offset: WorldPosition::new(0, 0),
+                goal: destination,
+                target: origin,
+                center: origin,
+                ideal: origin,
+                target_progress: 0,
+                carry: 0,
+                rank: 0,
+                cursor: 0,
+                progress: 0,
+                blocked: 0,
+                detour_progress: 0,
+                arrived: false,
+                detached: false,
+                following_corridor: false,
+                stalled: 0,
+                retries: 0,
+                remaining: i64::MAX,
+            })
+            .collect();
+        let group = Group {
+            form,
+            members,
+            anchor: origin,
+            heading,
+            travel_heading: heading,
+            facing,
+            speed: (0, 1),
+            pace: (0, 1),
+            speed_limit: None,
+            settled: false,
+            direct: false,
+            gap: 0,
+            narrow_gap: 0,
+            slots_tight: false,
+            packing_files: ids.len(),
+            long_files: false,
+            form_start: 0,
+            form_distance: 0,
+            half_width: 0,
+            static_area: None,
+            destination,
+            queue: VecDeque::new(),
+            marker: MovementWaypoint {
+                position: destination,
+                attack_move,
+                order_id: 0,
+            },
+            attack_move,
+            continuing_after_building: false,
+            rides_from: 0,
+            breach,
+            path: path::Path::default(),
+            taut_end: None,
+            progress: 0,
+            path_cursor: 0,
+        };
+        Ok(Leg {
+            origin,
+            requested_destination,
+            destination,
+            breach,
+            group,
+        })
+    }
+
+    pub(super) fn layout_formation_leg(&self, ids: &[EntityId], group: &mut Group) {
+        (group.gap, group.narrow_gap) = self.formation_gaps(ids);
+        self.layout_group_slots(group);
+        group.direct = self.direct_order(group.anchor, group.destination, group);
+    }
+}

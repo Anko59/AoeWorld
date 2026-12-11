@@ -61,11 +61,42 @@ impl GameWorld {
         queued: bool,
         attack_move: bool,
     ) -> Result<(), EconomyError> {
-        if !ids
+        self.issue_prepared_formation_move(
+            player,
+            ids,
+            form,
+            destination,
+            queued,
+            attack_move,
+            None,
+        )
+    }
+
+    /// `issue_player_formation_move` after a worker decided the read-only half.
+    #[allow(clippy::too_many_arguments)]
+    pub fn issue_prepared_formation_move(
+        &mut self,
+        player: PlayerId,
+        ids: &[EntityId],
+        form: Formation,
+        destination: WorldPosition,
+        queued: bool,
+        attack_move: bool,
+        prepared: Option<crate::PreparedFormationMove>,
+    ) -> Result<(), EconomyError> {
+        let plain = !ids
             .iter()
-            .any(|id| self.economy.generals.armies.contains_key(id))
-        {
-            self.issue_formation_move(player, ids, form, destination, queued, attack_move)?;
+            .any(|id| self.economy.generals.armies.contains_key(id));
+        if plain {
+            self.issue_formation_move_prepared(
+                player,
+                ids,
+                form,
+                destination,
+                queued,
+                attack_move,
+                prepared,
+            )?;
             self.general_player_order(player, ids, None);
             return Ok(());
         }
