@@ -4,10 +4,14 @@
 use super::*;
 use aoe_core::Formation;
 
-fn near_end(w: &GameWorld) -> u64 {
+/// Ride refusals other than a route wait or the whole march ending: a joint or a queued leg's
+/// last stretch must be refused for none of them (before Task 2 it was
+/// refused as `near_end`).
+fn refused_at_joint(w: &GameWorld) -> u64 {
     w.group_ride_refusals()
-        .find(|(reason, _)| *reason == "near_end")
-        .map_or(0, |(_, total)| total)
+        .filter(|(reason, _)| !matches!(*reason, "route_wait" | "refused" | "route_done"))
+        .map(|(_, total)| total)
+        .sum()
 }
 
 fn unseen_army(w: &mut GameWorld) -> Vec<EntityId> {
@@ -80,7 +84,7 @@ fn a_group_rides_across_a_leg_joint() {
         if starved && w.waiting_for_route(w.lookup[&leader]) {
             starved = false;
             assert_eq!(
-                near_end(&w),
+                refused_at_joint(&w),
                 0,
                 "the joint was refused as the end of the path before the route wait"
             );
@@ -92,7 +96,7 @@ fn a_group_rides_across_a_leg_joint() {
     assert!(rode > 0, "the group never rode");
     assert_eq!(moving(&w, &ids), 0, "the march did not end");
     assert_eq!(
-        near_end(&w),
+        refused_at_joint(&w),
         0,
         "a leg joint was refused as the end of the path"
     );
@@ -129,8 +133,11 @@ fn a_queued_leg_ends_by_placement_and_the_next_starts() {
     assert!(started.is_some(), "the queued leg never started");
     assert_eq!(moving(&w, &ids), 0, "the march did not end");
     assert_eq!(
-        near_end(&w),
+        refused_at_joint(&w),
         0,
-        "a queued leg's last stretch was refused as near its end"
+        "a queued leg's last stretch was refused: {:?}",
+        w.group_ride_refusals()
+            .filter(|(_, n)| *n > 0)
+            .collect::<Vec<_>>()
     );
 }

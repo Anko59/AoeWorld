@@ -22,8 +22,6 @@ enum Refusal {
     RouteWait,
     RouteDone,
     Breach,
-    #[allow(dead_code)]
-    NearEnd,
     Enemy,
     EnemyBuilding,
     Detached,
@@ -44,7 +42,6 @@ const NAMES: [&str; Refusal::Refused as usize + 1] = [
     "route_wait",
     "route_done",
     "breach",
-    "near_end",
     "enemy",
     "enemy_building",
     "detached",
@@ -168,7 +165,7 @@ impl GameWorld {
             }
             // A leg joint or a queued leg's last stretch rides on: members are
             // set along the path up to its end, and the carrier's next piece
-            // or leg continues it (`NearEnd` stays only as a reported name).
+            // or leg continues it.
             let at = self.units[carrier].state.position.tile_floor();
             let player = self.units[carrier].state.player;
             let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
