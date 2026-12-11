@@ -3,7 +3,7 @@ use crate::{
     review::Tier,
     ship::{
         postpush::{
-            delivery::{Contributor, Delivery, closing_line, squash_body},
+            delivery::{Contributor, Delivery, MESSAGE_LIMIT, closing_line, own, squash_body},
             marker::{Marker, record},
         },
         review_gate::{graded, publish_calls_with},
@@ -118,6 +118,37 @@ fn several_commits_are_listed_as_github_lists_them() {
     assert!(
         body.starts_with("* One\n\nFirst.\n\n* Two\n\nAgent-Session:"),
         "{body}"
+    );
+}
+
+#[test]
+fn a_body_past_githubs_limit_lists_subjects_and_keeps_every_trailer() {
+    let plan = "plan line\n".repeat(2_000);
+    let messages = vec![format!("Quote the plan\n\n{plan}"), "Second".to_owned()];
+    let body = squash_body(&messages, &agent());
+    assert!(body.chars().count() < MESSAGE_LIMIT, "{}", body.len());
+    assert!(body.starts_with("* Quote the plan\n* Second\n\n"), "{body}");
+    assert!(body.ends_with("Lane: standard\nIssue: #1544"), "{body}");
+    let many: Vec<String> = (0..3_000).map(|n| format!("Subject {n}")).collect();
+    let body = squash_body(&many, &agent());
+    assert!(body.chars().count() < MESSAGE_LIMIT, "{}", body.len());
+    assert!(body.contains("[cut to fit GitHub's limit]"), "{body}");
+    assert!(body.ends_with("Issue: #1544"), "{body}");
+}
+
+#[test]
+fn commits_dev_already_holds_as_a_squash_are_left_out() {
+    let parent = format!("Parent work\n\n{}", "Why the parent changed. ".repeat(4));
+    let child = "Child work\n\nWhy the child changed.".to_owned();
+    let squash = format!("* {parent}\n\n* Other\n\nAgent-Model: x");
+    let kept = own(vec![parent.clone(), child.clone()], &[squash]);
+    assert_eq!(kept, vec![child.clone()]);
+    let single = format!("{}\nAgent-Model: x", "Why the parent changed. ".repeat(4));
+    assert_eq!(own(vec![parent, child.clone()], &[single]), vec![child]);
+    let short = "fmt".to_owned();
+    assert_eq!(
+        own(vec![short.clone()], &["fmt everything".to_owned()]),
+        vec![short]
     );
 }
 
