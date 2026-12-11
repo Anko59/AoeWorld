@@ -13,6 +13,7 @@ impl GameWorld {
         );
         counters.insert("movers_visited".to_owned(), self.movement_visits());
         counters.insert("groups_visited".to_owned(), self.group_visits());
+        counters.insert("members_steered".to_owned(), self.members_steered());
 
         let (held_battles, held_group_clashes) = self.held_battle_totals();
         counters.insert("held_battles".to_owned(), held_battles);

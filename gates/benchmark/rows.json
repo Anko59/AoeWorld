@@ -68,6 +68,7 @@
   {"path": "counters.formations_parked", "label": "unseen formations parked", "kind": "effect", "better": "neither"},
   {"path": "counters.movers_visited", "label": "movers the movement phase visited", "kind": "effect", "better": "neither"},
   {"path": "counters.groups_visited", "label": "groups the movement phase visited", "kind": "effect", "better": "neither"},
+  {"path": "counters.members_steered", "label": "group members steered (proposed a step)", "kind": "effect", "better": "neither"},
   {"path": "counters.held_battles", "label": "unwatched fights held as battles", "kind": "effect", "better": "neither"},
   {"path": "counters.held_group_clashes", "label": "unwatched army groups held at a clash", "kind": "effect", "better": "neither"},
   {"path": "terrain_compositions", "label": "terrain answers composed from the map generator (land points and base tiles the snapshot does not hold)", "kind": "effect", "better": "neither"},

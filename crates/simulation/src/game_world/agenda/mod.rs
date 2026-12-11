@@ -13,6 +13,7 @@
 use aoe_core::EntityId;
 use std::collections::BTreeMap;
 
+mod oracle;
 #[cfg(test)]
 mod tests;
 
@@ -29,8 +30,10 @@ pub(crate) enum Phase {
     /// An unwatched group dozing until its next turn (a ride's placement or
     /// a stride's step): it rejoins the active groups.
     Group,
+    /// Never scheduled: counts the group members steered (proposed a step).
+    Member,
 }
-const PHASES: usize = 2;
+const PHASES: usize = 3;
 
 #[derive(Clone, Copy, Debug)]
 struct Entry {
@@ -114,7 +117,6 @@ impl Agenda {
     }
 
     /// The tick `key` wakes in `phase`, if it is asleep there.
-    #[cfg(test)]
     pub(crate) fn due(&self, phase: Phase, key: EntityId) -> Option<u64> {
         let wheel = &self.wheels[phase as usize];
         wheel

@@ -20,6 +20,13 @@ pub(crate) use ride::Rides;
 const HOLD: i64 = 2 * 1024;
 
 impl GameWorld {
+    /// Group members proposed a step since the world began.
+    #[allow(dead_code)] // read by the visit rows of Tasks 2 to 6
+    pub(crate) fn members_steered(&self) -> u64 {
+        self.agenda
+            .visited(crate::game_world::agenda::Phase::Member)
+    }
+
     #[inline(never)] // a symbol of its own for the Callgrind stage counters
     pub(crate) fn advance_formations(
         &mut self,
@@ -76,6 +83,8 @@ impl GameWorld {
             self.formations.active = groups;
         }
         self.park_unseen_members(&mut movers);
+        self.agenda
+            .visit(crate::game_world::agenda::Phase::Member, movers.len());
         scratch.group_phase = true;
         {
             let _span = self
