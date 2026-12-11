@@ -84,7 +84,8 @@ pub(crate) fn attribution_json(a: &RouteAttribution) -> Value {
             (
                 at.clone(),
                 json!({
-                    "orders": c.orders, "failed": c.failed, "failed_work": c.failed_work,
+                    "orders": c.orders, "found": c.found, "found_work": c.found_work,
+                    "failed": c.failed, "failed_work": c.failed_work,
                     "failed_1_4ki": c.failed_1_4ki, "reasons_1_4ki": reasons,
                     "categories_1_4ki": categories, "cached_failures": c.cached_failures,
                 }),
@@ -144,6 +145,10 @@ pub(crate) fn passes_json(
 
 pub fn scheduler_json(stats: &RouteSchedulerStats, tick: u64) -> Value {
     let m = &stats.metrics;
+    let mut chunks: Vec<_> = m.attribution.destination_work.values().copied().collect();
+    chunks.sort_unstable_by(|a, b| b.cmp(a));
+    let total_work = chunks.iter().sum::<u64>();
+    let top_work = chunks[..chunks.len().min(1_000)].iter().sum::<u64>();
     json!({
         "tick": tick,
         "planners": stats.planners, "searches": stats.searches,
@@ -155,6 +160,15 @@ pub fn scheduler_json(stats: &RouteSchedulerStats, tick: u64) -> Value {
         "most_waiting_player": stats.most_waiting_player.map(|p| p.0),
         "orders": m.orders, "fast_work": m.issue_work, "fair_work": m.fair_work,
         "lookahead_work": m.lookahead_work, "found": m.found, "failed": m.failed,
+        "route_work": {
+            "restored": m.route_work_restored, "trip": m.route_work_trip,
+            "lookahead": m.route_work_lookahead, "other": m.route_work_other,
+            "lookahead_unwalked": m.route_work_lookahead_unwalked,
+            "total": total_work, "searches_started": m.searches_started,
+            "destination_chunks": chunks.len(), "top_1000_destination_chunks_work": top_work,
+            "top_1000_destination_chunks_share":
+                (total_work > 0).then(|| top_work as f64 / total_work as f64),
+        },
         "cache_hits": m.cache_hits, "solved_at_issue": m.solved_at_issue, "fast_path": m.fast_path,
         "expired": m.expired, "stuck": m.stuck,
         "deferred_by_distance": DEFERRED_DISTANCES.iter().zip(m.deferred_by_distance)

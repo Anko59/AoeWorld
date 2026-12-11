@@ -32,6 +32,7 @@ mod passes;
 mod queue;
 mod regions;
 pub use accounting::RouteSchedulerStats;
+pub(crate) use attribution::{LookaheadWork, RouteWorkKind};
 pub use attribution::{
     ROUTE_CATEGORIES, ROUTE_DISTANCES, ROUTE_FAILURES, RouteAttribution, RouteCaller, RouteClass,
 };
@@ -118,6 +119,39 @@ pub(crate) struct RouteSlots {
 }
 
 impl GameWorld {
+    pub(crate) fn clear_planner(&mut self, index: usize) {
+        let _ = self.take_planner(index);
+        self.discard_route_lookahead(index);
+    }
+
+    pub(crate) fn store_planner(&mut self, index: usize, planner: Option<RoutePlanner>) {
+        if self.units[index].planner.is_some() {
+            self.invalidate_route_planner(index);
+        }
+        if let Some(planner) = &planner {
+            self.active_planner_count = self.active_planner_count.saturating_add(1);
+            if planner.requires_search_slot() {
+                self.active_route_searches = self.active_route_searches.saturating_add(1);
+            }
+            self.count_route_slots(self.units[index].state.player, planner, true);
+            let id = self.units[index].state.id;
+            self.collision_subscribers.planners.insert(id);
+        }
+        self.units[index].planner = planner.map(Box::new);
+    }
+
+    pub(crate) fn take_planner(&mut self, index: usize) -> Option<RoutePlanner> {
+        let planner = self.units[index].planner.take()?;
+        let id = self.units[index].state.id;
+        self.collision_subscribers.planners.remove(&id);
+        self.active_planner_count = self.active_planner_count.saturating_sub(1);
+        if planner.requires_search_slot() {
+            self.active_route_searches = self.active_route_searches.saturating_sub(1);
+        }
+        self.count_route_slots(self.units[index].state.player, &planner, false);
+        Some(*planner)
+    }
+
     /// True while the unit's order waits for its route search: a repath
     /// now would throw that search away and start it again.
     pub(crate) fn waiting_for_route(&self, index: usize) -> bool {
@@ -163,13 +197,18 @@ impl GameWorld {
     pub(crate) fn stagger_restored_routes(&mut self) {
         let spread = self.config.ticks(RESTORED_ROUTE_SPREAD_TICKS).max(1);
         let now = self.tick.0;
-        self.restored_routes = self
-            .units
-            .iter()
-            .filter(|unit| unit.order.is_some() && unit.state.planning && unit.route.is_empty())
-            .map(|unit| (unit.state.id, now + u64::from(unit.state.id.0) % spread))
-            .filter(|&(_, due)| due > now)
-            .collect();
+        self.restored_routes.clear();
+        for index in 0..self.units.len() {
+            let unit = &self.units[index];
+            if unit.order.is_some() && unit.state.planning && unit.route.is_empty() {
+                let id = unit.state.id;
+                let due = now + u64::from(id.0) % spread;
+                self.units.unreported(index).route_work_kind = RouteWorkKind::Restored;
+                if due > now {
+                    self.restored_routes.insert(id, due);
+                }
+            }
+        }
     }
 
     /// Spends `budget` on the units that wait for a route, before anything

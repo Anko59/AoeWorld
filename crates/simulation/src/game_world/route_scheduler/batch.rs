@@ -27,6 +27,7 @@ pub(super) struct Search {
     planner: RoutePlanner,
     fresh: bool,
     work_before: u32,
+    leg_before: (aoe_core::TileCoord, u32),
     result: Option<RoutePlannerPoll>,
 }
 
@@ -146,6 +147,7 @@ impl GameWorld {
             fast,
             allowance,
             work_before: planner.work(),
+            leg_before: planner.planned_leg(),
             planner,
             fresh,
             result: None,
@@ -198,11 +200,14 @@ impl GameWorld {
             mut planner,
             fresh,
             work_before,
+            leg_before,
             result,
             ..
         } = search;
         let result = result.unwrap_or(RoutePlannerPoll::Pending);
         let spent = planner.work().saturating_sub(work_before);
+        let work_kind = self.units[index].route_work_kind;
+        self.route_metrics.count_order_work(work_kind, spent);
         if work_before == 0 && spent > 0 {
             self.route_metrics.searches_started += 1;
         }
@@ -239,6 +244,16 @@ impl GameWorld {
             RoutePlannerPoll::Path(path) => {
                 self.route_metrics.found(planner.work());
                 self.route_metrics.attribution.found(kind, from, to);
+                let leg = planner.planned_leg();
+                if leg != leg_before || fresh {
+                    let unit = &mut self.units[index];
+                    if let Some(ahead) = &mut unit.lookahead_work {
+                        ahead.commit(leg.0);
+                    }
+                    self.route_metrics
+                        .attribution
+                        .caller_found(unit.route_caller, leg.1.saturating_sub(leg_before.1));
+                }
                 if planner.certified_destination().is_some() {
                     self.route_metrics
                         .sample("certified-nearest", kind, &planner);
@@ -251,6 +266,7 @@ impl GameWorld {
                 }
                 let mut route = VecDeque::from(path.tiles);
                 if route.pop_front() == Some(order.waypoint.tile_floor()) {
+                    self.emit_route_lookahead(index, &route);
                     self.units[index].route = route
                         .into_iter()
                         .filter_map(|t| aoe_core::WorldPosition::from_tile_center(t).ok())
@@ -304,7 +320,7 @@ impl GameWorld {
             kind,
             from,
             to,
-            planner.work(),
+            planner.work().saturating_sub(planner.planned_leg().1),
             reason,
             unit.route_caller,
             unit.route_issuer,

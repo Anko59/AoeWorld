@@ -175,10 +175,12 @@ impl GameWorld {
         // The current planner is set aside, not dropped: its slot is free
         // while the new route is planned, and it comes back if that fails.
         let previous = self.take_planner(index);
+        let previous_caller = self.units[index].route_caller;
         let routed = self.order_route(index, origin, destination, false, Some(precision));
         let (waypoint, route, planner, planning, fast_tried) = match routed {
             Ok(route) => route,
             Err(error) => {
+                self.units[index].route_caller = previous_caller;
                 self.store_planner(index, previous);
                 if error == GameWorldError::Unreachable {
                     self.remember_unreachable(index, destination.tile_floor());
@@ -191,15 +193,22 @@ impl GameWorld {
         let speed_carry = self.units[index].order.map_or(0, |order| order.speed_carry);
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);
+        let caller = self.units[index].route_caller;
+        self.units[index].route_caller = previous_caller;
+        self.invalidate_route_planner(index);
         self.leave_group(id);
+        self.discard_route_lookahead(index);
         self.discard_move_queue_for_order(id);
         let dx = i64::from(waypoint.x) - i64::from(origin.x);
         let dy = i64::from(waypoint.y) - i64::from(origin.y);
         let stationary = kind.is_trebuchet() && self.trebuchet_transforming(id);
         self.set_movement_error(index, None);
         let issuer = self.current_route_issuer();
+        let work_kind = self.current_route_work_kind();
         let unit = &mut self.units[index];
+        unit.route_caller = caller;
         unit.route_issuer = issuer;
+        unit.route_work_kind = work_kind;
         unit.obstruction = None;
         unit.state.previous_position = origin;
         if !stationary {

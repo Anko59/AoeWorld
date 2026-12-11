@@ -65,6 +65,8 @@ impl GameWorld {
         }
         self.charge_fast_route(spent);
         self.route_metrics.issue_work += u64::from(spent);
+        self.route_metrics
+            .count_order_work(self.current_route_work_kind(), spent);
         self.demand_route_work(None, 0, spent);
         let (from, to) = (planner.origin(), planner.destination());
         self.route_metrics
@@ -217,6 +219,7 @@ impl GameWorld {
                 self.route_metrics
                     .attribution
                     .found(kind, origin, destination);
+                self.route_metrics.attribution.caller_found(caller, work);
                 if planner.is_terminal() && planner.certified_destination().is_none() {
                     settled(self, MovementOutcome::Path(path))
                 } else {

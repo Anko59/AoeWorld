@@ -239,6 +239,7 @@ impl GameWorld {
                     finished = true;
                     break;
                 }
+                self.walk_route_lookahead(index, order.waypoint.tile_floor());
                 if order.waypoint == order.destination && self.units[index].route.is_empty() {
                     self.clear_planner(index);
                     self.units[index].state.moving = false;
@@ -419,6 +420,7 @@ impl GameWorld {
                 if route.pop_front() != Some(order.waypoint.tile_floor()) {
                     return SegmentAdvance::Stopped(Some(GameWorldError::InvalidPosition));
                 }
+                self.emit_route_lookahead(index, &route);
                 let next = route
                     .pop_front()
                     .and_then(|tile| WorldPosition::from_tile_center(tile).ok());
@@ -459,36 +461,6 @@ impl GameWorld {
                 SegmentAdvance::Stopped(Some(GameWorldError::Environment(error)))
             }
         }
-    }
-
-    pub(crate) fn clear_planner(&mut self, index: usize) {
-        let _ = self.take_planner(index);
-    }
-
-    pub(crate) fn store_planner(&mut self, index: usize, planner: Option<RoutePlanner>) {
-        self.clear_planner(index);
-        if let Some(planner) = &planner {
-            self.active_planner_count = self.active_planner_count.saturating_add(1);
-            if planner.requires_search_slot() {
-                self.active_route_searches = self.active_route_searches.saturating_add(1);
-            }
-            self.count_route_slots(self.units[index].state.player, planner, true);
-            let id = self.units[index].state.id;
-            self.collision_subscribers.planners.insert(id);
-        }
-        self.units[index].planner = planner.map(Box::new);
-    }
-
-    pub(crate) fn take_planner(&mut self, index: usize) -> Option<RoutePlanner> {
-        let planner = self.units[index].planner.take()?;
-        let id = self.units[index].state.id;
-        self.collision_subscribers.planners.remove(&id);
-        self.active_planner_count = self.active_planner_count.saturating_sub(1);
-        if planner.requires_search_slot() {
-            self.active_route_searches = self.active_route_searches.saturating_sub(1);
-        }
-        self.count_route_slots(self.units[index].state.player, &planner, false);
-        Some(*planner)
     }
 }
 

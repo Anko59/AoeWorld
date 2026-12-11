@@ -80,10 +80,12 @@ impl GameWorld {
             let pace = speed * (64 - brake);
             group.pace = (pace, denom);
             self.prefetch_group_route(index, order, front_near_end, group.anchor);
-            if let Some(mut points) = self
-                .taut_route(index, &mut group, order)
-                .map(VecDeque::from)
-                && let Some(waypoint) = points.pop_front()
+            if let Some(mut points) = self.taut_route(index, &mut group, order).map(|points| {
+                points
+                    .into_iter()
+                    .map(|(_, point)| point)
+                    .collect::<VecDeque<_>>()
+            }) && let Some(waypoint) = points.pop_front()
             {
                 let heading =
                     WorldPosition::new(waypoint.x - group.anchor.x, waypoint.y - group.anchor.y);
@@ -139,6 +141,7 @@ impl GameWorld {
                     self.units[index].state.planning = false;
                     break;
                 }
+                self.walk_route_lookahead(index, order.waypoint.tile_floor());
                 if order.waypoint == order.destination && self.units[index].route.is_empty() {
                     self.clear_planner(index);
                     self.units[index].order = None;

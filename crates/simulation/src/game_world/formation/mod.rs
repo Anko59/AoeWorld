@@ -311,14 +311,21 @@ impl GameWorld {
         let (planning, since, fast) =
             (old.state.planning, old.planning_since, old.fast_route_tried);
         let issuer = old.route_issuer.take();
+        let caller = old.route_caller.take();
+        let kind = old.route_work_kind;
+        let lookahead = old.lookahead_work.take();
+        self.discard_route_lookahead(at);
+        self.store_planner(at, planner);
         let new = &mut self.units[at];
         new.order = order;
         new.route_issuer = issuer;
+        new.route_caller = caller;
+        new.route_work_kind = kind;
+        new.lookahead_work = lookahead;
         new.route = route;
         new.state.planning = planning;
         new.planning_since = since;
         new.fast_route_tried = fast;
-        self.store_planner(at, planner);
         if order.is_some() {
             self.active_movers.insert(to);
         }

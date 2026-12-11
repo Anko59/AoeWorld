@@ -21,11 +21,11 @@ impl GameWorld {
     /// because the planner continues from it. At most 4,096 + 128 per member
     /// static lookups per change; None keeps the route.
     pub(super) fn taut_route(
-        &self,
+        &mut self,
         index: usize,
         group: &mut Group,
         order: MovementOrder,
-    ) -> Option<Vec<WorldPosition>> {
+    ) -> Option<Vec<(usize, WorldPosition)>> {
         let route = &self.units[index].route;
         let end = route.back().copied().unwrap_or(order.waypoint);
         let shaped = group.taut_end.replace(end);
@@ -46,7 +46,17 @@ impl GameWorld {
         let mut budget = 4096 + 128 * group.members.len() as i64;
         let (pushed, roomy) = self.roomy_vertices(kind, group.anchor, &original, &mut budget);
         let points = self.pull_taut(kind, group.anchor, &original, &pushed, &roomy, &mut budget)?;
-        (points != original).then_some(points)
+        if points
+            .iter()
+            .map(|&(_, point)| point)
+            .eq(original.iter().copied())
+        {
+            return None;
+        }
+        if let Some(ahead) = &mut self.units.unreported(index).lookahead_work {
+            ahead.reshape(&original, &points);
+        }
+        Some(points)
     }
 
     fn clearance_lookup(&self, kind: UnitKind, at: WorldPosition, budget: &mut i64) -> u8 {
@@ -120,7 +130,7 @@ impl GameWorld {
         pushed: &[WorldPosition],
         roomy: &[u8],
         budget: &mut i64,
-    ) -> Option<Vec<WorldPosition>> {
+    ) -> Option<Vec<(usize, WorldPosition)>> {
         let n = original.len();
         let mut out = Vec::new();
         let (mut at, mut at_roomy, mut i) = (from, self.clearance_lookup(kind, from, budget), 0);
@@ -148,17 +158,17 @@ impl GameWorld {
                         bad = mid;
                     }
                 }
-                out.push(pushed[lo]);
+                out.push((lo, pushed[lo]));
                 (at, at_roomy, i) = (pushed[lo], roomy[lo], lo + 1);
             } else if self.taut_edge(kind, at, original[i], 0, budget) {
-                out.push(original[i]);
+                out.push((i, original[i]));
                 let clearance = self.clearance_lookup(kind, original[i], budget);
                 (at, at_roomy, i) = (original[i], clearance.min(ROOMY), i + 1);
             } else {
                 return None;
             }
         }
-        (out.last() == original.last()).then_some(out)
+        (out.last().map(|&(_, point)| point) == original.last().copied()).then_some(out)
     }
 
     /// A straight anchor edge: every sampled tile step is crossable, and every

@@ -174,6 +174,8 @@ pub(crate) struct StoredUnit {
     /// Diagnostics only: the call site that ordered the current route.
     pub(crate) route_caller: Option<&'static std::panic::Location<'static>>,
     pub(crate) route_issuer: Option<OrderIssuer>,
+    pub(crate) route_work_kind: route_scheduler::RouteWorkKind,
+    pub(crate) lookahead_work: Option<Box<route_scheduler::LookaheadWork>>,
     /// Times this order's far group wait was renewed (`deadline`).
     pub(crate) route_renewals: u8,
 }

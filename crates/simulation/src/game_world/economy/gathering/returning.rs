@@ -85,7 +85,7 @@ impl GameWorld {
                 } else {
                     self.count_gather(Count::ReturnRoutes, 1);
                     self.count_gather(Count::FarmReturnRoutes, farmer);
-                    position(tile).and_then(|destination| self.issue_task_move(id, destination))
+                    position(tile).and_then(|destination| self.issue_trip_move(id, destination))
                 };
                 // Only a fresh failure with candidates left pays for a source
                 // flood; cached failures stay cheap. The component lives for

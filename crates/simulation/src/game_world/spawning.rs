@@ -146,6 +146,8 @@ impl GameWorld {
             unreachable_memo: None,
             route_caller: None,
             route_issuer: None,
+            route_work_kind: Default::default(),
+            lookahead_work: None,
             route_renewals: 0,
         });
         let state = self.units[self.units.len() - 1].state;

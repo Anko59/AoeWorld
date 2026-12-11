@@ -1,6 +1,6 @@
 //! Retained planning ahead shares the unused fair-pass work allowance.
 use crate::game_world::parallel::par_each_mut;
-use crate::game_world::route_scheduler::{REGION_PROOF_STEP, ROUTE_SLICE_WORK};
+use crate::game_world::route_scheduler::{LookaheadWork, REGION_PROOF_STEP, ROUTE_SLICE_WORK};
 use crate::{GameWorld, UnitKind};
 use aoe_core::{EntityId, PlayerId};
 use aoe_map::RoutePlanner;
@@ -12,6 +12,7 @@ struct Ahead {
     kind: UnitKind,
     player: PlayerId,
     share: u32,
+    work: Option<Box<LookaheadWork>>,
 }
 
 impl GameWorld {
@@ -51,12 +52,19 @@ impl GameWorld {
                     player: self.units[index].state.player,
                     planner,
                     share,
+                    work: self.units[index].lookahead_work.take(),
                 });
             }
         }
         let before: Vec<_> = searches
             .iter()
-            .map(|s| (s.planner.work(), s.planner.certified_destination()))
+            .map(|s| {
+                (
+                    s.planner.work(),
+                    s.planner.certified_destination(),
+                    s.planner.planned_leg(),
+                )
+            })
             .collect();
         let probe = self.planning_probe.clone();
         let span = probe.as_ref().and_then(|p| p.movement_span("plan_ahead"));
@@ -65,11 +73,14 @@ impl GameWorld {
             par_each_mut(&mut searches, |search| world.plan_ahead_steps(search));
         }
         drop(span);
-        for (search, (work_before, certified_before)) in searches.into_iter().zip(before) {
+        for (search, (work_before, certified_before, leg_before)) in
+            searches.into_iter().zip(before)
+        {
             let Ahead {
                 index,
                 planner,
                 kind,
+                work,
                 ..
             } = search;
             if certified_before.is_none() && planner.certified_destination().is_some() {
@@ -78,11 +89,20 @@ impl GameWorld {
             }
             let spent = planner.work().saturating_sub(work_before);
             self.route_metrics.lookahead_work += u64::from(spent);
+            self.route_metrics.route_work_lookahead += u64::from(spent);
+            self.units[index].lookahead_work = work;
             self.demand_route_work(Some(self.units[index].state.id), 2, spent);
             let (from, to) = (planner.origin(), planner.destination());
             self.route_metrics
                 .attribution
                 .work(kind, from, to, 2, spent);
+            let leg = planner.planned_leg();
+            if leg != leg_before {
+                self.route_metrics.attribution.caller_found(
+                    self.units[index].route_caller,
+                    leg.1.saturating_sub(leg_before.1),
+                );
+            }
             let found = planner.has_route_continuation();
             self.store_planner(index, Some(planner));
             // A carrier still waiting whose leg was found ahead (a kept leg
@@ -102,8 +122,21 @@ impl GameWorld {
             self.reuse_region_endpoint_proof(&mut search.planner, kind, player);
             let step = search.share.min(REGION_PROOF_STEP);
             let before = search.planner.work();
+            let leg_before = search.planner.planned_leg();
             self.plan_world_route_ahead(&mut search.planner, step, kind, player);
             let spent = search.planner.work().saturating_sub(before);
+            if spent != 0 {
+                search
+                    .work
+                    .get_or_insert_with(Default::default)
+                    .spend(spent);
+            }
+            let leg = search.planner.planned_leg();
+            if leg != leg_before
+                && let Some(work) = &mut search.work
+            {
+                work.commit(leg.0);
+            }
             search.share -= spent.min(search.share);
             // Short of its step, the planner stopped by itself.
             if spent < step || search.share == 0 {
