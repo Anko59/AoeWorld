@@ -291,8 +291,9 @@ impl GameplayService {
             })
             .collect();
         let seat_ids: std::collections::BTreeSet<u64> = seats.keys().copied().collect();
+        let split = self.fanout_probe.split_kinds();
         let built = tokio::task::spawn_blocking(move || {
-            let built = fanout::build(&world, &slots, &views, &changes, last);
+            let built = fanout::build_passes(&world, &slots, &views, &changes, last, split);
             built.map(|mut built| {
                 let seen =
                     fanout::observation::take_observations(&world, &slots, &mut built, &seats);
@@ -416,10 +417,10 @@ impl GameplayService {
         for id in failed {
             self.disconnect(id).await;
         }
-        let [viewers, frame, sessions] = built.phases;
-        self.probe.phase("viewers", viewers);
-        self.probe.phase("frame", frame);
-        self.probe.phase("session_views", sessions);
+        for (name, took) in built.stage_times() {
+            self.probe.phase(name, took);
+        }
+        let [viewers, frame, _, sessions, _] = built.phases;
         self.probe.phase("delivery", delivery_started.elapsed());
         self.fanout_probe
             .record([viewers, frame, sessions, delivery_started.elapsed()]);

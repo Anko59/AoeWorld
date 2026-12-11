@@ -465,6 +465,9 @@ fn session_views_reuse_the_same_bounded_worker_pool_across_ticks() {
     }
 }
 
+#[path = "tests/stages.rs"]
+mod stages;
+
 #[path = "tests/census.rs"]
 mod census;
 

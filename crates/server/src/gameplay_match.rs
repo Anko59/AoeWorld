@@ -375,7 +375,7 @@ pub mod save_upgrade {
 mod seats;
 pub(crate) use seats::cities::unique_names;
 mod skirmish;
-mod stats;
+pub(crate) mod stats;
 pub(crate) use ai_seats::{AiSeats, AppliedOrder, play_ai_seats, record as record_applied};
 pub use headless::{Delivered, HeadlessError, HeadlessMatch, HeadlessPlan, ViewerMicros};
 pub use rules::{MatchError, MatchRules, StartUnits};

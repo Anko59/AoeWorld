@@ -120,11 +120,13 @@ pub(in crate::gameplay) fn take_observations(
     seats: &BTreeMap<u64, Seat>,
 ) -> Vec<Taken> {
     use rayon::prelude::*;
+    let started = std::time::Instant::now();
     let (own, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut built.sessions)
         .into_iter()
         .partition(|build| seats.contains_key(&build.session_id));
     built.sessions = rest;
-    own.par_iter()
+    let taken: Vec<Taken> = own
+        .par_iter()
         .filter_map(|build| {
             let seat = &seats[&build.session_id];
             let mut observation =
@@ -157,7 +159,9 @@ pub(in crate::gameplay) fn take_observations(
                 known,
             })
         })
-        .collect()
+        .collect();
+    built.phases[4] = started.elapsed();
+    taken
 }
 
 impl GameplayService {
