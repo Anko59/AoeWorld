@@ -49,6 +49,7 @@ pub(crate) struct PreparedScene {
     pub terrain: Vec<SceneTerrain>,
     pub decorations: Vec<SceneDecoration>,
     pub triangles: Vec<ProjectedSurfaceTriangle>,
+    pub(super) resource_heights: RefCell<resources::ResourceHeights>,
     terrain_plan: RefCell<Option<aoe_rendering::PreparedTerrain>>,
     bucket_keys: WorldKeyIndex,
     buckets: Vec<Vec<usize>>,
@@ -240,6 +241,7 @@ impl PreparedScene {
         std::mem::size_of_val(&self.actor_extents)
             + std::mem::size_of_val(&self.foundation_view)
             + self.bucket_keys.resident_bytes()
+            + self.resource_heights.borrow().resident_bytes()
             + self.terrain.capacity() * size_of::<SceneTerrain>()
             + self.decorations.capacity() * size_of::<SceneDecoration>()
             + self.triangles.capacity() * size_of::<ProjectedSurfaceTriangle>()
@@ -316,6 +318,7 @@ impl PreparedScene {
             terrain,
             decorations: Vec::new(),
             triangles,
+            resource_heights: RefCell::default(),
             terrain_plan: RefCell::new(None),
             bucket_keys,
             buckets,
