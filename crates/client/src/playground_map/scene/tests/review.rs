@@ -56,6 +56,38 @@ async fn a_refused_view_is_sent_again_after_the_rate_window() {
     client.canvas.remove();
 }
 #[wasm_bindgen_test]
+async fn kingdom_pan_reuses_only_a_recent_covering_stream_and_settles_exactly() {
+    use crate::playground::game::subscription::{needs_subscription, subscribed_to_view};
+
+    let mut c = client(&contact_scene()).await;
+    c.config.width_tiles = 5000;
+    c.config.height_tiles = 5000;
+    c.camera.viewport = [1920.0, 1080.0];
+    c.camera.zoom = 0.023;
+    c.camera.center = [2500.0; 2];
+    c.terrain_ahead = [2560.0, 2500.0];
+    c.subscribe_after = 150.0;
+    assert!(needs_subscription(&c, 160.0));
+    c.sent_region = Some(aoe_core::TileRect::from_xywh(2144, 2244, 512, 512));
+    assert!(!subscribed_to_view(&c));
+    assert!(!needs_subscription(&c, 160.0));
+    assert!(needs_subscription(&c, 450.0));
+    c.sent_unit_zoom = true;
+    assert!(needs_subscription(&c, 160.0));
+    c.sent_unit_zoom = false;
+    c.camera.zoom = 0.075;
+    assert!(needs_subscription(&c, 160.0));
+    c.camera.zoom = 0.023;
+    c.camera.center[1] += 240.0;
+    assert!(needs_subscription(&c, 160.0));
+    c.camera.center = [2500.0; 2];
+    c.terrain_ahead = c.camera.center;
+    assert!(!needs_subscription(&c, 149.0));
+    assert!(needs_subscription(&c, 160.0));
+    c.canvas.remove();
+}
+
+#[wasm_bindgen_test]
 fn review_f1_passable_center_contacts_source_ground_below_the_cliff() {
     let scene = contact_scene();
     assert_eq!(scene.height([282.5, 603.5]), Some(78.5));

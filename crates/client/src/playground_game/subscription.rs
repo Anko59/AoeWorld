@@ -58,14 +58,44 @@ pub(super) fn refuse_over_limit(client: &mut Client, revision: u64) {
     }
 }
 
+// A kingdom view can show several times the wire limit. Replacing the
+// entire snapshot on every small pan stalls drawing and discards deltas.
+// Keep receiving the live stream around the centre until the pan stops,
+// the central 128 tiles leave it or another 300 ms have elapsed. Capture
+// readiness still requires the exact requested view.
+pub(super) fn needs_subscription(client: &Client, time: f64) -> bool {
+    if time < client.subscribe_after || subscribed_to_view(client) {
+        return false;
+    }
+    if client.sent_unit_zoom
+        || client.terrain_ahead == client.camera.center
+        || time >= client.subscribe_after + 300.0
+        || crate::strategic::lod_for_viewport(client.camera.zoom, client.camera.viewport)
+            != crate::strategic::Lod::Map
+    {
+        return true;
+    }
+    let Some(sent) = client.sent_region else {
+        return true;
+    };
+    let requested = requested_region(client);
+    let side = aoe_protocol::MAX_SUBSCRIPTION_TILES;
+    let margin = (side - 128) / 2;
+    sent.width() != side
+        || sent.height() != side
+        || requested.width() != side
+        || requested.height() != side
+        || (sent.min.x - requested.min.x).abs() > margin
+        || (sent.min.y - requested.min.y).abs() > margin
+}
+
 pub(super) fn subscription_due(client: &Client) -> bool {
     client.primary.is_some()
         && client
             .socket
             .as_ref()
             .is_some_and(|s| s.ready_state() == WebSocket::OPEN)
-        && now() >= client.subscribe_after
-        && !subscribed_to_view(client)
+        && needs_subscription(client, now())
 }
 
 pub(super) fn subscribe(client: &mut Client) {
