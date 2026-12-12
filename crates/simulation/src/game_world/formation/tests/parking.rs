@@ -116,6 +116,41 @@ fn a_parked_formation_wakes_on_a_unit_zoom_view() {
 }
 
 #[test]
+fn a_fixed_fogged_camera_wakes_a_parked_group_on_allied_sight() {
+    let (mut w, _, leader) = awaiting_route();
+    let viewer = PlayerId(1);
+    w.spawn_militia(viewer, at(220, 220)).expect("far scout");
+    let view = crate::HumanView {
+        player: viewer,
+        region: TileRect::from_xywh(65, 65, 15, 15),
+        unit_zoom: true,
+    };
+    let tile = TileCoord::new(70, 70);
+    w.set_human_views(&[view]);
+    assert_eq!(w.human_views(), &[view]);
+    assert!(!w.unit_visible_to(viewer, leader));
+    assert!(!w.watched_tile(tile));
+    assert!(!w.active_movers.contains(leader));
+
+    w.update_shared_vision(viewer, PlayerId(0), true);
+    w.set_human_views(&[view]);
+    assert!(w.unit_visible_to(viewer, leader));
+    assert!(w.watched_tile(tile));
+    assert!(w.active_movers.contains(leader));
+    assert_eq!(w.counters()["hidden_cameras"], 1);
+
+    w.update_shared_vision(viewer, PlayerId(0), false);
+    w.set_human_views(&[view]);
+    assert!(!w.unit_visible_to(viewer, leader));
+    assert!(w.watched_tile(tile));
+    w.tick.0 += w.config.ticks(40);
+    w.set_human_views(&[view]);
+    assert!(!w.watched_tile(tile));
+    assert_eq!(w.human_views(), &[view]);
+    assert_eq!(w.counters()["hidden_cameras"], 3);
+}
+
+#[test]
 fn a_parked_formation_wakes_on_a_queued_order() {
     let (mut w, ids, leader) = awaiting_route();
     let next = at(140, 80);

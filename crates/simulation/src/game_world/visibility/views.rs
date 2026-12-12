@@ -2,14 +2,13 @@
 //! whether it draws single units. Set by the host before every tick, beside
 //! `set_human_seats`, and recorded with the commands.
 //!
-//! A unit is watched, and runs the full model, when it is inside the view of
-//! a client at unit zoom, plus `WATCH_MARGIN_TILES`. A region stays watched
-//! for `LEFT_VIEW_TICKS` after the view moves off it and `LEFT_ZOOM_TICKS`
-//! after its client leaves unit zoom, so a pan or one wheel notch out and
-//! back changes nothing; each player keeps only the region it left last. A human's own units off screen are not watched; a
-//! seat with no subscription watches nothing.
+//! A unit is watched, and runs the full model, when it is inside a view at
+//! unit zoom, plus `WATCH_MARGIN_TILES`. Entirely fogged views can sleep.
+//! A region stays watched for `LEFT_VIEW_TICKS` after a pan or loss of
+//! sight and `LEFT_ZOOM_TICKS` after its client leaves unit zoom. Each
+//! player keeps only the region it left last.
 use crate::GameWorld;
-use aoe_core::{PlayerId, TileCoord, TileRect};
+use aoe_core::{ChunkCoord, PlayerId, SPATIAL_CHUNK_TILES, TileCoord, TileRect};
 use aoe_map::CHUNK_TILES;
 use std::collections::BTreeSet;
 
@@ -50,12 +49,63 @@ pub struct HumanView {
 }
 
 impl GameWorld {
+    /// Never discard part of a view. One sight page (including allied
+    /// sight) or one of the viewer's own units in the margin keeps it all
+    /// awake. The last loss of sight removes the page from `visible`.
+    fn needs_detail(&self, view: &HumanView) -> bool {
+        let rect = view.region;
+        // Keep full detail for observers without a sight map and for
+        // oversized regions outside the bounds of client subscriptions.
+        let Some(sight) = self.vision.players.get(&view.player) else {
+            return true;
+        };
+        if self.fog_disabled()
+            || !rect.valid(self.config.width_tiles, self.config.height_tiles)
+            || rect.width().max(rect.height()) > 512
+        {
+            return true;
+        }
+        // Sight pages and the spatial index both use 32-tile chunks.
+        const {
+            assert!(SPATIAL_CHUNK_TILES == 32);
+        }
+        let first = |n: i32| (n - WATCH_MARGIN_TILES).div_euclid(SPATIAL_CHUNK_TILES);
+        let last = |n: i32| (n - 1 + WATCH_MARGIN_TILES).div_euclid(SPATIAL_CHUNK_TILES);
+        (first(rect.min.y)..=last(rect.max.y)).any(|y| {
+            (first(rect.min.x)..=last(rect.max.x)).any(|x| {
+                sight.visible.contains_key(&(x, y))
+                    || self
+                        .chunks
+                        .presence
+                        .players(ChunkCoord { x, y })
+                        .any(|p| p == view.player)
+            })
+        })
+    }
+
     /// The views of every connected human client, in a fixed order. A seat
     /// with no subscription (hidden tab, reconnecting) has none.
     pub fn set_human_views(&mut self, views: &[HumanView]) {
         let now = self.tick.0;
-        let old = std::mem::replace(&mut self.vision.human_views, views.to_vec());
-        for view in views.iter().filter(|v| v.unit_zoom && !old.contains(v)) {
+        if self.vision.human_views != views {
+            self.vision.human_views = views.to_vec();
+        }
+        // A stationary camera can gain or lose sight. Apply the same wake
+        // and grace rules as a pan, without changing the recorded input.
+        let mut watched = Vec::new();
+        for view in views.iter().filter(|v| v.unit_zoom) {
+            if self.needs_detail(view) {
+                watched.push(*view);
+            } else {
+                self.vision.hidden_cameras += 1;
+            }
+        }
+        let old = std::mem::replace(&mut self.vision.watched_views, watched);
+        for index in 0..self.vision.watched_views.len() {
+            let view = self.vision.watched_views[index];
+            if old.contains(&view) {
+                continue;
+            }
             let margin = WATCH_MARGIN_TILES;
             let min = view.region.min;
             let max = view.region.max;
@@ -69,7 +119,10 @@ impl GameWorld {
             self.wake_trips_in_view(watched);
             self.reveal_commutes();
         }
-        for view in old.iter().filter(|v| v.unit_zoom && !views.contains(v)) {
+        for view in old {
+            if self.vision.watched_views.contains(&view) {
+                continue;
+            }
             let zoomed_out = views
                 .iter()
                 .any(|v| v.player == view.player && !v.unit_zoom);
@@ -149,22 +202,17 @@ impl GameWorld {
             .any(|region| within_margin(region, tile))
     }
 
-    /// The views at unit zoom, and the regions just left that are still
+    /// The active unit views, and the regions just left that are still
     /// watched; each is watched with `WATCH_MARGIN_TILES` around it.
     fn watched_regions(&self) -> impl Iterator<Item = TileRect> + '_ {
         let now = self.tick.0;
-        self.vision
-            .human_views
-            .iter()
-            .filter(|v| v.unit_zoom)
-            .map(|v| v.region)
-            .chain(
-                self.vision
-                    .recent_views
-                    .iter()
-                    .filter(move |&&(_, _, until)| until > now)
-                    .map(|&(_, region, _)| region),
-            )
+        self.vision.watched_views.iter().map(|v| v.region).chain(
+            self.vision
+                .recent_views
+                .iter()
+                .filter(move |&&(_, _, until)| until > now)
+                .map(|&(_, region, _)| region),
+        )
     }
 
     /// The watched set of #1370 B1, by province: every province with a run
