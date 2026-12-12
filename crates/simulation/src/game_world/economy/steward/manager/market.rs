@@ -27,7 +27,6 @@ impl GameWorld {
             || !home.building_scan.swept
             || home.walking.is_some()
             || home.workers.len() > home.cap()
-            || self.economy.no_sleep
             || self.economy.no_trips
             || self.vision.human_seats.is_empty()
             || self.vision.human_seats.contains(&home.player)

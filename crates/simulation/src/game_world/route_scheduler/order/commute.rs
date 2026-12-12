@@ -62,7 +62,7 @@ impl GameWorld {
     }
 
     pub(super) fn arrival_tick(&self, index: usize, to: WorldPosition) -> Option<u64> {
-        if self.economy.no_sleep || self.economy.no_trips || !self.quiet_commute(index, to) {
+        if self.economy.no_trips || !self.quiet_commute(index, to) {
             return None;
         }
         let unit = &self.units[index].state;

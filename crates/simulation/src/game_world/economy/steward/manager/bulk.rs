@@ -21,7 +21,6 @@ impl GameWorld {
         let center = s.home.center.tile_floor();
         let r = STEWARD_RULES.radius_tiles;
         !self.vision.human_seats.is_empty()
-            && !self.economy.no_sleep
             && !self.economy.no_trips
             && !self.watched_rect(aoe_core::TileRect::from_xywh(
                 center.x - r,

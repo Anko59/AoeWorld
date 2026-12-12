@@ -21,7 +21,6 @@ impl GameWorld {
         if !self.realm_knows_map(player)
             || self.vision.human_seats.is_empty()
             || self.vision.human_seats.contains(&player)
-            || self.economy.no_sleep
             || self.economy.no_trips
             || self.watched_tile(local.center.tile_floor())
         {
