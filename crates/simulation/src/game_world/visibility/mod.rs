@@ -158,7 +158,11 @@ impl GameWorld {
     /// Names the players people play; an empty list (tests, benches, all-AI
     /// hosts) keeps every mover stepping every tick.
     pub fn set_human_seats(&mut self, players: &[PlayerId]) {
-        self.vision.human_seats = players.to_vec();
+        if self.vision.human_seats != players {
+            self.vision.human_seats = players.to_vec();
+            self.combat.quiet.reset_patrols();
+            self.refresh_scouts();
+        }
         if players.is_empty() {
             self.wake_parked_formations(None);
         }
@@ -180,6 +184,7 @@ impl GameWorld {
             for vision in self.vision.players.values_mut() {
                 vision.revision += 1;
                 vision.reset_stamp = vision.revision;
+                vision.scouts.clear();
                 vision.visible.clear();
                 vision.visible_tiles = 0;
                 vision.overview.clear_counts();

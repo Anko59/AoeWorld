@@ -1,5 +1,7 @@
 mod bulk;
 mod idle;
+mod market;
+mod openings;
 mod transfer;
 mod transfers;
 
@@ -105,6 +107,12 @@ impl GameWorld {
         for (office, id) in seated {
             if let Some(home) = self.economy.steward_homes.get_mut(&id) {
                 home.visit_by = visit_by;
+                if home.walking.is_none()
+                    && !self.vision.human_seats.is_empty()
+                    && !self.vision.human_seats.contains(&home.player)
+                {
+                    self.route_metrics.radial_visits += 1;
+                }
             }
             if !self.active_steward(id) {
                 self.set_steward_town_center(id, None);
@@ -119,7 +127,15 @@ impl GameWorld {
                 .map(|intent| intent.goal)
                 && let Some(home) = self.economy.steward_homes.get_mut(&id)
             {
+                if home.settings != settings {
+                    home.council_at = 0;
+                }
                 home.settings = settings;
+            }
+            // A new worker sometimes needs just one of the town's
+            // standing offers. A missed hire gets a full visit now.
+            if self.town_hires(id, &mut work, changed) {
+                continue;
             }
             let span = self.steward_span("steward_release");
             self.economy.stewards.visiting = self.economy.steward_homes[&id]
@@ -182,7 +198,15 @@ impl GameWorld {
                 .skip(cap)
                 .collect();
             let span = self.steward_span("steward_send_away");
-            self.steward_send_away(id, &excess, &mut budget, &mut work, &mut incoming, changed);
+            self.steward_send_away(
+                id,
+                &excess,
+                &mut budget,
+                &mut work,
+                &mut incoming,
+                changed,
+                None,
+            );
             drop(span);
             let span = self.steward_span("steward_adopt");
             self.steward_adopt(&snapshot);
@@ -208,7 +232,15 @@ impl GameWorld {
             self.steward_rebalance(&mut snapshot, &mut budget, &mut work, changed);
             drop(span);
             let span = self.steward_span("steward_idle");
-            let unemployed = self.steward_idle(id, &mut snapshot, &mut budget, &mut work, changed);
+            let mut unemployed =
+                self.steward_idle(id, &mut snapshot, &mut budget, &mut work, changed);
+            let surveyed = self.steward_woodlot(
+                &mut unemployed,
+                &mut snapshot,
+                &mut budget,
+                &mut work,
+                changed,
+            );
             drop(span);
             let span = self.steward_span("steward_farms");
             self.steward_refresh_farms(&mut snapshot, &mut budget, &mut work, changed);
@@ -222,7 +254,11 @@ impl GameWorld {
             let span = self.steward_span("steward_relocate");
             // Each idle villager this visit found no work for funds one more
             // block of discovery: the sweep follows demand, not a fixed count.
-            for _ in 0..if discover { unemployed.len() } else { 0 } {
+            for _ in 0..if discover && !surveyed {
+                unemployed.len()
+            } else {
+                0
+            } {
                 if !self.steward_discover(&mut snapshot, &mut budget, &mut work) {
                     break;
                 }
@@ -241,6 +277,9 @@ impl GameWorld {
                         && !relocated.contains(worker)
                 })
                 .collect();
+            let vacancies = leaving
+                .first()
+                .and_then(|&worker| self.steward_vacancies(id, worker));
             let sent = self.steward_send_away(
                 id,
                 &leaving,
@@ -248,6 +287,7 @@ impl GameWorld {
                 &mut work,
                 &mut incoming,
                 changed,
+                vacancies.as_ref(),
             );
             if let Some(home) = self.economy.steward_homes.get_mut(&id) {
                 for worker in &sent {
@@ -255,6 +295,7 @@ impl GameWorld {
                 }
             }
             self.economy.stewards.relocated.extend(sent);
+            self.adjourn_town(id, true);
             drop(span);
             queued.insert(snapshot.player, snapshot.global_queued);
             self.steward_publish_status(id, snapshot.villagers, wait);

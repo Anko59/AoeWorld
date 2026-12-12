@@ -49,7 +49,7 @@ impl GameWorld {
         if group.attack_move {
             // An enemy may reach it before its next look: both paces over one
             // ride turn, plus two tiles of margin (a wake, not a refusal).
-            let ticks = u128::from(self.config.ticks(super::group_ride::GROUP_RIDE_TICKS));
+            let ticks = u128::from(self.config.ticks(self.group_ride_interval(group)));
             let (num, den) = group.pace;
             // Closing speed: the group's own pace plus an enemy's, taken as up
             // to twice the group's (cavalry against marching infantry).
@@ -66,14 +66,23 @@ impl GameWorld {
 
     /// The widest sight among `group`'s members, in tiles.
     fn group_sight(&self, group: &Group) -> i32 {
-        group
-            .members
-            .iter()
-            .filter_map(|m| self.lookup.get(&m.id))
-            .filter_map(|&index| self.unit_observer(&self.units[index].state))
-            .map(|(_, _, los)| i32::from(los))
-            .max()
-            .unwrap_or(DEFAULT_SIGHT)
+        let mut last = None;
+        let mut widest = None;
+        for member in &group.members {
+            let Some(&i) = self.lookup.get(&member.id) else {
+                continue;
+            };
+            let unit = &self.units[i].state;
+            let key = (unit.player, unit.kind, unit.holds_relic);
+            if last == Some(key) {
+                continue;
+            }
+            if let Some((_, _, los)) = self.unit_observer(unit) {
+                last = Some(key);
+                widest = widest.max(Some(i32::from(los)));
+            }
+        }
+        widest.unwrap_or(DEFAULT_SIGHT)
     }
 
     /// The first enemy of `player` in `area`: a living unit not on a deck,

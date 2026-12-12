@@ -5,6 +5,7 @@
 use crate::{GameWorld, UnitKind};
 use aoe_core::{TileCoord, TileRect};
 use std::collections::BTreeMap;
+use std::sync::{Mutex, OnceLock};
 
 const SIDE: i32 = 64;
 const HALO: i32 = 8;
@@ -13,9 +14,22 @@ const PADDED: usize = (SIDE + 2 * HALO) as usize;
 // that padded window spans three 32-tile walk chunks a side, not four.
 const MAX_PAGES: usize = 4096;
 
+type Key = (bool, i32, i32);
+type Page = Box<[u8; 4096]>;
+type Published = OnceLock<(Key, Page)>;
+
 #[derive(Debug, Default)]
 pub(crate) struct Field {
-    pages: BTreeMap<(bool, i32, i32), Box<[u8; 4096]>>,
+    // Movement reads immutable pages concurrently. The world has exclusive
+    // access when it invalidates a page. Split the old page budget evenly
+    // between lock-free slots and a map for colliding keys.
+    published: OnceLock<Box<[Published]>>,
+    other: Mutex<Retained>,
+}
+
+#[derive(Debug, Default)]
+struct Retained {
+    pages: BTreeMap<Key, Page>,
     /// The solid tiles each page was derived from, kept across invalidation:
     /// a rebuild reads only the tiles of the areas changed since.
     solids: BTreeMap<(bool, i32, i32), Box<Solid>>,
@@ -35,32 +49,59 @@ fn span(min: i32, max: i32, origin: i32) -> std::ops::Range<usize> {
     (min - origin).clamp(0, PADDED as i32) as usize..(max - origin).clamp(0, PADDED as i32) as usize
 }
 
-fn overlaps(x: i32, y: i32, area: TileRect) -> bool {
-    let padded = PADDED as i32;
-    !(x * SIDE + padded <= area.min.x
-        || y * SIDE + padded <= area.min.y
-        || x * SIDE >= area.max.x
-        || y * SIDE >= area.max.y)
+fn slot(key: Key, len: usize) -> usize {
+    let n = u64::from(key.1 as u32) | (u64::from(key.2 as u32) << 32);
+    let mix = n.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32;
+    (mix as usize ^ usize::from(key.0)) % len
 }
 
 impl Field {
     pub(crate) fn clear(&mut self) {
-        self.pages.clear();
-        self.solids.clear();
+        *self = Self::default();
     }
 
     pub(crate) fn invalidate(&mut self, area: TileRect) {
-        self.pages.retain(|&(_, x, y), _| !overlaps(x, y, area));
-        for (&(_, x, y), solid) in &mut self.solids {
-            if !overlaps(x, y, area) {
-                continue;
-            }
-            let (left, top) = (x * SIDE, y * SIDE);
-            for row in span(area.min.y, area.max.y, top) {
-                for column in span(area.min.x, area.max.x, left) {
-                    let index = row * PADDED + column;
-                    solid.dirty[index / 64] |= 1 << (index % 64);
+        let Some(published) = self.published.get_mut() else {
+            return;
+        };
+        // Page k reads [64k, 64k+80). Visit both sides of the halo,
+        // never the entire resident set for a single tree or foundation.
+        let range = |a: i32, b: i32| {
+            a.saturating_sub(2 * HALO).div_euclid(SIDE)..=b.saturating_sub(1).div_euclid(SIDE)
+        };
+        let xs = range(area.min.x, area.max.x);
+        let ys = range(area.min.y, area.max.y);
+        let width = |r: &std::ops::RangeInclusive<i32>| u64::from(r.start().abs_diff(*r.end())) + 1;
+        if width(&xs) * width(&ys) > published.len() as u64 {
+            self.clear();
+            return;
+        }
+        let other = self.other.get_mut().unwrap_or_else(|e| e.into_inner());
+        for y in ys {
+            for x in xs.clone() {
+                for naval in [false, true] {
+                    let key = (naval, x, y);
+                    let i = slot(key, published.len());
+                    if published[i].get().is_some_and(|(stored, _)| *stored == key) {
+                        published[i].take();
+                    }
+                    other.pages.remove(&key);
+                    if let Some(solid) = other.solids.get_mut(&key) {
+                        solid.mark(x, y, area);
+                    }
                 }
+            }
+        }
+    }
+}
+
+impl Solid {
+    fn mark(&mut self, x: i32, y: i32, area: TileRect) {
+        let (left, top) = (x * SIDE, y * SIDE);
+        for row in span(area.min.y, area.max.y, top) {
+            for column in span(area.min.x, area.max.x, left) {
+                let index = row * PADDED + column;
+                self.dirty[index / 64] |= 1 << (index % 64);
             }
         }
     }
@@ -86,11 +127,22 @@ impl GameWorld {
         );
         let at =
             ((tile.y - HALO).rem_euclid(SIDE) * SIDE + (tile.x - HALO).rem_euclid(SIDE)) as usize;
+        let pages = self
+            .clearance
+            .published
+            .get_or_init(|| (0..MAX_PAGES / 2).map(|_| OnceLock::new()).collect());
+        let cell = &pages[slot(key, pages.len())];
+        if let Some((stored, page)) = cell.get()
+            && *stored == key
+        {
+            return page[at];
+        }
         let prior = {
             let mut field = self
                 .clearance
+                .other
                 .lock()
-                .unwrap_or_else(|error| error.into_inner());
+                .unwrap_or_else(|e| e.into_inner());
             if let Some(page) = field.pages.get(&key) {
                 return page[at];
             }
@@ -105,15 +157,22 @@ impl GameWorld {
         let result = page[at];
         let mut field = self
             .clearance
+            .other
             .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        // Cache eviction changes cost only, never authoritative state or hashes.
-        // Retained solid sets outlive invalidated pages: bound them too.
-        if field.pages.len().max(field.solids.len() / 2) >= MAX_PAGES {
-            field.pages.clear();
+            .unwrap_or_else(|e| e.into_inner());
+        if let Err((_, page)) = cell.set((key, page))
+            && cell.get().is_none_or(|(stored, _)| *stored != key)
+        {
+            if field.pages.len() >= pages.len() {
+                field.pages.clear();
+            }
+            field.pages.insert(key, page);
+        }
+        // A retained solid has a dirty mask as well as solid bits. Bound
+        // both sets of pages together, as in the original two-tier cache.
+        if field.solids.len() >= pages.len() * 4 {
             field.solids.clear();
         }
-        field.pages.insert(key, page);
         field.solids.insert(key, solid);
         result
     }

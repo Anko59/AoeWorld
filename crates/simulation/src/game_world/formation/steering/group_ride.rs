@@ -56,7 +56,7 @@ const NAMES: [&str; Refusal::Refused as usize + 1] = [
 pub(crate) type RideRefusals = [u64; NAMES.len()];
 
 /// A riding member's landing: index, slot, progress, cursor, waits here.
-type RideMove = (usize, WorldPosition, i64, usize, bool);
+pub(super) type RideMove = (usize, WorldPosition, i64, usize, bool);
 
 /// What an unwatched group does this tick instead of steering.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,6 +65,51 @@ enum Ride {
     Path,
     /// Ends its final leg: every member is set on its final slot now.
     Arrive,
+}
+
+impl GameWorld {
+    /// Local replay experiment. Set before the first tick.
+    pub fn set_ride_interval(&mut self, ticks: u64) {
+        self.formations.ride_interval = Some(ticks);
+    }
+
+    /// Only a distant AI column already handed to the regular path
+    /// scheduler may take the longer clock. A human or an ordinary ride
+    /// keeps the usual cadence. A fight, view or deck ends the ride.
+    pub(super) fn ride_interval(&self, leader: EntityId) -> u64 {
+        if self.formations.ride_interval.is_none() {
+            return GROUP_RIDE_TICKS;
+        };
+        let Some(g) = self.formations.get(&leader) else {
+            return GROUP_RIDE_TICKS;
+        };
+        self.group_ride_interval(g)
+    }
+
+    pub(super) fn group_ride_interval(&self, g: &Group) -> u64 {
+        let Some(interval) = self.formations.ride_interval else {
+            return GROUP_RIDE_TICKS;
+        };
+        if g.tactical_leg
+            && g.breach.is_none()
+            && !g.continuing_after_building
+            && g.queue.is_empty()
+            && !self.vision.human_seats.is_empty()
+            && g.members
+                .first()
+                .and_then(|m| self.lookup.get(&m.id))
+                .is_some_and(|&i| {
+                    !self
+                        .vision
+                        .human_seats
+                        .contains(&self.units[i].state.player)
+                })
+        {
+            interval
+        } else {
+            GROUP_RIDE_TICKS
+        }
+    }
 }
 
 impl GameWorld {
@@ -93,8 +138,13 @@ impl GameWorld {
         let mut clashes = Vec::new();
         for (&(&leader, group), verdict) in groups.iter().zip(verdicts) {
             match verdict {
-                Ok(Ride::Path) => riding.push(leader),
-                Ok(Ride::Arrive) => arriving.push(leader),
+                Ok((ride, bypass)) => {
+                    self.route_metrics.buildings_passed += u64::from(bypass);
+                    match ride {
+                        Ride::Path => riding.push(leader),
+                        Ride::Arrive => arriving.push(leader),
+                    }
+                }
                 Err((reason, watch)) => {
                     if matches!(reason, Refusal::Enemy | Refusal::EnemyBuilding)
                         && group.attack_move
@@ -136,7 +186,7 @@ impl GameWorld {
         !group.settled && self.can_group_ride(leader, group).is_ok()
     }
 
-    fn can_group_ride(&self, leader: EntityId, group: &Group) -> Result<Ride, Refusal> {
+    fn can_group_ride(&self, leader: EntityId, group: &Group) -> Result<(Ride, bool), Refusal> {
         let carrier = self
             .lookup
             .get(&leader)
@@ -192,8 +242,8 @@ impl GameWorld {
                 }
                 include_tile(&mut bounds, self.units[index].state.position.tile_floor());
             }
-            self.clear_of_contact(group, bounds, player)?;
-            Ok(if arrive { Ride::Arrive } else { Ride::Path })
+            let bypass = self.clear_of_contact(group, bounds, player)?;
+            Ok((if arrive { Ride::Arrive } else { Ride::Path }, bypass))
         }
     }
 
@@ -204,11 +254,13 @@ impl GameWorld {
         riding: &mut Vec<EntityId>,
         changed: &mut Vec<EntityId>,
     ) {
-        let turn = self.config.ticks(GROUP_RIDE_TICKS);
         let due = riding
             .iter()
             .copied()
-            .filter(|&leader| (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn))
+            .filter(|&leader| {
+                let turn = self.config.ticks(self.ride_interval(leader));
+                (self.tick.0 + u64::from(leader.0)).is_multiple_of(turn)
+            })
             .collect::<Vec<_>>();
         let plans =
             crate::game_world::parallel::par_map_each(&due, |&leader| self.riding_moves(leader));
@@ -224,7 +276,8 @@ impl GameWorld {
         }
         // A refused group steers until its next placement turn: riding
         // again at once would doze it to a turn that fails the same way.
-        let until = self.tick.0 + turn;
+        // Refusal restores the ordinary tactical response time.
+        let until = self.tick.0 + self.config.ticks(GROUP_RIDE_TICKS);
         for leader in &refused {
             if let Some(group) = self.formations.get_mut(leader) {
                 group.rides_from = until;
@@ -246,7 +299,7 @@ impl GameWorld {
             include_tile(&mut landing, slot.tile_floor());
         }
         let player = self.units[self.lookup[&leader]].state.player;
-        self.clear_of_contact(group, landing, player)
+        self.clear_of_contact(group, landing, player).map(|_| ())
     }
 
     /// One group's placement now, as `place_riding_groups` makes it.
@@ -278,7 +331,8 @@ impl GameWorld {
             .formations
             .get(&leader)
             .ok_or(Refusal::MissingCarrier)?;
-        let ticks = u128::from(self.config.ticks(GROUP_RIDE_TICKS));
+        let ticks = u128::from(self.config.ticks(self.ride_interval(leader)));
+        let mut speeds = self.member_speeds();
         let mut moves: Vec<RideMove> = Vec::with_capacity(group.members.len());
         for member in &group.members {
             let index = self
@@ -290,7 +344,7 @@ impl GameWorld {
             // What it may catch up between two placements, as steering lets
             // it (`matched_speed`): up to 1.5 times the group's pace, never
             // faster than it walks. So a trailing file closes up.
-            let own = self.movement_speed(unit.kind, unit.player);
+            let own = speeds(unit.kind, unit.player);
             let reach =
                 (ticks * u128::from(matched_speed(group.pace, own)) / u128::from(FRACTION)) as i64;
             // The slot steering aims at: a file slot, blended while forming.
@@ -334,12 +388,13 @@ impl GameWorld {
         Ok(moves)
     }
 
-    fn apply_riding_moves(
+    pub(super) fn apply_riding_moves(
         &mut self,
         leader: EntityId,
         moves: Vec<RideMove>,
         changed: &mut Vec<EntityId>,
     ) {
+        let interval = self.ride_interval(leader) as u16;
         let Some(group) = self.formations.get_mut(&leader) else {
             return;
         };
@@ -353,7 +408,7 @@ impl GameWorld {
             member.carry = 0;
             // Reference ticks waited, as steering counts a blocked member's.
             member.blocked = if stuck {
-                member.blocked.saturating_add(GROUP_RIDE_TICKS as u16)
+                member.blocked.saturating_add(interval)
             } else {
                 0
             };
@@ -379,20 +434,37 @@ impl GameWorld {
         }
     }
 
-    /// No enemy in contact with members on `bounds` (`contact`).
+    /// A true result counts a distant or secondary building passed on
+    /// the march. Defenders still interrupt at the full contact distance.
     pub(super) fn clear_of_contact(
         &self,
         group: &Group,
         bounds: TileRect,
         player: PlayerId,
-    ) -> Result<(), Refusal> {
+    ) -> Result<bool, Refusal> {
         // A plain move reads no enemy: a hit or an order wakes it.
         if !group.attack_move {
-            return Ok(());
+            return Ok(false);
         }
         match self.contact_in(self.contact_area(group, bounds), player) {
-            None => Ok(()),
+            None => Ok(false),
             Some(Contact::Unit) => Err(Refusal::Enemy),
+            Some(Contact::Building)
+                if group.breach.is_none()
+                    && !self.vision.human_seats.contains(&player)
+                    && (group.continuing_after_building
+                        || !self.enemy_buildings_near(
+                            TileRect::from_xywh(
+                                bounds.min.x - 4,
+                                bounds.min.y - 4,
+                                bounds.width() + 8,
+                                bounds.height() + 8,
+                            ),
+                            player,
+                        )) =>
+            {
+                Ok(true)
+            }
             Some(Contact::Building) => Err(Refusal::EnemyBuilding),
         }
     }

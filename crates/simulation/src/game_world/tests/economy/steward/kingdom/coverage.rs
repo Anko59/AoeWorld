@@ -39,7 +39,19 @@ fn a_frozen_moving_villager_in_the_territory_is_recovered_and_employed() {
 
 #[test]
 fn a_managed_gatherer_without_a_harvest_is_reassigned() {
+    check_reassigned(false);
+}
+
+#[test]
+fn ai_march_reassigns_an_unproductive_gatherer() {
+    check_reassigned(true);
+}
+
+fn check_reassigned(watch: bool) {
     let (mut w, steward, workers, _) = wood_realm(1);
+    if watch {
+        crate::game_world::tests::economy::fixture::watch_ai_march(&mut w);
+    }
     reserves(&mut w, 30_000, 0, 30_000, 30_000);
     let worker = workers[0];
     for _ in 0..800 {

@@ -301,6 +301,8 @@ pub(crate) enum GatherPhase {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GatherTask {
+    /// Diagnostic only. Cleared on each new order.
+    woodlot: bool,
     node: u64,
     /// Set for a farmer: the farm building worked instead of a map node.
     farm: Option<EntityId>,

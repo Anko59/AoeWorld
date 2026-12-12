@@ -31,6 +31,7 @@ impl GatherTask {
         farm: Option<EntityId>,
     ) -> Self {
         Self {
+            woodlot: false,
             node,
             tile,
             kind,
@@ -237,6 +238,10 @@ impl GameWorld {
         }) || self.begin_return(id, &mut task);
         if keep {
             self.economy.gatherers.insert(id, task);
+            if parked && self.order_diagnostics.restoring_jobs && self.start_trips(id, index, 0, 0)
+            {
+                self.route_metrics.restored_trips += 1;
+            }
         } else {
             self.economy.gatherers.remove(&id);
         }

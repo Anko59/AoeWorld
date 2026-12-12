@@ -24,16 +24,21 @@ impl GameWorld {
         work: &mut StewardWork,
         incoming: &mut BTreeMap<EntityId, usize>,
         changed: &mut Vec<EntityId>,
+        openings: Option<&BTreeMap<EntityId, usize>>,
     ) -> Vec<EntityId> {
         let mut sent = Vec::new();
         let Some(player) = self.economy.steward_homes.get(&from).map(|h| h.player) else {
             return sent;
         };
-        for &worker in workers {
+        for (i, &worker) in workers.iter().enumerate() {
             let Some(at) = self.unit(worker).map(|u| u.position) else {
                 continue;
             };
-            let Some((dest, center)) = self.steward_with_room(player, from, at, incoming) else {
+            let Some((dest, center)) = self.steward_with_room(player, from, at, incoming, openings)
+            else {
+                if openings.is_some() {
+                    self.route_metrics.awaiting_post += (workers.len() - i) as u64;
+                }
                 break;
             };
             budget.order(work);
@@ -50,26 +55,47 @@ impl GameWorld {
             self.economy.stewards.transfers.insert(worker, dest);
             *incoming.entry(dest).or_default() += 1;
             changed.push(worker);
+            if openings.is_some() {
+                self.route_metrics.posted_transfers += 1;
+            }
             sent.push(worker);
         }
         sent
     }
-    fn steward_with_room(
+    pub(in crate::game_world) fn steward_with_room(
         &self,
         player: PlayerId,
         from: EntityId,
         at: WorldPosition,
         incoming: &BTreeMap<EntityId, usize>,
+        openings: Option<&BTreeMap<EntityId, usize>>,
     ) -> Option<(EntityId, WorldPosition)> {
-        self.economy
-            .stewards
-            .by_player
-            .get(&player)?
+        let towns = self.economy.stewards.by_player.get(&player)?;
+        if let Some(offers) = openings {
+            return offers
+                .iter()
+                .filter_map(|(&id, &vacant)| {
+                    let home = self.economy.steward_homes.get(&id)?;
+                    let reserved = incoming.get(&id).copied().unwrap_or(0);
+                    if id == from
+                        || reserved >= vacant
+                        || home.workers.len() + reserved >= home.cap()
+                    {
+                        return None;
+                    }
+                    let center = *towns.get(&id)?;
+                    Some((dist2(center, at), id, center))
+                })
+                .min_by_key(|(d, id, _)| (*d, *id))
+                .map(|(_, id, center)| (id, arrival_point(center, at)));
+        }
+        towns
             .iter()
             .filter(|(id, _)| **id != from)
             .filter_map(|(id, center)| {
                 let home = self.economy.steward_homes.get(id)?;
-                let load = home.workers.len() + incoming.get(id).copied().unwrap_or(0);
+                let reserved = incoming.get(id).copied().unwrap_or(0);
+                let load = home.workers.len() + reserved;
                 (load < home.cap()).then_some((dist2(*center, at), *id, *center))
             })
             .min_by_key(|(d, id, _)| (*d, *id))
@@ -153,18 +179,19 @@ impl GameWorld {
                 && self.issue_move(id, to).is_err()
                 && self.units[index].order.is_none()
             {
-                // Construction blocked both the landing and the walk during
-                // the trip (#1884): release the worker and its reservation,
-                // so it stands idle (or keeps carrying) and is rehired.
+                // Both the reserved landing and the ordinary destination
+                // can be blocked by construction during this trip. Release
+                // the worker and the destination reservation together.
                 self.economy.stewards.transfers.remove(&id);
                 self.economy.stewards.manual.remove(&id);
-                let state = &mut self.units[index].state;
-                if state.task == crate::UnitTask::Moving {
-                    state.task = if state.carried.is_some() {
+                let u = &mut self.units[index].state;
+                if u.task == crate::UnitTask::Moving {
+                    u.task = if u.carried.is_some() {
                         crate::UnitTask::Carrying
                     } else {
                         crate::UnitTask::Idle
                     };
+                    self.route_metrics.cancelled_relocations += 1;
                 }
             }
             changed.push(id);

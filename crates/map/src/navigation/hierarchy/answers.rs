@@ -26,6 +26,8 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "answers/corridor.rs"]
+mod corridor;
 #[path = "answers/legs.rs"]
 mod legs;
 pub(crate) use legs::{LegKey, SharedLeg};
@@ -63,6 +65,7 @@ struct Refusal {
 /// is a pure function of earlier ticks.
 #[derive(Debug, Default)]
 pub struct PortalAnswers {
+    corridors: corridor::Corridors,
     answers: Mutex<BTreeMap<Component, Vec<Answer>>>,
     /// By origin, destination and expansion bound.
     refusals: Mutex<BTreeMap<(TileCoord, TileCoord, u32), Vec<Refusal>>>,
@@ -75,14 +78,9 @@ pub struct PortalAnswers {
     legs_kept: AtomicU64,
 }
 
-/// The fingerprint of `key` an answer is checked against: zero for a chunk
-/// whose neighbourhood reads as the empty overlay (no hash to compute).
+/// The graph reads a chunk and one tile beyond it on every side.
 pub(super) fn witness(overlay: &ResourceOverlay, key: Key) -> [u8; 32] {
-    if overlay.navigation_unchanged(key) {
-        [0; 32]
-    } else {
-        overlay.navigation_key(key)
-    }
+    overlay.navigation_key(key)
 }
 
 impl PortalAnswers {
@@ -90,6 +88,7 @@ impl PortalAnswers {
     /// few of each destination. Called between parallel stages only: a
     /// search never sees an answer evicted by another worker's find.
     pub fn forget_before(&self, tick: u64) {
+        self.corridors.expire(tick);
         if let Ok(mut answers) = self.answers.lock() {
             answers.retain(|_, kept| {
                 kept.retain(|answer| answer.newest.0 >= tick);

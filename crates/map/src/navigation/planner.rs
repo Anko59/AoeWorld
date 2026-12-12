@@ -8,6 +8,8 @@ mod frontier;
 mod hash;
 #[path = "planner/legs.rs"]
 mod legs;
+#[path = "planner/march.rs"]
+mod march;
 #[path = "planner/memo.rs"]
 mod memo;
 #[path = "planner/pocket.rs"]
@@ -80,6 +82,10 @@ pub struct RoutePlanner {
     region_proof: Option<pocket::RegionProof>,
     region_pocket: Option<pocket::RegionPocket>,
     guidance_checked: bool,
+    marching: bool,
+    scout: bool,
+    truncated: bool,
+    corridor_used: bool,
     guidance: std::collections::VecDeque<TileCoord>,
     hierarchy: Option<super::hierarchy::Search>,
     resolution: Option<super::hierarchy::Resolution>,
@@ -154,6 +160,10 @@ impl RoutePlanner {
             region_proof: None,
             region_pocket: None,
             guidance_checked: false,
+            marching: false,
+            scout: false,
+            truncated: false,
+            corridor_used: false,
             guidance: Default::default(),
             hierarchy: None,
             resolution: None,
@@ -260,11 +270,13 @@ impl RoutePlanner {
     /// chunk they crossed does not restart it (#978: 57M of 152M discarded
     /// route work in 240 ticks of R1); its leg searches read today's ground.
     pub fn touches(&self, area: aoe_core::TileRect) -> bool {
+        // A march records centers. Diagonal legality reads the two corners.
+        let pad = i32::from(self.marching);
         let inside = |tile: TileCoord| {
-            tile.x >= area.min.x
-                && tile.x < area.max.x
-                && tile.y >= area.min.y
-                && tile.y < area.max.y
+            tile.x >= area.min.x.saturating_sub(pad)
+                && tile.x < area.max.x.saturating_add(pad)
+                && tile.y >= area.min.y.saturating_sub(pad)
+                && tile.y < area.max.y.saturating_add(pad)
         };
         if self
             .pocket
@@ -309,29 +321,16 @@ impl RoutePlanner {
         })
     }
 
-    /// The area whose ground this planner's result depends on: every tile it
-    /// expanded or flooded, grown by the two tiles a step rule can read
-    /// around one. Ground changes outside it cannot change the result.
-    pub fn explored_area(&self) -> aoe_core::TileRect {
-        let (mut min, mut max) = self.bounds.unwrap_or((self.origin, self.origin));
-        for tile in [self.origin, self.destination] {
-            min = TileCoord::new(min.x.min(tile.x), min.y.min(tile.y));
-            max = TileCoord::new(max.x.max(tile.x), max.y.max(tile.y));
-        }
-        aoe_core::TileRect::new(
-            TileCoord::new(min.x - 2, min.y - 2),
-            TileCoord::new(max.x + 3, max.y + 3),
-        )
-    }
-
     /// A suspended reverse flood may have rejected newly walkable ground.
     /// Callers must restart that planner before it can prove a stale seal.
     /// The padded bounds include rejected neighbours; overlap is checked
     /// in constant time without polling or scanning the retained frontier.
     pub fn opening_invalidates_proof(&self, area: aoe_core::TileRect) -> bool {
-        self.pocket
-            .as_ref()
-            .is_some_and(|proof| proof.opening_touches(area))
+        (self.marching && self.resolved_destination.is_some())
+            || self
+                .pocket
+                .as_ref()
+                .is_some_and(|proof| proof.opening_touches(area))
     }
 
     fn include_bounds(&mut self, tile: TileCoord) {
@@ -416,20 +415,20 @@ impl RoutePlanner {
     fn retained_entries(&self) -> usize {
         self.search
             .as_ref()
-            .map_or(0, |search| {
-                search
-                    .open
-                    .len()
-                    .saturating_add(search.records.len())
-                    .saturating_add(usize::from(search.active.is_some()))
-            })
-            .saturating_add(self.reconstruction.as_ref().map_or(0, |reconstruction| {
+            .map_or(0, SearchState::retained_entries)
+            .saturating_add(self.entries_outside_search())
+    }
+
+    fn entries_outside_search(&self) -> usize {
+        self.reconstruction
+            .as_ref()
+            .map_or(0, |reconstruction| {
                 reconstruction
                     .reverse_tiles
                     .len()
                     .saturating_add(reconstruction.directions.len())
                     .saturating_add(reconstruction.costs.len())
-            }))
+            })
             .saturating_add(self.route_directions.as_ref().map_or(0, Vec::len))
             .saturating_add(self.route_costs.len())
             .saturating_add(self.guidance.len())

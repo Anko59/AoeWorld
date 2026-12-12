@@ -54,3 +54,85 @@ impl Observers {
         self.herd_recruits.clear();
     }
 }
+
+/// Distant AI seats receive one report per occupied five-tile square
+/// and sight radius. A viewer shares a square across its own forces
+/// and its allies. A human viewer always receives the raw observer,
+/// including observations shared by an AI ally.
+#[derive(Debug, Default)]
+pub(super) struct Scouts {
+    counts: std::collections::HashMap<
+        (i32, i32, i32),
+        u32,
+        std::hash::BuildHasherDefault<super::TileHasher>,
+    >,
+    pub(super) saved: u64,
+}
+
+use super::change::Change;
+use aoe_core::TileCoord;
+
+impl Scouts {
+    pub(super) fn clear(&mut self) {
+        self.counts.clear();
+    }
+
+    fn square(mut eye: Observer, size: (i32, i32)) -> Observer {
+        let middle = |x: i32, limit: i32| (x.div_euclid(5) * 5 + 2).min(limit - 1);
+        eye.center = TileCoord::new(middle(eye.center.x, size.0), middle(eye.center.y, size.1));
+        eye
+    }
+
+    /// True if this report changes whether a sector has eyes.
+    fn report(&mut self, eye: Observer, add: bool) -> bool {
+        let key = (eye.center.x, eye.center.y, i32::from(eye.los));
+        if add {
+            let count = self.counts.entry(key).or_default();
+            *count += 1;
+            *count == 1
+        } else {
+            let Some(count) = self.counts.get_mut(&key) else {
+                // A report already gone cannot remove a second vision disc.
+                return false;
+            };
+            *count -= 1;
+            if *count > 0 {
+                return false;
+            }
+            self.counts.remove(&key);
+            true
+        }
+    }
+
+    pub(super) fn project(&mut self, change: Change, size: (i32, i32)) -> Option<Change> {
+        let projected = match change {
+            Change::Disc { observer, add } if observer.los >= 4 => {
+                let observer = Self::square(observer, size);
+                self.report(observer, add)
+                    .then_some(Change::Disc { observer, add })
+            }
+            Change::Edge { old, new } if old.los >= 4 => {
+                let (old, new) = (Self::square(old, size), Self::square(new, size));
+                if old == new {
+                    None
+                } else {
+                    match (self.report(old, false), self.report(new, true)) {
+                        (true, true) => Some(Change::Edge { old, new }),
+                        (true, false) => Some(Change::Disc {
+                            observer: old,
+                            add: false,
+                        }),
+                        (false, true) => Some(Change::Disc {
+                            observer: new,
+                            add: true,
+                        }),
+                        _ => None,
+                    }
+                }
+            }
+            _ => Some(change),
+        };
+        self.saved += u64::from(projected.is_none());
+        projected
+    }
+}

@@ -213,15 +213,17 @@ impl GameWorld {
         {
             return repairs;
         }
+        // Position changes, placement, death and removal already signal
+        // the site through the spatial mirror. Only builders can change
+        // a clock in place by stopping, planning or taking damage.
         for &id in changed {
+            if !self.economy.builders.assigned.contains(id) {
+                continue;
+            }
             let wake = self.economy.builders.sleeping.contains_key(&id)
                 || (self.economy.builders.walking.contains(&id) && !self.builder_walk_holds(id));
             if wake && let Some(job) = self.economy.builders.get(&id) {
                 self.wake_construction(job.building);
-            }
-            if let Some(unit) = self.unit(id) {
-                self.wake_construction_at(unit.position.tile_floor());
-                self.wake_construction_at(unit.previous_position.tile_floor());
             }
         }
         repairs.retain(|id, _| self.economy.construction.clocks.contains_key(id));

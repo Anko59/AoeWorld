@@ -32,3 +32,44 @@ fn masked_turns_match_individual_due_times_after_moves_and_rate_changes() {
         }
     }
 }
+
+#[test]
+fn a_delegated_rotation_rechecks_and_releases_without_skipping_neighbours() {
+    let mut awake = Awake::default();
+    let ids = [EntityId(1), EntityId(65), EntityId(129)];
+    for id in ids {
+        awake.insert(id);
+        awake.activate(id);
+    }
+    awake.delegated.insert(ids[1]);
+    assert_eq!(awake.turn(3, 4), [ids[0], ids[2]]);
+    assert!(awake.turn(15, 4).contains(&ids[1]));
+    awake.remove(&ids[1]);
+    awake.insert(ids[1]);
+    awake.activate(ids[1]);
+    assert_eq!(awake.turn(3, 4), ids);
+}
+
+#[test]
+fn a_column_look_takes_only_covered_turns_and_releases_immediately() {
+    let mut awake = Awake::default();
+    let mut escort = super::super::marks::Marks::default();
+    let ids = [EntityId(1), EntityId(5), EntityId(65), EntityId(129)];
+    for id in ids {
+        awake.insert(id);
+        awake.activate(id);
+    }
+    escort.insert(ids[0]);
+    escort.insert(ids[2]);
+    assert_eq!(
+        awake.unescorted_turn(3, 4, &escort),
+        (vec![ids[1], ids[3]], 2)
+    );
+    escort.remove(ids[2]);
+    assert_eq!(
+        awake.unescorted_turn(7, 4, &escort),
+        (vec![ids[1], ids[2], ids[3]], 1)
+    );
+    escort.remove(ids[0]);
+    assert_eq!(awake.unescorted_turn(11, 4, &escort).0, ids);
+}

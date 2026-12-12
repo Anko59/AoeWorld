@@ -44,6 +44,38 @@ impl crate::RouteTerrain for Walled {
 }
 
 #[test]
+fn a_partial_tile_keeps_the_exact_frontier_at_each_poll_and_leg_limit() {
+    let terrain = Walled {
+        queries: Cell::new(0),
+    };
+    let overlay = ResourceOverlay::default();
+    let origin = TileCoord::new(126, 128);
+    let destination = TileCoord::new(140, 128);
+    // Two validations and a pop, then eight probes. Compare the entire
+    // retained state even when the last probe exactly exhausts the poll.
+    for limit in 3..=12 {
+        let mut stepped = RoutePlanner::new(origin, destination, limit);
+        for _ in 0..limit {
+            assert_eq!(
+                stepped.poll(&terrain, &overlay, 1, &|| false),
+                RoutePlannerPoll::Pending
+            );
+        }
+        let mut batched = RoutePlanner::new(origin, destination, limit);
+        assert_eq!(
+            batched.poll(&terrain, &overlay, limit, &|| false),
+            RoutePlannerPoll::Pending
+        );
+        assert_eq!(batched, stepped, "poll stopped at work {limit}");
+
+        let mut over = RoutePlanner::new(origin, destination, limit);
+        let result = over.poll(&terrain, &overlay, limit + 1, &|| false);
+        assert_eq!(result, stepped.poll(&terrain, &overlay, 1, &|| false));
+        assert_eq!(over, stepped, "leg stopped at work {limit}");
+    }
+}
+
+#[test]
 fn pocket_flood_obeys_each_poll_budget_and_hashes_partial_progress() {
     let terrain = Walled {
         queries: Cell::new(0),

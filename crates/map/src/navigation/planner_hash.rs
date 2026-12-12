@@ -145,6 +145,11 @@ impl RoutePlanner {
             }]);
         }
         hash.update(&[u8::from(self.guidance_checked)]);
+        hash.update(&[
+            u8::from(self.marching),
+            u8::from(self.corridor_used),
+            u8::from(self.scout),
+        ]);
         hash_usize(hash, self.guidance.len());
         for tile in &self.guidance {
             hash.update(&tile.x.to_le_bytes());

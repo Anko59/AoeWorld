@@ -3,6 +3,7 @@
 //! the search first made every refused order restart a waiting unit's search
 //! from nothing, so a unit whose owner kept sending refused orders, as the AI
 //! does, waited for its route forever and held a search slot all along.)
+mod commute;
 use super::issue::MapRoutePlan;
 use crate::game_path::{next_waypoint, route_waypoint, segment_length};
 use crate::game_world::facing_for;
@@ -130,6 +131,26 @@ impl GameWorld {
         destination: WorldPosition,
         precision: GoalPrecision,
     ) -> Result<bool, GameWorldError> {
+        self.issue_destination(id, destination, precision, false)
+    }
+
+    #[track_caller]
+    pub(crate) fn issue_commute(
+        &mut self,
+        id: EntityId,
+        destination: WorldPosition,
+    ) -> Result<bool, GameWorldError> {
+        self.issue_destination(id, destination, GoalPrecision::Contact, true)
+    }
+
+    #[track_caller]
+    fn issue_destination(
+        &mut self,
+        id: EntityId,
+        destination: WorldPosition,
+        precision: GoalPrecision,
+        commute: bool,
+    ) -> Result<bool, GameWorldError> {
         let index = *self.lookup.get(&id).ok_or(GameWorldError::UnknownEntity)?;
         if self.units[index].state.hp == 0 || self.embarked(id) {
             return Err(GameWorldError::UnknownEntity);
@@ -157,6 +178,7 @@ impl GameWorld {
             return Err(GameWorldError::Unreachable);
         }
         if origin == destination {
+            self.economy.commuting.remove(&id);
             self.combat.quiet.wake(id);
             self.combat.healing.wake(id);
             self.leave_group(id);
@@ -176,7 +198,16 @@ impl GameWorld {
         // while the new route is planned, and it comes back if that fails.
         let previous = self.take_planner(index);
         let previous_caller = self.units[index].route_caller;
-        let routed = self.order_route(index, origin, destination, false, Some(precision));
+        let appointment = if commute {
+            self.arrival_tick(index, destination)
+        } else {
+            None
+        };
+        let routed = if appointment.is_some() {
+            Ok((destination, VecDeque::new(), None, false, true))
+        } else {
+            self.order_route(index, origin, destination, false, Some(precision))
+        };
         let (waypoint, route, planner, planning, fast_tried) = match routed {
             Ok(route) => route,
             Err(error) => {
@@ -188,6 +219,11 @@ impl GameWorld {
                 return Err(error);
             }
         };
+        self.economy.commuting.remove(&id);
+        if let Some(due) = appointment {
+            self.economy.commuting.insert(id, (due, destination));
+            self.route_metrics.commute_starts += 1;
+        }
         self.pack_for_move(index);
         self.demand_accepted(id);
         let speed_carry = self.units[index].order.map_or(0, |order| order.speed_carry);

@@ -14,6 +14,9 @@ pub(crate) const IDLE_TICKS: u64 = 20;
 #[derive(Debug, Default)]
 pub(crate) struct Awake {
     active: IdSet,
+    /// The formation already owns these looks. Check the duty again
+    /// every two seconds, staggered by id, and on leaving the group.
+    pub(super) delegated: super::marks::Marks,
     idle: IdSet,
     /// Every id that may be idle here, asleep or parked (`Quiet`): a wake
     /// of any other id changes nothing (`marks.rs`).
@@ -45,6 +48,7 @@ impl Awake {
     }
 
     pub(crate) fn remove(&mut self, id: &EntityId) {
+        self.delegated.remove(*id);
         if !self.idle.remove(*id) {
             self.active.remove(*id);
         }
@@ -94,16 +98,34 @@ impl Awake {
     /// Exactly the ids where (tick + id) is divisible by the current
     /// cadence, including after a rate change.
     pub(crate) fn turn(&self, tick: u64, period: u64) -> Vec<EntityId> {
+        self.unescorted_turn(tick, period, &super::marks::Marks::default())
+            .0
+    }
+
+    /// Sentries already monitor the sleeping column's whole footprint.
+    /// Ignore only its members, not other soldiers on the same roster page.
+    pub(crate) fn unescorted_turn(
+        &self,
+        tick: u64,
+        period: u64,
+        covered: &super::marks::Marks,
+    ) -> (Vec<EntityId>, u64) {
+        let saved = std::cell::Cell::new(0u64);
         let period = period.max(1);
         let active = turn_mask(tick, period);
         let idle_period = period * (IDLE_TICKS / ACTIVE_TICKS);
         let idle = turn_mask(tick, idle_period);
+        let review = turn_mask(tick, 2 * idle_period);
         let capacity = self.active.len() / period as usize + self.idle.len() / idle_period as usize;
         let mut out = Vec::with_capacity(capacity + 64);
         out.extend(self.active.union_masked(&self.idle, |start, a, b| {
-            (a & active(start)) | (b & idle(start))
+            let due = (a & active(start)) | (b & idle(start));
+            let due = due & (!self.delegated.word(start) | review(start));
+            let patrolled = covered.word(start);
+            saved.set(saved.get() + u64::from((patrolled & due).count_ones()));
+            due & !patrolled
         }));
-        out
+        (out, saved.get())
     }
 }
 

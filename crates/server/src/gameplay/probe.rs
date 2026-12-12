@@ -150,6 +150,16 @@ impl GameplayService {
         self.world.write().await.set_unwatched_probe(probe);
     }
 
+    pub async fn set_replay_march(&self, ticks: u64, approach: u32) {
+        let mut world = self.world.write().await;
+        world.set_column_turn(ticks);
+        world.set_local_approach(approach);
+    }
+
+    pub async fn set_ride_interval(&self, ticks: u64) {
+        self.world.write().await.set_ride_interval(ticks);
+    }
+
     pub(crate) async fn memory_usage(&self) -> MemoryUsage {
         let worlds = WORLDS
             .lock()

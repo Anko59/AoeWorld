@@ -250,24 +250,28 @@ impl GameWorld {
             return None;
         };
         let here = at.tile_floor();
-        // Most bodies are far from any deck: no bridge chunk, no link.
-        if !overlay.bridge_near(here) {
-            return None;
-        }
+        let masks = overlay.deck_window(here)?;
         let mut best: Option<(i128, i128)> = None;
         for y in -1..=1 {
             for x in -1..=1 {
+                let mut mask = masks[((y + 1) * 3 + x + 1) as usize];
+                if mask == 0 {
+                    continue;
+                }
                 let from = TileCoord::new(here.x + x, here.y + y);
-                let (Some(mask), Ok(start)) = (
-                    overlay.bridge_connections(from),
-                    WorldPosition::from_tile_center(from),
-                ) else {
+                let Ok(start) = WorldPosition::from_tile_center(from) else {
                     continue;
                 };
-                for (dx, dy) in (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (dx, dy))) {
+                while mask != 0 {
+                    let bit = mask.trailing_zeros() as i32;
+                    mask &= mask - 1;
+                    let (dx, dy) = (bit % 3 - 1, bit / 3 - 1);
                     let to = TileCoord::new(from.x + dx, from.y + dy);
-                    if mask & (1 << ((dy + 1) * 3 + dx + 1)) == 0
-                        || overlay.bridge_edge(from, to) != Some(true)
+                    // This cell already points at the other end. A second
+                    // deck there must point back, a bank needs no mask.
+                    if overlay
+                        .bridge_connections(to)
+                        .is_some_and(|reverse| reverse & (1 << (8 - bit)) == 0)
                     {
                         continue;
                     }

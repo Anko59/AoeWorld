@@ -11,12 +11,47 @@ pub(super) fn read(
     admits: impl Fn(TileCoord, WalkCell) -> bool,
 ) -> [Option<u8>; super::super::CELLS] {
     let at = label::origin(key);
-    let mut cells = vec![None; SIDE * SIDE];
-    let mut open = [false; SIDE * SIDE];
-    let mut bridge = [false; SIDE * SIDE];
     let Some(interior) = ground.chunk_cells(key) else {
         return [None; super::super::CELLS];
     };
+    // With no deck anywhere in the one-tile halo, all outgoing edges
+    // are functions of one compact array of walkable height samples.
+    if !(-1..=1)
+        .any(|dy| (-1..=1).any(|dx| ground.overlay.bridge_in_chunk((key.0 + dx, key.1 + dy))))
+    {
+        let mut surface = crate::navigation::surface::Surface::new();
+        let mut admitted = [false; super::super::CELLS];
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let tile = TileCoord::new(at.x + x as i32 - 1, at.y + y as i32 - 1);
+                if tile.x < 0 || tile.y < 0 || tile.x >= size.0 || tile.y >= size.1 {
+                    continue;
+                }
+                let inner = x != 0 && y != 0 && x + 1 < SIDE && y + 1 < SIDE;
+                let cell = if inner {
+                    interior[(y - 1) * CHUNK as usize + x - 1]
+                } else {
+                    ground.cell(tile)
+                };
+                if let Some(cell) = cell
+                    && cell.passable
+                    && admits(tile, cell)
+                {
+                    if inner {
+                        admitted[(y - 1) * CHUNK as usize + x - 1] = true;
+                    }
+                    if cell.walkable_surface {
+                        surface.include(x, y, cell.game_height_level);
+                    }
+                }
+            }
+        }
+        let masks = surface.masks();
+        return std::array::from_fn(|i| admitted[i].then_some(masks[i]));
+    }
+    let mut cells = vec![None; SIDE * SIDE];
+    let mut open = [false; SIDE * SIDE];
+    let mut bridge = [false; SIDE * SIDE];
     for y in 0..SIDE {
         for x in 0..SIDE {
             let tile = TileCoord::new(at.x + x as i32 - 1, at.y + y as i32 - 1);

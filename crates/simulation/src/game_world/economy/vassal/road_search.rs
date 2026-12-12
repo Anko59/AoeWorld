@@ -34,6 +34,7 @@ pub(super) struct Search {
     pub(super) node: TileRect,
     tier: u8,
     aim: Option<TileCoord>,
+    aim_weight: u32,
     heap: BinaryHeap<Priority>,
     best: Lookup<TileCoord, Tile>,
     poll_start: usize,
@@ -56,6 +57,15 @@ impl Search {
             node,
             tier,
             aim,
+            // A Vassal can build a good road without proving a cheapest
+            // route. Bias AI surveys towards the standing network.
+            aim_weight: if !view.w.vision.human_seats.is_empty()
+                && !view.w.vision.human_seats.contains(&view.player)
+            {
+                8
+            } else {
+                1
+            },
             heap: BinaryHeap::new(),
             best: Lookup::default(),
             poll_start: 0,
@@ -87,6 +97,15 @@ impl Search {
             search.best.entry(t).or_default();
             search.heap.push(Reverse((search.h(t), 0, t.y, t.x, 4)));
         }
+        // Try straight runs toward the nearest join first. Leave the
+        // heap untouched for a river or an obstacle that needs a detour.
+        if search.aim_weight > 1
+            && search.aim.is_some()
+            && let Some(&Reverse((_, _, y, x, _))) = search.heap.peek()
+        {
+            search.tiles.push(TileCoord::new(x, y));
+            search.phase = 4;
+        }
         search
     }
 
@@ -98,6 +117,9 @@ impl Search {
     }
 
     fn relax(&mut self, (to, d): State, total: u32, parent: State, bridge: bool) {
+        if self.aim_weight > 1 && self.best.contains_key(&to) {
+            return;
+        }
         let previous = &mut self.best.entry(to).or_default().arrivals[usize::from(d)];
         if previous.is_some_and(|arrival| arrival.cost <= total) {
             return;
@@ -114,8 +136,10 @@ impl Search {
     }
 
     fn h(&self, t: TileCoord) -> u32 {
-        self.aim
-            .map_or(0, |a| ((t.x - a.x).abs() + (t.y - a.y).abs()) as u32)
+        self.aim_weight
+            * self
+                .aim
+                .map_or(0, |a| ((t.x - a.x).abs() + (t.y - a.y).abs()) as u32)
     }
     fn fold(&mut self, word: u64) {
         self.history = (self.history ^ word)
@@ -135,6 +159,7 @@ impl Search {
     }
     pub(super) fn hash(&self, h: &mut blake3::Hasher) {
         h.update(&self.history.to_le_bytes());
+        h.update(&self.aim_weight.to_le_bytes());
         h.update(
             format!(
                 "{:?}",
@@ -157,6 +182,10 @@ impl Search {
     pub(super) fn step(&mut self, view: &mut View<'_>) -> Option<bool> {
         match self.phase {
             0 => self.expand(view),
+            4 => {
+                self.approach_network(view);
+                None
+            }
             1 => {
                 let at = self.at?;
                 if at.1 != 4 {
@@ -211,6 +240,37 @@ impl Search {
             }
         }
     }
+    /// One edge per poll operation, including the handoff to search.
+    /// No construction until an actual network tile has been reached.
+    fn approach_network(&mut self, view: &mut View<'_>) {
+        if let (Some(&at), Some(goal)) = (self.tiles.last(), self.aim) {
+            if view.goals.contains(&at) {
+                if !view.rooted {
+                    view.goals.clear();
+                    view.goals.insert(at);
+                    view.rooted = true;
+                }
+                self.tiles.reverse();
+                self.phase = 2;
+                return;
+            }
+            let step_x = TileCoord::new(at.x + (goal.x - at.x).signum(), at.y);
+            let step_y = TileCoord::new(at.x, at.y + (goal.y - at.y).signum());
+            for to in [step_x, step_y] {
+                if to != at
+                    && !view.dead.contains(&to)
+                    && view.walkable(to)
+                    && view.crossable(at, to)
+                {
+                    self.tiles.push(to);
+                    return;
+                }
+            }
+        }
+        self.tiles.clear();
+        self.phase = 0;
+    }
+
     fn expand(&mut self, view: &mut View<'_>) -> Option<bool> {
         let Some(Reverse((_, cost, y, x, heading))) = self.heap.pop() else {
             // Everything this search reached is cut off from the network

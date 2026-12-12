@@ -163,7 +163,14 @@ impl GameWorld {
         for &id in &ids {
             dirty.insert(id);
         }
-        let changed = dirty.iter().filter_map(|id| self.unit(id)).collect();
+        let changed = dirty
+            .iter()
+            .filter_map(|id| {
+                let u = self.unit(id)?;
+                self.report_waiting_worker(&u);
+                Some(u)
+            })
+            .collect();
         dirty.clear();
         self.movement_scratch.changed = dirty;
         changed

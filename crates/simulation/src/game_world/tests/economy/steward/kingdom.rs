@@ -56,7 +56,7 @@ fn place_near(w: &mut GameWorld, kind: BuildingKind, anchor: TileCoord) -> Entit
     panic!("fixture needs a clear {kind:?} site near {anchor:?}");
 }
 
-fn workers_near(w: &mut GameWorld, near: TileCoord, count: usize) -> Vec<EntityId> {
+pub(super) fn workers_near(w: &mut GameWorld, near: TileCoord, count: usize) -> Vec<EntityId> {
     let mut workers = Vec::new();
     for radius in 1_i32..10 {
         for dy in -radius..=radius {

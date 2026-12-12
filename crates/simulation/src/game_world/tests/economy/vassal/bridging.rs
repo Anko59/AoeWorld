@@ -84,3 +84,17 @@ fn a_vassal_plans_a_bridge_wider_than_fourteen_tiles() {
     assert!(left.x < 25 && right.x >= 43, "{left:?} -> {right:?}");
     assert!(left.x.abs_diff(right.x) > 14);
 }
+
+#[test]
+fn an_ai_road_survey_reverts_to_bridge_search_across_water() {
+    let (mut w, v) = river_village_with_width(25..43);
+    w.set_human_seats(&[PlayerId(1)]);
+    let network = w.vassal_network(v);
+    assert!(
+        network
+            .iter()
+            .any(|&(kind, from, to)| kind == BuildingKind::Bridge
+                && from.x < 25
+                && to.is_some_and(|t| t.x >= 43))
+    );
+}

@@ -1,6 +1,7 @@
 //! An attack-move member that fought leaves its group. When its last target
 //! is gone and nothing else is in reach, it marches on to its slot again.
 use super::*;
+mod regroup;
 use crate::game_world::snapshot::{FormationRecord, RoutePoints, SavedFormationRoute, SavedRoute};
 
 /// How many empty looks, four ticks apart, end a fight for good.
@@ -59,6 +60,8 @@ impl GameWorld {
             return;
         }
         let ids = self.combat.resuming.keys().copied().collect::<Vec<_>>();
+        let mut ready = Vec::new();
+        let mut targets = BTreeMap::new();
         for id in ids {
             let Some(resume) = self.combat.resuming.get(&id).copied() else {
                 continue;
@@ -76,12 +79,45 @@ impl GameWorld {
                 self.combat.resuming.remove(&id);
                 continue;
             };
-            if !(self.tick.0 + u64::from(id.0)).is_multiple_of(self.config.ticks(4)) {
+            let at = unit.position.tile_floor();
+            let distant = !self.vision.human_seats.is_empty()
+                && !self.vision.human_seats.contains(&unit.player)
+                && !self.watched_tile(at)
+                && !unit.kind.is_naval()
+                && !unit.auto_scout
+                && unit.stance == aoe_core::CombatStance::Aggressive
+                && crate::game_world::combat::office::plain_weapon(unit.kind);
+            let phase = if distant {
+                u64::from(unit.player.0)
+            } else {
+                u64::from(id.0)
+            };
+            if !(self.tick.0 + phase).is_multiple_of(self.config.ticks(4)) {
                 continue;
             }
             // An enemy whose every melee spot is taken is not a fight to
             // stand and wait for: the member marches on, as the group does.
-            if let Some(target) = self.probe_for_resume_target(id, resume.after_building) {
+            let target = if distant {
+                let key = (
+                    unit.player,
+                    at.x.div_euclid(4),
+                    at.y.div_euclid(4),
+                    resume.after_building,
+                );
+                match targets.entry(key) {
+                    std::collections::btree_map::Entry::Vacant(free) => {
+                        self.route_metrics.sector_looks += 1;
+                        *free.insert(self.probe_for_resume_target(id, resume.after_building))
+                    }
+                    std::collections::btree_map::Entry::Occupied(occupied) => {
+                        self.route_metrics.sector_support += 1;
+                        (*occupied.get()).filter(|&t| self.attack_spot_free(id, t))
+                    }
+                }
+            } else {
+                self.probe_for_resume_target(id, resume.after_building)
+            };
+            if let Some(target) = target {
                 self.begin_autonomous_attack(id, target, unit.position);
                 changed.push(id);
             } else if resume.empty + 1 < EMPTY_LOOKS {
@@ -90,20 +126,23 @@ impl GameWorld {
                 }
             } else {
                 self.combat.resuming.remove(&id);
-                let queue = self.move_queues.remove(&id);
-                if self.resume_attack_move(id, resume.slot) {
-                    self.set_formation_marker(id, resume.marker);
-                    if resume.after_building {
-                        self.continue_formation_after_building(id);
-                    }
-                }
-                if let Some(mut queue) = queue {
-                    queue.continuing_after_building |= resume.after_building;
-                    self.move_queues.insert(id, queue);
-                }
-                // If the slot is now blocked, the movement phase tries the next leg.
-                changed.push(id);
+                ready.push((id, resume));
             }
+        }
+        self.resume_marches(ready, changed);
+    }
+
+    fn resume_one(&mut self, id: EntityId, resume: Resume) {
+        let queue = self.move_queues.remove(&id);
+        if self.resume_attack_move(id, resume.slot) {
+            self.set_formation_marker(id, resume.marker);
+            if resume.after_building {
+                self.continue_formation_after_building(id);
+            }
+        }
+        if let Some(mut queue) = queue {
+            queue.continuing_after_building |= resume.after_building;
+            self.move_queues.insert(id, queue);
         }
     }
 }

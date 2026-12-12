@@ -1,6 +1,8 @@
 //! Budgeted exact component refinement. Cached answers never change its work
 //! or traversal: replay progress depends on the captured collision alone.
 use super::*;
+#[path = "backward.rs"]
+mod backward;
 
 pub(crate) const CHUNK_WORK: u32 = grid::CELLS as u32;
 
@@ -27,6 +29,7 @@ pub(crate) struct Resolution {
     parents: BTreeMap<Component, Option<Component>>,
     best: (i64, i32, i32),
     best_component: Option<Component>,
+    reverse: Box<backward::Reverse>,
     outcome: Option<ResolutionOutcome>,
     /// A completed reverse flood proved these tiles cannot be reached from
     /// the origin. Excluding them from endpoint selection avoids flooding a
@@ -82,6 +85,7 @@ impl Resolution {
             parents: BTreeMap::new(),
             best: (squared_distance(origin, destination), origin.y, origin.x),
             best_component: None,
+            reverse: Box::default(),
             outcome: None,
             excluded: BTreeSet::new(),
         }
@@ -116,9 +120,11 @@ impl Resolution {
             1 => self
                 .geometric
                 .first()
-                .filter(|entry| entry.0 <= self.best.0)
+                .filter(|entry| entry.0 <= self.candidate_rank().0)
                 .map(|entry| entry.1),
-            _ => self.heap.first().map(|entry| chunk_of(entry.1)),
+            _ => self
+                .incoming_key()
+                .or_else(|| self.heap.first().map(|entry| chunk_of(entry.1))),
         }
         .filter(|key| self.atlas.contains(*key))
     }
@@ -133,6 +139,7 @@ impl Resolution {
             + self.geometric_seen.len()
             + self.heap.len()
             + self.parents.len()
+            + self.reverse.len()
             + self.excluded.len()
     }
 
@@ -158,6 +165,11 @@ impl Resolution {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Option<ResolutionOutcome>> {
         let _span = generator.measure_navigation(crate::NavigationPhase::Components);
+        // Several entrances can lead to the same component. Pin the same
+        // collision view throughout this poll and look up its graph only once
+        // per chunk, including when a later heap entry proves redundant.
+        let atlas = Arc::clone(&self.atlas);
+        let ground = Ground::new(generator, atlas.overlay(), cancelled);
         loop {
             if cancelled() {
                 return Err(EnvironmentPageError::Cancelled);
@@ -198,18 +210,18 @@ impl Resolution {
             if let Some(key) = self.next_key() {
                 self.chunks.insert(key);
             }
-            self.step(generator, cancelled)?;
+            self.step(&ground)?;
         }
     }
 
-    fn step(&mut self, generator: &MapChunkGenerator, cancelled: &dyn Fn() -> bool) -> Result<()> {
+    fn step(&mut self, ground: &Ground<'_>) -> Result<()> {
         if self.phase == 0 {
             let key = chunk_of(self.origin);
             if !self.atlas.contains(key) {
                 self.outcome = Some(ResolutionOutcome::Destination(None));
                 return Ok(());
             }
-            let chunk = self.atlas.chunk(generator, key, cancelled)?;
+            let chunk = ground.portals(key)?;
             let label = chunk.label(grid::index(self.origin));
             if label == 0 {
                 self.outcome = Some(ResolutionOutcome::Destination(None));
@@ -220,38 +232,23 @@ impl Resolution {
             return Ok(());
         }
         if self.phase == 1 {
-            return self.geometric_step(generator, cancelled);
+            return self.geometric_step(ground);
         }
-        self.component_step(generator, cancelled)
+        self.walk_component(ground)
     }
 
-    fn geometric_step(
-        &mut self,
-        generator: &MapChunkGenerator,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<()> {
+    fn geometric_step(&mut self, ground: &Ground<'_>) -> Result<()> {
         let Some((_, key)) = self
             .geometric
-            .pop_first()
-            .filter(|entry| entry.0 <= self.best.0)
+            .first()
+            .copied()
+            .filter(|entry| entry.0 <= self.candidate_rank().0)
         else {
-            self.candidate = TileCoord::new(self.best.2, self.best.1);
-            self.heap.insert((
-                squared_distance(self.origin, self.candidate),
-                self.origin,
-                None,
-            ));
-            self.best = (
-                squared_distance(self.origin, self.destination),
-                self.origin.y,
-                self.origin.x,
-            );
-            self.geometric.clear();
-            self.geometric_seen.clear();
-            self.phase = 2;
+            self.begin_candidate();
             return Ok(());
         };
-        let chunk = self.atlas.chunk(generator, key, cancelled)?;
+        self.geometric.pop_first();
+        let chunk = ground.portals(key)?;
         // A component unreachable from every boundary entry and the origin
         // cannot be entered. Reject these certified local islands before
         // choosing an endpoint, including when the requested tile is blocked.
@@ -274,26 +271,11 @@ impl Resolution {
                 }
             }
         }
-        let closest = closest_in_chunk(key, self.destination);
-        let label = chunk.label(grid::index(closest));
-        if label != 0 && entered.contains(&label) && !self.excluded.contains(&closest) {
-            self.best = self.best.min((
-                squared_distance(closest, self.destination),
-                closest.y,
-                closest.x,
-            ));
-        } else {
-            for (at, label) in chunk.labels().enumerate() {
-                if label != 0 && entered.contains(&label) {
-                    let tile = grid::tile(key, at);
-                    if self.excluded.contains(&tile) {
-                        continue;
-                    }
-                    self.best =
-                        self.best
-                            .min((squared_distance(tile, self.destination), tile.y, tile.x));
-                }
-            }
+        entered.retain(|&label| !self.reverse.rejected.contains(&(key, label)));
+        let reached = self.best;
+        if self.improve_endpoint(key, &chunk, |label| label != 0 && entered.contains(&label)) {
+            self.reverse.candidates.insert(self.best);
+            self.best = reached;
         }
         for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
             let next = (key.0 + dx, key.1 + dy);
@@ -307,11 +289,7 @@ impl Resolution {
         Ok(())
     }
 
-    fn component_step(
-        &mut self,
-        generator: &MapChunkGenerator,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<()> {
+    fn component_step(&mut self, ground: &Ground<'_>) -> Result<()> {
         let Some((_, entry, parent)) = self.heap.pop_first() else {
             let result = TileCoord::new(self.best.2, self.best.1);
             self.atlas
@@ -323,7 +301,7 @@ impl Resolution {
         if !self.atlas.contains(key) {
             return Ok(());
         }
-        let chunk = self.atlas.chunk(generator, key, cancelled)?;
+        let chunk = ground.portals(key)?;
         let label = chunk.label(grid::index(entry));
         debug_assert!(label <= chunk.components());
         let component = (key, label);
@@ -331,7 +309,10 @@ impl Resolution {
             return Ok(());
         }
         self.parents.insert(component, parent);
-        if inside(key, self.candidate) && chunk.label(grid::index(self.candidate)) == label {
+        if self.reverse.reached.contains(&component)
+            || (inside(key, self.candidate) && chunk.label(grid::index(self.candidate)) == label)
+        {
+            self.reverse.join = Some(component);
             self.atlas.remember(
                 &self.parents,
                 Some(component),
@@ -341,22 +322,8 @@ impl Resolution {
             self.outcome = Some(ResolutionOutcome::Destination(Some(self.candidate)));
             return Ok(());
         }
-        if squared_distance(closest_in_chunk(key, self.destination), self.destination)
-            <= self.best.0
-        {
-            for (at, local) in chunk.labels().enumerate() {
-                if local == label {
-                    let tile = grid::tile(key, at);
-                    if self.excluded.contains(&tile) {
-                        continue;
-                    }
-                    let next = (squared_distance(tile, self.destination), tile.y, tile.x);
-                    if next < self.best {
-                        self.best = next;
-                        self.best_component = Some(component);
-                    }
-                }
-            }
+        if self.improve_endpoint(key, &chunk, |local| local == label) {
+            self.best_component = Some(component);
         }
         for (from, to) in chunk.links() {
             if from == label
@@ -382,10 +349,61 @@ impl Resolution {
         Ok(())
     }
 
+    /// Squared distance increases strictly away from the clamped destination
+    /// along either axis. Search each side of a row only up to the first
+    /// eligible tile or the current best. Equal distances keep the y,x tie.
+    fn improve_endpoint(
+        &mut self,
+        key: Key,
+        chunk: &ChunkPortals,
+        eligible: impl Fn(u16) -> bool,
+    ) -> bool {
+        let before = self.best;
+        let closest = closest_in_chunk(key, self.destination);
+        let rank = |tile: TileCoord| (squared_distance(tile, self.destination), tile.y, tile.x);
+        if rank(closest) >= before {
+            return false;
+        }
+        let allowed =
+            |tile| eligible(chunk.label(grid::index(tile))) && !self.excluded.contains(&tile);
+        if allowed(closest) {
+            self.best = rank(closest);
+            return true;
+        }
+        let low = grid::tile(key, 0);
+        let high = grid::tile(key, grid::CELLS - 1);
+        for dy in [-1, 1] {
+            let mut y = if dy < 0 { closest.y } else { closest.y + 1 };
+            while (low.y..=high.y).contains(&y) {
+                if rank(TileCoord::new(closest.x, y)) >= self.best {
+                    break;
+                }
+                for dx in [-1, 1] {
+                    let mut x = if dx < 0 { closest.x } else { closest.x + 1 };
+                    while (low.x..=high.x).contains(&x) {
+                        let tile = TileCoord::new(x, y);
+                        let next = rank(tile);
+                        if next >= self.best {
+                            break;
+                        }
+                        if allowed(tile) {
+                            self.best = next;
+                            break;
+                        }
+                        x += dx;
+                    }
+                }
+                y += dy;
+            }
+        }
+        self.best < before
+    }
+
     pub(crate) fn update_hash(&self, hash: &mut blake3::Hasher) {
         // Inherited chunk credit is authoritative progress, unlike the
         // generator's physical caches. Hash its canonical frontier as well.
         hash.update(b"lazy-components");
+        self.reverse.update_hash(hash);
         hash.update(&(self.excluded.len() as u64).to_le_bytes());
         for tile in &self.excluded {
             hash.update(&tile.x.to_le_bytes());

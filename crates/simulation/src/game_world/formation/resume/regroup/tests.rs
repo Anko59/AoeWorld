@@ -1,0 +1,105 @@
+use super::*;
+use aoe_core::{Seed, WorldConfig};
+
+fn at(x: i32, y: i32) -> WorldPosition {
+    WorldPosition::from_tile_center(TileCoord::new(x, y)).unwrap()
+}
+
+fn world() -> GameWorld {
+    GameWorld::new(WorldConfig::new(192, 192, Seed(21)).unwrap()).unwrap()
+}
+
+#[test]
+fn same_march_uses_one_carrier_without_losing_personal_queues() {
+    let mut w = world();
+    let player = PlayerId(0);
+    let marker = w.shared_waypoint(at(116, 40), true);
+    let mut members = Vec::new();
+    for x in 33..41 {
+        let id = w.spawn_militia(player, at(x, 40)).unwrap();
+        let mut resume = Resume::new(at(116, x), marker);
+        resume.after_building = true;
+        let mut queue = PlayerMoveQueue::default();
+        queue
+            .pending
+            .push_back(MovementWaypoint::individual(at(132, x), false));
+        w.move_queues.insert(id, queue);
+        members.push((id, resume));
+    }
+    let mut changed = Vec::new();
+    w.resume_marches(members.clone(), &mut changed);
+    assert_eq!(
+        changed,
+        members.iter().map(|(id, _)| *id).collect::<Vec<_>>()
+    );
+    assert_eq!(w.route_metrics.reformed_units, 8);
+    assert_eq!(w.route_metrics.reformed_groups, 1);
+    assert_eq!(w.route_metrics.attribution.group_orders, 1);
+    for (x, (id, _)) in (33..41).zip(members) {
+        assert_eq!(w.units[w.lookup[&id]].formation, Some(changed[0]));
+        assert!(w.offensive_continuation(id).unwrap().after_building);
+        assert_eq!(
+            w.movement_waypoints(id),
+            [marker, MovementWaypoint::individual(at(132, x), false)]
+        );
+    }
+}
+
+#[test]
+fn orders_at_one_goal_keep_distinct_markers_and_private_approaches() {
+    let mut w = world();
+    let player = PlayerId(0);
+    let a = w.shared_waypoint(at(116, 40), true);
+    let b = w.shared_waypoint(at(116, 40), true);
+    let mut ready = Vec::new();
+    for (i, marker) in [a, b, a, b, a].into_iter().enumerate() {
+        let x = if i == 4 { 111 } else { 40 + i as i32 };
+        let id = w.spawn_militia(player, at(x, 40)).unwrap();
+        ready.push((id, Resume::new(at(116, 40 + i as i32), marker)));
+    }
+    w.resume_marches(ready.clone(), &mut Vec::new());
+    assert_eq!(w.route_metrics.reformed_units, 4);
+    assert_eq!(w.route_metrics.reformed_groups, 2);
+    for (i, (id, r)) in ready.iter().enumerate() {
+        assert_eq!(w.movement_waypoints(*id)[0], r.marker);
+        let leader = if i == 4 { *id } else { ready[i % 2].0 };
+        assert_eq!(w.units[w.lookup[id]].formation, Some(leader));
+    }
+}
+
+#[test]
+fn distant_ai_soldiers_finish_a_fight_together_and_share_the_next_look() {
+    let mut w = world();
+    w.set_human_seats(&[PlayerId(5)]);
+    let player = PlayerId(0);
+    let goal = at(50, 40);
+    let mut ids = Vec::new();
+    for x in 40..44 {
+        let id = w.spawn_militia(player, at(x, 40)).unwrap();
+        let marker = w.shared_waypoint(goal, true);
+        w.combat.resuming.insert(id, Resume::new(goal, marker));
+        ids.push(id);
+    }
+    let mut changed = Vec::new();
+    w.advance_resumes(&mut changed);
+    assert!(changed.is_empty());
+    assert_eq!(w.route_metrics.sector_looks, 1);
+    assert_eq!(w.route_metrics.sector_support, 3);
+    w.tick.0 += w.config.ticks(4);
+    w.advance_resumes(&mut changed);
+    assert_eq!(changed, ids);
+    assert_eq!(w.route_metrics.reformed_groups, 1);
+    assert_eq!(w.route_metrics.reformed_units, 4);
+    for &id in &ids {
+        assert_eq!(w.movement_waypoints(id)[0].position, goal);
+        assert!(w.has_collective_look(id));
+    }
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(5),
+        region: TileRect::from_xywh(32, 32, 32, 32),
+        unit_zoom: true,
+    }]);
+    for id in ids {
+        assert!(!w.has_collective_look(id));
+    }
+}

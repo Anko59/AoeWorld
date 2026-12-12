@@ -235,6 +235,28 @@ fn cached_collision_reads_follow_unique_and_shared_shard_writes() {
 }
 
 #[test]
+fn deck_windows_follow_an_oblique_span_across_four_chunks_and_snapshot_edits() {
+    let mut overlay = ResourceOverlay::default();
+    let span = aoe_core::BridgeSpan::new(TileCoord::new(27, 28), TileCoord::new(38, 38)).unwrap();
+    overlay.add_bridge(span).unwrap();
+    let pinned = overlay.navigation_snapshot();
+    overlay.remove_bridge(span);
+    for y in 25..42 {
+        for x in 25..42 {
+            let tile = TileCoord::new(x, y);
+            assert_eq!(overlay.deck_window(tile), None);
+            let masks = std::array::from_fn(|i| {
+                let at = TileCoord::new(x + (i % 3) as i32 - 1, y + (i / 3) as i32 - 1);
+                pinned.bridge_connections(at).unwrap_or_default()
+            });
+            let expected = (masks != [0; 9]).then_some(masks);
+            assert_eq!(pinned.deck_window(tile), expected, "{tile:?}");
+        }
+    }
+    assert!(pinned.deck_window(TileCoord::new(32, 32)).is_some());
+}
+
+#[test]
 fn bridge_chunk_index_follows_decks_across_chunk_edges() {
     let mut overlay = ResourceOverlay::default();
     let span = aoe_core::BridgeSpan::new(TileCoord::new(28, 5), TileCoord::new(36, 5)).unwrap();
@@ -271,4 +293,27 @@ fn bridge_chunk_index_follows_decks_across_chunk_edges() {
         [0; 64]
     );
     assert_eq!(overlay.bridge_connections(TileCoord::new(30, 5)), None);
+}
+
+#[test]
+fn portal_projection_ignores_distant_edits_and_tracks_each_side_of_a_corner() {
+    let mut overlay = ResourceOverlay::default();
+    let inside = TileRect::from_xywh(36, 36, 1, 1);
+    overlay.add_footprint(inside).unwrap();
+    let pinned = overlay.navigation_snapshot();
+    let before = pinned.navigation_key((1, 1));
+    assert_ne!(before, [0; 32]);
+    assert_eq!(pinned.navigation_key((0, 0)), [0; 32]);
+    let corner = TileRect::from_xywh(32, 32, 1, 1);
+    overlay.add_footprint(corner).unwrap();
+    for key in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        assert_ne!(overlay.navigation_key(key), pinned.navigation_key(key));
+    }
+    assert_eq!(overlay.navigation_key((2, 1)), [0; 32]);
+    overlay.remove_footprint(corner);
+    assert_eq!(overlay.navigation_key((1, 1)), before);
+    assert_eq!(overlay.navigation_key((0, 0)), [0; 32]);
+    overlay.remove_footprint(inside);
+    assert_eq!(overlay.navigation_key((1, 1)), [0; 32]);
+    assert_eq!(pinned.navigation_key((1, 1)), before);
 }

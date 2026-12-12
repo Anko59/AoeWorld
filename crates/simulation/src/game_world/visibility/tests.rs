@@ -4,6 +4,85 @@ use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig};
 
 mod fog_cycle;
 
+#[test]
+fn moving_sight_visits_only_the_disc_difference_in_gain_then_loss_order() {
+    use super::Observer;
+    use super::change::{Change, Scratch};
+
+    let size = (41, 36);
+    for los in [0, 5, 8, 255] {
+        let mut vision = PlayerVision::default();
+        let mut scratch = Scratch::default();
+        let mut old = Observer {
+            player: PlayerId(1),
+            center: TileCoord::new(0, 0),
+            los,
+        };
+        let fixed = Observer {
+            center: TileCoord::new(33, 30),
+            ..old
+        };
+        for observer in [old, fixed] {
+            vision.apply_change(
+                Change::Disc {
+                    observer,
+                    add: true,
+                },
+                size,
+                &mut scratch,
+            );
+        }
+        for (x, y) in [
+            (1, 0),
+            (3, 4),
+            (30, 31),
+            (32, 32),
+            (40, 35),
+            (40, 0),
+            (0, 0),
+        ] {
+            let new = Observer {
+                center: TileCoord::new(x, y),
+                ..old
+            };
+            let before = vision.tile_work;
+            vision.apply_change(Change::Edge { old, new }, size, &mut scratch);
+            let mut work = 0;
+            let mut gains = Vec::new();
+            let mut losses = Vec::new();
+            for y in 0..size.1 {
+                for x in 0..size.0 {
+                    let sees = |o: Observer| {
+                        (x - o.center.x).pow(2) + (y - o.center.y).pow(2) <= i32::from(los).pow(2)
+                    };
+                    let tile = TileCoord::new(x, y);
+                    assert_eq!(
+                        vision.state(tile) == super::TileVisibility::Visible,
+                        sees(new) || sees(fixed),
+                    );
+                    if sees(old) == sees(new) {
+                        continue;
+                    }
+                    work += 1;
+                    if sees(fixed) {
+                        continue;
+                    }
+                    if sees(new) {
+                        gains.push(tile);
+                    } else {
+                        losses.push((tile, false));
+                    }
+                }
+            }
+            assert_eq!(vision.tile_work - before, work);
+            assert_eq!(scratch.entered, gains);
+            let flips = gains.into_iter().map(|t| (t, true)).chain(losses);
+            assert!(scratch.flips.iter().copied().eq(flips));
+            old = new;
+        }
+    }
+}
+
 fn remembered_building() -> GameBuilding {
     let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
     let id = world
@@ -206,4 +285,36 @@ fn the_watched_provinces_are_the_views_ring_and_the_persons_fights() {
     // fight between two others, far from any view, would be a group.
     let census = world.state_census();
     assert_eq!((census.units, census.in_watched_province), (5, 3));
+}
+
+#[test]
+fn one_report_per_sector_but_actual_discs_for_an_allied_person() {
+    use super::TileVisibility::Visible;
+    use aoe_core::EntityId;
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(21)).unwrap()).unwrap();
+    let (a, b) = (PlayerId(0), PlayerId(1));
+    let seat_edge = TileCoord::new(96, 100);
+    let at = TileCoord::new(100, 100);
+    let (u, v) = (EntityId(1024), EntityId(1025));
+    w.set_human_seats(&[b]);
+    w.update_observer(u, Some((a, at, 4)));
+    let work = w.vision_storage(a).2;
+    w.update_observer(v, Some((a, TileCoord::new(101, 100), 4)));
+    assert_eq!(w.vision_storage(a).2, work);
+    assert_eq!(w.shared_scout_reports(), 1);
+    assert_ne!(w.visibility(a, seat_edge), Visible);
+    w.update_shared_vision(a, b, true);
+    assert_eq!(w.visibility(b, seat_edge), Visible);
+    w.update_shared_vision(a, b, false);
+    assert_ne!(w.visibility(b, seat_edge), Visible);
+    w.update_observer(v, Some((a, TileCoord::new(112, 100), 4)));
+    assert_eq!(w.visibility(a, at), Visible);
+    w.set_human_seats(&[a]);
+    assert_eq!(w.visibility(a, seat_edge), Visible);
+    w.set_human_seats(&[b]);
+    assert_ne!(w.visibility(a, seat_edge), Visible);
+    w.update_observer(u, None);
+    assert_ne!(w.visibility(a, at), Visible);
+    w.update_observer(v, None);
+    assert_eq!(w.vision_storage(a).1, 0);
 }

@@ -329,6 +329,26 @@ impl ZoneCache {
         tick < self.first_looks_until
     }
 
+    /// Reopen a restored AI office on its own second, independent of
+    /// the tick phase already assigned by the office registry. The clock
+    /// disappears with the normal initial walking-field interval.
+    pub(in crate::game_world) fn opens_later(
+        &self,
+        now: u64,
+        hz: u32,
+        id: aoe_core::EntityId,
+    ) -> bool {
+        if !self.staggering(now) {
+            return false;
+        }
+        let seconds = groups::FIRST_LOOK_SECONDS;
+        let start = self
+            .first_looks_until
+            .saturating_sub((seconds + 2) * u64::from(hz));
+        let phase = (u64::from(id.0.wrapping_mul(2654435761)) * seconds) >> 32;
+        now < start.saturating_add(phase * u64::from(hz))
+    }
+
     fn latest(&self, rect: TileRect) -> u64 {
         pages(rect, CHUNK_TILES)
             .filter_map(|page| self.changed.get(&page))

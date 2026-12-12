@@ -431,19 +431,6 @@ impl MapChunkGenerator {
         }
     }
 
-    /// The immutable resource nodes captured in one prepared navigation chunk.
-    pub fn chunk_resource_nodes(
-        &self,
-        key: (i32, i32),
-    ) -> Result<Vec<ResourceNode>, EnvironmentPageError> {
-        Ok(self
-            .navigation_cells(key, &|| false)?
-            .into_iter()
-            .flatten()
-            .filter_map(|cell| cell.node)
-            .collect())
-    }
-
     pub(crate) fn navigation_cells(
         &self,
         key: (i32, i32),

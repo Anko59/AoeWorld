@@ -10,7 +10,27 @@ struct Outcome {
 }
 
 fn crowded_mine(kind: ResourceKind, villagers: usize, traffic: usize, ticks: u32) -> Outcome {
+    worksite(kind, villagers, traffic, ticks, false)
+}
+
+#[test]
+fn ai_march_keeps_the_crowded_tree_line_working() {
+    let got = worksite(ResourceKind::Wood, 60, 100, 3000, true);
+    assert_eq!(got.dropped, 0, "{got:?}");
+    assert!(got.delivered >= 830, "{got:?}");
+}
+
+fn worksite(
+    kind: ResourceKind,
+    villagers: usize,
+    traffic: usize,
+    ticks: u32,
+    watch: bool,
+) -> Outcome {
     let (mut world, node, first) = resource_world(kind);
+    if watch {
+        crate::game_world::tests::economy::fixture::watch_ai_march(&mut world);
+    }
     world.initialize_village(PlayerId(0), node.tile).unwrap();
     let before = stock(&world, kind);
     let ring = (-6_i32..=6)

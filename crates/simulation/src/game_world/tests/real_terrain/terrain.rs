@@ -140,7 +140,17 @@ pub(super) fn river(detour: bool) -> GameWorld {
 
 #[test]
 fn villagers_cross_an_off_grid_diagonal_bridge_both_ways() {
+    crossing(river(false));
+}
+
+#[test]
+fn ai_march_repairs_the_off_grid_bridge_approach() {
     let mut w = river(false);
+    crate::game_world::tests::economy::fixture::watch_ai_march(&mut w);
+    crossing(w);
+}
+
+fn crossing(mut w: GameWorld) {
     w.set_fog_disabled(true);
     let span = aoe_core::BridgeSpan::new(TileCoord::new(83, 65), TileCoord::new(92, 71)).unwrap();
     if let Terrain::Map { overlay, .. } = &mut w.terrain {

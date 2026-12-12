@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod blocked;
 mod census;
 mod income;
+mod land;
 pub(crate) use income::Income;
 mod query;
 use blocked::BlockedTiles;
@@ -38,11 +39,12 @@ pub(crate) type FishReachKey = (PlayerId, u64, (i32, i32));
 
 #[derive(Debug, Default)]
 pub(crate) struct Economy {
-    /// Physical tile/edge answers shared across movers, separately for land
-    /// and water. Collision changes invalidate only affected chunks.
-    pub(crate) movement_ground: [std::sync::Mutex<aoe_map::RouteGroundCache>; 2],
+    /// Independent movement domains. Water retains its navigation edges,
+    /// land shares physical samples with route stepping and cost.
+    pub(crate) water_ground: std::sync::Mutex<aoe_map::RouteGroundCache>,
+    pub(crate) land_samples: land::Land,
     /// The land steps a leg search may take from each tile, shared by every
-    /// player's search away from gates; forgotten with `movement_ground`.
+    /// player's search away from gates; forgotten with `land_samples`.
     pub(crate) step_masks: aoe_map::RouteStepMasks,
     pub(crate) land: std::sync::Mutex<super::land::Cache>,
     pub(crate) walking: super::land::walking::ZoneCache,
@@ -98,7 +100,7 @@ pub(crate) struct Economy {
     /// removed; completion is checked per query.
     pub(crate) dropoffs: BTreeMap<(PlayerId, BuildingKind), Vec<EntityId>>,
     /// Derived complete road tiles; empty worlds skip all road lookups.
-    pub(crate) roads: BTreeSet<TileCoord>,
+    pub(crate) roads: BlockedTiles,
     pub(crate) blocked_tiles: BlockedTiles,
     pub(crate) open_gates: BTreeSet<EntityId>,
     /// Every gate building, ascending by id, maintained as buildings are
@@ -136,6 +138,7 @@ pub(crate) struct Economy {
     pub(crate) dispatch: super::construction::dispatch::ConstructionDispatch,
     pub(crate) foundations: super::construction::Foundations,
     pub(crate) builders: super::construction::Builders,
+    pub(crate) commuting: BTreeMap<EntityId, (u64, aoe_core::WorldPosition)>,
     pub(crate) construction: super::construction::ConstructionTimers,
     pub(crate) resource_recovery: super::super::resources::regeneration::ResourceRecovery,
     pub(crate) depletions: Vec<aoe_map::Depletion>,

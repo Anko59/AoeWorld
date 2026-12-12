@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 mod clash;
 mod members;
 mod round;
-use members::plain_weapon;
+pub(crate) use members::plain_weapon;
 #[cfg(test)]
 mod tests;
 
@@ -305,11 +305,32 @@ impl GameWorld {
                 .attack_goal(attacker.target, unit.player)
                 .map_or(0, |goal| goal.distance_squared(unit.position).isqrt());
             let (speed, per) = self.movement_speed(unit.kind, unit.player);
-            let walk = u64::try_from(distance - range)
-                .unwrap_or(0)
-                .saturating_mul(per)
-                .checked_div(speed)
-                .unwrap_or(0);
+            // In a head-on encounter both close until the longer weapon
+            // reaches. Only the shorter-range fighter walks the remaining gap.
+            let gap = u64::try_from(distance - range).unwrap_or(0);
+            let mut walk = gap.saturating_mul(per).checked_div(speed).unwrap_or(0);
+            if gap > 0
+                && self
+                    .combat
+                    .attackers
+                    .get(&attacker.target)
+                    .is_some_and(|a| a.target == id)
+                && let Some(other) = self.unit(attacker.target)
+            {
+                let (_, reach) =
+                    self.native_attack_ranges(other.player, &self.unit_state_stats(&other));
+                let common = gap.min(u64::try_from(distance - reach).unwrap_or(0));
+                let (towards, interval) = self.movement_speed(other.kind, other.player);
+                let combined = u128::from(speed) * u128::from(interval)
+                    + u128::from(towards) * u128::from(per);
+                let shared = (u128::from(common) * u128::from(per) * u128::from(interval))
+                    .checked_div(combined)
+                    .unwrap_or(0);
+                walk = shared as u64 + ((gap - common) * per).checked_div(speed).unwrap_or(0);
+            }
+            if distance > range + i64::from(CONTACT_TILES * aoe_core::FIXED_SUBUNITS_PER_TILE) {
+                self.route_metrics.held_approaches += 1;
+            }
             member.from = now + walk;
             let period = u64::from(self.attack_period_ticks(stats.attack_period_centiseconds));
             let ready = self.weapon_ready_tick(index);
@@ -363,6 +384,7 @@ impl GameWorld {
         if let Some(attacker) = self.combat.attackers.get_mut(&id) {
             attacker.repath_tick = now;
         }
+        self.combat.quiet.leave_patrol(id);
         self.combat.quiet.wake(id);
         changed.push(id);
     }

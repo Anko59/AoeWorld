@@ -25,7 +25,40 @@ type Contacts = BTreeMap<ChunkCoord, (u16, Vec<(EntityId, Goal)>)>;
 /// Visible enemy buildings in one 8-tile cell, with their obstacle priority.
 type BuildingContacts = BTreeMap<ChunkCoord, Vec<(bool, EntityId, Goal)>>;
 
+/// Contacts are stable during this pass. Giving orders changes attack
+/// positions but does not move anyone. Followers recheck their own stance
+/// and access to a spot before peeling off.
+#[derive(Default)]
+struct Fronts {
+    by_player: BTreeMap<PlayerId, (Contacts, BuildingContacts)>,
+    picks: BTreeMap<(PlayerId, i32, i32, bool), Option<EntityId>>,
+    reused: u64,
+}
+
 impl GameWorld {
+    /// Held fighters use the battle's targets. While an AI column travels
+    /// outside the view, its own scheduled look and clash replace per-soldier
+    /// opportunistic strikes. A settled garrison still needs its idle looks.
+    pub(crate) fn has_collective_look(&self, id: EntityId) -> bool {
+        let Some(&index) = self.lookup.get(&id) else {
+            return false;
+        };
+        let unit = &self.units[index];
+        if unit.formation.is_none() {
+            return self.combat.held.holds(id);
+        }
+        let u = &unit.state;
+        (u.moving || u.planning || u.task == crate::UnitTask::Moving)
+            && !u.kind.is_naval()
+            && u.kind != crate::UnitKind::Villager
+            && !self.vision.human_seats.contains(&u.player)
+            && !self.watched_tile(u.position.tile_floor())
+            && unit.formation.is_some_and(|leader| {
+                !self.formations.waiting.contains(leader)
+                    && self.formations.with_movement_goal(leader).is_some()
+            })
+    }
+
     /// Every `ENGAGE_CADENCE` ticks each attack-move group looks: every member
     /// that sees an enemy it could fight now (a free melee spot, or reach)
     /// breaks off and attacks it alone, and the others keep marching. Each
@@ -49,17 +82,37 @@ impl GameWorld {
             })
             .map(|(&id, _)| id)
             .collect::<Vec<_>>();
+        let mut fronts = Fronts::default();
         for leader in leaders {
-            self.engage_group(leader, changed);
+            self.engage_group(leader, changed, &mut fronts);
         }
+        self.route_metrics.sector_looks += fronts.picks.len() as u64;
+        self.route_metrics.sector_support += fronts.reused;
         self.advance_resumes(changed);
     }
 
-    fn engage_group(&mut self, leader: EntityId, changed: &mut Vec<EntityId>) {
+    fn engage_group(&mut self, leader: EntityId, changed: &mut Vec<EntityId>, fronts: &mut Fronts) {
         let Some(group) = self.formations.get(&leader) else {
             return;
         };
         let player = self.units[self.lookup[&leader]].state.player;
+        let strategic = group.breach.is_none()
+            && !self.vision.human_seats.is_empty()
+            && !self.vision.human_seats.contains(&player)
+            && group.members.iter().all(|member| {
+                self.lookup.get(&member.id).is_some_and(|&index| {
+                    let u = &self.units[index].state;
+                    !u.kind.is_naval() && !self.watched_tile(u.position.tile_floor())
+                })
+            });
+        // One scan per second on the march. The separate clash step still
+        // handles sudden encounters before movement.
+        if strategic
+            && !((self.tick.0 + u64::from(leader.0)) / self.config.ticks(ENGAGE_CADENCE))
+                .is_multiple_of(5)
+        {
+            return;
+        }
         if group.breach.is_none() && !self.group_enemy_within_look(group, player) {
             return;
         }
@@ -87,8 +140,8 @@ impl GameWorld {
             .iter()
             .map(|m| (m.id, group.resume_at(m.goal)))
             .collect();
-        let mut units = Contacts::new();
-        let mut buildings = BuildingContacts::new();
+        let contacts = fronts.by_player.entry(player).or_default();
+        let (units, buildings) = (&mut contacts.0, &mut contacts.1);
         let mut released = Vec::new();
         let mut seen = Vec::new();
         for (id, resume) in lookers {
@@ -106,6 +159,30 @@ impl GameWorld {
             let Some((_, tile, los)) = self.unit_observer(&unit) else {
                 continue;
             };
+            let key = (
+                player,
+                tile.x.div_euclid(4),
+                tile.y.div_euclid(4),
+                group.continuing_after_building,
+            );
+            let shares = strategic
+                && unit.stance == CombatStance::Aggressive
+                && crate::game_world::combat::office::plain_weapon(unit.kind);
+            if shares && let Some(&pick) = fronts.picks.get(&key) {
+                fronts.reused += 1;
+                if let Some(target) = pick
+                    && self.attack_spot_free(id, target)
+                {
+                    released.push((
+                        id,
+                        unit.position,
+                        target,
+                        resume,
+                        self.detached_waypoints(id),
+                    ));
+                }
+                continue;
+            }
             let general = general.filter(|g| self.general_controller(id) == Some(g.id));
             let sight = i64::from(los) * i64::from(FIXED_SUBUNITS_PER_TILE);
             let reach = sight.max(if general.is_some() {
@@ -164,6 +241,9 @@ impl GameWorld {
                 }
                 target = self.reachable_group_contact(id, &mut seen);
             }
+            if shares {
+                fronts.picks.insert(key, target);
+            }
             if let Some(target) = target {
                 released.push((
                     id,
@@ -180,9 +260,12 @@ impl GameWorld {
         let ids: Vec<_> = released.iter().map(|&(id, ..)| id).collect();
         self.leave_groups(&ids);
         for (id, origin, target, resume, queue) in released {
-            // Defer building approaches so a whole army can use the combat
+            // Defer distant and building approaches so a whole army can use the combat
             // phase's parallel position searches.
-            if self.building(target).is_none() && self.issue_attack(player, id, target).is_ok() {
+            if !strategic
+                && self.building(target).is_none()
+                && self.issue_attack(player, id, target).is_ok()
+            {
                 if let Some(attacker) = self.combat.attackers.get_mut(&id) {
                     attacker.origin = Some(origin);
                     attacker.resume = Some(resume);

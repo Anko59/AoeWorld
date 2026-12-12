@@ -90,3 +90,124 @@ fn cached_tiles_match_a_full_scan_including_overlaps_and_chunk_edges() {
     assert!(cells.zones[0].answers.is_empty());
     assert!(!cells.zones[1].answers.is_empty());
 }
+
+#[test]
+fn a_quiet_audit_wakes_for_a_human_or_a_raider_before_the_inspection() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world.set_human_seats(&[PlayerId(2)]);
+    let rect = TileRect::from_xywh(82, 94, 4, 4);
+    let castle = world
+        .insert_building(PlayerId(0), BuildingKind::Castle, rect, true)
+        .unwrap();
+    let holder = world.allocate_entity_id().unwrap();
+    world.activate_vassal(holder, castle);
+    assert!(!world.castle_at_rest(holder));
+    world
+        .economy
+        .vassals
+        .domains
+        .get_mut(&holder)
+        .unwrap()
+        .inspection = 90;
+    assert!(world.castle_at_rest(holder));
+    world.set_human_views(&[crate::HumanView {
+        player: PlayerId(2),
+        region: rect,
+        unit_zoom: true,
+    }]);
+    assert!(!world.castle_at_rest(holder));
+    world.set_human_views(&[]);
+    // The last view stays watched during the existing pan grace period.
+    world.tick.0 += world.config.ticks(40) - 1;
+    assert!(!world.castle_at_rest(holder));
+    world.tick.0 += 1;
+    assert!(world.castle_at_rest(holder));
+    world
+        .spawn_kind(
+            PlayerId(1),
+            UnitKind::Knight,
+            WorldPosition::from_tile_center(TileCoord::new(90, 95)).unwrap(),
+        )
+        .unwrap();
+    assert!(!world.castle_at_rest(holder));
+}
+
+#[test]
+fn the_first_castle_map_waits_for_a_threat_then_stays_live() {
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(9)).unwrap()).unwrap();
+    world.set_human_seats(&[PlayerId(2)]);
+    let rect = TileRect::from_xywh(82, 94, 4, 4);
+    let castle = world
+        .insert_building(PlayerId(0), BuildingKind::Castle, rect, true)
+        .unwrap();
+    let holder = world.allocate_entity_id().unwrap();
+    world.activate_vassal(holder, castle);
+    crate::game_world::tests::economy::fixture::survey(
+        &mut world,
+        PlayerId(0),
+        TileCoord::new(84, 96),
+        64,
+    );
+    let period = u64::from(world.config.tick_hz);
+    for now in 1..=period {
+        world.tick.0 = now;
+        world.refresh_vassal_walk();
+    }
+    assert!(world.route_metrics.deferred_castle_zones > 0);
+    assert!(world.economy.vassals.domains[&holder].walking.is_none());
+    assert!(world.on_demand_garrison(holder));
+    let invader = world
+        .spawn_kind(
+            PlayerId(1),
+            UnitKind::Knight,
+            WorldPosition::from_tile_center(TileCoord::new(90, 95)).unwrap(),
+        )
+        .unwrap();
+    for now in period + 1..=period * 2 {
+        world.tick.0 = now;
+        world.refresh_vassal_walk();
+    }
+    assert!(world.economy.vassals.domains[&holder].walking.is_some());
+    assert!(!world.on_demand_garrison(holder));
+    world.remove_unit(invader);
+    let key = vec![(0, PlayerId(0))];
+    assert_eq!(world.castle_zone_requests(key.clone()), key);
+}
+
+#[test]
+fn a_border_raider_wakes_defence_before_a_map_is_due() {
+    let mut w = GameWorld::new(WorldConfig::new(256, 256, Seed(9)).unwrap()).unwrap();
+    w.set_human_seats(&[PlayerId(2)]);
+    let rect = TileRect::from_xywh(82, 94, 4, 4);
+    let castle = w
+        .insert_building(PlayerId(0), BuildingKind::Castle, rect, true)
+        .unwrap();
+    w.stagger_steward_looks(w.tick.0);
+    let id = (0..16)
+        .map(|_| w.allocate_entity_id().unwrap())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .find(|&id| {
+            w.economy
+                .walking
+                .opens_later(w.tick.0, w.config.tick_hz, id)
+        })
+        .unwrap();
+    w.activate_vassal(id, castle);
+    let key = vec![(0, PlayerId(0))];
+    assert!(w.peaceful_opening(id));
+    w.set_fog_disabled(true);
+    let enemy = w
+        .spawn_kind(
+            PlayerId(1),
+            UnitKind::Knight,
+            WorldPosition::from_tile_center(TileCoord::new(161, 95)).unwrap(),
+        )
+        .unwrap();
+    assert!(!w.peaceful_opening(id));
+    assert!(w.castle_zone_requests(key.clone()).is_empty());
+    let contact = w.unit(enemy).unwrap();
+    w.vassal_defend(id, &[contact], &mut Vec::new());
+    assert!(w.vassal_status(id).unwrap().alert);
+    assert_eq!(w.castle_zone_requests(key.clone()), key);
+}

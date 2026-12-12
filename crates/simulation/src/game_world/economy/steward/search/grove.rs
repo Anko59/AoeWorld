@@ -1,0 +1,209 @@
+//! A group of villagers without work funds one expedition together.
+//! Unseen AI towns only. Retain the same centre-out coverage cursor
+//! and discover the other kinds along the way. A failed tree costs one
+//! order in this batch irrespective of the size of the queue.
+use super::*;
+
+impl GameWorld {
+    pub(in super::super) fn steward_woodlot(
+        &mut self,
+        waiting: &mut Vec<EntityId>,
+        s: &mut Snapshot,
+        budget: &mut Budget,
+        work: &mut StewardWork,
+        changed: &mut Vec<EntityId>,
+    ) -> bool {
+        let kind = ResourceKind::Wood;
+        if waiting.is_empty()
+            || s.home.walking.is_some()
+            || !self.realm_knows_map(s.player)
+            || self.vision.human_seats.contains(&s.player)
+            || !self.steward_domain_unwatched(s)
+            || !s
+                .buildings
+                .iter()
+                .any(|b| b.is_complete() && b.kind.accepts(kind))
+            || s.home.settings.weights[kind as usize] == 0
+            || self
+                .steward_priority(s.player, s.home.settings.weights)
+                .is_none_or(|p| {
+                    // In a food shortage a new field still costs timber.
+                    match p.kinds()[0] {
+                        ResourceKind::Wood => false,
+                        ResourceKind::Food => self.player_economy(s.player).is_none_or(|p| {
+                            p.stockpile.wood >= crate::BuildingKind::Farm.rules().cost.wood
+                        }),
+                        _ => true,
+                    }
+                })
+        {
+            return false;
+        }
+        let span = self.steward_span("steward_grove");
+        let eligible = |worker: &EntityId| {
+            let home = &self.economy.steward_homes[&s.steward];
+            !home.held_jobs.contains_key(worker)
+                && !home.stalls.contains_key(worker)
+                && !self.economy.gatherers.contains_key(worker)
+                && self.unit(*worker).is_some_and(|u| u.carried.is_none())
+                && self.steward_worker_idle(*worker, s.steward)
+        };
+        let crew: Vec<_> = waiting.iter().copied().filter(eligible).collect();
+        let Some(&first) = crew.first() else {
+            return false;
+        };
+        self.route_metrics.wood_surveys += 1;
+        let mut trees = std::collections::VecDeque::new();
+        // Empty ground is cheap on the prepared sparse atlas. Stop at
+        // a stand with room, or resume in a new band next meeting.
+        let limit = (crew.len() + 4).min(24);
+        for _ in 0..128 {
+            if !self.steward_discovery_block(s, budget, work, false, |world, node| {
+                if node.kind == kind && world.node_has_work_slot(node.id, first) {
+                    trees.push_back(node);
+                }
+            }) || trees.len() >= limit
+            {
+                break;
+            }
+        }
+        self.remember_survey(s);
+        // A tree at the far end of a valley is useful if a camp
+        // is there too. Rank by the first trip's outward walk and
+        // both legs to the depot. Use the same distance measures as
+        // the trip calculation. Keep real slot and route validation.
+        let mut bids = Vec::new();
+        for node in trees {
+            let Some(depot) = self
+                .nearest_land_dropoff(s.player, node.tile, kind, false)
+                .and_then(|id| self.building(id))
+            else {
+                continue;
+            };
+            let ring =
+                crate::game_world::economy::dropoff::ring_distance(depot.footprint, node.tile)
+                    .isqrt();
+            bids.push((ring, node));
+        }
+        let mut taken = std::collections::BTreeSet::new();
+        for worker in crew {
+            if !self.steward_worker_idle(worker, s.steward) {
+                continue;
+            }
+            let Some(unit) = self.unit(worker) else {
+                continue;
+            };
+            let from = unit.position.tile_floor();
+            let walk = |(ring, node): &(u64, ResourceNode)| {
+                let tiles = from
+                    .x
+                    .abs_diff(node.tile.x)
+                    .max(from.y.abs_diff(node.tile.y));
+                self.office_walk_ticks(&unit, u64::from(tiles))
+                    + 2 * self.office_walk_ticks(&unit, *ring)
+            };
+            let limit = 120 * u64::from(self.config.tick_hz);
+            bids.sort_unstable_by_key(|bid| (walk(bid), bid.1.id));
+            let reachable = bids.partition_point(|bid| walk(bid) <= limit);
+            self.route_metrics.distant_timber += (bids.len() - reachable) as u64;
+            for _ in 0..reachable {
+                let (ring, node) = bids.remove(0);
+                if !budget.inspect(work, 1) || !self.node_has_work_slot(node.id, worker) {
+                    continue;
+                }
+                if !budget.order(work) {
+                    break;
+                }
+                let accepted = self.issue_gather(s.player, worker, node.id).is_ok();
+                self.steward_resource_result(worker, kind, node.id, accepted, s);
+                if !accepted {
+                    self.route_metrics.tree_refusals += 1;
+                    continue;
+                }
+                self.count_woodlot(worker);
+                self.route_metrics.tree_hires += 1;
+                self.economy.stewards.relocated.remove(&worker);
+                if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
+                    home.unemployed.remove(&worker);
+                }
+                self.claim_steward_worker(s.steward, worker, kind);
+                s.forget_jobs();
+                changed.push(worker);
+                taken.insert(worker);
+                // Recheck remaining slots for the next villager.
+                bids.push((ring, node));
+                break;
+            }
+            if bids.is_empty() {
+                break;
+            }
+        }
+        waiting.retain(|worker| !taken.contains(worker));
+        drop(span);
+        true
+    }
+}
+
+impl GameWorld {
+    pub(super) fn remember_survey(&mut self, s: &Snapshot) {
+        if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
+            home.resources = s.home.resources.clone();
+        }
+    }
+
+    pub(super) fn steward_discovery_block(
+        &mut self,
+        s: &mut Snapshot,
+        budget: &mut Budget,
+        work: &mut StewardWork,
+        prune: bool,
+        mut offer: impl FnMut(&Self, ResourceNode),
+    ) -> bool {
+        let Terrain::Map { generator, overlay } = &self.terrain else {
+            return false;
+        };
+        budget.search(work);
+        if prune {
+            // Keep full caches from permanently hiding later live candidates.
+            for kind in super::super::priority::KINDS {
+                let mut candidates =
+                    std::mem::take(&mut s.home.resources.candidates[kind as usize]);
+                candidates.retain(|node| {
+                    budget.queried_nodes(work, 1);
+                    self.steward_node_known(*node, s)
+                });
+                s.home.resources.candidates[kind as usize] = candidates;
+            }
+        }
+        let center = s.home.center.tile_floor();
+        let r = STEWARD_RULES.radius_tiles;
+        let rings = (r as usize).div_ceil(BLOCK_TILES as usize) + 1;
+        let count = (2 * rings + 1).pow(2);
+        let cursor = s.home.resources.after % count;
+        let (dx, dy) = block_offset(cursor);
+        let block = (
+            center.x.div_euclid(BLOCK_TILES) + dx,
+            center.y.div_euclid(BLOCK_TILES) + dy,
+        );
+        s.home.resources.after = (cursor + 1) % count;
+        work.resource_blocks += 1;
+        let nodes = self.block_resource_nodes(generator, overlay, block);
+        for node in nodes.iter().copied() {
+            budget.queried_nodes(work, 1);
+            self.steward_remember_fish(node, s, budget, work);
+            if !self.steward_node_known(node, s) {
+                continue;
+            }
+            offer(self, node);
+            let candidates = &mut s.home.resources.candidates[node.kind as usize];
+            if candidates.iter().any(|old| {
+                budget.queried_nodes(work, 1);
+                old.id == node.id
+            }) {
+                continue;
+            }
+            append_candidate(candidates, node);
+        }
+        true
+    }
+}

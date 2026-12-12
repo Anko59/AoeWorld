@@ -10,7 +10,6 @@ use aoe_core::{PlayerId, TileCoord};
 /// Working buffers reused across changes; never hashed.
 #[derive(Debug, Default)]
 pub(super) struct Scratch {
-    pub(super) flags: Vec<bool>,
     pub(super) flips: Vec<(TileCoord, bool)>,
     pub(super) entered: Vec<TileCoord>,
 }
@@ -82,9 +81,8 @@ impl PlayerVision {
         }
     }
 
-    /// Disc-edge update: only the entering and leaving tiles of a moved
-    /// observer touch counters, exploration and overview. Flag slots are
-    /// offsets from the old center, so both discs share them.
+    /// Subtract each disc's horizontal runs from the other's. Emit gains,
+    /// then losses, each in row-major order, just as for full discs.
     fn apply_edge(
         &mut self,
         old: Observer,
@@ -92,68 +90,63 @@ impl PlayerVision {
         (width, height): (i32, i32),
         scratch: &mut Scratch,
     ) {
-        let Scratch {
-            flags,
-            flips,
-            entered,
-        } = scratch;
-        let radius = i32::from(old.los);
-        let span = (2 * radius + 1) as usize;
-        flags.clear();
-        flags.resize(span * span, false);
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                if dx * dx + dy * dy > radius * radius {
-                    continue;
-                }
-                let tile = TileCoord::new(old.center.x + dx, old.center.y + dy);
-                if tile.x >= 0 && tile.y >= 0 && tile.x < width && tile.y < height {
-                    flags[((dy + radius) as usize) * span + (dx + radius) as usize] = true;
-                }
-            }
-        }
-        let (shift_x, shift_y) = (new.center.x - old.center.x, new.center.y - old.center.y);
         self.revision += 1;
-        flips.clear();
-        entered.clear();
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                if dx * dx + dy * dy > radius * radius {
-                    continue;
-                }
-                let tile = TileCoord::new(new.center.x + dx, new.center.y + dy);
-                if tile.x < 0 || tile.y < 0 || tile.x >= width || tile.y >= height {
-                    continue;
-                }
-                // The same tile in old-disc coordinates.
-                let (ox, oy) = (shift_x + dx, shift_y + dy);
-                if ox.abs() <= radius && oy.abs() <= radius {
-                    let slot = ((oy + radius) as usize) * span + (ox + radius) as usize;
-                    if flags[slot] {
-                        flags[slot] = false;
-                        continue;
-                    }
-                }
-                self.tile_work += 1;
-                if self.raise_visible(tile) {
-                    self.set_explored(tile);
-                    flips.push((tile, true));
-                    entered.push(tile);
-                    self.touch_overview(tile, true, width, height);
-                }
+        scratch.flips.clear();
+        scratch.entered.clear();
+        let rows = disc_rows(old.los);
+        edge(new.center, old.center, rows, width, height, |tile| {
+            self.tile_work += 1;
+            if self.raise_visible(tile) {
+                self.set_explored(tile);
+                scratch.flips.push((tile, true));
+                scratch.entered.push(tile);
+                self.touch_overview(tile, true, width, height);
             }
-        }
-        for (slot, leaving) in flags.iter().enumerate() {
-            if !leaving {
-                continue;
-            }
-            let (dy, dx) = ((slot / span) as i32 - radius, (slot % span) as i32 - radius);
-            let tile = TileCoord::new(old.center.x + dx, old.center.y + dy);
+        });
+        edge(old.center, new.center, rows, width, height, |tile| {
             self.tile_work += 1;
             if self.lower_visible(tile) {
-                flips.push((tile, false));
+                scratch.flips.push((tile, false));
                 self.touch_overview(tile, false, width, height);
             }
+        });
+    }
+}
+
+/// Half-width, inclusive of the last offset, for rows -r to +r. At most
+/// 256 tables, shared by every player and worker, independent of map area.
+fn disc_rows(los: u8) -> &'static [i32] {
+    use std::sync::OnceLock;
+    static ROWS: [OnceLock<Box<[i32]>>; 256] = [const { OnceLock::new() }; 256];
+    ROWS[usize::from(los)].get_or_init(|| {
+        let r = i32::from(los);
+        (-r..=r).map(|y| (r * r - y * y).isqrt()).collect()
+    })
+}
+
+fn edge(
+    from: TileCoord,
+    other: TileCoord,
+    rows: &[i32],
+    width: i32,
+    height: i32,
+    mut visit: impl FnMut(TileCoord),
+) {
+    let radius = (rows.len() / 2) as i32;
+    for (row, &half) in rows.iter().enumerate() {
+        let y = from.y + row as i32 - radius;
+        if y < 0 || y >= height {
+            continue;
+        }
+        let left = (from.x - half).max(0);
+        let right = (from.x + half + 1).min(width);
+        let covered = rows.get((y - other.y + radius) as usize);
+        let (lo, hi) = covered.map_or((right, right), |&w| (other.x - w, other.x + w + 1));
+        for x in left..right.min(lo) {
+            visit(TileCoord::new(x, y));
+        }
+        for x in left.max(hi)..right {
+            visit(TileCoord::new(x, y));
         }
     }
 }

@@ -95,6 +95,13 @@ impl PartialOrd for OpenNode {
 }
 
 impl SearchState {
+    pub(super) fn retained_entries(&self) -> usize {
+        self.open
+            .len()
+            .saturating_add(self.records.len())
+            .saturating_add(usize::from(self.active.is_some()))
+    }
+
     pub(super) fn new(origin: TileCoord, destination: TileCoord) -> Self {
         let mut open = Frontier::default();
         open.insert(OpenNode::new(
@@ -186,10 +193,7 @@ impl<'a> ExpansionContext<'a> {
         }
         let new_record = known.is_none();
         let retained_after_insert = search
-            .open
-            .len()
-            .saturating_add(search.records.len())
-            .saturating_add(usize::from(search.active.is_some()))
+            .retained_entries()
             .saturating_add(1)
             .saturating_add(usize::from(new_record));
         if retained_after_insert > MAX_ROUTE_PLANNER_NODES {

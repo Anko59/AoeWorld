@@ -134,6 +134,15 @@ impl GameWorld {
             .walking
             .stewards
             .due(self.tick.0, period, stagger, watched);
+        // A village that already owns a walking field keeps it live,
+        // including after changes to the set of connected players.
+        // A distant AI realm can start directly with centre-based claims.
+        let due: Vec<_> = due
+            .into_iter()
+            .filter(|key| {
+                watched(key.1) || !self.economy.walking.stewards.awaiting_first_look(key.1)
+            })
+            .collect();
         // Each zone is a flood that only reads the world: the due ones are
         // built side by side, then published in key order.
         let cache = &self.economy.walking;

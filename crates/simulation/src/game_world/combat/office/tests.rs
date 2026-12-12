@@ -406,3 +406,21 @@ fn a_group_whose_neighbourhood_did_not_change_does_not_search_again() {
         .unwrap();
     assert!(world.search_clash(group.to_vec(), Some(leader)).is_some());
 }
+
+#[test]
+fn distant_fighters_rendezvous_until_someone_looks() {
+    for kind in [UnitKind::Champion, UnitKind::Arbalester] {
+        let (mut world, [ours, theirs]) = armies([&[(kind, 1)], &[(UnitKind::Champion, 1)]], 14);
+        let id = ours[0];
+        let goal = world.attack_goal(theirs[0], PlayerId(0)).unwrap();
+        look(&mut world, false);
+        let u = world.unit(id).unwrap();
+        let (min, range) = world.native_attack_ranges(u.player, &world.unit_state_stats(&u));
+        let at = world.attack_search(id, &goal).unwrap().destination.unwrap();
+        assert_eq!(world.route_metrics.field_rallies, 1);
+        assert!((min * min..=range * range).contains(&goal.distance_squared(at)));
+        look(&mut world, true);
+        let _ = world.attack_search(id, &goal).unwrap();
+        assert_eq!(world.route_metrics.field_rallies, 1);
+    }
+}

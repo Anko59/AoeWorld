@@ -382,6 +382,14 @@ impl GameWorld {
             .iter()
             .copied()
             .filter(|id| u64::from(id.0) % period == phase)
+            .filter(|id| {
+                !self
+                    .economy
+                    .vassals
+                    .domains
+                    .get(id)
+                    .is_some_and(|d| self.works_paused(d))
+            })
             .collect::<Vec<_>>();
         let mut polls = active
             .into_iter()
@@ -408,6 +416,19 @@ impl GameWorld {
                 self.economy.vassals.planning.remove(&id);
                 continue;
             };
+            if result.is_some()
+                && self.economy.vassals.domains.get(&id).is_some_and(|d| {
+                    !self.vision.human_seats.is_empty()
+                        && !self.vision.human_seats.contains(&d.player)
+                })
+            {
+                if let Some(domain) = self.economy.vassals.domains.get_mut(&id) {
+                    domain.inspection = 0;
+                }
+                self.route_metrics.ai_plans += 1;
+                self.route_metrics.ai_road_sites +=
+                    result.as_ref().map_or(0, |sites| sites.len() as u64);
+            }
             self.finish_vassal_poll(id, pending, result);
         }
     }

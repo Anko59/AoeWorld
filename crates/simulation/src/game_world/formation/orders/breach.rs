@@ -72,6 +72,9 @@ impl GameWorld {
         ids: &[EntityId],
         attack_move: bool,
     ) -> Result<(WorldPosition, Option<EntityId>), EconomyError> {
+        if self.strategic_leg(player, origin, requested) {
+            return Ok((requested, None));
+        }
         let mut known = None;
         if attack_move && self.has_route_navigation() {
             let bucket = self.formation_bucket(ids);

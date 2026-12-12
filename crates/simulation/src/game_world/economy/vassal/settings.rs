@@ -109,6 +109,9 @@ impl GameWorld {
             return;
         };
         let old = d.status.settings;
+        if old != settings {
+            d.inspection = 0;
+        }
         d.status.settings = settings;
         if (old.fortification, old.roads) != (settings.fortification, settings.roads) {
             d.network_dirty = true;

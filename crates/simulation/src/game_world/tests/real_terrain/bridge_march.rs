@@ -134,3 +134,10 @@ fn opposing_formations_take_turns_on_a_single_lane_bridge() {
 fn villagers_and_a_knight_meeting_on_the_deck_never_lock_it() {
     cross("bridge-meet", 4, 4_000);
 }
+
+#[test]
+fn ai_march_shares_a_bridge_with_opposing_traffic() {
+    let mut f = build("bridge-meet");
+    crate::game_world::tests::economy::fixture::watch_ai_march(&mut f.world);
+    cross_fixture("bridge-meet", f, 4, 4_000, |fixture| fixture.issue());
+}

@@ -62,7 +62,13 @@ impl GameWorld {
             || match self.lookup.get(&target) {
                 Some(&victim) => {
                     let v = &self.units[victim];
-                    v.order.is_none() && !v.state.moving && !v.state.planning
+                    (v.order.is_none() && !v.state.moving && !v.state.planning)
+                        || v.state.attack_target == Some(id)
+                        || (v.state.attack_target.is_none()
+                            && v.state.stance == aoe_core::CombatStance::Aggressive
+                            && plain_weapon(v.state.kind)
+                            && v.state.kind != crate::UnitKind::Villager
+                            && self.offensive_continuation(target).is_some())
                 }
                 None => self.spot(target).is_some_and(|s| s.building),
             };
@@ -72,13 +78,61 @@ impl GameWorld {
                 let (_, range) =
                     self.native_attack_ranges(unit.player, &self.unit_state_stats(unit));
                 let reach = range + i64::from(CONTACT_TILES * FIXED_SUBUNITS_PER_TILE);
-                goal.distance_squared(unit.position) <= reach * reach
+                let d = goal.distance_squared(unit.position);
+                d <= reach * reach
+                    || (d <= (range + 12 * i64::from(FIXED_SUBUNITS_PER_TILE)).pow(2)
+                        && !unit.kind.is_naval()
+                        && self.holdable(id)
+                        && self.holdable(target)
+                        && self.open_approach(unit, goal, range))
             })
+    }
+
+    /// The office can account for an autonomous fighter's final approach
+    /// as time on foot when a straight walk to reach is clear. A chase,
+    /// blocked walk or order from a person stays in detailed combat.
+    fn open_approach(&self, unit: &crate::GameUnit, goal: Goal, range: i64) -> bool {
+        let start = unit.position;
+        let end = goal.centre();
+        let delta = (i64::from(end.x - start.x), i64::from(end.y - start.y));
+        let steps = 1 + delta.0.abs().max(delta.1.abs()) * 4 / i64::from(FIXED_SUBUNITS_PER_TILE);
+        let mut last = start.tile_floor();
+        for k in 1..=steps {
+            let at = WorldPosition::new(
+                start.x + (k * delta.0 / steps) as i32,
+                start.y + (k * delta.1 / steps) as i32,
+            );
+            let tile = at.tile_floor();
+            if tile != last {
+                if !self.building_step_clear(last, tile)
+                    || !matches!(self.unit_step_clear(unit.kind, last, tile), Ok(true))
+                {
+                    return false;
+                }
+                last = tile;
+            }
+            if goal.distance_squared(at) <= range * range {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub(crate) fn field_approach_waiting(&self, id: EntityId) -> bool {
+        self.agenda
+            .due(crate::game_world::agenda::Phase::Mover, id)
+            .is_some()
+            && self.holdable(id)
+            && self
+                .combat
+                .attackers
+                .get(&id)
+                .is_some_and(|a| self.holdable(a.target))
     }
 
     /// Alive, not carried, not a human's, not watched; an attacker must
     /// strike with an ordinary blow (`held_weapon`).
-    pub(super) fn holdable(&self, id: EntityId) -> bool {
+    pub(crate) fn holdable(&self, id: EntityId) -> bool {
         let Some(&index) = self.lookup.get(&id) else {
             return self.building(id).is_some_and(|b| {
                 b.hp > 0
@@ -135,7 +189,7 @@ impl GameWorld {
 
 /// Units whose blow is one ordinary hit: no conversion, explosion, splash,
 /// packing or siege weapon.
-pub(super) fn plain_weapon(kind: crate::UnitKind) -> bool {
+pub(crate) fn plain_weapon(kind: crate::UnitKind) -> bool {
     use crate::UnitKind as K;
     !(matches!(kind, K::Monk | K::Petard)
         || kind.is_demolition()

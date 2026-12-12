@@ -138,17 +138,7 @@ impl GameWorld {
                 debug_assert_eq!(load, 1);
                 (1, self.deplete_carcass(animal)?)
             }
-            WorkTarget::Farm(farm) => {
-                let mut left = self.deplete_farm(farm)?;
-                let mut removed = 1;
-                while removed < load
-                    && let Some(food) = self.deplete_farm(farm)
-                {
-                    removed += 1;
-                    left = food;
-                }
-                (removed, left)
-            }
+            WorkTarget::Farm(farm) => self.deplete_farm(farm, load)?,
         };
         debug_assert!(left <= remaining);
         Some((removed, left))

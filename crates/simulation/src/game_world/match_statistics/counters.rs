@@ -31,9 +31,98 @@ impl GameWorld {
             .visited(crate::game_world::Pass::ClashLooksSkipped);
         counters.insert("clash_looks_skipped".to_owned(), skipped);
         counters.insert("clash_searches".to_owned(), self.combat.held.clash_searches);
+        counters.insert(
+            "scout_reports_shared".to_owned(),
+            self.shared_scout_reports(),
+        );
+        for (i, key) in [
+            "entered",
+            "turns",
+            "members",
+            "arrived",
+            "tactical",
+            "blocked",
+            "merged",
+            "merged_members",
+            "plans",
+            "route_work",
+            "route_reuses",
+            "renewed",
+            "reinforcements",
+            "anchor_ticks",
+        ]
+        .iter()
+        .enumerate()
+        {
+            counters.insert(format!("column_{key}"), self.formations.columns[i]);
+        }
         let routes = &self.route_metrics;
+        counters.insert("collective_turns".to_owned(), routes.collective_turns);
+        counters.insert("sector_looks".to_owned(), routes.sector_looks);
+        counters.insert("sector_support".to_owned(), routes.sector_support);
+        counters.insert("local_starts".to_owned(), routes.local_starts);
+        counters.insert("field_steps".to_owned(), routes.field_steps);
+        counters.insert("outpost_rallies".to_owned(), routes.outpost_rallies);
+        counters.insert("outpost_relays".to_owned(), routes.outpost_relays);
+        counters.insert("outpost_turns".to_owned(), routes.outpost_turns);
+        counters.insert("held_approaches".to_owned(), routes.held_approaches);
+        counters.insert("buildings_passed".to_owned(), routes.buildings_passed);
+        counters.insert("commute_starts".to_owned(), routes.commute_starts);
+        counters.insert("commute_arrivals".to_owned(), routes.commute_arrivals);
+        counters.insert("commute_fallbacks".to_owned(), routes.commute_fallbacks);
+        counters.insert("strategic_legs".to_owned(), routes.strategic_legs);
+        counters.insert("crew_searches".to_owned(), routes.crew_searches);
+        counters.insert("column_proposals".to_owned(), routes.column_proposals);
+        counters.insert("radial_visits".to_owned(), routes.radial_visits);
+        counters.insert("field_rallies".to_owned(), routes.field_rallies);
+        counters.insert("town_recesses".to_owned(), routes.town_recesses);
+        counters.insert("woodlot_returns".to_owned(), routes.woodlot_returns);
+        counters.insert("distant_timber".to_owned(), routes.distant_timber);
+        counters.insert("woodlot_paid".to_owned(), routes.woodlot_paid);
+        counters.insert("labour_neighbours".to_owned(), routes.labour_neighbours);
+        counters.insert("labour_rounds".to_owned(), routes.labour_rounds);
+        counters.insert("labour_wakes".to_owned(), routes.labour_wakes);
+        counters.insert("labour_waits".to_owned(), routes.labour_waits);
+        counters.insert("paused_sites".to_owned(), routes.paused_sites);
+        counters.insert("paused_plans".to_owned(), routes.paused_plans);
+        counters.insert("deferred_musters".to_owned(), routes.deferred_musters);
+        counters.insert("first_surveys".to_owned(), routes.first_surveys);
+        counters.insert("reserve_rolls".to_owned(), routes.reserve_rolls);
+        counters.insert("tree_refusals".to_owned(), routes.tree_refusals);
+        counters.insert("tree_hires".to_owned(), routes.tree_hires);
+        counters.insert("wood_surveys".to_owned(), routes.wood_surveys);
+        counters.insert(
+            "cancelled_relocations".to_owned(),
+            routes.cancelled_relocations,
+        );
+        counters.insert("rejoined_columns".to_owned(), routes.rejoined_columns);
+        counters.insert("shared_retries".to_owned(), routes.shared_retries);
+        counters.insert("posted_transfers".to_owned(), routes.posted_transfers);
+        counters.insert("awaiting_post".to_owned(), routes.awaiting_post);
+        counters.insert("departure_delay".to_owned(), routes.departure_delay);
+        counters.insert("shared_prospects".to_owned(), routes.shared_prospects);
+        counters.insert(
+            "deferred_castle_zones".to_owned(),
+            routes.deferred_castle_zones,
+        );
+        counters.insert("diverted_rides".to_owned(), routes.diverted_rides);
+        counters.insert("castle_watches".to_owned(), routes.castle_watches);
+        counters.insert("castle_rolls".to_owned(), routes.castle_rolls);
+        counters.insert("escort_turns".to_owned(), routes.escort_turns);
+        counters.insert("survey_legs".to_owned(), routes.survey_legs);
+        counters.insert("column_surveys".to_owned(), routes.column_surveys);
+        counters.insert("hired_workers".to_owned(), routes.hired_workers);
+        counters.insert("hiring_visits".to_owned(), routes.hiring_visits);
+        counters.insert("ai_road_sites".to_owned(), routes.ai_road_sites);
+        counters.insert("restored_trips".to_owned(), routes.restored_trips);
+        counters.insert("town_recalls".to_owned(), routes.town_recalls);
+        counters.insert("ai_plans".to_owned(), routes.ai_plans);
+        counters.insert("resuming_units".to_owned(), routes.resuming_units);
+        counters.insert("reformed_units".to_owned(), routes.reformed_units);
+        counters.insert("reformed_groups".to_owned(), routes.reformed_groups);
         counters.insert("route_work_restored".to_owned(), routes.route_work_restored);
         counters.insert("route_work_trip".to_owned(), routes.route_work_trip);
+        counters.insert("rank_turns".to_owned(), routes.rank_turns);
         counters.insert(
             "route_work_lookahead".to_owned(),
             routes.route_work_lookahead,

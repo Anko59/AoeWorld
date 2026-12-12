@@ -13,6 +13,7 @@ mod hunting;
 mod lure;
 mod map_herds;
 mod navigation;
+mod occupancy;
 mod recovery;
 mod spawning;
 mod table;
@@ -250,6 +251,8 @@ impl GameWorld {
     }
 
     pub(crate) fn track_unit_cell(&mut self, unit: &GameUnit) {
+        // The birth, disembark or placement may obstruct a sleeping site.
+        self.wake_construction_at(unit.position.tile_floor());
         self.combat.healing.wake(unit.id);
         if unit.hp > 0 && unit.hp < unit.max_hp && !unit.kind.is_naval() && !unit.kind.is_siege() {
             self.combat.healing.notify(unit.position.tile_floor());
@@ -301,7 +304,11 @@ impl GameWorld {
             self.wake_formation_of(id);
             self.economy.gatherers.notify_walkers_at(tile);
             self.wake_queue_exits(tile);
-            self.management_tile_changed(id);
+            if matches!(unit.kind, UnitKind::Villager | UnitKind::FishingShip)
+                || self.tracks_castle_steps()
+            {
+                self.management_tile_changed(id);
+            }
         }
         self.wake_construction_at(previous_tile);
         if previous_tile != tile {

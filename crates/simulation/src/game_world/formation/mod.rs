@@ -147,6 +147,11 @@ pub(crate) struct Group {
     /// A riding group whose placement was refused steers until this tick
     /// (`group_ride::place_riding_groups`) instead of riding again at once.
     rides_from: u64,
+    pub(in crate::game_world::formation) column_since: Option<u64>,
+    pub(in crate::game_world::formation) tactical_leg: bool,
+    /// Once the column must detour, ask for the next leg to its actual
+    /// goal instead of inching back towards the obstacle between legs.
+    pub(in crate::game_world::formation) follow_corridor: bool,
 }
 
 impl Group {
@@ -343,6 +348,7 @@ impl GameWorld {
     /// Released members stop through ordinary movement and queue handling.
     pub(crate) fn stop_member(&mut self, index: usize) {
         let id = self.units[index].state.id;
+        self.combat.quiet.leave_patrol(id);
         self.stop_movement(index);
         self.discard_move_queue_for_order(id);
         self.units[index].state.task = UnitTask::Idle;

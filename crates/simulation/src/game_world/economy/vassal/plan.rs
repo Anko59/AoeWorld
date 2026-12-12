@@ -4,6 +4,7 @@
 //! the domain wall ring (see `ring`) and trunk roads serving the domain.
 use super::*;
 use crate::Age;
+mod paused;
 
 #[cfg(test)]
 #[path = "../../tests/economy/vassal/replan.rs"]
@@ -65,6 +66,10 @@ impl GameWorld {
         let Some(d) = self.economy.vassals.domains.get(&id) else {
             return Vec::new();
         };
+        if self.works_paused(d) {
+            self.defer_unpaid_work(id);
+            return Vec::new();
+        }
         let age = self.player_economy(d.player).map_or(Age::Dark, |p| p.age);
         let requested = d.replan_at.is_some_and(|at| self.tick.0 >= at);
         if !requested

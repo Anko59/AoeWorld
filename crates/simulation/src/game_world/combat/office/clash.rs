@@ -53,9 +53,9 @@ impl GameWorld {
         held
     }
 
-    fn clash_signature(&self, near: TileRect, player: PlayerId) -> u64 {
+    fn clash_chunks(near: TileRect) -> (ChunkCoord, ChunkCoord) {
         let size = SPATIAL_CHUNK_TILES;
-        let chunks = (
+        (
             ChunkCoord {
                 x: near.min.x.div_euclid(size),
                 y: near.min.y.div_euclid(size),
@@ -64,7 +64,10 @@ impl GameWorld {
                 x: (near.max.x - 1).div_euclid(size),
                 y: (near.max.y - 1).div_euclid(size),
             },
-        );
+        )
+    }
+
+    fn clash_signature(&self, chunks: (ChunkCoord, ChunkCoord), player: PlayerId) -> u64 {
         let range = (u64::from(chunks.0.x as u32) << 48)
             ^ (u64::from(chunks.0.y as u32) << 32)
             ^ (u64::from(chunks.1.x as u32) << 16)
@@ -72,27 +75,43 @@ impl GameWorld {
         range.wrapping_mul(31) ^ self.chunks.presence.others_signature(chunks, player)
     }
 
-    /// One query over the group's box, clipped to the map; then only the
-    /// enemies within `CLASH_TILES` of some member. A query per member on
-    /// every refused group doubled the late stage's group step (#1522).
+    /// Scan only buckets with living enemies. Each unit is in one bucket.
+    /// Restore the query's id order after filtering, before forming a battle.
     fn clash_search(
         &self,
-        tiles: &[(PlayerId, TileCoord)],
+        tiles: &[TileCoord],
         near: TileRect,
+        (first, last): (ChunkCoord, ChunkCoord),
         player: PlayerId,
     ) -> Vec<EntityId> {
-        self.query(near)
-            .0
-            .into_iter()
-            .filter(|u| u.hp > 0 && self.is_enemy(player, u.player))
-            .filter(|u| {
-                let e = u.position.tile_floor();
-                tiles.iter().any(|&(_, m)| {
-                    (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES
-                })
-            })
-            .map(|u| u.id)
-            .collect()
+        let mut enemies = Vec::new();
+        for y in first.y..=last.y {
+            for x in first.x..=last.x {
+                let chunk = ChunkCoord { x, y };
+                if !self.enemies_present(&self.chunks.presence, chunk, player) {
+                    continue;
+                }
+                for &id in self.chunks.get(&chunk).into_iter().flatten() {
+                    let Some(&index) = self.lookup.get(&id) else {
+                        continue;
+                    };
+                    let unit = &self.units[index].state;
+                    let e = unit.position.tile_floor();
+                    if unit.hp > 0
+                        && near.contains(e)
+                        && self.is_enemy(player, unit.player)
+                        && tiles.iter().any(|m| {
+                            (e.x - m.x).abs() <= CLASH_TILES && (e.y - m.y).abs() <= CLASH_TILES
+                        })
+                        && !self.embarked(id)
+                    {
+                        enemies.push(id);
+                    }
+                }
+            }
+        }
+        enemies.sort_unstable();
+        enemies
     }
 
     /// Read-only look of `leader`'s group for a clash: None while a remembered
@@ -106,26 +125,30 @@ impl GameWorld {
         members: Vec<EntityId>,
         leader: Option<EntityId>,
     ) -> Option<ClashLook> {
-        let units: Vec<_> = members.iter().filter_map(|&id| self.unit(id)).collect();
-        let player = units.first()?.player;
-        let tiles: Vec<_> = units
+        let mut units = members
             .iter()
-            .map(|u| (player, u.position.tile_floor()))
-            .collect();
-        let at = tiles[0].1;
+            .filter_map(|id| self.lookup.get(id).map(|&i| &self.units[i].state));
+        let first = units.next()?;
+        let player = first.player;
+        let at = first.position.tile_floor();
+        let mut tiles = Vec::with_capacity(members.len());
+        tiles.push(at);
         let mut bounds = TileRect::from_xywh(at.x, at.y, 1, 1);
-        for &(_, tile) in &tiles {
+        for unit in units {
+            let tile = unit.position.tile_floor();
+            tiles.push(tile);
             bounds = union(bounds, TileRect::from_xywh(tile.x, tile.y, 1, 1));
         }
         let near = self.clash_box(bounds);
-        let signature = self.clash_signature(near, player);
+        let chunks = Self::clash_chunks(near);
+        let signature = self.clash_signature(chunks, player);
         if let Some(no) = leader.and_then(|l| self.combat.held.no_clash.get(&l))
             && no.signature == signature
             && self.tick.0 < no.until
         {
             return None;
         }
-        let enemies = self.clash_search(&tiles, near, player);
+        let enemies = self.clash_search(&tiles, near, chunks, player);
         Some(ClashLook {
             leader: leader.unwrap_or(members[0]),
             signature,

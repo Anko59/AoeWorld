@@ -16,6 +16,11 @@ pub(crate) struct Marks {
 
 impl Marks {
     #[inline]
+    pub(super) fn word(&self, first: usize) -> u64 {
+        self.words.get(first / 64).copied().unwrap_or(0)
+    }
+
+    #[inline]
     fn address(id: EntityId) -> (usize, u64) {
         let index = id.0 as usize;
         (index / 64, 1_u64 << (index % 64))

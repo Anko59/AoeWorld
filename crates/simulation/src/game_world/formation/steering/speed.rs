@@ -10,6 +10,12 @@ impl GameWorld {
             .active
             .values()
             .map(|group| {
+                // A just-woken rank can spend several ticks of credit.
+                // Certification must cover that whole displacement, even
+                // for a homogeneous company of slow units.
+                if group.members.iter().any(|m| m.carry >= FRACTION) {
+                    return 514;
+                }
                 let mut bound =
                     (u128::from(group.pace.0) * 3).div_ceil(u128::from(group.pace.1) * 2);
                 if let Some(first) = group.members.first() {

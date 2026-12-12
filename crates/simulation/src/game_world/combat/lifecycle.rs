@@ -145,6 +145,7 @@ impl GameWorld {
     pub(crate) fn stop_movement(&mut self, index: usize) {
         self.units[index].obstruction = None;
         let id = self.units[index].state.id;
+        self.economy.commuting.remove(&id);
         self.leave_group(id);
         self.combat.quiet.wake(id);
         self.combat.healing.wake(id);

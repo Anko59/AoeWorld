@@ -133,6 +133,9 @@ impl RoutePlanner {
         let _span = terrain
             .route_generator()
             .and_then(|generator| generator.measure_navigation(crate::NavigationPhase::Search));
+        if let Some(graph) = terrain.march_graph() {
+            return self.march(graph, terrain, overlay, budget, cancelled);
+        }
         if !terrain.memoize_route_queries() {
             return self.search_leg_with(terrain, overlay, budget, cancelled);
         }
@@ -213,55 +216,33 @@ impl RoutePlanner {
             if self.search.is_none() && self.answer_shared_leg(terrain, overlay)? {
                 return Ok(());
             }
-            let mut search = self
+            let target = self.leg_target();
+            let search = self
                 .search
-                .take()
-                .unwrap_or_else(|| SearchState::new(self.leg_origin, self.leg_target()));
-
-            if let Some(mut active) = search.active {
+                .get_or_insert_with(|| SearchState::new(self.leg_origin, target));
+            if let Some(active) = search.active {
                 if active.next_neighbor == 8 {
                     search.active = None;
                     self.expansions = self.expansions.saturating_add(1);
-                    self.search = Some(search);
-                    continue;
-                }
-                let offset = search::neighbor_offset(active.next_neighbor);
-                active.next_neighbor += 1;
-                search.active = Some(active);
-                self.charge(&mut remaining);
-                let context =
-                    search::ExpansionContext::new(self.leg_target(), terrain, overlay, cancelled)
-                        .with_proof_overlay(
-                            self.resolution
-                                .as_ref()
-                                .map(|resolution| resolution.overlay())
-                                .or_else(|| self.provisional_map_leg(terrain).then_some(overlay)),
-                        );
-                context.expand_neighbor(&mut search, active, offset)?;
-                self.search = Some(search);
-                self.update_peak_retained_entries();
-                if self.retained_entries() > MAX_ROUTE_PLANNER_NODES {
-                    return Err(Terminal::SearchLimit);
+                } else {
+                    self.expand_tile(active, terrain, overlay, &mut remaining, cancelled)?;
                 }
                 continue;
             }
 
             let Some(current) = search.open.pop_first() else {
                 if !self.guidance_checked && self.provisional_map_leg(terrain) {
-                    self.search = Some(search);
                     self.begin_guidance(terrain, overlay, cancelled)?;
                     return Ok(());
                 }
                 if self.resolution.is_some() || self.hierarchy.is_some() {
-                    self.search = Some(search);
                     return Ok(());
                 }
                 self.nearest_reached = Some(self.leg_best.map_or(self.leg_origin, |(t, _)| t));
                 return Err(Terminal::Unreachable);
             };
-            self.charge(&mut remaining);
             let record = search.records.get(&current.tile);
-            self.search = Some(search);
+            self.charge(&mut remaining);
             let Some(record) = record else {
                 continue;
             };
@@ -283,6 +264,57 @@ impl RoutePlanner {
             }
             self.update_peak_retained_entries();
         }
+        Ok(())
+    }
+
+    /// The target, proof and non-search storage stay fixed while probing a
+    /// tile. Return to the planner exactly where a proof or guidance may
+    /// start, even in the middle of the eight neighbours.
+    fn expand_tile(
+        &mut self,
+        mut active: ActiveExpansion,
+        terrain: &dyn RouteTerrain,
+        overlay: &ResourceOverlay,
+        remaining: &mut u32,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), Terminal> {
+        let mut stop = self.max_work;
+        for boundary in [
+            super::POCKET_CHECK_WORK,
+            super::guidance::GUIDANCE_AFTER_WORK,
+        ] {
+            if self.leg_work < boundary {
+                stop = stop.min(boundary);
+            }
+        }
+        let count = (*remaining)
+            .min(stop - self.leg_work)
+            .min(u32::from(8 - active.next_neighbor));
+        let outside = self.entries_outside_search();
+        let proof = self
+            .resolution
+            .as_ref()
+            .map(|resolution| resolution.overlay())
+            .or_else(|| self.provisional_map_leg(terrain).then_some(overlay));
+        let context = search::ExpansionContext::new(self.leg_target(), terrain, overlay, cancelled)
+            .with_proof_overlay(proof);
+        let search = self.search.as_mut().ok_or(Terminal::SearchLimit)?;
+        for _ in 0..count {
+            let offset = search::neighbor_offset(active.next_neighbor);
+            active.next_neighbor += 1;
+            self.work = self.work.saturating_add(1);
+            self.leg_work += 1;
+            *remaining -= 1;
+            context.expand_neighbor(search, active, offset)?;
+            let retained = outside.saturating_add(search.retained_entries());
+            self.peak_retained_entries = self.peak_retained_entries.max(retained);
+            if retained > MAX_ROUTE_PLANNER_NODES {
+                return Err(Terminal::SearchLimit);
+            }
+        }
+        // An exhausted poll leaves even neighbour 8 pending until the next
+        // poll accounts for the completed expansion.
+        search.active = Some(active);
         Ok(())
     }
 

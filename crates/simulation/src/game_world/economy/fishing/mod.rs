@@ -244,18 +244,18 @@ impl GameWorld {
         if cancelled() {
             return Err(EnvironmentPageError::Cancelled);
         }
-        let cache = &self.economy.movement_ground[usize::from(kind.is_naval())];
+        if !kind.is_naval() {
+            return Ok(self
+                .land_sample(tile, cancelled)?
+                .is_some_and(|cell| cell.open()));
+        }
+        let cache = &self.economy.water_ground;
         if let Some(known) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(tile) {
             return Ok(known);
         }
         // Compute outside the lock: terrain reads can fail and parallel
         // proposals may independently derive the same immutable answer.
-        let passable = if !kind.is_naval() {
-            self.terrain
-                .passable_with_cancel(tile, self.config, cancelled)?
-        } else {
-            self.naval_tile_wet(tile, cancelled)?
-        };
+        let passable = self.naval_tile_wet(tile, cancelled)?;
         cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())

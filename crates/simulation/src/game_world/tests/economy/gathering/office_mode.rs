@@ -125,3 +125,35 @@ fn an_unwatched_camp_keeps_its_trips_while_the_player_researches() {
         gap * 100.0
     );
 }
+
+#[test]
+fn the_survey_receipt_counts_the_timber_actually_banked() {
+    fn run(tag: bool) -> (u32, u64, u64) {
+        let (mut w, workers) = camp_world(8, false);
+        let timber = |w: &GameWorld| w.player_economy(PlayerId(0)).unwrap().stockpile.wood;
+        let before = timber(&w);
+        if tag {
+            for id in workers {
+                w.count_woodlot(id);
+            }
+        }
+        assert_eq!(timber(&w), before);
+        for _ in 0..1800 {
+            w.advance();
+            let gain = timber(&w) - before;
+            if gain > 0 {
+                return (
+                    gain,
+                    w.route_metrics.woodlot_paid,
+                    w.route_metrics.woodlot_returns,
+                );
+            }
+            assert_eq!(w.route_metrics.woodlot_paid, 0);
+        }
+        panic!("no delivery")
+    }
+    let (gain, paid, loads) = run(true);
+    assert_eq!(paid, u64::from(gain));
+    assert!(loads > 0);
+    assert_eq!(run(false), (gain, 0, 0));
+}

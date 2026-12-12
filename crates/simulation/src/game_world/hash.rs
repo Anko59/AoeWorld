@@ -275,6 +275,16 @@ impl GameWorld {
         hash.update(&self.next_entity_id.to_le_bytes());
         checkpoint("entity allocation", &hash);
         self.economy.update_hash(&mut hash, self.tick.0);
+        if !self.economy.commuting.is_empty() {
+            hash.update(b"commuting");
+            hash.update(&(self.economy.commuting.len() as u64).to_le_bytes());
+            for (id, (due, pos)) in &self.economy.commuting {
+                hash.update(&id.0.to_le_bytes());
+                hash.update(&due.to_le_bytes());
+                hash.update(&pos.x.to_le_bytes());
+                hash.update(&pos.y.to_le_bytes());
+            }
+        }
         checkpoint("economy", &hash);
         self.economy.offices.hash(&mut hash);
         checkpoint("offices", &hash);

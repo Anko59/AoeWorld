@@ -142,16 +142,16 @@ impl GameWorld {
             cache.clear();
         }
         self.navigation_cache.clear();
-        for cache in &mut self.economy.movement_ground {
-            cache.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
-        }
+        self.economy
+            .water_ground
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.economy.land_samples.clear();
         self.economy.step_masks.clear();
         self.economy.work_positions.clear();
         self.combat.ground.changed_everywhere();
-        self.clearance
-            .get_mut()
-            .unwrap_or_else(|error| error.into_inner())
-            .clear();
+        self.clearance.clear();
         Ok(())
     }
 
@@ -179,17 +179,17 @@ impl GameWorld {
     pub(super) fn resource_collision_changed(&mut self) {
         self.management_resources_changed();
         self.navigation_cache.clear();
-        for cache in &mut self.economy.movement_ground {
-            cache.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
-        }
+        self.economy
+            .water_ground
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.economy.land_samples.clear();
         self.economy.step_masks.clear();
         self.regions_changed_everywhere();
         self.economy.work_positions.clear();
         self.combat.ground.changed_everywhere();
-        self.clearance
-            .get_mut()
-            .unwrap_or_else(|error| error.into_inner())
-            .clear();
+        self.clearance.clear();
         for index in 0..self.units.len() {
             self.invalidate_route_planner(index);
             self.set_movement_error(index, None);
@@ -242,12 +242,12 @@ impl GameWorld {
     }
 
     fn invalidate_collision_caches(&mut self, area: aoe_core::TileRect) {
-        for cache in &mut self.economy.movement_ground {
-            cache
-                .get_mut()
-                .unwrap_or_else(|e| e.into_inner())
-                .invalidate(area);
-        }
+        self.economy
+            .water_ground
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .invalidate(area);
+        self.economy.land_samples.invalidate(area);
         self.economy.step_masks.invalidate(area);
         self.economy.gatherers.notify_walker_ground(area);
         self.wake_queue_ground(area);
@@ -255,10 +255,7 @@ impl GameWorld {
         self.regions_changed(area);
         self.economy.work_positions.invalidate(area);
         self.combat.ground.changed(area);
-        self.clearance
-            .get_mut()
-            .unwrap_or_else(|error| error.into_inner())
-            .invalidate(area);
+        self.clearance.invalidate(area);
     }
 
     /// Clears the planners `invalid` selects, in unit order as the full

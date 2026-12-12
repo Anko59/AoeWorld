@@ -70,7 +70,7 @@ impl GameWorld {
             .attackers
             .keys()
             .copied()
-            .filter(|&id| !self.combat.held.holds(id))
+            .filter(|&id| !self.combat.held.holds(id) && !self.field_approach_waiting(id))
             .collect::<Vec<_>>();
         let span = self.combat_span("combat_prefetch");
         self.prefetch_attack_searches(&ids, now);

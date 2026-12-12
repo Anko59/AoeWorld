@@ -37,9 +37,12 @@ fn indexed_starting_collision_preserves_kinds_depletion_and_buildings() {
         if kind == crate::ResourceKind::Gold {
             assert_eq!(node.initial_amount, 3_200);
         }
+        assert!(!overlay.has_changed_resource(tile));
         overlay.insert_starting_resource(&terrain, node).unwrap();
+        assert!(overlay.has_changed_resource(tile));
         assert!(overlay.blocks_tile(tile));
         overlay.deplete(&terrain, node.id, u16::MAX).unwrap();
+        assert!(overlay.has_changed_resource(tile));
         assert!(!overlay.blocks_tile(tile));
         let restored =
             ResourceOverlay::from_snapshot(&overlay.snapshot([4; 32]), [4; 32], &terrain, &|| {
@@ -47,6 +50,11 @@ fn indexed_starting_collision_preserves_kinds_depletion_and_buildings() {
             })
             .unwrap();
         assert!(!restored.blocks_tile(tile));
+        assert!(restored.has_changed_resource(tile));
+        for (dx, dy) in [(1, 0), (0, 1), (8, 0), (0, 8)] {
+            let absent = aoe_core::TileCoord::new(tile.x ^ dx, tile.y ^ dy);
+            assert!(!restored.has_changed_resource(absent));
+        }
         assert_eq!(restored.starting_nodes().collect::<Vec<_>>(), vec![node]);
     }
 }
@@ -63,6 +71,7 @@ fn state() -> (MapChunkGenerator, ResourceNode, ResourceOverlay) {
 #[test]
 fn snapshot_roundtrip_preserves_depletion_collision_and_future_revisions() {
     let (terrain, node, mut original) = state();
+    assert!(original.has_changed_resource(node.tile));
     let bytes = serde_json::to_vec(&original.snapshot([1; 32])).expect("snapshot bytes");
     let snapshot = serde_json::from_slice(&bytes).expect("snapshot");
     let mut restored =
@@ -73,6 +82,7 @@ fn snapshot_roundtrip_preserves_depletion_collision_and_future_revisions() {
         restored.deplete(&terrain, node.id, u16::MAX)
     );
     assert!(!restored.blocks_node(node));
+    assert!(restored.has_changed_resource(node.tile));
     assert_eq!(restored, original);
 }
 
@@ -303,10 +313,62 @@ fn renewed_wood_restores_its_collision_and_revision() {
         .unwrap();
     overlay.apply_depletion(&growth);
     assert_eq!(growth.added, tree.initial_amount);
+    assert!(overlay.has_changed_resource(tree.tile));
     assert!(overlay.blocks_node(tree));
     assert!(!overlay.navigation_preserves_walkability(&open_ground));
     let saved = overlay.snapshot([1; 32]);
     let restored = ResourceOverlay::from_snapshot(&saved, [1; 32], &terrain, &|| false).unwrap();
     assert!(restored.blocks_node(tree));
+    assert!(restored.has_changed_resource(tree.tile));
     assert_eq!(restored.revision(), growth.revision);
+}
+
+#[test]
+fn starting_records_keep_identity_order_in_local_and_cross_chunk_queries() {
+    use crate::{ResourceKind, ResourceVisualFamily};
+    use aoe_core::TileCoord;
+    let mut overlay = ResourceOverlay::default();
+    for x in [65, 33, 32, 31, 1] {
+        for y in [63, 32, 31, 1] {
+            let at = TileCoord::new(x, y);
+            for kind in [
+                ResourceKind::Wood,
+                ResourceKind::Gold,
+                ResourceKind::Stone,
+                ResourceKind::Food,
+            ] {
+                let node = ResourceNode::starting(at, kind).unwrap();
+                overlay.store_amount(node.id, node.initial_amount);
+                overlay.store_amount(node.id, 0);
+            }
+            let tree = ResourceNode::starting_tree(at, ResourceVisualFamily::Conifer).unwrap();
+            overlay.store_amount(tree.id, 0);
+        }
+    }
+    for (x, y, w, h) in [
+        (0, 0, 31, 31),
+        (32, 32, 1, 1),
+        (32, 33, 0, 0),
+        (31, 31, 35, 32),
+        (8, 20, 7, 30),
+        (-100, -1, 200, 70),
+        (1, 1, -1, 4),
+        (92, 91, 9, 7),
+    ] {
+        let min = TileCoord::new(x, y);
+        let max = TileCoord::new(x + w, y + h);
+        let actual: Vec<_> = overlay.starting_nodes_in(min, max).collect();
+        let wanted: Vec<_> = overlay
+            .starting_nodes()
+            .filter(|n| (x..=x + w).contains(&n.tile.x) && (y..=y + h).contains(&n.tile.y))
+            .collect();
+        assert_eq!(actual, wanted);
+    }
+    assert!(
+        overlay
+            .navigation_snapshot()
+            .starting_nodes_in(TileCoord::new(0, 0), TileCoord::new(100, 100))
+            .next()
+            .is_none()
+    );
 }

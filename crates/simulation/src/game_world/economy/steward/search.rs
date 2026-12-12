@@ -6,6 +6,8 @@ use aoe_core::{EntityId, WorldPosition};
 use aoe_map::{ObjectKind, ResourceKind, ResourceNode};
 use std::collections::BTreeMap;
 
+mod grove;
+mod prospects;
 #[cfg(test)]
 mod tests;
 
@@ -274,59 +276,16 @@ impl GameWorld {
         budget: &mut Budget,
         work: &mut StewardWork,
     ) -> bool {
-        let Terrain::Map { generator, overlay } = &self.terrain else {
+        if !self.steward_discovery_block(s, budget, work, true, |_, _| {}) {
             return false;
-        };
-        budget.search(work);
-        // Keep full caches from permanently hiding later live candidates.
-        for kind in super::priority::KINDS {
-            let mut candidates = std::mem::take(&mut s.home.resources.candidates[kind as usize]);
-            candidates.retain(|node| {
-                budget.queried_nodes(work, 1);
-                self.steward_node_known(*node, s)
-            });
-            s.home.resources.candidates[kind as usize] = candidates;
         }
-        let center = s.home.center.tile_floor();
-        let r = STEWARD_RULES.radius_tiles;
-        let rings = (r as usize).div_ceil(BLOCK_TILES as usize) + 1;
-        let count = (2 * rings + 1).pow(2);
-        let cursor = s.home.resources.after % count;
-        let (dx, dy) = block_offset(cursor);
-        let block = (
-            center.x.div_euclid(BLOCK_TILES) + dx,
-            center.y.div_euclid(BLOCK_TILES) + dy,
-        );
-        s.home.resources.after = (cursor + 1) % count;
-        work.resource_blocks += 1;
-        let nodes = self.block_resource_nodes(generator, overlay, block);
-        for node in nodes.iter().copied() {
-            budget.queried_nodes(work, 1);
-            self.steward_remember_fish(node, s, budget, work);
-            if !self.steward_node_known(node, s) {
-                continue;
-            }
-            let candidates = &mut s.home.resources.candidates[node.kind as usize];
-            if candidates.iter().any(|old| {
-                budget.queried_nodes(work, 1);
-                old.id == node.id
-            }) {
-                continue;
-            }
-            if candidates.len() == CANDIDATES {
-                candidates.remove(0);
-            }
-            candidates.push(node);
-        }
-        if let Some(home) = self.economy.steward_homes.get_mut(&s.steward) {
-            home.resources = s.home.resources.clone()
-        }
+        self.remember_survey(s);
         true
     }
 
     /// Each finder admission also funds a bounded pool of cache inspections;
     /// later workers can reuse known offers without another map query.
-    pub(super) fn steward_resource(
+    fn survey_resource(
         &mut self,
         worker: EntityId,
         kind: ResourceKind,
@@ -436,6 +395,15 @@ impl GameWorld {
     }
 }
 
+/// Discovery and hiring share one per-resource FIFO. Callers have
+/// already tested membership and accounted for their scans.
+fn append_candidate(candidates: &mut Vec<ResourceNode>, node: ResourceNode) {
+    if candidates.len() == CANDIDATES {
+        candidates.remove(0);
+    }
+    candidates.push(node);
+}
+
 /// Each incoming node already passed eligibility for this worker. Apply FIFO
 /// eviction before considering alternatives so a discarded node cannot win.
 fn rotate_offer(
@@ -448,10 +416,7 @@ fn rotate_offer(
         if let Some(index) = candidates.iter().position(|old| old.id == node.id) {
             return (index, node);
         }
-        if candidates.len() == CANDIDATES {
-            candidates.remove(0);
-        }
-        candidates.push(node);
+        append_candidate(candidates, node);
         (candidates.len() - 1, node)
     });
     let (index, node) = probe

@@ -105,7 +105,13 @@ fn names() -> impl Iterator<Item = &'static str> {
         .iter()
         .copied()
         .chain(aoe_simulation::ISSUER_SPANS)
-        .chain(["order_prepare"])
+        .chain([
+            "order_prepare",
+            "ride_verdicts",
+            "ride_place",
+            "ride_doze",
+            "columns",
+        ])
         .chain(aoe_simulation::STEWARD_SPANS)
         .chain(aoe_simulation::COMBAT_SPANS)
 }

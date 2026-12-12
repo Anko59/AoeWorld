@@ -162,7 +162,7 @@ impl GameWorld {
                 from.y + (dy * k / steps) as i32,
             )
         };
-        let mut best = None;
+        let mut reached = 0;
         for k in 1..=steps {
             let at = point(k);
             let tile = at.tile_floor();
@@ -173,12 +173,18 @@ impl GameWorld {
                 break;
             }
             previous = tile;
+            reached = k;
+        }
+        // Only the endpoint needs a body and spacing test. Work backwards
+        // over the reachable prefix so the furthest eligible sample wins.
+        for k in (1..=reached).rev() {
+            let at = point(k);
             if !self.near_deck(at) && self.body_position_clear(kind, at) && apart(at, taken.clone())
             {
-                best = Some(k);
+                return Some((at, go * k / steps * 1024 / total));
             }
         }
-        best.map(|k| (point(k), go * k / steps * 1024 / total))
+        None
     }
 }
 

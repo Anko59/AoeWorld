@@ -149,3 +149,109 @@ fn a_transfer_whose_landing_is_built_over_is_released_not_left_moving() {
         "villagers left Moving with no order: {stuck:?}"
     );
 }
+
+#[test]
+fn an_empty_town_advertises_its_real_free_plot_before_accepting_migrants() {
+    let far = aoe_core::TileRect::from_xywh(2000, 2000, 64, 36);
+    let (mut w, second, ids) = scene(far);
+    let first = w
+        .economy
+        .steward_homes
+        .keys()
+        .copied()
+        .find(|&id| id != second && w.steward_town_center(id).is_some())
+        .unwrap();
+    let worker = ids[0];
+    assert!(w.steward_vacancies(first, worker).is_none());
+    w.set_diplomacy_ai_seats(&[PlayerId(0)]);
+    assert!(
+        !w.steward_vacancies(first, worker)
+            .unwrap()
+            .contains_key(&second)
+    );
+    let farm = w
+        .insert_building(
+            PlayerId(0),
+            BuildingKind::Farm,
+            aoe_core::TileRect::from_xywh(204, 93, 3, 3),
+            true,
+        )
+        .unwrap();
+    let offers = w.steward_vacancies(first, worker).unwrap();
+    assert_eq!(offers.get(&second), Some(&1));
+    let at = w.unit(worker).unwrap().position;
+    let mut incoming = std::collections::BTreeMap::new();
+    assert_eq!(
+        w.steward_with_room(PlayerId(0), first, at, &incoming, Some(&offers))
+            .unwrap()
+            .0,
+        second
+    );
+    incoming.insert(second, 1);
+    assert!(
+        w.steward_with_room(PlayerId(0), first, at, &incoming, Some(&offers))
+            .is_none()
+    );
+    assert_eq!(
+        w.steward_with_room(PlayerId(0), first, at, &incoming, None)
+            .unwrap()
+            .0,
+        second
+    );
+    w.remove_building(farm);
+    assert!(
+        !w.steward_vacancies(first, worker)
+            .unwrap()
+            .contains_key(&second)
+    );
+    w.set_human_seats(&[PlayerId(0)]);
+    assert!(w.steward_vacancies(first, worker).is_none());
+}
+
+#[test]
+fn a_rejected_walk_after_a_blocked_office_arrival_releases_the_worker() {
+    let far = aoe_core::TileRect::from_xywh(2000, 2000, 64, 36);
+    let (mut w, second, ids) = scene(far);
+    for _ in 0..400 {
+        if ids
+            .iter()
+            .any(|id| w.economy.stewards.office_transfers.contains_key(id))
+        {
+            break;
+        }
+        w.advance();
+    }
+    let worker = ids
+        .into_iter()
+        .find(|id| w.economy.stewards.office_transfers.contains_key(id))
+        .unwrap();
+    assert!(
+        w.economy
+            .stewards
+            .transfers
+            .to(second)
+            .any(|id| id == worker)
+    );
+    let before = w.unit(worker).unwrap().position;
+    // The booked set-down point is now inside a building. A new view
+    // forces the transfer to try an ordinary walk to this blocked tile.
+    let blocked = WorldPosition::from_tile_center(TileCoord::new(211, 91)).unwrap();
+    assert!(!w.route_tile_admitted(PlayerId(0), blocked.tile_floor()));
+    w.economy
+        .stewards
+        .office_transfers
+        .insert(worker, (w.tick.0 + 1, blocked));
+    w.set_human_views(&[crate::HumanView {
+        player: PlayerId(1),
+        region: aoe_core::TileRect::from_xywh(190, 72, 48, 48),
+        unit_zoom: true,
+    }]);
+    w.advance();
+    let unit = w.unit(worker).unwrap();
+    assert_eq!(unit.position, before);
+    assert!(!unit.moving && !unit.planning && w.units[w.lookup[&worker]].order.is_none());
+    assert_eq!(unit.task, crate::UnitTask::Idle);
+    assert!(!w.economy.stewards.office_transfers.contains_key(&worker));
+    assert!(!w.economy.stewards.transfers.contains_key(&worker));
+    assert!(!w.excluded_from_hiring(worker));
+}

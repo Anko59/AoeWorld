@@ -6,6 +6,14 @@ use std::collections::BTreeSet;
 
 #[derive(Debug, Default)]
 pub(crate) struct Formations {
+    /// The column's contact subscriptions currently cover these units.
+    /// Exact mirror of dozing AI columns, released on every wake or order.
+    pub(crate) escorted: crate::game_world::combat::acquisition::marks::Marks,
+    pub(crate) column_turn: u64,
+    pub(crate) approach_tiles: Option<u32>,
+    pub(crate) columns: [u64; 14],
+    pub(crate) assembling: bool,
+    pub(in crate::game_world::formation::steering) ride_interval: Option<u64>,
     pub(in crate::game_world::formation) active: BTreeMap<EntityId, Group>,
     inactive: BTreeMap<EntityId, Inactive>,
     by_chunk: BTreeMap<ChunkCoord, BTreeSet<(PlayerId, EntityId)>>,
@@ -17,6 +25,8 @@ pub(crate) struct Formations {
     pub(super) parked_total: u64,
     /// Groups dozing (`Doze`), with or without a watch.
     dozing: usize,
+    /// Orders asleep on the group clock with no pending Mover alarm.
+    pub(crate) sleeping_carriers: usize,
 }
 
 #[derive(Debug)]
@@ -34,6 +44,9 @@ pub(crate) struct Doze {
     pub(crate) owner: PlayerId,
     pub(crate) since: u64,
     pub(crate) bank: bool,
+    /// The anchor sleeps with the group. A wake restores the carrier.
+    pub(crate) anchor: bool,
+    pub(crate) escort: bool,
 }
 
 /// Where a group taken by `Formations::take` stood.
@@ -106,7 +119,14 @@ impl Formations {
             return Some(group);
         }
         let Inactive { group, watch, doze } = self.inactive.remove(id)?;
+        if doze.is_some_and(|d| d.escort) {
+            for member in &group.members {
+                self.escorted.remove(member.id);
+            }
+        }
         self.dozing -= usize::from(doze.is_some());
+        self.sleeping_carriers -=
+            usize::from(doze.is_some_and(|d| d.anchor || group.column_since.is_some()));
         if let Some(Watch { owner, chunks }) = watch {
             self.waiting.remove(*id);
             for chunk in chunks {
@@ -183,7 +203,14 @@ impl Formations {
         doze: Doze,
     ) {
         if self.subscribe(id, watch, Some(doze)) {
+            if doze.escort {
+                for member in &self.inactive[&id].group.members {
+                    self.escorted.insert(member.id);
+                }
+            }
             self.dozing += 1;
+            self.sleeping_carriers +=
+                usize::from(doze.anchor || self.inactive[&id].group.column_since.is_some());
         }
     }
 
@@ -226,7 +253,11 @@ impl Formations {
         if !self.is_parked(&id) {
             return false;
         }
-        let waiting = self.waiting.contains(id);
+        let waiting = self.waiting.contains(id)
+            || self.dozing(&id).is_some_and(|d| d.anchor)
+            || self
+                .get(&id)
+                .is_some_and(|group| group.column_since.is_some());
         let Some(group) = self.remove(&id) else {
             return false;
         };

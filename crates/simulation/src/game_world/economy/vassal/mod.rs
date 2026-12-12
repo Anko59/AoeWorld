@@ -91,6 +91,8 @@ pub(crate) struct Domain {
     network_dirty: bool,
     /// Next visit of the local construction and defence routine.
     next_work: u64,
+    /// Full inspection of a quiet AI castle in lieu of a live movement roster.
+    inspection: u64,
     border: Option<(TileCoord, TileCoord)>,
     /// Where the latest raider was seen: the threatened side is walled first.
     hot: Option<TileCoord>,
@@ -176,6 +178,7 @@ impl GameWorld {
                 pending: None,
                 network_dirty: false,
                 next_work: self.tick.0,
+                inspection: 0,
                 border: None,
                 hot: None,
                 status: VassalStatus::default(),
@@ -304,42 +307,59 @@ impl GameWorld {
                 2 * VASSAL_RADIUS + 1,
             )
             .clamp(self.config.width_tiles, self.config.height_tiles);
-            // The domain's own units and visitors: its member list, swept from
-            // the box only after activation or a zone change.
-            if !census {
-                let found = self
-                    .query(rect)
-                    .0
-                    .into_iter()
-                    .filter(|u| u.hp > 0 && owns(walking.as_deref(), id, center, u.position))
-                    .map(|u| u.id)
-                    .collect::<BTreeSet<_>>();
-                let old: Vec<_> = self.economy.vassals.domains[&id]
-                    .members
-                    .iter()
-                    .copied()
-                    .collect();
-                for unit in old.into_iter().filter(|u| !found.contains(u)) {
+            let mut units = Vec::new();
+            if self.on_demand_garrison(id) {
+                // A castle takes roll from the same spatial buckets used by
+                // movement. Only a visit needs the list, sorted for recruitment.
+                self.visit_units_in_rect(rect, |u| {
+                    if u.hp > 0 && owns(walking.as_deref(), id, center, u.position) {
+                        units.push(*u);
+                    }
+                });
+                units.sort_unstable_by_key(|u| u.id);
+                self.route_metrics.castle_rolls += 1;
+                if let Some(domain) = self.economy.vassals.domains.get_mut(&id) {
+                    let seconds = 6 + u64::from(id.0 % 5);
+                    domain.inspection = self.tick.0 + seconds * u64::from(self.config.tick_hz);
+                }
+            } else {
+                // The domain's own units and visitors: its member list, swept from
+                // the box only after activation or a zone change.
+                if !census {
+                    let found = self
+                        .query(rect)
+                        .0
+                        .into_iter()
+                        .filter(|u| u.hp > 0 && owns(walking.as_deref(), id, center, u.position))
+                        .map(|u| u.id)
+                        .collect::<BTreeSet<_>>();
+                    let old: Vec<_> = self.economy.vassals.domains[&id]
+                        .members
+                        .iter()
+                        .copied()
+                        .collect();
+                    for unit in old.into_iter().filter(|u| !found.contains(u)) {
+                        self.vassal_set_member(unit, id, false);
+                    }
+                    for unit in found {
+                        self.vassal_set_member(unit, id, true);
+                    }
+                    if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
+                        d.census = true;
+                        self.economy.vassals.cells = None;
+                    }
+                }
+
+                let mut gone = Vec::new();
+                for &unit in &self.economy.vassals.domains[&id].members {
+                    match self.unit(unit) {
+                        Some(u) if u.hp > 0 && !self.embarked(unit) => units.push(u),
+                        _ => gone.push(unit),
+                    }
+                }
+                for unit in gone {
                     self.vassal_set_member(unit, id, false);
                 }
-                for unit in found {
-                    self.vassal_set_member(unit, id, true);
-                }
-                if let Some(d) = self.economy.vassals.domains.get_mut(&id) {
-                    d.census = true;
-                    self.economy.vassals.cells = None;
-                }
-            }
-            let mut units = Vec::new();
-            let mut gone = Vec::new();
-            for &unit in &self.economy.vassals.domains[&id].members {
-                match self.unit(unit) {
-                    Some(u) if u.hp > 0 && !self.embarked(unit) => units.push(u),
-                    _ => gone.push(unit),
-                }
-            }
-            for unit in gone {
-                self.vassal_set_member(unit, id, false);
             }
             for u in units.iter().filter(|u| u.player == player) {
                 if self.vassal_controller(u.id).is_some()
@@ -422,6 +442,9 @@ impl GameWorld {
                     let seats = &self.vision.human_seats;
                     seats.is_empty() || seats.contains(&player)
                 });
+        let n = due.len();
+        let due = self.castle_zone_requests(due);
+        self.route_metrics.deferred_castle_zones += (n - due.len()) as u64;
         // As the Steward's (`refresh_steward_walk`): floods side by side,
         // published in key order.
         let cache = &self.economy.walking;

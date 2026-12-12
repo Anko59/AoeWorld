@@ -28,7 +28,7 @@ impl GameWorld {
         destination: WorldPosition,
     ) -> Result<bool, GameWorldError> {
         let prior = std::mem::replace(&mut self.route_metrics.issuing_trip, true);
-        let result = self.issue_task_move(id, destination);
+        let result = self.issue_commute(id, destination);
         self.route_metrics.issuing_trip = prior;
         result
     }

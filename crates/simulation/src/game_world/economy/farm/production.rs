@@ -81,32 +81,37 @@ impl GameWorld {
         Some((production.ready_credits(self.tick.0, remaining, threshold) / threshold) as u16)
     }
 
-    /// Take one produced food; None means not yet produced or no live farm.
-    pub(crate) fn deplete_farm(&mut self, farm: EntityId) -> Option<u16> {
-        let building = self.building(farm).filter(|b| b.is_complete())?;
-        let (trap, remaining) = (
-            building.kind == BuildingKind::FishTrap,
-            building.food_remaining?,
-        );
-        if remaining == 0 {
+    /// Deliver up to a load of ready food from one plot in one visit.
+    /// No time passes between pieces of the same load, so a single
+    /// accrual also keeps the exact sub-unit production remainder.
+    pub(crate) fn deplete_farm(&mut self, farm: EntityId, requested: u16) -> Option<(u16, u16)> {
+        let building = self
+            .economy
+            .buildings
+            .get(&farm)
+            .filter(|b| b.is_complete())?;
+        let remaining = building.food_remaining?;
+        if requested == 0 || remaining == 0 {
             return None;
         }
-        if trap {
-            // Fish Traps hold their food ready: the ship's own rate limits the catch.
-            let food = self.building_mut(farm)?.food_remaining.as_mut()?;
-            *food -= 1;
-            return Some(*food);
-        }
-        let threshold = u64::from(self.config.tick_hz) * CREDITS_PER_FOOD_PER_HZ;
-        let production = self.economy.farm_production.get_mut(&farm)?;
-        production.progress.credits = production.ready_credits(self.tick.0, remaining, threshold);
-        production.progress.last_tick = self.tick.0;
-        if production.progress.credits < threshold {
+        let taken = if building.kind == BuildingKind::FishTrap {
+            requested.min(remaining)
+        } else {
+            let threshold = u64::from(self.config.tick_hz) * CREDITS_PER_FOOD_PER_HZ;
+            let production = self.economy.farm_production.get_mut(&farm)?;
+            let ready = production.ready_credits(self.tick.0, remaining, threshold);
+            let take = requested.min((ready / threshold) as u16);
+            production.progress = FarmProgress {
+                credits: ready - u64::from(take) * threshold,
+                last_tick: self.tick.0,
+            };
+            take
+        };
+        if taken == 0 {
             return None;
         }
-        production.progress.credits -= threshold;
         let food = self.building_mut(farm)?.food_remaining.as_mut()?;
-        *food -= 1;
-        Some(*food)
+        *food -= taken;
+        Some((taken, *food))
     }
 }

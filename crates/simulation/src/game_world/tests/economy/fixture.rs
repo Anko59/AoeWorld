@@ -14,3 +14,21 @@ pub(crate) fn survey(
     world.update_observer(observer, Some((player, center, radius)));
     world.update_observer(observer, None);
 }
+
+/// Keep exact physical steps and exercise the AI route policy in the
+/// presence of a spectator. This isolates routing from movement stride.
+pub(crate) fn watch_ai_march(world: &mut crate::GameWorld) {
+    let player = aoe_core::PlayerId(1);
+    world.set_local_approach(0);
+    world.set_human_seats(&[player]);
+    world.set_human_views(&[crate::HumanView {
+        player,
+        region: aoe_core::TileRect::from_xywh(
+            0,
+            0,
+            world.config.width_tiles,
+            world.config.height_tiles,
+        ),
+        unit_zoom: true,
+    }]);
+}

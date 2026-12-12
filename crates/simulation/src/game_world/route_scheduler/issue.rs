@@ -58,6 +58,9 @@ impl GameWorld {
         let spent = planner.work().saturating_sub(before);
         if before == 0 && spent > 0 {
             self.route_metrics.searches_started += 1;
+            if !kind.is_naval() && self.has_route_navigation() && self.local_approach(planner) {
+                self.route_metrics.local_starts += 1;
+            }
         }
         if planner.certified_destination().is_some() {
             self.route_metrics
@@ -75,7 +78,7 @@ impl GameWorld {
         (result, allowance == FAST_ROUTE_WORK)
     }
 
-    pub(super) fn charge_fast_route(&mut self, work: u32) {
+    pub(crate) fn charge_fast_route(&mut self, work: u32) {
         if let Some(left) = &mut self.fast_route_budget {
             *left = left.saturating_sub(work);
         }
@@ -91,7 +94,7 @@ impl GameWorld {
         player: PlayerId,
         outcome: &MovementOutcome,
     ) {
-        if planner.certified_destination().is_none() {
+        if planner.can_cache_locally() {
             let _span = self
                 .planning_probe
                 .as_ref()

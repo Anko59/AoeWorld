@@ -8,6 +8,7 @@ type Tiles = std::hash::BuildHasherDefault<super::TileHasher>;
 
 #[derive(Debug, Default)]
 pub(super) struct PlayerVision {
+    pub(super) scouts: super::observers::Scouts,
     // 32x32 bits, allocated only after a tile in the chunk was observed.
     pub(super) explored: BTreeMap<(i32, i32), [u64; 16]>,
     // Only currently visible tiles carry reference counts, as dense 32x32

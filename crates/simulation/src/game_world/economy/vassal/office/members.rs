@@ -106,6 +106,10 @@ impl GameWorld {
             Some(cells) => cells,
             None => self.vassal_cells(),
         };
+        if cells.zones.is_empty() {
+            self.economy.vassals.cells = Some(cells);
+            return;
+        }
         let moved = std::mem::take(&mut self.economy.walking.moved);
         let mut inside = Vec::new();
         for &id in &moved {
@@ -175,3 +179,113 @@ fn cell(x: i32, y: i32) -> (i32, i32) {
 #[cfg(test)]
 #[path = "../../../tests/economy/vassal/members.rs"]
 mod tests;
+
+impl GameWorld {
+    pub(in crate::game_world) fn tracks_castle_steps(&self) -> bool {
+        let v = &self.economy.vassals;
+        !v.domains.is_empty() && v.cells.as_ref().is_none_or(|c| !c.zones.is_empty())
+    }
+
+    /// Once the traditional register is active, keep it current. A new
+    /// distant AI castle instead calls its roll directly at each visit.
+    pub(in super::super) fn on_demand_garrison(&self, id: EntityId) -> bool {
+        let d = &self.economy.vassals.domains[&id];
+        !d.census
+            && d.walking.is_none()
+            && d.members.is_empty()
+            && !self.vision.human_seats.is_empty()
+            && !self.vision.human_seats.contains(&d.player)
+    }
+
+    pub(super) fn peaceful_opening(&self, id: EntityId) -> bool {
+        if !self
+            .economy
+            .walking
+            .opens_later(self.tick.0, self.config.tick_hz, id)
+            || !self.on_demand_garrison(id)
+        {
+            return false;
+        }
+        let d = &self.economy.vassals.domains[&id];
+        let r = VASSAL_RADIUS;
+        let area =
+            aoe_core::TileRect::from_xywh(d.center.x - r, d.center.y - r, 2 * r + 1, 2 * r + 1)
+                .clamp(self.config.width_tiles, self.config.height_tiles);
+        d.inspection == 0
+            && !d.status.alert
+            && !self.watched_rect(area)
+            && self.quiet_region(d.player, area)
+    }
+
+    /// During peace, a regular alarm checks for intruders by whole
+    /// chunks. Any threat, viewing player, live project or changed order
+    /// restores the complete defence and planning turn without delay.
+    pub(super) fn castle_at_rest(&self, id: EntityId) -> bool {
+        if !self.on_demand_garrison(id) {
+            return false;
+        }
+        let d = &self.economy.vassals.domains[&id];
+        if self.tick.0 >= d.inspection
+            || d.status.alert
+            || d.status.current.count != 0
+            || d.replan_at.is_some_and(|at| at <= self.tick.0)
+            || d.network_dirty
+        {
+            return false;
+        }
+        let r = VASSAL_RADIUS;
+        let area =
+            aoe_core::TileRect::from_xywh(d.center.x - r, d.center.y - r, 2 * r + 1, 2 * r + 1)
+                .clamp(self.config.width_tiles, self.config.height_tiles);
+        !self.watched_rect(area) && self.quiet_region(d.player, area)
+    }
+}
+
+impl GameWorld {
+    /// An uncontested castle can take local roll without flooding the
+    /// entire player's territory. Never drop a field once it is published.
+    /// Activate a player's map together on alarm, a view, or a human seat.
+    pub(in super::super) fn castle_zone_requests(
+        &self,
+        mut due: Vec<(u32, aoe_core::PlayerId)>,
+    ) -> Vec<(u32, aoe_core::PlayerId)> {
+        let humans = &self.vision.human_seats;
+        if humans.is_empty() || due.is_empty() {
+            return due;
+        }
+        let groups = &self.economy.walking.vassals;
+        let mut waiting = due
+            .iter()
+            .map(|key| key.1)
+            .filter(|&p| !humans.contains(&p) && groups.awaiting_first_look(p))
+            .collect::<std::collections::BTreeSet<_>>();
+        if waiting.is_empty() {
+            return due;
+        }
+        for d in self.economy.vassals.domains.values() {
+            if !waiting.contains(&d.player) {
+                continue;
+            }
+            let r = VASSAL_RADIUS;
+            let area =
+                aoe_core::TileRect::from_xywh(d.center.x - r, d.center.y - r, 2 * r + 1, 2 * r + 1)
+                    .clamp(self.config.width_tiles, self.config.height_tiles);
+            // The broad alarm still rouses defenders on their normal
+            // turn. Build ownership for the entire realm on a real
+            // alert, a nearby incursion or a view. Enemy static objects
+            // in a border chunk no longer trigger remote floods inland.
+            let r = 18;
+            let nearby =
+                aoe_core::TileRect::from_xywh(d.center.x - r, d.center.y - r, 2 * r + 1, 2 * r + 1)
+                    .clamp(self.config.width_tiles, self.config.height_tiles);
+            if d.status.alert || self.watched_rect(area) || !self.quiet_region(d.player, nearby) {
+                waiting.remove(&d.player);
+                if waiting.is_empty() {
+                    break;
+                }
+            }
+        }
+        due.retain(|key| !waiting.contains(&key.1));
+        due
+    }
+}

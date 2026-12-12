@@ -31,9 +31,19 @@ impl Job {
         size: (i32, i32),
         overlay: Option<&aoe_map::ResourceOverlay>,
         index: &WatchIndex,
+        humans: &[PlayerId],
     ) {
-        for change in &self.changes {
-            self.vision.apply_change(*change, size, &mut self.scratch);
+        let strategic = !humans.is_empty() && !humans.contains(&self.player);
+        for &change in &self.changes {
+            let change = if strategic {
+                let Some(change) = self.vision.scouts.project(change, size) else {
+                    continue;
+                };
+                change
+            } else {
+                change
+            };
+            self.vision.apply_change(change, size, &mut self.scratch);
             self.vision
                 .sight_events(self.player, &self.scratch.flips, index, &mut self.watches);
             if let Some(overlay) = overlay {
@@ -71,6 +81,39 @@ impl Jobs {
 }
 
 impl GameWorld {
+    /// A change of viewer roles changes whose map uses sector reports.
+    /// Rebuild current counters from the raw discs in entity order. Explored
+    /// tiles and memories survive, just as when fog is switched back on.
+    pub(super) fn refresh_scouts(&mut self) {
+        if self.vision.disabled || self.vision.observers.iter().next().is_none() {
+            return;
+        }
+        let changes = self
+            .vision
+            .observers
+            .iter()
+            .map(|observer| Change::Disc {
+                observer,
+                add: true,
+            })
+            .collect();
+        self.vision.revision += 1;
+        for v in self.vision.players.values_mut() {
+            v.revision += 1;
+            v.reset_stamp = v.revision;
+            v.scouts.clear();
+            v.visible.clear();
+            v.visible_tiles = 0;
+            v.overview.clear_counts();
+        }
+        self.rebuild_building_sight_index();
+        self.apply_vision_changes(changes);
+    }
+
+    pub(crate) fn shared_scout_reports(&self) -> u64 {
+        self.vision.players.values().map(|v| v.scouts.saved).sum()
+    }
+
     /// Starts queueing observer changes instead of applying their tile work.
     pub(crate) fn begin_vision_batch(&mut self) {
         self.vision.batch = Some(Vec::new());
@@ -205,10 +248,12 @@ impl GameWorld {
             watched: &self.vision.building_watchers,
         };
         if jobs.len() > 1 {
-            par_each_mut(&mut jobs, |job| job.run(size, overlay, &index));
+            par_each_mut(&mut jobs, |job| {
+                job.run(size, overlay, &index, &self.vision.human_seats)
+            });
         } else {
             for job in &mut jobs {
-                job.run(size, overlay, &index);
+                job.run(size, overlay, &index, &self.vision.human_seats);
             }
         }
         for job in jobs {

@@ -12,6 +12,7 @@ pub(crate) mod awake;
 pub(crate) mod marks;
 mod prefetch;
 mod roam;
+mod sentries;
 mod share;
 pub(crate) mod sleep;
 
@@ -150,8 +151,9 @@ impl GameWorld {
         // Asleep ones cost nothing until an enemy enters their chunks.
         let period = self.config.ticks(4);
         let tick = self.tick.0;
-        let ids = self.combat.quiet.awake.turn(tick, period);
+        let mut ids = self.patrol_rotation(tick, period);
         let idle_period = period * IDLE_TURNS;
+        let reserves = self.post_sentries(&mut ids, idle_period);
         self.combat.stats.acquisition_turns = ids.len() as u32;
         let prefetched = self.prefetch_acquisition(&ids, idle_period);
         for (id, looked) in ids.into_iter().zip(prefetched) {
@@ -307,6 +309,7 @@ impl GameWorld {
                 }
             }
         }
+        self.rally_sentries(reserves, changed);
     }
 
     /// Which buildings a look of the unit at `index` may pick.

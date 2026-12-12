@@ -3,6 +3,8 @@ use std::collections::VecDeque;
 
 #[path = "tests/bounded.rs"]
 mod bounded;
+#[path = "tests/water.rs"]
+mod water;
 
 struct Grid {
     size: (i32, i32),
