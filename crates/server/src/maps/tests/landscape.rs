@@ -71,3 +71,51 @@ async fn composed_chunks_use_the_current_format_and_authoritative_resources() {
         Some(StatusCode::NOT_FOUND)
     );
 }
+
+#[test]
+fn landscape_jobs_share_page_reads_within_one_chunk_only() {
+    use std::sync::atomic::AtomicUsize;
+
+    #[derive(Debug)]
+    struct Source(MemoryPageProvider, AtomicUsize);
+
+    impl EnvironmentPageProvider for Source {
+        fn page(
+            &self,
+            key: EnvironmentPageKey,
+            cancelled: &dyn Fn() -> bool,
+        ) -> Result<Arc<EnvironmentPage>, EnvironmentPageError> {
+            self.1.fetch_add(1, Ordering::Relaxed);
+            self.0.page(key, cancelled)
+        }
+    }
+
+    let (package, pages) = stored::modeled(MAP_GENERATOR_VERSION);
+    let count = pages.len();
+    let source = Arc::new(Source(
+        MemoryPageProvider {
+            pages: pages.into_iter().map(|p| (p.key(), Arc::new(p))).collect(),
+        },
+        AtomicUsize::new(0),
+    ));
+    let reference = package
+        .generator_with_page_provider(source.clone())
+        .expect("reference terrain")
+        .landscape_chunk_with_cancel(0, 0, &|| false)
+        .expect("reference landscape");
+    let direct = source.1.swap(0, Ordering::Relaxed);
+    for _ in 0..2 {
+        let job = chunks::landscape_worker(&package, source.clone()).expect("terrain worker");
+        let scene = job
+            .landscape_chunk_with_cancel(0, 0, &|| false)
+            .expect("landscape");
+        assert_eq!(scene, reference);
+        let calls = source.1.swap(0, Ordering::Relaxed);
+        assert!((1..=count).contains(&calls));
+        assert!(calls < direct);
+        assert_eq!(
+            job.landscape_chunk_with_cancel(0, 0, &|| true),
+            Err(EnvironmentPageError::Cancelled)
+        );
+    }
+}
