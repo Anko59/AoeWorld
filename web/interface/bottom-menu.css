@@ -1,6 +1,6 @@
 /* Native DE bottom menu. The base sizes come from panel-frame.js at 0.5 CSS px
    per art pixel. Desktop cards scale up around the unchanged minimap. */
-:root:has(#bottom-panel[data-frame=native]) { --bottom:202px; }
+:root[data-bottom-frame=native] { --bottom:202px; }
 #bottom-panel[data-frame=native] { height:202px; display:flex; align-items:flex-end; gap:0; padding:0; background:none; border:0; box-shadow:none; pointer-events:none; }
 #bottom-panel[data-frame=native]::before { display:none; }
 #bottom-panel[data-frame=native]>section { pointer-events:auto; box-sizing:border-box; flex:none; }
@@ -9,9 +9,9 @@
 #bottom-panel[data-frame=native] #minimap.expanded>.frame-art { display:none; }
 .frame-art { position:absolute; display:block; pointer-events:none; z-index:-1; background-repeat:no-repeat; }
 /* Narrow windows scale the whole menu. */
-@media(max-width:1200px) { :root:has(#bottom-panel[data-frame=native]) { --bottom:162px; } #bottom-panel[data-frame=native] { zoom:.8; } }
-@media(max-width:960px) { :root:has(#bottom-panel[data-frame=native]) { --bottom:132px; } #bottom-panel[data-frame=native] { zoom:.65; } }
-@media(max-width:780px) { :root:has(#bottom-panel[data-frame=native]) { --bottom:102px; } #bottom-panel[data-frame=native] { zoom:.5; } }
+@media(max-width:1200px) { :root[data-bottom-frame=native] { --bottom:162px; } #bottom-panel[data-frame=native] { zoom:.8; } }
+@media(max-width:960px) { :root[data-bottom-frame=native] { --bottom:132px; } #bottom-panel[data-frame=native] { zoom:.65; } }
+@media(max-width:780px) { :root[data-bottom-frame=native] { --bottom:102px; } #bottom-panel[data-frame=native] { zoom:.5; } }
 
 #bottom-panel[data-frame=native] #commands { --command-tile:38px; width:var(--frame-width); height:var(--frame-height); padding:24px 22px 14px; border:0; }
 #bottom-panel[data-frame=native] #commands h2 { height:12px; margin:0 0 3px; font-size:9px; line-height:12px; overflow:hidden; }
@@ -199,7 +199,7 @@
 /* Desktop cards use the extra room for larger artwork and type. The minimap
    keeps its original geometry so its button sockets and hit area still align. */
 @media(min-width:1600px) {
-  :root, :root:has(#bottom-panel[data-frame=native]) { --bottom:256px; }
+  :root, :root[data-bottom-frame=native] { --bottom:256px; }
   #bottom-panel { grid-template-columns:344px minmax(0,1fr) 250px; }
   #bottom-panel[data-frame=native] { height:var(--bottom); }
   #bottom-panel[data-frame=native] :is(#commands,#selection) { height:calc(var(--frame-height) + 64px); }

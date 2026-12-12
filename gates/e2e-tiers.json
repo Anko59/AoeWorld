@@ -142,6 +142,7 @@
     "tests/rendering/strategic-capture.play.spec.ts",
     "tests/rendering/strategic-transition.play.spec.ts",
     "tests/rendering/strategic.play.spec.ts",
+    "tests/rendering/strategic/hud-style.spec.ts",
     "tests/rendering/strategic/overlays.spec.ts",
     "tests/rendering/strategic/provinces.play.spec.ts",
     "tests/showcase/navigation.spec.ts",

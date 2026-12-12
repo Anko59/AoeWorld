@@ -1,4 +1,4 @@
-import { frame, FRAME_SPECS } from '/interface/panel-frame.js';
+import { frame, FRAME_SPECS, setFrameMode } from '/interface/panel-frame.js';
 import { portraitIds, trainingKinds, buildingKinds, techIds, isUnit } from '/interface/menu/catalog.js';
 export { trainingKinds, techIds };
 let catalog = null;
@@ -180,7 +180,7 @@ export function initArt() {
       return validArt(art)?frame(document.querySelector(spec.selector),art,pageImages.get(art.page),spec).catch(()=>null):null;
     }));
     const native=frames.every(Boolean);
-    document.getElementById('bottom-panel').dataset.frame=native?'native':'none';
+    setFrameMode(native);
     // The native minimap frame is a 2:1 rhombus, the isometric projection itself.
     if (native && !document.getElementById('minimap').classList.contains('expanded')) document.getElementById('minimap-map').setAttribute('preserveAspectRatio','none');
     paintBackground('selection-portrait', catalog.panels?.portrait);
