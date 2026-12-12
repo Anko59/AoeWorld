@@ -42,6 +42,10 @@ codegen-units = 1
 
 [profile.dev]
 incremental = false
+# The harness builds the workspace in this profile in CI (ci-select, ci-check)
+# under the 4 GiB container cap; full debug info for aoe-simulation was
+# OOM-killed there (PR #1898). Line tables keep file:line backtraces.
+debug = "line-tables-only"
 
 [profile.test]
 incremental = false
